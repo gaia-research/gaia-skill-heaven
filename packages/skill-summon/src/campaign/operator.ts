@@ -17,8 +17,6 @@ import {
   WorkUnitStates,
   campaignSha256Hex,
   canonicalCampaignJson,
-  createCampaignEngineAdapter,
-  createCampaignEngineEvent,
   createCampaignOperatorAdapter,
   createCampaignOperatorEvent,
   immutableSnapshot,
@@ -2127,6 +2125,28 @@ export async function executeOperatorAnswer(
     nextIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
   }
 
+  const remainingQueuedIds = findQueuedConvergenceVerifyUnitIds(
+    store.traceLines,
+    updatedQueue,
+    activeStateIncident,
+    incidentsStore,
+  );
+  let promotedNextIncident: ConvergenceIncident | undefined;
+  let promotedWorkUnit: string | undefined;
+  if (remainingQueuedIds.length > 0 && store.state.charter !== null) {
+    const nextUnitId = remainingQueuedIds[0]!;
+    const nextUnit = updatedQueue.units.find((u) => u.id === nextUnitId)!;
+    const nextSeq = store.trace.length;
+    promotedWorkUnit = nextUnit.id;
+    promotedNextIncident = immutableSnapshot({
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      id: `convergence-${nextUnit.id}-r${store.state.charterRevision}-s${nextSeq}`,
+      description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
+      skills: [nextUnit.skill],
+      requiresPerson: true,
+    });
+  }
+
   const cap = createCampaignOperatorAdapter();
   const event = createCampaignOperatorEvent(cap, {
     channel: "operator",
@@ -2137,6 +2157,14 @@ export async function executeOperatorAnswer(
     operatorChannel: opEnv.channel,
     multiplexed: opEnv.multiplexed,
     optIn: opEnv.optIn,
+    ...(promotedNextIncident !== undefined
+      ? {
+          nextIncident: promotedNextIncident,
+          ...(promotedWorkUnit !== undefined
+            ? { nextIncidentWorkUnit: promotedWorkUnit }
+            : {}),
+        }
+      : {}),
     unitsSha256,
     ...(nextIncidentSha256 !== undefined
       ? { incidentSha256: nextIncidentSha256 }
@@ -2150,45 +2178,8 @@ export async function executeOperatorAnswer(
       : {}),
   });
 
-  const remainingQueuedIds = findQueuedConvergenceVerifyUnitIds(
-    store.traceLines,
-    updatedQueue,
-    null,
-    nextIncidentsStore ?? incidentsStore,
-  );
-  let finalState = appended.state;
-  let finalStatus = appended.status;
-  let promotedNextIncident: ConvergenceIncident | undefined;
-  if (remainingQueuedIds.length > 0 && appended.state.charter !== null) {
-    const nextUnitId = remainingQueuedIds[0]!;
-    const nextUnit = updatedQueue.units.find((u) => u.id === nextUnitId)!;
-    const nextSeq = store.trace.length;
-    promotedNextIncident = immutableSnapshot({
-      schema: CAMPAIGN_SCHEMA_IDS.incident,
-      id: `convergence-${nextUnit.id}-r${appended.state.charterRevision}-s${nextSeq}`,
-      description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
-      skills: [nextUnit.skill],
-      requiresPerson: true,
-    });
-    const clause = appended.state.charter.clauses.includes("verify-command")
-      ? "verify-command"
-      : appended.state.charter.clauses[0]!;
-    const engineAdapter = createCampaignEngineAdapter();
-    const promoteEvent = createCampaignEngineEvent(engineAdapter, {
-      channel: "engine",
-      op: EngineOps.verify,
-      passed: false,
-      clause,
-      workUnit: nextUnit.id,
-      convergenceIncident: promotedNextIncident,
-      unitsSha256,
-    });
-    const promoted = await store.append(promoteEvent, {
-      unitsState: updatedQueue,
-    });
-    finalState = promoted.state;
-    finalStatus = promoted.status;
-  }
+  const finalState = appended.state;
+  const finalStatus = appended.status;
 
   const operatorEntry: OperatorLogEntry = immutableSnapshot({
     seq: appended.entry.seq,

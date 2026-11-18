@@ -30,6 +30,7 @@ import {
   CampaignStore,
   computeIncidentRecordSha256,
   computeIncidentsStoreSha256,
+  getCoveredUnitIdsForIncidentId,
   parsePersistedIncidentPacket,
   type PersistedCampaignIncidentsStore,
   type PersistedConvergenceIncidentRecord,
@@ -175,31 +176,6 @@ export type IncidentPreparationCheck =
   | Readonly<{ ok: true; qualifiedUnits: readonly string[] }>
   | Readonly<{ ok: false; message: string }>;
 
-function findResumedUnitsForAnswer(
-  incidentId: string,
-  traceLines: readonly PersistedCampaignTraceLine[],
-  existingIncidents: PersistedCampaignIncidentsStore | null,
-): readonly string[] | null {
-  const fromStore = existingIncidents?.incidents.find(
-    (rec) => rec.incidentId === incidentId,
-  );
-  if (fromStore) {
-    return fromStore.packet.workAffected;
-  }
-  for (const line of traceLines) {
-    if (
-      line.entry.accepted === true &&
-      line.event?.channel === "engine" &&
-      line.event.op === EngineOps.verify &&
-      line.event.convergenceIncident?.id === incidentId &&
-      line.event.workUnit !== undefined
-    ) {
-      return [line.event.workUnit];
-    }
-  }
-  return null;
-}
-
 export function checkIncidentPreparationInTrace(
   traceLines: readonly PersistedCampaignTraceLine[],
   workAffected: readonly string[],
@@ -233,15 +209,12 @@ export function checkIncidentPreparationInTrace(
     }
 
     if (ev?.channel === "operator" && ev.op === OperatorVerbs.answer) {
-      const resumed = findResumedUnitsForAnswer(
+      for (const u of getCoveredUnitIdsForIncidentId(
         ev.incidentId,
         traceLines,
         existingIncidents,
-      );
-      if (resumed) {
-        for (const u of resumed) {
-          resetUnit(u);
-        }
+      )) {
+        resetUnit(u);
       }
       continue;
     }

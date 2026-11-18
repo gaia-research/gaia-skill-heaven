@@ -14975,8 +14975,13 @@ var event = (v) => {
         return object2(v, { ...base, ...provenanceFields, action: member2(Object.values(DecisionActions)), charterRevision: nat2 }, provenanceOptional);
       case OperatorVerbs.amend:
         return object2(v, { ...base, ...provenanceFields, charter, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
-      case OperatorVerbs.answer:
-        return object2(v, { ...base, ...provenanceFields, incidentId: text2, answer: text2, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
+      case OperatorVerbs.answer: {
+        if (!object2(v, { ...base, ...provenanceFields, incidentId: text2, answer: text2, nextIncident: incident, nextIncidentWorkUnit: text2, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "nextIncident", "nextIncidentWorkUnit", "unitsSha256", "incidentSha256"])) {
+          return false;
+        }
+        const ans = v;
+        return !(ans.nextIncidentWorkUnit !== void 0 && ans.nextIncident === void 0);
+      }
       case OperatorVerbs.checkpoint:
         return object2(v, { ...base, ...provenanceFields, unitsSha256: sha256 }, [...provenanceOptional, "unitsSha256"]);
       case OperatorVerbs.stop:
@@ -15207,7 +15212,13 @@ function evaluate(state2, event2, authorized, seq) {
             if (state2.charter && (state2.state === CampaignStates.decisions || state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence) && validCharter(state2, event2.charter, state2.charterRevision + 1) && equal(event2.charter.queue, state2.queue)) change({ state: CampaignStates.decisions, charter: event2.charter, charterRevision: event2.charter.revision, approved: false, incident: null }, CampaignDecisions.decisions, "amendment");
             break;
           case OperatorVerbs.answer:
-            if (state2.state === CampaignStates.convergence && state2.incident?.id === event2.incidentId && state2.approved) change({ state: CampaignStates.executing, incident: null }, CampaignDecisions.explore, CampaignSignals.answer);
+            if (state2.state === CampaignStates.convergence && state2.incident?.id === event2.incidentId && state2.approved && (event2.nextIncident === void 0 || event2.nextIncident.skills.every((s) => state2.charter.allowedSkills.includes(s)) && (event2.nextIncidentWorkUnit === void 0 || state2.queue.some((q) => q.id === event2.nextIncidentWorkUnit)))) {
+              if (event2.nextIncident !== void 0) {
+                change({ state: CampaignStates.convergence, incident: event2.nextIncident }, CampaignDecisions.convergence, CampaignSignals.answer);
+              } else {
+                change({ state: CampaignStates.executing, incident: null }, CampaignDecisions.explore, CampaignSignals.answer);
+              }
+            }
             break;
           case OperatorVerbs.checkpoint:
             if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) change({}, CampaignDecisions.checkpoint, "checkpoint-request");
@@ -24513,8 +24524,13 @@ function getCoveredUnitIdsForIncidentId(incidentId, traceLines, incidentsStore) 
   }
   const verifyUnits = [];
   for (const line of traceLines) {
-    if (line.entry.accepted === true && line.event?.channel === "engine" && line.event.op === EngineOps.verify && line.event.convergenceIncident?.id === incidentId && line.event.workUnit !== void 0) {
+    if (line.entry.accepted !== true || !line.event) {
+      continue;
+    }
+    if (line.event.channel === "engine" && line.event.op === EngineOps.verify && line.event.convergenceIncident?.id === incidentId && line.event.workUnit !== void 0) {
       verifyUnits.push(line.event.workUnit);
+    } else if (line.event.channel === "operator" && line.event.op === OperatorVerbs.answer && line.event.nextIncident?.id === incidentId && line.event.nextIncidentWorkUnit !== void 0) {
+      verifyUnits.push(line.event.nextIncidentWorkUnit);
     }
   }
   return verifyUnits;
@@ -35019,6 +35035,27 @@ async function executeOperatorAnswer(session, options) {
     };
     nextIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
   }
+  const remainingQueuedIds = findQueuedConvergenceVerifyUnitIds(
+    store.traceLines,
+    updatedQueue,
+    activeStateIncident,
+    incidentsStore
+  );
+  let promotedNextIncident;
+  let promotedWorkUnit;
+  if (remainingQueuedIds.length > 0 && store.state.charter !== null) {
+    const nextUnitId = remainingQueuedIds[0];
+    const nextUnit = updatedQueue.units.find((u) => u.id === nextUnitId);
+    const nextSeq = store.trace.length;
+    promotedWorkUnit = nextUnit.id;
+    promotedNextIncident = immutableSnapshot({
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      id: `convergence-${nextUnit.id}-r${store.state.charterRevision}-s${nextSeq}`,
+      description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
+      skills: [nextUnit.skill],
+      requiresPerson: true
+    });
+  }
   const cap = createCampaignOperatorAdapter();
   const event2 = createCampaignOperatorEvent(cap, {
     channel: "operator",
@@ -35029,6 +35066,10 @@ async function executeOperatorAnswer(session, options) {
     operatorChannel: opEnv.channel,
     multiplexed: opEnv.multiplexed,
     optIn: opEnv.optIn,
+    ...promotedNextIncident !== void 0 ? {
+      nextIncident: promotedNextIncident,
+      ...promotedWorkUnit !== void 0 ? { nextIncidentWorkUnit: promotedWorkUnit } : {}
+    } : {},
     unitsSha256,
     ...nextIncidentSha256 !== void 0 ? { incidentSha256: nextIncidentSha256 } : {}
   });
@@ -35036,43 +35077,8 @@ async function executeOperatorAnswer(session, options) {
     unitsState: updatedQueue,
     ...nextIncidentsStore !== void 0 ? { incidentsState: nextIncidentsStore } : {}
   });
-  const remainingQueuedIds = findQueuedConvergenceVerifyUnitIds(
-    store.traceLines,
-    updatedQueue,
-    null,
-    nextIncidentsStore ?? incidentsStore
-  );
-  let finalState = appended.state;
-  let finalStatus = appended.status;
-  let promotedNextIncident;
-  if (remainingQueuedIds.length > 0 && appended.state.charter !== null) {
-    const nextUnitId = remainingQueuedIds[0];
-    const nextUnit = updatedQueue.units.find((u) => u.id === nextUnitId);
-    const nextSeq = store.trace.length;
-    promotedNextIncident = immutableSnapshot({
-      schema: CAMPAIGN_SCHEMA_IDS.incident,
-      id: `convergence-${nextUnit.id}-r${appended.state.charterRevision}-s${nextSeq}`,
-      description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
-      skills: [nextUnit.skill],
-      requiresPerson: true
-    });
-    const clause = appended.state.charter.clauses.includes("verify-command") ? "verify-command" : appended.state.charter.clauses[0];
-    const engineAdapter2 = createCampaignEngineAdapter();
-    const promoteEvent = createCampaignEngineEvent(engineAdapter2, {
-      channel: "engine",
-      op: EngineOps.verify,
-      passed: false,
-      clause,
-      workUnit: nextUnit.id,
-      convergenceIncident: promotedNextIncident,
-      unitsSha256
-    });
-    const promoted = await store.append(promoteEvent, {
-      unitsState: updatedQueue
-    });
-    finalState = promoted.state;
-    finalStatus = promoted.status;
-  }
+  const finalState = appended.state;
+  const finalStatus = appended.status;
   const operatorEntry = immutableSnapshot({
     seq: appended.entry.seq,
     op: OperatorVerbs.answer,
@@ -35214,20 +35220,6 @@ function parseConvergenceIncidentPacket(rawArgs) {
   }
   return { ok: true, packet: parsed };
 }
-function findResumedUnitsForAnswer(incidentId, traceLines, existingIncidents) {
-  const fromStore = existingIncidents?.incidents.find(
-    (rec) => rec.incidentId === incidentId
-  );
-  if (fromStore) {
-    return fromStore.packet.workAffected;
-  }
-  for (const line of traceLines) {
-    if (line.entry.accepted === true && line.event?.channel === "engine" && line.event.op === EngineOps.verify && line.event.convergenceIncident?.id === incidentId && line.event.workUnit !== void 0) {
-      return [line.event.workUnit];
-    }
-  }
-  return null;
-}
 function checkIncidentPreparationInTrace(traceLines, workAffected, existingIncidents = null) {
   const affectedSet = new Set(workAffected);
   const firstInstabilitySeq = /* @__PURE__ */ new Map();
@@ -35250,15 +35242,12 @@ function checkIncidentPreparationInTrace(traceLines, workAffected, existingIncid
       continue;
     }
     if (ev?.channel === "operator" && ev.op === OperatorVerbs.answer) {
-      const resumed = findResumedUnitsForAnswer(
+      for (const u of getCoveredUnitIdsForIncidentId(
         ev.incidentId,
         traceLines,
         existingIncidents
-      );
-      if (resumed) {
-        for (const u of resumed) {
-          resetUnit(u);
-        }
+      )) {
+        resetUnit(u);
       }
       continue;
     }

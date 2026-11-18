@@ -5002,7 +5002,7 @@ function verifyBoundIncidents(
   };
 }
 
-function getCoveredUnitIdsForIncidentId(
+export function getCoveredUnitIdsForIncidentId(
   incidentId: string,
   traceLines: readonly PersistedCampaignTraceLine[],
   incidentsStore: PersistedCampaignIncidentsStore | null,
@@ -5015,14 +5015,23 @@ function getCoveredUnitIdsForIncidentId(
   }
   const verifyUnits: string[] = [];
   for (const line of traceLines) {
+    if (line.entry.accepted !== true || !line.event) {
+      continue;
+    }
     if (
-      line.entry.accepted === true &&
-      line.event?.channel === "engine" &&
+      line.event.channel === "engine" &&
       line.event.op === EngineOps.verify &&
       line.event.convergenceIncident?.id === incidentId &&
       line.event.workUnit !== undefined
     ) {
       verifyUnits.push(line.event.workUnit);
+    } else if (
+      line.event.channel === "operator" &&
+      line.event.op === OperatorVerbs.answer &&
+      line.event.nextIncident?.id === incidentId &&
+      line.event.nextIncidentWorkUnit !== undefined
+    ) {
+      verifyUnits.push(line.event.nextIncidentWorkUnit);
     }
   }
   return verifyUnits;

@@ -85,6 +85,7 @@ export {
   findQueuedConvergenceVerifyUnitIds,
   formatCharterSha256Clause,
   getActiveIncidentCoveredUnitIds,
+  getCoveredUnitIdsForIncidentId,
   parseCampaignGoalContract,
   parsePersistedCampaignIncidentsStore,
   parsePersistedIncidentPacket,

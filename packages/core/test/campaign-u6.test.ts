@@ -151,6 +151,17 @@ describe("U6 core campaign vocabulary, schema, and convergence transitions", () 
     expect(answerEv?.channel === "operator" && answerEv.op === OperatorVerbs.answer && answerEv.answer).toBe(
       exactWhitespaceAndUnicode,
     );
+
+    // Reject nextIncidentWorkUnit without nextIncident on O.answer
+    expect(
+      parseCampaignEvent({
+        channel: "operator",
+        op: OperatorVerbs.answer,
+        incidentId: "incident-r1-s5",
+        answer: "ok",
+        nextIncidentWorkUnit: "u2",
+      }),
+    ).toBeNull();
   });
 
   it("allows recon(workUnit), next(workUnit), and report in CONVERGENCE while preserving incident and rejecting no-workUnit next", () => {
@@ -300,6 +311,46 @@ describe("U6 core campaign vocabulary, schema, and convergence transitions", () 
     expect(resolved.state.state).toBe(CampaignStates.executing);
     expect(resolved.state.incident).toBeNull();
     expect(resolved.entry.signal).toBe(CampaignSignals.answer);
+
+    // O.answer carrying atomic nextIncident stays in CONVERGENCE with nextIncident active (and rejects invalid skills/workUnit)
+    const promotedIncident: ConvergenceIncident = {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      id: "convergence-u2-r1-s8",
+      description: "Queued bounds exhaustion on u2",
+      skills: ["skill/b"],
+      requiresPerson: true,
+    };
+    const badSkillNext = createCampaignOperatorEvent(op, {
+      channel: "operator",
+      op: OperatorVerbs.answer,
+      incidentId: incident.id,
+      answer: exactAnswer,
+      nextIncident: { ...promotedIncident, skills: ["skill/not-in-charter"] },
+      nextIncidentWorkUnit: "u2",
+    });
+    expect(stepCampaign(reportU2.state, badSkillNext, 8).entry.accepted).toBe(false);
+    const badUnitNext = createCampaignOperatorEvent(op, {
+      channel: "operator",
+      op: OperatorVerbs.answer,
+      incidentId: incident.id,
+      answer: exactAnswer,
+      nextIncident: promotedIncident,
+      nextIncidentWorkUnit: "u-unknown",
+    });
+    expect(stepCampaign(reportU2.state, badUnitNext, 8).entry.accepted).toBe(false);
+    const atomicPromote = createCampaignOperatorEvent(op, {
+      channel: "operator",
+      op: OperatorVerbs.answer,
+      incidentId: incident.id,
+      answer: exactAnswer,
+      nextIncident: promotedIncident,
+      nextIncidentWorkUnit: "u2",
+    });
+    const promotedStep = stepCampaign(reportU2.state, atomicPromote, 8);
+    expect(promotedStep.entry.accepted).toBe(true);
+    expect(promotedStep.entry.signal).toBe(CampaignSignals.answer);
+    expect(promotedStep.state.state).toBe(CampaignStates.convergence);
+    expect(promotedStep.state.incident).toEqual(promotedIncident);
 
     // Full replay determinism including incident + answer
     const engine = createCampaignEngineAdapter();

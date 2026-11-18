@@ -757,8 +757,15 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         if (!b.ok) expect(b.error.code).toBe("incident-open");
       }
 
-      // Answer original incident #1 (u1): promotes u2's queued bounds-exhaustion escalation without stranding u2
-      const { env } = await Promise.resolve({ env: cleanEnv() });
+      // Snapshot pre-ans1 disk state so we can simulate a crash across O.answer + atomic nextIncident promotion
+      const cDir = path.join(session.root, CAMPAIGN_DIR_NAME);
+      const preAns1Units = await readFile(path.join(cDir, CAMPAIGN_UNITS_FILE), "utf8");
+      const preAns1Incidents = await readFile(path.join(cDir, CAMPAIGN_INCIDENTS_FILE), "utf8");
+      const preAns1Evidence = await readFile(path.join(cDir, CAMPAIGN_EVIDENCE_FILE), "utf8");
+      const preTraceLen = st.trace.length;
+
+      // Answer original incident #1 (u1): atomically answers u1 AND promotes u2 in a single O.answer commit
+      const env = cleanEnv();
       const ans1 = await executeOperatorAnswer(session, {
         elicit: async () => ({
           action: ElicitationActions.accept,
@@ -772,7 +779,36 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         expect(ans1.state.state).toBe(CampaignStates.convergence);
         expect(ans1.promotedNextIncident?.id).toMatch(/^convergence-u2-/);
         expect(ans1.state.incident?.id).toBe(ans1.promotedNextIncident?.id);
+        expect(ans1.entry.seq).toBe(preTraceLen);
       }
+
+      // Simulate crash after single O.answer(with nextIncident) trace append before evidence + stage renames
+      const postAns1Units = await readFile(path.join(cDir, CAMPAIGN_UNITS_FILE), "utf8");
+      const postAns1Incidents = await readFile(path.join(cDir, CAMPAIGN_INCIDENTS_FILE), "utf8");
+      const postAns1EvLast = (await readFile(path.join(cDir, CAMPAIGN_EVIDENCE_FILE), "utf8"))
+        .trim()
+        .split("\n")
+        .at(-1)!;
+      await writeFile(path.join(cDir, CAMPAIGN_UNITS_STAGE_FILE), postAns1Units, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_INCIDENTS_STAGE_FILE), postAns1Incidents, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_TX_STAGE_FILE), `${JSON.stringify(JSON.parse(postAns1EvLast), null, 2)}\n`, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_UNITS_FILE), preAns1Units, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_INCIDENTS_FILE), preAns1Incidents, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_EVIDENCE_FILE), preAns1Evidence, "utf8");
+
+      const recoveredPromo = await CampaignStore.load(session.root);
+      expect(recoveredPromo.corrupted).toBe(false);
+      expect(recoveredPromo.trace).toHaveLength(preTraceLen + 1);
+      expect(recoveredPromo.state.state).toBe(CampaignStates.convergence);
+      expect(recoveredPromo.state.incident?.id).toBe(
+        ans1.ok ? ans1.promotedNextIncident?.id : undefined,
+      );
+      expect((await recoveredPromo.loadIncidentsState())?.activeIncidentId).toBeNull();
+      expect((await recoveredPromo.loadIncidentsState())?.incidents[0]?.status).toBe("answered");
+      const recoveredUnits = await recoveredPromo.loadUnitsState();
+      expect(recoveredUnits?.units.find((x) => x.id === "u1")?.state).toBe(WorkUnitStates.ready);
+      expect(recoveredUnits?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.needsHuman);
+      expect(existsSync(path.join(cDir, CAMPAIGN_TX_STAGE_FILE))).toBe(false);
 
       // Answer promoted verify incident #2 (u2): resumes u2 cleanly and returns to EXECUTING
       const ans2 = await executeOperatorAnswer(session, {

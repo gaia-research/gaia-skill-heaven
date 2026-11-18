@@ -150,7 +150,13 @@ const event: Check = v => {
     switch (o.value) {
       case O.decide: return object(v, { ...base, ...provenanceFields, action: member(Object.values(D)), charterRevision: nat }, provenanceOptional);
       case O.amend: return object(v, { ...base, ...provenanceFields, charter, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
-      case O.answer: return object(v, { ...base, ...provenanceFields, incidentId: text, answer: text, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
+      case O.answer: {
+        if (!object(v, { ...base, ...provenanceFields, incidentId: text, answer: text, nextIncident: incident, nextIncidentWorkUnit: text, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "nextIncident", "nextIncidentWorkUnit", "unitsSha256", "incidentSha256"])) {
+          return false;
+        }
+        const ans = v as { nextIncident?: unknown; nextIncidentWorkUnit?: unknown };
+        return !(ans.nextIncidentWorkUnit !== undefined && ans.nextIncident === undefined);
+      }
       case O.checkpoint: return object(v, { ...base, ...provenanceFields, unitsSha256: sha256 }, [...provenanceOptional, "unitsSha256"]);
       case O.stop: return object(v, { ...base, ...provenanceFields }, provenanceOptional);
     }

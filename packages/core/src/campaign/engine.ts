@@ -176,7 +176,20 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
             if (state.charter && (state.state === S.decisions || state.state === S.executing || state.state === S.convergence) && validCharter(state, event.charter, state.charterRevision + 1) && equal(event.charter.queue, state.queue)) change({ state: S.decisions, charter: event.charter, charterRevision: event.charter.revision, approved: false, incident: null }, D.decisions, "amendment");
             break;
           case O.answer:
-            if (state.state === S.convergence && state.incident?.id === event.incidentId && state.approved) change({ state: S.executing, incident: null }, D.explore, CampaignSignals.answer);
+            if (
+              state.state === S.convergence &&
+              state.incident?.id === event.incidentId &&
+              state.approved &&
+              (event.nextIncident === undefined ||
+                (event.nextIncident.skills.every((s) => state.charter!.allowedSkills.includes(s)) &&
+                  (event.nextIncidentWorkUnit === undefined || state.queue.some((q) => q.id === event.nextIncidentWorkUnit))))
+            ) {
+              if (event.nextIncident !== undefined) {
+                change({ state: S.convergence, incident: event.nextIncident }, D.convergence, CampaignSignals.answer);
+              } else {
+                change({ state: S.executing, incident: null }, D.explore, CampaignSignals.answer);
+              }
+            }
             break;
           case O.checkpoint:
             if (state.approved && (state.state === S.executing || state.state === S.convergence)) change({}, D.checkpoint, "checkpoint-request");
