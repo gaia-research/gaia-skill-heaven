@@ -488,7 +488,10 @@ describe("/skill-ultra campaign subcommands and handshake", () => {
     expect(flat).toContain('op: "propose"');
     expect(flat).toContain('op: "decide"');
     expect(flat).toContain('op: "amend"');
+    expect(flat).toContain('op: "incident"');
+    expect(flat).toContain('op: "answer"');
     expect(flat).toContain('op: "status"');
     expect(flat).toContain("provisioned");
+    expect(flat).not.toContain("wired in U6");
   });
 });

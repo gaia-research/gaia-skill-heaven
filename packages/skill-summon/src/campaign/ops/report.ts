@@ -173,8 +173,12 @@ export async function executeReport(
     );
   }
 
+  const inExecutionOrConvergence =
+    store.state.state === CampaignStates.executing ||
+    (store.state.state === CampaignStates.convergence &&
+      store.state.incident !== null);
   if (
-    store.state.state !== CampaignStates.executing ||
+    !inExecutionOrConvergence ||
     !store.state.approved ||
     store.state.charter === null
   ) {
@@ -225,6 +229,7 @@ export async function executeReport(
             {
               channel: "agent",
               op: AgentOps.report,
+              outcome: UnitReportOutcomes.retrievalRefusal,
               workUnit: unitId,
               unitsSha256,
             },
@@ -416,6 +421,7 @@ export async function executeReport(
     const updatedQueue = updateWorkUnitInQueue(queue, unitResult.unit);
 
     const convergenceIncident: ConvergenceIncident | undefined =
+      store.state.state === CampaignStates.executing &&
       outcome === UnitReportOutcomes.fail &&
       unitResult.decision === CampaignDecisions.convergence
         ? {
@@ -484,6 +490,35 @@ export async function executeReport(
       ) {
         nextUnit = activateWorkUnit(unit);
       } else if (unit.state === WorkUnitStates.needsHuman) {
+        if (
+          store.state.state === CampaignStates.convergence &&
+          store.state.incident !== null
+        ) {
+          const incidentsStore = await store.loadIncidentsState();
+          const openRecord = incidentsStore?.incidents.find(
+            (rec) => rec.incidentId === store.state.incident?.id,
+          );
+          const coveredByPacket =
+            openRecord?.status === "open" &&
+            openRecord.packet.workAffected.includes(unitId);
+          const coveredByVerify = store.traceLines.some(
+            (line) =>
+              line.entry.accepted === true &&
+              line.event?.channel === "engine" &&
+              line.event.op === EngineOps.verify &&
+              line.event.convergenceIncident?.id === store.state.incident?.id &&
+              line.event.workUnit === unitId,
+          );
+          if (coveredByPacket || coveredByVerify) {
+            return refuseReport(
+              store.state,
+              status,
+              digest,
+              "incident-open",
+              `Cannot resume work unit "${unitId}" via agent report while convergence incident "${store.state.incident.id}" awaits a person answer.`,
+            );
+          }
+        }
         nextUnit = resumeWorkUnitFromHuman(unit);
       } else {
         return refuseReport(

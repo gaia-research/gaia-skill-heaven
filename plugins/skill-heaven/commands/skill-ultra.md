@@ -33,10 +33,10 @@ events hold. The core `skill-zero` package exposes the caller contract and a
 replayable trace.
 
 When the block reports a provisioned campaign goal or subcommand
-(`/skill-ultra <goal>`, `decide`, `amend`, `status`, `stop`, and `answer` wired
-in U6), treat it under the same boundary. Under `/skill-ultra <goal>`, when a
-campaign handshake fits the user's request and permissions already held, the
-`campaign` tool runs `op: "open"` (goal contract), `op: "recon"` (deterministic
+(`/skill-ultra <goal>`, `decide`, `amend`, `status`, `answer`, and `stop`), treat
+it under the same boundary. Under `/skill-ultra <goal>`, when a campaign
+handshake fits the user's request and permissions already held, the `campaign`
+tool runs `op: "open"` (goal contract), `op: "recon"` (deterministic
 `preview: true` per gap, materializing nothing), and `op: "propose"` (citing a
 recon record where every arsenal entry traces to a card in that record, with
 explicit `recoverLimit`, `reopenLimit`, and `sessionRetention` bounds and no
@@ -46,9 +46,15 @@ Under `decide` or `amend`, the `campaign` tool (`op: "decide"` or
 `n+1` keeping the queue, or `decline`) over MCP elicitation
 (`channel: "mcp-elicitation"`, `attribution: "terminal-input, unauthenticated"`),
 where elicitation `cancel` or `decline` leaves `DECISIONS` unchanged and
-multiplexed environments fail closed by default. Under `status`, `op: "status"`
-reports the current state and digest; `stop` and `answer` (wired in U6) use
-the operator channel.
+multiplexed environments fail closed by default. During `EXECUTING`, `op: "next"`
+and `op: "report"` track work units and verification receipts, and `op: "incident"`
+opens a `CONVERGENCE` packet (after trace-verified post-instability consultation
+or explicit refusal) blocking dependent work while independent units continue.
+Under `answer`, `op: "answer"` collects the person's response over MCP
+elicitation (agent text, tool results, and summoned output cannot supply it;
+`cancel`/`decline` leaves `CONVERGENCE` open and multiplexed environments fail
+closed). Under `status`, `op: "status"` reports the current state and digest;
+`stop` uses the operator channel.
 
 Honor source invocation metadata: fleet skills marked
 `disable-model-invocation: true` are human-led and stay out of the model-led

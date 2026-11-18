@@ -125,3 +125,12 @@ export const UnitReportOutcomes = Object.freeze({
 } as const);
 export const UNIT_REPORT_OUTCOMES = Object.freeze(Object.values(UnitReportOutcomes));
 export type UnitReportOutcome = typeof UNIT_REPORT_OUTCOMES[number];
+
+export const IncidentReasons = Object.freeze({
+  productIntent: "product-intent",
+  irreversible: "irreversible",
+  authorityBoundary: "authority-boundary",
+  charterGap: "charter-gap",
+} as const);
+export const INCIDENT_REASONS = Object.freeze(Object.values(IncidentReasons));
+export type IncidentReason = typeof INCIDENT_REASONS[number];
