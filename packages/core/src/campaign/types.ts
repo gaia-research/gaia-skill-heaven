@@ -76,7 +76,7 @@ export type OperatorProvenanceFields = Readonly<{
 }>;
 export type CampaignOperatorCommand = (
   | Readonly<{ channel: "operator"; op: typeof O.decide; action: typeof D[keyof typeof D]; charterRevision: number }>
-  | Readonly<{ channel: "operator"; op: typeof O.amend; charter: CampaignCharter }>
+  | Readonly<{ channel: "operator"; op: typeof O.amend; charter: CampaignCharter; unitsSha256?: string; incidentSha256?: string }>
   | Readonly<{ channel: "operator"; op: typeof O.answer; incidentId: string; answer: string; unitsSha256?: string; incidentSha256?: string }>
   | Readonly<{ channel: "operator"; op: typeof O.checkpoint; unitsSha256?: string }>
   | Readonly<{ channel: "operator"; op: typeof O.stop }>

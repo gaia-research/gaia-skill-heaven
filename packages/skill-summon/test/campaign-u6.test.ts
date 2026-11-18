@@ -41,6 +41,7 @@ import {
   executeIncident,
   executeNext,
   executeOpen,
+  executeOperatorAmend,
   executeOperatorAnswer,
   executeOperatorDecide,
   executePropose,
@@ -53,11 +54,13 @@ import {
 } from "../src/index.js";
 import { summon } from "../src/summon/summon.js";
 import {
+  CAMPAIGN_CHARTER_STAGE_FILE,
   CAMPAIGN_INCIDENTS_STAGE_FILE,
   CAMPAIGN_TRACE_FILE,
   CAMPAIGN_TX_STAGE_FILE,
   CAMPAIGN_UNITS_STAGE_FILE,
 } from "../src/campaign/store.js";
+import { CAMPAIGN_CHARTER_FILE } from "../src/index.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { authorityHits } from "../../../plugins/skill-heaven/scripts/render-ladder.mjs";
 
@@ -565,7 +568,7 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       );
       expect(openedInc.ok).toBe(true);
 
-      // u1 is needs-human and CANNOT be resumed by agent report while incident is open
+      // u1 is needs-human and CANNOT be resumed by agent report OR bypassed via block -> unblock while incident is open
       const agentResumeRefused = await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.resume,
@@ -574,6 +577,31 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       if (!agentResumeRefused.ok) {
         expect(agentResumeRefused.error.code).toBe("incident-open");
       }
+
+      const agentBlockRefused = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.block,
+        reason: "attempting to bypass needs-human gate",
+      });
+      expect(agentBlockRefused.ok).toBe(false);
+      if (!agentBlockRefused.ok) {
+        expect(agentBlockRefused.error.code).toBe("incident-open");
+      }
+
+      const agentUnblockRefused = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.unblock,
+      });
+      expect(agentUnblockRefused.ok).toBe(false);
+      if (!agentUnblockRefused.ok) {
+        expect(agentUnblockRefused.error.code).toBe("incident-open");
+      }
+
+      const stillNeedsHumanStore = await CampaignStore.load(session.root);
+      const stillNeedsHumanUnits = await stillNeedsHumanStore.loadUnitsState();
+      expect(stillNeedsHumanUnits?.units.find((u) => u.id === "u1")?.state).toBe(
+        WorkUnitStates.needsHuman,
+      );
 
       // Independent unit u2 flows cleanly through next and completes via pass during CONVERGENCE!
       const n2 = await executeNext(session);
@@ -717,6 +745,248 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       expect(st.state.incident?.id).toMatch(/^incident-r1-s/);
       const u = await st.loadUnitsState();
       expect(u?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.needsHuman);
+
+      // Neither u1 (open incident) nor u2 (queued bounds exhaustion) may bypass via block/unblock/resume
+      for (const blockedId of ["u1", "u2"]) {
+        const b = await executeReport(session, {
+          unitId: blockedId,
+          outcome: UnitReportOutcomes.block,
+          reason: "bypass attempt",
+        });
+        expect(b.ok).toBe(false);
+        if (!b.ok) expect(b.error.code).toBe("incident-open");
+      }
+
+      // Answer original incident #1 (u1): promotes u2's queued bounds-exhaustion escalation without stranding u2
+      const { env } = await Promise.resolve({ env: cleanEnv() });
+      const ans1 = await executeOperatorAnswer(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { answer: "Answer for u1 first" },
+        }),
+        env,
+      });
+      expect(ans1.ok).toBe(true);
+      if (ans1.ok) {
+        expect(ans1.resumedUnits).toEqual(["u1"]);
+        expect(ans1.state.state).toBe(CampaignStates.convergence);
+        expect(ans1.promotedNextIncident?.id).toMatch(/^convergence-u2-/);
+        expect(ans1.state.incident?.id).toBe(ans1.promotedNextIncident?.id);
+      }
+
+      // Answer promoted verify incident #2 (u2): resumes u2 cleanly and returns to EXECUTING
+      const ans2 = await executeOperatorAnswer(session, {
+        elicit: async (req) => {
+          expect(req.message).toContain("convergence-u2-");
+          return {
+            action: ElicitationActions.accept,
+            content: { answer: "Answer for promoted u2 verify incident" },
+          };
+        },
+        env,
+      });
+      expect(ans2.ok).toBe(true);
+      if (ans2.ok) {
+        expect(ans2.resumedUnits).toEqual(["u2"]);
+        expect(ans2.state.state).toBe(CampaignStates.executing);
+        expect(ans2.state.incident).toBeNull();
+      }
+      const afterBoth = await CampaignStore.load(session.root);
+      expect(afterBoth.corrupted).toBe(false);
+      const afterUnits = await afterBoth.loadUnitsState();
+      expect(afterUnits?.units.find((x) => x.id === "u1")?.state).toBe(WorkUnitStates.ready);
+      expect(afterUnits?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.ready);
+    });
+
+    it("resolves E.verify bounds-exhausted CONVERGENCE via executeOperatorAnswer after an earlier packet incident in incidents.json", async () => {
+      const { service, env } = await setupApprovedCampaign({ recoverLimit: 0, reopenLimit: 0 });
+      await executeNext(session); // u1
+      await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      const inc1 = await executeIncident(session, makeValidPacket({ workAffected: ["u1"] }));
+      expect(inc1.ok).toBe(true);
+
+      const ans1 = await executeOperatorAnswer(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { answer: "Answer packet incident #1" },
+        }),
+        env,
+      });
+      expect(ans1.ok).toBe(true);
+      await executeNext(session); // u1
+      await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.pass,
+        command: "npm test",
+        output: "u1 passed",
+      });
+
+      // Now incidents.json exists (1 answered packet), and u2 exhausts bounds via E.verify!
+      await executeNext(session); // u2
+      const exhausted = await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.fail,
+        command: "npm test",
+        output: "u2 immediate bounds exhaustion after historical incidents.json",
+      });
+      expect(exhausted.ok).toBe(true);
+
+      const mid = await CampaignStore.load(session.root);
+      expect(mid.corrupted).toBe(false);
+      expect(mid.state.state).toBe(CampaignStates.convergence);
+      expect(mid.state.incident?.id).toMatch(/^convergence-u2-/);
+      expect(await mid.loadIncidentsState()).not.toBeNull();
+
+      const ans2 = await executeOperatorAnswer(session, {
+        elicit: async (req) => {
+          expect(authorityHits(req.message)).toEqual([]);
+          expect(req.message).toContain("What was attempted: absent");
+          return {
+            action: ElicitationActions.accept,
+            content: { answer: "Proceed on u2 after historical packet incident" },
+          };
+        },
+        env,
+      });
+      expect(ans2.ok).toBe(true);
+      if (ans2.ok) {
+        expect(ans2.state.state).toBe(CampaignStates.executing);
+        expect(ans2.state.incident).toBeNull();
+        expect(ans2.resumedUnits).toEqual(["u2"]);
+      }
+      const reloadedAfter = await CampaignStore.load(session.root);
+      expect(reloadedAfter.corrupted).toBe(false);
+      expect(reloadedAfter.state.state).toBe(CampaignStates.executing);
+      void service;
+    });
+
+    it("handles O.amend during CONVERGENCE by superseding open incident disposition, updating units/bounds, reapproving, and escalating again cleanly", async () => {
+      const { service, env } = await setupApprovedCampaign({ recoverLimit: 1, reopenLimit: 1 });
+      await executeNext(session); // u1
+      await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      const inc1 = await executeIncident(
+        session,
+        makeValidPacket({
+          workAffected: ["u1"],
+          reasonNeedsPerson: "charter-gap",
+        }),
+      );
+      expect(inc1.ok).toBe(true);
+      const stBefore = await CampaignStore.load(session.root);
+      const preCharter = (await stBefore.loadCharterStrategy())!;
+      const cDir = path.join(session.root, CAMPAIGN_DIR_NAME);
+      const preAmendCharterRaw = await readFile(path.join(cDir, CAMPAIGN_CHARTER_FILE), "utf8");
+      const preAmendUnitsRaw = await readFile(path.join(cDir, CAMPAIGN_UNITS_FILE), "utf8");
+      const preAmendIncidentsRaw = await readFile(path.join(cDir, CAMPAIGN_INCIDENTS_FILE), "utf8");
+      const preAmendEvidenceRaw = await readFile(path.join(cDir, CAMPAIGN_EVIDENCE_FILE), "utf8");
+
+      // Amend charter during CONVERGENCE -> DECISIONS at r2, superseding inc-1 and resuming u1 with updated bounds
+      const amended = await executeOperatorAmend(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: {
+            decision: OperatorDecisionChoices.amend,
+            recoverLimit: 4,
+            digest: preCharter.shortDigest,
+          },
+        }),
+        env,
+      });
+      expect(amended.ok).toBe(true);
+      if (amended.ok) {
+        expect(amended.state.state).toBe(CampaignStates.decisions);
+        expect(amended.state.charterRevision).toBe(2);
+        expect(amended.state.incident).toBeNull();
+      }
+
+      // Simulate interrupted O.amend before evidence append & stage rename across charter + units + incidents
+      const postAmendCharterRaw = await readFile(path.join(cDir, CAMPAIGN_CHARTER_FILE), "utf8");
+      const postAmendUnitsRaw = await readFile(path.join(cDir, CAMPAIGN_UNITS_FILE), "utf8");
+      const postAmendIncidentsRaw = await readFile(path.join(cDir, CAMPAIGN_INCIDENTS_FILE), "utf8");
+      const postAmendEvLast = (await readFile(path.join(cDir, CAMPAIGN_EVIDENCE_FILE), "utf8"))
+        .trim()
+        .split("\n")
+        .at(-1)!;
+      await writeFile(path.join(cDir, CAMPAIGN_CHARTER_STAGE_FILE), postAmendCharterRaw, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_UNITS_STAGE_FILE), postAmendUnitsRaw, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_INCIDENTS_STAGE_FILE), postAmendIncidentsRaw, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_TX_STAGE_FILE), `${JSON.stringify(JSON.parse(postAmendEvLast), null, 2)}\n`, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_CHARTER_FILE), preAmendCharterRaw, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_UNITS_FILE), preAmendUnitsRaw, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_INCIDENTS_FILE), preAmendIncidentsRaw, "utf8");
+      await writeFile(path.join(cDir, CAMPAIGN_EVIDENCE_FILE), preAmendEvidenceRaw, "utf8");
+
+      const afterAmend = await CampaignStore.load(session.root);
+      expect(afterAmend.corrupted).toBe(false);
+      expect(existsSync(path.join(cDir, CAMPAIGN_CHARTER_STAGE_FILE))).toBe(false);
+      expect(existsSync(path.join(cDir, CAMPAIGN_UNITS_STAGE_FILE))).toBe(false);
+      expect(existsSync(path.join(cDir, CAMPAIGN_INCIDENTS_STAGE_FILE))).toBe(false);
+      expect(existsSync(path.join(cDir, CAMPAIGN_TX_STAGE_FILE))).toBe(false);
+      const incAfterAmend = await afterAmend.loadIncidentsState();
+      expect(incAfterAmend?.activeIncidentId).toBeNull();
+      expect(incAfterAmend?.incidents[0]?.status).toBe("superseded-by-amendment");
+      expect(incAfterAmend?.incidents[0]?.supersededByCharterRevision).toBe(2);
+      const unitsAfterAmend = await afterAmend.loadUnitsState();
+      expect(unitsAfterAmend?.bounds.recoverLimit).toBe(4);
+      expect(unitsAfterAmend?.units.find((u) => u.id === "u1")?.state).toBe(
+        WorkUnitStates.ready,
+      );
+
+      // Re-approve r2, hit failure -> recon preview -> open new packet incident inc-2 cleanly without duplicate open records
+      const reapproved = await executeOperatorDecide(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { decision: OperatorDecisionChoices.approve },
+        }),
+        env,
+      });
+      expect(reapproved.ok).toBe(true);
+
+      await executeNext(session); // u1
+      await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.fail,
+        command: "npm test",
+        output: "r2 fail before new incident",
+      });
+      await executeRecon(service, session, {
+        gaps: ["security audit"],
+        workUnit: "u1",
+      });
+      const inc2 = await executeIncident(session, makeValidPacket({ workAffected: ["u1"] }));
+      expect(inc2.ok).toBe(true);
+
+      const finalStore = await CampaignStore.load(session.root);
+      expect(finalStore.corrupted).toBe(false);
+      const finalIncidents = await finalStore.loadIncidentsState();
+      expect(finalIncidents?.incidents).toHaveLength(2);
+      expect(finalIncidents?.incidents[0]?.status).toBe("superseded-by-amendment");
+      expect(finalIncidents?.incidents[1]?.status).toBe("open");
+      expect(finalIncidents?.activeIncidentId).toBe(
+        inc2.ok ? inc2.incidentId : undefined,
+      );
+
+      // Answer r2 incident cleanly
+      const ans2 = await executeOperatorAnswer(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { answer: "Resolved after amend and r2 escalation" },
+        }),
+        env,
+      });
+      expect(ans2.ok).toBe(true);
+      const postAns = await CampaignStore.load(session.root);
+      expect(postAns.corrupted).toBe(false);
+      expect((await postAns.loadIncidentsState())?.incidents.map((i) => i.status)).toEqual([
+        "superseded-by-amendment",
+        "answered",
+      ]);
     });
 
     it("resolves E.verify bounds-exhausted CONVERGENCE via executeOperatorAnswer even without incidents.json", async () => {

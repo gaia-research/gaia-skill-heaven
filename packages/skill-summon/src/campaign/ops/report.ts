@@ -32,7 +32,11 @@ import {
   type WorkUnitRecord,
 } from "skill-zero";
 
-import { CampaignStore } from "../store.js";
+import {
+  CampaignStore,
+  findQueuedConvergenceVerifyUnitIds,
+  getActiveIncidentCoveredUnitIds,
+} from "../store.js";
 import {
   buildCampaignDigest,
   type CampaignDigest,
@@ -473,12 +477,53 @@ export async function executeReport(
     });
   }
 
+  const isConvergenceProtectedUnit = async (): Promise<boolean> => {
+    const incidentsStore = await store.loadIncidentsState();
+    const activeCovered = new Set(
+      getActiveIncidentCoveredUnitIds(
+        store.traceLines,
+        store.state.incident,
+        incidentsStore,
+      ),
+    );
+    const queuedVerify = new Set(
+      findQueuedConvergenceVerifyUnitIds(
+        store.traceLines,
+        queue,
+        store.state.incident,
+        incidentsStore,
+      ),
+    );
+    return activeCovered.has(unitId) || queuedVerify.has(unitId);
+  };
+
   let nextUnit: WorkUnitRecord;
   try {
     if (outcome === UnitReportOutcomes.block) {
+      if (
+        unit.state === WorkUnitStates.needsHuman &&
+        (await isConvergenceProtectedUnit())
+      ) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "incident-open",
+          `Cannot block work unit "${unitId}" out of needs-human while awaiting operator convergence resolution.`,
+        );
+      }
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
       nextUnit = blockWorkUnit(unit, reason);
     } else if (outcome === UnitReportOutcomes.unblock) {
+      if (await isConvergenceProtectedUnit()) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "incident-open",
+          `Cannot unblock work unit "${unitId}" while awaiting operator convergence resolution.`,
+        );
+      }
       nextUnit = unblockWorkUnit(unit);
     } else if (outcome === UnitReportOutcomes.needsHuman) {
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
@@ -490,34 +535,14 @@ export async function executeReport(
       ) {
         nextUnit = activateWorkUnit(unit);
       } else if (unit.state === WorkUnitStates.needsHuman) {
-        if (
-          store.state.state === CampaignStates.convergence &&
-          store.state.incident !== null
-        ) {
-          const incidentsStore = await store.loadIncidentsState();
-          const openRecord = incidentsStore?.incidents.find(
-            (rec) => rec.incidentId === store.state.incident?.id,
+        if (await isConvergenceProtectedUnit()) {
+          return refuseReport(
+            store.state,
+            status,
+            digest,
+            "incident-open",
+            `Cannot resume work unit "${unitId}" via agent report while awaiting operator convergence resolution.`,
           );
-          const coveredByPacket =
-            openRecord?.status === "open" &&
-            openRecord.packet.workAffected.includes(unitId);
-          const coveredByVerify = store.traceLines.some(
-            (line) =>
-              line.entry.accepted === true &&
-              line.event?.channel === "engine" &&
-              line.event.op === EngineOps.verify &&
-              line.event.convergenceIncident?.id === store.state.incident?.id &&
-              line.event.workUnit === unitId,
-          );
-          if (coveredByPacket || coveredByVerify) {
-            return refuseReport(
-              store.state,
-              status,
-              digest,
-              "incident-open",
-              `Cannot resume work unit "${unitId}" via agent report while convergence incident "${store.state.incident.id}" awaits a person answer.`,
-            );
-          }
         }
         nextUnit = resumeWorkUnitFromHuman(unit);
       } else {
@@ -556,6 +581,9 @@ export async function executeReport(
     {
       channel: "agent",
       op: AgentOps.report,
+      ...(outcome === UnitReportOutcomes.needsHuman
+        ? { outcome: UnitReportOutcomes.needsHuman }
+        : {}),
       workUnit: unitId,
       unitsSha256,
     },

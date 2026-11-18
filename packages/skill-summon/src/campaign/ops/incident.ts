@@ -447,6 +447,8 @@ export async function executeIncident(
     answeredAtSeq: null,
     answer: null,
     answerProvenance: null,
+    supersededAtSeq: null,
+    supersededByCharterRevision: null,
   };
 
   const nextIncidentsStore: PersistedCampaignIncidentsStore = {

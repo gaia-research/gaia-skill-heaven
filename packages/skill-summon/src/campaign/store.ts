@@ -12,6 +12,7 @@ import {
   OPERATOR_CHANNEL_MCP_ELICITATION,
   OperatorVerbs,
   ReceiptStatuses,
+  UnitReportOutcomes,
   WorkUnitStates,
   campaignSha256Hex,
   canonicalCampaignJson,
@@ -45,6 +46,7 @@ import {
   type CampaignTraceRecord,
   type CampaignVerificationOptions,
   type ControllerStatus,
+  type ConvergenceIncident,
   type EngineCommand,
   type IncidentReason,
   type OperatorEventCapability,
@@ -106,7 +108,7 @@ export type PersistedConvergenceIncidentRecord = Readonly<{
   schema: typeof CAMPAIGN_SCHEMA_IDS.incident;
   incidentId: string;
   charterRevision: number;
-  status: "open" | "answered";
+  status: "open" | "answered" | "superseded-by-amendment";
   openedAtSeq: number;
   packet: PersistedIncidentPacket;
   incidentSha256: string;
@@ -119,6 +121,8 @@ export type PersistedConvergenceIncidentRecord = Readonly<{
     multiplexed: boolean;
     optIn: boolean;
   }> | null;
+  supersededAtSeq: number | null;
+  supersededByCharterRevision: number | null;
 }>;
 
 export type PersistedCampaignIncidentsStore = Readonly<{
@@ -865,9 +869,13 @@ export class CampaignStore {
     capability: OperatorEventCapability,
     command: Extract<CampaignOperatorCommand, { op: typeof OperatorVerbs.amend }>,
     charterStrategy: PersistedCampaignCharterStrategy,
+    appendOptions: Pick<
+      CampaignStoreAppendOptions,
+      "unitsState" | "incidentsState"
+    > = {},
   ): Promise<CampaignStoreAppendResult> {
     const event = createCampaignOperatorEvent(capability, command);
-    return this.append(event, { charterStrategy });
+    return this.append(event, { charterStrategy, ...appendOptions });
   }
 
   async loadCharterStrategy(): Promise<PersistedCampaignCharterStrategy | null> {
@@ -1093,6 +1101,7 @@ export class CampaignStore {
       let validatedIncidentsState: PersistedCampaignIncidentsStore | undefined;
       let artifactSha256: string | undefined;
       let unitsSha256: string | undefined;
+      let incidentSha256: string | undefined;
 
       if (options?.goalContract !== undefined && step.entry.accepted) {
         const parsedGoal = parseCampaignGoalContract(options.goalContract);
@@ -1178,7 +1187,7 @@ export class CampaignStore {
             "Event must carry matching incidentSha256 when persisting campaign incidents state.",
           );
         }
-        artifactSha256 = computedIncidentSha;
+        incidentSha256 = computedIncidentSha;
       }
 
       const authorizedPrivileged =
@@ -1191,6 +1200,7 @@ export class CampaignStore {
         recordSha256: campaignSha256Hex(serializeCampaignRecord(nextRecord)),
         ...(artifactSha256 !== undefined ? { artifactSha256 } : {}),
         ...(unitsSha256 !== undefined ? { unitsSha256 } : {}),
+        ...(incidentSha256 !== undefined ? { incidentSha256 } : {}),
       };
 
       const status = toControllerStatus(step.state, step.entry);
@@ -2292,7 +2302,8 @@ function getDescriptorUnitsSha256(
   if (
     descriptor.channel === "operator" &&
     (descriptor.op === OperatorVerbs.checkpoint ||
-      descriptor.op === OperatorVerbs.answer)
+      descriptor.op === OperatorVerbs.answer ||
+      descriptor.op === OperatorVerbs.amend)
   ) {
     return descriptor.unitsSha256;
   }
@@ -2328,7 +2339,8 @@ function getDescriptorIncidentSha256(
   }
   if (
     descriptor.channel === "operator" &&
-    descriptor.op === OperatorVerbs.answer
+    (descriptor.op === OperatorVerbs.answer ||
+      descriptor.op === OperatorVerbs.amend)
   ) {
     return descriptor.incidentSha256;
   }
@@ -2353,6 +2365,7 @@ type ParsedTxStage = Readonly<{
   recordSha256: string;
   artifactSha256?: string;
   unitsSha256?: string;
+  incidentSha256?: string;
 }>;
 
 function parseTxStageSnapshot(
@@ -2377,6 +2390,7 @@ function parseTxStageSnapshot(
     "recordSha256",
     "artifactSha256",
     "unitsSha256",
+    "incidentSha256",
   ]);
   if (
     Reflect.ownKeys(raw).some((k) => typeof k !== "string" || !allowed.has(k))
@@ -2409,6 +2423,13 @@ function parseTxStageSnapshot(
   ) {
     return null;
   }
+  if (
+    raw.incidentSha256 !== undefined &&
+    (typeof raw.incidentSha256 !== "string" ||
+      !TX_STAGE_SHA256_RE.test(raw.incidentSha256))
+  ) {
+    return null;
+  }
   return {
     seq: raw.seq,
     authorizedPrivileged: raw.authorizedPrivileged,
@@ -2418,6 +2439,9 @@ function parseTxStageSnapshot(
       ? { artifactSha256: raw.artifactSha256 }
       : {}),
     ...(raw.unitsSha256 !== undefined ? { unitsSha256: raw.unitsSha256 } : {}),
+    ...(raw.incidentSha256 !== undefined
+      ? { incidentSha256: raw.incidentSha256 }
+      : {}),
   };
 }
 
@@ -2467,7 +2491,8 @@ function tryRecoverPendingStagedEvidenceLine(
         lastLine.event.op === AgentOps.incident)) ||
     (lastLine.event.channel === "operator" &&
       (lastLine.event.op === OperatorVerbs.checkpoint ||
-        lastLine.event.op === OperatorVerbs.answer)) ||
+        lastLine.event.op === OperatorVerbs.answer ||
+        lastLine.event.op === OperatorVerbs.amend)) ||
     (lastLine.event.channel === "engine" &&
       lastLine.event.op === EngineOps.verify);
 
@@ -2484,11 +2509,16 @@ function tryRecoverPendingStagedEvidenceLine(
       canonicalCampaignJson(lastLine.event),
     );
     const traceIncidentSha256 = getTraceEventIncidentSha256(lastLine);
+    const isAmendOp =
+      lastLine.event.channel === "operator" &&
+      lastLine.event.op === OperatorVerbs.amend;
     if (
       txStage.seq !== seq ||
       txStage.authorizedPrivileged !== expectedAuthorizedPrivileged ||
       txStage.eventSha256 !== expectedEventSha256 ||
-      txStage.artifactSha256 !== traceIncidentSha256
+      txStage.incidentSha256 !== traceIncidentSha256 ||
+      (!isAmendOp && txStage.artifactSha256 !== undefined) ||
+      (isAmendOp && txStage.artifactSha256 === undefined)
     ) {
       return undefined;
     }
@@ -2520,6 +2550,25 @@ function tryRecoverPendingStagedEvidenceLine(
     );
     if (txStage.recordSha256 !== expectedRecordSha256) {
       return undefined;
+    }
+
+    let charterArtifactSha256: string | undefined;
+    if (
+      lastLine.event.channel === "operator" &&
+      lastLine.event.op === OperatorVerbs.amend
+    ) {
+      if (!snap.charterStage.exists || snap.charterStage.nonRegular) {
+        return undefined;
+      }
+      const checkedCharter = parseCharterStrategySnapshotForCommitments(
+        snap.charterStage,
+        lastLine.event.charter,
+        txStage.artifactSha256,
+      );
+      if (!checkedCharter.ok) {
+        return undefined;
+      }
+      charterArtifactSha256 = txStage.artifactSha256;
     }
 
     const traceUnitsSha256 = getTraceEventUnitsSha256(lastLine);
@@ -2589,11 +2638,14 @@ function tryRecoverPendingStagedEvidenceLine(
       authorizedPrivileged: expectedAuthorizedPrivileged,
       eventSha256: expectedEventSha256,
       recordSha256: expectedRecordSha256,
-      ...(traceIncidentSha256 !== undefined
-        ? { artifactSha256: traceIncidentSha256 }
+      ...(charterArtifactSha256 !== undefined
+        ? { artifactSha256: charterArtifactSha256 }
         : {}),
       ...(traceUnitsSha256 !== undefined
         ? { unitsSha256: traceUnitsSha256 }
+        : {}),
+      ...(traceIncidentSha256 !== undefined
+        ? { incidentSha256: traceIncidentSha256 }
         : {}),
     });
   }
@@ -4211,6 +4263,8 @@ const INCIDENT_RECORD_KEYS = new Set<string>([
   "answeredAtSeq",
   "answer",
   "answerProvenance",
+  "supersededAtSeq",
+  "supersededByCharterRevision",
 ]);
 
 const INCIDENT_PROVENANCE_KEYS = new Set<string>([
@@ -4385,7 +4439,9 @@ function parsePersistedConvergenceIncidentRecord(
     typeof value.charterRevision !== "number" ||
     !Number.isSafeInteger(value.charterRevision) ||
     value.charterRevision < 1 ||
-    (value.status !== "open" && value.status !== "answered") ||
+    (value.status !== "open" &&
+      value.status !== "answered" &&
+      value.status !== "superseded-by-amendment") ||
     typeof value.openedAtSeq !== "number" ||
     !Number.isSafeInteger(value.openedAtSeq) ||
     value.openedAtSeq < 0 ||
@@ -4417,7 +4473,9 @@ function parsePersistedConvergenceIncidentRecord(
     if (
       value.answeredAtSeq !== null ||
       value.answer !== null ||
-      value.answerProvenance !== null
+      value.answerProvenance !== null ||
+      value.supersededAtSeq !== null ||
+      value.supersededByCharterRevision !== null
     ) {
       return null;
     }
@@ -4433,10 +4491,45 @@ function parsePersistedConvergenceIncidentRecord(
       answeredAtSeq: null,
       answer: null,
       answerProvenance: null,
+      supersededAtSeq: null,
+      supersededByCharterRevision: null,
+    };
+  }
+
+  if (value.status === "superseded-by-amendment") {
+    if (
+      value.answeredAtSeq !== null ||
+      value.answer !== null ||
+      value.answerProvenance !== null ||
+      typeof value.supersededAtSeq !== "number" ||
+      !Number.isSafeInteger(value.supersededAtSeq) ||
+      value.supersededAtSeq <= value.openedAtSeq ||
+      typeof value.supersededByCharterRevision !== "number" ||
+      !Number.isSafeInteger(value.supersededByCharterRevision) ||
+      value.supersededByCharterRevision < value.charterRevision
+    ) {
+      return null;
+    }
+    return {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      incidentId: value.incidentId,
+      charterRevision: value.charterRevision,
+      status: "superseded-by-amendment",
+      openedAtSeq: value.openedAtSeq,
+      packet,
+      incidentSha256: value.incidentSha256,
+      shortDigest: value.shortDigest,
+      answeredAtSeq: null,
+      answer: null,
+      answerProvenance: null,
+      supersededAtSeq: value.supersededAtSeq,
+      supersededByCharterRevision: value.supersededByCharterRevision,
     };
   }
 
   if (
+    value.supersededAtSeq !== null ||
+    value.supersededByCharterRevision !== null ||
     typeof value.answeredAtSeq !== "number" ||
     !Number.isSafeInteger(value.answeredAtSeq) ||
     value.answeredAtSeq <= value.openedAtSeq ||
@@ -4473,6 +4566,8 @@ function parsePersistedConvergenceIncidentRecord(
       multiplexed: value.answerProvenance.multiplexed,
       optIn: value.answerProvenance.optIn,
     },
+    supersededAtSeq: null,
+    supersededByCharterRevision: null,
   };
 }
 
@@ -4569,6 +4664,13 @@ function validateIncidentsStateAgainstCampaignState(
       optIn: boolean;
     }
   >();
+  const traceSupersedesByIncidentId = new Map<
+    string,
+    {
+      seq: number;
+      charterRevision: number;
+    }
+  >();
   let expectedActiveFromAIncident: string | null = null;
 
   for (const line of lines) {
@@ -4603,6 +4705,17 @@ function validateIncidentsStateAgainstCampaignState(
         });
       }
       if (expectedActiveFromAIncident === answerEv.incidentId) {
+        expectedActiveFromAIncident = null;
+      }
+    } else if (
+      line.event.channel === "operator" &&
+      line.event.op === OperatorVerbs.amend
+    ) {
+      if (expectedActiveFromAIncident !== null) {
+        traceSupersedesByIncidentId.set(expectedActiveFromAIncident, {
+          seq: line.seq,
+          charterRevision: line.event.charter.revision,
+        });
         expectedActiveFromAIncident = null;
       }
     }
@@ -4651,6 +4764,7 @@ function validateIncidentsStateAgainstCampaignState(
       };
     }
     const trAnswer = traceAnswersByIncidentId.get(rec.incidentId);
+    const trSupersede = traceSupersedesByIncidentId.get(rec.incidentId);
     if (trAnswer) {
       if (
         rec.status !== "answered" ||
@@ -4659,17 +4773,33 @@ function validateIncidentsStateAgainstCampaignState(
         rec.answerProvenance?.attribution !== trAnswer.attribution ||
         rec.answerProvenance?.operatorChannel !== trAnswer.operatorChannel ||
         rec.answerProvenance?.multiplexed !== trAnswer.multiplexed ||
-        rec.answerProvenance?.optIn !== trAnswer.optIn
+        rec.answerProvenance?.optIn !== trAnswer.optIn ||
+        rec.supersededAtSeq !== null ||
+        rec.supersededByCharterRevision !== null
       ) {
         return {
           ok: false,
           error: `Campaign incident answer for ${rec.incidentId} does not match verified trace`,
         };
       }
+    } else if (trSupersede) {
+      if (
+        rec.status !== "superseded-by-amendment" ||
+        rec.supersededAtSeq !== trSupersede.seq ||
+        rec.supersededByCharterRevision !== trSupersede.charterRevision ||
+        rec.answeredAtSeq !== null ||
+        rec.answer !== null ||
+        rec.answerProvenance !== null
+      ) {
+        return {
+          ok: false,
+          error: `Campaign incident amendment disposition for ${rec.incidentId} does not match verified trace`,
+        };
+      }
     } else if (rec.status !== "open") {
       return {
         ok: false,
-        error: `Campaign incident ${rec.incidentId} is marked answered without verified trace answer`,
+        error: `Campaign incident ${rec.incidentId} is not open despite lacking verified trace resolution`,
       };
     }
   }
@@ -4733,6 +4863,7 @@ function verifyBoundIncidents(
     }
   | { ok: false; error: string } {
   const boundAgentIncidentIds = new Set<string>();
+  let activeBoundIncidentId: string | null = null;
   let latestTraceIncidentSha256: string | undefined;
 
   for (const line of lines) {
@@ -4744,6 +4875,7 @@ function verifyBoundIncidents(
     ) {
       if (traceIncidentSha !== undefined) {
         boundAgentIncidentIds.add(line.event.incident.id);
+        activeBoundIncidentId = line.event.incident.id;
       } else if (latestTraceIncidentSha256 !== undefined) {
         return {
           ok: false,
@@ -4756,16 +4888,32 @@ function verifyBoundIncidents(
       line.event?.channel === "operator" &&
       line.event.op === OperatorVerbs.answer &&
       boundAgentIncidentIds.has(line.event.incidentId);
+    const isAcceptedAmendWhileBoundIncidentOpen =
+      line.entry.accepted === true &&
+      line.event?.channel === "operator" &&
+      line.event.op === OperatorVerbs.amend &&
+      activeBoundIncidentId !== null;
 
-    if (isAcceptedAnswerForBoundIncident && traceIncidentSha === undefined) {
+    if (
+      (isAcceptedAnswerForBoundIncident || isAcceptedAmendWhileBoundIncidentOpen) &&
+      traceIncidentSha === undefined
+    ) {
       return {
         ok: false,
         error: `Campaign incident event at ${line.seq} is missing incidentSha256 commitment`,
       };
     }
+    if (isAcceptedAnswerForBoundIncident && line.event?.channel === "operator" && line.event.op === OperatorVerbs.answer) {
+      if (activeBoundIncidentId === line.event.incidentId) {
+        activeBoundIncidentId = null;
+      }
+    } else if (isAcceptedAmendWhileBoundIncidentOpen) {
+      activeBoundIncidentId = null;
+    }
+
     if (traceIncidentSha !== undefined) {
-      const evArtifactSha = evidenceLines?.[line.seq]?.artifactSha256;
-      if (evArtifactSha !== traceIncidentSha) {
+      const evIncidentSha = evidenceLines?.[line.seq]?.incidentSha256;
+      if (evIncidentSha !== traceIncidentSha) {
         return {
           ok: false,
           error: `Campaign incidents commitment mismatch between trace and evidence at ${line.seq}`,
@@ -4777,16 +4925,11 @@ function verifyBoundIncidents(
 
   if (evidenceLines) {
     for (let i = 0; i < evidenceLines.length; i++) {
-      const evArtifactSha = evidenceLines[i]!.artifactSha256;
+      const evIncidentSha = evidenceLines[i]!.incidentSha256;
       const line = lines[i];
-      const isIncidentOrAnswer =
-        line?.event !== null &&
-        line?.event !== undefined &&
-        ((line.event.channel === "agent" && line.event.op === AgentOps.incident) ||
-          (line.event.channel === "operator" && line.event.op === OperatorVerbs.answer));
-      if (isIncidentOrAnswer && evArtifactSha !== undefined) {
+      if (evIncidentSha !== undefined) {
         const traceIncidentSha = line ? getTraceEventIncidentSha256(line) : undefined;
-        if (traceIncidentSha !== evArtifactSha) {
+        if (traceIncidentSha !== evIncidentSha) {
           return {
             ok: false,
             error: `Campaign incidents commitment mismatch between evidence and trace at ${i}`,
@@ -4857,6 +5000,133 @@ function verifyBoundIncidents(
     incidentsState,
     promoteIncidentsStage,
   };
+}
+
+function getCoveredUnitIdsForIncidentId(
+  incidentId: string,
+  traceLines: readonly PersistedCampaignTraceLine[],
+  incidentsStore: PersistedCampaignIncidentsStore | null,
+): string[] {
+  const rec = incidentsStore?.incidents.find(
+    (entry) => entry.incidentId === incidentId,
+  );
+  if (rec) {
+    return [...rec.packet.workAffected];
+  }
+  const verifyUnits: string[] = [];
+  for (const line of traceLines) {
+    if (
+      line.entry.accepted === true &&
+      line.event?.channel === "engine" &&
+      line.event.op === EngineOps.verify &&
+      line.event.convergenceIncident?.id === incidentId &&
+      line.event.workUnit !== undefined
+    ) {
+      verifyUnits.push(line.event.workUnit);
+    }
+  }
+  return verifyUnits;
+}
+
+export function getActiveIncidentCoveredUnitIds(
+  traceLines: readonly PersistedCampaignTraceLine[],
+  activeIncident: ConvergenceIncident | null,
+  incidentsStore: PersistedCampaignIncidentsStore | null,
+): readonly string[] {
+  if (!activeIncident) {
+    return [];
+  }
+  return getCoveredUnitIdsForIncidentId(
+    activeIncident.id,
+    traceLines,
+    incidentsStore,
+  );
+}
+
+export function findQueuedConvergenceVerifyUnitIds(
+  traceLines: readonly PersistedCampaignTraceLine[],
+  queueState: WorkUnitQueueState | null,
+  activeIncident: ConvergenceIncident | null,
+  incidentsStore: PersistedCampaignIncidentsStore | null,
+): readonly string[] {
+  if (!queueState) {
+    return [];
+  }
+  const activeCovered = new Set(
+    getActiveIncidentCoveredUnitIds(traceLines, activeIncident, incidentsStore),
+  );
+  const sawFailedVerify = new Set<string>();
+  const lastIsReportNeedsHuman = new Set<string>();
+
+  for (const line of traceLines) {
+    if (line.entry.accepted !== true || !line.event) {
+      continue;
+    }
+    const ev = line.event;
+    if (
+      ev.channel === "operator" &&
+      (ev.op === OperatorVerbs.decide || ev.op === OperatorVerbs.amend)
+    ) {
+      sawFailedVerify.clear();
+      lastIsReportNeedsHuman.clear();
+      continue;
+    }
+    if (ev.channel === "operator" && ev.op === OperatorVerbs.answer) {
+      for (const uId of getCoveredUnitIdsForIncidentId(
+        ev.incidentId,
+        traceLines,
+        incidentsStore,
+      )) {
+        sawFailedVerify.delete(uId);
+        lastIsReportNeedsHuman.delete(uId);
+      }
+      continue;
+    }
+    if (
+      ev.channel === "engine" &&
+      ev.op === EngineOps.verify &&
+      ev.workUnit !== undefined
+    ) {
+      if (ev.passed === false) {
+        sawFailedVerify.add(ev.workUnit);
+        lastIsReportNeedsHuman.delete(ev.workUnit);
+      } else if (ev.passed === true && ev.closesUnit === true) {
+        sawFailedVerify.delete(ev.workUnit);
+        lastIsReportNeedsHuman.delete(ev.workUnit);
+      }
+      continue;
+    }
+    if (
+      ev.channel === "agent" &&
+      ev.op === AgentOps.report &&
+      ev.workUnit !== undefined
+    ) {
+      if (ev.outcome === UnitReportOutcomes.needsHuman) {
+        lastIsReportNeedsHuman.add(ev.workUnit);
+      } else if (
+        ev.outcome === UnitReportOutcomes.resume ||
+        ev.outcome === UnitReportOutcomes.unblock
+      ) {
+        lastIsReportNeedsHuman.delete(ev.workUnit);
+      }
+    }
+  }
+
+  const queued: string[] = [];
+  for (const unit of queueState.units) {
+    if (
+      unit.state === WorkUnitStates.needsHuman &&
+      !activeCovered.has(unit.id) &&
+      unit.recoverCount >= queueState.bounds.recoverLimit &&
+      unit.reopenCount >= queueState.bounds.reopenLimit &&
+      sawFailedVerify.has(unit.id) &&
+      !lastIsReportNeedsHuman.has(unit.id) &&
+      unit.humanReason === "Verification bounds exhausted"
+    ) {
+      queued.push(unit.id);
+    }
+  }
+  return queued;
 }
 
 async function writeAtomicJsonArtifact(

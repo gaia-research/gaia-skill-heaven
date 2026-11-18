@@ -119,6 +119,7 @@ export type PersistedCampaignEvidenceLine = Readonly<{
   recordSha256: string;
   artifactSha256?: string;
   unitsSha256?: string;
+  incidentSha256?: string;
 }>;
 
 export type ParsedCampaignEvidenceLines =
@@ -137,6 +138,7 @@ export function formatCampaignEvidenceLine(line: PersistedCampaignEvidenceLine):
     recordSha256: line.recordSha256,
     ...(line.artifactSha256 !== undefined ? { artifactSha256: line.artifactSha256 } : {}),
     ...(line.unitsSha256 !== undefined ? { unitsSha256: line.unitsSha256 } : {}),
+    ...(line.incidentSha256 !== undefined ? { incidentSha256: line.incidentSha256 } : {}),
   });
 }
 
@@ -151,6 +153,7 @@ const EVIDENCE_ALLOWED_KEYS = new Set([
   "recordSha256",
   "artifactSha256",
   "unitsSha256",
+  "incidentSha256",
 ]);
 
 function parsePlainEvidenceLineObject(rawObj: unknown, expectedSeq: number): PersistedCampaignEvidenceLine | null {
@@ -163,7 +166,7 @@ function parsePlainEvidenceLineObject(rawObj: unknown, expectedSeq: number): Per
     const desc = Object.getOwnPropertyDescriptor(rawObj, required);
     if (!desc || !Object.hasOwn(desc, "value") || !desc.enumerable) return null;
   }
-  for (const optional of ["artifactSha256", "unitsSha256"] as const) {
+  for (const optional of ["artifactSha256", "unitsSha256", "incidentSha256"] as const) {
     if (Object.hasOwn(rawObj, optional)) {
       const desc = Object.getOwnPropertyDescriptor(rawObj, optional);
       if (!desc || !Object.hasOwn(desc, "value") || !desc.enumerable || !isSha256Hex(desc.value)) {
@@ -186,6 +189,7 @@ function parsePlainEvidenceLineObject(rawObj: unknown, expectedSeq: number): Per
     recordSha256: rawObj.recordSha256,
     ...(Object.hasOwn(rawObj, "artifactSha256") ? { artifactSha256: rawObj.artifactSha256 as string } : {}),
     ...(Object.hasOwn(rawObj, "unitsSha256") ? { unitsSha256: rawObj.unitsSha256 as string } : {}),
+    ...(Object.hasOwn(rawObj, "incidentSha256") ? { incidentSha256: rawObj.incidentSha256 as string } : {}),
   });
 }
 

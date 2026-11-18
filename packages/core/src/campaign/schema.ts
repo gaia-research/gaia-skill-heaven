@@ -149,7 +149,7 @@ const event: Check = v => {
     const provenanceOptional = ["attribution", "operatorChannel", "multiplexed", "optIn"] as const;
     switch (o.value) {
       case O.decide: return object(v, { ...base, ...provenanceFields, action: member(Object.values(D)), charterRevision: nat }, provenanceOptional);
-      case O.amend: return object(v, { ...base, ...provenanceFields, charter }, provenanceOptional);
+      case O.amend: return object(v, { ...base, ...provenanceFields, charter, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
       case O.answer: return object(v, { ...base, ...provenanceFields, incidentId: text, answer: text, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
       case O.checkpoint: return object(v, { ...base, ...provenanceFields, unitsSha256: sha256 }, [...provenanceOptional, "unitsSha256"]);
       case O.stop: return object(v, { ...base, ...provenanceFields }, provenanceOptional);

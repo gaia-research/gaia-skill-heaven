@@ -700,7 +700,7 @@ export type IncidentPacketRenderInput = Readonly<{
   shortDigest?: string | null;
   charterRevision?: number | null;
   openedAtSeq?: number | null;
-  status?: "open" | "answered" | null;
+  status?: "open" | "answered" | "superseded-by-amendment" | null;
   packet?: Partial<PersistedIncidentPacket> | null;
   record?: PersistedConvergenceIncidentRecord | null;
   stateIncident?: ConvergenceIncident | null;
