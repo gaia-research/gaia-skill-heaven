@@ -226,7 +226,7 @@
    "tier": "standard",
    "team": null,
    "worker": "Pi: Sol xhigh lead (agy Argon lead capped before writing anything)",
-   "branch": "arbor/ultra-126-human-led (gaia-skill-tree)",
+   "branch": "review/meta/arbor-ultra-126-human-led (gaia-skill-tree)",
    "pr": null,
    "head": null,
    "terra": "pending",
@@ -239,7 +239,7 @@
    "tier": "heavy",
    "team": null,
    "worker": "Pi: Sol xhigh lead (agy Argon lead capped before writing anything)",
-   "branch": "arbor/ultra-126-retrieval-index (gaia-skill-tree)",
+   "branch": "infra/arbor-ultra-126-retrieval-index (gaia-skill-tree)",
    "pr": null,
    "head": null,
    "terra": "pending",
@@ -1281,6 +1281,25 @@
    "terra": "not applicable",
    "outcome": "done; lanes continue as Pi lanes",
    "risk": "Each unit now has work from up to three models (Neon Orchestrator, Argon, Sol); each handoff must say which did which. Repair lanes 2 and 6 were built through several revisions of their briefs on 2026-11-22, so the new leads must check the code against the final wording before continuing. Where a lane was dispatched as: repair lane 2 (source committed at 7fdd0aa, in its Terra loop), repair lane 6 (13 files uncommitted), U7 (probes P2 to P5 recorded, 2 files uncommitted), TREE-ARBOR and TREE-INDEX (nothing written). The orchestrator's own D-025 slices also move to the reviewer on the openai provider."
+  },
+  {
+   "id": "D-050",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R6, TREE-INDEX, TREE-ARBOR",
+   "problem": "Two Pi leads reported BLOCKED within minutes, both correctly. Repair lane 6: F31 changes the gate's refusal codes, and the core test that pins them (packages/core/test/campaign-u5.test.ts) was reserved for repair lane 2. TREE-INDEX: the brief's branch name (arbor/...) is rejected by the Tree's branch-scope CI, and the brief says to stop where it conflicts with the Tree's CLAUDE.md.",
+   "options": [
+    "Grant the file; rename the Tree branches to listed scopes and accept a red scope check on pull requests into the dev branch",
+    "Ask the founder for a scope exception"
+   ],
+   "selected": "Repair lane 6 owns packages/core/test/campaign-u5.test.ts (repair lane 2's brief updated to match). The Tree branches become infra/arbor-ultra-126-retrieval-index and review/meta/arbor-ultra-126-human-led; both open pull requests into dev/arbor-ultra-126. A red branch-scope check there is accepted and stated in the pull request body; the lanes do not add the skip-scope-check label.",
+   "reason": "The core test belongs with the code it pins. For the Tree, its own CLAUDE.md says the integration branch does not have to be green, that scopes are for naming with leniency expected, and that only the merge of integration into main is gated, which is the founder's.",
+   "authority": "D-047; gaia-skill-tree CLAUDE.md (branching strategies, branch scope)",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "briefs updated; lanes told",
+   "risk": "The merge of dev/arbor-ultra-126 into the Tree's main crosses scopes and may need the skip-scope-check label, which only the founder applies."
   }
  ],
  "blockers": [],

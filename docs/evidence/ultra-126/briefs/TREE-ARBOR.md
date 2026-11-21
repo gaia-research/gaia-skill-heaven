@@ -1,7 +1,7 @@
 # TREE-ARBOR: propose Arbor claims for the skills a campaign must not summon by itself (tier: standard)
 
 **You work in `gaia-skill-tree`, not in `gaia-skill-heaven`.** Your worktree is a checkout
-of the Tree on branch `arbor/ultra-126-human-led`, cut from the Tree's `origin/main`.
+of the Tree on branch `review/meta/arbor-ultra-126-human-led`, cut from the Tree's `origin/main`.
 Read the Tree's own `CLAUDE.md` first and follow it; where it and this brief disagree,
 stop and report. Then read, in the Tree:
 
@@ -67,7 +67,17 @@ tooling, for the flagged skills whose **own instructions** support the claim.
 
 ## Branch, pull request, review
 
-- Commit as you go, one logical step per commit. Push `arbor/ultra-126-human-led`.
+**Branch name and the Tree's scope check (ruled 2026-11-22, D-050).** The Tree's
+`branch-scope` CI accepts only its listed prefixes, so this lane's branch is
+`review/meta/arbor-ultra-126-human-led`. Your change crosses scopes, and your pull request goes into the
+integration branch `dev/arbor-ultra-126`, not into `main`. The Tree's `CLAUDE.md` says
+the integration branch does not have to be green, that branch scopes are for naming and
+leniency is expected, and that the only CI that gates is integration into `main`. So a
+red `branch-scope` check on your pull request into `dev/arbor-ultra-126` is accepted:
+say so in the pull request body and in the handoff, do not add the `skip-scope-check`
+label yourself (that is the founder's), and keep every other check green.
+
+- Commit as you go, one logical step per commit. Push `review/meta/arbor-ultra-126-human-led`.
 - Create the integration branch `dev/arbor-ultra-126` from the Tree's `origin/main` and
   open a **draft** pull request from your branch into it. Write the body to a file and
   use `--body-file`. The founder may retarget it.
