@@ -15767,8 +15767,7 @@ function isCharterNamedVerifyCommand(command, charterCommands) {
   if (!isNonEmptyText(command) || !Array.isArray(charterCommands) || charterCommands.length === 0) {
     return false;
   }
-  const trimmed = command.trim();
-  return charterCommands.some((candidate) => isNonEmptyText(candidate) && candidate.trim() === trimmed);
+  return charterCommands.some((candidate) => candidate === command);
 }
 function canReceiptCloseUnit(receipt, unitId, charterCommands) {
   if (!isNonEmptyText(unitId)) return false;
@@ -21002,7 +21001,7 @@ var GOAL_CONTRACT_KEYS = [
   "humanOnlyOperations",
   "stopConditions"
 ];
-function parseNonEmptyTrimmedStringArray(arr) {
+function parseNonEmptyTrimmedStringArray(arr, preserveWhitespace = false) {
   if (!Array.isArray(arr) || Object.getPrototypeOf(arr) !== Array.prototype) {
     return null;
   }
@@ -21022,7 +21021,7 @@ function parseNonEmptyTrimmedStringArray(arr) {
     if (trimmed.length === 0) {
       return null;
     }
-    result.push(trimmed);
+    result.push(preserveWhitespace ? d.value : trimmed);
   }
   return result;
 }
@@ -21059,7 +21058,8 @@ function parseCampaignGoalContract(value) {
       descriptors.repositories.value
     );
     const acceptanceCommands = parseNonEmptyTrimmedStringArray(
-      descriptors.acceptanceCommands.value
+      descriptors.acceptanceCommands.value,
+      true
     );
     const humanOnlyOperations = parseNonEmptyTrimmedStringArray(
       descriptors.humanOnlyOperations.value
@@ -31702,7 +31702,7 @@ function renderControlStrategyLines(input) {
   } else {
     lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
     for (const cmd of acceptanceCommands) {
-      lines.push(`    - ${collapseLineControls(cmd)}`);
+      lines.push(collapseLineControls(cmd) === cmd ? `    - command: ${cmd}` : `    - command (JSON string): ${JSON.stringify(cmd)}`);
     }
   }
   if (charterTemplate.clauses.length === 0) {
@@ -37658,7 +37658,7 @@ function parseCharterProposalInput(rawArgs) {
     })
   };
 }
-function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, fallbackHumanOnly, fallbackAcceptanceCommands) {
+function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, fallbackHumanOnly, goalAcceptanceCommands) {
   const reconId = reconRecord.reconId;
   if (input.reconId !== void 0 && input.reconId !== reconId) {
     return {
@@ -37814,15 +37814,19 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
       "recon-cited"
     ]
   );
-  const rawAcceptanceCommands = input.acceptanceCommands ?? fallbackAcceptanceCommands ?? [];
-  const acceptanceCommands = rawAcceptanceCommands.filter(
-    (c) => typeof c === "string" && c.trim().length > 0
-  );
+  const acceptanceCommands = goalAcceptanceCommands ?? [];
   if (acceptanceCommands.length === 0) {
     return {
       ok: false,
       code: "missing-acceptance-commands",
-      message: "Proposal requires non-empty acceptanceCommands from the goal contract or proposal input."
+      message: "Proposal requires acceptanceCommands from the goal contract."
+    };
+  }
+  if (input.acceptanceCommands !== void 0 && (input.acceptanceCommands.length !== acceptanceCommands.length || input.acceptanceCommands.some((command, index) => command !== acceptanceCommands[index]))) {
+    return {
+      ok: false,
+      code: "invalid-proposal-input",
+      message: "Proposal commands must match the goal contract; change them on the operator channel."
     };
   }
   const baseCharter = {
@@ -40250,8 +40254,8 @@ async function executeReport(session, rawArgs) {
         `Cannot report verification for work unit "${unitId}" in state ${unit.state}.`
       );
     }
-    const command = typeof rawArgs.command === "string" ? rawArgs.command.trim() : "";
-    if (!command) {
+    const command = typeof rawArgs.command === "string" ? rawArgs.command : "";
+    if (command.trim().length === 0) {
       return refuseReport(
         store.state,
         status,
