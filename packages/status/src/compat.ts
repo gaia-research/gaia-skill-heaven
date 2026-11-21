@@ -202,7 +202,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.1",
+          version: "0.1.2",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: ["/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied."],
           reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls — to observe, never to change"],

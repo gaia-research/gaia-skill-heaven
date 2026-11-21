@@ -43,7 +43,10 @@ user-scope install, but the install command itself is typed in a terminal sessio
 
 - **Reads:** the results of the Skill Heaven summon tool, the `/skill-*` commands you submit, and
   `Read` and `Agent` tool calls — only to observe them.
-- **Hooks:** one `SessionStart` command hook (`startup` and `clear`), visible in `claude plugin details` and `/hooks`. It runs `scripts/session-context.mjs`, which reads the one option below and prints one line. It reads no file, writes nothing and calls no network. Skill Heaven Core installs no hook at all.
+- **Hooks:** two `SessionStart` command hooks, visible in `claude plugin details` and `/hooks`:
+  - `startup|clear`: runs `scripts/session-context.mjs`, which reads the `session_context` option below and prints one line when `on` (empty when `off`).
+  - `resume|compact`: runs `scripts/campaign-context.mjs`, which checks only this session's disposable root for a live campaign and prints its factual digest when present (empty otherwise).
+  Both hooks are read-only, write nothing and call no network. Skill Heaven Core installs no hook at all.
 - **Writes:** nothing of its own to disk and nothing to your settings. State lives in the session only and is gone when it ends. (The summon engine keeps its own session directory, including for a `/lens` preview.)
 - **Network:** none of its own. `/lens` calls the bundled summon tool, which fetches the skill source.
 - **What the model can read:** the one-line result of `/lens` and `/heaven` is a row the model can see. It is fixed text and carries nothing a skill source, a tool error or a refusal supplied; all detail stays in the band and the pane.
