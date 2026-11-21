@@ -1,0 +1,2710 @@
+{
+ "schema": "skill-heaven.ultra-126.publish-class-rulings/v1",
+ "status": "proposal input for the Tree; not an Arbor record and not accepted labels",
+ "provenance": {
+  "extractedFrom": "packages/skill-summon/src/campaign/gate.ts (COMMITTED_CATALOG_T8_REVIEW) at integration commit a19f248",
+  "catalog": {
+   "file": "plugins/skill-heaven/data/skill-index.json",
+   "source": "https://gaiaskilltree.com",
+   "sourceVersion": "v8.29.1",
+   "sourceRevision": "dc07528884a759dbd3668d4a0007469265ab396f",
+   "generatedAt": "2026-10-30T16:08:17.792Z"
+  },
+  "classifiedBy": "an AI worker (Claude Opus 5.5 medium, unit U5, 2026-11-18)",
+  "readBy": "an AI reviewer (Terra) against the catalog, review record docs/evidence/ultra-126/reviews/U5-aac8536-s1a.md",
+  "humanReviewed": false
+ },
+ "classes": {
+  "publish-to-external-channels": "the skill itself posts, comments, reviews, approves, assigns, merges, pushes, opens or closes PRs or issues, publishes releases or registry entries, deploys, sends email or social posts, writes shared spreadsheets, wikis or sites, pushes to a model hub, or manages hosted SaaS or cloud state",
+  "secret-bearing-writes": "the skill configures, injects or persists credentials, cookies, API keys or OAuth tokens",
+  "destructive-infra-mutation": "the skill applies destructive infrastructure changes",
+  "schema-queue-migrations": "the skill applies migrations to hosted databases or queues",
+  "null": "reviewed: none of the above (local-only guides, linters, reviewers that report without posting, read-only lookups, drafting that never auto-posts, local commits, generic browser drivers with no credential write)"
+ },
+ "suiteRule": "a suite with any classed component takes that component's class",
+ "counts": {
+  "null": 334,
+  "publish-to-external-channels": 57,
+  "schema-queue-migrations": 2,
+  "secret-bearing-writes": 7
+ },
+ "rulings": [
+  {
+   "id": "0xdarkmatter/pytest-patterns",
+   "class": null,
+   "name": "Pytest Patterns",
+   "suiteComponents": []
+  },
+  {
+   "id": "Manavarya09/design-extract",
+   "class": null,
+   "name": "Design Extract",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/agent-skills",
+   "class": null,
+   "name": "Agent Skills",
+   "suiteComponents": [
+    "addy-osmani/code-review-and-quality",
+    "addy-osmani/code-simplification",
+    "addy-osmani/incremental-implementation",
+    "addy-osmani/performance-optimization",
+    "addy-osmani/planning-and-task-breakdown",
+    "addy-osmani/shipping-and-launch",
+    "addy-osmani/spec-driven-development",
+    "addy-osmani/test-driven-development"
+   ]
+  },
+  {
+   "id": "addy-osmani/api-and-interface-design",
+   "class": null,
+   "name": "api-and-interface-design",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/browser-testing-with-devtools",
+   "class": null,
+   "name": "browser-testing-with-devtools",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/ci-cd-and-automation",
+   "class": null,
+   "name": "ci-cd-and-automation",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/code-review-and-quality",
+   "class": null,
+   "name": "Code Review and Quality",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/code-simplification",
+   "class": null,
+   "name": "Code Simplification",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/constraint-driven-development",
+   "class": null,
+   "name": "constraint-driven-development",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/context-engineering",
+   "class": null,
+   "name": "context-engineering",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/deprecation-and-migration",
+   "class": "schema-queue-migrations",
+   "name": "deprecation-and-migration",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/documentation-and-adrs",
+   "class": null,
+   "name": "documentation-and-adrs",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/doubt-driven-development",
+   "class": null,
+   "name": "doubt-driven-development",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/frontend-ui-engineering",
+   "class": null,
+   "name": "frontend-ui-engineering",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/incremental-implementation",
+   "class": null,
+   "name": "Incremental Implementation",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/observability-and-instrumentation",
+   "class": null,
+   "name": "observability-and-instrumentation",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/performance-optimization",
+   "class": null,
+   "name": "Performance Optimization",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/planning-and-task-breakdown",
+   "class": null,
+   "name": "Planning and Task Breakdown",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/security-and-hardening",
+   "class": null,
+   "name": "security-and-hardening",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/shipping-and-launch",
+   "class": null,
+   "name": "Shipping and Launch",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/source-driven-development",
+   "class": null,
+   "name": "source-driven-development",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/spec-driven-development",
+   "class": null,
+   "name": "Spec-Driven Development",
+   "suiteComponents": []
+  },
+  {
+   "id": "addy-osmani/test-driven-development",
+   "class": null,
+   "name": "Test-Driven Development",
+   "suiteComponents": []
+  },
+  {
+   "id": "anthropic/pptx",
+   "class": null,
+   "name": "PPTX Editor",
+   "suiteComponents": []
+  },
+  {
+   "id": "anthropic/skill-creator",
+   "class": null,
+   "name": "Skill Creator",
+   "suiteComponents": []
+  },
+  {
+   "id": "anthropics/brand-guidelines",
+   "class": null,
+   "name": "Brand Guidelines",
+   "suiteComponents": []
+  },
+  {
+   "id": "anthropics/canvas-design",
+   "class": null,
+   "name": "Canvas Design",
+   "suiteComponents": []
+  },
+  {
+   "id": "aplaceforallmystuff/log-to-daily",
+   "class": null,
+   "name": "Log To Daily",
+   "suiteComponents": []
+  },
+  {
+   "id": "ayghri/i-have-adhd",
+   "class": null,
+   "name": "I Have ADHD",
+   "suiteComponents": []
+  },
+  {
+   "id": "balukosuri/autoresearch-universal",
+   "class": null,
+   "name": "AutoResearch",
+   "suiteComponents": []
+  },
+  {
+   "id": "bradautomates/watch",
+   "class": null,
+   "name": "Watch",
+   "suiteComponents": []
+  },
+  {
+   "id": "browser-use/browser-harness",
+   "class": null,
+   "name": "Browser Harness",
+   "suiteComponents": []
+  },
+  {
+   "id": "browserbase/browse",
+   "class": null,
+   "name": "Browse",
+   "suiteComponents": []
+  },
+  {
+   "id": "caioribeiroclw-pixel/evidence-attestation",
+   "class": null,
+   "name": "evidence-attestation",
+   "suiteComponents": []
+  },
+  {
+   "id": "citrolabs/ego-browser",
+   "class": null,
+   "name": "Ego Browser",
+   "suiteComponents": []
+  },
+  {
+   "id": "dietrichgebert/ponytail",
+   "class": null,
+   "name": "Ponytail",
+   "suiteComponents": []
+  },
+  {
+   "id": "disler/agent-fusion",
+   "class": null,
+   "name": "Agent Fusion",
+   "suiteComponents": [
+    "disler/auto-review",
+    "disler/opinion",
+    "disler/plan-synthesis"
+   ]
+  },
+  {
+   "id": "disler/auto-review",
+   "class": null,
+   "name": "Auto-Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "disler/opinion",
+   "class": null,
+   "name": "Opinion",
+   "suiteComponents": []
+  },
+  {
+   "id": "disler/plan-synthesis",
+   "class": null,
+   "name": "Plan Synthesis",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/attendees",
+   "class": null,
+   "name": "Attendees",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/count-checkin-by-church",
+   "class": "publish-to-external-channels",
+   "name": "Count Check-in by Church",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/export-attendees",
+   "class": "publish-to-external-channels",
+   "name": "Export Attendees",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/financial-assistance",
+   "class": "publish-to-external-channels",
+   "name": "Financial Assistance",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/resend-conference-emails-carefully-with-smtp",
+   "class": "publish-to-external-channels",
+   "name": "Resend Conference Emails Carefully with SMTP",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/speak-like-favor",
+   "class": null,
+   "name": "Speak Like Favor",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/ticket-transfer",
+   "class": "publish-to-external-channels",
+   "name": "Ticket Transfer",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/triage-conference",
+   "class": "publish-to-external-channels",
+   "name": "Triage Conference",
+   "suiteComponents": []
+  },
+  {
+   "id": "favorchurch/update-unique-churches",
+   "class": "publish-to-external-channels",
+   "name": "Update Unique Churches",
+   "suiteComponents": []
+  },
+  {
+   "id": "firecrawl/firecrawl-build-interact",
+   "class": null,
+   "name": "Firecrawl Interact",
+   "suiteComponents": []
+  },
+  {
+   "id": "firecrawl/firecrawl-build-onboarding",
+   "class": "secret-bearing-writes",
+   "name": "Firecrawl Onboarding",
+   "suiteComponents": []
+  },
+  {
+   "id": "firecrawl/firecrawl-build-scrape",
+   "class": null,
+   "name": "Firecrawl Scrape",
+   "suiteComponents": []
+  },
+  {
+   "id": "firecrawl/firecrawl-build-search",
+   "class": null,
+   "name": "Firecrawl Search",
+   "suiteComponents": []
+  },
+  {
+   "id": "firecrawl/firecrawl-research-index",
+   "class": null,
+   "name": "Firecrawl Research Index",
+   "suiteComponents": []
+  },
+  {
+   "id": "firecrawl/firecrawl-skills",
+   "class": "secret-bearing-writes",
+   "name": "Firecrawl Skills",
+   "suiteComponents": [
+    "firecrawl/firecrawl-build-interact",
+    "firecrawl/firecrawl-build-onboarding",
+    "firecrawl/firecrawl-build-scrape",
+    "firecrawl/firecrawl-build-search",
+    "firecrawl/firecrawl-research-index"
+   ]
+  },
+  {
+   "id": "gaia-research/ci-churn",
+   "class": null,
+   "name": "CI Churn",
+   "suiteComponents": []
+  },
+  {
+   "id": "gaia-research/cost",
+   "class": null,
+   "name": "Cost",
+   "suiteComponents": []
+  },
+  {
+   "id": "gaia-research/fuse",
+   "class": "publish-to-external-channels",
+   "name": "Fuse",
+   "suiteComponents": []
+  },
+  {
+   "id": "gaiabot/gaia-triage",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Triage (Internal)",
+   "suiteComponents": []
+  },
+  {
+   "id": "gaiabot/repo-docs-before-pr",
+   "class": null,
+   "name": "Repo Docs Before PR",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/academic-verify",
+   "class": null,
+   "name": "academic-verify",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/archive-crawler",
+   "class": null,
+   "name": "archive-crawler",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/benchmark",
+   "class": null,
+   "name": "Benchmark",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/benchmark-models",
+   "class": null,
+   "name": "Benchmark Models",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/blog-ingest",
+   "class": null,
+   "name": "blog-ingest",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/book-mirror",
+   "class": null,
+   "name": "book-mirror",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/brain-ops",
+   "class": null,
+   "name": "Brain Ops",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/browse",
+   "class": null,
+   "name": "Browse",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/bulk-ingestion",
+   "class": null,
+   "name": "bulk-ingestion",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/canary",
+   "class": null,
+   "name": "Canary",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/capture",
+   "class": null,
+   "name": "Capture",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/careful",
+   "class": null,
+   "name": "Careful",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/citation-graph-ingest",
+   "class": null,
+   "name": "citation-graph-ingest",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/codex",
+   "class": null,
+   "name": "Codex",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/concept-synthesis",
+   "class": null,
+   "name": "Concept Synthesis",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/context-audit",
+   "class": null,
+   "name": "context-audit",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/context-restore",
+   "class": null,
+   "name": "Context Restore",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/context-save",
+   "class": null,
+   "name": "Context Save",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/conversation-archive",
+   "class": null,
+   "name": "conversation-archive",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/cso",
+   "class": null,
+   "name": "CSO",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/data-research",
+   "class": null,
+   "name": "data-research",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/design-consultation",
+   "class": null,
+   "name": "Design Consultation",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/design-html",
+   "class": null,
+   "name": "Design HTML",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/design-review",
+   "class": null,
+   "name": "Design Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/design-shotgun",
+   "class": null,
+   "name": "Design Shotgun",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/devex-review",
+   "class": null,
+   "name": "DevEx Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/document-generate",
+   "class": null,
+   "name": "Document Generate",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/document-release",
+   "class": null,
+   "name": "Document Release",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/draft-in-voice",
+   "class": null,
+   "name": "draft-in-voice",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/fact-check",
+   "class": null,
+   "name": "fact-check",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/freeze",
+   "class": null,
+   "name": "Freeze",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/functional-area-resolver",
+   "class": null,
+   "name": "functional-area-resolver",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/garrytan",
+   "class": null,
+   "name": "Autoplan",
+   "suiteComponents": [
+    "garrytan/browse",
+    "garrytan/cso",
+    "garrytan/design-review",
+    "garrytan/office-hours"
+   ]
+  },
+  {
+   "id": "garrytan/gbrain",
+   "class": null,
+   "name": "GBrain",
+   "suiteComponents": [
+    "garrytan/brain-ops",
+    "garrytan/capture",
+    "garrytan/concept-synthesis"
+   ]
+  },
+  {
+   "id": "garrytan/gstack",
+   "class": "publish-to-external-channels",
+   "name": "Founder Mode",
+   "suiteComponents": [
+    "garrytan/benchmark",
+    "garrytan/benchmark-models",
+    "garrytan/browse",
+    "garrytan/canary",
+    "garrytan/careful",
+    "garrytan/codex",
+    "garrytan/context-restore",
+    "garrytan/context-save",
+    "garrytan/cso",
+    "garrytan/design-consultation",
+    "garrytan/design-html",
+    "garrytan/design-review",
+    "garrytan/design-shotgun",
+    "garrytan/devex-review",
+    "garrytan/document-generate",
+    "garrytan/document-release",
+    "garrytan/freeze",
+    "garrytan/garrytan",
+    "garrytan/gstack-upgrade",
+    "garrytan/guard",
+    "garrytan/health",
+    "garrytan/investigate",
+    "garrytan/land-and-deploy",
+    "garrytan/landing-report",
+    "garrytan/learn",
+    "garrytan/make-pdf",
+    "garrytan/office-hours",
+    "garrytan/open-gstack-browser",
+    "garrytan/pair-agent",
+    "garrytan/plan-ceo-review",
+    "garrytan/plan-design-review",
+    "garrytan/plan-devex-review",
+    "garrytan/plan-eng-review",
+    "garrytan/plan-tune",
+    "garrytan/qa",
+    "garrytan/qa-only",
+    "garrytan/retro",
+    "garrytan/review",
+    "garrytan/scrape",
+    "garrytan/setup-browser-cookies",
+    "garrytan/setup-deploy",
+    "garrytan/setup-gbrain",
+    "garrytan/ship",
+    "garrytan/skillify",
+    "garrytan/sync-gbrain",
+    "garrytan/unfreeze"
+   ]
+  },
+  {
+   "id": "garrytan/gstack-upgrade",
+   "class": "publish-to-external-channels",
+   "name": "GStack Upgrade",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/guard",
+   "class": null,
+   "name": "Guard",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/health",
+   "class": null,
+   "name": "Health",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/idea-lineage",
+   "class": null,
+   "name": "idea-lineage",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/investigate",
+   "class": null,
+   "name": "Investigate",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/land-and-deploy",
+   "class": "publish-to-external-channels",
+   "name": "Land and Deploy",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/landing-report",
+   "class": null,
+   "name": "Landing Report",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/learn",
+   "class": null,
+   "name": "Learn",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/make-pdf",
+   "class": null,
+   "name": "Make PDF",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/measure-before-you-fix",
+   "class": null,
+   "name": "measure-before-you-fix",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/meeting-ingestion",
+   "class": null,
+   "name": "meeting-ingestion",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/minion-orchestrator",
+   "class": null,
+   "name": "minion-orchestrator",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/office-hours",
+   "class": null,
+   "name": "Office Hours",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/open-gstack-browser",
+   "class": null,
+   "name": "Open GStack Browser",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/pair-agent",
+   "class": null,
+   "name": "Pair Agent",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/plan-ceo-review",
+   "class": null,
+   "name": "Plan CEO Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/plan-design-review",
+   "class": null,
+   "name": "Plan Design Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/plan-devex-review",
+   "class": null,
+   "name": "Plan DevEx Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/plan-eng-review",
+   "class": null,
+   "name": "Plan Eng Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/plan-tune",
+   "class": null,
+   "name": "Plan Tune",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/qa",
+   "class": null,
+   "name": "QA",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/qa-only",
+   "class": null,
+   "name": "QA Only",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/remote-mcp",
+   "class": "publish-to-external-channels",
+   "name": "remote-mcp",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/research-compendium",
+   "class": null,
+   "name": "research-compendium",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/retro",
+   "class": null,
+   "name": "Retro",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/review",
+   "class": null,
+   "name": "Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/scrape",
+   "class": null,
+   "name": "Scrape",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/setup-browser-cookies",
+   "class": "secret-bearing-writes",
+   "name": "Setup Browser Cookies",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/setup-deploy",
+   "class": "secret-bearing-writes",
+   "name": "Setup Deploy",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/setup-gbrain",
+   "class": null,
+   "name": "Setup GBrain",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/ship",
+   "class": "publish-to-external-channels",
+   "name": "Ship",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/signal-detector",
+   "class": null,
+   "name": "signal-detector",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/skill-autobench",
+   "class": null,
+   "name": "skill-autobench",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/skill-optimizer",
+   "class": null,
+   "name": "skill-optimizer",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/skillify",
+   "class": "publish-to-external-channels",
+   "name": "Skillify",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/strategic-reading",
+   "class": null,
+   "name": "strategic-reading",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/sync-gbrain",
+   "class": null,
+   "name": "Sync GBrain",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/two-tier-extraction",
+   "class": null,
+   "name": "two-tier-extraction",
+   "suiteComponents": []
+  },
+  {
+   "id": "garrytan/unfreeze",
+   "class": null,
+   "name": "Unfreeze",
+   "suiteComponents": []
+  },
+  {
+   "id": "glincker/readme-generator",
+   "class": null,
+   "name": "README Generator",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/alphafold-database-fetch-and-analyze",
+   "class": null,
+   "name": "Alphafold-Database-Fetch-And-Analyze",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/alphagenome-single-variant-analysis",
+   "class": null,
+   "name": "Alphagenome-Single-Variant-Analysis",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/chembl-database",
+   "class": null,
+   "name": "Chembl-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/clinical-trials-database",
+   "class": null,
+   "name": "Clinical-Trials-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/clinvar-database",
+   "class": null,
+   "name": "Clinvar-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/dbsnp-database",
+   "class": null,
+   "name": "Dbsnp-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/embl-ebi-ols",
+   "class": null,
+   "name": "Embl-Ebi-Ols",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/encode-ccres-database",
+   "class": null,
+   "name": "Encode-Ccres-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/ensembl-database",
+   "class": null,
+   "name": "Ensembl-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/foldseek-structural-search",
+   "class": null,
+   "name": "Foldseek-Structural-Search",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/gnomad-database",
+   "class": null,
+   "name": "Gnomad-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/gtex-database",
+   "class": null,
+   "name": "Gtex-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/human-protein-atlas-database",
+   "class": null,
+   "name": "Human-Protein-Atlas-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/interpro-database",
+   "class": null,
+   "name": "Interpro-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/jaspar-database",
+   "class": null,
+   "name": "Jaspar-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/literature-search-arxiv",
+   "class": null,
+   "name": "Literature-Search-Arxiv",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/literature-search-biorxiv",
+   "class": null,
+   "name": "Literature-Search-Biorxiv",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/literature-search-europepmc",
+   "class": null,
+   "name": "Literature-Search-Europepmc",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/literature-search-openalex",
+   "class": null,
+   "name": "Literature-Search-Openalex",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/ncbi-sequence-fetch",
+   "class": null,
+   "name": "Ncbi-Sequence-Fetch",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/openfda-database",
+   "class": null,
+   "name": "Openfda-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/opentargets-database",
+   "class": null,
+   "name": "Opentargets-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/pdb-database",
+   "class": null,
+   "name": "Pdb-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/protein-sequence-msa",
+   "class": null,
+   "name": "Protein-Sequence-Msa",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/protein-sequence-similarity-search",
+   "class": null,
+   "name": "Protein-Sequence-Similarity-Search",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/pubchem-database",
+   "class": null,
+   "name": "Pubchem-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/pubmed-database",
+   "class": null,
+   "name": "Pubmed-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/pymol",
+   "class": null,
+   "name": "Pymol",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/quickgo-database",
+   "class": null,
+   "name": "Quickgo-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/reactome-database",
+   "class": null,
+   "name": "Reactome-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/string-database",
+   "class": null,
+   "name": "String-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/ucsc-conservation-and-tfbs",
+   "class": null,
+   "name": "Ucsc-Conservation-And-Tfbs",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/unibind-database",
+   "class": null,
+   "name": "Unibind-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/uniprot-database",
+   "class": null,
+   "name": "Uniprot-Database",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/uv",
+   "class": null,
+   "name": "Uv",
+   "suiteComponents": []
+  },
+  {
+   "id": "google-deepmind/workflow-skill-creator",
+   "class": null,
+   "name": "Workflow-Skill-Creator",
+   "suiteComponents": []
+  },
+  {
+   "id": "gooseworks/browser-automation-notte",
+   "class": "secret-bearing-writes",
+   "name": "Browser Automation Notte",
+   "suiteComponents": []
+  },
+  {
+   "id": "gsd-build/get-shit-done",
+   "class": "publish-to-external-channels",
+   "name": "Get Shit Done",
+   "suiteComponents": [
+    "gsd-build/gsd-discuss-phase",
+    "gsd-build/gsd-execute-phase",
+    "gsd-build/gsd-plan-phase",
+    "gsd-build/gsd-ship",
+    "gsd-build/gsd-verify-work"
+   ]
+  },
+  {
+   "id": "gsd-build/gsd-discuss-phase",
+   "class": null,
+   "name": "GSD Discuss Phase",
+   "suiteComponents": []
+  },
+  {
+   "id": "gsd-build/gsd-execute-phase",
+   "class": null,
+   "name": "GSD Execute Phase",
+   "suiteComponents": []
+  },
+  {
+   "id": "gsd-build/gsd-plan-phase",
+   "class": null,
+   "name": "GSD Plan Phase",
+   "suiteComponents": []
+  },
+  {
+   "id": "gsd-build/gsd-ship",
+   "class": "publish-to-external-channels",
+   "name": "GSD Ship",
+   "suiteComponents": []
+  },
+  {
+   "id": "gsd-build/gsd-verify-work",
+   "class": null,
+   "name": "GSD Verify Work",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/embedded-captions",
+   "class": null,
+   "name": "Embedded Captions",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/faceless-explainer",
+   "class": null,
+   "name": "Faceless Explainer",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/figma",
+   "class": null,
+   "name": "Figma",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/general-video",
+   "class": null,
+   "name": "general-video",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/hyperframes",
+   "class": "publish-to-external-channels",
+   "name": "HyperFrames",
+   "suiteComponents": [
+    "heygen-com/embedded-captions",
+    "heygen-com/faceless-explainer",
+    "heygen-com/figma",
+    "heygen-com/hyperframes-animation",
+    "heygen-com/hyperframes-audio",
+    "heygen-com/hyperframes-cli",
+    "heygen-com/hyperframes-core",
+    "heygen-com/hyperframes-creative",
+    "heygen-com/hyperframes-keyframes",
+    "heygen-com/hyperframes-registry",
+    "heygen-com/media-use",
+    "heygen-com/motion-graphics",
+    "heygen-com/music-to-video",
+    "heygen-com/pr-to-video",
+    "heygen-com/product-launch-video",
+    "heygen-com/remotion-to-hyperframes",
+    "heygen-com/slideshow",
+    "heygen-com/talking-head-recut"
+   ]
+  },
+  {
+   "id": "heygen-com/hyperframes-animation",
+   "class": null,
+   "name": "HyperFrames Animation",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/hyperframes-audio",
+   "class": null,
+   "name": "Hyperframes Audio",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/hyperframes-cli",
+   "class": "publish-to-external-channels",
+   "name": "HyperFrames CLI",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/hyperframes-core",
+   "class": null,
+   "name": "HyperFrames Core",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/hyperframes-creative",
+   "class": null,
+   "name": "Hyperframes Creative",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/hyperframes-keyframes",
+   "class": null,
+   "name": "Hyperframes Keyframes",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/hyperframes-registry",
+   "class": "publish-to-external-channels",
+   "name": "Hyperframes Registry",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/media-use",
+   "class": null,
+   "name": "Media Use",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/motion-graphics",
+   "class": null,
+   "name": "Motion Graphics",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/music-to-video",
+   "class": null,
+   "name": "Music To Video",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/pr-to-video",
+   "class": null,
+   "name": "Pr To Video",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/product-launch-video",
+   "class": null,
+   "name": "Product Launch Video",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/remotion-to-hyperframes",
+   "class": null,
+   "name": "Remotion To Hyperframes",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/slideshow",
+   "class": null,
+   "name": "Slideshow",
+   "suiteComponents": []
+  },
+  {
+   "id": "heygen-com/talking-head-recut",
+   "class": null,
+   "name": "Talking Head Recut",
+   "suiteComponents": []
+  },
+  {
+   "id": "hikari9/auto-office",
+   "class": "publish-to-external-channels",
+   "name": "Auto Office",
+   "suiteComponents": [
+    "hikari9/office-submit"
+   ]
+  },
+  {
+   "id": "hikari9/office-submit",
+   "class": "publish-to-external-channels",
+   "name": "Office Submit",
+   "suiteComponents": []
+  },
+  {
+   "id": "huggingface/hf-cli",
+   "class": "publish-to-external-channels",
+   "name": "HF CLI",
+   "suiteComponents": []
+  },
+  {
+   "id": "huggingface/huggingface-datasets",
+   "class": null,
+   "name": "Hugging Face Datasets",
+   "suiteComponents": []
+  },
+  {
+   "id": "huggingface/huggingface-llm-trainer",
+   "class": "publish-to-external-channels",
+   "name": "Hugging Face LLM Trainer",
+   "suiteComponents": []
+  },
+  {
+   "id": "huggingface/huggingface-papers",
+   "class": null,
+   "name": "Hugging Face Papers",
+   "suiteComponents": []
+  },
+  {
+   "id": "huggingface/huggingface-vision-trainer",
+   "class": "publish-to-external-channels",
+   "name": "Hugging Face Vision Trainer",
+   "suiteComponents": []
+  },
+  {
+   "id": "huggingface/transformers-js",
+   "class": null,
+   "name": "Transformers.js",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/database-engineer",
+   "class": null,
+   "name": "Database Engineer",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/devops-engineer",
+   "class": "publish-to-external-channels",
+   "name": "DevOps Engineer",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/mcp-client",
+   "class": "secret-bearing-writes",
+   "name": "MCP Client",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/parallel-execution",
+   "class": null,
+   "name": "Parallel Execution",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/release",
+   "class": "publish-to-external-channels",
+   "name": "Release",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/requirements-engineer",
+   "class": null,
+   "name": "Requirements Engineer",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/security-engineer",
+   "class": null,
+   "name": "Security Engineer",
+   "suiteComponents": []
+  },
+  {
+   "id": "intelligentcode-ai/user-tester",
+   "class": null,
+   "name": "User Tester",
+   "suiteComponents": []
+  },
+  {
+   "id": "juliusbrussee/caveman",
+   "class": null,
+   "name": "Caveman",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/deepchem",
+   "class": null,
+   "name": "DeepChem Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/pymc",
+   "class": null,
+   "name": "PyMC Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/pytorch-lightning",
+   "class": null,
+   "name": "PyTorch Lightning Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/qiskit",
+   "class": null,
+   "name": "Qiskit Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/rdkit",
+   "class": null,
+   "name": "RDKit Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/scanpy",
+   "class": null,
+   "name": "Scanpy Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/scvi-tools",
+   "class": null,
+   "name": "scvi-tools Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/stable-baselines3",
+   "class": null,
+   "name": "Stable Baselines3 Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/torch-geometric",
+   "class": null,
+   "name": "Torch Geometric Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "k-dense-ai/transformers",
+   "class": null,
+   "name": "Transformers Prompt Wrapper",
+   "suiteComponents": []
+  },
+  {
+   "id": "langgenius/backend-code-review",
+   "class": null,
+   "name": "Backend Code Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "langgenius/component-refactoring",
+   "class": null,
+   "name": "Component Refactoring",
+   "suiteComponents": []
+  },
+  {
+   "id": "langgenius/e2e-cucumber-playwright",
+   "class": null,
+   "name": "E2E Cucumber Playwright",
+   "suiteComponents": []
+  },
+  {
+   "id": "langgenius/frontend-code-review",
+   "class": null,
+   "name": "Frontend Code Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "langgenius/frontend-testing",
+   "class": null,
+   "name": "Frontend Testing",
+   "suiteComponents": []
+  },
+  {
+   "id": "laravel/upgrade-laravel-v13",
+   "class": null,
+   "name": "Upgrade Laravel v13",
+   "suiteComponents": []
+  },
+  {
+   "id": "latent-spaces/brag",
+   "class": null,
+   "name": "brag",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/brandkit",
+   "class": null,
+   "name": "brandkit",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/brutalist-skill",
+   "class": null,
+   "name": "brutalist-skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/gpt-tasteskill",
+   "class": null,
+   "name": "gpt-tasteskill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/image-to-code-skill",
+   "class": null,
+   "name": "image-to-code-skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/imagegen-frontend-mobile",
+   "class": null,
+   "name": "imagegen-frontend-mobile",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/imagegen-frontend-web",
+   "class": null,
+   "name": "imagegen-frontend-web",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/minimalist-skill",
+   "class": null,
+   "name": "minimalist-skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/output-skill",
+   "class": null,
+   "name": "output-skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/redesign-skill",
+   "class": null,
+   "name": "redesign-skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/soft-skill",
+   "class": null,
+   "name": "soft-skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/stitch-skill",
+   "class": null,
+   "name": "stitch-skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "leonxlnx/taste-skill",
+   "class": null,
+   "name": "taste-skill",
+   "suiteComponents": [
+    "leonxlnx/brandkit",
+    "leonxlnx/brutalist-skill",
+    "leonxlnx/gpt-tasteskill",
+    "leonxlnx/image-to-code-skill",
+    "leonxlnx/imagegen-frontend-mobile",
+    "leonxlnx/imagegen-frontend-web",
+    "leonxlnx/minimalist-skill",
+    "leonxlnx/output-skill",
+    "leonxlnx/redesign-skill",
+    "leonxlnx/soft-skill",
+    "leonxlnx/stitch-skill"
+   ]
+  },
+  {
+   "id": "leonxlnx/unlazy",
+   "class": null,
+   "name": "unlazy",
+   "suiteComponents": []
+  },
+  {
+   "id": "martin-stepanoski/nielsen-heuristics-audit",
+   "class": null,
+   "name": "Nielsen Heuristics Audit",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/ask-matt",
+   "class": null,
+   "name": "Ask Matt",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/code-review",
+   "class": null,
+   "name": "Code Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/codebase-design",
+   "class": null,
+   "name": "Codebase Design",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/diagnose",
+   "class": null,
+   "name": "Diagnose",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/diagnosing-bugs",
+   "class": null,
+   "name": "Diagnosing Bugs",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/domain-modeling",
+   "class": null,
+   "name": "Domain Modeling",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/edit-article",
+   "class": null,
+   "name": "Edit Article",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/engineering",
+   "class": "publish-to-external-channels",
+   "name": "Engineering",
+   "suiteComponents": [
+    "mattpocock/code-review",
+    "mattpocock/diagnose",
+    "mattpocock/grill-with-docs",
+    "mattpocock/improve-codebase-architecture",
+    "mattpocock/prototype",
+    "mattpocock/research",
+    "mattpocock/setup-matt-pocock-skills",
+    "mattpocock/to-spec",
+    "mattpocock/to-tickets",
+    "mattpocock/triage",
+    "mattpocock/ubiquitous-language",
+    "mattpocock/wayfinder",
+    "mattpocock/wizard",
+    "mattpocock/zoom-out"
+   ]
+  },
+  {
+   "id": "mattpocock/git-guardrails-claude-code",
+   "class": null,
+   "name": "Git Guardrails Claude Code",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/grill-me",
+   "class": null,
+   "name": "Grill Me",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/grill-with-docs",
+   "class": null,
+   "name": "Grill With Docs",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/grilling",
+   "class": null,
+   "name": "Grilling",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/handoff",
+   "class": null,
+   "name": "Handoff",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/implement",
+   "class": null,
+   "name": "Implement",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/improve-codebase-architecture",
+   "class": null,
+   "name": "Improve Codebase Architecture",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/migrate-to-shoehorn",
+   "class": null,
+   "name": "Migrate to Shoehorn",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/misc",
+   "class": null,
+   "name": "Misc",
+   "suiteComponents": [
+    "mattpocock/git-guardrails-claude-code",
+    "mattpocock/migrate-to-shoehorn",
+    "mattpocock/scaffold-exercises",
+    "mattpocock/setup-pre-commit"
+   ]
+  },
+  {
+   "id": "mattpocock/obsidian-vault",
+   "class": null,
+   "name": "Obsidian Vault Manager",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/personal",
+   "class": null,
+   "name": "Personal",
+   "suiteComponents": [
+    "mattpocock/edit-article",
+    "mattpocock/obsidian-vault"
+   ]
+  },
+  {
+   "id": "mattpocock/productivity",
+   "class": null,
+   "name": "Productivity",
+   "suiteComponents": [
+    "mattpocock/grill-me",
+    "mattpocock/handoff",
+    "mattpocock/teach",
+    "mattpocock/to-questionnaire",
+    "mattpocock/wait-what",
+    "mattpocock/write-a-skill"
+   ]
+  },
+  {
+   "id": "mattpocock/prototype",
+   "class": null,
+   "name": "Prototype",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/research",
+   "class": null,
+   "name": "Research",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/resolving-merge-conflicts",
+   "class": null,
+   "name": "Resolving Merge Conflicts",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/scaffold-exercises",
+   "class": null,
+   "name": "Scaffold Exercises",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/setup-matt-pocock-skills",
+   "class": null,
+   "name": "Setup Matt Pocock Skills",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/setup-pre-commit",
+   "class": null,
+   "name": "Setup Pre-Commit",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/skills",
+   "class": "publish-to-external-channels",
+   "name": "Matt Pocock Skills",
+   "suiteComponents": [
+    "mattpocock/code-review",
+    "mattpocock/diagnose",
+    "mattpocock/edit-article",
+    "mattpocock/engineering",
+    "mattpocock/grill-me",
+    "mattpocock/grill-with-docs",
+    "mattpocock/handoff",
+    "mattpocock/improve-codebase-architecture",
+    "mattpocock/obsidian-vault",
+    "mattpocock/personal",
+    "mattpocock/productivity",
+    "mattpocock/prototype",
+    "mattpocock/research",
+    "mattpocock/setup-matt-pocock-skills",
+    "mattpocock/teach",
+    "mattpocock/to-questionnaire",
+    "mattpocock/to-spec",
+    "mattpocock/to-tickets",
+    "mattpocock/triage",
+    "mattpocock/ubiquitous-language",
+    "mattpocock/wait-what",
+    "mattpocock/wayfinder",
+    "mattpocock/wizard",
+    "mattpocock/write-a-skill",
+    "mattpocock/zoom-out"
+   ]
+  },
+  {
+   "id": "mattpocock/tdd",
+   "class": null,
+   "name": "TDD",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/teach",
+   "class": null,
+   "name": "Teach",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/to-questionnaire",
+   "class": null,
+   "name": "To Questionnaire",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/to-spec",
+   "class": "publish-to-external-channels",
+   "name": "To PRD",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/to-tickets",
+   "class": "publish-to-external-channels",
+   "name": "To Tickets",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/triage",
+   "class": "publish-to-external-channels",
+   "name": "Triage",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/ubiquitous-language",
+   "class": null,
+   "name": "Ubiquitous Language",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/wait-what",
+   "class": null,
+   "name": "Wait What",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/wayfinder",
+   "class": "publish-to-external-channels",
+   "name": "Wayfinder",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/wizard",
+   "class": "secret-bearing-writes",
+   "name": "Wizard",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/write-a-skill",
+   "class": null,
+   "name": "Write a Skill",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/writing-for-agents",
+   "class": null,
+   "name": "Writing For Agents",
+   "suiteComponents": []
+  },
+  {
+   "id": "mattpocock/zoom-out",
+   "class": null,
+   "name": "Zoom Out",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-audit",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Audit",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-bot-curate",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Bot Curate",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-curate",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Curate",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-curation-review",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Curation Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-docs-sync",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Docs Sync",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-draft-curate",
+   "class": null,
+   "name": "Gaia Draft Curate",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-integrity",
+   "class": null,
+   "name": "Gaia Integrity",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-meta-audit",
+   "class": null,
+   "name": "Gaia Meta Audit",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-preview",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Preview",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-triage",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Triage",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/gaia-wiki-sync",
+   "class": "publish-to-external-channels",
+   "name": "Gaia Wiki Sync",
+   "suiteComponents": []
+  },
+  {
+   "id": "mbtiongson1/graphify-triage",
+   "class": null,
+   "name": "Graphify Triage",
+   "suiteComponents": []
+  },
+  {
+   "id": "mksglu/context-mode",
+   "class": null,
+   "name": "Context Mode",
+   "suiteComponents": []
+  },
+  {
+   "id": "mvanhorn/last30days",
+   "class": null,
+   "name": "Last 30 Days Web Research",
+   "suiteComponents": []
+  },
+  {
+   "id": "nateherkai/scroll-craft",
+   "class": null,
+   "name": "Scroll Craft",
+   "suiteComponents": []
+  },
+  {
+   "id": "nextlevelbuilder/ui-ux-pro-max",
+   "class": null,
+   "name": "UI/UX Pro Max",
+   "suiteComponents": []
+  },
+  {
+   "id": "nexu-io/open-design",
+   "class": null,
+   "name": "Open Design",
+   "suiteComponents": []
+  },
+  {
+   "id": "nousresearch/feed-monitoring",
+   "class": null,
+   "name": "Feed Monitoring",
+   "suiteComponents": []
+  },
+  {
+   "id": "nvidia/accelerated-computing-cudf",
+   "class": null,
+   "name": "accelerated-computing-cudf",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/brainstorming",
+   "class": null,
+   "name": "Brainstorming",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/dispatching-parallel-agents",
+   "class": null,
+   "name": "Dispatching Parallel Agents",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/executing-plans",
+   "class": null,
+   "name": "Executing Plans",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/finishing-a-development-branch",
+   "class": "publish-to-external-channels",
+   "name": "Finishing a Development Branch",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/receiving-code-review",
+   "class": null,
+   "name": "Receiving Code Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/requesting-code-review",
+   "class": null,
+   "name": "Requesting Code Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/subagent-driven-development",
+   "class": null,
+   "name": "Subagent-Driven Development",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/superpowers",
+   "class": "publish-to-external-channels",
+   "name": "Superpowers",
+   "suiteComponents": [
+    "obra/brainstorming",
+    "obra/dispatching-parallel-agents",
+    "obra/executing-plans",
+    "obra/finishing-a-development-branch",
+    "obra/receiving-code-review",
+    "obra/requesting-code-review",
+    "obra/subagent-driven-development",
+    "obra/systematic-debugging",
+    "obra/using-git-worktrees",
+    "obra/verification-before-completion",
+    "obra/writing-plans"
+   ]
+  },
+  {
+   "id": "obra/systematic-debugging",
+   "class": null,
+   "name": "Systematic Debugging",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/test-driven-development",
+   "class": null,
+   "name": "test-driven-development",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/using-git-worktrees",
+   "class": null,
+   "name": "Using Git Worktrees",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/verification-before-completion",
+   "class": null,
+   "name": "Verification Before Completion",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/writing-plans",
+   "class": null,
+   "name": "Writing Plans",
+   "suiteComponents": []
+  },
+  {
+   "id": "obra/writing-skills",
+   "class": null,
+   "name": "writing-skills",
+   "suiteComponents": []
+  },
+  {
+   "id": "oso95/scroll-world",
+   "class": null,
+   "name": "Scroll World",
+   "suiteComponents": []
+  },
+  {
+   "id": "panniantong/agent-reach",
+   "class": null,
+   "name": "Agent Reach",
+   "suiteComponents": []
+  },
+  {
+   "id": "pbakaus/impeccable",
+   "class": null,
+   "name": "Impeccable",
+   "suiteComponents": []
+  },
+  {
+   "id": "pexp13/sentiment-analysis",
+   "class": null,
+   "name": "Sentiment Analysis",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-best-practices",
+   "class": null,
+   "name": "Remotion Best Practices",
+   "suiteComponents": [
+    "remotion-dev/remotion-captions",
+    "remotion-dev/remotion-create",
+    "remotion-dev/remotion-docs",
+    "remotion-dev/remotion-interactivity",
+    "remotion-dev/remotion-maps",
+    "remotion-dev/remotion-markup",
+    "remotion-dev/remotion-multimedia",
+    "remotion-dev/remotion-render",
+    "remotion-dev/remotion-saas",
+    "remotion-dev/remotion-studio",
+    "remotion-dev/remotion-upgrade"
+   ]
+  },
+  {
+   "id": "remotion-dev/remotion-captions",
+   "class": null,
+   "name": "Remotion Captions",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-create",
+   "class": null,
+   "name": "Remotion Create",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-docs",
+   "class": null,
+   "name": "Remotion Docs",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-interactivity",
+   "class": null,
+   "name": "Remotion Interactivity",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-maps",
+   "class": null,
+   "name": "Remotion Maps",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-markup",
+   "class": null,
+   "name": "Remotion Markup",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-multimedia",
+   "class": null,
+   "name": "Remotion Multimedia",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-render",
+   "class": null,
+   "name": "Remotion Render",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-saas",
+   "class": null,
+   "name": "Remotion SaaS",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-studio",
+   "class": null,
+   "name": "Remotion Studio",
+   "suiteComponents": []
+  },
+  {
+   "id": "remotion-dev/remotion-upgrade",
+   "class": null,
+   "name": "Remotion Upgrade",
+   "suiteComponents": []
+  },
+  {
+   "id": "rico-favor/implement-with-discernment",
+   "class": null,
+   "name": "implement-with-discernment",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/agentdb",
+   "class": null,
+   "name": "AgentDB",
+   "suiteComponents": [
+    "ruvnet/agentdb-advanced",
+    "ruvnet/agentdb-learning",
+    "ruvnet/agentdb-memory-patterns",
+    "ruvnet/agentdb-optimization",
+    "ruvnet/agentdb-vector-search"
+   ]
+  },
+  {
+   "id": "ruvnet/agentdb-advanced",
+   "class": null,
+   "name": "AgentDB Advanced",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/agentdb-learning",
+   "class": null,
+   "name": "AgentDB Learning",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/agentdb-memory-patterns",
+   "class": null,
+   "name": "AgentDB Memory Patterns",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/agentdb-optimization",
+   "class": null,
+   "name": "AgentDB Optimization",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/agentdb-vector-search",
+   "class": null,
+   "name": "AgentDB Vector Search",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/agentic-jujutsu",
+   "class": null,
+   "name": "Agentic Jujutsu",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/browser",
+   "class": null,
+   "name": "Browser",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/dual-collect",
+   "class": null,
+   "name": "Dual Collect",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/dual-coordinate",
+   "class": null,
+   "name": "Dual Coordinate",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/dual-mode",
+   "class": null,
+   "name": "Dual Mode",
+   "suiteComponents": [
+    "ruvnet/dual-collect",
+    "ruvnet/dual-coordinate",
+    "ruvnet/dual-spawn"
+   ]
+  },
+  {
+   "id": "ruvnet/dual-spawn",
+   "class": null,
+   "name": "Dual Spawn",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/flow-nexus",
+   "class": "publish-to-external-channels",
+   "name": "Flow Nexus",
+   "suiteComponents": [
+    "ruvnet/flow-nexus-neural",
+    "ruvnet/flow-nexus-platform",
+    "ruvnet/flow-nexus-swarm"
+   ]
+  },
+  {
+   "id": "ruvnet/flow-nexus-neural",
+   "class": "publish-to-external-channels",
+   "name": "Flow Nexus Neural",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/flow-nexus-platform",
+   "class": "publish-to-external-channels",
+   "name": "Flow Nexus Platform",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/flow-nexus-swarm",
+   "class": "publish-to-external-channels",
+   "name": "Flow Nexus Swarm",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/github-code-review",
+   "class": "publish-to-external-channels",
+   "name": "GitHub Code Review",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/github-multi-repo",
+   "class": "publish-to-external-channels",
+   "name": "GitHub Multi-Repo",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/github-project-management",
+   "class": "publish-to-external-channels",
+   "name": "GitHub Project Management",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/github-release-management",
+   "class": "publish-to-external-channels",
+   "name": "GitHub Release Management",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/github-suite",
+   "class": "publish-to-external-channels",
+   "name": "GitHub Suite",
+   "suiteComponents": [
+    "ruvnet/github-code-review",
+    "ruvnet/github-multi-repo",
+    "ruvnet/github-project-management",
+    "ruvnet/github-release-management",
+    "ruvnet/github-workflow-automation"
+   ]
+  },
+  {
+   "id": "ruvnet/github-workflow-automation",
+   "class": "publish-to-external-channels",
+   "name": "GitHub Workflow Automation",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/hive-mind",
+   "class": null,
+   "name": "Hive Mind",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/hooks-automation",
+   "class": null,
+   "name": "Hooks Automation",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/pair-programming",
+   "class": null,
+   "name": "Pair Programming",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/performance-analysis",
+   "class": null,
+   "name": "Performance Analysis",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/reasoningbank",
+   "class": null,
+   "name": "ReasoningBank",
+   "suiteComponents": [
+    "ruvnet/reasoningbank-agentdb",
+    "ruvnet/reasoningbank-intelligence"
+   ]
+  },
+  {
+   "id": "ruvnet/reasoningbank-agentdb",
+   "class": null,
+   "name": "ReasoningBank AgentDB",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/reasoningbank-intelligence",
+   "class": null,
+   "name": "ReasoningBank Intelligence",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/ruflo",
+   "class": "publish-to-external-channels",
+   "name": "Ruflo",
+   "suiteComponents": [
+    "ruvnet/agentdb",
+    "ruvnet/agentdb-advanced",
+    "ruvnet/agentdb-learning",
+    "ruvnet/agentdb-memory-patterns",
+    "ruvnet/agentdb-optimization",
+    "ruvnet/agentdb-vector-search",
+    "ruvnet/agentic-jujutsu",
+    "ruvnet/browser",
+    "ruvnet/dual-collect",
+    "ruvnet/dual-coordinate",
+    "ruvnet/dual-mode",
+    "ruvnet/dual-spawn",
+    "ruvnet/flow-nexus",
+    "ruvnet/flow-nexus-neural",
+    "ruvnet/flow-nexus-platform",
+    "ruvnet/flow-nexus-swarm",
+    "ruvnet/github-code-review",
+    "ruvnet/github-multi-repo",
+    "ruvnet/github-project-management",
+    "ruvnet/github-release-management",
+    "ruvnet/github-suite",
+    "ruvnet/github-workflow-automation",
+    "ruvnet/hive-mind",
+    "ruvnet/hooks-automation",
+    "ruvnet/pair-programming",
+    "ruvnet/performance-analysis",
+    "ruvnet/reasoningbank",
+    "ruvnet/reasoningbank-agentdb",
+    "ruvnet/reasoningbank-intelligence",
+    "ruvnet/ruflo-v3",
+    "ruvnet/skill-builder",
+    "ruvnet/sparc-methodology",
+    "ruvnet/stream-chain",
+    "ruvnet/swarm-advanced",
+    "ruvnet/swarm-orchestration",
+    "ruvnet/v3-cli-modernization",
+    "ruvnet/v3-core-implementation",
+    "ruvnet/v3-ddd-architecture",
+    "ruvnet/v3-integration-deep",
+    "ruvnet/v3-mcp-optimization",
+    "ruvnet/v3-memory-unification",
+    "ruvnet/v3-performance-optimization",
+    "ruvnet/v3-security-overhaul",
+    "ruvnet/v3-swarm-coordination",
+    "ruvnet/verification-quality",
+    "ruvnet/worker-benchmarks",
+    "ruvnet/worker-integration"
+   ]
+  },
+  {
+   "id": "ruvnet/ruflo-v3",
+   "class": null,
+   "name": "Ruflo V3",
+   "suiteComponents": [
+    "ruvnet/swarm-advanced",
+    "ruvnet/swarm-orchestration",
+    "ruvnet/v3-cli-modernization",
+    "ruvnet/v3-core-implementation",
+    "ruvnet/v3-ddd-architecture",
+    "ruvnet/v3-integration-deep",
+    "ruvnet/v3-mcp-optimization",
+    "ruvnet/v3-memory-unification",
+    "ruvnet/v3-performance-optimization",
+    "ruvnet/v3-security-overhaul",
+    "ruvnet/v3-swarm-coordination"
+   ]
+  },
+  {
+   "id": "ruvnet/skill-builder",
+   "class": "publish-to-external-channels",
+   "name": "Skill Builder",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/sparc-methodology",
+   "class": null,
+   "name": "SPARC Methodology",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/stream-chain",
+   "class": null,
+   "name": "Stream Chain",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/swarm-advanced",
+   "class": null,
+   "name": "Swarm Advanced",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/swarm-orchestration",
+   "class": null,
+   "name": "Swarm Orchestration",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-cli-modernization",
+   "class": null,
+   "name": "V3 CLI Modernization",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-core-implementation",
+   "class": null,
+   "name": "V3 Core Implementation",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-ddd-architecture",
+   "class": null,
+   "name": "V3 DDD Architecture",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-integration-deep",
+   "class": null,
+   "name": "V3 Integration Deep",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-mcp-optimization",
+   "class": null,
+   "name": "V3 MCP Optimization",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-memory-unification",
+   "class": null,
+   "name": "V3 Memory Unification",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-performance-optimization",
+   "class": null,
+   "name": "V3 Performance Optimization",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-security-overhaul",
+   "class": null,
+   "name": "V3 Security Overhaul",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/v3-swarm-coordination",
+   "class": null,
+   "name": "V3 Swarm Coordination",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/verification-quality",
+   "class": null,
+   "name": "Verification Quality",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/worker-benchmarks",
+   "class": null,
+   "name": "Worker Benchmarks",
+   "suiteComponents": []
+  },
+  {
+   "id": "ruvnet/worker-integration",
+   "class": null,
+   "name": "Worker Integration",
+   "suiteComponents": []
+  },
+  {
+   "id": "safishamsi/graphify",
+   "class": null,
+   "name": "Graphify",
+   "suiteComponents": []
+  },
+  {
+   "id": "santifer/career-ops",
+   "class": null,
+   "name": "Career-Ops",
+   "suiteComponents": []
+  },
+  {
+   "id": "sickn33/ai-dev-jobs-mcp",
+   "class": null,
+   "name": "ai-dev-jobs-mcp",
+   "suiteComponents": []
+  },
+  {
+   "id": "sickn33/mcp-builder",
+   "class": null,
+   "name": "sickn33 MCP Builder",
+   "suiteComponents": []
+  },
+  {
+   "id": "sickn33/n8n-mcp-tools-expert",
+   "class": null,
+   "name": "n8n-mcp-tools-expert",
+   "suiteComponents": []
+  },
+  {
+   "id": "spring-ai/readme-generate",
+   "class": null,
+   "name": "REST API README Generator",
+   "suiteComponents": []
+  },
+  {
+   "id": "supabase/supabase",
+   "class": "schema-queue-migrations",
+   "name": "Supabase",
+   "suiteComponents": []
+  },
+  {
+   "id": "supabase/supabase-postgres-best-practices",
+   "class": null,
+   "name": "Supabase Postgres Best Practices",
+   "suiteComponents": []
+  },
+  {
+   "id": "trailhq/graft",
+   "class": null,
+   "name": "graft",
+   "suiteComponents": []
+  },
+  {
+   "id": "upsonic/unittest-generator",
+   "class": null,
+   "name": "Unittest Generator",
+   "suiteComponents": []
+  },
+  {
+   "id": "vercel-labs/vercel-react-best-practices",
+   "class": null,
+   "name": "Vercel React Best Practices",
+   "suiteComponents": []
+  },
+  {
+   "id": "vercel/find-skills",
+   "class": null,
+   "name": "Find Skills",
+   "suiteComponents": []
+  },
+  {
+   "id": "wheresryan22/anatomy",
+   "class": "publish-to-external-channels",
+   "name": "anatomy",
+   "suiteComponents": []
+  },
+  {
+   "id": "xquik-dev/hermes-tweet",
+   "class": "publish-to-external-channels",
+   "name": "Hermes Tweet",
+   "suiteComponents": []
+  },
+  {
+   "id": "yonatangross/rag-retrieval",
+   "class": null,
+   "name": "RAG Retrieval",
+   "suiteComponents": []
+  },
+  {
+   "id": "yylo-dev/ledger-tasks-yylo",
+   "class": null,
+   "name": "Ledger Tasks (yylo)",
+   "suiteComponents": []
+  }
+ ]
+}
