@@ -5,6 +5,7 @@ import {
   fstatSync,
   lstatSync,
   openSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -473,12 +474,29 @@ export function commitReplayedReceiptsAtomically(params: {
 
   assertLinkAndTargetUnchanged("pre-temp");
 
-  const tmpPath = join(
-    initialLink.realCampaignDir,
-    `.receipts.jsonl.tmp-${process.pid}-${randomUUID()}`,
-  );
+  const tmpFileName = `.receipts.jsonl.tmp-${process.pid}-${randomUUID()}`;
+  const tmpPath = join(initialLink.realCampaignDir, tmpFileName);
   let tmpStat: { dev: number; ino: number } | null = null;
   let renamed = false;
+
+  const tryUnlinkMatchingTempFile = (candidatePath: string): boolean => {
+    if (tmpStat === null) return false;
+    try {
+      const curStat = lstatSync(candidatePath);
+      if (
+        !curStat.isSymbolicLink() &&
+        curStat.isFile() &&
+        Number(curStat.dev) === tmpStat.dev &&
+        Number(curStat.ino) === tmpStat.ino
+      ) {
+        unlinkSync(candidatePath);
+        return true;
+      }
+    } catch {
+      // candidate absent or inaccessible
+    }
+    return false;
+  };
 
   try {
     const tmpFd = openSync(
@@ -503,20 +521,30 @@ export function commitReplayedReceiptsAtomically(params: {
     renameSync(tmpPath, targetPath);
     renamed = true;
   } finally {
-    if (!renamed) {
-      try {
-        const curStat = lstatSync(tmpPath);
-        if (
-          tmpStat !== null &&
-          !curStat.isSymbolicLink() &&
-          curStat.isFile() &&
-          Number(curStat.dev) === tmpStat.dev &&
-          Number(curStat.ino) === tmpStat.ino
-        ) {
-          unlinkSync(tmpPath);
+    if (!renamed && tmpStat !== null) {
+      if (!tryUnlinkMatchingTempFile(tmpPath)) {
+        try {
+          for (const entryName of readdirSync(initialLink.realSessionRoot)) {
+            const candidateDir = join(initialLink.realSessionRoot, entryName);
+            try {
+              const dirStat = lstatSync(candidateDir);
+              if (
+                !dirStat.isSymbolicLink() &&
+                dirStat.isDirectory() &&
+                Number(dirStat.dev) === initialLink.campaignDirDev &&
+                Number(dirStat.ino) === initialLink.campaignDirIno
+              ) {
+                if (tryUnlinkMatchingTempFile(join(candidateDir, tmpFileName))) {
+                  break;
+                }
+              }
+            } catch {
+              // ignore individual sibling inspection errors
+            }
+          }
+        } catch {
+          // ignore session-root scan errors on cleanup
         }
-      } catch {
-        // ignore cleanup errors when temp file is absent or directory moved
       }
     }
   }

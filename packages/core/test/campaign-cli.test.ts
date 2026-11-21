@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, constants, existsSync, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -1428,6 +1428,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       ).toThrow(/campaign directory identity changed/u);
 
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe("untouched\n");
+      expect(readdirSync(campaignDir).filter((f) => f.startsWith(".receipts.jsonl.tmp-"))).toEqual([]);
+      expect(readdirSync(swappedDir).filter((f) => f.startsWith(".receipts.jsonl.tmp-"))).toEqual([]);
     }
 
     // 2. Directory replaced by a symlink to an external directory before rename
@@ -1467,6 +1469,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       ).toThrow(/campaign directory identity changed/u);
 
       expect(readFileSync(join(externalDir, "receipts.jsonl"), "utf8")).toBe("external-untouched\n");
+      expect(readdirSync(externalDir).filter((f) => f.startsWith(".receipts.jsonl.tmp-"))).toEqual([]);
+      expect(readdirSync(movedAway).filter((f) => f.startsWith(".receipts.jsonl.tmp-"))).toEqual([]);
     }
   });
 
