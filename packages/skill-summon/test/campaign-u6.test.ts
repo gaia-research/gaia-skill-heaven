@@ -603,15 +603,45 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         expect(incAfterUnscoped.error.code).toBe("incident-preparation-required");
       }
 
-      // Even unit-scoped recon with a refused gap (human-led on hell surface) belongs only to that unit.
-      const u2RefusedRecon = await executeRecon(service, session, {
+      // INV-U3/K4: ordinary unit-scoped no-match in recon does NOT count as explicit refusal
+      // and must not grant preparation or cause report() to emit retrieval-refusal.
+      const u1NoMatchRecon = await executeRecon(service, session, {
         gaps: ["ops/human-release-signoff"],
         surface: "hell",
+        workUnit: "u1",
+      });
+      expect(u1NoMatchRecon.ok).toBe(true);
+      if (u1NoMatchRecon.ok) {
+        expect(u1NoMatchRecon.recon.gaps[0]?.status).toBe("no-match");
+        expect(u1NoMatchRecon.recon.gaps[0]?.noMatch).not.toBeNull();
+      }
+      const afterNoMatchReport = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      expect(afterNoMatchReport.ok).toBe(true);
+      if (afterNoMatchReport.ok) {
+        expect(afterNoMatchReport.serverObservedRefusal).toBe(false);
+      }
+      const incAfterNoMatch = await executeIncident(
+        session,
+        makeValidPacket({ workAffected: ["u1"] }),
+      );
+      expect(incAfterNoMatch.ok).toBe(false);
+      if (!incAfterNoMatch.ok) {
+        expect(incAfterNoMatch.error.code).toBe("incident-preparation-required");
+      }
+
+      // Even unit-scoped recon with an actual server refusal belongs only to that unit.
+      const u2RefusedRecon = await executeRecon(service, session, {
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u2",
       });
       expect(u2RefusedRecon.ok).toBe(true);
       if (u2RefusedRecon.ok) {
-        expect(u2RefusedRecon.recon.gaps[0]?.refused).toBe(true);
+        expect(u2RefusedRecon.recon.gaps[0]?.status).toBe("refused");
+        expect(u2RefusedRecon.recon.gaps[0]?.noMatch).toBeNull();
       }
       const stealAttempt = await executeReport(session, {
         unitId: "u1",
@@ -737,15 +767,40 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         expect(incSummonOnly.error.code).toBe("incident-preparation-required");
       }
 
-      // Now run a genuine unit-scoped refused recon for u1 (human-led on hell surface).
+      // A post-approval unit-scoped no-match recon must NOT grant explicit-refusal preparation either.
+      const u1PostNoMatch = await executeRecon(service, session, {
+        gaps: ["nonexistent-post-approval-cap"],
+        workUnit: "u1",
+      });
+      expect(u1PostNoMatch.ok).toBe(true);
+      if (u1PostNoMatch.ok) {
+        expect(u1PostNoMatch.recon.gaps[0]?.status).toBe("no-match");
+      }
+      const afterPostNoMatch = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      expect(afterPostNoMatch.ok).toBe(true);
+      if (afterPostNoMatch.ok) {
+        expect(afterPostNoMatch.serverObservedRefusal).toBe(false);
+      }
+      const incAfterPostNoMatch = await executeIncident(session, makeValidPacket());
+      expect(incAfterPostNoMatch.ok).toBe(false);
+      if (!incAfterPostNoMatch.ok) {
+        expect(incAfterPostNoMatch.error.code).toBe("incident-preparation-required");
+      }
+
+      // Now run a genuine unit-scoped refused recon for u1 (status: "refused", noMatch: null).
       const u1RefusedRecon = await executeRecon(service, session, {
-        gaps: ["ops/human-release-signoff"],
-        surface: "hell",
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u1",
       });
       expect(u1RefusedRecon.ok).toBe(true);
       if (u1RefusedRecon.ok) {
-        expect(u1RefusedRecon.recon.gaps[0]?.refused).toBe(true);
+        expect(u1RefusedRecon.recon.gaps[0]?.status).toBe("refused");
+        expect(u1RefusedRecon.recon.gaps[0]?.noMatch).toBeNull();
+        expect(u1RefusedRecon.recon.gaps[0]?.refusal?.kind).toBe("refused");
       }
 
       const refRep = await executeReport(session, {
@@ -1144,8 +1199,8 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       const { service, env } = await setupApprovedCampaign({ recoverLimit: 0, reopenLimit: 0 });
       await executeNext(session); // u1
       await executeRecon(service, session, {
-        gaps: ["ops/human-release-signoff"],
-        surface: "hell",
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u1",
       });
       await executeReport(session, {
@@ -1214,8 +1269,8 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       const { service, env } = await setupApprovedCampaign({ recoverLimit: 1, reopenLimit: 1 });
       await executeNext(session); // u1
       await executeRecon(service, session, {
-        gaps: ["ops/human-release-signoff"],
-        surface: "hell",
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u1",
       });
       await executeReport(session, {
@@ -1390,8 +1445,8 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       const { service, env } = await setupApprovedCampaign();
       await executeNext(session);
       await executeRecon(service, session, {
-        gaps: ["ops/human-release-signoff"],
-        surface: "hell",
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u1",
       });
       await executeReport(session, {
@@ -1525,8 +1580,8 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       const { service } = await setupApprovedCampaign();
       await executeNext(session);
       await executeRecon(service, session, {
-        gaps: ["ops/human-release-signoff"],
-        surface: "hell",
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u1",
       });
       await executeReport(session, {
@@ -1661,8 +1716,8 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
           name: "campaign",
           arguments: {
             op: AgentOps.recon,
-            gaps: ["ops/human-release-signoff"],
-            surface: "hell",
+            gaps: ["automated testing"],
+            source: "not-a-valid-source-override://invalid",
             workUnit: unitId,
           },
         });
@@ -1732,8 +1787,8 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       const { service } = await setupApprovedCampaign();
       await executeNext(session);
       await executeRecon(service, session, {
-        gaps: ["ops/human-release-signoff"],
-        surface: "hell",
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u1",
       });
       await executeReport(session, {
@@ -1774,8 +1829,8 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       const { service, env } = await setupApprovedCampaign();
       await executeNext(session);
       await executeRecon(service, session, {
-        gaps: ["ops/human-release-signoff"],
-        surface: "hell",
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
         workUnit: "u1",
       });
       await executeReport(session, {

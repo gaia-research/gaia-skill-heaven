@@ -203,9 +203,10 @@ export function extractRefusedReconIds(
       rawRecord.gaps.some(
         (gap) =>
           isPlainObject(gap) &&
-          (gap.refused === true ||
-            gap.status === "no-match" ||
-            gap.status === "refused"),
+          gap.status === "refused" &&
+          gap.noMatch === null &&
+          isPlainObject(gap.refusal) &&
+          gap.refusal.kind === "refused",
       )
     ) {
       refusedIds.add(reconId);

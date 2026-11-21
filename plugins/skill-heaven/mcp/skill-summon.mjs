@@ -35232,7 +35232,7 @@ function extractRefusedReconIds(reconArtifact) {
       continue;
     }
     if (rawRecord.gaps.some(
-      (gap) => isPlainObject7(gap) && (gap.refused === true || gap.status === "no-match" || gap.status === "refused")
+      (gap) => isPlainObject7(gap) && gap.status === "refused" && gap.noMatch === null && isPlainObject7(gap.refusal) && gap.refusal.kind === "refused"
     )) {
       refusedIds.add(reconId);
     }
