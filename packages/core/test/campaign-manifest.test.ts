@@ -1038,4 +1038,67 @@ describe("campaign-manifest", () => {
     ).toEqual(valid);
     expect(isValidManifestForRecon(citedRecon, valid)).toBe(true);
   });
+
+  it("rejects accessors and non-enumerable properties in matchedBy: undefined retrieval normalization without invoking getters (N1)", () => {
+    const recon = makeRecon();
+    const valid = buildCampaignManifest(recon, [
+      "recon:recon-1:gap:0:card:skill/a",
+    ]);
+
+    for (const prop of [
+      "score",
+      "margin",
+      "classified",
+      "nameMatchesQuery",
+      "matchedBy",
+    ] as const) {
+      let getterCalls = 0;
+      const retrievalWithGetter: Record<string, unknown> = {
+        score: 0.7,
+        margin: 0.2,
+        matchKind: "ranked",
+        matchedBy: undefined,
+        classified: true,
+        nameMatchesQuery: true,
+      };
+      Object.defineProperty(retrievalWithGetter, prop, {
+        enumerable: true,
+        configurable: true,
+        get() {
+          getterCalls++;
+          throw new Error(`getter for ${prop} should not be invoked`);
+        },
+      });
+
+      const badRecon = clone(recon);
+      (badRecon.gaps[0]!.candidates[0] as unknown as { retrieval: unknown }).retrieval =
+        retrievalWithGetter;
+
+      const built = tryBuildCampaignManifest(badRecon, [
+        "recon:recon-1:gap:0:card:skill/a",
+      ]);
+      expect(built.ok, `tryBuildCampaignManifest should reject ${prop} getter`).toBe(false);
+      expect(isValidManifestForRecon(badRecon, valid), `isValidManifestForRecon should reject ${prop} getter`).toBe(false);
+      expect(getterCalls, `${prop} getter must never be called`).toBe(0);
+    }
+
+    const nonEnumerableScore: Record<string, unknown> = {
+      margin: 0.2,
+      matchKind: "ranked",
+      matchedBy: undefined,
+      classified: true,
+      nameMatchesQuery: true,
+    };
+    Object.defineProperty(nonEnumerableScore, "score", {
+      value: 0.7,
+      enumerable: false,
+    });
+    const nonEnumRecon = clone(recon);
+    (nonEnumRecon.gaps[0]!.candidates[0] as unknown as { retrieval: unknown }).retrieval =
+      nonEnumerableScore;
+    expect(
+      tryBuildCampaignManifest(nonEnumRecon, ["recon:recon-1:gap:0:card:skill/a"]).ok,
+    ).toBe(false);
+    expect(isValidManifestForRecon(nonEnumRecon, valid)).toBe(false);
+  });
 });

@@ -10,6 +10,7 @@ import {
   GROUND_HEX,
   ROLE_COLORS,
   CONTROLLER_STATUS_SCHEMA,
+  buildConsoleView,
   controllerFromCampaignStatus,
   controllerFromSteeringEntry,
   describeEvent,
@@ -17,11 +18,15 @@ import {
   emptyStatus,
   eventFromSummonResult,
   eventLines,
+  harnessById,
+  initialConsoleState,
   markRead,
   noticeLines,
   paintAnsi,
   readingFromProfileManifest,
+  recordSelection,
   reduceStatus,
+  renderConsoleText,
   renderStatusSegments,
   resolveColorDepth,
   sanitizeDisplay,
@@ -194,6 +199,55 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
     expect(withLow.reading).toEqual({ kind: "selected", rung: "low", source: "observed-command" });
     expect(withLow.controller).toEqual(reported);
     expect(line(withLow, "full")).toBe("◇ entropy ‹‹ [LOW] ›› · 2 skills / 1 summon · STOP · now MED ‹ · 2/4");
+  });
+
+  it("derives Scope selected/ultra copy and brief summary from status.controller.kind when Ultra is selected (F8)", () => {
+    const claude = harnessById("claude");
+    const baseUltra = recordSelection(
+      initialConsoleState(),
+      { kind: "selected", rung: "ultra", source: "observed-command" },
+      "/skill-ultra",
+    );
+
+    // 1. Without a reported controller: stays "controller unavailable" / "Ultra unavailable"
+    const unavailableView = buildConsoleView(baseUltra, claude);
+    expect(unavailableView.scope.rows.find((r) => r.label === "selected")?.value).toBe("rung ULTRA · controller unavailable");
+    expect(unavailableView.scope.ultra).toContain("Controller unavailable");
+    expect(renderConsoleText(unavailableView, { surface: "scope" })).toContain("Scope · rung ULTRA · Ultra unavailable");
+
+    // 2. With a reported campaign controller: derives from status.controller.kind
+    const reported = controllerFromCampaignStatus({
+      schema: CONTROLLER_STATUS_SCHEMA,
+      state: "CONVERGENCE",
+      effective: "low",
+      progress: { completed: 2, total: 5 },
+    })!;
+    const reportedState = {
+      ...baseUltra,
+      status: { ...baseUltra.status, controller: reported },
+    };
+    const reportedView = buildConsoleView(reportedState, claude);
+    const selectedRow = reportedView.scope.rows.find((r) => r.label === "selected");
+    const campaignRow = reportedView.scope.rows.find((r) => r.label === "campaign");
+    expect(selectedRow?.value).toContain("rung ULTRA");
+    expect(selectedRow?.value).toContain("campaign reported");
+    expect(selectedRow?.value).not.toContain("controller unavailable");
+    expect(campaignRow).toEqual({
+      label: "campaign",
+      value: "CONVERGENCE · now LOW · 2/5",
+      evidence: "reported",
+    });
+    expect(reportedView.scope.ultra).toContain("Skill Ultra · provisioned.");
+    expect(reportedView.scope.ultra).not.toContain("Controller unavailable");
+    expect(reportedView.scope.ultra).not.toContain("no controller is choosing");
+
+    const briefScope = renderConsoleText(reportedView, { surface: "scope" });
+    expect(briefScope).toContain("Scope · rung ULTRA · campaign CONVERGENCE · now LOW · 2/5");
+    expect(briefScope).not.toContain("Ultra unavailable");
+
+    const detailedScope = renderConsoleText(reportedView, { surface: "scope", details: true });
+    expect(detailedScope).not.toContain("controller unavailable");
+    expect(detailedScope).not.toContain("no controller is choosing");
   });
 });
 

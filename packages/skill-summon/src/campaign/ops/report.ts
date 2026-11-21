@@ -32,7 +32,15 @@ import {
   type WorkUnitRecord,
 } from "skill-zero";
 
-import { CampaignStore } from "../store.js";
+import {
+  CampaignStore,
+  findQueuedConvergenceVerifyUnitIds,
+  getActiveIncidentCoveredUnitIds,
+} from "../store.js";
+import {
+  extractRefusedReconIds,
+  hasPostResetRefusedReconForUnit,
+} from "./incident.js";
 import {
   buildCampaignDigest,
   type CampaignDigest,
@@ -67,6 +75,7 @@ export type CampaignReportResult =
       steering: SteeringState;
       state: CampaignState;
       entry?: CampaignTraceEntry;
+      serverObservedRefusal?: boolean;
       status: ControllerStatus;
       digest: CampaignDigest;
     }>
@@ -173,8 +182,12 @@ export async function executeReport(
     );
   }
 
+  const inExecutionOrConvergence =
+    store.state.state === CampaignStates.executing ||
+    (store.state.state === CampaignStates.convergence &&
+      store.state.incident !== null);
   if (
-    store.state.state !== CampaignStates.executing ||
+    !inExecutionOrConvergence ||
     !store.state.approved ||
     store.state.charter === null
   ) {
@@ -210,11 +223,40 @@ export async function executeReport(
     let currentState = store.state;
     let currentStatus = status;
     let currentDigest = digest;
+    let latestEntry: CampaignTraceEntry | undefined;
+    let serverObservedRefusal = false;
     if (unitId) {
       const queue = await store.loadUnitsState();
       if (queue) {
         const target = queue.units.find((u) => u.id === unitId);
         if (target) {
+          // Retain U4 HOLD semantics (incrementing retrievalRefusalCount without burning bounds),
+          // while emitting `outcome: "retrieval-refusal"` onto the durable trace event ONLY when
+          // backed by an active, post-reset, unit-scoped server refusal in hash-verified recon.json.
+          try {
+            const [existingIncidents, reconArtifact] = await Promise.all([
+              store.loadIncidentsState(),
+              store.loadReconArtifact(),
+            ]);
+            const refusedReconIds = extractRefusedReconIds(reconArtifact);
+            serverObservedRefusal = hasPostResetRefusedReconForUnit(
+              store.traceLines,
+              unitId,
+              existingIncidents,
+              refusedReconIds,
+            );
+          } catch (error) {
+            return refuseReport(
+              store.state,
+              status,
+              digest,
+              "campaign-corrupted",
+              error instanceof Error
+                ? error.message
+                : "Failed to verify server retrieval refusal evidence (FAILED_SAFE).",
+            );
+          }
+
           const refused = recordRetrievalRefusal(target);
           updatedUnit = refused.unit;
           const updatedQueue = updateWorkUnitInQueue(queue, refused.unit);
@@ -225,6 +267,9 @@ export async function executeReport(
             {
               channel: "agent",
               op: AgentOps.report,
+              ...(serverObservedRefusal
+                ? { outcome: UnitReportOutcomes.retrievalRefusal }
+                : {}),
               workUnit: unitId,
               unitsSha256,
             },
@@ -232,6 +277,7 @@ export async function executeReport(
           );
           currentState = appended.state;
           currentStatus = appended.status;
+          latestEntry = appended.entry;
           currentDigest = buildCampaignDigest(
             appended.state,
             appended.status,
@@ -248,6 +294,8 @@ export async function executeReport(
       outcome: UnitReportOutcomes.retrievalRefusal,
       decision: CampaignDecisions.hold,
       ...(updatedUnit ? { unit: updatedUnit } : {}),
+      ...(latestEntry ? { entry: latestEntry } : {}),
+      serverObservedRefusal,
       steering: currentState.steering,
       state: currentState,
       status: currentStatus,
@@ -416,6 +464,7 @@ export async function executeReport(
     const updatedQueue = updateWorkUnitInQueue(queue, unitResult.unit);
 
     const convergenceIncident: ConvergenceIncident | undefined =
+      store.state.state === CampaignStates.executing &&
       outcome === UnitReportOutcomes.fail &&
       unitResult.decision === CampaignDecisions.convergence
         ? {
@@ -467,12 +516,53 @@ export async function executeReport(
     });
   }
 
+  const isConvergenceProtectedUnit = async (): Promise<boolean> => {
+    const incidentsStore = await store.loadIncidentsState();
+    const activeCovered = new Set(
+      getActiveIncidentCoveredUnitIds(
+        store.traceLines,
+        store.state.incident,
+        incidentsStore,
+      ),
+    );
+    const queuedVerify = new Set(
+      findQueuedConvergenceVerifyUnitIds(
+        store.traceLines,
+        queue,
+        store.state.incident,
+        incidentsStore,
+      ),
+    );
+    return activeCovered.has(unitId) || queuedVerify.has(unitId);
+  };
+
   let nextUnit: WorkUnitRecord;
   try {
     if (outcome === UnitReportOutcomes.block) {
+      if (
+        unit.state === WorkUnitStates.needsHuman &&
+        (await isConvergenceProtectedUnit())
+      ) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "incident-open",
+          `Cannot block work unit "${unitId}" out of needs-human while awaiting operator convergence resolution.`,
+        );
+      }
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
       nextUnit = blockWorkUnit(unit, reason);
     } else if (outcome === UnitReportOutcomes.unblock) {
+      if (await isConvergenceProtectedUnit()) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "incident-open",
+          `Cannot unblock work unit "${unitId}" while awaiting operator convergence resolution.`,
+        );
+      }
       nextUnit = unblockWorkUnit(unit);
     } else if (outcome === UnitReportOutcomes.needsHuman) {
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
@@ -484,6 +574,15 @@ export async function executeReport(
       ) {
         nextUnit = activateWorkUnit(unit);
       } else if (unit.state === WorkUnitStates.needsHuman) {
+        if (await isConvergenceProtectedUnit()) {
+          return refuseReport(
+            store.state,
+            status,
+            digest,
+            "incident-open",
+            `Cannot resume work unit "${unitId}" via agent report while awaiting operator convergence resolution.`,
+          );
+        }
         nextUnit = resumeWorkUnitFromHuman(unit);
       } else {
         return refuseReport(
@@ -521,6 +620,9 @@ export async function executeReport(
     {
       channel: "agent",
       op: AgentOps.report,
+      ...(outcome === UnitReportOutcomes.needsHuman
+        ? { outcome: UnitReportOutcomes.needsHuman }
+        : {}),
       workUnit: unitId,
       unitsSha256,
     },

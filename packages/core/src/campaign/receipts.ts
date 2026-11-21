@@ -169,6 +169,12 @@ export function parseVerifyReceipt(value: unknown): VerifyReceipt | null {
     if (!isNonNegativeSafeInt(value.replayedExitCode) || !isSha256Hex(value.replayedOutputSha256)) {
       return null;
     }
+    if (
+      value.replayedExitCode !== value.exitCode ||
+      value.replayedOutputSha256 !== value.outputSha256
+    ) {
+      return null;
+    }
 
     return freezeReceipt({
       schema: CAMPAIGN_SCHEMA_IDS.receipt,
@@ -243,7 +249,12 @@ export function canReceiptCloseUnit(
   if (!parsed) return false;
   if (parsed.unitId !== unitId) return false;
   if (parsed.exitCode !== 0) return false;
-  if (parsed.status === ReceiptStatuses.replayed && parsed.replayedExitCode !== 0) return false;
+  if (
+    parsed.status === ReceiptStatuses.replayed &&
+    (parsed.replayedExitCode !== 0 || parsed.replayedOutputSha256 !== parsed.outputSha256)
+  ) {
+    return false;
+  }
   return isCharterNamedVerifyCommand(parsed.command, charterCommands);
 }
 

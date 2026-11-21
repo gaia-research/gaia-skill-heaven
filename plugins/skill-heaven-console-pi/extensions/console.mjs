@@ -1222,6 +1222,15 @@ function scopeView(state, harness) {
   const ultra = readingRung(reading) === "ultra";
   const skills = state.status.skills;
   const rungObservable = projection2.observes.rung !== "unavailable";
+  const controller = state.status.controller;
+  const reportedSummary = controller.kind === "reported" ? [
+    sanitizeDisplay(controller.state, 24),
+    controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
+    controller.progress ? `${controller.progress.completed}/${controller.progress.total}` : null
+  ].filter(Boolean).join(" \xB7 ") : null;
+  const controllerSummary = controller.kind === "reported" ? `${controller.source === "campaign" ? "campaign" : "controller"} ${reportedSummary}` : controller.kind === "fixture" ? `fixture ${sanitizeDisplay(controller.state, 24)}` : "Ultra unavailable";
+  const selectedUltraValue = controller.kind === "reported" ? `rung ULTRA \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 ${controller.source === "campaign" ? "campaign reported" : "controller reported"} \xB7 not enforced` : controller.kind === "fixture" ? "rung ULTRA \xB7 fixture controller" : "rung ULTRA \xB7 controller unavailable";
+  const ultraCopy = controller.kind === "reported" ? `Skill Ultra \xB7 provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.` : controller.kind === "fixture" ? "Skill Ultra \xB7 fixture controller state (design state only)." : ULTRA_COPY;
   const rows = [
     {
       label: "can see",
@@ -1240,16 +1249,12 @@ function scopeView(state, harness) {
     },
     {
       label: "selected",
-      value: rung === null ? rungObservable ? "none \u2014 no rung selected in this session" : "unknown \u2014 this host does not let the console see which rung command you typed" : ultra ? "rung ULTRA \xB7 controller unavailable" : `rung ${rung.toUpperCase()} \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 not enforced`,
+      value: rung === null ? rungObservable ? "none \u2014 no rung selected in this session" : "unknown \u2014 this host does not let the console see which rung command you typed" : ultra ? selectedUltraValue : `rung ${rung.toUpperCase()} \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 not enforced`,
       evidence: rung === null ? "unknown" : "observed"
     },
-    ...state.status.controller.kind === "reported" ? [{
-      label: state.status.controller.source === "campaign" ? "campaign" : "controller",
-      value: [
-        sanitizeDisplay(state.status.controller.state, 24),
-        state.status.controller.effective ? `now ${state.status.controller.effective.toUpperCase()}` : null,
-        state.status.controller.progress ? `${state.status.controller.progress.completed}/${state.status.controller.progress.total}` : null
-      ].filter(Boolean).join(" \xB7 "),
+    ...controller.kind === "reported" ? [{
+      label: controller.source === "campaign" ? "campaign" : "controller",
+      value: reportedSummary,
       evidence: "reported"
     }] : [],
     { label: "allowed", value: "/summon by hand: yes \xB7 zero cut: temporary (default)", evidence: "reported" },
@@ -1262,7 +1267,8 @@ function scopeView(state, harness) {
   return {
     rows,
     note: rung !== null && !ultra ? `You selected ${rung.toUpperCase()}. Skill Heaven does not enforce a rung. Heaven only suggests; Hell, once you typed /skill-hell, may summon on its own.` : null,
-    ultra: ultra ? ULTRA_COPY : null,
+    ultra: ultra ? ultraCopy : null,
+    controllerSummary,
     rungControls: [
       { label: sp("/skill-heaven low"), kind: "prefill", text: "/skill-heaven low" },
       { label: sp("/skill-hell high"), kind: "prefill", text: "/skill-hell high" },
@@ -1401,7 +1407,7 @@ function briefConsole(view, which) {
     status: view.status.compact,
     lens: `Lens \xB7 ${draft ? "Preview handoff ready \xB7 no result observed" : firstLens}`,
     session: `Session \xB7 ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : "no receipts available"}`,
-    scope: `Scope \xB7 ${rung} \xB7 Ultra unavailable`,
+    scope: `Scope \xB7 ${rung} \xB7 ${view.scope.controllerSummary}`,
     flow: `Flow \xB7 ${view.flow.telemetryNote ? "agent ids not observed" : `${view.flow.agents.length + view.flow.more} reported agents`}`,
     trust: "Trust \xB7 read-only projection"
   };

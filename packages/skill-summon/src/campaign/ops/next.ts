@@ -50,7 +50,8 @@ export type CampaignNextResult =
       refused: true;
       op: typeof AgentOps.next;
       unit: null;
-      checkpointWritten: false;
+      checkpointWritten: boolean;
+      checkpointEntry?: CampaignTraceEntry;
       state: CampaignState;
       status: ControllerStatus;
       digest: CampaignDigest;
@@ -162,8 +163,12 @@ export async function executeNext(
     });
   }
 
+  const inExecutionOrConvergence =
+    store.state.state === CampaignStates.executing ||
+    (store.state.state === CampaignStates.convergence &&
+      store.state.incident !== null);
   if (
-    store.state.state !== CampaignStates.executing ||
+    !inExecutionOrConvergence ||
     !store.state.approved ||
     store.state.charter === null
   ) {
@@ -297,6 +302,28 @@ export async function executeNext(
       appended.status,
       latestAcceptedOperator,
     );
+  }
+
+  if (
+    currentState.state === CampaignStates.convergence &&
+    currentState.incident?.requiresPerson
+  ) {
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.next,
+      unit: null,
+      checkpointWritten,
+      ...(checkpointEntry ? { checkpointEntry } : {}),
+      state: finalState,
+      status: finalStatus,
+      digest: finalDigest,
+      error: {
+        code: "person-required",
+        message: `No independent ready work units available; convergence incident "${currentState.incident.id}" awaits person answer via /skill-ultra answer.`,
+        retryable: false,
+      },
+    });
   }
 
   return immutableSnapshot({

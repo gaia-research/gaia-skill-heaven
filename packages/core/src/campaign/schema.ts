@@ -18,6 +18,7 @@ import {
   OPERATOR_CHANNEL_MCP_ELICITATION,
   RECEIPT_STATUSES,
   ReceiptStatuses,
+  UNIT_REPORT_OUTCOMES,
 } from "./vocabulary.js";
 import type { CampaignCharter, CampaignRecon, CampaignTraceEntry, CampaignTraceRecord, CampaignState, CampaignEventDescriptor, ConvergenceIncident, ControllerStatus } from "./types.js";
 export { CAMPAIGN_SCHEMA_IDS };
@@ -137,11 +138,12 @@ const event: Check = v => {
   if (c.value === "agent") {
     switch (o.value) {
       case A.open: return object(v, { ...base, goalSha256: sha256, acceptanceCommands: strings }, ["goalSha256", "acceptanceCommands"]);
-      case A.next: case A.report: return object(v, { ...base, workUnit: text, unitsSha256: sha256 }, ["workUnit", "unitsSha256"]);
+      case A.next: return object(v, { ...base, workUnit: text, unitsSha256: sha256 }, ["workUnit", "unitsSha256"]);
+      case A.report: return object(v, { ...base, workUnit: text, unitsSha256: sha256, outcome: member(UNIT_REPORT_OUTCOMES) }, ["workUnit", "unitsSha256", "outcome"]);
       case A.status: return object(v, base);
-      case A.recon: return object(v, { ...base, recon });
+      case A.recon: return object(v, { ...base, recon, workUnit: text }, ["workUnit"]);
       case A.propose: return object(v, { ...base, charter });
-      case A.incident: return object(v, { ...base, incident });
+      case A.incident: return object(v, { ...base, incident, unitsSha256: sha256, incidentSha256: sha256 }, ["unitsSha256", "incidentSha256"]);
       case A.summon: return object(v, { ...base, unplanned: bool, skills: strings, workUnit: text }, ["unplanned", "skills", "workUnit"]);
     }
   }
@@ -155,8 +157,14 @@ const event: Check = v => {
     const provenanceOptional = ["attribution", "operatorChannel", "multiplexed", "optIn"] as const;
     switch (o.value) {
       case O.decide: return object(v, { ...base, ...provenanceFields, action: member(Object.values(D)), charterRevision: nat }, provenanceOptional);
-      case O.amend: return object(v, { ...base, ...provenanceFields, charter }, provenanceOptional);
-      case O.answer: return object(v, { ...base, ...provenanceFields, incidentId: text, answer: text }, provenanceOptional);
+      case O.amend: return object(v, { ...base, ...provenanceFields, charter, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
+      case O.answer: {
+        if (!object(v, { ...base, ...provenanceFields, incidentId: text, answer: text, nextIncident: incident, nextIncidentWorkUnit: text, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "nextIncident", "nextIncidentWorkUnit", "unitsSha256", "incidentSha256"])) {
+          return false;
+        }
+        const ans = v as { nextIncident?: unknown; nextIncidentWorkUnit?: unknown };
+        return !(ans.nextIncidentWorkUnit !== undefined && ans.nextIncident === undefined);
+      }
       case O.checkpoint: return object(v, { ...base, ...provenanceFields, unitsSha256: sha256 }, [...provenanceOptional, "unitsSha256"]);
       case O.stop: return object(v, { ...base, ...provenanceFields }, provenanceOptional);
     }

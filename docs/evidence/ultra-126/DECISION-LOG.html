@@ -490,11 +490,11 @@ tbody tr:last-child td {
         <p class="eyebrow">skill-heaven/ultra-126-campaign-ledger/v0</p>
         <h1>Skill Ultra #126 — Campaign Dashboard &amp; Decision Log</h1>
       </div>
-      <div class="header-status"><span class="pill pill-neutral">EXECUTING: U5 and U6 in agy lanes; U7, the D-025 full-scope Terra review and U9 to follow</span></div>
+      <div class="header-status"><span class="pill pill-neutral">EXECUTING: U5 in its Terra loop; U6 and repair D025-R1 integrated; U7, D025-R2, phase 2 of the D-025 review and U9 to follow</span></div>
     </div>
     <p class="lead">Development-orchestration ledger for the #126 build campaign. Source data for DECISION-LOG.html. This is NOT Skill Ultra runtime state (FD-5 governs that).</p>
     <dl class="meta-grid">
-      <div class="meta-card"><dt>Status</dt><dd><span class="pill pill-neutral">EXECUTING: U5 and U6 in agy lanes; U7, the D-025 full-scope Terra review and U9 to follow</span></dd></div><div class="meta-card"><dt>Integration branch</dt><dd><code>integration/skill-ultra-126</code></dd></div><div class="meta-card"><dt>Integration PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/256" target="_blank" rel="noopener noreferrer">#256</a></dd></div><div class="meta-card"><dt>Base main</dt><dd><code class="sha" title="6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d">6eb0507</code> <span class="muted full-sha">(6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d)</span></dd></div><div class="meta-card"><dt>Plan PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/255" target="_blank" rel="noopener noreferrer">#255</a></dd></div><div class="meta-card"><dt>Issue</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/issues/126" target="_blank" rel="noopener noreferrer">#126</a></dd></div><div class="meta-card"><dt>Updated at</dt><dd><code>2026-11-21T15:13:52+00:00</code></dd></div>
+      <div class="meta-card"><dt>Status</dt><dd><span class="pill pill-neutral">EXECUTING: U5 in its Terra loop; U6 and repair D025-R1 integrated; U7, D025-R2, phase 2 of the D-025 review and U9 to follow</span></dd></div><div class="meta-card"><dt>Integration branch</dt><dd><code>integration/skill-ultra-126</code></dd></div><div class="meta-card"><dt>Integration PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/256" target="_blank" rel="noopener noreferrer">#256</a></dd></div><div class="meta-card"><dt>Base main</dt><dd><code class="sha" title="6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d">6eb0507</code> <span class="muted full-sha">(6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d)</span></dd></div><div class="meta-card"><dt>Plan PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/255" target="_blank" rel="noopener noreferrer">#255</a></dd></div><div class="meta-card"><dt>Issue</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/issues/126" target="_blank" rel="noopener noreferrer">#126</a></dd></div><div class="meta-card"><dt>Updated at</dt><dd><code>2026-11-21T16:33:02+00:00</code></dd></div>
     </dl>
   </header>
     
@@ -653,12 +653,12 @@ tbody tr:last-child td {
         <td class="mono nowrap">U3, U4</td>
         <td class="nowrap">standard</td>
         <td class="nowrap"><span class="muted">—</span></td>
-        <td class="nowrap"><span class="muted">—</span></td>
+        <td class="nowrap">agy lane: Gemini 4 Hydrogen xhigh</td>
         <td class="mono nowrap"><code>feat/ws6-ultra-u5</code></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">waiting</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">in review loop (round 5 fix at cb71d5e)</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>U6</strong></td>
@@ -666,12 +666,12 @@ tbody tr:last-child td {
         <td class="mono nowrap">U4</td>
         <td class="nowrap">standard</td>
         <td class="nowrap"><span class="muted">—</span></td>
-        <td class="nowrap"><span class="muted">—</span></td>
+        <td class="nowrap">agy lane: Gemini 4 Hydrogen xhigh, later Neon and the Neon Orchestrator (founder switched in-pane)</td>
         <td class="mono nowrap"><code>feat/ws6-ultra-u6</code></td>
-        <td class="nowrap"><span class="muted">—</span></td>
-        <td class="nowrap"><span class="muted">—</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">waiting</span></td>
+        <td class="nowrap"><span>276</span></td>
+        <td class="nowrap"><code class="sha" title="03d79db">03d79db</code></td>
+        <td class="nowrap"><span class="pill pill-neutral">PASS 0ae5967 (source) after seven rounds; 03d79db evidence-only</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">integrated 2026-11-22 (29aa13b)</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>U7</strong></td>
@@ -2215,15 +2215,113 @@ tbody tr:last-child td {
             </div>
             <div class="field-row">
               <dt>terra</dt>
-              <dd><span>pending (S1, S2 running)</span></dd>
+              <dd><span>Phase 1 complete at 2dfa8ed: PASS on core-manifest (S1b) and console bundles (S2b2a); CHANGES REQUIRED on S1a, S1c, S1d, S2a/S2a2, S2b1, S2b2b; one finding withdrawn by Terra (S2b3c). Incomplete runs S1, S2a, S2b, S2b2, S2b3 kept on file.</span></dd>
             </div>
             <div class="field-row">
               <dt>outcome</dt>
-              <dd><span>pending</span></dd>
+              <dd><span>Nine blocking findings, one critical (receipt replay ran commands no approved charter names). Seven repaired by D025-R1 (D-031); F1, F2, F10, F11 and the F5b engine follow-up go to D025-R2 after U5 lands. Slices were cut to about 2,500 lines after the first run read 5 of 28 files; generated bundles are verified by rebuild, not by reading.</span></dd>
             </div>
             <div class="field-row">
               <dt>risk</dt>
               <dd><span>A slice reviewed early could miss an interaction with later U5-U7 code. S3 reads the runtime that calls these files, and S5 re-reviews any early-slice file that changes.</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-031</span>
+            <span class="tag">unit: D025-R1</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>Repair lane D025-R1 (agy Neon Orchestrator lead, no workers) reported READY FOR REVIEW at 7f20a71 (PR #277) for D-025 findings F3-F9 and N1.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Accept and merge</span></li><li><span>Send back</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Accepted. Terra CHANGES REQUIRED on e457e22 (F6: hard-linked sidecar), PASS on 2a211fd with every finding closed; final HEAD 7f20a71 adds the handoff and review record only. Orchestrator checks: none of the files reserved for U5/U6 touched; no private paths or images; typecheck 0; 2881/2881 unset, fixed and inherited; three builds with no drift; tools/list [&#39;summon&#39;,&#39;campaign&#39;]. Merged --no-ff (856c179); the merged code tree is byte-identical to the tested branch outside docs/evidence, so the suite was not repeated.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>All acceptance checks met.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-001</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>PASS (reviews/D025-R1-2a211fd.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>F5 closed on the replay side: replay refuses any command the applicable approved charter revision does not name. The lane reported that the engine still accepts a non-closing verify event with an unlisted command; that is F5b in briefs/D025-R2.md.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>Terra&#39;s second round was scoped to the F6 change and carried the other findings forward from round one; the phase-2 delta slice (S5) reads these files again at the final HEAD.</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-032</span>
+            <span class="tag">unit: U6</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>U6 lane reported ready at 03d79db (PR #276) after an Antigravity quota wall held it for about two days.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Accept and merge</span></li><li><span>Send back</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Accepted. Seven Terra rounds: CHANGES REQUIRED on e4f4f68, 2192f0c, 67eb602, 47bdc4c, 5dd068f and c4c734b, PASS on 0ae5967; final HEAD 03d79db adds the handoff and review record only. Orchestrator checks: no private paths or images; authority regression only gains assertions (one import line widened); typecheck 0; 2891/2891 unset, fixed and inherited; three builds with no drift; tools/list [&#39;summon&#39;,&#39;campaign&#39;]. Merged --no-ff on top of D025-R1 (29aa13b) with no conflict; the bundle auto-merged and rebuilds with no drift; integration 2900/2900 unset and fixed.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>All acceptance checks met.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-001</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>PASS (reviews/U6-0ae5967.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>U7 and D025-R2 now wait only on U5.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>The lane changed model mid-run (Hydrogen xhigh, then Neon, then the Neon Orchestrator, switched by the founder in the pane). U6 edits five packages/core files and three root tests that phase 1 of D-025 already read; S5 re-reviews them.</span></dd>
             </div>
         </dl>
       </article>

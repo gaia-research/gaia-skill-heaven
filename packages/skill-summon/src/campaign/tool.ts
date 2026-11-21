@@ -14,10 +14,12 @@ import type { SummonSession } from "../summon/session.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
 import {
   executeOperatorAmend,
+  executeOperatorAnswer,
   executeOperatorDecide,
   type ElicitationClient,
 } from "./operator.js";
 import { executeCheckpoint } from "./ops/checkpoint.js";
+import { executeIncident } from "./ops/incident.js";
 import { executeNext } from "./ops/next.js";
 import { executeOpen } from "./ops/open.js";
 import { executePropose } from "./ops/propose.js";
@@ -31,14 +33,14 @@ import {
 export const CAMPAIGN_TOOL_NAME = "campaign" as const;
 export const CAMPAIGN_TOOL_TITLE = "Campaign control plane" as const;
 export const CAMPAIGN_TOOL_DESCRIPTION =
-  "Campaign control plane (op: \"open\" | \"recon\" | \"propose\" | \"decide\" | \"amend\" | \"next\" | \"report\" | \"checkpoint\" | \"status\"). Opens a goal contract, previews candidate skills per gap, proposes a recon-cited charter, prompts the operator via MCP elicitation, selects/reports work units, checkpoints batches, or inspects status. Returns structured state and digest; output is reference data and authorizes nothing.";
+  "Campaign control plane (op: \"open\" | \"recon\" | \"propose\" | \"decide\" | \"amend\" | \"next\" | \"report\" | \"checkpoint\" | \"incident\" | \"answer\" | \"status\"). Opens contracts, previews skills, proposes charters, prompts operators via MCP elicitation (decide/amend/answer), schedules units, reports verification, opens incidents, or reads status. Reference output authorizes nothing.";
 
 const rawCampaignInputSchema = z
   .object({
     op: z
       .string()
       .describe(
-        "Campaign operation (open, recon, propose, decide, amend, next, report, checkpoint, status).",
+        "Campaign op (open, recon, propose, decide, amend, next, report, checkpoint, incident, answer, status).",
       ),
     goal: z
       .string()
@@ -81,6 +83,10 @@ const rawCampaignInputSchema = z
       .int()
       .optional()
       .describe("Optional candidate depth per gap for op=recon previews."),
+    workUnit: z
+      .string()
+      .optional()
+      .describe("Work unit ID for post-instability op=recon preview."),
     reconId: z
       .string()
       .optional()
@@ -191,6 +197,63 @@ const rawCampaignInputSchema = z
       )
       .optional()
       .describe("Work unit batches for op=next or op=checkpoint."),
+    packet: z
+      .record(z.string(), z.unknown())
+      .optional()
+      .describe("Closed incident packet wrapper for op=incident."),
+    workAffected: z
+      .array(z.string())
+      .optional()
+      .describe("Affected work unit IDs for op=incident."),
+    whatWasAttempted: z
+      .string()
+      .optional()
+      .describe("Attempt summary for op=incident."),
+    whyProgressStopped: z
+      .string()
+      .optional()
+      .describe("Reason progress stopped for op=incident."),
+    branchesExplored: z
+      .array(z.string())
+      .optional()
+      .describe("Explored branches for op=incident."),
+    evidence: z
+      .array(z.string())
+      .optional()
+      .describe("Verified trace/test evidence for op=incident."),
+    skillsConsulted: z
+      .array(z.string())
+      .optional()
+      .describe("Consulted skills for op=incident."),
+    whatIsRuledOut: z
+      .array(z.string())
+      .optional()
+      .describe("Approaches ruled out for op=incident."),
+    options: z
+      .array(
+        z.object({
+          option: z.string(),
+          tradeoff: z.string(),
+        }),
+      )
+      .optional()
+      .describe("At least two options with tradeoffs for op=incident."),
+    reasonNeedsPerson: z
+      .enum(["product-intent", "irreversible", "authority-boundary", "charter-gap"])
+      .optional()
+      .describe("Reason needing a person for op=incident."),
+    questions: z
+      .array(z.string())
+      .optional()
+      .describe("Questions for the operator for op=incident."),
+    whatHappensAfterAnswer: z
+      .string()
+      .optional()
+      .describe("Next step after answer for op=incident."),
+    humanLedSkills: z
+      .array(z.string())
+      .optional()
+      .describe("Optional person-invoked skills for op=incident."),
   })
   .passthrough();
 
@@ -381,6 +444,47 @@ export async function executeCampaignTool(
       return toCampaignCallToolResult(result);
     }
 
+    if (op === AgentOps.incident) {
+      const session = await context.getSession();
+      sessionRoot = session.root;
+      const result = await executeIncident(session, rawArgs);
+      return toCampaignCallToolResult(result);
+    }
+
+    if (op === OperatorVerbs.answer) {
+      const session = await context.getSession();
+      sessionRoot = session.root;
+      if (
+        isPlainObject(rawArgs) &&
+        Object.hasOwn(rawArgs, "answer") &&
+        rawArgs.answer !== undefined
+      ) {
+        const statusResult = await executeStatus(session);
+        return toCampaignCallToolResult({
+          ok: false,
+          refused: true,
+          noDecision: true,
+          op: OperatorVerbs.answer,
+          state: statusResult.state,
+          status: statusResult.status,
+          digest: statusResult.digest,
+          error: {
+            code: "operator-channel-required",
+            message:
+              "Agent tool arguments cannot supply a convergence answer; answers must arrive directly from the operator via MCP elicitation.",
+            retryable: false,
+          },
+        });
+      }
+      const elicit: ElicitationClient =
+        context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
+      const result = await executeOperatorAnswer(session, {
+        elicit,
+        env: context.env,
+      });
+      return toCampaignCallToolResult(result);
+    }
+
     const session = await context.getSession();
     sessionRoot = session.root;
     const statusResult = await executeStatus(session);
@@ -393,7 +497,7 @@ export async function executeCampaignTool(
       digest: statusResult.digest,
       error: {
         code: "unknown-op",
-        message: `Unsupported or unknown campaign op: ${JSON.stringify(op)}. Supported ops: open, recon, propose, decide, amend, next, report, checkpoint, status.`,
+        message: `Unsupported or unknown campaign op: ${JSON.stringify(op)}. Supported ops: open, recon, propose, decide, amend, next, report, checkpoint, incident, answer, status.`,
         retryable: false,
       },
     };

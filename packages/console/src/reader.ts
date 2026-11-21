@@ -85,14 +85,14 @@ function readCampaignStatus(sessionRoot: string): Controller | null {
   return controllerFromCampaignStatus(parsed);
 }
 
-function readLedgerLines(safeRoot: string, allowMissing: boolean): unknown[] {
+function readLedgerLines(safeRoot: string, allowMissing: boolean): unknown[] | null {
   const logPath = join(safeRoot, "summon-log.jsonl");
   let logStat;
   try {
     logStat = lstatSync(logPath);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
-    if (allowMissing && code === "ENOENT") return [];
+    if (allowMissing && code === "ENOENT") return null;
     throw err;
   }
   if (logStat.isSymbolicLink()) throw new Error("summon log escapes session root");
@@ -114,9 +114,17 @@ export function ledgerState(sessionRoot: string): ConsoleCoreState {
   const controller = readCampaignStatus(safeRoot);
   const lines = readLedgerLines(safeRoot, controller !== null);
   let state = initialConsoleState();
-  for (const event of eventsFromLedger(manifest, lines)) state = recordEvent(state, event, null, "ledger", { readObservable: false });
+  if (lines !== null) {
+    for (const event of eventsFromLedger(manifest, lines)) {
+      state = recordEvent(state, event, null, "ledger", { readObservable: false });
+    }
+  }
   const facts = skillsFromSessionManifest(manifest);
-  state.status = { ...state.status, skills: facts.skills };
+  state.status = {
+    ...state.status,
+    skills: facts.skills,
+    ...(lines === null ? { summons: null } : {}),
+  };
   if (controller) {
     // Campaign status is reported evidence, not an observed operator command.
     // Preserve the actual session reading and selectedFrom.

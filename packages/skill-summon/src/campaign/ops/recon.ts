@@ -224,6 +224,7 @@ type ParsedReconInput = Readonly<{
   surface: SummonSurface;
   source?: string;
   limit?: number;
+  workUnit?: string;
 }>;
 
 const NO_CAPABILITY_NOTE =
@@ -275,7 +276,14 @@ export async function executeRecon(
 
   const store = await CampaignStore.load(session.root);
   const currentStatus = toControllerStatus(store.state, store.trace.at(-1));
-  const currentDigest = buildCampaignDigest(store.state, currentStatus);
+  const latestAcceptedOperator = [...store.trace]
+    .reverse()
+    .find((entry) => entry.channel === "operator" && entry.accepted);
+  const currentDigest = buildCampaignDigest(
+    store.state,
+    currentStatus,
+    latestAcceptedOperator,
+  );
 
   if (store.corrupted) {
     return Object.freeze({
@@ -293,14 +301,58 @@ export async function executeRecon(
     });
   }
 
-  if (store.state.state !== CampaignStates.recon) {
+  const { gaps, surface, source, limit, workUnit } = parsed.value;
+  const inExecutionWithIncidentOrRunning =
+    (store.state.state === CampaignStates.executing ||
+      (store.state.state === CampaignStates.convergence &&
+        store.state.incident !== null)) &&
+    store.state.approved &&
+    store.state.charter !== null;
+
+  if (store.state.state === CampaignStates.recon) {
+    if (workUnit !== undefined) {
+      return Object.freeze({
+        ok: false,
+        refused: true,
+        op: AgentOps.recon,
+        error: Object.freeze({
+          code: "invalid-recon-input",
+          message:
+            "Campaign recon 'workUnit' cannot be supplied before execution begins (state RECON).",
+          retryable: false,
+        }),
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest,
+      });
+    }
+  } else if (inExecutionWithIncidentOrRunning) {
+    if (
+      workUnit !== undefined &&
+      !store.state.charter!.queue.some((q) => q.id === workUnit)
+    ) {
+      return Object.freeze({
+        ok: false,
+        refused: true,
+        op: AgentOps.recon,
+        error: Object.freeze({
+          code: "unknown-work-unit",
+          message: `Work unit "${workUnit}" does not exist in the approved charter queue.`,
+          retryable: false,
+        }),
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest,
+      });
+    }
+  } else {
     return Object.freeze({
       ok: false,
       refused: true,
       op: AgentOps.recon,
       error: Object.freeze({
         code: "invalid-campaign-state",
-        message: `Campaign recon requires campaign state RECON (current state: ${store.state.state}).`,
+        message: `Campaign recon requires campaign state RECON or approved EXECUTING/CONVERGENCE (current state: ${store.state.state}).`,
         retryable: false,
       }),
       state: store.state,
@@ -323,7 +375,7 @@ export async function executeRecon(
       error: Object.freeze({
         code: "campaign-corrupted",
         message:
-          "Campaign trace is in RECON state without a committed goal contract (FAILED_SAFE).",
+          "Campaign trace is missing a committed goal contract (FAILED_SAFE).",
         retryable: false,
       }),
       state: failedState,
@@ -332,7 +384,6 @@ export async function executeRecon(
     });
   }
 
-  const { gaps, surface, source, limit } = parsed.value;
   const seq = store.trace.length;
   const reconId = `recon-${seq}`;
   const invocationCache = new Map<string, ReadonlyMap<string, IndexedSkill["invocation"]>>();
@@ -514,7 +565,7 @@ export async function executeRecon(
 
   let appended;
   try {
-    appended = await store.appendRecon(reconRecord, traceRecon);
+    appended = await store.appendRecon(reconRecord, traceRecon, workUnit);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const safe = await readSafeCampaignStateAndDigest(session.root);
@@ -533,7 +584,11 @@ export async function executeRecon(
     });
   }
 
-  const digest = buildCampaignDigest(appended.state, appended.status);
+  const digest = buildCampaignDigest(
+    appended.state,
+    appended.status,
+    latestAcceptedOperator,
+  );
   return Object.freeze({
     ok: true,
     refused: false,
@@ -638,6 +693,20 @@ function parseReconInput(
     limit = rawInput.limit;
   }
 
+  let workUnit: string | undefined;
+  if (rawInput.workUnit !== undefined) {
+    if (
+      typeof rawInput.workUnit !== "string" ||
+      rawInput.workUnit.trim().length === 0
+    ) {
+      return {
+        ok: false,
+        error: "Recon input 'workUnit' must be a non-empty string when provided.",
+      };
+    }
+    workUnit = rawInput.workUnit.trim();
+  }
+
   return {
     ok: true,
     value: {
@@ -645,6 +714,7 @@ function parseReconInput(
       surface,
       ...(source !== undefined ? { source } : {}),
       ...(limit !== undefined ? { limit } : {}),
+      ...(workUnit !== undefined ? { workUnit } : {}),
     },
   };
 }

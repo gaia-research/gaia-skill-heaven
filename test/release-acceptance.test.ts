@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  EXPECTED_LIVE_MCP_TOOLS,
+  EXPECTED_MCP_TOOLS,
   authorityHits,
   diffHashes,
   initEvent,
+  matchesExactToolList,
+  matchesToolAllowlist,
   parseStreamJson,
   toolCalls,
 } from "../scripts/release-acceptance.mjs";
@@ -60,5 +64,37 @@ describe("release-acceptance helpers", () => {
     expect(diffHashes({ a: "1", b: "2" }, { a: "1", b: "3", c: "4" })).toEqual(["b", "c"]);
     expect(diffHashes({ a: "1" }, {})).toEqual(["a"]);
     expect(diffHashes({}, {})).toEqual([]);
+  });
+
+  it("enforces exact MCP tool allowlists for summon and campaign (F7)", () => {
+    expect(EXPECTED_MCP_TOOLS).toEqual(["summon", "campaign"]);
+    expect(EXPECTED_LIVE_MCP_TOOLS).toEqual([
+      "mcp__skill-summon__summon",
+      "mcp__skill-summon__campaign",
+    ]);
+
+    expect(matchesExactToolList(["summon", "campaign"])).toBe(true);
+    expect(matchesExactToolList(["summon"])).toBe(false);
+    expect(matchesExactToolList(["campaign", "summon"])).toBe(false);
+    expect(matchesExactToolList(["summon", "campaign", "extra"])).toBe(false);
+    expect(matchesExactToolList(["summon", "summon"])).toBe(false);
+
+    expect(
+      matchesToolAllowlist(["mcp__skill-summon__summon", "mcp__skill-summon__campaign"]),
+    ).toBe(true);
+    expect(
+      matchesToolAllowlist(["mcp__skill-summon__campaign", "mcp__skill-summon__summon"]),
+    ).toBe(true);
+    expect(matchesToolAllowlist(["mcp__skill-summon__summon"])).toBe(false);
+    expect(
+      matchesToolAllowlist(["mcp__skill-summon__summon", "mcp__skill-summon__summon"]),
+    ).toBe(false);
+    expect(
+      matchesToolAllowlist([
+        "mcp__skill-summon__summon",
+        "mcp__skill-summon__campaign",
+        "mcp__skill-summon__extra",
+      ]),
+    ).toBe(false);
   });
 });

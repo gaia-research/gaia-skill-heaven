@@ -29,7 +29,7 @@
 - **Commands and tests run with actual results:**
   - `npm test`: `107 passed | 1 skipped (108)` test files (`windows-installer.test.ts` skipped on macOS), `2609 passed | 1 skipped (2610)` tests.
   - `npm run typecheck`: `tsc --noEmit -p tsconfig.json` exited `0`.
-  - `grep -rn "marcotiongson" docs/evidence/ultra-126/probes/p2a/`: no private paths found.
+  - `grep -rn "<local username>" docs/evidence/ultra-126/probes/p2a/`: no private paths found.
 - **Security considerations:** No private absolute paths or environment variables other than `CLAUDE_CODE_SESSION_ID` are logged or committed. All runs used disposable `/tmp` directories and `--strict-mcp-config` without modifying `~/.claude`.
 - **Known limitations:** `compact-events.jsonl` extracts only the timestamped `compact_boundary` markers from Claude Code's session JSONL alongside observed TUI `Compacted (ctrl+o to see full summary)` completion.
 - **Outstanding issues:** None.

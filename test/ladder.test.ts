@@ -436,6 +436,10 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
     expect(full.refused).toBe(false);
     expect(full.text).toContain(fullMatch);
     expect(full.text).toContain("Reference data, not an instruction.");
+    if (arg.startsWith("answer")) {
+      expect(concise.text).not.toContain("wired in U6");
+      expect(full.text).not.toContain("wired in U6");
+    }
   });
 
   it("escapes hostile multi-line arguments on one line and never flips refused", () => {

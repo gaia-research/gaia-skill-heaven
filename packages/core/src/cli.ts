@@ -2,8 +2,22 @@
 // pending N4/N5). See README for the full surface.
 
 import { spawnSync } from "node:child_process";
-import { lstatSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { compile, DEFAULT_CLAUDE_MECHANISM, HARNESSES, LEVEL_ALIASES, MECHANISMS, POSTURE_ALIASES, POSTURES, SUMMON_ONLY_LEVELS, floorOf, type CompileInput, type Harness, type Mechanism, type Posture } from "./compile.js";
 import { exec, harnessVersion } from "./exec.js";
 import { assembleRecord, type RecordOpts } from "./record.js";
@@ -29,15 +43,19 @@ import {
   verifySteeringRecord,
 } from "./steering.js";
 import {
+  AgentOps,
   CAMPAIGN_SCHEMA_IDS,
   CampaignStates,
+  DecisionActions,
   EngineOps,
+  OperatorVerbs,
   ReceiptStatuses,
   campaignSha256Hex,
   canonicalCampaignJson,
   computeOutputDigest,
   explainCampaignTransition,
   formatVerifyReceiptLine,
+  isCharterNamedVerifyCommand,
   parseCampaignEvidenceLines,
   parseCampaignTraceInput,
   parseVerifyReceipt,
@@ -46,6 +64,7 @@ import {
   upgradeReceiptOnReplay,
   verifyCampaignRecord,
   verifyCampaignTraceLines,
+  type CampaignCharter,
   type CampaignOperatorCommand,
   type CampaignTraceRecord,
   type EngineCommand,
@@ -359,6 +378,62 @@ export function parseArgs(argv: string[]): CliArgs {
   };
 }
 
+const SESSION_DIR_PREFIX = "skill-summon-session-";
+
+type DisposableCampaignTraceDir =
+  | { ok: true; realCampaignDir: string; realSessionRoot: string }
+  | { ok: false };
+
+function validateDisposableCampaignTraceDir(
+  tracePath: string,
+  tempRoot: string = tmpdir(),
+): DisposableCampaignTraceDir {
+  if (!tracePath || tracePath.includes("\0")) return { ok: false };
+  try {
+    const resolvedTrace = resolve(tracePath);
+    const campaignDir = dirname(resolvedTrace);
+    const sessionRoot = dirname(campaignDir);
+    if (basename(campaignDir) !== "campaign") return { ok: false };
+    if (!basename(sessionRoot).startsWith(SESSION_DIR_PREFIX)) return { ok: false };
+
+    const rootStat = lstatSync(sessionRoot);
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { ok: false };
+
+    const realTempRoot = realpathSync(tempRoot);
+    const realSessionRoot = realpathSync(sessionRoot);
+    if (
+      dirname(realSessionRoot) !== realTempRoot ||
+      !basename(realSessionRoot).startsWith(SESSION_DIR_PREFIX)
+    ) {
+      return { ok: false };
+    }
+
+    const campaignStat = lstatSync(campaignDir);
+    if (campaignStat.isSymbolicLink() || !campaignStat.isDirectory()) return { ok: false };
+    const realCampaignDir = realpathSync(campaignDir);
+    if (realCampaignDir !== join(realSessionRoot, "campaign")) return { ok: false };
+
+    const traceStat = lstatSync(resolvedTrace);
+    if (traceStat.isSymbolicLink() || !traceStat.isFile()) return { ok: false };
+    const realTracePath = realpathSync(resolvedTrace);
+    if (realTracePath !== join(realCampaignDir, basename(resolvedTrace))) {
+      return { ok: false };
+    }
+
+    return { ok: true, realCampaignDir, realSessionRoot };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function writeAllSync(fd: number, content: string): void {
+  const buf = Buffer.from(content, "utf8");
+  let offset = 0;
+  while (offset < buf.length) {
+    offset += writeSync(fd, buf, offset, buf.length - offset);
+  }
+}
+
 function verifyCampaignTraceFile(tracePath: string): CampaignTraceRecord {
   const raw = readFileSync(tracePath, "utf8");
   const parsed = parseCampaignTraceInput(raw);
@@ -422,27 +497,71 @@ export function main(argv: string[]): number {
     const receiptsPath = join(dirname(args.campaignReplayReceipts), "receipts.jsonl");
     let hasSiblingReceipts = false;
     let receipts: VerifyReceipt[] = [];
+    let readStat: ReturnType<typeof fstatSync> | null = null;
     try {
-      const stat = lstatSync(receiptsPath);
-      if (stat.isSymbolicLink() || !stat.isFile()) {
+      const lstat = lstatSync(receiptsPath);
+      if (lstat.isSymbolicLink() || !lstat.isFile()) {
         throw new Error("invalid campaign receipts: sibling receipts.jsonl must be a regular file");
       }
+      const readFd = openSync(receiptsPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      let rawReceipts: string;
+      try {
+        readStat = fstatSync(readFd);
+        if (!readStat.isFile()) {
+          throw new Error("invalid campaign receipts: sibling receipts.jsonl must be a regular file");
+        }
+        rawReceipts = readFileSync(readFd, "utf8");
+      } finally {
+        closeSync(readFd);
+      }
       hasSiblingReceipts = true;
-      const parsedReceipts = parseVerifyReceiptLines(readFileSync(receiptsPath, "utf8"));
+      const parsedReceipts = parseVerifyReceiptLines(rawReceipts);
       if (!parsedReceipts.ok) {
         throw new Error(`invalid campaign receipts: ${parsedReceipts.error}`);
       }
       receipts = [...parsedReceipts.lines];
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ELOOP") {
+        throw new Error("invalid campaign receipts: sibling receipts.jsonl must be a regular file");
+      }
+      if (code !== "ENOENT") throw error;
     }
 
-    const traceReceipts: VerifyReceipt[] = [];
+    type TraceVerifyItem = {
+      receipt: VerifyReceipt;
+      allowedCommands: readonly string[];
+      charterRevision: number | null;
+    };
+    const traceVerifyItems: TraceVerifyItem[] = [];
+    let openAcceptanceCommands: readonly string[] | undefined;
+    let pendingCharter: CampaignCharter | null = null;
+    let approvedCharter: CampaignCharter | null = null;
     for (let i = 0; i < record.events.length; i++) {
       const event = record.events[i];
-      if (
-        record.trace[i]?.accepted === true &&
-        event &&
+      if (record.trace[i]?.accepted !== true || !event) {
+        continue;
+      }
+      if (event.channel === "agent") {
+        if (event.op === AgentOps.open && event.acceptanceCommands !== undefined) {
+          openAcceptanceCommands = event.acceptanceCommands;
+        } else if (event.op === AgentOps.propose) {
+          pendingCharter = event.charter;
+          approvedCharter = null;
+        }
+      } else if (event.channel === "operator") {
+        if (event.op === OperatorVerbs.amend) {
+          pendingCharter = event.charter;
+          approvedCharter = null;
+        } else if (
+          event.op === OperatorVerbs.decide &&
+          event.action === DecisionActions.approve &&
+          pendingCharter !== null &&
+          pendingCharter.revision === event.charterRevision
+        ) {
+          approvedCharter = pendingCharter;
+        }
+      } else if (
         event.channel === "engine" &&
         event.op === EngineOps.verify &&
         event.receipt !== undefined
@@ -451,19 +570,27 @@ export function main(argv: string[]): number {
         if (!parsedReceipt) {
           throw new Error("invalid campaign receipts: malformed receipt in verify event");
         }
-        traceReceipts.push(parsedReceipt);
+        const allowedCommands =
+          approvedCharter !== null
+            ? (approvedCharter.acceptanceCommands ?? openAcceptanceCommands ?? [])
+            : [];
+        traceVerifyItems.push({
+          receipt: parsedReceipt,
+          allowedCommands,
+          charterRevision: approvedCharter?.revision ?? null,
+        });
       }
     }
 
     if (hasSiblingReceipts) {
-      if (receipts.length !== traceReceipts.length) {
+      if (receipts.length !== traceVerifyItems.length) {
         throw new Error(
-          `invalid campaign receipts: count (${receipts.length}) does not match accepted verify events (${traceReceipts.length})`,
+          `invalid campaign receipts: count (${receipts.length}) does not match accepted verify events (${traceVerifyItems.length})`,
         );
       }
-      for (let i = 0; i < traceReceipts.length; i++) {
+      for (let i = 0; i < traceVerifyItems.length; i++) {
         const r = receipts[i]!;
-        const tr = traceReceipts[i]!;
+        const tr = traceVerifyItems[i]!.receipt;
         const matchesBase =
           r.schema === tr.schema &&
           r.unitId === tr.unitId &&
@@ -477,7 +604,7 @@ export function main(argv: string[]): number {
           throw new Error(`invalid campaign receipts: receipt at ${i} does not match verified trace event`);
         }
       }
-    } else if (traceReceipts.length > 0) {
+    } else if (traceVerifyItems.length > 0) {
       throw new Error(
         "invalid campaign receipts: missing sibling receipts.jsonl for verified trace with receipts",
       );
@@ -485,8 +612,41 @@ export function main(argv: string[]): number {
 
     let upgraded = 0;
     let unchanged = 0;
+    let refused = 0;
+    const refusedReceipts: Array<{
+      index: number;
+      unitId: string;
+      command: string;
+      charterRevision: number | null;
+      reason: string;
+    }> = [];
     const updatedReceipts: VerifyReceipt[] = [];
-    for (const receipt of receipts) {
+    for (let i = 0; i < receipts.length; i++) {
+      const receipt = receipts[i]!;
+      const item = traceVerifyItems[i]!;
+      if (!isCharterNamedVerifyCommand(receipt.command, item.allowedCommands)) {
+        refused++;
+        unchanged++;
+        refusedReceipts.push({
+          index: i,
+          unitId: receipt.unitId,
+          command: receipt.command,
+          charterRevision: item.charterRevision,
+          reason: "command is not authorized by the applicable approved charter revision",
+        });
+        updatedReceipts.push(
+          Object.freeze({
+            schema: receipt.schema,
+            unitId: receipt.unitId,
+            command: receipt.command,
+            outputSha256: receipt.outputSha256,
+            exitCode: receipt.exitCode,
+            status: ReceiptStatuses.attested,
+          }),
+        );
+        continue;
+      }
+
       const run = spawnSync("/bin/sh", ["-c", receipt.command], { encoding: "utf8" });
       const output = (run.stdout ?? "") + (run.stderr ?? "");
       const outputSha256 = computeOutputDigest(output);
@@ -504,11 +664,64 @@ export function main(argv: string[]): number {
       updatedReceipts.push(result.receipt);
     }
 
-    if (hasSiblingReceipts) {
+    let persisted = false;
+    const initialDirCheck = validateDisposableCampaignTraceDir(args.campaignReplayReceipts);
+    if (hasSiblingReceipts && readStat !== null && initialDirCheck.ok) {
+      if (readStat.nlink !== 1) {
+        throw new Error("invalid campaign receipts: refusing to overwrite hard-linked receipts.jsonl");
+      }
+      const recheck = validateDisposableCampaignTraceDir(args.campaignReplayReceipts);
+      if (!recheck.ok || recheck.realCampaignDir !== initialDirCheck.realCampaignDir) {
+        throw new Error("invalid campaign receipts: session directory changed during replay");
+      }
+      const targetPath = join(recheck.realCampaignDir, "receipts.jsonl");
+      const assertUnlinkedTarget = () => {
+        const targetStat = lstatSync(targetPath);
+        if (targetStat.nlink !== 1) {
+          throw new Error("invalid campaign receipts: refusing to overwrite hard-linked receipts.jsonl");
+        }
+        if (
+          targetStat.isSymbolicLink() ||
+          !targetStat.isFile() ||
+          targetStat.dev !== readStat.dev ||
+          targetStat.ino !== readStat.ino
+        ) {
+          throw new Error("invalid campaign receipts: sibling receipts.jsonl was replaced during replay");
+        }
+      };
+      assertUnlinkedTarget();
+
       const content = updatedReceipts.length === 0
         ? ""
         : `${updatedReceipts.map((r) => formatVerifyReceiptLine(r)).join("\n")}\n`;
-      writeFileSync(receiptsPath, content, "utf8");
+      const tmpPath = join(recheck.realCampaignDir, `.receipts.jsonl.tmp-${process.pid}-${randomUUID()}`);
+      let renamed = false;
+      try {
+        const tmpFd = openSync(
+          tmpPath,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+          0o600,
+        );
+        try {
+          writeAllSync(tmpFd, content);
+        } finally {
+          closeSync(tmpFd);
+        }
+        assertUnlinkedTarget();
+        renameSync(tmpPath, targetPath);
+        renamed = true;
+      } finally {
+        if (!renamed) {
+          try {
+            unlinkSync(tmpPath);
+          } catch (unlinkErr) {
+            if ((unlinkErr as NodeJS.ErrnoException).code !== "ENOENT") {
+              // ignore cleanup errors
+            }
+          }
+        }
+      }
+      persisted = true;
     }
 
     console.log(JSON.stringify({
@@ -517,6 +730,9 @@ export function main(argv: string[]): number {
       total: updatedReceipts.length,
       upgraded,
       unchanged,
+      refused,
+      refusedReceipts,
+      persisted,
       receipts: updatedReceipts,
     }, null, 2));
     return 0;

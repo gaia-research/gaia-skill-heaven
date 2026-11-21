@@ -18,8 +18,12 @@ sends you to a section; the plan is `docs/plans/2026-11-15-skill-ultra-campaign-
   `~/.claude`, user settings, or skills.
 - No surface may say the campaign controller is built or available before U9.
   Ultra copy stays "provisioned".
-- The word "ratify" appears nowhere in shipped code or copy (FD-6). State/verb
-  names are spelled only in `packages/core/src/campaign/vocabulary.ts`.
+- The campaign's own vocabulary never uses the word "ratify" (FD-6): no state name,
+  operator verb or Skill Ultra copy. The step is "decisions" and the verb is `decide`.
+  State/verb names are spelled only in `packages/core/src/campaign/vocabulary.ts`. The
+  rule does not reach third-party evidence prose in the vendored, hash-pinned Arbor
+  mirror (`plugins/skill-heaven/data/arbor/`), which is never edited locally
+  (`reviews/D025-S2b3c-2dfa8ed.md`).
 - Retrieval scores, margins and `noMatch` never become steering or campaign
   events (INV-U3, K4).
 - One logical change per commit. Commit messages end with a trailer naming the

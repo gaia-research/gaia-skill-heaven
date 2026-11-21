@@ -166,3 +166,12 @@ export const CAMPAIGN_GATE_REFUSAL_TEXT: Readonly<Record<CampaignGateRefusalCode
   [CampaignGateRefusalCodes.unitWaitingOnPerson]:
     "Refused: automatic campaign summon is blocked while the active work unit is waiting on a person.",
 });
+
+export const IncidentReasons = Object.freeze({
+  productIntent: "product-intent",
+  irreversible: "irreversible",
+  authorityBoundary: "authority-boundary",
+  charterGap: "charter-gap",
+} as const);
+export const INCIDENT_REASONS = Object.freeze(Object.values(IncidentReasons));
+export type IncidentReason = typeof INCIDENT_REASONS[number];
