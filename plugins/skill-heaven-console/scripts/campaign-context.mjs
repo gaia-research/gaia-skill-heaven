@@ -36,6 +36,7 @@ const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_CAMPAIGN_FILE_BYTES = 2 * 1024 * 1024;
 
 const STEERING_RUNGS = new Set(["zero", "low", "med", "high", "xhigh", "max", "ultra"]);
+const CAMPAIGN_CHANNELS = new Set(["agent", "operator", "engine", "none"]);
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 /**
@@ -525,6 +526,8 @@ function parseTraceLines(raw) {
     if (!isPlainObject(entry)) return null;
     if (entry.seq !== i) return null;
     if (typeof entry.to !== "string" || typeof entry.from !== "string") return null;
+    if (typeof entry.channel !== "string" || !CAMPAIGN_CHANNELS.has(entry.channel)) return null;
+    if (typeof entry.accepted !== "boolean") return null;
     if (
       typeof entry.charterRevision !== "number" ||
       !Number.isSafeInteger(entry.charterRevision) ||
@@ -617,6 +620,7 @@ function parseControllerStatus(raw) {
     if (
       typeof obj.transition.from !== "string" ||
       typeof obj.transition.to !== "string" ||
+      obj.transition.to !== obj.state ||
       typeof obj.transition.reason !== "string"
     ) {
       return null;
