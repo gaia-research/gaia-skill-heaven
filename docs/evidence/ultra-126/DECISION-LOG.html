@@ -490,11 +490,11 @@ tbody tr:last-child td {
         <p class="eyebrow">skill-heaven/ultra-126-campaign-ledger/v0</p>
         <h1>Skill Ultra #126 — Campaign Dashboard &amp; Decision Log</h1>
       </div>
-      <div class="header-status"><span class="pill pill-neutral">EXECUTING: U5 and U6 integrated; repair D025-R5 accepted and waiting to merge; D025-R2 and U7 next; phase 2 of the D-025 review and U9 to follow</span></div>
+      <div class="header-status"><span class="pill pill-neutral">EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2 and U7 dispatched; phase 2 of the D-025 review and U9 to follow</span></div>
     </div>
     <p class="lead">Development-orchestration ledger for the #126 build campaign. Source data for DECISION-LOG.html. This is NOT Skill Ultra runtime state (FD-5 governs that).</p>
     <dl class="meta-grid">
-      <div class="meta-card"><dt>Status</dt><dd><span class="pill pill-neutral">EXECUTING: U5 and U6 integrated; repair D025-R5 accepted and waiting to merge; D025-R2 and U7 next; phase 2 of the D-025 review and U9 to follow</span></dd></div><div class="meta-card"><dt>Integration branch</dt><dd><code>integration/skill-ultra-126</code></dd></div><div class="meta-card"><dt>Integration PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/256" target="_blank" rel="noopener noreferrer">#256</a></dd></div><div class="meta-card"><dt>Base main</dt><dd><code class="sha" title="6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d">6eb0507</code> <span class="muted full-sha">(6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d)</span></dd></div><div class="meta-card"><dt>Plan PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/255" target="_blank" rel="noopener noreferrer">#255</a></dd></div><div class="meta-card"><dt>Issue</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/issues/126" target="_blank" rel="noopener noreferrer">#126</a></dd></div><div class="meta-card"><dt>Updated at</dt><dd><code>2026-11-22</code></dd></div>
+      <div class="meta-card"><dt>Status</dt><dd><span class="pill pill-neutral">EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2 and U7 dispatched; phase 2 of the D-025 review and U9 to follow</span></dd></div><div class="meta-card"><dt>Integration branch</dt><dd><code>integration/skill-ultra-126</code></dd></div><div class="meta-card"><dt>Integration PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/256" target="_blank" rel="noopener noreferrer">#256</a></dd></div><div class="meta-card"><dt>Base main</dt><dd><code class="sha" title="6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d">6eb0507</code> <span class="muted full-sha">(6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d)</span></dd></div><div class="meta-card"><dt>Plan PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/255" target="_blank" rel="noopener noreferrer">#255</a></dd></div><div class="meta-card"><dt>Issue</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/issues/126" target="_blank" rel="noopener noreferrer">#126</a></dd></div><div class="meta-card"><dt>Updated at</dt><dd><code>2026-11-22</code></dd></div>
     </dl>
   </header>
     
@@ -2464,7 +2464,7 @@ tbody tr:last-child td {
             </div>
             <div class="field-row">
               <dt>outcome</dt>
-              <dd><span>pending</span></dd>
+              <dd><span>F13b, F12b and F9b closed by repair lane 5 (D-039, 99f72a8). F5c, F6b and F6c moved to repair lane 2 (D-036).</span></dd>
             </div>
             <div class="field-row">
               <dt>risk</dt>
@@ -2616,6 +2616,55 @@ tbody tr:last-child td {
             <div class="field-row">
               <dt>risk</dt>
               <dd><span>Windows installs through Windows PowerShell 5.1 may be broken for real users on an up-to-date Windows image, not only in CI. Not verified on a real machine.</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-039</span>
+            <span class="tag">unit: D025-R5</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>Repair lane D025-R5 (agy Neon Orchestrator lead) reported READY FOR REVIEW at cd8b21b (PR #280) for F13b, F12b and F9b, and waited for U5 to merge first.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Have the lane merge the new integration and rebuild, then accept</span></li><li><span>Merge it into integration directly and run the suite on the merged tree</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Merged directly (99f72a8). Terra PASS on 9f2ad0a in three parts; cd8b21b adds the handoff and review records only. The branch had already passed the orchestrator checks on its own base (2906 tests in three modes). U5 and this lane share no source file; the merge was clean, including the generated bundle. On the merged tree: typecheck 0; 3011/3011 with the session variables unset, fixed and inherited; the three builds reproduce the committed bundles with no drift; tools/list [&#39;summon&#39;,&#39;campaign&#39;].</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>The only shared file is a generated bundle, which the build verifies. Sending the lane round again would have cost a second review loop for no new source.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-001, D-035</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>PASS (reviews/D025-R5-9f2ad0a-part1.md, -part2.md, -part3.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>integrated at 99f72a8</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>The lane&#39;s own Terra runs cleared its changes; the D-025 delta slice over those files at the final HEAD is still owed (S5).</span></dd>
             </div>
         </dl>
       </article>

@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "EXECUTING: U5 and U6 integrated; repair D025-R5 accepted and waiting to merge; D025-R2 and U7 next; phase 2 of the D-025 review and U9 to follow",
+ "status": "EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2 and U7 dispatched; phase 2 of the D-025 review and U9 to follow",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -963,7 +963,7 @@
    "authority": "D-025, D-030",
    "reversible": true,
    "terra": "CHANGES REQUIRED (reviews/D025-S5a1-4ffe6fe.md, D025-S5b-4ffe6fe.md, D025-S5c1-4ffe6fe.md); PASS (D025-S5a2-4ffe6fe.md, D025-S5c2-4ffe6fe.md); incomplete records filed and not counted (D025-S5a-4ffe6fe.md, D025-S5c-4ffe6fe.md)",
-   "outcome": "pending",
+   "outcome": "F13b, F12b and F9b closed by repair lane 5 (D-039, 99f72a8). F5c, F6b and F6c moved to repair lane 2 (D-036).",
    "risk": "The lane review that passed repair lanes 1 and 3 read diffs for the findings it was given and missed these; the delta slices are what caught them. The same delta pass is owed on this lane's own changes."
   },
   {
@@ -1023,6 +1023,25 @@
    "terra": "not applicable",
    "outcome": "reported to the founder; the integration PR will show this job red until the installer or the workflow is repaired",
    "risk": "Windows installs through Windows PowerShell 5.1 may be broken for real users on an up-to-date Windows image, not only in CI. Not verified on a real machine."
+  },
+  {
+   "id": "D-039",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R5",
+   "problem": "Repair lane D025-R5 (agy Neon Orchestrator lead) reported READY FOR REVIEW at cd8b21b (PR #280) for F13b, F12b and F9b, and waited for U5 to merge first.",
+   "options": [
+    "Have the lane merge the new integration and rebuild, then accept",
+    "Merge it into integration directly and run the suite on the merged tree"
+   ],
+   "selected": "Merged directly (99f72a8). Terra PASS on 9f2ad0a in three parts; cd8b21b adds the handoff and review records only. The branch had already passed the orchestrator checks on its own base (2906 tests in three modes). U5 and this lane share no source file; the merge was clean, including the generated bundle. On the merged tree: typecheck 0; 3011/3011 with the session variables unset, fixed and inherited; the three builds reproduce the committed bundles with no drift; tools/list ['summon','campaign'].",
+   "reason": "The only shared file is a generated bundle, which the build verifies. Sending the lane round again would have cost a second review loop for no new source.",
+   "authority": "D-001, D-035",
+   "reversible": true,
+   "terra": "PASS (reviews/D025-R5-9f2ad0a-part1.md, -part2.md, -part3.md)",
+   "outcome": "integrated at 99f72a8",
+   "risk": "The lane's own Terra runs cleared its changes; the D-025 delta slice over those files at the final HEAD is still owed (S5)."
   }
  ],
  "blockers": [],
