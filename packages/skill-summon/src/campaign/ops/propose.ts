@@ -733,14 +733,9 @@ export function buildCharterTemplate(
   );
 
   const rawAcceptanceCommands = input.acceptanceCommands ?? fallbackAcceptanceCommands ?? [];
-  const acceptanceCommands = [
-    ...new Set(
-      rawAcceptanceCommands
-        .filter((c): c is string => typeof c === "string")
-        .map((c) => c.trim())
-        .filter((c) => c.length > 0),
-    ),
-  ];
+  const acceptanceCommands = rawAcceptanceCommands.filter(
+    (c): c is string => typeof c === "string" && c.trim().length > 0,
+  );
   if (acceptanceCommands.length === 0) {
     return {
       ok: false,

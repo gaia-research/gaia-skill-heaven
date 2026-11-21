@@ -820,7 +820,7 @@ function applyAmendment(
         message: "Amended 'acceptanceCommands' cannot be empty.",
       };
     }
-    nextAcceptanceCommands = [...new Set(parsed.value)];
+    nextAcceptanceCommands = [...parsed.value];
   }
 
   let nextAuthority = currentStrategy.charterTemplate.authority;

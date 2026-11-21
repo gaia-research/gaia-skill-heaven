@@ -1782,6 +1782,37 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
         expect(amendedTrailing.rendered).toContain(trailingSpaceCmd);
       }
 
+      // 5b. Amending acceptanceCommands with duplicate entries preserves duplicates in order
+      const dupApproved = await executeOperatorDecide(amendSession, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { decision: OperatorDecisionChoices.approve },
+        }),
+        env,
+      });
+      expect(dupApproved.ok).toBe(true);
+      const amendedDuplicates = await executeOperatorAmend(amendSession, {
+        elicit: async (req) => {
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              acceptanceCommands: `${trailingSpaceCmd}\n${trailingSpaceCmd}`,
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env,
+      });
+      expect(amendedDuplicates.ok).toBe(true);
+      if (amendedDuplicates.ok) {
+        expect(amendedDuplicates.charter?.acceptanceCommands).toEqual([
+          trailingSpaceCmd,
+          trailingSpaceCmd,
+        ]);
+      }
+
       // 6. Tampered charterTemplate.acceptanceCommands: null fails closed on CampaignStore.load
       const storeBeforeTamper = await CampaignStore.load(amendSession.root);
       const charterPath = storeBeforeTamper.charterPath;
