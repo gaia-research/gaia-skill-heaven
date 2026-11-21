@@ -17,11 +17,20 @@ Terra then reviews the repaired HEAD.
 
 | Slice | Paths | When |
 |---|---|---|
-| S1 `core` | `packages/core/**` | Phase 1: now. U5, U6 and U7 do not own these files. |
-| S2 `surfaces` | `packages/console/**`, `packages/status/**`, `plugins/skill-heaven-console*/**`, `plugins/skill-heaven/{commands,scripts,data}/**`, `scripts/**`, root `test/**`, `vitest.config.ts`, `package-lock.json`, `docs/PLAN.md`, `docs/SPEC.md` | Phase 1: now. |
-| S3 `summon-runtime` | `packages/skill-summon/**` (split in two if Terra reports it could not finish), and that the bundled `plugins/skill-heaven/mcp/skill-summon.mjs` equals the build output | Phase 2: after U5, U6 and U7 are integrated. |
-| S4 `evidence-and-whole-tree` | `docs/evidence/ultra-126/**` (privacy, no images, claims match the committed logs), the one full `npm test` at the final HEAD in the three session modes, typecheck, the three builds with no drift, `tools/list` | Phase 2. |
-| S5 `delta` | Any S1 or S2 file changed since its phase-1 SHA | Phase 2. |
+| S1a `core-engine` | `packages/core/src/campaign/{engine,schema,trace-format,types,vocabulary,status,explain,index}.ts`; tests `campaign-engine`, `campaign-terminals`, `campaign-charter-validation` | Phase 1: now. U5, U6 and U7 do not own these files. |
+| S1b `core-manifest` | `packages/core/src/campaign/manifest.ts`; test `campaign-manifest` | Phase 1 |
+| S1c `core-queue` | `packages/core/src/campaign/{queue,receipts,units}.ts`; test `campaign-u4` | Phase 1 |
+| S1d `core-cli-arbor` | `packages/core/src/cli.ts`, `src/index.ts`, `src/arbor/**`; tests `campaign-cli`, `arbor-*`; `test/fixtures/arbor/**` | Phase 1 |
+| S2a `root-tests` | root `test/**`, `vitest.config.ts`, `scripts/**`, `package-lock.json` | Phase 1 |
+| S2b `surfaces` | `packages/console/**`, `packages/status/**`, `plugins/skill-heaven-console*/**`, `plugins/skill-heaven/{commands,scripts,data}/**`, `docs/PLAN.md`, `docs/SPEC.md` | Phase 1 |
+| S3 `summon-runtime` | `packages/skill-summon/**`, cut into sub-slices of about 2,500 lines when phase 2 starts, and that the bundled `plugins/skill-heaven/mcp/skill-summon.mjs` equals the build output | Phase 2: after U5, U6 and U7 are integrated. |
+| S4 `evidence-and-whole-tree` | `docs/evidence/ultra-126/**` (privacy, no images, claims match the committed logs), the one full `npm test` at the final HEAD in the three session modes, typecheck, the three builds with no drift, `tools/list` | Phase 2 |
+| S5 `delta` | Any phase-1 file changed since its phase-1 SHA | Phase 2 |
+
+The first attempt ran `packages/core` as one slice (S1). Terra read five files in 90
+seconds and returned `blocked: incomplete` (`reviews/D025-S1-3754ad2.md`). The slices
+above are sized so one run can read every file, and the prompts no longer offer an early
+exit.
 
 ## What every slice asks Terra
 
@@ -37,8 +46,9 @@ Terra then reviews the repaired HEAD.
    tests and any weakened assertion in `test/authority-regression.test.ts`.
 5. Privacy: no credentials, private absolute paths or personal data.
 6. **Coverage report:** list every file in the slice as `read in full` or `not read`.
-   Never narrow the scope silently. If the slice is too large to finish, stop, report
-   `blocked: incomplete` and name the files not read.
+   The slice is sized to be read completely in one run, with a three-hour limit and no
+   turn limit, so keep going until every file is read. A file may be `not read` only when
+   a tool error stopped you; then the verdict is `blocked: incomplete`, never PASS.
 
 Output: reviewed SHA, verdict, `Blocking findings: yes|no`, each finding with file:line,
 severity and a fix, then the coverage report and the commands run.
