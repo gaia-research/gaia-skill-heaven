@@ -1,10 +1,12 @@
 import { lstat } from "node:fs/promises";
 
 import {
+  AgentOps,
   CAMPAIGN_SCHEMA_IDS,
   CampaignStates,
   DecisionActions,
   ElicitationActions,
+  EngineOps,
   MULTIPLEXER_ENV_VARS,
   OPERATOR_ATTRIBUTION,
   OPERATOR_CHANNEL_MCP_ELICITATION,
@@ -12,36 +14,51 @@ import {
   OPERATOR_MULTIPLEXED_OPT_IN_VALUE,
   OperatorDecisionChoices,
   OperatorVerbs,
+  WorkUnitStates,
   campaignSha256Hex,
   canonicalCampaignJson,
   createCampaignOperatorAdapter,
   createCampaignOperatorEvent,
   immutableSnapshot,
+  resumeWorkUnitFromHuman,
   toControllerStatus,
+  updateWorkUnitInQueue,
+  validateWorkUnitBounds,
   type CampaignCharter,
   type CampaignReconRecordInput,
   type CampaignState,
   type CampaignTraceEntry,
   type ControllerStatus,
+  type ConvergenceIncident,
   type ElicitationAction,
   type OperatorDecisionChoice,
+  type WorkUnitQueueState,
 } from "skill-zero";
 
 import { assertConfinedPath } from "../summon/session.js";
+import { loadOrInitializeWorkUnitQueue } from "./ops/checkpoint.js";
 import { type CampaignProposeResult } from "./ops/propose.js";
 import {
   buildCampaignDigest,
   type CampaignDigest,
   type CampaignRefusalError,
 } from "./ops/status.js";
-import { renderControlStrategy } from "./render.js";
+import {
+  renderControlStrategy,
+  renderIncidentPacket,
+} from "./render.js";
 import {
   CampaignStore,
   computeCharterCoreSha256,
+  computeIncidentsStoreSha256,
+  findQueuedConvergenceVerifyUnitIds,
   formatCharterSha256Clause,
+  getActiveIncidentCoveredUnitIds,
   stripSelfCharterShaClause,
   type CampaignCharterTemplate,
   type PersistedCampaignCharterStrategy,
+  type PersistedCampaignIncidentsStore,
+  type PersistedConvergenceIncidentRecord,
 } from "./store.js";
 
 export type OperatorEnvironment = Readonly<{
@@ -128,6 +145,7 @@ export type OperatorDecisionResult =
       entry: CampaignTraceEntry;
       status: ControllerStatus;
       digest: CampaignDigest;
+      promotedNextIncident?: ConvergenceIncident;
     }>
   | Readonly<{
       ok: false;
@@ -1549,6 +1567,70 @@ async function runOperatorDecisionFlow(
 
   // Mint U0a operator capability ONLY here, after elicitation accept + all checks.
   const cap = createCampaignOperatorAdapter();
+  const existingUnits = await store.loadUnitsState();
+  const existingIncidents = await store.loadIncidentsState();
+
+  let nextUnitsState: WorkUnitQueueState | undefined;
+  let amendUnitsSha256: string | undefined;
+  if (existingUnits !== null) {
+    const nextBounds = validateWorkUnitBounds({
+      recoverLimit: amended.nextCharter.recoverLimit,
+      reopenLimit: amended.nextCharter.reopenLimit,
+    });
+    const resumeIds =
+      store.state.state === CampaignStates.convergence
+        ? new Set([
+            ...getActiveIncidentCoveredUnitIds(
+              store.traceLines,
+              store.state.incident,
+              existingIncidents,
+            ),
+            ...findQueuedConvergenceVerifyUnitIds(
+              store.traceLines,
+              existingUnits,
+              store.state.incident,
+              existingIncidents,
+            ),
+          ])
+        : new Set<string>();
+    const updatedUnitsList = existingUnits.units.map((u) =>
+      resumeIds.has(u.id) && u.state === WorkUnitStates.needsHuman
+        ? resumeWorkUnitFromHuman(u)
+        : u,
+    );
+    nextUnitsState = immutableSnapshot({
+      ...existingUnits,
+      bounds: nextBounds,
+      decisionsApproved: false,
+      units: Object.freeze(updatedUnitsList),
+    });
+    amendUnitsSha256 = campaignSha256Hex(canonicalCampaignJson(nextUnitsState));
+  }
+
+  let nextIncidentsStore: PersistedCampaignIncidentsStore | undefined;
+  let amendIncidentSha256: string | undefined;
+  if (existingIncidents !== null && existingIncidents.activeIncidentId !== null) {
+    const activeId = existingIncidents.activeIncidentId;
+    nextIncidentsStore = {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      activeIncidentId: null,
+      incidents: existingIncidents.incidents.map((rec) =>
+        rec.incidentId === activeId
+          ? {
+              ...rec,
+              status: "superseded-by-amendment",
+              answeredAtSeq: null,
+              answer: null,
+              answerProvenance: null,
+              supersededAtSeq: store.trace.length,
+              supersededByCharterRevision: amended.nextCharter.revision,
+            }
+          : rec,
+      ),
+    };
+    amendIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
+  }
+
   const appended = await store.amendCharter(
     cap,
     {
@@ -1559,8 +1641,18 @@ async function runOperatorDecisionFlow(
       operatorChannel: opEnv.channel,
       multiplexed: opEnv.multiplexed,
       optIn: opEnv.optIn,
+      ...(amendUnitsSha256 !== undefined ? { unitsSha256: amendUnitsSha256 } : {}),
+      ...(amendIncidentSha256 !== undefined
+        ? { incidentSha256: amendIncidentSha256 }
+        : {}),
     },
     amended.nextStrategy,
+    {
+      ...(nextUnitsState !== undefined ? { unitsState: nextUnitsState } : {}),
+      ...(nextIncidentsStore !== undefined
+        ? { incidentsState: nextIncidentsStore }
+        : {}),
+    },
   );
   const nextRendered = renderControlStrategy({
     charterTemplate: amended.nextStrategy.charterTemplate,
@@ -1624,24 +1716,533 @@ export async function executeOperatorAmend(
   return runOperatorDecisionFlow(session, OperatorVerbs.amend, options);
 }
 
+export type OperatorAnswerOptions = Readonly<{
+  elicit: ElicitationClient;
+  env?: NodeJS.ProcessEnv;
+}>;
+
+export type OperatorAnswerResult =
+  | Readonly<{
+      ok: true;
+      refused: false;
+      noDecision: false;
+      op: typeof OperatorVerbs.answer;
+      incidentId: string;
+      shortDigest: string;
+      answer: string;
+      resumedUnits: readonly string[];
+      incidentsStore: PersistedCampaignIncidentsStore | null;
+      queue: WorkUnitQueueState;
+      elicitationAction: typeof ElicitationActions.accept;
+      operatorEntry: OperatorLogEntry;
+      rendered: string;
+      state: CampaignState;
+      entry: CampaignTraceEntry;
+      status: ControllerStatus;
+      digest: CampaignDigest;
+      promotedNextIncident?: ConvergenceIncident;
+    }>
+  | Readonly<{
+      ok: false;
+      refused: boolean;
+      noDecision: boolean;
+      reason?: string;
+      elicitationAction?: ElicitationAction;
+      decision?: OperatorDecisionChoice | "cancel";
+      operatorEntry?: OperatorLogEntry;
+      rendered?: string;
+      state: CampaignState;
+      status: ControllerStatus;
+      digest: CampaignDigest;
+      error?: CampaignRefusalError;
+    }>;
+
+function buildIncidentAnswerPrompt(
+  incidentId: string,
+  shortDigest: string,
+  charterRevision: number,
+  opEnv: OperatorEnvironment,
+  rendered: string,
+): ElicitationFormRequest {
+  const properties: Record<string, unknown> = {
+    answer: {
+      type: "string",
+      title: "Operator answer",
+      description:
+        "Answer resolving the convergence incident (persisted byte-for-byte; agent text and tool outputs cannot supply this).",
+    },
+  };
+  const required = ["answer"];
+
+  if (opEnv.multiplexed && opEnv.optIn) {
+    properties.digest = {
+      type: "string",
+      title: "Incident short digest",
+      description: `Multiplexed terminal detected with opt-in: enter incident short digest ${shortDigest} to confirm.`,
+    };
+    required.push("digest");
+  }
+
+  const multiplexLine =
+    opEnv.multiplexed && opEnv.optIn
+      ? `Multiplexed: true (opt-in active — enter incident short digest ${shortDigest} in 'digest' as confirmation friction, not authentication)\n\n`
+      : "\n";
+
+  const message =
+    `Campaign convergence incident answer (incident=${incidentId}, charter r${charterRevision}, shortDigest=${shortDigest})\n` +
+    `Channel: ${opEnv.channel} · Attribution: ${opEnv.attribution}\n` +
+    multiplexLine +
+    `${rendered}\n\n` +
+    "Provide your direct answer in 'answer' (cancel or decline leaves convergence open with all affected work halted).";
+
+  return {
+    message,
+    requestedSchema: {
+      type: "object",
+      properties,
+      required,
+    },
+  };
+}
+
 export async function executeOperatorAnswer(
   session: { readonly root: string },
-  _options: OperatorDecisionOptions,
-): Promise<OperatorDecisionResult> {
-  const store = await CampaignStore.load(session.root, { refreshStatus: false });
-  const status = toControllerStatus(store.state, store.trace.at(-1));
-  return immutableSnapshot({
-    ok: false,
-    refused: true,
-    noDecision: true,
-    state: store.state,
-    status,
-    digest: buildCampaignDigest(store.state, status),
-    error: {
-      code: "not-implemented-until-u6",
-      message: "Operator answer is scheduled for U6.",
-      retryable: false,
+  options: OperatorAnswerOptions,
+): Promise<OperatorAnswerResult> {
+  const opEnv = inspectOperatorEnvironment(options.env ?? process.env);
+  const store = await CampaignStore.load(session.root);
+  const currentStatus = toControllerStatus(store.state, store.trace.at(-1));
+  const latestAcceptedOperator = [...store.trace]
+    .reverse()
+    .find((entry) => entry.channel === "operator" && entry.accepted);
+  const currentDigest = buildCampaignDigest(
+    store.state,
+    currentStatus,
+    latestAcceptedOperator,
+  );
+
+  const simpleRefuse = (
+    code: string,
+    message: string,
+    extra: Partial<{
+      reason: string;
+      elicitationAction: ElicitationAction;
+      operatorEntry: OperatorLogEntry;
+      rendered: string;
+    }> = {},
+  ): OperatorAnswerResult =>
+    immutableSnapshot({
+      ok: false,
+      refused: true,
+      noDecision: true,
+      ...extra,
+      state: store.state,
+      status: currentStatus,
+      digest: currentDigest,
+      error: {
+        code,
+        message,
+        retryable: false,
+      },
+    });
+
+  if (store.corrupted) {
+    return simpleRefuse(
+      "campaign-corrupted",
+      store.error ?? "Campaign trace failed verification (FAILED_SAFE).",
+    );
+  }
+
+  try {
+    await assertConfinedPath(
+      session.root,
+      store.tracePath,
+      "Campaign trace",
+    );
+    await assertConfinedPath(
+      session.root,
+      store.operatorLogPath,
+      "Operator log",
+    );
+    try {
+      const logStat = await lstat(store.operatorLogPath);
+      if (logStat.isSymbolicLink() || !logStat.isFile()) {
+        throw new Error(
+          `Operator log must be a regular file: ${store.operatorLogPath}`,
+        );
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    }
+  } catch (error) {
+    return simpleRefuse(
+      "unconfined-campaign-path",
+      error instanceof Error
+        ? error.message
+        : "Campaign session paths are not confined.",
+    );
+  }
+
+  if (
+    store.state.state !== CampaignStates.convergence ||
+    store.state.incident === null ||
+    !store.state.approved
+  ) {
+    return simpleRefuse(
+      "invalid-campaign-state",
+      `Operator answer requires campaign state CONVERGENCE with an active incident (current state: ${store.state.state}).`,
+    );
+  }
+
+  const activeStateIncident = store.state.incident;
+  const incidentsStore = await store.loadIncidentsState();
+  const activeRecord =
+    incidentsStore?.incidents.find(
+      (rec) => rec.incidentId === activeStateIncident.id,
+    ) ?? null;
+
+  const activeFromAgentIncident = store.traceLines.some(
+    (line) =>
+      line.entry.accepted === true &&
+      line.event?.channel === "agent" &&
+      line.event.op === AgentOps.incident &&
+      line.event.incident.id === activeStateIncident.id,
+  );
+  if (activeFromAgentIncident && activeRecord === null) {
+    return simpleRefuse(
+      "campaign-corrupted",
+      `Campaign state incident "${activeStateIncident.id}" missing from incidents store.`,
+    );
+  }
+
+  const shortDigest =
+    activeRecord?.shortDigest ??
+    campaignSha256Hex(canonicalCampaignJson(activeStateIncident)).slice(0, 12);
+
+  const affectedUnitIds = [
+    ...getActiveIncidentCoveredUnitIds(
+      store.traceLines,
+      activeStateIncident,
+      incidentsStore,
+    ),
+  ];
+
+  const rendered = renderIncidentPacket({
+    record: activeRecord,
+    incidentId: activeStateIncident.id,
+    shortDigest,
+    charterRevision: store.state.charterRevision,
+    stateIncident: activeStateIncident,
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn,
+  });
+
+  if (opEnv.multiplexed && !opEnv.optIn) {
+    const operatorEntry: OperatorLogEntry = immutableSnapshot({
+      seq: store.trace.length,
+      op: OperatorVerbs.answer,
+      charterRevision: store.state.charterRevision,
+      shortDigest,
+      attribution: opEnv.attribution,
+      channel: opEnv.channel,
+      multiplexed: true,
+      optIn: false,
+      elicitationAction: ElicitationActions.cancel,
+      accepted: false,
+      refused: true,
+      reason: "multiplexed-fail-closed",
+      recordedAt: new Date().toISOString(),
+    });
+    await store.appendOperatorLog(operatorEntry);
+    return simpleRefuse(
+      "multiplexed-fail-closed",
+      "A terminal multiplexer was detected in the server environment; operator answers fail closed by default when multiplexed.",
+      {
+        reason: "multiplexed-fail-closed",
+        operatorEntry,
+        rendered,
+      },
+    );
+  }
+
+  const promptRequest = buildIncidentAnswerPrompt(
+    activeStateIncident.id,
+    shortDigest,
+    store.state.charterRevision,
+    opEnv,
+    rendered,
+  );
+
+  let response: ElicitationResponse;
+  try {
+    response = await options.elicit(promptRequest);
+  } catch {
+    response = { action: ElicitationActions.cancel };
+  }
+
+  if (
+    response.action === ElicitationActions.cancel ||
+    response.action === ElicitationActions.decline
+  ) {
+    const operatorEntry: OperatorLogEntry = immutableSnapshot({
+      seq: store.trace.length,
+      op: OperatorVerbs.answer,
+      decision:
+        response.action === ElicitationActions.decline
+          ? OperatorDecisionChoices.decline
+          : "cancel",
+      charterRevision: store.state.charterRevision,
+      shortDigest,
+      attribution: opEnv.attribution,
+      channel: opEnv.channel,
+      multiplexed: opEnv.multiplexed,
+      optIn: opEnv.optIn,
+      elicitationAction: response.action,
+      accepted: false,
+      refused: false,
+      reason: `elicitation-${response.action}`,
+      recordedAt: new Date().toISOString(),
+    });
+    await store.appendOperatorLog(operatorEntry);
+    return immutableSnapshot({
+      ok: false,
+      refused: false,
+      noDecision: true,
+      elicitationAction: response.action,
+      decision:
+        response.action === ElicitationActions.decline
+          ? OperatorDecisionChoices.decline
+          : "cancel",
+      reason: `elicitation-${response.action}`,
+      operatorEntry,
+      rendered,
+      state: store.state,
+      status: currentStatus,
+      digest: currentDigest,
+    });
+  }
+
+  if (response.action !== ElicitationActions.accept) {
+    return simpleRefuse(
+      "invalid-elicitation-action",
+      `Unsupported elicitation action: ${String(response.action)}`,
+    );
+  }
+
+  const content = response.content;
+  if (!isPlainObject(content)) {
+    return simpleRefuse(
+      "missing-elicitation-content",
+      "Operator answer elicitation accept response requires a content object.",
+    );
+  }
+
+  if (opEnv.multiplexed && opEnv.optIn) {
+    const typedDigest =
+      typeof content.digest === "string" ? content.digest.trim() : "";
+    const digestMatches =
+      typedDigest.length > 0 &&
+      (typedDigest === shortDigest ||
+        (activeRecord !== null && typedDigest === activeRecord.incidentSha256));
+    if (!digestMatches) {
+      const operatorEntry: OperatorLogEntry = immutableSnapshot({
+        seq: store.trace.length,
+        op: OperatorVerbs.answer,
+        charterRevision: store.state.charterRevision,
+        shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: ElicitationActions.accept,
+        accepted: false,
+        refused: true,
+        reason: "invalid-incident-digest",
+        recordedAt: new Date().toISOString(),
+      });
+      await store.appendOperatorLog(operatorEntry);
+      return simpleRefuse(
+        "invalid-incident-digest",
+        `Incident confirmation digest did not match expected short digest ${shortDigest}.`,
+        {
+          reason: "invalid-incident-digest",
+          elicitationAction: ElicitationActions.accept,
+          operatorEntry,
+          rendered,
+        },
+      );
+    }
+  }
+
+  const rawAnswer = content.answer;
+  if (typeof rawAnswer !== "string" || rawAnswer.trim().length === 0) {
+    return simpleRefuse(
+      "invalid-operator-answer",
+      "Operator answer must be a non-empty string.",
+    );
+  }
+
+  // Persist byte-for-byte without trimming whitespace or normalizing unicode.
+  const exactAnswer = rawAnswer;
+
+  const loadedQueue = await loadOrInitializeWorkUnitQueue(store);
+  let updatedQueue = loadedQueue.queue;
+  const affectedSet = new Set(affectedUnitIds);
+  const resumedUnits: string[] = [];
+  for (const unit of updatedQueue.units) {
+    if (affectedSet.has(unit.id) && unit.state === WorkUnitStates.needsHuman) {
+      const resumed = resumeWorkUnitFromHuman(unit);
+      updatedQueue = updateWorkUnitInQueue(updatedQueue, resumed);
+      resumedUnits.push(unit.id);
+    }
+  }
+  const unitsSha256 = campaignSha256Hex(canonicalCampaignJson(updatedQueue));
+
+  let nextIncidentsStore: PersistedCampaignIncidentsStore | undefined;
+  let nextIncidentSha256: string | undefined;
+  if (activeRecord !== null && incidentsStore !== null) {
+    const updatedRecord: PersistedConvergenceIncidentRecord = {
+      ...activeRecord,
+      status: "answered",
+      answeredAtSeq: store.trace.length,
+      answer: exactAnswer,
+      answerProvenance: {
+        attribution: opEnv.attribution,
+        operatorChannel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+      },
+    };
+    nextIncidentsStore = {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      activeIncidentId: null,
+      incidents: incidentsStore.incidents.map((rec) =>
+        rec.incidentId === activeRecord.incidentId ? updatedRecord : rec,
+      ),
+    };
+    nextIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
+  }
+
+  const remainingQueuedIds = findQueuedConvergenceVerifyUnitIds(
+    store.traceLines,
+    updatedQueue,
+    activeStateIncident,
+    incidentsStore,
+  );
+  let promotedNextIncident: ConvergenceIncident | undefined;
+  let promotedWorkUnit: string | undefined;
+  if (remainingQueuedIds.length > 0 && store.state.charter !== null) {
+    const nextUnitId = remainingQueuedIds[0]!;
+    const nextUnit = updatedQueue.units.find((u) => u.id === nextUnitId)!;
+    const nextSeq = store.trace.length;
+    promotedWorkUnit = nextUnit.id;
+    promotedNextIncident = immutableSnapshot({
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      id: `convergence-${nextUnit.id}-r${store.state.charterRevision}-s${nextSeq}`,
+      description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
+      skills: [nextUnit.skill],
+      requiresPerson: true,
+    });
+  }
+
+  const cap = createCampaignOperatorAdapter();
+  const event = createCampaignOperatorEvent(cap, {
+    channel: "operator",
+    op: OperatorVerbs.answer,
+    incidentId: activeStateIncident.id,
+    answer: exactAnswer,
+    attribution: opEnv.attribution,
+    operatorChannel: opEnv.channel,
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn,
+    ...(promotedNextIncident !== undefined
+      ? {
+          nextIncident: promotedNextIncident,
+          ...(promotedWorkUnit !== undefined
+            ? { nextIncidentWorkUnit: promotedWorkUnit }
+            : {}),
+        }
+      : {}),
+    unitsSha256,
+    ...(nextIncidentSha256 !== undefined
+      ? { incidentSha256: nextIncidentSha256 }
+      : {}),
+  });
+
+  const appended = await store.append(event, {
+    unitsState: updatedQueue,
+    ...(nextIncidentsStore !== undefined
+      ? { incidentsState: nextIncidentsStore }
+      : {}),
+  });
+
+  const finalState = appended.state;
+  const finalStatus = appended.status;
+
+  const operatorEntry: OperatorLogEntry = immutableSnapshot({
+    seq: appended.entry.seq,
+    op: OperatorVerbs.answer,
+    charterRevision: appended.state.charterRevision,
+    shortDigest,
+    attribution: opEnv.attribution,
+    channel: opEnv.channel,
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn,
+    elicitationAction: ElicitationActions.accept,
+    accepted: appended.entry.accepted,
+    refused: !appended.entry.accepted,
+    recordedAt: new Date().toISOString(),
+  });
+  await store.appendOperatorLog(operatorEntry);
+
+  const nextRecord =
+    nextIncidentsStore?.incidents.find(
+      (rec) => rec.incidentId === activeStateIncident.id,
+    ) ?? null;
+  const nextRendered = renderIncidentPacket({
+    record: nextRecord,
+    incidentId: activeStateIncident.id,
+    shortDigest,
+    charterRevision: appended.state.charterRevision,
+    status: "answered",
+    stateIncident: activeStateIncident,
+    answer: exactAnswer,
+    answeredAtSeq: appended.entry.seq,
+    answerProvenance: {
+      attribution: opEnv.attribution,
+      operatorChannel: opEnv.channel,
+      multiplexed: opEnv.multiplexed,
+      optIn: opEnv.optIn,
     },
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn,
+  });
+
+  return immutableSnapshot({
+    ok: true,
+    refused: false,
+    noDecision: false,
+    op: OperatorVerbs.answer,
+    incidentId: activeStateIncident.id,
+    shortDigest,
+    answer: exactAnswer,
+    resumedUnits,
+    incidentsStore: nextIncidentsStore ?? null,
+    queue: updatedQueue,
+    elicitationAction: ElicitationActions.accept,
+    operatorEntry,
+    rendered: nextRendered,
+    state: finalState,
+    entry: appended.entry,
+    status: finalStatus,
+    digest: buildCampaignDigest(
+      finalState,
+      finalStatus,
+      appended.entry,
+    ),
+    ...(promotedNextIncident !== undefined ? { promotedNextIncident } : {}),
   });
 }
 

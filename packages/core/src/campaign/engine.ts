@@ -99,7 +99,24 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
           }
           break;
         case A.recon:
-          if (state.state === S.recon && event.recon.citations.length > 0) change({ recon: event.recon }, D.recon, "recon-complete");
+          if (state.state === S.recon && event.recon.citations.length > 0 && event.workUnit === undefined) {
+            change({ recon: event.recon }, D.recon, "recon-complete");
+          } else if (
+            (state.state === S.executing || (state.state === S.convergence && state.incident)) &&
+            state.approved &&
+            event.recon.citations.length > 0 &&
+            (event.workUnit === undefined || state.queue.some((q) => q.id === event.workUnit))
+          ) {
+            const existingCitations = state.recon?.citations ?? [];
+            const mergedCitations = [...existingCitations, ...event.recon.citations.filter((c) => !existingCitations.includes(c))];
+            const existingFindings = state.recon?.findings ?? [];
+            const mergedFindings = [...existingFindings, ...event.recon.findings];
+            change(
+              { recon: { schema: state.recon?.schema ?? event.recon.schema, findings: mergedFindings, citations: mergedCitations } },
+              D.recon,
+              "recon-complete",
+            );
+          }
           break;
         case A.propose:
           if (state.state === S.recon && validCharter(state, event.charter, 1)) change({ state: S.decisions, charter: event.charter, charterRevision: 1, queue: event.charter.queue, total: event.charter.queue.length }, D.decisions, "proposal");
@@ -118,8 +135,15 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
               decision = D.decisions;
               signal = "work-ready";
             } else if (state.state === S.convergence && state.incident && state.approved) {
-              if (state.incident.requiresPerson) signal = CampaignSignals.personRequired;
-              else change({ state: S.executing, incident: null }, D.explore, "work-ready");
+              if (event.workUnit !== undefined && state.queue.some((q) => q.id === event.workUnit)) {
+                accepted = true;
+                decision = D.explore;
+                signal = "work-ready";
+              } else if (state.incident.requiresPerson) {
+                signal = CampaignSignals.personRequired;
+              } else {
+                change({ state: S.executing, incident: null }, D.explore, "work-ready");
+              }
             }
           } else if (state.state === S.convergence && state.incident && state.approved) {
             if (state.incident.requiresPerson) signal = CampaignSignals.personRequired;
@@ -129,7 +153,7 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
         // Work-unit scheduling and receipts belong to U4. These observations
         // deliberately do not advance progress or infer campaign completion.
         case A.report:
-          if ((event.workUnit !== undefined || event.unitsSha256 !== undefined) && state.state === S.executing && state.approved) {
+          if ((event.workUnit !== undefined || event.unitsSha256 !== undefined) && (state.state === S.executing || (state.state === S.convergence && state.incident)) && state.approved) {
             accepted = true;
             decision = D.hold;
             signal = "work-reported";
@@ -152,7 +176,20 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
             if (state.charter && (state.state === S.decisions || state.state === S.executing || state.state === S.convergence) && validCharter(state, event.charter, state.charterRevision + 1) && equal(event.charter.queue, state.queue)) change({ state: S.decisions, charter: event.charter, charterRevision: event.charter.revision, approved: false, incident: null }, D.decisions, "amendment");
             break;
           case O.answer:
-            if (state.state === S.convergence && state.incident?.id === event.incidentId && state.approved) change({ state: S.executing, incident: null }, D.explore, CampaignSignals.answer);
+            if (
+              state.state === S.convergence &&
+              state.incident?.id === event.incidentId &&
+              state.approved &&
+              (event.nextIncident === undefined ||
+                (event.nextIncident.skills.every((s) => state.charter!.allowedSkills.includes(s)) &&
+                  (event.nextIncidentWorkUnit === undefined || state.queue.some((q) => q.id === event.nextIncidentWorkUnit))))
+            ) {
+              if (event.nextIncident !== undefined) {
+                change({ state: S.convergence, incident: event.nextIncident }, D.convergence, CampaignSignals.answer);
+              } else {
+                change({ state: S.executing, incident: null }, D.explore, CampaignSignals.answer);
+              }
+            }
             break;
           case O.checkpoint:
             if (state.approved && (state.state === S.executing || state.state === S.convergence)) change({}, D.checkpoint, "checkpoint-request");
@@ -259,7 +296,7 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
       : {};
   const workUnit =
     (event?.channel === "engine" && event.op === E.verify) ||
-    (event?.channel === "agent" && (event.op === A.next || event.op === A.report))
+    (event?.channel === "agent" && (event.op === A.next || event.op === A.report || event.op === A.recon))
       ? (event.workUnit ?? null)
       : null;
   const entry: CampaignTraceEntry = immutableSnapshot({

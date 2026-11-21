@@ -813,7 +813,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
     expect(authorityHits(cpStructured.digest.text)).toEqual([]);
 
     // Standing dose check
-    expect(measureCampaignToolStandingDose().standingTokens).toBe(1098);
+    expect(measureCampaignToolStandingDose().standingTokens).toBe(1524);
 
     // Forbidden-word check across U4 source and tests
     const forbiddenWord = ["rat", "ify"].join("");

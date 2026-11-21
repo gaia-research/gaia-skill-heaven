@@ -8,7 +8,7 @@ import {
   OPERATOR_ATTRIBUTION,
   OPERATOR_CHANNEL_MCP_ELICITATION,
 } from "./vocabulary.js";
-import type { CampaignChannel, CampaignDecision, CampaignPhase, CampaignSignal, CampaignStateName } from "./vocabulary.js";
+import type { CampaignChannel, CampaignDecision, CampaignPhase, CampaignSignal, CampaignStateName, UnitReportOutcome } from "./vocabulary.js";
 
 export type CampaignQueueItem = Readonly<{
   id: string;
@@ -62,11 +62,12 @@ export type CampaignState = Readonly<{
 
 export type AgentCampaignEvent =
   | Readonly<{ channel: "agent"; op: typeof A.open; goalSha256?: string; acceptanceCommands?: readonly string[] }>
-  | Readonly<{ channel: "agent"; op: typeof A.next | typeof A.report; workUnit?: string; unitsSha256?: string }>
+  | Readonly<{ channel: "agent"; op: typeof A.next; workUnit?: string; unitsSha256?: string }>
+  | Readonly<{ channel: "agent"; op: typeof A.report; workUnit?: string; unitsSha256?: string; outcome?: UnitReportOutcome }>
   | Readonly<{ channel: "agent"; op: typeof A.status }>
-  | Readonly<{ channel: "agent"; op: typeof A.recon; recon: CampaignRecon }>
+  | Readonly<{ channel: "agent"; op: typeof A.recon; recon: CampaignRecon; workUnit?: string }>
   | Readonly<{ channel: "agent"; op: typeof A.propose; charter: CampaignCharter }>
-  | Readonly<{ channel: "agent"; op: typeof A.incident; incident: ConvergenceIncident }>;
+  | Readonly<{ channel: "agent"; op: typeof A.incident; incident: ConvergenceIncident; unitsSha256?: string; incidentSha256?: string }>;
 export type OperatorProvenanceFields = Readonly<{
   attribution?: typeof OPERATOR_ATTRIBUTION;
   operatorChannel?: typeof OPERATOR_CHANNEL_MCP_ELICITATION;
@@ -75,8 +76,8 @@ export type OperatorProvenanceFields = Readonly<{
 }>;
 export type CampaignOperatorCommand = (
   | Readonly<{ channel: "operator"; op: typeof O.decide; action: typeof D[keyof typeof D]; charterRevision: number }>
-  | Readonly<{ channel: "operator"; op: typeof O.amend; charter: CampaignCharter }>
-  | Readonly<{ channel: "operator"; op: typeof O.answer; incidentId: string; answer: string }>
+  | Readonly<{ channel: "operator"; op: typeof O.amend; charter: CampaignCharter; unitsSha256?: string; incidentSha256?: string }>
+  | Readonly<{ channel: "operator"; op: typeof O.answer; incidentId: string; answer: string; nextIncident?: ConvergenceIncident; nextIncidentWorkUnit?: string; unitsSha256?: string; incidentSha256?: string }>
   | Readonly<{ channel: "operator"; op: typeof O.checkpoint; unitsSha256?: string }>
   | Readonly<{ channel: "operator"; op: typeof O.stop }>
 ) & OperatorProvenanceFields;

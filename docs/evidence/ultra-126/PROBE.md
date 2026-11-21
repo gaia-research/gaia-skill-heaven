@@ -293,3 +293,22 @@ Reproducible verification command:
 ```bash
 npx vitest run packages/skill-summon/test/campaign-u1.test.ts packages/skill-summon/test/campaign-u3.test.ts packages/skill-summon/test/campaign-u4.test.ts
 ```
+
+## U6 standing dose
+
+Standalone standing dose of the `campaign` MCP tool definition (`{ name, description, inputSchema }`) after publishing the U6 operations (`incident`, `answer`), post-instability `recon.workUnit`, and structured convergence packet fields, measured with the vendored `chars4` tokenizer (`tokenize(text, "chars4")` in `packages/core/src/vendor/census-pure.ts`):
+
+- **Standing dose (`chars4`):** `1524` tokens
+
+| Component | Chars | `chars4` tokens |
+| --- | ---: | ---: |
+| `name` | 8 | 2 |
+| `description` | 373 | 93 |
+| `inputSchema` (JSON) | 5652 | 1413 |
+| Full `{ name, description, inputSchema }` definition (JSON) | 6098 | 1524 |
+
+Reproducible verification command:
+
+```bash
+npx vitest run packages/skill-summon/test/campaign-u1.test.ts packages/skill-summon/test/campaign-u3.test.ts packages/skill-summon/test/campaign-u4.test.ts packages/skill-summon/test/campaign-u6.test.ts
+```

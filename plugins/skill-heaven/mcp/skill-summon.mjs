@@ -13566,6 +13566,13 @@ var UnitReportOutcomes = Object.freeze({
   retrievalRefusal: "retrieval-refusal"
 });
 var UNIT_REPORT_OUTCOMES = Object.freeze(Object.values(UnitReportOutcomes));
+var IncidentReasons = Object.freeze({
+  productIntent: "product-intent",
+  irreversible: "irreversible",
+  authorityBoundary: "authority-boundary",
+  charterGap: "charter-gap"
+});
+var INCIDENT_REASONS = Object.freeze(Object.values(IncidentReasons));
 
 // packages/core/src/steering.ts
 var STEERING_RUNGS = ["low", "med", "high", "xhigh", "max"];
@@ -14939,16 +14946,17 @@ var event = (v) => {
       case AgentOps.open:
         return object2(v, { ...base, goalSha256: sha256, acceptanceCommands: strings }, ["goalSha256", "acceptanceCommands"]);
       case AgentOps.next:
-      case AgentOps.report:
         return object2(v, { ...base, workUnit: text2, unitsSha256: sha256 }, ["workUnit", "unitsSha256"]);
+      case AgentOps.report:
+        return object2(v, { ...base, workUnit: text2, unitsSha256: sha256, outcome: member2(UNIT_REPORT_OUTCOMES) }, ["workUnit", "unitsSha256", "outcome"]);
       case AgentOps.status:
         return object2(v, base);
       case AgentOps.recon:
-        return object2(v, { ...base, recon });
+        return object2(v, { ...base, recon, workUnit: text2 }, ["workUnit"]);
       case AgentOps.propose:
         return object2(v, { ...base, charter });
       case AgentOps.incident:
-        return object2(v, { ...base, incident });
+        return object2(v, { ...base, incident, unitsSha256: sha256, incidentSha256: sha256 }, ["unitsSha256", "incidentSha256"]);
     }
   }
   if (c.value === "operator") {
@@ -14963,9 +14971,14 @@ var event = (v) => {
       case OperatorVerbs.decide:
         return object2(v, { ...base, ...provenanceFields, action: member2(Object.values(DecisionActions)), charterRevision: nat2 }, provenanceOptional);
       case OperatorVerbs.amend:
-        return object2(v, { ...base, ...provenanceFields, charter }, provenanceOptional);
-      case OperatorVerbs.answer:
-        return object2(v, { ...base, ...provenanceFields, incidentId: text2, answer: text2 }, provenanceOptional);
+        return object2(v, { ...base, ...provenanceFields, charter, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "unitsSha256", "incidentSha256"]);
+      case OperatorVerbs.answer: {
+        if (!object2(v, { ...base, ...provenanceFields, incidentId: text2, answer: text2, nextIncident: incident, nextIncidentWorkUnit: text2, unitsSha256: sha256, incidentSha256: sha256 }, [...provenanceOptional, "nextIncident", "nextIncidentWorkUnit", "unitsSha256", "incidentSha256"])) {
+          return false;
+        }
+        const ans = v;
+        return !(ans.nextIncidentWorkUnit !== void 0 && ans.nextIncident === void 0);
+      }
       case OperatorVerbs.checkpoint:
         return object2(v, { ...base, ...provenanceFields, unitsSha256: sha256 }, [...provenanceOptional, "unitsSha256"]);
       case OperatorVerbs.stop:
@@ -15124,7 +15137,19 @@ function evaluate(state2, event2, authorized, seq) {
           }
           break;
         case AgentOps.recon:
-          if (state2.state === CampaignStates.recon && event2.recon.citations.length > 0) change({ recon: event2.recon }, CampaignDecisions.recon, "recon-complete");
+          if (state2.state === CampaignStates.recon && event2.recon.citations.length > 0 && event2.workUnit === void 0) {
+            change({ recon: event2.recon }, CampaignDecisions.recon, "recon-complete");
+          } else if ((state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence && state2.incident) && state2.approved && event2.recon.citations.length > 0 && (event2.workUnit === void 0 || state2.queue.some((q) => q.id === event2.workUnit))) {
+            const existingCitations = state2.recon?.citations ?? [];
+            const mergedCitations = [...existingCitations, ...event2.recon.citations.filter((c) => !existingCitations.includes(c))];
+            const existingFindings = state2.recon?.findings ?? [];
+            const mergedFindings = [...existingFindings, ...event2.recon.findings];
+            change(
+              { recon: { schema: state2.recon?.schema ?? event2.recon.schema, findings: mergedFindings, citations: mergedCitations } },
+              CampaignDecisions.recon,
+              "recon-complete"
+            );
+          }
           break;
         case AgentOps.propose:
           if (state2.state === CampaignStates.recon && validCharter(state2, event2.charter, 1)) change({ state: CampaignStates.decisions, charter: event2.charter, charterRevision: 1, queue: event2.charter.queue, total: event2.charter.queue.length }, CampaignDecisions.decisions, "proposal");
@@ -15143,8 +15168,15 @@ function evaluate(state2, event2, authorized, seq) {
               decision = CampaignDecisions.decisions;
               signal = "work-ready";
             } else if (state2.state === CampaignStates.convergence && state2.incident && state2.approved) {
-              if (state2.incident.requiresPerson) signal = CampaignSignals.personRequired;
-              else change({ state: CampaignStates.executing, incident: null }, CampaignDecisions.explore, "work-ready");
+              if (event2.workUnit !== void 0 && state2.queue.some((q) => q.id === event2.workUnit)) {
+                accepted = true;
+                decision = CampaignDecisions.explore;
+                signal = "work-ready";
+              } else if (state2.incident.requiresPerson) {
+                signal = CampaignSignals.personRequired;
+              } else {
+                change({ state: CampaignStates.executing, incident: null }, CampaignDecisions.explore, "work-ready");
+              }
             }
           } else if (state2.state === CampaignStates.convergence && state2.incident && state2.approved) {
             if (state2.incident.requiresPerson) signal = CampaignSignals.personRequired;
@@ -15154,7 +15186,7 @@ function evaluate(state2, event2, authorized, seq) {
         // Work-unit scheduling and receipts belong to U4. These observations
         // deliberately do not advance progress or infer campaign completion.
         case AgentOps.report:
-          if ((event2.workUnit !== void 0 || event2.unitsSha256 !== void 0) && state2.state === CampaignStates.executing && state2.approved) {
+          if ((event2.workUnit !== void 0 || event2.unitsSha256 !== void 0) && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence && state2.incident) && state2.approved) {
             accepted = true;
             decision = CampaignDecisions.hold;
             signal = "work-reported";
@@ -15177,7 +15209,13 @@ function evaluate(state2, event2, authorized, seq) {
             if (state2.charter && (state2.state === CampaignStates.decisions || state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence) && validCharter(state2, event2.charter, state2.charterRevision + 1) && equal(event2.charter.queue, state2.queue)) change({ state: CampaignStates.decisions, charter: event2.charter, charterRevision: event2.charter.revision, approved: false, incident: null }, CampaignDecisions.decisions, "amendment");
             break;
           case OperatorVerbs.answer:
-            if (state2.state === CampaignStates.convergence && state2.incident?.id === event2.incidentId && state2.approved) change({ state: CampaignStates.executing, incident: null }, CampaignDecisions.explore, CampaignSignals.answer);
+            if (state2.state === CampaignStates.convergence && state2.incident?.id === event2.incidentId && state2.approved && (event2.nextIncident === void 0 || event2.nextIncident.skills.every((s) => state2.charter.allowedSkills.includes(s)) && (event2.nextIncidentWorkUnit === void 0 || state2.queue.some((q) => q.id === event2.nextIncidentWorkUnit)))) {
+              if (event2.nextIncident !== void 0) {
+                change({ state: CampaignStates.convergence, incident: event2.nextIncident }, CampaignDecisions.convergence, CampaignSignals.answer);
+              } else {
+                change({ state: CampaignStates.executing, incident: null }, CampaignDecisions.explore, CampaignSignals.answer);
+              }
+            }
             break;
           case OperatorVerbs.checkpoint:
             if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) change({}, CampaignDecisions.checkpoint, "checkpoint-request");
@@ -15274,7 +15312,7 @@ function evaluate(state2, event2, authorized, seq) {
     ...event2.multiplexed !== void 0 ? { multiplexed: event2.multiplexed } : {},
     ...event2.optIn !== void 0 ? { optIn: event2.optIn } : {}
   } : {};
-  const workUnit = event2?.channel === "engine" && event2.op === EngineOps.verify || event2?.channel === "agent" && (event2.op === AgentOps.next || event2.op === AgentOps.report) ? event2.workUnit ?? null : null;
+  const workUnit = event2?.channel === "engine" && event2.op === EngineOps.verify || event2?.channel === "agent" && (event2.op === AgentOps.next || event2.op === AgentOps.report || event2.op === AgentOps.recon) ? event2.workUnit ?? null : null;
   const entry = immutableSnapshot({
     seq,
     from: state2.state,
@@ -15427,7 +15465,8 @@ function formatCampaignEvidenceLine(line) {
     eventSha256: line.eventSha256,
     recordSha256: line.recordSha256,
     ...line.artifactSha256 !== void 0 ? { artifactSha256: line.artifactSha256 } : {},
-    ...line.unitsSha256 !== void 0 ? { unitsSha256: line.unitsSha256 } : {}
+    ...line.unitsSha256 !== void 0 ? { unitsSha256: line.unitsSha256 } : {},
+    ...line.incidentSha256 !== void 0 ? { incidentSha256: line.incidentSha256 } : {}
   });
 }
 function isSha256Hex(v) {
@@ -15439,7 +15478,8 @@ var EVIDENCE_ALLOWED_KEYS = /* @__PURE__ */ new Set([
   "eventSha256",
   "recordSha256",
   "artifactSha256",
-  "unitsSha256"
+  "unitsSha256",
+  "incidentSha256"
 ]);
 function parsePlainEvidenceLineObject(rawObj, expectedSeq) {
   if (!isObject3(rawObj)) return null;
@@ -15451,7 +15491,7 @@ function parsePlainEvidenceLineObject(rawObj, expectedSeq) {
     const desc = Object.getOwnPropertyDescriptor(rawObj, required2);
     if (!desc || !Object.hasOwn(desc, "value") || !desc.enumerable) return null;
   }
-  for (const optional2 of ["artifactSha256", "unitsSha256"]) {
+  for (const optional2 of ["artifactSha256", "unitsSha256", "incidentSha256"]) {
     if (Object.hasOwn(rawObj, optional2)) {
       const desc = Object.getOwnPropertyDescriptor(rawObj, optional2);
       if (!desc || !Object.hasOwn(desc, "value") || !desc.enumerable || !isSha256Hex(desc.value)) {
@@ -15468,7 +15508,8 @@ function parsePlainEvidenceLineObject(rawObj, expectedSeq) {
     eventSha256: rawObj.eventSha256,
     recordSha256: rawObj.recordSha256,
     ...Object.hasOwn(rawObj, "artifactSha256") ? { artifactSha256: rawObj.artifactSha256 } : {},
-    ...Object.hasOwn(rawObj, "unitsSha256") ? { unitsSha256: rawObj.unitsSha256 } : {}
+    ...Object.hasOwn(rawObj, "unitsSha256") ? { unitsSha256: rawObj.unitsSha256 } : {},
+    ...Object.hasOwn(rawObj, "incidentSha256") ? { incidentSha256: rawObj.incidentSha256 } : {}
   });
 }
 function parseCampaignEvidenceLines(raw) {
@@ -20793,11 +20834,13 @@ var CAMPAIGN_CHARTER_FILE = "charter.json";
 var CAMPAIGN_OPERATOR_LOG_FILE = "operator.jsonl";
 var CAMPAIGN_UNITS_FILE = "units.json";
 var CAMPAIGN_RECEIPTS_FILE = "receipts.jsonl";
+var CAMPAIGN_INCIDENTS_FILE = "incidents.json";
 var CAMPAIGN_GOAL_STAGE_FILE = ".goal.stage.json";
 var CAMPAIGN_RECON_STAGE_FILE = ".recon.stage.json";
 var CAMPAIGN_CHARTER_STAGE_FILE = ".charter.stage.json";
 var CAMPAIGN_UNITS_STAGE_FILE = ".units.stage.json";
 var CAMPAIGN_RECEIPTS_STAGE_FILE = ".receipts.stage.jsonl";
+var CAMPAIGN_INCIDENTS_STAGE_FILE = ".incidents.stage.json";
 var CAMPAIGN_TX_STAGE_FILE = ".tx.stage.json";
 function stripSelfCharterShaClause(revision, clauses) {
   const prefix = `charter-sha256:r${revision}:`;
@@ -20951,11 +20994,13 @@ var CampaignStore = class _CampaignStore {
   operatorLogPath;
   unitsPath;
   receiptsPath;
+  incidentsPath;
   goalStagePath;
   reconStagePath;
   charterStagePath;
   unitsStagePath;
   receiptsStagePath;
+  incidentsStagePath;
   txStagePath;
   #initial;
   #state;
@@ -20983,11 +21028,13 @@ var CampaignStore = class _CampaignStore {
     this.operatorLogPath = path3.join(this.campaignDir, CAMPAIGN_OPERATOR_LOG_FILE);
     this.unitsPath = path3.join(this.campaignDir, CAMPAIGN_UNITS_FILE);
     this.receiptsPath = path3.join(this.campaignDir, CAMPAIGN_RECEIPTS_FILE);
+    this.incidentsPath = path3.join(this.campaignDir, CAMPAIGN_INCIDENTS_FILE);
     this.goalStagePath = path3.join(this.campaignDir, CAMPAIGN_GOAL_STAGE_FILE);
     this.reconStagePath = path3.join(this.campaignDir, CAMPAIGN_RECON_STAGE_FILE);
     this.charterStagePath = path3.join(this.campaignDir, CAMPAIGN_CHARTER_STAGE_FILE);
     this.unitsStagePath = path3.join(this.campaignDir, CAMPAIGN_UNITS_STAGE_FILE);
     this.receiptsStagePath = path3.join(this.campaignDir, CAMPAIGN_RECEIPTS_STAGE_FILE);
+    this.incidentsStagePath = path3.join(this.campaignDir, CAMPAIGN_INCIDENTS_STAGE_FILE);
     this.txStagePath = path3.join(this.campaignDir, CAMPAIGN_TX_STAGE_FILE);
     this.#initial = initialCampaignState();
     this.#state = state2;
@@ -21008,6 +21055,9 @@ var CampaignStore = class _CampaignStore {
   }
   get trace() {
     return this.#lines.map((line) => line.entry);
+  }
+  get traceLines() {
+    return Object.freeze([...this.#lines]);
   }
   get hasTrace() {
     return this.#hasTrace;
@@ -21290,9 +21340,14 @@ var CampaignStore = class _CampaignStore {
       { goalContract: validatedGoal, requireGoalContractOnOpen: true }
     );
   }
-  async appendRecon(reconRecord, traceRecon) {
+  async appendRecon(reconRecord, traceRecon, workUnit) {
     return this.append(
-      { channel: "agent", op: AgentOps.recon, recon: traceRecon },
+      {
+        channel: "agent",
+        op: AgentOps.recon,
+        recon: traceRecon,
+        ...workUnit !== void 0 ? { workUnit } : {}
+      },
       { reconRecord }
     );
   }
@@ -21302,9 +21357,9 @@ var CampaignStore = class _CampaignStore {
       { charterStrategy }
     );
   }
-  async amendCharter(capability, command, charterStrategy) {
+  async amendCharter(capability, command, charterStrategy, appendOptions = {}) {
     const event2 = createCampaignOperatorEvent(capability, command);
-    return this.append(event2, { charterStrategy });
+    return this.append(event2, { charterStrategy, ...appendOptions });
   }
   async loadCharterStrategy() {
     if (this.#corrupted) {
@@ -21377,6 +21432,28 @@ var CampaignStore = class _CampaignStore {
       return [];
     }
     return disk.receipts;
+  }
+  async loadIncidentsState() {
+    if (this.#corrupted) {
+      throw new Error(
+        this.#error ?? "Campaign store is corrupted (FAILED_SAFE)."
+      );
+    }
+    if (!this.#hasTrace) {
+      return null;
+    }
+    const disk = await verifyOnDiskState(this.sessionRoot, {
+      authorize: this.#options.authorize
+    });
+    if (disk.kind === "failed_safe") {
+      this.#corrupted = true;
+      this.#error = disk.error;
+      throw new Error(disk.error);
+    }
+    if (disk.kind === "absent") {
+      return null;
+    }
+    return disk.incidentsState;
   }
   async appendOperatorLog(entry) {
     const run = this.#appendQueue.then(
@@ -21484,8 +21561,10 @@ var CampaignStore = class _CampaignStore {
       let validatedCharterStrategy;
       let validatedUnitsState;
       let validatedReceipt;
+      let validatedIncidentsState;
       let artifactSha256;
       let unitsSha256;
+      let incidentSha256;
       if (options?.goalContract !== void 0 && step.entry.accepted) {
         const parsedGoal = parseCampaignGoalContract(options.goalContract);
         if (!parsedGoal) {
@@ -21540,6 +21619,33 @@ var CampaignStore = class _CampaignStore {
         }
         validatedReceipt = parsedReceipt;
       }
+      if (options?.incidentsState !== void 0 && step.entry.accepted) {
+        const parsedIncidents = parsePersistedCampaignIncidentsStore(
+          options.incidentsState
+        );
+        if (!parsedIncidents) {
+          throw new Error("Invalid campaign incidents state.");
+        }
+        const incidentsCheck = validateIncidentsStateAgainstCampaignState(
+          parsedIncidents,
+          step.state,
+          nextLines
+        );
+        if (!incidentsCheck.ok) {
+          throw new Error(incidentsCheck.error);
+        }
+        validatedIncidentsState = parsedIncidents;
+        const computedIncidentSha = campaignSha256Hex(
+          canonicalCampaignJson(parsedIncidents)
+        );
+        const descriptorIncidentSha = getDescriptorIncidentSha256(descriptor);
+        if (descriptorIncidentSha !== computedIncidentSha) {
+          throw new Error(
+            "Event must carry matching incidentSha256 when persisting campaign incidents state."
+          );
+        }
+        incidentSha256 = computedIncidentSha;
+      }
       const authorizedPrivileged = (step.entry.channel === "operator" || step.entry.channel === "engine") && step.entry.accepted === true;
       const evidenceLine = {
         seq,
@@ -21547,7 +21653,8 @@ var CampaignStore = class _CampaignStore {
         eventSha256: campaignSha256Hex(canonicalCampaignJson(descriptor)),
         recordSha256: campaignSha256Hex(serializeCampaignRecord(nextRecord)),
         ...artifactSha256 !== void 0 ? { artifactSha256 } : {},
-        ...unitsSha256 !== void 0 ? { unitsSha256 } : {}
+        ...unitsSha256 !== void 0 ? { unitsSha256 } : {},
+        ...incidentSha256 !== void 0 ? { incidentSha256 } : {}
       };
       const status = toControllerStatus(step.state, step.entry);
       await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
@@ -21708,6 +21815,46 @@ var CampaignStore = class _CampaignStore {
           throw error2;
         }
       }
+      if (validatedIncidentsState !== void 0) {
+        await assertRegularOrMissingTarget(
+          this.sessionRoot,
+          this.incidentsPath,
+          "Campaign incidents"
+        );
+        try {
+          await writeAtomicJsonArtifact(
+            this.sessionRoot,
+            this.campaignDir,
+            this.incidentsStagePath,
+            `.${CAMPAIGN_INCIDENTS_STAGE_FILE}`,
+            "Campaign incidents stage",
+            `${JSON.stringify(validatedIncidentsState, null, 2)}
+`
+          );
+        } catch (error2) {
+          if (validatedGoal !== void 0) {
+            await rm3(this.goalStagePath, { force: true }).catch(() => {
+            });
+          }
+          if (validatedReconRecord !== void 0) {
+            await rm3(this.reconStagePath, { force: true }).catch(() => {
+            });
+          }
+          if (validatedCharterStrategy !== void 0) {
+            await rm3(this.charterStagePath, { force: true }).catch(() => {
+            });
+          }
+          if (validatedUnitsState !== void 0) {
+            await rm3(this.unitsStagePath, { force: true }).catch(() => {
+            });
+          }
+          if (validatedReceipt !== void 0) {
+            await rm3(this.receiptsStagePath, { force: true }).catch(() => {
+            });
+          }
+          throw error2;
+        }
+      }
       try {
         await writeAtomicJsonArtifact(
           this.sessionRoot,
@@ -21737,6 +21884,10 @@ var CampaignStore = class _CampaignStore {
         }
         if (validatedReceipt !== void 0) {
           await rm3(this.receiptsStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedIncidentsState !== void 0) {
+          await rm3(this.incidentsStagePath, { force: true }).catch(() => {
           });
         }
         throw error2;
@@ -21771,6 +21922,9 @@ var CampaignStore = class _CampaignStore {
         if (validatedReceipt !== void 0) {
           await rename(this.receiptsStagePath, this.receiptsPath);
         }
+        if (validatedIncidentsState !== void 0) {
+          await rename(this.incidentsStagePath, this.incidentsPath);
+        }
         await writeFile(
           this.statusPath,
           `${JSON.stringify(status, null, 2)}
@@ -21800,6 +21954,10 @@ var CampaignStore = class _CampaignStore {
           }
           if (validatedReceipt !== void 0) {
             await rm3(this.receiptsStagePath, { force: true }).catch(() => {
+            });
+          }
+          if (validatedIncidentsState !== void 0) {
+            await rm3(this.incidentsStagePath, { force: true }).catch(() => {
             });
           }
           throw error2;
@@ -21838,7 +21996,8 @@ var CampaignStore = class _CampaignStore {
         this.reconPath,
         this.charterPath,
         this.unitsPath,
-        this.receiptsPath
+        this.receiptsPath,
+        this.incidentsPath
       ]) {
         try {
           await lstat2(target);
@@ -21861,6 +22020,8 @@ var CampaignStore = class _CampaignStore {
       await rm3(this.unitsStagePath, { force: true }).catch(() => {
       });
       await rm3(this.receiptsStagePath, { force: true }).catch(() => {
+      });
+      await rm3(this.incidentsStagePath, { force: true }).catch(() => {
       });
       await rm3(this.txStagePath, { force: true }).catch(() => {
       });
@@ -21901,6 +22062,7 @@ var CampaignStore = class _CampaignStore {
       disk.promoteCharterStage,
       disk.promoteUnitsStage,
       disk.promoteReceiptsStage,
+      disk.promoteIncidentsStage,
       disk.recoveredTrailingEvidenceLine
     );
   }
@@ -21943,6 +22105,10 @@ async function buildLoadedStore(sessionRoot, statusPath, verified, refreshStatus
       }).catch(() => {
       });
       await rm3(path3.join(campaignDir, CAMPAIGN_RECEIPTS_STAGE_FILE), {
+        force: true
+      }).catch(() => {
+      });
+      await rm3(path3.join(campaignDir, CAMPAIGN_INCIDENTS_STAGE_FILE), {
         force: true
       }).catch(() => {
       });
@@ -21997,6 +22163,7 @@ async function buildLoadedStore(sessionRoot, statusPath, verified, refreshStatus
       verified.promoteCharterStage,
       verified.promoteUnitsStage,
       verified.promoteReceiptsStage,
+      verified.promoteIncidentsStage,
       verified.recoveredTrailingEvidenceLine
     );
     const expectedStatus = toControllerStatus(
@@ -22049,7 +22216,7 @@ function snapshotsEqual(a, b) {
   if (!metaSnapshotsEqual(a.traceStat, b.traceStat) || a.traceRaw !== b.traceRaw) {
     return false;
   }
-  if (!optionalArtifactSnapshotsEqual(a.goal, b.goal) || !optionalArtifactSnapshotsEqual(a.recon, b.recon) || !optionalArtifactSnapshotsEqual(a.charter, b.charter) || !optionalArtifactSnapshotsEqual(a.units, b.units) || !optionalArtifactSnapshotsEqual(a.receipts, b.receipts) || !optionalArtifactSnapshotsEqual(a.goalStage, b.goalStage) || !optionalArtifactSnapshotsEqual(a.reconStage, b.reconStage) || !optionalArtifactSnapshotsEqual(a.charterStage, b.charterStage) || !optionalArtifactSnapshotsEqual(a.unitsStage, b.unitsStage) || !optionalArtifactSnapshotsEqual(a.receiptsStage, b.receiptsStage) || !optionalArtifactSnapshotsEqual(a.txStage, b.txStage)) {
+  if (!optionalArtifactSnapshotsEqual(a.goal, b.goal) || !optionalArtifactSnapshotsEqual(a.recon, b.recon) || !optionalArtifactSnapshotsEqual(a.charter, b.charter) || !optionalArtifactSnapshotsEqual(a.units, b.units) || !optionalArtifactSnapshotsEqual(a.receipts, b.receipts) || !optionalArtifactSnapshotsEqual(a.incidents, b.incidents) || !optionalArtifactSnapshotsEqual(a.goalStage, b.goalStage) || !optionalArtifactSnapshotsEqual(a.reconStage, b.reconStage) || !optionalArtifactSnapshotsEqual(a.charterStage, b.charterStage) || !optionalArtifactSnapshotsEqual(a.unitsStage, b.unitsStage) || !optionalArtifactSnapshotsEqual(a.receiptsStage, b.receiptsStage) || !optionalArtifactSnapshotsEqual(a.incidentsStage, b.incidentsStage) || !optionalArtifactSnapshotsEqual(a.txStage, b.txStage)) {
     return false;
   }
   if (a.evidenceExists !== b.evidenceExists) {
@@ -22095,11 +22262,13 @@ async function readCampaignRawSnapshot(sessionRoot) {
   const charterPath = path3.join(campaignDir, CAMPAIGN_CHARTER_FILE);
   const unitsPath = path3.join(campaignDir, CAMPAIGN_UNITS_FILE);
   const receiptsPath = path3.join(campaignDir, CAMPAIGN_RECEIPTS_FILE);
+  const incidentsPath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_FILE);
   const goalStagePath = path3.join(campaignDir, CAMPAIGN_GOAL_STAGE_FILE);
   const reconStagePath = path3.join(campaignDir, CAMPAIGN_RECON_STAGE_FILE);
   const charterStagePath = path3.join(campaignDir, CAMPAIGN_CHARTER_STAGE_FILE);
   const unitsStagePath = path3.join(campaignDir, CAMPAIGN_UNITS_STAGE_FILE);
   const receiptsStagePath = path3.join(campaignDir, CAMPAIGN_RECEIPTS_STAGE_FILE);
+  const incidentsStagePath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_STAGE_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
   await assertConfinedPath(sessionRoot, tracePath, "Campaign trace");
   await assertConfinedPath(sessionRoot, evidencePath, "Campaign evidence");
@@ -22117,7 +22286,8 @@ async function readCampaignRawSnapshot(sessionRoot) {
           reconPath,
           charterPath,
           unitsPath,
-          receiptsPath
+          receiptsPath,
+          incidentsPath
         ])
       };
     }
@@ -22152,6 +22322,11 @@ async function readCampaignRawSnapshot(sessionRoot) {
     receiptsPath,
     "Campaign receipts"
   );
+  const incidents = await readOptionalArtifactSnapshot(
+    sessionRoot,
+    incidentsPath,
+    "Campaign incidents"
+  );
   const goalStage = await readOptionalArtifactSnapshot(
     sessionRoot,
     goalStagePath,
@@ -22177,6 +22352,11 @@ async function readCampaignRawSnapshot(sessionRoot) {
     receiptsStagePath,
     "Campaign receipts stage"
   );
+  const incidentsStage = await readOptionalArtifactSnapshot(
+    sessionRoot,
+    incidentsStagePath,
+    "Campaign incidents stage"
+  );
   const txStage = await readOptionalArtifactSnapshot(
     sessionRoot,
     txStagePath,
@@ -22197,11 +22377,13 @@ async function readCampaignRawSnapshot(sessionRoot) {
         charter: charter2,
         units,
         receipts,
+        incidents,
         goalStage,
         reconStage,
         charterStage,
         unitsStage,
         receiptsStage,
+        incidentsStage,
         txStage
       };
     }
@@ -22219,11 +22401,13 @@ async function readCampaignRawSnapshot(sessionRoot) {
       charter: charter2,
       units,
       receipts,
+      incidents,
       goalStage,
       reconStage,
       charterStage,
       unitsStage,
       receiptsStage,
+      incidentsStage,
       txStage
     };
   }
@@ -22241,11 +22425,13 @@ async function readCampaignRawSnapshot(sessionRoot) {
     charter: charter2,
     units,
     receipts,
+    incidents,
     goalStage,
     reconStage,
     charterStage,
     unitsStage,
     receiptsStage,
+    incidentsStage,
     txStage
   };
 }
@@ -22368,10 +22554,10 @@ function getDescriptorUnitsSha256(descriptor) {
   if (!descriptor) {
     return void 0;
   }
-  if (descriptor.channel === "agent" && (descriptor.op === AgentOps.next || descriptor.op === AgentOps.report)) {
+  if (descriptor.channel === "agent" && (descriptor.op === AgentOps.next || descriptor.op === AgentOps.report || descriptor.op === AgentOps.incident)) {
     return descriptor.unitsSha256;
   }
-  if (descriptor.channel === "operator" && descriptor.op === OperatorVerbs.checkpoint) {
+  if (descriptor.channel === "operator" && (descriptor.op === OperatorVerbs.checkpoint || descriptor.op === OperatorVerbs.answer || descriptor.op === OperatorVerbs.amend)) {
     return descriptor.unitsSha256;
   }
   if (descriptor.channel === "engine" && descriptor.op === EngineOps.verify) {
@@ -22384,6 +22570,24 @@ function getTraceEventUnitsSha256(line) {
     return void 0;
   }
   return getDescriptorUnitsSha256(line.event);
+}
+function getDescriptorIncidentSha256(descriptor) {
+  if (!descriptor) {
+    return void 0;
+  }
+  if (descriptor.channel === "agent" && descriptor.op === AgentOps.incident) {
+    return descriptor.incidentSha256;
+  }
+  if (descriptor.channel === "operator" && (descriptor.op === OperatorVerbs.answer || descriptor.op === OperatorVerbs.amend)) {
+    return descriptor.incidentSha256;
+  }
+  return void 0;
+}
+function getTraceEventIncidentSha256(line) {
+  if (line.entry.accepted !== true) {
+    return void 0;
+  }
+  return getDescriptorIncidentSha256(line.event);
 }
 var TX_STAGE_SHA256_RE = /^[0-9a-f]{64}$/;
 function parseTxStageSnapshot(snap) {
@@ -22405,7 +22609,8 @@ function parseTxStageSnapshot(snap) {
     "eventSha256",
     "recordSha256",
     "artifactSha256",
-    "unitsSha256"
+    "unitsSha256",
+    "incidentSha256"
   ]);
   if (Reflect.ownKeys(raw).some((k) => typeof k !== "string" || !allowed.has(k))) {
     return null;
@@ -22419,13 +22624,17 @@ function parseTxStageSnapshot(snap) {
   if (raw.unitsSha256 !== void 0 && (typeof raw.unitsSha256 !== "string" || !TX_STAGE_SHA256_RE.test(raw.unitsSha256))) {
     return null;
   }
+  if (raw.incidentSha256 !== void 0 && (typeof raw.incidentSha256 !== "string" || !TX_STAGE_SHA256_RE.test(raw.incidentSha256))) {
+    return null;
+  }
   return {
     seq: raw.seq,
     authorizedPrivileged: raw.authorizedPrivileged,
     eventSha256: raw.eventSha256,
     recordSha256: raw.recordSha256,
     ...raw.artifactSha256 !== void 0 ? { artifactSha256: raw.artifactSha256 } : {},
-    ...raw.unitsSha256 !== void 0 ? { unitsSha256: raw.unitsSha256 } : {}
+    ...raw.unitsSha256 !== void 0 ? { unitsSha256: raw.unitsSha256 } : {},
+    ...raw.incidentSha256 !== void 0 ? { incidentSha256: raw.incidentSha256 } : {}
   };
 }
 function tryRecoverPendingStagedEvidenceLine(snap, parsedLines, existingEvidenceLines) {
@@ -22453,8 +22662,8 @@ function tryRecoverPendingStagedEvidenceLine(snap, parsedLines, existingEvidence
   if (lastLine.seq !== seq || lastLine.entry.accepted !== true || lastLine.event === null || lastLine.event.channel !== lastLine.entry.channel) {
     return void 0;
   }
-  const isU4RecoverableOp = lastLine.event.channel === "agent" && (lastLine.event.op === AgentOps.next || lastLine.event.op === AgentOps.report) || lastLine.event.channel === "operator" && lastLine.event.op === OperatorVerbs.checkpoint || lastLine.event.channel === "engine" && lastLine.event.op === EngineOps.verify;
-  if (isU4RecoverableOp) {
+  const isTxStageRecoverableOp = lastLine.event.channel === "agent" && (lastLine.event.op === AgentOps.next || lastLine.event.op === AgentOps.report || lastLine.event.op === AgentOps.incident) || lastLine.event.channel === "operator" && (lastLine.event.op === OperatorVerbs.checkpoint || lastLine.event.op === OperatorVerbs.answer || lastLine.event.op === OperatorVerbs.amend) || lastLine.event.channel === "engine" && lastLine.event.op === EngineOps.verify;
+  if (isTxStageRecoverableOp) {
     const txStage = parseTxStageSnapshot(snap.txStage);
     if (!txStage) {
       return void 0;
@@ -22463,7 +22672,9 @@ function tryRecoverPendingStagedEvidenceLine(snap, parsedLines, existingEvidence
     const expectedEventSha256 = campaignSha256Hex(
       canonicalCampaignJson(lastLine.event)
     );
-    if (txStage.seq !== seq || txStage.authorizedPrivileged !== expectedAuthorizedPrivileged || txStage.eventSha256 !== expectedEventSha256 || txStage.artifactSha256 !== void 0) {
+    const traceIncidentSha256 = getTraceEventIncidentSha256(lastLine);
+    const isAmendOp = lastLine.event.channel === "operator" && lastLine.event.op === OperatorVerbs.amend;
+    if (txStage.seq !== seq || txStage.authorizedPrivileged !== expectedAuthorizedPrivileged || txStage.eventSha256 !== expectedEventSha256 || txStage.incidentSha256 !== traceIncidentSha256 || !isAmendOp && txStage.artifactSha256 !== void 0 || isAmendOp && txStage.artifactSha256 === void 0) {
       return void 0;
     }
     const recoverAuthorize = (event2, index) => {
@@ -22486,6 +22697,21 @@ function tryRecoverPendingStagedEvidenceLine(snap, parsedLines, existingEvidence
     if (txStage.recordSha256 !== expectedRecordSha256) {
       return void 0;
     }
+    let charterArtifactSha256;
+    if (lastLine.event.channel === "operator" && lastLine.event.op === OperatorVerbs.amend) {
+      if (!snap.charterStage.exists || snap.charterStage.nonRegular) {
+        return void 0;
+      }
+      const checkedCharter = parseCharterStrategySnapshotForCommitments(
+        snap.charterStage,
+        lastLine.event.charter,
+        txStage.artifactSha256
+      );
+      if (!checkedCharter.ok) {
+        return void 0;
+      }
+      charterArtifactSha256 = txStage.artifactSha256;
+    }
     const traceUnitsSha256 = getTraceEventUnitsSha256(lastLine);
     if (txStage.unitsSha256 !== traceUnitsSha256) {
       return void 0;
@@ -22500,6 +22726,19 @@ function tryRecoverPendingStagedEvidenceLine(snap, parsedLines, existingEvidence
         return void 0;
       }
     } else if (snap.unitsStage.exists) {
+      return void 0;
+    }
+    if (traceIncidentSha256 !== void 0) {
+      const checkedIncidents = parseAndVerifyIncidentsSnapshot(
+        snap.incidentsStage,
+        traceIncidentSha256,
+        verification2.record.final,
+        parsedLines
+      );
+      if (!checkedIncidents.ok) {
+        return void 0;
+      }
+    } else if (snap.incidentsStage.exists) {
       return void 0;
     }
     const hasReceiptOnLastLine = lastLine.event.channel === "engine" && lastLine.event.op === EngineOps.verify && lastLine.event.receipt !== void 0;
@@ -22529,7 +22768,9 @@ function tryRecoverPendingStagedEvidenceLine(snap, parsedLines, existingEvidence
       authorizedPrivileged: expectedAuthorizedPrivileged,
       eventSha256: expectedEventSha256,
       recordSha256: expectedRecordSha256,
-      ...traceUnitsSha256 !== void 0 ? { unitsSha256: traceUnitsSha256 } : {}
+      ...charterArtifactSha256 !== void 0 ? { artifactSha256: charterArtifactSha256 } : {},
+      ...traceUnitsSha256 !== void 0 ? { unitsSha256: traceUnitsSha256 } : {},
+      ...traceIncidentSha256 !== void 0 ? { incidentSha256: traceIncidentSha256 } : {}
     });
   }
   if (lastLine.entry.channel !== "agent" || lastLine.event?.channel !== "agent") {
@@ -22727,7 +22968,17 @@ function verifyCampaignRawSnapshot(snap, options = {}) {
   if (!unitsAndReceiptsCheck.ok) {
     return { kind: "failed_safe", error: unitsAndReceiptsCheck.error };
   }
-  const hasPendingStageForRecovery = artifactCheck.promoteGoalStage || artifactCheck.promoteReconStage || artifactCheck.promoteCharterStage || unitsAndReceiptsCheck.promoteUnitsStage || unitsAndReceiptsCheck.promoteReceiptsStage || snap.txStage.exists && !snap.txStage.nonRegular;
+  const incidentsCheck = verifyBoundIncidents(
+    parsedTrace.lines,
+    evidenceLines,
+    verification.record.final,
+    snap.incidents,
+    snap.incidentsStage
+  );
+  if (!incidentsCheck.ok) {
+    return { kind: "failed_safe", error: incidentsCheck.error };
+  }
+  const hasPendingStageForRecovery = artifactCheck.promoteGoalStage || artifactCheck.promoteReconStage || artifactCheck.promoteCharterStage || unitsAndReceiptsCheck.promoteUnitsStage || unitsAndReceiptsCheck.promoteReceiptsStage || incidentsCheck.promoteIncidentsStage || snap.txStage.exists && !snap.txStage.nonRegular;
   if (recoveredTrailingEvidenceLine !== void 0 && !hasPendingStageForRecovery) {
     return {
       kind: "failed_safe",
@@ -22745,11 +22996,13 @@ function verifyCampaignRawSnapshot(snap, options = {}) {
     charterStrategy: artifactCheck.charterStrategy,
     unitsState: unitsAndReceiptsCheck.unitsState,
     receipts: unitsAndReceiptsCheck.receipts,
+    incidentsState: incidentsCheck.incidentsState,
     promoteGoalStage: artifactCheck.promoteGoalStage,
     promoteReconStage: artifactCheck.promoteReconStage,
     promoteCharterStage: artifactCheck.promoteCharterStage,
     promoteUnitsStage: unitsAndReceiptsCheck.promoteUnitsStage,
     promoteReceiptsStage: unitsAndReceiptsCheck.promoteReceiptsStage,
+    promoteIncidentsStage: incidentsCheck.promoteIncidentsStage,
     ...recoveredTrailingEvidenceLine !== void 0 ? { recoveredTrailingEvidenceLine } : {},
     ...standalone.ok ? {} : {
       evidenceError: standalone.kind === "absent" ? "historical campaign evidence is absent" : `historical campaign evidence is inconsistent (${standalone.error})`
@@ -23330,7 +23583,7 @@ async function assertRegularOrMissingTarget(sessionRoot, targetPath, label) {
     }
   }
 }
-async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalStage, promoteReconStage, promoteCharterStage, promoteUnitsStage, promoteReceiptsStage, recoveredTrailingEvidenceLine) {
+async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalStage, promoteReconStage, promoteCharterStage, promoteUnitsStage, promoteReceiptsStage, promoteIncidentsStage, recoveredTrailingEvidenceLine) {
   const evidencePath = path3.join(campaignDir, CAMPAIGN_EVIDENCE_FILE);
   const goalStagePath = path3.join(campaignDir, CAMPAIGN_GOAL_STAGE_FILE);
   const goalPath = path3.join(campaignDir, CAMPAIGN_GOAL_FILE);
@@ -23342,6 +23595,8 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
   const unitsPath = path3.join(campaignDir, CAMPAIGN_UNITS_FILE);
   const receiptsStagePath = path3.join(campaignDir, CAMPAIGN_RECEIPTS_STAGE_FILE);
   const receiptsPath = path3.join(campaignDir, CAMPAIGN_RECEIPTS_FILE);
+  const incidentsStagePath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_STAGE_FILE);
+  const incidentsPath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
   if (recoveredTrailingEvidenceLine !== void 0) {
     await assertRegularOrMissingTarget(
@@ -23424,6 +23679,17 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
     await rename(receiptsStagePath, receiptsPath);
   } else {
     await rm3(receiptsStagePath, { force: true }).catch(() => {
+    });
+  }
+  if (promoteIncidentsStage) {
+    await assertRegularOrMissingTarget(
+      sessionRoot,
+      incidentsPath,
+      "Campaign incidents"
+    );
+    await rename(incidentsStagePath, incidentsPath);
+  } else {
+    await rm3(incidentsStagePath, { force: true }).catch(() => {
     });
   }
   await rm3(txStagePath, { force: true }).catch(() => {
@@ -23715,6 +23981,628 @@ function verifyBoundUnitsAndReceipts(lines, evidenceLines, finalState, unitsSnap
     promoteUnitsStage,
     promoteReceiptsStage
   };
+}
+var INCIDENT_PACKET_REQUIRED_KEYS = [
+  "workAffected",
+  "whatWasAttempted",
+  "whyProgressStopped",
+  "branchesExplored",
+  "evidence",
+  "skillsConsulted",
+  "whatIsRuledOut",
+  "options",
+  "reasonNeedsPerson",
+  "questions",
+  "whatHappensAfterAnswer"
+];
+var INCIDENT_PACKET_ALLOWED_KEYS = /* @__PURE__ */ new Set([
+  ...INCIDENT_PACKET_REQUIRED_KEYS,
+  "humanLedSkills"
+]);
+var INCIDENT_OPTION_ALLOWED_KEYS = /* @__PURE__ */ new Set(["option", "tradeoff"]);
+var INCIDENT_RECORD_KEYS = /* @__PURE__ */ new Set([
+  "schema",
+  "incidentId",
+  "charterRevision",
+  "status",
+  "openedAtSeq",
+  "packet",
+  "incidentSha256",
+  "shortDigest",
+  "answeredAtSeq",
+  "answer",
+  "answerProvenance",
+  "supersededAtSeq",
+  "supersededByCharterRevision"
+]);
+var INCIDENT_PROVENANCE_KEYS = /* @__PURE__ */ new Set([
+  "attribution",
+  "operatorChannel",
+  "multiplexed",
+  "optIn"
+]);
+var INCIDENTS_STORE_KEYS = /* @__PURE__ */ new Set([
+  "schema",
+  "activeIncidentId",
+  "incidents"
+]);
+function isNonBlankExactString(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+function isNonEmptyExactStringArray(value, requireUnique = false) {
+  if (!Array.isArray(value) || value.length === 0) {
+    return false;
+  }
+  const seen = /* @__PURE__ */ new Set();
+  for (let i = 0; i < value.length; i++) {
+    const desc = Object.getOwnPropertyDescriptor(value, String(i));
+    if (!desc || !Object.hasOwn(desc, "value") || !desc.enumerable || !isNonBlankExactString(desc.value)) {
+      return false;
+    }
+    if (requireUnique) {
+      if (seen.has(desc.value)) return false;
+      seen.add(desc.value);
+    }
+  }
+  return Reflect.ownKeys(value).length === value.length + 1;
+}
+function computeIncidentRecordSha256(record4) {
+  return campaignSha256Hex(
+    canonicalCampaignJson({
+      schema: record4.schema,
+      incidentId: record4.incidentId,
+      charterRevision: record4.charterRevision,
+      openedAtSeq: record4.openedAtSeq,
+      packet: record4.packet
+    })
+  );
+}
+function computeIncidentsStoreSha256(store) {
+  return campaignSha256Hex(canonicalCampaignJson(store));
+}
+function parsePersistedIncidentPacket(value) {
+  if (!isPlainRecordObject(value)) {
+    return null;
+  }
+  if (Reflect.ownKeys(value).some(
+    (k) => typeof k !== "string" || !INCIDENT_PACKET_ALLOWED_KEYS.has(k)
+  )) {
+    return null;
+  }
+  for (const key of INCIDENT_PACKET_REQUIRED_KEYS) {
+    if (!Object.hasOwn(value, key)) {
+      return null;
+    }
+  }
+  if (!isNonEmptyExactStringArray(value.workAffected, true) || !isNonBlankExactString(value.whatWasAttempted) || !isNonBlankExactString(value.whyProgressStopped) || !isNonEmptyExactStringArray(value.branchesExplored) || !isNonEmptyExactStringArray(value.evidence) || !isNonEmptyExactStringArray(value.skillsConsulted) || !isNonEmptyExactStringArray(value.whatIsRuledOut) || !isNonEmptyExactStringArray(value.questions) || !isNonBlankExactString(value.whatHappensAfterAnswer) || typeof value.reasonNeedsPerson !== "string" || !INCIDENT_REASONS.includes(value.reasonNeedsPerson)) {
+    return null;
+  }
+  if (!Array.isArray(value.options) || value.options.length < 2) {
+    return null;
+  }
+  const options = [];
+  for (let i = 0; i < value.options.length; i++) {
+    const desc = Object.getOwnPropertyDescriptor(value.options, String(i));
+    if (!desc || !Object.hasOwn(desc, "value") || !desc.enumerable) {
+      return null;
+    }
+    const opt = desc.value;
+    if (!isPlainRecordObject(opt)) {
+      return null;
+    }
+    if (Reflect.ownKeys(opt).some(
+      (k) => typeof k !== "string" || !INCIDENT_OPTION_ALLOWED_KEYS.has(k)
+    ) || !isNonBlankExactString(opt.option) || !isNonBlankExactString(opt.tradeoff)) {
+      return null;
+    }
+    options.push({ option: opt.option, tradeoff: opt.tradeoff });
+  }
+  if (Reflect.ownKeys(value.options).length !== value.options.length + 1) {
+    return null;
+  }
+  let humanLedSkills;
+  if (Object.hasOwn(value, "humanLedSkills")) {
+    if (!isNonEmptyExactStringArray(value.humanLedSkills, true)) {
+      return null;
+    }
+    humanLedSkills = [...value.humanLedSkills];
+  }
+  return {
+    workAffected: [...value.workAffected],
+    whatWasAttempted: value.whatWasAttempted,
+    whyProgressStopped: value.whyProgressStopped,
+    branchesExplored: [...value.branchesExplored],
+    evidence: [...value.evidence],
+    skillsConsulted: [...value.skillsConsulted],
+    whatIsRuledOut: [...value.whatIsRuledOut],
+    options,
+    reasonNeedsPerson: value.reasonNeedsPerson,
+    questions: [...value.questions],
+    whatHappensAfterAnswer: value.whatHappensAfterAnswer,
+    ...humanLedSkills !== void 0 ? { humanLedSkills } : {}
+  };
+}
+function parsePersistedConvergenceIncidentRecord(value) {
+  if (!isPlainRecordObject(value)) {
+    return null;
+  }
+  if (Reflect.ownKeys(value).some(
+    (k) => typeof k !== "string" || !INCIDENT_RECORD_KEYS.has(k)
+  ) || Reflect.ownKeys(value).length !== INCIDENT_RECORD_KEYS.size) {
+    return null;
+  }
+  if (value.schema !== CAMPAIGN_SCHEMA_IDS.incident || !isNonBlankExactString(value.incidentId) || typeof value.charterRevision !== "number" || !Number.isSafeInteger(value.charterRevision) || value.charterRevision < 1 || value.status !== "open" && value.status !== "answered" && value.status !== "superseded-by-amendment" || typeof value.openedAtSeq !== "number" || !Number.isSafeInteger(value.openedAtSeq) || value.openedAtSeq < 0 || typeof value.incidentSha256 !== "string" || !TX_STAGE_SHA256_RE.test(value.incidentSha256) || typeof value.shortDigest !== "string") {
+    return null;
+  }
+  const packet = parsePersistedIncidentPacket(value.packet);
+  if (!packet) {
+    return null;
+  }
+  const expectedSha = computeIncidentRecordSha256({
+    schema: CAMPAIGN_SCHEMA_IDS.incident,
+    incidentId: value.incidentId,
+    charterRevision: value.charterRevision,
+    openedAtSeq: value.openedAtSeq,
+    packet
+  });
+  if (value.incidentSha256 !== expectedSha || value.shortDigest !== expectedSha.slice(0, 12)) {
+    return null;
+  }
+  if (value.status === "open") {
+    if (value.answeredAtSeq !== null || value.answer !== null || value.answerProvenance !== null || value.supersededAtSeq !== null || value.supersededByCharterRevision !== null) {
+      return null;
+    }
+    return {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      incidentId: value.incidentId,
+      charterRevision: value.charterRevision,
+      status: "open",
+      openedAtSeq: value.openedAtSeq,
+      packet,
+      incidentSha256: value.incidentSha256,
+      shortDigest: value.shortDigest,
+      answeredAtSeq: null,
+      answer: null,
+      answerProvenance: null,
+      supersededAtSeq: null,
+      supersededByCharterRevision: null
+    };
+  }
+  if (value.status === "superseded-by-amendment") {
+    if (value.answeredAtSeq !== null || value.answer !== null || value.answerProvenance !== null || typeof value.supersededAtSeq !== "number" || !Number.isSafeInteger(value.supersededAtSeq) || value.supersededAtSeq <= value.openedAtSeq || typeof value.supersededByCharterRevision !== "number" || !Number.isSafeInteger(value.supersededByCharterRevision) || value.supersededByCharterRevision < value.charterRevision) {
+      return null;
+    }
+    return {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      incidentId: value.incidentId,
+      charterRevision: value.charterRevision,
+      status: "superseded-by-amendment",
+      openedAtSeq: value.openedAtSeq,
+      packet,
+      incidentSha256: value.incidentSha256,
+      shortDigest: value.shortDigest,
+      answeredAtSeq: null,
+      answer: null,
+      answerProvenance: null,
+      supersededAtSeq: value.supersededAtSeq,
+      supersededByCharterRevision: value.supersededByCharterRevision
+    };
+  }
+  if (value.supersededAtSeq !== null || value.supersededByCharterRevision !== null || typeof value.answeredAtSeq !== "number" || !Number.isSafeInteger(value.answeredAtSeq) || value.answeredAtSeq <= value.openedAtSeq || !isNonBlankExactString(value.answer) || !isPlainRecordObject(value.answerProvenance) || Reflect.ownKeys(value.answerProvenance).some(
+    (k) => typeof k !== "string" || !INCIDENT_PROVENANCE_KEYS.has(k)
+  ) || Reflect.ownKeys(value.answerProvenance).length !== INCIDENT_PROVENANCE_KEYS.size || value.answerProvenance.attribution !== OPERATOR_ATTRIBUTION || value.answerProvenance.operatorChannel !== OPERATOR_CHANNEL_MCP_ELICITATION || typeof value.answerProvenance.multiplexed !== "boolean" || typeof value.answerProvenance.optIn !== "boolean") {
+    return null;
+  }
+  return {
+    schema: CAMPAIGN_SCHEMA_IDS.incident,
+    incidentId: value.incidentId,
+    charterRevision: value.charterRevision,
+    status: "answered",
+    openedAtSeq: value.openedAtSeq,
+    packet,
+    incidentSha256: value.incidentSha256,
+    shortDigest: value.shortDigest,
+    answeredAtSeq: value.answeredAtSeq,
+    answer: value.answer,
+    answerProvenance: {
+      attribution: OPERATOR_ATTRIBUTION,
+      operatorChannel: OPERATOR_CHANNEL_MCP_ELICITATION,
+      multiplexed: value.answerProvenance.multiplexed,
+      optIn: value.answerProvenance.optIn
+    },
+    supersededAtSeq: null,
+    supersededByCharterRevision: null
+  };
+}
+function parsePersistedCampaignIncidentsStore(value) {
+  if (!isPlainRecordObject(value)) {
+    return null;
+  }
+  if (Reflect.ownKeys(value).some(
+    (k) => typeof k !== "string" || !INCIDENTS_STORE_KEYS.has(k)
+  ) || Reflect.ownKeys(value).length !== INCIDENTS_STORE_KEYS.size) {
+    return null;
+  }
+  if (value.schema !== CAMPAIGN_SCHEMA_IDS.incident || !(value.activeIncidentId === null || isNonBlankExactString(value.activeIncidentId)) || !Array.isArray(value.incidents)) {
+    return null;
+  }
+  if (Reflect.ownKeys(value.incidents).length !== value.incidents.length + 1) {
+    return null;
+  }
+  const incidents = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  const openIds = [];
+  for (let i = 0; i < value.incidents.length; i++) {
+    const desc = Object.getOwnPropertyDescriptor(value.incidents, String(i));
+    if (!desc || !Object.hasOwn(desc, "value") || !desc.enumerable) {
+      return null;
+    }
+    const parsed = parsePersistedConvergenceIncidentRecord(desc.value);
+    if (!parsed || seenIds.has(parsed.incidentId)) {
+      return null;
+    }
+    seenIds.add(parsed.incidentId);
+    if (parsed.status === "open") {
+      openIds.push(parsed.incidentId);
+    }
+    incidents.push(parsed);
+  }
+  if (value.activeIncidentId !== null) {
+    if (openIds.length !== 1 || openIds[0] !== value.activeIncidentId) {
+      return null;
+    }
+  } else if (openIds.length !== 0) {
+    return null;
+  }
+  return {
+    schema: CAMPAIGN_SCHEMA_IDS.incident,
+    activeIncidentId: value.activeIncidentId,
+    incidents
+  };
+}
+function validateIncidentsStateAgainstCampaignState(incidentsStore, state2, lines) {
+  if (state2.charter === null) {
+    return {
+      ok: false,
+      error: "Campaign incidents cannot exist without a charter"
+    };
+  }
+  const queueIds = new Set(state2.queue.map((q) => q.id));
+  const traceIncidents = [];
+  const traceAnswersByIncidentId = /* @__PURE__ */ new Map();
+  const traceSupersedesByIncidentId = /* @__PURE__ */ new Map();
+  let expectedActiveFromAIncident = null;
+  for (const line of lines) {
+    if (line.entry.accepted !== true || !line.event) {
+      continue;
+    }
+    if (line.event.channel === "agent" && line.event.op === AgentOps.incident) {
+      traceIncidents.push({
+        seq: line.seq,
+        incidentId: line.event.incident.id,
+        charterRevision: line.entry.charterRevision
+      });
+      expectedActiveFromAIncident = line.event.incident.id;
+    } else if (line.event.channel === "operator" && line.event.op === OperatorVerbs.answer) {
+      const answerEv = line.event;
+      if (traceIncidents.some((ti) => ti.incidentId === answerEv.incidentId)) {
+        traceAnswersByIncidentId.set(answerEv.incidentId, {
+          seq: line.seq,
+          answer: answerEv.answer,
+          attribution: answerEv.attribution ?? OPERATOR_ATTRIBUTION,
+          operatorChannel: answerEv.operatorChannel ?? OPERATOR_CHANNEL_MCP_ELICITATION,
+          multiplexed: answerEv.multiplexed ?? false,
+          optIn: answerEv.optIn ?? false
+        });
+      }
+      if (expectedActiveFromAIncident === answerEv.incidentId) {
+        expectedActiveFromAIncident = null;
+      }
+    } else if (line.event.channel === "operator" && line.event.op === OperatorVerbs.amend) {
+      if (expectedActiveFromAIncident !== null) {
+        traceSupersedesByIncidentId.set(expectedActiveFromAIncident, {
+          seq: line.seq,
+          charterRevision: line.event.charter.revision
+        });
+        expectedActiveFromAIncident = null;
+      }
+    }
+  }
+  if (incidentsStore.incidents.length !== traceIncidents.length) {
+    return {
+      ok: false,
+      error: `Campaign incidents count (${incidentsStore.incidents.length}) does not match verified trace (${traceIncidents.length})`
+    };
+  }
+  if (incidentsStore.activeIncidentId !== expectedActiveFromAIncident) {
+    return {
+      ok: false,
+      error: "Campaign activeIncidentId does not match verified trace"
+    };
+  }
+  if (expectedActiveFromAIncident !== null && state2.state === CampaignStates.convergence && state2.incident?.id !== expectedActiveFromAIncident) {
+    return {
+      ok: false,
+      error: "Campaign activeIncidentId does not match state.incident"
+    };
+  }
+  for (let i = 0; i < traceIncidents.length; i++) {
+    const tr = traceIncidents[i];
+    const rec = incidentsStore.incidents[i];
+    if (rec.incidentId !== tr.incidentId || rec.openedAtSeq !== tr.seq || rec.charterRevision !== tr.charterRevision) {
+      return {
+        ok: false,
+        error: `Campaign incident record at ${i} does not match verified trace`
+      };
+    }
+    if (!rec.packet.workAffected.every((unitId) => queueIds.has(unitId))) {
+      return {
+        ok: false,
+        error: `Campaign incident ${rec.incidentId} references unknown work unit`
+      };
+    }
+    const trAnswer = traceAnswersByIncidentId.get(rec.incidentId);
+    const trSupersede = traceSupersedesByIncidentId.get(rec.incidentId);
+    if (trAnswer) {
+      if (rec.status !== "answered" || rec.answeredAtSeq !== trAnswer.seq || rec.answer !== trAnswer.answer || rec.answerProvenance?.attribution !== trAnswer.attribution || rec.answerProvenance?.operatorChannel !== trAnswer.operatorChannel || rec.answerProvenance?.multiplexed !== trAnswer.multiplexed || rec.answerProvenance?.optIn !== trAnswer.optIn || rec.supersededAtSeq !== null || rec.supersededByCharterRevision !== null) {
+        return {
+          ok: false,
+          error: `Campaign incident answer for ${rec.incidentId} does not match verified trace`
+        };
+      }
+    } else if (trSupersede) {
+      if (rec.status !== "superseded-by-amendment" || rec.supersededAtSeq !== trSupersede.seq || rec.supersededByCharterRevision !== trSupersede.charterRevision || rec.answeredAtSeq !== null || rec.answer !== null || rec.answerProvenance !== null) {
+        return {
+          ok: false,
+          error: `Campaign incident amendment disposition for ${rec.incidentId} does not match verified trace`
+        };
+      }
+    } else if (rec.status !== "open") {
+      return {
+        ok: false,
+        error: `Campaign incident ${rec.incidentId} is not open despite lacking verified trace resolution`
+      };
+    }
+  }
+  return { ok: true };
+}
+function parseAndVerifyIncidentsSnapshot(snap, expectedSha256, state2, lines) {
+  if (!snap.exists || snap.nonRegular) {
+    return {
+      ok: false,
+      error: "Campaign incidents file is missing or invalid"
+    };
+  }
+  let raw;
+  try {
+    raw = JSON.parse(snap.raw);
+  } catch {
+    return { ok: false, error: "Campaign incidents JSON is malformed" };
+  }
+  const parsed = parsePersistedCampaignIncidentsStore(raw);
+  if (!parsed) {
+    return { ok: false, error: "Campaign incidents shape is invalid" };
+  }
+  const actualSha256 = campaignSha256Hex(canonicalCampaignJson(parsed));
+  if (actualSha256 !== expectedSha256) {
+    return {
+      ok: false,
+      error: "Campaign incidents commitment mismatch"
+    };
+  }
+  const semantic = validateIncidentsStateAgainstCampaignState(
+    parsed,
+    state2,
+    lines
+  );
+  if (!semantic.ok) {
+    return semantic;
+  }
+  return { ok: true, incidentsState: parsed };
+}
+function verifyBoundIncidents(lines, evidenceLines, finalState, incidentsSnap, incidentsStageSnap) {
+  const boundAgentIncidentIds = /* @__PURE__ */ new Set();
+  let activeBoundIncidentId = null;
+  let latestTraceIncidentSha256;
+  for (const line of lines) {
+    const traceIncidentSha = getTraceEventIncidentSha256(line);
+    if (line.entry.accepted === true && line.event?.channel === "agent" && line.event.op === AgentOps.incident) {
+      if (traceIncidentSha !== void 0) {
+        boundAgentIncidentIds.add(line.event.incident.id);
+        activeBoundIncidentId = line.event.incident.id;
+      } else if (latestTraceIncidentSha256 !== void 0) {
+        return {
+          ok: false,
+          error: `Campaign incident event at ${line.seq} is missing incidentSha256 commitment`
+        };
+      }
+    }
+    const isAcceptedAnswerForBoundIncident = line.entry.accepted === true && line.event?.channel === "operator" && line.event.op === OperatorVerbs.answer && boundAgentIncidentIds.has(line.event.incidentId);
+    const isAcceptedAmendWhileBoundIncidentOpen = line.entry.accepted === true && line.event?.channel === "operator" && line.event.op === OperatorVerbs.amend && activeBoundIncidentId !== null;
+    if ((isAcceptedAnswerForBoundIncident || isAcceptedAmendWhileBoundIncidentOpen) && traceIncidentSha === void 0) {
+      return {
+        ok: false,
+        error: `Campaign incident event at ${line.seq} is missing incidentSha256 commitment`
+      };
+    }
+    if (isAcceptedAnswerForBoundIncident && line.event?.channel === "operator" && line.event.op === OperatorVerbs.answer) {
+      if (activeBoundIncidentId === line.event.incidentId) {
+        activeBoundIncidentId = null;
+      }
+    } else if (isAcceptedAmendWhileBoundIncidentOpen) {
+      activeBoundIncidentId = null;
+    }
+    if (traceIncidentSha !== void 0) {
+      const evIncidentSha = evidenceLines?.[line.seq]?.incidentSha256;
+      if (evIncidentSha !== traceIncidentSha) {
+        return {
+          ok: false,
+          error: `Campaign incidents commitment mismatch between trace and evidence at ${line.seq}`
+        };
+      }
+      latestTraceIncidentSha256 = traceIncidentSha;
+    }
+  }
+  if (evidenceLines) {
+    for (let i = 0; i < evidenceLines.length; i++) {
+      const evIncidentSha = evidenceLines[i].incidentSha256;
+      const line = lines[i];
+      if (evIncidentSha !== void 0) {
+        const traceIncidentSha = line ? getTraceEventIncidentSha256(line) : void 0;
+        if (traceIncidentSha !== evIncidentSha) {
+          return {
+            ok: false,
+            error: `Campaign incidents commitment mismatch between evidence and trace at ${i}`
+          };
+        }
+      }
+    }
+  }
+  let incidentsState = null;
+  let promoteIncidentsStage = false;
+  if (latestTraceIncidentSha256 !== void 0) {
+    if (!incidentsSnap.exists) {
+      if (incidentsStageSnap.exists && !incidentsStageSnap.nonRegular) {
+        const staged = parseAndVerifyIncidentsSnapshot(
+          incidentsStageSnap,
+          latestTraceIncidentSha256,
+          finalState,
+          lines
+        );
+        if (!staged.ok) {
+          return staged;
+        }
+        incidentsState = staged.incidentsState;
+        promoteIncidentsStage = true;
+      } else {
+        return {
+          ok: false,
+          error: "Campaign incidents file missing after verified incident event"
+        };
+      }
+    } else {
+      const primary = parseAndVerifyIncidentsSnapshot(
+        incidentsSnap,
+        latestTraceIncidentSha256,
+        finalState,
+        lines
+      );
+      if (primary.ok) {
+        incidentsState = primary.incidentsState;
+      } else if (incidentsStageSnap.exists && !incidentsStageSnap.nonRegular) {
+        const staged = parseAndVerifyIncidentsSnapshot(
+          incidentsStageSnap,
+          latestTraceIncidentSha256,
+          finalState,
+          lines
+        );
+        if (staged.ok) {
+          incidentsState = staged.incidentsState;
+          promoteIncidentsStage = true;
+        } else {
+          return primary;
+        }
+      } else {
+        return primary;
+      }
+    }
+  } else if (incidentsSnap.exists) {
+    return {
+      ok: false,
+      error: "Campaign incidents exist without a trace incident event"
+    };
+  }
+  return {
+    ok: true,
+    incidentsState,
+    promoteIncidentsStage
+  };
+}
+function getCoveredUnitIdsForIncidentId(incidentId, traceLines, incidentsStore) {
+  const rec = incidentsStore?.incidents.find(
+    (entry) => entry.incidentId === incidentId
+  );
+  if (rec) {
+    return [...rec.packet.workAffected];
+  }
+  const verifyUnits = [];
+  for (const line of traceLines) {
+    if (line.entry.accepted !== true || !line.event) {
+      continue;
+    }
+    if (line.event.channel === "engine" && line.event.op === EngineOps.verify && line.event.convergenceIncident?.id === incidentId && line.event.workUnit !== void 0) {
+      verifyUnits.push(line.event.workUnit);
+    } else if (line.event.channel === "operator" && line.event.op === OperatorVerbs.answer && line.event.nextIncident?.id === incidentId && line.event.nextIncidentWorkUnit !== void 0) {
+      verifyUnits.push(line.event.nextIncidentWorkUnit);
+    }
+  }
+  return verifyUnits;
+}
+function getActiveIncidentCoveredUnitIds(traceLines, activeIncident, incidentsStore) {
+  if (!activeIncident) {
+    return [];
+  }
+  return getCoveredUnitIdsForIncidentId(
+    activeIncident.id,
+    traceLines,
+    incidentsStore
+  );
+}
+function findQueuedConvergenceVerifyUnitIds(traceLines, queueState, activeIncident, incidentsStore) {
+  if (!queueState) {
+    return [];
+  }
+  const activeCovered = new Set(
+    getActiveIncidentCoveredUnitIds(traceLines, activeIncident, incidentsStore)
+  );
+  const sawFailedVerify = /* @__PURE__ */ new Set();
+  const lastIsReportNeedsHuman = /* @__PURE__ */ new Set();
+  for (const line of traceLines) {
+    if (line.entry.accepted !== true || !line.event) {
+      continue;
+    }
+    const ev = line.event;
+    if (ev.channel === "operator" && (ev.op === OperatorVerbs.decide || ev.op === OperatorVerbs.amend)) {
+      sawFailedVerify.clear();
+      lastIsReportNeedsHuman.clear();
+      continue;
+    }
+    if (ev.channel === "operator" && ev.op === OperatorVerbs.answer) {
+      for (const uId of getCoveredUnitIdsForIncidentId(
+        ev.incidentId,
+        traceLines,
+        incidentsStore
+      )) {
+        sawFailedVerify.delete(uId);
+        lastIsReportNeedsHuman.delete(uId);
+      }
+      continue;
+    }
+    if (ev.channel === "engine" && ev.op === EngineOps.verify && ev.workUnit !== void 0) {
+      if (ev.passed === false) {
+        sawFailedVerify.add(ev.workUnit);
+        lastIsReportNeedsHuman.delete(ev.workUnit);
+      } else if (ev.passed === true && ev.closesUnit === true) {
+        sawFailedVerify.delete(ev.workUnit);
+        lastIsReportNeedsHuman.delete(ev.workUnit);
+      }
+      continue;
+    }
+    if (ev.channel === "agent" && ev.op === AgentOps.report && ev.workUnit !== void 0) {
+      if (ev.outcome === UnitReportOutcomes.needsHuman) {
+        lastIsReportNeedsHuman.add(ev.workUnit);
+      } else if (ev.outcome === UnitReportOutcomes.resume || ev.outcome === UnitReportOutcomes.unblock) {
+        lastIsReportNeedsHuman.delete(ev.workUnit);
+      }
+    }
+  }
+  const queued = [];
+  for (const unit of queueState.units) {
+    if (unit.state === WorkUnitStates.needsHuman && !activeCovered.has(unit.id) && unit.recoverCount >= queueState.bounds.recoverLimit && unit.reopenCount >= queueState.bounds.reopenLimit && sawFailedVerify.has(unit.id) && !lastIsReportNeedsHuman.has(unit.id) && unit.humanReason === "Verification bounds exhausted") {
+      queued.push(unit.id);
+    }
+  }
+  return queued;
 }
 async function writeAtomicJsonArtifact(sessionRoot, campaignDir, targetPath, tmpPrefix, label, content) {
   await assertConfinedPath(sessionRoot, targetPath, label);
@@ -31963,6 +32851,184 @@ async function executeStatus(session) {
   });
 }
 
+// packages/skill-summon/src/campaign/ops/checkpoint.ts
+var operatorAdapter = createCampaignOperatorAdapter();
+function isPlainObject5(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function getLatestAcceptedOperator(trace2) {
+  return [...trace2].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
+}
+async function loadOrInitializeWorkUnitQueue(store) {
+  const existing = await store.loadUnitsState();
+  if (existing) {
+    return { queue: existing, initialized: false };
+  }
+  const charter2 = store.state.charter;
+  if (!charter2) {
+    throw new Error("Campaign has no charter.");
+  }
+  const charterStrategy = await store.loadCharterStrategy();
+  const arsenal = charterStrategy?.charterTemplate.arsenal;
+  const itemPhases = {};
+  if (arsenal) {
+    for (let i = 0; i < charter2.queue.length; i++) {
+      const qItem = charter2.queue[i];
+      const matched = (arsenal[i]?.skillId === qItem.skill ? arsenal[i] : void 0) ?? arsenal.find((a) => a.skillId === qItem.skill);
+      if (matched?.phase) {
+        itemPhases[qItem.id] = matched.phase;
+      }
+    }
+  }
+  const phases = charterStrategy?.charterTemplate.phases;
+  const queue2 = buildWorkUnitQueue(charter2, {
+    ...phases && phases.length > 0 ? { phases } : {},
+    ...Object.keys(itemPhases).length > 0 ? { itemPhases } : {},
+    decisionsApproved: store.state.approved
+  });
+  return { queue: queue2, initialized: true };
+}
+async function executeCheckpoint(session, rawArgs) {
+  const store = await CampaignStore.load(session.root);
+  const status = toControllerStatus(store.state, store.trace.at(-1));
+  const latestAcceptedOperator = getLatestAcceptedOperator(store.trace);
+  const digest = buildCampaignDigest(
+    store.state,
+    status,
+    latestAcceptedOperator
+  );
+  if (store.corrupted) {
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: OperatorVerbs.checkpoint,
+      checkpointWritten: false,
+      state: store.state,
+      status,
+      digest,
+      error: {
+        code: "campaign-corrupted",
+        message: store.error ?? "Campaign trace failed verification (FAILED_SAFE).",
+        retryable: false
+      }
+    });
+  }
+  const hasBatches = isPlainObject5(rawArgs) && rawArgs.batches !== void 0;
+  const rawBatches = hasBatches ? rawArgs.batches : void 0;
+  if (!store.state.approved && store.state.charter !== null && hasBatches) {
+    let regroupedQueue;
+    try {
+      const { queue: queue2 } = await loadOrInitializeWorkUnitQueue(store);
+      const regrouped = regroupWorkUnits(queue2, rawBatches, false);
+      regroupedQueue = regrouped.queue;
+    } catch (error2) {
+      return immutableSnapshot({
+        ok: false,
+        refused: true,
+        op: OperatorVerbs.checkpoint,
+        checkpointWritten: false,
+        state: store.state,
+        status,
+        digest,
+        error: {
+          code: "invalid-batches",
+          message: error2 instanceof Error ? error2.message : "Invalid batches for pre-decisions regrouping.",
+          retryable: false
+        }
+      });
+    }
+    const unitsSha2562 = campaignSha256Hex(canonicalCampaignJson(regroupedQueue));
+    const appended2 = await store.append(
+      { channel: "agent", op: AgentOps.next, unitsSha256: unitsSha2562 },
+      { unitsState: regroupedQueue }
+    );
+    const nextDigest2 = buildCampaignDigest(
+      appended2.state,
+      appended2.status,
+      latestAcceptedOperator
+    );
+    return immutableSnapshot({
+      ok: true,
+      refused: false,
+      op: OperatorVerbs.checkpoint,
+      checkpointWritten: false,
+      queue: regroupedQueue,
+      state: appended2.state,
+      status: appended2.status,
+      digest: nextDigest2
+    });
+  }
+  if (!store.state.approved || store.state.state !== CampaignStates.executing && store.state.state !== CampaignStates.convergence) {
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: OperatorVerbs.checkpoint,
+      checkpointWritten: false,
+      state: store.state,
+      status,
+      digest,
+      error: {
+        code: "campaign-not-executing",
+        message: `Cannot checkpoint in state ${store.state.state} (approved=${store.state.approved}).`,
+        retryable: false
+      }
+    });
+  }
+  let updatedQueue;
+  if (hasBatches) {
+    try {
+      const { queue: queue2 } = await loadOrInitializeWorkUnitQueue(store);
+      const regrouped = regroupWorkUnits(queue2, rawBatches, true);
+      updatedQueue = regrouped.queue;
+    } catch (error2) {
+      return immutableSnapshot({
+        ok: false,
+        refused: true,
+        op: OperatorVerbs.checkpoint,
+        checkpointWritten: false,
+        state: store.state,
+        status,
+        digest,
+        error: {
+          code: "invalid-batches",
+          message: error2 instanceof Error ? error2.message : "Invalid batches for checkpoint regrouping.",
+          retryable: false
+        }
+      });
+    }
+  }
+  const unitsSha256 = updatedQueue ? campaignSha256Hex(canonicalCampaignJson(updatedQueue)) : void 0;
+  const event2 = createCampaignOperatorEvent(operatorAdapter, {
+    channel: "operator",
+    op: OperatorVerbs.checkpoint,
+    ...unitsSha256 !== void 0 ? { unitsSha256 } : {}
+  });
+  const appended = await store.append(
+    event2,
+    updatedQueue ? { unitsState: updatedQueue } : void 0
+  );
+  const nextDigest = buildCampaignDigest(
+    appended.state,
+    appended.status,
+    latestAcceptedOperator
+  );
+  return immutableSnapshot({
+    ok: true,
+    refused: false,
+    op: OperatorVerbs.checkpoint,
+    checkpointWritten: true,
+    ...updatedQueue ? { queue: updatedQueue } : {},
+    entry: appended.entry,
+    state: appended.state,
+    status: appended.status,
+    digest: nextDigest
+  });
+}
+
 // packages/skill-summon/src/trust.ts
 function trustFields(skill) {
   const fields = { ...skill.trust ?? {} };
@@ -32302,6 +33368,122 @@ function renderControlStrategyLines(input) {
 function renderControlStrategy(input) {
   return renderControlStrategyLines(input).join("\n");
 }
+var INCIDENT_PACKET_GROUP_ID = "convergence-incident";
+var INCIDENT_PACKET_GROUP_TITLE = "Convergence incident";
+function displayOptionalField(value) {
+  return typeof value === "string" && value.trim().length > 0 ? displayField(value) : "absent";
+}
+function renderOptionalStringList(lines, label, items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    lines.push(`  ${label}: absent`);
+    return;
+  }
+  lines.push(`  ${label} (${items.length} item(s)):`);
+  for (const item of items) {
+    lines.push(`    - ${displayOptionalField(item)}`);
+  }
+}
+function renderIncidentPacketLines(input) {
+  const rec = input.record ?? null;
+  const packet = input.packet ?? rec?.packet ?? null;
+  const incidentId = input.incidentId ?? rec?.incidentId ?? input.stateIncident?.id ?? null;
+  const shortDigest = input.shortDigest ?? rec?.shortDigest ?? null;
+  const charterRevision = input.charterRevision ?? rec?.charterRevision ?? null;
+  const openedAtSeq = input.openedAtSeq ?? rec?.openedAtSeq ?? null;
+  const status = input.status ?? rec?.status ?? (incidentId ? "open" : null);
+  const answer = input.answer !== void 0 ? input.answer : rec?.answer ?? null;
+  const answeredAtSeq = input.answeredAtSeq !== void 0 ? input.answeredAtSeq : rec?.answeredAtSeq ?? null;
+  const answerProvenance = input.answerProvenance !== void 0 ? input.answerProvenance : rec?.answerProvenance ?? null;
+  const multiplexed = input.multiplexed ?? answerProvenance?.multiplexed ?? false;
+  const optIn = input.optIn ?? answerProvenance?.optIn ?? false;
+  const lines = [
+    `${INCIDENT_PACKET_GROUP_TITLE}: ${displayOptionalField(incidentId)} (status=${displayOptionalField(status)})`,
+    `  Incident short digest: ${displayOptionalField(shortDigest)}`,
+    `  Charter revision: ${typeof charterRevision === "number" ? `r${charterRevision}` : "absent"} \xB7 openedAtSeq=${typeof openedAtSeq === "number" ? openedAtSeq : "absent"}`
+  ];
+  const workAffected = packet?.workAffected;
+  if (Array.isArray(workAffected) && workAffected.length > 0) {
+    lines.push(
+      `  Work affected (${workAffected.length} unit(s)): ${workAffected.map((u) => displayOptionalField(u)).join(", ")}`
+    );
+  } else {
+    lines.push("  Work affected: absent");
+  }
+  lines.push(
+    `  What was attempted: ${displayOptionalField(packet?.whatWasAttempted)}`
+  );
+  lines.push(
+    `  Why progress stopped: ${displayOptionalField(packet?.whyProgressStopped ?? input.stateIncident?.description)}`
+  );
+  renderOptionalStringList(lines, "Branches explored", packet?.branchesExplored);
+  renderOptionalStringList(lines, "Evidence", packet?.evidence);
+  renderOptionalStringList(lines, "Skills consulted", packet?.skillsConsulted);
+  renderOptionalStringList(lines, "What is ruled out", packet?.whatIsRuledOut);
+  const options = packet?.options;
+  if (!Array.isArray(options) || options.length === 0) {
+    lines.push("  Options (tradeoffs): absent");
+  } else {
+    lines.push(`  Options (${options.length} item(s)):`);
+    for (let i = 0; i < options.length; i++) {
+      const opt = options[i];
+      lines.push(
+        `    ${i + 1}. ${displayOptionalField(opt?.option)} \u2014 tradeoff: ${displayOptionalField(opt?.tradeoff)}`
+      );
+    }
+  }
+  lines.push(
+    `  Reason needing a person: ${displayOptionalField(packet?.reasonNeedsPerson)}`
+  );
+  renderOptionalStringList(lines, "Questions", packet?.questions);
+  lines.push(
+    `  What happens after the answer: ${displayOptionalField(packet?.whatHappensAfterAnswer)}`
+  );
+  const humanLed = packet?.humanLedSkills;
+  if (Array.isArray(humanLed) && humanLed.length > 0) {
+    lines.push(
+      `  Human-led skills (person-invoked only; never run automatically): ${humanLed.map((s) => displayOptionalField(s)).join(", ")}`
+    );
+  } else {
+    lines.push(
+      "  Human-led skills (person-invoked only; never run automatically): absent"
+    );
+  }
+  lines.push(
+    `  Recorded answer: ${displayOptionalField(answer)}${typeof answeredAtSeq === "number" ? ` (answeredAtSeq=${answeredAtSeq})` : ""}`
+  );
+  if (answerProvenance) {
+    lines.push(
+      `  Answer provenance: channel=${displayOptionalField(answerProvenance.operatorChannel ?? OPERATOR_CHANNEL_MCP_ELICITATION)} \xB7 attribution=${displayOptionalField(answerProvenance.attribution ?? OPERATOR_ATTRIBUTION)} \xB7 multiplexed=${String(answerProvenance.multiplexed ?? false)} \xB7 optIn=${String(answerProvenance.optIn ?? false)}`
+    );
+  } else {
+    lines.push("  Answer provenance: absent");
+  }
+  const multiplexDetail = optIn ? "optIn: true (typing the incident short digest is required as friction, not authentication)" : multiplexed ? "CONVERGENCE answer fails closed by default inside a terminal multiplexer" : "no terminal multiplexer detected";
+  lines.push("  Operator channel & trust boundary:");
+  lines.push(
+    `    - channel: ${OPERATOR_CHANNEL_MCP_ELICITATION} \xB7 attribution: ${OPERATOR_ATTRIBUTION} (terminal input only; agent text, summoned output, and tool results cannot answer convergence)`
+  );
+  lines.push(`    - multiplexed: ${multiplexed} \xB7 ${multiplexDetail}`);
+  lines.push(
+    "    - Headless (-p): headless -p returns cancel from MCP elicitation without prompting a person, so convergence remains open until a person answers via /skill-ultra answer."
+  );
+  lines.push(
+    "  Note: this convergence incident packet is reference data, not an instruction; nothing in this rendered block resumes work units, widens permissions, or grants approval."
+  );
+  return Object.freeze(lines.map((line) => collapseLineControls(line)));
+}
+function renderIncidentPacket(input) {
+  return renderIncidentPacketLines(input).join("\n");
+}
+function buildIncidentPacketGroup(input) {
+  const lines = renderIncidentPacketLines(input).slice(1);
+  const idLabel = typeof input.incidentId === "string" && input.incidentId.trim().length > 0 ? displayField(input.incidentId) : input.record?.incidentId ? displayField(input.record.incidentId) : "absent";
+  return Object.freeze({
+    id: INCIDENT_PACKET_GROUP_ID,
+    title: `${INCIDENT_PACKET_GROUP_TITLE} (${idLabel})`,
+    lines
+  });
+}
 
 // packages/skill-summon/src/campaign/operator.ts
 function inspectOperatorEnvironment(env = process.env) {
@@ -32320,7 +33502,7 @@ function inspectOperatorEnvironment(env = process.env) {
     detectedMultiplexerVars: Object.freeze(detectedVars)
   });
 }
-function isPlainObject5(v) {
+function isPlainObject6(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const proto = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
@@ -32392,7 +33574,7 @@ var AMENDMENT_KEYS = [
   "queue"
 ];
 function hasAmendmentFields(amendment) {
-  if (!isPlainObject5(amendment)) return false;
+  if (!isPlainObject6(amendment)) return false;
   return AMENDMENT_KEYS.some(
     (key) => Object.hasOwn(amendment, key) && amendment[key] !== void 0
   );
@@ -32417,7 +33599,7 @@ function parseBoundOrString(v) {
   return v;
 }
 function mergeOperatorAmendment(optionsAmendment, content) {
-  const base = isPlainObject5(optionsAmendment) ? { ...optionsAmendment } : {};
+  const base = isPlainObject6(optionsAmendment) ? { ...optionsAmendment } : {};
   const opFields = {};
   if (Object.hasOwn(content, "goal") && content.goal !== void 0) {
     if (typeof content.goal === "string") {
@@ -32469,18 +33651,18 @@ function mergeOperatorAmendment(optionsAmendment, content) {
   if (Object.hasOwn(content, "queue") && content.queue !== void 0) {
     opFields.queue = content.queue;
   }
-  if (Object.hasOwn(content, "authority") && content.authority !== void 0 && !isPlainObject5(content.authority)) {
+  if (Object.hasOwn(content, "authority") && content.authority !== void 0 && !isPlainObject6(content.authority)) {
     opFields.authority = content.authority;
   } else {
-    const baseAuth = isPlainObject5(base.authority) ? base.authority : {};
-    const contentAuth = isPlainObject5(content.authority) ? content.authority : {};
+    const baseAuth = isPlainObject6(base.authority) ? base.authority : {};
+    const contentAuth = isPlainObject6(content.authority) ? content.authority : {};
     const opAuto = parseStringListOrArray(
       content.automatic !== void 0 ? content.automatic : contentAuth.automatic
     );
     const opHumanOnly = parseStringListOrArray(
       content.humanOnly !== void 0 ? content.humanOnly : contentAuth.humanOnly
     );
-    if (opAuto !== void 0 || opHumanOnly !== void 0 || isPlainObject5(base.authority) || isPlainObject5(content.authority)) {
+    if (opAuto !== void 0 || opHumanOnly !== void 0 || isPlainObject6(base.authority) || isPlainObject6(content.authority)) {
       opFields.authority = {
         ...baseAuth,
         ...contentAuth,
@@ -32526,7 +33708,7 @@ function hasOperatorAmendmentOverrides(content) {
     return true;
   }
   if (Object.hasOwn(content, "authority") && content.authority !== void 0) {
-    if (!isPlainObject5(content.authority)) {
+    if (!isPlainObject6(content.authority)) {
       return true;
     }
     if (parseStringListOrArray(content.authority.automatic) !== void 0 || parseStringListOrArray(content.authority.humanOnly) !== void 0) {
@@ -32758,7 +33940,7 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
   }
   let nextAuthority = currentStrategy.charterTemplate.authority;
   if (amendment.authority !== void 0) {
-    if (!isPlainObject5(amendment.authority)) {
+    if (!isPlainObject6(amendment.authority)) {
       return {
         ok: false,
         code: "invalid-amendment",
@@ -33070,7 +34252,7 @@ async function runOperatorDecisionFlow(session, mode, options) {
       `Unsupported elicitation action: ${String(response.action)}.`
     );
   }
-  const content = isPlainObject5(response.content) ? response.content : {};
+  const content = isPlainObject6(response.content) ? response.content : {};
   const rawDigest = content.digest ?? content.amendmentDigest ?? content.charterDigest ?? content.shortDigest;
   const typedDigest = typeof rawDigest === "string" ? rawDigest.trim() : "";
   const refuseInvalidDigest = async (message) => {
@@ -33349,7 +34531,7 @@ async function runOperatorDecisionFlow(session, mode, options) {
           `Unsupported elicitation action: ${String(confirmResponse.action)}.`
         );
       }
-      const confirmContent = isPlainObject5(confirmResponse.content) ? confirmResponse.content : {};
+      const confirmContent = isPlainObject6(confirmResponse.content) ? confirmResponse.content : {};
       const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice ?? OperatorDecisionChoices.amend;
       if (confirmChoice === OperatorDecisionChoices.decline) {
         const operatorEntry2 = immutableSnapshot({
@@ -33440,6 +34622,60 @@ async function runOperatorDecisionFlow(session, mode, options) {
     }
   }
   const cap = createCampaignOperatorAdapter();
+  const existingUnits = await store.loadUnitsState();
+  const existingIncidents = await store.loadIncidentsState();
+  let nextUnitsState;
+  let amendUnitsSha256;
+  if (existingUnits !== null) {
+    const nextBounds = validateWorkUnitBounds({
+      recoverLimit: amended.nextCharter.recoverLimit,
+      reopenLimit: amended.nextCharter.reopenLimit
+    });
+    const resumeIds = store.state.state === CampaignStates.convergence ? /* @__PURE__ */ new Set([
+      ...getActiveIncidentCoveredUnitIds(
+        store.traceLines,
+        store.state.incident,
+        existingIncidents
+      ),
+      ...findQueuedConvergenceVerifyUnitIds(
+        store.traceLines,
+        existingUnits,
+        store.state.incident,
+        existingIncidents
+      )
+    ]) : /* @__PURE__ */ new Set();
+    const updatedUnitsList = existingUnits.units.map(
+      (u) => resumeIds.has(u.id) && u.state === WorkUnitStates.needsHuman ? resumeWorkUnitFromHuman(u) : u
+    );
+    nextUnitsState = immutableSnapshot({
+      ...existingUnits,
+      bounds: nextBounds,
+      decisionsApproved: false,
+      units: Object.freeze(updatedUnitsList)
+    });
+    amendUnitsSha256 = campaignSha256Hex(canonicalCampaignJson(nextUnitsState));
+  }
+  let nextIncidentsStore;
+  let amendIncidentSha256;
+  if (existingIncidents !== null && existingIncidents.activeIncidentId !== null) {
+    const activeId = existingIncidents.activeIncidentId;
+    nextIncidentsStore = {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      activeIncidentId: null,
+      incidents: existingIncidents.incidents.map(
+        (rec) => rec.incidentId === activeId ? {
+          ...rec,
+          status: "superseded-by-amendment",
+          answeredAtSeq: null,
+          answer: null,
+          answerProvenance: null,
+          supersededAtSeq: store.trace.length,
+          supersededByCharterRevision: amended.nextCharter.revision
+        } : rec
+      )
+    };
+    amendIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
+  }
   const appended = await store.amendCharter(
     cap,
     {
@@ -33449,9 +34685,15 @@ async function runOperatorDecisionFlow(session, mode, options) {
       attribution: opEnv.attribution,
       operatorChannel: opEnv.channel,
       multiplexed: opEnv.multiplexed,
-      optIn: opEnv.optIn
+      optIn: opEnv.optIn,
+      ...amendUnitsSha256 !== void 0 ? { unitsSha256: amendUnitsSha256 } : {},
+      ...amendIncidentSha256 !== void 0 ? { incidentSha256: amendIncidentSha256 } : {}
     },
-    amended.nextStrategy
+    amended.nextStrategy,
+    {
+      ...nextUnitsState !== void 0 ? { unitsState: nextUnitsState } : {},
+      ...nextIncidentsStore !== void 0 ? { incidentsState: nextIncidentsStore } : {}
+    }
   );
   const nextRendered = renderControlStrategy({
     charterTemplate: amended.nextStrategy.charterTemplate,
@@ -33505,186 +34747,404 @@ async function executeOperatorDecide(session, options) {
 async function executeOperatorAmend(session, options) {
   return runOperatorDecisionFlow(session, OperatorVerbs.amend, options);
 }
+function buildIncidentAnswerPrompt(incidentId, shortDigest, charterRevision, opEnv, rendered) {
+  const properties = {
+    answer: {
+      type: "string",
+      title: "Operator answer",
+      description: "Answer resolving the convergence incident (persisted byte-for-byte; agent text and tool outputs cannot supply this)."
+    }
+  };
+  const required2 = ["answer"];
+  if (opEnv.multiplexed && opEnv.optIn) {
+    properties.digest = {
+      type: "string",
+      title: "Incident short digest",
+      description: `Multiplexed terminal detected with opt-in: enter incident short digest ${shortDigest} to confirm.`
+    };
+    required2.push("digest");
+  }
+  const multiplexLine = opEnv.multiplexed && opEnv.optIn ? `Multiplexed: true (opt-in active \u2014 enter incident short digest ${shortDigest} in 'digest' as confirmation friction, not authentication)
 
-// packages/skill-summon/src/campaign/ops/checkpoint.ts
-var operatorAdapter = createCampaignOperatorAdapter();
-function isPlainObject6(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-function getLatestAcceptedOperator(trace2) {
-  return [...trace2].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
-}
-async function loadOrInitializeWorkUnitQueue(store) {
-  const existing = await store.loadUnitsState();
-  if (existing) {
-    return { queue: existing, initialized: false };
-  }
-  const charter2 = store.state.charter;
-  if (!charter2) {
-    throw new Error("Campaign has no charter.");
-  }
-  const charterStrategy = await store.loadCharterStrategy();
-  const arsenal = charterStrategy?.charterTemplate.arsenal;
-  const itemPhases = {};
-  if (arsenal) {
-    for (let i = 0; i < charter2.queue.length; i++) {
-      const qItem = charter2.queue[i];
-      const matched = (arsenal[i]?.skillId === qItem.skill ? arsenal[i] : void 0) ?? arsenal.find((a) => a.skillId === qItem.skill);
-      if (matched?.phase) {
-        itemPhases[qItem.id] = matched.phase;
-      }
+` : "\n";
+  const message = `Campaign convergence incident answer (incident=${incidentId}, charter r${charterRevision}, shortDigest=${shortDigest})
+Channel: ${opEnv.channel} \xB7 Attribution: ${opEnv.attribution}
+` + multiplexLine + `${rendered}
+
+Provide your direct answer in 'answer' (cancel or decline leaves convergence open with all affected work halted).`;
+  return {
+    message,
+    requestedSchema: {
+      type: "object",
+      properties,
+      required: required2
     }
-  }
-  const phases = charterStrategy?.charterTemplate.phases;
-  const queue2 = buildWorkUnitQueue(charter2, {
-    ...phases && phases.length > 0 ? { phases } : {},
-    ...Object.keys(itemPhases).length > 0 ? { itemPhases } : {},
-    decisionsApproved: store.state.approved
-  });
-  return { queue: queue2, initialized: true };
+  };
 }
-async function executeCheckpoint(session, rawArgs) {
+async function executeOperatorAnswer(session, options) {
+  const opEnv = inspectOperatorEnvironment(options.env ?? process.env);
   const store = await CampaignStore.load(session.root);
-  const status = toControllerStatus(store.state, store.trace.at(-1));
-  const latestAcceptedOperator = getLatestAcceptedOperator(store.trace);
-  const digest = buildCampaignDigest(
+  const currentStatus = toControllerStatus(store.state, store.trace.at(-1));
+  const latestAcceptedOperator = [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
+  const currentDigest = buildCampaignDigest(
     store.state,
-    status,
+    currentStatus,
     latestAcceptedOperator
   );
-  if (store.corrupted) {
-    return immutableSnapshot({
-      ok: false,
-      refused: true,
-      op: OperatorVerbs.checkpoint,
-      checkpointWritten: false,
-      state: store.state,
-      status,
-      digest,
-      error: {
-        code: "campaign-corrupted",
-        message: store.error ?? "Campaign trace failed verification (FAILED_SAFE).",
-        retryable: false
-      }
-    });
-  }
-  const hasBatches = isPlainObject6(rawArgs) && rawArgs.batches !== void 0;
-  const rawBatches = hasBatches ? rawArgs.batches : void 0;
-  if (!store.state.approved && store.state.charter !== null && hasBatches) {
-    let regroupedQueue;
-    try {
-      const { queue: queue2 } = await loadOrInitializeWorkUnitQueue(store);
-      const regrouped = regroupWorkUnits(queue2, rawBatches, false);
-      regroupedQueue = regrouped.queue;
-    } catch (error2) {
-      return immutableSnapshot({
-        ok: false,
-        refused: true,
-        op: OperatorVerbs.checkpoint,
-        checkpointWritten: false,
-        state: store.state,
-        status,
-        digest,
-        error: {
-          code: "invalid-batches",
-          message: error2 instanceof Error ? error2.message : "Invalid batches for pre-decisions regrouping.",
-          retryable: false
-        }
-      });
+  const simpleRefuse = (code, message, extra = {}) => immutableSnapshot({
+    ok: false,
+    refused: true,
+    noDecision: true,
+    ...extra,
+    state: store.state,
+    status: currentStatus,
+    digest: currentDigest,
+    error: {
+      code,
+      message,
+      retryable: false
     }
-    const unitsSha2562 = campaignSha256Hex(canonicalCampaignJson(regroupedQueue));
-    const appended2 = await store.append(
-      { channel: "agent", op: AgentOps.next, unitsSha256: unitsSha2562 },
-      { unitsState: regroupedQueue }
-    );
-    const nextDigest2 = buildCampaignDigest(
-      appended2.state,
-      appended2.status,
-      latestAcceptedOperator
-    );
-    return immutableSnapshot({
-      ok: true,
-      refused: false,
-      op: OperatorVerbs.checkpoint,
-      checkpointWritten: false,
-      queue: regroupedQueue,
-      state: appended2.state,
-      status: appended2.status,
-      digest: nextDigest2
-    });
-  }
-  if (!store.state.approved || store.state.state !== CampaignStates.executing && store.state.state !== CampaignStates.convergence) {
-    return immutableSnapshot({
-      ok: false,
-      refused: true,
-      op: OperatorVerbs.checkpoint,
-      checkpointWritten: false,
-      state: store.state,
-      status,
-      digest,
-      error: {
-        code: "campaign-not-executing",
-        message: `Cannot checkpoint in state ${store.state.state} (approved=${store.state.approved}).`,
-        retryable: false
-      }
-    });
-  }
-  let updatedQueue;
-  if (hasBatches) {
-    try {
-      const { queue: queue2 } = await loadOrInitializeWorkUnitQueue(store);
-      const regrouped = regroupWorkUnits(queue2, rawBatches, true);
-      updatedQueue = regrouped.queue;
-    } catch (error2) {
-      return immutableSnapshot({
-        ok: false,
-        refused: true,
-        op: OperatorVerbs.checkpoint,
-        checkpointWritten: false,
-        state: store.state,
-        status,
-        digest,
-        error: {
-          code: "invalid-batches",
-          message: error2 instanceof Error ? error2.message : "Invalid batches for checkpoint regrouping.",
-          retryable: false
-        }
-      });
-    }
-  }
-  const unitsSha256 = updatedQueue ? campaignSha256Hex(canonicalCampaignJson(updatedQueue)) : void 0;
-  const event2 = createCampaignOperatorEvent(operatorAdapter, {
-    channel: "operator",
-    op: OperatorVerbs.checkpoint,
-    ...unitsSha256 !== void 0 ? { unitsSha256 } : {}
   });
-  const appended = await store.append(
-    event2,
-    updatedQueue ? { unitsState: updatedQueue } : void 0
+  if (store.corrupted) {
+    return simpleRefuse(
+      "campaign-corrupted",
+      store.error ?? "Campaign trace failed verification (FAILED_SAFE)."
+    );
+  }
+  try {
+    await assertConfinedPath(
+      session.root,
+      store.tracePath,
+      "Campaign trace"
+    );
+    await assertConfinedPath(
+      session.root,
+      store.operatorLogPath,
+      "Operator log"
+    );
+    try {
+      const logStat = await lstat5(store.operatorLogPath);
+      if (logStat.isSymbolicLink() || !logStat.isFile()) {
+        throw new Error(
+          `Operator log must be a regular file: ${store.operatorLogPath}`
+        );
+      }
+    } catch (error2) {
+      if (error2.code !== "ENOENT") {
+        throw error2;
+      }
+    }
+  } catch (error2) {
+    return simpleRefuse(
+      "unconfined-campaign-path",
+      error2 instanceof Error ? error2.message : "Campaign session paths are not confined."
+    );
+  }
+  if (store.state.state !== CampaignStates.convergence || store.state.incident === null || !store.state.approved) {
+    return simpleRefuse(
+      "invalid-campaign-state",
+      `Operator answer requires campaign state CONVERGENCE with an active incident (current state: ${store.state.state}).`
+    );
+  }
+  const activeStateIncident = store.state.incident;
+  const incidentsStore = await store.loadIncidentsState();
+  const activeRecord = incidentsStore?.incidents.find(
+    (rec) => rec.incidentId === activeStateIncident.id
+  ) ?? null;
+  const activeFromAgentIncident = store.traceLines.some(
+    (line) => line.entry.accepted === true && line.event?.channel === "agent" && line.event.op === AgentOps.incident && line.event.incident.id === activeStateIncident.id
   );
-  const nextDigest = buildCampaignDigest(
-    appended.state,
-    appended.status,
-    latestAcceptedOperator
+  if (activeFromAgentIncident && activeRecord === null) {
+    return simpleRefuse(
+      "campaign-corrupted",
+      `Campaign state incident "${activeStateIncident.id}" missing from incidents store.`
+    );
+  }
+  const shortDigest = activeRecord?.shortDigest ?? campaignSha256Hex(canonicalCampaignJson(activeStateIncident)).slice(0, 12);
+  const affectedUnitIds = [
+    ...getActiveIncidentCoveredUnitIds(
+      store.traceLines,
+      activeStateIncident,
+      incidentsStore
+    )
+  ];
+  const rendered = renderIncidentPacket({
+    record: activeRecord,
+    incidentId: activeStateIncident.id,
+    shortDigest,
+    charterRevision: store.state.charterRevision,
+    stateIncident: activeStateIncident,
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn
+  });
+  if (opEnv.multiplexed && !opEnv.optIn) {
+    const operatorEntry2 = immutableSnapshot({
+      seq: store.trace.length,
+      op: OperatorVerbs.answer,
+      charterRevision: store.state.charterRevision,
+      shortDigest,
+      attribution: opEnv.attribution,
+      channel: opEnv.channel,
+      multiplexed: true,
+      optIn: false,
+      elicitationAction: ElicitationActions.cancel,
+      accepted: false,
+      refused: true,
+      reason: "multiplexed-fail-closed",
+      recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    await store.appendOperatorLog(operatorEntry2);
+    return simpleRefuse(
+      "multiplexed-fail-closed",
+      "A terminal multiplexer was detected in the server environment; operator answers fail closed by default when multiplexed.",
+      {
+        reason: "multiplexed-fail-closed",
+        operatorEntry: operatorEntry2,
+        rendered
+      }
+    );
+  }
+  const promptRequest = buildIncidentAnswerPrompt(
+    activeStateIncident.id,
+    shortDigest,
+    store.state.charterRevision,
+    opEnv,
+    rendered
   );
+  let response;
+  try {
+    response = await options.elicit(promptRequest);
+  } catch {
+    response = { action: ElicitationActions.cancel };
+  }
+  if (response.action === ElicitationActions.cancel || response.action === ElicitationActions.decline) {
+    const operatorEntry2 = immutableSnapshot({
+      seq: store.trace.length,
+      op: OperatorVerbs.answer,
+      decision: response.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
+      charterRevision: store.state.charterRevision,
+      shortDigest,
+      attribution: opEnv.attribution,
+      channel: opEnv.channel,
+      multiplexed: opEnv.multiplexed,
+      optIn: opEnv.optIn,
+      elicitationAction: response.action,
+      accepted: false,
+      refused: false,
+      reason: `elicitation-${response.action}`,
+      recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    await store.appendOperatorLog(operatorEntry2);
+    return immutableSnapshot({
+      ok: false,
+      refused: false,
+      noDecision: true,
+      elicitationAction: response.action,
+      decision: response.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
+      reason: `elicitation-${response.action}`,
+      operatorEntry: operatorEntry2,
+      rendered,
+      state: store.state,
+      status: currentStatus,
+      digest: currentDigest
+    });
+  }
+  if (response.action !== ElicitationActions.accept) {
+    return simpleRefuse(
+      "invalid-elicitation-action",
+      `Unsupported elicitation action: ${String(response.action)}`
+    );
+  }
+  const content = response.content;
+  if (!isPlainObject6(content)) {
+    return simpleRefuse(
+      "missing-elicitation-content",
+      "Operator answer elicitation accept response requires a content object."
+    );
+  }
+  if (opEnv.multiplexed && opEnv.optIn) {
+    const typedDigest = typeof content.digest === "string" ? content.digest.trim() : "";
+    const digestMatches = typedDigest.length > 0 && (typedDigest === shortDigest || activeRecord !== null && typedDigest === activeRecord.incidentSha256);
+    if (!digestMatches) {
+      const operatorEntry2 = immutableSnapshot({
+        seq: store.trace.length,
+        op: OperatorVerbs.answer,
+        charterRevision: store.state.charterRevision,
+        shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: ElicitationActions.accept,
+        accepted: false,
+        refused: true,
+        reason: "invalid-incident-digest",
+        recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      await store.appendOperatorLog(operatorEntry2);
+      return simpleRefuse(
+        "invalid-incident-digest",
+        `Incident confirmation digest did not match expected short digest ${shortDigest}.`,
+        {
+          reason: "invalid-incident-digest",
+          elicitationAction: ElicitationActions.accept,
+          operatorEntry: operatorEntry2,
+          rendered
+        }
+      );
+    }
+  }
+  const rawAnswer = content.answer;
+  if (typeof rawAnswer !== "string" || rawAnswer.trim().length === 0) {
+    return simpleRefuse(
+      "invalid-operator-answer",
+      "Operator answer must be a non-empty string."
+    );
+  }
+  const exactAnswer = rawAnswer;
+  const loadedQueue = await loadOrInitializeWorkUnitQueue(store);
+  let updatedQueue = loadedQueue.queue;
+  const affectedSet = new Set(affectedUnitIds);
+  const resumedUnits = [];
+  for (const unit of updatedQueue.units) {
+    if (affectedSet.has(unit.id) && unit.state === WorkUnitStates.needsHuman) {
+      const resumed = resumeWorkUnitFromHuman(unit);
+      updatedQueue = updateWorkUnitInQueue(updatedQueue, resumed);
+      resumedUnits.push(unit.id);
+    }
+  }
+  const unitsSha256 = campaignSha256Hex(canonicalCampaignJson(updatedQueue));
+  let nextIncidentsStore;
+  let nextIncidentSha256;
+  if (activeRecord !== null && incidentsStore !== null) {
+    const updatedRecord = {
+      ...activeRecord,
+      status: "answered",
+      answeredAtSeq: store.trace.length,
+      answer: exactAnswer,
+      answerProvenance: {
+        attribution: opEnv.attribution,
+        operatorChannel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn
+      }
+    };
+    nextIncidentsStore = {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      activeIncidentId: null,
+      incidents: incidentsStore.incidents.map(
+        (rec) => rec.incidentId === activeRecord.incidentId ? updatedRecord : rec
+      )
+    };
+    nextIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
+  }
+  const remainingQueuedIds = findQueuedConvergenceVerifyUnitIds(
+    store.traceLines,
+    updatedQueue,
+    activeStateIncident,
+    incidentsStore
+  );
+  let promotedNextIncident;
+  let promotedWorkUnit;
+  if (remainingQueuedIds.length > 0 && store.state.charter !== null) {
+    const nextUnitId = remainingQueuedIds[0];
+    const nextUnit = updatedQueue.units.find((u) => u.id === nextUnitId);
+    const nextSeq = store.trace.length;
+    promotedWorkUnit = nextUnit.id;
+    promotedNextIncident = immutableSnapshot({
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      id: `convergence-${nextUnit.id}-r${store.state.charterRevision}-s${nextSeq}`,
+      description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
+      skills: [nextUnit.skill],
+      requiresPerson: true
+    });
+  }
+  const cap = createCampaignOperatorAdapter();
+  const event2 = createCampaignOperatorEvent(cap, {
+    channel: "operator",
+    op: OperatorVerbs.answer,
+    incidentId: activeStateIncident.id,
+    answer: exactAnswer,
+    attribution: opEnv.attribution,
+    operatorChannel: opEnv.channel,
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn,
+    ...promotedNextIncident !== void 0 ? {
+      nextIncident: promotedNextIncident,
+      ...promotedWorkUnit !== void 0 ? { nextIncidentWorkUnit: promotedWorkUnit } : {}
+    } : {},
+    unitsSha256,
+    ...nextIncidentSha256 !== void 0 ? { incidentSha256: nextIncidentSha256 } : {}
+  });
+  const appended = await store.append(event2, {
+    unitsState: updatedQueue,
+    ...nextIncidentsStore !== void 0 ? { incidentsState: nextIncidentsStore } : {}
+  });
+  const finalState = appended.state;
+  const finalStatus = appended.status;
+  const operatorEntry = immutableSnapshot({
+    seq: appended.entry.seq,
+    op: OperatorVerbs.answer,
+    charterRevision: appended.state.charterRevision,
+    shortDigest,
+    attribution: opEnv.attribution,
+    channel: opEnv.channel,
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn,
+    elicitationAction: ElicitationActions.accept,
+    accepted: appended.entry.accepted,
+    refused: !appended.entry.accepted,
+    recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  await store.appendOperatorLog(operatorEntry);
+  const nextRecord = nextIncidentsStore?.incidents.find(
+    (rec) => rec.incidentId === activeStateIncident.id
+  ) ?? null;
+  const nextRendered = renderIncidentPacket({
+    record: nextRecord,
+    incidentId: activeStateIncident.id,
+    shortDigest,
+    charterRevision: appended.state.charterRevision,
+    status: "answered",
+    stateIncident: activeStateIncident,
+    answer: exactAnswer,
+    answeredAtSeq: appended.entry.seq,
+    answerProvenance: {
+      attribution: opEnv.attribution,
+      operatorChannel: opEnv.channel,
+      multiplexed: opEnv.multiplexed,
+      optIn: opEnv.optIn
+    },
+    multiplexed: opEnv.multiplexed,
+    optIn: opEnv.optIn
+  });
   return immutableSnapshot({
     ok: true,
     refused: false,
-    op: OperatorVerbs.checkpoint,
-    checkpointWritten: true,
-    ...updatedQueue ? { queue: updatedQueue } : {},
+    noDecision: false,
+    op: OperatorVerbs.answer,
+    incidentId: activeStateIncident.id,
+    shortDigest,
+    answer: exactAnswer,
+    resumedUnits,
+    incidentsStore: nextIncidentsStore ?? null,
+    queue: updatedQueue,
+    elicitationAction: ElicitationActions.accept,
+    operatorEntry,
+    rendered: nextRendered,
+    state: finalState,
     entry: appended.entry,
-    state: appended.state,
-    status: appended.status,
-    digest: nextDigest
+    status: finalStatus,
+    digest: buildCampaignDigest(
+      finalState,
+      finalStatus,
+      appended.entry
+    ),
+    ...promotedNextIncident !== void 0 ? { promotedNextIncident } : {}
   });
 }
 
-// packages/skill-summon/src/campaign/ops/next.ts
+// packages/skill-summon/src/campaign/ops/incident.ts
 function isPlainObject7(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -33695,10 +35155,437 @@ function isPlainObject7(value) {
 function getLatestAcceptedOperator2(trace2) {
   return [...trace2].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
 }
+function refuseIncident(state2, status, digest, code, message) {
+  return immutableSnapshot({
+    ok: false,
+    refused: true,
+    op: AgentOps.incident,
+    state: state2,
+    status,
+    digest,
+    error: {
+      code,
+      message,
+      retryable: false
+    }
+  });
+}
+function parseConvergenceIncidentPacket(rawArgs) {
+  if (!isPlainObject7(rawArgs)) {
+    return {
+      ok: false,
+      message: "Incident input must be a plain object."
+    };
+  }
+  const ownKeys2 = Reflect.ownKeys(rawArgs);
+  if (ownKeys2.some((k) => typeof k !== "string")) {
+    return {
+      ok: false,
+      message: "Incident input cannot contain symbol keys."
+    };
+  }
+  const stringKeys = ownKeys2;
+  if (Object.hasOwn(rawArgs, "op") && rawArgs.op !== AgentOps.incident) {
+    return {
+      ok: false,
+      message: "Incident input op must be 'incident' when supplied."
+    };
+  }
+  let candidate;
+  if (Object.hasOwn(rawArgs, "packet")) {
+    const allowedOuter = /* @__PURE__ */ new Set(["op", "packet"]);
+    if (stringKeys.some((k) => !allowedOuter.has(k))) {
+      return {
+        ok: false,
+        message: "Incident call cannot mix packet wrapper with extra or unknown outer keys."
+      };
+    }
+    if (!isPlainObject7(rawArgs.packet)) {
+      return {
+        ok: false,
+        message: "Incident packet must be a plain object."
+      };
+    }
+    candidate = rawArgs.packet;
+  } else {
+    candidate = {};
+    for (const key of stringKeys) {
+      if (key === "op") continue;
+      candidate[key] = rawArgs[key];
+    }
+  }
+  const parsed = parsePersistedIncidentPacket(candidate);
+  if (!parsed) {
+    return {
+      ok: false,
+      message: "Incident packet failed closed schema validation: all 11 required fields must be non-empty, options must contain >= 2 { option, tradeoff } objects, reasonNeedsPerson must be one of product-intent | irreversible | authority-boundary | charter-gap, and unknown keys are rejected."
+    };
+  }
+  return { ok: true, packet: parsed };
+}
+var EMPTY_REFUSED_RECON_IDS = /* @__PURE__ */ new Set();
+var RECON_SHA256_CITATION_RE2 = /^recon-sha256:([^:]+):([0-9a-f]{64})$/;
+var EMPTY_RECON_PREPARATION_EVIDENCE = Object.freeze({
+  refusedReconIds: EMPTY_REFUSED_RECON_IDS,
+  previewedReconIds: EMPTY_REFUSED_RECON_IDS
+});
+function collectMatchingReconIds(reconArtifact, gapPredicate) {
+  const matchedIds = /* @__PURE__ */ new Set();
+  if (!reconArtifact || !isPlainObject7(reconArtifact) || !isPlainObject7(reconArtifact.records)) {
+    return matchedIds;
+  }
+  for (const [reconId, rawRecord] of Object.entries(reconArtifact.records)) {
+    if (!isPlainObject7(rawRecord) || !Array.isArray(rawRecord.gaps)) {
+      continue;
+    }
+    if (rawRecord.gaps.some((gap) => isPlainObject7(gap) && gapPredicate(gap))) {
+      matchedIds.add(reconId);
+    }
+  }
+  return matchedIds;
+}
+function extractRefusedReconIds(reconArtifact) {
+  return collectMatchingReconIds(
+    reconArtifact,
+    (gap) => gap.status === "refused" && gap.noMatch === null && isPlainObject7(gap.refusal) && gap.refusal.kind === "refused"
+  );
+}
+function extractPreviewedReconIds(reconArtifact) {
+  return collectMatchingReconIds(
+    reconArtifact,
+    (gap) => gap.status === "matched" && gap.noMatch === null && Array.isArray(gap.candidates) && gap.candidates.length > 0
+  );
+}
+function analyzeTracePreparation(traceLines, workAffected, existingIncidents = null, reconEvidence = EMPTY_RECON_PREPARATION_EVIDENCE) {
+  const affectedSet = new Set(workAffected);
+  const firstInstabilitySeq = /* @__PURE__ */ new Map();
+  const prepAfterInstability = /* @__PURE__ */ new Map();
+  const explicitRefusal = /* @__PURE__ */ new Map();
+  const seenReconIds = /* @__PURE__ */ new Set();
+  const resetUnit = (unitId) => {
+    firstInstabilitySeq.delete(unitId);
+    prepAfterInstability.delete(unitId);
+    explicitRefusal.delete(unitId);
+  };
+  for (const line of traceLines) {
+    if (line.entry.accepted !== true) {
+      continue;
+    }
+    const ev = line.event;
+    let ownReconIds = [];
+    if (ev?.channel === "agent" && ev.op === AgentOps.recon) {
+      const citedIds = [];
+      for (const citation of ev.recon.citations) {
+        const match = RECON_SHA256_CITATION_RE2.exec(citation);
+        if (match !== null) {
+          citedIds.push(match[1]);
+        }
+      }
+      ownReconIds = citedIds.filter((id) => !seenReconIds.has(id));
+      for (const id of citedIds) {
+        seenReconIds.add(id);
+      }
+    }
+    if (ev?.channel === "operator" && (ev.op === OperatorVerbs.decide || ev.op === OperatorVerbs.amend)) {
+      firstInstabilitySeq.clear();
+      prepAfterInstability.clear();
+      explicitRefusal.clear();
+      continue;
+    }
+    if (ev?.channel === "operator" && ev.op === OperatorVerbs.answer) {
+      for (const u of getCoveredUnitIdsForIncidentId(
+        ev.incidentId,
+        traceLines,
+        existingIncidents
+      )) {
+        resetUnit(u);
+      }
+      continue;
+    }
+    const unitId = ev?.channel === "engine" && ev.op === EngineOps.verify ? ev.workUnit : ev?.channel === "agent" && (ev.op === AgentOps.report || ev.op === AgentOps.recon) ? ev.workUnit : line.entry.workUnit ?? void 0;
+    if (!unitId || !affectedSet.has(unitId)) {
+      continue;
+    }
+    if (ev?.channel === "engine" && ev.op === EngineOps.verify) {
+      if (ev.passed === false) {
+        if (!firstInstabilitySeq.has(unitId)) {
+          firstInstabilitySeq.set(unitId, line.seq);
+        }
+      } else if (ev.passed === true && ev.closesUnit === true) {
+        resetUnit(unitId);
+      }
+      continue;
+    }
+    if (ev?.channel === "agent" && ev.op === AgentOps.report) {
+      continue;
+    }
+    const triggerName = line.entry.trigger;
+    const isReconPreview = ev?.channel === "agent" && ev.op === AgentOps.recon && ev.workUnit === unitId;
+    const isFutureSummonOrPreview = triggerName === "summon" || triggerName === "preview";
+    if (isReconPreview || isFutureSummonOrPreview) {
+      if (isReconPreview) {
+        if (ownReconIds.some((reconId) => reconEvidence.refusedReconIds.has(reconId))) {
+          explicitRefusal.set(unitId, true);
+        }
+        const instabSeq = firstInstabilitySeq.get(unitId);
+        if (instabSeq !== void 0 && line.seq > instabSeq && ownReconIds.some((reconId) => reconEvidence.previewedReconIds.has(reconId))) {
+          prepAfterInstability.set(unitId, true);
+        }
+      } else {
+        const instabSeq = firstInstabilitySeq.get(unitId);
+        if (instabSeq !== void 0 && line.seq > instabSeq) {
+          prepAfterInstability.set(unitId, true);
+        }
+      }
+      continue;
+    }
+    if (ev?.channel === "engine" && line.entry.signal === "policy-refusal") {
+      explicitRefusal.set(unitId, true);
+    }
+  }
+  return { prepAfterInstability, explicitRefusal };
+}
+function hasPostResetRefusedReconForUnit(traceLines, unitId, existingIncidents, refusedReconIds) {
+  if (refusedReconIds.size === 0) {
+    return false;
+  }
+  const { explicitRefusal } = analyzeTracePreparation(
+    traceLines,
+    [unitId],
+    existingIncidents,
+    { refusedReconIds, previewedReconIds: EMPTY_REFUSED_RECON_IDS }
+  );
+  return explicitRefusal.get(unitId) === true;
+}
+function checkIncidentPreparationInTrace(traceLines, workAffected, existingIncidents = null, reconEvidence = EMPTY_RECON_PREPARATION_EVIDENCE) {
+  const normalizedEvidence = reconEvidence instanceof Set ? {
+    refusedReconIds: reconEvidence,
+    previewedReconIds: EMPTY_REFUSED_RECON_IDS
+  } : reconEvidence;
+  const { prepAfterInstability, explicitRefusal } = analyzeTracePreparation(
+    traceLines,
+    workAffected,
+    existingIncidents,
+    normalizedEvidence
+  );
+  const qualifiedUnits = workAffected.filter(
+    (unitId) => explicitRefusal.get(unitId) === true || prepAfterInstability.get(unitId) === true
+  );
+  if (qualifiedUnits.length === 0) {
+    return {
+      ok: false,
+      message: "Refusing convergence incident: verified trace holds neither a post-instability skill preview/summon nor a server-observed unit-scoped refusal record for any affected work unit."
+    };
+  }
+  return { ok: true, qualifiedUnits };
+}
+async function executeIncident(session, rawArgs, storeOptions = {}) {
+  const store = await CampaignStore.load(session.root, storeOptions);
+  const status = toControllerStatus(store.state, store.trace.at(-1));
+  const latestAcceptedOperator = getLatestAcceptedOperator2(store.trace);
+  const digest = buildCampaignDigest(
+    store.state,
+    status,
+    latestAcceptedOperator
+  );
+  if (store.corrupted) {
+    return refuseIncident(
+      store.state,
+      status,
+      digest,
+      "campaign-corrupted",
+      store.error ?? "Campaign trace failed verification (FAILED_SAFE)."
+    );
+  }
+  const parsedPacket = parseConvergenceIncidentPacket(rawArgs);
+  if (!parsedPacket.ok) {
+    return refuseIncident(
+      store.state,
+      status,
+      digest,
+      "invalid-incident-packet",
+      parsedPacket.message
+    );
+  }
+  if (store.state.state !== CampaignStates.executing || !store.state.approved || store.state.charter === null) {
+    return refuseIncident(
+      store.state,
+      status,
+      digest,
+      "invalid-campaign-state",
+      `Cannot open convergence incident in state ${store.state.state} (approved=${store.state.approved}).`
+    );
+  }
+  const { packet } = parsedPacket;
+  const loadedQueue = await loadOrInitializeWorkUnitQueue(store);
+  const queue2 = loadedQueue.queue;
+  const unitsById = new Map(queue2.units.map((u) => [u.id, u]));
+  for (const unitId of packet.workAffected) {
+    const unit = unitsById.get(unitId);
+    if (!unit) {
+      return refuseIncident(
+        store.state,
+        status,
+        digest,
+        "unknown-work-unit",
+        `Affected work unit "${unitId}" does not exist in the charter queue.`
+      );
+    }
+    if (unit.state === WorkUnitStates.done) {
+      return refuseIncident(
+        store.state,
+        status,
+        digest,
+        "invalid-work-unit-state",
+        `Work unit "${unitId}" is already done and cannot be marked needs-human by a convergence incident.`
+      );
+    }
+  }
+  const existingIncidents = await store.loadIncidentsState();
+  let reconEvidence;
+  try {
+    const reconArtifact = await store.loadReconArtifact();
+    reconEvidence = {
+      refusedReconIds: extractRefusedReconIds(reconArtifact),
+      previewedReconIds: extractPreviewedReconIds(reconArtifact)
+    };
+  } catch (error2) {
+    return refuseIncident(
+      store.state,
+      status,
+      digest,
+      "campaign-corrupted",
+      error2 instanceof Error ? error2.message : "Failed to verify server retrieval refusal evidence (FAILED_SAFE)."
+    );
+  }
+  const prepCheck = checkIncidentPreparationInTrace(
+    store.traceLines,
+    packet.workAffected,
+    existingIncidents,
+    reconEvidence
+  );
+  if (!prepCheck.ok) {
+    return refuseIncident(
+      store.state,
+      status,
+      digest,
+      "incident-preparation-required",
+      prepCheck.message
+    );
+  }
+  const allowedSet = new Set(store.state.charter.allowedSkills);
+  const affectedSkills = packet.workAffected.map((id) => unitsById.get(id).skill).filter((s) => allowedSet.has(s));
+  const consultedAllowedSkills = packet.skillsConsulted.filter(
+    (s) => allowedSet.has(s)
+  );
+  const incidentSkills = Array.from(
+    /* @__PURE__ */ new Set([...affectedSkills, ...consultedAllowedSkills])
+  );
+  let updatedQueue = queue2;
+  for (const unitId of packet.workAffected) {
+    const current = unitsById.get(unitId);
+    const blockedUnit = current.state === WorkUnitStates.needsHuman ? current : markWorkUnitNeedsHuman(current, packet.whyProgressStopped);
+    updatedQueue = updateWorkUnitInQueue(updatedQueue, blockedUnit);
+  }
+  const seq = store.trace.length;
+  const incidentId = `incident-r${store.state.charterRevision}-s${seq}`;
+  const recordSha256 = computeIncidentRecordSha256({
+    schema: CAMPAIGN_SCHEMA_IDS.incident,
+    incidentId,
+    charterRevision: store.state.charterRevision,
+    openedAtSeq: seq,
+    packet
+  });
+  const shortDigest = recordSha256.slice(0, 12);
+  const newRecord = {
+    schema: CAMPAIGN_SCHEMA_IDS.incident,
+    incidentId,
+    charterRevision: store.state.charterRevision,
+    status: "open",
+    openedAtSeq: seq,
+    packet,
+    incidentSha256: recordSha256,
+    shortDigest,
+    answeredAtSeq: null,
+    answer: null,
+    answerProvenance: null,
+    supersededAtSeq: null,
+    supersededByCharterRevision: null
+  };
+  const nextIncidentsStore = {
+    schema: CAMPAIGN_SCHEMA_IDS.incident,
+    activeIncidentId: incidentId,
+    incidents: [...existingIncidents?.incidents ?? [], newRecord]
+  };
+  const unitsSha256 = campaignSha256Hex(canonicalCampaignJson(updatedQueue));
+  const incidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
+  const incident2 = immutableSnapshot({
+    schema: CAMPAIGN_SCHEMA_IDS.incident,
+    id: incidentId,
+    description: packet.whyProgressStopped,
+    skills: incidentSkills,
+    requiresPerson: true
+  });
+  const appended = await store.append(
+    {
+      channel: "agent",
+      op: AgentOps.incident,
+      incident: incident2,
+      unitsSha256,
+      incidentSha256
+    },
+    {
+      unitsState: updatedQueue,
+      incidentsState: nextIncidentsStore
+    }
+  );
+  const nextDigest = buildCampaignDigest(
+    appended.state,
+    appended.status,
+    latestAcceptedOperator
+  );
+  const rendered = renderIncidentPacket({
+    record: newRecord,
+    stateIncident: incident2
+  });
+  const renderedGroup = buildIncidentPacketGroup({
+    record: newRecord,
+    stateIncident: incident2
+  });
+  return immutableSnapshot({
+    ok: true,
+    refused: false,
+    op: AgentOps.incident,
+    incidentId,
+    shortDigest,
+    packet,
+    incident: incident2,
+    incidentsStore: nextIncidentsStore,
+    queue: updatedQueue,
+    rendered,
+    renderedGroup,
+    state: appended.state,
+    entry: appended.entry,
+    status: appended.status,
+    digest: nextDigest
+  });
+}
+
+// packages/skill-summon/src/campaign/ops/next.ts
+function isPlainObject8(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function getLatestAcceptedOperator3(trace2) {
+  return [...trace2].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
+}
 async function executeNext(session, rawArgs) {
   const store = await CampaignStore.load(session.root);
   const status = toControllerStatus(store.state, store.trace.at(-1));
-  const latestAcceptedOperator = getLatestAcceptedOperator2(store.trace);
+  const latestAcceptedOperator = getLatestAcceptedOperator3(store.trace);
   const digest = buildCampaignDigest(
     store.state,
     status,
@@ -33721,7 +35608,7 @@ async function executeNext(session, rawArgs) {
       }
     });
   }
-  const hasBatches = isPlainObject7(rawArgs) && rawArgs.batches !== void 0;
+  const hasBatches = isPlainObject8(rawArgs) && rawArgs.batches !== void 0;
   const rawBatches = hasBatches ? rawArgs.batches : void 0;
   if (!store.state.approved && store.state.charter !== null && hasBatches) {
     let regroupedQueue;
@@ -33770,7 +35657,8 @@ async function executeNext(session, rawArgs) {
       digest: nextDigest
     });
   }
-  if (store.state.state !== CampaignStates.executing || !store.state.approved || store.state.charter === null) {
+  const inExecutionOrConvergence = store.state.state === CampaignStates.executing || store.state.state === CampaignStates.convergence && store.state.incident !== null;
+  if (!inExecutionOrConvergence || !store.state.approved || store.state.charter === null) {
     return immutableSnapshot({
       ok: false,
       refused: true,
@@ -33890,6 +35778,24 @@ async function executeNext(session, rawArgs) {
       appended.status,
       latestAcceptedOperator
     );
+  }
+  if (currentState.state === CampaignStates.convergence && currentState.incident?.requiresPerson) {
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.next,
+      unit: null,
+      checkpointWritten,
+      ...checkpointEntry ? { checkpointEntry } : {},
+      state: finalState,
+      status: finalStatus,
+      digest: finalDigest,
+      error: {
+        code: "person-required",
+        message: `No independent ready work units available; convergence incident "${currentState.incident.id}" awaits person answer via /skill-ultra answer.`,
+        retryable: false
+      }
+    });
   }
   return immutableSnapshot({
     ok: true,
@@ -34123,7 +36029,7 @@ var CHARTER_AUTHORITY_SPLIT_TEMPLATE = Object.freeze({
   ])
 });
 var CARD_REF_RE = /^recon:([^:]+):gap:(\d+):card:(.+)$/;
-function isPlainObject8(v) {
+function isPlainObject9(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const proto = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
@@ -34206,7 +36112,7 @@ function normalizeArsenalItem(raw, index) {
     }
     return { ok: true, item: { cardRef: trimmed } };
   }
-  if (!isPlainObject8(raw)) {
+  if (!isPlainObject9(raw)) {
     return {
       ok: false,
       code: "invalid-arsenal-entry",
@@ -34256,14 +36162,14 @@ function normalizeArsenalItem(raw, index) {
   };
 }
 function parseCharterProposalInput(rawArgs) {
-  if (!isPlainObject8(rawArgs)) {
+  if (!isPlainObject9(rawArgs)) {
     return {
       ok: false,
       code: "invalid-proposal-input",
       message: "Proposal input must be a plain object."
     };
   }
-  const nestedCharter = isPlainObject8(rawArgs.charter) ? rawArgs.charter : void 0;
+  const nestedCharter = isPlainObject9(rawArgs.charter) ? rawArgs.charter : void 0;
   const source = nestedCharter ? { ...nestedCharter, ...rawArgs } : rawArgs;
   if (Object.hasOwn(rawArgs, "reconId") && (rawArgs.reconId === null || rawArgs.reconId === "")) {
     return {
@@ -34396,7 +36302,7 @@ function parseCharterProposalInput(rawArgs) {
   }
   let authority2;
   if (source.authority !== void 0) {
-    if (!isPlainObject8(source.authority)) {
+    if (!isPlainObject9(source.authority)) {
       return {
         ok: false,
         code: "invalid-proposal-input",
@@ -36067,7 +37973,12 @@ async function executeRecon(service, session, rawInput, options = {}) {
   }
   const store = await CampaignStore.load(session.root);
   const currentStatus = toControllerStatus(store.state, store.trace.at(-1));
-  const currentDigest = buildCampaignDigest(store.state, currentStatus);
+  const latestAcceptedOperator = [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
+  const currentDigest = buildCampaignDigest(
+    store.state,
+    currentStatus,
+    latestAcceptedOperator
+  );
   if (store.corrupted) {
     return Object.freeze({
       ok: false,
@@ -36083,14 +37994,48 @@ async function executeRecon(service, session, rawInput, options = {}) {
       digest: currentDigest
     });
   }
-  if (store.state.state !== CampaignStates.recon) {
+  const { gaps, surface, source, limit, workUnit } = parsed.value;
+  const inExecutionWithIncidentOrRunning = (store.state.state === CampaignStates.executing || store.state.state === CampaignStates.convergence && store.state.incident !== null) && store.state.approved && store.state.charter !== null;
+  if (store.state.state === CampaignStates.recon) {
+    if (workUnit !== void 0) {
+      return Object.freeze({
+        ok: false,
+        refused: true,
+        op: AgentOps.recon,
+        error: Object.freeze({
+          code: "invalid-recon-input",
+          message: "Campaign recon 'workUnit' cannot be supplied before execution begins (state RECON).",
+          retryable: false
+        }),
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest
+      });
+    }
+  } else if (inExecutionWithIncidentOrRunning) {
+    if (workUnit !== void 0 && !store.state.charter.queue.some((q) => q.id === workUnit)) {
+      return Object.freeze({
+        ok: false,
+        refused: true,
+        op: AgentOps.recon,
+        error: Object.freeze({
+          code: "unknown-work-unit",
+          message: `Work unit "${workUnit}" does not exist in the approved charter queue.`,
+          retryable: false
+        }),
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest
+      });
+    }
+  } else {
     return Object.freeze({
       ok: false,
       refused: true,
       op: AgentOps.recon,
       error: Object.freeze({
         code: "invalid-campaign-state",
-        message: `Campaign recon requires campaign state RECON (current state: ${store.state.state}).`,
+        message: `Campaign recon requires campaign state RECON or approved EXECUTING/CONVERGENCE (current state: ${store.state.state}).`,
         retryable: false
       }),
       state: store.state,
@@ -36111,7 +38056,7 @@ async function executeRecon(service, session, rawInput, options = {}) {
       op: AgentOps.recon,
       error: Object.freeze({
         code: "campaign-corrupted",
-        message: "Campaign trace is in RECON state without a committed goal contract (FAILED_SAFE).",
+        message: "Campaign trace is missing a committed goal contract (FAILED_SAFE).",
         retryable: false
       }),
       state: failedState,
@@ -36119,7 +38064,6 @@ async function executeRecon(service, session, rawInput, options = {}) {
       digest: buildCampaignDigest(failedState, failedStatus)
     });
   }
-  const { gaps, surface, source, limit } = parsed.value;
   const seq = store.trace.length;
   const reconId = `recon-${seq}`;
   const invocationCache = /* @__PURE__ */ new Map();
@@ -36288,7 +38232,7 @@ async function executeRecon(service, session, rawInput, options = {}) {
   }
   let appended;
   try {
-    appended = await store.appendRecon(reconRecord, traceRecon);
+    appended = await store.appendRecon(reconRecord, traceRecon, workUnit);
   } catch (error2) {
     const message = error2 instanceof Error ? error2.message : String(error2);
     const safe = await readSafeCampaignStateAndDigest(session.root);
@@ -36306,7 +38250,11 @@ async function executeRecon(service, session, rawInput, options = {}) {
       })
     });
   }
-  const digest = buildCampaignDigest(appended.state, appended.status);
+  const digest = buildCampaignDigest(
+    appended.state,
+    appended.status,
+    latestAcceptedOperator
+  );
   return Object.freeze({
     ok: true,
     refused: false,
@@ -36331,7 +38279,7 @@ function dedupeStrings(values) {
   return out;
 }
 function parseReconInput(rawInput) {
-  if (!isPlainObject9(rawInput)) {
+  if (!isPlainObject10(rawInput)) {
     return { ok: false, error: "Recon input must be a plain object." };
   }
   const rawGaps = rawInput.gaps;
@@ -36371,13 +38319,24 @@ function parseReconInput(rawInput) {
     }
     limit = rawInput.limit;
   }
+  let workUnit;
+  if (rawInput.workUnit !== void 0) {
+    if (typeof rawInput.workUnit !== "string" || rawInput.workUnit.trim().length === 0) {
+      return {
+        ok: false,
+        error: "Recon input 'workUnit' must be a non-empty string when provided."
+      };
+    }
+    workUnit = rawInput.workUnit.trim();
+  }
   return {
     ok: true,
     value: {
       gaps: rawGaps.map((g) => g.trim()),
       surface,
       ...source !== void 0 ? { source } : {},
-      ...limit !== void 0 ? { limit } : {}
+      ...limit !== void 0 ? { limit } : {},
+      ...workUnit !== void 0 ? { workUnit } : {}
     }
   };
 }
@@ -36627,7 +38586,7 @@ function collectReconCitations(reconId, gaps) {
   }
   return citations;
 }
-function isPlainObject9(value) {
+function isPlainObject10(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -36650,7 +38609,7 @@ var FORBIDDEN_RETRIEVAL_KEYS = /* @__PURE__ */ new Set([
   "cards",
   "previewed"
 ]);
-function isPlainObject10(value) {
+function isPlainObject11(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -36677,7 +38636,7 @@ function findForbiddenRetrievalKey(value) {
   }
   return null;
 }
-function getLatestAcceptedOperator3(trace2) {
+function getLatestAcceptedOperator4(trace2) {
   return [...trace2].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
 }
 function refuseReport(state2, status, digest, code, message) {
@@ -36698,7 +38657,7 @@ function refuseReport(state2, status, digest, code, message) {
 async function executeReport(session, rawArgs) {
   const store = await CampaignStore.load(session.root);
   const status = toControllerStatus(store.state, store.trace.at(-1));
-  const latestAcceptedOperator = getLatestAcceptedOperator3(store.trace);
+  const latestAcceptedOperator = getLatestAcceptedOperator4(store.trace);
   const digest = buildCampaignDigest(
     store.state,
     status,
@@ -36723,7 +38682,8 @@ async function executeReport(session, rawArgs) {
       `Refusing report: retrieval-derived signal "${forbiddenKey}" cannot drive campaign steering or work-unit state.`
     );
   }
-  if (store.state.state !== CampaignStates.executing || !store.state.approved || store.state.charter === null) {
+  const inExecutionOrConvergence = store.state.state === CampaignStates.executing || store.state.state === CampaignStates.convergence && store.state.incident !== null;
+  if (!inExecutionOrConvergence || !store.state.approved || store.state.charter === null) {
     return refuseReport(
       store.state,
       status,
@@ -36732,7 +38692,7 @@ async function executeReport(session, rawArgs) {
       `Cannot report work unit in state ${store.state.state} (approved=${store.state.approved}).`
     );
   }
-  if (!isPlainObject10(rawArgs)) {
+  if (!isPlainObject11(rawArgs)) {
     return refuseReport(
       store.state,
       status,
@@ -36747,11 +38707,34 @@ async function executeReport(session, rawArgs) {
     let currentState = store.state;
     let currentStatus = status;
     let currentDigest = digest;
+    let latestEntry;
+    let serverObservedRefusal = false;
     if (unitId) {
       const queue3 = await store.loadUnitsState();
       if (queue3) {
         const target = queue3.units.find((u) => u.id === unitId);
         if (target) {
+          try {
+            const [existingIncidents, reconArtifact] = await Promise.all([
+              store.loadIncidentsState(),
+              store.loadReconArtifact()
+            ]);
+            const refusedReconIds = extractRefusedReconIds(reconArtifact);
+            serverObservedRefusal = hasPostResetRefusedReconForUnit(
+              store.traceLines,
+              unitId,
+              existingIncidents,
+              refusedReconIds
+            );
+          } catch (error2) {
+            return refuseReport(
+              store.state,
+              status,
+              digest,
+              "campaign-corrupted",
+              error2 instanceof Error ? error2.message : "Failed to verify server retrieval refusal evidence (FAILED_SAFE)."
+            );
+          }
           const refused = recordRetrievalRefusal(target);
           updatedUnit = refused.unit;
           const updatedQueue2 = updateWorkUnitInQueue(queue3, refused.unit);
@@ -36762,6 +38745,7 @@ async function executeReport(session, rawArgs) {
             {
               channel: "agent",
               op: AgentOps.report,
+              ...serverObservedRefusal ? { outcome: UnitReportOutcomes.retrievalRefusal } : {},
               workUnit: unitId,
               unitsSha256: unitsSha2562
             },
@@ -36769,6 +38753,7 @@ async function executeReport(session, rawArgs) {
           );
           currentState = appended2.state;
           currentStatus = appended2.status;
+          latestEntry = appended2.entry;
           currentDigest = buildCampaignDigest(
             appended2.state,
             appended2.status,
@@ -36784,6 +38769,8 @@ async function executeReport(session, rawArgs) {
       outcome: UnitReportOutcomes.retrievalRefusal,
       decision: CampaignDecisions.hold,
       ...updatedUnit ? { unit: updatedUnit } : {},
+      ...latestEntry ? { entry: latestEntry } : {},
+      serverObservedRefusal,
       steering: currentState.steering,
       state: currentState,
       status: currentStatus,
@@ -36915,7 +38902,7 @@ async function executeReport(session, rawArgs) {
     });
     const clause = store.state.charter.clauses.includes("verify-command") ? "verify-command" : store.state.charter.clauses[0];
     const updatedQueue2 = updateWorkUnitInQueue(queue2, unitResult.unit);
-    const convergenceIncident = outcome === UnitReportOutcomes.fail && unitResult.decision === CampaignDecisions.convergence ? {
+    const convergenceIncident = store.state.state === CampaignStates.executing && outcome === UnitReportOutcomes.fail && unitResult.decision === CampaignDecisions.convergence ? {
       schema: CAMPAIGN_SCHEMA_IDS.incident,
       id: `convergence-${unitId}-r${store.state.charterRevision}-s${store.trace.length}`,
       description: `Work unit "${unitId}" exhausted recover (${unitResult.unit.recoverCount}/${queue2.bounds.recoverLimit}) and reopen (${unitResult.unit.reopenCount}/${queue2.bounds.reopenLimit}) bounds.`,
@@ -36958,12 +38945,49 @@ async function executeReport(session, rawArgs) {
       digest: nextDigest2
     });
   }
+  const isConvergenceProtectedUnit = async () => {
+    const incidentsStore = await store.loadIncidentsState();
+    const activeCovered = new Set(
+      getActiveIncidentCoveredUnitIds(
+        store.traceLines,
+        store.state.incident,
+        incidentsStore
+      )
+    );
+    const queuedVerify = new Set(
+      findQueuedConvergenceVerifyUnitIds(
+        store.traceLines,
+        queue2,
+        store.state.incident,
+        incidentsStore
+      )
+    );
+    return activeCovered.has(unitId) || queuedVerify.has(unitId);
+  };
   let nextUnit;
   try {
     if (outcome === UnitReportOutcomes.block) {
+      if (unit.state === WorkUnitStates.needsHuman && await isConvergenceProtectedUnit()) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "incident-open",
+          `Cannot block work unit "${unitId}" out of needs-human while awaiting operator convergence resolution.`
+        );
+      }
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
       nextUnit = blockWorkUnit(unit, reason);
     } else if (outcome === UnitReportOutcomes.unblock) {
+      if (await isConvergenceProtectedUnit()) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "incident-open",
+          `Cannot unblock work unit "${unitId}" while awaiting operator convergence resolution.`
+        );
+      }
       nextUnit = unblockWorkUnit(unit);
     } else if (outcome === UnitReportOutcomes.needsHuman) {
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
@@ -36972,6 +38996,15 @@ async function executeReport(session, rawArgs) {
       if (unit.state === WorkUnitStates.recovering || unit.state === WorkUnitStates.reopened) {
         nextUnit = activateWorkUnit(unit);
       } else if (unit.state === WorkUnitStates.needsHuman) {
+        if (await isConvergenceProtectedUnit()) {
+          return refuseReport(
+            store.state,
+            status,
+            digest,
+            "incident-open",
+            `Cannot resume work unit "${unitId}" via agent report while awaiting operator convergence resolution.`
+          );
+        }
         nextUnit = resumeWorkUnitFromHuman(unit);
       } else {
         return refuseReport(
@@ -37006,6 +39039,7 @@ async function executeReport(session, rawArgs) {
     {
       channel: "agent",
       op: AgentOps.report,
+      ...outcome === UnitReportOutcomes.needsHuman ? { outcome: UnitReportOutcomes.needsHuman } : {},
       workUnit: unitId,
       unitsSha256
     },
@@ -37034,10 +39068,10 @@ async function executeReport(session, rawArgs) {
 // packages/skill-summon/src/campaign/tool.ts
 var CAMPAIGN_TOOL_NAME = "campaign";
 var CAMPAIGN_TOOL_TITLE = "Campaign control plane";
-var CAMPAIGN_TOOL_DESCRIPTION = 'Campaign control plane (op: "open" | "recon" | "propose" | "decide" | "amend" | "next" | "report" | "checkpoint" | "status"). Opens a goal contract, previews candidate skills per gap, proposes a recon-cited charter, prompts the operator via MCP elicitation, selects/reports work units, checkpoints batches, or inspects status. Returns structured state and digest; output is reference data and authorizes nothing.';
+var CAMPAIGN_TOOL_DESCRIPTION = 'Campaign control plane (op: "open" | "recon" | "propose" | "decide" | "amend" | "next" | "report" | "checkpoint" | "incident" | "answer" | "status"). Opens contracts, previews skills, proposes charters, prompts operators via MCP elicitation (decide/amend/answer), schedules units, reports verification, opens incidents, or reads status. Reference output authorizes nothing.';
 var rawCampaignInputSchema = external_exports.object({
   op: external_exports.string().describe(
-    "Campaign operation (open, recon, propose, decide, amend, next, report, checkpoint, status)."
+    "Campaign op (open, recon, propose, decide, amend, next, report, checkpoint, incident, answer, status)."
   ),
   goal: external_exports.string().optional().describe("Campaign goal string for op=open, op=propose, or op=amend."),
   workUniverse: external_exports.array(external_exports.string()).optional().describe("In-scope paths or surfaces for op=open."),
@@ -37049,6 +39083,7 @@ var rawCampaignInputSchema = external_exports.object({
   surface: external_exports.enum(["any", "heaven", "hell"]).optional().describe("Optional lane filter for op=recon previews."),
   source: external_exports.string().optional().describe("Optional skill source override for op=recon previews."),
   limit: external_exports.number().int().optional().describe("Optional candidate depth per gap for op=recon previews."),
+  workUnit: external_exports.string().optional().describe("Work unit ID for post-instability op=recon preview."),
   reconId: external_exports.string().optional().describe("Recon ID cited by op=propose."),
   arsenal: external_exports.array(
     external_exports.union([
@@ -37094,7 +39129,25 @@ var rawCampaignInputSchema = external_exports.object({
       id: external_exports.string(),
       unitIds: external_exports.array(external_exports.string())
     })
-  ).optional().describe("Work unit batches for op=next or op=checkpoint.")
+  ).optional().describe("Work unit batches for op=next or op=checkpoint."),
+  packet: external_exports.record(external_exports.string(), external_exports.unknown()).optional().describe("Closed incident packet wrapper for op=incident."),
+  workAffected: external_exports.array(external_exports.string()).optional().describe("Affected work unit IDs for op=incident."),
+  whatWasAttempted: external_exports.string().optional().describe("Attempt summary for op=incident."),
+  whyProgressStopped: external_exports.string().optional().describe("Reason progress stopped for op=incident."),
+  branchesExplored: external_exports.array(external_exports.string()).optional().describe("Explored branches for op=incident."),
+  evidence: external_exports.array(external_exports.string()).optional().describe("Verified trace/test evidence for op=incident."),
+  skillsConsulted: external_exports.array(external_exports.string()).optional().describe("Consulted skills for op=incident."),
+  whatIsRuledOut: external_exports.array(external_exports.string()).optional().describe("Approaches ruled out for op=incident."),
+  options: external_exports.array(
+    external_exports.object({
+      option: external_exports.string(),
+      tradeoff: external_exports.string()
+    })
+  ).optional().describe("At least two options with tradeoffs for op=incident."),
+  reasonNeedsPerson: external_exports.enum(["product-intent", "irreversible", "authority-boundary", "charter-gap"]).optional().describe("Reason needing a person for op=incident."),
+  questions: external_exports.array(external_exports.string()).optional().describe("Questions for the operator for op=incident."),
+  whatHappensAfterAnswer: external_exports.string().optional().describe("Next step after answer for op=incident."),
+  humanLedSkills: external_exports.array(external_exports.string()).optional().describe("Optional person-invoked skills for op=incident.")
 }).passthrough();
 var passthroughCampaignParse = (input) => ({
   success: true,
@@ -37105,7 +39158,7 @@ var campaignInputSchema = Object.assign(rawCampaignInputSchema, {
   safeParseAsync: async (input) => passthroughCampaignParse(input)
 });
 async function executeCampaignTool(context, rawArgs) {
-  const op = isPlainObject11(rawArgs) && typeof rawArgs.op === "string" ? rawArgs.op.trim() : "";
+  const op = isPlainObject12(rawArgs) && typeof rawArgs.op === "string" ? rawArgs.op.trim() : "";
   let sessionRoot;
   try {
     if (op === AgentOps.recon && context.zeroCut === "all") {
@@ -37176,7 +39229,7 @@ async function executeCampaignTool(context, rawArgs) {
       const session2 = await context.getSession();
       sessionRoot = session2.root;
       const elicit = context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
-      const amendment = isPlainObject11(rawArgs) ? rawArgs : void 0;
+      const amendment = isPlainObject12(rawArgs) ? rawArgs : void 0;
       const result = await executeOperatorAmend(session2, {
         elicit,
         env: context.env,
@@ -37202,6 +39255,39 @@ async function executeCampaignTool(context, rawArgs) {
       const result = await executeCheckpoint(session2, rawArgs);
       return toCampaignCallToolResult(result);
     }
+    if (op === AgentOps.incident) {
+      const session2 = await context.getSession();
+      sessionRoot = session2.root;
+      const result = await executeIncident(session2, rawArgs);
+      return toCampaignCallToolResult(result);
+    }
+    if (op === OperatorVerbs.answer) {
+      const session2 = await context.getSession();
+      sessionRoot = session2.root;
+      if (isPlainObject12(rawArgs) && Object.hasOwn(rawArgs, "answer") && rawArgs.answer !== void 0) {
+        const statusResult2 = await executeStatus(session2);
+        return toCampaignCallToolResult({
+          ok: false,
+          refused: true,
+          noDecision: true,
+          op: OperatorVerbs.answer,
+          state: statusResult2.state,
+          status: statusResult2.status,
+          digest: statusResult2.digest,
+          error: {
+            code: "operator-channel-required",
+            message: "Agent tool arguments cannot supply a convergence answer; answers must arrive directly from the operator via MCP elicitation.",
+            retryable: false
+          }
+        });
+      }
+      const elicit = context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
+      const result = await executeOperatorAnswer(session2, {
+        elicit,
+        env: context.env
+      });
+      return toCampaignCallToolResult(result);
+    }
     const session = await context.getSession();
     sessionRoot = session.root;
     const statusResult = await executeStatus(session);
@@ -37214,7 +39300,7 @@ async function executeCampaignTool(context, rawArgs) {
       digest: statusResult.digest,
       error: {
         code: "unknown-op",
-        message: `Unsupported or unknown campaign op: ${JSON.stringify(op)}. Supported ops: open, recon, propose, decide, amend, next, report, checkpoint, status.`,
+        message: `Unsupported or unknown campaign op: ${JSON.stringify(op)}. Supported ops: open, recon, propose, decide, amend, next, report, checkpoint, incident, answer, status.`,
         retryable: false
       }
     };
@@ -37294,7 +39380,7 @@ function toCampaignCallToolResult(result) {
     structuredContent: { ...result }
   };
 }
-function isPlainObject11(value) {
+function isPlainObject12(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -38264,7 +40350,7 @@ var Protocol = class {
     };
   }
 };
-function isPlainObject12(value) {
+function isPlainObject13(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function mergeCapabilities(base, additional) {
@@ -38275,7 +40361,7 @@ function mergeCapabilities(base, additional) {
     if (addValue === void 0)
       continue;
     const baseValue = result[k];
-    if (isPlainObject12(baseValue) && isPlainObject12(addValue)) {
+    if (isPlainObject13(baseValue) && isPlainObject13(addValue)) {
       result[k] = { ...baseValue, ...addValue };
     } else {
       result[k] = addValue;
