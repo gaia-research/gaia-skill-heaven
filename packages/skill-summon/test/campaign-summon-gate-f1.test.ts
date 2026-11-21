@@ -404,7 +404,7 @@ async function seedCampaignToState(
     | "CONVERGENCE"
     | "COMPLETED"
     | "STOPPED_BY_USER"
-    | "STOPPED_BY_ENGINE"
+    | "STOPPED_BY_POLICY"
     | "FAILED_SAFE",
 ): Promise<void> {
   const env = cleanEnv();
@@ -468,7 +468,7 @@ async function seedCampaignToState(
     const failed = await executeReport(session, {
       unitId,
       outcome: "fail",
-      command: "npm test",
+      command: "npm run typecheck",
       output: "exhausted 0/0 bounds -> convergence",
     });
     expect(failed.ok).toBe(true);
@@ -484,7 +484,7 @@ async function seedCampaignToState(
     const passed = await executeReport(session, {
       unitId,
       outcome: "pass",
-      command: "npm test",
+      command: "npm run typecheck",
       output: "unit passed",
     });
     expect(passed.ok).toBe(true);
@@ -516,17 +516,17 @@ async function seedCampaignToState(
     return;
   }
 
-  if (targetState === "STOPPED_BY_ENGINE") {
+  if (targetState === "STOPPED_BY_POLICY") {
     const engCap = createCampaignEngineAdapter();
     await loaded.append(
       createCampaignEngineEvent(engCap, {
         channel: "engine",
-        op: EngineOps.stop,
+        op: EngineOps.policyStop,
         clause: "bounds-enforced",
       }),
     );
     const s = await CampaignStore.load(sessionRoot);
-    expect(s.state.state).toBe("STOPPED_BY_ENGINE");
+    expect(s.state.state).toBe("STOPPED_BY_POLICY");
     return;
   }
 
@@ -609,7 +609,7 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
       "CONVERGENCE",
       "COMPLETED",
       "STOPPED_BY_USER",
-      "STOPPED_BY_ENGINE",
+      "STOPPED_BY_POLICY",
       "FAILED_SAFE",
     ] as const) {
       process.env.CLAUDE_CODE_SESSION_ID = `f1-state-${targetState}`;
@@ -631,11 +631,7 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
       expect(
         (res.structuredContent as { error: { code: string } }).error.code,
         targetState,
-      ).toBe(
-        targetState === "FAILED_SAFE"
-          ? "campaign-corrupted"
-          : CampaignGateRefusalCodes.humanLedAutomatic,
-      );
+      ).toBe(CampaignGateRefusalCodes.humanLedAutomatic);
       expect(await listInstalledSkillDirs(sessionRoot)).not.toContain(
         "example__human-led-skill",
       );
@@ -649,19 +645,11 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
         const excludedCode = (
           resExcluded.structuredContent as { error: { code: string } }
         ).error.code;
-        if (targetState === "EXECUTING" || targetState === "CONVERGENCE") {
-          expect(excludedCode, `excluded-${targetState}`).toBe(
-            CampaignGateRefusalCodes.charterExcluded,
-          );
-        } else if (targetState === "FAILED_SAFE") {
-          expect(excludedCode, `excluded-${targetState}`).toBe(
-            "campaign-corrupted",
-          );
-        } else {
-          expect(excludedCode, `excluded-${targetState}`).toBe(
-            CampaignGateRefusalCodes.campaignNotExecuting,
-          );
-        }
+        expect(excludedCode, `excluded-${targetState}`).toBe(
+          targetState === "FAILED_SAFE"
+            ? CampaignGateRefusalCodes.notExecuting
+            : CampaignGateRefusalCodes.charterExcluded,
+        );
         expect(await listInstalledSkillDirs(sessionRoot)).not.toContain(
           "example__excluded-skill",
         );
