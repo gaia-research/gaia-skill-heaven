@@ -39147,7 +39147,7 @@ async function executeRecon(service, session, rawInput, options = {}) {
     const hasValidInvocationForAll = invocationById !== null && outcome.previewed.every((candidate) => {
       if (!invocationById.has(candidate.id)) return false;
       const inv = invocationById.get(candidate.id);
-      return inv === void 0 || inv === "human" || inv === "model" || inv === "any";
+      return inv === "human" || inv === "model" || inv === "any";
     });
     if (!hasValidInvocationForAll) {
       gapRecords.push(
@@ -39385,12 +39385,15 @@ function buildCandidateLaneLens(invocation) {
       convergenceOnly: false
     });
   }
-  return Object.freeze({
-    status: "present",
-    invocation: "any",
-    lane: "unclassified",
-    convergenceOnly: false
-  });
+  if (invocation === "any") {
+    return Object.freeze({
+      status: "present",
+      invocation: "any",
+      lane: "unclassified",
+      convergenceOnly: false
+    });
+  }
+  throw new Error(`Invalid candidate invocation metadata: ${String(invocation)}`);
 }
 function buildCandidateInstallabilityLens(installability, adapterStatus) {
   if (installability === void 0) {
@@ -40449,6 +40452,7 @@ var FORBIDDEN_OPERATOR_DECISION_KEYS = [
   "decision",
   "action",
   "choice",
+  "answer",
   "digest",
   "amendmentDigest",
   "charterDigest",

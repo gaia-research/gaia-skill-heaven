@@ -197,13 +197,17 @@ function sessionSection(ui: UI, state: ConsoleState, actions: PaneActions): Rend
         </Text>
       ) : null}
       {view.empty !== null ? (
-        <Text>
-          {'Nothing summoned yet. Try '}
-          <Text bold>{`${qualifyCommand('/summon')} <need>`}</Text>
-          {' or '}
-          <Text bold>{'/lens <need>'}</Text>
-          {'.'}
-        </Text>
+        view.summonsUnknown ? (
+          <Text dimColor>{view.empty}</Text>
+        ) : (
+          <Text>
+            {'Nothing summoned yet. Try '}
+            <Text bold>{`${qualifyCommand('/summon')} <need>`}</Text>
+            {' or '}
+            <Text bold>{'/lens <need>'}</Text>
+            {'.'}
+          </Text>
+        )
       ) : null}
       {view.entries.map((entry) => {
         const open = state.openEntry === entry.id

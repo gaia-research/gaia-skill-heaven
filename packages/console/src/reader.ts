@@ -38,7 +38,7 @@ export function jsonLines(text: string): unknown[] {
 }
 export function unknownState(): ConsoleCoreState {
   const state = initialConsoleState();
-  return { ...state, status: { ...state.status, skills: null, summons: null, reading: { kind: "unknown" } } };
+  return { ...state, summonLog: "unavailable", status: { ...state.status, skills: null, summons: null, reading: { kind: "unknown" } } };
 }
 function readCampaignStatus(sessionRoot: string): Controller | null {
   const safeRoot = realpathSync(sessionRoot);
@@ -120,6 +120,7 @@ export function ledgerState(sessionRoot: string): ConsoleCoreState {
     }
   }
   const facts = skillsFromSessionManifest(manifest);
+  state.summonLog = lines === null ? "unavailable" : "available";
   state.status = {
     ...state.status,
     skills: facts.skills,

@@ -955,6 +955,7 @@ function initialConsoleState() {
     agentIdsSeen: false,
     selectedFrom: null,
     hostVersion: null,
+    summonLog: "available",
     seq: 0,
     awake: false
   };
@@ -1280,6 +1281,7 @@ function timeLabel(at) {
 }
 var EVIDENCE_LEGEND = "Evidence: observed = this console saw it \xB7 reported = the summon engine said so \xB7 inferred = derived here \xB7 unknown = no source.";
 function sessionView(state, projection) {
+  const summonsUnknown = state.summonLog === "unavailable" || state.status.summons === null;
   const entries = [...state.entries].reverse().map((entry) => {
     const meta = [
       timeLabel(entry.event.at),
@@ -1290,7 +1292,8 @@ function sessionView(state, projection) {
   });
   return {
     notConnected: state.status.summonTool === "not-connected",
-    empty: entries.length === 0 ? `Nothing summoned yet. Try ${qualifyCommand("/summon", projection.commandPrefix)} <need>${projection.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection)} <need>`}.` : null,
+    summonsUnknown,
+    empty: entries.length === 0 ? summonsUnknown ? "Summon log unavailable \u2014 summon count unknown." : `Nothing summoned yet. Try ${qualifyCommand("/summon", projection.commandPrefix)} <need>${projection.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection)} <need>`}.` : null,
     entries,
     legend: EVIDENCE_LEGEND
   };
@@ -1391,6 +1394,7 @@ function agentLine(state, agent) {
   return `${word} \xB7 ${mine.length === 0 ? "no skills" : `${mine.length} ${mine.length === 1 ? "summon" : "summons"}`}${skills > 0 && skills !== mine.length ? ` (${skills} skills)` : ""}`;
 }
 function flowView(state, projection) {
+  const summonsUnknown = state.summonLog === "unavailable" || state.status.summons === null;
   const mainSummons = state.entries.filter((e) => e.agent === null && e.event.kind === "summoned");
   const mainInContext = mainSummons.reduce(
     (n, e) => n + (e.event.kind === "summoned" ? e.event.skills.filter((s) => s.stage === "in-context").length : 0),
@@ -1399,10 +1403,10 @@ function flowView(state, projection) {
   const shown = state.agents.slice(0, FLOW_VISIBLE_LIMIT);
   const more = Math.max(0, state.agents.length - shown.length);
   const readsKnown = projection.observes.read !== "unavailable";
-  const mainLine = `${mainSummons.length} ${mainSummons.length === 1 ? "summon" : "summons"} \xB7 ${readsKnown ? `${mainInContext} in context` : "reads not observed"}`;
+  const mainLine = summonsUnknown ? `summons unknown \xB7 ${readsKnown ? "in-context count unknown" : "reads not observed"}` : `${mainSummons.length} ${mainSummons.length === 1 ? "summon" : "summons"} \xB7 ${readsKnown ? `${mainInContext} in context` : "reads not observed"}`;
   const noAgents = projection.observes.agents === "unavailable";
   return {
-    main: { summons: mainSummons.length, inContext: mainInContext, line: mainLine },
+    main: summonsUnknown ? { summons: null, inContext: null, line: mainLine } : { summons: mainSummons.length, inContext: mainInContext, line: mainLine },
     agents: shown.map((agent, i) => ({
       label: sanitizeDisplay(agent.label, 64),
       line: agentLine(state, agent),
@@ -1506,7 +1510,7 @@ function briefConsole(view, which) {
   const summaries = {
     status: view.status.compact,
     lens: `Lens \xB7 ${draft ? "Preview handoff ready \xB7 no result observed" : firstLens}`,
-    session: `Session \xB7 ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : "no receipts available"}`,
+    session: `Session \xB7 ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : view.session.summonsUnknown ? "summon log unavailable (count unknown)" : "no receipts available"}`,
     scope: `Scope \xB7 ${rung} \xB7 ${view.scope.controllerSummary}`,
     flow: `Flow \xB7 ${view.flow.telemetryNote ? "agent ids not observed" : `${view.flow.agents.length + view.flow.more} reported agents`}`,
     trust: "Trust \xB7 read-only projection"
@@ -1634,7 +1638,7 @@ function jsonLines(text) {
 }
 function unknownState() {
   const state = initialConsoleState();
-  return { ...state, status: { ...state.status, skills: null, summons: null, reading: { kind: "unknown" } } };
+  return { ...state, summonLog: "unavailable", status: { ...state.status, skills: null, summons: null, reading: { kind: "unknown" } } };
 }
 function readCampaignStatus(sessionRoot) {
   const safeRoot = realpathSync(sessionRoot);
@@ -1710,6 +1714,7 @@ function ledgerState(sessionRoot) {
     }
   }
   const facts = skillsFromSessionManifest(manifest);
+  state.summonLog = lines === null ? "unavailable" : "available";
   state.status = {
     ...state.status,
     skills: facts.skills,

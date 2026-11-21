@@ -631,6 +631,7 @@ const FORBIDDEN_OPERATOR_DECISION_KEYS = [
   "decision",
   "action",
   "choice",
+  "answer",
   "digest",
   "amendmentDigest",
   "charterDigest",

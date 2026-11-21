@@ -460,11 +460,11 @@ export async function executeRecon(
       continue;
     }
 
-    let invocationById: Map<string, IndexedSkill["invocation"]> | null = null;
+    let invocationById: Map<string, unknown> | null = null;
     if (capturedIndex !== null) {
       const docs = (capturedIndex as ResolvedIndex).index?.docs;
       if (Array.isArray(docs)) {
-        invocationById = new Map<string, IndexedSkill["invocation"]>();
+        invocationById = new Map<string, unknown>();
         for (const doc of docs) {
           invocationById.set(doc.id, doc.invocation);
         }
@@ -476,7 +476,7 @@ export async function executeRecon(
       outcome.previewed.every((candidate) => {
         if (!invocationById!.has(candidate.id)) return false;
         const inv = invocationById!.get(candidate.id);
-        return inv === undefined || inv === "human" || inv === "model" || inv === "any";
+        return inv === "human" || inv === "model" || inv === "any";
       });
     if (!hasValidInvocationForAll) {
       gapRecords.push(
@@ -497,7 +497,7 @@ export async function executeRecon(
           reconId,
           gapIndex,
           candidate,
-          invocationById!.get(candidate.id),
+          invocationById!.get(candidate.id) as IndexedSkill["invocation"],
           freshness,
           outcome.ranking.installability?.status,
         ),
@@ -755,7 +755,7 @@ function parseReconInput(
 }
 
 function buildCandidateLaneLens(
-  invocation: IndexedSkill["invocation"] | undefined,
+  invocation: IndexedSkill["invocation"],
 ): ReconCandidateLaneLens {
   if (invocation === "human") {
     return Object.freeze({
@@ -773,12 +773,15 @@ function buildCandidateLaneLens(
       convergenceOnly: false,
     });
   }
-  return Object.freeze({
-    status: "present",
-    invocation: "any",
-    lane: "unclassified",
-    convergenceOnly: false,
-  });
+  if (invocation === "any") {
+    return Object.freeze({
+      status: "present",
+      invocation: "any",
+      lane: "unclassified",
+      convergenceOnly: false,
+    });
+  }
+  throw new Error(`Invalid candidate invocation metadata: ${String(invocation)}`);
 }
 
 function buildCandidateInstallabilityLens(
@@ -874,7 +877,7 @@ function buildCandidateCard(
   reconId: string,
   gapIndex: number,
   candidate: PreviewedSkill,
-  invocation: IndexedSkill["invocation"] | undefined,
+  invocation: IndexedSkill["invocation"],
   freshness: Extract<ReconFreshnessLens, { status: "present" }>,
   adapterStatus: NonNullable<SummonOutcome["ranking"]["installability"]>["status"] | undefined,
 ): ReconCandidateCard {

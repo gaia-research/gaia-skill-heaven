@@ -59,6 +59,8 @@ export interface ConsoleCoreState {
   selectedFrom: string | null;
   /** The host's version string, when it reported one. */
   hostVersion: string | null;
+  /** Whether the summon log was available to read; `"unavailable"` means absence of entries does not imply zero summons. */
+  summonLog?: "available" | "unavailable";
   seq: number;
   /**
    * Dormant until Skill Heaven is used this session (founder ruling,
@@ -95,6 +97,7 @@ export function initialConsoleState(): ConsoleCoreState {
     agentIdsSeen: false,
     selectedFrom: null,
     hostVersion: null,
+    summonLog: "available",
     seq: 0,
     awake: false,
   };
