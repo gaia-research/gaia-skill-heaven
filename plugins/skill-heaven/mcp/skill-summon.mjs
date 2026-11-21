@@ -31901,7 +31901,29 @@ var AUTHORITY_SUBSTRING_PATTERNS = [
   /may be reached automatically/gi
 ];
 function displayUnplannedField(value) {
-  let quoted = displayField(value);
+  let encoded = "";
+  for (const ch of String(value ?? "")) {
+    if (ch === "\\") {
+      encoded += "\\\\";
+    } else if (ch === '"') {
+      encoded += '\\"';
+    } else if (ch === "\n") {
+      encoded += "\\n";
+    } else if (ch === "\r") {
+      encoded += "\\r";
+    } else if (ch === "	") {
+      encoded += "\\t";
+    } else if (ch === "\b") {
+      encoded += "\\b";
+    } else if (ch === "\f") {
+      encoded += "\\f";
+    } else {
+      const code = ch.codePointAt(0) ?? 0;
+      const unsafe = code < 32 || code === 127 || code >= 128 && code <= 159 || code >= 55296 && code <= 57343 || code === 8232 || code === 8233;
+      encoded += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
+    }
+  }
+  let quoted = `"${encoded}"`;
   for (const pattern2 of AUTHORITY_SUBSTRING_PATTERNS) {
     quoted = quoted.replace(pattern2, (match) => {
       if (match.length < 2) return match;
@@ -40153,7 +40175,8 @@ async function executeReport(session, rawArgs) {
           currentDigest = buildCampaignDigest(
             appended2.state,
             appended2.status,
-            latestAcceptedOperator
+            latestAcceptedOperator,
+            collectUnshownUnplannedSummons(store.trace)
           );
         }
       }
