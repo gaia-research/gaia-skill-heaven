@@ -1041,7 +1041,7 @@
    "reversible": true,
    "terra": "PASS (reviews/D025-R5-9f2ad0a-part1.md, -part2.md, -part3.md)",
    "outcome": "integrated at 99f72a8",
-   "risk": "The lane's own Terra runs cleared its changes; the D-025 delta slice over those files at the final HEAD is still owed (S5)."
+   "risk": "Closed by the delta slices S5d and S5e at a19f248 (D-041): F13b, F12b and F9b confirmed closed."
   },
   {
    "id": "D-040",
@@ -1062,6 +1062,25 @@
    "terra": "CHANGES REQUIRED (reviews/D025-S3d, S3e, S3f, S3g, S3i, S3l, S3n, S3p, S3q, S3t at a19f248); PASS (S3h1, S3h2, S3j, S3k, S3m, S3o, S3r, S3s); S3h incomplete, superseded by S3h1 and S3h2",
    "outcome": "pending",
    "risk": "Until F17 and F26 land, an agent in a multiplexer can confirm its own human-led summon and can write a checkpoint in the person's name. The controller is not released, and U9 does not start before repair lanes 2 and 6 are in. Not yet read by the gate: ops/propose.ts and render.ts (repair lane 2 is changing them), campaign-u4 and campaign-u8-render tests, and the delta slices over core files U5, U6 and repair lane 5 changed. The lanes' own Terra passes missed four critical points in this round, so those remaining reads are not a formality."
+  },
+  {
+   "id": "D-041",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D-025 phase 2 (S5), D025-R6",
+   "problem": "Four delta slices at a19f248 over files no lane is changing: repair lane 5's changes (S5d, S5e), the root and core test changes from U5 and U6 (S5f), and the release-acceptance script (S5g).",
+   "options": [
+    "Add S5f's findings to repair lane 6",
+    "Open another lane"
+   ],
+   "selected": "S5d PASS (F13b, F12b closed). S5e PASS (F9b closed). S5g PASS. S5f CHANGES REQUIRED with three test findings from U6, added to repair lane 6 before it starts: F28, the incident-packet case in test/authority-regression.test.ts checks rendering only and would pass if agent text were taken as the person's answer; F29, the replay-determinism test in packages/core/test/campaign-u6.test.ts compares nothing; F30, the byte-for-byte answer test never checks the bytes. Terra confirmed no assertion was removed from or weakened in the authority regression.",
+   "reason": "All three are test-only and sit beside the other test repairs; the lane had not been dispatched, so its brief could still take them. S5g repeated a read already made at 4ffe6fe (the file had not changed since); it is filed and costs nothing further.",
+   "authority": "D-025, D-035, D-040",
+   "reversible": true,
+   "terra": "PASS (reviews/D025-S5d-a19f248.md, D025-S5e-a19f248.md, D025-S5g-a19f248.md); CHANGES REQUIRED (reviews/D025-S5f-a19f248.md)",
+   "outcome": "pending (repair lane 6)",
+   "risk": "U6's own Terra loop passed these tests through seven rounds. The source they cover (incident answers) was read in full by S3c and re-read by S5c2, both PASS, so the gap is in the tests, not a known defect in the code."
   }
  ],
  "blockers": [],

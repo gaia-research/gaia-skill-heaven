@@ -2664,7 +2664,7 @@ tbody tr:last-child td {
             </div>
             <div class="field-row">
               <dt>risk</dt>
-              <dd><span>The lane&#39;s own Terra runs cleared its changes; the D-025 delta slice over those files at the final HEAD is still owed (S5).</span></dd>
+              <dd><span>Closed by the delta slices S5d and S5e at a19f248 (D-041): F13b, F12b and F9b confirmed closed.</span></dd>
             </div>
         </dl>
       </article>
@@ -2714,6 +2714,55 @@ tbody tr:last-child td {
             <div class="field-row">
               <dt>risk</dt>
               <dd><span>Until F17 and F26 land, an agent in a multiplexer can confirm its own human-led summon and can write a checkpoint in the person&#39;s name. The controller is not released, and U9 does not start before repair lanes 2 and 6 are in. Not yet read by the gate: ops/propose.ts and render.ts (repair lane 2 is changing them), campaign-u4 and campaign-u8-render tests, and the delta slices over core files U5, U6 and repair lane 5 changed. The lanes&#39; own Terra passes missed four critical points in this round, so those remaining reads are not a formality.</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-041</span>
+            <span class="tag">unit: D-025 phase 2 (S5), D025-R6</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>Four delta slices at a19f248 over files no lane is changing: repair lane 5&#39;s changes (S5d, S5e), the root and core test changes from U5 and U6 (S5f), and the release-acceptance script (S5g).</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Add S5f&#39;s findings to repair lane 6</span></li><li><span>Open another lane</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>S5d PASS (F13b, F12b closed). S5e PASS (F9b closed). S5g PASS. S5f CHANGES REQUIRED with three test findings from U6, added to repair lane 6 before it starts: F28, the incident-packet case in test/authority-regression.test.ts checks rendering only and would pass if agent text were taken as the person&#39;s answer; F29, the replay-determinism test in packages/core/test/campaign-u6.test.ts compares nothing; F30, the byte-for-byte answer test never checks the bytes. Terra confirmed no assertion was removed from or weakened in the authority regression.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>All three are test-only and sit beside the other test repairs; the lane had not been dispatched, so its brief could still take them. S5g repeated a read already made at 4ffe6fe (the file had not changed since); it is filed and costs nothing further.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-025, D-035, D-040</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>PASS (reviews/D025-S5d-a19f248.md, D025-S5e-a19f248.md, D025-S5g-a19f248.md); CHANGES REQUIRED (reviews/D025-S5f-a19f248.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending (repair lane 6)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>U6&#39;s own Terra loop passed these tests through seven rounds. The source they cover (incident answers) was read in full by S3c and re-read by S5c2, both PASS, so the gap is in the tests, not a known defect in the code.</span></dd>
             </div>
         </dl>
       </article>
