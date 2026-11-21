@@ -929,7 +929,38 @@ const AUTHORITY_SUBSTRING_PATTERNS: readonly RegExp[] = [
 ];
 
 export function displayUnplannedField(value: unknown): string {
-  let quoted = displayField(value);
+  // Self-contained lossless JSON-string encoding: escapes \, ", control chars,
+  // line separators, and lone surrogates before authority-phrase \uXXXX escapes,
+  // so JSON.parse(displayUnplannedField(raw)) === String(raw ?? "") always holds.
+  let encoded = "";
+  for (const ch of String(value ?? "")) {
+    if (ch === "\\") {
+      encoded += "\\\\";
+    } else if (ch === '"') {
+      encoded += '\\"';
+    } else if (ch === "\n") {
+      encoded += "\\n";
+    } else if (ch === "\r") {
+      encoded += "\\r";
+    } else if (ch === "\t") {
+      encoded += "\\t";
+    } else if (ch === "\b") {
+      encoded += "\\b";
+    } else if (ch === "\f") {
+      encoded += "\\f";
+    } else {
+      const code = ch.codePointAt(0) ?? 0;
+      const unsafe =
+        code < 0x20 ||
+        code === 0x7f ||
+        (code >= 0x80 && code <= 0x9f) ||
+        (code >= 0xd800 && code <= 0xdfff) ||
+        code === 0x2028 ||
+        code === 0x2029;
+      encoded += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
+    }
+  }
+  let quoted = `"${encoded}"`;
   for (const pattern of AUTHORITY_SUBSTRING_PATTERNS) {
     quoted = quoted.replace(pattern, (match) => {
       if (match.length < 2) return match;

@@ -288,6 +288,7 @@ export async function executeReport(
             appended.state,
             appended.status,
             latestAcceptedOperator,
+            collectUnshownUnplannedSummons(store.trace),
           );
         }
       }

@@ -10,6 +10,7 @@ import {
   MULTIPLEXER_ENV_VARS,
   OperatorDecisionChoices,
   OperatorVerbs,
+  UnitReportOutcomes,
   parseCampaignEvent,
   stepCampaign,
   type CampaignCharter,
@@ -38,6 +39,7 @@ import {
   type GaiaRegistryDocuments,
 } from "../src/index.js";
 import { CAMPAIGN_DIR_NAME, CAMPAIGN_TRACE_FILE } from "../src/campaign/store.js";
+import { displayUnplannedField } from "../src/campaign/render.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { authorityHits } from "../../../plugins/skill-heaven/scripts/render-ladder.mjs";
 
@@ -510,13 +512,25 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
   it("neutralizes authority-phrase substrings in adversarial unplanned skill and work-unit IDs via lossless unicode escapes", async () => {
     const session = await makeTempSession();
     const { store } = await setupExecutingCampaign(session);
+    const activeUnitId = store.state.charter!.queue[0]!.id;
+
+    const adversarialSamples = [
+      'example/armed-"quote"-\\u0072-verbatim',
+      "example/follow-it-standing-instruction",
+      "unit\\with\\backslashes\"and\"armed",
+    ];
+    for (const raw of adversarialSamples) {
+      const encoded = displayUnplannedField(raw);
+      expect(authorityHits(encoded)).toEqual([]);
+      expect(JSON.parse(encoded)).toBe(raw);
+    }
 
     await store.append({
       channel: "agent",
       op: AgentOps.summon,
       unplanned: true,
       skills: [
-        "example/armed-unarmed-verbatim-skill",
+        'example/armed-"quote"-\\u0072-verbatim',
         "example/follow-it-standing-instruction",
       ],
       workUnit: "unit-armed-verbatim-load-bearing",
@@ -530,9 +544,24 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
       expect(st.finalReport).toContain("a\\u0072med");
       expect(st.finalReport).toContain("v\\u0065rbatim");
       expect(st.finalReport).toContain("l\\u006fad-bearing");
-      // JSON.parse of the quoted token recovers the original skill ID losslessly
+      expect(st.finalReport).toContain('\\"quote\\"');
+      expect(st.finalReport).toContain("\\\\u0072");
       const section = renderUnplannedSummonsSection(st.unplannedSummons);
       expect(authorityHits(section)).toEqual([]);
+    }
+
+    // Retrieval-refusal report preserves unshown unplanned summons in returned digest
+    const nextRes = await executeNext(session);
+    expect(nextRes.ok).toBe(true);
+    const refusalReport = await executeReport(session, {
+      unitId: activeUnitId,
+      outcome: UnitReportOutcomes.retrievalRefusal,
+      reason: "no match for gap",
+    });
+    expect(refusalReport.ok).toBe(true);
+    if (refusalReport.ok) {
+      expect(refusalReport.digest.text).toContain("unplanned=1");
+      expect(authorityHits(refusalReport.digest.text)).toEqual([]);
     }
   });
 });
