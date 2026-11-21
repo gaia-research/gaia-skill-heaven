@@ -472,10 +472,16 @@ restated it. The rule, and what it changes here:
    indicate, the Tree first.
 7. **Sources outside the Tree are not curated.** A campaign does not summon from them by
    itself; a person can.
+8. **The retrieval index is the Tree's, under Arbor (D-048).** The file a summon ranks
+   on, generated expansions and terms included, is built by the Tree in its own CI and
+   published as an Arbor projection. Skill Heaven stops building and committing it and
+   reads what the Tree publishes. The ranker and the refusal criterion stay here.
 
 Units: repair lane D025-R6 removes the table and the patterns from the gate (points 1
-to 3, 6, 7). U10 brings the read path to points 4 and 5. The Arbor claims travel in the
-Tree's own branch and merge with this pull request.
+to 3, 6, 7). U10 brings the read path to points 4, 5 and 8 on this side. Two lanes work
+in the Tree, on its branch `dev/arbor-ultra-126`, which the founder reviews and merges
+together with this pull request: TREE-ARBOR proposes the Arbor claims (point 2) and
+TREE-INDEX moves the index build into the Tree (point 8).
 
 ## 6. Security
 
@@ -515,7 +521,9 @@ class the unit needs (FD-9); the founder names the actual roster per run.
 | U6 | Incident packets and answers | M | standard | U4 | Unprepared packet refused; open incident blocks only dependent units |
 | U7 | Compaction and resume probes; Console campaign hook and release | M–L | standard, probes cheap | U5, U6 | `docs/evidence/ultra-126/PROBE.md` with version, cells and n |
 | U8 | Arbor cache refresh, declared-claims group, #253 doc fix | M | standard | U2 | Join hits on the refreshed pins; SPEC and PLAN match upstream |
-| U10 | The runtime follows the canon Tree: live read path for the default source, local persistence, locally reachable Tree or repository with no network, bundled copy as a disclosed last resort (added 2026-11-22, §5.10) | L | heavy | U5, repairs D025-R2 and D025-R6 | A skill the Tree has and the bundle lacks is found and summoned with no change here; with egress blocked a local Tree serves the summon; a Tree fixture change fails no test; reach gates G1 and G2 re-measured and reported |
+| TREE-ARBOR | In gaia-skill-tree: source-declared `human-led` Arbor claims for the skills the deleted table flagged, where the skill's own instructions support them (added 2026-11-22) | M | standard | — | Draft pull request into `dev/arbor-ultra-126`; every claim cites lines at a pinned commit; a "not declared" list with reasons |
+| TREE-INDEX | In gaia-skill-tree: the retrieval index is built in Tree CI and published as an Arbor projection (added 2026-11-22, §5.10 point 8) | L | heavy | — | The Tree build reproduces today's index byte for byte from the same inputs; a Tree change rebuilds it in Tree CI with nothing done in skill-heaven |
+| U10 | The runtime follows the canon Tree: live read path for the default source, local persistence, locally reachable Tree or repository with no network, bundled copy as a disclosed last resort (added 2026-11-22, §5.10) | L | heavy | U5, repairs D025-R2 and D025-R6, TREE-INDEX | A skill the Tree has and the bundle lacks is found and summoned with no change here; with egress blocked a local Tree serves the summon; a Tree fixture change fails no test; reach gates G1 and G2 re-measured and reported |
 | U9 | The proof, the evidence record, and the copy change from "provisioned" | L | heavy to drive, per-issue tiers in §8.1 | U7, U8, U10 | §8 |
 
 ### 7.1 Order and parallel tracks

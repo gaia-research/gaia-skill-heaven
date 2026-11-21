@@ -207,7 +207,8 @@
    "after": [
     "U5",
     "D025-R2",
-    "D025-R6"
+    "D025-R6",
+    "TREE-INDEX"
    ],
    "tier": "heavy",
    "team": null,
@@ -224,8 +225,21 @@
    "after": [],
    "tier": "standard",
    "team": null,
-   "worker": null,
+   "worker": "agy: Gemini 4 Argon high, solo",
    "branch": "arbor/ultra-126-human-led (gaia-skill-tree)",
+   "pr": null,
+   "head": null,
+   "terra": "pending",
+   "status": "in progress (Argon high, solo)"
+  },
+  {
+   "id": "TREE-INDEX",
+   "scope": "gaia-skill-tree: build the retrieval index in Tree CI and publish it as an Arbor projection",
+   "after": [],
+   "tier": "heavy",
+   "team": null,
+   "worker": null,
+   "branch": "arbor/ultra-126-retrieval-index (gaia-skill-tree)",
    "pr": null,
    "head": null,
    "terra": "pending",
@@ -1229,6 +1243,25 @@
    "terra": "not applicable",
    "outcome": "docs and briefs amended; D025-R6 and D025-R2 told to re-read; TREE-ARBOR dispatched; U10 briefed, to start after D025-R2 and D025-R6 merge",
    "risk": "This supersedes D-046's invocation field (the founder chose Arbor after the corrected facts) and the interim-table parts of D-042 and D-045. After repair lane 6, what keeps a publishing skill off a campaign's automatic path is Tree data (Arbor claims, the skill's own flag) and the charter; a publishing skill the Tree does not mark is summonable. U10 is a heavy unit in the retrieval layer: the admission floor was calibrated on the committed corpus, so the reach gates are re-measured and a regression is reported, not tuned away; persisting a live read may raise the P3 question already open as F21. Until U10 lands, SPEC 3.3 says in its own text that the code does not yet follow the live Tree. The Tree branch must merge with PR #256 or the gate ships without the claims the deleted table stood for."
+  },
+  {
+   "id": "D-048",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "TREE-INDEX, U10, SPEC",
+   "problem": "The bundled index is more than a copy of the Tree: skill-heaven's build adds generated search terms per skill and a calibrated refusal floor, neither of which the Tree publishes. Reading the live Tree as D-047 requires would therefore rank on a plainer index.",
+   "options": [
+    "Keep the build in skill-heaven and join its enrichment to the live Tree",
+    "The Tree builds and publishes the index"
+   ],
+   "selected": "Founder, 2026-11-22: the index file is to be built by the Tree, possibly in CI, not in skill-heaven, and it is now owned by Arbor. Orchestrator actions: SPEC 3.1 and 3.3 and plan 5.10 amended; lane TREE-INDEX (gaia-skill-tree) moves the build, the expansions data and the plan step into the Tree and publishes the index as an Arbor projection, with byte parity against today's artifact as the proof; U10 reads what the Tree publishes and removes the build from this repository. The ranker, the refusal floor and the benchmark stay in skill-heaven, because they are how Skill Heaven searches and not facts about skills.",
+   "reason": "Founder's words: \"This json should be built by the tree possibly in CI, not in skill heaven. AND this is now owned by Arbor.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "TREE-INDEX briefed and dispatched; U10's brief updated",
+   "risk": "Keeping the floor on the skill-heaven side is the orchestrator's reading of the ruling, not the founder's words: say so at final review. The floor was calibrated on one corpus and the Tree's index will move with every Tree change, so refusal behaviour can drift until the open plan item R2 (a scale-free criterion) is done; U10 re-measures and reports. Generating expansions needs a model, so it stays a reviewed data change in the Tree and not a CI step: a newly curated skill is published unenriched until someone generates its terms."
   }
  ],
  "blockers": [],
