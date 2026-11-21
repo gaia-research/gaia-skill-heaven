@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "EXECUTING: U5 in its Terra loop; U6 and repair D025-R1 integrated; U7, D025-R2, phase 2 of the D-025 review and U9 to follow",
+ "status": "EXECUTING: U5 and U6 integrated; repair D025-R5 accepted and waiting to merge; D025-R2 and U7 next; phase 2 of the D-025 review and U9 to follow",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -132,10 +132,10 @@
    "team": null,
    "worker": "agy lane: Gemini 4 Hydrogen xhigh",
    "branch": "feat/ws6-ultra-u5",
-   "pr": null,
-   "head": null,
-   "terra": "pending",
-   "status": "in review loop (round 5 fix at cb71d5e)"
+   "pr": 275,
+   "head": "f92d5ea",
+   "terra": "PASS aac8536 (source, three slices); f92d5ea evidence-only",
+   "status": "integrated 2026-11-22 (ae925ce)"
   },
   {
    "id": "U6",
@@ -985,6 +985,44 @@
    "terra": "CHANGES REQUIRED (reviews/D025-S5a1-4ffe6fe.md)",
    "outcome": "pending",
    "risk": "Until repair lane 2 lands, a person who runs --campaign-replay-receipts executes commands the agent wrote and the person never approved on the operator channel. The controller is not released (Ultra copy stays provisioned until U9), and U9 does not start before this is closed."
+  },
+  {
+   "id": "D-037",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "U5",
+   "problem": "U5 (summon gate under a campaign; agy lane, Gemini 4 Hydrogen xhigh) reported READY FOR REVIEW at f92d5ea (PR #275) after its Terra loop.",
+   "options": [
+    "Accept and merge",
+    "Send back"
+   ],
+   "selected": "Accepted. Terra PASS on aac8536 in three slices (gate and the 400-skill catalog table; the other source changes; tests and the full suite); f92d5ea adds the handoff and the three review records only. Orchestrator checks: no private paths or images in added lines; the authority regression is unchanged; typecheck 0; 3009/3009 with the session variables unset, fixed and inherited; three builds with no drift; tools/list ['summon','campaign']. Merged --no-ff (ae925ce); the merged tree is byte-identical to the tested branch, so the suite was not repeated.",
+   "reason": "All acceptance checks met.",
+   "authority": "D-001",
+   "reversible": true,
+   "terra": "PASS (reviews/U5-aac8536-s1a.md, U5-aac8536-s1b.md, U5-aac8536-s2.md)",
+   "outcome": "integrated at ae925ce",
+   "risk": "The lane's handoff reports one use of the reserved escalation: after two blocking Terra rounds on the 400-skill catalog audit (reviews/U5-4cdaa9e.md, U5-0e61729.md), Claude Opus 5.5 medium through agy built the reviewed catalog table at 278455a. That is the recorded-verification-failure case the roster rule allows (D-029). The lane's non-gate source changes were reviewed by diff, not by full read, so the D-025 full reads of those files are still owed (S3). U5 also changed packages/core/src/retrieval/{schema,build-index}.ts and five phase-1 core files; they go to the delta slices (S5). The /compact test resets the MCP conversation in-process; the real harness /compact is U7's probe P3."
+  },
+  {
+   "id": "D-038",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "CI",
+   "problem": "The windows-installers CI job is red on every campaign pull request, including the integration PR #256. It fails six tests in test/windows-installer.test.ts with: Expand-Archive: Cannot find an overload for \"ExtractToDirectory\" and the argument count: \"3\" (Windows PowerShell 5.1).",
+   "options": [
+    "Record it and leave the installer repair to the founder",
+    "Repair the installer inside this campaign"
+   ],
+   "selected": "Recorded, not repaired here. The last passing run (2026-11-18 21:04 UTC, f8186e5) used runner image windows-2025-vs2026 20261103.298.1; the first failing run (21:29 UTC, 4cdaa9e) used 20261116.315.1. The commit between them changes only skill-summon campaign files. No campaign commit touches an installer script or that test.",
+   "reason": "The failure follows the runner image, not a campaign change, so main will fail the same job on its next run. The installer is outside issue #126, and a repair to shipped install scripts is the founder's to schedule.",
+   "authority": "Campaign scope (issue #126); founder constraint on unauthorized side work",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "reported to the founder; the integration PR will show this job red until the installer or the workflow is repaired",
+   "risk": "Windows installs through Windows PowerShell 5.1 may be broken for real users on an up-to-date Windows image, not only in CI. Not verified on a real machine."
   }
  ],
  "blockers": [],
