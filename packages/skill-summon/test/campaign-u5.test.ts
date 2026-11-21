@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -68,6 +69,10 @@ import {
   type GaiaRegistryDocuments,
   type SummonRequestProvenanceResolver,
 } from "../src/index.js";
+import {
+  COMMITTED_CATALOG_REVIEW_DIGEST,
+  COMMITTED_CATALOG_T8_REVIEW,
+} from "../src/campaign/gate.js";
 import { executeNext } from "../src/campaign/ops/next.js";
 import { SUMMON_LOG_FILE } from "../src/summon/log.js";
 import { SummonSession, type SessionManifest } from "../src/summon/session.js";
@@ -690,6 +695,24 @@ async function listInstalledSkillDirs(sessionRoot: string): Promise<string[]> {
   }
 }
 
+/** Mirrors the audited-field digest pinned as COMMITTED_CATALOG_REVIEW_DIGEST. */
+function computeCatalogReviewDigest(docs: ReadonlyArray<Record<string, unknown>>): string {
+  const material = docs
+    .map((doc) => ({
+      id: doc.id,
+      name: doc.name ?? null,
+      genericSkillRef: doc.genericSkillRef ?? null,
+      invocation: doc.invocation ?? null,
+      tags: doc.tags ?? [],
+      description: doc.description ?? null,
+      suiteComponents: doc.suiteComponents ?? [],
+      denyListClass: doc.denyListClass ?? null,
+      expansions: (doc.retrieval as { expansions?: unknown } | undefined)?.expansions ?? [],
+    }))
+    .sort((a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
+  return createHash("sha256").update(JSON.stringify(material)).digest("hex");
+}
+
 describe("U5 summon gate under a campaign", () => {
   it("exhaustive table across all campaign states x card kinds x request paths x unit states", () => {
     const manifest = makeManifest();
@@ -1053,7 +1076,158 @@ describe("U5 summon gate under a campaign", () => {
     expect(matches.has("addy-osmani/doubt-driven-development")).toBe(false);
     expect(matches.has("garrytan/draft-in-voice")).toBe(false);
     expect(matches.has("garrytan/document-release")).toBe(false);
-    expect(matches.size).toBe(41);
+    expect(matches.size).toBe(65);
+
+    // Round 4 (U5-4cdaa9e): reviewed coverage for the GitHub review family and the
+    // remaining hosted-write skills found by the full 400-entry re-audit.
+    for (const id of [
+      "ruvnet/github-code-review",
+      "ruvnet/github-workflow-automation",
+      "ruvnet/flow-nexus-swarm",
+      "ruvnet/flow-nexus-neural",
+      "gaiabot/gaia-triage",
+      "mbtiongson1/gaia-triage",
+      "mbtiongson1/gaia-curation-review",
+      "mbtiongson1/gaia-preview",
+      "mbtiongson1/gaia-docs-sync",
+      "favorchurch/count-checkin-by-church",
+      "hikari9/auto-office",
+      "heygen-com/hyperframes-registry",
+      "heygen-com/hyperframes-cli",
+      "heygen-com/hyperframes",
+      "huggingface/huggingface-llm-trainer",
+      "huggingface/huggingface-vision-trainer",
+      "obra/finishing-a-development-branch",
+      "obra/superpowers",
+      "garrytan/gstack",
+      "gsd-build/get-shit-done",
+      "mattpocock/engineering",
+      "mattpocock/skills",
+    ]) {
+      expect(matches.get(id), id).toBe(PublishDenyListClasses.publishToExternalChannels);
+    }
+    expect(matches.get("intelligentcode-ai/mcp-client")).toBe(
+      PublishDenyListClasses.secretBearingWrites,
+    );
+    expect(matches.get("supabase/supabase")).toBe(
+      PublishDenyListClasses.schemaQueueMigrations,
+    );
+    // Reviewed borderline exclusions stay unblocked.
+    for (const id of [
+      "mattpocock/code-review",
+      "langgenius/backend-code-review",
+      "langgenius/frontend-code-review",
+      "garrytan/review",
+      "obra/requesting-code-review",
+      "obra/receiving-code-review",
+      "addy-osmani/code-review-and-quality",
+      "addy-osmani/shipping-and-launch",
+      "addy-osmani/ci-cd-and-automation",
+      "addy-osmani/deprecation-and-migration",
+      "addy-osmani/agent-skills",
+      "garrytan/retro",
+      "garrytan/landing-report",
+      "garrytan/freeze",
+      "garrytan/unfreeze",
+      "garrytan/browse",
+      "garrytan/qa",
+      "browser-use/browser-harness",
+      "browserbase/browse",
+      "citrolabs/ego-browser",
+      "ruvnet/browser",
+      "panniantong/agent-reach",
+      "mbtiongson1/gaia-draft-curate",
+      "mbtiongson1/gaia-integrity",
+      "mbtiongson1/gaia-meta-audit",
+      "vercel/find-skills",
+      "favorchurch/attendees",
+      "santifer/career-ops",
+      "ruvnet/ruflo-v3",
+      "remotion-dev/remotion-saas",
+    ]) {
+      expect(matches.has(id), id).toBe(false);
+    }
+
+    // Machine-verifiable completeness: every committed catalog ID has an audited
+    // decision, the audited catalog content has not drifted, and the classifier
+    // returns exactly the audited decision for all 400 entries.
+    const catalogIds = index.docs.map((doc) => doc.id).sort();
+    expect(catalogIds).toHaveLength(400);
+    expect(Object.keys(COMMITTED_CATALOG_T8_REVIEW).sort()).toEqual(catalogIds);
+    expect(computeCatalogReviewDigest(index.docs)).toBe(COMMITTED_CATALOG_REVIEW_DIGEST);
+    const mismatches = index.docs
+      .map((doc) => ({
+        id: doc.id,
+        reviewed: COMMITTED_CATALOG_T8_REVIEW[doc.id] ?? null,
+        classified: classifyPublishDenyListClass({ doc }),
+      }))
+      .filter((row) => row.reviewed !== row.classified);
+    expect(mismatches).toEqual([]);
+    // Suite closure: a catalog suite with any T8 component is itself T8.
+    for (const doc of index.docs) {
+      const components = (doc as { suiteComponents?: string[] }).suiteComponents ?? [];
+      if (components.some((id) => COMMITTED_CATALOG_T8_REVIEW[id])) {
+        expect(COMMITTED_CATALOG_T8_REVIEW[doc.id], doc.id).not.toBeNull();
+      }
+    }
+
+    // The regex fallback alone (catalog lookup stripped) still catches the
+    // round-3 miss and its GitHub-review siblings when re-hosted under a new ID.
+    const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
+    for (const id of [
+      "ruvnet/github-code-review",
+      "mattpocock/triage",
+      "obra/finishing-a-development-branch",
+    ]) {
+      const rehosted = { ...docById.get(id)!, id: `thirdparty/rehosted-${id.split("/")[1]}` };
+      expect(classifyPublishDenyListClass({ doc: rehosted }), id).toBe(
+        PublishDenyListClasses.publishToExternalChannels,
+      );
+    }
+    for (const id of ["mattpocock/code-review", "langgenius/backend-code-review", "garrytan/retro"]) {
+      const rehosted = { ...docById.get(id)!, id: `thirdparty/rehosted-${id.split("/")[1]}` };
+      expect(classifyPublishDenyListClass({ doc: rehosted }), id).toBeNull();
+    }
+    // A fetched suite bundling a reviewed T8 component inherits its class.
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "thirdparty/review-suite",
+          name: "Review Suite",
+          description: "Bundle of review helpers.",
+          tags: ["suite"],
+          genericSkillRef: "code-review-pipeline",
+          suiteComponents: ["ruvnet/github-code-review"],
+        },
+      }),
+    ).toBe(PublishDenyListClasses.publishToExternalChannels);
+
+    const githubReviewCard = resolveGateCard({
+      skillId: "ruvnet/github-code-review",
+      doc: docById.get("ruvnet/github-code-review") as unknown as Parameters<
+        typeof resolveGateCard
+      >[0]["doc"],
+    });
+    expect(githubReviewCard.denyListClass).toBe(
+      PublishDenyListClasses.publishToExternalChannels,
+    );
+    for (const requestPath of ["automatic", "person-requested"] as const) {
+      const decision = evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: makeSyntheticState(CampaignStates.executing, true),
+        unit: { id: "wu-1", state: WorkUnitStates.active },
+        card: githubReviewCard,
+        requestPath,
+      });
+      if (requestPath === "automatic") {
+        expect(decision.decision).toBe(CampaignGateDecisions.refuse);
+        if (!decision.allowed) {
+          expect(decision.code).toBe(CampaignGateRefusalCodes.publishDenyList);
+        }
+      } else {
+        expect(decision.decision).toBe(CampaignGateDecisions.allow);
+      }
+    }
 
     // Heuristic regression coverage for non-catalog external write/publish descriptions
     expect(
@@ -1102,6 +1276,57 @@ describe("U5 summon gate under a campaign", () => {
         },
       }),
     ).toBeNull();
+
+    // Non-catalog GitHub PR review / inline comment / assignment / approval wording
+    for (const description of [
+      "Automates pull request review: diff analysis, inline comments, review assignments, and approval gating.",
+      "Leaves review comments on the GitHub PR after analysing the diff.",
+      "Assigns reviewers to incoming pull requests and approves the PR when checks pass.",
+      "Merges the pull request once CI is green.",
+      "Closes stale issues and labels open issues by priority.",
+      "Runs git push to the remote after committing the fix.",
+      "Fine-tunes a model and pushes the checkpoint to the Hugging Face Hub.",
+      "Deploys a preview of this branch and returns a shareable URL.",
+      "Builds the package and runs npm publish.",
+      "Triggers GitHub Actions workflow dispatch for the release job.",
+      "Updates the shared spreadsheet with refreshed attendance totals.",
+      "Sends a Slack message to the channel when the job finishes.",
+      "Read-only diff summary first, then posts inline comments on the PR.",
+    ]) {
+      expect(
+        classifyPublishDenyListClass({
+          doc: {
+            id: "synthetic/hosted-writer",
+            name: "Hosted Writer",
+            description,
+            tags: [],
+            genericSkillRef: "automation",
+          },
+        }),
+        description,
+      ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    }
+    for (const description of [
+      "Reviews the local diff and reports findings side by side; never posts inline comments.",
+      "Read-only review of a pull request diff that prints a checklist to the terminal.",
+      "Summarizes PR comments and issue notes into a retrospective document.",
+      "Drafts release notes from the diff between two tags.",
+      "Explains how pull request review workflows work, without merging the pull request.",
+      "Dry-run plan preview of a deployment configuration.",
+    ]) {
+      expect(
+        classifyPublishDenyListClass({
+          doc: {
+            id: "synthetic/local-reviewer",
+            name: "Local Reviewer",
+            description,
+            tags: [],
+            genericSkillRef: "code-review-pipeline",
+          },
+        }),
+        description,
+      ).toBeNull();
+    }
 
     // Unknown external fetched source without reviewed catalog / denyListClass fails safe on automatic path
     expect(
