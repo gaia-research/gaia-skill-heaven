@@ -1561,6 +1561,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       { channel: "agent", op: "open", sessionId: sessionB.sessionId },
     ]);
     writeSessionBindingForTrace(sessionB.campaignDir, traceB, sessionB.sessionId);
+    expect(validateCampaignSessionLink(traceB)).toMatchObject({ ok: true, sessionId: sessionB.sessionId });
 
     // Transplant sessionA's trace, evidence, and receipts into sessionB (keeping sessionB's binding)
     writeFileSync(traceB, readFileSync(traceA, "utf8"), "utf8");
@@ -1569,6 +1570,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     const transplantedReceiptsRaw = readFileSync(receiptsA, "utf8");
     writeFileSync(receiptsB, transplantedReceiptsRaw, "utf8");
 
+    expect(validateCampaignSessionLink(traceB)).toMatchObject({ ok: false });
     const resWithB = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", traceB], {
       encoding: "utf8",
     });

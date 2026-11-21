@@ -7,6 +7,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readSync,
   realpathSync,
   renameSync,
   unlinkSync,
@@ -18,8 +19,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import {
   campaignSha256Hex,
   canonicalCampaignJson,
+  parseCampaignTraceLines,
   type PersistedCampaignTraceLine,
 } from "./trace-format.js";
+import { AgentOps } from "./vocabulary.js";
 
 export const CAMPAIGN_SESSION_DIR_PREFIX = "skill-summon-session-";
 export const CAMPAIGN_SESSION_MANIFEST_FILE = "session.json";
@@ -172,6 +175,7 @@ function parseSessionManifestBasic(
 function readRegularConfinedFileSync(
   dirReal: string,
   filePath: string,
+  firstLineOnly = false,
 ): string | null {
   try {
     const stat = lstatSync(filePath);
@@ -186,8 +190,19 @@ function readRegularConfinedFileSync(
     );
     try {
       const fstat = fstatSync(fd);
-      if (!fstat.isFile()) return null;
-      return readFileSync(fd, "utf8");
+      if (!fstat.isFile() || fstat.dev !== stat.dev || fstat.ino !== stat.ino) return null;
+      if (!firstLineOnly) return readFileSync(fd, "utf8");
+      const chunks: Buffer[] = [];
+      const chunk = Buffer.alloc(4096);
+      for (let remaining = fstat.size; remaining > 0;) {
+        const count = readSync(fd, chunk, 0, Math.min(chunk.length, remaining), null);
+        if (count === 0) break;
+        const newline = chunk.subarray(0, count).indexOf(0x0a);
+        chunks.push(Buffer.from(chunk.subarray(0, newline === -1 ? count : newline)));
+        if (newline !== -1) break;
+        remaining -= count;
+      }
+      return Buffer.concat(chunks).toString("utf8");
     } finally {
       closeSync(fd);
     }
@@ -211,7 +226,6 @@ export function validateCampaignSessionLink(
     env?: NodeJS.ProcessEnv;
     expectedHarnessSessionId?: string;
     expectedTraceSeq0Sha256?: string;
-    expectedTraceLine0?: PersistedCampaignTraceLine;
   } = {},
 ): CampaignSessionLinkResult {
   if (!tracePath || tracePath.includes("\0")) {
@@ -223,8 +237,8 @@ export function validateCampaignSessionLink(
     const resolvedTrace = resolve(tracePath);
     const campaignDir = dirname(resolvedTrace);
     const sessionRoot = dirname(campaignDir);
-    if (basename(campaignDir) !== "campaign") {
-      return { ok: false, reason: "trace parent directory is not campaign" };
+    if (basename(campaignDir) !== "campaign" || basename(resolvedTrace) !== "trace.jsonl") {
+      return { ok: false, reason: "not the campaign store's trace.jsonl" };
     }
     if (!basename(sessionRoot).startsWith(CAMPAIGN_SESSION_DIR_PREFIX)) {
       return {
@@ -327,32 +341,20 @@ export function validateCampaignSessionLink(
         reason: "session-binding.json traceSeq0Sha256 does not match trace",
       };
     }
-    if (options.expectedTraceLine0 !== undefined) {
-      const line0 = options.expectedTraceLine0;
-      const ev0 = line0.event;
-      const line0SessionId =
-        line0.seq === 0 &&
-        ev0 !== null &&
-        typeof ev0 === "object" &&
-        !Array.isArray(ev0) &&
-        ev0.channel === "agent" &&
-        ev0.op === "open" &&
-        typeof (ev0 as { sessionId?: unknown }).sessionId === "string"
-          ? (ev0 as { sessionId: string }).sessionId
-          : undefined;
-      if (line0SessionId !== manifest.id) {
-        return {
-          ok: false,
-          reason:
-            "trace seq 0 does not bind matching sessionId for session.json",
-        };
-      }
-      if (binding.traceSeq0Sha256 !== computeCampaignTraceSeq0Sha256(line0)) {
-        return {
-          ok: false,
-          reason: "session-binding.json traceSeq0Sha256 does not match trace",
-        };
-      }
+    const traceFirstLine = readRegularConfinedFileSync(realCampaignDir, realTracePath, true);
+    const firstLine = traceFirstLine === null ? null : parseCampaignTraceLines(traceFirstLine);
+    const line0 = firstLine?.ok ? firstLine.lines[0] : undefined;
+    const event0 = line0?.event;
+    if (
+      !line0?.entry.accepted ||
+      event0?.channel !== "agent" ||
+      event0.op !== AgentOps.open ||
+      event0.sessionId !== manifest.id
+    ) {
+      return { ok: false, reason: "trace seq 0 is not an accepted open for this session" };
+    }
+    if (binding.traceSeq0Sha256 !== computeCampaignTraceSeq0Sha256(line0)) {
+      return { ok: false, reason: "session-binding.json traceSeq0Sha256 does not match trace" };
     }
 
     if (options.expectedHarnessSessionId !== undefined) {
@@ -420,7 +422,7 @@ export function commitReplayedReceiptsAtomically(params: {
     );
   }
 
-  const assertLinkAndTargetUnchanged = (phase: string) => {
+  const assertDirectoryUnchanged = (phase: string) => {
     const dirStat = lstatSync(initialLink.realCampaignDir);
     if (
       dirStat.isSymbolicLink() ||
@@ -433,6 +435,10 @@ export function commitReplayedReceiptsAtomically(params: {
       );
     }
 
+  };
+
+  const assertLinkAndTargetUnchanged = (phase: string) => {
+    assertDirectoryUnchanged(phase);
     const recheck = validateCampaignSessionLink(tracePath, {
       ...(tempRoot !== undefined ? { tempRoot } : {}),
       ...(env !== undefined ? { env } : {}),
@@ -518,6 +524,8 @@ export function commitReplayedReceiptsAtomically(params: {
     beforeRenameHook?.();
 
     const targetPath = assertLinkAndTargetUnchanged("pre-rename");
+    // Last pathname check before rename; Node has no directory-relative rename.
+    assertDirectoryUnchanged("pre-rename");
     renameSync(tmpPath, targetPath);
     renamed = true;
   } finally {

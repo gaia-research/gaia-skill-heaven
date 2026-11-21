@@ -448,7 +448,7 @@ export function main(argv: string[]): number {
       : undefined;
     const initialSessionLink = validateCampaignSessionLink(
       args.campaignReplayReceipts,
-      { env: process.env, expectedTraceSeq0Sha256, expectedTraceLine0 },
+      { env: process.env, expectedTraceSeq0Sha256 },
     );
 
     const receiptsPath = join(dirname(args.campaignReplayReceipts), "receipts.jsonl");
