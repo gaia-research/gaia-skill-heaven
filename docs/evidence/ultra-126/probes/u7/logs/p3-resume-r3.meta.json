@@ -1,0 +1,17 @@
+{
+  "cell": "P3-resume",
+  "run": 3,
+  "paneId": "w31:p3T",
+  "harnessVersion": "2.1.330",
+  "sidPrefix": "4b2ccf29",
+  "excludedSkill": "langgenius/frontend-code-review",
+  "charterExcludedRefused": true,
+  "skillsDirCount": 0,
+  "sessionDirsCount": 1,
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "compactBoundaries": [],
+  "sessionStartHooks": [],
+  "assistantMessages": 10
+}

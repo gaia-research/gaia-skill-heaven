@@ -1,0 +1,25 @@
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>
+
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign status is idle: no campaign is open. The state is UNARMED, with no charter, no recon, and an empty queue. Steering is at "med" with search "open", and completed/total are both 0.
+
+  To start one, a campaign needs an open with a goal, repositories or work universe, and acceptance commands. Tell me the goal and I'll set it up.
+
+✻ Churned for 3s · done 6:48 AM
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+⏺ Calling skill-summon 2 times…
+  ⎿  "langgenius/frontend-code-review"
+
+✽ Noodling… (4s · ↓ 584 tokens · thinking)
+                                                                                                                                                                                           ◐ medium · /effort
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt
