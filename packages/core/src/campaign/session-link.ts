@@ -508,9 +508,9 @@ export function commitReplayedReceiptsAtomically(params: {
       0o600,
     );
     try {
-      writeAllSync(tmpFd, content);
       const stat = fstatSync(tmpFd);
       tmpStat = { dev: Number(stat.dev), ino: Number(stat.ino) };
+      writeAllSync(tmpFd, content);
     } finally {
       closeSync(tmpFd);
     }

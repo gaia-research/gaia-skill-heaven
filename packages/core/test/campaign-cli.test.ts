@@ -1472,6 +1472,44 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       expect(readdirSync(externalDir).filter((f) => f.startsWith(".receipts.jsonl.tmp-"))).toEqual([]);
       expect(readdirSync(movedAway).filter((f) => f.startsWith(".receipts.jsonl.tmp-"))).toEqual([]);
     }
+
+    // 3. Write failure after opening temp file still cleans up the partial temp file
+    {
+      const { campaignDir, sessionId } = makeDisposableSessionCampaignDir();
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId);
+      const receiptsPath = join(campaignDir, "receipts.jsonl");
+      writeFileSync(receiptsPath, originalContent, "utf8");
+
+      const parsedTrace = parseCampaignTraceLines(readFileSync(tracePath, "utf8"));
+      const seq0Sha = parsedTrace.ok ? computeCampaignTraceSeq0Sha256(parsedTrace.lines[0]!) : undefined;
+      const initialLink = validateCampaignSessionLink(tracePath, { expectedTraceSeq0Sha256: seq0Sha });
+      expect(initialLink.ok).toBe(true);
+      if (!initialLink.ok) throw new Error(initialLink.reason);
+
+      const fd = openSync(receiptsPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const readStat = fstatSync(fd);
+      closeSync(fd);
+
+      const throwingContent = {
+        [Symbol.toPrimitive]() {
+          throw new Error("simulated disk-full write failure");
+        },
+      } as unknown as string;
+
+      expect(() =>
+        commitReplayedReceiptsAtomically({
+          tracePath,
+          initialLink,
+          readStat,
+          content: throwingContent,
+          expectedTraceSeq0Sha256: seq0Sha,
+        }),
+      ).toThrow();
+
+      expect(readFileSync(receiptsPath, "utf8")).toBe(originalContent);
+      expect(readdirSync(campaignDir).filter((f) => f.startsWith(".receipts.jsonl.tmp-"))).toEqual([]);
+    }
   });
 
   it("refuses cross-session trace transplant even when both sessions share identical goal/open payload (F6b)", () => {
