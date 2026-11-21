@@ -302,7 +302,8 @@ export const COMMITTED_CATALOG_T8_REVIEW: Readonly<
     "addy-osmani/code-simplification": null,
     "addy-osmani/constraint-driven-development": null,
     "addy-osmani/context-engineering": null,
-    "addy-osmani/deprecation-and-migration": null,
+    "addy-osmani/deprecation-and-migration":
+      PublishDenyListClasses.schemaQueueMigrations,
     "addy-osmani/documentation-and-adrs": null,
     "addy-osmani/doubt-driven-development": null,
     "addy-osmani/frontend-ui-engineering": null,
@@ -738,7 +739,7 @@ const DESTRUCTIVE_INFRA_RE =
   /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
 
 const IRREVERSIBLE_MIGRATION_RE =
-  /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?)\b/i;
+  /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
 
 export function classifyPublishDenyListClass(params: {
   doc?: (Pick<

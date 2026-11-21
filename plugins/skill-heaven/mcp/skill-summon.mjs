@@ -30675,7 +30675,7 @@ var COMMITTED_CATALOG_T8_REVIEW = Object.freeze({
   "addy-osmani/code-simplification": null,
   "addy-osmani/constraint-driven-development": null,
   "addy-osmani/context-engineering": null,
-  "addy-osmani/deprecation-and-migration": null,
+  "addy-osmani/deprecation-and-migration": PublishDenyListClasses.schemaQueueMigrations,
   "addy-osmani/documentation-and-adrs": null,
   "addy-osmani/doubt-driven-development": null,
   "addy-osmani/frontend-ui-engineering": null,
@@ -31086,7 +31086,7 @@ function hasUnnegatedHostedWrite(corpus) {
 }
 var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
 var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
-var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?)\b/i;
+var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
 function classifyPublishDenyListClass(params) {
   const { doc, skill } = params;
   const explicit = asDenyListClass(doc?.denyListClass) ?? asDenyListClass(skill?.denyListClass) ?? asDenyListClass(skill?.frontmatter?.["deny-list-class"]) ?? asDenyListClass(skill?.frontmatter?.["publish-class"]) ?? asDenyListClass(skill?.frontmatter?.["denyListClass"]);

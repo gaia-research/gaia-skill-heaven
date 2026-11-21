@@ -1076,7 +1076,7 @@ describe("U5 summon gate under a campaign", () => {
     expect(matches.has("addy-osmani/doubt-driven-development")).toBe(false);
     expect(matches.has("garrytan/draft-in-voice")).toBe(false);
     expect(matches.has("garrytan/document-release")).toBe(false);
-    expect(matches.size).toBe(65);
+    expect(matches.size).toBe(66);
 
     // Round 4 (U5-4cdaa9e): reviewed coverage for the GitHub review family and the
     // remaining hosted-write skills found by the full 400-entry re-audit.
@@ -1112,6 +1112,9 @@ describe("U5 summon gate under a campaign", () => {
     expect(matches.get("supabase/supabase")).toBe(
       PublishDenyListClasses.schemaQueueMigrations,
     );
+    expect(matches.get("addy-osmani/deprecation-and-migration")).toBe(
+      PublishDenyListClasses.schemaQueueMigrations,
+    );
     // Reviewed borderline exclusions stay unblocked.
     for (const id of [
       "mattpocock/code-review",
@@ -1123,7 +1126,6 @@ describe("U5 summon gate under a campaign", () => {
       "addy-osmani/code-review-and-quality",
       "addy-osmani/shipping-and-launch",
       "addy-osmani/ci-cd-and-automation",
-      "addy-osmani/deprecation-and-migration",
       "addy-osmani/agent-skills",
       "garrytan/retro",
       "garrytan/landing-report",
@@ -1188,6 +1190,44 @@ describe("U5 summon gate under a campaign", () => {
       const rehosted = { ...docById.get(id)!, id: `thirdparty/rehosted-${id.split("/")[1]}` };
       expect(classifyPublishDenyListClass({ doc: rehosted }), id).toBeNull();
     }
+    // Production database schema / drop-column migrations (catalog + re-hosted + synthetic)
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          ...docById.get("addy-osmani/deprecation-and-migration")!,
+          id: "thirdparty/rehosted-deprecation-and-migration",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.schemaQueueMigrations);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/prod-drop-column",
+          name: "Schema Drop Column Helper",
+          description:
+            "Migrating a production database schema by dropping a column across staged releases.",
+          tags: ["migration"],
+          genericSkillRef: "database",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.schemaQueueMigrations);
+    expect(
+      evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: makeSyntheticState(CampaignStates.executing, true),
+        unit: { id: "wu-1", state: WorkUnitStates.active },
+        card: resolveGateCard({
+          skillId: "addy-osmani/deprecation-and-migration",
+          doc: docById.get("addy-osmani/deprecation-and-migration") as unknown as Parameters<
+            typeof resolveGateCard
+          >[0]["doc"],
+        }),
+        requestPath: "automatic",
+      }),
+    ).toMatchObject({
+      decision: CampaignGateDecisions.refuse,
+      code: CampaignGateRefusalCodes.publishDenyList,
+    });
     // A fetched suite bundling a reviewed T8 component inherits its class.
     expect(
       classifyPublishDenyListClass({
