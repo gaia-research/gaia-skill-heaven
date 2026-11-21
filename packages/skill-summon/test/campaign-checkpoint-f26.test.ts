@@ -213,7 +213,6 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
       store.state,
       { channel: "operator", op: "checkpoint" },
       store.trace.length,
-      { authorize: () => true },
     );
     expect(stepped.entry.accepted).toBe(false);
     expect(stepped.state.state).toBe(CampaignStates.executing);

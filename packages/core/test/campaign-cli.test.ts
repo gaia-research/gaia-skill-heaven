@@ -309,10 +309,7 @@ describe("campaign CLI flags (--campaign-verify, --campaign-explain)", () => {
         incidentId: "inc-person",
         answer: "ok",
       }), // EXPLORE
-      createCampaignOperatorEvent(opCap, {
-        channel: "operator",
-        op: "checkpoint",
-      }), // CHECKPOINT
+      { channel: "agent", op: "checkpoint" }, // CHECKPOINT
       createCampaignEngineEvent(engCap, {
         channel: "engine",
         op: "verify",
