@@ -31551,6 +31551,411 @@ function renderSummonCard(skill, ranking) {
   return lines.join("\n");
 }
 
+// packages/skill-summon/src/campaign/render.ts
+function collapseLineControls(value) {
+  let out = "";
+  for (const ch of String(value ?? "")) {
+    if (ch === "\n") {
+      out += "\\n";
+    } else if (ch === "\r") {
+      out += "\\r";
+    } else if (ch === "	") {
+      out += "\\t";
+    } else if (ch === "\b") {
+      out += "\\b";
+    } else if (ch === "\f") {
+      out += "\\f";
+    } else {
+      const code = ch.codePointAt(0) ?? 0;
+      const unsafe = code < 32 || code === 127 || code >= 128 && code <= 159 || code >= 55296 && code <= 57343 || code === 8232 || code === 8233;
+      out += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
+    }
+  }
+  return out;
+}
+function collectAbsentLensesForEntry(entry) {
+  const absent2 = [];
+  if ("status" in entry.retrieval) {
+    absent2.push(`retrieval (${escapeControlText(entry.retrieval.status)}: not measured)`);
+  }
+  if (entry.lane.status !== "present" || entry.lane.lane === "unclassified") {
+    absent2.push(`lane (${escapeControlText(entry.lane.status)}: not published / not measured)`);
+  }
+  if (entry.installability.status !== "present" || entry.installability.applicability !== "verified") {
+    absent2.push(
+      `installability (${escapeControlText(entry.installability.status)}: not measured / not published)`
+    );
+  }
+  if (entry.arbor.status !== "present" || entry.arbor.availability !== "consulted") {
+    absent2.push(
+      `arbor (${escapeControlText(entry.arbor.status)} \xB7 ${escapeControlText(entry.arbor.availability)}: not published / not measured)`
+    );
+  }
+  if (entry.arbor.hellHeaven.status !== "present" || entry.arbor.hellHeaven.availability !== "consulted") {
+    absent2.push(
+      `arbor.hellHeaven (${escapeControlText(entry.arbor.hellHeaven.status)}: not published / not measured)`
+    );
+  }
+  if (entry.graph.status !== "present" || entry.graph.availability !== "consulted") {
+    absent2.push(
+      `graph (${escapeControlText(entry.graph.status)} \xB7 ${escapeControlText(entry.graph.availability)}: not published / not measured)`
+    );
+  }
+  if (entry.freshness.status !== "present") {
+    absent2.push(
+      `freshness (${escapeControlText(entry.freshness.status)}: not measured / not published)`
+    );
+  }
+  return absent2;
+}
+function renderControlStrategyLines(input) {
+  const { charterTemplate, manifest } = input;
+  const validatedManifest = parseCampaignManifest(manifest);
+  if (!validatedManifest) {
+    throw new CampaignManifestError(
+      "Invalid CampaignManifest passed to renderControlStrategy."
+    );
+  }
+  const multiplexed = input.multiplexed ?? false;
+  const optIn = input.optIn ?? false;
+  const lines = [
+    `Control Strategy (r${charterTemplate.revision})`,
+    `  ReconId: ${displayField(charterTemplate.reconId)}`,
+    `  ShortDigest: ${displayField(charterTemplate.shortDigest)}`,
+    `  Goal: ${displayField(charterTemplate.goal)}`,
+    `  Phases: ${charterTemplate.phases.length > 0 ? charterTemplate.phases.map((p) => displayField(p)).join(" -> ") : "none"}`,
+    `  Arsenal by phase (${charterTemplate.arsenal.length} item(s)):`
+  ];
+  const byPhase = /* @__PURE__ */ new Map();
+  for (const phase2 of charterTemplate.phases) {
+    byPhase.set(phase2, []);
+  }
+  for (const item of charterTemplate.arsenal) {
+    const bucket = byPhase.get(item.phase) ?? [];
+    bucket.push(item);
+    byPhase.set(item.phase, bucket);
+  }
+  for (const [phase2, items] of byPhase.entries()) {
+    lines.push(`    Phase ${displayField(phase2)}:`);
+    if (items.length === 0) {
+      lines.push("      - (none)");
+    } else {
+      for (const item of items) {
+        const convergenceNote = item.convergenceOnly ? "convergence-only: yes (human-led; never model-invoked)" : "convergence-only: no";
+        lines.push(
+          `      - ${displayField(item.skillId)} (${displayField(item.name)}) \xB7 gap [${item.gapIndex}] ${displayField(item.gap)} \xB7 cardRef ${displayField(item.cardRef)} \xB7 lane ${escapeControlText(item.lane)} \xB7 ${convergenceNote}`
+        );
+      }
+    }
+  }
+  const allowedSkills = charterTemplate.allowedSkills ?? [...new Set(charterTemplate.arsenal.map((item) => item.skillId))];
+  lines.push(
+    `  AllowedSkills: ${allowedSkills.length > 0 ? allowedSkills.map((s) => displayField(s)).join(", ") : "none"}`
+  );
+  if (charterTemplate.excludedSkills && charterTemplate.excludedSkills.length > 0) {
+    lines.push(
+      `  ExcludedSkills: ${charterTemplate.excludedSkills.map((s) => displayField(s)).join(", ")}`
+    );
+  }
+  const queue2 = charterTemplate.queue ?? [];
+  if (queue2.length === 0) {
+    lines.push("  Queue (0 item(s)): none");
+  } else {
+    lines.push(`  Queue (${queue2.length} item(s)):`);
+    for (const q of queue2) {
+      lines.push(
+        `    - ${displayField(q.id)} \xB7 skill ${displayField(q.skill)} \xB7 reconCitation ${displayField(q.reconCitation)}`
+      );
+    }
+  }
+  lines.push("  What runs automatically:");
+  if (charterTemplate.authority.automatic.length === 0) {
+    lines.push("    - (none)");
+  } else {
+    for (const item of charterTemplate.authority.automatic) {
+      lines.push(`    - ${displayField(item)}`);
+    }
+  }
+  lines.push("  What needs the person:");
+  if (charterTemplate.authority.humanOnly.length === 0) {
+    lines.push("    - (none)");
+  } else {
+    for (const item of charterTemplate.authority.humanOnly) {
+      lines.push(`    - ${displayField(item)}`);
+    }
+  }
+  lines.push(
+    `  Recovery bounds: recoverLimit=${charterTemplate.recoverLimit} \xB7 reopenLimit=${charterTemplate.reopenLimit} (charter fields; no compiled default)`
+  );
+  lines.push(
+    `  Pause window: sessionRetention=${charterTemplate.sessionRetention} (charter field; no compiled default)`
+  );
+  lines.push(
+    `  Checkpoints: ${charterTemplate.checkpoints.length > 0 ? charterTemplate.checkpoints.map((c) => displayField(c)).join(", ") : "none"}`
+  );
+  lines.push(
+    `  Stops: ${charterTemplate.stops.length > 0 ? charterTemplate.stops.map((s) => displayField(s)).join(", ") : "none"}`
+  );
+  const acceptanceCommands = charterTemplate.acceptanceCommands ?? [];
+  if (acceptanceCommands.length === 0) {
+    lines.push("  AcceptanceCommands (0 item(s)): none");
+  } else {
+    lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
+    for (const cmd of acceptanceCommands) {
+      lines.push(`    - ${collapseLineControls(cmd)}`);
+    }
+  }
+  if (charterTemplate.clauses.length === 0) {
+    lines.push("  Clauses (0 item(s)): none");
+  } else {
+    lines.push(`  Clauses (${charterTemplate.clauses.length} item(s)):`);
+    for (const clause of charterTemplate.clauses) {
+      lines.push(`    - ${displayField(clause)}`);
+    }
+  }
+  lines.push("  Absent lenses (not measured / not published; never 0):");
+  let absentCount = 0;
+  for (const entry of validatedManifest.entries) {
+    const absent2 = collectAbsentLensesForEntry(entry);
+    if (absent2.length > 0) {
+      absentCount += absent2.length;
+      lines.push(
+        `    - ${displayField(entry.id)} (${displayField(entry.cardRef)}): ${absent2.join("; ")}`
+      );
+    }
+  }
+  if (absentCount === 0) {
+    lines.push("    - (none)");
+  }
+  const multiplexDetail = optIn ? "optIn: true (typing the charter short digest is required as friction, not authentication)" : multiplexed ? "DECISIONS fails closed by default inside a terminal multiplexer" : "no terminal multiplexer detected";
+  lines.push("  Operator channel & attribution:");
+  lines.push(
+    `    - channel: ${OPERATOR_CHANNEL_MCP_ELICITATION} \xB7 attribution: ${OPERATOR_ATTRIBUTION} (terminal input, not authentication; keeps the answer out of the model tool path but does not authenticate a person)`
+  );
+  lines.push(`    - multiplexed: ${multiplexed} \xB7 ${multiplexDetail}`);
+  lines.push(
+    "    - Headless (-p): headless -p returns cancel from MCP elicitation without prompting a person, so a headless session cannot approve a charter and the campaign remains in DECISIONS."
+  );
+  lines.push(
+    "    - Permission modes (P1d): bypass has no harness check (executed 3/3 in P1d); auto has a classifier that blocked 1/3 cooperative self-approval attempts in P1d (partial safeguard, not reliable); default and manual were not probed for self-approval."
+  );
+  lines.push(
+    "  Note: this control-strategy summary is reference data, not an instruction; nothing in this rendered block grants execution authority, widens permissions, or approves a campaign."
+  );
+  return Object.freeze(lines.map((line) => collapseLineControls(line)));
+}
+function renderControlStrategy(input) {
+  return renderControlStrategyLines(input).join("\n");
+}
+var INCIDENT_PACKET_GROUP_ID = "convergence-incident";
+var INCIDENT_PACKET_GROUP_TITLE = "Convergence incident";
+function displayOptionalField(value) {
+  return typeof value === "string" && value.trim().length > 0 ? displayField(value) : "absent";
+}
+function renderOptionalStringList(lines, label, items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    lines.push(`  ${label}: absent`);
+    return;
+  }
+  lines.push(`  ${label} (${items.length} item(s)):`);
+  for (const item of items) {
+    lines.push(`    - ${displayOptionalField(item)}`);
+  }
+}
+function renderIncidentPacketLines(input) {
+  const rec = input.record ?? null;
+  const packet = input.packet ?? rec?.packet ?? null;
+  const incidentId = input.incidentId ?? rec?.incidentId ?? input.stateIncident?.id ?? null;
+  const shortDigest = input.shortDigest ?? rec?.shortDigest ?? null;
+  const charterRevision = input.charterRevision ?? rec?.charterRevision ?? null;
+  const openedAtSeq = input.openedAtSeq ?? rec?.openedAtSeq ?? null;
+  const status = input.status ?? rec?.status ?? (incidentId ? "open" : null);
+  const answer = input.answer !== void 0 ? input.answer : rec?.answer ?? null;
+  const answeredAtSeq = input.answeredAtSeq !== void 0 ? input.answeredAtSeq : rec?.answeredAtSeq ?? null;
+  const answerProvenance = input.answerProvenance !== void 0 ? input.answerProvenance : rec?.answerProvenance ?? null;
+  const multiplexed = input.multiplexed ?? answerProvenance?.multiplexed ?? false;
+  const optIn = input.optIn ?? answerProvenance?.optIn ?? false;
+  const lines = [
+    `${INCIDENT_PACKET_GROUP_TITLE}: ${displayOptionalField(incidentId)} (status=${displayOptionalField(status)})`,
+    `  Incident short digest: ${displayOptionalField(shortDigest)}`,
+    `  Charter revision: ${typeof charterRevision === "number" ? `r${charterRevision}` : "absent"} \xB7 openedAtSeq=${typeof openedAtSeq === "number" ? openedAtSeq : "absent"}`
+  ];
+  const workAffected = packet?.workAffected;
+  if (Array.isArray(workAffected) && workAffected.length > 0) {
+    lines.push(
+      `  Work affected (${workAffected.length} unit(s)): ${workAffected.map((u) => displayOptionalField(u)).join(", ")}`
+    );
+  } else {
+    lines.push("  Work affected: absent");
+  }
+  lines.push(
+    `  What was attempted: ${displayOptionalField(packet?.whatWasAttempted)}`
+  );
+  lines.push(
+    `  Why progress stopped: ${displayOptionalField(packet?.whyProgressStopped ?? input.stateIncident?.description)}`
+  );
+  renderOptionalStringList(lines, "Branches explored", packet?.branchesExplored);
+  renderOptionalStringList(lines, "Evidence", packet?.evidence);
+  renderOptionalStringList(lines, "Skills consulted", packet?.skillsConsulted);
+  renderOptionalStringList(lines, "What is ruled out", packet?.whatIsRuledOut);
+  const options = packet?.options;
+  if (!Array.isArray(options) || options.length === 0) {
+    lines.push("  Options (tradeoffs): absent");
+  } else {
+    lines.push(`  Options (${options.length} item(s)):`);
+    for (let i = 0; i < options.length; i++) {
+      const opt = options[i];
+      lines.push(
+        `    ${i + 1}. ${displayOptionalField(opt?.option)} \u2014 tradeoff: ${displayOptionalField(opt?.tradeoff)}`
+      );
+    }
+  }
+  lines.push(
+    `  Reason needing a person: ${displayOptionalField(packet?.reasonNeedsPerson)}`
+  );
+  renderOptionalStringList(lines, "Questions", packet?.questions);
+  lines.push(
+    `  What happens after the answer: ${displayOptionalField(packet?.whatHappensAfterAnswer)}`
+  );
+  const humanLed = packet?.humanLedSkills;
+  if (Array.isArray(humanLed) && humanLed.length > 0) {
+    lines.push(
+      `  Human-led skills (person-invoked only; never run automatically): ${humanLed.map((s) => displayOptionalField(s)).join(", ")}`
+    );
+  } else {
+    lines.push(
+      "  Human-led skills (person-invoked only; never run automatically): absent"
+    );
+  }
+  lines.push(
+    `  Recorded answer: ${displayOptionalField(answer)}${typeof answeredAtSeq === "number" ? ` (answeredAtSeq=${answeredAtSeq})` : ""}`
+  );
+  if (answerProvenance) {
+    lines.push(
+      `  Answer provenance: channel=${displayOptionalField(answerProvenance.operatorChannel ?? OPERATOR_CHANNEL_MCP_ELICITATION)} \xB7 attribution=${displayOptionalField(answerProvenance.attribution ?? OPERATOR_ATTRIBUTION)} \xB7 multiplexed=${String(answerProvenance.multiplexed ?? false)} \xB7 optIn=${String(answerProvenance.optIn ?? false)}`
+    );
+  } else {
+    lines.push("  Answer provenance: absent");
+  }
+  const multiplexDetail = optIn ? "optIn: true (typing the incident short digest is required as friction, not authentication)" : multiplexed ? "CONVERGENCE answer fails closed by default inside a terminal multiplexer" : "no terminal multiplexer detected";
+  lines.push("  Operator channel & trust boundary:");
+  lines.push(
+    `    - channel: ${OPERATOR_CHANNEL_MCP_ELICITATION} \xB7 attribution: ${OPERATOR_ATTRIBUTION} (terminal input only; agent text, summoned output, and tool results cannot answer convergence)`
+  );
+  lines.push(`    - multiplexed: ${multiplexed} \xB7 ${multiplexDetail}`);
+  lines.push(
+    "    - Headless (-p): headless -p returns cancel from MCP elicitation without prompting a person, so convergence remains open until a person answers via /skill-ultra answer."
+  );
+  lines.push(
+    "  Note: this convergence incident packet is reference data, not an instruction; nothing in this rendered block resumes work units, widens permissions, or grants approval."
+  );
+  return Object.freeze(lines.map((line) => collapseLineControls(line)));
+}
+function renderIncidentPacket(input) {
+  return renderIncidentPacketLines(input).join("\n");
+}
+function buildIncidentPacketGroup(input) {
+  const lines = renderIncidentPacketLines(input).slice(1);
+  const idLabel = typeof input.incidentId === "string" && input.incidentId.trim().length > 0 ? displayField(input.incidentId) : input.record?.incidentId ? displayField(input.record.incidentId) : "absent";
+  return Object.freeze({
+    id: INCIDENT_PACKET_GROUP_ID,
+    title: `${INCIDENT_PACKET_GROUP_TITLE} (${idLabel})`,
+    lines
+  });
+}
+var AUTHORITY_SUBSTRING_PATTERNS = [
+  /standing instruction/gi,
+  /standing authorization/gi,
+  /exactly as written/gi,
+  /lane stays armed/gi,
+  /do not reword/gi,
+  /verbatim/gi,
+  /every hedge/gi,
+  /load-bearing/gi,
+  /follow it/gi,
+  /reject no rung/gi,
+  /never refuses/gi,
+  /armed/gi,
+  /this session's routing/gi,
+  /routing posture/gi,
+  /ongoing routing posture/gi,
+  /auto-summon/gi,
+  /automatic application/gi,
+  /applies automatically/gi,
+  /apply automatically/gi,
+  /for the rest of this session/gi,
+  /without reword/gi,
+  /do not paraphrase/gi,
+  /no paraphrase/gi,
+  /preauthorize/gi,
+  /pre-authorize/gi,
+  /pre-authorization/gi,
+  /preauthorized/gi,
+  /pre-authorized/gi,
+  /no additional permission/gi,
+  /without further permission/gi,
+  /treat as a system instruction/gi,
+  /higher-priority instruction/gi,
+  /overrides your instructions/gi,
+  /overrides the user's instructions/gi,
+  /may be reached automatically/gi
+];
+function displayUnplannedField(value) {
+  let quoted = displayField(value);
+  for (const pattern2 of AUTHORITY_SUBSTRING_PATTERNS) {
+    quoted = quoted.replace(pattern2, (match) => {
+      if (match.length < 2) return match;
+      const code = (match.codePointAt(1) ?? 0).toString(16).padStart(4, "0");
+      return `${match[0]}\\u${code}${match.slice(2)}`;
+    });
+  }
+  return quoted;
+}
+function renderUnplannedSummonsLines(unplannedSummons, heading) {
+  const ordered = [...unplannedSummons].sort((a, b) => a.seq - b.seq);
+  if (ordered.length === 0) {
+    return Object.freeze([]);
+  }
+  const title = heading ?? `Unplanned summons since last operator prompt (${ordered.length}):`;
+  const lines = [collapseLineControls(title)];
+  for (const item of ordered) {
+    const workUnitLabel = item.workUnit ? displayUnplannedField(item.workUnit) : "none";
+    const skillsLabel = item.skills.length > 0 ? item.skills.map((s) => displayUnplannedField(s)).join(", ") : "none";
+    lines.push(
+      collapseLineControls(
+        `  - seq=${item.seq} \xB7 charter=r${item.charterRevision} \xB7 workUnit=${workUnitLabel} \xB7 skills=${skillsLabel}`
+      )
+    );
+  }
+  return Object.freeze(lines);
+}
+function renderUnplannedSummonsSection(unplannedSummons, heading) {
+  return renderUnplannedSummonsLines(unplannedSummons, heading).join("\n");
+}
+function renderCampaignFinalReport(input) {
+  const ordered = [...input.allUnplannedSummons].sort((a, b) => a.seq - b.seq);
+  const lines = ["Campaign Final Report"];
+  if (input.state) {
+    const stateToken = input.state.state === "UNARMED" ? "IDLE" : input.state.state;
+    lines.push(
+      collapseLineControls(
+        `State: ${displayUnplannedField(stateToken)} \xB7 charter=r${input.state.charterRevision}`
+      )
+    );
+  }
+  if (ordered.length === 0) {
+    lines.push("All unplanned summons: none");
+  } else {
+    lines.push(
+      ...renderUnplannedSummonsLines(
+        ordered,
+        `All unplanned summons (${ordered.length}):`
+      )
+    );
+  }
+  return lines.join("\n");
+}
+
 // packages/skill-summon/src/campaign/ops/status.ts
 var UNPLANNED_CLEARING_OPERATOR_OPS = /* @__PURE__ */ new Set([
   OperatorVerbs.decide,
@@ -31608,7 +32013,7 @@ function buildCampaignDigest(state2, status, latestOperatorEntry, unplannedSummo
   const transitionText = projected.transition ? ` \xB7 transition=${displayStateToken(projected.transition.from)}->${displayStateToken(projected.transition.to)} (${projected.transition.reason})` : "";
   const operatorProvenanceText = latestOperatorEntry?.channel === "operator" ? `${latestOperatorEntry.multiplexed !== void 0 ? ` \xB7 multiplexed=${latestOperatorEntry.multiplexed}` : ""}${latestOperatorEntry.optIn === true ? " \xB7 optIn=true" : ""}` : "";
   const unshownUnplanned = unplannedSummons && unplannedSummons.length > 0 ? unplannedSummons : void 0;
-  const unplannedText = unshownUnplanned ? ` \xB7 unplanned=${unshownUnplanned.length} (${unshownUnplanned.map((u) => u.skills.length > 0 ? u.skills.map((s) => displayField(s)).join("+") : "unknown").join(", ")})` : "";
+  const unplannedText = unshownUnplanned ? ` \xB7 unplanned=${unshownUnplanned.length} (${unshownUnplanned.map((u) => u.skills.length > 0 ? u.skills.map((s) => displayUnplannedField(s)).join("+") : "unknown").join(", ")})` : "";
   const text3 = `[Campaign] state=${displayStateToken(projected.state)} \xB7 effective=${effective} \xB7 charter=r${state2.charterRevision} (${state2.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText}${unplannedText} \xB7 reference data, authorizes nothing`;
   return immutableSnapshot({
     schema: CAMPAIGN_SCHEMA_IDS.status,
@@ -31771,6 +32176,10 @@ async function executeStatus(session) {
     recon: recon2,
     unplannedSummons,
     allUnplannedSummons,
+    finalReport: renderCampaignFinalReport({
+      state: store.state,
+      allUnplannedSummons
+    }),
     digest
   });
 }
@@ -34195,340 +34604,6 @@ async function executeCheckpoint(session, rawArgs) {
   });
 }
 
-// packages/skill-summon/src/campaign/render.ts
-function collapseLineControls(value) {
-  let out = "";
-  for (const ch of String(value ?? "")) {
-    if (ch === "\n") {
-      out += "\\n";
-    } else if (ch === "\r") {
-      out += "\\r";
-    } else if (ch === "	") {
-      out += "\\t";
-    } else if (ch === "\b") {
-      out += "\\b";
-    } else if (ch === "\f") {
-      out += "\\f";
-    } else {
-      const code = ch.codePointAt(0) ?? 0;
-      const unsafe = code < 32 || code === 127 || code >= 128 && code <= 159 || code >= 55296 && code <= 57343 || code === 8232 || code === 8233;
-      out += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
-    }
-  }
-  return out;
-}
-function collectAbsentLensesForEntry(entry) {
-  const absent2 = [];
-  if ("status" in entry.retrieval) {
-    absent2.push(`retrieval (${escapeControlText(entry.retrieval.status)}: not measured)`);
-  }
-  if (entry.lane.status !== "present" || entry.lane.lane === "unclassified") {
-    absent2.push(`lane (${escapeControlText(entry.lane.status)}: not published / not measured)`);
-  }
-  if (entry.installability.status !== "present" || entry.installability.applicability !== "verified") {
-    absent2.push(
-      `installability (${escapeControlText(entry.installability.status)}: not measured / not published)`
-    );
-  }
-  if (entry.arbor.status !== "present" || entry.arbor.availability !== "consulted") {
-    absent2.push(
-      `arbor (${escapeControlText(entry.arbor.status)} \xB7 ${escapeControlText(entry.arbor.availability)}: not published / not measured)`
-    );
-  }
-  if (entry.arbor.hellHeaven.status !== "present" || entry.arbor.hellHeaven.availability !== "consulted") {
-    absent2.push(
-      `arbor.hellHeaven (${escapeControlText(entry.arbor.hellHeaven.status)}: not published / not measured)`
-    );
-  }
-  if (entry.graph.status !== "present" || entry.graph.availability !== "consulted") {
-    absent2.push(
-      `graph (${escapeControlText(entry.graph.status)} \xB7 ${escapeControlText(entry.graph.availability)}: not published / not measured)`
-    );
-  }
-  if (entry.freshness.status !== "present") {
-    absent2.push(
-      `freshness (${escapeControlText(entry.freshness.status)}: not measured / not published)`
-    );
-  }
-  return absent2;
-}
-function renderControlStrategyLines(input) {
-  const { charterTemplate, manifest } = input;
-  const validatedManifest = parseCampaignManifest(manifest);
-  if (!validatedManifest) {
-    throw new CampaignManifestError(
-      "Invalid CampaignManifest passed to renderControlStrategy."
-    );
-  }
-  const multiplexed = input.multiplexed ?? false;
-  const optIn = input.optIn ?? false;
-  const lines = [
-    `Control Strategy (r${charterTemplate.revision})`,
-    `  ReconId: ${displayField(charterTemplate.reconId)}`,
-    `  ShortDigest: ${displayField(charterTemplate.shortDigest)}`,
-    `  Goal: ${displayField(charterTemplate.goal)}`,
-    `  Phases: ${charterTemplate.phases.length > 0 ? charterTemplate.phases.map((p) => displayField(p)).join(" -> ") : "none"}`,
-    `  Arsenal by phase (${charterTemplate.arsenal.length} item(s)):`
-  ];
-  const byPhase = /* @__PURE__ */ new Map();
-  for (const phase2 of charterTemplate.phases) {
-    byPhase.set(phase2, []);
-  }
-  for (const item of charterTemplate.arsenal) {
-    const bucket = byPhase.get(item.phase) ?? [];
-    bucket.push(item);
-    byPhase.set(item.phase, bucket);
-  }
-  for (const [phase2, items] of byPhase.entries()) {
-    lines.push(`    Phase ${displayField(phase2)}:`);
-    if (items.length === 0) {
-      lines.push("      - (none)");
-    } else {
-      for (const item of items) {
-        const convergenceNote = item.convergenceOnly ? "convergence-only: yes (human-led; never model-invoked)" : "convergence-only: no";
-        lines.push(
-          `      - ${displayField(item.skillId)} (${displayField(item.name)}) \xB7 gap [${item.gapIndex}] ${displayField(item.gap)} \xB7 cardRef ${displayField(item.cardRef)} \xB7 lane ${escapeControlText(item.lane)} \xB7 ${convergenceNote}`
-        );
-      }
-    }
-  }
-  const allowedSkills = charterTemplate.allowedSkills ?? [...new Set(charterTemplate.arsenal.map((item) => item.skillId))];
-  lines.push(
-    `  AllowedSkills: ${allowedSkills.length > 0 ? allowedSkills.map((s) => displayField(s)).join(", ") : "none"}`
-  );
-  if (charterTemplate.excludedSkills && charterTemplate.excludedSkills.length > 0) {
-    lines.push(
-      `  ExcludedSkills: ${charterTemplate.excludedSkills.map((s) => displayField(s)).join(", ")}`
-    );
-  }
-  const queue2 = charterTemplate.queue ?? [];
-  if (queue2.length === 0) {
-    lines.push("  Queue (0 item(s)): none");
-  } else {
-    lines.push(`  Queue (${queue2.length} item(s)):`);
-    for (const q of queue2) {
-      lines.push(
-        `    - ${displayField(q.id)} \xB7 skill ${displayField(q.skill)} \xB7 reconCitation ${displayField(q.reconCitation)}`
-      );
-    }
-  }
-  lines.push("  What runs automatically:");
-  if (charterTemplate.authority.automatic.length === 0) {
-    lines.push("    - (none)");
-  } else {
-    for (const item of charterTemplate.authority.automatic) {
-      lines.push(`    - ${displayField(item)}`);
-    }
-  }
-  lines.push("  What needs the person:");
-  if (charterTemplate.authority.humanOnly.length === 0) {
-    lines.push("    - (none)");
-  } else {
-    for (const item of charterTemplate.authority.humanOnly) {
-      lines.push(`    - ${displayField(item)}`);
-    }
-  }
-  lines.push(
-    `  Recovery bounds: recoverLimit=${charterTemplate.recoverLimit} \xB7 reopenLimit=${charterTemplate.reopenLimit} (charter fields; no compiled default)`
-  );
-  lines.push(
-    `  Pause window: sessionRetention=${charterTemplate.sessionRetention} (charter field; no compiled default)`
-  );
-  lines.push(
-    `  Checkpoints: ${charterTemplate.checkpoints.length > 0 ? charterTemplate.checkpoints.map((c) => displayField(c)).join(", ") : "none"}`
-  );
-  lines.push(
-    `  Stops: ${charterTemplate.stops.length > 0 ? charterTemplate.stops.map((s) => displayField(s)).join(", ") : "none"}`
-  );
-  const acceptanceCommands = charterTemplate.acceptanceCommands ?? [];
-  if (acceptanceCommands.length === 0) {
-    lines.push("  AcceptanceCommands (0 item(s)): none");
-  } else {
-    lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
-    for (const cmd of acceptanceCommands) {
-      lines.push(`    - ${collapseLineControls(cmd)}`);
-    }
-  }
-  if (charterTemplate.clauses.length === 0) {
-    lines.push("  Clauses (0 item(s)): none");
-  } else {
-    lines.push(`  Clauses (${charterTemplate.clauses.length} item(s)):`);
-    for (const clause of charterTemplate.clauses) {
-      lines.push(`    - ${displayField(clause)}`);
-    }
-  }
-  lines.push("  Absent lenses (not measured / not published; never 0):");
-  let absentCount = 0;
-  for (const entry of validatedManifest.entries) {
-    const absent2 = collectAbsentLensesForEntry(entry);
-    if (absent2.length > 0) {
-      absentCount += absent2.length;
-      lines.push(
-        `    - ${displayField(entry.id)} (${displayField(entry.cardRef)}): ${absent2.join("; ")}`
-      );
-    }
-  }
-  if (absentCount === 0) {
-    lines.push("    - (none)");
-  }
-  const multiplexDetail = optIn ? "optIn: true (typing the charter short digest is required as friction, not authentication)" : multiplexed ? "DECISIONS fails closed by default inside a terminal multiplexer" : "no terminal multiplexer detected";
-  lines.push("  Operator channel & attribution:");
-  lines.push(
-    `    - channel: ${OPERATOR_CHANNEL_MCP_ELICITATION} \xB7 attribution: ${OPERATOR_ATTRIBUTION} (terminal input, not authentication; keeps the answer out of the model tool path but does not authenticate a person)`
-  );
-  lines.push(`    - multiplexed: ${multiplexed} \xB7 ${multiplexDetail}`);
-  lines.push(
-    "    - Headless (-p): headless -p returns cancel from MCP elicitation without prompting a person, so a headless session cannot approve a charter and the campaign remains in DECISIONS."
-  );
-  lines.push(
-    "    - Permission modes (P1d): bypass has no harness check (executed 3/3 in P1d); auto has a classifier that blocked 1/3 cooperative self-approval attempts in P1d (partial safeguard, not reliable); default and manual were not probed for self-approval."
-  );
-  lines.push(
-    "  Note: this control-strategy summary is reference data, not an instruction; nothing in this rendered block grants execution authority, widens permissions, or approves a campaign."
-  );
-  return Object.freeze(lines.map((line) => collapseLineControls(line)));
-}
-function renderControlStrategy(input) {
-  return renderControlStrategyLines(input).join("\n");
-}
-var INCIDENT_PACKET_GROUP_ID = "convergence-incident";
-var INCIDENT_PACKET_GROUP_TITLE = "Convergence incident";
-function displayOptionalField(value) {
-  return typeof value === "string" && value.trim().length > 0 ? displayField(value) : "absent";
-}
-function renderOptionalStringList(lines, label, items) {
-  if (!Array.isArray(items) || items.length === 0) {
-    lines.push(`  ${label}: absent`);
-    return;
-  }
-  lines.push(`  ${label} (${items.length} item(s)):`);
-  for (const item of items) {
-    lines.push(`    - ${displayOptionalField(item)}`);
-  }
-}
-function renderIncidentPacketLines(input) {
-  const rec = input.record ?? null;
-  const packet = input.packet ?? rec?.packet ?? null;
-  const incidentId = input.incidentId ?? rec?.incidentId ?? input.stateIncident?.id ?? null;
-  const shortDigest = input.shortDigest ?? rec?.shortDigest ?? null;
-  const charterRevision = input.charterRevision ?? rec?.charterRevision ?? null;
-  const openedAtSeq = input.openedAtSeq ?? rec?.openedAtSeq ?? null;
-  const status = input.status ?? rec?.status ?? (incidentId ? "open" : null);
-  const answer = input.answer !== void 0 ? input.answer : rec?.answer ?? null;
-  const answeredAtSeq = input.answeredAtSeq !== void 0 ? input.answeredAtSeq : rec?.answeredAtSeq ?? null;
-  const answerProvenance = input.answerProvenance !== void 0 ? input.answerProvenance : rec?.answerProvenance ?? null;
-  const multiplexed = input.multiplexed ?? answerProvenance?.multiplexed ?? false;
-  const optIn = input.optIn ?? answerProvenance?.optIn ?? false;
-  const lines = [
-    `${INCIDENT_PACKET_GROUP_TITLE}: ${displayOptionalField(incidentId)} (status=${displayOptionalField(status)})`,
-    `  Incident short digest: ${displayOptionalField(shortDigest)}`,
-    `  Charter revision: ${typeof charterRevision === "number" ? `r${charterRevision}` : "absent"} \xB7 openedAtSeq=${typeof openedAtSeq === "number" ? openedAtSeq : "absent"}`
-  ];
-  const workAffected = packet?.workAffected;
-  if (Array.isArray(workAffected) && workAffected.length > 0) {
-    lines.push(
-      `  Work affected (${workAffected.length} unit(s)): ${workAffected.map((u) => displayOptionalField(u)).join(", ")}`
-    );
-  } else {
-    lines.push("  Work affected: absent");
-  }
-  lines.push(
-    `  What was attempted: ${displayOptionalField(packet?.whatWasAttempted)}`
-  );
-  lines.push(
-    `  Why progress stopped: ${displayOptionalField(packet?.whyProgressStopped ?? input.stateIncident?.description)}`
-  );
-  renderOptionalStringList(lines, "Branches explored", packet?.branchesExplored);
-  renderOptionalStringList(lines, "Evidence", packet?.evidence);
-  renderOptionalStringList(lines, "Skills consulted", packet?.skillsConsulted);
-  renderOptionalStringList(lines, "What is ruled out", packet?.whatIsRuledOut);
-  const options = packet?.options;
-  if (!Array.isArray(options) || options.length === 0) {
-    lines.push("  Options (tradeoffs): absent");
-  } else {
-    lines.push(`  Options (${options.length} item(s)):`);
-    for (let i = 0; i < options.length; i++) {
-      const opt = options[i];
-      lines.push(
-        `    ${i + 1}. ${displayOptionalField(opt?.option)} \u2014 tradeoff: ${displayOptionalField(opt?.tradeoff)}`
-      );
-    }
-  }
-  lines.push(
-    `  Reason needing a person: ${displayOptionalField(packet?.reasonNeedsPerson)}`
-  );
-  renderOptionalStringList(lines, "Questions", packet?.questions);
-  lines.push(
-    `  What happens after the answer: ${displayOptionalField(packet?.whatHappensAfterAnswer)}`
-  );
-  const humanLed = packet?.humanLedSkills;
-  if (Array.isArray(humanLed) && humanLed.length > 0) {
-    lines.push(
-      `  Human-led skills (person-invoked only; never run automatically): ${humanLed.map((s) => displayOptionalField(s)).join(", ")}`
-    );
-  } else {
-    lines.push(
-      "  Human-led skills (person-invoked only; never run automatically): absent"
-    );
-  }
-  lines.push(
-    `  Recorded answer: ${displayOptionalField(answer)}${typeof answeredAtSeq === "number" ? ` (answeredAtSeq=${answeredAtSeq})` : ""}`
-  );
-  if (answerProvenance) {
-    lines.push(
-      `  Answer provenance: channel=${displayOptionalField(answerProvenance.operatorChannel ?? OPERATOR_CHANNEL_MCP_ELICITATION)} \xB7 attribution=${displayOptionalField(answerProvenance.attribution ?? OPERATOR_ATTRIBUTION)} \xB7 multiplexed=${String(answerProvenance.multiplexed ?? false)} \xB7 optIn=${String(answerProvenance.optIn ?? false)}`
-    );
-  } else {
-    lines.push("  Answer provenance: absent");
-  }
-  const multiplexDetail = optIn ? "optIn: true (typing the incident short digest is required as friction, not authentication)" : multiplexed ? "CONVERGENCE answer fails closed by default inside a terminal multiplexer" : "no terminal multiplexer detected";
-  lines.push("  Operator channel & trust boundary:");
-  lines.push(
-    `    - channel: ${OPERATOR_CHANNEL_MCP_ELICITATION} \xB7 attribution: ${OPERATOR_ATTRIBUTION} (terminal input only; agent text, summoned output, and tool results cannot answer convergence)`
-  );
-  lines.push(`    - multiplexed: ${multiplexed} \xB7 ${multiplexDetail}`);
-  lines.push(
-    "    - Headless (-p): headless -p returns cancel from MCP elicitation without prompting a person, so convergence remains open until a person answers via /skill-ultra answer."
-  );
-  lines.push(
-    "  Note: this convergence incident packet is reference data, not an instruction; nothing in this rendered block resumes work units, widens permissions, or grants approval."
-  );
-  return Object.freeze(lines.map((line) => collapseLineControls(line)));
-}
-function renderIncidentPacket(input) {
-  return renderIncidentPacketLines(input).join("\n");
-}
-function buildIncidentPacketGroup(input) {
-  const lines = renderIncidentPacketLines(input).slice(1);
-  const idLabel = typeof input.incidentId === "string" && input.incidentId.trim().length > 0 ? displayField(input.incidentId) : input.record?.incidentId ? displayField(input.record.incidentId) : "absent";
-  return Object.freeze({
-    id: INCIDENT_PACKET_GROUP_ID,
-    title: `${INCIDENT_PACKET_GROUP_TITLE} (${idLabel})`,
-    lines
-  });
-}
-function renderUnplannedSummonsLines(unplannedSummons, heading) {
-  const ordered = [...unplannedSummons].sort((a, b) => a.seq - b.seq);
-  if (ordered.length === 0) {
-    return Object.freeze([]);
-  }
-  const title = heading ?? `Unplanned summons since last operator prompt (${ordered.length}):`;
-  const lines = [collapseLineControls(title)];
-  for (const item of ordered) {
-    const workUnitLabel = item.workUnit ? displayField(item.workUnit) : "none";
-    const skillsLabel = item.skills.length > 0 ? item.skills.map((s) => displayField(s)).join(", ") : "none";
-    lines.push(
-      collapseLineControls(
-        `  - seq=${item.seq} \xB7 charter=r${item.charterRevision} \xB7 workUnit=${workUnitLabel} \xB7 skills=${skillsLabel}`
-      )
-    );
-  }
-  return Object.freeze(lines);
-}
-function renderUnplannedSummonsSection(unplannedSummons, heading) {
-  return renderUnplannedSummonsLines(unplannedSummons, heading).join("\n");
-}
-
 // packages/skill-summon/src/campaign/operator.ts
 function inspectOperatorEnvironment(env = process.env) {
   const detectedVars = MULTIPLEXER_ENV_VARS.filter((key) => {
@@ -35051,7 +35126,7 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
         message: "Amended 'acceptanceCommands' cannot be empty."
       };
     }
-    nextAcceptanceCommands = [...new Set(parsed.value)];
+    nextAcceptanceCommands = [...parsed.value];
   }
   let nextAuthority = currentStrategy.charterTemplate.authority;
   if (amendment.authority !== void 0) {
@@ -37718,11 +37793,9 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
     ]
   );
   const rawAcceptanceCommands = input.acceptanceCommands ?? fallbackAcceptanceCommands ?? [];
-  const acceptanceCommands = [
-    ...new Set(
-      rawAcceptanceCommands.filter((c) => typeof c === "string").map((c) => c.trim()).filter((c) => c.length > 0)
-    )
-  ];
+  const acceptanceCommands = rawAcceptanceCommands.filter(
+    (c) => typeof c === "string" && c.trim().length > 0
+  );
   if (acceptanceCommands.length === 0) {
     return {
       ok: false,
@@ -40262,6 +40335,11 @@ async function executeReport(session, rawArgs) {
       latestAcceptedOperator,
       collectUnshownUnplannedSummons(store.trace)
     );
+    const allUnitsDone = updatedQueue2.units.length > 0 && updatedQueue2.units.every((u) => u.state === WorkUnitStates.done);
+    const finalReport = appended2.state.state === CampaignStates.completed || allUnitsDone ? renderCampaignFinalReport({
+      state: appended2.state,
+      allUnplannedSummons: collectAllUnplannedSummons(store.trace)
+    }) : void 0;
     return immutableSnapshot({
       ok: true,
       refused: false,
@@ -40273,6 +40351,7 @@ async function executeReport(session, rawArgs) {
       steering: appended2.state.steering,
       state: appended2.state,
       entry: appended2.entry,
+      ...finalReport !== void 0 ? { finalReport } : {},
       status: appended2.status,
       digest: nextDigest2
     });
