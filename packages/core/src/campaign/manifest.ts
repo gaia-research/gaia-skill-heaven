@@ -857,38 +857,27 @@ function normalizeRetrievalLens(
   if (mkDesc.value === "ranked") {
     const matchedByDesc = Object.getOwnPropertyDescriptor(retrieval, "matchedBy");
     if (matchedByDesc) {
-      if (!Object.hasOwn(matchedByDesc, "value") || matchedByDesc.value !== undefined) {
-        return null;
-      }
       // Accept U1 RetrievalDisclosure objects that have `matchedBy: undefined`.
-      const allowedRankedWithUndefined = new Set([
-        ...MANIFEST_RETRIEVAL_RANKED_KEYS,
-        "matchedBy",
-      ]);
       if (
-        Reflect.ownKeys(retrieval).some(
-          (k) => typeof k !== "string" || !allowedRankedWithUndefined.has(k),
-        )
+        !closedObject(retrieval, {
+          score: finiteNum,
+          margin: finiteNum,
+          matchKind: (x) => x === "ranked",
+          matchedBy: (x) => x === undefined,
+          classified: bool,
+          nameMatchesQuery: bool,
+        })
       ) {
         return null;
       }
-      const r = retrieval as {
-        score: unknown;
-        margin: unknown;
-        matchKind: unknown;
-        classified: unknown;
-        nameMatchesQuery: unknown;
-      };
-      const normalized = {
-        score: r.score,
-        margin: r.margin,
+      const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+      return {
+        score: descriptors.score!.value as number,
+        margin: descriptors.margin!.value as number,
         matchKind: "ranked" as const,
-        classified: r.classified,
-        nameMatchesQuery: r.nameMatchesQuery,
+        classified: descriptors.classified!.value as boolean,
+        nameMatchesQuery: descriptors.nameMatchesQuery!.value as boolean,
       };
-      return retrievalLensCheck(normalized)
-        ? (normalized as ManifestRetrievalRankedLens)
-        : null;
     }
     return retrievalLensCheck(retrieval)
       ? (retrieval as ManifestRetrievalRankedLens)
