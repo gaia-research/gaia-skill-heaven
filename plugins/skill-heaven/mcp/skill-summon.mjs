@@ -43970,13 +43970,13 @@ function createSkillSummonMcpServer({
         };
         if (preview === true) {
           const preStore = await loadExistingCampaignStore(session.root);
-          const hasPreCampaign = preStore !== null && (preStore.hasTrace || preStore.state.state !== CampaignStates.unarmed);
+          const hasPreCampaign = storeHasCampaign(preStore);
           const outcome = await summon(service, session, summonArgs);
           const linkSkills2 = await resolveOutcomeLinks(service, outcome, describeSkill);
           return toolResult(
             outcome,
             linkSkills2,
-            hasPreCampaign && preStore ? digestFromStore(preStore) : null
+            hasPreCampaign ? digestFromStore(preStore) : null
           );
         }
         const trustedBaseRequestPath = resolveSummonRequestPath ? await resolveSummonRequestPath({ query, surface }) : "automatic";
@@ -44058,9 +44058,9 @@ function createSkillSummonMcpServer({
             withMaterializationLock: (runInstall) => CampaignStore.withExclusiveGateTransaction(
               session.root,
               async ({ store, appendHeld }) => {
-                const hasCampaign = store !== null && (store.hasTrace || store.state.state !== CampaignStates.unarmed);
+                const hasCampaign = storeHasCampaign(store);
                 txHasCampaign = hasCampaign;
-                if (!hasCampaign || store === null) {
+                if (!hasCampaign) {
                   txActive = null;
                   txDigest = null;
                   txCampaignState = CampaignStates.unarmed;
@@ -44264,6 +44264,9 @@ async function loadExistingCampaignStore(sessionRoot) {
     throw error2;
   }
   return CampaignStore.load(sessionRoot, { refreshStatus: false });
+}
+function storeHasCampaign(store) {
+  return store !== null && (store.hasTrace || store.state.state !== CampaignStates.unarmed);
 }
 function latestAcceptedOperatorEntry(trace2) {
   for (let i = trace2.length - 1; i >= 0; i--) {

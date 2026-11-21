@@ -661,24 +661,27 @@ async function seedCampaign(
     return CampaignStore.load(sessionRoot);
   }
 
-  if (targetState === "CONVERGENCE" || targetState === "COMPLETED") {
+  if (targetState === "CONVERGENCE") {
     const incident = {
       schema: CAMPAIGN_SCHEMA_IDS.incident,
       id: "inc-u5-1",
-      description: "Verify completion",
+      description: "Verify convergence",
       skills: ["example/planned-skill"],
-      requiresPerson: targetState === "CONVERGENCE",
+      requiresPerson: true,
     };
     await loaded.append({ channel: "agent", op: AgentOps.incident, incident });
-    if (targetState === "COMPLETED") {
-      await loaded.append(
-        createCampaignEngineEvent(engCap, {
-          channel: "engine",
-          op: EngineOps.complete,
-          clause: "authority-split-enforced",
-        }),
-      );
-    }
+    return CampaignStore.load(sessionRoot);
+  }
+
+  if (targetState === "COMPLETED") {
+    const clause = loaded.state.charter?.clauses[0] ?? "authority-split-enforced";
+    await loaded.append(
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: EngineOps.complete,
+        clause,
+      }),
+    );
     return CampaignStore.load(sessionRoot);
   }
 
@@ -2072,6 +2075,86 @@ describe("U5 summon gate under a campaign", () => {
       digest: { state: CampaignStates.stoppedByUser },
     });
     expect(await listInstalledSkillDirs(stoppedRoot)).toEqual([]);
+
+    // 3. When campaign finishes in COMPLETED, automatic grant ends via Rule 5 (never fails open),
+    //    charter exclusions hold on both paths, preview carries terminal digest,
+    //    and explicit person-requested summons for non-excluded skills still work.
+    await stoppedServer.close();
+    process.env.CLAUDE_CODE_SESSION_ID = "u5-completed-session";
+    let completedPersonRequested = false;
+    const completedServer = await connectLiveServer(docs, "u5-completed-client", {
+      resolveSummonRequestPath: () =>
+        completedPersonRequested ? "person-requested" : "automatic",
+    });
+    const completedInit = await completedServer.client.callTool({
+      name: "summon",
+      arguments: { query: "planned-token-alpha", preview: true },
+    });
+    const completedRoot = (
+      completedInit.structuredContent as { sessionRoot: string }
+    ).sessionRoot;
+    await seedCampaign(completedRoot, completedServer.service, {
+      targetState: "COMPLETED",
+    });
+
+    const postCompleteAuto = await completedServer.client.callTool({
+      name: "summon",
+      arguments: { query: "planned-token-alpha" },
+    });
+    expect(postCompleteAuto.isError).toBe(true);
+    expect(postCompleteAuto.structuredContent).toMatchObject({
+      error: { code: CampaignGateRefusalCodes.notExecuting },
+      digest: { state: CampaignStates.completed },
+    });
+
+    const postCompletePreview = await completedServer.client.callTool({
+      name: "summon",
+      arguments: { query: "planned-token-alpha", preview: true },
+    });
+    expect(postCompletePreview.isError).toBeFalsy();
+    expect(postCompletePreview.structuredContent).toMatchObject({
+      digest: { state: CampaignStates.completed },
+    });
+
+    const postCompleteExcludedAuto = await completedServer.client.callTool({
+      name: "summon",
+      arguments: { query: "excluded-token-gamma" },
+    });
+    expect(postCompleteExcludedAuto.isError).toBe(true);
+    expect(
+      (postCompleteExcludedAuto.structuredContent as { error: { code: string } }).error.code,
+    ).toBe(CampaignGateRefusalCodes.charterExcluded);
+    expect(await listInstalledSkillDirs(completedRoot)).toEqual([]);
+
+    completedPersonRequested = true;
+    const postCompleteExcludedPerson = await completedServer.client.callTool({
+      name: "summon",
+      arguments: { query: "excluded-token-gamma", surface: "any" },
+    });
+    expect(postCompleteExcludedPerson.isError).toBe(true);
+    expect(
+      (postCompleteExcludedPerson.structuredContent as { error: { code: string } }).error.code,
+    ).toBe(CampaignGateRefusalCodes.charterExcluded);
+    expect(await listInstalledSkillDirs(completedRoot)).toEqual([]);
+
+    const postCompleteAllowedPerson = await completedServer.client.callTool({
+      name: "summon",
+      arguments: { query: "planned-token-alpha", surface: "any" },
+    });
+    expect(postCompleteAllowedPerson.isError).toBeFalsy();
+    expect(
+      (postCompleteAllowedPerson.structuredContent as {
+        summoned: Array<{ id: string }>;
+        digest: { state: string };
+      }),
+    ).toMatchObject({
+      digest: { state: CampaignStates.completed },
+    });
+    expect(
+      (postCompleteAllowedPerson.structuredContent as { summoned: Array<{ id: string }> }).summoned.map(
+        (s) => s.id,
+      ),
+    ).toEqual(["example/planned-skill"]);
   });
 
   it("holds charter-excluded refusal across simulated /compact and simulated dead-PID resume (INV-U8)", async () => {

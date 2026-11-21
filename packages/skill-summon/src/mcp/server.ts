@@ -473,15 +473,13 @@ export function createSkillSummonMcpServer({
 
         if (preview === true) {
           const preStore = await loadExistingCampaignStore(session.root);
-          const hasPreCampaign =
-            preStore !== null &&
-            (preStore.hasTrace || preStore.state.state !== CampaignStates.unarmed);
+          const hasPreCampaign = storeHasCampaign(preStore);
           const outcome = await summon(service, session, summonArgs);
           const linkSkills = await resolveOutcomeLinks(service, outcome, describeSkill);
           return toolResult(
             outcome,
             linkSkills,
-            hasPreCampaign && preStore ? digestFromStore(preStore) : null,
+            hasPreCampaign ? digestFromStore(preStore) : null,
           );
         }
 
@@ -629,11 +627,9 @@ export function createSkillSummonMcpServer({
               CampaignStore.withExclusiveGateTransaction(
                 session.root,
                 async ({ store, appendHeld }) => {
-                  const hasCampaign =
-                    store !== null &&
-                    (store.hasTrace || store.state.state !== CampaignStates.unarmed);
+                  const hasCampaign = storeHasCampaign(store);
                   txHasCampaign = hasCampaign;
-                  if (!hasCampaign || store === null) {
+                  if (!hasCampaign) {
                     txActive = null;
                     txDigest = null;
                     txCampaignState = CampaignStates.unarmed;
@@ -895,6 +891,21 @@ async function loadExistingCampaignStore(
     throw error;
   }
   return CampaignStore.load(sessionRoot, { refreshStatus: false });
+}
+
+/**
+ * Matches `readSessionCampaignDigest` (`ops/status.ts`): false only before any
+ * campaign is opened in the session directory. Remains true across terminal
+ * states (`COMPLETED`, `STOPPED_*`, `BLOCKED`, `FAILED_SAFE`, `ENDED_WITH_SESSION`)
+ * so Rules 2-5 end the automatic-summon grant via `notExecuting`, preserve
+ * charter exclusions across the session, and fail closed on corruption rather
+ * than falling open to Rule 1 passthrough.
+ */
+function storeHasCampaign(store: CampaignStore | null): store is CampaignStore {
+  return (
+    store !== null &&
+    (store.hasTrace || store.state.state !== CampaignStates.unarmed)
+  );
 }
 
 function latestAcceptedOperatorEntry(

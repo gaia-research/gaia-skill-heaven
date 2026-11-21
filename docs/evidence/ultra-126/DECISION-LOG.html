@@ -2374,6 +2374,104 @@ tbody tr:last-child td {
             </div>
         </dl>
       </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-034</span>
+            <span class="tag">unit: D025-R4</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>Repair lane D025-R4 (agy Neon Orchestrator lead, no workers) reported READY FOR REVIEW at e0ac38a (PR #279) for the D-025 evidence-slice findings (S4a-S4b3 at 632d19b). It narrowed several interpretation sentences and raised three questions: (1) P1 and P1b committed no pane capture or argv, so prompt display and CLI flags are lane observations; (2) in P1d, one bypass run&#39;s Bash ordering and the three D2-auto runs rest on partial pane captures and the model&#39;s own report; (3) P6 Codex model, effort and skill-load rest on extracted .check.json summaries, since raw rollouts were not committed.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Accept, keep the relied-on conclusions, and close the gaps in U7&#39;s probes</span></li><li><span>Accept and re-run P1, P1d and P6 now in a new lane</span></li><li><span>Send back</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Accepted, first option. Terra CHANGES REQUIRED on 25e6d3b and 3e415e7 (the checker did not verify the Markdown rows, then matched them by position only), PASS on 2040f95; final HEAD e0ac38a adds the handoff and review record only. Orchestrator checks: no file outside docs/evidence/ultra-126 changed; no committed probe log changed; no private paths or images; check-records.mjs re-run by the orchestrator reproduces the committed output (130 rows, 130 OK); the script only reads. No test reads these files and the code tree equals the tree accepted in D-033, so the full suite was not repeated. Merged --no-ff (1cc255e).</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>None of the three gaps undercuts a conclusion the build relies on. (1) U3&#39;s operator channel needs two facts, and both are in committed server logs: a TUI answer arrives as accept with content after 1.6-23.6 s (9/9), and headless answers cancel in 2-8 ms (6/6). (2) FD-11 and D-009 are a fail-closed default; four committed pane captures show the injected text landing in the chat input, which is enough to justify refusing by default, and nothing depends on the model declining to self-approve. (3) Raw Codex rollouts carry private paths and stay out of git; the Codex door&#39;s limits are re-measured in U7 on the installed version.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-001</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>PASS (reviews/D025-R4-2040f95.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>The four probe records now separate committed signals from observations, row by row, and six factual corrections went the log&#39;s way. U7&#39;s brief now requires a committed argv and pane capture per cell, U7 rows added to check-records.mjs, and a re-run of P1 C2-t and C2-h on the installed Claude Code with both committed.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>Until U7&#39;s P1 re-run lands, that a person saw the elicitation prompt in the TUI rests on lane observation plus the logged multi-second delay. The founder&#39;s proof run (D-015) exercises the same channel live.</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-035</span>
+            <span class="tag">unit: D025-R5</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>The D-025 delta slices (S5a-S5c and four smaller follow-ups) re-read the code repair lanes 1 and 3 changed, at 4ffe6fe. S5a2 and S5c2 passed (F4, N1, F15, F16 closed; F3, F7, F8, F12, F14 closed in the other slices). Six points did not hold: F5c (critical: replay falls back to the agent&#39;s open-event commands when the charter names none), F6b and F6c (the replay sidecar write is not bound to the session and is open to a directory swap), F13b (critical: recon accepts a candidate with no invocation metadata and shows it as any), F12b (decide and amend do not refuse an answer argument) and F9b (the console still prints 0 summons when the log is missing).</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Dispatch a repair lane now and merge it after U5</span></li><li><span>Fold the six points into repair lane 2, which waits for U5</span></li><li><span>Accept the residual risk</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Dispatch repair lane D025-R5 now (briefs/D025-R5.md), agy Neon Orchestrator lead. None of its files is reserved for U5. Its merge waits until U5 is integrated, so U5 does not have to re-merge the bundle in the middle of its review.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>Two of the six are critical paths to a shell or to the automatic route for a human-led skill, so they are not deferred. Running the lane beside U5 costs no calendar time; folding it into repair lane 2 would make that lane too large to review in one pass.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-025, D-030</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>CHANGES REQUIRED (reviews/D025-S5a1-4ffe6fe.md, D025-S5b-4ffe6fe.md, D025-S5c1-4ffe6fe.md); PASS (D025-S5a2-4ffe6fe.md, D025-S5c2-4ffe6fe.md); incomplete records filed and not counted (D025-S5a-4ffe6fe.md, D025-S5c-4ffe6fe.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>The lane review that passed repair lanes 1 and 3 read diffs for the findings it was given and missed these; the delta slices are what caught them. The same delta pass is owed on this lane&#39;s own changes.</span></dd>
+            </div>
+        </dl>
+      </article>
     </div>
   </div>
     
