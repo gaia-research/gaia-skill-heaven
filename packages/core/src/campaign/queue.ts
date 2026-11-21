@@ -364,16 +364,20 @@ export function regroupWorkUnits(
     }),
   );
 
-  const nextCheckpointCount = approved ? parsed.checkpointCount + 1 : parsed.checkpointCount;
+  const checkpointRequired =
+    approved || parsed.decisionsApproved || parsed.checkpointCount > 0;
+  const nextCheckpointCount = checkpointRequired
+    ? parsed.checkpointCount + 1
+    : parsed.checkpointCount;
   const nextQueue = freezeQueueState({
     ...parsed,
     units: updatedUnits,
     batches: normalizedBatches,
-    decisionsApproved: approved ? true : parsed.decisionsApproved,
+    decisionsApproved: checkpointRequired ? true : parsed.decisionsApproved,
     checkpointCount: nextCheckpointCount,
   });
 
-  if (!approved) {
+  if (!checkpointRequired) {
     return Object.freeze({
       queue: nextQueue,
       checkpointRequired: false,

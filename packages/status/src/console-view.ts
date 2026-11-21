@@ -362,6 +362,8 @@ export interface ScopeView {
   note: string | null;
   /** The Ultra provisioning copy, when Ultra is the selected rung. */
   ultra: string | null;
+  /** Brief Scope summary of controller/Ultra state, derived from `status.controller.kind`. */
+  controllerSummary: string;
   rungControls: Control[];
   otherRungs: string;
   keepSmall: Control[];
@@ -392,6 +394,38 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
   const ultra = readingRung(reading) === "ultra";
   const skills = state.status.skills;
   const rungObservable = projection.observes.rung !== "unavailable";
+  const controller = state.status.controller;
+  const reportedSummary =
+    controller.kind === "reported"
+      ? [
+          sanitizeDisplay(controller.state, 24),
+          controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
+          controller.progress
+            ? `${controller.progress.completed}/${controller.progress.total}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : null;
+  const controllerSummary =
+    controller.kind === "reported"
+      ? `${controller.source === "campaign" ? "campaign" : "controller"} ${reportedSummary}`
+      : controller.kind === "fixture"
+        ? `fixture ${sanitizeDisplay(controller.state, 24)}`
+        : "Ultra unavailable";
+  const selectedUltraValue =
+    controller.kind === "reported"
+      ? `rung ULTRA — observed from ${state.selectedFrom ?? "a rung command"} · ${controller.source === "campaign" ? "campaign reported" : "controller reported"} · not enforced`
+      : controller.kind === "fixture"
+        ? "rung ULTRA · fixture controller"
+        : "rung ULTRA · controller unavailable";
+  const ultraCopy =
+    controller.kind === "reported"
+      ? `Skill Ultra · provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.`
+      : controller.kind === "fixture"
+        ? "Skill Ultra · fixture controller state (design state only)."
+        : ULTRA_COPY;
+
   const rows: Row[] = [
     {
       label: "can see",
@@ -426,22 +460,14 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
             ? "none — no rung selected in this session"
             : "unknown — this host does not let the console see which rung command you typed"
           : ultra
-            ? "rung ULTRA · controller unavailable"
+            ? selectedUltraValue
             : `rung ${rung.toUpperCase()} — observed from ${state.selectedFrom ?? "a rung command"} · not enforced`,
       evidence: rung === null ? "unknown" : "observed",
     },
-    ...(state.status.controller.kind === "reported"
+    ...(controller.kind === "reported"
       ? [{
-          label: state.status.controller.source === "campaign" ? "campaign" : "controller",
-          value: [
-            sanitizeDisplay(state.status.controller.state, 24),
-            state.status.controller.effective ? `now ${state.status.controller.effective.toUpperCase()}` : null,
-            state.status.controller.progress
-              ? `${state.status.controller.progress.completed}/${state.status.controller.progress.total}`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
+          label: controller.source === "campaign" ? "campaign" : "controller",
+          value: reportedSummary,
           evidence: "reported" as const,
         }]
       : []),
@@ -458,7 +484,8 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
       rung !== null && !ultra
         ? `You selected ${rung.toUpperCase()}. Skill Heaven does not enforce a rung. Heaven only suggests; Hell, once you typed /skill-hell, may summon on its own.`
         : null,
-    ultra: ultra ? ULTRA_COPY : null,
+    ultra: ultra ? ultraCopy : null,
+    controllerSummary,
     rungControls: [
       { label: sp("/skill-heaven low"), kind: "prefill", text: "/skill-heaven low" },
       { label: sp("/skill-hell high"), kind: "prefill", text: "/skill-hell high" },
@@ -692,7 +719,7 @@ function briefConsole(view: ConsoleView, which: ConsoleSurface | "all"): string 
     status: view.status.compact,
     lens: `Lens · ${draft ? "Preview handoff ready · no result observed" : firstLens}`,
     session: `Session · ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : "no receipts available"}`,
-    scope: `Scope · ${rung} · Ultra unavailable`,
+    scope: `Scope · ${rung} · ${view.scope.controllerSummary}`,
     flow: `Flow · ${view.flow.telemetryNote ? "agent ids not observed" : `${view.flow.agents.length + view.flow.more} reported agents`}`,
     trust: "Trust · read-only projection",
   };

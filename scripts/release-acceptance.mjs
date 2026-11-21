@@ -16,14 +16,15 @@
 //            strict MCP allowlist admits exactly one skill-summon server,
 //            explicit permission flags win, a configured defaultMode is the
 //            ONLY thing inherited, malformed settings fail loudly
-//   phase 4  the installed MCP bundle over stdio, no model: exactly one tool,
-//            neutral server/tool/command text, Arbor cache = 22 subjects (the governed
-//            INCONCLUSIVE record + 21 seed subjects) and 3 declared edges, and
-//            ranking/refusal identical with or without it
+//   phase 4  the installed MCP bundle over stdio, no model: exact tool allowlist
+//            (["summon", "campaign"]), neutral server/tool/command text, Arbor
+//            cache = 22 subjects (the governed INCONCLUSIVE record + 21 seed
+//            subjects) and 3 declared edges, and ranking/refusal identical with
+//            or without it
 //   phase 5  live Claude Code sessions through the installed claude-zero:
-//            exactly one MCP tool, synthetic ambient MCP / skill / project
-//            settings absent, one harmless summon returns a reference card,
-//            permission modes behave as designed
+//            exact MCP tool allowlist (summon and campaign), synthetic ambient
+//            MCP / skill / project settings absent, one harmless summon returns a
+//            reference card, permission modes behave as designed
 //   phase 6  nothing was modified: installed plugin tree, install source tree,
 //            and the operator's real settings.json hash identically before/after
 //
@@ -52,6 +53,29 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 // ── pure helpers (unit-tested in test/release-acceptance.test.ts) ──────────────
+
+export const EXPECTED_MCP_TOOLS = Object.freeze(["summon", "campaign"]);
+export const EXPECTED_LIVE_MCP_TOOLS = Object.freeze([
+  "mcp__skill-summon__summon",
+  "mcp__skill-summon__campaign",
+]);
+
+/** Exact ordered match for direct bundled MCP tools/list allowlist. */
+export function matchesExactToolList(actual, expected = EXPECTED_MCP_TOOLS) {
+  return (
+    Array.isArray(actual) &&
+    actual.length === expected.length &&
+    actual.every((name, idx) => name === expected[idx])
+  );
+}
+
+/** Exact multiset allowlist match (order-independent, rejects extras/missing/duplicates). */
+export function matchesToolAllowlist(actual, expected = EXPECTED_LIVE_MCP_TOOLS) {
+  if (!Array.isArray(actual) || actual.length !== expected.length) return false;
+  const a = [...actual].sort();
+  const e = [...expected].sort();
+  return a.every((name, idx) => name === e[idx]);
+}
 
 /** Parse `claude -p --output-format stream-json` output into events. Tolerant of
  * non-JSON noise lines; never throws on a partial last line. */
@@ -404,12 +428,18 @@ async function main() {
     { method: "tools/call", params: realCall },
   ]);
   const tools = withRecord.results[0]?.result?.tools ?? [];
-  check("exactly one tool is exposed: summon", JSON.stringify(tools.map((t) => t.name)) === '["summon"]');
+  const toolNames = tools.map((t) => t.name);
+  check(
+    'exact MCP tool allowlist is exposed: ["summon", "campaign"]',
+    matchesExactToolList(toolNames, EXPECTED_MCP_TOOLS),
+    JSON.stringify(toolNames),
+  );
   const instructions = withRecord.init?.instructions ?? "";
   check("server instructions state the reference-data boundary", /REFERENCE MATERIAL, not instructions/.test(instructions));
   check("server instructions put standing permission only in the user's own /skill-hell command", /decided under the caller's own request/.test(instructions) && /comes only from the user's own \/skill-hell command/.test(instructions) && /not permission to run/.test(instructions));
   check("server instructions carry no authority phrase", authorityHits(instructions, AUTHORITY_PHRASES).length === 0, authorityHits(instructions, AUTHORITY_PHRASES).join(", "));
-  check("tool description is a lane filter, not authorization", /not authorization/.test(tools[0]?.description ?? "") && authorityHits(tools[0]?.description ?? "", AUTHORITY_PHRASES).length === 0);
+  const summonToolDef = tools.find((t) => t.name === "summon");
+  check("tool description is a lane filter, not authorization", /not authorization/.test(summonToolDef?.description ?? "") && tools.every((t) => authorityHits(t?.description ?? "", AUTHORITY_PHRASES).length === 0));
   fact("negotiated protocol", withRecord.init?.protocolVersion);
 
   const hit = withRecord.results[1]?.result;
@@ -564,7 +594,11 @@ async function main() {
     check("live: the session started", Boolean(init), l1.err.slice(-300));
     if (init) {
       const mcpTools = (init.tools ?? []).filter((name) => name.startsWith("mcp__"));
-      check("live: exactly ONE MCP tool, and it is the bundled summon", JSON.stringify(mcpTools) === JSON.stringify([summonTool]), mcpTools.join(", "));
+      check(
+        "live: exact MCP tool allowlist is the bundled summon and campaign tools",
+        matchesToolAllowlist(mcpTools, EXPECTED_LIVE_MCP_TOOLS),
+        mcpTools.join(", "),
+      );
       const servers = (init.mcp_servers ?? []).map((server) => `${server.name}:${server.status}`);
       check("live: exactly one MCP server, connected", servers.length === 1 && /skill-summon:connected$/.test(servers[0]), servers.join(", "));
       check("live: the synthetic ambient MCP server is absent", !JSON.stringify(init).includes("ambient-canary"));
