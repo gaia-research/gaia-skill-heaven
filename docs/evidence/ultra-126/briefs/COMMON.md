@@ -81,7 +81,8 @@ For any lane:
 ## Reviewer invocation (founder directive, updated 2026-11-16)
 
 - **Run the reviewer from your own shell.** No herdr split and no visible pane are needed:
-  `~/.pi/agent/bin/pi-reviewer --agent reviewer-shared --cwd <worktree> --timeout 10800 --json --prompt-file <brief>`
+  `~/.pi/agent/bin/pi-reviewer --cwd <worktree> --timeout 10800 --json --prompt-file <brief>`
+  (no `--agent` flag: the default `reviewer` agent, Terra on the `openai` provider, D-049)
   (or the Pi native `reviewer` subagent). The reviewer now has `bash` and verifies
   claims itself (git diff, tests, typecheck, builds). Its agent definition limits shell
   use to verification: no commits, pushes, branch changes or config edits.
@@ -105,7 +106,7 @@ For any lane:
 
 - Reviewer: Terra High, independent context. Either the Pi native `reviewer`
   subagent (`openai-codex/gpt-6.1-terra:high`) or the centralized command
-  `~/.pi/agent/bin/pi-reviewer --agent reviewer-shared --cwd <worktree> --prompt-file <brief>`.
+  `~/.pi/agent/bin/pi-reviewer --cwd <worktree> --prompt-file <brief>`.
   No other model may act as final reviewer. No silent fallback: if Terra is
   unavailable, stop and report `BLOCKED: awaiting Terra`.
 - The reviewer must read the actual diff (`git diff origin/integration/skill-ultra-126...HEAD`),
@@ -136,78 +137,59 @@ For any lane:
   files (Pi JSONL, agy transcripts) to `~/skill-heaven-wt/sessions/<lane>/` and
   then closes the tab.
 
-## Lane roster and escalation (founder rule, updated 2026-11-21)
+## Lane roster (founder rule, 2026-11-22, D-049; replaces every earlier roster)
 
-Applies to every lane dispatched from 2026-11-21 on (U7, U9, the D-025 review lane and any
-repair lane). U5 and U6 finish in the `agy` sessions they started in. U4 finished on the
-Pi team below.
+The Antigravity pool is capped for the week (Neon and Hydrogen on 2026-11-22 at 06:18,
+Argon the same morning). No lane uses `agy` or any `antigravity/...` model. Every lane
+dispatched from now on is a Pi lane:
 
-- **Lane lead: the `agy` Neon Orchestrator**
-  (`agy --model gemini-pro-orchestrator-neon --dangerously-skip-permissions`). The lead
-  owns the unit: it plans, splits the work, integrates the pieces, runs the verification
-  and writes the handoff.
-- **Workers: Gemini 4 Hydrogen and Gemini 4 Neon, as the lead needs them.** The lead may
-  dispatch any `gemini-4-hydrogen-*` or `gemini-4-neon-*` model. Default to Hydrogen xhigh
-  for implementation and a cheaper Neon or Hydrogen effort for mechanical work (running a
-  probe cell, counting, grepping). Use the harness's own subagent mechanism when it has
-  one; otherwise run `agy --model <model> --dangerously-skip-permissions` in a pane split
-  inside your own herdr tab and close the pane when the worker reports. Give every worker
-  a self-contained brief with exact commands and the exact thing to report. Judgement
-  stays with the lead: which cells a probe needs, what a result means, and what goes in
-  the handoff. Say in the handoff how many workers ran, on which model, and what each did.
-- **Argon, solo, when the Neon pool is capped (founder ruling 2026-11-22, D-046).** The
-  Neon and Hydrogen pool hit its usage cap twice on 2026-11-22. The founder then ruled:
-  a lane continues **in the same session**, switched to **Gemini 4 Argon, medium or
-  high** (`/model gemini-4-argon-high`), working **solo**: no workers, no subagents, no
-  split panes. The lead does everything itself, in order, and commits after each
-  finding so a later stop loses nothing. Compacting the session is allowed; before you
-  compact, commit your work and write the state of each finding into your handoff file.
-  `gemini-pro-orchestrator-g1-pro` stays unused. If Argon is capped too, stop and say so:
-  do not switch to any other model. This replaces the earlier line that retired Argon,
-  for lanes the orchestrator has switched; it does not change any other rule above or
-  below.
-- **The reviewer is Terra through `pi-reviewer`**
-  (`~/.pi/agent/bin/pi-reviewer --agent reviewer-shared`, `openai-codex`), run from a
-  shell. Any agent in the lane may run it, lead or worker. It is a review tool, not a Pi
-  team: there is no Pi lead, no Pi worker and no Luna.
-- **Escalation is reserved: Claude Opus 5.5 medium through `agy`**
-  (`agy --model claude-opus-5-5-medium --dangerously-skip-permissions`). Use it only after
-  a recorded verification failure (the same blocking finding survives two repair rounds).
-  If it cannot run as a subagent, open it in a **separate pane split inside your own herdr
-  tab**, give it a self-contained repair brief, and close that pane when it reports.
-  Record the escalation and its reason in the handoff. Opus never reviews.
-- If a requested model or effort is unavailable, or a quota wall stops you, report it and
-  wait; never substitute another model.
-- **Disk:** the machine is short on space. Run one full `npm test` at a time, never two in
-  parallel, and delete temp dirs your own probes create.
+- **Provider: `openai-codex` only**, for the lead and for every worker. Never spawn a
+  worker on `openai/...`, `antigravity/...` or any other provider.
+- **Lead: Sol, thinking `xhigh`** (`pi --model openai-codex/gpt-6.2-sol --thinking xhigh`).
+  The lead owns the unit: it plans, splits the work, verifies what comes back,
+  integrates it and writes the handoff.
+- **Workers, through Pi's subagent tool, these three agents only:**
+  `worker-luna-shared` at thinking `high`, `xhigh` or `max`;
+  `worker-terra-shared` at `medium`, `high` or `xhigh`;
+  `worker-sol-shared` at `low`, `medium` or `high`.
+  Use Luna for mechanical work (running a probe cell, counting, renames, fixtures),
+  Terra for ordinary implementation, Sol for the hard parts. Give every worker a
+  self-contained brief with exact commands and the exact thing to report.
+- **`advisor-astra-shared` is unlocked** for a specific fork in the road where the team
+  would otherwise have to stop and ask: one round, fully scoped context, no tools. Say in
+  the handoff what you asked it and what you did with the answer. It is not a reviewer
+  and not a worker.
+- **No other agent.** No planner, scout, steward or non-shared worker agents. Set
+  `fallback_models: []` on every spawn. If a model or thinking level is not honoured,
+  report it unavailable; never substitute. If `openai-codex` is capped, stop and say so.
+- **The reviewer is Terra on the `openai` provider**: Pi's `reviewer` agent
+  (`openai/gpt-6.1-terra:high`), run with `~/.pi/agent/bin/pi-reviewer` and **no**
+  `--agent` flag, or as the native `reviewer` subagent. This is the one use of the
+  `openai` provider. `reviewer-shared` (`openai-codex`) is no longer used for reviews.
+  The author of a change never reviews it.
+- Say in the handoff which model did which part, including any part an earlier lead on
+  another harness left in the worktree.
 
-## Pi team roster (U4 only; superseded for later lanes)
+### If you are taking over a lane (2026-11-22)
 
-- **Providers: `openai-codex` and `antigravity` only.** The `openai` provider is not
-  available; never spawn on it (no `openai/...` model ids).
-- **Lead: Gemini 4 Hydrogen xhigh** (`antigravity/gemini-4-hydrogen`, thinking `xhigh`)
-  orchestrates the lane. Argon is unavailable (founder, 2026-11-19): never spawn any
-  `gemini-4-argon` model.
-- **Default worker: L2 `worker-hydrogen`** (`antigravity/gemini-4-hydrogen`).
-- **L1 `worker-luna-shared`** (`openai-codex/gpt-6-luna:medium`) only for very mechanical
-  tasks (renames, counting, formatting, fixture generation). That is a de-escalation from
-  the default and needs that reason.
-- Escalation from Hydrogen goes **straight to `worker-opus`**
-  (`antigravity/claude-opus-5-5:medium`); the Argon step is removed (founder, 2026-11-19).
-  Escalate only after a recorded verification failure. Write the reason in the handoff. Opus is
-  the last resort; do not reuse it out of habit.
-- The reviewer stays Terra via `reviewer-shared` (`openai-codex`). Opus never
-  reviews.
-- Hydrogen in Pi: use the working route the founder set up (model
-  `antigravity/gemini-4-hydrogen`, with extensions enabled), and confirm it with
-  `subagent action:"plan"` before the first spawn.
-- Set `fallback_models: []` on every spawn. If a requested model or effort is not
-  honored, report it unavailable; never substitute another model.
-- **Only one Pi lead runs at a time** across the campaign.
-- **Lead like the orchestrator.** The lead decomposes into small self-contained
-  briefs with exact acceptance checks, fans them out in parallel (mostly to Hydrogen),
-  verifies evidence, and sends precise repair requests. The lead does not implement,
-  rewrite worker code or micromanage.
+An earlier lead, on Antigravity, stopped at a usage cap partway through this unit. Its
+work is in your worktree, some committed, some not. Before anything else:
+
+1. `git status`, `git log --oneline origin/integration/skill-ultra-126..HEAD`, and read
+   the whole diff against the base. Read the handoff file if one exists, and any review
+   records under `docs/evidence/ultra-126/reviews/` for this unit.
+2. `git fetch origin` and merge `origin/integration/skill-ultra-126` into the branch
+   (the briefs, `docs/SPEC.md`, `docs/PLAN.md` and the campaign plan changed several
+   times on 2026-11-22). Resolve doc conflicts in favour of the integration branch
+   unless the brief gives you that paragraph to edit.
+3. Re-read your brief in full **from the integration branch's copy**. The earlier lead
+   worked through several revisions of it; some of what it built may follow a revision
+   that has since been withdrawn. Check each finding's current wording against the
+   code, keep what matches, undo what does not, and say which in the handoff.
+4. Do not discard uncommitted work without reading it. Commit what you keep as your
+   first commit, with a message that says it is the earlier lead's work.
+5. A review record the earlier lead filed for an older commit is history, not a pass
+   for your HEAD. Your final HEAD gets its own review.
 
 ## Subagent limits (founder rule)
 
