@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "EXECUTING under D-047 (the Tree is canon): D025-R2, D025-R6 and U7 in progress on Argon; TREE-ARBOR dispatched in gaia-skill-tree; U10 briefed; phase 2 of the D-025 review and U9 to follow",
+ "status": "EXECUTING under D-047 and D-049: D025-R2, D025-R6, U7, TREE-ARBOR and TREE-INDEX continue as Pi lanes (Sol xhigh, openai-codex); U10 briefed; phase 2 of the D-025 review and U9 to follow",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -207,7 +207,8 @@
    "after": [
     "U5",
     "D025-R2",
-    "D025-R6"
+    "D025-R6",
+    "TREE-INDEX"
    ],
    "tier": "heavy",
    "team": null,
@@ -224,12 +225,25 @@
    "after": [],
    "tier": "standard",
    "team": null,
-   "worker": null,
+   "worker": "Pi: Sol xhigh lead (agy Argon lead capped before writing anything)",
    "branch": "arbor/ultra-126-human-led (gaia-skill-tree)",
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "dispatching"
+   "status": "in progress (Pi lead, Sol xhigh)"
+  },
+  {
+   "id": "TREE-INDEX",
+   "scope": "gaia-skill-tree: build the retrieval index in Tree CI and publish it as an Arbor projection",
+   "after": [],
+   "tier": "heavy",
+   "team": null,
+   "worker": "Pi: Sol xhigh lead (agy Argon lead capped before writing anything)",
+   "branch": "arbor/ultra-126-retrieval-index (gaia-skill-tree)",
+   "pr": null,
+   "head": null,
+   "terra": "pending",
+   "status": "in progress (Pi lead, Sol xhigh)"
   }
  ],
  "probes": [
@@ -1229,6 +1243,44 @@
    "terra": "not applicable",
    "outcome": "docs and briefs amended; D025-R6 and D025-R2 told to re-read; TREE-ARBOR dispatched; U10 briefed, to start after D025-R2 and D025-R6 merge",
    "risk": "This supersedes D-046's invocation field (the founder chose Arbor after the corrected facts) and the interim-table parts of D-042 and D-045. After repair lane 6, what keeps a publishing skill off a campaign's automatic path is Tree data (Arbor claims, the skill's own flag) and the charter; a publishing skill the Tree does not mark is summonable. U10 is a heavy unit in the retrieval layer: the admission floor was calibrated on the committed corpus, so the reach gates are re-measured and a regression is reported, not tuned away; persisting a live read may raise the P3 question already open as F21. Until U10 lands, SPEC 3.3 says in its own text that the code does not yet follow the live Tree. The Tree branch must merge with PR #256 or the gate ships without the claims the deleted table stood for."
+  },
+  {
+   "id": "D-048",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "TREE-INDEX, U10, SPEC",
+   "problem": "The bundled index is more than a copy of the Tree: skill-heaven's build adds generated search terms per skill and a calibrated refusal floor, neither of which the Tree publishes. Reading the live Tree as D-047 requires would therefore rank on a plainer index.",
+   "options": [
+    "Keep the build in skill-heaven and join its enrichment to the live Tree",
+    "The Tree builds and publishes the index"
+   ],
+   "selected": "Founder, 2026-11-22: the index file is to be built by the Tree, possibly in CI, not in skill-heaven, and it is now owned by Arbor. Orchestrator actions: SPEC 3.1 and 3.3 and plan 5.10 amended; lane TREE-INDEX (gaia-skill-tree) moves the build, the expansions data and the plan step into the Tree and publishes the index as an Arbor projection, with byte parity against today's artifact as the proof; U10 reads what the Tree publishes and removes the build from this repository. The ranker, the refusal floor and the benchmark stay in skill-heaven, because they are how Skill Heaven searches and not facts about skills.",
+   "reason": "Founder's words: \"This json should be built by the tree possibly in CI, not in skill heaven. AND this is now owned by Arbor.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "TREE-INDEX briefed and dispatched; U10's brief updated",
+   "risk": "Keeping the floor on the skill-heaven side is the orchestrator's reading of the ruling, not the founder's words: say so at final review. The floor was calibrated on one corpus and the Tree's index will move with every Tree change, so refusal behaviour can drift until the open plan item R2 (a scale-free criterion) is done; U10 re-measures and reports. Generating expansions needs a model, so it stays a reviewed data change in the Tree and not a CI step: a newly curated skill is published unenriched until someone generates its terms."
+  },
+  {
+   "id": "D-049",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "Argon reached its usage cap on all five lanes on the morning of 2026-11-22 (the pane reports a reset in about 158 hours). Neon and Hydrogen were already capped.",
+   "options": [
+    "Wait for the reset",
+    "Move the lanes to the Pi team"
+   ],
+   "selected": "Founder, 2026-11-22: clear up and archive the agy lanes and close their herdr tabs for cost calculation later. New roster: Pi on the openai-codex provider only; lead Sol xhigh; subagents worker-luna-shared (high, xhigh, max), worker-terra-shared (medium, high, xhigh) and worker-sol-shared (low, medium, high) only; advisor-astra-shared is unlocked for specific forks so the Pi team can handle them alone. Reviews move to the openai provider: the reviewer agent is changed to use it instead of openai-codex (agent edit authorized). Done by the orchestrator: the uncommitted work of each lane saved as a patch beside its archive; five agy sessions archived and their tabs closed; ~/.pi/agent/agents/reviewer.md changed from openai-codex/gpt-6.1-terra:high to openai/gpt-6.1-terra:high (backup kept beside it) and confirmed with one run; COMMON.md carries the new roster and a take-over procedure; five Pi leads dispatched on the same worktrees.",
+   "reason": "Founder's words: \"Quota reached for argon on all lanes. Clear up agy and archive them. new roster: pi -> openai-codex provider only: Sol Xhigh, dispatching subagents: worker-luna-shared (high,xhigh,max), worker-terra-shared (med,high,xhigh), worker-sol-shared (low,med,high) only. 'advisor-astra-shared' subagent is unlocked for specific forks so that Pi team alone can handle such cases. Clear up herdr once archived for cost calculations later. Reviews will now be moved to 'openai' provider--change 'reviewer' subagent to be using that instead of openai-codex. Agent edit authorized. Proceed now.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "done; lanes continue as Pi lanes",
+   "risk": "Each unit now has work from up to three models (Neon Orchestrator, Argon, Sol); each handoff must say which did which. Repair lanes 2 and 6 were built through several revisions of their briefs on 2026-11-22, so the new leads must check the code against the final wording before continuing. Where a lane was dispatched as: repair lane 2 (source committed at 7fdd0aa, in its Terra loop), repair lane 6 (13 files uncommitted), U7 (probes P2 to P5 recorded, 2 files uncommitted), TREE-ARBOR and TREE-INDEX (nothing written). The orchestrator's own D-025 slices also move to the reviewer on the openai provider."
   }
  ],
  "blockers": [],
@@ -1252,24 +1304,24 @@
  ],
  "updatedAt": "2026-11-22",
  "quota": {
-  "asOf": "2026-11-22T06:35:00-08:00",
+  "asOf": "2026-11-22T07:40:00-08:00",
   "pools": [
    {
     "pool": "openai",
-    "covers": "Pi lead (Sol) + Luna/Terra/Sol workers",
-    "state": "nearly exhausted: week ~97% (Pi statusline, 2026-11-18); Pi team paused by founder",
+    "covers": "Terra reviewer (Pi reviewer agent, openai/gpt-6.1-terra:high) from 2026-11-22 (D-049)",
+    "state": "in use for reviews only; one confirming run completed 2026-11-22",
     "resetAt": null
    },
    {
     "pool": "openai-codex",
-    "covers": "Terra reviewer (pi-reviewer)",
-    "state": "available (founder 2026-11-18; reviewer-shared answered, model openai-codex/gpt-6.1-terra:high confirmed); lanes use --agent reviewer-shared (max_retries 0, fallback is the same model)",
+    "covers": "Pi lanes: Sol xhigh lead; worker-luna-shared, worker-terra-shared, worker-sol-shared; advisor-astra-shared (D-049)",
+    "state": "in use from 2026-11-22",
     "resetAt": null
    },
    {
     "pool": "antigravity",
     "covers": "Neon Orchestrator leads; Hydrogen and Neon workers; Opus medium escalation (agy lanes)",
-    "state": "second quota wall at about 06:18 on 2026-11-22, on the account the founder switched to at about 05:30; the pane reports a reset in about 4 h 13 min (about 10:35). Repair lanes 2 and 6 stopped mid-work with their changes in their worktrees (lane 2 partly committed at 931ed6f; lane 6 uncommitted); U7 was mid-probe (P2 3/3 in all four cells, P3 5/5 so far). No model substituted; sessions left open so they can continue with their context. Founder ruling D-046: lanes continue on Gemini 4 Argon (high), solo, in the same sessions; stop if Argon is capped too.",
+    "state": "capped for the week on 2026-11-22 (Neon and Hydrogen at 06:18; Argon later the same morning, reset reported in about 158 hours). Not used by any lane (D-049).",
     "resetAt": null
    },
    {

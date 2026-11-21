@@ -7,7 +7,7 @@ full exactly once at a recorded SHA; a file that changes after its slice was rev
 reviewed again.
 
 The orchestrator launches each slice with
-`~/.pi/agent/bin/pi-reviewer --agent reviewer-shared --cwd <review worktree> --timeout 10800 --json --prompt-file <slice prompt>`
+`~/.pi/agent/bin/pi-reviewer --cwd <review worktree> --timeout 10800 --json --prompt-file <slice prompt>`
 in a visible herdr tab and saves Terra's text verbatim to
 `reviews/D025-<slice>-<shortsha>.md` with the runner receipt. The orchestrator does not
 review. Blocking findings go to a repair lane (COMMON.md, "Lane roster and escalation");
