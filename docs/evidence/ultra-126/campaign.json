@@ -945,6 +945,26 @@
    "terra": "PASS (reviews/D025-R4-2040f95.md)",
    "outcome": "The four probe records now separate committed signals from observations, row by row, and six factual corrections went the log's way. U7's brief now requires a committed argv and pane capture per cell, U7 rows added to check-records.mjs, and a re-run of P1 C2-t and C2-h on the installed Claude Code with both committed.",
    "risk": "Until U7's P1 re-run lands, that a person saw the elicitation prompt in the TUI rests on lane observation plus the logged multi-second delay. The founder's proof run (D-015) exercises the same channel live."
+  },
+  {
+   "id": "D-035",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R5",
+   "problem": "The D-025 delta slices (S5a-S5c and four smaller follow-ups) re-read the code repair lanes 1 and 3 changed, at 4ffe6fe. S5a2 and S5c2 passed (F4, N1, F15, F16 closed; F3, F7, F8, F12, F14 closed in the other slices). Six points did not hold: F5c (critical: replay falls back to the agent's open-event commands when the charter names none), F6b and F6c (the replay sidecar write is not bound to the session and is open to a directory swap), F13b (critical: recon accepts a candidate with no invocation metadata and shows it as any), F12b (decide and amend do not refuse an answer argument) and F9b (the console still prints 0 summons when the log is missing).",
+   "options": [
+    "Dispatch a repair lane now and merge it after U5",
+    "Fold the six points into repair lane 2, which waits for U5",
+    "Accept the residual risk"
+   ],
+   "selected": "Dispatch repair lane D025-R5 now (briefs/D025-R5.md), agy Neon Orchestrator lead. None of its files is reserved for U5. Its merge waits until U5 is integrated, so U5 does not have to re-merge the bundle in the middle of its review.",
+   "reason": "Two of the six are critical paths to a shell or to the automatic route for a human-led skill, so they are not deferred. Running the lane beside U5 costs no calendar time; folding it into repair lane 2 would make that lane too large to review in one pass.",
+   "authority": "D-025, D-030",
+   "reversible": true,
+   "terra": "CHANGES REQUIRED (reviews/D025-S5a1-4ffe6fe.md, D025-S5b-4ffe6fe.md, D025-S5c1-4ffe6fe.md); PASS (D025-S5a2-4ffe6fe.md, D025-S5c2-4ffe6fe.md); incomplete records filed and not counted (D025-S5a-4ffe6fe.md, D025-S5c-4ffe6fe.md)",
+   "outcome": "pending",
+   "risk": "The lane review that passed repair lanes 1 and 3 read diffs for the findings it was given and missed these; the delta slices are what caught them. The same delta pass is owed on this lane's own changes."
   }
  ],
  "blockers": [],

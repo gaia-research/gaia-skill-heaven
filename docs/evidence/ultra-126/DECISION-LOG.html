@@ -2423,6 +2423,55 @@ tbody tr:last-child td {
             </div>
         </dl>
       </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-035</span>
+            <span class="tag">unit: D025-R5</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>The D-025 delta slices (S5a-S5c and four smaller follow-ups) re-read the code repair lanes 1 and 3 changed, at 4ffe6fe. S5a2 and S5c2 passed (F4, N1, F15, F16 closed; F3, F7, F8, F12, F14 closed in the other slices). Six points did not hold: F5c (critical: replay falls back to the agent&#39;s open-event commands when the charter names none), F6b and F6c (the replay sidecar write is not bound to the session and is open to a directory swap), F13b (critical: recon accepts a candidate with no invocation metadata and shows it as any), F12b (decide and amend do not refuse an answer argument) and F9b (the console still prints 0 summons when the log is missing).</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Dispatch a repair lane now and merge it after U5</span></li><li><span>Fold the six points into repair lane 2, which waits for U5</span></li><li><span>Accept the residual risk</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Dispatch repair lane D025-R5 now (briefs/D025-R5.md), agy Neon Orchestrator lead. None of its files is reserved for U5. Its merge waits until U5 is integrated, so U5 does not have to re-merge the bundle in the middle of its review.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>Two of the six are critical paths to a shell or to the automatic route for a human-led skill, so they are not deferred. Running the lane beside U5 costs no calendar time; folding it into repair lane 2 would make that lane too large to review in one pass.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-025, D-030</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>CHANGES REQUIRED (reviews/D025-S5a1-4ffe6fe.md, D025-S5b-4ffe6fe.md, D025-S5c1-4ffe6fe.md); PASS (D025-S5a2-4ffe6fe.md, D025-S5c2-4ffe6fe.md); incomplete records filed and not counted (D025-S5a-4ffe6fe.md, D025-S5c-4ffe6fe.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>The lane review that passed repair lanes 1 and 3 read diffs for the findings it was given and missed these; the delta slices are what caught them. The same delta pass is owed on this lane&#39;s own changes.</span></dd>
+            </div>
+        </dl>
+      </article>
     </div>
   </div>
     
