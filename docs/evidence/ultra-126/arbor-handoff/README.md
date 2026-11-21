@@ -34,11 +34,33 @@ checked out on 2026-11-22:
 |---|---|---|
 | `invocation` (`human`, `model`, `any`) | the Tree's named index | `any` for all 400 skills |
 | `disable-model-invocation: true` | a skill's own frontmatter | read at summon time; not in the index |
-| Arbor claims with facet `human-led` or `model-led` | `registry/arbor/` profiles | one profile (`obra/receiving-code-review`), facet `model-led` |
+| Arbor claims with facet `human-led` or `model-led` | `registry/arbor/runtime/` on the Tree; skill-heaven ships a snapshot in `plugins/skill-heaven/data/arbor/` | 22 skills, 28 claims: 15 skills carry a `human-led` claim, 13 a `model-led` one. All are source-declared (read from the skill's own instructions by an AI session in the Arbor I seed of 2026-11-10); one governed record is `inconclusive` |
 | A publish class on the skill | nothing in the Tree | absent; U5 added a pass-through field (`denyListClass`) to the index schema that no Tree build fills |
 
-So for the catalog as it stands, the Tree does not yet say which skills are human-led,
-and says nothing about publishing. That gap is why U5 built a local table.
+So for the catalog as it stands, the Tree says who may invoke a skill for 22 of the 400,
+through Arbor, and says nothing about publishing. Two of the 66 skills the campaign
+classed as publishing have a `human-led` claim (`garrytan/land-and-deploy`,
+`mattpocock/wayfinder`); the other 64 have no claim. That gap is why U5 built a local
+table.
+
+**Correction, 2026-11-22.** An earlier version of this file said Arbor had one profile.
+That was read from a local checkout on another branch. The figures above are from the
+Tree's `main`.
+
+**The Tree already told this consumer how to read Arbor.**
+`gaia-skill-tree/founder/reports/arbor-i-seed-2026-11-10/HANDOFF.md`, section 12:
+
+- a source-declared claim "never licenses a direction";
+- `human-led` claims are "convergence-point candidates, proposed to the person and never
+  auto-invoked";
+- "a separate human authorization requirement" is **not in Arbor**: it comes from "the
+  source's `disable-model-invocation` flag, harness permissions and the ratified campaign
+  charter. A `model-led` claim grants nothing; a skill with only a `human-led` claim is
+  not thereby forbidden."
+
+So by the Tree's own guidance, what a campaign may summon by itself is settled by the
+skill author's flag and by the charter the person approves, with Arbor informing the
+proposal. Nothing in that guidance calls for a per-skill list on the consumer side.
 
 ## 3. How the gate decides a lane (kept; this is Arbor consumption)
 
@@ -101,12 +123,17 @@ Per skill, pinned to the skill's content the way Arbor already pins declarations
 ## 6. The 66 skills the campaign classed as acting outside the session
 
 They are the rows with a non-null `class` in
-[`publish-class-rulings.json`](publish-class-rulings.json). None of them has an Arbor
-claim today, and all of them have `invocation: any` in the index. If the founder folds
-publishing into the human-led facet, these 66 are the candidate list for governed
-declarations. They are candidates only: Arbor's README says it does not pre-label skills
-or run bulk coverage, and a declaration needs a named authority, conditions and a
-rationale that this file does not supply.
+[`publish-class-rulings.json`](publish-class-rulings.json). Two have an Arbor
+`human-led` claim today; 64 have none. All have `invocation: any` in the index, a value
+skill-heaven's index build fills in when the Tree gives none. If the founder wants the
+Tree to carry the fact, these are the candidates. They are candidates only: a
+declaration needs a named authority, conditions and a rationale that this file does not
+supply, and the Arbor I seed set the precedent for how source-declared claims are
+written and attributed.
+
+One thing to know before editing the 66 named-skill records: the Tree handoff's finding
+F1 says Arbor's content pin is the hash of the canonical record, so an edit to a record
+changes its hash and breaks the join for any Arbor claim on that skill (two of the 66).
 
 ## 7. Open points for the founder
 

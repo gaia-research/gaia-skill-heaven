@@ -1176,8 +1176,9 @@
    "authority": "Founder",
    "reversible": true,
    "terra": "not applicable",
-   "outcome": "pending",
-   "risk": "This reverses the part of D-029 that retired Argon, for lanes switched by the orchestrator. The three lanes change model mid-unit; each handoff must say which model did which part. The Tree change needs a schema change in three schema folders, the index generator and regenerated artifacts, and its merge into the Tree's main is the founder's. Until a Tree release carries the field and skill-heaven's bundled catalog is refreshed from it, the interim table stays as the safeguard in skill-heaven."
+   "outcome": "roster part done: three lanes switched to Gemini 4 Argon (High), solo. Tree edit on hold pending the founder's confirmation on corrected facts.",
+   "risk": "This reverses the part of D-029 that retired Argon, for lanes switched by the orchestrator. The three lanes change model mid-unit; each handoff must say which model did which part. The Tree change needs a schema change in three schema folders, the index generator and regenerated artifacts, and its merge into the Tree's main is the founder's. Until a Tree release carries the field and skill-heaven's bundled catalog is refreshed from it, the interim table stays as the safeguard in skill-heaven.",
+   "correction": "2026-11-22, same day: the problem statement above is wrong on one fact, and the founder decided on it. Arbor does not have one profile. On the Tree's main branch it has 22 runtime files and 28 claims (15 skills with a human-led claim, 13 with a model-led one), as the plan's section 1.3 already said; the orchestrator had read a local checkout on another branch. Two of the 66 classed skills already carry a human-led claim. The Tree's own handoff for this consumer (arbor-i-seed-2026-11-10/HANDOFF.md, section 12) also says a separate human authorization requirement is not in Arbor: it comes from the source's disable-model-invocation flag, harness permissions and the ratified charter. The Tree edit is on hold until the founder has seen the corrected facts; the roster part of this decision (Argon, solo) is not affected."
   }
  ],
  "blockers": [],
