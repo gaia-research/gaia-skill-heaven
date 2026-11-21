@@ -36,11 +36,13 @@ import {
   CampaignStore,
   GaiaService,
   InMemoryGaiaRegistrySource,
+  buildCharterTemplate,
   createSkillSummonMcpServer,
   executeCampaignTool,
   executeCheckpoint,
   executeNext,
   executeOpen,
+  executeOperatorAmend,
   executeOperatorDecide,
   executePropose,
   executeRecon,
@@ -802,7 +804,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
 
     const cpRes = await client.callTool({
       name: "campaign",
-      arguments: { op: OperatorVerbs.checkpoint },
+      arguments: { op: AgentOps.checkpoint },
     });
     expect(cpRes.isError).not.toBe(true);
     const cpStructured = cpRes.structuredContent as {
@@ -1021,7 +1023,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
     }
 
     // 2. Post-decision regrouping writes checkpoint + unitsSha256 in the same evidence line
-    // and missing evidence.jsonl after privileged E.verify/O.checkpoint fails closed.
+    // and missing evidence.jsonl after privileged E.verify/A.checkpoint fails closed.
     {
       const s = await openSession();
       try {
@@ -1050,7 +1052,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
           .split("\n")
           .map((l) => JSON.parse(l) as Record<string, unknown>);
         const lastEv = evidenceLines.at(-1)!;
-        expect(lastEv.authorizedPrivileged).toBe(true);
+        expect(lastEv.authorizedPrivileged).toBe(false);
         expect(lastEv.unitsSha256).toBe(
           campaignSha256Hex(canonicalCampaignJson(cp.ok ? cp.queue : null)),
         );
@@ -1159,6 +1161,11 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       { env },
     );
     expect(proposed.ok).toBe(true);
+    if (proposed.ok) {
+      expect(proposed.charter.acceptanceCommands).toEqual([deterministicCmd]);
+      expect(proposed.charterTemplate.acceptanceCommands).toEqual([deterministicCmd]);
+      expect(proposed.rendered).toContain(deterministicCmd);
+    }
 
     await executeOperatorDecide(session, {
       elicit: async () => ({
@@ -1338,7 +1345,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       }
     }
 
-    // 4. Replacing evidence+units.json commitment on O.checkpoint without matching trace unitsSha256 -> FAILED_SAFE
+    // 4. Replacing evidence+units.json commitment on A.checkpoint without matching trace unitsSha256 -> FAILED_SAFE
     {
       const s = await openSession();
       try {
@@ -1552,5 +1559,152 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
     await testBoundariesForOp("agent-report");
     await testBoundariesForOp("engine-verify");
     await testBoundariesForOp("operator-checkpoint");
+  });
+
+  it("F5c: refuses charter proposal when goal contract and proposal input have no acceptanceCommands, renders commands verbatim, and updates digest on amend", async () => {
+    const service = makeService();
+    const env = cleanEnv();
+
+    // 1. Proposal without acceptanceCommands in goal contract or proposal input -> refused (missing-acceptance-commands)
+    const sNoCmd = await openSession();
+    try {
+      await executeOpen(sNoCmd, VALID_GOAL_CONTRACT);
+      const reconNoCmd = await executeRecon(service, sNoCmd, {
+        gaps: ["security audit"],
+      });
+      expect(reconNoCmd.ok).toBe(true);
+      if (!reconNoCmd.ok) throw new Error("recon failed");
+
+      const noCmdMissing = buildCharterTemplate(
+        reconNoCmd.recon as never,
+        {
+          reconId: reconNoCmd.recon.reconId,
+          arsenal: [{ cardRef: reconNoCmd.recon.gaps[0]!.candidates[0]!.cardRef }],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        VALID_GOAL_CONTRACT.goal,
+        VALID_GOAL_CONTRACT.stopConditions,
+        VALID_GOAL_CONTRACT.humanOnlyOperations,
+      );
+      expect(noCmdMissing.ok).toBe(false);
+      if (!noCmdMissing.ok) {
+        expect(noCmdMissing.code).toBe("missing-acceptance-commands");
+      }
+
+      const noCmdEmpty = buildCharterTemplate(
+        reconNoCmd.recon as never,
+        {
+          reconId: reconNoCmd.recon.reconId,
+          arsenal: [{ cardRef: reconNoCmd.recon.gaps[0]!.candidates[0]!.cardRef }],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        VALID_GOAL_CONTRACT.goal,
+        VALID_GOAL_CONTRACT.stopConditions,
+        VALID_GOAL_CONTRACT.humanOnlyOperations,
+        [],
+      );
+      expect(noCmdEmpty.ok).toBe(false);
+      if (!noCmdEmpty.ok) {
+        expect(noCmdEmpty.code).toBe("missing-acceptance-commands");
+      }
+    } finally {
+      await rm(sNoCmd.root, { recursive: true, force: true });
+    }
+
+    // 2. Propose with goal contract acceptanceCommands containing quotes/flags/commas -> rendered verbatim in proposal & operator prompt, and amendable
+    const cmd1 = `node -e "console.log('a,b')" --flag=1`;
+    const cmd2 = "npm run typecheck";
+    const amendedCmd = "npm run lint -- --quiet";
+
+    await executeOpen(session, {
+      ...VALID_GOAL_CONTRACT,
+      acceptanceCommands: [cmd1, cmd2],
+    });
+    const recon = await executeRecon(service, session, {
+      gaps: ["security audit"],
+    });
+    if (!recon.ok) throw new Error("recon failed");
+
+    const proposed = await executePropose(
+      session,
+      {
+        reconId: recon.recon.reconId,
+        arsenal: [recon.recon.gaps[0]!.candidates[0]!.cardRef],
+        recoverLimit: 1,
+        reopenLimit: 1,
+        sessionRetention: 3,
+      },
+      { env },
+    );
+    expect(proposed.ok).toBe(true);
+    if (!proposed.ok) throw new Error("propose failed");
+    expect(proposed.charter.acceptanceCommands).toEqual([cmd1, cmd2]);
+    expect(proposed.charterTemplate.acceptanceCommands).toEqual([cmd1, cmd2]);
+    expect(proposed.rendered).toContain(cmd1);
+    expect(proposed.rendered).toContain(cmd2);
+
+    // 3. Amend acceptanceCommands via operator channel -> prompt renders amended commands verbatim and digest changes
+    let capturedConfirmPrompt = "";
+    const amended = await executeOperatorAmend(session, {
+      elicit: async (req) => {
+        capturedConfirmPrompt = req.message;
+        const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+        return {
+          action: ElicitationActions.accept,
+          content: {
+            decision: OperatorDecisionChoices.amend,
+            digest: match?.[1] ?? "",
+          },
+        };
+      },
+      amendment: {
+        acceptanceCommands: [amendedCmd],
+      },
+      env,
+    });
+    expect(amended.ok).toBe(true);
+    if (!amended.ok) throw new Error("amend failed");
+    expect(capturedConfirmPrompt).toContain(amendedCmd);
+    expect(amended.charter?.acceptanceCommands).toEqual([amendedCmd]);
+    expect(amended.charterTemplate?.acceptanceCommands).toEqual([amendedCmd]);
+    expect(amended.shortDigest).not.toBe(proposed.shortDigest);
+    expect(amended.charterSha256).not.toBe(proposed.charterSha256);
+
+    // Approve amended r2 and verify report enforces the amended command list (refuses old cmd1, even on fail)
+    const decided = await executeOperatorDecide(session, {
+      elicit: async () => ({
+        action: ElicitationActions.accept,
+        content: { decision: OperatorDecisionChoices.approve },
+      }),
+      env,
+    });
+    expect(decided.ok).toBe(true);
+
+    const n = await executeNext(session);
+    expect(n.ok && n.unit).toBeTruthy();
+    const unitId = n.ok && n.unit ? n.unit.id : "u1";
+
+    const refusedOldFail = await executeReport(session, {
+      unitId,
+      outcome: UnitReportOutcomes.fail,
+      command: cmd1,
+      output: "failed",
+    });
+    expect(refusedOldFail.ok).toBe(false);
+    if (!refusedOldFail.ok) {
+      expect(refusedOldFail.error.code).toBe("unlisted-verify-command");
+    }
+
+    const acceptedNewPass = await executeReport(session, {
+      unitId,
+      outcome: UnitReportOutcomes.pass,
+      command: amendedCmd,
+      output: "ok",
+    });
+    expect(acceptedNewPass.ok).toBe(true);
   });
 });

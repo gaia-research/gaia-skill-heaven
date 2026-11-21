@@ -15,6 +15,7 @@ import {
   createCampaignEngineAdapter,
   createCampaignEngineEvent,
   immutableSnapshot,
+  isCharterNamedVerifyCommand,
   markWorkUnitNeedsHuman,
   recordRetrievalRefusal,
   reportUnitVerification,
@@ -42,6 +43,7 @@ import {
 } from "./incident.js";
 import {
   buildCampaignDigest,
+  collectUnshownUnplannedSummons,
   type CampaignDigest,
   type CampaignRefusalError,
 } from "./status.js";
@@ -154,10 +156,12 @@ export async function executeReport(
   const store = await CampaignStore.load(session.root);
   const status = toControllerStatus(store.state, store.trace.at(-1));
   const latestAcceptedOperator = getLatestAcceptedOperator(store.trace);
+  const unshownUnplanned = collectUnshownUnplannedSummons(store.trace);
   const digest = buildCampaignDigest(
     store.state,
     status,
     latestAcceptedOperator,
+    unshownUnplanned,
   );
 
   if (store.corrupted) {
@@ -430,11 +434,19 @@ export async function executeReport(
       );
     }
 
-    const goalContract = await store.loadGoalContract();
-    const charterCommands =
-      store.state.charter.acceptanceCommands ??
-      goalContract?.acceptanceCommands ??
-      [];
+    const charterCommands = store.state.charter.acceptanceCommands ?? [];
+
+    if (!isCharterNamedVerifyCommand(command, charterCommands)) {
+      return refuseReport(
+        store.state,
+        status,
+        digest,
+        "unlisted-verify-command",
+        outcome === UnitReportOutcomes.pass
+          ? `Refusing to close work unit "${unitId}": command ${JSON.stringify(command)} is not in the charter's acceptanceCommands.`
+          : `Refusing verification report for work unit "${unitId}": command ${JSON.stringify(command)} is not in the charter's acceptanceCommands.`,
+      );
+    }
 
     if (
       outcome === UnitReportOutcomes.pass &&
@@ -497,6 +509,7 @@ export async function executeReport(
       appended.state,
       appended.status,
       latestAcceptedOperator,
+      collectUnshownUnplannedSummons(store.trace),
     );
 
     return immutableSnapshot({
@@ -659,6 +672,7 @@ export async function executeReport(
     appended.state,
     appended.status,
     latestAcceptedOperator,
+    collectUnshownUnplannedSummons(store.trace),
   );
   return immutableSnapshot({
     ok: true,

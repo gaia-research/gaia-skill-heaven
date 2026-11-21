@@ -78,6 +78,7 @@ export type CharterProposalInput = Readonly<{
   checkpoints?: readonly string[];
   stops?: readonly string[];
   clauses?: readonly string[];
+  acceptanceCommands?: readonly string[];
 }>;
 
 export type CampaignProposeResult =
@@ -438,6 +439,34 @@ export function parseCharterProposalInput(
     };
   }
 
+  const rawAcceptanceCamel = source.acceptanceCommands;
+  const rawAcceptanceSnake = source.acceptance_commands;
+  if (
+    rawAcceptanceCamel !== undefined &&
+    rawAcceptanceSnake !== undefined &&
+    JSON.stringify(rawAcceptanceCamel) !== JSON.stringify(rawAcceptanceSnake)
+  ) {
+    return {
+      ok: false,
+      code: "invalid-proposal-input",
+      message: "Conflicting values provided for 'acceptanceCommands' and 'acceptance_commands'.",
+    };
+  }
+  const acceptanceCommands = parseOptionalStringArray(
+    rawAcceptanceCamel ?? rawAcceptanceSnake,
+    "acceptanceCommands",
+  );
+  if (!acceptanceCommands.ok) {
+    return { ok: false, code: "invalid-proposal-input", message: acceptanceCommands.error };
+  }
+  if (acceptanceCommands.value !== undefined && acceptanceCommands.value.length === 0) {
+    return {
+      ok: false,
+      code: "invalid-proposal-input",
+      message: "Charter 'acceptanceCommands' cannot be empty when provided.",
+    };
+  }
+
   let authority: Partial<CampaignCharterAuthoritySplit> | undefined;
   if (source.authority !== undefined) {
     if (!isPlainObject(source.authority)) {
@@ -495,6 +524,9 @@ export function parseCharterProposalInput(
       ...(checkpoints.value !== undefined ? { checkpoints: checkpoints.value } : {}),
       ...(stops.value !== undefined ? { stops: stops.value } : {}),
       ...(clauses.value !== undefined ? { clauses: clauses.value } : {}),
+      ...(acceptanceCommands.value !== undefined
+        ? { acceptanceCommands: acceptanceCommands.value }
+        : {}),
     }),
   };
 }
@@ -505,6 +537,7 @@ export function buildCharterTemplate(
   fallbackGoal?: string,
   fallbackStops?: readonly string[],
   fallbackHumanOnly?: readonly string[],
+  fallbackAcceptanceCommands?: readonly string[],
 ):
   | {
       ok: true;
@@ -697,6 +730,24 @@ export function buildCharterTemplate(
     ],
   );
 
+  const rawAcceptanceCommands = input.acceptanceCommands ?? fallbackAcceptanceCommands ?? [];
+  const acceptanceCommands = [
+    ...new Set(
+      rawAcceptanceCommands
+        .filter((c): c is string => typeof c === "string")
+        .map((c) => c.trim())
+        .filter((c) => c.length > 0),
+    ),
+  ];
+  if (acceptanceCommands.length === 0) {
+    return {
+      ok: false,
+      code: "missing-acceptance-commands",
+      message:
+        "Proposal requires non-empty acceptanceCommands from the goal contract or proposal input.",
+    };
+  }
+
   const baseCharter: CampaignCharter = {
     schema: CAMPAIGN_SCHEMA_IDS.charter,
     revision: 1,
@@ -708,6 +759,7 @@ export function buildCharterTemplate(
     reopenLimit: input.reopenLimit,
     sessionRetention: input.sessionRetention,
     clauses: [...clauses],
+    acceptanceCommands: [...acceptanceCommands],
   };
 
   const authority: CampaignCharterAuthoritySplit = {
@@ -743,6 +795,7 @@ export function buildCharterTemplate(
     checkpoints: [...checkpoints],
     stops: [...stops],
     clauses: [...baseCharter.clauses],
+    acceptanceCommands: [...acceptanceCommands],
   };
 
   const charterSha256 = campaignSha256Hex(
@@ -869,6 +922,7 @@ export async function executePropose(
     goalContract?.goal,
     goalContract?.stopConditions,
     goalContract?.humanOnlyOperations,
+    goalContract?.acceptanceCommands,
   );
   if (!built.ok) {
     return refuse(built.code, built.message);

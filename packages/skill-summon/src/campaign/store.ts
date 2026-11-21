@@ -6,6 +6,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   AgentOps,
   CAMPAIGN_SCHEMA_IDS,
+  CAMPAIGN_SESSION_BINDING_FILE,
+  CAMPAIGN_SESSION_BINDING_SCHEMA,
+  CAMPAIGN_SESSION_MANIFEST_FILE,
   CampaignStates,
   EngineOps,
   INCIDENT_REASONS,
@@ -17,6 +20,7 @@ import {
   WorkUnitStates,
   campaignSha256Hex,
   canonicalCampaignJson,
+  computeCampaignTraceSeq0Sha256,
   createCampaignOperatorEvent,
   formatCampaignEvidenceLine,
   formatCampaignTraceLine,
@@ -42,6 +46,7 @@ import {
   type CampaignOperatorCommand,
   type CampaignQueueItem,
   type CampaignRecon,
+  type CampaignSessionBinding,
   type CampaignState,
   type CampaignTraceEntry,
   type CampaignTraceRecord,
@@ -211,6 +216,7 @@ export type CampaignCharterTemplate = Readonly<{
   checkpoints: readonly string[];
   stops: readonly string[];
   clauses: readonly string[];
+  acceptanceCommands?: readonly string[];
   charterSha256: string;
   shortDigest: string;
 }>;
@@ -1588,6 +1594,13 @@ export class CampaignStore {
           `${JSON.stringify(status, null, 2)}\n`,
           "utf8",
         );
+        if (seq === 0 && step.entry.accepted) {
+          await writeCampaignSessionBindingIfPresent(
+            this.sessionRoot,
+            this.campaignDir,
+            line,
+          );
+        }
         await rm(this.txStagePath, { force: true });
       } catch (error) {
         if (!traceMutated) {
@@ -2416,6 +2429,7 @@ function getDescriptorUnitsSha256(
   if (
     descriptor.channel === "agent" &&
     (descriptor.op === AgentOps.next ||
+      descriptor.op === AgentOps.checkpoint ||
       descriptor.op === AgentOps.report ||
       descriptor.op === AgentOps.incident)
   ) {
@@ -2423,8 +2437,7 @@ function getDescriptorUnitsSha256(
   }
   if (
     descriptor.channel === "operator" &&
-    (descriptor.op === OperatorVerbs.checkpoint ||
-      descriptor.op === OperatorVerbs.answer ||
+    (descriptor.op === OperatorVerbs.answer ||
       descriptor.op === OperatorVerbs.amend)
   ) {
     return descriptor.unitsSha256;
@@ -2609,11 +2622,11 @@ function tryRecoverPendingStagedEvidenceLine(
   const isTxStageRecoverableOp =
     (lastLine.event.channel === "agent" &&
       (lastLine.event.op === AgentOps.next ||
+        lastLine.event.op === AgentOps.checkpoint ||
         lastLine.event.op === AgentOps.report ||
         lastLine.event.op === AgentOps.incident)) ||
     (lastLine.event.channel === "operator" &&
-      (lastLine.event.op === OperatorVerbs.checkpoint ||
-        lastLine.event.op === OperatorVerbs.answer ||
+      (lastLine.event.op === OperatorVerbs.answer ||
         lastLine.event.op === OperatorVerbs.amend)) ||
     (lastLine.event.channel === "engine" &&
       lastLine.event.op === EngineOps.verify);
@@ -3467,7 +3480,9 @@ function parsePersistedCharterStrategy(
     tmpl.charterSha256 !== v.charterSha256 ||
     tmpl.shortDigest !== v.shortDigest ||
     canonicalCampaignJson(tmpl.excludedSkills ?? null) !==
-      canonicalCampaignJson(charter.excludedSkills ?? null)
+      canonicalCampaignJson(charter.excludedSkills ?? null) ||
+    canonicalCampaignJson(tmpl.acceptanceCommands ?? null) !==
+      canonicalCampaignJson(charter.acceptanceCommands ?? null)
   ) {
     return null;
   }
@@ -5299,4 +5314,61 @@ async function writeAtomicJsonArtifact(
       await rm(tmpPath, { force: true }).catch(() => {});
     }
   }
+}
+
+export async function writeCampaignSessionBindingIfPresent(
+  sessionRoot: string,
+  campaignDir: string,
+  seq0Line: PersistedCampaignTraceLine,
+): Promise<void> {
+  const manifestPath = path.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
+  let rawManifest: string;
+  try {
+    const stat = await lstat(manifestPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return;
+    }
+    rawManifest = await readFile(manifestPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawManifest) as unknown;
+  } catch {
+    return;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return;
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
+    return;
+  }
+  const harnessSessionId =
+    typeof obj.harnessSessionId === "string" &&
+    obj.harnessSessionId.trim().length > 0
+      ? obj.harnessSessionId.trim()
+      : undefined;
+
+  const binding: CampaignSessionBinding = {
+    schema: CAMPAIGN_SESSION_BINDING_SCHEMA,
+    sessionId: obj.id,
+    ...(harnessSessionId !== undefined ? { harnessSessionId } : {}),
+    traceSeq0Sha256: computeCampaignTraceSeq0Sha256(seq0Line),
+  };
+
+  await writeAtomicJsonArtifact(
+    sessionRoot,
+    campaignDir,
+    path.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE),
+    `.${CAMPAIGN_SESSION_BINDING_FILE}`,
+    "Campaign session binding",
+    `${JSON.stringify(binding, null, 2)}\n`,
+  );
 }

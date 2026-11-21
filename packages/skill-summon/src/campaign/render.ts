@@ -6,6 +6,7 @@ import {
   type CampaignManifest,
   type CampaignManifestEntry,
   type CampaignManifestGap,
+  type CampaignState,
   type ConvergenceIncident,
   type ManifestArborLens,
   type ManifestFreshnessLens,
@@ -16,6 +17,7 @@ import {
 } from "skill-zero";
 
 import { displayField, escapeControlText } from "../summon/card.js";
+import type { UnplannedSummonSummary } from "./ops/status.js";
 import type {
   CampaignCharterTemplate,
   PersistedConvergenceIncidentRecord,
@@ -632,6 +634,15 @@ export function renderControlStrategyLines(
   lines.push(
     `  Stops: ${charterTemplate.stops.length > 0 ? charterTemplate.stops.map((s) => displayField(s)).join(", ") : "none"}`,
   );
+  const acceptanceCommands = charterTemplate.acceptanceCommands ?? [];
+  if (acceptanceCommands.length === 0) {
+    lines.push("  AcceptanceCommands (0 item(s)): none");
+  } else {
+    lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
+    for (const cmd of acceptanceCommands) {
+      lines.push(`    - ${collapseLineControls(cmd)}`);
+    }
+  }
   if (charterTemplate.clauses.length === 0) {
     lines.push("  Clauses (0 item(s)): none");
   } else {
@@ -877,4 +888,64 @@ export function buildIncidentPacketGroup(
     title: `${INCIDENT_PACKET_GROUP_TITLE} (${idLabel})`,
     lines,
   });
+}
+
+export function renderUnplannedSummonsLines(
+  unplannedSummons: readonly UnplannedSummonSummary[],
+  heading?: string,
+): readonly string[] {
+  const ordered = [...unplannedSummons].sort((a, b) => a.seq - b.seq);
+  if (ordered.length === 0) {
+    return Object.freeze([]);
+  }
+  const title =
+    heading ??
+    `Unplanned summons since last operator prompt (${ordered.length}):`;
+  const lines = [collapseLineControls(title)];
+  for (const item of ordered) {
+    const workUnitLabel = item.workUnit ? displayField(item.workUnit) : "none";
+    const skillsLabel =
+      item.skills.length > 0
+        ? item.skills.map((s) => displayField(s)).join(", ")
+        : "none";
+    lines.push(
+      collapseLineControls(
+        `  - seq=${item.seq} · charter=r${item.charterRevision} · workUnit=${workUnitLabel} · skills=${skillsLabel}`,
+      ),
+    );
+  }
+  return Object.freeze(lines);
+}
+
+export function renderUnplannedSummonsSection(
+  unplannedSummons: readonly UnplannedSummonSummary[],
+  heading?: string,
+): string {
+  return renderUnplannedSummonsLines(unplannedSummons, heading).join("\n");
+}
+
+export function renderCampaignFinalReport(input: {
+  state?: CampaignState;
+  allUnplannedSummons: readonly UnplannedSummonSummary[];
+}): string {
+  const ordered = [...input.allUnplannedSummons].sort((a, b) => a.seq - b.seq);
+  const lines: string[] = ["Campaign Final Report"];
+  if (input.state) {
+    lines.push(
+      collapseLineControls(
+        `State: ${displayField(input.state.state)} · charter=r${input.state.charterRevision}`,
+      ),
+    );
+  }
+  if (ordered.length === 0) {
+    lines.push("All unplanned summons: none");
+  } else {
+    lines.push(
+      ...renderUnplannedSummonsLines(
+        ordered,
+        `All unplanned summons (${ordered.length}):`,
+      ),
+    );
+  }
+  return lines.join("\n");
 }

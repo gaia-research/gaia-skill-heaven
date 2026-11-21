@@ -831,7 +831,7 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
     }
   });
 
-  it("refuses E.verify { closesUnit: true } when neither charter nor open defines acceptanceCommands (strict INV-U15)", () => {
+  it("refuses closing and non-closing E.verify receipts when charter omits acceptanceCommands even if A.open defines them (F5b, F5c)", () => {
     const charterNoCmds = makeCharter({ acceptanceCommands: undefined });
     delete (charterNoCmds as Record<string, unknown>).acceptanceCommands;
     const setup = setupCampaign(charterNoCmds);
@@ -850,13 +850,34 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
       receipt,
       closesUnit: true,
     });
+    const nonClosingFail = engine({
+      op: E.verify,
+      passed: false,
+      clause: "verify-command",
+      workUnit: "unit-a",
+      receipt: createAttestedReceipt({
+        unitId: "unit-a",
+        command: "npm test",
+        output: "fail",
+        exitCode: 1,
+      }),
+    });
+    const nonClosingPass = engine({
+      op: E.verify,
+      passed: true,
+      clause: "verify-command",
+      workUnit: "unit-a",
+      receipt,
+    });
 
     // Direct stepCampaign refusal
-    const step = stepCampaign(executing, closeAttempt);
-    expect(step.entry.accepted).toBe(false);
-    expect(step.entry.decision).toBe(D.hold);
-    expect(step.state.completed).toBe(0);
-    expect(step.state).toBe(executing);
+    for (const attempt of [closeAttempt, nonClosingFail, nonClosingPass]) {
+      const step = stepCampaign(executing, attempt);
+      expect(step.entry.accepted).toBe(false);
+      expect(step.entry.decision).toBe(D.hold);
+      expect(step.state.completed).toBe(0);
+      expect(step.state).toBe(executing);
+    }
 
     // Trace verification rejects a forged record claiming closesUnit: true was accepted without acceptanceCommands
     const replayed = replayCampaign([...setup, closeAttempt], {
@@ -875,7 +896,7 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
     });
     expect(verification.valid).toBe(false);
 
-    // Fallback to A.open acceptanceCommands works when charter omits acceptanceCommands
+    // No fallback to A.open acceptanceCommands when charter omits acceptanceCommands (closing or non-closing)
     const openWithCmds: AgentCampaignEvent = {
       channel: "agent",
       op: A.open,
@@ -887,9 +908,50 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
       setup[2],
       operator({ op: O.decide, action: Actions.approve, charterRevision: 1 }),
     ]).final;
-    const acceptedStep = stepCampaign(executingWithOpenCmds, closeAttempt);
+    for (const attempt of [closeAttempt, nonClosingFail, nonClosingPass]) {
+      const refusedStep = stepCampaign(executingWithOpenCmds, attempt);
+      expect(refusedStep.entry.accepted).toBe(false);
+      expect(refusedStep.entry.decision).toBe(D.hold);
+      expect(refusedStep.state).toBe(executingWithOpenCmds);
+    }
+  });
+
+  it("accepts non-closing E.verify with a charter-named receipt and refuses unlisted receipt commands (F5b)", () => {
+    const charterWithCmds = makeCharter({ acceptanceCommands: ["npm test"] });
+    const executing = replayCampaign([...setupCampaign(charterWithCmds)]).final;
+
+    const allowedNonClosing = engine({
+      op: E.verify,
+      passed: false,
+      clause: "verify-command",
+      workUnit: "unit-a",
+      receipt: createAttestedReceipt({
+        unitId: "unit-a",
+        command: "npm test",
+        output: "fail",
+        exitCode: 1,
+      }),
+    });
+    const acceptedStep = stepCampaign(executing, allowedNonClosing);
     expect(acceptedStep.entry.accepted).toBe(true);
-    expect(acceptedStep.state.completed).toBe(1);
+    expect(acceptedStep.entry.decision).toBe(D.explore);
+
+    const unlistedNonClosing = engine({
+      op: E.verify,
+      passed: false,
+      clause: "verify-command",
+      workUnit: "unit-a",
+      receipt: createAttestedReceipt({
+        unitId: "unit-a",
+        command: "rm -rf /tmp/evil",
+        output: "",
+        exitCode: 1,
+      }),
+    });
+    const refusedStep = stepCampaign(executing, unlistedNonClosing);
+    expect(refusedStep.entry.accepted).toBe(false);
+    expect(refusedStep.entry.decision).toBe(D.hold);
+    expect(refusedStep.state).toBe(executing);
   });
 
   it("transitions to CONVERGENCE on E.verify with convergenceIncident while stepping steering", () => {

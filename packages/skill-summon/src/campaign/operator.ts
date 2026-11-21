@@ -40,12 +40,14 @@ import { loadOrInitializeWorkUnitQueue } from "./ops/checkpoint.js";
 import { type CampaignProposeResult } from "./ops/propose.js";
 import {
   buildCampaignDigest,
+  collectUnshownUnplannedSummons,
   type CampaignDigest,
   type CampaignRefusalError,
 } from "./ops/status.js";
 import {
   renderControlStrategy,
   renderIncidentPacket,
+  renderUnplannedSummonsSection,
 } from "./render.js";
 import {
   CampaignStore,
@@ -96,6 +98,7 @@ export type OperatorCharterAmendment = Readonly<{
   clauses?: readonly string[];
   checkpoints?: readonly string[];
   stops?: readonly string[];
+  acceptanceCommands?: readonly string[];
   authority?: {
     automatic?: readonly string[];
     humanOnly?: readonly string[];
@@ -267,6 +270,7 @@ const AMENDMENT_KEYS = [
   "clauses",
   "checkpoints",
   "stops",
+  "acceptanceCommands",
   "authority",
   "queue",
 ] as const;
@@ -287,6 +291,19 @@ function parseStringListOrArray(v: unknown): unknown {
     if (v.trim().length === 0) return undefined;
     return v
       .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
+  return v;
+}
+
+function parseNewlineStringListOrArray(v: unknown): unknown {
+  if (v === undefined || v === null) return undefined;
+  if (Array.isArray(v)) return v;
+  if (typeof v === "string") {
+    if (v.trim().length === 0) return undefined;
+    return v
+      .split(/\r?\n+/)
       .map((s) => s.trim())
       .filter((s) => s.length > 0);
   }
@@ -365,6 +382,13 @@ function mergeOperatorAmendment(
     }
   }
 
+  if (Object.hasOwn(content, "acceptanceCommands")) {
+    const parsed = parseNewlineStringListOrArray(content.acceptanceCommands);
+    if (parsed !== undefined) {
+      opFields.acceptanceCommands = parsed;
+    }
+  }
+
   if (Object.hasOwn(content, "queue") && content.queue !== undefined) {
     opFields.queue = content.queue;
   }
@@ -439,6 +463,12 @@ function hasOperatorAmendmentOverrides(
       return true;
     }
   }
+  if (
+    Object.hasOwn(content, "acceptanceCommands") &&
+    parseNewlineStringListOrArray(content.acceptanceCommands) !== undefined
+  ) {
+    return true;
+  }
   if (Object.hasOwn(content, "queue") && content.queue !== undefined) {
     return true;
   }
@@ -473,10 +503,15 @@ function buildElicitationPrompt(
     nextStrategy: PersistedCampaignCharterStrategy;
     nextRendered: string;
   },
+  unplannedSummonsSection?: string,
 ): ElicitationFormRequest {
   const candidateSection = candidateAmendment
     ? `\n\nProposed Amendment (r${candidateAmendment.nextCharter.revision}, resulting shortDigest: ${candidateAmendment.nextStrategy.shortDigest}):\n${candidateAmendment.nextRendered}\n\nTo confirm this proposed amendment, type its resulting short digest (${candidateAmendment.nextStrategy.shortDigest}) in 'digest' (or enter replacement amendment fields directly in the form).`
     : "";
+  const unplannedBlock =
+    unplannedSummonsSection && unplannedSummonsSection.length > 0
+      ? `\n\n${unplannedSummonsSection}`
+      : "";
   const digestOptions = candidateAmendment
     ? `${shortDigest} or ${candidateAmendment.nextStrategy.shortDigest}`
     : shortDigest;
@@ -489,6 +524,7 @@ function buildElicitationPrompt(
     `Short digest: ${shortDigest}\n` +
     `Channel: ${opEnv.channel} · Attribution: ${opEnv.attribution} · Multiplexed: ${opEnv.multiplexed}\n\n` +
     rendered +
+    unplannedBlock +
     candidateSection +
     digestInstruction;
 
@@ -552,6 +588,11 @@ function buildElicitationPrompt(
       title: "Amended stops",
       description: "Optional comma- or newline-separated stop conditions (used when decision is amend).",
     },
+    acceptanceCommands: {
+      type: "string",
+      title: "Amended acceptanceCommands",
+      description: "Optional newline-separated acceptance commands (used when decision is amend).",
+    },
     automatic: {
       type: "string",
       title: "Amended automatic authority",
@@ -593,13 +634,19 @@ function buildAmendmentConfirmationPrompt(
   resultingCharter: CampaignCharter,
   resultingStrategy: PersistedCampaignCharterStrategy,
   resultingRendered: string,
+  unplannedSummonsSection?: string,
 ): ElicitationFormRequest {
+  const unplannedBlock =
+    unplannedSummonsSection && unplannedSummonsSection.length > 0
+      ? `${unplannedSummonsSection}\n\n`
+      : "";
   const message =
     `Campaign charter amendment confirmation (r${currentCharter.revision} -> r${resultingCharter.revision})\n` +
     `Previous short digest: ${currentShortDigest}\n` +
     `Channel: ${opEnv.channel} · Attribution: ${opEnv.attribution} · Multiplexed: ${opEnv.multiplexed}\n\n` +
     `Resulting Amended Charter (r${resultingCharter.revision}, resulting shortDigest: ${resultingStrategy.shortDigest}):\n` +
     `${resultingRendered}\n\n` +
+    unplannedBlock +
     `To confirm this resulting amended charter, type its resulting short digest (${resultingStrategy.shortDigest}) in 'digest'.`;
 
   return {
@@ -737,6 +784,26 @@ function applyAmendment(
     nextStops = parsed.value;
   }
 
+  let nextAcceptanceCommands: readonly string[] =
+    currentCharter.acceptanceCommands ?? [];
+  if (amendment.acceptanceCommands !== undefined) {
+    const parsed = parseNonEmptyStringArray(
+      amendment.acceptanceCommands,
+      "acceptanceCommands",
+    );
+    if (!parsed.ok) {
+      return { ok: false, code: "invalid-amendment", message: parsed.message };
+    }
+    if (parsed.value.length === 0) {
+      return {
+        ok: false,
+        code: "invalid-amendment",
+        message: "Amended 'acceptanceCommands' cannot be empty.",
+      };
+    }
+    nextAcceptanceCommands = [...new Set(parsed.value)];
+  }
+
   let nextAuthority = currentStrategy.charterTemplate.authority;
   if (amendment.authority !== undefined) {
     if (!isPlainObject(amendment.authority)) {
@@ -853,6 +920,9 @@ function applyAmendment(
     reopenLimit: reopen.value,
     sessionRetention: retention.value,
     clauses: [...nextClauses],
+    ...(nextAcceptanceCommands.length > 0
+      ? { acceptanceCommands: [...nextAcceptanceCommands] }
+      : {}),
   };
 
   const templateBase = {
@@ -872,6 +942,9 @@ function applyAmendment(
     checkpoints: [...nextCheckpoints],
     stops: [...nextStops],
     clauses: [...baseCharter.clauses],
+    ...(nextAcceptanceCommands.length > 0
+      ? { acceptanceCommands: [...nextAcceptanceCommands] }
+      : {}),
   };
 
   const charterSha256 = campaignSha256Hex(
@@ -928,7 +1001,15 @@ async function runOperatorDecisionFlow(
 ): Promise<OperatorDecisionResult> {
   const store = await CampaignStore.load(session.root);
   const currentStatus = toControllerStatus(store.state, store.trace.at(-1));
-  const currentDigest = buildCampaignDigest(store.state, currentStatus);
+  const latestAcceptedOperator = [...store.trace]
+    .reverse()
+    .find((entry) => entry.channel === "operator" && entry.accepted);
+  const currentDigest = buildCampaignDigest(
+    store.state,
+    currentStatus,
+    latestAcceptedOperator,
+    collectUnshownUnplannedSummons(store.trace),
+  );
   const opEnv = inspectOperatorEnvironment(options.env);
 
   const simpleRefuse = (
@@ -1071,6 +1152,9 @@ async function runOperatorDecisionFlow(
     };
   }
 
+  const unshownUnplanned = collectUnshownUnplannedSummons(store.trace);
+  const unplannedSection = renderUnplannedSummonsSection(unshownUnplanned);
+
   // MCP elicitation prompt.
   const defaultChoice =
     mode === OperatorVerbs.amend
@@ -1083,6 +1167,7 @@ async function runOperatorDecisionFlow(
     opEnv,
     defaultChoice,
     candidateAmendment,
+    unplannedSection,
   );
 
   let response: ElicitationResponse;
@@ -1253,6 +1338,7 @@ async function runOperatorDecisionFlow(
           appended.state,
           appended.status,
           appended.entry,
+          collectUnshownUnplannedSummons(store.trace),
         ),
       });
     }
@@ -1357,6 +1443,7 @@ async function runOperatorDecisionFlow(
         appended.state,
         appended.status,
         appended.entry,
+        collectUnshownUnplannedSummons(store.trace),
       ),
     });
   }
@@ -1424,6 +1511,7 @@ async function runOperatorDecisionFlow(
         amended.nextCharter,
         amended.nextStrategy,
         resultingRendered,
+        unplannedSection,
       );
 
       let confirmResponse: ElicitationResponse;
@@ -1732,6 +1820,7 @@ async function runOperatorDecisionFlow(
       appended.state,
       appended.status,
       appended.entry,
+      collectUnshownUnplannedSummons(store.trace),
     ),
   });
 }
@@ -1797,6 +1886,7 @@ function buildIncidentAnswerPrompt(
   charterRevision: number,
   opEnv: OperatorEnvironment,
   rendered: string,
+  unplannedSummonsSection?: string,
 ): ElicitationFormRequest {
   const properties: Record<string, unknown> = {
     answer: {
@@ -1821,12 +1911,17 @@ function buildIncidentAnswerPrompt(
     opEnv.multiplexed && opEnv.optIn
       ? `Multiplexed: true (opt-in active — enter incident short digest ${shortDigest} in 'digest' as confirmation friction, not authentication)\n\n`
       : "\n";
+  const unplannedBlock =
+    unplannedSummonsSection && unplannedSummonsSection.length > 0
+      ? `${unplannedSummonsSection}\n\n`
+      : "";
 
   const message =
     `Campaign convergence incident answer (incident=${incidentId}, charter r${charterRevision}, shortDigest=${shortDigest})\n` +
     `Channel: ${opEnv.channel} · Attribution: ${opEnv.attribution}\n` +
     multiplexLine +
     `${rendered}\n\n` +
+    unplannedBlock +
     "Provide your direct answer in 'answer' (cancel or decline leaves convergence open with all affected work halted).";
 
   return {
@@ -1853,6 +1948,7 @@ export async function executeOperatorAnswer(
     store.state,
     currentStatus,
     latestAcceptedOperator,
+    collectUnshownUnplannedSummons(store.trace),
   );
 
   const simpleRefuse = (
@@ -2001,12 +2097,16 @@ export async function executeOperatorAnswer(
     );
   }
 
+  const unshownUnplanned = collectUnshownUnplannedSummons(store.trace);
+  const unplannedSection = renderUnplannedSummonsSection(unshownUnplanned);
+
   const promptRequest = buildIncidentAnswerPrompt(
     activeStateIncident.id,
     shortDigest,
     store.state.charterRevision,
     opEnv,
     rendered,
+    unplannedSection,
   );
 
   let response: ElicitationResponse;
@@ -2275,6 +2375,7 @@ export async function executeOperatorAnswer(
       finalState,
       finalStatus,
       appended.entry,
+      collectUnshownUnplannedSummons(store.trace),
     ),
     ...(promotedNextIncident !== undefined ? { promotedNextIncident } : {}),
   });
@@ -2292,31 +2393,17 @@ export async function executeOperatorStop(
     noDecision: true,
     state: store.state,
     status,
-    digest: buildCampaignDigest(store.state, status),
+    digest: buildCampaignDigest(
+      store.state,
+      status,
+      [...store.trace]
+        .reverse()
+        .find((entry) => entry.channel === "operator" && entry.accepted),
+      collectUnshownUnplannedSummons(store.trace),
+    ),
     error: {
       code: "not-implemented-until-u6",
       message: "Operator stop is scheduled for U6.",
-      retryable: false,
-    },
-  });
-}
-
-export async function executeOperatorCheckpoint(
-  session: { readonly root: string },
-  _options: OperatorDecisionOptions,
-): Promise<OperatorDecisionResult> {
-  const store = await CampaignStore.load(session.root, { refreshStatus: false });
-  const status = toControllerStatus(store.state, store.trace.at(-1));
-  return immutableSnapshot({
-    ok: false,
-    refused: true,
-    noDecision: true,
-    state: store.state,
-    status,
-    digest: buildCampaignDigest(store.state, status),
-    error: {
-      code: "not-implemented-until-u6",
-      message: "Operator checkpoint is scheduled for U6.",
       retryable: false,
     },
   });
