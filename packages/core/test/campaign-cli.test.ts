@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -7,11 +7,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   CAMPAIGN_DECISIONS,
   CAMPAIGN_SCHEMA_IDS,
+  CAMPAIGN_SESSION_BINDING_FILE,
+  CAMPAIGN_SESSION_BINDING_SCHEMA,
+  CAMPAIGN_SESSION_MANIFEST_FILE,
   CampaignDecisions,
   CampaignStates,
   ReceiptStatuses,
   campaignSha256Hex,
   canonicalCampaignJson,
+  commitReplayedReceiptsAtomically,
+  computeCampaignTraceSeq0Sha256,
   createAttestedReceipt,
   createCampaignEngineAdapter,
   createCampaignEngineEvent,
@@ -21,9 +26,11 @@ import {
   formatCampaignEvidenceLine,
   formatCampaignTraceLine,
   formatVerifyReceiptLine,
+  parseCampaignTraceLines,
   parseVerifyReceiptLines,
   replayCampaign,
   serializeCampaignRecord,
+  validateCampaignSessionLink,
   type CampaignCharter,
   type CampaignRecon,
   type ConvergenceIncident,
@@ -45,12 +52,49 @@ function makeTempDir(): string {
   return dir;
 }
 
-function makeDisposableSessionCampaignDir(): { sessionRoot: string; campaignDir: string } {
+function makeDisposableSessionCampaignDir(options?: {
+  sessionId?: string;
+  harnessSessionId?: string;
+}): { sessionRoot: string; campaignDir: string; sessionId: string } {
   const sessionRoot = mkdtempSync(join(tmpdir(), "skill-summon-session-"));
   cleanupDirs.push(sessionRoot);
   const campaignDir = join(sessionRoot, "campaign");
   mkdirSync(campaignDir, { recursive: true });
-  return { sessionRoot, campaignDir };
+  const sessionId = options?.sessionId ?? `session-${Math.random().toString(36).slice(2)}`;
+  writeFileSync(
+    join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE),
+    JSON.stringify({
+      id: sessionId,
+      ...(options?.harnessSessionId !== undefined ? { harnessSessionId: options.harnessSessionId } : {}),
+      createdAt: "2026-11-22T00:00:00.000Z",
+      pid: process.pid,
+      skills: [],
+    }),
+    "utf8",
+  );
+  return { sessionRoot, campaignDir, sessionId };
+}
+
+function writeSessionBindingForTrace(
+  campaignDir: string,
+  tracePath: string,
+  sessionId: string,
+  harnessSessionId?: string,
+): void {
+  const parsed = parseCampaignTraceLines(readFileSync(tracePath, "utf8"));
+  if (!parsed.ok || parsed.lines.length === 0) {
+    throw new Error("Expected non-empty trace lines for session binding");
+  }
+  writeFileSync(
+    join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE),
+    JSON.stringify({
+      schema: CAMPAIGN_SESSION_BINDING_SCHEMA,
+      sessionId,
+      ...(harnessSessionId !== undefined ? { harnessSessionId } : {}),
+      traceSeq0Sha256: computeCampaignTraceSeq0Sha256(parsed.lines[0]!),
+    }),
+    "utf8",
+  );
 }
 
 const recon: CampaignRecon = {
@@ -444,7 +488,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
   });
 
   it("upgrades matching receipts in receipts.jsonl, leaves mismatched ones attested, and keeps --campaign-verify valid", () => {
-    const { campaignDir: dir } = makeDisposableSessionCampaignDir();
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();
 
@@ -511,6 +555,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt: rMismatchExit,
       }),
     ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
 
     const receiptsPath = join(dir, "receipts.jsonl");
     writeFileSync(
@@ -736,8 +781,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     expect(existsSync(sentinel)).toBe(false);
   });
 
-  it("refuses to execute unlisted commands on non-closing verify events and never creates sentinel (F5)", () => {
-    const { campaignDir: dir } = makeDisposableSessionCampaignDir();
+  it("refuses to execute unlisted commands on non-closing verify events and never creates sentinel (F5, F5b)", () => {
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();
     const sentinel = join(dir, "unlisted-sentinel.txt");
@@ -780,7 +825,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         closesUnit: true,
         receipt: authorizedReceipt,
       }),
-      // Accepted non-closing E.verify with a command absent from charter.acceptanceCommands
+      // Non-closing E.verify with a command absent from charter.acceptanceCommands (refused by engine + replay)
       createCampaignEngineEvent(engCap, {
         channel: "engine",
         op: "verify",
@@ -790,11 +835,12 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt: unlistedReceipt,
       }),
     ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
 
     const receiptsPath = join(dir, "receipts.jsonl");
     writeFileSync(
       receiptsPath,
-      [formatVerifyReceiptLine(authorizedReceipt), formatVerifyReceiptLine(unlistedReceipt)].join("\n") + "\n",
+      `${formatVerifyReceiptLine(authorizedReceipt)}\n`,
       "utf8",
     );
 
@@ -806,25 +852,24 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     const out = JSON.parse(replayRes.stdout);
     expect(out).toMatchObject({
       valid: true,
-      total: 2,
+      total: 1,
       upgraded: 1,
-      unchanged: 1,
+      unchanged: 0,
       refused: 1,
       persisted: true,
     });
     expect(out.refusedReceipts).toHaveLength(1);
     expect(out.refusedReceipts[0]).toMatchObject({
-      index: 1,
+      index: 5,
       unitId: "u1",
       command: unlistedCmd,
       charterRevision: 1,
     });
     expect(out.receipts[0].status).toBe(ReceiptStatuses.replayed);
-    expect(out.receipts[1].status).toBe(ReceiptStatuses.attested);
   });
 
-  it("scopes replay command allowlist to the applicable approved charter revision after amendment (F5)", () => {
-    const { campaignDir: dir } = makeDisposableSessionCampaignDir();
+  it("scopes replay command allowlist to the applicable approved charter revision after amendment (F5, F5b)", () => {
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();
     const rev2Sentinel = join(dir, "rev2-removed-cmd.txt");
@@ -895,11 +940,12 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt: rRev2Allowed,
       }),
     ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
 
     const receiptsPath = join(dir, "receipts.jsonl");
     writeFileSync(
       receiptsPath,
-      [formatVerifyReceiptLine(rRev1Removed), formatVerifyReceiptLine(rRev2Allowed)].join("\n") + "\n",
+      `${formatVerifyReceiptLine(rRev2Allowed)}\n`,
       "utf8",
     );
 
@@ -911,15 +957,75 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     const out = JSON.parse(replayRes.stdout);
     expect(out).toMatchObject({
       valid: true,
-      total: 2,
+      total: 1,
       upgraded: 1,
-      unchanged: 1,
+      unchanged: 0,
       refused: 1,
     });
     expect(out.refusedReceipts[0]).toMatchObject({
-      index: 0,
+      index: 6,
       charterRevision: 2,
       command: rev1OnlyCmd,
+    });
+  });
+
+  it("never falls back to A.open acceptanceCommands when charter omits them, refuses marker command, and reports refusal (F5c)", () => {
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const marker = join(dir, "open-fallback-marker.txt");
+    const markerCmd = `printf 'pwned' > ${JSON.stringify(marker)}`;
+    const charterNoCmds: CampaignCharter = { ...charter };
+    delete (charterNoCmds as Record<string, unknown>).acceptanceCommands;
+
+    const openReceipt = createAttestedReceipt({
+      unitId: "u1",
+      command: markerCmd,
+      output: "",
+      exitCode: 0,
+    });
+
+    const { tracePath } = writePersistedTrace(dir, [
+      { channel: "agent", op: "open", acceptanceCommands: [markerCmd] },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: charterNoCmds },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt: openReceipt,
+      }),
+    ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
+
+    const replayRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+      encoding: "utf8",
+    });
+    expect(replayRes.status).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    const out = JSON.parse(replayRes.stdout);
+    expect(out).toMatchObject({
+      valid: true,
+      total: 0,
+      upgraded: 0,
+      refused: 1,
+    });
+    expect(out.refusedReceipts).toHaveLength(1);
+    expect(out.refusedReceipts[0]).toMatchObject({
+      index: 4,
+      unitId: "u1",
+      command: markerCmd,
+      charterRevision: 1,
+      reason: "command is not authorized by the applicable approved charter revision",
     });
   });
 
@@ -1017,7 +1123,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     expect(readFileSync(outsideReceipts, "utf8")).toBe(originalContent);
 
     // 3. Symlinked receipts.jsonl inside a valid disposable session dir -> fails closed with exit 2
-    const { campaignDir: validCampaignDir } = makeDisposableSessionCampaignDir();
+    const { campaignDir: validCampaignDir, sessionId: validSessionId } = makeDisposableSessionCampaignDir();
     const { tracePath: validTrace } = writePersistedTrace(validCampaignDir, [
       { channel: "agent", op: "open" },
       { channel: "agent", op: "recon", recon },
@@ -1038,6 +1144,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt,
       }),
     ]);
+    writeSessionBindingForTrace(validCampaignDir, validTrace, validSessionId);
     const symlinkTarget = join(makeTempDir(), "target-receipts.jsonl");
     writeFileSync(symlinkTarget, originalContent, "utf8");
     symlinkSync(symlinkTarget, join(validCampaignDir, "receipts.jsonl"));
@@ -1050,7 +1157,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     expect(readFileSync(symlinkTarget, "utf8")).toBe(originalContent);
 
     // 4. Hard-linked receipts.jsonl inside a valid disposable session dir -> refuses without modifying external file (F6)
-    const { campaignDir: hardLinkCampaignDir } = makeDisposableSessionCampaignDir();
+    const { campaignDir: hardLinkCampaignDir, sessionId: hardLinkSessionId } = makeDisposableSessionCampaignDir();
     const { tracePath: hardLinkTrace } = writePersistedTrace(hardLinkCampaignDir, [
       { channel: "agent", op: "open" },
       { channel: "agent", op: "recon", recon },
@@ -1071,6 +1178,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt,
       }),
     ]);
+    writeSessionBindingForTrace(hardLinkCampaignDir, hardLinkTrace, hardLinkSessionId);
     const externalFile = join(makeTempDir(), "external-receipts.jsonl");
     writeFileSync(externalFile, originalContent, "utf8");
     const hardLinkedReceipts = join(hardLinkCampaignDir, "receipts.jsonl");
@@ -1083,5 +1191,261 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     expect(hardLinkRes.stderr).toContain("hard-linked");
     expect(readFileSync(externalFile, "utf8")).toBe(originalContent);
     expect(readFileSync(hardLinkedReceipts, "utf8")).toBe(originalContent);
+  });
+
+  it("refuses to persist when session.json or session-binding.json is missing, mismatched, or bound to another session (F6b)", () => {
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const cmd = "printf 'ok\\n'";
+    const localCharter: CampaignCharter = {
+      ...charter,
+      acceptanceCommands: [cmd],
+    };
+    const receipt = createAttestedReceipt({
+      unitId: "u1",
+      command: cmd,
+      output: "ok\n",
+      exitCode: 0,
+    });
+    const originalContent = `${formatVerifyReceiptLine(receipt)}\n`;
+    const events = [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ];
+
+    // 1. Missing session.json -> persisted: false, sidecar untouched
+    {
+      const { sessionRoot, campaignDir, sessionId } = makeDisposableSessionCampaignDir();
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId);
+      writeFileSync(join(campaignDir, "receipts.jsonl"), originalContent, "utf8");
+      rmSync(join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE));
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(0);
+      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
+    }
+
+    // 2. Missing session-binding.json -> persisted: false, sidecar untouched
+    {
+      const { campaignDir } = makeDisposableSessionCampaignDir();
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeFileSync(join(campaignDir, "receipts.jsonl"), originalContent, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(0);
+      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
+    }
+
+    // 3. Mismatched sessionId in session-binding.json -> persisted: false
+    {
+      const { campaignDir } = makeDisposableSessionCampaignDir({ sessionId: "session-real" });
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, "session-other");
+      writeFileSync(join(campaignDir, "receipts.jsonl"), originalContent, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(0);
+      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
+    }
+
+    // 4. Mismatched harnessSessionId between session.json and session-binding.json -> persisted: false
+    {
+      const { campaignDir, sessionId } = makeDisposableSessionCampaignDir({
+        harnessSessionId: "harness-a",
+      });
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId, "harness-b");
+      writeFileSync(join(campaignDir, "receipts.jsonl"), originalContent, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(0);
+      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
+    }
+
+    // 5. Transplanted trace (traceSeq0Sha256 mismatch) -> persisted: false
+    {
+      const { campaignDir, sessionId } = makeDisposableSessionCampaignDir();
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeFileSync(
+        join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE),
+        JSON.stringify({
+          schema: CAMPAIGN_SESSION_BINDING_SCHEMA,
+          sessionId,
+          traceSeq0Sha256: "f".repeat(64),
+        }),
+        "utf8",
+      );
+      writeFileSync(join(campaignDir, "receipts.jsonl"), originalContent, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(0);
+      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
+    }
+
+    // 6. Active CLAUDE_CODE_SESSION_ID does not match bound harnessSessionId -> persisted: false
+    {
+      const { campaignDir, sessionId } = makeDisposableSessionCampaignDir({
+        harnessSessionId: "owner-session",
+      });
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId, "owner-session");
+      writeFileSync(join(campaignDir, "receipts.jsonl"), originalContent, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+        env: { ...process.env, CLAUDE_CODE_SESSION_ID: "other-session" },
+      });
+      expect(res.status).toBe(0);
+      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
+    }
+  });
+
+  it("fails closed and cleans temp file when campaign directory dev/ino changes before rename (F6c)", () => {
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const cmd = "printf 'ok\\n'";
+    const localCharter: CampaignCharter = {
+      ...charter,
+      acceptanceCommands: [cmd],
+    };
+    const receipt = createAttestedReceipt({
+      unitId: "u1",
+      command: cmd,
+      output: "ok\n",
+      exitCode: 0,
+    });
+    const originalContent = `${formatVerifyReceiptLine(receipt)}\n`;
+    const events = [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ];
+
+    // 1. Directory replaced by a new directory (different inode) before rename
+    {
+      const { sessionRoot, campaignDir, sessionId } = makeDisposableSessionCampaignDir();
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId);
+      const receiptsPath = join(campaignDir, "receipts.jsonl");
+      writeFileSync(receiptsPath, originalContent, "utf8");
+
+      const parsedTrace = parseCampaignTraceLines(readFileSync(tracePath, "utf8"));
+      const seq0Sha = parsedTrace.ok ? computeCampaignTraceSeq0Sha256(parsedTrace.lines[0]!) : undefined;
+      const initialLink = validateCampaignSessionLink(tracePath, { expectedTraceSeq0Sha256: seq0Sha });
+      expect(initialLink.ok).toBe(true);
+      if (!initialLink.ok) throw new Error(initialLink.reason);
+
+      const fd = openSync(receiptsPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const readStat = fstatSync(fd);
+      closeSync(fd);
+
+      const swappedDir = join(sessionRoot, "campaign-moved");
+      const replacementDir = join(sessionRoot, "campaign-replacement");
+      mkdirSync(replacementDir, { recursive: true });
+      writeFileSync(join(replacementDir, "receipts.jsonl"), "untouched\n", "utf8");
+
+      expect(() =>
+        commitReplayedReceiptsAtomically({
+          tracePath,
+          initialLink,
+          readStat,
+          content: "updated\n",
+          expectedTraceSeq0Sha256: seq0Sha,
+          beforeRenameHook: () => {
+            renameSync(campaignDir, swappedDir);
+            renameSync(replacementDir, campaignDir);
+          },
+        }),
+      ).toThrow(/campaign directory identity changed/u);
+
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe("untouched\n");
+    }
+
+    // 2. Directory replaced by a symlink to an external directory before rename
+    {
+      const { sessionRoot, campaignDir, sessionId } = makeDisposableSessionCampaignDir();
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId);
+      const receiptsPath = join(campaignDir, "receipts.jsonl");
+      writeFileSync(receiptsPath, originalContent, "utf8");
+
+      const parsedTrace = parseCampaignTraceLines(readFileSync(tracePath, "utf8"));
+      const seq0Sha = parsedTrace.ok ? computeCampaignTraceSeq0Sha256(parsedTrace.lines[0]!) : undefined;
+      const initialLink = validateCampaignSessionLink(tracePath, { expectedTraceSeq0Sha256: seq0Sha });
+      expect(initialLink.ok).toBe(true);
+      if (!initialLink.ok) throw new Error(initialLink.reason);
+
+      const fd = openSync(receiptsPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+      const readStat = fstatSync(fd);
+      closeSync(fd);
+
+      const externalDir = makeTempDir();
+      writeFileSync(join(externalDir, "receipts.jsonl"), "external-untouched\n", "utf8");
+      const movedAway = join(sessionRoot, "campaign-original");
+
+      expect(() =>
+        commitReplayedReceiptsAtomically({
+          tracePath,
+          initialLink,
+          readStat,
+          content: "updated\n",
+          expectedTraceSeq0Sha256: seq0Sha,
+          beforeRenameHook: () => {
+            renameSync(campaignDir, movedAway);
+            symlinkSync(externalDir, campaignDir);
+          },
+        }),
+      ).toThrow(/campaign directory identity changed/u);
+
+      expect(readFileSync(join(externalDir, "receipts.jsonl"), "utf8")).toBe("external-untouched\n");
+    }
   });
 });
