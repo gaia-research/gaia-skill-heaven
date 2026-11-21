@@ -706,35 +706,37 @@ const COMMITTED_PUBLISH_DENY_LIST: Readonly<Record<string, PublishDenyListClass>
 
 /**
  * Hosted/destructive action fallback for non-catalog skills. A match is ignored
- * only when the same clause negates it ("never posts inline comments",
- * "without exporting to Google Sheets") or explicitly bounds that exact clause
- * as dry-run-only / verifiable-undo / canonical down-migrations; an optional or
- * unrelated guard elsewhere ("Dry-run available; ...") never suppresses a T8 match.
+ * only when its own sub-clause (bounded by punctuation or contrastive/sequential
+ * conjunctions like "but", "however", "then", "while") directly negates it
+ * ("never posts inline comments", "without exporting to Google Sheets") or pairs
+ * the action itself with explicit reversibility ("with verifiable undo",
+ * "canonical down-migrations", ": dry-run only").
  */
+const SUBCLAUSE_BREAK_RE =
+  /[.,;:\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/gi;
+
 const NEGATION_BEFORE_RE =
-  /\b(?:never|no|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b[^.;\n]{0,32}$/i;
+  /\b(?:never|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b|\bno\s*$/i;
 
-const CLAUSE_REVERSIBLE_GUARD_RE =
-  /\b(dry[- ]run\s+only|plan[- ]preview\s+only|with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b/i;
+const ACTION_REVERSIBLE_AFTER_RE =
+  /^(?:[^.,;\n]*\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|[^.,;\n:]*:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))/i;
 
-function extractClauseBounds(text: string, index: number): [number, number] {
-  let start = 0;
-  for (let i = index - 1; i >= 0; i--) {
-    const ch = text[i]!;
-    if (ch === "." || ch === ";" || ch === "\n") {
-      start = i + 1;
-      break;
-    }
+function extractSubClauseBefore(text: string, index: number): string {
+  const prefix = text.slice(Math.max(0, index - 160), index);
+  const breakRe = new RegExp(SUBCLAUSE_BREAK_RE.source, "gi");
+  let lastBreakEnd = 0;
+  for (const m of prefix.matchAll(breakRe)) {
+    lastBreakEnd = (m.index ?? 0) + m[0].length;
   }
-  let end = text.length;
-  for (let i = index; i < text.length; i++) {
-    const ch = text[i]!;
-    if (ch === "." || ch === ";" || ch === "\n") {
-      end = i;
-      break;
-    }
-  }
-  return [start, end];
+  return prefix.slice(lastBreakEnd);
+}
+
+function extractSameActionAfter(text: string, endIndex: number): string {
+  const rest = text.slice(endIndex, endIndex + 160);
+  const stopRe =
+    /[.,;\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/i;
+  const m = stopRe.exec(rest);
+  return m ? rest.slice(0, m.index) : rest;
 }
 
 function hasUnnegatedMatch(corpus: string, regex: RegExp): boolean {
@@ -744,11 +746,10 @@ function hasUnnegatedMatch(corpus: string, regex: RegExp): boolean {
   );
   for (const match of corpus.matchAll(globalRe)) {
     const idx = match.index ?? 0;
-    const before = corpus.slice(Math.max(0, idx - 40), idx);
-    if (NEGATION_BEFORE_RE.test(before)) continue;
-    const [clauseStart, clauseEnd] = extractClauseBounds(corpus, idx);
-    const clause = corpus.slice(clauseStart, clauseEnd);
-    if (CLAUSE_REVERSIBLE_GUARD_RE.test(clause)) continue;
+    const beforeSubClause = extractSubClauseBefore(corpus, idx);
+    if (NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
+    const afterSubClause = extractSameActionAfter(corpus, idx + match[0].length);
+    if (ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause)) continue;
     return true;
   }
   return false;
@@ -767,7 +768,7 @@ const DESTRUCTIVE_INFRA_RE =
   /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
 
 const IRREVERSIBLE_MIGRATION_RE =
-  /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
+  /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|es|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:s|ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
 
 export function classifyPublishDenyListClass(params: {
   doc?: (Pick<

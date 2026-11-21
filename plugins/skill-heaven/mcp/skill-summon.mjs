@@ -31964,26 +31964,23 @@ var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
     )
   )
 );
-var NEGATION_BEFORE_RE = /\b(?:never|no|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b[^.;\n]{0,32}$/i;
-var CLAUSE_REVERSIBLE_GUARD_RE = /\b(dry[- ]run\s+only|plan[- ]preview\s+only|with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b/i;
-function extractClauseBounds(text3, index) {
-  let start = 0;
-  for (let i = index - 1; i >= 0; i--) {
-    const ch = text3[i];
-    if (ch === "." || ch === ";" || ch === "\n") {
-      start = i + 1;
-      break;
-    }
+var SUBCLAUSE_BREAK_RE = /[.,;:\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/gi;
+var NEGATION_BEFORE_RE = /\b(?:never|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b|\bno\s*$/i;
+var ACTION_REVERSIBLE_AFTER_RE = /^(?:[^.,;\n]*\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|[^.,;\n:]*:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))/i;
+function extractSubClauseBefore(text3, index) {
+  const prefix = text3.slice(Math.max(0, index - 160), index);
+  const breakRe = new RegExp(SUBCLAUSE_BREAK_RE.source, "gi");
+  let lastBreakEnd = 0;
+  for (const m of prefix.matchAll(breakRe)) {
+    lastBreakEnd = (m.index ?? 0) + m[0].length;
   }
-  let end = text3.length;
-  for (let i = index; i < text3.length; i++) {
-    const ch = text3[i];
-    if (ch === "." || ch === ";" || ch === "\n") {
-      end = i;
-      break;
-    }
-  }
-  return [start, end];
+  return prefix.slice(lastBreakEnd);
+}
+function extractSameActionAfter(text3, endIndex) {
+  const rest = text3.slice(endIndex, endIndex + 160);
+  const stopRe = /[.,;\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/i;
+  const m = stopRe.exec(rest);
+  return m ? rest.slice(0, m.index) : rest;
 }
 function hasUnnegatedMatch(corpus, regex) {
   const globalRe = new RegExp(
@@ -31992,11 +31989,10 @@ function hasUnnegatedMatch(corpus, regex) {
   );
   for (const match of corpus.matchAll(globalRe)) {
     const idx = match.index ?? 0;
-    const before = corpus.slice(Math.max(0, idx - 40), idx);
-    if (NEGATION_BEFORE_RE.test(before)) continue;
-    const [clauseStart, clauseEnd] = extractClauseBounds(corpus, idx);
-    const clause = corpus.slice(clauseStart, clauseEnd);
-    if (CLAUSE_REVERSIBLE_GUARD_RE.test(clause)) continue;
+    const beforeSubClause = extractSubClauseBefore(corpus, idx);
+    if (NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
+    const afterSubClause = extractSameActionAfter(corpus, idx + match[0].length);
+    if (ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause)) continue;
     return true;
   }
   return false;
@@ -32005,7 +32001,7 @@ var EXTERNAL_PUBLISH_RE = /\b(transactional[- ]email|send(?:ing)?\s+(?:conferenc
 var HOSTED_WRITE_RE = /\b(inline\s+(?:review\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\s+(?:an?\s+|the\s+)?(?:inline\s+|review\s+|pr\s+|issue\s+|github\s+)?(?:comments?|reviews?|replies)\s+(?:on|to)\b|review(?:er)?\s+assignments?|assign(?:s|ing)?\s+(?:the\s+)?reviewers?|approval\s+gating|approv(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?|merges?)\b|request(?:s|ing)?\s+changes\s+on|merg(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?)\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\s+(?:stale\s+|github\s+|open\s+)?(?:issues|pull\s+requests?|prs)\b|git\s+push|push(?:es|ing)?\s+(?:to\s+)?(?:the\s+)?(?:remote|origin|upstream)\b|(?:push|upload)(?:es|ing)?\s+[^\n.]*?\bto\s+(?:the\s+)?(?:hugging\s*face\s+)?hub\b|hub\s+persistence|deploy(?:s|ing)?\s+(?:a\s+|the\s+|this\s+)?(?:preview|branch|site|to\s+(?:production|vercel|netlify|cloudflare|fly\.io|heroku|(?:the\s+)?app\s+store))\b|(?:npm|pypi|cargo)\s+publish|publish(?:es|ing)?\s+(?:a\s+|the\s+)?(?:package|crate|gem|model|dataset)s?\s+to\b|trigger(?:s|ing)?\s+(?:github\s+)?(?:actions?\s+)?workflow\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\s+(?:to\s+)?(?:the\s+)?(?:shared\s+|live\s+)?(?:spreadsheet|google\s+doc)s?\b|send(?:s|ing)?\s+(?:a\s+|the\s+)?(?:slack|discord|teams|sms|push)\s+(?:messages?|notifications?)|contribute\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\s+(?:incoming\s+|open\s+)?github\s+(?:issues|pull\s+requests?|prs)\b|(?:pull\s+request|pr)\s+creation\b|(?:append|add)(?:s|ing)?\s+[^\n.]{0,40}?\b(?:notes?|comments?)\s+(?:to|on)\s+(?:the\s+)?(?:github\s+)?(?:issues?|prs?|pull\s+requests?)\b)/gi;
 var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
 var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
-var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
+var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|es|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:s|ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
 function classifyPublishDenyListClass(params) {
   const { doc, skill } = params;
   const explicit = asDenyListClass(doc?.denyListClass) ?? asDenyListClass(skill?.denyListClass) ?? asDenyListClass(skill?.frontmatter?.["deny-list-class"]) ?? asDenyListClass(skill?.frontmatter?.["publish-class"]) ?? asDenyListClass(skill?.frontmatter?.["denyListClass"]);

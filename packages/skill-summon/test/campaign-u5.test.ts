@@ -1366,6 +1366,55 @@ describe("U5 summon gate under a campaign", () => {
         },
       }),
     ).toBeNull();
+    // Contrastive clauses where guard/negation qualifies only the first clause must NOT suppress the second T8 action
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/contrastive-dryrun-destroy",
+          name: "Contrastive Infra Tool",
+          description:
+            "Dry-run only for the preview, but terraform destroy production database.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/contrastive-negated-preview-destroy",
+          name: "Contrastive No-Preview Infra Tool",
+          description:
+            "No preview, but terraform destroy production database.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/contrastive-negated-pr-comment",
+          name: "Contrastive Review Tool",
+          description:
+            "Never sends digest emails, but posts inline comments on the PR.",
+          tags: ["review"],
+          genericSkillRef: "review",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/no-preview-or-destroy",
+          name: "No Preview Or Destroy",
+          description:
+            "No preview or terraform destroy production database.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
 
     // Non-catalog GitHub PR review / inline comment / assignment / approval wording
     for (const description of [
