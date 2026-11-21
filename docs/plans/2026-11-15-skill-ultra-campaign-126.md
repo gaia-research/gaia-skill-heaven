@@ -350,8 +350,7 @@ before the decisions step; regrouping afterwards writes a checkpoint entry.
 During `EXECUTING` the server's summon path consults campaign state (FD-1): a
 materializing summon without a per-skill request is allowed for any model-led
 skill retrieval returns, unless the charter excludes it, and only for a unit
-that is not waiting on a person. Human-led skills and the publish-class
-deny-list are never reachable this way (INV-U6, K3; research T8). A summon
+that is not waiting on a person. Human-led skills are never reachable this way (INV-U6, K3); which skills are human-led is Tree data (section 5.10; founder ruling 2026-11-22 (D-047)). A summon
 outside the manifest goes through and is written to the trace as `unplanned`,
 never cleared by checkpoints, surfaced in `status`/digest until shown at the next operator prompt (`decide`, `amend`, or `answer`), and listed in the final report (founder ruling 2026-11-22 (D-042)). The grant ends with the campaign. With no
 campaign, the server behaves exactly as today.
