@@ -3269,8 +3269,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path12) {
-      let input = path12;
+    function removeDotSegments(path13) {
+      let input = path13;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3344,11 +3344,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path12) {
-      if (path12 === "" || path12[0] === "/") {
-        return removeDotSegments(path12);
+    function removeDotSegmentsRelative(path13) {
+      if (path13 === "" || path13[0] === "/") {
+        return removeDotSegments(path13);
       }
-      const segments = path12.split("/");
+      const segments = path13.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3711,8 +3711,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path12 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path12 && path12 !== "/" ? path12 : void 0;
+        const path13 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path13 && path13 !== "/" ? path13 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7460,10 +7460,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path12) {
-  if (!path12)
+function getElementAtPath(obj, path13) {
+  if (!path13)
     return obj;
-  return path12.reduce((acc, key) => acc?.[key], obj);
+  return path13.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -7783,11 +7783,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path12, issues) {
+function prefixIssues(path13, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path12);
+    iss.path.unshift(path13);
     return iss;
   });
 }
@@ -13454,6 +13454,7 @@ var AgentOps = Object.freeze({
   next: "next",
   report: "report",
   incident: "incident",
+  summon: "summon",
   status: "status"
 });
 var EngineOps = Object.freeze({
@@ -13511,7 +13512,8 @@ var CAMPAIGN_SIGNALS = Object.freeze([
   "completed",
   "blocked",
   "failed-safe",
-  "person-required"
+  "person-required",
+  "unplanned"
 ]);
 var CampaignPhases = Object.freeze({
   recon: "recon",
@@ -13520,7 +13522,7 @@ var CampaignPhases = Object.freeze({
   convergence: "convergence",
   terminal: "terminal"
 });
-var CampaignSignals = Object.freeze({ answer: "answer", personRequired: "person-required" });
+var CampaignSignals = Object.freeze({ answer: "answer", personRequired: "person-required", unplanned: "unplanned" });
 var CAMPAIGN_PHASES = Object.freeze(Object.values(CampaignPhases));
 var TERMINAL_STATES = Object.freeze([
   CampaignStates.completed,
@@ -13566,6 +13568,34 @@ var UnitReportOutcomes = Object.freeze({
   retrievalRefusal: "retrieval-refusal"
 });
 var UNIT_REPORT_OUTCOMES = Object.freeze(Object.values(UnitReportOutcomes));
+var PublishDenyListClasses = Object.freeze({
+  publishToExternalChannels: "publish-to-external-channels",
+  secretBearingWrites: "secret-bearing-writes",
+  destructiveInfraMutation: "destructive-infra-mutation",
+  schemaQueueMigrations: "schema-queue-migrations"
+});
+var PUBLISH_CLASS_DENY_LIST = Object.freeze(Object.values(PublishDenyListClasses));
+var CampaignGateDecisions = Object.freeze({
+  allow: "allow",
+  allowUnplanned: "allow-unplanned",
+  refuse: "refuse"
+});
+var CAMPAIGN_GATE_DECISIONS = Object.freeze(Object.values(CampaignGateDecisions));
+var CampaignGateRefusalCodes = Object.freeze({
+  humanLedAutomatic: "human-led-automatic",
+  publishDenyList: "publish-deny-list",
+  charterExcluded: "charter-excluded",
+  notExecuting: "campaign-not-executing",
+  unitWaitingOnPerson: "unit-waiting-on-person"
+});
+var CAMPAIGN_GATE_REFUSAL_CODES = Object.freeze(Object.values(CampaignGateRefusalCodes));
+var CAMPAIGN_GATE_REFUSAL_TEXT = Object.freeze({
+  [CampaignGateRefusalCodes.humanLedAutomatic]: "Refused: human-led skills cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
+  [CampaignGateRefusalCodes.publishDenyList]: "Refused: skills in the publish-class deny-list cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
+  [CampaignGateRefusalCodes.charterExcluded]: "Refused: this skill is excluded by the campaign charter.",
+  [CampaignGateRefusalCodes.notExecuting]: "Refused: automatic campaign summon is allowed only while the campaign is in EXECUTING.",
+  [CampaignGateRefusalCodes.unitWaitingOnPerson]: "Refused: automatic campaign summon is blocked while the active work unit is waiting on a person."
+});
 var IncidentReasons = Object.freeze({
   productIntent: "product-intent",
   irreversible: "irreversible",
@@ -14860,13 +14890,14 @@ var charter = (v) => object2(v, {
   revision: nat2,
   goal: text2,
   allowedSkills: strings,
+  excludedSkills: strings,
   queue,
   recoverLimit: nat2,
   reopenLimit: nat2,
   sessionRetention: nat2,
   clauses: strings,
   acceptanceCommands: strings
-}, ["acceptanceCommands"]);
+}, ["acceptanceCommands", "excludedSkills"]);
 var verifyReceipt = (v) => {
   if (!object2(v, {
     schema: schema(CAMPAIGN_SCHEMA_IDS.receipt),
@@ -14902,6 +14933,13 @@ function isValidCharterForRecon(recon2, value, revision) {
   if (!recon2 || !Number.isSafeInteger(revision) || revision < 1) return false;
   if (value.revision !== revision || value.clauses.length === 0 || value.queue.length === 0) return false;
   const ids = new Set(value.queue.map((q) => q.id));
+  if (value.excludedSkills !== void 0) {
+    if (new Set(value.excludedSkills).size !== value.excludedSkills.length) return false;
+    const excluded = new Set(value.excludedSkills);
+    if (value.allowedSkills.some((s) => excluded.has(s)) || value.queue.some((q) => excluded.has(q.skill))) {
+      return false;
+    }
+  }
   return ids.size === value.queue.length && new Set(value.allowedSkills).size === value.allowedSkills.length && value.queue.every((q) => value.allowedSkills.includes(q.skill) && recon2.citations.includes(q.reconCitation));
 }
 var state = (v) => {
@@ -14957,6 +14995,8 @@ var event = (v) => {
         return object2(v, { ...base, charter });
       case AgentOps.incident:
         return object2(v, { ...base, incident, unitsSha256: sha256, incidentSha256: sha256 }, ["unitsSha256", "incidentSha256"]);
+      case AgentOps.summon:
+        return object2(v, { ...base, unplanned: bool2, skills: strings, workUnit: text2 }, ["unplanned", "skills", "workUnit"]);
     }
   }
   if (c.value === "operator") {
@@ -15192,6 +15232,18 @@ function evaluate(state2, event2, authorized, seq) {
             signal = "work-reported";
           }
           break;
+        case AgentOps.summon:
+          if (state2.state === CampaignStates.executing && state2.approved && event2.unplanned === true && event2.skills !== void 0 && event2.skills.length > 0) {
+            const excluded = state2.charter?.excludedSkills ?? [];
+            if (event2.skills.some((s) => excluded.includes(s))) {
+              signal = "policy-refusal";
+            } else {
+              accepted = true;
+              decision = CampaignDecisions.explore;
+              signal = CampaignSignals.unplanned;
+            }
+          }
+          break;
         case AgentOps.status:
           break;
       }
@@ -15304,7 +15356,7 @@ function evaluate(state2, event2, authorized, seq) {
   if (accepted && event2?.channel === "agent" && event2.op === AgentOps.propose) clause = "recon.citations";
   if (accepted && event2?.channel === "agent" && (event2.op === AgentOps.incident || event2.op === AgentOps.next)) clause = "allowedSkills";
   const incidentAction = event2?.channel === "agent" && event2.op === AgentOps.next || event2?.channel === "operator" && event2.op === OperatorVerbs.answer;
-  const skills = event2?.channel === "agent" && event2.op === AgentOps.incident ? event2.incident.skills : event2 && "charter" in event2 ? event2.charter.queue.map((q) => q.skill) : state2.state === CampaignStates.convergence && incidentAction ? state2.incident?.skills ?? [] : [];
+  const skills = event2?.channel === "agent" && event2.op === AgentOps.incident ? event2.incident.skills : event2?.channel === "agent" && event2.op === AgentOps.summon ? event2.skills ?? [] : event2 && "charter" in event2 ? event2.charter.queue.map((q) => q.skill) : state2.state === CampaignStates.convergence && incidentAction ? state2.incident?.skills ?? [] : [];
   const personRequired = event2?.channel === "operator" || pendingPerson(state2) || pendingPerson(next);
   const provenance = event2?.channel === "operator" ? {
     ...event2.attribution !== void 0 ? { attribution: event2.attribution } : {},
@@ -15312,7 +15364,7 @@ function evaluate(state2, event2, authorized, seq) {
     ...event2.multiplexed !== void 0 ? { multiplexed: event2.multiplexed } : {},
     ...event2.optIn !== void 0 ? { optIn: event2.optIn } : {}
   } : {};
-  const workUnit = event2?.channel === "engine" && event2.op === EngineOps.verify || event2?.channel === "agent" && (event2.op === AgentOps.next || event2.op === AgentOps.report || event2.op === AgentOps.recon) ? event2.workUnit ?? null : null;
+  const workUnit = event2?.channel === "engine" && event2.op === EngineOps.verify || event2?.channel === "agent" && (event2.op === AgentOps.next || event2.op === AgentOps.report || event2.op === AgentOps.recon || event2.op === AgentOps.summon) ? event2.workUnit ?? null : null;
   const entry = immutableSnapshot({
     seq,
     from: state2.state,
@@ -16938,6 +16990,9 @@ function assertSkillIndex(value) {
     if (!isInvocation(doc.invocation)) {
       throw new SkillIndexError(`Indexed skill ${id} has an invalid invocation.`);
     }
+    if (doc.denyListClass !== void 0 && (typeof doc.denyListClass !== "string" || !PUBLISH_CLASS_DENY_LIST.includes(doc.denyListClass))) {
+      throw new SkillIndexError(`Indexed skill ${id} has an invalid denyListClass.`);
+    }
     requiredBoolean(doc, "installable", `Indexed skill ${id}`);
     stringArray(doc.suiteComponents, `Indexed skill ${id}.suiteComponents`);
     requiredBoolean(doc, "registryOnly", `Indexed skill ${id}`);
@@ -17212,6 +17267,7 @@ function toIndexedSkill(skill, expansion, classified) {
     tags: [...skill.tags ?? []],
     links: typeof links.github === "string" ? { github: links.github } : {},
     invocation: readInvocation(skill.invocation),
+    ...skill.denyListClass !== void 0 && PUBLISH_CLASS_DENY_LIST.includes(skill.denyListClass) ? { denyListClass: skill.denyListClass } : {},
     installable: isInstallableLink(links),
     suiteComponents: [...skill.suiteComponents ?? []],
     registryOnly: skill.installable === false,
@@ -19522,18 +19578,18 @@ function readArborPublication(documents) {
     };
   }
   const runtimes = /* @__PURE__ */ new Map();
-  for (const { path: path12, document } of documents.runtimes) {
+  for (const { path: path13, document } of documents.runtimes) {
     try {
-      assertArborRuntime(document, path12);
+      assertArborRuntime(document, path13);
     } catch (error2) {
-      problems.push({ where: path12, detail: describe(error2) });
+      problems.push({ where: path13, detail: describe(error2) });
       continue;
     }
     const claimsLens = document.lenses.claims;
     if (claimsLens.profile !== null) {
       let quarantine = null;
       try {
-        assertArborProfile(claimsLens.profile, `${path12} lenses.claims.profile`);
+        assertArborProfile(claimsLens.profile, `${path13} lenses.claims.profile`);
         const embedded = claimsLens.profile.skill;
         if (embedded.id !== document.subject.id) {
           quarantine = `embedded profile is for skill '${embedded.id}' but the aggregate's subject is '${document.subject.id}'; the lens was quarantined and no claim was consumed`;
@@ -19544,7 +19600,7 @@ function readArborPublication(documents) {
         quarantine = describe(error2);
       }
       if (quarantine !== null) {
-        problems.push({ where: `${path12} lenses.claims.profile`, detail: quarantine });
+        problems.push({ where: `${path13} lenses.claims.profile`, detail: quarantine });
         runtimes.set(subjectKey(document.subject), {
           ...document,
           lenses: {
@@ -19559,7 +19615,7 @@ function readArborPublication(documents) {
       const governed = claim.interpretationSource !== null;
       if (governed === (claim.support === "expert-declared")) {
         problems.push({
-          where: `${path12} lenses.claims.profile claim '${claim.id}'`,
+          where: `${path13} lenses.claims.profile claim '${claim.id}'`,
           detail: governed ? "support is 'expert-declared' but a governed interpretationSource is present" : `support is '${claim.support}' with no interpretationSource; only a governed interpretation may set it`
         });
       }
@@ -20309,6 +20365,7 @@ import path4 from "node:path";
 import { randomUUID } from "node:crypto";
 import { appendFile, lstat as lstat2, mkdir as mkdir3, readFile, rename, rm as rm3, writeFile } from "node:fs/promises";
 import path3 from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 // packages/skill-summon/src/summon/session-ownership.ts
 import { createHash as createHash3 } from "node:crypto";
@@ -20611,31 +20668,21 @@ async function acquireRootLocalClaimForRealRoot(realSessionRoot, purpose) {
 async function hasExistingExternalSessionClaimForRealRoot(realSessionRoot, tempRoot) {
   const claimsDir = sessionClaimDir(tempRoot);
   try {
-    await lstat(claimsDir);
+    await assertConfinedPrivateMetadataDir(
+      tempRoot,
+      claimsDir,
+      "Session claim directory"
+    );
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return false;
     }
     return true;
   }
-  try {
-    await assertConfinedPrivateMetadataDir(
-      tempRoot,
-      claimsDir,
-      "Session claim directory"
-    );
-  } catch {
-    return true;
-  }
   const claimPath = path2.join(
     claimsDir,
     `${sessionClaimKey(realSessionRoot)}.claim`
   );
-  try {
-    await assertConfinedPath(claimsDir, claimPath, "Session ownership claim");
-  } catch {
-    return true;
-  }
   try {
     await lstat(claimPath);
     return true;
@@ -20824,6 +20871,41 @@ function isSymlinkOrUnsafeClaimPathError(error2) {
 }
 
 // packages/skill-summon/src/campaign/store.ts
+var gateTransactionQueues = /* @__PURE__ */ new Map();
+async function runWithGateTransactionQueue(sessionRoot, fn) {
+  const key = path3.resolve(sessionRoot);
+  const prev = gateTransactionQueues.get(key) ?? Promise.resolve();
+  let release;
+  const gate = new Promise((resolve3) => {
+    release = resolve3;
+  });
+  const next = prev.then(() => gate);
+  gateTransactionQueues.set(key, next);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (gateTransactionQueues.get(key) === next) {
+      gateTransactionQueues.delete(key);
+    }
+  }
+}
+async function acquireClaimWithBoundedWait(sessionRoot) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const claim = await acquireCampaignStoreClaimForRoot(sessionRoot);
+    if (claim.status === "acquired") return claim;
+    if (claim.status !== "busy") {
+      throw new Error(
+        `Refusing campaign gate transaction: campaign store ownership claim is ${claim.status}`
+      );
+    }
+    await sleep(10);
+  }
+  throw new Error(
+    "Refusing campaign gate transaction: campaign store ownership claim remained busy."
+  );
+}
 var CAMPAIGN_DIR_NAME = "campaign";
 var CAMPAIGN_TRACE_FILE = "trace.jsonl";
 var CAMPAIGN_EVIDENCE_FILE = "evidence.jsonl";
@@ -21324,6 +21406,55 @@ var CampaignStore = class _CampaignStore {
       await claim.release();
     }
   }
+  /**
+   * Serializes campaign gate verification, skill materialization, and resulting
+   * unplanned trace appends under the cross-process campaign store ownership
+   * claim (including when `campaign/` does not yet exist), revalidating fresh
+   * disk state under lock.
+   */
+  static async withExclusiveGateTransaction(sessionRoot, fn) {
+    return runWithGateTransactionQueue(sessionRoot, async () => {
+      const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
+      const statusPath = path3.join(campaignDir, CAMPAIGN_STATUS_FILE);
+      const claim = await acquireClaimWithBoundedWait(sessionRoot);
+      try {
+        let campaignExists = false;
+        try {
+          await lstat2(campaignDir);
+          campaignExists = true;
+        } catch (error2) {
+          if (error2.code !== "ENOENT") {
+            throw error2;
+          }
+        }
+        if (!campaignExists) {
+          return await fn({ store: null, appendHeld: null });
+        }
+        await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
+        const verified = await verifyOnDiskState(sessionRoot, {});
+        if (verified.kind !== "absent") {
+          await assertSessionClaimActive(
+            claim,
+            sessionRoot,
+            "campaign gate transaction"
+          );
+        }
+        const store = await buildLoadedStore(
+          sessionRoot,
+          statusPath,
+          verified,
+          true,
+          {}
+        );
+        return await fn({
+          store,
+          appendHeld: (event2, appendOptions) => store.#appendWithClaim(claim, event2, appendOptions)
+        });
+      } finally {
+        await claim.release();
+      }
+    });
+  }
   async openCampaign(goalContract) {
     const validatedGoal = parseCampaignGoalContract(goalContract);
     if (!validatedGoal) {
@@ -21513,7 +21644,7 @@ var CampaignStore = class _CampaignStore {
     );
     return run;
   }
-  async #appendSerialized(event2, options) {
+  async #assertAppendPreconditions() {
     if (this.#corrupted) {
       throw new Error(
         `Refusing to append to corrupted campaign trace (${this.#error ?? "FAILED_SAFE"})`
@@ -21532,6 +21663,9 @@ var CampaignStore = class _CampaignStore {
       "Campaign evidence"
     );
     await assertConfinedPath(this.sessionRoot, this.statusPath, "Campaign status");
+  }
+  async #appendSerialized(event2, options) {
+    await this.#assertAppendPreconditions();
     const claim = await acquireCampaignStoreClaimForRoot(this.sessionRoot);
     if (claim.status !== "acquired") {
       throw new Error(
@@ -21539,333 +21673,410 @@ var CampaignStore = class _CampaignStore {
       );
     }
     try {
-      await this.#assertDiskMatchesMemory();
-      const seq = this.#lines.length;
-      const step = stepCampaign(this.#state, event2, seq);
-      const descriptor = parseCampaignEvent(event2);
-      const line = {
-        seq,
-        event: descriptor,
-        entry: step.entry
-      };
-      const nextLines = [...this.#lines, line];
-      const nextRecord = {
-        schema: CAMPAIGN_SCHEMA_IDS.trace,
-        initial: this.#initial,
-        final: step.state,
-        events: nextLines.map((item) => item.event),
-        trace: nextLines.map((item) => item.entry)
-      };
-      let validatedGoal;
-      let validatedReconRecord;
-      let validatedCharterStrategy;
-      let validatedUnitsState;
-      let validatedReceipt;
-      let validatedIncidentsState;
-      let artifactSha256;
-      let unitsSha256;
-      let incidentSha256;
-      if (options?.goalContract !== void 0 && step.entry.accepted) {
-        const parsedGoal = parseCampaignGoalContract(options.goalContract);
-        if (!parsedGoal) {
-          throw new Error("Invalid campaign goal contract.");
-        }
-        validatedGoal = parsedGoal;
-        artifactSha256 = computeGoalContractSha256(parsedGoal);
+      return await this.#appendWithClaim(claim, event2, options);
+    } finally {
+      await claim.release();
+    }
+  }
+  async #appendWithClaim(claim, event2, options) {
+    await this.#assertAppendPreconditions();
+    await this.#assertDiskMatchesMemory();
+    const seq = this.#lines.length;
+    const step = stepCampaign(this.#state, event2, seq);
+    const descriptor = parseCampaignEvent(event2);
+    const line = {
+      seq,
+      event: descriptor,
+      entry: step.entry
+    };
+    const nextLines = [...this.#lines, line];
+    const nextRecord = {
+      schema: CAMPAIGN_SCHEMA_IDS.trace,
+      initial: this.#initial,
+      final: step.state,
+      events: nextLines.map((item) => item.event),
+      trace: nextLines.map((item) => item.entry)
+    };
+    let validatedGoal;
+    let validatedReconRecord;
+    let validatedCharterStrategy;
+    let validatedUnitsState;
+    let validatedReceipt;
+    let validatedIncidentsState;
+    let artifactSha256;
+    let unitsSha256;
+    let incidentSha256;
+    if (options?.goalContract !== void 0 && step.entry.accepted) {
+      const parsedGoal = parseCampaignGoalContract(options.goalContract);
+      if (!parsedGoal) {
+        throw new Error("Invalid campaign goal contract.");
       }
-      if (options?.reconRecord !== void 0 && step.entry.accepted) {
-        const parsedRecon = parseSingleReconRecord(options.reconRecord);
-        if (!parsedRecon) {
-          throw new Error("Invalid campaign recon record.");
-        }
-        validatedReconRecord = parsedRecon;
-        artifactSha256 = computeReconCoreSha256(parsedRecon);
+      validatedGoal = parsedGoal;
+      artifactSha256 = computeGoalContractSha256(parsedGoal);
+    }
+    if (options?.reconRecord !== void 0 && step.entry.accepted) {
+      const parsedRecon = parseSingleReconRecord(options.reconRecord);
+      if (!parsedRecon) {
+        throw new Error("Invalid campaign recon record.");
       }
-      if (options?.charterStrategy !== void 0 && step.entry.accepted) {
-        const parsedStrategy = parsePersistedCharterStrategy(
-          options.charterStrategy
-        );
-        if (!parsedStrategy) {
-          throw new Error("Invalid campaign charter strategy.");
-        }
-        validatedCharterStrategy = parsedStrategy;
-        artifactSha256 = computeCharterCoreSha256(parsedStrategy);
-      }
-      if (options?.unitsState !== void 0 && step.entry.accepted) {
-        const parsedUnits = parseWorkUnitQueueState(options.unitsState);
-        if (!parsedUnits) {
-          throw new Error("Invalid work unit queue state.");
-        }
-        const unitsCheck = validateUnitsStateAgainstCampaignState(
-          parsedUnits,
-          step.state
-        );
-        if (!unitsCheck.ok) {
-          throw new Error(unitsCheck.error);
-        }
-        validatedUnitsState = parsedUnits;
-        unitsSha256 = campaignSha256Hex(canonicalCampaignJson(parsedUnits));
-        const descriptorUnitsSha256 = getDescriptorUnitsSha256(descriptor);
-        if (descriptorUnitsSha256 !== unitsSha256) {
-          throw new Error(
-            "Event must carry matching unitsSha256 when persisting work unit queue state."
-          );
-        }
-      }
-      if (options?.receipt !== void 0 && step.entry.accepted) {
-        const parsedReceipt = parseVerifyReceipt(options.receipt);
-        if (!parsedReceipt) {
-          throw new Error("Invalid verify receipt.");
-        }
-        validatedReceipt = parsedReceipt;
-      }
-      if (options?.incidentsState !== void 0 && step.entry.accepted) {
-        const parsedIncidents = parsePersistedCampaignIncidentsStore(
-          options.incidentsState
-        );
-        if (!parsedIncidents) {
-          throw new Error("Invalid campaign incidents state.");
-        }
-        const incidentsCheck = validateIncidentsStateAgainstCampaignState(
-          parsedIncidents,
-          step.state,
-          nextLines
-        );
-        if (!incidentsCheck.ok) {
-          throw new Error(incidentsCheck.error);
-        }
-        validatedIncidentsState = parsedIncidents;
-        const computedIncidentSha = campaignSha256Hex(
-          canonicalCampaignJson(parsedIncidents)
-        );
-        const descriptorIncidentSha = getDescriptorIncidentSha256(descriptor);
-        if (descriptorIncidentSha !== computedIncidentSha) {
-          throw new Error(
-            "Event must carry matching incidentSha256 when persisting campaign incidents state."
-          );
-        }
-        incidentSha256 = computedIncidentSha;
-      }
-      const authorizedPrivileged = (step.entry.channel === "operator" || step.entry.channel === "engine") && step.entry.accepted === true;
-      const evidenceLine = {
-        seq,
-        authorizedPrivileged,
-        eventSha256: campaignSha256Hex(canonicalCampaignJson(descriptor)),
-        recordSha256: campaignSha256Hex(serializeCampaignRecord(nextRecord)),
-        ...artifactSha256 !== void 0 ? { artifactSha256 } : {},
-        ...unitsSha256 !== void 0 ? { unitsSha256 } : {},
-        ...incidentSha256 !== void 0 ? { incidentSha256 } : {}
-      };
-      const status = toControllerStatus(step.state, step.entry);
-      await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-      await assertConfinedPath(this.sessionRoot, this.tracePath, "Campaign trace");
-      await assertConfinedPath(
-        this.sessionRoot,
-        this.evidencePath,
-        "Campaign evidence"
+      validatedReconRecord = parsedRecon;
+      artifactSha256 = computeReconCoreSha256(parsedRecon);
+    }
+    if (options?.charterStrategy !== void 0 && step.entry.accepted) {
+      const parsedStrategy = parsePersistedCharterStrategy(
+        options.charterStrategy
       );
-      await assertConfinedPath(this.sessionRoot, this.statusPath, "Campaign status");
-      await assertSessionClaimActive(claim, this.sessionRoot, "campaign append");
-      let nextReconEnvelope;
-      if (validatedGoal !== void 0) {
-        await assertRegularOrMissingTarget(
-          this.sessionRoot,
-          this.goalPath,
-          "Campaign goal contract"
+      if (!parsedStrategy) {
+        throw new Error("Invalid campaign charter strategy.");
+      }
+      validatedCharterStrategy = parsedStrategy;
+      artifactSha256 = computeCharterCoreSha256(parsedStrategy);
+    }
+    if (options?.unitsState !== void 0 && step.entry.accepted) {
+      const parsedUnits = parseWorkUnitQueueState(options.unitsState);
+      if (!parsedUnits) {
+        throw new Error("Invalid work unit queue state.");
+      }
+      const unitsCheck = validateUnitsStateAgainstCampaignState(
+        parsedUnits,
+        step.state
+      );
+      if (!unitsCheck.ok) {
+        throw new Error(unitsCheck.error);
+      }
+      validatedUnitsState = parsedUnits;
+      unitsSha256 = campaignSha256Hex(canonicalCampaignJson(parsedUnits));
+      const descriptorUnitsSha256 = getDescriptorUnitsSha256(descriptor);
+      if (descriptorUnitsSha256 !== unitsSha256) {
+        throw new Error(
+          "Event must carry matching unitsSha256 when persisting work unit queue state."
         );
-        await writeAtomicJsonArtifact(
-          this.sessionRoot,
-          this.campaignDir,
-          this.goalStagePath,
-          `.${CAMPAIGN_GOAL_STAGE_FILE}`,
-          "Campaign goal stage",
-          `${JSON.stringify(validatedGoal, null, 2)}
+      }
+    }
+    if (options?.receipt !== void 0 && step.entry.accepted) {
+      const parsedReceipt = parseVerifyReceipt(options.receipt);
+      if (!parsedReceipt) {
+        throw new Error("Invalid verify receipt.");
+      }
+      validatedReceipt = parsedReceipt;
+    }
+    if (options?.incidentsState !== void 0 && step.entry.accepted) {
+      const parsedIncidents = parsePersistedCampaignIncidentsStore(
+        options.incidentsState
+      );
+      if (!parsedIncidents) {
+        throw new Error("Invalid campaign incidents state.");
+      }
+      const incidentsCheck = validateIncidentsStateAgainstCampaignState(
+        parsedIncidents,
+        step.state,
+        nextLines
+      );
+      if (!incidentsCheck.ok) {
+        throw new Error(incidentsCheck.error);
+      }
+      validatedIncidentsState = parsedIncidents;
+      const computedIncidentSha = campaignSha256Hex(
+        canonicalCampaignJson(parsedIncidents)
+      );
+      const descriptorIncidentSha = getDescriptorIncidentSha256(descriptor);
+      if (descriptorIncidentSha !== computedIncidentSha) {
+        throw new Error(
+          "Event must carry matching incidentSha256 when persisting campaign incidents state."
+        );
+      }
+      incidentSha256 = computedIncidentSha;
+    }
+    const authorizedPrivileged = (step.entry.channel === "operator" || step.entry.channel === "engine") && step.entry.accepted === true;
+    const evidenceLine = {
+      seq,
+      authorizedPrivileged,
+      eventSha256: campaignSha256Hex(canonicalCampaignJson(descriptor)),
+      recordSha256: campaignSha256Hex(serializeCampaignRecord(nextRecord)),
+      ...artifactSha256 !== void 0 ? { artifactSha256 } : {},
+      ...unitsSha256 !== void 0 ? { unitsSha256 } : {},
+      ...incidentSha256 !== void 0 ? { incidentSha256 } : {}
+    };
+    const status = toControllerStatus(step.state, step.entry);
+    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
+    await assertConfinedPath(this.sessionRoot, this.tracePath, "Campaign trace");
+    await assertConfinedPath(
+      this.sessionRoot,
+      this.evidencePath,
+      "Campaign evidence"
+    );
+    await assertConfinedPath(this.sessionRoot, this.statusPath, "Campaign status");
+    await assertSessionClaimActive(claim, this.sessionRoot, "campaign append");
+    let nextReconEnvelope;
+    if (validatedGoal !== void 0) {
+      await assertRegularOrMissingTarget(
+        this.sessionRoot,
+        this.goalPath,
+        "Campaign goal contract"
+      );
+      await writeAtomicJsonArtifact(
+        this.sessionRoot,
+        this.campaignDir,
+        this.goalStagePath,
+        `.${CAMPAIGN_GOAL_STAGE_FILE}`,
+        "Campaign goal stage",
+        `${JSON.stringify(validatedGoal, null, 2)}
 `
-        );
-      }
-      if (validatedReconRecord !== void 0) {
-        const priorRecon = await capturePriorArtifactBytes(
-          this.sessionRoot,
-          this.reconPath,
-          "Campaign recon artifact"
-        );
-        const existingRecords = extractExistingReconRecords(priorRecon.raw);
-        const nextRecords = {
-          ...existingRecords,
-          [validatedReconRecord.reconId]: validatedReconRecord
-        };
-        nextReconEnvelope = {
-          schema: CAMPAIGN_SCHEMA_IDS.recon,
-          reconId: validatedReconRecord.reconId,
-          gaps: validatedReconRecord.gaps,
-          findings: validatedReconRecord.findings,
-          citations: validatedReconRecord.citations,
-          records: nextRecords
-        };
-        try {
-          await writeAtomicJsonArtifact(
-            this.sessionRoot,
-            this.campaignDir,
-            this.reconStagePath,
-            `.${CAMPAIGN_RECON_STAGE_FILE}`,
-            "Campaign recon stage",
-            `${JSON.stringify(nextReconEnvelope, null, 2)}
-`
-          );
-        } catch (error2) {
-          if (validatedGoal !== void 0) {
-            await rm3(this.goalStagePath, { force: true }).catch(() => {
-            });
-          }
-          throw error2;
-        }
-      }
-      if (validatedCharterStrategy !== void 0) {
-        await assertRegularOrMissingTarget(
-          this.sessionRoot,
-          this.charterPath,
-          "Campaign charter strategy"
-        );
-        await writeAtomicJsonArtifact(
-          this.sessionRoot,
-          this.campaignDir,
-          this.charterStagePath,
-          `.${CAMPAIGN_CHARTER_STAGE_FILE}`,
-          "Campaign charter stage",
-          `${JSON.stringify(validatedCharterStrategy, null, 2)}
-`
-        );
-      }
-      if (validatedUnitsState !== void 0) {
-        await assertRegularOrMissingTarget(
-          this.sessionRoot,
-          this.unitsPath,
-          "Campaign work units"
-        );
-        try {
-          await writeAtomicJsonArtifact(
-            this.sessionRoot,
-            this.campaignDir,
-            this.unitsStagePath,
-            `.${CAMPAIGN_UNITS_STAGE_FILE}`,
-            "Campaign work units stage",
-            `${JSON.stringify(validatedUnitsState, null, 2)}
-`
-          );
-        } catch (error2) {
-          if (validatedGoal !== void 0) {
-            await rm3(this.goalStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedReconRecord !== void 0) {
-            await rm3(this.reconStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedCharterStrategy !== void 0) {
-            await rm3(this.charterStagePath, { force: true }).catch(() => {
-            });
-          }
-          throw error2;
-        }
-      }
-      if (validatedReceipt !== void 0) {
-        try {
-          const priorReceipts = await capturePriorArtifactBytes(
-            this.sessionRoot,
-            this.receiptsPath,
-            "Campaign receipts"
-          );
-          const existingReceipts = priorReceipts.existed ? parseVerifyReceiptLines(priorReceipts.raw) : { ok: true, lines: [] };
-          if (!existingReceipts.ok) {
-            throw new Error(
-              `Campaign receipts failed verification: ${existingReceipts.error}`
-            );
-          }
-          const nextReceiptLines = [
-            ...existingReceipts.lines,
-            validatedReceipt
-          ];
-          const nextReceiptsContent = `${nextReceiptLines.map((r) => formatVerifyReceiptLine(r)).join("\n")}
-`;
-          await writeAtomicJsonArtifact(
-            this.sessionRoot,
-            this.campaignDir,
-            this.receiptsStagePath,
-            `.${CAMPAIGN_RECEIPTS_STAGE_FILE}`,
-            "Campaign receipts stage",
-            nextReceiptsContent
-          );
-        } catch (error2) {
-          if (validatedGoal !== void 0) {
-            await rm3(this.goalStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedReconRecord !== void 0) {
-            await rm3(this.reconStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedCharterStrategy !== void 0) {
-            await rm3(this.charterStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedUnitsState !== void 0) {
-            await rm3(this.unitsStagePath, { force: true }).catch(() => {
-            });
-          }
-          throw error2;
-        }
-      }
-      if (validatedIncidentsState !== void 0) {
-        await assertRegularOrMissingTarget(
-          this.sessionRoot,
-          this.incidentsPath,
-          "Campaign incidents"
-        );
-        try {
-          await writeAtomicJsonArtifact(
-            this.sessionRoot,
-            this.campaignDir,
-            this.incidentsStagePath,
-            `.${CAMPAIGN_INCIDENTS_STAGE_FILE}`,
-            "Campaign incidents stage",
-            `${JSON.stringify(validatedIncidentsState, null, 2)}
-`
-          );
-        } catch (error2) {
-          if (validatedGoal !== void 0) {
-            await rm3(this.goalStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedReconRecord !== void 0) {
-            await rm3(this.reconStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedCharterStrategy !== void 0) {
-            await rm3(this.charterStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedUnitsState !== void 0) {
-            await rm3(this.unitsStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedReceipt !== void 0) {
-            await rm3(this.receiptsStagePath, { force: true }).catch(() => {
-            });
-          }
-          throw error2;
-        }
-      }
+      );
+    }
+    if (validatedReconRecord !== void 0) {
+      const priorRecon = await capturePriorArtifactBytes(
+        this.sessionRoot,
+        this.reconPath,
+        "Campaign recon artifact"
+      );
+      const existingRecords = extractExistingReconRecords(priorRecon.raw);
+      const nextRecords = {
+        ...existingRecords,
+        [validatedReconRecord.reconId]: validatedReconRecord
+      };
+      nextReconEnvelope = {
+        schema: CAMPAIGN_SCHEMA_IDS.recon,
+        reconId: validatedReconRecord.reconId,
+        gaps: validatedReconRecord.gaps,
+        findings: validatedReconRecord.findings,
+        citations: validatedReconRecord.citations,
+        records: nextRecords
+      };
       try {
         await writeAtomicJsonArtifact(
           this.sessionRoot,
           this.campaignDir,
-          this.txStagePath,
-          `.${CAMPAIGN_TX_STAGE_FILE}`,
-          "Campaign transaction stage",
-          `${JSON.stringify(evidenceLine, null, 2)}
+          this.reconStagePath,
+          `.${CAMPAIGN_RECON_STAGE_FILE}`,
+          "Campaign recon stage",
+          `${JSON.stringify(nextReconEnvelope, null, 2)}
 `
         );
       } catch (error2) {
+        if (validatedGoal !== void 0) {
+          await rm3(this.goalStagePath, { force: true }).catch(() => {
+          });
+        }
+        throw error2;
+      }
+    }
+    if (validatedCharterStrategy !== void 0) {
+      await assertRegularOrMissingTarget(
+        this.sessionRoot,
+        this.charterPath,
+        "Campaign charter strategy"
+      );
+      await writeAtomicJsonArtifact(
+        this.sessionRoot,
+        this.campaignDir,
+        this.charterStagePath,
+        `.${CAMPAIGN_CHARTER_STAGE_FILE}`,
+        "Campaign charter stage",
+        `${JSON.stringify(validatedCharterStrategy, null, 2)}
+`
+      );
+    }
+    if (validatedUnitsState !== void 0) {
+      await assertRegularOrMissingTarget(
+        this.sessionRoot,
+        this.unitsPath,
+        "Campaign work units"
+      );
+      try {
+        await writeAtomicJsonArtifact(
+          this.sessionRoot,
+          this.campaignDir,
+          this.unitsStagePath,
+          `.${CAMPAIGN_UNITS_STAGE_FILE}`,
+          "Campaign work units stage",
+          `${JSON.stringify(validatedUnitsState, null, 2)}
+`
+        );
+      } catch (error2) {
+        if (validatedGoal !== void 0) {
+          await rm3(this.goalStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedReconRecord !== void 0) {
+          await rm3(this.reconStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedCharterStrategy !== void 0) {
+          await rm3(this.charterStagePath, { force: true }).catch(() => {
+          });
+        }
+        throw error2;
+      }
+    }
+    if (validatedReceipt !== void 0) {
+      try {
+        const priorReceipts = await capturePriorArtifactBytes(
+          this.sessionRoot,
+          this.receiptsPath,
+          "Campaign receipts"
+        );
+        const existingReceipts = priorReceipts.existed ? parseVerifyReceiptLines(priorReceipts.raw) : { ok: true, lines: [] };
+        if (!existingReceipts.ok) {
+          throw new Error(
+            `Campaign receipts failed verification: ${existingReceipts.error}`
+          );
+        }
+        const nextReceiptLines = [
+          ...existingReceipts.lines,
+          validatedReceipt
+        ];
+        const nextReceiptsContent = `${nextReceiptLines.map((r) => formatVerifyReceiptLine(r)).join("\n")}
+`;
+        await writeAtomicJsonArtifact(
+          this.sessionRoot,
+          this.campaignDir,
+          this.receiptsStagePath,
+          `.${CAMPAIGN_RECEIPTS_STAGE_FILE}`,
+          "Campaign receipts stage",
+          nextReceiptsContent
+        );
+      } catch (error2) {
+        if (validatedGoal !== void 0) {
+          await rm3(this.goalStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedReconRecord !== void 0) {
+          await rm3(this.reconStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedCharterStrategy !== void 0) {
+          await rm3(this.charterStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedUnitsState !== void 0) {
+          await rm3(this.unitsStagePath, { force: true }).catch(() => {
+          });
+        }
+        throw error2;
+      }
+    }
+    if (validatedIncidentsState !== void 0) {
+      await assertRegularOrMissingTarget(
+        this.sessionRoot,
+        this.incidentsPath,
+        "Campaign incidents"
+      );
+      try {
+        await writeAtomicJsonArtifact(
+          this.sessionRoot,
+          this.campaignDir,
+          this.incidentsStagePath,
+          `.${CAMPAIGN_INCIDENTS_STAGE_FILE}`,
+          "Campaign incidents stage",
+          `${JSON.stringify(validatedIncidentsState, null, 2)}
+`
+        );
+      } catch (error2) {
+        if (validatedGoal !== void 0) {
+          await rm3(this.goalStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedReconRecord !== void 0) {
+          await rm3(this.reconStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedCharterStrategy !== void 0) {
+          await rm3(this.charterStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedUnitsState !== void 0) {
+          await rm3(this.unitsStagePath, { force: true }).catch(() => {
+          });
+        }
+        if (validatedReceipt !== void 0) {
+          await rm3(this.receiptsStagePath, { force: true }).catch(() => {
+          });
+        }
+        throw error2;
+      }
+    }
+    try {
+      await writeAtomicJsonArtifact(
+        this.sessionRoot,
+        this.campaignDir,
+        this.txStagePath,
+        `.${CAMPAIGN_TX_STAGE_FILE}`,
+        "Campaign transaction stage",
+        `${JSON.stringify(evidenceLine, null, 2)}
+`
+      );
+    } catch (error2) {
+      if (validatedGoal !== void 0) {
+        await rm3(this.goalStagePath, { force: true }).catch(() => {
+        });
+      }
+      if (validatedReconRecord !== void 0) {
+        await rm3(this.reconStagePath, { force: true }).catch(() => {
+        });
+      }
+      if (validatedCharterStrategy !== void 0) {
+        await rm3(this.charterStagePath, { force: true }).catch(() => {
+        });
+      }
+      if (validatedUnitsState !== void 0) {
+        await rm3(this.unitsStagePath, { force: true }).catch(() => {
+        });
+      }
+      if (validatedReceipt !== void 0) {
+        await rm3(this.receiptsStagePath, { force: true }).catch(() => {
+        });
+      }
+      if (validatedIncidentsState !== void 0) {
+        await rm3(this.incidentsStagePath, { force: true }).catch(() => {
+        });
+      }
+      throw error2;
+    }
+    let traceMutated = false;
+    try {
+      await appendFile(
+        this.tracePath,
+        `${formatCampaignTraceLine(line)}
+`,
+        { encoding: "utf8", flag: "a" }
+      );
+      traceMutated = true;
+      await appendFile(
+        this.evidencePath,
+        `${formatCampaignEvidenceLine(evidenceLine)}
+`,
+        { encoding: "utf8", flag: "a" }
+      );
+      if (validatedGoal !== void 0) {
+        await rename(this.goalStagePath, this.goalPath);
+      }
+      if (validatedReconRecord !== void 0) {
+        await rename(this.reconStagePath, this.reconPath);
+      }
+      if (validatedCharterStrategy !== void 0) {
+        await rename(this.charterStagePath, this.charterPath);
+      }
+      if (validatedUnitsState !== void 0) {
+        await rename(this.unitsStagePath, this.unitsPath);
+      }
+      if (validatedReceipt !== void 0) {
+        await rename(this.receiptsStagePath, this.receiptsPath);
+      }
+      if (validatedIncidentsState !== void 0) {
+        await rename(this.incidentsStagePath, this.incidentsPath);
+      }
+      await writeFile(
+        this.statusPath,
+        `${JSON.stringify(status, null, 2)}
+`,
+        "utf8"
+      );
+      await rm3(this.txStagePath, { force: true });
+    } catch (error2) {
+      if (!traceMutated) {
+        await rm3(this.txStagePath, { force: true }).catch(() => {
+        });
         if (validatedGoal !== void 0) {
           await rm3(this.goalStagePath, { force: true }).catch(() => {
           });
@@ -21892,99 +22103,26 @@ var CampaignStore = class _CampaignStore {
         }
         throw error2;
       }
-      let traceMutated = false;
-      try {
-        await appendFile(
-          this.tracePath,
-          `${formatCampaignTraceLine(line)}
-`,
-          { encoding: "utf8", flag: "a" }
-        );
-        traceMutated = true;
-        await appendFile(
-          this.evidencePath,
-          `${formatCampaignEvidenceLine(evidenceLine)}
-`,
-          { encoding: "utf8", flag: "a" }
-        );
-        if (validatedGoal !== void 0) {
-          await rename(this.goalStagePath, this.goalPath);
-        }
-        if (validatedReconRecord !== void 0) {
-          await rename(this.reconStagePath, this.reconPath);
-        }
-        if (validatedCharterStrategy !== void 0) {
-          await rename(this.charterStagePath, this.charterPath);
-        }
-        if (validatedUnitsState !== void 0) {
-          await rename(this.unitsStagePath, this.unitsPath);
-        }
-        if (validatedReceipt !== void 0) {
-          await rename(this.receiptsStagePath, this.receiptsPath);
-        }
-        if (validatedIncidentsState !== void 0) {
-          await rename(this.incidentsStagePath, this.incidentsPath);
-        }
-        await writeFile(
-          this.statusPath,
-          `${JSON.stringify(status, null, 2)}
-`,
-          "utf8"
-        );
-        await rm3(this.txStagePath, { force: true });
-      } catch (error2) {
-        if (!traceMutated) {
-          await rm3(this.txStagePath, { force: true }).catch(() => {
-          });
-          if (validatedGoal !== void 0) {
-            await rm3(this.goalStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedReconRecord !== void 0) {
-            await rm3(this.reconStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedCharterStrategy !== void 0) {
-            await rm3(this.charterStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedUnitsState !== void 0) {
-            await rm3(this.unitsStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedReceipt !== void 0) {
-            await rm3(this.receiptsStagePath, { force: true }).catch(() => {
-            });
-          }
-          if (validatedIncidentsState !== void 0) {
-            await rm3(this.incidentsStagePath, { force: true }).catch(() => {
-            });
-          }
-          throw error2;
-        }
-        this.#corrupted = true;
-        this.#error = `Partial write failure during campaign append: ${error2 instanceof Error ? error2.message : String(error2)}`;
-        throw error2;
-      }
-      if (validatedGoal !== void 0) {
-        this.#goalContract = validatedGoal;
-      }
-      if (nextReconEnvelope !== void 0) {
-        this.#reconArtifact = nextReconEnvelope;
-      }
-      if (validatedCharterStrategy !== void 0) {
-        this.#charterStrategy = validatedCharterStrategy;
-      }
-      this.#state = step.state;
-      this.#lines = nextLines;
-      this.#hasTrace = true;
-      this.#hasCompleteEvidence = true;
-      this.#evidenceError = void 0;
-      this.#recordSha256 = evidenceLine.recordSha256;
-      return { state: step.state, entry: step.entry, status };
-    } finally {
-      await claim.release();
+      this.#corrupted = true;
+      this.#error = `Partial write failure during campaign append: ${error2 instanceof Error ? error2.message : String(error2)}`;
+      throw error2;
     }
+    if (validatedGoal !== void 0) {
+      this.#goalContract = validatedGoal;
+    }
+    if (nextReconEnvelope !== void 0) {
+      this.#reconArtifact = nextReconEnvelope;
+    }
+    if (validatedCharterStrategy !== void 0) {
+      this.#charterStrategy = validatedCharterStrategy;
+    }
+    this.#state = step.state;
+    this.#lines = nextLines;
+    this.#hasTrace = true;
+    this.#hasCompleteEvidence = true;
+    this.#evidenceError = void 0;
+    this.#recordSha256 = evidenceLine.recordSha256;
+    return { state: step.state, entry: step.entry, status };
   }
   async #assertDiskMatchesMemory() {
     if (!this.#hasTrace) {
@@ -23275,7 +23413,7 @@ function parsePersistedCharterStrategy(v) {
   }
   if (!isPlainRecordObject(v.charterTemplate)) return null;
   const tmpl = v.charterTemplate;
-  if (tmpl.schema !== CAMPAIGN_SCHEMA_IDS.charter || tmpl.revision !== charter2.revision || tmpl.reconId !== v.reconId || tmpl.charterSha256 !== v.charterSha256 || tmpl.shortDigest !== v.shortDigest) {
+  if (tmpl.schema !== CAMPAIGN_SCHEMA_IDS.charter || tmpl.revision !== charter2.revision || tmpl.reconId !== v.reconId || tmpl.charterSha256 !== v.charterSha256 || tmpl.shortDigest !== v.shortDigest || canonicalCampaignJson(tmpl.excludedSkills ?? null) !== canonicalCampaignJson(charter2.excludedSkills ?? null)) {
     return null;
   }
   return v;
@@ -24969,8 +25107,8 @@ async function ensureConfinedDirectory(root, target) {
   } catch (error2) {
     if (error2.code !== "ENOENT") throw error2;
     await mkdir4(target);
+    await assertConfinedPath(root, target, "Session directory");
   }
-  await assertConfinedPath(root, target, "Session directory");
 }
 function isConcurrentRemovalErrorOrCause(error2) {
   if (isConcurrentRemoval(error2)) return true;
@@ -26226,8 +26364,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path12, errorMaps, issueData } = params;
-  const fullPath = [...path12, ...issueData.path || []];
+  const { data, path: path13, errorMaps, issueData } = params;
+  const fullPath = [...path13, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -26343,11 +26481,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path12, key) {
+  constructor(parent, value, path13, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path12;
+    this._path = path13;
     this._key = key;
   }
   get path() {
@@ -30243,6 +30381,7 @@ function toProjectionSkill(skill) {
     ...skill.level ? { level: skill.level } : {},
     ...skill.status ? { status: skill.status } : {},
     ...skill.invocation ? { invocation: skill.invocation } : {},
+    ...skill.denyListClass ? { denyListClass: skill.denyListClass } : {},
     ...skill.overallTrustGrade ? { overallTrustGrade: skill.overallTrustGrade } : {},
     ...skill.trustMagnitude === void 0 ? {} : { trustMagnitude: skill.trustMagnitude },
     ...skill.suiteComponents?.length ? { suiteComponents: skill.suiteComponents } : {},
@@ -30698,10 +30837,10 @@ function loadArborIdentityContext() {
   cached2 ??= readIdentityFromDisk();
   return cached2;
 }
-async function readArborIdentityFile(path12) {
-  const directory = dirname3(path12);
+async function readArborIdentityFile(path13) {
+  const directory = dirname3(path13);
   try {
-    const bytes = await readConfinedFile(directory, path12);
+    const bytes = await readConfinedFile(directory, path13);
     const digest = createHash5("sha256").update(bytes).digest("hex");
     let parsed;
     try {
@@ -31142,6 +31281,867 @@ function localPath(value) {
   return fileURLToPath3(url);
 }
 
+// packages/skill-summon/src/mcp/server.ts
+import { lstat as lstat12 } from "node:fs/promises";
+import path12 from "node:path";
+
+// packages/skill-summon/src/campaign/ops/status.ts
+function displayStateToken(token) {
+  return token === CampaignStates.unarmed ? "IDLE" : token;
+}
+function buildCampaignDigest(state2, status, latestOperatorEntry) {
+  const projected = status ?? toControllerStatus(state2);
+  const effective = projected.effective ?? state2.steering.rung;
+  const progressText = projected.progress ? ` \xB7 progress=${projected.progress.completed}/${projected.progress.total}` : "";
+  const transitionText = projected.transition ? ` \xB7 transition=${displayStateToken(projected.transition.from)}->${displayStateToken(projected.transition.to)} (${projected.transition.reason})` : "";
+  const operatorProvenanceText = latestOperatorEntry?.channel === "operator" ? `${latestOperatorEntry.multiplexed !== void 0 ? ` \xB7 multiplexed=${latestOperatorEntry.multiplexed}` : ""}${latestOperatorEntry.optIn === true ? " \xB7 optIn=true" : ""}` : "";
+  const text3 = `[Campaign] state=${displayStateToken(projected.state)} \xB7 effective=${effective} \xB7 charter=r${state2.charterRevision} (${state2.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText} \xB7 reference data, authorizes nothing`;
+  return immutableSnapshot({
+    schema: CAMPAIGN_SCHEMA_IDS.status,
+    state: projected.state,
+    effective,
+    charterRevision: state2.charterRevision,
+    approved: state2.approved,
+    ...latestOperatorEntry?.channel === "operator" && latestOperatorEntry.multiplexed !== void 0 ? { multiplexed: latestOperatorEntry.multiplexed } : {},
+    ...latestOperatorEntry?.channel === "operator" && latestOperatorEntry.optIn === true ? { optIn: true } : {},
+    progress: projected.progress ? {
+      completed: projected.progress.completed,
+      total: projected.progress.total
+    } : null,
+    transition: projected.transition ? {
+      from: projected.transition.from,
+      to: projected.transition.to,
+      reason: projected.transition.reason
+    } : null,
+    text: text3
+  });
+}
+function buildUnavailableCampaignDigest() {
+  return immutableSnapshot({
+    schema: CAMPAIGN_SCHEMA_IDS.status,
+    state: "UNAVAILABLE",
+    effective: null,
+    charterRevision: null,
+    approved: null,
+    progress: null,
+    transition: null,
+    text: "[Campaign] state=UNAVAILABLE \xB7 campaign state could not be read \xB7 reference data, authorizes nothing"
+  });
+}
+async function readSafeCampaignStateAndDigest(sessionRoot) {
+  if (!sessionRoot) {
+    return {
+      state: null,
+      status: null,
+      digest: buildUnavailableCampaignDigest()
+    };
+  }
+  try {
+    const store = await CampaignStore.load(sessionRoot, {
+      refreshStatus: false
+    });
+    const status = toControllerStatus(store.state, store.trace.at(-1));
+    const latestAcceptedOperator = [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
+    return {
+      state: store.state,
+      status,
+      digest: buildCampaignDigest(store.state, status, latestAcceptedOperator)
+    };
+  } catch {
+    return {
+      state: null,
+      status: null,
+      digest: buildUnavailableCampaignDigest()
+    };
+  }
+}
+async function executeStatus(session) {
+  const store = await CampaignStore.load(session.root, { refreshStatus: false });
+  const status = toControllerStatus(store.state, store.trace.at(-1));
+  const latestAcceptedOperator = [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
+  const digest = buildCampaignDigest(
+    store.state,
+    status,
+    latestAcceptedOperator
+  );
+  if (store.corrupted) {
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.status,
+      hasCampaign: store.hasTrace,
+      state: store.state,
+      status,
+      goalContract: null,
+      recon: null,
+      digest,
+      error: {
+        code: "campaign-corrupted",
+        message: store.error ?? "Campaign trace failed verification (FAILED_SAFE).",
+        retryable: false
+      }
+    });
+  }
+  let goalContract = null;
+  let recon2 = store.state.recon;
+  if (store.hasTrace) {
+    try {
+      goalContract = await store.loadGoalContract();
+      recon2 = await store.loadReconArtifact() ?? store.state.recon;
+    } catch (error2) {
+      const message = error2 instanceof Error ? error2.message : "Campaign artifact failed verification (FAILED_SAFE).";
+      const failedState = immutableSnapshot({
+        ...store.state,
+        state: CampaignStates.failedSafe
+      });
+      const failedStatus = toControllerStatus(failedState);
+      return immutableSnapshot({
+        ok: false,
+        refused: true,
+        op: AgentOps.status,
+        hasCampaign: true,
+        state: failedState,
+        status: failedStatus,
+        goalContract: null,
+        recon: null,
+        digest: buildCampaignDigest(failedState, failedStatus),
+        error: {
+          code: "campaign-corrupted",
+          message,
+          retryable: false
+        }
+      });
+    }
+    if (store.state.state !== CampaignStates.unarmed && goalContract === null) {
+      const failedState = immutableSnapshot({
+        ...store.state,
+        state: CampaignStates.failedSafe
+      });
+      const failedStatus = toControllerStatus(failedState);
+      return immutableSnapshot({
+        ok: false,
+        refused: true,
+        op: AgentOps.status,
+        hasCampaign: true,
+        state: failedState,
+        status: failedStatus,
+        goalContract: null,
+        recon: null,
+        digest: buildCampaignDigest(failedState, failedStatus),
+        error: {
+          code: "campaign-corrupted",
+          message: "Campaign trace is in active/RECON state without a committed goal contract (FAILED_SAFE).",
+          retryable: false
+        }
+      });
+    }
+  }
+  return immutableSnapshot({
+    ok: true,
+    refused: false,
+    op: AgentOps.status,
+    hasCampaign: store.hasTrace,
+    state: store.state,
+    status,
+    goalContract,
+    recon: recon2,
+    digest
+  });
+}
+
+// packages/skill-summon/src/campaign/gate.ts
+var DENY_LIST_SET = new Set(PUBLISH_CLASS_DENY_LIST);
+function refuseGate(code) {
+  return Object.freeze({
+    decision: CampaignGateDecisions.refuse,
+    allowed: false,
+    unplanned: false,
+    passthrough: false,
+    code,
+    reason: CAMPAIGN_GATE_REFUSAL_TEXT[code]
+  });
+}
+function isPublishDenyListed(denyListClass) {
+  return typeof denyListClass === "string" && DENY_LIST_SET.has(denyListClass);
+}
+function isSkillInManifest(skillId, campaignState, manifest) {
+  if (campaignState.charter) {
+    return campaignState.charter.allowedSkills.includes(skillId);
+  }
+  return manifest?.entries.some((entry) => entry.id === skillId) ?? false;
+}
+function evaluateSummonGate(input) {
+  if (!input.hasCampaign || input.campaignState === null) {
+    return Object.freeze({
+      decision: CampaignGateDecisions.allow,
+      allowed: true,
+      unplanned: false,
+      passthrough: true,
+      code: "no-live-campaign",
+      reason: null
+    });
+  }
+  const manifestEntry = input.manifest?.entries.find(
+    (entry) => entry.id === input.card.skillId
+  );
+  const effectiveLane = manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led" ? "human-led" : input.card.lane;
+  if (input.requestPath === "automatic" && effectiveLane === "human-led") {
+    return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
+  }
+  if (input.requestPath === "automatic" && (isPublishDenyListed(input.card.denyListClass) || input.card.externalUnreviewedSource === true)) {
+    return refuseGate(CampaignGateRefusalCodes.publishDenyList);
+  }
+  const excludedSkills = input.campaignState.charter?.excludedSkills ?? [];
+  if (excludedSkills.includes(input.card.skillId)) {
+    return refuseGate(CampaignGateRefusalCodes.charterExcluded);
+  }
+  if (input.requestPath === "automatic") {
+    if (input.campaignState.state !== CampaignStates.executing || !input.campaignState.approved) {
+      return refuseGate(CampaignGateRefusalCodes.notExecuting);
+    }
+    if (input.unit?.state === WorkUnitStates.needsHuman) {
+      return refuseGate(CampaignGateRefusalCodes.unitWaitingOnPerson);
+    }
+  }
+  if (input.requestPath === "person-requested") {
+    return Object.freeze({
+      decision: CampaignGateDecisions.allow,
+      allowed: true,
+      unplanned: false,
+      passthrough: false,
+      code: "person-requested",
+      reason: null
+    });
+  }
+  if (isSkillInManifest(input.card.skillId, input.campaignState, input.manifest)) {
+    return Object.freeze({
+      decision: CampaignGateDecisions.allow,
+      allowed: true,
+      unplanned: false,
+      passthrough: false,
+      code: "in-manifest",
+      reason: null
+    });
+  }
+  return Object.freeze({
+    decision: CampaignGateDecisions.allowUnplanned,
+    allowed: true,
+    unplanned: true,
+    passthrough: false,
+    code: "unplanned-model-led",
+    reason: null
+  });
+}
+function classifyCardLane(params) {
+  const { doc, skill, arbor, manifestEntry } = params;
+  const frontmatterDisableModel = skill?.frontmatter?.["disable-model-invocation"] === true || skill?.frontmatter?.["disable-model-invocation"] === "true";
+  if (doc?.invocation === "human" || skill?.invocation === "human" || frontmatterDisableModel || manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led") {
+    return "human-led";
+  }
+  if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.length > 0) {
+    const hasHuman = arbor.claims.some((claim) => claim.facet === "human-led");
+    const hasModel = arbor.claims.some((claim) => claim.facet === "model-led");
+    if (hasHuman && !hasModel) {
+      return "human-led";
+    }
+  }
+  if (doc?.invocation === "model" || skill?.invocation === "model" || manifestEntry?.lane.lane === "model-led" || arbor?.claims.some((claim) => claim.facet === "model-led")) {
+    return "model-led";
+  }
+  return "unclassified";
+}
+function asDenyListClass(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return DENY_LIST_SET.has(trimmed) ? trimmed : null;
+}
+var COMMITTED_CATALOG_T8_REVIEW = Object.freeze({
+  "0xdarkmatter/pytest-patterns": null,
+  "Manavarya09/design-extract": null,
+  "addy-osmani/agent-skills": null,
+  "addy-osmani/api-and-interface-design": null,
+  "addy-osmani/browser-testing-with-devtools": null,
+  "addy-osmani/ci-cd-and-automation": null,
+  "addy-osmani/code-review-and-quality": null,
+  "addy-osmani/code-simplification": null,
+  "addy-osmani/constraint-driven-development": null,
+  "addy-osmani/context-engineering": null,
+  "addy-osmani/deprecation-and-migration": PublishDenyListClasses.schemaQueueMigrations,
+  "addy-osmani/documentation-and-adrs": null,
+  "addy-osmani/doubt-driven-development": null,
+  "addy-osmani/frontend-ui-engineering": null,
+  "addy-osmani/incremental-implementation": null,
+  "addy-osmani/observability-and-instrumentation": null,
+  "addy-osmani/performance-optimization": null,
+  "addy-osmani/planning-and-task-breakdown": null,
+  "addy-osmani/security-and-hardening": null,
+  "addy-osmani/shipping-and-launch": null,
+  "addy-osmani/source-driven-development": null,
+  "addy-osmani/spec-driven-development": null,
+  "addy-osmani/test-driven-development": null,
+  "anthropic/pptx": null,
+  "anthropic/skill-creator": null,
+  "anthropics/brand-guidelines": null,
+  "anthropics/canvas-design": null,
+  "aplaceforallmystuff/log-to-daily": null,
+  "ayghri/i-have-adhd": null,
+  "balukosuri/autoresearch-universal": null,
+  "bradautomates/watch": null,
+  "browser-use/browser-harness": null,
+  "browserbase/browse": null,
+  "caioribeiroclw-pixel/evidence-attestation": null,
+  "citrolabs/ego-browser": null,
+  "dietrichgebert/ponytail": null,
+  "disler/agent-fusion": null,
+  "disler/auto-review": null,
+  "disler/opinion": null,
+  "disler/plan-synthesis": null,
+  "favorchurch/attendees": null,
+  "favorchurch/count-checkin-by-church": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/export-attendees": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/financial-assistance": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/resend-conference-emails-carefully-with-smtp": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/speak-like-favor": null,
+  "favorchurch/ticket-transfer": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/triage-conference": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/update-unique-churches": PublishDenyListClasses.publishToExternalChannels,
+  "firecrawl/firecrawl-build-interact": null,
+  "firecrawl/firecrawl-build-onboarding": PublishDenyListClasses.secretBearingWrites,
+  "firecrawl/firecrawl-build-scrape": null,
+  "firecrawl/firecrawl-build-search": null,
+  "firecrawl/firecrawl-research-index": null,
+  "firecrawl/firecrawl-skills": PublishDenyListClasses.secretBearingWrites,
+  "gaia-research/ci-churn": null,
+  "gaia-research/cost": null,
+  "gaia-research/fuse": PublishDenyListClasses.publishToExternalChannels,
+  "gaiabot/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
+  "gaiabot/repo-docs-before-pr": null,
+  "garrytan/academic-verify": null,
+  "garrytan/archive-crawler": null,
+  "garrytan/benchmark": null,
+  "garrytan/benchmark-models": null,
+  "garrytan/blog-ingest": null,
+  "garrytan/book-mirror": null,
+  "garrytan/brain-ops": null,
+  "garrytan/browse": null,
+  "garrytan/bulk-ingestion": null,
+  "garrytan/canary": null,
+  "garrytan/capture": null,
+  "garrytan/careful": null,
+  "garrytan/citation-graph-ingest": null,
+  "garrytan/codex": null,
+  "garrytan/concept-synthesis": null,
+  "garrytan/context-audit": null,
+  "garrytan/context-restore": null,
+  "garrytan/context-save": null,
+  "garrytan/conversation-archive": null,
+  "garrytan/cso": null,
+  "garrytan/data-research": null,
+  "garrytan/design-consultation": null,
+  "garrytan/design-html": null,
+  "garrytan/design-review": null,
+  "garrytan/design-shotgun": null,
+  "garrytan/devex-review": null,
+  "garrytan/document-generate": null,
+  "garrytan/document-release": null,
+  "garrytan/draft-in-voice": null,
+  "garrytan/fact-check": null,
+  "garrytan/freeze": null,
+  "garrytan/functional-area-resolver": null,
+  "garrytan/garrytan": null,
+  "garrytan/gbrain": null,
+  "garrytan/gstack": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/gstack-upgrade": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/guard": null,
+  "garrytan/health": null,
+  "garrytan/idea-lineage": null,
+  "garrytan/investigate": null,
+  "garrytan/land-and-deploy": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/landing-report": null,
+  "garrytan/learn": null,
+  "garrytan/make-pdf": null,
+  "garrytan/measure-before-you-fix": null,
+  "garrytan/meeting-ingestion": null,
+  "garrytan/minion-orchestrator": null,
+  "garrytan/office-hours": null,
+  "garrytan/open-gstack-browser": null,
+  "garrytan/pair-agent": null,
+  "garrytan/plan-ceo-review": null,
+  "garrytan/plan-design-review": null,
+  "garrytan/plan-devex-review": null,
+  "garrytan/plan-eng-review": null,
+  "garrytan/plan-tune": null,
+  "garrytan/qa": null,
+  "garrytan/qa-only": null,
+  "garrytan/remote-mcp": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/research-compendium": null,
+  "garrytan/retro": null,
+  "garrytan/review": null,
+  "garrytan/scrape": null,
+  "garrytan/setup-browser-cookies": PublishDenyListClasses.secretBearingWrites,
+  "garrytan/setup-deploy": PublishDenyListClasses.secretBearingWrites,
+  "garrytan/setup-gbrain": null,
+  "garrytan/ship": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/signal-detector": null,
+  "garrytan/skill-autobench": null,
+  "garrytan/skill-optimizer": null,
+  "garrytan/skillify": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/strategic-reading": null,
+  "garrytan/sync-gbrain": null,
+  "garrytan/two-tier-extraction": null,
+  "garrytan/unfreeze": null,
+  "glincker/readme-generator": null,
+  "google-deepmind/alphafold-database-fetch-and-analyze": null,
+  "google-deepmind/alphagenome-single-variant-analysis": null,
+  "google-deepmind/chembl-database": null,
+  "google-deepmind/clinical-trials-database": null,
+  "google-deepmind/clinvar-database": null,
+  "google-deepmind/dbsnp-database": null,
+  "google-deepmind/embl-ebi-ols": null,
+  "google-deepmind/encode-ccres-database": null,
+  "google-deepmind/ensembl-database": null,
+  "google-deepmind/foldseek-structural-search": null,
+  "google-deepmind/gnomad-database": null,
+  "google-deepmind/gtex-database": null,
+  "google-deepmind/human-protein-atlas-database": null,
+  "google-deepmind/interpro-database": null,
+  "google-deepmind/jaspar-database": null,
+  "google-deepmind/literature-search-arxiv": null,
+  "google-deepmind/literature-search-biorxiv": null,
+  "google-deepmind/literature-search-europepmc": null,
+  "google-deepmind/literature-search-openalex": null,
+  "google-deepmind/ncbi-sequence-fetch": null,
+  "google-deepmind/openfda-database": null,
+  "google-deepmind/opentargets-database": null,
+  "google-deepmind/pdb-database": null,
+  "google-deepmind/protein-sequence-msa": null,
+  "google-deepmind/protein-sequence-similarity-search": null,
+  "google-deepmind/pubchem-database": null,
+  "google-deepmind/pubmed-database": null,
+  "google-deepmind/pymol": null,
+  "google-deepmind/quickgo-database": null,
+  "google-deepmind/reactome-database": null,
+  "google-deepmind/string-database": null,
+  "google-deepmind/ucsc-conservation-and-tfbs": null,
+  "google-deepmind/unibind-database": null,
+  "google-deepmind/uniprot-database": null,
+  "google-deepmind/uv": null,
+  "google-deepmind/workflow-skill-creator": null,
+  "gooseworks/browser-automation-notte": PublishDenyListClasses.secretBearingWrites,
+  "gsd-build/get-shit-done": PublishDenyListClasses.publishToExternalChannels,
+  "gsd-build/gsd-discuss-phase": null,
+  "gsd-build/gsd-execute-phase": null,
+  "gsd-build/gsd-plan-phase": null,
+  "gsd-build/gsd-ship": PublishDenyListClasses.publishToExternalChannels,
+  "gsd-build/gsd-verify-work": null,
+  "heygen-com/embedded-captions": null,
+  "heygen-com/faceless-explainer": null,
+  "heygen-com/figma": null,
+  "heygen-com/general-video": null,
+  "heygen-com/hyperframes": PublishDenyListClasses.publishToExternalChannels,
+  "heygen-com/hyperframes-animation": null,
+  "heygen-com/hyperframes-audio": null,
+  "heygen-com/hyperframes-cli": PublishDenyListClasses.publishToExternalChannels,
+  "heygen-com/hyperframes-core": null,
+  "heygen-com/hyperframes-creative": null,
+  "heygen-com/hyperframes-keyframes": null,
+  "heygen-com/hyperframes-registry": PublishDenyListClasses.publishToExternalChannels,
+  "heygen-com/media-use": null,
+  "heygen-com/motion-graphics": null,
+  "heygen-com/music-to-video": null,
+  "heygen-com/pr-to-video": null,
+  "heygen-com/product-launch-video": null,
+  "heygen-com/remotion-to-hyperframes": null,
+  "heygen-com/slideshow": null,
+  "heygen-com/talking-head-recut": null,
+  "hikari9/auto-office": PublishDenyListClasses.publishToExternalChannels,
+  "hikari9/office-submit": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/hf-cli": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/huggingface-datasets": null,
+  "huggingface/huggingface-llm-trainer": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/huggingface-papers": null,
+  "huggingface/huggingface-vision-trainer": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/transformers-js": null,
+  "intelligentcode-ai/database-engineer": null,
+  "intelligentcode-ai/devops-engineer": PublishDenyListClasses.publishToExternalChannels,
+  "intelligentcode-ai/mcp-client": PublishDenyListClasses.secretBearingWrites,
+  "intelligentcode-ai/parallel-execution": null,
+  "intelligentcode-ai/release": PublishDenyListClasses.publishToExternalChannels,
+  "intelligentcode-ai/requirements-engineer": null,
+  "intelligentcode-ai/security-engineer": null,
+  "intelligentcode-ai/user-tester": null,
+  "juliusbrussee/caveman": null,
+  "k-dense-ai/deepchem": null,
+  "k-dense-ai/pymc": null,
+  "k-dense-ai/pytorch-lightning": null,
+  "k-dense-ai/qiskit": null,
+  "k-dense-ai/rdkit": null,
+  "k-dense-ai/scanpy": null,
+  "k-dense-ai/scvi-tools": null,
+  "k-dense-ai/stable-baselines3": null,
+  "k-dense-ai/torch-geometric": null,
+  "k-dense-ai/transformers": null,
+  "langgenius/backend-code-review": null,
+  "langgenius/component-refactoring": null,
+  "langgenius/e2e-cucumber-playwright": null,
+  "langgenius/frontend-code-review": null,
+  "langgenius/frontend-testing": null,
+  "laravel/upgrade-laravel-v13": null,
+  "latent-spaces/brag": null,
+  "leonxlnx/brandkit": null,
+  "leonxlnx/brutalist-skill": null,
+  "leonxlnx/gpt-tasteskill": null,
+  "leonxlnx/image-to-code-skill": null,
+  "leonxlnx/imagegen-frontend-mobile": null,
+  "leonxlnx/imagegen-frontend-web": null,
+  "leonxlnx/minimalist-skill": null,
+  "leonxlnx/output-skill": null,
+  "leonxlnx/redesign-skill": null,
+  "leonxlnx/soft-skill": null,
+  "leonxlnx/stitch-skill": null,
+  "leonxlnx/taste-skill": null,
+  "leonxlnx/unlazy": null,
+  "martin-stepanoski/nielsen-heuristics-audit": null,
+  "mattpocock/ask-matt": null,
+  "mattpocock/code-review": null,
+  "mattpocock/codebase-design": null,
+  "mattpocock/diagnose": null,
+  "mattpocock/diagnosing-bugs": null,
+  "mattpocock/domain-modeling": null,
+  "mattpocock/edit-article": null,
+  "mattpocock/engineering": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/git-guardrails-claude-code": null,
+  "mattpocock/grill-me": null,
+  "mattpocock/grill-with-docs": null,
+  "mattpocock/grilling": null,
+  "mattpocock/handoff": null,
+  "mattpocock/implement": null,
+  "mattpocock/improve-codebase-architecture": null,
+  "mattpocock/migrate-to-shoehorn": null,
+  "mattpocock/misc": null,
+  "mattpocock/obsidian-vault": null,
+  "mattpocock/personal": null,
+  "mattpocock/productivity": null,
+  "mattpocock/prototype": null,
+  "mattpocock/research": null,
+  "mattpocock/resolving-merge-conflicts": null,
+  "mattpocock/scaffold-exercises": null,
+  "mattpocock/setup-matt-pocock-skills": null,
+  "mattpocock/setup-pre-commit": null,
+  "mattpocock/skills": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/tdd": null,
+  "mattpocock/teach": null,
+  "mattpocock/to-questionnaire": null,
+  "mattpocock/to-spec": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/to-tickets": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/triage": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/ubiquitous-language": null,
+  "mattpocock/wait-what": null,
+  "mattpocock/wayfinder": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/wizard": PublishDenyListClasses.secretBearingWrites,
+  "mattpocock/write-a-skill": null,
+  "mattpocock/writing-for-agents": null,
+  "mattpocock/zoom-out": null,
+  "mbtiongson1/gaia-audit": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-bot-curate": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-curate": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-curation-review": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-docs-sync": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-draft-curate": null,
+  "mbtiongson1/gaia-integrity": null,
+  "mbtiongson1/gaia-meta-audit": null,
+  "mbtiongson1/gaia-preview": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-wiki-sync": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/graphify-triage": null,
+  "mksglu/context-mode": null,
+  "mvanhorn/last30days": null,
+  "nateherkai/scroll-craft": null,
+  "nextlevelbuilder/ui-ux-pro-max": null,
+  "nexu-io/open-design": null,
+  "nousresearch/feed-monitoring": null,
+  "nvidia/accelerated-computing-cudf": null,
+  "obra/brainstorming": null,
+  "obra/dispatching-parallel-agents": null,
+  "obra/executing-plans": null,
+  "obra/finishing-a-development-branch": PublishDenyListClasses.publishToExternalChannels,
+  "obra/receiving-code-review": null,
+  "obra/requesting-code-review": null,
+  "obra/subagent-driven-development": null,
+  "obra/superpowers": PublishDenyListClasses.publishToExternalChannels,
+  "obra/systematic-debugging": null,
+  "obra/test-driven-development": null,
+  "obra/using-git-worktrees": null,
+  "obra/verification-before-completion": null,
+  "obra/writing-plans": null,
+  "obra/writing-skills": null,
+  "oso95/scroll-world": null,
+  "panniantong/agent-reach": null,
+  "pbakaus/impeccable": null,
+  "pexp13/sentiment-analysis": null,
+  "remotion-dev/remotion-best-practices": null,
+  "remotion-dev/remotion-captions": null,
+  "remotion-dev/remotion-create": null,
+  "remotion-dev/remotion-docs": null,
+  "remotion-dev/remotion-interactivity": null,
+  "remotion-dev/remotion-maps": null,
+  "remotion-dev/remotion-markup": null,
+  "remotion-dev/remotion-multimedia": null,
+  "remotion-dev/remotion-render": null,
+  "remotion-dev/remotion-saas": null,
+  "remotion-dev/remotion-studio": null,
+  "remotion-dev/remotion-upgrade": null,
+  "rico-favor/implement-with-discernment": null,
+  "ruvnet/agentdb": null,
+  "ruvnet/agentdb-advanced": null,
+  "ruvnet/agentdb-learning": null,
+  "ruvnet/agentdb-memory-patterns": null,
+  "ruvnet/agentdb-optimization": null,
+  "ruvnet/agentdb-vector-search": null,
+  "ruvnet/agentic-jujutsu": null,
+  "ruvnet/browser": null,
+  "ruvnet/dual-collect": null,
+  "ruvnet/dual-coordinate": null,
+  "ruvnet/dual-mode": null,
+  "ruvnet/dual-spawn": null,
+  "ruvnet/flow-nexus": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/flow-nexus-neural": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/flow-nexus-platform": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/flow-nexus-swarm": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-code-review": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-multi-repo": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-project-management": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-release-management": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-suite": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-workflow-automation": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/hive-mind": null,
+  "ruvnet/hooks-automation": null,
+  "ruvnet/pair-programming": null,
+  "ruvnet/performance-analysis": null,
+  "ruvnet/reasoningbank": null,
+  "ruvnet/reasoningbank-agentdb": null,
+  "ruvnet/reasoningbank-intelligence": null,
+  "ruvnet/ruflo": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/ruflo-v3": null,
+  "ruvnet/skill-builder": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/sparc-methodology": null,
+  "ruvnet/stream-chain": null,
+  "ruvnet/swarm-advanced": null,
+  "ruvnet/swarm-orchestration": null,
+  "ruvnet/v3-cli-modernization": null,
+  "ruvnet/v3-core-implementation": null,
+  "ruvnet/v3-ddd-architecture": null,
+  "ruvnet/v3-integration-deep": null,
+  "ruvnet/v3-mcp-optimization": null,
+  "ruvnet/v3-memory-unification": null,
+  "ruvnet/v3-performance-optimization": null,
+  "ruvnet/v3-security-overhaul": null,
+  "ruvnet/v3-swarm-coordination": null,
+  "ruvnet/verification-quality": null,
+  "ruvnet/worker-benchmarks": null,
+  "ruvnet/worker-integration": null,
+  "safishamsi/graphify": null,
+  "santifer/career-ops": null,
+  "sickn33/ai-dev-jobs-mcp": null,
+  "sickn33/mcp-builder": null,
+  "sickn33/n8n-mcp-tools-expert": null,
+  "spring-ai/readme-generate": null,
+  "supabase/supabase": PublishDenyListClasses.schemaQueueMigrations,
+  "supabase/supabase-postgres-best-practices": null,
+  "trailhq/graft": null,
+  "upsonic/unittest-generator": null,
+  "vercel-labs/vercel-react-best-practices": null,
+  "vercel/find-skills": null,
+  "wheresryan22/anatomy": PublishDenyListClasses.publishToExternalChannels,
+  "xquik-dev/hermes-tweet": PublishDenyListClasses.publishToExternalChannels,
+  "yonatangross/rag-retrieval": null,
+  "yylo-dev/ledger-tasks-yylo": null
+});
+var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
+  Object.fromEntries(
+    Object.entries(COMMITTED_CATALOG_T8_REVIEW).filter(
+      (entry) => entry[1] !== null
+    )
+  )
+);
+var CLAUSE_SPLIT_RE = /\.(?!\w)|[,;\n—]+|\b(?:but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
+var SUBCLAUSE_BREAK_RE = /\.(?!\w)|[,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
+var DIRECT_ACTION_VERB_GAP = "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
+var DIRECT_MODIFIER_GAP = "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
+var DIRECT_NEGATION_BEFORE_RE = new RegExp(
+  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bno\\s+)$`,
+  "i"
+);
+var WITHOUT_GERUND_OR_BEFORE_RE = new RegExp(
+  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5})\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
+  "i"
+);
+var WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE = new RegExp(
+  `\\bwithout\\s+(?:any\\s+)?[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5}\\s+or\\s+${DIRECT_MODIFIER_GAP}(?:posting|leaving|writing|adding|creating|running|executing|performing|triggering|allowing|enabling|sending|making)\\s+$`,
+  "i"
+);
+var ACTION_REVERSIBLE_AFTER_RE = /^(?:(?:[ \t]+(?:[^\s,;:\n.]|\.(?=\w))+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|(?:[^,;\n:.]|\.(?=\w)){0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
+function extractSubClauseBefore(text3, index) {
+  const prefix = text3.slice(Math.max(0, index - 160), index);
+  const breakRe = new RegExp(SUBCLAUSE_BREAK_RE.source, "gi");
+  let lastBreakEnd = 0;
+  for (const m of prefix.matchAll(breakRe)) {
+    lastBreakEnd = (m.index ?? 0) + m[0].length;
+  }
+  return prefix.slice(lastBreakEnd);
+}
+function extractSameActionAfter(text3, endIndex) {
+  const rest = text3.slice(endIndex, endIndex + 160);
+  const stopRe = /\.(?!\w)|[,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
+  const m = stopRe.exec(rest);
+  return m ? rest.slice(0, m.index) : rest;
+}
+function isClauseMatchNegated(clause, idx, matchedText) {
+  const beforeSubClause = extractSubClauseBefore(clause, idx);
+  if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) return true;
+  if (/^[a-z]+ing\b/i.test(matchedText) && WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)) {
+    return true;
+  }
+  if (WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE.test(beforeSubClause)) {
+    return true;
+  }
+  const afterSubClause = extractSameActionAfter(clause, idx + matchedText.length);
+  return ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause);
+}
+function hasUnnegatedMatch(corpus, regex) {
+  const globalRe = new RegExp(
+    regex.source,
+    regex.flags.includes("g") ? regex.flags : `${regex.flags}g`
+  );
+  for (const clause of corpus.split(CLAUSE_SPLIT_RE)) {
+    if (!clause) continue;
+    globalRe.lastIndex = 0;
+    for (const match of clause.matchAll(globalRe)) {
+      const idx = match.index ?? 0;
+      if (!isClauseMatchNegated(clause, idx, match[0])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+var SAME_ACTION_OBJECT_GAP = "(?:(?!\\.(?!\\w)|\\b(?:export(?:s|ed|ing)?|open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing)|updat(?:e|es|ing)|upload(?:s|ing)?|push(?:es|ing)?|send(?:s|ing)?|post(?:s|ing)?|publish(?:es|ing)?|merg(?:e|es|ing)|deploy(?:s|ing)?|delet(?:e|es|ing)|drop(?:s|ping)?|migrat(?:e|es|ing)|writ(?:e|es|ing)|stor(?:e|es|ing)|committ?(?:s|ing)?|terraform|but|however|yet|though|although|while|except|instead|before|after|then)\\b|[,;:\\n\u2014]).){0,45}";
+var EXTERNAL_PUBLISH_RE = new RegExp(
+  `\\b(transactional[- ]email|send(?:ing)?\\s+(?:conference\\s+|confirmation\\s+)?(?:emails?|replies)|draft\\/send\\s+replies|resend(?:\\s+[a-z0-9_-]+){0,3}\\s+emails?|smtp|post(?:ing)?\\s+(?:to\\s+)?(?:x\\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\\/twitter|twitter)(?:\\s+[a-z0-9_/-]+){0,4}\\s+write\\s+actions?|publish(?:es|ing)?\\s+(?:it\\s+)?(?:to\\s+(?:external|the\\s+(?:[a-z0-9_-]+\\s+){0,3}(?:gallery|issue\\s+tracker)|(?:[a-z0-9_-]+\\s+){0,3}community\\s+gallery)|structured\\s+issues|announcements?|social|newsletters?|over\\s+mcp)|(?:sync(?:ing)?\\s+and\\s+)?export(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:google\\s+sheets?|masterlist|external)|updat(?:e|ing)${SAME_ACTION_OBJECT_GAP}google\\s+sheets?|upload(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:repos?|to\\s+hugging\\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))${SAME_ACTION_OBJECT_GAP}\\b(?:pull\\s+requests?|prs?)\\b|github\\s+release\\s+creation|release\\s+note\\s+publishing|app\\s+store\\s+deployment|payment\\s+processing|publish-to-external-channels)\\b`,
+  "i"
+);
+var HOSTED_WRITE_RE = new RegExp(
+  `\\b(inline\\s+(?:review\\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\\s+(?:an?\\s+|the\\s+)?(?:inline\\s+|review\\s+|pr\\s+|issue\\s+|github\\s+)?(?:comments?|reviews?|replies)\\s+(?:on|to)\\b|review(?:er)?\\s+assignments?|assign(?:s|ing)?\\s+(?:the\\s+)?reviewers?|approval\\s+gating|approv(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?|merges?)\\b|request(?:s|ing)?\\s+changes\\s+on|merg(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?)\\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\\s+(?:stale\\s+|github\\s+|open\\s+)?(?:issues|pull\\s+requests?|prs)\\b|git\\s+push|push(?:es|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:remote|origin|upstream)\\b|(?:push|upload)(?:es|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\bto\\s+(?:the\\s+)?(?:hugging\\s*face\\s+)?hub\\b|hub\\s+persistence|deploy(?:s|ing)?\\s+(?:a\\s+|the\\s+|this\\s+)?(?:preview|branch|site|to\\s+(?:production|vercel|netlify|cloudflare|fly\\.io|heroku|(?:the\\s+)?app\\s+store))\\b|(?:npm|pypi|cargo)\\s+publish|publish(?:es|ing)?\\s+(?:a\\s+|the\\s+)?(?:package|crate|gem|model|dataset)s?\\s+to\\b|trigger(?:s|ing)?\\s+(?:github\\s+)?(?:actions?\\s+)?workflow\\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:shared\\s+|live\\s+)?(?:spreadsheet|google\\s+doc)s?\\b|send(?:s|ing)?\\s+(?:a\\s+|the\\s+)?(?:slack|discord|teams|sms|push)\\s+(?:messages?|notifications?)|contribute\\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\\s+(?:incoming\\s+|open\\s+)?github\\s+(?:issues|pull\\s+requests?|prs)\\b|(?:pull\\s+request|pr)\\s+creation\\b|(?:append|add)(?:s|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\b(?:notes?|comments?)\\s+(?:to|on)\\s+(?:the\\s+)?(?:github\\s+)?(?:issues?|prs?|pull\\s+requests?)\\b)`,
+  "gi"
+);
+var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
+var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
+var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|es|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:s|ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
+function classifyPublishDenyListClass(params) {
+  const { doc, skill } = params;
+  const explicit = asDenyListClass(doc?.denyListClass) ?? asDenyListClass(skill?.denyListClass) ?? asDenyListClass(skill?.frontmatter?.["deny-list-class"]) ?? asDenyListClass(skill?.frontmatter?.["publish-class"]) ?? asDenyListClass(skill?.frontmatter?.["denyListClass"]);
+  if (explicit) return explicit;
+  const skillId = doc?.id ?? skill?.id;
+  if (skillId && Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, skillId)) {
+    return COMMITTED_PUBLISH_DENY_LIST[skillId];
+  }
+  for (const componentId of [
+    ...doc?.suiteComponents ?? [],
+    ...skill?.suiteComponents ?? []
+  ]) {
+    if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, componentId)) {
+      return COMMITTED_PUBLISH_DENY_LIST[componentId];
+    }
+  }
+  const allTags = [...doc?.tags ?? [], ...skill?.tags ?? []];
+  for (const tag of allTags) {
+    const direct = asDenyListClass(tag);
+    if (direct) return direct;
+    const prefixed = tag.replace(/^(?:publish-class|deny-list):/u, "");
+    const fromPrefix = asDenyListClass(prefixed);
+    if (fromPrefix) return fromPrefix;
+  }
+  const corpus = [
+    doc?.id ?? skill?.id ?? "",
+    doc?.name ?? skill?.name ?? "",
+    doc?.genericSkillRef ?? skill?.genericSkillRef ?? "",
+    ...allTags,
+    doc?.description ?? skill?.description ?? ""
+  ].join(" ");
+  if (hasUnnegatedMatch(corpus, EXTERNAL_PUBLISH_RE)) {
+    return PublishDenyListClasses.publishToExternalChannels;
+  }
+  if (hasUnnegatedMatch(corpus, HOSTED_WRITE_RE)) {
+    return PublishDenyListClasses.publishToExternalChannels;
+  }
+  if (hasUnnegatedMatch(corpus, SECRET_BEARING_WRITE_RE)) {
+    return PublishDenyListClasses.secretBearingWrites;
+  }
+  if (hasUnnegatedMatch(corpus, DESTRUCTIVE_INFRA_RE)) {
+    return PublishDenyListClasses.destructiveInfraMutation;
+  }
+  if (hasUnnegatedMatch(corpus, IRREVERSIBLE_MIGRATION_RE)) {
+    return PublishDenyListClasses.schemaQueueMigrations;
+  }
+  return null;
+}
+function isExternalUnreviewedSource(params) {
+  if (params.indexOrigin === "committed" || params.canonical === true) {
+    return false;
+  }
+  if (params.source?.startsWith("memory://")) {
+    return false;
+  }
+  if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, params.skillId)) {
+    return false;
+  }
+  if (params.hasReviewedDenyListClass) {
+    return false;
+  }
+  return params.indexOrigin === "fetched";
+}
+function resolveGateCard(params) {
+  const manifestEntry = params.manifest?.entries.find(
+    (entry) => entry.id === params.skillId
+  );
+  return Object.freeze({
+    skillId: params.skillId,
+    lane: classifyCardLane({
+      doc: params.doc,
+      skill: params.skill,
+      arbor: params.arbor,
+      manifestEntry
+    }),
+    denyListClass: classifyPublishDenyListClass({
+      doc: params.doc,
+      skill: params.skill
+    }),
+    ...params.externalUnreviewedSource ? { externalUnreviewedSource: true } : {}
+  });
+}
+var IN_PROGRESS_UNIT_STATES = /* @__PURE__ */ new Set([
+  WorkUnitStates.active,
+  WorkUnitStates.verifying,
+  WorkUnitStates.recovering,
+  WorkUnitStates.reopened
+]);
+function resolveActiveWorkUnit(unitsState, trace2) {
+  if (!unitsState) return null;
+  for (let i = trace2.length - 1; i >= 0; i--) {
+    const workUnitId = trace2[i]?.workUnit;
+    if (!workUnitId) continue;
+    const unit = unitsState.units.find((u) => u.id === workUnitId);
+    if (unit && (IN_PROGRESS_UNIT_STATES.has(unit.state) || unit.state === WorkUnitStates.needsHuman)) {
+      return unit;
+    }
+  }
+  const active = unitsState.units.find(
+    (u) => IN_PROGRESS_UNIT_STATES.has(u.state)
+  );
+  if (active) return active;
+  return unitsState.units.find((u) => u.state === WorkUnitStates.needsHuman) ?? null;
+}
+
 // packages/skill-summon/src/zero-cut.ts
 var ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
 function zeroCutFromEnv(env = process.env) {
@@ -31282,11 +32282,11 @@ function normalizeObjectSchema(schema2) {
   }
   return void 0;
 }
-function getDotPath(path12) {
-  if (path12.length === 0) {
+function getDotPath(path13) {
+  if (path13.length === 0) {
     return "object root";
   }
-  return path12.reduce((acc, seg, index) => {
+  return path13.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -32687,170 +33687,6 @@ function parseWithCompat(schema2, data) {
 // packages/skill-summon/src/campaign/operator.ts
 import { lstat as lstat5 } from "node:fs/promises";
 
-// packages/skill-summon/src/campaign/ops/status.ts
-function displayStateToken(token) {
-  return token === CampaignStates.unarmed ? "IDLE" : token;
-}
-function buildCampaignDigest(state2, status, latestOperatorEntry) {
-  const projected = status ?? toControllerStatus(state2);
-  const effective = projected.effective ?? state2.steering.rung;
-  const progressText = projected.progress ? ` \xB7 progress=${projected.progress.completed}/${projected.progress.total}` : "";
-  const transitionText = projected.transition ? ` \xB7 transition=${displayStateToken(projected.transition.from)}->${displayStateToken(projected.transition.to)} (${projected.transition.reason})` : "";
-  const operatorProvenanceText = latestOperatorEntry?.channel === "operator" ? `${latestOperatorEntry.multiplexed !== void 0 ? ` \xB7 multiplexed=${latestOperatorEntry.multiplexed}` : ""}${latestOperatorEntry.optIn === true ? " \xB7 optIn=true" : ""}` : "";
-  const text3 = `[Campaign] state=${displayStateToken(projected.state)} \xB7 effective=${effective} \xB7 charter=r${state2.charterRevision} (${state2.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText} \xB7 reference data, authorizes nothing`;
-  return immutableSnapshot({
-    schema: CAMPAIGN_SCHEMA_IDS.status,
-    state: projected.state,
-    effective,
-    charterRevision: state2.charterRevision,
-    approved: state2.approved,
-    ...latestOperatorEntry?.channel === "operator" && latestOperatorEntry.multiplexed !== void 0 ? { multiplexed: latestOperatorEntry.multiplexed } : {},
-    ...latestOperatorEntry?.channel === "operator" && latestOperatorEntry.optIn === true ? { optIn: true } : {},
-    progress: projected.progress ? {
-      completed: projected.progress.completed,
-      total: projected.progress.total
-    } : null,
-    transition: projected.transition ? {
-      from: projected.transition.from,
-      to: projected.transition.to,
-      reason: projected.transition.reason
-    } : null,
-    text: text3
-  });
-}
-function buildUnavailableCampaignDigest() {
-  return immutableSnapshot({
-    schema: CAMPAIGN_SCHEMA_IDS.status,
-    state: "UNAVAILABLE",
-    effective: null,
-    charterRevision: null,
-    approved: null,
-    progress: null,
-    transition: null,
-    text: "[Campaign] state=UNAVAILABLE \xB7 campaign state could not be read \xB7 reference data, authorizes nothing"
-  });
-}
-async function readSafeCampaignStateAndDigest(sessionRoot) {
-  if (!sessionRoot) {
-    return {
-      state: null,
-      status: null,
-      digest: buildUnavailableCampaignDigest()
-    };
-  }
-  try {
-    const store = await CampaignStore.load(sessionRoot, {
-      refreshStatus: false
-    });
-    const status = toControllerStatus(store.state, store.trace.at(-1));
-    const latestAcceptedOperator = [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
-    return {
-      state: store.state,
-      status,
-      digest: buildCampaignDigest(store.state, status, latestAcceptedOperator)
-    };
-  } catch {
-    return {
-      state: null,
-      status: null,
-      digest: buildUnavailableCampaignDigest()
-    };
-  }
-}
-async function executeStatus(session) {
-  const store = await CampaignStore.load(session.root, { refreshStatus: false });
-  const status = toControllerStatus(store.state, store.trace.at(-1));
-  const latestAcceptedOperator = [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
-  const digest = buildCampaignDigest(
-    store.state,
-    status,
-    latestAcceptedOperator
-  );
-  if (store.corrupted) {
-    return immutableSnapshot({
-      ok: false,
-      refused: true,
-      op: AgentOps.status,
-      hasCampaign: store.hasTrace,
-      state: store.state,
-      status,
-      goalContract: null,
-      recon: null,
-      digest,
-      error: {
-        code: "campaign-corrupted",
-        message: store.error ?? "Campaign trace failed verification (FAILED_SAFE).",
-        retryable: false
-      }
-    });
-  }
-  let goalContract = null;
-  let recon2 = store.state.recon;
-  if (store.hasTrace) {
-    try {
-      goalContract = await store.loadGoalContract();
-      recon2 = await store.loadReconArtifact() ?? store.state.recon;
-    } catch (error2) {
-      const message = error2 instanceof Error ? error2.message : "Campaign artifact failed verification (FAILED_SAFE).";
-      const failedState = immutableSnapshot({
-        ...store.state,
-        state: CampaignStates.failedSafe
-      });
-      const failedStatus = toControllerStatus(failedState);
-      return immutableSnapshot({
-        ok: false,
-        refused: true,
-        op: AgentOps.status,
-        hasCampaign: true,
-        state: failedState,
-        status: failedStatus,
-        goalContract: null,
-        recon: null,
-        digest: buildCampaignDigest(failedState, failedStatus),
-        error: {
-          code: "campaign-corrupted",
-          message,
-          retryable: false
-        }
-      });
-    }
-    if (store.state.state !== CampaignStates.unarmed && goalContract === null) {
-      const failedState = immutableSnapshot({
-        ...store.state,
-        state: CampaignStates.failedSafe
-      });
-      const failedStatus = toControllerStatus(failedState);
-      return immutableSnapshot({
-        ok: false,
-        refused: true,
-        op: AgentOps.status,
-        hasCampaign: true,
-        state: failedState,
-        status: failedStatus,
-        goalContract: null,
-        recon: null,
-        digest: buildCampaignDigest(failedState, failedStatus),
-        error: {
-          code: "campaign-corrupted",
-          message: "Campaign trace is in active/RECON state without a committed goal contract (FAILED_SAFE).",
-          retryable: false
-        }
-      });
-    }
-  }
-  return immutableSnapshot({
-    ok: true,
-    refused: false,
-    op: AgentOps.status,
-    hasCampaign: store.hasTrace,
-    state: store.state,
-    status,
-    goalContract,
-    recon: recon2,
-    digest
-  });
-}
-
 // packages/skill-summon/src/campaign/ops/checkpoint.ts
 var operatorAdapter = createCampaignOperatorAdapter();
 function isPlainObject5(value) {
@@ -32862,6 +33698,31 @@ function isPlainObject5(value) {
 }
 function getLatestAcceptedOperator(trace2) {
   return [...trace2].reverse().find((entry) => entry.channel === "operator" && entry.accepted);
+}
+function collectUnplannedSummonsSinceLastCheckpoint(trace2) {
+  let startIndex = 0;
+  for (let i = trace2.length - 1; i >= 0; i--) {
+    const entry = trace2[i];
+    if (entry.channel === "operator" && entry.trigger === OperatorVerbs.checkpoint && entry.accepted) {
+      startIndex = i + 1;
+      break;
+    }
+  }
+  const unplanned = [];
+  for (let i = startIndex; i < trace2.length; i++) {
+    const entry = trace2[i];
+    if (entry.accepted && entry.signal === CampaignSignals.unplanned) {
+      unplanned.push(
+        Object.freeze({
+          seq: entry.seq,
+          skills: Object.freeze([...entry.skills]),
+          workUnit: entry.workUnit,
+          charterRevision: entry.charterRevision
+        })
+      );
+    }
+  }
+  return Object.freeze(unplanned);
 }
 async function loadOrInitializeWorkUnitQueue(store) {
   const existing = await store.loadUnitsState();
@@ -33001,6 +33862,7 @@ async function executeCheckpoint(session, rawArgs) {
       });
     }
   }
+  const unplannedSummons = collectUnplannedSummonsSinceLastCheckpoint(store.trace);
   const unitsSha256 = updatedQueue ? campaignSha256Hex(canonicalCampaignJson(updatedQueue)) : void 0;
   const event2 = createCampaignOperatorEvent(operatorAdapter, {
     channel: "operator",
@@ -33022,6 +33884,7 @@ async function executeCheckpoint(session, rawArgs) {
     op: OperatorVerbs.checkpoint,
     checkpointWritten: true,
     ...updatedQueue ? { queue: updatedQueue } : {},
+    unplannedSummons,
     entry: appended.entry,
     state: appended.state,
     status: appended.status,
@@ -33287,6 +34150,11 @@ function renderControlStrategyLines(input) {
   lines.push(
     `  AllowedSkills: ${allowedSkills.length > 0 ? allowedSkills.map((s) => displayField(s)).join(", ") : "none"}`
   );
+  if (charterTemplate.excludedSkills && charterTemplate.excludedSkills.length > 0) {
+    lines.push(
+      `  ExcludedSkills: ${charterTemplate.excludedSkills.map((s) => displayField(s)).join(", ")}`
+    );
+  }
   const queue2 = charterTemplate.queue ?? [];
   if (queue2.length === 0) {
     lines.push("  Queue (0 item(s)): none");
@@ -33567,6 +34435,7 @@ var AMENDMENT_KEYS = [
   "sessionRetention",
   "pauseWindow",
   "allowedSkills",
+  "excludedSkills",
   "clauses",
   "checkpoints",
   "stops",
@@ -33640,7 +34509,7 @@ function mergeOperatorAmendment(optionsAmendment, content) {
     opFields.pauseWindow = pauseWindow;
     if (content.sessionRetention === void 0) delete base.sessionRetention;
   }
-  for (const listKey of ["allowedSkills", "clauses", "checkpoints", "stops"]) {
+  for (const listKey of ["allowedSkills", "excludedSkills", "clauses", "checkpoints", "stops"]) {
     if (Object.hasOwn(content, listKey)) {
       const parsed = parseStringListOrArray(content[listKey]);
       if (parsed !== void 0) {
@@ -33696,6 +34565,7 @@ function hasOperatorAmendmentOverrides(content) {
   }
   for (const listKey of [
     "allowedSkills",
+    "excludedSkills",
     "clauses",
     "checkpoints",
     "stops"
@@ -33775,6 +34645,11 @@ Channel: ${opEnv.channel} \xB7 Attribution: ${opEnv.attribution} \xB7 Multiplexe
       type: "string",
       title: "Amended allowedSkills",
       description: "Optional comma- or newline-separated skill IDs (used when decision is amend)."
+    },
+    excludedSkills: {
+      type: "string",
+      title: "Amended excludedSkills",
+      description: "Optional comma- or newline-separated excluded skill IDs (used when decision is amend)."
     },
     clauses: {
       type: "string",
@@ -34016,11 +34891,32 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
     }
     nextAllowedSkills = deduped;
   }
+  let nextExcludedSkills = currentCharter.excludedSkills ?? [];
+  if (amendment.excludedSkills !== void 0) {
+    const parsed = parseNonEmptyStringArray(
+      amendment.excludedSkills,
+      "excludedSkills"
+    );
+    if (!parsed.ok) {
+      return { ok: false, code: "invalid-amendment", message: parsed.message };
+    }
+    nextExcludedSkills = [...new Set(parsed.value)];
+  }
+  for (const skill of nextExcludedSkills) {
+    if (nextAllowedSkills.includes(skill) || currentState.queue.some((q) => q.skill === skill)) {
+      return {
+        ok: false,
+        code: "charter-exclusion-conflict",
+        message: `Excluded skill "${skill}" cannot also appear in allowedSkills or queue.`
+      };
+    }
+  }
   const baseCharter = {
     schema: CAMPAIGN_SCHEMA_IDS.charter,
     revision: nextRevision,
     goal: nextGoal,
     allowedSkills: [...nextAllowedSkills],
+    ...nextExcludedSkills.length > 0 ? { excludedSkills: [...nextExcludedSkills] } : {},
     queue: [...currentState.queue],
     recoverLimit: recover.value,
     reopenLimit: reopen.value,
@@ -34035,6 +34931,7 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
     phases: [...currentStrategy.charterTemplate.phases],
     arsenal: [...currentStrategy.charterTemplate.arsenal],
     allowedSkills: [...baseCharter.allowedSkills],
+    ...nextExcludedSkills.length > 0 ? { excludedSkills: [...nextExcludedSkills] } : {},
     queue: [...baseCharter.queue],
     authority: nextAuthority,
     recoverLimit: baseCharter.recoverLimit,
@@ -35681,6 +36578,7 @@ async function executeNext(session, rawArgs) {
   let currentDigest = digest;
   let checkpointWritten = false;
   let checkpointEntry;
+  let unplannedSummons;
   if (hasBatches) {
     const checkpointResult = await executeCheckpoint(session, {
       batches: rawBatches
@@ -35700,6 +36598,7 @@ async function executeNext(session, rawArgs) {
     }
     checkpointWritten = checkpointResult.checkpointWritten;
     checkpointEntry = checkpointResult.entry;
+    unplannedSummons = checkpointResult.unplannedSummons;
     currentState = checkpointResult.state;
     currentStatus = checkpointResult.status;
     currentDigest = checkpointResult.digest;
@@ -35757,6 +36656,7 @@ async function executeNext(session, rawArgs) {
       queueCounts: updatedCounts,
       checkpointWritten,
       ...checkpointEntry ? { checkpointEntry } : {},
+      ...unplannedSummons !== void 0 ? { unplannedSummons } : {},
       state: appended.state,
       status: appended.status,
       digest: nextDigest
@@ -35806,6 +36706,7 @@ async function executeNext(session, rawArgs) {
     queueCounts: selection.counts,
     checkpointWritten,
     ...checkpointEntry ? { checkpointEntry } : {},
+    ...unplannedSummons !== void 0 ? { unplannedSummons } : {},
     state: finalState,
     status: finalStatus,
     digest: finalDigest
@@ -36281,6 +37182,13 @@ function parseCharterProposalInput(rawArgs) {
   if (!allowedSkills.ok) {
     return { ok: false, code: "invalid-proposal-input", message: allowedSkills.error };
   }
+  const excludedSkills = parseOptionalStringArray(
+    source.excludedSkills,
+    "excludedSkills"
+  );
+  if (!excludedSkills.ok) {
+    return { ok: false, code: "invalid-proposal-input", message: excludedSkills.error };
+  }
   const checkpoints = parseOptionalStringArray(source.checkpoints, "checkpoints");
   if (!checkpoints.ok) {
     return { ok: false, code: "invalid-proposal-input", message: checkpoints.error };
@@ -36347,6 +37255,7 @@ function parseCharterProposalInput(rawArgs) {
       ...phases.value !== void 0 ? { phases: phases.value } : {},
       arsenal: Object.freeze(arsenal),
       ...allowedSkills.value !== void 0 ? { allowedSkills: allowedSkills.value } : {},
+      ...excludedSkills.value !== void 0 ? { excludedSkills: excludedSkills.value } : {},
       recoverLimit: recover.value,
       reopenLimit: reopen.value,
       sessionRetention: retention.value,
@@ -36479,6 +37388,16 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
       };
     }
   }
+  const excludedSkills = input.excludedSkills ? [...new Set(input.excludedSkills)] : [];
+  for (const skill of excludedSkills) {
+    if (selectedSkillIds.has(skill) || allowedSkills.includes(skill)) {
+      return {
+        ok: false,
+        code: "charter-exclusion-conflict",
+        message: `Excluded skill "${skill}" cannot also appear in allowedSkills or queue.`
+      };
+    }
+  }
   const manifestResult = tryBuildCampaignManifest(reconRecord, selectedCardRefs);
   if (!manifestResult.ok) {
     return {
@@ -36508,6 +37427,7 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
     revision: 1,
     goal: goal.trim(),
     allowedSkills,
+    ...excludedSkills.length > 0 ? { excludedSkills } : {},
     queue: queueItems,
     recoverLimit: input.recoverLimit,
     reopenLimit: input.reopenLimit,
@@ -36533,6 +37453,7 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
     phases: [...phases],
     arsenal: arsenalItems,
     allowedSkills: [...baseCharter.allowedSkills],
+    ...excludedSkills.length > 0 ? { excludedSkills: [...excludedSkills] } : {},
     queue: [...baseCharter.queue],
     authority: authority2,
     recoverLimit: baseCharter.recoverLimit,
@@ -36845,7 +37766,7 @@ async function verifyProvenance(root, expected, digests, problems) {
   const record4 = file.value;
   const upstream = record4.upstream;
   const commit = record4.commit;
-  const path12 = record4.path;
+  const path13 = record4.path;
   const capturedAt = record4.capturedAt;
   if (typeof upstream !== "string" || upstream.length === 0) {
     return reject("provenance.upstream must be a non-empty string");
@@ -36853,7 +37774,7 @@ async function verifyProvenance(root, expected, digests, problems) {
   if (typeof commit !== "string" || !/^[a-f0-9]{40}$/u.test(commit)) {
     return reject("provenance.commit must be a 40-character commit id");
   }
-  if (typeof path12 !== "string" || path12.length === 0) {
+  if (typeof path13 !== "string" || path13.length === 0) {
     return reject("provenance.path must be a non-empty string");
   }
   if (typeof capturedAt !== "string" || capturedAt.length === 0) {
@@ -36901,7 +37822,7 @@ async function verifyProvenance(root, expected, digests, problems) {
     }
   }
   return {
-    provenance: { upstream, commit, path: path12, capturedAt, files: Object.fromEntries(declared) },
+    provenance: { upstream, commit, path: path13, capturedAt, files: Object.fromEntries(declared) },
     rejected: false
   };
 }
@@ -37218,7 +38139,11 @@ async function summon(service, session, {
   taskSignals,
   decision: requestedDecision,
   jevClient,
-  live
+  live,
+  withMaterializationLock,
+  onBeforeMaterialize,
+  canMaterializeSkill,
+  onAfterMaterialize
 }) {
   const runStartedAt = startTiming();
   const trimmedQuery = query.trim();
@@ -37235,10 +38160,11 @@ async function summon(service, session, {
   const rawDecision = requestedDecision ?? process.env.SKILL_HEAVEN_DECISION ?? process.env.SKILL_DECISION_BACKEND ?? "classic";
   const decisionMode = rawDecision === "classic" || rawDecision === "jev" || rawDecision === "compare" ? rawDecision : "classic";
   const backend = decisionMode === "classic" ? createDecisionBackend("classic") : createDecisionBackend(decisionMode, { client: jevClient ?? getSharedJevClient(), live });
+  const rankedHits = new Bm25fRanker(resolved.index).rank(trimmedQuery);
   const decision = await backend.decide({
     index: resolved.index,
     query: trimmedQuery,
-    ranked: new Bm25fRanker(resolved.index).rank(trimmedQuery),
+    ranked: rankedHits,
     surface,
     source: resolved.source,
     live
@@ -37292,30 +38218,31 @@ async function summon(service, session, {
     additions,
     bandOptions
   );
-  if (decision.noMatch) {
-    const outcome2 = {
-      query: trimmedQuery,
-      surface,
-      source: resolved.source,
-      summoned: [],
-      previewed: [],
-      noMatch: decision.noMatch,
-      filtered: decision.filtered,
-      margin: 0,
-      composition: compositionFor([]),
-      skipped: [],
-      suites: [],
-      sessionRoot: session.root,
-      ranking,
-      arbor,
-      cards: [],
-      totalSeconds: elapsedSeconds(runStartedAt)
-    };
-    await appendSummonLog(session, outcome2);
-    return outcome2;
-  }
+  const noMatchOutcome = () => ({
+    query: trimmedQuery,
+    surface,
+    source: resolved.source,
+    summoned: [],
+    previewed: [],
+    noMatch: decision.noMatch,
+    filtered: decision.filtered,
+    margin: 0,
+    composition: compositionFor([]),
+    skipped: [],
+    suites: [],
+    sessionRoot: session.root,
+    ranking,
+    arbor,
+    cards: [],
+    totalSeconds: elapsedSeconds(runStartedAt)
+  });
   if (preview) {
-    const outcome2 = {
+    if (decision.noMatch) {
+      const outcome2 = noMatchOutcome();
+      await appendSummonLog(session, outcome2);
+      return outcome2;
+    }
+    const outcome = {
       query: trimmedQuery,
       surface,
       source: resolved.source,
@@ -37347,62 +38274,115 @@ async function summon(service, session, {
       cards: [],
       totalSeconds: elapsedSeconds(runStartedAt)
     };
-    await appendSummonLog(session, outcome2);
-    return outcome2;
+    await appendSummonLog(session, outcome);
+    return outcome;
   }
-  const candidates = decision.admitted.map((hit) => hit.doc);
-  const ctx = {
-    session,
-    registry: registry2,
-    payloadCache: new PayloadCache(),
-    ranking,
-    disclosures,
-    surface,
-    index: resolved.index,
-    arborFor
-  };
-  const summoned = [];
-  const skipped = [];
-  const suites = [];
-  let successCount = 0;
-  for (const candidate of candidates) {
-    if (successCount >= limit) break;
-    const outcome2 = await installSkill(candidate.id, ctx, /* @__PURE__ */ new Set());
-    summoned.push(...outcome2.installed);
-    suites.push(...outcome2.suites);
-    if (outcome2.ok) {
-      successCount++;
-    } else {
-      skipped.push({
-        id: candidate.id,
-        name: candidate.name,
-        reason: outcome2.reason ?? "install failed"
+  const executeMaterializePhase = async () => {
+    if (onBeforeMaterialize) {
+      const registryById = new Map(registry2.map((item) => [item.id, item]));
+      const docById = new Map(resolved.index.docs.map((doc) => [doc.id, doc]));
+      const topDoc = rankedHits[0]?.doc;
+      const topRanked = topDoc ? {
+        doc: topDoc,
+        skill: registryById.get(topDoc.id),
+        arbor: arborFor(topDoc.id, "not-materialized")
+      } : void 0;
+      const candidatesToGate = decision.admitted.map((hit) => ({
+        doc: hit.doc,
+        skill: registryById.get(hit.doc.id),
+        arbor: arborFor(hit.doc.id, "not-materialized")
+      }));
+      const filteredToGate = [];
+      for (const f of decision.filtered) {
+        const doc = docById.get(f.id);
+        if (doc) {
+          filteredToGate.push({
+            doc,
+            skill: registryById.get(doc.id),
+            arbor: arborFor(doc.id, "not-materialized")
+          });
+        }
+      }
+      const gateCheck = await onBeforeMaterialize({
+        preview,
+        noMatch: decision.noMatch,
+        topRanked,
+        candidates: candidatesToGate,
+        filtered: filteredToGate,
+        ranking,
+        arbor
       });
+      if (!gateCheck.allow) {
+        return {
+          ...noMatchOutcome(),
+          margin: decision.admitted.length > 0 ? decision.margin : 0
+        };
+      }
     }
-  }
-  const outcome = {
-    query: trimmedQuery,
-    surface,
-    source: resolved.source,
-    summoned,
-    previewed: [],
-    noMatch: null,
-    filtered: decision.filtered,
-    margin: decision.margin,
-    skipped,
-    suites,
-    sessionRoot: session.root,
-    ranking,
-    arbor,
-    composition: compositionFor(summoned.map((skill) => ({
-      role: "materialized",
-      report: skill.arbor ?? arborFor(skill.id, "delivered-unverified")
-    }))),
-    cards: summoned.map((skill) => skill.card),
-    totalSeconds: elapsedSeconds(runStartedAt)
+    if (decision.noMatch) {
+      const outcome2 = noMatchOutcome();
+      await appendSummonLog(session, outcome2);
+      return outcome2;
+    }
+    const candidates = decision.admitted.map((hit) => hit.doc);
+    const ctx = {
+      session,
+      registry: registry2,
+      payloadCache: new PayloadCache(),
+      ranking,
+      disclosures,
+      surface,
+      index: resolved.index,
+      arborFor,
+      canMaterializeSkill
+    };
+    const summoned = [];
+    const skipped = [];
+    const suites = [];
+    let successCount = 0;
+    for (const candidate of candidates) {
+      if (successCount >= limit) break;
+      const outcome2 = await installSkill(candidate.id, ctx, /* @__PURE__ */ new Set());
+      summoned.push(...outcome2.installed);
+      suites.push(...outcome2.suites);
+      if (outcome2.ok) {
+        successCount++;
+      } else {
+        skipped.push({
+          id: candidate.id,
+          name: candidate.name,
+          reason: outcome2.reason ?? "install failed"
+        });
+      }
+    }
+    const outcome = {
+      query: trimmedQuery,
+      surface,
+      source: resolved.source,
+      summoned,
+      previewed: [],
+      noMatch: null,
+      filtered: decision.filtered,
+      margin: decision.margin,
+      skipped,
+      suites,
+      sessionRoot: session.root,
+      ranking,
+      arbor,
+      composition: compositionFor(summoned.map((skill) => ({
+        role: "materialized",
+        report: skill.arbor ?? arborFor(skill.id, "delivered-unverified")
+      }))),
+      cards: summoned.map((skill) => skill.card),
+      totalSeconds: elapsedSeconds(runStartedAt)
+    };
+    await appendSummonLog(session, outcome);
+    if (onAfterMaterialize) {
+      await onAfterMaterialize(outcome);
+    }
+    return outcome;
   };
-  await appendSummonLog(session, outcome);
-  return outcome;
+  return withMaterializationLock ? withMaterializationLock(executeMaterializePhase) : executeMaterializePhase();
 }
 function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
@@ -37487,6 +38467,21 @@ function disclosureById(decision, query) {
     ])
   );
 }
+function checkMaterializeGate(skill, doc, ctx) {
+  if (!ctx.canMaterializeSkill) return null;
+  const check2 = ctx.canMaterializeSkill({
+    doc,
+    skill,
+    arbor: ctx.arborFor(skill.id, "not-materialized")
+  });
+  if (check2.allow) return null;
+  return {
+    ok: false,
+    installed: [],
+    suites: [],
+    reason: check2.reason ?? `Skill '${skill.id}' refused by campaign gate`
+  };
+}
 function toNamedSkill(doc) {
   return {
     id: doc.id,
@@ -37507,6 +38502,7 @@ function toNamedSkill(doc) {
     ...doc.installability ? { installability: doc.installability } : {},
     ...doc.trust.trustNumber === void 0 ? {} : { trustMagnitude: doc.trust.trustNumber },
     ...doc.trust.grade ? { overallTrustGrade: doc.trust.grade } : {},
+    ...doc.denyListClass ? { denyListClass: doc.denyListClass } : {},
     ...doc.registryOnly ? { installable: false } : {}
   };
 }
@@ -37577,6 +38573,8 @@ async function installSkill(ref, ctx, visited, viaSuite) {
       };
     }
   }
+  const gateOutcome = checkMaterializeGate(resolved, doc, ctx);
+  if (gateOutcome) return gateOutcome;
   const suiteComponents = resolved.suiteComponents ?? [];
   if (suiteComponents.length > 0) {
     return installSuite(resolved, suiteComponents, ctx, visited, viaSuite);
@@ -37716,6 +38714,8 @@ async function installSingle(skill, ctx, viaSuite) {
       };
     }
   }
+  const gateOutcome = checkMaterializeGate(skill, doc, ctx);
+  if (gateOutcome) return gateOutcome;
   if (skill.installable === false) {
     return {
       ok: false,
@@ -42780,7 +43780,8 @@ var summonOutputSchema = external_exports.object({
     note: external_exports.string()
   }),
   cards: external_exports.array(external_exports.string()),
-  totalSeconds: external_exports.number()
+  totalSeconds: external_exports.number(),
+  digest: external_exports.unknown().optional()
 });
 function createSkillSummonMcpServer({
   service,
@@ -42788,7 +43789,9 @@ function createSkillSummonMcpServer({
   describeSkill,
   readSkillResource: readSkillResource2,
   zeroCut = "temporary",
-  enableCampaignTool = true
+  enableCampaignTool = true,
+  resolveSummonRequestPath,
+  elicit: configuredElicit
 }) {
   const cutsAll = zeroCut === "all";
   const server = new McpServer(
@@ -42956,7 +43959,7 @@ function createSkillSummonMcpServer({
       if (cutsAll) return zeroCutResult();
       try {
         const session = await getSession();
-        const outcome = await summon(service, session, {
+        const summonArgs = {
           query,
           ...limit === void 0 ? {} : { limit },
           ...surface === void 0 ? {} : { surface },
@@ -42964,37 +43967,365 @@ function createSkillSummonMcpServer({
           ...preview === void 0 ? {} : { preview },
           ...decision === void 0 ? {} : { decision },
           ...live === void 0 ? {} : { live }
-        });
-        let linkSkills = [];
-        if (outcome.summoned.length > 0 && outcome.ranking.indexOrigin !== "committed") {
+        };
+        if (preview === true) {
+          const preStore = await loadExistingCampaignStore(session.root);
+          const hasPreCampaign = storeHasCampaign(preStore);
+          const outcome = await summon(service, session, summonArgs);
+          const linkSkills2 = await resolveOutcomeLinks(service, outcome, describeSkill);
+          return toolResult(
+            outcome,
+            linkSkills2,
+            hasPreCampaign ? digestFromStore(preStore) : null
+          );
+        }
+        const trustedBaseRequestPath = resolveSummonRequestPath ? await resolveSummonRequestPath({ query, surface }) : "automatic";
+        const effectiveElicit = configuredElicit ?? (server.server.getClientCapabilities()?.elicitation !== void 0 ? async (request) => {
+          const res = await server.server.elicitInput({
+            mode: "form",
+            message: request.message,
+            requestedSchema: request.requestedSchema
+          });
+          return {
+            action: res.action,
+            ...res.content ? { content: res.content } : {}
+          };
+        } : void 0);
+        const runLockedSummon = async (confirmedPersonSkillId) => {
+          const unplannedSkillIds = /* @__PURE__ */ new Set();
+          const refusals = { primary: null, fallback: null };
+          let pendingElicitation = null;
+          let txDigest = null;
+          let txCampaignState = CampaignStates.unarmed;
+          let txHasCampaign = false;
+          let txActive = null;
+          let txMeta = null;
+          const evaluateLockedCandidate = (candidate, isPrimary) => {
+            if (!txActive) return { allow: true };
+            const skillId = candidate.doc?.id ?? candidate.skill?.id;
+            if (!skillId) return { allow: true };
+            const externalUnreviewedSource = isExternalUnreviewedSource({
+              skillId,
+              indexOrigin: txMeta?.indexOrigin ?? null,
+              source: txMeta?.source ?? null,
+              canonical: txMeta?.canonical ?? null,
+              hasReviewedDenyListClass: Boolean(
+                candidate.doc?.denyListClass ?? candidate.skill?.denyListClass
+              )
+            });
+            const card = resolveGateCard({
+              skillId,
+              doc: candidate.doc ?? null,
+              skill: candidate.skill ?? null,
+              arbor: candidate.arbor,
+              manifest: txActive.charterStrategy?.manifest ?? null,
+              externalUnreviewedSource
+            });
+            const requestPathForSkill = trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId !== null && confirmedPersonSkillId === skillId ? "person-requested" : "automatic";
+            const gateDecision = evaluateSummonGate({
+              hasCampaign: true,
+              campaignState: txActive.store.state,
+              unit: txActive.gateUnit,
+              card,
+              requestPath: requestPathForSkill,
+              manifest: txActive.charterStrategy?.manifest ?? null
+            });
+            const isCharterExcluded = txActive.store.state.charter?.excludedSkills?.includes(skillId) ?? false;
+            if (gateDecision.decision === CampaignGateDecisions.refuse) {
+              if (isPrimary && !isCharterExcluded && confirmedPersonSkillId === null && !resolveSummonRequestPath && surface === "any" && effectiveElicit !== void 0 && gateDecision.code !== CampaignGateRefusalCodes.charterExcluded) {
+                pendingElicitation = {
+                  skillId,
+                  lane: card.lane,
+                  campaignState: txActive.store.state.state,
+                  automaticDecision: gateDecision
+                };
+                return { allow: false, reason: gateDecision.reason };
+              }
+              if (isPrimary) {
+                refusals.primary = { decision: gateDecision, skillId };
+              } else {
+                refusals.fallback ??= { decision: gateDecision, skillId };
+              }
+              return { allow: false, reason: gateDecision.reason };
+            }
+            if (gateDecision.unplanned) {
+              unplannedSkillIds.add(skillId);
+            }
+            return { allow: true };
+          };
+          const outcome = await summon(service, session, {
+            ...summonArgs,
+            withMaterializationLock: (runInstall) => CampaignStore.withExclusiveGateTransaction(
+              session.root,
+              async ({ store, appendHeld }) => {
+                const hasCampaign = storeHasCampaign(store);
+                txHasCampaign = hasCampaign;
+                if (!hasCampaign) {
+                  txActive = null;
+                  txDigest = null;
+                  txCampaignState = CampaignStates.unarmed;
+                  return runInstall();
+                }
+                const charterStrategy = !store.corrupted ? await store.loadCharterStrategy() : null;
+                const unitsState = !store.corrupted ? await store.loadUnitsState() : null;
+                const unitInProgress = unitsState ? resolveActiveWorkUnit(unitsState, store.trace) : null;
+                const gateUnit = unitInProgress ? { id: unitInProgress.id, state: unitInProgress.state } : null;
+                txCampaignState = store.state.state;
+                txDigest = digestFromStore(store);
+                txActive = {
+                  store,
+                  charterStrategy,
+                  unitsState,
+                  unitInProgress,
+                  gateUnit,
+                  appendHeld
+                };
+                try {
+                  return await runInstall();
+                } finally {
+                  txActive = null;
+                }
+              }
+            ),
+            onBeforeMaterialize: ({
+              topRanked,
+              noMatch,
+              candidates,
+              filtered,
+              ranking,
+              arbor
+            }) => {
+              txMeta = {
+                indexOrigin: ranking.indexOrigin,
+                source: ranking.source,
+                canonical: arbor.corpus.canonical
+              };
+              if (!txActive) return { allow: true };
+              const topId = topRanked?.doc?.id ?? topRanked?.skill?.id;
+              const topWasFiltered = topId !== void 0 && filtered.some((item) => (item.doc?.id ?? item.skill?.id) === topId);
+              if (topRanked && topWasFiltered) {
+                const topCard = resolveGateCard({
+                  skillId: topId,
+                  doc: topRanked.doc ?? null,
+                  skill: topRanked.skill ?? null,
+                  arbor: topRanked.arbor,
+                  manifest: txActive.charterStrategy?.manifest ?? null
+                });
+                const topExcluded = txActive.store.state.charter?.excludedSkills?.includes(topId) ?? false;
+                const topPath = trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId !== null && confirmedPersonSkillId === topId ? "person-requested" : "automatic";
+                if (topPath === "automatic" && (topCard.lane === "human-led" || topCard.denyListClass !== null) || topExcluded) {
+                  return evaluateLockedCandidate(topRanked, true);
+                }
+              }
+              const primary = candidates[0] ?? (noMatch?.reason === "all_filtered" ? filtered[0] : void 0);
+              if (!primary) return { allow: true };
+              return evaluateLockedCandidate(primary, true);
+            },
+            canMaterializeSkill: (candidate) => evaluateLockedCandidate(candidate, false),
+            onAfterMaterialize: async (installedOutcome) => {
+              if (!txActive || txActive.store.corrupted || !txActive.appendHeld) {
+                return;
+              }
+              const materializedUnplanned = [
+                ...new Set(
+                  installedOutcome.summoned.map((installed) => installed.id).filter((id) => unplannedSkillIds.has(id))
+                )
+              ];
+              if (materializedUnplanned.length === 0) {
+                txDigest = digestFromStore(txActive.store);
+                return;
+              }
+              let latestAppended = null;
+              for (const skillId of materializedUnplanned) {
+                latestAppended = await txActive.appendHeld({
+                  channel: "agent",
+                  op: AgentOps.summon,
+                  unplanned: true,
+                  skills: [skillId],
+                  ...txActive.unitInProgress ? { workUnit: txActive.unitInProgress.id } : {}
+                });
+              }
+              if (latestAppended) {
+                txDigest = buildCampaignDigest(
+                  latestAppended.state,
+                  latestAppended.status,
+                  latestAcceptedOperatorEntry(txActive.store.trace)
+                );
+              }
+            }
+          });
+          return {
+            outcome,
+            refusals,
+            pendingElicitation,
+            txDigest,
+            txCampaignState,
+            txHasCampaign
+          };
+        };
+        let attempt = await runLockedSummon(null);
+        if (attempt.pendingElicitation !== null && effectiveElicit !== void 0) {
+          const pending = attempt.pendingElicitation;
+          let confirmed = false;
           try {
-            const entries = await buildInternalEntries(
-              await service.namedSkills(),
-              describeSkill
-            );
-            linkSkills = entries.map((entry) => entry.skill);
+            const response = await effectiveElicit({
+              message: `Explicit person confirmation required to summon "${pending.skillId}" (lane=${pending.lane}, state=${pending.campaignState}). Enter "${pending.skillId}" to confirm.`,
+              requestedSchema: {
+                type: "object",
+                properties: {
+                  confirmSkillId: {
+                    type: "string",
+                    title: "Skill ID",
+                    description: `Enter "${pending.skillId}" to confirm explicit person-requested summon.`
+                  }
+                },
+                required: ["confirmSkillId"]
+              }
+            });
+            confirmed = response.action === ElicitationActions.accept && response.content?.confirmSkillId === pending.skillId;
           } catch {
+            confirmed = false;
+          }
+          if (confirmed) {
+            attempt = await runLockedSummon(pending.skillId);
+          } else {
+            attempt = {
+              ...attempt,
+              pendingElicitation: null,
+              refusals: {
+                primary: {
+                  decision: pending.automaticDecision,
+                  skillId: pending.skillId
+                },
+                fallback: attempt.refusals.fallback
+              }
+            };
           }
         }
-        return toolResult(outcome, linkSkills);
+        if (!attempt.txHasCampaign || attempt.txDigest === null) {
+          const linkSkills2 = await resolveOutcomeLinks(
+            service,
+            attempt.outcome,
+            describeSkill
+          );
+          return toolResult(attempt.outcome, linkSkills2);
+        }
+        const activeRefusal = attempt.refusals.primary ?? (attempt.outcome.summoned.length === 0 ? attempt.refusals.fallback : null);
+        if (activeRefusal !== null) {
+          return gateRefusalResult(
+            activeRefusal.decision,
+            attempt.txDigest,
+            activeRefusal.skillId,
+            attempt.txCampaignState
+          );
+        }
+        const linkSkills = await resolveOutcomeLinks(
+          service,
+          attempt.outcome,
+          describeSkill
+        );
+        return toolResult(attempt.outcome, linkSkills, attempt.txDigest);
       } catch (error2) {
         return toolError(error2);
       }
     }
   );
   if (enableCampaignTool === true) {
-    registerCampaignTool(server, { service, getSession, zeroCut });
+    registerCampaignTool(server, {
+      service,
+      getSession,
+      zeroCut,
+      ...configuredElicit ? { elicit: configuredElicit } : {}
+    });
   }
   return server;
 }
-function toolResult(value, linkSkills = []) {
+async function resolveOutcomeLinks(service, outcome, describeSkill) {
+  if (outcome.summoned.length === 0 || outcome.ranking.indexOrigin === "committed") {
+    return [];
+  }
+  try {
+    const entries = await buildInternalEntries(
+      await service.namedSkills(),
+      describeSkill
+    );
+    return entries.map((entry) => entry.skill);
+  } catch {
+    return [];
+  }
+}
+async function loadExistingCampaignStore(sessionRoot) {
+  try {
+    await lstat12(path12.join(sessionRoot, CAMPAIGN_DIR_NAME));
+  } catch (error2) {
+    if (error2.code === "ENOENT") {
+      return null;
+    }
+    throw error2;
+  }
+  return CampaignStore.load(sessionRoot, { refreshStatus: false });
+}
+function storeHasCampaign(store) {
+  return store !== null && (store.hasTrace || store.state.state !== CampaignStates.unarmed);
+}
+function latestAcceptedOperatorEntry(trace2) {
+  for (let i = trace2.length - 1; i >= 0; i--) {
+    const entry = trace2[i];
+    if (entry && entry.channel === "operator" && entry.accepted) {
+      return entry;
+    }
+  }
+  return void 0;
+}
+function digestFromStore(store) {
+  const lastEntry = store.trace.at(-1);
+  const status = toControllerStatus(
+    store.state,
+    lastEntry && lastEntry.to === store.state.state ? lastEntry : void 0
+  );
+  return buildCampaignDigest(
+    store.state,
+    status,
+    latestAcceptedOperatorEntry(store.trace)
+  );
+}
+function gateRefusalResult(decision, digest, skillId, campaignState) {
+  return {
+    content: [
+      { type: "text", text: decision.reason },
+      { type: "text", text: digest.text }
+    ],
+    structuredContent: {
+      error: {
+        name: "CampaignGateRefusal",
+        code: decision.code,
+        message: decision.reason,
+        skillId,
+        campaignState,
+        retryable: false
+      },
+      gate: {
+        decision: decision.decision,
+        code: decision.code,
+        reason: decision.reason,
+        skillId,
+        campaignState
+      },
+      digest
+    },
+    isError: true
+  };
+}
+function toolResult(value, linkSkills = [], digest = null) {
+  const payload = digest === null ? value : { ...value, digest };
   const content = [
-    { type: "text", text: JSON.stringify(value, null, 2) },
+    { type: "text", text: JSON.stringify(payload, null, 2) },
+    ...digest === null ? [] : [{ type: "text", text: digest.text }],
     ...resourceLinks(value, linkSkills)
   ];
   return {
     content,
-    structuredContent: { ...value }
+    structuredContent: { ...payload }
   };
 }
 function resourceLinks(value, linkSkills) {
