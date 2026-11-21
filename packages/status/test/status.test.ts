@@ -527,3 +527,45 @@ describe("harness table (CONTROL-PLANE §5.4)", () => {
     expect(HARNESS_PATHS.find((h) => h.id === "claude")!.firstRun).toMatch(/^\/skill-heaven:summon /);
   });
 });
+
+describe("missing summon log vs empty summon log (F9b)", () => {
+  it("reports unknown summon count in Flow and Session when summonLog is unavailable, and preserves empty wording when available", () => {
+    const claude = harnessById("claude");
+    const missingLogState = {
+      ...initialConsoleState(),
+      summonLog: "unavailable" as const,
+      status: {
+        ...initialConsoleState().status,
+        skills: 1,
+        summons: null,
+      },
+    };
+    const missingView = buildConsoleView(missingLogState, claude);
+    expect(missingView.session.summonsUnknown).toBe(true);
+    expect(missingView.session.empty).toContain("Summon log unavailable");
+    expect(missingView.session.empty).not.toContain("Nothing summoned yet");
+    expect(missingView.flow.main.summons).toBeNull();
+    expect(missingView.flow.main.inContext).toBeNull();
+    expect(missingView.flow.main.line).toContain("summons unknown");
+    expect(missingView.flow.main.line).not.toContain("0 summons");
+    expect(renderConsoleText(missingView, { details: false })).toContain("summon log unavailable (count unknown)");
+    const missingFull = renderConsoleText(missingView, { details: true });
+    expect(missingFull).toContain("Summon log unavailable");
+    expect(missingFull).not.toContain("Nothing summoned yet");
+    expect(missingFull).toContain("summons unknown");
+    expect(missingFull).not.toContain("0 summons");
+    expect(missingView.scope.controllerSummary).toBe("Ultra unavailable");
+
+    // Present empty log preserves existing empty-session wording.
+    const emptyLogState = initialConsoleState();
+    const emptyView = buildConsoleView(emptyLogState, claude);
+    expect(emptyView.session.summonsUnknown).toBe(false);
+    expect(emptyView.session.empty).toContain("Nothing summoned yet");
+    expect(emptyView.flow.main.summons).toBe(0);
+    expect(emptyView.flow.main.line).toContain("0 summons");
+    expect(renderConsoleText(emptyView, { details: false })).toContain("no receipts available");
+    const emptyFull = renderConsoleText(emptyView, { details: true });
+    expect(emptyFull).toContain("Nothing summoned yet");
+    expect(emptyFull).toContain("0 summons");
+  });
+});

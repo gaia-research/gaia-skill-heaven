@@ -228,6 +228,7 @@ describe("bounded, exact-session readers", () => {
 
     const state = ledgerState(root);
     expect(state.entries).toEqual([]);
+    expect(state.summonLog).toBe("unavailable");
     expect(state.status.skills).toBe(1);
     expect(state.status.summons).toBeNull();
     expect(state.status.controller).toEqual({
@@ -239,14 +240,27 @@ describe("bounded, exact-session readers", () => {
     const rendered = toPlain(renderStatusSegments(state.status, "full"));
     expect(rendered).toBe("◇ entropy ‹‹ [NATIVE] ›› · 1 skill · RECON · 0/3");
     expect(rendered).not.toContain("0 summons");
+    const missingBrief = renderConsoleText(buildConsoleView(state, harnessById("codex")), { details: false });
+    expect(missingBrief).toContain("Session · summon log unavailable (count unknown)");
+    const missingFull = renderConsoleText(buildConsoleView(state, harnessById("codex")), { details: true });
+    expect(missingFull).toContain("Summon log unavailable — summon count unknown.");
+    expect(missingFull).not.toContain("Nothing summoned yet");
+    expect(missingFull).toContain("summons unknown");
+    expect(missingFull).not.toContain("0 summons");
+    expect(missingFull).toContain("RECON · 0/3");
+    expect(missingFull).not.toContain("[ULTRA]");
 
-    // When an empty summon-log.jsonl IS present on disk, 0 summons is reported.
+    // When an empty summon-log.jsonl IS present on disk, 0 summons and empty-session wording are reported.
     writeFileSync(join(root, "summon-log.jsonl"), "");
     const withEmptyLog = ledgerState(root);
+    expect(withEmptyLog.summonLog).toBe("available");
     expect(withEmptyLog.status.summons).toBe(0);
     expect(toPlain(renderStatusSegments(withEmptyLog.status, "full"))).toBe(
       "◇ entropy ‹‹ [NATIVE] ›› · 1 skill / 0 summons · RECON · 0/3",
     );
+    const emptyFull = renderConsoleText(buildConsoleView(withEmptyLog, harnessById("codex")), { details: true });
+    expect(emptyFull).toContain("Nothing summoned yet");
+    expect(emptyFull).toContain("0 summons");
   });
 
   it("terminal or stale reported campaign does not force Ultra or overwrite reading/source or command selection", () => {

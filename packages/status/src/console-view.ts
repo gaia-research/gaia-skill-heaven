@@ -303,6 +303,8 @@ export interface SessionEntryView {
 export interface SessionView {
   /** True when the summon tool is known to be absent. */
   notConnected: boolean;
+  /** True when the summon log was unavailable or the summon count is unknown. */
+  summonsUnknown: boolean;
   /** Shown when there are no entries. */
   empty: string | null;
   /** Newest first. */
@@ -314,6 +316,7 @@ export const EVIDENCE_LEGEND =
   "Evidence: observed = this console saw it · reported = the summon engine said so · inferred = derived here · unknown = no source.";
 
 export function sessionView(state: ConsoleCoreState, projection: ConsoleProjection): SessionView {
+  const summonsUnknown = state.summonLog === "unavailable" || state.status.summons === null;
   const entries = [...state.entries].reverse().map((entry): SessionEntryView => {
     const meta = [
       timeLabel(entry.event.at),
@@ -326,11 +329,14 @@ export function sessionView(state: ConsoleCoreState, projection: ConsoleProjecti
   });
   return {
     notConnected: state.status.summonTool === "not-connected",
+    summonsUnknown,
     empty:
       entries.length === 0
-        ? `Nothing summoned yet. Try ${qualifyCommand("/summon", projection.commandPrefix)} <need>${
-            projection.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection)} <need>`
-          }.`
+        ? summonsUnknown
+          ? "Summon log unavailable — summon count unknown."
+          : `Nothing summoned yet. Try ${qualifyCommand("/summon", projection.commandPrefix)} <need>${
+              projection.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection)} <need>`
+            }.`
         : null,
     entries,
     legend: EVIDENCE_LEGEND,
@@ -530,7 +536,7 @@ export interface FlowAgentView {
 }
 
 export interface FlowView {
-  main: { summons: number; inContext: number; line: string };
+  main: { summons: number | null; inContext: number | null; line: string };
   agents: FlowAgentView[];
   more: number;
   /** Said whenever the host reported no agent ids — never silent. */
@@ -547,6 +553,7 @@ function agentLine(state: ConsoleCoreState, agent: ConsoleAgent): string {
 }
 
 export function flowView(state: ConsoleCoreState, projection: ConsoleProjection): FlowView {
+  const summonsUnknown = state.summonLog === "unavailable" || state.status.summons === null;
   const mainSummons = state.entries.filter((e) => e.agent === null && e.event.kind === "summoned");
   const mainInContext = mainSummons.reduce(
     (n, e) => n + (e.event.kind === "summoned" ? e.event.skills.filter((s) => s.stage === "in-context").length : 0),
@@ -555,10 +562,14 @@ export function flowView(state: ConsoleCoreState, projection: ConsoleProjection)
   const shown = state.agents.slice(0, FLOW_VISIBLE_LIMIT);
   const more = Math.max(0, state.agents.length - shown.length);
   const readsKnown = projection.observes.read !== "unavailable";
-  const mainLine = `${mainSummons.length} ${mainSummons.length === 1 ? "summon" : "summons"} · ${readsKnown ? `${mainInContext} in context` : "reads not observed"}`;
+  const mainLine = summonsUnknown
+    ? `summons unknown · ${readsKnown ? "in-context count unknown" : "reads not observed"}`
+    : `${mainSummons.length} ${mainSummons.length === 1 ? "summon" : "summons"} · ${readsKnown ? `${mainInContext} in context` : "reads not observed"}`;
   const noAgents = projection.observes.agents === "unavailable";
   return {
-    main: { summons: mainSummons.length, inContext: mainInContext, line: mainLine },
+    main: summonsUnknown
+      ? { summons: null, inContext: null, line: mainLine }
+      : { summons: mainSummons.length, inContext: mainInContext, line: mainLine },
     agents: shown.map((agent, i) => ({
       label: sanitizeDisplay(agent.label, 64),
       line: agentLine(state, agent),
@@ -718,7 +729,7 @@ function briefConsole(view: ConsoleView, which: ConsoleSurface | "all"): string 
   const summaries: Record<ConsoleSurface, string> = {
     status: view.status.compact,
     lens: `Lens · ${draft ? "Preview handoff ready · no result observed" : firstLens}`,
-    session: `Session · ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : "no receipts available"}`,
+    session: `Session · ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : view.session.summonsUnknown ? "summon log unavailable (count unknown)" : "no receipts available"}`,
     scope: `Scope · ${rung} · ${view.scope.controllerSummary}`,
     flow: `Flow · ${view.flow.telemetryNote ? "agent ids not observed" : `${view.flow.agents.length + view.flow.more} reported agents`}`,
     trust: "Trust · read-only projection",
