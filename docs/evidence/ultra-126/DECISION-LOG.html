@@ -970,6 +970,18 @@ tbody tr:last-child td {
             <div class="field-row"><dt>team</dt><dd><span>founder</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>D025-R2, D025-R6, U5</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>Two points raised with the founder after the phase-2 slices. (1) F26: the orchestrator had ruled (D-040) that every checkpoint goes through a prompt on the operator channel, which means no checkpoint headless or under tmux or herdr without the opt-in. (2) U5&#39;s publish-class gate rests on a hard-coded table of the 400 skills in the bundled catalog, classified by an AI worker, pinned to one catalog version.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Checkpoint: person approves each one / agent-recorded, no approval</span></li><li><span>Table: keep as is / keep as a labelled interim, make the gate safe by default now, and open an issue to move the labels into Tree metadata / remove it</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Founder, 2026-11-22: (1) Checkpoints need no approval. A checkpoint is the agent&#39;s act and is recorded on the agent channel; no agent call can write an operator-channel event; a checkpoint never clears unplanned summons, which stay in status and the digest until a person has been shown them at the next operator prompt and in the final report. The plan&#39;s channel table (section 5.3) and section 5.5 change with the code. F26 moves from repair lane 6 to repair lane 2, which owns the engine. (2) Keep the table as a labelled interim, build the safe-by-default gate now (F31, repair lane 6): on the automatic path during a campaign a skill passes only with a reviewed ruling that it is not publish-class; anything unreviewed is refused whatever its index origin; the person-requested path and the no-campaign path do not change. Issue #281 is filed, open for change, for moving the labels into Tree metadata; the founder reviews the design when revisiting that issue.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Founder&#39;s words: &quot;Checkpoints don&#39;t need my approval.&quot; and &quot;for the table, file an issue, open for change--but create the safe by default version now. I&#39;ll review later once I revisit the issue.&quot;</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Founder</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>not applicable</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>briefs D025-R2.md and D025-R6.md corrected; issue #281 filed; lanes told to re-read</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>Correction to what the orchestrator first told the founder: a skill from the canonical live index that is not in the table is not refused today; wording patterns decide (gate.ts isExternalUnreviewedSource returns false for a canonical corpus), so a new publishing skill whose description matches no pattern would pass on the automatic path. F31 closes that. The D-040 ruling on F26 is superseded by this decision.</span></dd></div>
           </dl>
       </article>
+      <article class="decision-card founder-card">
+        <div class="card-head">
+          <span class="pill pill-founder">D-045</span>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        
+        
+        
+          <dl class="card-fields">
+            <div class="field-row"><dt>team</dt><dd><span>founder</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>D025-R6, U5, gaia-skill-tree</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>D-042 had the gate refuse, on the automatic path, any skill without a reviewed &#39;not publish-class&#39; ruling, with the 400-row table as the only source of such rulings. The founder then set the boundary between the two repositories.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Keep a reviewed label and a list in skill-heaven</span></li><li><span>The Tree owns every skill fact; Skill Ultra consumes Arbor</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Founder, 2026-11-22: a &#39;reviewed&#39; label is redundant, because curation is the review and every skill in the Tree is reviewed. Arbor will carry Heaven and Hell stamps and will distinguish human-invoked from model-invoked skills; Skill Ultra consumes Arbor at any time. The Tree owns everything on the skill side and skill-heaven owns the Skill Ultra side. Updates to gaia-skill-tree are approved where they make that boundary clean. Whatever this campaign researched on the subject is to be preserved so the founder can lock it in with Arbor. Consequences taken by the orchestrator: F31 is rewritten (no rule refuses a canonical Tree skill for being absent from the table; the catalog digest pin and the key-set tests are removed so a catalog refresh needs no edit here; the table is labelled an interim copy of Tree-owned facts; refusal by default stays only for sources outside the Tree; every per-skill fact stays behind resolveGateCard). The research (the publish-class review rules, the 400 rulings, the lane rules) is prepared as a proposal for the Tree.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Founder&#39;s words: &quot;the &#39;reviewed&#39; label in itself is redundant&quot;; &quot;All skills in the tree are &#39;reviewed&#39;&quot;; &quot;If you mean about invocation ex: human invoked vs model invoked, this is simply what Arbor will distinguish&quot;; &quot;I&#39;m approving any updates on gaia-skill-tree repo if it means that the consuming boundary is clean--skill tree owns everything on the skill side, and skill-heaven owns skill ultra side.&quot;</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Founder</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>not applicable</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>brief D025-R6.md rewritten and the lane told to re-read; research preserved in docs/evidence/ultra-126/arbor-handoff/ (README.md, publish-class-rulings.json); Tree-side request filed as gaia-skill-tree#2488; gaia-skill-heaven#281 reframed</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>Knowingly left open until Arbor carries the fact: a newly curated publishing skill that Arbor does not yet mark human-invoked, and whose description matches none of the interim wording patterns, can be summoned by a campaign. The part of D-042 that made unreviewed Tree skills refused is superseded. Terra asked twice, during U5, that no catalog skill be left to wording patterns alone; that requirement is withdrawn by this ruling, and the delta slice is told so.</span></dd></div>
+          </dl>
+      </article>
     </div>
   </div>
     
@@ -2824,6 +2836,55 @@ tbody tr:last-child td {
             <div class="field-row">
               <dt>risk</dt>
               <dd><span>A surface that prints &#39;replayed&#39; can be made to say it by editing a file. U9&#39;s runbook must have the person run the replay and read the CLI&#39;s own output in the proof run, not read the stored label, and release copy must not present &#39;replayed&#39; as independent verification.</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-044</span>
+            <span class="tag">unit: D025-R6</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>F17 (confirmation prompt closed under a multiplexer without the opt-in) and F31 (unreviewed skills refused on the automatic path) combine: during a campaign in herdr or tmux without the opt-in, a person&#39;s own /summon of a gated skill is refused with no prompt. Worse, the server cannot tell a person&#39;s /summon from the agent&#39;s own call (both arrive as the same tool call; no shipped host supplies provenance), so before approval every summon counts as automatic, and a campaign the agent merely opened would switch /summon off for the session, with no way to approve or stop it there. The founder&#39;s direction the same day: a person&#39;s /summon reaches any source they indicate, the gate is for the campaign&#39;s own summons, and no list should stand between the Tree and a person.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Keep F17 and refuse to open a campaign where the person&#39;s prompts are closed</span></li><li><span>Drop F17 and let the confirmation prompt through under a multiplexer</span></li><li><span>Treat unmarked summons as the person&#39;s during a campaign</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Keep F17, and add F32: campaign open is refused before anything is written when a multiplexer variable is set without the exact opt-in, so no campaign exists there and /summon is untouched. Brief for repair lane 6 also states the rule all three repairs must hold: with no campaign nothing new runs; during a campaign a person-requested summon is refused only by charter exclusion, never by the table, the unreviewed rule, lane or source.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>FD-11 is the founder&#39;s own rule: prompts under a multiplexer are closed by default and open for advanced users who opt in. The summon confirmation is a prompt of that kind. Dropping F17 would let an agent with pane control confirm its own human-led or publishing summon during a campaign. Treating unmarked summons as the person&#39;s would make the gate advisory, against INV-U6. Refusing open keeps the founder&#39;s principle whole in the default case: where the person cannot decide, there is no campaign and so no gate.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>FD-11; plan section 5.5 (with no campaign the server behaves as today); founder direction 2026-11-22</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>not applicable</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending (repair lane 6)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>In herdr with the opt-in set, a person&#39;s /summon of a gated skill during a campaign costs one confirmation prompt (type the skill id). A harness-side signal that the person typed /summon could remove that prompt later; nothing ships one today. During a campaign the campaign itself will not summon a newly curated Tree skill until it has a reviewed label (issue #281); the person still can. None of this has been exercised on a live harness; U7&#39;s probes cover refusal after compaction and resume, not this path.</span></dd>
             </div>
         </dl>
       </article>

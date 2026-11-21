@@ -1120,6 +1120,45 @@
    "terra": "CHANGES REQUIRED (reviews/D025-S3p-a19f248.md); the delta slice after the lane lands is given this ruling and may dispute it",
    "outcome": "pending (repair lane 6)",
    "risk": "A surface that prints 'replayed' can be made to say it by editing a file. U9's runbook must have the person run the replay and read the CLI's own output in the proof run, not read the stored label, and release copy must not present 'replayed' as independent verification."
+  },
+  {
+   "id": "D-044",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R6",
+   "problem": "F17 (confirmation prompt closed under a multiplexer without the opt-in) and F31 (unreviewed skills refused on the automatic path) combine: during a campaign in herdr or tmux without the opt-in, a person's own /summon of a gated skill is refused with no prompt. Worse, the server cannot tell a person's /summon from the agent's own call (both arrive as the same tool call; no shipped host supplies provenance), so before approval every summon counts as automatic, and a campaign the agent merely opened would switch /summon off for the session, with no way to approve or stop it there. The founder's direction the same day: a person's /summon reaches any source they indicate, the gate is for the campaign's own summons, and no list should stand between the Tree and a person.",
+   "options": [
+    "Keep F17 and refuse to open a campaign where the person's prompts are closed",
+    "Drop F17 and let the confirmation prompt through under a multiplexer",
+    "Treat unmarked summons as the person's during a campaign"
+   ],
+   "selected": "Keep F17, and add F32: campaign open is refused before anything is written when a multiplexer variable is set without the exact opt-in, so no campaign exists there and /summon is untouched. Brief for repair lane 6 also states the rule all three repairs must hold: with no campaign nothing new runs; during a campaign a person-requested summon is refused only by charter exclusion, never by the table, the unreviewed rule, lane or source.",
+   "reason": "FD-11 is the founder's own rule: prompts under a multiplexer are closed by default and open for advanced users who opt in. The summon confirmation is a prompt of that kind. Dropping F17 would let an agent with pane control confirm its own human-led or publishing summon during a campaign. Treating unmarked summons as the person's would make the gate advisory, against INV-U6. Refusing open keeps the founder's principle whole in the default case: where the person cannot decide, there is no campaign and so no gate.",
+   "authority": "FD-11; plan section 5.5 (with no campaign the server behaves as today); founder direction 2026-11-22",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "pending (repair lane 6)",
+   "risk": "In herdr with the opt-in set, a person's /summon of a gated skill during a campaign costs one confirmation prompt (type the skill id). A harness-side signal that the person typed /summon could remove that prompt later; nothing ships one today. During a campaign the campaign itself will not summon a newly curated Tree skill until it has a reviewed label (issue #281); the person still can. None of this has been exercised on a live harness; U7's probes cover refusal after compaction and resume, not this path."
+  },
+  {
+   "id": "D-045",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "D025-R6, U5, gaia-skill-tree",
+   "problem": "D-042 had the gate refuse, on the automatic path, any skill without a reviewed 'not publish-class' ruling, with the 400-row table as the only source of such rulings. The founder then set the boundary between the two repositories.",
+   "options": [
+    "Keep a reviewed label and a list in skill-heaven",
+    "The Tree owns every skill fact; Skill Ultra consumes Arbor"
+   ],
+   "selected": "Founder, 2026-11-22: a 'reviewed' label is redundant, because curation is the review and every skill in the Tree is reviewed. Arbor will carry Heaven and Hell stamps and will distinguish human-invoked from model-invoked skills; Skill Ultra consumes Arbor at any time. The Tree owns everything on the skill side and skill-heaven owns the Skill Ultra side. Updates to gaia-skill-tree are approved where they make that boundary clean. Whatever this campaign researched on the subject is to be preserved so the founder can lock it in with Arbor. Consequences taken by the orchestrator: F31 is rewritten (no rule refuses a canonical Tree skill for being absent from the table; the catalog digest pin and the key-set tests are removed so a catalog refresh needs no edit here; the table is labelled an interim copy of Tree-owned facts; refusal by default stays only for sources outside the Tree; every per-skill fact stays behind resolveGateCard). The research (the publish-class review rules, the 400 rulings, the lane rules) is prepared as a proposal for the Tree.",
+   "reason": "Founder's words: \"the 'reviewed' label in itself is redundant\"; \"All skills in the tree are 'reviewed'\"; \"If you mean about invocation ex: human invoked vs model invoked, this is simply what Arbor will distinguish\"; \"I'm approving any updates on gaia-skill-tree repo if it means that the consuming boundary is clean--skill tree owns everything on the skill side, and skill-heaven owns skill ultra side.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "brief D025-R6.md rewritten and the lane told to re-read; research preserved in docs/evidence/ultra-126/arbor-handoff/ (README.md, publish-class-rulings.json); Tree-side request filed as gaia-skill-tree#2488; gaia-skill-heaven#281 reframed",
+   "risk": "Knowingly left open until Arbor carries the fact: a newly curated publishing skill that Arbor does not yet mark human-invoked, and whose description matches none of the interim wording patterns, can be summoned by a campaign. The part of D-042 that made unreviewed Tree skills refused is superseded. Terra asked twice, during U5, that no catalog skill be left to wording patterns alone; that requirement is withdrawn by this ruling, and the delta slice is told so."
   }
  ],
  "blockers": [],
