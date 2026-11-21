@@ -706,20 +706,29 @@ const COMMITTED_PUBLISH_DENY_LIST: Readonly<Record<string, PublishDenyListClass>
 
 /**
  * Hosted/destructive action fallback for non-catalog skills. A match is ignored
- * only when its own sub-clause (bounded by punctuation or contrastive/sequential
- * conjunctions like "but", "however", "then", "while") directly negates it
- * ("never posts inline comments", "without exporting to Google Sheets") or pairs
- * the action itself with explicit reversibility ("with verifiable undo",
- * "canonical down-migrations", ": dry-run only").
+ * only when its own predicate directly carries negation ("never posts inline
+ * comments", "without exporting to Google Sheets", "without mutation or
+ * exporting to Google Sheets") or its own phrase carries explicit
+ * reversibility ("with verifiable undo", "canonical down-migrations",
+ * ": dry-run only"). Coordinated actions joined by conjunctions ("and", "or",
+ * "but", etc.) cannot borrow negation or undo from another clause.
  */
 const SUBCLAUSE_BREAK_RE =
-  /[.,;:\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/gi;
+  /[.,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
 
-const NEGATION_BEFORE_RE =
-  /\b(?:never|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b|\bno\s*$/i;
+const DIRECT_ACTION_VERB_GAP =
+  "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
+
+const DIRECT_MODIFIER_GAP =
+  "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
+
+const DIRECT_NEGATION_BEFORE_RE = new RegExp(
+  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bwithout\\s+(?:(?:any|the|a|an)\\s+)?[a-z]+(?:-[a-z]+)?\\s+or\\s+${DIRECT_MODIFIER_GAP}|\\bno\\s+)$`,
+  "i",
+);
 
 const ACTION_REVERSIBLE_AFTER_RE =
-  /^(?:[^.,;\n]*\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|[^.,;\n:]*:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))/i;
+  /^(?:(?:[ \t]+[^\s.,;:\n]+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|[^.,;\n:]{0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
 
 function extractSubClauseBefore(text: string, index: number): string {
   const prefix = text.slice(Math.max(0, index - 160), index);
@@ -734,7 +743,7 @@ function extractSubClauseBefore(text: string, index: number): string {
 function extractSameActionAfter(text: string, endIndex: number): string {
   const rest = text.slice(endIndex, endIndex + 160);
   const stopRe =
-    /[.,;\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/i;
+    /[.,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
   const m = stopRe.exec(rest);
   return m ? rest.slice(0, m.index) : rest;
 }
@@ -747,7 +756,7 @@ function hasUnnegatedMatch(corpus: string, regex: RegExp): boolean {
   for (const match of corpus.matchAll(globalRe)) {
     const idx = match.index ?? 0;
     const beforeSubClause = extractSubClauseBefore(corpus, idx);
-    if (NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
+    if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
     const afterSubClause = extractSameActionAfter(corpus, idx + match[0].length);
     if (ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause)) continue;
     return true;

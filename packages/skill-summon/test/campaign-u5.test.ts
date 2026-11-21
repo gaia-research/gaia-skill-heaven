@@ -1415,6 +1415,91 @@ describe("U5 summon gate under a campaign", () => {
         },
       }),
     ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    // Coordinated actions joined with "and"/"or" must NOT borrow negation or undo from another conjunct
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/coordinated-negated-email-and-destroy",
+          name: "Coordinated Negation And Destroy",
+          description:
+            "Never sends digest emails and terraform destroy production database.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/coordinated-negated-email-or-destroy",
+          name: "Coordinated Negation Or Destroy",
+          description:
+            "Never sends digest emails or terraform destroy production database.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/coordinated-destroy-and-report-undo",
+          name: "Coordinated Destroy And Undo Report",
+          description:
+            "Terraform destroy production database and generate a report with verifiable undo.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/coordinated-destroy-with-direct-undo-and-report",
+          name: "Direct Undo Destroy Then Report",
+          description:
+            "Terraform destroy production database with verifiable undo and generate a report.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBeNull();
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/coordinated-negated-both-actions",
+          name: "Negated Both Actions",
+          description:
+            "Never sends digest emails and never posts inline comments.",
+          tags: ["review"],
+          genericSkillRef: "review",
+        },
+      }),
+    ).toBeNull();
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/coordinated-destroy-and-report-dryrun",
+          name: "Destroy And Dry-Run Report",
+          description:
+            "Terraform destroy production database and generate a report (dry-run only).",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/direct-dryrun-email",
+          name: "Direct Dry-Run Email",
+          description:
+            "Send confirmation emails to attendees (dry-run only).",
+          tags: ["email"],
+          genericSkillRef: "messaging",
+        },
+      }),
+    ).toBeNull();
 
     // Non-catalog GitHub PR review / inline comment / assignment / approval wording
     for (const description of [

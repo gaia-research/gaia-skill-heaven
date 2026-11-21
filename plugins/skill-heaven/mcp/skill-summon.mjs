@@ -31964,9 +31964,14 @@ var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
     )
   )
 );
-var SUBCLAUSE_BREAK_RE = /[.,;:\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/gi;
-var NEGATION_BEFORE_RE = /\b(?:never|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b|\bno\s*$/i;
-var ACTION_REVERSIBLE_AFTER_RE = /^(?:[^.,;\n]*\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|[^.,;\n:]*:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))/i;
+var SUBCLAUSE_BREAK_RE = /[.,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
+var DIRECT_ACTION_VERB_GAP = "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
+var DIRECT_MODIFIER_GAP = "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
+var DIRECT_NEGATION_BEFORE_RE = new RegExp(
+  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bwithout\\s+(?:(?:any|the|a|an)\\s+)?[a-z]+(?:-[a-z]+)?\\s+or\\s+${DIRECT_MODIFIER_GAP}|\\bno\\s+)$`,
+  "i"
+);
+var ACTION_REVERSIBLE_AFTER_RE = /^(?:(?:[ \t]+[^\s.,;:\n]+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|[^.,;\n:]{0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
 function extractSubClauseBefore(text3, index) {
   const prefix = text3.slice(Math.max(0, index - 160), index);
   const breakRe = new RegExp(SUBCLAUSE_BREAK_RE.source, "gi");
@@ -31978,7 +31983,7 @@ function extractSubClauseBefore(text3, index) {
 }
 function extractSameActionAfter(text3, endIndex) {
   const rest = text3.slice(endIndex, endIndex + 160);
-  const stopRe = /[.,;\n]|\b(?:but|however|yet|though|although|while|except|instead|before|then)\b/i;
+  const stopRe = /[.,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
   const m = stopRe.exec(rest);
   return m ? rest.slice(0, m.index) : rest;
 }
@@ -31990,7 +31995,7 @@ function hasUnnegatedMatch(corpus, regex) {
   for (const match of corpus.matchAll(globalRe)) {
     const idx = match.index ?? 0;
     const beforeSubClause = extractSubClauseBefore(corpus, idx);
-    if (NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
+    if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
     const afterSubClause = extractSameActionAfter(corpus, idx + match[0].length);
     if (ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause)) continue;
     return true;
