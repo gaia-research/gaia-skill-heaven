@@ -30,6 +30,26 @@ sends you to a section; the plan is `docs/plans/2026-11-15-skill-ultra-campaign-
   model that wrote the change, e.g. `Co-Authored-By: <model id> <noreply@…>`.
   Git author identity: leave as configured (`nova-gaia`).
 
+## The boundary with the Tree (founder ruling, 2026-11-22; binding)
+
+The Tree is canon. `gaia-skill-tree` owns everything about a skill; this repository
+owns Skill Ultra. Plan section 5.10 and `docs/SPEC.md` section 3.3 state the rule.
+For any lane:
+
+- Keep no list, label or classification of skills in source, tests or fixtures that
+  pretend to be the Tree. A per-skill fact comes from Tree data (Arbor claims, the
+  skill's own flags) or from the charter the person approved.
+- A Tree change is a data change. Nothing you build may need an edit, a rebuild or a
+  release here when the Tree changes, and no test may depend on what the bundled
+  catalog happens to contain.
+- A bundled copy is not the Tree. Do not make it a default read path, and do not
+  describe it as the Tree.
+- Do not fill a value the Tree does not give with a default. Unknown stays unknown.
+- A person's own `/summon` reaches any source they indicate. Gates are for summons a
+  campaign makes without a per-skill request.
+- If your unit seems to need a fact the Tree does not carry, stop and report it as a
+  Tree-side request. Do not invent it here.
+
 ## Git
 
 - Work only in the worktree you were given. Never touch `<founder main checkout>`
