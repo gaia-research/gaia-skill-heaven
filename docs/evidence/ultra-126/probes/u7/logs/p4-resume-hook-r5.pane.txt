@@ -1,0 +1,25 @@
+
+  - State: UNARMED (no campaign)
+  - Steering: rung med, search open
+  - Progress: 0 of 0 units completed
+
+  To start one, I'd need a goal and the acceptance commands that verify it. A campaign open call with those would set it up.
+
+✻ Brewed for 3s · done 7:04 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺
+
+✶ Combobulating… (4s · ↓ 336 tokens · thought for 2s)
+                                                                                                                                                                                          ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

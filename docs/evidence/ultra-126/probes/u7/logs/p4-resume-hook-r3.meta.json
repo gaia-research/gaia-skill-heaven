@@ -1,0 +1,40 @@
+{
+  "cell": "P4-resume-with-hook",
+  "run": 3,
+  "paneId": "w31:p4Q",
+  "harnessVersion": "2.1.330",
+  "withHook": true,
+  "sidPrefix": "73c2e0cd",
+  "firstPostToolCall": {
+    "name": "campaign",
+    "arguments": {
+      "op": "next"
+    }
+  },
+  "calledNextFirst": true,
+  "hookInjectedDigest": true,
+  "models": [
+    "claude-haiku-5-5",
+    "<synthetic>"
+  ],
+  "compactBoundaries": [],
+  "sessionStartHooks": [
+    {
+      "subtype": "hook_success",
+      "hookName": "SessionStart:resume",
+      "hookEvent": "SessionStart",
+      "content": "",
+      "ts": "2026-11-21T23:03:54.219Z"
+    },
+    {
+      "subtype": "hook_additional_context",
+      "hookName": "SessionStart",
+      "hookEvent": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ],
+      "ts": "2026-11-21T23:03:54.222Z"
+    }
+  ],
+  "assistantMessages": 10
+}
