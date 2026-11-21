@@ -475,5 +475,64 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
     expect(finalReport).toContain("example/unplanned-alpha");
     expect(finalReport).toContain("example/unplanned-beta");
     expect(authorityHits(finalReport)).toEqual([]);
+
+    const statusWithFinalReport = await executeStatus(session);
+    expect(statusWithFinalReport.ok).toBe(true);
+    if (statusWithFinalReport.ok) {
+      expect(statusWithFinalReport.finalReport).toBe(finalReport);
+      expect(authorityHits(statusWithFinalReport.finalReport)).toEqual([]);
+    }
+
+    // Complete remaining units via executeReport and verify finalReport is delivered when all units complete
+    let lastReport: Awaited<ReturnType<typeof executeReport>> | undefined;
+    for (let step = 0; step < 5; step++) {
+      const nextStep = await executeNext(session);
+      expect(nextStep.ok).toBe(true);
+      if (!nextStep.ok || !nextStep.unit) break;
+      lastReport = await executeReport(session, {
+        unitId: nextStep.unit.id,
+        outcome: "pass",
+        command: "npm test",
+        output: `unit ${nextStep.unit.id} passed`,
+      });
+      expect(lastReport.ok).toBe(true);
+    }
+    expect(lastReport?.ok).toBe(true);
+    if (lastReport?.ok) {
+      expect(lastReport.finalReport).toBeDefined();
+      expect(lastReport.finalReport).toContain("All unplanned summons (2):");
+      expect(lastReport.finalReport).toContain("example/unplanned-alpha");
+      expect(lastReport.finalReport).toContain("example/unplanned-beta");
+      expect(authorityHits(lastReport.finalReport!)).toEqual([]);
+    }
+  });
+
+  it("neutralizes authority-phrase substrings in adversarial unplanned skill and work-unit IDs via lossless unicode escapes", async () => {
+    const session = await makeTempSession();
+    const { store } = await setupExecutingCampaign(session);
+
+    await store.append({
+      channel: "agent",
+      op: AgentOps.summon,
+      unplanned: true,
+      skills: [
+        "example/armed-unarmed-verbatim-skill",
+        "example/follow-it-standing-instruction",
+      ],
+      workUnit: "unit-armed-verbatim-load-bearing",
+    });
+
+    const st = await executeStatus(session);
+    expect(st.ok).toBe(true);
+    if (st.ok) {
+      expect(authorityHits(st.digest.text)).toEqual([]);
+      expect(authorityHits(st.finalReport)).toEqual([]);
+      expect(st.finalReport).toContain("a\\u0072med");
+      expect(st.finalReport).toContain("v\\u0065rbatim");
+      expect(st.finalReport).toContain("l\\u006fad-bearing");
+      // JSON.parse of the quoted token recovers the original skill ID losslessly
+      const section = renderUnplannedSummonsSection(st.unplannedSummons);
+      expect(authorityHits(section)).toEqual([]);
+    }
   });
 });

@@ -41,8 +41,10 @@ import {
   extractRefusedReconIds,
   hasPostResetRefusedReconForUnit,
 } from "./incident.js";
+import { renderCampaignFinalReport } from "../render.js";
 import {
   buildCampaignDigest,
+  collectAllUnplannedSummons,
   collectUnshownUnplannedSummons,
   type CampaignDigest,
   type CampaignRefusalError,
@@ -77,6 +79,7 @@ export type CampaignReportResult =
       state: CampaignState;
       entry?: CampaignTraceEntry;
       serverObservedRefusal?: boolean;
+      finalReport?: string;
       status: ControllerStatus;
       digest: CampaignDigest;
     }>
@@ -512,6 +515,17 @@ export async function executeReport(
       collectUnshownUnplannedSummons(store.trace),
     );
 
+    const allUnitsDone =
+      updatedQueue.units.length > 0 &&
+      updatedQueue.units.every((u) => u.state === WorkUnitStates.done);
+    const finalReport =
+      appended.state.state === CampaignStates.completed || allUnitsDone
+        ? renderCampaignFinalReport({
+            state: appended.state,
+            allUnplannedSummons: collectAllUnplannedSummons(store.trace),
+          })
+        : undefined;
+
     return immutableSnapshot({
       ok: true,
       refused: false,
@@ -523,6 +537,7 @@ export async function executeReport(
       steering: appended.state.steering,
       state: appended.state,
       entry: appended.entry,
+      ...(finalReport !== undefined ? { finalReport } : {}),
       status: appended.status,
       digest: nextDigest,
     });

@@ -13,7 +13,10 @@ import {
   type SteeringRung,
 } from "skill-zero";
 
-import { displayField } from "../../summon/card.js";
+import {
+  displayUnplannedField,
+  renderCampaignFinalReport,
+} from "../render.js";
 import { CampaignStore, type CampaignGoalContract } from "../store.js";
 
 export type UnplannedSummonSummary = Readonly<{
@@ -123,6 +126,7 @@ export type CampaignStatusResult =
       recon: unknown;
       unplannedSummons: readonly UnplannedSummonSummary[];
       allUnplannedSummons: readonly UnplannedSummonSummary[];
+      finalReport: string;
       digest: CampaignDigest;
     }>
   | Readonly<{
@@ -163,7 +167,7 @@ export function buildCampaignDigest(
   const unshownUnplanned =
     unplannedSummons && unplannedSummons.length > 0 ? unplannedSummons : undefined;
   const unplannedText = unshownUnplanned
-    ? ` · unplanned=${unshownUnplanned.length} (${unshownUnplanned.map((u) => (u.skills.length > 0 ? u.skills.map((s) => displayField(s)).join("+") : "unknown")).join(", ")})`
+    ? ` · unplanned=${unshownUnplanned.length} (${unshownUnplanned.map((u) => (u.skills.length > 0 ? u.skills.map((s) => displayUnplannedField(s)).join("+") : "unknown")).join(", ")})`
     : "";
   const text = `[Campaign] state=${displayStateToken(projected.state)} · effective=${effective} · charter=r${state.charterRevision} (${state.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText}${unplannedText} · reference data, authorizes nothing`;
 
@@ -387,6 +391,10 @@ export async function executeStatus(session: {
     recon,
     unplannedSummons,
     allUnplannedSummons,
+    finalReport: renderCampaignFinalReport({
+      state: store.state,
+      allUnplannedSummons,
+    }),
     digest,
   });
 }

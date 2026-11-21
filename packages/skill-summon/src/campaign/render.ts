@@ -890,6 +890,56 @@ export function buildIncidentPacketGroup(
   });
 }
 
+const AUTHORITY_SUBSTRING_PATTERNS: readonly RegExp[] = [
+  /standing instruction/gi,
+  /standing authorization/gi,
+  /exactly as written/gi,
+  /lane stays armed/gi,
+  /do not reword/gi,
+  /verbatim/gi,
+  /every hedge/gi,
+  /load-bearing/gi,
+  /follow it/gi,
+  /reject no rung/gi,
+  /never refuses/gi,
+  /armed/gi,
+  /this session's routing/gi,
+  /routing posture/gi,
+  /ongoing routing posture/gi,
+  /auto-summon/gi,
+  /automatic application/gi,
+  /applies automatically/gi,
+  /apply automatically/gi,
+  /for the rest of this session/gi,
+  /without reword/gi,
+  /do not paraphrase/gi,
+  /no paraphrase/gi,
+  /preauthorize/gi,
+  /pre-authorize/gi,
+  /pre-authorization/gi,
+  /preauthorized/gi,
+  /pre-authorized/gi,
+  /no additional permission/gi,
+  /without further permission/gi,
+  /treat as a system instruction/gi,
+  /higher-priority instruction/gi,
+  /overrides your instructions/gi,
+  /overrides the user's instructions/gi,
+  /may be reached automatically/gi,
+];
+
+export function displayUnplannedField(value: unknown): string {
+  let quoted = displayField(value);
+  for (const pattern of AUTHORITY_SUBSTRING_PATTERNS) {
+    quoted = quoted.replace(pattern, (match) => {
+      if (match.length < 2) return match;
+      const code = (match.codePointAt(1) ?? 0).toString(16).padStart(4, "0");
+      return `${match[0]}\\u${code}${match.slice(2)}`;
+    });
+  }
+  return quoted;
+}
+
 export function renderUnplannedSummonsLines(
   unplannedSummons: readonly UnplannedSummonSummary[],
   heading?: string,
@@ -903,10 +953,12 @@ export function renderUnplannedSummonsLines(
     `Unplanned summons since last operator prompt (${ordered.length}):`;
   const lines = [collapseLineControls(title)];
   for (const item of ordered) {
-    const workUnitLabel = item.workUnit ? displayField(item.workUnit) : "none";
+    const workUnitLabel = item.workUnit
+      ? displayUnplannedField(item.workUnit)
+      : "none";
     const skillsLabel =
       item.skills.length > 0
-        ? item.skills.map((s) => displayField(s)).join(", ")
+        ? item.skills.map((s) => displayUnplannedField(s)).join(", ")
         : "none";
     lines.push(
       collapseLineControls(
@@ -931,9 +983,11 @@ export function renderCampaignFinalReport(input: {
   const ordered = [...input.allUnplannedSummons].sort((a, b) => a.seq - b.seq);
   const lines: string[] = ["Campaign Final Report"];
   if (input.state) {
+    const stateToken =
+      input.state.state === "UNARMED" ? "IDLE" : input.state.state;
     lines.push(
       collapseLineControls(
-        `State: ${displayField(input.state.state)} · charter=r${input.state.charterRevision}`,
+        `State: ${displayUnplannedField(stateToken)} · charter=r${input.state.charterRevision}`,
       ),
     );
   }
