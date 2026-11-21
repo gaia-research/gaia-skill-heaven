@@ -1755,6 +1755,7 @@ describe("U1 campaign tool (open, recon, status)", () => {
           { op: OperatorVerbs.decide, decision: "approve" },
           { op: OperatorVerbs.decide, action: "approve" },
           { op: OperatorVerbs.decide, choice: "approve" },
+          { op: OperatorVerbs.decide, answer: "approve" },
           { op: OperatorVerbs.decide, digest: "000000000000" },
         ]) {
           const res = await client.callTool({
@@ -1781,6 +1782,7 @@ describe("U1 campaign tool (open, recon, status)", () => {
           { op: OperatorVerbs.amend, decision: "amend", recoverLimit: 3 },
           { op: OperatorVerbs.amend, action: "amend", recoverLimit: 3 },
           { op: OperatorVerbs.amend, choice: "amend", recoverLimit: 3 },
+          { op: OperatorVerbs.amend, answer: "amend", recoverLimit: 3 },
           { op: OperatorVerbs.amend, digest: "000000000000", recoverLimit: 3 },
         ]) {
           const res = await client.callTool({
@@ -1953,6 +1955,73 @@ describe("U1 campaign tool (open, recon, status)", () => {
         });
       } finally {
         await s2.close();
+      }
+    });
+
+    it("F13b: refuses retrieved index documents with missing or undefined invocation metadata instead of defaulting to 'any'", async () => {
+      for (const variant of ["undefined-prop", "omitted-prop"] as const) {
+        const s = await openSession();
+        try {
+          const { executeOpen } = await import("../src/index.js");
+          await executeOpen(s, {
+            goal: VALID_OPEN_INPUT.goal,
+            workUniverse: VALID_OPEN_INPUT.workUniverse,
+            repositories: VALID_OPEN_INPUT.repositories,
+            acceptanceCommands: VALID_OPEN_INPUT.acceptanceCommands,
+            humanOnlyOperations: VALID_OPEN_INPUT.humanOnlyOperations,
+            stopConditions: VALID_OPEN_INPUT.stopConditions,
+          });
+
+          const svc = makeService();
+          const origSkillIndex = svc.skillIndex.bind(svc);
+          svc.skillIndex = async (override?: string) => {
+            const resolved = await origSkillIndex(override);
+            let reads = 0;
+            const origDocs = resolved.index.docs;
+            return {
+              ...resolved,
+              index: {
+                ...resolved.index,
+                get docs() {
+                  reads++;
+                  // Return intact docs for summon's ranking/disclosure, then strip invocation
+                  // from the retrieved index document observed by recon.
+                  if (reads <= 3) {
+                    return origDocs;
+                  }
+                  return origDocs.map((d) => {
+                    if (d.id !== "example/human-tester") return d;
+                    if (variant === "undefined-prop") {
+                      return { ...d, invocation: undefined as never };
+                    }
+                    const copy = { ...d } as Record<string, unknown>;
+                    delete copy.invocation;
+                    return copy as never;
+                  });
+                },
+              },
+            };
+          };
+
+          const reconRes = await executeRecon(svc, s, {
+            gaps: ["automated testing"],
+            surface: "any",
+            limit: 5,
+          });
+          expect(reconRes.ok).toBe(true);
+          if (!reconRes.ok) throw new Error("Expected reconRes to return refused gap");
+          expect(reconRes.recon.gaps[0]).toMatchObject({
+            status: "refused",
+            refused: true,
+            candidates: [],
+            refusal: {
+              kind: "refused",
+              reason: expect.stringContaining("invocation metadata"),
+            },
+          });
+        } finally {
+          await s.close();
+        }
       }
     });
 
