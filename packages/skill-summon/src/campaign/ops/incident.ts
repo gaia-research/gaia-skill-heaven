@@ -180,6 +180,45 @@ export type IncidentPreparationCheck =
 const EMPTY_REFUSED_RECON_IDS: ReadonlySet<string> = new Set<string>();
 const RECON_SHA256_CITATION_RE = /^recon-sha256:([^:]+):([0-9a-f]{64})$/;
 
+export type ReconPreparationEvidence = Readonly<{
+  refusedReconIds: ReadonlySet<string>;
+  previewedReconIds: ReadonlySet<string>;
+}>;
+
+const EMPTY_RECON_PREPARATION_EVIDENCE: ReconPreparationEvidence = Object.freeze({
+  refusedReconIds: EMPTY_REFUSED_RECON_IDS,
+  previewedReconIds: EMPTY_REFUSED_RECON_IDS,
+});
+
+function collectMatchingReconIds(
+  reconArtifact:
+    | PersistedReconArtifactStore
+    | Readonly<Record<string, unknown>>
+    | null
+    | undefined,
+  gapPredicate: (gap: Record<string, unknown>) => boolean,
+): ReadonlySet<string> {
+  const matchedIds = new Set<string>();
+  if (
+    !reconArtifact ||
+    !isPlainObject(reconArtifact) ||
+    !isPlainObject(reconArtifact.records)
+  ) {
+    return matchedIds;
+  }
+  for (const [reconId, rawRecord] of Object.entries(reconArtifact.records)) {
+    if (!isPlainObject(rawRecord) || !Array.isArray(rawRecord.gaps)) {
+      continue;
+    }
+    if (
+      rawRecord.gaps.some((gap) => isPlainObject(gap) && gapPredicate(gap))
+    ) {
+      matchedIds.add(reconId);
+    }
+  }
+  return matchedIds;
+}
+
 export function extractRefusedReconIds(
   reconArtifact:
     | PersistedReconArtifactStore
@@ -187,32 +226,31 @@ export function extractRefusedReconIds(
     | null
     | undefined,
 ): ReadonlySet<string> {
-  const refusedIds = new Set<string>();
-  if (
-    !reconArtifact ||
-    !isPlainObject(reconArtifact) ||
-    !isPlainObject(reconArtifact.records)
-  ) {
-    return refusedIds;
-  }
-  for (const [reconId, rawRecord] of Object.entries(reconArtifact.records)) {
-    if (!isPlainObject(rawRecord) || !Array.isArray(rawRecord.gaps)) {
-      continue;
-    }
-    if (
-      rawRecord.gaps.some(
-        (gap) =>
-          isPlainObject(gap) &&
-          gap.status === "refused" &&
-          gap.noMatch === null &&
-          isPlainObject(gap.refusal) &&
-          gap.refusal.kind === "refused",
-      )
-    ) {
-      refusedIds.add(reconId);
-    }
-  }
-  return refusedIds;
+  return collectMatchingReconIds(
+    reconArtifact,
+    (gap) =>
+      gap.status === "refused" &&
+      gap.noMatch === null &&
+      isPlainObject(gap.refusal) &&
+      gap.refusal.kind === "refused",
+  );
+}
+
+export function extractPreviewedReconIds(
+  reconArtifact:
+    | PersistedReconArtifactStore
+    | Readonly<Record<string, unknown>>
+    | null
+    | undefined,
+): ReadonlySet<string> {
+  return collectMatchingReconIds(
+    reconArtifact,
+    (gap) =>
+      gap.status === "matched" &&
+      gap.noMatch === null &&
+      Array.isArray(gap.candidates) &&
+      gap.candidates.length > 0,
+  );
 }
 
 type TracePreparationAnalysis = Readonly<{
@@ -224,7 +262,7 @@ function analyzeTracePreparation(
   traceLines: readonly PersistedCampaignTraceLine[],
   workAffected: readonly string[],
   existingIncidents: PersistedCampaignIncidentsStore | null = null,
-  refusedReconIds: ReadonlySet<string> = EMPTY_REFUSED_RECON_IDS,
+  reconEvidence: ReconPreparationEvidence = EMPTY_RECON_PREPARATION_EVIDENCE,
 ): TracePreparationAnalysis {
   const affectedSet = new Set(workAffected);
   const firstInstabilitySeq = new Map<string, number>();
@@ -320,15 +358,23 @@ function analyzeTracePreparation(
     const isFutureSummonOrPreview =
       triggerName === "summon" || triggerName === "preview";
     if (isReconPreview || isFutureSummonOrPreview) {
-      if (
-        isReconPreview &&
-        ownReconIds.some((reconId) => refusedReconIds.has(reconId))
-      ) {
-        explicitRefusal.set(unitId, true);
-      }
-      const instabSeq = firstInstabilitySeq.get(unitId);
-      if (instabSeq !== undefined && line.seq > instabSeq) {
-        prepAfterInstability.set(unitId, true);
+      if (isReconPreview) {
+        if (ownReconIds.some((reconId) => reconEvidence.refusedReconIds.has(reconId))) {
+          explicitRefusal.set(unitId, true);
+        }
+        const instabSeq = firstInstabilitySeq.get(unitId);
+        if (
+          instabSeq !== undefined &&
+          line.seq > instabSeq &&
+          ownReconIds.some((reconId) => reconEvidence.previewedReconIds.has(reconId))
+        ) {
+          prepAfterInstability.set(unitId, true);
+        }
+      } else {
+        const instabSeq = firstInstabilitySeq.get(unitId);
+        if (instabSeq !== undefined && line.seq > instabSeq) {
+          prepAfterInstability.set(unitId, true);
+        }
       }
       continue;
     }
@@ -346,7 +392,7 @@ function analyzeTracePreparation(
 
 /**
  * Checks whether `unitId` has an active, post-reset `A.recon(workUnit)` entry
- * whose hash-verified `recon.json` record observed a server refusal/no-match.
+ * whose hash-verified `recon.json` record observed a server refusal (`status: "refused"`, not `no-match`).
  */
 export function hasPostResetRefusedReconForUnit(
   traceLines: readonly PersistedCampaignTraceLine[],
@@ -361,7 +407,7 @@ export function hasPostResetRefusedReconForUnit(
     traceLines,
     [unitId],
     existingIncidents,
-    refusedReconIds,
+    { refusedReconIds, previewedReconIds: EMPTY_REFUSED_RECON_IDS },
   );
   return explicitRefusal.get(unitId) === true;
 }
@@ -370,13 +416,20 @@ export function checkIncidentPreparationInTrace(
   traceLines: readonly PersistedCampaignTraceLine[],
   workAffected: readonly string[],
   existingIncidents: PersistedCampaignIncidentsStore | null = null,
-  refusedReconIds: ReadonlySet<string> = EMPTY_REFUSED_RECON_IDS,
+  reconEvidence: ReconPreparationEvidence | ReadonlySet<string> = EMPTY_RECON_PREPARATION_EVIDENCE,
 ): IncidentPreparationCheck {
+  const normalizedEvidence: ReconPreparationEvidence =
+    reconEvidence instanceof Set
+      ? {
+          refusedReconIds: reconEvidence,
+          previewedReconIds: EMPTY_REFUSED_RECON_IDS,
+        }
+      : (reconEvidence as ReconPreparationEvidence);
   const { prepAfterInstability, explicitRefusal } = analyzeTracePreparation(
     traceLines,
     workAffected,
     existingIncidents,
-    refusedReconIds,
+    normalizedEvidence,
   );
 
   const qualifiedUnits = workAffected.filter(
@@ -471,10 +524,13 @@ export async function executeIncident(
   }
 
   const existingIncidents = await store.loadIncidentsState();
-  let refusedReconIds: ReadonlySet<string>;
+  let reconEvidence: ReconPreparationEvidence;
   try {
     const reconArtifact = await store.loadReconArtifact();
-    refusedReconIds = extractRefusedReconIds(reconArtifact);
+    reconEvidence = {
+      refusedReconIds: extractRefusedReconIds(reconArtifact),
+      previewedReconIds: extractPreviewedReconIds(reconArtifact),
+    };
   } catch (error) {
     return refuseIncident(
       store.state,
@@ -490,7 +546,7 @@ export async function executeIncident(
     store.traceLines,
     packet.workAffected,
     existingIncidents,
-    refusedReconIds,
+    reconEvidence,
   );
   if (!prepCheck.ok) {
     return refuseIncident(

@@ -462,7 +462,28 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       expect(badUnitRecon.ok).toBe(false);
       if (!badUnitRecon.ok) expect(badUnitRecon.error.code).toBe("unknown-work-unit");
 
-      // 4. Preview AFTER instability qualifies u1 and opens convergence
+      // 3b. A no-match recon AFTER instability still does NOT count as a preview or refusal
+      const postFailNoMatchRecon = await executeRecon(service, session, {
+        gaps: ["nonexistent-after-instability-cap"],
+        workUnit: "u1",
+      });
+      expect(postFailNoMatchRecon.ok).toBe(true);
+      if (postFailNoMatchRecon.ok) {
+        expect(postFailNoMatchRecon.recon.gaps[0]?.status).toBe("no-match");
+        expect(postFailNoMatchRecon.recon.gaps[0]?.candidates.length).toBe(0);
+      }
+      const noMatchAfterFailIncident = await executeIncident(
+        session,
+        makeValidPacket(),
+      );
+      expect(noMatchAfterFailIncident.ok).toBe(false);
+      if (!noMatchAfterFailIncident.ok) {
+        expect(noMatchAfterFailIncident.error.code).toBe(
+          "incident-preparation-required",
+        );
+      }
+
+      // 4. Matched preview AFTER instability qualifies u1 and opens convergence
       const postFailRecon = await executeRecon(service, session, {
         gaps: ["typescript verify"],
         workUnit: "u1",
