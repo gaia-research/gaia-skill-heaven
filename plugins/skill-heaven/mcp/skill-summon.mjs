@@ -38066,13 +38066,26 @@ async function executeRecon(service, session, rawInput, options = {}) {
   }
   const seq = store.trace.length;
   const reconId = `recon-${seq}`;
-  const invocationCache = /* @__PURE__ */ new Map();
   const gapRecords = [];
   for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
     const trimmedGap = gaps[gapIndex];
+    let capturedIndex = null;
+    const capturingService = new Proxy(service, {
+      get(target, prop) {
+        if (prop === "skillIndex") {
+          return async (override) => {
+            const resolved = await target.skillIndex(override);
+            capturedIndex = resolved;
+            return resolved;
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      }
+    });
     let outcome;
     try {
-      outcome = await summon(service, session, {
+      outcome = await summon(capturingService, session, {
         query: trimmedGap,
         preview: true,
         surface,
@@ -38121,12 +38134,33 @@ async function executeRecon(service, session, rawInput, options = {}) {
       );
       continue;
     }
-    const invocationById = await loadInvocationMap(
-      service,
-      source,
-      outcome.source,
-      invocationCache
-    );
+    let invocationById = null;
+    if (capturedIndex !== null) {
+      const docs = capturedIndex.index?.docs;
+      if (Array.isArray(docs)) {
+        invocationById = /* @__PURE__ */ new Map();
+        for (const doc of docs) {
+          invocationById.set(doc.id, doc.invocation);
+        }
+      }
+    }
+    const hasValidInvocationForAll = invocationById !== null && outcome.previewed.every((candidate) => {
+      if (!invocationById.has(candidate.id)) return false;
+      const inv = invocationById.get(candidate.id);
+      return inv === void 0 || inv === "human" || inv === "model" || inv === "any";
+    });
+    if (!hasValidInvocationForAll) {
+      gapRecords.push(
+        buildRefusedGapRecord(
+          gapIndex,
+          trimmedGap,
+          surface,
+          outcome.source ?? source ?? null,
+          "Unable to establish candidate invocation metadata from the retrieval index."
+        )
+      );
+      continue;
+    }
     const candidates = Object.freeze(
       outcome.previewed.map(
         (candidate) => buildCandidateCard(
@@ -38185,15 +38219,9 @@ async function executeRecon(service, session, rawInput, options = {}) {
     findings,
     citations
   });
-  const mergedTraceFindings = Object.freeze(
-    dedupeStrings([
-      ...store.state.recon?.findings ?? [],
-      ...findings
-    ])
-  );
   const traceRecon = Object.freeze({
     schema: CAMPAIGN_SCHEMA_IDS.recon,
-    findings: mergedTraceFindings,
+    findings: Object.freeze([]),
     citations
   });
   try {
@@ -38339,22 +38367,6 @@ function parseReconInput(rawInput) {
       ...workUnit !== void 0 ? { workUnit } : {}
     }
   };
-}
-async function loadInvocationMap(service, requestedSource, outcomeSource, cache) {
-  const cached4 = cache.get(outcomeSource);
-  if (cached4 !== void 0) return cached4;
-  const map = /* @__PURE__ */ new Map();
-  try {
-    if (typeof service.skillIndex === "function") {
-      const resolved = await service.skillIndex(requestedSource);
-      for (const doc of resolved.index.docs) {
-        map.set(doc.id, doc.invocation);
-      }
-    }
-  } catch {
-  }
-  cache.set(outcomeSource, map);
-  return map;
 }
 function buildCandidateLaneLens(invocation) {
   if (invocation === "human") {
@@ -38564,7 +38576,7 @@ function formatGapFinding(gap) {
   const reason = gap.refusal?.reason ?? gap.status;
   return `gap[${gap.gapIndex}] ${displayField(gap.query)}: ${gap.status} (${displayField(reason)})`;
 }
-function collectReconCitations(reconId, gaps) {
+function collectReconCitations(_reconId, gaps) {
   const seen = /* @__PURE__ */ new Set();
   const citations = [];
   const add = (value) => {
@@ -38577,11 +38589,6 @@ function collectReconCitations(reconId, gaps) {
     for (const candidate of gap.candidates) {
       add(candidate.cardRef);
       add(candidate.id);
-    }
-  }
-  if (citations.length === 0) {
-    for (const gap of gaps) {
-      add(`recon:${reconId}:gap:${gap.gapIndex}:${gap.status}`);
     }
   }
   return citations;
@@ -38967,13 +38974,22 @@ async function executeReport(session, rawArgs) {
   let nextUnit;
   try {
     if (outcome === UnitReportOutcomes.block) {
-      if (unit.state === WorkUnitStates.needsHuman && await isConvergenceProtectedUnit()) {
+      if (unit.state === WorkUnitStates.needsHuman) {
+        if (await isConvergenceProtectedUnit()) {
+          return refuseReport(
+            store.state,
+            status,
+            digest,
+            "incident-open",
+            `Cannot block work unit "${unitId}" out of needs-human while awaiting operator convergence resolution.`
+          );
+        }
         return refuseReport(
           store.state,
           status,
           digest,
-          "incident-open",
-          `Cannot block work unit "${unitId}" out of needs-human while awaiting operator convergence resolution.`
+          "operator-channel-required",
+          `Cannot block work unit "${unitId}" out of needs-human via agent report; only an operator-channel decision may clear a needs-human gate.`
         );
       }
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
@@ -38986,6 +39002,15 @@ async function executeReport(session, rawArgs) {
           digest,
           "incident-open",
           `Cannot unblock work unit "${unitId}" while awaiting operator convergence resolution.`
+        );
+      }
+      if (unit.state === WorkUnitStates.needsHuman || unit.state === WorkUnitStates.blocked && unit.humanReason !== null) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "operator-channel-required",
+          `Cannot unblock work unit "${unitId}" via agent report while awaiting a person decision; only an operator-channel decision may clear a needs-human gate.`
         );
       }
       nextUnit = unblockWorkUnit(unit);
@@ -39005,7 +39030,13 @@ async function executeReport(session, rawArgs) {
             `Cannot resume work unit "${unitId}" via agent report while awaiting operator convergence resolution.`
           );
         }
-        nextUnit = resumeWorkUnitFromHuman(unit);
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "operator-channel-required",
+          `Cannot resume work unit "${unitId}" from needs-human via agent report; only an operator-channel decision may clear a needs-human gate.`
+        );
       } else {
         return refuseReport(
           store.state,
@@ -39218,6 +39249,23 @@ async function executeCampaignTool(context, rawArgs) {
     if (op === OperatorVerbs.decide) {
       const session2 = await context.getSession();
       sessionRoot = session2.root;
+      if (hasForbiddenOperatorDecisionArg(rawArgs)) {
+        const statusResult2 = await executeStatus(session2);
+        return toCampaignCallToolResult({
+          ok: false,
+          refused: true,
+          noDecision: true,
+          op: OperatorVerbs.decide,
+          state: statusResult2.state,
+          status: statusResult2.status,
+          digest: statusResult2.digest,
+          error: {
+            code: "operator-channel-required",
+            message: "Agent tool arguments cannot supply a charter decision or confirmation digest; decisions must arrive directly from the operator via MCP elicitation.",
+            retryable: false
+          }
+        });
+      }
       const elicit = context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
       const result = await executeOperatorDecide(session2, {
         elicit,
@@ -39228,6 +39276,23 @@ async function executeCampaignTool(context, rawArgs) {
     if (op === OperatorVerbs.amend) {
       const session2 = await context.getSession();
       sessionRoot = session2.root;
+      if (hasForbiddenOperatorDecisionArg(rawArgs)) {
+        const statusResult2 = await executeStatus(session2);
+        return toCampaignCallToolResult({
+          ok: false,
+          refused: true,
+          noDecision: true,
+          op: OperatorVerbs.amend,
+          state: statusResult2.state,
+          status: statusResult2.status,
+          digest: statusResult2.digest,
+          error: {
+            code: "operator-channel-required",
+            message: "Agent tool arguments cannot supply an amendment decision or confirmation digest; amendments must be decided directly by the operator via MCP elicitation.",
+            retryable: false
+          }
+        });
+      }
       const elicit = context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
       const amendment = isPlainObject12(rawArgs) ? rawArgs : void 0;
       const result = await executeOperatorAmend(session2, {
@@ -39379,6 +39444,21 @@ function toCampaignCallToolResult(result) {
     content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
     structuredContent: { ...result }
   };
+}
+var FORBIDDEN_OPERATOR_DECISION_KEYS = [
+  "decision",
+  "action",
+  "choice",
+  "digest",
+  "amendmentDigest",
+  "charterDigest",
+  "shortDigest"
+];
+function hasForbiddenOperatorDecisionArg(rawArgs) {
+  if (!isPlainObject12(rawArgs)) return false;
+  return FORBIDDEN_OPERATOR_DECISION_KEYS.some(
+    (key) => Object.hasOwn(rawArgs, key) && rawArgs[key] !== void 0
+  );
 }
 function isPlainObject12(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {

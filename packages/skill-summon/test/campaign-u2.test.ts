@@ -783,7 +783,7 @@ describe("campaign-u2: manifest rendering & U1 integration", () => {
     let callCount = 0;
     service.skillIndex = async (override?: string) => {
       callCount++;
-      if (callCount === 3) {
+      if (callCount === 2) {
         throw new Error("Simulated index backend outage");
       }
       return origSkillIndex(override);

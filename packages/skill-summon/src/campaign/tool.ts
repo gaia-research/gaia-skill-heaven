@@ -400,6 +400,24 @@ export async function executeCampaignTool(
     if (op === OperatorVerbs.decide) {
       const session = await context.getSession();
       sessionRoot = session.root;
+      if (hasForbiddenOperatorDecisionArg(rawArgs)) {
+        const statusResult = await executeStatus(session);
+        return toCampaignCallToolResult({
+          ok: false,
+          refused: true,
+          noDecision: true,
+          op: OperatorVerbs.decide,
+          state: statusResult.state,
+          status: statusResult.status,
+          digest: statusResult.digest,
+          error: {
+            code: "operator-channel-required",
+            message:
+              "Agent tool arguments cannot supply a charter decision or confirmation digest; decisions must arrive directly from the operator via MCP elicitation.",
+            retryable: false,
+          },
+        });
+      }
       const elicit: ElicitationClient =
         context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
       const result = await executeOperatorDecide(session, {
@@ -412,6 +430,24 @@ export async function executeCampaignTool(
     if (op === OperatorVerbs.amend) {
       const session = await context.getSession();
       sessionRoot = session.root;
+      if (hasForbiddenOperatorDecisionArg(rawArgs)) {
+        const statusResult = await executeStatus(session);
+        return toCampaignCallToolResult({
+          ok: false,
+          refused: true,
+          noDecision: true,
+          op: OperatorVerbs.amend,
+          state: statusResult.state,
+          status: statusResult.status,
+          digest: statusResult.digest,
+          error: {
+            code: "operator-channel-required",
+            message:
+              "Agent tool arguments cannot supply an amendment decision or confirmation digest; amendments must be decided directly by the operator via MCP elicitation.",
+            retryable: false,
+          },
+        });
+      }
       const elicit: ElicitationClient =
         context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
       const amendment = isPlainObject(rawArgs) ? rawArgs : undefined;
@@ -589,6 +625,23 @@ function toCampaignCallToolResult(
     content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
     structuredContent: { ...result },
   };
+}
+
+const FORBIDDEN_OPERATOR_DECISION_KEYS = [
+  "decision",
+  "action",
+  "choice",
+  "digest",
+  "amendmentDigest",
+  "charterDigest",
+  "shortDigest",
+] as const;
+
+function hasForbiddenOperatorDecisionArg(rawArgs: unknown): boolean {
+  if (!isPlainObject(rawArgs)) return false;
+  return FORBIDDEN_OPERATOR_DECISION_KEYS.some(
+    (key) => Object.hasOwn(rawArgs, key) && rawArgs[key] !== undefined,
+  );
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
