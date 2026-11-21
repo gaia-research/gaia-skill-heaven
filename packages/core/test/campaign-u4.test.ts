@@ -282,6 +282,52 @@ describe("U4 verify receipts (INV-U15, PR-5)", () => {
     expect(mismatchedExit.upgraded).toBe(false);
     expect(mismatchedExit.receipt.status).toBe(ReceiptStatuses.attested);
   });
+
+  it("rejects replayed receipts whose replayed digest or exit code differs from the original (F3)", () => {
+    const original = createAttestedReceipt({
+      unitId: "unit-a",
+      command: "npm test",
+      output: "pass",
+      exitCode: 0,
+    });
+    const validReplayed = upgradeReceiptOnReplay(original, {
+      command: "npm test",
+      outputSha256: original.outputSha256,
+      exitCode: 0,
+    }).receipt;
+    expect(parseVerifyReceipt(validReplayed)).toEqual(validReplayed);
+    expect(canReceiptCloseUnit(validReplayed, "unit-a", ["npm test"])).toBe(true);
+
+    const mismatchedDigestReplayed = {
+      ...validReplayed,
+      replayedOutputSha256: computeOutputDigest("different-output"),
+    };
+    expect(parseVerifyReceipt(mismatchedDigestReplayed)).toBeNull();
+    expect(canReceiptCloseUnit(mismatchedDigestReplayed, "unit-a", ["npm test"])).toBe(false);
+    expect(parseVerifyReceiptLines(`${JSON.stringify(mismatchedDigestReplayed)}\n`).ok).toBe(false);
+
+    const mismatchedExitReplayed = {
+      ...validReplayed,
+      replayedExitCode: 1,
+    };
+    expect(parseVerifyReceipt(mismatchedExitReplayed)).toBeNull();
+    expect(canReceiptCloseUnit(mismatchedExitReplayed, "unit-a", ["npm test"])).toBe(false);
+    expect(parseVerifyReceiptLines(`${JSON.stringify(mismatchedExitReplayed)}\n`).ok).toBe(false);
+
+    const failingOriginalMatchedReplay = {
+      ...createAttestedReceipt({
+        unitId: "unit-a",
+        command: "npm test",
+        output: "fail",
+        exitCode: 1,
+      }),
+      status: ReceiptStatuses.replayed,
+      replayedExitCode: 0,
+      replayedOutputSha256: computeOutputDigest("fail"),
+    };
+    expect(parseVerifyReceipt(failingOriginalMatchedReplay)).toBeNull();
+    expect(canReceiptCloseUnit(failingOriginalMatchedReplay, "unit-a", ["npm test"])).toBe(false);
+  });
 });
 
 describe("U4 work-unit state machine and bounds", () => {
@@ -466,6 +512,64 @@ describe("U4 queue ordering, PR-9 independence, and regrouping checkpoints", () 
     });
     expect(postDecision.queue.checkpointCount).toBe(1);
     expect(parseWorkUnitQueueState(postDecision.queue)).toEqual(postDecision.queue);
+  });
+
+  it("requires a checkpoint when regrouping an already-approved queue even with approved=false, including after an amendment (F4)", () => {
+    const batchesA = [
+      { id: "batch-1", unitIds: ["unit-a"] },
+      { id: "batch-2", unitIds: ["unit-b"] },
+    ];
+    const batchesB = [{ id: "batch-merged", unitIds: ["unit-a", "unit-b"] }];
+
+    // 1. Queue built with decisionsApproved: true
+    const builtApproved = buildWorkUnitQueue(makeCharter(), { decisionsApproved: true });
+    const regroupedFromApproved = regroupWorkUnits(builtApproved, batchesA, false);
+    expect(regroupedFromApproved.checkpointRequired).toBe(true);
+    expect(regroupedFromApproved.checkpoint).toEqual({
+      decision: D.checkpoint,
+      signal: "checkpoint-request",
+      checkpointCount: 1,
+      batchIds: ["batch-1", "batch-2"],
+    });
+    expect(regroupedFromApproved.queue.checkpointCount).toBe(1);
+    expect(regroupedFromApproved.queue.decisionsApproved).toBe(true);
+
+    // 2. Queue transitioned to approved via prior regroup(..., true), then regrouped with false
+    const unapprovedQueue = buildWorkUnitQueue(makeCharter());
+    const firstCheckpoint = regroupWorkUnits(unapprovedQueue, batchesA, true);
+    const secondRegroupWithFalse = regroupWorkUnits(firstCheckpoint.queue, batchesB, false);
+    expect(secondRegroupWithFalse.checkpointRequired).toBe(true);
+    expect(secondRegroupWithFalse.checkpoint).toEqual({
+      decision: D.checkpoint,
+      signal: "checkpoint-request",
+      checkpointCount: 2,
+      batchIds: ["batch-merged"],
+    });
+    expect(secondRegroupWithFalse.queue.checkpointCount).toBe(2);
+    expect(secondRegroupWithFalse.queue.decisionsApproved).toBe(true);
+
+    // 3. Post-amendment scenario: O.amend resets engine state.approved to false while persisted queue retains decisionsApproved: true
+    const charter1 = makeCharter();
+    const charter2 = makeCharter({ revision: 2, goal: "Amended goal" });
+    const postAmendReplay = replayCampaign([
+      ...setupCampaign(charter1),
+      operator({ op: O.amend, charter: charter2 }),
+    ]);
+    expect(postAmendReplay.final.approved).toBe(false);
+    const postAmendRegroup = regroupWorkUnits(
+      firstCheckpoint.queue,
+      batchesB,
+      postAmendReplay.final.approved,
+    );
+    expect(postAmendRegroup.checkpointRequired).toBe(true);
+    expect(postAmendRegroup.checkpoint).toEqual({
+      decision: D.checkpoint,
+      signal: "checkpoint-request",
+      checkpointCount: 2,
+      batchIds: ["batch-merged"],
+    });
+    expect(postAmendRegroup.queue.checkpointCount).toBe(2);
+    expect(postAmendRegroup.queue.decisionsApproved).toBe(true);
   });
 
   it("rejects dependency cycles, unknown dependencies, and invalid regroup batches", () => {
