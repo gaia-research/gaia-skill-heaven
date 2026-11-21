@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2, D025-R6 and U7 in progress and waiting at the Antigravity quota wall (reset about 10:35); phase 2 of the D-025 review under way; U9 to follow",
+ "status": "EXECUTING under D-047 and D-049: D025-R2, D025-R6, U7, TREE-ARBOR and TREE-INDEX continue as Pi lanes (Sol xhigh, openai-codex); U10 briefed; phase 2 of the D-025 review and U9 to follow",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -189,7 +189,8 @@
    "scope": "End-to-end proof, evidence, availability copy",
    "after": [
     "U7",
-    "U8"
+    "U8",
+    "U10"
    ],
    "tier": "heavy",
    "team": null,
@@ -199,6 +200,50 @@
    "head": null,
    "terra": "pending",
    "status": "waiting"
+  },
+  {
+   "id": "U10",
+   "scope": "The runtime follows the canon Tree (live read path, local persistence, local sources, bundled copy as disclosed last resort)",
+   "after": [
+    "U5",
+    "D025-R2",
+    "D025-R6",
+    "TREE-INDEX"
+   ],
+   "tier": "heavy",
+   "team": null,
+   "worker": null,
+   "branch": "feat/ws6-ultra-u10",
+   "pr": null,
+   "head": null,
+   "terra": "pending",
+   "status": "waiting (D-047)"
+  },
+  {
+   "id": "TREE-ARBOR",
+   "scope": "gaia-skill-tree: propose human-led Arbor claims for the skills the deleted table flagged",
+   "after": [],
+   "tier": "standard",
+   "team": null,
+   "worker": "Pi: Sol xhigh lead (agy Argon lead capped before writing anything)",
+   "branch": "arbor/ultra-126-human-led (gaia-skill-tree)",
+   "pr": null,
+   "head": null,
+   "terra": "pending",
+   "status": "in progress (Pi lead, Sol xhigh)"
+  },
+  {
+   "id": "TREE-INDEX",
+   "scope": "gaia-skill-tree: build the retrieval index in Tree CI and publish it as an Arbor projection",
+   "after": [],
+   "tier": "heavy",
+   "team": null,
+   "worker": "Pi: Sol xhigh lead (agy Argon lead capped before writing anything)",
+   "branch": "arbor/ultra-126-retrieval-index (gaia-skill-tree)",
+   "pr": null,
+   "head": null,
+   "terra": "pending",
+   "status": "in progress (Pi lead, Sol xhigh)"
   }
  ],
  "probes": [
@@ -1176,8 +1221,66 @@
    "authority": "Founder",
    "reversible": true,
    "terra": "not applicable",
-   "outcome": "pending",
-   "risk": "This reverses the part of D-029 that retired Argon, for lanes switched by the orchestrator. The three lanes change model mid-unit; each handoff must say which model did which part. The Tree change needs a schema change in three schema folders, the index generator and regenerated artifacts, and its merge into the Tree's main is the founder's. Until a Tree release carries the field and skill-heaven's bundled catalog is refreshed from it, the interim table stays as the safeguard in skill-heaven."
+   "outcome": "roster part done: three lanes switched to Gemini 4 Argon (High), solo. Tree edit on hold pending the founder's confirmation on corrected facts.",
+   "risk": "This reverses the part of D-029 that retired Argon, for lanes switched by the orchestrator. The three lanes change model mid-unit; each handoff must say which model did which part. The Tree change needs a schema change in three schema folders, the index generator and regenerated artifacts, and its merge into the Tree's main is the founder's. Until a Tree release carries the field and skill-heaven's bundled catalog is refreshed from it, the interim table stays as the safeguard in skill-heaven.",
+   "correction": "2026-11-22, same day: the problem statement above is wrong on one fact, and the founder decided on it. Arbor does not have one profile. On the Tree's main branch it has 22 runtime files and 28 claims (15 skills with a human-led claim, 13 with a model-led one), as the plan's section 1.3 already said; the orchestrator had read a local checkout on another branch. Two of the 66 classed skills already carry a human-led claim. The Tree's own handoff for this consumer (arbor-i-seed-2026-11-10/HANDOFF.md, section 12) also says a separate human authorization requirement is not in Arbor: it comes from the source's disable-model-invocation flag, harness permissions and the ratified charter. The Tree edit is on hold until the founder has seen the corrected facts; the roster part of this decision (Argon, solo) is not affected."
+  },
+  {
+   "id": "D-047",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "plan, SPEC, PLAN, D025-R6, U10, gaia-skill-tree",
+   "problem": "The orchestrator reported that the docs agree with the founder on who owns skill facts but not on timing: SPEC section 3.3 made a committed index 'the only thing a summon reads to rank' and called it offline by construction, so a Tree change reaches no one until Skill Heaven rebuilds and ships. It also corrected its own figure for Arbor (22 skills and 28 claims on the Tree's main, not one profile).",
+   "options": [
+    "Keep SPEC 3.3 and treat a live read as a later issue",
+    "Follow the canon Tree and fix every doc, brief and code path that says otherwise"
+   ],
+   "selected": "Founder, 2026-11-22: SPEC 3.3 is not correct. Arbor is canon; all Tree changes are canon. If Skill Heaven's default source points at the canon Tree, it follows the canon Tree, not the bundled skills, which are a different thing from the Tree. Anything changed in the Tree must not affect Skill Ultra: it only changes the data Skill Ultra uses. 'Local, no network' was misunderstood: it means that once a summon is invoked it persists locally, and that with no network a Tree or repository reachable locally is used instead of depending on the network. Everything against the boundary is to follow the boundary; the orchestrator updates every polluted brief and doc; the masterplan is to be pristine at the founder's final review, with the Arbor change landing at the same time when the founder merges. New Arbor proposals are to be made now; the founder will include a Tree dev branch for review. Orchestrator actions: SPEC 3.3, PLAN and the campaign plan amended (sections 3.3 and 5.10, unit U10); COMMON.md carries the boundary for every lane; F31 rewritten so repair lane 6 deletes the catalog table, its checksum, the wording patterns and the denyListClass field, and the gate reads Arbor, the skill's own flag and the charter; lane TREE-ARBOR proposes human-led claims in the Tree; unit U10 brings the read path to the ruling.",
+   "reason": "Founder's words: \"spec 3.3 is not the correct one. Arbor is canon.\"; \"Anything I change in the tree should NOT affect skill ultra, it will ONLY affect the data that ultra uses.\"; \"once you INVOKE a summon, THAT summon persists locally. AND if you invoke a summon with no network BUT the tree or repo is reachable LOCALLY, IT SHOULD summon it LOCALLY instead of being dependent on the network.\"; \"ALL TREE CHANGES ARE CANON. If skill heaven default points to the CANON TREE, it follows THE CANON TREE, not the 'bundled skills' that are TOTALLY DIFFERENT from the tree.\"; \"Update any polluted briefs or docs--this is your task. I want the skill ultra masterplan pristine by my final review later, with arbor landing at the same time once I merge.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "docs and briefs amended; D025-R6 and D025-R2 told to re-read; TREE-ARBOR dispatched; U10 briefed, to start after D025-R2 and D025-R6 merge",
+   "risk": "This supersedes D-046's invocation field (the founder chose Arbor after the corrected facts) and the interim-table parts of D-042 and D-045. After repair lane 6, what keeps a publishing skill off a campaign's automatic path is Tree data (Arbor claims, the skill's own flag) and the charter; a publishing skill the Tree does not mark is summonable. U10 is a heavy unit in the retrieval layer: the admission floor was calibrated on the committed corpus, so the reach gates are re-measured and a regression is reported, not tuned away; persisting a live read may raise the P3 question already open as F21. Until U10 lands, SPEC 3.3 says in its own text that the code does not yet follow the live Tree. The Tree branch must merge with PR #256 or the gate ships without the claims the deleted table stood for."
+  },
+  {
+   "id": "D-048",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "TREE-INDEX, U10, SPEC",
+   "problem": "The bundled index is more than a copy of the Tree: skill-heaven's build adds generated search terms per skill and a calibrated refusal floor, neither of which the Tree publishes. Reading the live Tree as D-047 requires would therefore rank on a plainer index.",
+   "options": [
+    "Keep the build in skill-heaven and join its enrichment to the live Tree",
+    "The Tree builds and publishes the index"
+   ],
+   "selected": "Founder, 2026-11-22: the index file is to be built by the Tree, possibly in CI, not in skill-heaven, and it is now owned by Arbor. Orchestrator actions: SPEC 3.1 and 3.3 and plan 5.10 amended; lane TREE-INDEX (gaia-skill-tree) moves the build, the expansions data and the plan step into the Tree and publishes the index as an Arbor projection, with byte parity against today's artifact as the proof; U10 reads what the Tree publishes and removes the build from this repository. The ranker, the refusal floor and the benchmark stay in skill-heaven, because they are how Skill Heaven searches and not facts about skills.",
+   "reason": "Founder's words: \"This json should be built by the tree possibly in CI, not in skill heaven. AND this is now owned by Arbor.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "TREE-INDEX briefed and dispatched; U10's brief updated",
+   "risk": "Keeping the floor on the skill-heaven side is the orchestrator's reading of the ruling, not the founder's words: say so at final review. The floor was calibrated on one corpus and the Tree's index will move with every Tree change, so refusal behaviour can drift until the open plan item R2 (a scale-free criterion) is done; U10 re-measures and reports. Generating expansions needs a model, so it stays a reviewed data change in the Tree and not a CI step: a newly curated skill is published unenriched until someone generates its terms."
+  },
+  {
+   "id": "D-049",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "Argon reached its usage cap on all five lanes on the morning of 2026-11-22 (the pane reports a reset in about 158 hours). Neon and Hydrogen were already capped.",
+   "options": [
+    "Wait for the reset",
+    "Move the lanes to the Pi team"
+   ],
+   "selected": "Founder, 2026-11-22: clear up and archive the agy lanes and close their herdr tabs for cost calculation later. New roster: Pi on the openai-codex provider only; lead Sol xhigh; subagents worker-luna-shared (high, xhigh, max), worker-terra-shared (medium, high, xhigh) and worker-sol-shared (low, medium, high) only; advisor-astra-shared is unlocked for specific forks so the Pi team can handle them alone. Reviews move to the openai provider: the reviewer agent is changed to use it instead of openai-codex (agent edit authorized). Done by the orchestrator: the uncommitted work of each lane saved as a patch beside its archive; five agy sessions archived and their tabs closed; ~/.pi/agent/agents/reviewer.md changed from openai-codex/gpt-6.1-terra:high to openai/gpt-6.1-terra:high (backup kept beside it) and confirmed with one run; COMMON.md carries the new roster and a take-over procedure; five Pi leads dispatched on the same worktrees.",
+   "reason": "Founder's words: \"Quota reached for argon on all lanes. Clear up agy and archive them. new roster: pi -> openai-codex provider only: Sol Xhigh, dispatching subagents: worker-luna-shared (high,xhigh,max), worker-terra-shared (med,high,xhigh), worker-sol-shared (low,med,high) only. 'advisor-astra-shared' subagent is unlocked for specific forks so that Pi team alone can handle such cases. Clear up herdr once archived for cost calculations later. Reviews will now be moved to 'openai' provider--change 'reviewer' subagent to be using that instead of openai-codex. Agent edit authorized. Proceed now.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "done; lanes continue as Pi lanes",
+   "risk": "Each unit now has work from up to three models (Neon Orchestrator, Argon, Sol); each handoff must say which did which. Repair lanes 2 and 6 were built through several revisions of their briefs on 2026-11-22, so the new leads must check the code against the final wording before continuing. Where a lane was dispatched as: repair lane 2 (source committed at 7fdd0aa, in its Terra loop), repair lane 6 (13 files uncommitted), U7 (probes P2 to P5 recorded, 2 files uncommitted), TREE-ARBOR and TREE-INDEX (nothing written). The orchestrator's own D-025 slices also move to the reviewer on the openai provider."
   }
  ],
  "blockers": [],
@@ -1189,28 +1292,36 @@
    "question": "The harness-session index (packages/skill-summon/src/summon/session.ts, added in U0b) keeps locator hints in a private directory under the temp root, outside any session directory. The plan says nothing is written outside the session's disposable directory and that P3 holds without exception. Keep the index and narrow the plan's statement, or replace the index?",
    "recommendation": "Keep the index and state the exception: it lives in the temp root in an owner-only directory, holds only paths to session directories, is never trusted on its own (re-attach still applies the disposable-root and session-id checks to the directory it points at), and losing it loses no data. Replacing it means scanning the temp root for session directories on start, which U0b removed after review.",
    "blocks": "Nothing in flight. It must be settled before PR #256 is marked ready."
+  },
+  {
+   "id": "TREE-MERGE",
+   "date": "2026-11-22",
+   "decision": "D-047",
+   "question": "The Arbor claims lane (TREE-ARBOR) opens a draft pull request into dev/arbor-ultra-126 in gaia-skill-tree. It is to be reviewed and merged by the founder together with PR #256.",
+   "recommendation": "Merge the Tree branch first or at the same time; Skill Heaven's gate no longer carries the table those claims replace.",
+   "blocks": "Final merge of PR #256."
   }
  ],
  "updatedAt": "2026-11-22",
  "quota": {
-  "asOf": "2026-11-22T06:35:00-08:00",
+  "asOf": "2026-11-22T07:40:00-08:00",
   "pools": [
    {
     "pool": "openai",
-    "covers": "Pi lead (Sol) + Luna/Terra/Sol workers",
-    "state": "nearly exhausted: week ~97% (Pi statusline, 2026-11-18); Pi team paused by founder",
+    "covers": "Terra reviewer (Pi reviewer agent, openai/gpt-6.1-terra:high) from 2026-11-22 (D-049)",
+    "state": "in use for reviews only; one confirming run completed 2026-11-22",
     "resetAt": null
    },
    {
     "pool": "openai-codex",
-    "covers": "Terra reviewer (pi-reviewer)",
-    "state": "available (founder 2026-11-18; reviewer-shared answered, model openai-codex/gpt-6.1-terra:high confirmed); lanes use --agent reviewer-shared (max_retries 0, fallback is the same model)",
+    "covers": "Pi lanes: Sol xhigh lead; worker-luna-shared, worker-terra-shared, worker-sol-shared; advisor-astra-shared (D-049)",
+    "state": "in use from 2026-11-22",
     "resetAt": null
    },
    {
     "pool": "antigravity",
     "covers": "Neon Orchestrator leads; Hydrogen and Neon workers; Opus medium escalation (agy lanes)",
-    "state": "second quota wall at about 06:18 on 2026-11-22, on the account the founder switched to at about 05:30; the pane reports a reset in about 4 h 13 min (about 10:35). Repair lanes 2 and 6 stopped mid-work with their changes in their worktrees (lane 2 partly committed at 931ed6f; lane 6 uncommitted); U7 was mid-probe (P2 3/3 in all four cells, P3 5/5 so far). No model substituted; sessions left open so they can continue with their context. Founder ruling D-046: lanes continue on Gemini 4 Argon (high), solo, in the same sessions; stop if Argon is capped too.",
+    "state": "capped for the week on 2026-11-22 (Neon and Hydrogen at 06:18; Argon later the same morning, reset reported in about 158 hours). Not used by any lane (D-049).",
     "resetAt": null
    },
    {
