@@ -119,9 +119,11 @@ rationale that this file does not supply.
 
 ## 8. Known gap until this is locked in
 
-A newly curated skill that publishes, that Arbor does not yet mark human-led, and whose
-description matches none of the patterns, can be summoned by a campaign without a
-per-skill request. The founder accepted this on 2026-11-22 (D-045).
+A newly curated skill that publishes, that the Tree does not mark human-invoked, and
+whose description matches none of the patterns, can be summoned by a campaign without a
+per-skill request. Today the Tree marks no skill human-invoked, so the interim table is
+the only thing holding the 66 back. The founder's answer on 2026-11-22 was to edit the
+Tree to say what the table says (D-046 in `../campaign.json`).
 
 ## Regenerating the data file
 

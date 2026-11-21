@@ -1158,7 +1158,26 @@
    "reversible": true,
    "terra": "not applicable",
    "outcome": "brief D025-R6.md rewritten and the lane told to re-read; research preserved in docs/evidence/ultra-126/arbor-handoff/ (README.md, publish-class-rulings.json); Tree-side request filed as gaia-skill-tree#2488; gaia-skill-heaven#281 reframed",
-   "risk": "Knowingly left open until Arbor carries the fact: a newly curated publishing skill that Arbor does not yet mark human-invoked, and whose description matches none of the interim wording patterns, can be summoned by a campaign. The part of D-042 that made unreviewed Tree skills refused is superseded. Terra asked twice, during U5, that no catalog skill be left to wording patterns alone; that requirement is withdrawn by this ruling, and the delta slice is told so."
+   "risk": "Left open by this ruling as the orchestrator read it: a newly curated publishing skill that Arbor does not yet mark human-invoked, and whose description matches none of the interim wording patterns, can be summoned by a campaign. Correction, same day: an earlier version of this entry said the founder accepted that gap. The founder was never asked in those words; it was the orchestrator's inference from the ruling. When it was put to the founder plainly (the Tree marks no skill human-invoked today and Arbor has one profile, so the interim table is the only working safeguard), the founder's answer was to edit the Tree to say what the table says (D-046). The part of D-042 that made unreviewed Tree skills refused is superseded. Terra asked twice, during U5, that no catalog skill be left to wording patterns alone; that requirement is withdrawn by this ruling, and the delta slice is told so."
+  },
+  {
+   "id": "D-046",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "D025-R2, D025-R6, U7, gaia-skill-tree",
+   "problem": "Two things put to the founder. (1) The Tree marks no skill human-invoked today (the named-skill schema has no such field; the 'invocation: any' Skill Ultra sees is a default filled in on the skill-heaven side) and Arbor has one profile, so the interim 400-row table is the only working safeguard against a campaign summoning a publishing skill. (2) The Neon and Hydrogen pool hit its usage cap a second time at about 06:18, with three lanes mid-work.",
+   "options": [
+    "Tree: a new invocation field / tags / Arbor declarations",
+    "Lanes: wait for the reset / a Claude Sonnet subagent / the orchestrator implements / switch the lanes to Argon"
+   ],
+   "selected": "Founder, 2026-11-22. (1) Edit the Tree to say what the table says, using an invocation field for now. The founder notes that human-led and model-led invocation is only the mechanism for now, because Hell and Heaven stamps do not exist yet; stamps will be the authoritative source, and campaigns will come to rely on Hell (explore) and Heaven (converge), not on the invocation field. An issue is to be filed on the Tree to update the consuming behaviour later, with invocation described as a heuristic for what the stamps will say. (2) Switch the lanes to Gemini 4 Argon, medium or high, solo, in the same lane context; compacting is allowed. The Tree edit is done by agy Argon. Sonnet may be used later only when the founder authorizes it. When the agy lanes are usage capped, stop.",
+   "reason": "Founder's words: \"I'm recommending to EDIT the tree to what the current list says.\"; \"put invocation now -- file an issue to skill tree to update this consuming behavior later, with invocation as heuristic to what hell heaven stamps will be.\"; \"switch to gemini 4 argon medium or high solo to finish the same lane context. Compacting allowed.\"; \"agy argon, as I've sent in the prompt. Sonnet is fine later--I'll authorize. But right now, stop once agy lanes are usage capped.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "pending",
+   "risk": "This reverses the part of D-029 that retired Argon, for lanes switched by the orchestrator. The three lanes change model mid-unit; each handoff must say which model did which part. The Tree change needs a schema change in three schema folders, the index generator and regenerated artifacts, and its merge into the Tree's main is the founder's. Until a Tree release carries the field and skill-heaven's bundled catalog is refreshed from it, the interim table stays as the safeguard in skill-heaven."
   }
  ],
  "blockers": [],
@@ -1191,7 +1210,7 @@
    {
     "pool": "antigravity",
     "covers": "Neon Orchestrator leads; Hydrogen and Neon workers; Opus medium escalation (agy lanes)",
-    "state": "second quota wall at about 06:18 on 2026-11-22, on the account the founder switched to at about 05:30; the pane reports a reset in about 4 h 13 min (about 10:35). Repair lanes 2 and 6 stopped mid-work with their changes in their worktrees (lane 2 partly committed at 931ed6f; lane 6 uncommitted); U7 was mid-probe (P2 3/3 in all four cells, P3 5/5 so far). No model substituted; sessions left open so they can continue with their context.",
+    "state": "second quota wall at about 06:18 on 2026-11-22, on the account the founder switched to at about 05:30; the pane reports a reset in about 4 h 13 min (about 10:35). Repair lanes 2 and 6 stopped mid-work with their changes in their worktrees (lane 2 partly committed at 931ed6f; lane 6 uncommitted); U7 was mid-probe (P2 3/3 in all four cells, P3 5/5 so far). No model substituted; sessions left open so they can continue with their context. Founder ruling D-046: lanes continue on Gemini 4 Argon (high), solo, in the same sessions; stop if Argon is capped too.",
     "resetAt": null
    },
    {
