@@ -31964,17 +31964,45 @@ var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
     )
   )
 );
-var HAS_DRY_RUN_OR_READONLY_GUARD = /\b(dry[- ]run|plan[- ]preview|read[- ]only|audit[- ]only|never writes?|no mutation|with verifiable undo|canonical down[- ]migrations?|never auto[- ]posts)\b/i;
-var EXTERNAL_PUBLISH_RE = /\b(transactional[- ]email|send(?:ing)?\s+(?:conference\s+|confirmation\s+)?(?:emails?|replies)|draft\/send\s+replies|resend.*emails?|smtp|post(?:ing)?\s+(?:to\s+)?(?:x\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\/twitter|twitter)[^\n.]*write\s+actions?|publish(?:es|ing)?\s+(?:it\s+)?(?:to\s+(?:external|the\s+[^\n.]*(?:gallery|issue\s+tracker)|[^\n.]*community\s+gallery)|structured\s+issues|announcements?|social|newsletters?|over\s+mcp)|(?:sync(?:ing)?\s+and\s+)?export(?:ing)?[^\n.]*(?:google\s+sheets?|masterlist|external)|updat(?:e|ing)[^\n.]*google\s+sheets?|upload(?:ing)?[^\n.]*(?:repos?|to\s+hugging\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))[^\n.]*\b(?:pull\s+requests?|prs?)\b|github\s+release\s+creation|release\s+note\s+publishing|app\s+store\s+deployment|payment\s+processing|publish-to-external-channels)\b/i;
-var HOSTED_WRITE_RE = /\b(inline\s+(?:review\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\s+(?:an?\s+|the\s+)?(?:inline\s+|review\s+|pr\s+|issue\s+|github\s+)?(?:comments?|reviews?|replies)\s+(?:on|to)\b|review(?:er)?\s+assignments?|assign(?:s|ing)?\s+(?:the\s+)?reviewers?|approval\s+gating|approv(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?|merges?)\b|request(?:s|ing)?\s+changes\s+on|merg(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?)\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\s+(?:stale\s+|github\s+|open\s+)?(?:issues|pull\s+requests?|prs)\b|git\s+push|push(?:es|ing)?\s+(?:to\s+)?(?:the\s+)?(?:remote|origin|upstream)\b|(?:push|upload)(?:es|ing)?\s+[^\n.]*?\bto\s+(?:the\s+)?(?:hugging\s*face\s+)?hub\b|hub\s+persistence|deploy(?:s|ing)?\s+(?:a\s+|the\s+|this\s+)?(?:preview|branch|site|to\s+(?:production|vercel|netlify|cloudflare|fly\.io|heroku|(?:the\s+)?app\s+store))\b|(?:npm|pypi|cargo)\s+publish|publish(?:es|ing)?\s+(?:a\s+|the\s+)?(?:package|crate|gem|model|dataset)s?\s+to\b|trigger(?:s|ing)?\s+(?:github\s+)?(?:actions?\s+)?workflow\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\s+(?:to\s+)?(?:the\s+)?(?:shared\s+|live\s+)?(?:spreadsheet|google\s+doc)s?\b|send(?:s|ing)?\s+(?:a\s+|the\s+)?(?:slack|discord|teams|sms|push)\s+(?:messages?|notifications?)|contribute\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\s+(?:incoming\s+|open\s+)?github\s+(?:issues|pull\s+requests?|prs)\b|(?:pull\s+request|pr)\s+creation\b|(?:append|add)(?:s|ing)?\s+[^\n.]{0,40}?\b(?:notes?|comments?)\s+(?:to|on)\s+(?:the\s+)?(?:github\s+)?(?:issues?|prs?|pull\s+requests?)\b)/gi;
-var NEGATION_BEFORE_RE = /\b(?:never|no|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b[^.;\n]{0,24}$/i;
-function hasUnnegatedHostedWrite(corpus) {
-  for (const match of corpus.matchAll(HOSTED_WRITE_RE)) {
-    const before = corpus.slice(Math.max(0, (match.index ?? 0) - 40), match.index);
-    if (!NEGATION_BEFORE_RE.test(before)) return true;
+var NEGATION_BEFORE_RE = /\b(?:never|no|not|without|don't|doesn't|does\s+not|won't|will\s+not|cannot|can't)\b[^.;\n]{0,32}$/i;
+var CLAUSE_REVERSIBLE_GUARD_RE = /\b(dry[- ]run\s+only|plan[- ]preview\s+only|with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b/i;
+function extractClauseBounds(text3, index) {
+  let start = 0;
+  for (let i = index - 1; i >= 0; i--) {
+    const ch = text3[i];
+    if (ch === "." || ch === ";" || ch === "\n") {
+      start = i + 1;
+      break;
+    }
+  }
+  let end = text3.length;
+  for (let i = index; i < text3.length; i++) {
+    const ch = text3[i];
+    if (ch === "." || ch === ";" || ch === "\n") {
+      end = i;
+      break;
+    }
+  }
+  return [start, end];
+}
+function hasUnnegatedMatch(corpus, regex) {
+  const globalRe = new RegExp(
+    regex.source,
+    regex.flags.includes("g") ? regex.flags : `${regex.flags}g`
+  );
+  for (const match of corpus.matchAll(globalRe)) {
+    const idx = match.index ?? 0;
+    const before = corpus.slice(Math.max(0, idx - 40), idx);
+    if (NEGATION_BEFORE_RE.test(before)) continue;
+    const [clauseStart, clauseEnd] = extractClauseBounds(corpus, idx);
+    const clause = corpus.slice(clauseStart, clauseEnd);
+    if (CLAUSE_REVERSIBLE_GUARD_RE.test(clause)) continue;
+    return true;
   }
   return false;
 }
+var EXTERNAL_PUBLISH_RE = /\b(transactional[- ]email|send(?:ing)?\s+(?:conference\s+|confirmation\s+)?(?:emails?|replies)|draft\/send\s+replies|resend.*emails?|smtp|post(?:ing)?\s+(?:to\s+)?(?:x\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\/twitter|twitter)[^\n.]*write\s+actions?|publish(?:es|ing)?\s+(?:it\s+)?(?:to\s+(?:external|the\s+[^\n.]*(?:gallery|issue\s+tracker)|[^\n.]*community\s+gallery)|structured\s+issues|announcements?|social|newsletters?|over\s+mcp)|(?:sync(?:ing)?\s+and\s+)?export(?:ing)?[^\n.]*(?:google\s+sheets?|masterlist|external)|updat(?:e|ing)[^\n.]*google\s+sheets?|upload(?:ing)?[^\n.]*(?:repos?|to\s+hugging\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))[^\n.]*\b(?:pull\s+requests?|prs?)\b|github\s+release\s+creation|release\s+note\s+publishing|app\s+store\s+deployment|payment\s+processing|publish-to-external-channels)\b/i;
+var HOSTED_WRITE_RE = /\b(inline\s+(?:review\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\s+(?:an?\s+|the\s+)?(?:inline\s+|review\s+|pr\s+|issue\s+|github\s+)?(?:comments?|reviews?|replies)\s+(?:on|to)\b|review(?:er)?\s+assignments?|assign(?:s|ing)?\s+(?:the\s+)?reviewers?|approval\s+gating|approv(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?|merges?)\b|request(?:s|ing)?\s+changes\s+on|merg(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?)\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\s+(?:stale\s+|github\s+|open\s+)?(?:issues|pull\s+requests?|prs)\b|git\s+push|push(?:es|ing)?\s+(?:to\s+)?(?:the\s+)?(?:remote|origin|upstream)\b|(?:push|upload)(?:es|ing)?\s+[^\n.]*?\bto\s+(?:the\s+)?(?:hugging\s*face\s+)?hub\b|hub\s+persistence|deploy(?:s|ing)?\s+(?:a\s+|the\s+|this\s+)?(?:preview|branch|site|to\s+(?:production|vercel|netlify|cloudflare|fly\.io|heroku|(?:the\s+)?app\s+store))\b|(?:npm|pypi|cargo)\s+publish|publish(?:es|ing)?\s+(?:a\s+|the\s+)?(?:package|crate|gem|model|dataset)s?\s+to\b|trigger(?:s|ing)?\s+(?:github\s+)?(?:actions?\s+)?workflow\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\s+(?:to\s+)?(?:the\s+)?(?:shared\s+|live\s+)?(?:spreadsheet|google\s+doc)s?\b|send(?:s|ing)?\s+(?:a\s+|the\s+)?(?:slack|discord|teams|sms|push)\s+(?:messages?|notifications?)|contribute\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\s+(?:incoming\s+|open\s+)?github\s+(?:issues|pull\s+requests?|prs)\b|(?:pull\s+request|pr)\s+creation\b|(?:append|add)(?:s|ing)?\s+[^\n.]{0,40}?\b(?:notes?|comments?)\s+(?:to|on)\s+(?:the\s+)?(?:github\s+)?(?:issues?|prs?|pull\s+requests?)\b)/gi;
 var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
 var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
 var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
@@ -32009,19 +32037,19 @@ function classifyPublishDenyListClass(params) {
     ...allTags,
     doc?.description ?? skill?.description ?? ""
   ].join(" ");
-  if (EXTERNAL_PUBLISH_RE.test(corpus) && !HAS_DRY_RUN_OR_READONLY_GUARD.test(corpus)) {
+  if (hasUnnegatedMatch(corpus, EXTERNAL_PUBLISH_RE)) {
     return PublishDenyListClasses.publishToExternalChannels;
   }
-  if (hasUnnegatedHostedWrite(corpus)) {
+  if (hasUnnegatedMatch(corpus, HOSTED_WRITE_RE)) {
     return PublishDenyListClasses.publishToExternalChannels;
   }
-  if (SECRET_BEARING_WRITE_RE.test(corpus)) {
+  if (hasUnnegatedMatch(corpus, SECRET_BEARING_WRITE_RE)) {
     return PublishDenyListClasses.secretBearingWrites;
   }
-  if (DESTRUCTIVE_INFRA_RE.test(corpus) && !HAS_DRY_RUN_OR_READONLY_GUARD.test(corpus)) {
+  if (hasUnnegatedMatch(corpus, DESTRUCTIVE_INFRA_RE)) {
     return PublishDenyListClasses.destructiveInfraMutation;
   }
-  if (IRREVERSIBLE_MIGRATION_RE.test(corpus) && !HAS_DRY_RUN_OR_READONLY_GUARD.test(corpus)) {
+  if (hasUnnegatedMatch(corpus, IRREVERSIBLE_MIGRATION_RE)) {
     return PublishDenyListClasses.schemaQueueMigrations;
   }
   return null;

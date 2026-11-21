@@ -1316,6 +1316,56 @@ describe("U5 summon gate under a campaign", () => {
         },
       }),
     ).toBeNull();
+    // Optional or separate-clause guards must NEVER cancel a T8 destructive/publish action
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/optional-dryrun-drop-column",
+          name: "Schema Column Remover",
+          description:
+            "Dry-run available; migrate a production database schema by dropping a column.",
+          tags: ["migration"],
+          genericSkillRef: "database",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.schemaQueueMigrations);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/optional-dryrun-infra-destroy",
+          name: "Infra Teardown",
+          description:
+            "Dry-run available; terraform destroy production database and DNS.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/optional-dryrun-smtp",
+          name: "SMTP Broadcaster",
+          description:
+            "Read-only preview available; sending emails via SMTP relay.",
+          tags: ["email"],
+          genericSkillRef: "messaging",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    // Same-clause reversible/negated guards keep genuinely safe descriptions unflagged
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/reversible-schema-preview",
+          name: "Reversible Migration Checker",
+          description:
+            "Irreversible schema migrations risk check: dry-run only with canonical down-migrations.",
+          tags: ["database"],
+          genericSkillRef: "testing",
+        },
+      }),
+    ).toBeNull();
 
     // Non-catalog GitHub PR review / inline comment / assignment / approval wording
     for (const description of [
