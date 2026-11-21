@@ -80,7 +80,7 @@ Arbor's contract lets one skill carry both facets under different conditions. Th
 does not read the conditions; with both facets present it treats the skill as model-led.
 That is a simplification the founder may want to settle when locking this in.
 
-## 4. What the campaign built locally for publishing (interim; to be deleted)
+## 4. What the campaign built locally for publishing (being deleted, D-047)
 
 - **The table.** `COMMITTED_CATALOG_T8_REVIEW` in `gate.ts`: one row for each of the 400
   catalog skills, a class or `null`. The rows are preserved in
@@ -99,10 +99,12 @@ That is a simplification the founder may want to settle when locking this in.
 - **Sources outside the Tree** (a non-canonical fetched index) are refused on the
   automatic path, because nothing has curated them.
 
-After D-045 the table no longer has to match the catalog, and a catalog refresh needs no
-edit in skill-heaven. The table and the patterns stay only until the Tree carries the
-facts, then both are deleted. Tracking: gaia-skill-heaven#281; the Tree-side request is
-gaia-skill-tree#2488.
+On 2026-11-22 the founder ruled that the Tree is canon and that Skill Heaven keeps no
+list of skills (D-047). Repair lane D025-R6 deletes the table, the checksum and the
+patterns from the gate. What they knew goes to the Tree: lane TREE-ARBOR proposes
+`human-led` claims for the flagged skills whose own instructions support them, on a Tree
+branch the founder reviews and merges together with the Skill Heaven pull request.
+Tracking: gaia-skill-heaven#281, gaia-skill-tree#2488.
 
 ## 5. What Skill Ultra needs from the Tree, stated as a consumer
 
@@ -144,13 +146,13 @@ changes its hash and breaks the join for any Arbor claim on that skill (two of t
 4. Who may declare, and does the candidate list need a person's pass before any
    declaration is admitted?
 
-## 8. Known gap until this is locked in
+## 8. What holds a publishing skill back after D-047
 
-A newly curated skill that publishes, that the Tree does not mark human-invoked, and
-whose description matches none of the patterns, can be summoned by a campaign without a
-per-skill request. Today the Tree marks no skill human-invoked, so the interim table is
-the only thing holding the 66 back. The founder's answer on 2026-11-22 was to edit the
-Tree to say what the table says (D-046 in `../campaign.json`).
+Tree data and the charter, and nothing else: an Arbor `human-led` claim, the skill's own
+`disable-model-invocation` flag, or the person excluding it when approving the charter.
+A publishing skill the Tree does not mark can be summoned by a campaign. That follows
+from the ruling that the Tree is canon; closing it is a matter of Tree data, not of code
+here.
 
 ## Regenerating the data file
 
