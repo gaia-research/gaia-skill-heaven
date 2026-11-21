@@ -23,8 +23,12 @@ import {
   WorkUnitStates,
   campaignSha256Hex,
   canonicalCampaignJson,
+  createCampaignOperatorAdapter,
+  createCampaignOperatorEvent,
   replayCampaign,
   verifyCampaignRecord,
+  type CampaignCharter,
+  type CampaignQueueItem,
 } from "skill-zero";
 
 import {
@@ -265,7 +269,6 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
   });
 
   async function setupApprovedCampaign(options?: {
-    withGraphQueue?: boolean;
     recoverLimit?: number;
     reopenLimit?: number;
   }) {
@@ -282,23 +285,14 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
     const cardA = recon.recon.gaps[0]!.candidates[0]!.cardRef;
     const cardB = recon.recon.gaps[1]!.candidates[0]!.cardRef;
 
-    const arsenal = options?.withGraphQueue
-      ? [
-          { id: "u1", cardRef: cardA },
-          { id: "u2", cardRef: cardB },
-          { id: "u3", cardRef: cardA },
-          { id: "u4", cardRef: cardB },
-        ]
-      : [
-          { id: "u1", cardRef: cardA },
-          { id: "u2", cardRef: cardB },
-        ];
-
     const proposed = await executePropose(
       session,
       {
         reconId: recon.recon.reconId,
-        arsenal,
+        arsenal: [
+          { id: "u1", cardRef: cardA },
+          { id: "u2", cardRef: cardB },
+        ],
         recoverLimit: options?.recoverLimit ?? 2,
         reopenLimit: options?.reopenLimit ?? 1,
         sessionRetention: 3,
@@ -316,28 +310,63 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
     });
     expect(decided.ok).toBe(true);
 
-    if (options?.withGraphQueue) {
-      // Establish K8 dependency DAG via checkpoint:
-      // u1 -> u2 (blocked chain when u1 enters CONVERGENCE)
-      // u3 -> u4 (independent chain that must still flow & complete)
-      const store = await CampaignStore.load(session.root);
-      const q = await store.loadUnitsState();
-      if (q) {
-        throw new Error("expected clean initial queue");
-      }
-      const nextFirst = await executeNext(session, {
-        batches: [
-          { id: "branch-a", unitIds: ["u1", "u2"] },
-          { id: "branch-b", unitIds: ["u3", "u4"] },
-        ],
-      });
-      expect(nextFirst.ok).toBe(true);
-      // Set explicit DAG dependencies on units.json before execution by using buildWorkUnitQueue semantics:
-      // Wait: checkpoint sets batch order; let's also add dependsOn via units rewrite before activation? No! units.json is hash-bound to trace.
-      // We can test dependsOn directly via core/units OR via batching; even better: verify with a charter that puts u1/u2 and u3/u4 in batches + add unit tests for dependsOn!
-    }
-
     return { service, recon, env };
+  }
+
+  async function setupApprovedCampaignWithDeps(
+    buildQueue: (cardA: string, cardB: string) => readonly CampaignQueueItem[],
+    options?: {
+      recoverLimit?: number;
+      reopenLimit?: number;
+    },
+  ) {
+    const service = makeService();
+    const env = cleanEnv();
+    const opened = await executeOpen(session, VALID_GOAL_CONTRACT);
+    expect(opened.ok).toBe(true);
+
+    const recon = await executeRecon(service, session, {
+      gaps: ["security audit", "typescript verify"],
+    });
+    if (!recon.ok) throw new Error("recon failed");
+
+    const cardA = recon.recon.gaps[0]!.candidates[0]!.cardRef;
+    const cardB = recon.recon.gaps[1]!.candidates[0]!.cardRef;
+    const queue = buildQueue(cardA, cardB);
+
+    const store = await CampaignStore.load(session.root);
+    const opCap = createCampaignOperatorAdapter();
+    const charter: CampaignCharter = {
+      schema: CAMPAIGN_SCHEMA_IDS.charter,
+      revision: 1,
+      goal: VALID_GOAL_CONTRACT.goal,
+      allowedSkills: ["audit/security-review", "qa/typecheck-guard"],
+      queue: [...queue],
+      recoverLimit: options?.recoverLimit ?? 2,
+      reopenLimit: options?.reopenLimit ?? 1,
+      sessionRetention: 3,
+      clauses: ["verify-command"],
+      acceptanceCommands: VALID_GOAL_CONTRACT.acceptanceCommands,
+    };
+
+    await store.append({
+      channel: "agent",
+      op: AgentOps.propose,
+      charter,
+    });
+    await store.append(
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: OperatorVerbs.decide,
+        action: "approve",
+        charterRevision: 1,
+        attribution: "terminal-input, unauthenticated",
+        operatorChannel: "mcp-elicitation",
+        multiplexed: false,
+      }),
+    );
+
+    return { service, recon, env, cardA, cardB };
   }
 
   describe("1. Closed packet validation and INV-U8 trace preparation gate", () => {
@@ -892,40 +921,34 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
 
   describe("2. K8 blocking, independent execution during CONVERGENCE, and FD-3 human-led skills", () => {
     it("blocks only affected and dependent units while independent units continue and complete", async () => {
-      const service = makeService();
-      const env = cleanEnv();
-      await executeOpen(session, VALID_GOAL_CONTRACT);
-      const recon = await executeRecon(service, session, {
-        gaps: ["security audit", "typescript verify"],
-      });
-      if (!recon.ok) throw new Error("recon failed");
-      const cardA = recon.recon.gaps[0]!.candidates[0]!.cardRef;
-      const cardB = recon.recon.gaps[1]!.candidates[0]!.cardRef;
-
-      // Custom queue order where u1 -> u2 are blocked chain and u3 is independent:
-      // Use checkpoint batches and explicit dependsOn check on u2 -> u1!
-      await executePropose(
-        session,
+      const { service, env } = await setupApprovedCampaignWithDeps((cardA, cardB) => [
         {
-          reconId: recon.recon.reconId,
-          arsenal: [
-            { id: "u1", cardRef: cardA },
-            { id: "u2", cardRef: cardB },
-            { id: "u3", cardRef: cardA },
-          ],
-          recoverLimit: 2,
-          reopenLimit: 1,
-          sessionRetention: 3,
+          id: "u1",
+          skill: "audit/security-review",
+          reconCitation: cardA,
+          phase: "p1",
         },
-        { env },
-      );
-      await executeOperatorDecide(session, {
-        elicit: async () => ({
-          action: ElicitationActions.accept,
-          content: { decision: OperatorDecisionChoices.approve },
-        }),
-        env,
-      });
+        {
+          id: "u2",
+          skill: "qa/typecheck-guard",
+          reconCitation: cardB,
+          phase: "p1",
+          dependsOn: ["u1"],
+        },
+        {
+          id: "u3",
+          skill: "audit/security-review",
+          reconCitation: cardA,
+          phase: "p1",
+        },
+        {
+          id: "u4",
+          skill: "qa/typecheck-guard",
+          reconCitation: cardB,
+          phase: "p2",
+          dependsOn: ["u3"],
+        },
+      ]);
 
       // Dispatch u1 and fail -> recon preview -> open incident affecting u1
       const n1 = await executeNext(session);
@@ -985,42 +1008,46 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         WorkUnitStates.needsHuman,
       );
 
-      // Independent unit u2 flows cleanly through next and completes via pass during CONVERGENCE!
-      const n2 = await executeNext(session);
-      expect(n2.ok && n2.unit?.id).toBe("u2");
-      if (n2.ok) {
-        expect(n2.state.state).toBe(CampaignStates.convergence);
-        expect(n2.state.incident?.id).toBe(
+      // Independent unit u3 flows cleanly through next while u2 (dependsOn u1) and u4 (dependsOn u3) wait
+      const n3 = await executeNext(session);
+      expect(n3.ok && n3.unit?.id).toBe("u3");
+      if (n3.ok) {
+        expect(n3.queueCounts.waitingOnDependencies).toBe(2);
+        expect(n3.state.state).toBe(CampaignStates.convergence);
+        expect(n3.state.incident?.id).toBe(
           openedInc.ok ? openedInc.incidentId : undefined,
         );
       }
-      const rep2 = await executeReport(session, {
-        unitId: "u2",
-        outcome: UnitReportOutcomes.pass,
-        command: "npm test",
-        output: "u2 green",
-      });
-      expect(rep2.ok).toBe(true);
-      if (rep2.ok) {
-        expect(rep2.state.completed).toBe(1);
-        expect(rep2.state.state).toBe(CampaignStates.convergence);
-      }
-
-      // Independent unit u3 ALSO flows and completes via pass during CONVERGENCE!
-      const n3 = await executeNext(session);
-      expect(n3.ok && n3.unit?.id).toBe("u3");
       const rep3 = await executeReport(session, {
         unitId: "u3",
         outcome: UnitReportOutcomes.pass,
-        command: "npm run typecheck",
+        command: "npm test",
         output: "u3 green",
       });
       expect(rep3.ok).toBe(true);
       if (rep3.ok) {
-        expect(rep3.state.completed).toBe(2);
+        expect(rep3.state.completed).toBe(1);
+        expect(rep3.state.state).toBe(CampaignStates.convergence);
       }
 
-      // Now only u1 (needs-human) remains -> next refuses with person-required
+      // Now u4 (dependsOn u3) is unblocked and completes during CONVERGENCE, while u2 (dependsOn u1) still waits!
+      const n4 = await executeNext(session);
+      expect(n4.ok && n4.unit?.id).toBe("u4");
+      if (n4.ok) {
+        expect(n4.queueCounts.waitingOnDependencies).toBe(1);
+      }
+      const rep4 = await executeReport(session, {
+        unitId: "u4",
+        outcome: UnitReportOutcomes.pass,
+        command: "npm run typecheck",
+        output: "u4 green",
+      });
+      expect(rep4.ok).toBe(true);
+      if (rep4.ok) {
+        expect(rep4.state.completed).toBe(2);
+      }
+
+      // Only u1 (needs-human) and u2 (waiting on u1) remain -> next refuses with person-required
       const blockedNext = await executeNext(session);
       expect(blockedNext.ok).toBe(false);
       if (!blockedNext.ok) {
@@ -1039,7 +1066,7 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         existsSync(path.join(summonedDir, "ops", "human-release-signoff")),
       ).toBe(false);
 
-      // Operator answers u1 -> CONVERGENCE resolves, u1 resumes to ready, u1 passes
+      // Operator answers u1 -> CONVERGENCE resolves, u1 resumes to ready, u2 still waits until u1 is done
       const ans = await executeOperatorAnswer(session, {
         elicit: async () => ({
           action: ElicitationActions.accept,
@@ -1056,6 +1083,9 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
 
       const n1Again = await executeNext(session);
       expect(n1Again.ok && n1Again.unit?.id).toBe("u1");
+      if (n1Again.ok) {
+        expect(n1Again.queueCounts.waitingOnDependencies).toBe(1);
+      }
       const rep1 = await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.pass,
@@ -1066,11 +1096,51 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       if (rep1.ok) {
         expect(rep1.state.completed).toBe(3);
       }
+
+      // Now u1 is done -> dependent u2 can finally run and complete
+      const n2 = await executeNext(session);
+      expect(n2.ok && n2.unit?.id).toBe("u2");
+      if (n2.ok) {
+        expect(n2.queueCounts.waitingOnDependencies).toBe(0);
+      }
+      const rep2 = await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.pass,
+        command: "npm run typecheck",
+        output: "u2 green after u1 done",
+      });
+      expect(rep2.ok).toBe(true);
+      if (rep2.ok) {
+        expect(rep2.state.completed).toBe(4);
+      }
     });
 
     it("enforces dependency blocking (dependsOn) via CampaignStore-backed units.json queue while allowing independent units", async () => {
-      // Directly verify DAG blocking: u1 (needs-human) blocks u2 (dependsOn: ["u1"]), while u3 -> u4 finish during CONVERGENCE.
-      const { service } = await setupApprovedCampaign({ withGraphQueue: false });
+      // Directly verify DAG blocking: u1 (needs-human) blocks u2 (dependsOn: ["u1"]), while independent u3 runs during CONVERGENCE.
+      const { service, env } = await setupApprovedCampaignWithDeps(
+        (cardA, cardB) => [
+          {
+            id: "u1",
+            skill: "audit/security-review",
+            reconCitation: cardA,
+            phase: "p1",
+          },
+          {
+            id: "u2",
+            skill: "qa/typecheck-guard",
+            reconCitation: cardB,
+            phase: "p1",
+            dependsOn: ["u1"],
+          },
+          {
+            id: "u3",
+            skill: "qa/typecheck-guard",
+            reconCitation: cardB,
+            phase: "p2",
+          },
+        ],
+        { recoverLimit: 2, reopenLimit: 1 },
+      );
       const n1 = await executeNext(session);
       expect(n1.ok && n1.unit?.id).toBe("u1");
       await executeReport(session, {
@@ -1082,54 +1152,65 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       await executeRecon(service, session, { gaps: ["security audit"], workUnit: "u1" });
       await executeIncident(session, makeValidPacket({ workAffected: ["u1"] }));
 
-      // During CONVERGENCE, u2 has no unmet dependsOn in two-unit fixture -> runs independently;
-      // Verify report(fail) bounds exhaustion in CONVERGENCE does not overwrite open state.incident
-      await executeNext(session); // u2 (recoverLimit: 2, reopenLimit: 1)
+      // During CONVERGENCE, u2 depends on u1 (waitingOnDependencies: 1), so next skips u2 and selects independent u3;
+      // Verify report(fail) bounds exhaustion on u3 in CONVERGENCE does not overwrite open state.incident
+      const n3 = await executeNext(session);
+      expect(n3.ok && n3.unit?.id).toBe("u3");
+      if (n3.ok) {
+        expect(n3.queueCounts.waitingOnDependencies).toBe(1);
+      }
       await executeReport(session, {
-        unitId: "u2",
+        unitId: "u3",
         outcome: UnitReportOutcomes.fail,
         command: "npm test",
         output: "fail 1 -> recovering (1/2)",
       });
       await executeReport(session, {
-        unitId: "u2",
+        unitId: "u3",
         outcome: UnitReportOutcomes.resume,
       });
       await executeReport(session, {
-        unitId: "u2",
+        unitId: "u3",
         outcome: UnitReportOutcomes.fail,
         command: "npm test",
         output: "fail 2 -> recovering (2/2)",
       });
       await executeReport(session, {
-        unitId: "u2",
+        unitId: "u3",
         outcome: UnitReportOutcomes.resume,
       });
       await executeReport(session, {
-        unitId: "u2",
+        unitId: "u3",
         outcome: UnitReportOutcomes.fail,
         command: "npm test",
         output: "fail 3 -> reopened (1/1)",
       });
       await executeReport(session, {
-        unitId: "u2",
+        unitId: "u3",
         outcome: UnitReportOutcomes.resume,
       });
-      const exhaustU2 = await executeReport(session, {
-        unitId: "u2",
+      const exhaustU3 = await executeReport(session, {
+        unitId: "u3",
         outcome: UnitReportOutcomes.fail,
         command: "npm test",
         output: "fail 4 bounds exhausted -> needs-human",
       });
-      expect(exhaustU2.ok).toBe(true);
+      expect(exhaustU3.ok).toBe(true);
       const st = await CampaignStore.load(session.root);
       expect(st.state.state).toBe(CampaignStates.convergence);
       expect(st.state.incident?.id).toMatch(/^incident-r1-s/);
       const u = await st.loadUnitsState();
-      expect(u?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.needsHuman);
+      expect(u?.units.find((x) => x.id === "u3")?.state).toBe(WorkUnitStates.needsHuman);
 
-      // Neither u1 (open incident) nor u2 (queued bounds exhaustion) may bypass via block/unblock/resume
-      for (const blockedId of ["u1", "u2"]) {
+      // u2 is still blocked on unresolved u1 -> next refuses with person-required
+      const blockedByU1 = await executeNext(session);
+      expect(blockedByU1.ok).toBe(false);
+      if (!blockedByU1.ok) {
+        expect(blockedByU1.error.code).toBe("person-required");
+      }
+
+      // Neither u1 (open incident) nor u3 (queued bounds exhaustion) may bypass via block/unblock/resume
+      for (const blockedId of ["u1", "u3"]) {
         const b = await executeReport(session, {
           unitId: blockedId,
           outcome: UnitReportOutcomes.block,
@@ -1146,8 +1227,7 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       const preAns1Evidence = await readFile(path.join(cDir, CAMPAIGN_EVIDENCE_FILE), "utf8");
       const preTraceLen = st.trace.length;
 
-      // Answer original incident #1 (u1): atomically answers u1 AND promotes u2 in a single O.answer commit
-      const env = cleanEnv();
+      // Answer original incident #1 (u1): atomically answers u1 AND promotes u3 in a single O.answer commit
       const ans1 = await executeOperatorAnswer(session, {
         elicit: async () => ({
           action: ElicitationActions.accept,
@@ -1159,7 +1239,7 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       if (ans1.ok) {
         expect(ans1.resumedUnits).toEqual(["u1"]);
         expect(ans1.state.state).toBe(CampaignStates.convergence);
-        expect(ans1.promotedNextIncident?.id).toMatch(/^convergence-u2-/);
+        expect(ans1.promotedNextIncident?.id).toMatch(/^convergence-u3-/);
         expect(ans1.state.incident?.id).toBe(ans1.promotedNextIncident?.id);
         expect(ans1.entry.seq).toBe(preTraceLen);
       }
@@ -1189,31 +1269,159 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       expect((await recoveredPromo.loadIncidentsState())?.incidents[0]?.status).toBe("answered");
       const recoveredUnits = await recoveredPromo.loadUnitsState();
       expect(recoveredUnits?.units.find((x) => x.id === "u1")?.state).toBe(WorkUnitStates.ready);
-      expect(recoveredUnits?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.needsHuman);
+      expect(recoveredUnits?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.ready);
+      expect(recoveredUnits?.units.find((x) => x.id === "u3")?.state).toBe(WorkUnitStates.needsHuman);
       expect(existsSync(path.join(cDir, CAMPAIGN_TX_STAGE_FILE))).toBe(false);
 
-      // Answer promoted verify incident #2 (u2): resumes u2 cleanly and returns to EXECUTING
+      // u1 must finish before u2 can run
+      const n1AfterAns1 = await executeNext(session);
+      expect(n1AfterAns1.ok && n1AfterAns1.unit?.id).toBe("u1");
+      if (n1AfterAns1.ok) {
+        expect(n1AfterAns1.queueCounts.waitingOnDependencies).toBe(1);
+      }
+      await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.pass,
+        command: "npm test",
+        output: "u1 green",
+      });
+
+      // Now u2 is unblocked and runs even while u3's promoted incident is open
+      const n2AfterU1Done = await executeNext(session);
+      expect(n2AfterU1Done.ok && n2AfterU1Done.unit?.id).toBe("u2");
+      if (n2AfterU1Done.ok) {
+        expect(n2AfterU1Done.queueCounts.waitingOnDependencies).toBe(0);
+      }
+      await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.pass,
+        command: "npm run typecheck",
+        output: "u2 green",
+      });
+
+      // Answer promoted verify incident #2 (u3): resumes u3 cleanly and returns to EXECUTING
       const ans2 = await executeOperatorAnswer(session, {
         elicit: async (req) => {
-          expect(req.message).toContain("convergence-u2-");
+          expect(req.message).toContain("convergence-u3-");
           return {
             action: ElicitationActions.accept,
-            content: { answer: "Answer for promoted u2 verify incident" },
+            content: { answer: "Answer for promoted u3 verify incident" },
           };
         },
         env,
       });
       expect(ans2.ok).toBe(true);
       if (ans2.ok) {
-        expect(ans2.resumedUnits).toEqual(["u2"]);
+        expect(ans2.resumedUnits).toEqual(["u3"]);
         expect(ans2.state.state).toBe(CampaignStates.executing);
         expect(ans2.state.incident).toBeNull();
       }
       const afterBoth = await CampaignStore.load(session.root);
       expect(afterBoth.corrupted).toBe(false);
       const afterUnits = await afterBoth.loadUnitsState();
-      expect(afterUnits?.units.find((x) => x.id === "u1")?.state).toBe(WorkUnitStates.ready);
-      expect(afterUnits?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.ready);
+      expect(afterUnits?.units.find((x) => x.id === "u1")?.state).toBe(WorkUnitStates.done);
+      expect(afterUnits?.units.find((x) => x.id === "u2")?.state).toBe(WorkUnitStates.done);
+      expect(afterUnits?.units.find((x) => x.id === "u3")?.state).toBe(WorkUnitStates.ready);
+    });
+
+    it("F15: enforces operator-only exit from needs-human across resume, block, and unblock even without an active/queued convergence incident", async () => {
+      const { service, env } = await setupApprovedCampaign();
+
+      // Activate u1 and mark it needs-human via agent report (no convergence incident opened yet)
+      const n1 = await executeNext(session);
+      expect(n1.ok && n1.unit?.id).toBe("u1");
+      const markRes = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.needsHuman,
+        reason: "Requires person decision on scope",
+      });
+      expect(markRes.ok).toBe(true);
+      if (markRes.ok) {
+        expect(markRes.unit?.state).toBe(WorkUnitStates.needsHuman);
+      }
+
+      const traceBefore = (await CampaignStore.load(session.root)).trace.length;
+
+      // Refused: agent cannot resume, block, or unblock a needs-human unit
+      for (const attempt of [
+        { unitId: "u1", outcome: UnitReportOutcomes.resume },
+        { unitId: "u1", outcome: UnitReportOutcomes.block, reason: "attempting block bypass" },
+        { unitId: "u1", outcome: UnitReportOutcomes.unblock },
+      ]) {
+        const res = await executeReport(session, attempt);
+        expect(res.ok).toBe(false);
+        expect(res.refused).toBe(true);
+        if (!res.ok) {
+          expect(res.error.code).toBe("operator-channel-required");
+        }
+      }
+
+      const storeAfterRefusals = await CampaignStore.load(session.root);
+      expect(storeAfterRefusals.trace).toHaveLength(traceBefore);
+      const unitsAfterRefusals = await storeAfterRefusals.loadUnitsState();
+      expect(unitsAfterRefusals?.units.find((u) => u.id === "u1")?.state).toBe(
+        WorkUnitStates.needsHuman,
+      );
+
+      // Allowed: agent CAN block/unblock a non-needs-human unit (u2) and resume a recovering unit
+      const n2 = await executeNext(session);
+      expect(n2.ok && n2.unit?.id).toBe("u2");
+      const blk2 = await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.block,
+        reason: "temporary pause",
+      });
+      expect(blk2.ok && blk2.unit?.state).toBe(WorkUnitStates.blocked);
+      const unblk2 = await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.unblock,
+      });
+      expect(unblk2.ok && unblk2.unit?.state).toBe(WorkUnitStates.ready);
+
+      const n2Again = await executeNext(session);
+      expect(n2Again.ok && n2Again.unit?.id).toBe("u2");
+      const fail2 = await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.fail,
+        command: "npm test",
+        output: "recoverable failure",
+      });
+      expect(fail2.ok && fail2.unit?.state).toBe(WorkUnitStates.recovering);
+      const resume2 = await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.resume,
+      });
+      expect(resume2.ok && resume2.unit?.state).toBe(WorkUnitStates.active);
+
+      // Allowed: operator clears u1's needs-human gate via prepared incident + O.answer
+      await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.needsHuman,
+        reason: "Awaiting person decision",
+      }).catch(() => {});
+      await executeRecon(service, session, {
+        gaps: ["automated testing"],
+        source: "not-a-valid-source-override://invalid",
+        workUnit: "u1",
+      });
+      const incRes = await executeIncident(session, makeValidPacket({ workAffected: ["u1"] }));
+      expect(incRes.ok).toBe(true);
+
+      const ansRes = await executeOperatorAnswer(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { answer: "Person approved scope for u1" },
+        }),
+        env,
+      });
+      expect(ansRes.ok).toBe(true);
+      if (ansRes.ok) {
+        expect(ansRes.resumedUnits).toEqual(["u1"]);
+      }
+      const afterAnsUnits = await (await CampaignStore.load(session.root)).loadUnitsState();
+      expect(afterAnsUnits?.units.find((u) => u.id === "u1")?.state).toBe(
+        WorkUnitStates.ready,
+      );
     });
 
     it("resolves E.verify bounds-exhausted CONVERGENCE via executeOperatorAnswer after an earlier packet incident in incidents.json", async () => {

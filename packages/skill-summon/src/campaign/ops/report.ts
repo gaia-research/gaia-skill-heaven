@@ -18,7 +18,6 @@ import {
   markWorkUnitNeedsHuman,
   recordRetrievalRefusal,
   reportUnitVerification,
-  resumeWorkUnitFromHuman,
   toControllerStatus,
   unblockWorkUnit,
   updateWorkUnitInQueue,
@@ -536,19 +535,29 @@ export async function executeReport(
     return activeCovered.has(unitId) || queuedVerify.has(unitId);
   };
 
+  // Strict operator-only needs-human gate (docs/plans/2026-11-15-skill-ultra-campaign-126.md
+  // §5.2 lines 251-253, §5.3 lines 282-286, §5.5 lines 336-337, §5.6 lines 360-361):
+  // the plan defines no agent-initiated transition out of `needs-human` (neither resume nor
+  // block/unblock), so only a person on the operator channel (O.answer or O.amend) may clear it.
   let nextUnit: WorkUnitRecord;
   try {
     if (outcome === UnitReportOutcomes.block) {
-      if (
-        unit.state === WorkUnitStates.needsHuman &&
-        (await isConvergenceProtectedUnit())
-      ) {
+      if (unit.state === WorkUnitStates.needsHuman) {
+        if (await isConvergenceProtectedUnit()) {
+          return refuseReport(
+            store.state,
+            status,
+            digest,
+            "incident-open",
+            `Cannot block work unit "${unitId}" out of needs-human while awaiting operator convergence resolution.`,
+          );
+        }
         return refuseReport(
           store.state,
           status,
           digest,
-          "incident-open",
-          `Cannot block work unit "${unitId}" out of needs-human while awaiting operator convergence resolution.`,
+          "operator-channel-required",
+          `Cannot block work unit "${unitId}" out of needs-human via agent report; only an operator-channel decision may clear a needs-human gate.`,
         );
       }
       const reason = typeof rawArgs.reason === "string" ? rawArgs.reason : "";
@@ -561,6 +570,18 @@ export async function executeReport(
           digest,
           "incident-open",
           `Cannot unblock work unit "${unitId}" while awaiting operator convergence resolution.`,
+        );
+      }
+      if (
+        unit.state === WorkUnitStates.needsHuman ||
+        (unit.state === WorkUnitStates.blocked && unit.humanReason !== null)
+      ) {
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "operator-channel-required",
+          `Cannot unblock work unit "${unitId}" via agent report while awaiting a person decision; only an operator-channel decision may clear a needs-human gate.`,
         );
       }
       nextUnit = unblockWorkUnit(unit);
@@ -583,7 +604,13 @@ export async function executeReport(
             `Cannot resume work unit "${unitId}" via agent report while awaiting operator convergence resolution.`,
           );
         }
-        nextUnit = resumeWorkUnitFromHuman(unit);
+        return refuseReport(
+          store.state,
+          status,
+          digest,
+          "operator-channel-required",
+          `Cannot resume work unit "${unitId}" from needs-human via agent report; only an operator-channel decision may clear a needs-human gate.`,
+        );
       } else {
         return refuseReport(
           store.state,
