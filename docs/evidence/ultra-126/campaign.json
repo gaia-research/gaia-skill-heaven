@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2 and U7 dispatched and waiting at the Antigravity quota wall; D025-R6 briefed; phase 2 of the D-025 review under way; U9 to follow",
+ "status": "EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2, D025-R6 and U7 in progress and waiting at the Antigravity quota wall (reset about 10:35); phase 2 of the D-025 review under way; U9 to follow",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -1060,7 +1060,7 @@
    "authority": "D-025, D-030, D-035; plan sections 5.3, 5.5, 5.7; FD-11",
    "reversible": true,
    "terra": "CHANGES REQUIRED (reviews/D025-S3d, S3e, S3f, S3g, S3i, S3l, S3n, S3p, S3q, S3t at a19f248); PASS (S3h1, S3h2, S3j, S3k, S3m, S3o, S3r, S3s); S3h incomplete, superseded by S3h1 and S3h2",
-   "outcome": "pending",
+   "outcome": "pending (repair lane 6); the F26 ruling is superseded by D-042",
    "risk": "Until F17 and F26 land, an agent in a multiplexer can confirm its own human-led summon and can write a checkpoint in the person's name. The controller is not released, and U9 does not start before repair lanes 2 and 6 are in. Not yet read by the gate: ops/propose.ts and render.ts (repair lane 2 is changing them), campaign-u4 and campaign-u8-render tests, and the delta slices over core files U5, U6 and repair lane 5 changed. The lanes' own Terra passes missed four critical points in this round, so those remaining reads are not a formality."
   },
   {
@@ -1081,6 +1081,103 @@
    "terra": "PASS (reviews/D025-S5d-a19f248.md, D025-S5e-a19f248.md, D025-S5g-a19f248.md); CHANGES REQUIRED (reviews/D025-S5f-a19f248.md)",
    "outcome": "pending (repair lane 6)",
    "risk": "U6's own Terra loop passed these tests through seven rounds. The source they cover (incident answers) was read in full by S3c and re-read by S5c2, both PASS, so the gap is in the tests, not a known defect in the code."
+  },
+  {
+   "id": "D-042",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "D025-R2, D025-R6, U5",
+   "problem": "Two points raised with the founder after the phase-2 slices. (1) F26: the orchestrator had ruled (D-040) that every checkpoint goes through a prompt on the operator channel, which means no checkpoint headless or under tmux or herdr without the opt-in. (2) U5's publish-class gate rests on a hard-coded table of the 400 skills in the bundled catalog, classified by an AI worker, pinned to one catalog version.",
+   "options": [
+    "Checkpoint: person approves each one / agent-recorded, no approval",
+    "Table: keep as is / keep as a labelled interim, make the gate safe by default now, and open an issue to move the labels into Tree metadata / remove it"
+   ],
+   "selected": "Founder, 2026-11-22: (1) Checkpoints need no approval. A checkpoint is the agent's act and is recorded on the agent channel; no agent call can write an operator-channel event; a checkpoint never clears unplanned summons, which stay in status and the digest until a person has been shown them at the next operator prompt and in the final report. The plan's channel table (section 5.3) and section 5.5 change with the code. F26 moves from repair lane 6 to repair lane 2, which owns the engine. (2) Keep the table as a labelled interim, build the safe-by-default gate now (F31, repair lane 6): on the automatic path during a campaign a skill passes only with a reviewed ruling that it is not publish-class; anything unreviewed is refused whatever its index origin; the person-requested path and the no-campaign path do not change. Issue #281 is filed, open for change, for moving the labels into Tree metadata; the founder reviews the design when revisiting that issue.",
+   "reason": "Founder's words: \"Checkpoints don't need my approval.\" and \"for the table, file an issue, open for change--but create the safe by default version now. I'll review later once I revisit the issue.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "briefs D025-R2.md and D025-R6.md corrected; issue #281 filed; lanes told to re-read",
+   "risk": "Correction to what the orchestrator first told the founder: a skill from the canonical live index that is not in the table is not refused today; wording patterns decide (gate.ts isExternalUnreviewedSource returns false for a canonical corpus), so a new publishing skill whose description matches no pattern would pass on the automatic path. F31 closes that. The D-040 ruling on F26 is superseded by this decision."
+  },
+  {
+   "id": "D-043",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R6",
+   "problem": "Repair lane 6 reported BLOCKED before editing. F26 (since moved to repair lane 2 by D-042) and F24: the CLI's receipt replay upgrades receipts.jsonl in place from attested to replayed while the trace keeps attested, by design (plan PR-5). An honest replay and a hand edit leave identical bytes, so the store cannot compare status against the trace without breaking the real replay.",
+   "options": [
+    "Narrow F24 to full structural verification and treat the stored label as never being evidence",
+    "Bind each replay into the trace",
+    "Write replays to a separate file and keep receipts.jsonl byte-bound to the trace"
+   ],
+   "selected": "Narrowed. The store verifies structure and fails safe on anything else: base fields equal the trace's receipt; status is attested or replayed only; attested carries no replay fields; replayed carries both, equal to the attested exit code and digest. The lane also establishes, with a test, that no transition, closure or gate decision reads the stored replayed status. The residual is stated: an edited file can claim a replay that never ran.",
+   "reason": "The agent can read and write every file the CLI can, and the trace's neighbours with them, so no local binding makes a stored replayed label unforgeable; binding it into the trace would only move the same gap. The plan already says no receipt is proof the work is good. What can be held is that the label is well formed and that nothing relies on it.",
+   "authority": "D-025, D-040; plan PR-5",
+   "reversible": true,
+   "terra": "CHANGES REQUIRED (reviews/D025-S3p-a19f248.md); the delta slice after the lane lands is given this ruling and may dispute it",
+   "outcome": "pending (repair lane 6)",
+   "risk": "A surface that prints 'replayed' can be made to say it by editing a file. U9's runbook must have the person run the replay and read the CLI's own output in the proof run, not read the stored label, and release copy must not present 'replayed' as independent verification."
+  },
+  {
+   "id": "D-044",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R6",
+   "problem": "F17 (confirmation prompt closed under a multiplexer without the opt-in) and F31 (unreviewed skills refused on the automatic path) combine: during a campaign in herdr or tmux without the opt-in, a person's own /summon of a gated skill is refused with no prompt. Worse, the server cannot tell a person's /summon from the agent's own call (both arrive as the same tool call; no shipped host supplies provenance), so before approval every summon counts as automatic, and a campaign the agent merely opened would switch /summon off for the session, with no way to approve or stop it there. The founder's direction the same day: a person's /summon reaches any source they indicate, the gate is for the campaign's own summons, and no list should stand between the Tree and a person.",
+   "options": [
+    "Keep F17 and refuse to open a campaign where the person's prompts are closed",
+    "Drop F17 and let the confirmation prompt through under a multiplexer",
+    "Treat unmarked summons as the person's during a campaign"
+   ],
+   "selected": "Keep F17, and add F32: campaign open is refused before anything is written when a multiplexer variable is set without the exact opt-in, so no campaign exists there and /summon is untouched. Brief for repair lane 6 also states the rule all three repairs must hold: with no campaign nothing new runs; during a campaign a person-requested summon is refused only by charter exclusion, never by the table, the unreviewed rule, lane or source.",
+   "reason": "FD-11 is the founder's own rule: prompts under a multiplexer are closed by default and open for advanced users who opt in. The summon confirmation is a prompt of that kind. Dropping F17 would let an agent with pane control confirm its own human-led or publishing summon during a campaign. Treating unmarked summons as the person's would make the gate advisory, against INV-U6. Refusing open keeps the founder's principle whole in the default case: where the person cannot decide, there is no campaign and so no gate.",
+   "authority": "FD-11; plan section 5.5 (with no campaign the server behaves as today); founder direction 2026-11-22",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "pending (repair lane 6)",
+   "risk": "In herdr with the opt-in set, a person's /summon of a gated skill during a campaign costs one confirmation prompt (type the skill id). A harness-side signal that the person typed /summon could remove that prompt later; nothing ships one today. During a campaign the campaign itself will not summon a newly curated Tree skill until it has a reviewed label (issue #281); the person still can. None of this has been exercised on a live harness; U7's probes cover refusal after compaction and resume, not this path."
+  },
+  {
+   "id": "D-045",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "D025-R6, U5, gaia-skill-tree",
+   "problem": "D-042 had the gate refuse, on the automatic path, any skill without a reviewed 'not publish-class' ruling, with the 400-row table as the only source of such rulings. The founder then set the boundary between the two repositories.",
+   "options": [
+    "Keep a reviewed label and a list in skill-heaven",
+    "The Tree owns every skill fact; Skill Ultra consumes Arbor"
+   ],
+   "selected": "Founder, 2026-11-22: a 'reviewed' label is redundant, because curation is the review and every skill in the Tree is reviewed. Arbor will carry Heaven and Hell stamps and will distinguish human-invoked from model-invoked skills; Skill Ultra consumes Arbor at any time. The Tree owns everything on the skill side and skill-heaven owns the Skill Ultra side. Updates to gaia-skill-tree are approved where they make that boundary clean. Whatever this campaign researched on the subject is to be preserved so the founder can lock it in with Arbor. Consequences taken by the orchestrator: F31 is rewritten (no rule refuses a canonical Tree skill for being absent from the table; the catalog digest pin and the key-set tests are removed so a catalog refresh needs no edit here; the table is labelled an interim copy of Tree-owned facts; refusal by default stays only for sources outside the Tree; every per-skill fact stays behind resolveGateCard). The research (the publish-class review rules, the 400 rulings, the lane rules) is prepared as a proposal for the Tree.",
+   "reason": "Founder's words: \"the 'reviewed' label in itself is redundant\"; \"All skills in the tree are 'reviewed'\"; \"If you mean about invocation ex: human invoked vs model invoked, this is simply what Arbor will distinguish\"; \"I'm approving any updates on gaia-skill-tree repo if it means that the consuming boundary is clean--skill tree owns everything on the skill side, and skill-heaven owns skill ultra side.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "brief D025-R6.md rewritten and the lane told to re-read; research preserved in docs/evidence/ultra-126/arbor-handoff/ (README.md, publish-class-rulings.json); Tree-side request filed as gaia-skill-tree#2488; gaia-skill-heaven#281 reframed",
+   "risk": "Left open by this ruling as the orchestrator read it: a newly curated publishing skill that Arbor does not yet mark human-invoked, and whose description matches none of the interim wording patterns, can be summoned by a campaign. Correction, same day: an earlier version of this entry said the founder accepted that gap. The founder was never asked in those words; it was the orchestrator's inference from the ruling. When it was put to the founder plainly (the Tree marks no skill human-invoked today and Arbor has one profile, so the interim table is the only working safeguard), the founder's answer was to edit the Tree to say what the table says (D-046). The part of D-042 that made unreviewed Tree skills refused is superseded. Terra asked twice, during U5, that no catalog skill be left to wording patterns alone; that requirement is withdrawn by this ruling, and the delta slice is told so."
+  },
+  {
+   "id": "D-046",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "D025-R2, D025-R6, U7, gaia-skill-tree",
+   "problem": "Two things put to the founder. (1) The Tree marks no skill human-invoked today (the named-skill schema has no such field; the 'invocation: any' Skill Ultra sees is a default filled in on the skill-heaven side) and Arbor has one profile, so the interim 400-row table is the only working safeguard against a campaign summoning a publishing skill. (2) The Neon and Hydrogen pool hit its usage cap a second time at about 06:18, with three lanes mid-work.",
+   "options": [
+    "Tree: a new invocation field / tags / Arbor declarations",
+    "Lanes: wait for the reset / a Claude Sonnet subagent / the orchestrator implements / switch the lanes to Argon"
+   ],
+   "selected": "Founder, 2026-11-22. (1) Edit the Tree to say what the table says, using an invocation field for now. The founder notes that human-led and model-led invocation is only the mechanism for now, because Hell and Heaven stamps do not exist yet; stamps will be the authoritative source, and campaigns will come to rely on Hell (explore) and Heaven (converge), not on the invocation field. An issue is to be filed on the Tree to update the consuming behaviour later, with invocation described as a heuristic for what the stamps will say. (2) Switch the lanes to Gemini 4 Argon, medium or high, solo, in the same lane context; compacting is allowed. The Tree edit is done by agy Argon. Sonnet may be used later only when the founder authorizes it. When the agy lanes are usage capped, stop.",
+   "reason": "Founder's words: \"I'm recommending to EDIT the tree to what the current list says.\"; \"put invocation now -- file an issue to skill tree to update this consuming behavior later, with invocation as heuristic to what hell heaven stamps will be.\"; \"switch to gemini 4 argon medium or high solo to finish the same lane context. Compacting allowed.\"; \"agy argon, as I've sent in the prompt. Sonnet is fine later--I'll authorize. But right now, stop once agy lanes are usage capped.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "pending",
+   "risk": "This reverses the part of D-029 that retired Argon, for lanes switched by the orchestrator. The three lanes change model mid-unit; each handoff must say which model did which part. The Tree change needs a schema change in three schema folders, the index generator and regenerated artifacts, and its merge into the Tree's main is the founder's. Until a Tree release carries the field and skill-heaven's bundled catalog is refreshed from it, the interim table stays as the safeguard in skill-heaven."
   }
  ],
  "blockers": [],
@@ -1096,7 +1193,7 @@
  ],
  "updatedAt": "2026-11-22",
  "quota": {
-  "asOf": "2026-11-22T05:05:00-08:00",
+  "asOf": "2026-11-22T06:35:00-08:00",
   "pools": [
    {
     "pool": "openai",
@@ -1113,7 +1210,7 @@
    {
     "pool": "antigravity",
     "covers": "Neon Orchestrator leads; Hydrogen and Neon workers; Opus medium escalation (agy lanes)",
-    "state": "quota wall at about 04:43 on 2026-11-22, four minutes after repair lane 2 and U7 were dispatched; neither had edited a file. The pane reports a reset in about 2 h 25 min (about 07:10). No model substituted; lanes wait.",
+    "state": "second quota wall at about 06:18 on 2026-11-22, on the account the founder switched to at about 05:30; the pane reports a reset in about 4 h 13 min (about 10:35). Repair lanes 2 and 6 stopped mid-work with their changes in their worktrees (lane 2 partly committed at 931ed6f; lane 6 uncommitted); U7 was mid-probe (P2 3/3 in all four cells, P3 5/5 so far). No model substituted; sessions left open so they can continue with their context. Founder ruling D-046: lanes continue on Gemini 4 Argon (high), solo, in the same sessions; stop if Argon is capped too.",
     "resetAt": null
    },
    {
