@@ -2827,6 +2827,55 @@ tbody tr:last-child td {
             </div>
         </dl>
       </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-044</span>
+            <span class="tag">unit: D025-R6</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>F17 (confirmation prompt closed under a multiplexer without the opt-in) and F31 (unreviewed skills refused on the automatic path) combine: during a campaign in herdr or tmux without the opt-in, a person&#39;s own /summon of a gated skill is refused with no prompt. Worse, the server cannot tell a person&#39;s /summon from the agent&#39;s own call (both arrive as the same tool call; no shipped host supplies provenance), so before approval every summon counts as automatic, and a campaign the agent merely opened would switch /summon off for the session, with no way to approve or stop it there. The founder&#39;s direction the same day: a person&#39;s /summon reaches any source they indicate, the gate is for the campaign&#39;s own summons, and no list should stand between the Tree and a person.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Keep F17 and refuse to open a campaign where the person&#39;s prompts are closed</span></li><li><span>Drop F17 and let the confirmation prompt through under a multiplexer</span></li><li><span>Treat unmarked summons as the person&#39;s during a campaign</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Keep F17, and add F32: campaign open is refused before anything is written when a multiplexer variable is set without the exact opt-in, so no campaign exists there and /summon is untouched. Brief for repair lane 6 also states the rule all three repairs must hold: with no campaign nothing new runs; during a campaign a person-requested summon is refused only by charter exclusion, never by the table, the unreviewed rule, lane or source.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>FD-11 is the founder&#39;s own rule: prompts under a multiplexer are closed by default and open for advanced users who opt in. The summon confirmation is a prompt of that kind. Dropping F17 would let an agent with pane control confirm its own human-led or publishing summon during a campaign. Treating unmarked summons as the person&#39;s would make the gate advisory, against INV-U6. Refusing open keeps the founder&#39;s principle whole in the default case: where the person cannot decide, there is no campaign and so no gate.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>FD-11; plan section 5.5 (with no campaign the server behaves as today); founder direction 2026-11-22</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>not applicable</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending (repair lane 6)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>In herdr with the opt-in set, a person&#39;s /summon of a gated skill during a campaign costs one confirmation prompt (type the skill id). A harness-side signal that the person typed /summon could remove that prompt later; nothing ships one today. During a campaign the campaign itself will not summon a newly curated Tree skill until it has a reviewed label (issue #281); the person still can. None of this has been exercised on a live harness; U7&#39;s probes cover refusal after compaction and resume, not this path.</span></dd>
+            </div>
+        </dl>
+      </article>
     </div>
   </div>
     
