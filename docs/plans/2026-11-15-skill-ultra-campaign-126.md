@@ -182,6 +182,22 @@ correct.
 
 ---
 
+### 3.3 Rulings during execution (2026-11-22)
+
+Recorded in full, with the founder's words, in
+`docs/evidence/ultra-126/campaign.json` (D-042, D-045, D-046, D-047).
+
+- **Checkpoints are the agent's act.** A checkpoint needs no approval and is recorded on
+  the agent channel; it never clears the list of unplanned summons (§5.3, §5.5).
+- **The Tree is canon.** Skill Heaven is a runtime of the Tree it points at; every Tree
+  change is canon and changes only the data Skill Ultra reads; skill facts are the
+  Tree's and Arbor's, never a list kept here; a bundled copy is not the Tree. §5.10
+  states the rule and what it changes in this plan.
+- **Invocation facets are the mechanism for now.** Human-led and model-led are used only
+  because Heaven and Hell stamps do not exist yet. When they do, campaigns rely on Hell
+  (explore) and Heaven (converge), and the facets become a heuristic for what the stamps
+  say.
+
 ## 4. Planner rulings (adopted unless overruled)
 
 - **PR-1 Engine location.** `packages/core/src/campaign/`. `skill-summon`
@@ -402,7 +418,9 @@ measured rate, reported with its n.
 ### 5.8 Arbor and Graph
 
 Adopted from the Tree handoff: refresh the shipped Arbor cache and identity
-pins; render declared claims as their own group, "declared, not measured",
+pins (U8 did this as a snapshot shipped in the plugin; under §5.10 the runtime reads
+Arbor from the Tree and the shipped copy is only a cache, U10); render declared claims
+as their own group, "declared, not measured",
 with attribution; let the charter review be the conditions check instead of a
 prose matcher; use relations only to annotate; treat human-led claims as
 convergence candidates. A join miss or an `absent-*` lens is unknown.
@@ -419,6 +437,46 @@ convergence candidates. A join miss or an `absent-*` lens is unknown.
 | No stable session id | No re-attach; the campaign ends with the server process |
 
 ---
+
+### 5.10 The boundary with the Tree (founder ruling, 2026-11-22)
+
+The Tree owns everything on the skill side. Skill Heaven owns the Skill Ultra side.
+Issue #126 already said it (INV-U4: "Arbor is consumed, not invented. No local
+substitute for canonical Arbor / HH contracts"); unit U5 drifted from it and the founder
+restated it. The rule, and what it changes here:
+
+1. **Skill facts come from the Tree.** Which skills a model may invoke by itself is read
+   from Arbor's `human-led` and `model-led` claims, from the skill's own
+   `disable-model-invocation` flag, and from the charter the person approves, exactly as
+   the Tree's handoff for this consumer says
+   (`gaia-skill-tree/founder/reports/arbor-i-seed-2026-11-10/HANDOFF.md`, section 12).
+   Skill Heaven keeps no list, label or classification of skills. Curation is the
+   review: a skill in the Tree needs no further "reviewed" mark.
+2. **The publish-class deny-list of §5.5 is Tree data.** U5 held it as a 400-row table
+   and wording patterns in server source. Both are removed. The skills that table
+   flagged are proposed to the Tree as `human-led` claims
+   (`docs/evidence/ultra-126/arbor-handoff/`), land there in a branch the founder
+   reviews, and reach the gate as ordinary Arbor data. Where §5.5 says "the
+   publish-class deny-list", read: skills Arbor marks human-led for acting outside the
+   session.
+3. **A Tree change is a data change.** Nothing the founder changes in the Tree may need
+   an edit, a rebuild or a release in this repository. No test here may fail because
+   the Tree's catalog changed.
+4. **The runtime follows the canon Tree.** With the default source, a summon and a
+   campaign read the Tree as it is now. A snapshot bundled in the plugin is a cache and
+   a disclosed last resort, never the default read path while the Tree is reachable.
+5. **"Local" means two things.** A summoned skill persists locally once summoned. With
+   no network, a Tree or a skill repository that is reachable locally is used instead
+   of failing.
+6. **A person's own `/summon` is never the gate's business.** The gate governs summons
+   a campaign makes without a per-skill request. A person reaches any source they
+   indicate, the Tree first.
+7. **Sources outside the Tree are not curated.** A campaign does not summon from them by
+   itself; a person can.
+
+Units: repair lane D025-R6 removes the table and the patterns from the gate (points 1
+to 3, 6, 7). U10 brings the read path to points 4 and 5. The Arbor claims travel in the
+Tree's own branch and merge with this pull request.
 
 ## 6. Security
 
@@ -454,11 +512,12 @@ class the unit needs (FD-9); the founder names the actual roster per run.
 | U2 | Manifest build and renderer | M | standard | U1 | No-combined-score test; relations-annotate-only test; absent-lens rendering |
 | U3 | Charter proposal, decisions step, `/skill-ultra` subcommands, operator channel, oracle and lexicon delta in gaia-research | L | heavy | U2 | P1 record on the pinned harness; authority regression; proposal without recon refused |
 | U4 | Work-unit queue, `next`, `report`, `checkpoint`, receipts, steering wiring | L | heavy | U1 | Recover and reopen tests; a 150-unit synthetic sequence replays byte-identically; working rung comes from steering |
-| U5 | Summon gate under a campaign | M | standard | U3, U4 | Lane, exclusion and deny-list tests in every state; unchanged behaviour with no campaign |
+| U5 | Summon gate under a campaign | M | standard | U3, U4 | Lane and exclusion tests in every state, with every skill fact read from Tree data (§5.10); unchanged behaviour with no campaign |
 | U6 | Incident packets and answers | M | standard | U4 | Unprepared packet refused; open incident blocks only dependent units |
 | U7 | Compaction and resume probes; Console campaign hook and release | M–L | standard, probes cheap | U5, U6 | `docs/evidence/ultra-126/PROBE.md` with version, cells and n |
 | U8 | Arbor cache refresh, declared-claims group, #253 doc fix | M | standard | U2 | Join hits on the refreshed pins; SPEC and PLAN match upstream |
-| U9 | The proof, the evidence record, and the copy change from "provisioned" | L | heavy to drive, per-issue tiers in §8.1 | U7, U8 | §8 |
+| U10 | The runtime follows the canon Tree: live read path for the default source, local persistence, locally reachable Tree or repository with no network, bundled copy as a disclosed last resort (added 2026-11-22, §5.10) | L | heavy | U5, repairs D025-R2 and D025-R6 | A skill the Tree has and the bundle lacks is found and summoned with no change here; with egress blocked a local Tree serves the summon; a Tree fixture change fails no test; reach gates G1 and G2 re-measured and reported |
+| U9 | The proof, the evidence record, and the copy change from "provisioned" | L | heavy to drive, per-issue tiers in §8.1 | U7, U8, U10 | §8 |
 
 ### 7.1 Order and parallel tracks
 
@@ -713,10 +772,14 @@ change; no surface may say the controller is built before U9.
 
 - **Create** `packages/skill-summon/src/campaign/gate.ts`, called from the
   summon handler; attach the digest to summon results during a campaign.
-- **Tests:** in every campaign state, human-led and deny-listed skills are
+- **Tests:** in every campaign state, human-led skills (which, per §5.10, include
+  the ones Arbor marks human-led for acting outside the session) are
   refused on the automatic path; a charter-excluded skill is refused; an
   unplanned model-led summon passes and is traced; with no campaign the
   existing suite is unchanged.
+- **Amended 2026-11-22 (§5.10):** the gate holds no skill facts of its own. The
+  catalog table and wording patterns U5 first shipped are removed by repair lane
+  D025-R6.
 
 ### U6 — incidents (standard)
 
@@ -747,6 +810,25 @@ change; no surface may say the controller is built before U9.
   contract (#253).
 - **Tests:** join hits on refreshed pins; declared claims render as their own
   group with attribution.
+
+### U10 — follow the canon Tree (heavy; added 2026-11-22)
+
+Brings the code to §5.10 points 4 and 5 and to SPEC §3.3 as ruled. Full brief:
+`docs/evidence/ultra-126/briefs/U10.md`.
+
+- **Change** `packages/skill-summon/src/data/skill-index-source.ts` and the Arbor data
+  sources: for the default source, read the Tree's published projections now; persist
+  what was read; with no network use a locally reachable Tree or repository; fall back
+  to the bundled copy only as a disclosed last resort.
+- **Keep** index-time enrichment as derived data joined to the Tree's current records
+  by source fingerprint. A skill with no enrichment is still found and is said to be
+  unenriched.
+- **Do not** add a write location (P3), a runtime dependency, or a default for a value
+  the Tree does not give.
+- **Tests:** a Tree skill absent from the bundle is found and summoned; egress blocked
+  with a local Tree works; egress blocked with nothing local discloses the last resort
+  and its age; a changed Tree fixture fails no test; reach gates G1 and G2 re-measured
+  on the pinned benchmark and reported, with no silent retuning of the floor.
 
 ### U9 — proof (heavy to drive)
 
