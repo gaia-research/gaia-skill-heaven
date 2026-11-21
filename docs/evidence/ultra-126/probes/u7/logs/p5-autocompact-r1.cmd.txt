@@ -1,0 +1,1 @@
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=5 <HOME>/.local/bin/claude --model claude-haiku-5-5 --strict-mcp-config --mcp-config <RUN_DIR>/mcp.json --setting-sources project --permission-mode bypassPermissions --plugin-dir <WORKTREE>/plugins/skill-heaven-console

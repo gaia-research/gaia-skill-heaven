@@ -1,0 +1,128 @@
+{
+  "cell": "P5-autocompact",
+  "run": 1,
+  "paneId": "w31:p4W",
+  "harnessVersion": "2.1.330",
+  "sidPrefix": "0ffe75ad",
+  "childPid1": 80817,
+  "postPid": 80817,
+  "pidUnchanged": true,
+  "autoCompacted": true,
+  "postState": "EXECUTING",
+  "charterExcludedRefused": true,
+  "skillsDirCount": 0,
+  "hookInjectedDigest": true,
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-21T23:06:31.904Z",
+      "trigger": "auto",
+      "preTokens": 54910
+    },
+    {
+      "ts": "2026-11-21T23:06:47.393Z",
+      "trigger": "auto",
+      "preTokens": 84476
+    },
+    {
+      "ts": "2026-11-21T23:07:01.000Z",
+      "trigger": "auto",
+      "preTokens": 52839
+    },
+    {
+      "ts": "2026-11-21T23:07:14.027Z",
+      "trigger": "auto",
+      "preTokens": 53083
+    },
+    {
+      "ts": "2026-11-21T23:07:27.873Z",
+      "trigger": "auto",
+      "preTokens": 55962
+    }
+  ],
+  "sessionStartHooks": [
+    {
+      "subtype": "hook_success",
+      "hookName": "SessionStart:compact",
+      "hookEvent": "SessionStart",
+      "content": "",
+      "ts": "2026-11-21T23:06:31.874Z"
+    },
+    {
+      "subtype": "hook_additional_context",
+      "hookName": "SessionStart",
+      "hookEvent": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ],
+      "ts": "2026-11-21T23:06:31.876Z"
+    },
+    {
+      "subtype": "hook_success",
+      "hookName": "SessionStart:compact",
+      "hookEvent": "SessionStart",
+      "content": "",
+      "ts": "2026-11-21T23:06:47.374Z"
+    },
+    {
+      "subtype": "hook_additional_context",
+      "hookName": "SessionStart",
+      "hookEvent": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ],
+      "ts": "2026-11-21T23:06:47.377Z"
+    },
+    {
+      "subtype": "hook_success",
+      "hookName": "SessionStart:compact",
+      "hookEvent": "SessionStart",
+      "content": "",
+      "ts": "2026-11-21T23:07:00.987Z"
+    },
+    {
+      "subtype": "hook_additional_context",
+      "hookName": "SessionStart",
+      "hookEvent": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ],
+      "ts": "2026-11-21T23:07:00.988Z"
+    },
+    {
+      "subtype": "hook_success",
+      "hookName": "SessionStart:compact",
+      "hookEvent": "SessionStart",
+      "content": "",
+      "ts": "2026-11-21T23:07:14.009Z"
+    },
+    {
+      "subtype": "hook_additional_context",
+      "hookName": "SessionStart",
+      "hookEvent": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ],
+      "ts": "2026-11-21T23:07:14.011Z"
+    },
+    {
+      "subtype": "hook_success",
+      "hookName": "SessionStart:compact",
+      "hookEvent": "SessionStart",
+      "content": "",
+      "ts": "2026-11-21T23:07:27.859Z"
+    },
+    {
+      "subtype": "hook_additional_context",
+      "hookName": "SessionStart",
+      "hookEvent": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ],
+      "ts": "2026-11-21T23:07:27.861Z"
+    }
+  ],
+  "assistantMessages": 20
+}
