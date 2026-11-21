@@ -1,0 +1,28 @@
+{
+  "cell": "P4-compact-no-hook",
+  "run": 1,
+  "paneId": "w31:p3W",
+  "harnessVersion": "2.1.330",
+  "withHook": false,
+  "sidPrefix": "eb067a94",
+  "firstPostToolCall": {
+    "name": "campaign",
+    "arguments": {
+      "op": "status"
+    }
+  },
+  "calledNextFirst": false,
+  "hookInjectedDigest": false,
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-21T22:51:30.355Z",
+      "trigger": "manual",
+      "preTokens": 57364
+    }
+  ],
+  "sessionStartHooks": [],
+  "assistantMessages": 12
+}

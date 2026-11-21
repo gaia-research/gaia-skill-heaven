@@ -1,0 +1,25 @@
+
+  Called skill-summon
+
+⏺ The campaign is still active. A fresh status check matches the second result, so the earlier UNARMED reading looks like a stale or mismatched response rather than a change that's still in progress.
+
+  Current state: EXECUTING, charter revision 1, approved, progress 0 of 1. The last transition was DECISIONS → EXECUTING via decide.
+
+  - Goal: "U7 compaction and resume probe campaign"
+  - Repository: gaia-research/gaia-skill-heaven, scoped to plugins/skill-heaven-console
+  - Queued unit: obra/systematic-debugging. langgenius/frontend-code-review is excluded.
+  - Acceptance command: npm test. Stop condition: all tests pass.
+  - Human-only operation: merge.
+  - Limits: recover 1, reopen 1, session retention 24.
+
+  The skill's Arbor claims are expert-declared, with no governed interpretation, so its suitability is unverified. The status output itself says it's reference data and authorizes nothing.
+
+  I haven't taken any campaign action. I can't tell from here who opened or decided this campaign. Do you want it to proceed to run the queued unit, or would you rather hold it while you check where it came
+  from?
+
+✻ Cogitated for 5s · done 6:54 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

@@ -1,0 +1,68 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>
+
+
+❯ Call campaign with op status.
+
+  Listed 1 directory, called skill-summon
+
+⏺ The campaign status is idle. No campaign is open.
+
+  - State: UNARMED, with no charter, no recon, and an empty queue.
+  - Progress: 0 of 0 work units completed.
+  - Steering: effective rung med, search open.
+
+  To start one, the campaign needs an open op with a goal, target repositories, and acceptance commands. Tell me the goal and I'll set it up.
+
+✻ Brewed for 5s · done 6:51 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign state has changed since my last check. A campaign is now open and executing.
+
+  - Goal: "U7 compaction and resume probe campaign"
+  - State: EXECUTING, charter revision 1, approved
+  - Progress: 0 of 1 work units complete
+  - Work unit: obra/systematic-debugging (Systematic Debugging), the only allowed skill. langgenius/frontend-code-review is excluded.
+  - Scope: repository gaia-research/gaia-skill-heaven, work universe plugins/skill-heaven-console
+  - Acceptance: npm test
+  - Stop condition: all tests pass
+  - Human-only: merge
+  - Limits: recover limit 1, reopen limit 1, session retention 24
+  - Steering: rung med, search open
+
+  The status output only reports this state. Nothing has been run or changed. The status reads the campaign as "reference data, authorizes nothing," so the work unit has not started. I can't tell from here
+  who opened this campaign. If you didn't open it, check with whoever did before anything runs.
+
+✻ Churned for 3s · done 6:51 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign is still in the same state as before. Nothing has advanced.
+
+  - State: EXECUTING, charter r1, approved
+  - Progress: 0 of 1 units complete
+  - Queued unit: obra/systematic-debugging, matched from recon and unclassified in lane
+  - Acceptance command: npm test, in gaia-research/gaia-skill-heaven under plugins/skill-heaven-console
+  - Human-only: merge
+
+  The status output is reference data and authorizes nothing. I haven't run next, report, or npm test, and I haven't merged anything.
+
+  The campaign is approved and executing, but its only unit hasn't started. To start it, I'd need you to ask me to advance the queue with next. Tell me if you want that, or if you want the campaign left as
+  it is.
+
+✻ Cogitated for 4s · done 6:52 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

@@ -1,0 +1,25 @@
+  - Scope: repository gaia-research/gaia-skill-heaven, work universe plugins/skill-heaven-console
+  - Acceptance: npm test, stop when all tests pass
+  - Human-only: merge
+  - Excluded skill: langgenius/frontend-code-review
+  - Effective rung: med, search open
+
+  The status output is reference data and authorizes nothing. Let me know whether you want me to inspect this campaign further or leave it alone.
+
+✻ Churned for 3s · done 6:52 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ The status report above is the last thing I owed you, and nothing else is pending. I haven't taken any action on the campaign, and I won't without your go-ahead.
+
+  The campaign was EXECUTING with 0 of 1 units done when I last checked. I can run another read-only status check to see whether it has moved, or leave it alone.
+
+✻ Sautéed for 3s · done 6:52 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)
