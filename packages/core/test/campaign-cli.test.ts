@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -43,6 +43,14 @@ function makeTempDir(): string {
   const dir = mkdtempSync(join(tmpdir(), "skill-zero-campaign-cli-"));
   cleanupDirs.push(dir);
   return dir;
+}
+
+function makeDisposableSessionCampaignDir(): { sessionRoot: string; campaignDir: string } {
+  const sessionRoot = mkdtempSync(join(tmpdir(), "skill-summon-session-"));
+  cleanupDirs.push(sessionRoot);
+  const campaignDir = join(sessionRoot, "campaign");
+  mkdirSync(campaignDir, { recursive: true });
+  return { sessionRoot, campaignDir };
 }
 
 const recon: CampaignRecon = {
@@ -436,7 +444,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
   });
 
   it("upgrades matching receipts in receipts.jsonl, leaves mismatched ones attested, and keeps --campaign-verify valid", () => {
-    const dir = makeTempDir();
+    const { campaignDir: dir } = makeDisposableSessionCampaignDir();
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();
 
@@ -445,7 +453,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     const mismatchedExitCmd = "exit 3";
     const localCharter: CampaignCharter = {
       ...charter,
-      acceptanceCommands: [matchingCmd],
+      acceptanceCommands: [matchingCmd, mismatchedDigestCmd, mismatchedExitCmd],
     };
 
     const rMatch = createAttestedReceipt({
@@ -726,5 +734,319 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     expect(rMissing.status).toBe(2);
     expect(rMissing.stderr).toContain("invalid campaign receipts");
     expect(existsSync(sentinel)).toBe(false);
+  });
+
+  it("refuses to execute unlisted commands on non-closing verify events and never creates sentinel (F5)", () => {
+    const { campaignDir: dir } = makeDisposableSessionCampaignDir();
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const sentinel = join(dir, "unlisted-sentinel.txt");
+    const authorizedCmd = "printf 'authorized-ok\\n'";
+    const unlistedCmd = `printf 'pwned' > ${JSON.stringify(sentinel)}`;
+    const localCharter: CampaignCharter = {
+      ...charter,
+      acceptanceCommands: [authorizedCmd],
+    };
+
+    const authorizedReceipt = createAttestedReceipt({
+      unitId: "u1",
+      command: authorizedCmd,
+      output: "authorized-ok\n",
+      exitCode: 0,
+    });
+    const unlistedReceipt = createAttestedReceipt({
+      unitId: "u1",
+      command: unlistedCmd,
+      output: "",
+      exitCode: 0,
+    });
+
+    const { tracePath } = writePersistedTrace(dir, [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt: authorizedReceipt,
+      }),
+      // Accepted non-closing E.verify with a command absent from charter.acceptanceCommands
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: false,
+        clause: "verify-command",
+        workUnit: "u1",
+        receipt: unlistedReceipt,
+      }),
+    ]);
+
+    const receiptsPath = join(dir, "receipts.jsonl");
+    writeFileSync(
+      receiptsPath,
+      [formatVerifyReceiptLine(authorizedReceipt), formatVerifyReceiptLine(unlistedReceipt)].join("\n") + "\n",
+      "utf8",
+    );
+
+    const replayRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+      encoding: "utf8",
+    });
+    expect(replayRes.status).toBe(0);
+    expect(existsSync(sentinel)).toBe(false);
+    const out = JSON.parse(replayRes.stdout);
+    expect(out).toMatchObject({
+      valid: true,
+      total: 2,
+      upgraded: 1,
+      unchanged: 1,
+      refused: 1,
+      persisted: true,
+    });
+    expect(out.refusedReceipts).toHaveLength(1);
+    expect(out.refusedReceipts[0]).toMatchObject({
+      index: 1,
+      unitId: "u1",
+      command: unlistedCmd,
+      charterRevision: 1,
+    });
+    expect(out.receipts[0].status).toBe(ReceiptStatuses.replayed);
+    expect(out.receipts[1].status).toBe(ReceiptStatuses.attested);
+  });
+
+  it("scopes replay command allowlist to the applicable approved charter revision after amendment (F5)", () => {
+    const { campaignDir: dir } = makeDisposableSessionCampaignDir();
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const rev2Sentinel = join(dir, "rev2-removed-cmd.txt");
+    const rev1OnlyCmd = `printf 'rev1-only' > ${JSON.stringify(rev2Sentinel)}`;
+    const rev2Cmd = "printf 'rev2-ok\\n'";
+
+    const charterRev1: CampaignCharter = {
+      ...charter,
+      revision: 1,
+      acceptanceCommands: [rev1OnlyCmd],
+    };
+    const charterRev2: CampaignCharter = {
+      ...charter,
+      revision: 2,
+      goal: "Amended charter removes rev1OnlyCmd",
+      acceptanceCommands: [rev2Cmd],
+    };
+
+    const rRev1Removed = createAttestedReceipt({
+      unitId: "u1",
+      command: rev1OnlyCmd,
+      output: "",
+      exitCode: 0,
+    });
+    const rRev2Allowed = createAttestedReceipt({
+      unitId: "u1",
+      command: rev2Cmd,
+      output: "rev2-ok\n",
+      exitCode: 0,
+    });
+
+    const { tracePath } = writePersistedTrace(dir, [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: charterRev1 },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "amend",
+        charter: charterRev2,
+      }),
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 2,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: false,
+        clause: "verify-command",
+        workUnit: "u1",
+        receipt: rRev1Removed,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt: rRev2Allowed,
+      }),
+    ]);
+
+    const receiptsPath = join(dir, "receipts.jsonl");
+    writeFileSync(
+      receiptsPath,
+      [formatVerifyReceiptLine(rRev1Removed), formatVerifyReceiptLine(rRev2Allowed)].join("\n") + "\n",
+      "utf8",
+    );
+
+    const replayRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+      encoding: "utf8",
+    });
+    expect(replayRes.status).toBe(0);
+    expect(existsSync(rev2Sentinel)).toBe(false);
+    const out = JSON.parse(replayRes.stdout);
+    expect(out).toMatchObject({
+      valid: true,
+      total: 2,
+      upgraded: 1,
+      unchanged: 1,
+      refused: 1,
+    });
+    expect(out.refusedReceipts[0]).toMatchObject({
+      index: 0,
+      charterRevision: 2,
+      command: rev1OnlyCmd,
+    });
+  });
+
+  it("emits replay on stdout without overwriting receipts.jsonl outside a disposable session dir, and rejects symlinks (F6)", () => {
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const cmd = "printf 'ok\\n'";
+    const localCharter: CampaignCharter = {
+      ...charter,
+      acceptanceCommands: [cmd],
+    };
+    const receipt = createAttestedReceipt({
+      unitId: "u1",
+      command: cmd,
+      output: "ok\n",
+      exitCode: 0,
+    });
+
+    // 1. Non-session directory (e.g. skill-zero-campaign-cli-*): stdout succeeds, sidecar untouched (persisted: false)
+    const nonSessionDir = makeTempDir();
+    const { tracePath: nonSessionTrace } = writePersistedTrace(nonSessionDir, [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ]);
+    const nonSessionReceiptsPath = join(nonSessionDir, "receipts.jsonl");
+    const originalContent = `${formatVerifyReceiptLine(receipt)}\n`;
+    writeFileSync(nonSessionReceiptsPath, originalContent, "utf8");
+
+    const nonSessionRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", nonSessionTrace], {
+      encoding: "utf8",
+    });
+    expect(nonSessionRes.status).toBe(0);
+    const nonSessionOut = JSON.parse(nonSessionRes.stdout);
+    expect(nonSessionOut).toMatchObject({
+      valid: true,
+      upgraded: 1,
+      persisted: false,
+    });
+    expect(readFileSync(nonSessionReceiptsPath, "utf8")).toBe(originalContent);
+
+    // 2. Symlinked campaign directory inside skill-summon-session-* -> persisted: false, target untouched
+    const outsideDir = makeTempDir();
+    const { tracePath: outsideTrace } = writePersistedTrace(outsideDir, [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ]);
+    void outsideTrace;
+    const outsideReceipts = join(outsideDir, "receipts.jsonl");
+    writeFileSync(outsideReceipts, originalContent, "utf8");
+
+    const fakeSession = mkdtempSync(join(tmpdir(), "skill-summon-session-"));
+    cleanupDirs.push(fakeSession);
+    const symlinkCampaignDir = join(fakeSession, "campaign");
+    symlinkSync(outsideDir, symlinkCampaignDir);
+
+    const symDirRes = spawnSync(
+      process.execPath,
+      [bin, "--campaign-replay-receipts", join(symlinkCampaignDir, "trace.jsonl")],
+      { encoding: "utf8" },
+    );
+    expect(symDirRes.status).toBe(0);
+    expect(JSON.parse(symDirRes.stdout).persisted).toBe(false);
+    expect(readFileSync(outsideReceipts, "utf8")).toBe(originalContent);
+
+    // 3. Symlinked receipts.jsonl inside a valid disposable session dir -> fails closed with exit 2
+    const { campaignDir: validCampaignDir } = makeDisposableSessionCampaignDir();
+    const { tracePath: validTrace } = writePersistedTrace(validCampaignDir, [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ]);
+    const symlinkTarget = join(makeTempDir(), "target-receipts.jsonl");
+    writeFileSync(symlinkTarget, originalContent, "utf8");
+    symlinkSync(symlinkTarget, join(validCampaignDir, "receipts.jsonl"));
+
+    const symFileRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", validTrace], {
+      encoding: "utf8",
+    });
+    expect(symFileRes.status).toBe(2);
+    expect(symFileRes.stderr).toContain("regular file");
+    expect(readFileSync(symlinkTarget, "utf8")).toBe(originalContent);
   });
 });
