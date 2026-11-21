@@ -63,7 +63,8 @@ permissions already held:
   are rejected in `campaign-u6.test.ts`; `cancel`/`decline` leaves `CONVERGENCE`
   open and multiplexed environments fail closed).
 - Under `status`, call `campaign` (`op: "status"`) to read the current state and
-  digest; `stop` uses the operator channel.
+  digest. The `stop` reference is for an operator-channel action; the bundled
+  `campaign` tool does not accept a standalone `stop` operation.
 
 Honor source invocation metadata: fleet skills marked
 `disable-model-invocation: true` are human-led and stay out of the model-led

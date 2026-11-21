@@ -656,7 +656,7 @@ function renderUltraCampaign(
   if (firstToken === "stop") {
     if (detail === "concise") {
       return {
-        text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · ${REFERENCE_TAG}\nrequests STOPPED_BY_USER on the operator channel\n`,
+        text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · ${REFERENCE_TAG}\nstandalone stop is not wired in the bundled tool\n`,
         refused: false,
       };
     }
@@ -665,7 +665,7 @@ function renderUltraCampaign(
     lines.push("");
     lines.push('   subcommand: "stop"');
     lines.push(
-      '   provisioned campaign operation: wired to request STOPPED_BY_USER on the MCP elicitation operator channel (attribution: "terminal-input, unauthenticated").',
+      '   operator-channel reference: standalone stop is not wired in the bundled tool; do not call it as a campaign operation.',
     );
     if (manifest) lines.push(`   ${sessionLine(manifest)}`);
     lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
