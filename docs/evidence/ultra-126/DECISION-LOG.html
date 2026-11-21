@@ -732,7 +732,7 @@ tbody tr:last-child td {
         <td class="nowrap">standard</td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap">Pi: Sol xhigh lead (agy Argon lead capped before writing anything)</td>
-        <td class="mono nowrap"><code>arbor/ultra-126-human-led (gaia-skill-tree)</code></td>
+        <td class="mono nowrap"><code>review/meta/arbor-ultra-126-human-led (gaia-skill-tree)</code></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
@@ -745,7 +745,7 @@ tbody tr:last-child td {
         <td class="nowrap">heavy</td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap">Pi: Sol xhigh lead (agy Argon lead capped before writing anything)</td>
-        <td class="mono nowrap"><code>arbor/ultra-126-retrieval-index (gaia-skill-tree)</code></td>
+        <td class="mono nowrap"><code>infra/arbor-ultra-126-retrieval-index (gaia-skill-tree)</code></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
@@ -2972,6 +2972,55 @@ tbody tr:last-child td {
             <div class="field-row">
               <dt>risk</dt>
               <dd><span>In herdr with the opt-in set, a person&#39;s /summon of a gated skill during a campaign costs one confirmation prompt (type the skill id). A harness-side signal that the person typed /summon could remove that prompt later; nothing ships one today. During a campaign the campaign itself will not summon a newly curated Tree skill until it has a reviewed label (issue #281); the person still can. None of this has been exercised on a live harness; U7&#39;s probes cover refusal after compaction and resume, not this path.</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-050</span>
+            <span class="tag">unit: D025-R6, TREE-INDEX, TREE-ARBOR</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>Two Pi leads reported BLOCKED within minutes, both correctly. Repair lane 6: F31 changes the gate&#39;s refusal codes, and the core test that pins them (packages/core/test/campaign-u5.test.ts) was reserved for repair lane 2. TREE-INDEX: the brief&#39;s branch name (arbor/...) is rejected by the Tree&#39;s branch-scope CI, and the brief says to stop where it conflicts with the Tree&#39;s CLAUDE.md.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Grant the file; rename the Tree branches to listed scopes and accept a red scope check on pull requests into the dev branch</span></li><li><span>Ask the founder for a scope exception</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Repair lane 6 owns packages/core/test/campaign-u5.test.ts (repair lane 2&#39;s brief updated to match). The Tree branches become infra/arbor-ultra-126-retrieval-index and review/meta/arbor-ultra-126-human-led; both open pull requests into dev/arbor-ultra-126. A red branch-scope check there is accepted and stated in the pull request body; the lanes do not add the skip-scope-check label.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>The core test belongs with the code it pins. For the Tree, its own CLAUDE.md says the integration branch does not have to be green, that scopes are for naming with leniency expected, and that only the merge of integration into main is gated, which is the founder&#39;s.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-047; gaia-skill-tree CLAUDE.md (branching strategies, branch scope)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>not applicable</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>briefs updated; lanes told</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>The merge of dev/arbor-ultra-126 into the Tree&#39;s main crosses scopes and may need the skip-scope-check label, which only the founder applies.</span></dd>
             </div>
         </dl>
       </article>
