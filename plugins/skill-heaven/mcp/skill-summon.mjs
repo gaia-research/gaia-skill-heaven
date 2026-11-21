@@ -14374,27 +14374,24 @@ function normalizeRetrievalLens(retrieval) {
   if (mkDesc.value === "ranked") {
     const matchedByDesc = Object.getOwnPropertyDescriptor(retrieval, "matchedBy");
     if (matchedByDesc) {
-      if (!Object.hasOwn(matchedByDesc, "value") || matchedByDesc.value !== void 0) {
+      if (!closedObject(retrieval, {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "ranked",
+        matchedBy: (x) => x === void 0,
+        classified: bool,
+        nameMatchesQuery: bool
+      })) {
         return null;
       }
-      const allowedRankedWithUndefined = /* @__PURE__ */ new Set([
-        ...MANIFEST_RETRIEVAL_RANKED_KEYS,
-        "matchedBy"
-      ]);
-      if (Reflect.ownKeys(retrieval).some(
-        (k) => typeof k !== "string" || !allowedRankedWithUndefined.has(k)
-      )) {
-        return null;
-      }
-      const r = retrieval;
-      const normalized = {
-        score: r.score,
-        margin: r.margin,
+      const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+      return {
+        score: descriptors.score.value,
+        margin: descriptors.margin.value,
         matchKind: "ranked",
-        classified: r.classified,
-        nameMatchesQuery: r.nameMatchesQuery
+        classified: descriptors.classified.value,
+        nameMatchesQuery: descriptors.nameMatchesQuery.value
       };
-      return retrievalLensCheck(normalized) ? normalized : null;
     }
     return retrievalLensCheck(retrieval) ? retrieval : null;
   }
@@ -15618,6 +15615,9 @@ function parseVerifyReceipt(value) {
     if (!isNonNegativeSafeInt(value.replayedExitCode) || !isSha256Hex2(value.replayedOutputSha256)) {
       return null;
     }
+    if (value.replayedExitCode !== value.exitCode || value.replayedOutputSha256 !== value.outputSha256) {
+      return null;
+    }
     return freezeReceipt({
       schema: CAMPAIGN_SCHEMA_IDS.receipt,
       unitId: value.unitId,
@@ -15679,7 +15679,9 @@ function canReceiptCloseUnit(receipt, unitId, charterCommands) {
   if (!parsed) return false;
   if (parsed.unitId !== unitId) return false;
   if (parsed.exitCode !== 0) return false;
-  if (parsed.status === ReceiptStatuses.replayed && parsed.replayedExitCode !== 0) return false;
+  if (parsed.status === ReceiptStatuses.replayed && (parsed.replayedExitCode !== 0 || parsed.replayedOutputSha256 !== parsed.outputSha256)) {
+    return false;
+  }
   return isCharterNamedVerifyCommand(parsed.command, charterCommands);
 }
 
@@ -16344,15 +16346,16 @@ function regroupWorkUnits(queueState, batches, approved) {
       batchId: unitToBatch.get(unit.id) ?? null
     })
   );
-  const nextCheckpointCount = approved ? parsed.checkpointCount + 1 : parsed.checkpointCount;
+  const checkpointRequired = approved || parsed.decisionsApproved || parsed.checkpointCount > 0;
+  const nextCheckpointCount = checkpointRequired ? parsed.checkpointCount + 1 : parsed.checkpointCount;
   const nextQueue = freezeQueueState({
     ...parsed,
     units: updatedUnits,
     batches: normalizedBatches,
-    decisionsApproved: approved ? true : parsed.decisionsApproved,
+    decisionsApproved: checkpointRequired ? true : parsed.decisionsApproved,
     checkpointCount: nextCheckpointCount
   });
-  if (!approved) {
+  if (!checkpointRequired) {
     return Object.freeze({
       queue: nextQueue,
       checkpointRequired: false,

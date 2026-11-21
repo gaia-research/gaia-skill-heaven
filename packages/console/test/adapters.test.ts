@@ -179,7 +179,7 @@ describe("bounded, exact-session readers", () => {
     expect(() => ledgerState(rootDirEscape)).toThrow("escapes");
   });
 
-  it("renders RECON/progress in a fresh no-summon session without summon-log.jsonl", () => {
+  it("renders RECON/progress in a fresh no-summon session without summon-log.jsonl and reports summons as unknown (F9)", () => {
     const root = temp();
     writeFileSync(join(root, "session.json"), JSON.stringify({ skills: [] }));
     mkdirSync(join(root, "campaign"), { recursive: true });
@@ -196,7 +196,7 @@ describe("bounded, exact-session readers", () => {
     expect(state.entries).toEqual([]);
     expect(state.selectedFrom).toBeNull();
     expect(state.status.skills).toBe(0);
-    expect(state.status.summons).toBe(0);
+    expect(state.status.summons).toBeNull();
     expect(state.status.lastArrival).toBeNull();
     expect(state.status.reading).toEqual({ kind: "native", source: "no-launcher" });
     expect(state.status.controller).toEqual({
@@ -206,11 +206,47 @@ describe("bounded, exact-session readers", () => {
       progress: { completed: 0, total: 3 },
     });
     expect(toPlain(renderStatusSegments(state.status, "full"))).toBe(
-      "◇ entropy ‹‹ [NATIVE] ›› · 0 skills / 0 summons · RECON · 0/3",
+      "◇ entropy ‹‹ [NATIVE] ›› · 0 skills · RECON · 0/3",
     );
     const consoleText = renderConsoleText(buildConsoleView(state, harnessById("codex")), { details: true });
     expect(consoleText).toContain("RECON · 0/3");
     expect(consoleText).not.toContain("[ULTRA]");
+  });
+
+  it("reports summon count as unknown when campaign status is valid, session.json is nonempty, and summon-log.jsonl is missing (F9)", () => {
+    const root = temp();
+    writeFileSync(join(root, "session.json"), JSON.stringify({ skills: result.summoned }));
+    mkdirSync(join(root, "campaign"), { recursive: true });
+    writeFileSync(
+      join(root, "campaign", "status.json"),
+      JSON.stringify({
+        schema: "skill-heaven/controller-status/v1",
+        state: "RECON",
+        progress: { completed: 0, total: 3 },
+      }),
+    );
+
+    const state = ledgerState(root);
+    expect(state.entries).toEqual([]);
+    expect(state.status.skills).toBe(1);
+    expect(state.status.summons).toBeNull();
+    expect(state.status.controller).toEqual({
+      kind: "reported",
+      source: "campaign",
+      state: "RECON",
+      progress: { completed: 0, total: 3 },
+    });
+    const rendered = toPlain(renderStatusSegments(state.status, "full"));
+    expect(rendered).toBe("◇ entropy ‹‹ [NATIVE] ›› · 1 skill · RECON · 0/3");
+    expect(rendered).not.toContain("0 summons");
+
+    // When an empty summon-log.jsonl IS present on disk, 0 summons is reported.
+    writeFileSync(join(root, "summon-log.jsonl"), "");
+    const withEmptyLog = ledgerState(root);
+    expect(withEmptyLog.status.summons).toBe(0);
+    expect(toPlain(renderStatusSegments(withEmptyLog.status, "full"))).toBe(
+      "◇ entropy ‹‹ [NATIVE] ›› · 1 skill / 0 summons · RECON · 0/3",
+    );
   });
 
   it("terminal or stale reported campaign does not force Ultra or overwrite reading/source or command selection", () => {
