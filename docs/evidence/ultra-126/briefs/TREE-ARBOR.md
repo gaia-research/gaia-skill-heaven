@@ -71,7 +71,7 @@ tooling, for the flagged skills whose **own instructions** support the claim.
 - Create the integration branch `dev/arbor-ultra-126` from the Tree's `origin/main` and
   open a **draft** pull request from your branch into it. Write the body to a file and
   use `--body-file`. The founder may retarget it.
-- Review: run Terra with `~/.pi/agent/bin/pi-reviewer --agent reviewer-shared` on your
+- Review: run Terra with `~/.pi/agent/bin/pi-reviewer` on your
   final HEAD, from a shell, in runs of at most ten claims each, one file per tool call.
   Ask it, for each claim, whether the cited lines exist at the pinned commit and say
   what the claim says, and whether any declared skill should not have been declared.
@@ -94,7 +94,11 @@ or `Status: BLOCKED` with the reason. Keep your pane open afterwards.
 
 ## Team shape
 
-Founder ruling D-046: you are Gemini 4 Argon (High), solo. No workers, no subagents.
-Commit after each batch of skills so a stop loses nothing. You may compact; commit and
-update the handoff first. If Argon is usage capped, stop and say so; do not switch
-model. Fetching a skill's source over the network is fine; use `gh` for GitHub.
+Founder ruling D-049 (2026-11-22): you are a Pi lead, Sol at thinking `xhigh` on
+`openai-codex`. Read `../integration/docs/evidence/ultra-126/briefs/COMMON.md`, sections
+"Lane roster" and "If you are taking over a lane", and follow them: workers are
+`worker-luna-shared`, `worker-terra-shared` and `worker-sol-shared` only, at the
+thinking levels listed there; `advisor-astra-shared` for one specific fork if you need
+it; the reviewer is Pi's `reviewer` agent through `pi-reviewer` with no `--agent` flag.
+An earlier lead on Antigravity was capped minutes after starting; check the worktree
+for anything it left. If `openai-codex` is capped, stop and say so.
