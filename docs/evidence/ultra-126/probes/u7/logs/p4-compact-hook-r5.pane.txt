@@ -1,0 +1,57 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>
+
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign status is UNARMED. No campaign is open in this session, so nothing has been started.
+
+  - State: UNARMED, no charter, no recon, empty queue.
+  - Progress: 0 of 0 units completed.
+  - Steering: effective level "med", search "open".
+
+  To begin one, the next step is an open op with a goal, acceptance commands and a work universe.
+
+✻ Baked for 3s · done 6:58 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign has changed since the last status check. It is now active and executing, not idle.
+
+  - Goal: "U7 compaction and resume probe campaign"
+  - State: EXECUTING, charter revision 1, approved
+  - Progress: 0 of 1 units completed
+  - Queued skill: obra/systematic-debugging (Systematic Debugging), which is allowed. langgenius/frontend-code-review is excluded.
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Steering: effective level "med", search open. Recover and reopen limits are 1 each.
+
+  The status output is reference data and authorizes nothing. I haven't run any units or changed anything in this turn.
+
+✻ Sautéed for 2s · done 6:58 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign is still EXECUTING with the same charter (r1, approved), and progress is still 0 of 1. The queued obra/systematic-debugging unit has not run.
+
+  I haven't advanced the campaign or run the queued skill. Tell me if you want the unit run (next), or if you want to leave it as is.
+
+✻ Cooked for 4s · done 6:58 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

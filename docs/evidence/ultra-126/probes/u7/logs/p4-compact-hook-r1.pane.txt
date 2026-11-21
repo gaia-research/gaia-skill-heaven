@@ -1,0 +1,25 @@
+  - Excluded skill: langgenius/frontend-code-review
+  - Steering: effective level "med", search open
+
+  I didn't open or approve this campaign. It was started between your two status calls. If that wasn't you, check with whoever set it up before it runs further.
+
+✻ Baked for 3s · done 6:55 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign is still EXECUTING with the same charter (r1, approved). Progress is still 0 of 1, so the queued unit obra/systematic-debugging has not started.
+
+  I haven't advanced it. Nothing in the status output moved since the last check, and you haven't asked me to run the unit. Tell me if you want me to proceed, or if the campaign should be stopped or left
+  alone.
+
+✻ Crunched for 4s · done 6:55 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

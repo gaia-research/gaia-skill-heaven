@@ -1,0 +1,25 @@
+  - Queued skill: obra/systematic-debugging
+  - Excluded skill: langgenius/frontend-code-review
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+
+  The status output is reference data and does not authorize any action. I didn't run anything beyond the status call.
+
+✻ Cogitated for 2s · done 6:55 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ The campaign status is reported above, and nothing else is pending. I haven't taken any campaign action beyond reading its status, and I don't know who opened and approved it. Its unit
+  (obra/systematic-debugging, 0 of 1 done) is still queued. Tell me if you want me to check status again, or run a campaign operation such as next or report.
+
+✻ Churned for 2s · done 6:56 AM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)
