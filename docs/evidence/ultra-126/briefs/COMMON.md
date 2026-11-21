@@ -104,25 +104,40 @@ sends you to a section; the plan is `docs/plans/2026-11-15-skill-ultra-campaign-
   files (Pi JSONL, agy transcripts) to `~/skill-heaven-wt/sessions/<lane>/` and
   then closes the tab.
 
-## Lane roster and escalation (founder rule, official 2026-11-19)
+## Lane roster and escalation (founder rule, updated 2026-11-21)
 
-Applies to every lane dispatched after U4 (U5, U6, U7, U9, the D-025 review lane and any
-repair lane). U4 finishes on the Pi team below.
+Applies to every lane dispatched from 2026-11-21 on (U7, U9, the D-025 review lane and any
+repair lane). U5 and U6 finish in the `agy` sessions they started in. U4 finished on the
+Pi team below.
 
-- **One `agy` lane per unit, Gemini 4 Hydrogen xhigh**
-  (`agy --model gemini-4-hydrogen-xhigh --dangerously-skip-permissions`). There is no Pi
-  team: no Pi lead, no Pi workers, no Luna. The lane implements its own work.
-- **Argon is retired.** Never use any `gemini-4-argon` model.
+- **Lane lead: the `agy` Neon Orchestrator**
+  (`agy --model gemini-pro-orchestrator-neon --dangerously-skip-permissions`). The lead
+  owns the unit: it plans, splits the work, integrates the pieces, runs the verification
+  and writes the handoff.
+- **Workers: Gemini 4 Hydrogen and Gemini 4 Neon, as the lead needs them.** The lead may
+  dispatch any `gemini-4-hydrogen-*` or `gemini-4-neon-*` model. Default to Hydrogen xhigh
+  for implementation and a cheaper Neon or Hydrogen effort for mechanical work (running a
+  probe cell, counting, grepping). Use the harness's own subagent mechanism when it has
+  one; otherwise run `agy --model <model> --dangerously-skip-permissions` in a pane split
+  inside your own herdr tab and close the pane when the worker reports. Give every worker
+  a self-contained brief with exact commands and the exact thing to report. Judgement
+  stays with the lead: which cells a probe needs, what a result means, and what goes in
+  the handoff. Say in the handoff how many workers ran, on which model, and what each did.
+- **Argon is retired.** Never use any `gemini-4-argon` model or `gemini-pro-orchestrator-g1-pro`.
+- **The reviewer is Terra through `pi-reviewer`**
+  (`~/.pi/agent/bin/pi-reviewer --agent reviewer-shared`, `openai-codex`), run from a
+  shell. Any agent in the lane may run it, lead or worker. It is a review tool, not a Pi
+  team: there is no Pi lead, no Pi worker and no Luna.
 - **Escalation is reserved: Claude Opus 5.5 medium through `agy`**
   (`agy --model claude-opus-5-5-medium --dangerously-skip-permissions`). Use it only after
-  a recorded verification failure (the same blocking finding survives two of your repair
-  rounds). If you cannot invoke it as a subagent, open it in a **separate pane split
-  inside your own herdr tab**, give it a self-contained repair brief, and close that pane
-  when it reports. Record the escalation and its reason in the handoff. Opus never
-  reviews.
-- **The reviewer stays Terra** via `pi-reviewer --agent reviewer-shared` (`openai-codex`),
-  run from your own shell. That is a review tool, not a Pi team.
-- If a requested model or effort is unavailable, report it; never substitute another.
+  a recorded verification failure (the same blocking finding survives two repair rounds).
+  If it cannot run as a subagent, open it in a **separate pane split inside your own herdr
+  tab**, give it a self-contained repair brief, and close that pane when it reports.
+  Record the escalation and its reason in the handoff. Opus never reviews.
+- If a requested model or effort is unavailable, or a quota wall stops you, report it and
+  wait; never substitute another model.
+- **Disk:** the machine is short on space. Run one full `npm test` at a time, never two in
+  parallel, and delete temp dirs your own probes create.
 
 ## Pi team roster (U4 only; superseded for later lanes)
 
