@@ -723,7 +723,12 @@ const DIRECT_MODIFIER_GAP =
   "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
 
 const DIRECT_NEGATION_BEFORE_RE = new RegExp(
-  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bwithout\\s+(?:(?:any|the|a|an)\\s+)?[a-z]+(?:-[a-z]+)?\\s+or\\s+${DIRECT_MODIFIER_GAP}|\\bno\\s+)$`,
+  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bno\\s+)$`,
+  "i",
+);
+
+const WITHOUT_GERUND_OR_BEFORE_RE = new RegExp(
+  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing)\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
   "i",
 );
 
@@ -757,6 +762,12 @@ function hasUnnegatedMatch(corpus: string, regex: RegExp): boolean {
     const idx = match.index ?? 0;
     const beforeSubClause = extractSubClauseBefore(corpus, idx);
     if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
+    if (
+      /^[a-z]+ing\b/i.test(match[0]) &&
+      WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)
+    ) {
+      continue;
+    }
     const afterSubClause = extractSameActionAfter(corpus, idx + match[0].length);
     if (ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause)) continue;
     return true;

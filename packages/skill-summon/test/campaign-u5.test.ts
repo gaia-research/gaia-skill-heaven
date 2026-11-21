@@ -1500,6 +1500,41 @@ describe("U5 summon gate under a campaign", () => {
         },
       }),
     ).toBeNull();
+    // "without <noun> or <non-gerund/imperative>" must NEVER suppress destructive/publish actions
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/without-mutation-or-destroy",
+          name: "Without Mutation Or Destroy",
+          description:
+            "Without mutation or terraform destroy production database.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/without-mutation-or-drop-tables",
+          name: "Without Mutation Or Drop",
+          description: "Without mutation or drop tables.",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/without-preview-or-export",
+          name: "Without Preview Or Export",
+          description: "Without preview or exporting to Google Sheets.",
+          tags: ["export"],
+          genericSkillRef: "automation",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.publishToExternalChannels);
 
     // Non-catalog GitHub PR review / inline comment / assignment / approval wording
     for (const description of [

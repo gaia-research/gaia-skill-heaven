@@ -31968,7 +31968,11 @@ var SUBCLAUSE_BREAK_RE = /[.,;:\n—]|\b(?:and|but|however|yet|though|although|w
 var DIRECT_ACTION_VERB_GAP = "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
 var DIRECT_MODIFIER_GAP = "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
 var DIRECT_NEGATION_BEFORE_RE = new RegExp(
-  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bwithout\\s+(?:(?:any|the|a|an)\\s+)?[a-z]+(?:-[a-z]+)?\\s+or\\s+${DIRECT_MODIFIER_GAP}|\\bno\\s+)$`,
+  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bno\\s+)$`,
+  "i"
+);
+var WITHOUT_GERUND_OR_BEFORE_RE = new RegExp(
+  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing)\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
   "i"
 );
 var ACTION_REVERSIBLE_AFTER_RE = /^(?:(?:[ \t]+[^\s.,;:\n]+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|[^.,;\n:]{0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
@@ -31996,6 +32000,9 @@ function hasUnnegatedMatch(corpus, regex) {
     const idx = match.index ?? 0;
     const beforeSubClause = extractSubClauseBefore(corpus, idx);
     if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
+    if (/^[a-z]+ing\b/i.test(match[0]) && WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)) {
+      continue;
+    }
     const afterSubClause = extractSameActionAfter(corpus, idx + match[0].length);
     if (ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause)) continue;
     return true;
