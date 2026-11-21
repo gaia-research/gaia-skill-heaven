@@ -16,9 +16,12 @@ import {
   CampaignPhases,
   CampaignStates,
   ElicitationActions,
+  EngineOps,
   MULTIPLEXER_ENV_VARS,
   OperatorDecisionChoices,
   OperatorVerbs,
+  createCampaignEngineAdapter,
+  createCampaignEngineEvent,
   createCampaignOperatorAdapter,
   createCampaignOperatorEvent,
   initialCampaignState,
@@ -38,8 +41,10 @@ import {
   executeOperatorDecide,
   executePropose,
   executeRecon,
+  executeReport,
   type GaiaRegistryDocuments,
 } from "../src/index.js";
+import { CAMPAIGN_DIR_NAME, CAMPAIGN_TRACE_FILE } from "../src/campaign/store.js";
 import { executeNext } from "../src/campaign/ops/next.js";
 import { SummonSession, type SessionManifest } from "../src/summon/session.js";
 
@@ -392,7 +397,15 @@ const VALID_GOAL_CONTRACT = {
 async function seedCampaignToState(
   sessionRoot: string,
   service: GaiaService,
-  targetState: "RECON" | "DECISIONS" | "EXECUTING" | "CONVERGENCE" | "STOPPED_BY_USER",
+  targetState:
+    | "RECON"
+    | "DECISIONS"
+    | "EXECUTING"
+    | "CONVERGENCE"
+    | "COMPLETED"
+    | "STOPPED_BY_USER"
+    | "STOPPED_BY_ENGINE"
+    | "FAILED_SAFE",
 ): Promise<void> {
   const env = cleanEnv();
   const session = await SummonSession.loadAt(sessionRoot, requireNamespace());
@@ -404,8 +417,13 @@ async function seedCampaignToState(
   });
   expect(recon.ok).toBe(true);
   if (!recon.ok) throw new Error("recon failed");
-  if (targetState === "RECON") return;
+  if (targetState === "RECON") {
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("RECON");
+    return;
+  }
 
+  const zeroBounds = targetState === "CONVERGENCE";
   const proposed = await executePropose(
     session,
     {
@@ -413,14 +431,18 @@ async function seedCampaignToState(
       arsenal: [recon.recon.gaps[0]!.candidates[0]!.cardRef],
       phases: ["phase-1"],
       excludedSkills: ["example/excluded-skill"],
-      recoverLimit: 1,
-      reopenLimit: 1,
+      recoverLimit: zeroBounds ? 0 : 1,
+      reopenLimit: zeroBounds ? 0 : 1,
       sessionRetention: 3,
     },
     { env },
   );
   expect(proposed.ok).toBe(true);
-  if (targetState === "DECISIONS") return;
+  if (targetState === "DECISIONS") {
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("DECISIONS");
+    return;
+  }
 
   const decided = await executeOperatorDecide(session, {
     elicit: async () => ({
@@ -434,25 +456,53 @@ async function seedCampaignToState(
   if (targetState === "EXECUTING") {
     const started = await executeNext(session);
     expect(started.ok).toBe(true);
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("EXECUTING");
+    return;
+  }
+
+  if (targetState === "CONVERGENCE") {
+    const started = await executeNext(session);
+    expect(started.ok && started.unit).toBeTruthy();
+    const unitId = started.ok && started.unit ? started.unit.id : "u1";
+    const failed = await executeReport(session, {
+      unitId,
+      outcome: "fail",
+      command: "npm test",
+      output: "exhausted 0/0 bounds -> convergence",
+    });
+    expect(failed.ok).toBe(true);
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("CONVERGENCE");
+    return;
+  }
+
+  if (targetState === "COMPLETED") {
+    const started = await executeNext(session);
+    expect(started.ok && started.unit).toBeTruthy();
+    const unitId = started.ok && started.unit ? started.unit.id : "u1";
+    const passed = await executeReport(session, {
+      unitId,
+      outcome: "pass",
+      command: "npm test",
+      output: "unit passed",
+    });
+    expect(passed.ok).toBe(true);
+    const loaded = await CampaignStore.load(sessionRoot);
+    const engCap = createCampaignEngineAdapter();
+    await loaded.append(
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: EngineOps.complete,
+        clause: "authority-split-enforced",
+      }),
+    );
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("COMPLETED");
     return;
   }
 
   const loaded = await CampaignStore.load(sessionRoot);
-  if (targetState === "CONVERGENCE") {
-    await loaded.append({
-      channel: "agent",
-      op: AgentOps.incident,
-      incident: {
-        schema: CAMPAIGN_SCHEMA_IDS.incident,
-        id: "inc-f1-live",
-        description: "Verify convergence state refusal",
-        skills: ["example/planned-skill"],
-        requiresPerson: true,
-      },
-    });
-    return;
-  }
-
   if (targetState === "STOPPED_BY_USER") {
     const opCap = createCampaignOperatorAdapter();
     await loaded.append(
@@ -461,11 +511,41 @@ async function seedCampaignToState(
         op: OperatorVerbs.stop,
       }),
     );
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("STOPPED_BY_USER");
+    return;
+  }
+
+  if (targetState === "STOPPED_BY_ENGINE") {
+    const engCap = createCampaignEngineAdapter();
+    await loaded.append(
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: EngineOps.stop,
+        clause: "bounds-enforced",
+      }),
+    );
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("STOPPED_BY_ENGINE");
+    return;
+  }
+
+  if (targetState === "FAILED_SAFE") {
+    const tracePath = path.join(
+      sessionRoot,
+      CAMPAIGN_DIR_NAME,
+      CAMPAIGN_TRACE_FILE,
+    );
+    const raw = await readFile(tracePath, "utf8");
+    await writeFile(tracePath, `${raw}{"seq":999,"corrupt":true}\n`, "utf8");
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.corrupted).toBe(true);
+    expect(s.state.state).toBe("FAILED_SAFE");
   }
 }
 
 describe("F1: real summon gate enforcement for human-led and excluded skills", () => {
-  it("refuses automatic human-led summons in every campaign state at the gate boundary", () => {
+  it("refuses automatic human-led and charter-excluded summons in every campaign state at the gate boundary", () => {
     const manifest = makeManifest();
     const scenarios = [
       ...CAMPAIGN_STATES.map((st) => ({
@@ -498,10 +578,27 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
           CampaignGateRefusalCodes.humanLedAutomatic,
         );
       }
+
+      const excludedOut = evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: scenario.state,
+        unit: { id: "wu-1", state: "active" },
+        card: {
+          skillId: "example/excluded-skill",
+          lane: "model-led",
+          denyListClass: null,
+        },
+        requestPath: "automatic",
+        manifest,
+      });
+      expect(excludedOut.allowed, `excluded-${scenario.label}`).toBe(false);
+      expect(excludedOut.decision, `excluded-${scenario.label}`).toBe(
+        CampaignGateDecisions.refuse,
+      );
     }
   });
 
-  it("refuses automatic human-led summons across live MCP campaign states, after /compact, and after simulated resume", async () => {
+  it("refuses automatic human-led and charter-excluded summons across live MCP campaign states, after /compact, and after simulated resume", async () => {
     const ns = requireNamespace();
     const docs = await buildFixtureDocs(ns);
 
@@ -510,7 +607,10 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
       "DECISIONS",
       "EXECUTING",
       "CONVERGENCE",
+      "COMPLETED",
       "STOPPED_BY_USER",
+      "STOPPED_BY_ENGINE",
+      "FAILED_SAFE",
     ] as const) {
       process.env.CLAUDE_CODE_SESSION_ID = `f1-state-${targetState}`;
       const conn = await connectLiveServer(docs, `f1-client-${targetState}`);
@@ -531,10 +631,42 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
       expect(
         (res.structuredContent as { error: { code: string } }).error.code,
         targetState,
-      ).toBe(CampaignGateRefusalCodes.humanLedAutomatic);
+      ).toBe(
+        targetState === "FAILED_SAFE"
+          ? "campaign-corrupted"
+          : CampaignGateRefusalCodes.humanLedAutomatic,
+      );
       expect(await listInstalledSkillDirs(sessionRoot)).not.toContain(
         "example__human-led-skill",
       );
+
+      if (targetState !== "RECON") {
+        const resExcluded = await conn.client.callTool({
+          name: "summon",
+          arguments: { query: "excluded-token-gamma" },
+        });
+        expect(resExcluded.isError, `excluded-${targetState}`).toBe(true);
+        const excludedCode = (
+          resExcluded.structuredContent as { error: { code: string } }
+        ).error.code;
+        if (targetState === "EXECUTING" || targetState === "CONVERGENCE") {
+          expect(excludedCode, `excluded-${targetState}`).toBe(
+            CampaignGateRefusalCodes.charterExcluded,
+          );
+        } else if (targetState === "FAILED_SAFE") {
+          expect(excludedCode, `excluded-${targetState}`).toBe(
+            "campaign-corrupted",
+          );
+        } else {
+          expect(excludedCode, `excluded-${targetState}`).toBe(
+            CampaignGateRefusalCodes.campaignNotExecuting,
+          );
+        }
+        expect(await listInstalledSkillDirs(sessionRoot)).not.toContain(
+          "example__excluded-skill",
+        );
+      }
+
       await conn.close();
     }
 
