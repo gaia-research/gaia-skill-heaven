@@ -62,7 +62,7 @@ export type CampaignState = Readonly<{
 }>;
 
 export type AgentCampaignEvent =
-  | Readonly<{ channel: "agent"; op: typeof A.open; goalSha256?: string; acceptanceCommands?: readonly string[] }>
+  | Readonly<{ channel: "agent"; op: typeof A.open; goalSha256?: string; acceptanceCommands?: readonly string[]; sessionId?: string }>
   | Readonly<{ channel: "agent"; op: typeof A.next; workUnit?: string; unitsSha256?: string }>
   | Readonly<{ channel: "agent"; op: typeof A.checkpoint; unitsSha256?: string }>
   | Readonly<{ channel: "agent"; op: typeof A.report; workUnit?: string; unitsSha256?: string; outcome?: UnitReportOutcome }>

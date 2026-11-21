@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, constants, existsSync, fstatSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -127,9 +127,33 @@ function writePersistedTrace(dir: string, events: readonly unknown[]): {
   tracePath: string;
   evidencePath: string;
 } {
+  let effectiveEvents = events;
+  const manifestPath = join(dirname(dir), CAMPAIGN_SESSION_MANIFEST_FILE);
+  if (
+    existsSync(manifestPath) &&
+    events.length > 0 &&
+    events[0] !== null &&
+    typeof events[0] === "object" &&
+    !Array.isArray(events[0]) &&
+    (events[0] as Record<string, unknown>).channel === "agent" &&
+    (events[0] as Record<string, unknown>).op === "open" &&
+    (events[0] as Record<string, unknown>).sessionId === undefined
+  ) {
+    try {
+      const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { id?: unknown };
+      if (typeof parsed.id === "string" && parsed.id.length > 0) {
+        effectiveEvents = [
+          { ...(events[0] as Record<string, unknown>), sessionId: parsed.id },
+          ...events.slice(1),
+        ];
+      }
+    } catch {
+      // leave events untouched for malformed manifest tests
+    }
+  }
   const opCap = createCampaignOperatorAdapter();
   const engCap = createCampaignEngineAdapter();
-  const replayed = replayCampaign(events, {
+  const replayed = replayCampaign(effectiveEvents, {
     authorize: (ev) => ev.channel === "operator" || ev.channel === "engine",
   });
   void opCap;
@@ -141,7 +165,7 @@ function writePersistedTrace(dir: string, events: readonly unknown[]): {
     const entry = replayed.trace[i]!;
     const descriptor = replayed.record.events[i]!;
     traceLines.push(formatCampaignTraceLine({ seq: i, event: descriptor, entry }));
-    const partial = replayCampaign(events.slice(0, i + 1), {
+    const partial = replayCampaign(effectiveEvents.slice(0, i + 1), {
       authorize: (ev) => ev.channel === "operator" || ev.channel === "engine",
     }).record;
     evidenceLines.push(
@@ -1444,5 +1468,83 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
       expect(readFileSync(join(externalDir, "receipts.jsonl"), "utf8")).toBe("external-untouched\n");
     }
+  });
+
+  it("refuses cross-session trace transplant even when both sessions share identical goal/open payload (F6b)", () => {
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const cmd = "printf 'ok\\n'";
+    const localCharter: CampaignCharter = {
+      ...charter,
+      acceptanceCommands: [cmd],
+    };
+    const receipt = createAttestedReceipt({
+      unitId: "u1",
+      command: cmd,
+      output: "ok\n",
+      exitCode: 0,
+    });
+
+    const sessionA = makeDisposableSessionCampaignDir();
+    const eventsA = [
+      { channel: "agent", op: "open", sessionId: sessionA.sessionId },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ];
+    const { tracePath: traceA, evidencePath: evidenceA } = writePersistedTrace(
+      sessionA.campaignDir,
+      eventsA,
+    );
+    writeSessionBindingForTrace(sessionA.campaignDir, traceA, sessionA.sessionId);
+    const receiptsA = join(sessionA.campaignDir, "receipts.jsonl");
+    writeFileSync(receiptsA, `${formatVerifyReceiptLine(receipt)}\n`, "utf8");
+
+    const sessionB = makeDisposableSessionCampaignDir();
+    const { tracePath: traceB } = writePersistedTrace(sessionB.campaignDir, [
+      { channel: "agent", op: "open", sessionId: sessionB.sessionId },
+    ]);
+    writeSessionBindingForTrace(sessionB.campaignDir, traceB, sessionB.sessionId);
+
+    // Transplant sessionA's trace, evidence, and receipts into sessionB (keeping sessionB's binding)
+    writeFileSync(traceB, readFileSync(traceA, "utf8"), "utf8");
+    writeFileSync(join(sessionB.campaignDir, "evidence.jsonl"), readFileSync(evidenceA, "utf8"), "utf8");
+    const receiptsB = join(sessionB.campaignDir, "receipts.jsonl");
+    const transplantedReceiptsRaw = readFileSync(receiptsA, "utf8");
+    writeFileSync(receiptsB, transplantedReceiptsRaw, "utf8");
+
+    const resWithB = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", traceB], {
+      encoding: "utf8",
+    });
+    expect(resWithB.status).toBe(0);
+    expect(JSON.parse(resWithB.stdout).persisted).toBe(false);
+    expect(readFileSync(receiptsB, "utf8")).toBe(transplantedReceiptsRaw);
+
+    // Also transplant sessionA's session-binding.json into sessionB -> still refused
+    writeFileSync(
+      join(sessionB.campaignDir, CAMPAIGN_SESSION_BINDING_FILE),
+      readFileSync(join(sessionA.campaignDir, CAMPAIGN_SESSION_BINDING_FILE), "utf8"),
+      "utf8",
+    );
+    const resWithABinding = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", traceB], {
+      encoding: "utf8",
+    });
+    expect(resWithABinding.status).toBe(0);
+    expect(JSON.parse(resWithABinding.stdout).persisted).toBe(false);
+    expect(readFileSync(receiptsB, "utf8")).toBe(transplantedReceiptsRaw);
   });
 });

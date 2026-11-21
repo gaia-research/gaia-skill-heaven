@@ -210,6 +210,7 @@ export function validateCampaignSessionLink(
     env?: NodeJS.ProcessEnv;
     expectedHarnessSessionId?: string;
     expectedTraceSeq0Sha256?: string;
+    expectedTraceLine0?: PersistedCampaignTraceLine;
   } = {},
 ): CampaignSessionLinkResult {
   if (!tracePath || tracePath.includes("\0")) {
@@ -324,6 +325,33 @@ export function validateCampaignSessionLink(
         ok: false,
         reason: "session-binding.json traceSeq0Sha256 does not match trace",
       };
+    }
+    if (options.expectedTraceLine0 !== undefined) {
+      const line0 = options.expectedTraceLine0;
+      const ev0 = line0.event;
+      const line0SessionId =
+        line0.seq === 0 &&
+        ev0 !== null &&
+        typeof ev0 === "object" &&
+        !Array.isArray(ev0) &&
+        ev0.channel === "agent" &&
+        ev0.op === "open" &&
+        typeof (ev0 as { sessionId?: unknown }).sessionId === "string"
+          ? (ev0 as { sessionId: string }).sessionId
+          : undefined;
+      if (line0SessionId !== manifest.id) {
+        return {
+          ok: false,
+          reason:
+            "trace seq 0 does not bind matching sessionId for session.json",
+        };
+      }
+      if (binding.traceSeq0Sha256 !== computeCampaignTraceSeq0Sha256(line0)) {
+        return {
+          ok: false,
+          reason: "session-binding.json traceSeq0Sha256 does not match trace",
+        };
+      }
     }
 
     if (options.expectedHarnessSessionId !== undefined) {

@@ -1706,5 +1706,97 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       output: "ok",
     });
     expect(acceptedNewPass.ok).toBe(true);
+
+    // 4. Explicit empty acceptanceCommands: [] is refused with missing-acceptance-commands even when goalContract has commands
+    const emptyAcceptSession = await openSession();
+    try {
+      await executeOpen(emptyAcceptSession, VALID_GOAL_CONTRACT);
+      const recon2 = await executeRecon(service, emptyAcceptSession, {
+        gaps: ["security audit"],
+      });
+      expect(recon2.ok).toBe(true);
+      if (!recon2.ok) throw new Error("recon2 failed");
+      const cardRef2 = recon2.recon.gaps[0]!.candidates[0]!.cardRef;
+      const refusedEmpty = await executePropose(
+        emptyAcceptSession,
+        {
+          reconId: recon2.recon.reconId,
+          arsenal: [cardRef2],
+          phases: ["phase-1"],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+          acceptanceCommands: [],
+        },
+        { env },
+      );
+      expect(refusedEmpty.ok).toBe(false);
+      if (!refusedEmpty.ok) {
+        expect(refusedEmpty.error.code).toBe("missing-acceptance-commands");
+      }
+    } finally {
+      await rm(emptyAcceptSession.root, { recursive: true, force: true });
+    }
+
+    // 5. Amending acceptanceCommands preserves trailing escaped spaces verbatim (both newline string and array)
+    const trailingSpaceCmd = "printf %s foo\\ ";
+    const amendSession = await openSession();
+    try {
+      await executeOpen(amendSession, VALID_GOAL_CONTRACT);
+      const recon3 = await executeRecon(service, amendSession, {
+        gaps: ["security audit"],
+      });
+      expect(recon3.ok).toBe(true);
+      if (!recon3.ok) throw new Error("recon3 failed");
+      const cardRef3 = recon3.recon.gaps[0]!.candidates[0]!.cardRef;
+      const prop3 = await executePropose(
+        amendSession,
+        {
+          reconId: recon3.recon.reconId,
+          arsenal: [cardRef3],
+          phases: ["phase-1"],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        { env },
+      );
+      expect(prop3.ok).toBe(true);
+      const amendedTrailing = await executeOperatorAmend(amendSession, {
+        elicit: async (req) => {
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              acceptanceCommands: trailingSpaceCmd,
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env,
+      });
+      expect(amendedTrailing.ok).toBe(true);
+      if (amendedTrailing.ok) {
+        expect(amendedTrailing.charter?.acceptanceCommands).toEqual([trailingSpaceCmd]);
+        expect(amendedTrailing.rendered).toContain(trailingSpaceCmd);
+      }
+
+      // 6. Tampered charterTemplate.acceptanceCommands: null fails closed on CampaignStore.load
+      const storeBeforeTamper = await CampaignStore.load(amendSession.root);
+      const charterPath = storeBeforeTamper.charterPath;
+      const rawStrategy = JSON.parse(await readFile(charterPath, "utf8")) as {
+        charter: Record<string, unknown>;
+        charterTemplate: Record<string, unknown>;
+      };
+      delete rawStrategy.charter.acceptanceCommands;
+      rawStrategy.charterTemplate.acceptanceCommands = null;
+      await writeFile(charterPath, JSON.stringify(rawStrategy), "utf8");
+      const reloaded = await CampaignStore.load(amendSession.root);
+      expect(reloaded.corrupted).toBe(true);
+      expect(reloaded.state.state).toBe(CampaignStates.failedSafe);
+    } finally {
+      await rm(amendSession.root, { recursive: true, force: true });
+    }
   });
 });

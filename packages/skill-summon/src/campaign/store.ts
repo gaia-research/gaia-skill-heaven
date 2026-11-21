@@ -944,12 +944,14 @@ export class CampaignStore {
       throw new Error("Invalid campaign goal contract.");
     }
     const goalSha256 = computeGoalContractSha256(validatedGoal);
+    const sessionId = await readSessionManifestIdIfPresent(this.sessionRoot);
     return this.append(
       {
         channel: "agent",
         op: AgentOps.open,
         goalSha256,
         acceptanceCommands: validatedGoal.acceptanceCommands,
+        ...(sessionId !== undefined ? { sessionId } : {}),
       },
       { goalContract: validatedGoal, requireGoalContractOnOpen: true },
     );
@@ -3474,6 +3476,15 @@ function parsePersistedCharterStrategy(
   if (!isPlainRecordObject(v.charterTemplate)) return null;
   const tmpl = v.charterTemplate;
   if (
+    tmpl.acceptanceCommands !== undefined &&
+    (!Array.isArray(tmpl.acceptanceCommands) ||
+      tmpl.acceptanceCommands.some(
+        (item) => typeof item !== "string" || item.trim().length === 0,
+      ))
+  ) {
+    return null;
+  }
+  if (
     tmpl.schema !== CAMPAIGN_SCHEMA_IDS.charter ||
     tmpl.revision !== charter.revision ||
     tmpl.reconId !== v.reconId ||
@@ -5314,6 +5325,40 @@ async function writeAtomicJsonArtifact(
       await rm(tmpPath, { force: true }).catch(() => {});
     }
   }
+}
+
+export async function readSessionManifestIdIfPresent(
+  sessionRoot: string,
+): Promise<string | undefined> {
+  const manifestPath = path.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
+  let rawManifest: string;
+  try {
+    const stat = await lstat(manifestPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return undefined;
+    }
+    rawManifest = await readFile(manifestPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return undefined;
+    }
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawManifest) as unknown;
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return undefined;
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
+    return undefined;
+  }
+  return obj.id;
 }
 
 export async function writeCampaignSessionBindingIfPresent(

@@ -120,6 +120,7 @@ function isNonEmptyString(v: unknown): v is string {
 function parseOptionalStringArray(
   v: unknown,
   fieldName: string,
+  preserveWhitespace = false,
 ): { ok: true; value: readonly string[] | undefined } | { ok: false; error: string } {
   if (v === undefined) return { ok: true, value: undefined };
   if (!Array.isArray(v)) {
@@ -130,7 +131,7 @@ function parseOptionalStringArray(
     if (!isNonEmptyString(item)) {
       return { ok: false, error: `Charter field '${fieldName}' must contain non-empty strings.` };
     }
-    out.push(item.trim());
+    out.push(preserveWhitespace ? item : item.trim());
   }
   return { ok: true, value: Object.freeze(out) };
 }
@@ -455,6 +456,7 @@ export function parseCharterProposalInput(
   const acceptanceCommands = parseOptionalStringArray(
     rawAcceptanceCamel ?? rawAcceptanceSnake,
     "acceptanceCommands",
+    true,
   );
   if (!acceptanceCommands.ok) {
     return { ok: false, code: "invalid-proposal-input", message: acceptanceCommands.error };
@@ -462,7 +464,7 @@ export function parseCharterProposalInput(
   if (acceptanceCommands.value !== undefined && acceptanceCommands.value.length === 0) {
     return {
       ok: false,
-      code: "invalid-proposal-input",
+      code: "missing-acceptance-commands",
       message: "Charter 'acceptanceCommands' cannot be empty when provided.",
     };
   }

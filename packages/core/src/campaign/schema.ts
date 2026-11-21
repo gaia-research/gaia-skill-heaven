@@ -147,7 +147,7 @@ const event: Check = v => {
   const base = { channel: schema(c.value), op: schema(o.value) };
   if (c.value === "agent") {
     switch (o.value) {
-      case A.open: return object(v, { ...base, goalSha256: sha256, acceptanceCommands: strings }, ["goalSha256", "acceptanceCommands"]);
+      case A.open: return object(v, { ...base, goalSha256: sha256, acceptanceCommands: strings, sessionId: text }, ["goalSha256", "acceptanceCommands", "sessionId"]);
       case A.next: return object(v, { ...base, workUnit: text, unitsSha256: sha256 }, ["workUnit", "unitsSha256"]);
       case A.report: return object(v, { ...base, workUnit: text, unitsSha256: sha256, outcome: member(UNIT_REPORT_OUTCOMES) }, ["workUnit", "unitsSha256", "outcome"]);
       case A.status: return object(v, base);

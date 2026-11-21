@@ -435,17 +435,20 @@ export function main(argv: string[]): number {
   }
   if (args.campaignReplayReceipts !== undefined) {
     const record = verifyCampaignTraceFile(args.campaignReplayReceipts);
-    const expectedTraceSeq0Sha256 =
+    const expectedTraceLine0 =
       record.trace.length > 0
-        ? computeCampaignTraceSeq0Sha256({
+        ? {
             seq: 0,
             event: record.events[0] ?? null,
             entry: record.trace[0]!,
-          })
+          }
         : undefined;
+    const expectedTraceSeq0Sha256 = expectedTraceLine0
+      ? computeCampaignTraceSeq0Sha256(expectedTraceLine0)
+      : undefined;
     const initialSessionLink = validateCampaignSessionLink(
       args.campaignReplayReceipts,
-      { env: process.env, expectedTraceSeq0Sha256 },
+      { env: process.env, expectedTraceSeq0Sha256, expectedTraceLine0 },
     );
 
     const receiptsPath = join(dirname(args.campaignReplayReceipts), "receipts.jsonl");

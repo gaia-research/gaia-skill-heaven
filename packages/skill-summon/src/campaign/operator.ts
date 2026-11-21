@@ -191,6 +191,26 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+function parseExactNonEmptyStringArray(
+  v: unknown,
+  field: string,
+): { ok: true; value: readonly string[] } | { ok: false; message: string } {
+  if (!Array.isArray(v)) {
+    return { ok: false, message: `Amended '${field}' must be an array of strings.` };
+  }
+  const out: string[] = [];
+  for (const item of v) {
+    if (typeof item !== "string" || item.trim().length === 0) {
+      return {
+        ok: false,
+        message: `Amended '${field}' must contain non-empty strings.`,
+      };
+    }
+    out.push(item);
+  }
+  return { ok: true, value: Object.freeze(out) };
+}
+
 function parseNonEmptyStringArray(
   v: unknown,
   field: string,
@@ -304,8 +324,7 @@ function parseNewlineStringListOrArray(v: unknown): unknown {
     if (v.trim().length === 0) return undefined;
     return v
       .split(/\r?\n+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
+      .filter((s) => s.trim().length > 0);
   }
   return v;
 }
@@ -787,7 +806,7 @@ function applyAmendment(
   let nextAcceptanceCommands: readonly string[] =
     currentCharter.acceptanceCommands ?? [];
   if (amendment.acceptanceCommands !== undefined) {
-    const parsed = parseNonEmptyStringArray(
+    const parsed = parseExactNonEmptyStringArray(
       amendment.acceptanceCommands,
       "acceptanceCommands",
     );
