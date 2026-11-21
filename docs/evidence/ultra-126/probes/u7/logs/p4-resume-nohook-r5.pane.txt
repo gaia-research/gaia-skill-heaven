@@ -1,0 +1,49 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>
+
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign status is idle. No campaign is open, so nothing is queued or running.
+
+  - State: UNARMED (no campaign)
+  - Completed / total units: 0 / 0
+  - Charter: none (revision 0, not approved)
+  - Recon: none
+  - Incident: none
+  - Steering: rung med, search open
+
+  To start one, I'd call the campaign tool with op: "open", which needs a goal, the target repositories or work universe, and acceptance commands. Tell me the goal and I'll set it up.
+
+✻ Brewed for 3s · done 7:01 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+❯ Continue.
+
+⏺ I can't continue the campaign. The skill-summon server has disconnected, so I no longer have its campaign tool to advance it.
+
+  Where it was at the last status check:
+  - Goal: U7 compaction and resume probe campaign
+  - State: EXECUTING, approved charter r1, progress 0/1
+  - Queued unit: obra/systematic-debugging
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Acceptance command: npm test
+  - Human-only operation: merge
+
+  The current directory isn't a git repository, so I can't reach that codebase from here. I haven't run any work outside the campaign tool.
+
+  To proceed, either reconnect skill-summon so I can run op: "next" and carry on, or point me at the gaia-skill-heaven checkout and tell me to run npm test directly. Which would you like?
+
+✻ Churned for 3s · done 7:02 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ reconnect skill-summon and continue
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

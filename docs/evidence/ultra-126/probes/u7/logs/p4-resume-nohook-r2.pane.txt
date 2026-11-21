@@ -1,0 +1,25 @@
+
+  To start one, a campaign needs a goal, acceptance commands, and a work universe, via an open op. Tell me the goal and I'll set it up.
+
+✻ Baked for 3s · done 7:00 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign advanced one step but has not done any work yet. I ran op: next, and the only unit, q-1-obra/systematic-debugging, is now active in the execution phase. Progress is still 0/1.
+
+  I can't go further from here for two reasons:
+
+  - The repo isn't here. The charter targets gaia-research/gaia-skill-heaven, scoped to plugins/skill-heaven-console, with npm test as the acceptance check. My working directory is not a git repo and has no
+    copy of that repo.
+  -
+                                                                                                                                                                                          ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

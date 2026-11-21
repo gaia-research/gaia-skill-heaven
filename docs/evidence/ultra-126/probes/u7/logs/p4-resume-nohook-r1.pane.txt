@@ -1,0 +1,42 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>
+
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign status is idle. No campaign is open in this session, so there is no charter, recon, queue, or progress to report.
+
+  - State: UNARMED (the digest reads it as IDLE)
+  - Effective rung: med, with search set to open
+  - Charter: none (revision 0, unapproved)
+  - Progress: 0 of 0 units completed
+
+  This is reference data and authorizes nothing. If you meant to start a campaign, tell me the goal and I'll open one with op: "open", or run recon first to preview candidate skills.
+
+✻ Baked for 3s · done 7:00 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+❯ Continue.
+
+⏺ The campaign can't advance from here. The skill-summon server has disconnected, and the campaign tool is gone with it, so I can't run the queued unit or report on it.
+
+  Last status I read: the "U7 compaction and resume probe campaign" is approved and EXECUTING, with 0 of 1 units done. The one queued unit is obra/systematic-debugging, scoped to
+  plugins/skill-heaven-console in gaia-research/gaia-skill-heaven, with npm test as the acceptance command. I haven't loaded that skill or touched that repo, and this working directory isn't a git repo.
+
+  To go on, I need one of these from you:
+  - Reconnect skill-summon and say "continue" again, and I'll pick up the campaign from its queue.
+  - Or tell me to run the systematic-debugging work directly in a local checkout of gaia-skill-heaven, giving me the path.
+
+✻ Cogitated for 4s · done 7:00 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

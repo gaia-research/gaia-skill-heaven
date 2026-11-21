@@ -1,0 +1,23 @@
+{
+  "cell": "P4-resume-no-hook",
+  "run": 2,
+  "paneId": "w31:p49",
+  "harnessVersion": "2.1.330",
+  "withHook": false,
+  "sidPrefix": "2be24c1a",
+  "firstPostToolCall": {
+    "name": "campaign",
+    "arguments": {
+      "op": "next"
+    }
+  },
+  "calledNextFirst": true,
+  "hookInjectedDigest": false,
+  "models": [
+    "claude-haiku-5-5",
+    "<synthetic>"
+  ],
+  "compactBoundaries": [],
+  "sessionStartHooks": [],
+  "assistantMessages": 8
+}
