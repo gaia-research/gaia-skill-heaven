@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "EXECUTING under D-047 and D-049: D025-R2, D025-R6, U7, TREE-ARBOR and TREE-INDEX continue as Pi lanes (Sol xhigh, openai-codex); U10 briefed; phase 2 of the D-025 review and U9 to follow",
+ "status": "PAUSED by the founder on 2026-11-22 (D-051). No lane is running. Do not resume or dispatch without the founder's word.",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -166,7 +166,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "waiting"
+   "status": "paused 2026-11-22 (D-051); work in its worktree, not accepted"
   },
   {
    "id": "U8",
@@ -217,7 +217,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "waiting (D-047)"
+   "status": "briefed, not started; paused (D-051)"
   },
   {
    "id": "TREE-ARBOR",
@@ -230,7 +230,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "in progress (Pi lead, Sol xhigh)"
+   "status": "paused 2026-11-22 (D-051); work in its worktree, not accepted"
   },
   {
    "id": "TREE-INDEX",
@@ -243,7 +243,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "in progress (Pi lead, Sol xhigh)"
+   "status": "paused 2026-11-22 (D-051); work in its worktree, not accepted"
   }
  ],
  "probes": [
@@ -1300,6 +1300,25 @@
    "terra": "not applicable",
    "outcome": "briefs updated; lanes told",
    "risk": "The merge of dev/arbor-ultra-126 into the Tree's main crosses scopes and may need the skip-scope-check label, which only the founder applies."
+  },
+  {
+   "id": "D-051",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "Orchestrator error. On the founder's instruction to move to the Pi team (D-049), the orchestrator dispatched five Pi leads at once, one per lane, each Sol xhigh. The founder's standing rule from the first roster is one Pi team at a time for the whole campaign, with several agy teams allowed only when they are Hydrogen or Neon. That rule was written in COMMON.md ('Only one Pi lead runs at a time across the campaign') and the orchestrator deleted the line when it rewrote the roster for D-049. Five xhigh leads consumed the openai-codex window in about twenty minutes (the usage bar read 16% at ten minutes and 59% at twenty).",
+   "options": [
+    "Stop everything",
+    "Keep one lane"
+   ],
+   "selected": "Founder, 2026-11-22: stop; clean up the lanes now and pause completely; do not resume any lanes. Done: all five Pi leads interrupted; a running reviewer process stopped; each lane's uncommitted work saved as a patch beside its archive; five sessions archived (sessions/<lane>-pi-2026-11-22) and their herdr tabs closed; watchers stopped. The one-team rule is restored in COMMON.md. Nothing is dispatched and nothing runs.",
+   "reason": "Founder's words: \"I said a Pi team... so why one lane = a pi team? all lanes = 1 pi team. Now all usage is consumed by that xhigh agent... My most initial instructions are ONE pi team at a time, and multiple agy teams allowed as long as they are hydrogen or neon. Clean up the lanes now and pause completely. Do no resume any lanes.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "paused; waiting for the founder",
+   "risk": "State at the pause, all in worktrees under the lane tooling directory and not accepted by the orchestrator: repair lane 2 at a1eda3c with draft PR #282, its full-suite runs and Terra review interrupted; repair lane 6 at 3bf6f07 with 18 files uncommitted; U7 at 8082764 with one file uncommitted; TREE-ARBOR at e4f4981fe and TREE-INDEX at 5fd6b01f9 in gaia-skill-tree worktrees, with uncommitted work, nothing pushed to the Tree by the orchestrator. Each unit now carries work from several models. The openai pool that reviews moved to read 93% of its week used."
   }
  ],
  "blockers": [],
@@ -1323,7 +1342,7 @@
  ],
  "updatedAt": "2026-11-22",
  "quota": {
-  "asOf": "2026-11-22T07:40:00-08:00",
+  "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [
    {
     "pool": "openai",
@@ -1334,7 +1353,7 @@
    {
     "pool": "openai-codex",
     "covers": "Pi lanes: Sol xhigh lead; worker-luna-shared, worker-terra-shared, worker-sol-shared; advisor-astra-shared (D-049)",
-    "state": "in use from 2026-11-22",
+    "state": "five Sol xhigh leads ran at once for about twenty minutes on 2026-11-22 against the founder's one-team rule (D-051); the usage bar read 59% and rising when last seen. Not in use.",
     "resetAt": null
    },
    {

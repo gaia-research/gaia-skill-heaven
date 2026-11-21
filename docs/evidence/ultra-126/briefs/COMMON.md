@@ -143,6 +143,11 @@ The Antigravity pool is capped for the week (Neon and Hydrogen on 2026-11-22 at 
 Argon the same morning). No lane uses `agy` or any `antigravity/...` model. Every lane
 dispatched from now on is a Pi lane:
 
+- **One Pi team at a time, for the whole campaign (founder rule, standing since the
+  first roster; restated 2026-11-22, D-051).** A Pi team is one lead and its workers.
+  All lanes share that one team: the orchestrator dispatches one Pi lead, it finishes or
+  stops, and only then the next. Never two Pi leads at once. (Several `agy` lanes at once
+  are allowed when they are Hydrogen or Neon; that pool is capped this week.)
 - **Provider: `openai-codex` only**, for the lead and for every worker. Never spawn a
   worker on `openai/...`, `antigravity/...` or any other provider.
 - **Lead: Sol, thinking `xhigh`** (`pi --model openai-codex/gpt-6.2-sol --thinking xhigh`).
