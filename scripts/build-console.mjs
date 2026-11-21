@@ -16,14 +16,23 @@ async function compile(entry) {
 }
 const report = await compile("packages/console/src/cli.ts");
 const pi = await compile("packages/console/extension/console.ts");
-for (const host of ["pi", "codex", "hermes", "grok", "agy"]) {
-  const file = resolve(root, `plugins/skill-heaven-console-${host}/${host === "pi" ? "extensions/console.mjs" : "scripts/heaven.mjs"}`);
-  const code = host === "pi" ? pi : report;
+const campaignContext = await compile("packages/console/src/campaign-context.ts");
+const targets = [
+  ...["pi", "codex", "hermes", "grok", "agy"].map((host) => ({
+    name: host,
+    file: `plugins/skill-heaven-console-${host}/${host === "pi" ? "extensions/console.mjs" : "scripts/heaven.mjs"}`,
+    code: host === "pi" ? pi : report,
+  })),
+  { name: "Claude campaign context", file: "plugins/skill-heaven-console/scripts/campaign-context.mjs", code: campaignContext },
+];
+for (const target of targets) {
+  const file = resolve(root, target.file);
+  const { code } = target;
   let previous = "";
   try { previous = readFileSync(file, "utf8"); } catch {}
   if (code !== previous) {
     if (check) throw new Error(`stale console bundle: ${file}`);
     mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, code);
   }
-  console.log(`console ${host}: ${code.length} bytes${check ? " (checked)" : ""}`);
+  console.log(`console ${target.name}: ${code.length} bytes${check ? " (checked)" : ""}`);
 }
