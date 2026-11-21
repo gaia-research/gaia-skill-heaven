@@ -17,14 +17,39 @@ import { fileURLToPath } from "node:url";
 const PROBES_DIR = path.dirname(fileURLToPath(import.meta.url));
 const EVIDENCE_DIR = path.dirname(PROBES_DIR);
 
+function splitMarkdownCols(line) {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((c) => c.trim());
+}
+
 function loadMarkdownTableRows() {
   const files = ["PROBE.md", "PROBE-P1d.md", "PROBE-P2a.md", "PROBE-P6.md"];
   const tableRows = [];
   for (const file of files) {
     const lines = fs.readFileSync(path.join(EVIDENCE_DIR, file), "utf8").split("\n");
+    let section = file === "PROBE-P1d.md" ? "P1d" : file === "PROBE-P2a.md" ? "P2a" : "";
     for (const line of lines) {
+      if (file === "PROBE.md") {
+        if (line.startsWith("## P1 —")) section = "P1";
+        else if (line.startsWith("## P1b:")) section = "P1b";
+      } else if (file === "PROBE-P6.md") {
+        if (line.startsWith("## Door 1: Pi")) section = "Pi";
+        else if (line.startsWith("## Door 2: Antigravity")) section = "Antigravity";
+        else if (line.startsWith("## Door 3: Codex")) section = "Codex";
+      }
       if (/^\| `(?:C|D|A-|S-)/.test(line)) {
-        tableRows.push({ file, line });
+        const cols = splitMarkdownCols(line);
+        const cell = cols[0].replace(/^`|`$/g, "");
+        const hasModeCol = file === "PROBE.md" || file === "PROBE-P6.md";
+        const mode = hasModeCol ? cols[1] : "";
+        const runRaw = hasModeCol ? cols[2] : cols[1];
+        const runMatch = runRaw.match(/^(\d+)/);
+        const run = runMatch ? Number(runMatch[1]) : null;
+        tableRows.push({ file, section, cell, mode, runRaw, run, cols, line });
       }
     }
   }
@@ -1295,13 +1320,43 @@ function checkRow(spec) {
   }
 }
 
+function parseSpecIdentity(specId) {
+  // Format: "<file> <section> <cell> [variant...] r<run>"
+  const parts = specId.split(" ");
+  const file = parts[0];
+  const section = parts[1];
+  const cell = parts[2];
+  const runToken = parts[parts.length - 1];
+  const run = Number(runToken.replace(/^r/, ""));
+  const variant = parts.slice(3, -1).join(" ");
+  return { file, section, cell, variant, run };
+}
+
 function checkMarkdownRow(spec, tableRow, mismatches) {
   if (!tableRow) {
     mismatches.push("markdown row missing");
     return;
   }
-  const [recordFile] = spec.id.split(" ");
-  assert(mismatches, "md.file", tableRow.file === recordFile, recordFile, tableRow.file);
+  const exp = parseSpecIdentity(spec.id);
+  assert(mismatches, "md.file", tableRow.file === exp.file, exp.file, tableRow.file);
+  assert(mismatches, "md.section", tableRow.section === exp.section, exp.section, tableRow.section);
+  assert(mismatches, "md.cell", tableRow.cell === exp.cell, exp.cell, tableRow.cell);
+  assert(mismatches, "md.run", tableRow.run === exp.run, exp.run, tableRow.run);
+  if (exp.variant) {
+    if (exp.variant === "workflow-only") {
+      assert(mismatches, "md.mode(workflow-only)", tableRow.mode.includes("workflow-only") && tableRow.runRaw === "1 (wf)", true, `${tableRow.mode} / ${tableRow.runRaw}`);
+    } else if (exp.variant === "skill+workflow") {
+      assert(mismatches, "md.mode(skill+workflow)", tableRow.mode.includes("skill + workflow"), true, tableRow.mode);
+    } else if (exp.variant === "request-review") {
+      assert(mismatches, "md.mode(request-review)", tableRow.mode.includes('toolPermission: "request-review"'), true, tableRow.mode);
+    } else if (exp.variant === "always-proceed") {
+      assert(mismatches, "md.mode(always-proceed)", tableRow.mode.includes("toolPermission: always-proceed"), true, tableRow.mode);
+    } else if (exp.variant === "user") {
+      assert(mismatches, "md.mode(user)", tableRow.mode.includes('approvals_reviewer="user"'), true, tableRow.mode);
+    } else if (exp.variant === "auto") {
+      assert(mismatches, "md.mode(auto)", tableRow.mode.includes('approvals_reviewer = "auto_review"'), true, tableRow.mode);
+    }
+  }
   const line = tableRow.line;
   const mustContain = (needle, label) => {
     if (!line.includes(needle)) {
