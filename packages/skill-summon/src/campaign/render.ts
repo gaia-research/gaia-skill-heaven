@@ -640,7 +640,11 @@ export function renderControlStrategyLines(
   } else {
     lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
     for (const cmd of acceptanceCommands) {
-      lines.push(`    - ${collapseLineControls(cmd)}`);
+      // Keep ordinary commands verbatim and encode control characters without
+      // making a literal backslash escape indistinguishable from a control.
+      lines.push(collapseLineControls(cmd) === cmd
+        ? `    - command: ${cmd}`
+        : `    - command (JSON string): ${JSON.stringify(cmd)}`);
     }
   }
   if (charterTemplate.clauses.length === 0) {

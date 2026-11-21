@@ -1617,35 +1617,37 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
 
     // 2. Propose with goal contract acceptanceCommands containing quotes/flags/commas -> rendered verbatim in proposal & operator prompt, and amendable
     const cmd1 = `node -e "console.log('a,b')" --flag=1`;
-    const cmd2 = "npm run typecheck";
-    const amendedCmd = "npm run lint -- --quiet";
+    const cmd2 = "printf %s sample\\ ";
+    const multiline = "printf '%s\\n' first\nprintf '%s\\n' second";
+    const goalCommands = [cmd1, cmd2, multiline];
+    const amendedCmd = "printf %s reviewed\\ ";
 
     await executeOpen(session, {
       ...VALID_GOAL_CONTRACT,
-      acceptanceCommands: [cmd1, cmd2],
+      acceptanceCommands: goalCommands,
     });
     const recon = await executeRecon(service, session, {
       gaps: ["security audit"],
     });
     if (!recon.ok) throw new Error("recon failed");
 
-    const proposed = await executePropose(
-      session,
-      {
-        reconId: recon.recon.reconId,
-        arsenal: [recon.recon.gaps[0]!.candidates[0]!.cardRef],
-        recoverLimit: 1,
-        reopenLimit: 1,
-        sessionRetention: 3,
-      },
-      { env },
-    );
+    const proposal = {
+      reconId: recon.recon.reconId,
+      arsenal: [recon.recon.gaps[0]!.candidates[0]!.cardRef],
+      recoverLimit: 1,
+      reopenLimit: 1,
+      sessionRetention: 3,
+    };
+    expect(await executePropose(session, { ...proposal, acceptanceCommands: [cmd1] }, { env }))
+      .toMatchObject({ ok: false, error: { code: "invalid-proposal-input" } });
+    const proposed = await executePropose(session, proposal, { env });
     expect(proposed.ok).toBe(true);
     if (!proposed.ok) throw new Error("propose failed");
-    expect(proposed.charter.acceptanceCommands).toEqual([cmd1, cmd2]);
-    expect(proposed.charterTemplate.acceptanceCommands).toEqual([cmd1, cmd2]);
-    expect(proposed.rendered).toContain(cmd1);
-    expect(proposed.rendered).toContain(cmd2);
+    expect(proposed.charter.acceptanceCommands).toEqual(goalCommands);
+    expect(proposed.charterTemplate.acceptanceCommands).toEqual(goalCommands);
+    expect(proposed.rendered).toContain(`command: ${cmd1}\n`);
+    expect(proposed.rendered).toContain(`command: ${cmd2}\n`);
+    expect(proposed.rendered).toContain(`command (JSON string): ${JSON.stringify(multiline)}\n`);
 
     // 3. Amend acceptanceCommands via operator channel -> prompt renders amended commands verbatim and digest changes
     let capturedConfirmPrompt = "";
@@ -1699,13 +1701,21 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       expect(refusedOldFail.error.code).toBe("unlisted-verify-command");
     }
 
+    const refusedTrimmed = await executeReport(session, {
+      unitId,
+      outcome: UnitReportOutcomes.pass,
+      command: amendedCmd.trimEnd(),
+      output: "ok",
+    });
+    expect(refusedTrimmed).toMatchObject({ ok: false, error: { code: "unlisted-verify-command" } });
+
     const acceptedNewPass = await executeReport(session, {
       unitId,
       outcome: UnitReportOutcomes.pass,
       command: amendedCmd,
       output: "ok",
     });
-    expect(acceptedNewPass.ok).toBe(true);
+    expect(acceptedNewPass).toMatchObject({ ok: true, receipt: { command: amendedCmd } });
 
     // 4. Explicit empty acceptanceCommands: [] is refused with missing-acceptance-commands even when goalContract has commands
     const emptyAcceptSession = await openSession();

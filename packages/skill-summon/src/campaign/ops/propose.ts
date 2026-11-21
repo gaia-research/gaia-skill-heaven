@@ -539,7 +539,7 @@ export function buildCharterTemplate(
   fallbackGoal?: string,
   fallbackStops?: readonly string[],
   fallbackHumanOnly?: readonly string[],
-  fallbackAcceptanceCommands?: readonly string[],
+  goalAcceptanceCommands?: readonly string[],
 ):
   | {
       ok: true;
@@ -732,16 +732,21 @@ export function buildCharterTemplate(
     ],
   );
 
-  const rawAcceptanceCommands = input.acceptanceCommands ?? fallbackAcceptanceCommands ?? [];
-  const acceptanceCommands = rawAcceptanceCommands.filter(
-    (c): c is string => typeof c === "string" && c.trim().length > 0,
-  );
+  const acceptanceCommands = goalAcceptanceCommands ?? [];
   if (acceptanceCommands.length === 0) {
     return {
       ok: false,
       code: "missing-acceptance-commands",
-      message:
-        "Proposal requires non-empty acceptanceCommands from the goal contract or proposal input.",
+      message: "Proposal requires acceptanceCommands from the goal contract.",
+    };
+  }
+  if (input.acceptanceCommands !== undefined &&
+      (input.acceptanceCommands.length !== acceptanceCommands.length ||
+        input.acceptanceCommands.some((command, index) => command !== acceptanceCommands[index]))) {
+    return {
+      ok: false,
+      code: "invalid-proposal-input",
+      message: "Proposal commands must match the goal contract; change them on the operator channel.",
     };
   }
 

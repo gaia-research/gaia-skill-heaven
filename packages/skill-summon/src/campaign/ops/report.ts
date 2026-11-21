@@ -379,8 +379,8 @@ export async function executeReport(
     }
 
     const command =
-      typeof rawArgs.command === "string" ? rawArgs.command.trim() : "";
-    if (!command) {
+      typeof rawArgs.command === "string" ? rawArgs.command : "";
+    if (command.trim().length === 0) {
       return refuseReport(
         store.state,
         status,

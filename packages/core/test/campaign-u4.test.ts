@@ -216,7 +216,11 @@ describe("U4 verify receipts (INV-U15, PR-5)", () => {
 
   it("closes a unit ONLY on a passing receipt whose command the charter names (INV-U15)", () => {
     const charterCommands = ["npm test", "npm run typecheck"];
-    expect(isCharterNamedVerifyCommand("  npm test  ", charterCommands)).toBe(true);
+    expect(isCharterNamedVerifyCommand("npm test", charterCommands)).toBe(true);
+    expect(isCharterNamedVerifyCommand("  npm test  ", charterCommands)).toBe(false);
+    const exactCommand = "printf %s sample\\ ";
+    expect(isCharterNamedVerifyCommand(exactCommand, [exactCommand])).toBe(true);
+    expect(isCharterNamedVerifyCommand(exactCommand.trimEnd(), [exactCommand])).toBe(false);
     expect(isCharterNamedVerifyCommand("npm test -- --watch", charterCommands)).toBe(false);
     expect(isCharterNamedVerifyCommand("npm", charterCommands)).toBe(false);
     expect(isCharterNamedVerifyCommand("npm test", [])).toBe(false);

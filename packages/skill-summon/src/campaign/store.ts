@@ -350,7 +350,7 @@ const GOAL_CONTRACT_KEYS = [
   "stopConditions",
 ] as const;
 
-function parseNonEmptyTrimmedStringArray(arr: unknown): string[] | null {
+function parseNonEmptyTrimmedStringArray(arr: unknown, preserveWhitespace = false): string[] | null {
   if (!Array.isArray(arr) || Object.getPrototypeOf(arr) !== Array.prototype) {
     return null;
   }
@@ -375,7 +375,7 @@ function parseNonEmptyTrimmedStringArray(arr: unknown): string[] | null {
     if (trimmed.length === 0) {
       return null;
     }
-    result.push(trimmed);
+    result.push(preserveWhitespace ? d.value : trimmed);
   }
   return result;
 }
@@ -418,6 +418,7 @@ export function parseCampaignGoalContract(
     );
     const acceptanceCommands = parseNonEmptyTrimmedStringArray(
       descriptors.acceptanceCommands!.value,
+      true,
     );
     const humanOnlyOperations = parseNonEmptyTrimmedStringArray(
       descriptors.humanOnlyOperations!.value,
