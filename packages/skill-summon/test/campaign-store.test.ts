@@ -222,20 +222,35 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  AgentOps,
   CAMPAIGN_SCHEMA_IDS,
   CampaignStates,
+  DecisionActions,
+  EngineOps,
+  OperatorVerbs,
+  ReceiptStatuses,
+  buildWorkUnitQueue,
+  canReceiptCloseUnit,
+  campaignSha256Hex,
+  canonicalCampaignJson,
+  computeOutputDigest,
+  createAttestedReceipt,
   createCampaignEngineAdapter,
   createCampaignEngineEvent,
   createCampaignOperatorAdapter,
   createCampaignOperatorEvent,
   formatCampaignEvidenceLine,
+  formatVerifyReceiptLine,
   parseCampaignEvidenceLines,
+  stepCampaign,
+  toControllerStatus,
   type CampaignCharter,
   type CampaignRecon,
   type ConvergenceIncident,
 } from "skill-zero";
 
-import { CampaignStore } from "../src/campaign/store.js";
+import { evaluateSummonGate } from "../src/campaign/gate.js";
+import { CAMPAIGN_RECEIPTS_FILE, CampaignStore } from "../src/campaign/store.js";
 import {
   acquireCampaignStoreClaimForRoot,
   type CampaignStoreClaimBorrow,
@@ -573,6 +588,54 @@ describe("CampaignStore persistence and verification", () => {
     await expect(reloaded.append({ channel: "agent", op: "status" })).rejects.toThrow(
       /corrupted|FAILED_SAFE/u,
     );
+
+    // Also forge an engine claim directly into trace.jsonl without matching evidence.
+    const engineRoot = await makeTempSessionRoot();
+    const engineStore = await CampaignStore.load(engineRoot);
+    await engineStore.append({ channel: "agent", op: "open" });
+    await engineStore.append({ channel: "agent", op: "recon", recon: reconPayload });
+    await engineStore.append({ channel: "agent", op: "propose", charter: makeCharter(1) });
+    const opCap = createCampaignOperatorAdapter();
+    await engineStore.append(
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+    );
+    await engineStore.append({
+      channel: "agent",
+      op: "next",
+      workUnit: "wu-1",
+    });
+    const forgedEngineEvent = {
+      channel: "engine" as const,
+      op: "verify" as const,
+      passed: true,
+      clause: engineStore.state.charter!.clauses[0]!,
+      workUnit: "wu-1",
+    };
+    const simulatedAuthorizedStep = stepCampaign(
+      engineStore.state,
+      createCampaignEngineEvent(createCampaignEngineAdapter(), forgedEngineEvent),
+      5,
+    );
+    expect(simulatedAuthorizedStep.entry.accepted).toBe(true);
+    const forgedEngineLine = JSON.stringify({
+      seq: 5,
+      event: forgedEngineEvent,
+      entry: simulatedAuthorizedStep.entry,
+    });
+    const engineBefore = await readFile(engineStore.tracePath, "utf8");
+    await writeFile(engineStore.tracePath, `${engineBefore}${forgedEngineLine}\n`, "utf8");
+
+    const reloadedEngine = await CampaignStore.load(engineRoot);
+    expect(reloadedEngine.corrupted).toBe(true);
+    expect(reloadedEngine.state.state).toBe(CampaignStates.failedSafe);
+    await expect(
+      reloadedEngine.append({ channel: "agent", op: "status" }),
+    ).rejects.toThrow(/corrupted|FAILED_SAFE/u);
   });
 
   it("detects trailing no-op deletion and trace-only field tampering via separately bound evidence", async () => {
@@ -588,6 +651,38 @@ describe("CampaignStore persistence and verification", () => {
     const reloaded = await CampaignStore.load(root);
     expect(reloaded.corrupted).toBe(true);
     expect(reloaded.state.state).toBe(CampaignStates.failedSafe);
+
+    // Trace-only field tampering: mutate a field in trace.jsonl while preserving
+    // line count and leaving evidence.jsonl untouched.
+    const tamperRoot = await makeTempSessionRoot();
+    const tamperStore = await CampaignStore.load(tamperRoot);
+    await tamperStore.append({ channel: "agent", op: "open" });
+    await tamperStore.append({ channel: "agent", op: "recon", recon: reconPayload });
+    const traceLines = (await readFile(tamperStore.tracePath, "utf8"))
+      .trimEnd()
+      .split("\n");
+    expect(traceLines).toHaveLength(2);
+    const parsedLine = JSON.parse(traceLines[1]!) as {
+      seq: number;
+      event: Record<string, unknown>;
+      entry: Record<string, unknown>;
+    };
+    parsedLine.entry = {
+      ...parsedLine.entry,
+      charterClause: "tampered-clause",
+    };
+    await writeFile(
+      tamperStore.tracePath,
+      `${traceLines[0]}\n${JSON.stringify(parsedLine)}\n`,
+      "utf8",
+    );
+
+    const reloadedTampered = await CampaignStore.load(tamperRoot);
+    expect(reloadedTampered.corrupted).toBe(true);
+    expect(reloadedTampered.state.state).toBe(CampaignStates.failedSafe);
+    await expect(
+      reloadedTampered.append({ channel: "agent", op: "status" }),
+    ).rejects.toThrow(/corrupted|FAILED_SAFE/u);
   });
 
   it("supports an external trusted authorize callback seam when provided", async () => {
@@ -1172,10 +1267,10 @@ describe("CampaignStore persistence and verification", () => {
   });
 
   it("enforces cross-process append exclusion across real Node child processes and keeps standalone isolated roots free of external state", async () => {
-    // Use a standalone isolated root whose name does NOT start with "skill-summon-session-".
+    // Use an isolated disposable session root inside a private parent dir.
     const isolatedParent = await mkdtemp(path.join(tmpdir(), "standalone-campaign-parent-"));
     cleanupRoots.push(isolatedParent);
-    const standaloneRoot = path.join(isolatedParent, "nested", "campaign-root");
+    const standaloneRoot = path.join(isolatedParent, "nested", "skill-summon-session-isolated");
     await mkdir(standaloneRoot, { recursive: true });
 
     const seed = await CampaignStore.load(standaloneRoot);
@@ -1383,7 +1478,7 @@ process.stdin.on("data", async (chunk) => {
       "race-store-append.mts",
     ]);
     expect(await readdir(path.join(isolatedParent, "nested"))).toEqual([
-      "campaign-root",
+      "skill-summon-session-isolated",
     ]);
 
     // 3. Symlinked .session.claim pointing outside standaloneRoot is refused conservatively.
@@ -2276,6 +2371,208 @@ process.stdin.on("data", async (chunk) => {
     const agentNoCallback = await CampaignStore.load(agentTamperRoot);
     expect(agentNoCallback.corrupted).toBe(true);
     expect(agentNoCallback.state.state).toBe(CampaignStates.failedSafe);
+  });
+
+  it("F23: refuses unvalidated roots in CampaignStore.load and withExclusiveGateTransaction and removes bypass write methods", async () => {
+    const validRoot = await makeTempSessionRoot();
+    const nonPrefixed = await mkdtemp(path.join(tmpdir(), "not-a-session-root-"));
+    cleanupRoots.push(nonPrefixed);
+    const symlinkDir = await mkdtemp(path.join(tmpdir(), "symlink-parent-"));
+    cleanupRoots.push(symlinkDir);
+    const symlinkToValid = path.join(symlinkDir, "skill-summon-session-symlinked");
+    await symlink(validRoot, symlinkToValid);
+
+    for (const badRoot of [process.cwd(), nonPrefixed, symlinkToValid]) {
+      await expect(CampaignStore.load(badRoot)).rejects.toThrow(
+        /disposable session/u,
+      );
+      await expect(
+        CampaignStore.withExclusiveGateTransaction(badRoot, async () => "ok"),
+      ).rejects.toThrow(/disposable session/u);
+    }
+
+    expect("saveGoalContract" in CampaignStore.prototype).toBe(false);
+    expect("saveReconArtifact" in CampaignStore.prototype).toBe(false);
+  });
+
+  it("F24 (D-043): enforces full structural receipt verification and proves no transition, closure, or gate relies on stored replayed status", async () => {
+    const root = await makeTempSessionRoot();
+    const store = await CampaignStore.load(root);
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+
+    await store.append({ channel: "agent", op: AgentOps.open });
+    await store.append({ channel: "agent", op: AgentOps.recon, recon: reconPayload });
+    const charter: CampaignCharter = {
+      ...makeCharter(1),
+      acceptanceCommands: ["npm test"],
+    };
+    await store.append({ channel: "agent", op: AgentOps.propose, charter });
+    await store.append(
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: OperatorVerbs.decide,
+        action: DecisionActions.approve,
+        charterRevision: 1,
+      }),
+    );
+    await store.append({ channel: "agent", op: AgentOps.next, workUnit: "unit-1" });
+
+    const output = "typecheck ok\n";
+    const receipt = createAttestedReceipt({
+      unitId: "unit-1",
+      command: "npm test",
+      output,
+      exitCode: 0,
+    });
+    const baseQueue = buildWorkUnitQueue(charter, { decisionsApproved: true });
+    const unitsState = {
+      ...baseQueue,
+      units: baseQueue.units.map((u, idx) =>
+        idx === 0 ? { ...u, state: "done" as const } : u,
+      ),
+    };
+    const unitsSha256 = campaignSha256Hex(canonicalCampaignJson(unitsState));
+    await store.append(
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: EngineOps.verify,
+        passed: true,
+        closesUnit: true,
+        clause: charter.clauses[0]!,
+        workUnit: "unit-1",
+        receipt,
+        unitsSha256,
+      }),
+      { receipt, unitsState },
+    );
+
+    const receiptsPath = path.join(store.campaignDir, CAMPAIGN_RECEIPTS_FILE);
+    const originalReceipts = await readFile(receiptsPath, "utf8");
+    const validReplayedReceipt = {
+      ...receipt,
+      status: ReceiptStatuses.replayed,
+      replayedExitCode: receipt.exitCode,
+      replayedOutputSha256: receipt.outputSha256,
+    };
+
+    // Valid replayed shape (matching `--campaign-replay-receipts`) loads cleanly
+    await writeFile(
+      receiptsPath,
+      `${JSON.stringify(validReplayedReceipt)}\n`,
+      "utf8",
+    );
+    const replayedStore = await CampaignStore.load(root);
+    expect(replayedStore.corrupted).toBe(false);
+    const loadedReplayed = await replayedStore.loadReceipts();
+    expect(loadedReplayed).toHaveLength(1);
+    expect(loadedReplayed[0]?.status).toBe(ReceiptStatuses.replayed);
+
+    // Non-reliance proof (D-043): attested vs valid replayed yields identical state,
+    // trace, status, unit closure, stepCampaign transition, and summon gate decision.
+    await writeFile(receiptsPath, originalReceipts, "utf8");
+    const attestedStore = await CampaignStore.load(root);
+    expect(replayedStore.state).toEqual(attestedStore.state);
+    expect(replayedStore.trace).toEqual(attestedStore.trace);
+    expect(
+      toControllerStatus(replayedStore.state, replayedStore.trace.at(-1)),
+    ).toEqual(
+      toControllerStatus(attestedStore.state, attestedStore.trace.at(-1)),
+    );
+    expect(canReceiptCloseUnit(validReplayedReceipt, "unit-1", ["npm test"])).toBe(
+      canReceiptCloseUnit(receipt, "unit-1", ["npm test"]),
+    );
+    expect(
+      evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: replayedStore.state,
+        unit: null,
+        card: {
+          skillId: "skill-alpha",
+          lane: "model-led",
+          denyListClass: null,
+        },
+        requestPath: "automatic",
+      }),
+    ).toEqual(
+      evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: attestedStore.state,
+        unit: null,
+        card: {
+          skillId: "skill-alpha",
+          lane: "model-led",
+          denyListClass: null,
+        },
+        requestPath: "automatic",
+      }),
+    );
+    const nextEvent = { channel: "agent", op: AgentOps.status };
+    expect(
+      stepCampaign(replayedStore.state, nextEvent, replayedStore.trace.length).state,
+    ).toEqual(
+      stepCampaign(attestedStore.state, nextEvent, attestedStore.trace.length).state,
+    );
+
+    // Every malformed / mismatched receipt shape fails safe
+    const badPayloads: Array<{ label: string; raw: string }> = [
+      {
+        label: "unknown status",
+        raw: `${JSON.stringify({ ...receipt, status: "verified" })}\n`,
+      },
+      {
+        label: "attested with replayedExitCode",
+        raw: `${JSON.stringify({ ...receipt, replayedExitCode: 0 })}\n`,
+      },
+      {
+        label: "attested with replayedOutputSha256",
+        raw: `${JSON.stringify({ ...receipt, replayedOutputSha256: receipt.outputSha256 })}\n`,
+      },
+      {
+        label: "attested with both replay fields",
+        raw: `${JSON.stringify({ ...receipt, replayedExitCode: 0, replayedOutputSha256: receipt.outputSha256 })}\n`,
+      },
+      {
+        label: "replayed missing replayedExitCode",
+        raw: `${JSON.stringify({ ...receipt, status: ReceiptStatuses.replayed, replayedOutputSha256: receipt.outputSha256 })}\n`,
+      },
+      {
+        label: "replayed missing replayedOutputSha256",
+        raw: `${JSON.stringify({ ...receipt, status: ReceiptStatuses.replayed, replayedExitCode: 0 })}\n`,
+      },
+      {
+        label: "replayed mismatched replayedExitCode",
+        raw: `${JSON.stringify({ ...validReplayedReceipt, replayedExitCode: 1 })}\n`,
+      },
+      {
+        label: "replayed mismatched replayedOutputSha256",
+        raw: `${JSON.stringify({ ...validReplayedReceipt, replayedOutputSha256: computeOutputDigest("other") })}\n`,
+      },
+      {
+        label: "replayed malformed digest",
+        raw: `${JSON.stringify({ ...validReplayedReceipt, replayedOutputSha256: "not-hex" })}\n`,
+      },
+      {
+        label: "base command tampered",
+        raw: `${JSON.stringify({ ...receipt, command: "echo pwned" })}\n`,
+      },
+      {
+        label: "unexpected extra field",
+        raw: `${JSON.stringify({ ...receipt, extra: true })}\n`,
+      },
+    ];
+
+    for (const { label, raw } of badPayloads) {
+      await writeFile(receiptsPath, raw, "utf8");
+      const badStore = await CampaignStore.load(root);
+      expect(badStore.corrupted, label).toBe(true);
+      expect(badStore.state.state, label).toBe(CampaignStates.failedSafe);
+    }
+
+    // Restore valid line and verify clean load
+    await writeFile(receiptsPath, formatVerifyReceiptLine(receipt) + "\n", "utf8");
+    const restored = await CampaignStore.load(root);
+    expect(restored.corrupted).toBe(false);
   });
 });
 

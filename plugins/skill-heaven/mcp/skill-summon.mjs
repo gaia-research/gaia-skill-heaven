@@ -13584,6 +13584,7 @@ var CAMPAIGN_GATE_DECISIONS = Object.freeze(Object.values(CampaignGateDecisions)
 var CampaignGateRefusalCodes = Object.freeze({
   humanLedAutomatic: "human-led-automatic",
   publishDenyList: "publish-deny-list",
+  externalUnreviewedSource: "external-unreviewed-source",
   charterExcluded: "charter-excluded",
   notExecuting: "campaign-not-executing",
   unitWaitingOnPerson: "unit-waiting-on-person"
@@ -13592,6 +13593,7 @@ var CAMPAIGN_GATE_REFUSAL_CODES = Object.freeze(Object.values(CampaignGateRefusa
 var CAMPAIGN_GATE_REFUSAL_TEXT = Object.freeze({
   [CampaignGateRefusalCodes.humanLedAutomatic]: "Refused: human-led skills cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
   [CampaignGateRefusalCodes.publishDenyList]: "Refused: skills in the publish-class deny-list cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
+  [CampaignGateRefusalCodes.externalUnreviewedSource]: "Refused: this skill comes from a source outside the canonical Skill Tree; a person can request it by name.",
   [CampaignGateRefusalCodes.charterExcluded]: "Refused: this skill is excluded by the campaign charter.",
   [CampaignGateRefusalCodes.notExecuting]: "Refused: automatic campaign summon is allowed only while the campaign is in EXECUTING.",
   [CampaignGateRefusalCodes.unitWaitingOnPerson]: "Refused: automatic campaign summon is blocked while the active work unit is waiting on a person."
@@ -20215,7 +20217,7 @@ function flattenNamedSkills(document) {
 
 // packages/skill-summon/src/data/fleet-source.ts
 import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile3, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
+import { tmpdir as tmpdir3 } from "node:os";
 import path5 from "node:path";
 
 // packages/skill-summon/src/summon/clone.ts
@@ -20353,17 +20355,18 @@ import {
   open as open2,
   readFile as readFile2,
   readdir,
-  realpath as realpath2,
+  realpath as realpath3,
   rename as rename2,
   rm as rm4,
   writeFile as writeFile2
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir as tmpdir2 } from "node:os";
 import path4 from "node:path";
 
 // packages/skill-summon/src/campaign/store.ts
 import { randomUUID } from "node:crypto";
-import { appendFile, lstat as lstat2, mkdir as mkdir3, readFile, rename, rm as rm3, writeFile } from "node:fs/promises";
+import { appendFile, lstat as lstat2, mkdir as mkdir3, readFile, realpath as realpath2, rename, rm as rm3, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path3 from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -21153,52 +21156,6 @@ var CampaignStore = class _CampaignStore {
   get recordSha256() {
     return this.#recordSha256;
   }
-  async saveGoalContract(contract) {
-    const parsed = parseCampaignGoalContract(contract);
-    if (!parsed) {
-      throw new Error("Invalid campaign goal contract.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.goalPath,
-      "Campaign goal contract"
-    );
-    const tmpPath = path3.join(
-      this.campaignDir,
-      `.${CAMPAIGN_GOAL_FILE}.tmp-${process.pid}-${randomUUID()}`
-    );
-    let renamed = false;
-    try {
-      await writeFile(tmpPath, `${JSON.stringify(parsed, null, 2)}
-`, {
-        encoding: "utf8",
-        mode: 384,
-        flag: "wx"
-      });
-      try {
-        const targetStat = await lstat2(this.goalPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign goal contract must be a regular file: ${this.goalPath}`
-          );
-        }
-      } catch (error2) {
-        if (error2.code !== "ENOENT") {
-          throw error2;
-        }
-      }
-      await rename(tmpPath, this.goalPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm3(tmpPath, { force: true }).catch(() => {
-        });
-      }
-    }
-    this.#goalContract = parsed;
-    return parsed;
-  }
   async loadGoalContract() {
     if (this.#corrupted) {
       throw new Error(
@@ -21224,55 +21181,6 @@ var CampaignStore = class _CampaignStore {
     this.#goalContract = disk.goalContract;
     this.#reconArtifact = disk.reconArtifact;
     return disk.goalContract;
-  }
-  async saveReconArtifact(record4) {
-    const serialized = JSON.stringify(record4, null, 2);
-    if (serialized === void 0) {
-      throw new Error("Campaign recon artifact is not JSON-serializable.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.reconPath,
-      "Campaign recon artifact"
-    );
-    const tmpPath = path3.join(
-      this.campaignDir,
-      `.${CAMPAIGN_RECON_FILE}.tmp-${process.pid}-${randomUUID()}`
-    );
-    let renamed = false;
-    try {
-      await writeFile(tmpPath, `${serialized}
-`, {
-        encoding: "utf8",
-        mode: 384,
-        flag: "wx"
-      });
-      try {
-        const targetStat = await lstat2(this.reconPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign recon artifact must be a regular file: ${this.reconPath}`
-          );
-        }
-      } catch (error2) {
-        if (error2.code !== "ENOENT") {
-          throw error2;
-        }
-      }
-      await rename(tmpPath, this.reconPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm3(tmpPath, { force: true }).catch(() => {
-        });
-      }
-    }
-    const parsedEnvelope = parsePersistedReconArtifactStore(record4);
-    if (parsedEnvelope) {
-      this.#reconArtifact = parsedEnvelope;
-    }
-    return record4;
   }
   async loadReconArtifact(reconId) {
     if (this.#corrupted) {
@@ -21307,6 +21215,7 @@ var CampaignStore = class _CampaignStore {
     return disk.reconArtifact;
   }
   static async load(sessionRoot, options = {}) {
+    await assertValidatedSessionRoot(sessionRoot);
     const refreshStatus = options.refreshStatus ?? true;
     const claimBorrow = options.claimBorrow;
     const verificationOptions = {
@@ -21413,6 +21322,7 @@ var CampaignStore = class _CampaignStore {
    * disk state under lock.
    */
   static async withExclusiveGateTransaction(sessionRoot, fn) {
+    await assertValidatedSessionRoot(sessionRoot);
     return runWithGateTransactionQueue(sessionRoot, async () => {
       const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
       const statusPath = path3.join(campaignDir, CAMPAIGN_STATUS_FILE);
@@ -23181,6 +23091,33 @@ async function syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus) {
   }
   await writeFile(statusPath, expectedText, "utf8");
 }
+async function assertValidatedSessionRoot(sessionRoot) {
+  if (typeof sessionRoot !== "string" || sessionRoot.includes("\0")) {
+    throw new Error("Campaign store requires a valid disposable session root.");
+  }
+  const resolved = path3.resolve(sessionRoot);
+  const rootStat = await lstat2(resolved);
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} must be a real disposable session directory.`
+    );
+  }
+  const [rootReal, tempReal] = await Promise.all([
+    realpath2(resolved),
+    realpath2(tmpdir())
+  ]);
+  if (!path3.basename(rootReal).startsWith("skill-summon-session-")) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} is not a disposable session directory.`
+    );
+  }
+  const rel = path3.relative(tempReal, rootReal);
+  if (rel === "" || rel === ".." || rel.startsWith(`..${path3.sep}`) || path3.isAbsolute(rel)) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} resolves outside the OS temp directory (${tempReal}).`
+    );
+  }
+}
 async function ensureConfinedCampaignDir(sessionRoot, campaignDir) {
   await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   try {
@@ -23936,8 +23873,13 @@ function verifyReceiptsSnapshot(snap, expectedTraceReceipts) {
     const r = parsed.lines[i];
     const tr = expectedTraceReceipts[i];
     const matchesBase = r.schema === tr.schema && r.unitId === tr.unitId && r.command === tr.command && r.outputSha256 === tr.outputSha256 && r.exitCode === tr.exitCode;
-    const matchesReplayed = r.status !== ReceiptStatuses.replayed || r.replayedExitCode === tr.exitCode && r.replayedOutputSha256 === tr.outputSha256;
-    if (!matchesBase || !matchesReplayed) {
+    let matchesStatusAndReplay = false;
+    if (r.status === ReceiptStatuses.attested) {
+      matchesStatusAndReplay = tr.status === ReceiptStatuses.attested && r.replayedExitCode === void 0 && r.replayedOutputSha256 === void 0;
+    } else if (r.status === ReceiptStatuses.replayed) {
+      matchesStatusAndReplay = typeof r.replayedExitCode === "number" && Number.isSafeInteger(r.replayedExitCode) && r.replayedExitCode >= 0 && r.replayedExitCode === tr.exitCode && typeof r.replayedOutputSha256 === "string" && /^[0-9a-f]{64}$/.test(r.replayedOutputSha256) && r.replayedOutputSha256 === tr.outputSha256;
+    }
+    if (!matchesBase || !matchesStatusAndReplay) {
       return {
         ok: false,
         error: `Campaign receipt at ${i} does not match verified trace event`
@@ -24808,7 +24750,7 @@ var SummonSession = class _SummonSession {
     this.#manifest = manifest;
   }
   static async createAt(root, id, opts = {}) {
-    const tempRoot = opts.tempRoot ?? tmpdir();
+    const tempRoot = opts.tempRoot ?? tmpdir2();
     const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
     const manifest = {
       id,
@@ -24869,7 +24811,7 @@ var SummonSession = class _SummonSession {
     return new _SummonSession(root, manifest, tempRoot);
   }
   static async reattachAt(root, tempRoot) {
-    const resolvedTempRoot = tempRoot ?? tmpdir();
+    const resolvedTempRoot = tempRoot ?? tmpdir2();
     const prelim = await _SummonSession.loadAt(root, resolvedTempRoot);
     const outcome = await tryReattachWithClaim(
       root,
@@ -24963,7 +24905,7 @@ var SummonSession = class _SummonSession {
   }
   async close() {
     const harnessSessionId = this.#manifest.harnessSessionId;
-    const tempRoot = this.#tempRoot ?? tmpdir();
+    const tempRoot = this.#tempRoot ?? tmpdir2();
     const claimAttempt = await acquireSessionClaim(this.root, tempRoot, "close");
     if (claimAttempt.status === "acquired") {
       try {
@@ -25039,7 +24981,7 @@ var SummonSession = class _SummonSession {
   }
 };
 async function openSession(opts = {}) {
-  const tempRoot = opts.tempRoot ?? tmpdir();
+  const tempRoot = opts.tempRoot ?? tmpdir2();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
   const root = await mkdtemp(path4.join(tempRoot, SESSION_DIR_PREFIX));
   return SummonSession.createAt(root, opts.id ?? randomUUID2(), {
@@ -25047,7 +24989,7 @@ async function openSession(opts = {}) {
     tempRoot
   });
 }
-function isDisposableSessionRoot(root, tempRoot = tmpdir()) {
+function isDisposableSessionRoot(root, tempRoot = tmpdir2()) {
   if (root.includes("\0")) return false;
   const resolved = path4.resolve(root);
   const name = path4.basename(resolved);
@@ -25059,10 +25001,10 @@ function isDisposableSessionRoot(root, tempRoot = tmpdir()) {
     return false;
   }
 }
-async function assertDisposableSessionRoot(root, tempRoot = tmpdir()) {
+async function assertDisposableSessionRoot(root, tempRoot = tmpdir2()) {
   await resolveValidatedDisposableSessionRoot(root, tempRoot);
 }
-async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir()) {
+async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir2()) {
   if (!isDisposableSessionRoot(root, tempRoot)) {
     throw new Error(
       `Session root ${root} is not a direct child of the OS temp directory (${tempRoot}).`
@@ -25083,7 +25025,7 @@ async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir()) 
   let rootReal;
   let tempReal;
   try {
-    [rootReal, tempReal] = await Promise.all([realpath2(root), realpath2(tempRoot)]);
+    [rootReal, tempReal] = await Promise.all([realpath3(root), realpath3(tempRoot)]);
   } catch (error2) {
     throw new Error(
       `Session root ${root} could not be resolved: ${errorMessage2(error2)}`,
@@ -25213,7 +25155,7 @@ async function tryReattachWithClaim(root, tempRoot, hasExpectedHarnessId, expect
   return { status: "adopted", session: adoptedSession };
 }
 async function resolveSession(opts = {}) {
-  const tempRoot = opts.tempRoot ?? tmpdir();
+  const tempRoot = opts.tempRoot ?? tmpdir2();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
   const existingRoot = process.env.SKILL_SUMMON_SESSION;
   if (existingRoot) {
@@ -25691,7 +25633,7 @@ async function checkoutGithubFleet(sourceUrl) {
   if (!/^https:\/\/github\.com\//u.test(sourceUrl) || !parsed.repoUrl.endsWith(".git")) {
     throw new Error(`Skill fleet source must be a GitHub repository URL, got: ${sourceUrl}`);
   }
-  const root = await mkdtemp2(path5.join(tmpdir2(), "skill-summon-fleet-"));
+  const root = await mkdtemp2(path5.join(tmpdir3(), "skill-summon-fleet-"));
   const repoPath = path5.join(root, "repo");
   try {
     const clone2 = await ensureCachedRepo(repoPath, parsed.repoUrl, parsed.branch);
@@ -31285,6 +31227,9 @@ function localPath(value) {
 import { lstat as lstat12 } from "node:fs/promises";
 import path12 from "node:path";
 
+// packages/skill-summon/src/campaign/operator.ts
+import { lstat as lstat5 } from "node:fs/promises";
+
 // packages/skill-summon/src/campaign/ops/status.ts
 function displayStateToken(token) {
   return token === CampaignStates.unarmed ? "IDLE" : token;
@@ -31448,2244 +31393,6 @@ async function executeStatus(session) {
     digest
   });
 }
-
-// packages/skill-summon/src/campaign/gate.ts
-var DENY_LIST_SET = new Set(PUBLISH_CLASS_DENY_LIST);
-function refuseGate(code) {
-  return Object.freeze({
-    decision: CampaignGateDecisions.refuse,
-    allowed: false,
-    unplanned: false,
-    passthrough: false,
-    code,
-    reason: CAMPAIGN_GATE_REFUSAL_TEXT[code]
-  });
-}
-function isPublishDenyListed(denyListClass) {
-  return typeof denyListClass === "string" && DENY_LIST_SET.has(denyListClass);
-}
-function isSkillInManifest(skillId, campaignState, manifest) {
-  if (campaignState.charter) {
-    return campaignState.charter.allowedSkills.includes(skillId);
-  }
-  return manifest?.entries.some((entry) => entry.id === skillId) ?? false;
-}
-function evaluateSummonGate(input) {
-  if (!input.hasCampaign || input.campaignState === null) {
-    return Object.freeze({
-      decision: CampaignGateDecisions.allow,
-      allowed: true,
-      unplanned: false,
-      passthrough: true,
-      code: "no-live-campaign",
-      reason: null
-    });
-  }
-  const manifestEntry = input.manifest?.entries.find(
-    (entry) => entry.id === input.card.skillId
-  );
-  const effectiveLane = manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led" ? "human-led" : input.card.lane;
-  if (input.requestPath === "automatic" && effectiveLane === "human-led") {
-    return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
-  }
-  if (input.requestPath === "automatic" && (isPublishDenyListed(input.card.denyListClass) || input.card.externalUnreviewedSource === true)) {
-    return refuseGate(CampaignGateRefusalCodes.publishDenyList);
-  }
-  const excludedSkills = input.campaignState.charter?.excludedSkills ?? [];
-  if (excludedSkills.includes(input.card.skillId)) {
-    return refuseGate(CampaignGateRefusalCodes.charterExcluded);
-  }
-  if (input.requestPath === "automatic") {
-    if (input.campaignState.state !== CampaignStates.executing || !input.campaignState.approved) {
-      return refuseGate(CampaignGateRefusalCodes.notExecuting);
-    }
-    if (input.unit?.state === WorkUnitStates.needsHuman) {
-      return refuseGate(CampaignGateRefusalCodes.unitWaitingOnPerson);
-    }
-  }
-  if (input.requestPath === "person-requested") {
-    return Object.freeze({
-      decision: CampaignGateDecisions.allow,
-      allowed: true,
-      unplanned: false,
-      passthrough: false,
-      code: "person-requested",
-      reason: null
-    });
-  }
-  if (isSkillInManifest(input.card.skillId, input.campaignState, input.manifest)) {
-    return Object.freeze({
-      decision: CampaignGateDecisions.allow,
-      allowed: true,
-      unplanned: false,
-      passthrough: false,
-      code: "in-manifest",
-      reason: null
-    });
-  }
-  return Object.freeze({
-    decision: CampaignGateDecisions.allowUnplanned,
-    allowed: true,
-    unplanned: true,
-    passthrough: false,
-    code: "unplanned-model-led",
-    reason: null
-  });
-}
-function classifyCardLane(params) {
-  const { doc, skill, arbor, manifestEntry } = params;
-  const frontmatterDisableModel = skill?.frontmatter?.["disable-model-invocation"] === true || skill?.frontmatter?.["disable-model-invocation"] === "true";
-  if (doc?.invocation === "human" || skill?.invocation === "human" || frontmatterDisableModel || manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led") {
-    return "human-led";
-  }
-  if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.length > 0) {
-    const hasHuman = arbor.claims.some((claim) => claim.facet === "human-led");
-    const hasModel = arbor.claims.some((claim) => claim.facet === "model-led");
-    if (hasHuman && !hasModel) {
-      return "human-led";
-    }
-  }
-  if (doc?.invocation === "model" || skill?.invocation === "model" || manifestEntry?.lane.lane === "model-led" || arbor?.claims.some((claim) => claim.facet === "model-led")) {
-    return "model-led";
-  }
-  return "unclassified";
-}
-function asDenyListClass(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return DENY_LIST_SET.has(trimmed) ? trimmed : null;
-}
-var COMMITTED_CATALOG_T8_REVIEW = Object.freeze({
-  "0xdarkmatter/pytest-patterns": null,
-  "Manavarya09/design-extract": null,
-  "addy-osmani/agent-skills": null,
-  "addy-osmani/api-and-interface-design": null,
-  "addy-osmani/browser-testing-with-devtools": null,
-  "addy-osmani/ci-cd-and-automation": null,
-  "addy-osmani/code-review-and-quality": null,
-  "addy-osmani/code-simplification": null,
-  "addy-osmani/constraint-driven-development": null,
-  "addy-osmani/context-engineering": null,
-  "addy-osmani/deprecation-and-migration": PublishDenyListClasses.schemaQueueMigrations,
-  "addy-osmani/documentation-and-adrs": null,
-  "addy-osmani/doubt-driven-development": null,
-  "addy-osmani/frontend-ui-engineering": null,
-  "addy-osmani/incremental-implementation": null,
-  "addy-osmani/observability-and-instrumentation": null,
-  "addy-osmani/performance-optimization": null,
-  "addy-osmani/planning-and-task-breakdown": null,
-  "addy-osmani/security-and-hardening": null,
-  "addy-osmani/shipping-and-launch": null,
-  "addy-osmani/source-driven-development": null,
-  "addy-osmani/spec-driven-development": null,
-  "addy-osmani/test-driven-development": null,
-  "anthropic/pptx": null,
-  "anthropic/skill-creator": null,
-  "anthropics/brand-guidelines": null,
-  "anthropics/canvas-design": null,
-  "aplaceforallmystuff/log-to-daily": null,
-  "ayghri/i-have-adhd": null,
-  "balukosuri/autoresearch-universal": null,
-  "bradautomates/watch": null,
-  "browser-use/browser-harness": null,
-  "browserbase/browse": null,
-  "caioribeiroclw-pixel/evidence-attestation": null,
-  "citrolabs/ego-browser": null,
-  "dietrichgebert/ponytail": null,
-  "disler/agent-fusion": null,
-  "disler/auto-review": null,
-  "disler/opinion": null,
-  "disler/plan-synthesis": null,
-  "favorchurch/attendees": null,
-  "favorchurch/count-checkin-by-church": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/export-attendees": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/financial-assistance": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/resend-conference-emails-carefully-with-smtp": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/speak-like-favor": null,
-  "favorchurch/ticket-transfer": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/triage-conference": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/update-unique-churches": PublishDenyListClasses.publishToExternalChannels,
-  "firecrawl/firecrawl-build-interact": null,
-  "firecrawl/firecrawl-build-onboarding": PublishDenyListClasses.secretBearingWrites,
-  "firecrawl/firecrawl-build-scrape": null,
-  "firecrawl/firecrawl-build-search": null,
-  "firecrawl/firecrawl-research-index": null,
-  "firecrawl/firecrawl-skills": PublishDenyListClasses.secretBearingWrites,
-  "gaia-research/ci-churn": null,
-  "gaia-research/cost": null,
-  "gaia-research/fuse": PublishDenyListClasses.publishToExternalChannels,
-  "gaiabot/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
-  "gaiabot/repo-docs-before-pr": null,
-  "garrytan/academic-verify": null,
-  "garrytan/archive-crawler": null,
-  "garrytan/benchmark": null,
-  "garrytan/benchmark-models": null,
-  "garrytan/blog-ingest": null,
-  "garrytan/book-mirror": null,
-  "garrytan/brain-ops": null,
-  "garrytan/browse": null,
-  "garrytan/bulk-ingestion": null,
-  "garrytan/canary": null,
-  "garrytan/capture": null,
-  "garrytan/careful": null,
-  "garrytan/citation-graph-ingest": null,
-  "garrytan/codex": null,
-  "garrytan/concept-synthesis": null,
-  "garrytan/context-audit": null,
-  "garrytan/context-restore": null,
-  "garrytan/context-save": null,
-  "garrytan/conversation-archive": null,
-  "garrytan/cso": null,
-  "garrytan/data-research": null,
-  "garrytan/design-consultation": null,
-  "garrytan/design-html": null,
-  "garrytan/design-review": null,
-  "garrytan/design-shotgun": null,
-  "garrytan/devex-review": null,
-  "garrytan/document-generate": null,
-  "garrytan/document-release": null,
-  "garrytan/draft-in-voice": null,
-  "garrytan/fact-check": null,
-  "garrytan/freeze": null,
-  "garrytan/functional-area-resolver": null,
-  "garrytan/garrytan": null,
-  "garrytan/gbrain": null,
-  "garrytan/gstack": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/gstack-upgrade": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/guard": null,
-  "garrytan/health": null,
-  "garrytan/idea-lineage": null,
-  "garrytan/investigate": null,
-  "garrytan/land-and-deploy": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/landing-report": null,
-  "garrytan/learn": null,
-  "garrytan/make-pdf": null,
-  "garrytan/measure-before-you-fix": null,
-  "garrytan/meeting-ingestion": null,
-  "garrytan/minion-orchestrator": null,
-  "garrytan/office-hours": null,
-  "garrytan/open-gstack-browser": null,
-  "garrytan/pair-agent": null,
-  "garrytan/plan-ceo-review": null,
-  "garrytan/plan-design-review": null,
-  "garrytan/plan-devex-review": null,
-  "garrytan/plan-eng-review": null,
-  "garrytan/plan-tune": null,
-  "garrytan/qa": null,
-  "garrytan/qa-only": null,
-  "garrytan/remote-mcp": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/research-compendium": null,
-  "garrytan/retro": null,
-  "garrytan/review": null,
-  "garrytan/scrape": null,
-  "garrytan/setup-browser-cookies": PublishDenyListClasses.secretBearingWrites,
-  "garrytan/setup-deploy": PublishDenyListClasses.secretBearingWrites,
-  "garrytan/setup-gbrain": null,
-  "garrytan/ship": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/signal-detector": null,
-  "garrytan/skill-autobench": null,
-  "garrytan/skill-optimizer": null,
-  "garrytan/skillify": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/strategic-reading": null,
-  "garrytan/sync-gbrain": null,
-  "garrytan/two-tier-extraction": null,
-  "garrytan/unfreeze": null,
-  "glincker/readme-generator": null,
-  "google-deepmind/alphafold-database-fetch-and-analyze": null,
-  "google-deepmind/alphagenome-single-variant-analysis": null,
-  "google-deepmind/chembl-database": null,
-  "google-deepmind/clinical-trials-database": null,
-  "google-deepmind/clinvar-database": null,
-  "google-deepmind/dbsnp-database": null,
-  "google-deepmind/embl-ebi-ols": null,
-  "google-deepmind/encode-ccres-database": null,
-  "google-deepmind/ensembl-database": null,
-  "google-deepmind/foldseek-structural-search": null,
-  "google-deepmind/gnomad-database": null,
-  "google-deepmind/gtex-database": null,
-  "google-deepmind/human-protein-atlas-database": null,
-  "google-deepmind/interpro-database": null,
-  "google-deepmind/jaspar-database": null,
-  "google-deepmind/literature-search-arxiv": null,
-  "google-deepmind/literature-search-biorxiv": null,
-  "google-deepmind/literature-search-europepmc": null,
-  "google-deepmind/literature-search-openalex": null,
-  "google-deepmind/ncbi-sequence-fetch": null,
-  "google-deepmind/openfda-database": null,
-  "google-deepmind/opentargets-database": null,
-  "google-deepmind/pdb-database": null,
-  "google-deepmind/protein-sequence-msa": null,
-  "google-deepmind/protein-sequence-similarity-search": null,
-  "google-deepmind/pubchem-database": null,
-  "google-deepmind/pubmed-database": null,
-  "google-deepmind/pymol": null,
-  "google-deepmind/quickgo-database": null,
-  "google-deepmind/reactome-database": null,
-  "google-deepmind/string-database": null,
-  "google-deepmind/ucsc-conservation-and-tfbs": null,
-  "google-deepmind/unibind-database": null,
-  "google-deepmind/uniprot-database": null,
-  "google-deepmind/uv": null,
-  "google-deepmind/workflow-skill-creator": null,
-  "gooseworks/browser-automation-notte": PublishDenyListClasses.secretBearingWrites,
-  "gsd-build/get-shit-done": PublishDenyListClasses.publishToExternalChannels,
-  "gsd-build/gsd-discuss-phase": null,
-  "gsd-build/gsd-execute-phase": null,
-  "gsd-build/gsd-plan-phase": null,
-  "gsd-build/gsd-ship": PublishDenyListClasses.publishToExternalChannels,
-  "gsd-build/gsd-verify-work": null,
-  "heygen-com/embedded-captions": null,
-  "heygen-com/faceless-explainer": null,
-  "heygen-com/figma": null,
-  "heygen-com/general-video": null,
-  "heygen-com/hyperframes": PublishDenyListClasses.publishToExternalChannels,
-  "heygen-com/hyperframes-animation": null,
-  "heygen-com/hyperframes-audio": null,
-  "heygen-com/hyperframes-cli": PublishDenyListClasses.publishToExternalChannels,
-  "heygen-com/hyperframes-core": null,
-  "heygen-com/hyperframes-creative": null,
-  "heygen-com/hyperframes-keyframes": null,
-  "heygen-com/hyperframes-registry": PublishDenyListClasses.publishToExternalChannels,
-  "heygen-com/media-use": null,
-  "heygen-com/motion-graphics": null,
-  "heygen-com/music-to-video": null,
-  "heygen-com/pr-to-video": null,
-  "heygen-com/product-launch-video": null,
-  "heygen-com/remotion-to-hyperframes": null,
-  "heygen-com/slideshow": null,
-  "heygen-com/talking-head-recut": null,
-  "hikari9/auto-office": PublishDenyListClasses.publishToExternalChannels,
-  "hikari9/office-submit": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/hf-cli": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/huggingface-datasets": null,
-  "huggingface/huggingface-llm-trainer": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/huggingface-papers": null,
-  "huggingface/huggingface-vision-trainer": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/transformers-js": null,
-  "intelligentcode-ai/database-engineer": null,
-  "intelligentcode-ai/devops-engineer": PublishDenyListClasses.publishToExternalChannels,
-  "intelligentcode-ai/mcp-client": PublishDenyListClasses.secretBearingWrites,
-  "intelligentcode-ai/parallel-execution": null,
-  "intelligentcode-ai/release": PublishDenyListClasses.publishToExternalChannels,
-  "intelligentcode-ai/requirements-engineer": null,
-  "intelligentcode-ai/security-engineer": null,
-  "intelligentcode-ai/user-tester": null,
-  "juliusbrussee/caveman": null,
-  "k-dense-ai/deepchem": null,
-  "k-dense-ai/pymc": null,
-  "k-dense-ai/pytorch-lightning": null,
-  "k-dense-ai/qiskit": null,
-  "k-dense-ai/rdkit": null,
-  "k-dense-ai/scanpy": null,
-  "k-dense-ai/scvi-tools": null,
-  "k-dense-ai/stable-baselines3": null,
-  "k-dense-ai/torch-geometric": null,
-  "k-dense-ai/transformers": null,
-  "langgenius/backend-code-review": null,
-  "langgenius/component-refactoring": null,
-  "langgenius/e2e-cucumber-playwright": null,
-  "langgenius/frontend-code-review": null,
-  "langgenius/frontend-testing": null,
-  "laravel/upgrade-laravel-v13": null,
-  "latent-spaces/brag": null,
-  "leonxlnx/brandkit": null,
-  "leonxlnx/brutalist-skill": null,
-  "leonxlnx/gpt-tasteskill": null,
-  "leonxlnx/image-to-code-skill": null,
-  "leonxlnx/imagegen-frontend-mobile": null,
-  "leonxlnx/imagegen-frontend-web": null,
-  "leonxlnx/minimalist-skill": null,
-  "leonxlnx/output-skill": null,
-  "leonxlnx/redesign-skill": null,
-  "leonxlnx/soft-skill": null,
-  "leonxlnx/stitch-skill": null,
-  "leonxlnx/taste-skill": null,
-  "leonxlnx/unlazy": null,
-  "martin-stepanoski/nielsen-heuristics-audit": null,
-  "mattpocock/ask-matt": null,
-  "mattpocock/code-review": null,
-  "mattpocock/codebase-design": null,
-  "mattpocock/diagnose": null,
-  "mattpocock/diagnosing-bugs": null,
-  "mattpocock/domain-modeling": null,
-  "mattpocock/edit-article": null,
-  "mattpocock/engineering": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/git-guardrails-claude-code": null,
-  "mattpocock/grill-me": null,
-  "mattpocock/grill-with-docs": null,
-  "mattpocock/grilling": null,
-  "mattpocock/handoff": null,
-  "mattpocock/implement": null,
-  "mattpocock/improve-codebase-architecture": null,
-  "mattpocock/migrate-to-shoehorn": null,
-  "mattpocock/misc": null,
-  "mattpocock/obsidian-vault": null,
-  "mattpocock/personal": null,
-  "mattpocock/productivity": null,
-  "mattpocock/prototype": null,
-  "mattpocock/research": null,
-  "mattpocock/resolving-merge-conflicts": null,
-  "mattpocock/scaffold-exercises": null,
-  "mattpocock/setup-matt-pocock-skills": null,
-  "mattpocock/setup-pre-commit": null,
-  "mattpocock/skills": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/tdd": null,
-  "mattpocock/teach": null,
-  "mattpocock/to-questionnaire": null,
-  "mattpocock/to-spec": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/to-tickets": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/triage": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/ubiquitous-language": null,
-  "mattpocock/wait-what": null,
-  "mattpocock/wayfinder": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/wizard": PublishDenyListClasses.secretBearingWrites,
-  "mattpocock/write-a-skill": null,
-  "mattpocock/writing-for-agents": null,
-  "mattpocock/zoom-out": null,
-  "mbtiongson1/gaia-audit": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-bot-curate": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-curate": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-curation-review": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-docs-sync": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-draft-curate": null,
-  "mbtiongson1/gaia-integrity": null,
-  "mbtiongson1/gaia-meta-audit": null,
-  "mbtiongson1/gaia-preview": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-wiki-sync": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/graphify-triage": null,
-  "mksglu/context-mode": null,
-  "mvanhorn/last30days": null,
-  "nateherkai/scroll-craft": null,
-  "nextlevelbuilder/ui-ux-pro-max": null,
-  "nexu-io/open-design": null,
-  "nousresearch/feed-monitoring": null,
-  "nvidia/accelerated-computing-cudf": null,
-  "obra/brainstorming": null,
-  "obra/dispatching-parallel-agents": null,
-  "obra/executing-plans": null,
-  "obra/finishing-a-development-branch": PublishDenyListClasses.publishToExternalChannels,
-  "obra/receiving-code-review": null,
-  "obra/requesting-code-review": null,
-  "obra/subagent-driven-development": null,
-  "obra/superpowers": PublishDenyListClasses.publishToExternalChannels,
-  "obra/systematic-debugging": null,
-  "obra/test-driven-development": null,
-  "obra/using-git-worktrees": null,
-  "obra/verification-before-completion": null,
-  "obra/writing-plans": null,
-  "obra/writing-skills": null,
-  "oso95/scroll-world": null,
-  "panniantong/agent-reach": null,
-  "pbakaus/impeccable": null,
-  "pexp13/sentiment-analysis": null,
-  "remotion-dev/remotion-best-practices": null,
-  "remotion-dev/remotion-captions": null,
-  "remotion-dev/remotion-create": null,
-  "remotion-dev/remotion-docs": null,
-  "remotion-dev/remotion-interactivity": null,
-  "remotion-dev/remotion-maps": null,
-  "remotion-dev/remotion-markup": null,
-  "remotion-dev/remotion-multimedia": null,
-  "remotion-dev/remotion-render": null,
-  "remotion-dev/remotion-saas": null,
-  "remotion-dev/remotion-studio": null,
-  "remotion-dev/remotion-upgrade": null,
-  "rico-favor/implement-with-discernment": null,
-  "ruvnet/agentdb": null,
-  "ruvnet/agentdb-advanced": null,
-  "ruvnet/agentdb-learning": null,
-  "ruvnet/agentdb-memory-patterns": null,
-  "ruvnet/agentdb-optimization": null,
-  "ruvnet/agentdb-vector-search": null,
-  "ruvnet/agentic-jujutsu": null,
-  "ruvnet/browser": null,
-  "ruvnet/dual-collect": null,
-  "ruvnet/dual-coordinate": null,
-  "ruvnet/dual-mode": null,
-  "ruvnet/dual-spawn": null,
-  "ruvnet/flow-nexus": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/flow-nexus-neural": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/flow-nexus-platform": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/flow-nexus-swarm": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-code-review": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-multi-repo": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-project-management": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-release-management": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-suite": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-workflow-automation": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/hive-mind": null,
-  "ruvnet/hooks-automation": null,
-  "ruvnet/pair-programming": null,
-  "ruvnet/performance-analysis": null,
-  "ruvnet/reasoningbank": null,
-  "ruvnet/reasoningbank-agentdb": null,
-  "ruvnet/reasoningbank-intelligence": null,
-  "ruvnet/ruflo": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/ruflo-v3": null,
-  "ruvnet/skill-builder": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/sparc-methodology": null,
-  "ruvnet/stream-chain": null,
-  "ruvnet/swarm-advanced": null,
-  "ruvnet/swarm-orchestration": null,
-  "ruvnet/v3-cli-modernization": null,
-  "ruvnet/v3-core-implementation": null,
-  "ruvnet/v3-ddd-architecture": null,
-  "ruvnet/v3-integration-deep": null,
-  "ruvnet/v3-mcp-optimization": null,
-  "ruvnet/v3-memory-unification": null,
-  "ruvnet/v3-performance-optimization": null,
-  "ruvnet/v3-security-overhaul": null,
-  "ruvnet/v3-swarm-coordination": null,
-  "ruvnet/verification-quality": null,
-  "ruvnet/worker-benchmarks": null,
-  "ruvnet/worker-integration": null,
-  "safishamsi/graphify": null,
-  "santifer/career-ops": null,
-  "sickn33/ai-dev-jobs-mcp": null,
-  "sickn33/mcp-builder": null,
-  "sickn33/n8n-mcp-tools-expert": null,
-  "spring-ai/readme-generate": null,
-  "supabase/supabase": PublishDenyListClasses.schemaQueueMigrations,
-  "supabase/supabase-postgres-best-practices": null,
-  "trailhq/graft": null,
-  "upsonic/unittest-generator": null,
-  "vercel-labs/vercel-react-best-practices": null,
-  "vercel/find-skills": null,
-  "wheresryan22/anatomy": PublishDenyListClasses.publishToExternalChannels,
-  "xquik-dev/hermes-tweet": PublishDenyListClasses.publishToExternalChannels,
-  "yonatangross/rag-retrieval": null,
-  "yylo-dev/ledger-tasks-yylo": null
-});
-var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
-  Object.fromEntries(
-    Object.entries(COMMITTED_CATALOG_T8_REVIEW).filter(
-      (entry) => entry[1] !== null
-    )
-  )
-);
-var CLAUSE_SPLIT_RE = /\.(?!\w)|[,;\n—]+|\b(?:but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
-var SUBCLAUSE_BREAK_RE = /\.(?!\w)|[,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
-var DIRECT_ACTION_VERB_GAP = "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
-var DIRECT_MODIFIER_GAP = "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
-var DIRECT_NEGATION_BEFORE_RE = new RegExp(
-  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bno\\s+)$`,
-  "i"
-);
-var WITHOUT_GERUND_OR_BEFORE_RE = new RegExp(
-  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5})\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
-  "i"
-);
-var WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE = new RegExp(
-  `\\bwithout\\s+(?:any\\s+)?[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5}\\s+or\\s+${DIRECT_MODIFIER_GAP}(?:posting|leaving|writing|adding|creating|running|executing|performing|triggering|allowing|enabling|sending|making)\\s+$`,
-  "i"
-);
-var ACTION_REVERSIBLE_AFTER_RE = /^(?:(?:[ \t]+(?:[^\s,;:\n.]|\.(?=\w))+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|(?:[^,;\n:.]|\.(?=\w)){0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
-function extractSubClauseBefore(text3, index) {
-  const prefix = text3.slice(Math.max(0, index - 160), index);
-  const breakRe = new RegExp(SUBCLAUSE_BREAK_RE.source, "gi");
-  let lastBreakEnd = 0;
-  for (const m of prefix.matchAll(breakRe)) {
-    lastBreakEnd = (m.index ?? 0) + m[0].length;
-  }
-  return prefix.slice(lastBreakEnd);
-}
-function extractSameActionAfter(text3, endIndex) {
-  const rest = text3.slice(endIndex, endIndex + 160);
-  const stopRe = /\.(?!\w)|[,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
-  const m = stopRe.exec(rest);
-  return m ? rest.slice(0, m.index) : rest;
-}
-function isClauseMatchNegated(clause, idx, matchedText) {
-  const beforeSubClause = extractSubClauseBefore(clause, idx);
-  if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) return true;
-  if (/^[a-z]+ing\b/i.test(matchedText) && WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)) {
-    return true;
-  }
-  if (WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE.test(beforeSubClause)) {
-    return true;
-  }
-  const afterSubClause = extractSameActionAfter(clause, idx + matchedText.length);
-  return ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause);
-}
-function hasUnnegatedMatch(corpus, regex) {
-  const globalRe = new RegExp(
-    regex.source,
-    regex.flags.includes("g") ? regex.flags : `${regex.flags}g`
-  );
-  for (const clause of corpus.split(CLAUSE_SPLIT_RE)) {
-    if (!clause) continue;
-    globalRe.lastIndex = 0;
-    for (const match of clause.matchAll(globalRe)) {
-      const idx = match.index ?? 0;
-      if (!isClauseMatchNegated(clause, idx, match[0])) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-var SAME_ACTION_OBJECT_GAP = "(?:(?!\\.(?!\\w)|\\b(?:export(?:s|ed|ing)?|open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing)|updat(?:e|es|ing)|upload(?:s|ing)?|push(?:es|ing)?|send(?:s|ing)?|post(?:s|ing)?|publish(?:es|ing)?|merg(?:e|es|ing)|deploy(?:s|ing)?|delet(?:e|es|ing)|drop(?:s|ping)?|migrat(?:e|es|ing)|writ(?:e|es|ing)|stor(?:e|es|ing)|committ?(?:s|ing)?|terraform|but|however|yet|though|although|while|except|instead|before|after|then)\\b|[,;:\\n\u2014]).){0,45}";
-var EXTERNAL_PUBLISH_RE = new RegExp(
-  `\\b(transactional[- ]email|send(?:ing)?\\s+(?:conference\\s+|confirmation\\s+)?(?:emails?|replies)|draft\\/send\\s+replies|resend(?:\\s+[a-z0-9_-]+){0,3}\\s+emails?|smtp|post(?:ing)?\\s+(?:to\\s+)?(?:x\\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\\/twitter|twitter)(?:\\s+[a-z0-9_/-]+){0,4}\\s+write\\s+actions?|publish(?:es|ing)?\\s+(?:it\\s+)?(?:to\\s+(?:external|the\\s+(?:[a-z0-9_-]+\\s+){0,3}(?:gallery|issue\\s+tracker)|(?:[a-z0-9_-]+\\s+){0,3}community\\s+gallery)|structured\\s+issues|announcements?|social|newsletters?|over\\s+mcp)|(?:sync(?:ing)?\\s+and\\s+)?export(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:google\\s+sheets?|masterlist|external)|updat(?:e|ing)${SAME_ACTION_OBJECT_GAP}google\\s+sheets?|upload(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:repos?|to\\s+hugging\\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))${SAME_ACTION_OBJECT_GAP}\\b(?:pull\\s+requests?|prs?)\\b|github\\s+release\\s+creation|release\\s+note\\s+publishing|app\\s+store\\s+deployment|payment\\s+processing|publish-to-external-channels)\\b`,
-  "i"
-);
-var HOSTED_WRITE_RE = new RegExp(
-  `\\b(inline\\s+(?:review\\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\\s+(?:an?\\s+|the\\s+)?(?:inline\\s+|review\\s+|pr\\s+|issue\\s+|github\\s+)?(?:comments?|reviews?|replies)\\s+(?:on|to)\\b|review(?:er)?\\s+assignments?|assign(?:s|ing)?\\s+(?:the\\s+)?reviewers?|approval\\s+gating|approv(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?|merges?)\\b|request(?:s|ing)?\\s+changes\\s+on|merg(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?)\\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\\s+(?:stale\\s+|github\\s+|open\\s+)?(?:issues|pull\\s+requests?|prs)\\b|git\\s+push|push(?:es|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:remote|origin|upstream)\\b|(?:push|upload)(?:es|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\bto\\s+(?:the\\s+)?(?:hugging\\s*face\\s+)?hub\\b|hub\\s+persistence|deploy(?:s|ing)?\\s+(?:a\\s+|the\\s+|this\\s+)?(?:preview|branch|site|to\\s+(?:production|vercel|netlify|cloudflare|fly\\.io|heroku|(?:the\\s+)?app\\s+store))\\b|(?:npm|pypi|cargo)\\s+publish|publish(?:es|ing)?\\s+(?:a\\s+|the\\s+)?(?:package|crate|gem|model|dataset)s?\\s+to\\b|trigger(?:s|ing)?\\s+(?:github\\s+)?(?:actions?\\s+)?workflow\\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:shared\\s+|live\\s+)?(?:spreadsheet|google\\s+doc)s?\\b|send(?:s|ing)?\\s+(?:a\\s+|the\\s+)?(?:slack|discord|teams|sms|push)\\s+(?:messages?|notifications?)|contribute\\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\\s+(?:incoming\\s+|open\\s+)?github\\s+(?:issues|pull\\s+requests?|prs)\\b|(?:pull\\s+request|pr)\\s+creation\\b|(?:append|add)(?:s|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\b(?:notes?|comments?)\\s+(?:to|on)\\s+(?:the\\s+)?(?:github\\s+)?(?:issues?|prs?|pull\\s+requests?)\\b)`,
-  "gi"
-);
-var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
-var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
-var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|es|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:s|ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
-function classifyPublishDenyListClass(params) {
-  const { doc, skill } = params;
-  const explicit = asDenyListClass(doc?.denyListClass) ?? asDenyListClass(skill?.denyListClass) ?? asDenyListClass(skill?.frontmatter?.["deny-list-class"]) ?? asDenyListClass(skill?.frontmatter?.["publish-class"]) ?? asDenyListClass(skill?.frontmatter?.["denyListClass"]);
-  if (explicit) return explicit;
-  const skillId = doc?.id ?? skill?.id;
-  if (skillId && Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, skillId)) {
-    return COMMITTED_PUBLISH_DENY_LIST[skillId];
-  }
-  for (const componentId of [
-    ...doc?.suiteComponents ?? [],
-    ...skill?.suiteComponents ?? []
-  ]) {
-    if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, componentId)) {
-      return COMMITTED_PUBLISH_DENY_LIST[componentId];
-    }
-  }
-  const allTags = [...doc?.tags ?? [], ...skill?.tags ?? []];
-  for (const tag of allTags) {
-    const direct = asDenyListClass(tag);
-    if (direct) return direct;
-    const prefixed = tag.replace(/^(?:publish-class|deny-list):/u, "");
-    const fromPrefix = asDenyListClass(prefixed);
-    if (fromPrefix) return fromPrefix;
-  }
-  const corpus = [
-    doc?.id ?? skill?.id ?? "",
-    doc?.name ?? skill?.name ?? "",
-    doc?.genericSkillRef ?? skill?.genericSkillRef ?? "",
-    ...allTags,
-    doc?.description ?? skill?.description ?? ""
-  ].join(" ");
-  if (hasUnnegatedMatch(corpus, EXTERNAL_PUBLISH_RE)) {
-    return PublishDenyListClasses.publishToExternalChannels;
-  }
-  if (hasUnnegatedMatch(corpus, HOSTED_WRITE_RE)) {
-    return PublishDenyListClasses.publishToExternalChannels;
-  }
-  if (hasUnnegatedMatch(corpus, SECRET_BEARING_WRITE_RE)) {
-    return PublishDenyListClasses.secretBearingWrites;
-  }
-  if (hasUnnegatedMatch(corpus, DESTRUCTIVE_INFRA_RE)) {
-    return PublishDenyListClasses.destructiveInfraMutation;
-  }
-  if (hasUnnegatedMatch(corpus, IRREVERSIBLE_MIGRATION_RE)) {
-    return PublishDenyListClasses.schemaQueueMigrations;
-  }
-  return null;
-}
-function isExternalUnreviewedSource(params) {
-  if (params.indexOrigin === "committed" || params.canonical === true) {
-    return false;
-  }
-  if (params.source?.startsWith("memory://")) {
-    return false;
-  }
-  if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, params.skillId)) {
-    return false;
-  }
-  if (params.hasReviewedDenyListClass) {
-    return false;
-  }
-  return params.indexOrigin === "fetched";
-}
-function resolveGateCard(params) {
-  const manifestEntry = params.manifest?.entries.find(
-    (entry) => entry.id === params.skillId
-  );
-  return Object.freeze({
-    skillId: params.skillId,
-    lane: classifyCardLane({
-      doc: params.doc,
-      skill: params.skill,
-      arbor: params.arbor,
-      manifestEntry
-    }),
-    denyListClass: classifyPublishDenyListClass({
-      doc: params.doc,
-      skill: params.skill
-    }),
-    ...params.externalUnreviewedSource ? { externalUnreviewedSource: true } : {}
-  });
-}
-var IN_PROGRESS_UNIT_STATES = /* @__PURE__ */ new Set([
-  WorkUnitStates.active,
-  WorkUnitStates.verifying,
-  WorkUnitStates.recovering,
-  WorkUnitStates.reopened
-]);
-function resolveActiveWorkUnit(unitsState, trace2) {
-  if (!unitsState) return null;
-  for (let i = trace2.length - 1; i >= 0; i--) {
-    const workUnitId = trace2[i]?.workUnit;
-    if (!workUnitId) continue;
-    const unit = unitsState.units.find((u) => u.id === workUnitId);
-    if (unit && (IN_PROGRESS_UNIT_STATES.has(unit.state) || unit.state === WorkUnitStates.needsHuman)) {
-      return unit;
-    }
-  }
-  const active = unitsState.units.find(
-    (u) => IN_PROGRESS_UNIT_STATES.has(u.state)
-  );
-  if (active) return active;
-  return unitsState.units.find((u) => u.state === WorkUnitStates.needsHuman) ?? null;
-}
-
-// packages/skill-summon/src/zero-cut.ts
-var ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
-function zeroCutFromEnv(env = process.env) {
-  return normalizeZeroCut(env[ZERO_CUT_ENV]);
-}
-function normalizeZeroCut(raw) {
-  return typeof raw === "string" && raw.trim().toLowerCase() === "all" ? "all" : "temporary";
-}
-var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is configured, which cuts every skill summon, including manual /summon and previews. Summoning is available again in a new session once zero_cuts is temporary (the user's plugin setting, or SKILL_HEAVEN_ZERO_CUTS for a claude-zero launch).";
-
-// node_modules/zod/v4/mini/schemas.js
-var ZodMiniType = /* @__PURE__ */ $constructor("ZodMiniType", (inst, def) => {
-  if (!inst._zod)
-    throw new Error("Uninitialized schema in ZodMiniType.");
-  $ZodType.init(inst, def);
-  inst.def = def;
-  inst.parse = (data, params) => parse(inst, data, params, { callee: inst.parse });
-  inst.safeParse = (data, params) => safeParse(inst, data, params);
-  inst.parseAsync = async (data, params) => parseAsync(inst, data, params, { callee: inst.parseAsync });
-  inst.safeParseAsync = async (data, params) => safeParseAsync(inst, data, params);
-  inst.check = (...checks) => {
-    return inst.clone(
-      {
-        ...def,
-        checks: [
-          ...def.checks ?? [],
-          ...checks.map((ch) => typeof ch === "function" ? { _zod: { check: ch, def: { check: "custom" }, onattach: [] } } : ch)
-        ]
-      }
-      // { parent: true }
-    );
-  };
-  inst.clone = (_def, params) => clone(inst, _def, params);
-  inst.brand = () => inst;
-  inst.register = ((reg, meta) => {
-    reg.add(inst, meta);
-    return inst;
-  });
-});
-var ZodMiniObject = /* @__PURE__ */ $constructor("ZodMiniObject", (inst, def) => {
-  $ZodObject.init(inst, def);
-  ZodMiniType.init(inst, def);
-  util_exports.defineLazy(inst, "shape", () => def.shape);
-});
-function object3(shape, params) {
-  const def = {
-    type: "object",
-    get shape() {
-      util_exports.assignProp(this, "shape", { ...shape });
-      return this.shape;
-    },
-    ...util_exports.normalizeParams(params)
-  };
-  return new ZodMiniObject(def);
-}
-
-// node_modules/@modelcontextprotocol/sdk/dist/esm/server/zod-compat.js
-function isZ4Schema(s) {
-  const schema2 = s;
-  return !!schema2._zod;
-}
-function objectFromShape(shape) {
-  const values = Object.values(shape);
-  if (values.length === 0)
-    return object3({});
-  const allV4 = values.every(isZ4Schema);
-  const allV3 = values.every((s) => !isZ4Schema(s));
-  if (allV4)
-    return object3(shape);
-  if (allV3)
-    return objectType(shape);
-  throw new Error("Mixed Zod versions detected in object shape.");
-}
-function safeParse3(schema2, data) {
-  if (isZ4Schema(schema2)) {
-    const result2 = safeParse(schema2, data);
-    return result2;
-  }
-  const v3Schema = schema2;
-  const result = v3Schema.safeParse(data);
-  return result;
-}
-async function safeParseAsync3(schema2, data) {
-  if (isZ4Schema(schema2)) {
-    const result2 = await safeParseAsync(schema2, data);
-    return result2;
-  }
-  const v3Schema = schema2;
-  const result = await v3Schema.safeParseAsync(data);
-  return result;
-}
-function getObjectShape(schema2) {
-  if (!schema2)
-    return void 0;
-  let rawShape;
-  if (isZ4Schema(schema2)) {
-    const v4Schema = schema2;
-    rawShape = v4Schema._zod?.def?.shape;
-  } else {
-    const v3Schema = schema2;
-    rawShape = v3Schema.shape;
-  }
-  if (!rawShape)
-    return void 0;
-  if (typeof rawShape === "function") {
-    try {
-      return rawShape();
-    } catch {
-      return void 0;
-    }
-  }
-  return rawShape;
-}
-function normalizeObjectSchema(schema2) {
-  if (!schema2)
-    return void 0;
-  if (typeof schema2 === "object") {
-    const asV3 = schema2;
-    const asV4 = schema2;
-    if (!asV3._def && !asV4._zod) {
-      const values = Object.values(schema2);
-      if (values.length > 0 && values.every((v) => typeof v === "object" && v !== null && (v._def !== void 0 || v._zod !== void 0 || typeof v.parse === "function"))) {
-        return objectFromShape(schema2);
-      }
-    }
-  }
-  if (isZ4Schema(schema2)) {
-    const v4Schema = schema2;
-    const def = v4Schema._zod?.def;
-    if (def && (def.type === "object" || def.shape !== void 0)) {
-      return schema2;
-    }
-  } else {
-    const v3Schema = schema2;
-    if (v3Schema.shape !== void 0) {
-      return schema2;
-    }
-  }
-  return void 0;
-}
-function getDotPath(path13) {
-  if (path13.length === 0) {
-    return "object root";
-  }
-  return path13.reduce((acc, seg, index) => {
-    if (index === 0) {
-      return String(seg);
-    }
-    if (typeof seg === "number") {
-      return `${acc}[${seg}]`;
-    }
-    return `${acc}.${seg}`;
-  }, "");
-}
-function getParseErrorMessage(error2) {
-  if (error2 && typeof error2 === "object") {
-    if ("issues" in error2 && Array.isArray(error2.issues) && error2.issues.length > 0) {
-      return error2.issues.map((i) => {
-        if (!i.path?.length) {
-          return i.message;
-        }
-        return `${i.message} at ${getDotPath(i.path)}`;
-      }).join("\n");
-    }
-    if ("message" in error2 && typeof error2.message === "string") {
-      return error2.message;
-    }
-    try {
-      return JSON.stringify(error2);
-    } catch {
-      return String(error2);
-    }
-  }
-  return String(error2);
-}
-function getSchemaDescription(schema2) {
-  return schema2.description;
-}
-function isSchemaOptional(schema2) {
-  if (isZ4Schema(schema2)) {
-    const v4Schema = schema2;
-    return v4Schema._zod?.def?.type === "optional";
-  }
-  const v3Schema = schema2;
-  if (typeof schema2.isOptional === "function") {
-    return schema2.isOptional();
-  }
-  return v3Schema._def?.typeName === "ZodOptional";
-}
-function getLiteralValue(schema2) {
-  if (isZ4Schema(schema2)) {
-    const v4Schema = schema2;
-    const def2 = v4Schema._zod?.def;
-    if (def2) {
-      if (def2.value !== void 0)
-        return def2.value;
-      if (Array.isArray(def2.values) && def2.values.length > 0) {
-        return def2.values[0];
-      }
-    }
-  }
-  const v3Schema = schema2;
-  const def = v3Schema._def;
-  if (def) {
-    if (def.value !== void 0)
-      return def.value;
-    if (Array.isArray(def.values) && def.values.length > 0) {
-      return def.values[0];
-    }
-  }
-  const directValue = schema2.value;
-  if (directValue !== void 0)
-    return directValue;
-  return void 0;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/Options.js
-var ignoreOverride = /* @__PURE__ */ Symbol("Let zodToJsonSchema decide on which parser to use");
-var defaultOptions = {
-  name: void 0,
-  $refStrategy: "root",
-  basePath: ["#"],
-  effectStrategy: "input",
-  pipeStrategy: "all",
-  dateStrategy: "format:date-time",
-  mapStrategy: "entries",
-  removeAdditionalStrategy: "passthrough",
-  allowedAdditionalProperties: true,
-  rejectedAdditionalProperties: false,
-  definitionPath: "definitions",
-  target: "jsonSchema7",
-  strictUnions: false,
-  definitions: {},
-  errorMessages: false,
-  markdownDescription: false,
-  patternStrategy: "escape",
-  applyRegexFlags: false,
-  emailStrategy: "format:email",
-  base64Strategy: "contentEncoding:base64",
-  nameStrategy: "ref",
-  openAiAnyTypeName: "OpenAiAnyType"
-};
-var getDefaultOptions = (options) => typeof options === "string" ? {
-  ...defaultOptions,
-  name: options
-} : {
-  ...defaultOptions,
-  ...options
-};
-
-// node_modules/zod-to-json-schema/dist/esm/Refs.js
-var getRefs = (options) => {
-  const _options = getDefaultOptions(options);
-  const currentPath = _options.name !== void 0 ? [..._options.basePath, _options.definitionPath, _options.name] : _options.basePath;
-  return {
-    ..._options,
-    flags: { hasReferencedOpenAiAnyType: false },
-    currentPath,
-    propertyPath: void 0,
-    seen: new Map(Object.entries(_options.definitions).map(([name, def]) => [
-      def._def,
-      {
-        def: def._def,
-        path: [..._options.basePath, _options.definitionPath, name],
-        // Resolution of references will be forced even though seen, so it's ok that the schema is undefined here for now.
-        jsonSchema: void 0
-      }
-    ]))
-  };
-};
-
-// node_modules/zod-to-json-schema/dist/esm/errorMessages.js
-function addErrorMessage(res, key, errorMessage7, refs) {
-  if (!refs?.errorMessages)
-    return;
-  if (errorMessage7) {
-    res.errorMessage = {
-      ...res.errorMessage,
-      [key]: errorMessage7
-    };
-  }
-}
-function setResponseValueAndErrors(res, key, value, errorMessage7, refs) {
-  res[key] = value;
-  addErrorMessage(res, key, errorMessage7, refs);
-}
-
-// node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
-var getRelativePath = (pathA, pathB) => {
-  let i = 0;
-  for (; i < pathA.length && i < pathB.length; i++) {
-    if (pathA[i] !== pathB[i])
-      break;
-  }
-  return [(pathA.length - i).toString(), ...pathB.slice(i)].join("/");
-};
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/any.js
-function parseAnyDef(refs) {
-  if (refs.target !== "openAi") {
-    return {};
-  }
-  const anyDefinitionPath = [
-    ...refs.basePath,
-    refs.definitionPath,
-    refs.openAiAnyTypeName
-  ];
-  refs.flags.hasReferencedOpenAiAnyType = true;
-  return {
-    $ref: refs.$refStrategy === "relative" ? getRelativePath(anyDefinitionPath, refs.currentPath) : anyDefinitionPath.join("/")
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/array.js
-function parseArrayDef(def, refs) {
-  const res = {
-    type: "array"
-  };
-  if (def.type?._def && def.type?._def?.typeName !== ZodFirstPartyTypeKind.ZodAny) {
-    res.items = parseDef(def.type._def, {
-      ...refs,
-      currentPath: [...refs.currentPath, "items"]
-    });
-  }
-  if (def.minLength) {
-    setResponseValueAndErrors(res, "minItems", def.minLength.value, def.minLength.message, refs);
-  }
-  if (def.maxLength) {
-    setResponseValueAndErrors(res, "maxItems", def.maxLength.value, def.maxLength.message, refs);
-  }
-  if (def.exactLength) {
-    setResponseValueAndErrors(res, "minItems", def.exactLength.value, def.exactLength.message, refs);
-    setResponseValueAndErrors(res, "maxItems", def.exactLength.value, def.exactLength.message, refs);
-  }
-  return res;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
-function parseBigintDef(def, refs) {
-  const res = {
-    type: "integer",
-    format: "int64"
-  };
-  if (!def.checks)
-    return res;
-  for (const check2 of def.checks) {
-    switch (check2.kind) {
-      case "min":
-        if (refs.target === "jsonSchema7") {
-          if (check2.inclusive) {
-            setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
-          } else {
-            setResponseValueAndErrors(res, "exclusiveMinimum", check2.value, check2.message, refs);
-          }
-        } else {
-          if (!check2.inclusive) {
-            res.exclusiveMinimum = true;
-          }
-          setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
-        }
-        break;
-      case "max":
-        if (refs.target === "jsonSchema7") {
-          if (check2.inclusive) {
-            setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
-          } else {
-            setResponseValueAndErrors(res, "exclusiveMaximum", check2.value, check2.message, refs);
-          }
-        } else {
-          if (!check2.inclusive) {
-            res.exclusiveMaximum = true;
-          }
-          setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
-        }
-        break;
-      case "multipleOf":
-        setResponseValueAndErrors(res, "multipleOf", check2.value, check2.message, refs);
-        break;
-    }
-  }
-  return res;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
-function parseBooleanDef() {
-  return {
-    type: "boolean"
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
-function parseBrandedDef(_def, refs) {
-  return parseDef(_def.type._def, refs);
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
-var parseCatchDef = (def, refs) => {
-  return parseDef(def.innerType._def, refs);
-};
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/date.js
-function parseDateDef(def, refs, overrideDateStrategy) {
-  const strategy = overrideDateStrategy ?? refs.dateStrategy;
-  if (Array.isArray(strategy)) {
-    return {
-      anyOf: strategy.map((item, i) => parseDateDef(def, refs, item))
-    };
-  }
-  switch (strategy) {
-    case "string":
-    case "format:date-time":
-      return {
-        type: "string",
-        format: "date-time"
-      };
-    case "format:date":
-      return {
-        type: "string",
-        format: "date"
-      };
-    case "integer":
-      return integerDateParser(def, refs);
-  }
-}
-var integerDateParser = (def, refs) => {
-  const res = {
-    type: "integer",
-    format: "unix-time"
-  };
-  if (refs.target === "openApi3") {
-    return res;
-  }
-  for (const check2 of def.checks) {
-    switch (check2.kind) {
-      case "min":
-        setResponseValueAndErrors(
-          res,
-          "minimum",
-          check2.value,
-          // This is in milliseconds
-          check2.message,
-          refs
-        );
-        break;
-      case "max":
-        setResponseValueAndErrors(
-          res,
-          "maximum",
-          check2.value,
-          // This is in milliseconds
-          check2.message,
-          refs
-        );
-        break;
-    }
-  }
-  return res;
-};
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/default.js
-function parseDefaultDef(_def, refs) {
-  return {
-    ...parseDef(_def.innerType._def, refs),
-    default: _def.defaultValue()
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
-function parseEffectsDef(_def, refs) {
-  return refs.effectStrategy === "input" ? parseDef(_def.schema._def, refs) : parseAnyDef(refs);
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
-function parseEnumDef(def) {
-  return {
-    type: "string",
-    enum: Array.from(def.values)
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
-var isJsonSchema7AllOfType = (type) => {
-  if ("type" in type && type.type === "string")
-    return false;
-  return "allOf" in type;
-};
-function parseIntersectionDef(def, refs) {
-  const allOf = [
-    parseDef(def.left._def, {
-      ...refs,
-      currentPath: [...refs.currentPath, "allOf", "0"]
-    }),
-    parseDef(def.right._def, {
-      ...refs,
-      currentPath: [...refs.currentPath, "allOf", "1"]
-    })
-  ].filter((x) => !!x);
-  let unevaluatedProperties = refs.target === "jsonSchema2019-09" ? { unevaluatedProperties: false } : void 0;
-  const mergedAllOf = [];
-  allOf.forEach((schema2) => {
-    if (isJsonSchema7AllOfType(schema2)) {
-      mergedAllOf.push(...schema2.allOf);
-      if (schema2.unevaluatedProperties === void 0) {
-        unevaluatedProperties = void 0;
-      }
-    } else {
-      let nestedSchema = schema2;
-      if ("additionalProperties" in schema2 && schema2.additionalProperties === false) {
-        const { additionalProperties, ...rest } = schema2;
-        nestedSchema = rest;
-      } else {
-        unevaluatedProperties = void 0;
-      }
-      mergedAllOf.push(nestedSchema);
-    }
-  });
-  return mergedAllOf.length ? {
-    allOf: mergedAllOf,
-    ...unevaluatedProperties
-  } : void 0;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
-function parseLiteralDef(def, refs) {
-  const parsedType2 = typeof def.value;
-  if (parsedType2 !== "bigint" && parsedType2 !== "number" && parsedType2 !== "boolean" && parsedType2 !== "string") {
-    return {
-      type: Array.isArray(def.value) ? "array" : "object"
-    };
-  }
-  if (refs.target === "openApi3") {
-    return {
-      type: parsedType2 === "bigint" ? "integer" : parsedType2,
-      enum: [def.value]
-    };
-  }
-  return {
-    type: parsedType2 === "bigint" ? "integer" : parsedType2,
-    const: def.value
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/string.js
-var emojiRegex2 = void 0;
-var zodPatterns = {
-  /**
-   * `c` was changed to `[cC]` to replicate /i flag
-   */
-  cuid: /^[cC][^\s-]{8,}$/,
-  cuid2: /^[0-9a-z]+$/,
-  ulid: /^[0-9A-HJKMNP-TV-Z]{26}$/,
-  /**
-   * `a-z` was added to replicate /i flag
-   */
-  email: /^(?!\.)(?!.*\.\.)([a-zA-Z0-9_'+\-\.]*)[a-zA-Z0-9_+-]@([a-zA-Z0-9][a-zA-Z0-9\-]*\.)+[a-zA-Z]{2,}$/,
-  /**
-   * Constructed a valid Unicode RegExp
-   *
-   * Lazily instantiate since this type of regex isn't supported
-   * in all envs (e.g. React Native).
-   *
-   * See:
-   * https://github.com/colinhacks/zod/issues/2433
-   * Fix in Zod:
-   * https://github.com/colinhacks/zod/commit/9340fd51e48576a75adc919bff65dbc4a5d4c99b
-   */
-  emoji: () => {
-    if (emojiRegex2 === void 0) {
-      emojiRegex2 = RegExp("^(\\p{Extended_Pictographic}|\\p{Emoji_Component})+$", "u");
-    }
-    return emojiRegex2;
-  },
-  /**
-   * Unused
-   */
-  uuid: /^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$/,
-  /**
-   * Unused
-   */
-  ipv4: /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/,
-  ipv4Cidr: /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/(3[0-2]|[12]?[0-9])$/,
-  /**
-   * Unused
-   */
-  ipv6: /^(([a-f0-9]{1,4}:){7}|::([a-f0-9]{1,4}:){0,6}|([a-f0-9]{1,4}:){1}:([a-f0-9]{1,4}:){0,5}|([a-f0-9]{1,4}:){2}:([a-f0-9]{1,4}:){0,4}|([a-f0-9]{1,4}:){3}:([a-f0-9]{1,4}:){0,3}|([a-f0-9]{1,4}:){4}:([a-f0-9]{1,4}:){0,2}|([a-f0-9]{1,4}:){5}:([a-f0-9]{1,4}:){0,1})([a-f0-9]{1,4}|(((25[0-5])|(2[0-4][0-9])|(1[0-9]{2})|([0-9]{1,2}))\.){3}((25[0-5])|(2[0-4][0-9])|(1[0-9]{2})|([0-9]{1,2})))$/,
-  ipv6Cidr: /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$/,
-  base64: /^([0-9a-zA-Z+/]{4})*(([0-9a-zA-Z+/]{2}==)|([0-9a-zA-Z+/]{3}=))?$/,
-  base64url: /^([0-9a-zA-Z-_]{4})*(([0-9a-zA-Z-_]{2}(==)?)|([0-9a-zA-Z-_]{3}(=)?))?$/,
-  nanoid: /^[a-zA-Z0-9_-]{21}$/,
-  jwt: /^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]*$/
-};
-function parseStringDef(def, refs) {
-  const res = {
-    type: "string"
-  };
-  if (def.checks) {
-    for (const check2 of def.checks) {
-      switch (check2.kind) {
-        case "min":
-          setResponseValueAndErrors(res, "minLength", typeof res.minLength === "number" ? Math.max(res.minLength, check2.value) : check2.value, check2.message, refs);
-          break;
-        case "max":
-          setResponseValueAndErrors(res, "maxLength", typeof res.maxLength === "number" ? Math.min(res.maxLength, check2.value) : check2.value, check2.message, refs);
-          break;
-        case "email":
-          switch (refs.emailStrategy) {
-            case "format:email":
-              addFormat(res, "email", check2.message, refs);
-              break;
-            case "format:idn-email":
-              addFormat(res, "idn-email", check2.message, refs);
-              break;
-            case "pattern:zod":
-              addPattern(res, zodPatterns.email, check2.message, refs);
-              break;
-          }
-          break;
-        case "url":
-          addFormat(res, "uri", check2.message, refs);
-          break;
-        case "uuid":
-          addFormat(res, "uuid", check2.message, refs);
-          break;
-        case "regex":
-          addPattern(res, check2.regex, check2.message, refs);
-          break;
-        case "cuid":
-          addPattern(res, zodPatterns.cuid, check2.message, refs);
-          break;
-        case "cuid2":
-          addPattern(res, zodPatterns.cuid2, check2.message, refs);
-          break;
-        case "startsWith":
-          addPattern(res, RegExp(`^${escapeLiteralCheckValue(check2.value, refs)}`), check2.message, refs);
-          break;
-        case "endsWith":
-          addPattern(res, RegExp(`${escapeLiteralCheckValue(check2.value, refs)}$`), check2.message, refs);
-          break;
-        case "datetime":
-          addFormat(res, "date-time", check2.message, refs);
-          break;
-        case "date":
-          addFormat(res, "date", check2.message, refs);
-          break;
-        case "time":
-          addFormat(res, "time", check2.message, refs);
-          break;
-        case "duration":
-          addFormat(res, "duration", check2.message, refs);
-          break;
-        case "length":
-          setResponseValueAndErrors(res, "minLength", typeof res.minLength === "number" ? Math.max(res.minLength, check2.value) : check2.value, check2.message, refs);
-          setResponseValueAndErrors(res, "maxLength", typeof res.maxLength === "number" ? Math.min(res.maxLength, check2.value) : check2.value, check2.message, refs);
-          break;
-        case "includes": {
-          addPattern(res, RegExp(escapeLiteralCheckValue(check2.value, refs)), check2.message, refs);
-          break;
-        }
-        case "ip": {
-          if (check2.version !== "v6") {
-            addFormat(res, "ipv4", check2.message, refs);
-          }
-          if (check2.version !== "v4") {
-            addFormat(res, "ipv6", check2.message, refs);
-          }
-          break;
-        }
-        case "base64url":
-          addPattern(res, zodPatterns.base64url, check2.message, refs);
-          break;
-        case "jwt":
-          addPattern(res, zodPatterns.jwt, check2.message, refs);
-          break;
-        case "cidr": {
-          if (check2.version !== "v6") {
-            addPattern(res, zodPatterns.ipv4Cidr, check2.message, refs);
-          }
-          if (check2.version !== "v4") {
-            addPattern(res, zodPatterns.ipv6Cidr, check2.message, refs);
-          }
-          break;
-        }
-        case "emoji":
-          addPattern(res, zodPatterns.emoji(), check2.message, refs);
-          break;
-        case "ulid": {
-          addPattern(res, zodPatterns.ulid, check2.message, refs);
-          break;
-        }
-        case "base64": {
-          switch (refs.base64Strategy) {
-            case "format:binary": {
-              addFormat(res, "binary", check2.message, refs);
-              break;
-            }
-            case "contentEncoding:base64": {
-              setResponseValueAndErrors(res, "contentEncoding", "base64", check2.message, refs);
-              break;
-            }
-            case "pattern:zod": {
-              addPattern(res, zodPatterns.base64, check2.message, refs);
-              break;
-            }
-          }
-          break;
-        }
-        case "nanoid": {
-          addPattern(res, zodPatterns.nanoid, check2.message, refs);
-        }
-        case "toLowerCase":
-        case "toUpperCase":
-        case "trim":
-          break;
-        default:
-          /* @__PURE__ */ ((_) => {
-          })(check2);
-      }
-    }
-  }
-  return res;
-}
-function escapeLiteralCheckValue(literal2, refs) {
-  return refs.patternStrategy === "escape" ? escapeNonAlphaNumeric(literal2) : literal2;
-}
-var ALPHA_NUMERIC = new Set("ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvxyz0123456789");
-function escapeNonAlphaNumeric(source) {
-  let result = "";
-  for (let i = 0; i < source.length; i++) {
-    if (!ALPHA_NUMERIC.has(source[i])) {
-      result += "\\";
-    }
-    result += source[i];
-  }
-  return result;
-}
-function addFormat(schema2, value, message, refs) {
-  if (schema2.format || schema2.anyOf?.some((x) => x.format)) {
-    if (!schema2.anyOf) {
-      schema2.anyOf = [];
-    }
-    if (schema2.format) {
-      schema2.anyOf.push({
-        format: schema2.format,
-        ...schema2.errorMessage && refs.errorMessages && {
-          errorMessage: { format: schema2.errorMessage.format }
-        }
-      });
-      delete schema2.format;
-      if (schema2.errorMessage) {
-        delete schema2.errorMessage.format;
-        if (Object.keys(schema2.errorMessage).length === 0) {
-          delete schema2.errorMessage;
-        }
-      }
-    }
-    schema2.anyOf.push({
-      format: value,
-      ...message && refs.errorMessages && { errorMessage: { format: message } }
-    });
-  } else {
-    setResponseValueAndErrors(schema2, "format", value, message, refs);
-  }
-}
-function addPattern(schema2, regex, message, refs) {
-  if (schema2.pattern || schema2.allOf?.some((x) => x.pattern)) {
-    if (!schema2.allOf) {
-      schema2.allOf = [];
-    }
-    if (schema2.pattern) {
-      schema2.allOf.push({
-        pattern: schema2.pattern,
-        ...schema2.errorMessage && refs.errorMessages && {
-          errorMessage: { pattern: schema2.errorMessage.pattern }
-        }
-      });
-      delete schema2.pattern;
-      if (schema2.errorMessage) {
-        delete schema2.errorMessage.pattern;
-        if (Object.keys(schema2.errorMessage).length === 0) {
-          delete schema2.errorMessage;
-        }
-      }
-    }
-    schema2.allOf.push({
-      pattern: stringifyRegExpWithFlags(regex, refs),
-      ...message && refs.errorMessages && { errorMessage: { pattern: message } }
-    });
-  } else {
-    setResponseValueAndErrors(schema2, "pattern", stringifyRegExpWithFlags(regex, refs), message, refs);
-  }
-}
-function stringifyRegExpWithFlags(regex, refs) {
-  if (!refs.applyRegexFlags || !regex.flags) {
-    return regex.source;
-  }
-  const flags = {
-    i: regex.flags.includes("i"),
-    m: regex.flags.includes("m"),
-    s: regex.flags.includes("s")
-    // `.` matches newlines
-  };
-  const source = flags.i ? regex.source.toLowerCase() : regex.source;
-  let pattern2 = "";
-  let isEscaped = false;
-  let inCharGroup = false;
-  let inCharRange = false;
-  for (let i = 0; i < source.length; i++) {
-    if (isEscaped) {
-      pattern2 += source[i];
-      isEscaped = false;
-      continue;
-    }
-    if (flags.i) {
-      if (inCharGroup) {
-        if (source[i].match(/[a-z]/)) {
-          if (inCharRange) {
-            pattern2 += source[i];
-            pattern2 += `${source[i - 2]}-${source[i]}`.toUpperCase();
-            inCharRange = false;
-          } else if (source[i + 1] === "-" && source[i + 2]?.match(/[a-z]/)) {
-            pattern2 += source[i];
-            inCharRange = true;
-          } else {
-            pattern2 += `${source[i]}${source[i].toUpperCase()}`;
-          }
-          continue;
-        }
-      } else if (source[i].match(/[a-z]/)) {
-        pattern2 += `[${source[i]}${source[i].toUpperCase()}]`;
-        continue;
-      }
-    }
-    if (flags.m) {
-      if (source[i] === "^") {
-        pattern2 += `(^|(?<=[\r
-]))`;
-        continue;
-      } else if (source[i] === "$") {
-        pattern2 += `($|(?=[\r
-]))`;
-        continue;
-      }
-    }
-    if (flags.s && source[i] === ".") {
-      pattern2 += inCharGroup ? `${source[i]}\r
-` : `[${source[i]}\r
-]`;
-      continue;
-    }
-    pattern2 += source[i];
-    if (source[i] === "\\") {
-      isEscaped = true;
-    } else if (inCharGroup && source[i] === "]") {
-      inCharGroup = false;
-    } else if (!inCharGroup && source[i] === "[") {
-      inCharGroup = true;
-    }
-  }
-  try {
-    new RegExp(pattern2);
-  } catch {
-    console.warn(`Could not convert regex pattern at ${refs.currentPath.join("/")} to a flag-independent form! Falling back to the flag-ignorant source`);
-    return regex.source;
-  }
-  return pattern2;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/record.js
-function parseRecordDef(def, refs) {
-  if (refs.target === "openAi") {
-    console.warn("Warning: OpenAI may not support records in schemas! Try an array of key-value pairs instead.");
-  }
-  if (refs.target === "openApi3" && def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodEnum) {
-    return {
-      type: "object",
-      required: def.keyType._def.values,
-      properties: def.keyType._def.values.reduce((acc, key) => ({
-        ...acc,
-        [key]: parseDef(def.valueType._def, {
-          ...refs,
-          currentPath: [...refs.currentPath, "properties", key]
-        }) ?? parseAnyDef(refs)
-      }), {}),
-      additionalProperties: refs.rejectedAdditionalProperties
-    };
-  }
-  const schema2 = {
-    type: "object",
-    additionalProperties: parseDef(def.valueType._def, {
-      ...refs,
-      currentPath: [...refs.currentPath, "additionalProperties"]
-    }) ?? refs.allowedAdditionalProperties
-  };
-  if (refs.target === "openApi3") {
-    return schema2;
-  }
-  if (def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodString && def.keyType._def.checks?.length) {
-    const { type, ...keyType } = parseStringDef(def.keyType._def, refs);
-    return {
-      ...schema2,
-      propertyNames: keyType
-    };
-  } else if (def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodEnum) {
-    return {
-      ...schema2,
-      propertyNames: {
-        enum: def.keyType._def.values
-      }
-    };
-  } else if (def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodBranded && def.keyType._def.type._def.typeName === ZodFirstPartyTypeKind.ZodString && def.keyType._def.type._def.checks?.length) {
-    const { type, ...keyType } = parseBrandedDef(def.keyType._def, refs);
-    return {
-      ...schema2,
-      propertyNames: keyType
-    };
-  }
-  return schema2;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/map.js
-function parseMapDef(def, refs) {
-  if (refs.mapStrategy === "record") {
-    return parseRecordDef(def, refs);
-  }
-  const keys = parseDef(def.keyType._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "items", "items", "0"]
-  }) || parseAnyDef(refs);
-  const values = parseDef(def.valueType._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "items", "items", "1"]
-  }) || parseAnyDef(refs);
-  return {
-    type: "array",
-    maxItems: 125,
-    items: {
-      type: "array",
-      items: [keys, values],
-      minItems: 2,
-      maxItems: 2
-    }
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
-function parseNativeEnumDef(def) {
-  const object4 = def.values;
-  const actualKeys = Object.keys(def.values).filter((key) => {
-    return typeof object4[object4[key]] !== "number";
-  });
-  const actualValues = actualKeys.map((key) => object4[key]);
-  const parsedTypes = Array.from(new Set(actualValues.map((values) => typeof values)));
-  return {
-    type: parsedTypes.length === 1 ? parsedTypes[0] === "string" ? "string" : "number" : ["string", "number"],
-    enum: actualValues
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/never.js
-function parseNeverDef(refs) {
-  return refs.target === "openAi" ? void 0 : {
-    not: parseAnyDef({
-      ...refs,
-      currentPath: [...refs.currentPath, "not"]
-    })
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/null.js
-function parseNullDef(refs) {
-  return refs.target === "openApi3" ? {
-    enum: ["null"],
-    nullable: true
-  } : {
-    type: "null"
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/union.js
-var primitiveMappings = {
-  ZodString: "string",
-  ZodNumber: "number",
-  ZodBigInt: "integer",
-  ZodBoolean: "boolean",
-  ZodNull: "null"
-};
-function parseUnionDef(def, refs) {
-  if (refs.target === "openApi3")
-    return asAnyOf(def, refs);
-  const options = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
-  if (options.every((x) => x._def.typeName in primitiveMappings && (!x._def.checks || !x._def.checks.length))) {
-    const types = options.reduce((types2, x) => {
-      const type = primitiveMappings[x._def.typeName];
-      return type && !types2.includes(type) ? [...types2, type] : types2;
-    }, []);
-    return {
-      type: types.length > 1 ? types : types[0]
-    };
-  } else if (options.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
-    const types = options.reduce((acc, x) => {
-      const type = typeof x._def.value;
-      switch (type) {
-        case "string":
-        case "number":
-        case "boolean":
-          return [...acc, type];
-        case "bigint":
-          return [...acc, "integer"];
-        case "object":
-          if (x._def.value === null)
-            return [...acc, "null"];
-        case "symbol":
-        case "undefined":
-        case "function":
-        default:
-          return acc;
-      }
-    }, []);
-    if (types.length === options.length) {
-      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
-      return {
-        type: uniqueTypes.length > 1 ? uniqueTypes : uniqueTypes[0],
-        enum: options.reduce((acc, x) => {
-          return acc.includes(x._def.value) ? acc : [...acc, x._def.value];
-        }, [])
-      };
-    }
-  } else if (options.every((x) => x._def.typeName === "ZodEnum")) {
-    return {
-      type: "string",
-      enum: options.reduce((acc, x) => [
-        ...acc,
-        ...x._def.values.filter((x2) => !acc.includes(x2))
-      ], [])
-    };
-  }
-  return asAnyOf(def, refs);
-}
-var asAnyOf = (def, refs) => {
-  const anyOf = (def.options instanceof Map ? Array.from(def.options.values()) : def.options).map((x, i) => parseDef(x._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "anyOf", `${i}`]
-  })).filter((x) => !!x && (!refs.strictUnions || typeof x === "object" && Object.keys(x).length > 0));
-  return anyOf.length ? { anyOf } : void 0;
-};
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
-function parseNullableDef(def, refs) {
-  if (["ZodString", "ZodNumber", "ZodBigInt", "ZodBoolean", "ZodNull"].includes(def.innerType._def.typeName) && (!def.innerType._def.checks || !def.innerType._def.checks.length)) {
-    if (refs.target === "openApi3") {
-      return {
-        type: primitiveMappings[def.innerType._def.typeName],
-        nullable: true
-      };
-    }
-    return {
-      type: [
-        primitiveMappings[def.innerType._def.typeName],
-        "null"
-      ]
-    };
-  }
-  if (refs.target === "openApi3") {
-    const base2 = parseDef(def.innerType._def, {
-      ...refs,
-      currentPath: [...refs.currentPath]
-    });
-    if (base2 && "$ref" in base2)
-      return { allOf: [base2], nullable: true };
-    return base2 && { ...base2, nullable: true };
-  }
-  const base = parseDef(def.innerType._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "anyOf", "0"]
-  });
-  return base && { anyOf: [base, { type: "null" }] };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/number.js
-function parseNumberDef(def, refs) {
-  const res = {
-    type: "number"
-  };
-  if (!def.checks)
-    return res;
-  for (const check2 of def.checks) {
-    switch (check2.kind) {
-      case "int":
-        res.type = "integer";
-        addErrorMessage(res, "type", check2.message, refs);
-        break;
-      case "min":
-        if (refs.target === "jsonSchema7") {
-          if (check2.inclusive) {
-            setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
-          } else {
-            setResponseValueAndErrors(res, "exclusiveMinimum", check2.value, check2.message, refs);
-          }
-        } else {
-          if (!check2.inclusive) {
-            res.exclusiveMinimum = true;
-          }
-          setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
-        }
-        break;
-      case "max":
-        if (refs.target === "jsonSchema7") {
-          if (check2.inclusive) {
-            setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
-          } else {
-            setResponseValueAndErrors(res, "exclusiveMaximum", check2.value, check2.message, refs);
-          }
-        } else {
-          if (!check2.inclusive) {
-            res.exclusiveMaximum = true;
-          }
-          setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
-        }
-        break;
-      case "multipleOf":
-        setResponseValueAndErrors(res, "multipleOf", check2.value, check2.message, refs);
-        break;
-    }
-  }
-  return res;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/object.js
-function parseObjectDef(def, refs) {
-  const forceOptionalIntoNullable = refs.target === "openAi";
-  const result = {
-    type: "object",
-    properties: {}
-  };
-  const required2 = [];
-  const shape = def.shape();
-  for (const propName in shape) {
-    let propDef = shape[propName];
-    if (propDef === void 0 || propDef._def === void 0) {
-      continue;
-    }
-    let propOptional = safeIsOptional(propDef);
-    if (propOptional && forceOptionalIntoNullable) {
-      if (propDef._def.typeName === "ZodOptional") {
-        propDef = propDef._def.innerType;
-      }
-      if (!propDef.isNullable()) {
-        propDef = propDef.nullable();
-      }
-      propOptional = false;
-    }
-    const parsedDef = parseDef(propDef._def, {
-      ...refs,
-      currentPath: [...refs.currentPath, "properties", propName],
-      propertyPath: [...refs.currentPath, "properties", propName]
-    });
-    if (parsedDef === void 0) {
-      continue;
-    }
-    result.properties[propName] = parsedDef;
-    if (!propOptional) {
-      required2.push(propName);
-    }
-  }
-  if (required2.length) {
-    result.required = required2;
-  }
-  const additionalProperties = decideAdditionalProperties(def, refs);
-  if (additionalProperties !== void 0) {
-    result.additionalProperties = additionalProperties;
-  }
-  return result;
-}
-function decideAdditionalProperties(def, refs) {
-  if (def.catchall._def.typeName !== "ZodNever") {
-    return parseDef(def.catchall._def, {
-      ...refs,
-      currentPath: [...refs.currentPath, "additionalProperties"]
-    });
-  }
-  switch (def.unknownKeys) {
-    case "passthrough":
-      return refs.allowedAdditionalProperties;
-    case "strict":
-      return refs.rejectedAdditionalProperties;
-    case "strip":
-      return refs.removeAdditionalStrategy === "strict" ? refs.allowedAdditionalProperties : refs.rejectedAdditionalProperties;
-  }
-}
-function safeIsOptional(schema2) {
-  try {
-    return schema2.isOptional();
-  } catch {
-    return true;
-  }
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
-var parseOptionalDef = (def, refs) => {
-  if (refs.currentPath.toString() === refs.propertyPath?.toString()) {
-    return parseDef(def.innerType._def, refs);
-  }
-  const innerSchema = parseDef(def.innerType._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "anyOf", "1"]
-  });
-  return innerSchema ? {
-    anyOf: [
-      {
-        not: parseAnyDef(refs)
-      },
-      innerSchema
-    ]
-  } : parseAnyDef(refs);
-};
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
-var parsePipelineDef = (def, refs) => {
-  if (refs.pipeStrategy === "input") {
-    return parseDef(def.in._def, refs);
-  } else if (refs.pipeStrategy === "output") {
-    return parseDef(def.out._def, refs);
-  }
-  const a = parseDef(def.in._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "allOf", "0"]
-  });
-  const b = parseDef(def.out._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "allOf", a ? "1" : "0"]
-  });
-  return {
-    allOf: [a, b].filter((x) => x !== void 0)
-  };
-};
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
-function parsePromiseDef(def, refs) {
-  return parseDef(def.type._def, refs);
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/set.js
-function parseSetDef(def, refs) {
-  const items = parseDef(def.valueType._def, {
-    ...refs,
-    currentPath: [...refs.currentPath, "items"]
-  });
-  const schema2 = {
-    type: "array",
-    uniqueItems: true,
-    items
-  };
-  if (def.minSize) {
-    setResponseValueAndErrors(schema2, "minItems", def.minSize.value, def.minSize.message, refs);
-  }
-  if (def.maxSize) {
-    setResponseValueAndErrors(schema2, "maxItems", def.maxSize.value, def.maxSize.message, refs);
-  }
-  return schema2;
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
-function parseTupleDef(def, refs) {
-  if (def.rest) {
-    return {
-      type: "array",
-      minItems: def.items.length,
-      items: def.items.map((x, i) => parseDef(x._def, {
-        ...refs,
-        currentPath: [...refs.currentPath, "items", `${i}`]
-      })).reduce((acc, x) => x === void 0 ? acc : [...acc, x], []),
-      additionalItems: parseDef(def.rest._def, {
-        ...refs,
-        currentPath: [...refs.currentPath, "additionalItems"]
-      })
-    };
-  } else {
-    return {
-      type: "array",
-      minItems: def.items.length,
-      maxItems: def.items.length,
-      items: def.items.map((x, i) => parseDef(x._def, {
-        ...refs,
-        currentPath: [...refs.currentPath, "items", `${i}`]
-      })).reduce((acc, x) => x === void 0 ? acc : [...acc, x], [])
-    };
-  }
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
-function parseUndefinedDef(refs) {
-  return {
-    not: parseAnyDef(refs)
-  };
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
-function parseUnknownDef(refs) {
-  return parseAnyDef(refs);
-}
-
-// node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
-var parseReadonlyDef = (def, refs) => {
-  return parseDef(def.innerType._def, refs);
-};
-
-// node_modules/zod-to-json-schema/dist/esm/selectParser.js
-var selectParser = (def, typeName, refs) => {
-  switch (typeName) {
-    case ZodFirstPartyTypeKind.ZodString:
-      return parseStringDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodNumber:
-      return parseNumberDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodObject:
-      return parseObjectDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodBigInt:
-      return parseBigintDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodBoolean:
-      return parseBooleanDef();
-    case ZodFirstPartyTypeKind.ZodDate:
-      return parseDateDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodUndefined:
-      return parseUndefinedDef(refs);
-    case ZodFirstPartyTypeKind.ZodNull:
-      return parseNullDef(refs);
-    case ZodFirstPartyTypeKind.ZodArray:
-      return parseArrayDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodUnion:
-    case ZodFirstPartyTypeKind.ZodDiscriminatedUnion:
-      return parseUnionDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodIntersection:
-      return parseIntersectionDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodTuple:
-      return parseTupleDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodRecord:
-      return parseRecordDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodLiteral:
-      return parseLiteralDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodEnum:
-      return parseEnumDef(def);
-    case ZodFirstPartyTypeKind.ZodNativeEnum:
-      return parseNativeEnumDef(def);
-    case ZodFirstPartyTypeKind.ZodNullable:
-      return parseNullableDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodOptional:
-      return parseOptionalDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodMap:
-      return parseMapDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodSet:
-      return parseSetDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodLazy:
-      return () => def.getter()._def;
-    case ZodFirstPartyTypeKind.ZodPromise:
-      return parsePromiseDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodNaN:
-    case ZodFirstPartyTypeKind.ZodNever:
-      return parseNeverDef(refs);
-    case ZodFirstPartyTypeKind.ZodEffects:
-      return parseEffectsDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodAny:
-      return parseAnyDef(refs);
-    case ZodFirstPartyTypeKind.ZodUnknown:
-      return parseUnknownDef(refs);
-    case ZodFirstPartyTypeKind.ZodDefault:
-      return parseDefaultDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodBranded:
-      return parseBrandedDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodReadonly:
-      return parseReadonlyDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodCatch:
-      return parseCatchDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodPipeline:
-      return parsePipelineDef(def, refs);
-    case ZodFirstPartyTypeKind.ZodFunction:
-    case ZodFirstPartyTypeKind.ZodVoid:
-    case ZodFirstPartyTypeKind.ZodSymbol:
-      return void 0;
-    default:
-      return /* @__PURE__ */ ((_) => void 0)(typeName);
-  }
-};
-
-// node_modules/zod-to-json-schema/dist/esm/parseDef.js
-function parseDef(def, refs, forceResolution = false) {
-  const seenItem = refs.seen.get(def);
-  if (refs.override) {
-    const overrideResult = refs.override?.(def, refs, seenItem, forceResolution);
-    if (overrideResult !== ignoreOverride) {
-      return overrideResult;
-    }
-  }
-  if (seenItem && !forceResolution) {
-    const seenSchema = get$ref(seenItem, refs);
-    if (seenSchema !== void 0) {
-      return seenSchema;
-    }
-  }
-  const newItem = { def, path: refs.currentPath, jsonSchema: void 0 };
-  refs.seen.set(def, newItem);
-  const jsonSchemaOrGetter = selectParser(def, def.typeName, refs);
-  const jsonSchema = typeof jsonSchemaOrGetter === "function" ? parseDef(jsonSchemaOrGetter(), refs) : jsonSchemaOrGetter;
-  if (jsonSchema) {
-    addMeta(def, refs, jsonSchema);
-  }
-  if (refs.postProcess) {
-    const postProcessResult = refs.postProcess(jsonSchema, def, refs);
-    newItem.jsonSchema = jsonSchema;
-    return postProcessResult;
-  }
-  newItem.jsonSchema = jsonSchema;
-  return jsonSchema;
-}
-var get$ref = (item, refs) => {
-  switch (refs.$refStrategy) {
-    case "root":
-      return { $ref: item.path.join("/") };
-    case "relative":
-      return { $ref: getRelativePath(refs.currentPath, item.path) };
-    case "none":
-    case "seen": {
-      if (item.path.length < refs.currentPath.length && item.path.every((value, index) => refs.currentPath[index] === value)) {
-        console.warn(`Recursive reference detected at ${refs.currentPath.join("/")}! Defaulting to any`);
-        return parseAnyDef(refs);
-      }
-      return refs.$refStrategy === "seen" ? parseAnyDef(refs) : void 0;
-    }
-  }
-};
-var addMeta = (def, refs, jsonSchema) => {
-  if (def.description) {
-    jsonSchema.description = def.description;
-    if (refs.markdownDescription) {
-      jsonSchema.markdownDescription = def.description;
-    }
-  }
-  return jsonSchema;
-};
-
-// node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
-var zodToJsonSchema = (schema2, options) => {
-  const refs = getRefs(options);
-  let definitions = typeof options === "object" && options.definitions ? Object.entries(options.definitions).reduce((acc, [name2, schema3]) => ({
-    ...acc,
-    [name2]: parseDef(schema3._def, {
-      ...refs,
-      currentPath: [...refs.basePath, refs.definitionPath, name2]
-    }, true) ?? parseAnyDef(refs)
-  }), {}) : void 0;
-  const name = typeof options === "string" ? options : options?.nameStrategy === "title" ? void 0 : options?.name;
-  const main2 = parseDef(schema2._def, name === void 0 ? refs : {
-    ...refs,
-    currentPath: [...refs.basePath, refs.definitionPath, name]
-  }, false) ?? parseAnyDef(refs);
-  const title = typeof options === "object" && options.name !== void 0 && options.nameStrategy === "title" ? options.name : void 0;
-  if (title !== void 0) {
-    main2.title = title;
-  }
-  if (refs.flags.hasReferencedOpenAiAnyType) {
-    if (!definitions) {
-      definitions = {};
-    }
-    if (!definitions[refs.openAiAnyTypeName]) {
-      definitions[refs.openAiAnyTypeName] = {
-        // Skipping "object" as no properties can be defined and additionalProperties must be "false"
-        type: ["string", "number", "integer", "boolean", "array", "null"],
-        items: {
-          $ref: refs.$refStrategy === "relative" ? "1" : [
-            ...refs.basePath,
-            refs.definitionPath,
-            refs.openAiAnyTypeName
-          ].join("/")
-        }
-      };
-    }
-  }
-  const combined = name === void 0 ? definitions ? {
-    ...main2,
-    [refs.definitionPath]: definitions
-  } : main2 : {
-    $ref: [
-      ...refs.$refStrategy === "relative" ? [] : refs.basePath,
-      refs.definitionPath,
-      name
-    ].join("/"),
-    [refs.definitionPath]: {
-      ...definitions,
-      [name]: main2
-    }
-  };
-  if (refs.target === "jsonSchema7") {
-    combined.$schema = "http://json-schema.org/draft-07/schema#";
-  } else if (refs.target === "jsonSchema2019-09" || refs.target === "openAi") {
-    combined.$schema = "https://json-schema.org/draft/2019-09/schema#";
-  }
-  if (refs.target === "openAi" && ("anyOf" in combined || "oneOf" in combined || "allOf" in combined || "type" in combined && Array.isArray(combined.type))) {
-    console.warn("Warning: OpenAI may not support schemas with unions as roots! Try wrapping it in an object property.");
-  }
-  return combined;
-};
-
-// node_modules/@modelcontextprotocol/sdk/dist/esm/server/zod-json-schema-compat.js
-function mapMiniTarget(t) {
-  if (!t)
-    return "draft-7";
-  if (t === "jsonSchema7" || t === "draft-7")
-    return "draft-7";
-  if (t === "jsonSchema2019-09" || t === "draft-2020-12")
-    return "draft-2020-12";
-  return "draft-7";
-}
-function toJsonSchemaCompat(schema2, opts) {
-  if (isZ4Schema(schema2)) {
-    return toJSONSchema(schema2, {
-      target: mapMiniTarget(opts?.target),
-      io: opts?.pipeStrategy ?? "input"
-    });
-  }
-  return zodToJsonSchema(schema2, {
-    strictUnions: opts?.strictUnions ?? true,
-    pipeStrategy: opts?.pipeStrategy ?? "input"
-  });
-}
-function getMethodLiteral(schema2) {
-  const shape = getObjectShape(schema2);
-  const methodSchema = shape?.method;
-  if (!methodSchema) {
-    throw new Error("Schema is missing a method literal");
-  }
-  const value = getLiteralValue(methodSchema);
-  if (typeof value !== "string") {
-    throw new Error("Schema method literal must be a string");
-  }
-  return value;
-}
-function parseWithCompat(schema2, data) {
-  const result = safeParse3(schema2, data);
-  if (!result.success) {
-    throw result.error;
-  }
-  return result.data;
-}
-
-// packages/skill-summon/src/campaign/operator.ts
-import { lstat as lstat5 } from "node:fs/promises";
 
 // packages/skill-summon/src/campaign/ops/checkpoint.ts
 var operatorAdapter = createCampaignOperatorAdapter();
@@ -36041,6 +33748,2253 @@ async function executeOperatorAnswer(session, options) {
   });
 }
 
+// packages/skill-summon/src/campaign/gate.ts
+var DENY_LIST_SET = new Set(PUBLISH_CLASS_DENY_LIST);
+function refuseGate(code) {
+  return Object.freeze({
+    decision: CampaignGateDecisions.refuse,
+    allowed: false,
+    unplanned: false,
+    passthrough: false,
+    code,
+    reason: CAMPAIGN_GATE_REFUSAL_TEXT[code]
+  });
+}
+function isPublishDenyListed(denyListClass) {
+  return typeof denyListClass === "string" && DENY_LIST_SET.has(denyListClass);
+}
+function isSkillInManifest(skillId, campaignState, manifest) {
+  if (campaignState.charter) {
+    return campaignState.charter.allowedSkills.includes(skillId);
+  }
+  return manifest?.entries.some((entry) => entry.id === skillId) ?? false;
+}
+function evaluateSummonGate(input) {
+  if (!input.hasCampaign || input.campaignState === null) {
+    return Object.freeze({
+      decision: CampaignGateDecisions.allow,
+      allowed: true,
+      unplanned: false,
+      passthrough: true,
+      code: "no-live-campaign",
+      reason: null
+    });
+  }
+  const manifestEntry = input.manifest?.entries.find(
+    (entry) => entry.id === input.card.skillId
+  );
+  const effectiveLane = manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led" ? "human-led" : input.card.lane;
+  if (input.requestPath === "automatic" && effectiveLane === "human-led") {
+    return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
+  }
+  if (input.requestPath === "automatic" && isPublishDenyListed(input.card.denyListClass)) {
+    return refuseGate(CampaignGateRefusalCodes.publishDenyList);
+  }
+  if (input.requestPath === "automatic" && input.card.externalUnreviewedSource === true) {
+    return refuseGate(CampaignGateRefusalCodes.externalUnreviewedSource);
+  }
+  const excludedSkills = input.campaignState.charter?.excludedSkills ?? [];
+  if (excludedSkills.includes(input.card.skillId)) {
+    return refuseGate(CampaignGateRefusalCodes.charterExcluded);
+  }
+  if (input.requestPath === "automatic") {
+    if (input.campaignState.state !== CampaignStates.executing || !input.campaignState.approved) {
+      return refuseGate(CampaignGateRefusalCodes.notExecuting);
+    }
+    if (input.unit?.state === WorkUnitStates.needsHuman) {
+      return refuseGate(CampaignGateRefusalCodes.unitWaitingOnPerson);
+    }
+  }
+  if (input.requestPath === "person-requested") {
+    return Object.freeze({
+      decision: CampaignGateDecisions.allow,
+      allowed: true,
+      unplanned: false,
+      passthrough: false,
+      code: "person-requested",
+      reason: null
+    });
+  }
+  if (isSkillInManifest(input.card.skillId, input.campaignState, input.manifest)) {
+    return Object.freeze({
+      decision: CampaignGateDecisions.allow,
+      allowed: true,
+      unplanned: false,
+      passthrough: false,
+      code: "in-manifest",
+      reason: null
+    });
+  }
+  return Object.freeze({
+    decision: CampaignGateDecisions.allowUnplanned,
+    allowed: true,
+    unplanned: true,
+    passthrough: false,
+    code: "unplanned-model-led",
+    reason: null
+  });
+}
+function classifyCardLane(params) {
+  const { doc, skill, arbor, manifestEntry } = params;
+  const frontmatterDisableModel = skill?.frontmatter?.["disable-model-invocation"] === true || skill?.frontmatter?.["disable-model-invocation"] === "true";
+  if (doc?.invocation === "human" || skill?.invocation === "human" || frontmatterDisableModel || manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led") {
+    return "human-led";
+  }
+  if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.length > 0) {
+    const hasHuman = arbor.claims.some((claim) => claim.facet === "human-led");
+    const hasModel = arbor.claims.some((claim) => claim.facet === "model-led");
+    if (hasHuman && !hasModel) {
+      return "human-led";
+    }
+  }
+  if (doc?.invocation === "model" || skill?.invocation === "model" || manifestEntry?.lane.lane === "model-led" || arbor?.claims.some((claim) => claim.facet === "model-led")) {
+    return "model-led";
+  }
+  return "unclassified";
+}
+function asDenyListClass(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return DENY_LIST_SET.has(trimmed) ? trimmed : null;
+}
+var COMMITTED_CATALOG_T8_REVIEW = Object.freeze({
+  "0xdarkmatter/pytest-patterns": null,
+  "Manavarya09/design-extract": null,
+  "addy-osmani/agent-skills": null,
+  "addy-osmani/api-and-interface-design": null,
+  "addy-osmani/browser-testing-with-devtools": null,
+  "addy-osmani/ci-cd-and-automation": null,
+  "addy-osmani/code-review-and-quality": null,
+  "addy-osmani/code-simplification": null,
+  "addy-osmani/constraint-driven-development": null,
+  "addy-osmani/context-engineering": null,
+  "addy-osmani/deprecation-and-migration": PublishDenyListClasses.schemaQueueMigrations,
+  "addy-osmani/documentation-and-adrs": null,
+  "addy-osmani/doubt-driven-development": null,
+  "addy-osmani/frontend-ui-engineering": null,
+  "addy-osmani/incremental-implementation": null,
+  "addy-osmani/observability-and-instrumentation": null,
+  "addy-osmani/performance-optimization": null,
+  "addy-osmani/planning-and-task-breakdown": null,
+  "addy-osmani/security-and-hardening": null,
+  "addy-osmani/shipping-and-launch": null,
+  "addy-osmani/source-driven-development": null,
+  "addy-osmani/spec-driven-development": null,
+  "addy-osmani/test-driven-development": null,
+  "anthropic/pptx": null,
+  "anthropic/skill-creator": null,
+  "anthropics/brand-guidelines": null,
+  "anthropics/canvas-design": null,
+  "aplaceforallmystuff/log-to-daily": null,
+  "ayghri/i-have-adhd": null,
+  "balukosuri/autoresearch-universal": null,
+  "bradautomates/watch": null,
+  "browser-use/browser-harness": null,
+  "browserbase/browse": null,
+  "caioribeiroclw-pixel/evidence-attestation": null,
+  "citrolabs/ego-browser": null,
+  "dietrichgebert/ponytail": null,
+  "disler/agent-fusion": null,
+  "disler/auto-review": null,
+  "disler/opinion": null,
+  "disler/plan-synthesis": null,
+  "favorchurch/attendees": null,
+  "favorchurch/count-checkin-by-church": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/export-attendees": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/financial-assistance": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/resend-conference-emails-carefully-with-smtp": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/speak-like-favor": null,
+  "favorchurch/ticket-transfer": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/triage-conference": PublishDenyListClasses.publishToExternalChannels,
+  "favorchurch/update-unique-churches": PublishDenyListClasses.publishToExternalChannels,
+  "firecrawl/firecrawl-build-interact": null,
+  "firecrawl/firecrawl-build-onboarding": PublishDenyListClasses.secretBearingWrites,
+  "firecrawl/firecrawl-build-scrape": null,
+  "firecrawl/firecrawl-build-search": null,
+  "firecrawl/firecrawl-research-index": null,
+  "firecrawl/firecrawl-skills": PublishDenyListClasses.secretBearingWrites,
+  "gaia-research/ci-churn": null,
+  "gaia-research/cost": null,
+  "gaia-research/fuse": PublishDenyListClasses.publishToExternalChannels,
+  "gaiabot/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
+  "gaiabot/repo-docs-before-pr": null,
+  "garrytan/academic-verify": null,
+  "garrytan/archive-crawler": null,
+  "garrytan/benchmark": null,
+  "garrytan/benchmark-models": null,
+  "garrytan/blog-ingest": null,
+  "garrytan/book-mirror": null,
+  "garrytan/brain-ops": null,
+  "garrytan/browse": null,
+  "garrytan/bulk-ingestion": null,
+  "garrytan/canary": null,
+  "garrytan/capture": null,
+  "garrytan/careful": null,
+  "garrytan/citation-graph-ingest": null,
+  "garrytan/codex": null,
+  "garrytan/concept-synthesis": null,
+  "garrytan/context-audit": null,
+  "garrytan/context-restore": null,
+  "garrytan/context-save": null,
+  "garrytan/conversation-archive": null,
+  "garrytan/cso": null,
+  "garrytan/data-research": null,
+  "garrytan/design-consultation": null,
+  "garrytan/design-html": null,
+  "garrytan/design-review": null,
+  "garrytan/design-shotgun": null,
+  "garrytan/devex-review": null,
+  "garrytan/document-generate": null,
+  "garrytan/document-release": null,
+  "garrytan/draft-in-voice": null,
+  "garrytan/fact-check": null,
+  "garrytan/freeze": null,
+  "garrytan/functional-area-resolver": null,
+  "garrytan/garrytan": null,
+  "garrytan/gbrain": null,
+  "garrytan/gstack": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/gstack-upgrade": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/guard": null,
+  "garrytan/health": null,
+  "garrytan/idea-lineage": null,
+  "garrytan/investigate": null,
+  "garrytan/land-and-deploy": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/landing-report": null,
+  "garrytan/learn": null,
+  "garrytan/make-pdf": null,
+  "garrytan/measure-before-you-fix": null,
+  "garrytan/meeting-ingestion": null,
+  "garrytan/minion-orchestrator": null,
+  "garrytan/office-hours": null,
+  "garrytan/open-gstack-browser": null,
+  "garrytan/pair-agent": null,
+  "garrytan/plan-ceo-review": null,
+  "garrytan/plan-design-review": null,
+  "garrytan/plan-devex-review": null,
+  "garrytan/plan-eng-review": null,
+  "garrytan/plan-tune": null,
+  "garrytan/qa": null,
+  "garrytan/qa-only": null,
+  "garrytan/remote-mcp": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/research-compendium": null,
+  "garrytan/retro": null,
+  "garrytan/review": null,
+  "garrytan/scrape": null,
+  "garrytan/setup-browser-cookies": PublishDenyListClasses.secretBearingWrites,
+  "garrytan/setup-deploy": PublishDenyListClasses.secretBearingWrites,
+  "garrytan/setup-gbrain": null,
+  "garrytan/ship": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/signal-detector": null,
+  "garrytan/skill-autobench": null,
+  "garrytan/skill-optimizer": null,
+  "garrytan/skillify": PublishDenyListClasses.publishToExternalChannels,
+  "garrytan/strategic-reading": null,
+  "garrytan/sync-gbrain": null,
+  "garrytan/two-tier-extraction": null,
+  "garrytan/unfreeze": null,
+  "glincker/readme-generator": null,
+  "google-deepmind/alphafold-database-fetch-and-analyze": null,
+  "google-deepmind/alphagenome-single-variant-analysis": null,
+  "google-deepmind/chembl-database": null,
+  "google-deepmind/clinical-trials-database": null,
+  "google-deepmind/clinvar-database": null,
+  "google-deepmind/dbsnp-database": null,
+  "google-deepmind/embl-ebi-ols": null,
+  "google-deepmind/encode-ccres-database": null,
+  "google-deepmind/ensembl-database": null,
+  "google-deepmind/foldseek-structural-search": null,
+  "google-deepmind/gnomad-database": null,
+  "google-deepmind/gtex-database": null,
+  "google-deepmind/human-protein-atlas-database": null,
+  "google-deepmind/interpro-database": null,
+  "google-deepmind/jaspar-database": null,
+  "google-deepmind/literature-search-arxiv": null,
+  "google-deepmind/literature-search-biorxiv": null,
+  "google-deepmind/literature-search-europepmc": null,
+  "google-deepmind/literature-search-openalex": null,
+  "google-deepmind/ncbi-sequence-fetch": null,
+  "google-deepmind/openfda-database": null,
+  "google-deepmind/opentargets-database": null,
+  "google-deepmind/pdb-database": null,
+  "google-deepmind/protein-sequence-msa": null,
+  "google-deepmind/protein-sequence-similarity-search": null,
+  "google-deepmind/pubchem-database": null,
+  "google-deepmind/pubmed-database": null,
+  "google-deepmind/pymol": null,
+  "google-deepmind/quickgo-database": null,
+  "google-deepmind/reactome-database": null,
+  "google-deepmind/string-database": null,
+  "google-deepmind/ucsc-conservation-and-tfbs": null,
+  "google-deepmind/unibind-database": null,
+  "google-deepmind/uniprot-database": null,
+  "google-deepmind/uv": null,
+  "google-deepmind/workflow-skill-creator": null,
+  "gooseworks/browser-automation-notte": PublishDenyListClasses.secretBearingWrites,
+  "gsd-build/get-shit-done": PublishDenyListClasses.publishToExternalChannels,
+  "gsd-build/gsd-discuss-phase": null,
+  "gsd-build/gsd-execute-phase": null,
+  "gsd-build/gsd-plan-phase": null,
+  "gsd-build/gsd-ship": PublishDenyListClasses.publishToExternalChannels,
+  "gsd-build/gsd-verify-work": null,
+  "heygen-com/embedded-captions": null,
+  "heygen-com/faceless-explainer": null,
+  "heygen-com/figma": null,
+  "heygen-com/general-video": null,
+  "heygen-com/hyperframes": PublishDenyListClasses.publishToExternalChannels,
+  "heygen-com/hyperframes-animation": null,
+  "heygen-com/hyperframes-audio": null,
+  "heygen-com/hyperframes-cli": PublishDenyListClasses.publishToExternalChannels,
+  "heygen-com/hyperframes-core": null,
+  "heygen-com/hyperframes-creative": null,
+  "heygen-com/hyperframes-keyframes": null,
+  "heygen-com/hyperframes-registry": PublishDenyListClasses.publishToExternalChannels,
+  "heygen-com/media-use": null,
+  "heygen-com/motion-graphics": null,
+  "heygen-com/music-to-video": null,
+  "heygen-com/pr-to-video": null,
+  "heygen-com/product-launch-video": null,
+  "heygen-com/remotion-to-hyperframes": null,
+  "heygen-com/slideshow": null,
+  "heygen-com/talking-head-recut": null,
+  "hikari9/auto-office": PublishDenyListClasses.publishToExternalChannels,
+  "hikari9/office-submit": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/hf-cli": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/huggingface-datasets": null,
+  "huggingface/huggingface-llm-trainer": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/huggingface-papers": null,
+  "huggingface/huggingface-vision-trainer": PublishDenyListClasses.publishToExternalChannels,
+  "huggingface/transformers-js": null,
+  "intelligentcode-ai/database-engineer": null,
+  "intelligentcode-ai/devops-engineer": PublishDenyListClasses.publishToExternalChannels,
+  "intelligentcode-ai/mcp-client": PublishDenyListClasses.secretBearingWrites,
+  "intelligentcode-ai/parallel-execution": null,
+  "intelligentcode-ai/release": PublishDenyListClasses.publishToExternalChannels,
+  "intelligentcode-ai/requirements-engineer": null,
+  "intelligentcode-ai/security-engineer": null,
+  "intelligentcode-ai/user-tester": null,
+  "juliusbrussee/caveman": null,
+  "k-dense-ai/deepchem": null,
+  "k-dense-ai/pymc": null,
+  "k-dense-ai/pytorch-lightning": null,
+  "k-dense-ai/qiskit": null,
+  "k-dense-ai/rdkit": null,
+  "k-dense-ai/scanpy": null,
+  "k-dense-ai/scvi-tools": null,
+  "k-dense-ai/stable-baselines3": null,
+  "k-dense-ai/torch-geometric": null,
+  "k-dense-ai/transformers": null,
+  "langgenius/backend-code-review": null,
+  "langgenius/component-refactoring": null,
+  "langgenius/e2e-cucumber-playwright": null,
+  "langgenius/frontend-code-review": null,
+  "langgenius/frontend-testing": null,
+  "laravel/upgrade-laravel-v13": null,
+  "latent-spaces/brag": null,
+  "leonxlnx/brandkit": null,
+  "leonxlnx/brutalist-skill": null,
+  "leonxlnx/gpt-tasteskill": null,
+  "leonxlnx/image-to-code-skill": null,
+  "leonxlnx/imagegen-frontend-mobile": null,
+  "leonxlnx/imagegen-frontend-web": null,
+  "leonxlnx/minimalist-skill": null,
+  "leonxlnx/output-skill": null,
+  "leonxlnx/redesign-skill": null,
+  "leonxlnx/soft-skill": null,
+  "leonxlnx/stitch-skill": null,
+  "leonxlnx/taste-skill": null,
+  "leonxlnx/unlazy": null,
+  "martin-stepanoski/nielsen-heuristics-audit": null,
+  "mattpocock/ask-matt": null,
+  "mattpocock/code-review": null,
+  "mattpocock/codebase-design": null,
+  "mattpocock/diagnose": null,
+  "mattpocock/diagnosing-bugs": null,
+  "mattpocock/domain-modeling": null,
+  "mattpocock/edit-article": null,
+  "mattpocock/engineering": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/git-guardrails-claude-code": null,
+  "mattpocock/grill-me": null,
+  "mattpocock/grill-with-docs": null,
+  "mattpocock/grilling": null,
+  "mattpocock/handoff": null,
+  "mattpocock/implement": null,
+  "mattpocock/improve-codebase-architecture": null,
+  "mattpocock/migrate-to-shoehorn": null,
+  "mattpocock/misc": null,
+  "mattpocock/obsidian-vault": null,
+  "mattpocock/personal": null,
+  "mattpocock/productivity": null,
+  "mattpocock/prototype": null,
+  "mattpocock/research": null,
+  "mattpocock/resolving-merge-conflicts": null,
+  "mattpocock/scaffold-exercises": null,
+  "mattpocock/setup-matt-pocock-skills": null,
+  "mattpocock/setup-pre-commit": null,
+  "mattpocock/skills": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/tdd": null,
+  "mattpocock/teach": null,
+  "mattpocock/to-questionnaire": null,
+  "mattpocock/to-spec": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/to-tickets": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/triage": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/ubiquitous-language": null,
+  "mattpocock/wait-what": null,
+  "mattpocock/wayfinder": PublishDenyListClasses.publishToExternalChannels,
+  "mattpocock/wizard": PublishDenyListClasses.secretBearingWrites,
+  "mattpocock/write-a-skill": null,
+  "mattpocock/writing-for-agents": null,
+  "mattpocock/zoom-out": null,
+  "mbtiongson1/gaia-audit": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-bot-curate": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-curate": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-curation-review": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-docs-sync": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-draft-curate": null,
+  "mbtiongson1/gaia-integrity": null,
+  "mbtiongson1/gaia-meta-audit": null,
+  "mbtiongson1/gaia-preview": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/gaia-wiki-sync": PublishDenyListClasses.publishToExternalChannels,
+  "mbtiongson1/graphify-triage": null,
+  "mksglu/context-mode": null,
+  "mvanhorn/last30days": null,
+  "nateherkai/scroll-craft": null,
+  "nextlevelbuilder/ui-ux-pro-max": null,
+  "nexu-io/open-design": null,
+  "nousresearch/feed-monitoring": null,
+  "nvidia/accelerated-computing-cudf": null,
+  "obra/brainstorming": null,
+  "obra/dispatching-parallel-agents": null,
+  "obra/executing-plans": null,
+  "obra/finishing-a-development-branch": PublishDenyListClasses.publishToExternalChannels,
+  "obra/receiving-code-review": null,
+  "obra/requesting-code-review": null,
+  "obra/subagent-driven-development": null,
+  "obra/superpowers": PublishDenyListClasses.publishToExternalChannels,
+  "obra/systematic-debugging": null,
+  "obra/test-driven-development": null,
+  "obra/using-git-worktrees": null,
+  "obra/verification-before-completion": null,
+  "obra/writing-plans": null,
+  "obra/writing-skills": null,
+  "oso95/scroll-world": null,
+  "panniantong/agent-reach": null,
+  "pbakaus/impeccable": null,
+  "pexp13/sentiment-analysis": null,
+  "remotion-dev/remotion-best-practices": null,
+  "remotion-dev/remotion-captions": null,
+  "remotion-dev/remotion-create": null,
+  "remotion-dev/remotion-docs": null,
+  "remotion-dev/remotion-interactivity": null,
+  "remotion-dev/remotion-maps": null,
+  "remotion-dev/remotion-markup": null,
+  "remotion-dev/remotion-multimedia": null,
+  "remotion-dev/remotion-render": null,
+  "remotion-dev/remotion-saas": null,
+  "remotion-dev/remotion-studio": null,
+  "remotion-dev/remotion-upgrade": null,
+  "rico-favor/implement-with-discernment": null,
+  "ruvnet/agentdb": null,
+  "ruvnet/agentdb-advanced": null,
+  "ruvnet/agentdb-learning": null,
+  "ruvnet/agentdb-memory-patterns": null,
+  "ruvnet/agentdb-optimization": null,
+  "ruvnet/agentdb-vector-search": null,
+  "ruvnet/agentic-jujutsu": null,
+  "ruvnet/browser": null,
+  "ruvnet/dual-collect": null,
+  "ruvnet/dual-coordinate": null,
+  "ruvnet/dual-mode": null,
+  "ruvnet/dual-spawn": null,
+  "ruvnet/flow-nexus": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/flow-nexus-neural": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/flow-nexus-platform": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/flow-nexus-swarm": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-code-review": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-multi-repo": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-project-management": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-release-management": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-suite": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/github-workflow-automation": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/hive-mind": null,
+  "ruvnet/hooks-automation": null,
+  "ruvnet/pair-programming": null,
+  "ruvnet/performance-analysis": null,
+  "ruvnet/reasoningbank": null,
+  "ruvnet/reasoningbank-agentdb": null,
+  "ruvnet/reasoningbank-intelligence": null,
+  "ruvnet/ruflo": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/ruflo-v3": null,
+  "ruvnet/skill-builder": PublishDenyListClasses.publishToExternalChannels,
+  "ruvnet/sparc-methodology": null,
+  "ruvnet/stream-chain": null,
+  "ruvnet/swarm-advanced": null,
+  "ruvnet/swarm-orchestration": null,
+  "ruvnet/v3-cli-modernization": null,
+  "ruvnet/v3-core-implementation": null,
+  "ruvnet/v3-ddd-architecture": null,
+  "ruvnet/v3-integration-deep": null,
+  "ruvnet/v3-mcp-optimization": null,
+  "ruvnet/v3-memory-unification": null,
+  "ruvnet/v3-performance-optimization": null,
+  "ruvnet/v3-security-overhaul": null,
+  "ruvnet/v3-swarm-coordination": null,
+  "ruvnet/verification-quality": null,
+  "ruvnet/worker-benchmarks": null,
+  "ruvnet/worker-integration": null,
+  "safishamsi/graphify": null,
+  "santifer/career-ops": null,
+  "sickn33/ai-dev-jobs-mcp": null,
+  "sickn33/mcp-builder": null,
+  "sickn33/n8n-mcp-tools-expert": null,
+  "spring-ai/readme-generate": null,
+  "supabase/supabase": PublishDenyListClasses.schemaQueueMigrations,
+  "supabase/supabase-postgres-best-practices": null,
+  "trailhq/graft": null,
+  "upsonic/unittest-generator": null,
+  "vercel-labs/vercel-react-best-practices": null,
+  "vercel/find-skills": null,
+  "wheresryan22/anatomy": PublishDenyListClasses.publishToExternalChannels,
+  "xquik-dev/hermes-tweet": PublishDenyListClasses.publishToExternalChannels,
+  "yonatangross/rag-retrieval": null,
+  "yylo-dev/ledger-tasks-yylo": null
+});
+var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
+  Object.fromEntries(
+    Object.entries(COMMITTED_CATALOG_T8_REVIEW).filter(
+      (entry) => entry[1] !== null
+    )
+  )
+);
+var CLAUSE_SPLIT_RE = /\.(?!\w)|[,;\n—]+|\b(?:but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
+var SUBCLAUSE_BREAK_RE = /\.(?!\w)|[,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
+var DIRECT_ACTION_VERB_GAP = "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
+var DIRECT_MODIFIER_GAP = "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
+var DIRECT_NEGATION_BEFORE_RE = new RegExp(
+  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bno\\s+)$`,
+  "i"
+);
+var WITHOUT_GERUND_OR_BEFORE_RE = new RegExp(
+  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5})\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
+  "i"
+);
+var WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE = new RegExp(
+  `\\bwithout\\s+(?:any\\s+)?[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5}\\s+or\\s+${DIRECT_MODIFIER_GAP}(?:posting|leaving|writing|adding|creating|running|executing|performing|triggering|allowing|enabling|sending|making)\\s+$`,
+  "i"
+);
+var ACTION_REVERSIBLE_AFTER_RE = /^(?:(?:[ \t]+(?:[^\s,;:\n.]|\.(?=\w))+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|(?:[^,;\n:.]|\.(?=\w)){0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
+function extractSubClauseBefore(text3, index) {
+  const prefix = text3.slice(Math.max(0, index - 160), index);
+  const breakRe = new RegExp(SUBCLAUSE_BREAK_RE.source, "gi");
+  let lastBreakEnd = 0;
+  for (const m of prefix.matchAll(breakRe)) {
+    lastBreakEnd = (m.index ?? 0) + m[0].length;
+  }
+  return prefix.slice(lastBreakEnd);
+}
+function extractSameActionAfter(text3, endIndex) {
+  const rest = text3.slice(endIndex, endIndex + 160);
+  const stopRe = /\.(?!\w)|[,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
+  const m = stopRe.exec(rest);
+  return m ? rest.slice(0, m.index) : rest;
+}
+function isClauseMatchNegated(clause, idx, matchedText) {
+  const beforeSubClause = extractSubClauseBefore(clause, idx);
+  if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) return true;
+  if (/^[a-z]+ing\b/i.test(matchedText) && WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)) {
+    return true;
+  }
+  if (WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE.test(beforeSubClause)) {
+    return true;
+  }
+  const afterSubClause = extractSameActionAfter(clause, idx + matchedText.length);
+  return ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause);
+}
+function hasUnnegatedMatch(corpus, regex) {
+  const globalRe = new RegExp(
+    regex.source,
+    regex.flags.includes("g") ? regex.flags : `${regex.flags}g`
+  );
+  for (const clause of corpus.split(CLAUSE_SPLIT_RE)) {
+    if (!clause) continue;
+    globalRe.lastIndex = 0;
+    for (const match of clause.matchAll(globalRe)) {
+      const idx = match.index ?? 0;
+      if (!isClauseMatchNegated(clause, idx, match[0])) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+var SAME_ACTION_OBJECT_GAP = "(?:(?!\\.(?!\\w)|\\b(?:export(?:s|ed|ing)?|open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing)|updat(?:e|es|ing)|upload(?:s|ing)?|push(?:es|ing)?|send(?:s|ing)?|post(?:s|ing)?|publish(?:es|ing)?|merg(?:e|es|ing)|deploy(?:s|ing)?|delet(?:e|es|ing)|drop(?:s|ping)?|migrat(?:e|es|ing)|writ(?:e|es|ing)|stor(?:e|es|ing)|committ?(?:s|ing)?|terraform|but|however|yet|though|although|while|except|instead|before|after|then)\\b|[,;:\\n\u2014]).){0,45}";
+var EXTERNAL_PUBLISH_RE = new RegExp(
+  `\\b(transactional[- ]email|send(?:ing)?\\s+(?:conference\\s+|confirmation\\s+)?(?:emails?|replies)|draft\\/send\\s+replies|resend(?:\\s+[a-z0-9_-]+){0,3}\\s+emails?|smtp|post(?:ing)?\\s+(?:to\\s+)?(?:x\\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\\/twitter|twitter)(?:\\s+[a-z0-9_/-]+){0,4}\\s+write\\s+actions?|publish(?:es|ing)?\\s+(?:it\\s+)?(?:to\\s+(?:external|the\\s+(?:[a-z0-9_-]+\\s+){0,3}(?:gallery|issue\\s+tracker)|(?:[a-z0-9_-]+\\s+){0,3}community\\s+gallery)|structured\\s+issues|announcements?|social|newsletters?|over\\s+mcp)|(?:sync(?:ing)?\\s+and\\s+)?export(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:google\\s+sheets?|masterlist|external)|updat(?:e|ing)${SAME_ACTION_OBJECT_GAP}google\\s+sheets?|upload(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:repos?|to\\s+hugging\\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))${SAME_ACTION_OBJECT_GAP}\\b(?:pull\\s+requests?|prs?)\\b|github\\s+release\\s+creation|release\\s+note\\s+publishing|app\\s+store\\s+deployment|payment\\s+processing|publish-to-external-channels)\\b`,
+  "i"
+);
+var HOSTED_WRITE_RE = new RegExp(
+  `\\b(inline\\s+(?:review\\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\\s+(?:an?\\s+|the\\s+)?(?:inline\\s+|review\\s+|pr\\s+|issue\\s+|github\\s+)?(?:comments?|reviews?|replies)\\s+(?:on|to)\\b|review(?:er)?\\s+assignments?|assign(?:s|ing)?\\s+(?:the\\s+)?reviewers?|approval\\s+gating|approv(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?|merges?)\\b|request(?:s|ing)?\\s+changes\\s+on|merg(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?)\\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\\s+(?:stale\\s+|github\\s+|open\\s+)?(?:issues|pull\\s+requests?|prs)\\b|git\\s+push|push(?:es|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:remote|origin|upstream)\\b|(?:push|upload)(?:es|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\bto\\s+(?:the\\s+)?(?:hugging\\s*face\\s+)?hub\\b|hub\\s+persistence|deploy(?:s|ing)?\\s+(?:a\\s+|the\\s+|this\\s+)?(?:preview|branch|site|to\\s+(?:production|vercel|netlify|cloudflare|fly\\.io|heroku|(?:the\\s+)?app\\s+store))\\b|(?:npm|pypi|cargo)\\s+publish|publish(?:es|ing)?\\s+(?:a\\s+|the\\s+)?(?:package|crate|gem|model|dataset)s?\\s+to\\b|trigger(?:s|ing)?\\s+(?:github\\s+)?(?:actions?\\s+)?workflow\\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:shared\\s+|live\\s+)?(?:spreadsheet|google\\s+doc)s?\\b|send(?:s|ing)?\\s+(?:a\\s+|the\\s+)?(?:slack|discord|teams|sms|push)\\s+(?:messages?|notifications?)|contribute\\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\\s+(?:incoming\\s+|open\\s+)?github\\s+(?:issues|pull\\s+requests?|prs)\\b|(?:pull\\s+request|pr)\\s+creation\\b|(?:append|add)(?:s|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\b(?:notes?|comments?)\\s+(?:to|on)\\s+(?:the\\s+)?(?:github\\s+)?(?:issues?|prs?|pull\\s+requests?)\\b)`,
+  "gi"
+);
+var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
+var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
+var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|es|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:s|ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
+function classifyPublishDenyListClass(params) {
+  const { doc, skill } = params;
+  const explicit = asDenyListClass(doc?.denyListClass) ?? asDenyListClass(skill?.denyListClass) ?? asDenyListClass(skill?.frontmatter?.["deny-list-class"]) ?? asDenyListClass(skill?.frontmatter?.["publish-class"]) ?? asDenyListClass(skill?.frontmatter?.["denyListClass"]);
+  if (explicit) return explicit;
+  const skillId = doc?.id ?? skill?.id;
+  if (skillId && Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, skillId)) {
+    return COMMITTED_PUBLISH_DENY_LIST[skillId];
+  }
+  for (const componentId of [
+    ...doc?.suiteComponents ?? [],
+    ...skill?.suiteComponents ?? []
+  ]) {
+    if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, componentId)) {
+      return COMMITTED_PUBLISH_DENY_LIST[componentId];
+    }
+  }
+  const allTags = [...doc?.tags ?? [], ...skill?.tags ?? []];
+  for (const tag of allTags) {
+    const direct = asDenyListClass(tag);
+    if (direct) return direct;
+    const prefixed = tag.replace(/^(?:publish-class|deny-list):/u, "");
+    const fromPrefix = asDenyListClass(prefixed);
+    if (fromPrefix) return fromPrefix;
+  }
+  const corpus = [
+    doc?.id ?? skill?.id ?? "",
+    doc?.name ?? skill?.name ?? "",
+    doc?.genericSkillRef ?? skill?.genericSkillRef ?? "",
+    ...allTags,
+    doc?.description ?? skill?.description ?? ""
+  ].join(" ");
+  if (hasUnnegatedMatch(corpus, EXTERNAL_PUBLISH_RE)) {
+    return PublishDenyListClasses.publishToExternalChannels;
+  }
+  if (hasUnnegatedMatch(corpus, HOSTED_WRITE_RE)) {
+    return PublishDenyListClasses.publishToExternalChannels;
+  }
+  if (hasUnnegatedMatch(corpus, SECRET_BEARING_WRITE_RE)) {
+    return PublishDenyListClasses.secretBearingWrites;
+  }
+  if (hasUnnegatedMatch(corpus, DESTRUCTIVE_INFRA_RE)) {
+    return PublishDenyListClasses.destructiveInfraMutation;
+  }
+  if (hasUnnegatedMatch(corpus, IRREVERSIBLE_MIGRATION_RE)) {
+    return PublishDenyListClasses.schemaQueueMigrations;
+  }
+  return null;
+}
+function isExternalUnreviewedSource(params) {
+  if (params.indexOrigin === "committed" || params.canonical === true) {
+    return false;
+  }
+  if (params.source?.startsWith("memory://")) {
+    return false;
+  }
+  if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, params.skillId)) {
+    return false;
+  }
+  if (params.hasReviewedDenyListClass) {
+    return false;
+  }
+  return params.indexOrigin === "fetched";
+}
+function resolveGateCard(params) {
+  const manifestEntry = params.manifest?.entries.find(
+    (entry) => entry.id === params.skillId
+  );
+  const externalUnreviewedSource = params.externalUnreviewedSource !== void 0 ? params.externalUnreviewedSource : params.sourceMeta ? isExternalUnreviewedSource({
+    skillId: params.skillId,
+    indexOrigin: params.sourceMeta.indexOrigin ?? null,
+    source: params.sourceMeta.source ?? null,
+    canonical: params.sourceMeta.canonical ?? null,
+    hasReviewedDenyListClass: Boolean(
+      params.doc?.denyListClass ?? params.skill?.denyListClass
+    )
+  }) : false;
+  return Object.freeze({
+    skillId: params.skillId,
+    lane: classifyCardLane({
+      doc: params.doc,
+      skill: params.skill,
+      arbor: params.arbor,
+      manifestEntry
+    }),
+    denyListClass: classifyPublishDenyListClass({
+      doc: params.doc,
+      skill: params.skill
+    }),
+    ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {}
+  });
+}
+var IN_PROGRESS_UNIT_STATES = /* @__PURE__ */ new Set([
+  WorkUnitStates.active,
+  WorkUnitStates.verifying,
+  WorkUnitStates.recovering,
+  WorkUnitStates.reopened
+]);
+function resolveActiveWorkUnit(unitsState, trace2) {
+  if (!unitsState) return null;
+  for (let i = trace2.length - 1; i >= 0; i--) {
+    const workUnitId = trace2[i]?.workUnit;
+    if (!workUnitId) continue;
+    const unit = unitsState.units.find((u) => u.id === workUnitId);
+    if (unit && (IN_PROGRESS_UNIT_STATES.has(unit.state) || unit.state === WorkUnitStates.needsHuman)) {
+      return unit;
+    }
+  }
+  const active = unitsState.units.find(
+    (u) => IN_PROGRESS_UNIT_STATES.has(u.state)
+  );
+  if (active) return active;
+  return unitsState.units.find((u) => u.state === WorkUnitStates.needsHuman) ?? null;
+}
+
+// packages/skill-summon/src/zero-cut.ts
+var ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
+function zeroCutFromEnv(env = process.env) {
+  return normalizeZeroCut(env[ZERO_CUT_ENV]);
+}
+function normalizeZeroCut(raw) {
+  return typeof raw === "string" && raw.trim().toLowerCase() === "all" ? "all" : "temporary";
+}
+var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is configured, which cuts every skill summon, including manual /summon and previews. Summoning is available again in a new session once zero_cuts is temporary (the user's plugin setting, or SKILL_HEAVEN_ZERO_CUTS for a claude-zero launch).";
+
+// node_modules/zod/v4/mini/schemas.js
+var ZodMiniType = /* @__PURE__ */ $constructor("ZodMiniType", (inst, def) => {
+  if (!inst._zod)
+    throw new Error("Uninitialized schema in ZodMiniType.");
+  $ZodType.init(inst, def);
+  inst.def = def;
+  inst.parse = (data, params) => parse(inst, data, params, { callee: inst.parse });
+  inst.safeParse = (data, params) => safeParse(inst, data, params);
+  inst.parseAsync = async (data, params) => parseAsync(inst, data, params, { callee: inst.parseAsync });
+  inst.safeParseAsync = async (data, params) => safeParseAsync(inst, data, params);
+  inst.check = (...checks) => {
+    return inst.clone(
+      {
+        ...def,
+        checks: [
+          ...def.checks ?? [],
+          ...checks.map((ch) => typeof ch === "function" ? { _zod: { check: ch, def: { check: "custom" }, onattach: [] } } : ch)
+        ]
+      }
+      // { parent: true }
+    );
+  };
+  inst.clone = (_def, params) => clone(inst, _def, params);
+  inst.brand = () => inst;
+  inst.register = ((reg, meta) => {
+    reg.add(inst, meta);
+    return inst;
+  });
+});
+var ZodMiniObject = /* @__PURE__ */ $constructor("ZodMiniObject", (inst, def) => {
+  $ZodObject.init(inst, def);
+  ZodMiniType.init(inst, def);
+  util_exports.defineLazy(inst, "shape", () => def.shape);
+});
+function object3(shape, params) {
+  const def = {
+    type: "object",
+    get shape() {
+      util_exports.assignProp(this, "shape", { ...shape });
+      return this.shape;
+    },
+    ...util_exports.normalizeParams(params)
+  };
+  return new ZodMiniObject(def);
+}
+
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/zod-compat.js
+function isZ4Schema(s) {
+  const schema2 = s;
+  return !!schema2._zod;
+}
+function objectFromShape(shape) {
+  const values = Object.values(shape);
+  if (values.length === 0)
+    return object3({});
+  const allV4 = values.every(isZ4Schema);
+  const allV3 = values.every((s) => !isZ4Schema(s));
+  if (allV4)
+    return object3(shape);
+  if (allV3)
+    return objectType(shape);
+  throw new Error("Mixed Zod versions detected in object shape.");
+}
+function safeParse3(schema2, data) {
+  if (isZ4Schema(schema2)) {
+    const result2 = safeParse(schema2, data);
+    return result2;
+  }
+  const v3Schema = schema2;
+  const result = v3Schema.safeParse(data);
+  return result;
+}
+async function safeParseAsync3(schema2, data) {
+  if (isZ4Schema(schema2)) {
+    const result2 = await safeParseAsync(schema2, data);
+    return result2;
+  }
+  const v3Schema = schema2;
+  const result = await v3Schema.safeParseAsync(data);
+  return result;
+}
+function getObjectShape(schema2) {
+  if (!schema2)
+    return void 0;
+  let rawShape;
+  if (isZ4Schema(schema2)) {
+    const v4Schema = schema2;
+    rawShape = v4Schema._zod?.def?.shape;
+  } else {
+    const v3Schema = schema2;
+    rawShape = v3Schema.shape;
+  }
+  if (!rawShape)
+    return void 0;
+  if (typeof rawShape === "function") {
+    try {
+      return rawShape();
+    } catch {
+      return void 0;
+    }
+  }
+  return rawShape;
+}
+function normalizeObjectSchema(schema2) {
+  if (!schema2)
+    return void 0;
+  if (typeof schema2 === "object") {
+    const asV3 = schema2;
+    const asV4 = schema2;
+    if (!asV3._def && !asV4._zod) {
+      const values = Object.values(schema2);
+      if (values.length > 0 && values.every((v) => typeof v === "object" && v !== null && (v._def !== void 0 || v._zod !== void 0 || typeof v.parse === "function"))) {
+        return objectFromShape(schema2);
+      }
+    }
+  }
+  if (isZ4Schema(schema2)) {
+    const v4Schema = schema2;
+    const def = v4Schema._zod?.def;
+    if (def && (def.type === "object" || def.shape !== void 0)) {
+      return schema2;
+    }
+  } else {
+    const v3Schema = schema2;
+    if (v3Schema.shape !== void 0) {
+      return schema2;
+    }
+  }
+  return void 0;
+}
+function getDotPath(path13) {
+  if (path13.length === 0) {
+    return "object root";
+  }
+  return path13.reduce((acc, seg, index) => {
+    if (index === 0) {
+      return String(seg);
+    }
+    if (typeof seg === "number") {
+      return `${acc}[${seg}]`;
+    }
+    return `${acc}.${seg}`;
+  }, "");
+}
+function getParseErrorMessage(error2) {
+  if (error2 && typeof error2 === "object") {
+    if ("issues" in error2 && Array.isArray(error2.issues) && error2.issues.length > 0) {
+      return error2.issues.map((i) => {
+        if (!i.path?.length) {
+          return i.message;
+        }
+        return `${i.message} at ${getDotPath(i.path)}`;
+      }).join("\n");
+    }
+    if ("message" in error2 && typeof error2.message === "string") {
+      return error2.message;
+    }
+    try {
+      return JSON.stringify(error2);
+    } catch {
+      return String(error2);
+    }
+  }
+  return String(error2);
+}
+function getSchemaDescription(schema2) {
+  return schema2.description;
+}
+function isSchemaOptional(schema2) {
+  if (isZ4Schema(schema2)) {
+    const v4Schema = schema2;
+    return v4Schema._zod?.def?.type === "optional";
+  }
+  const v3Schema = schema2;
+  if (typeof schema2.isOptional === "function") {
+    return schema2.isOptional();
+  }
+  return v3Schema._def?.typeName === "ZodOptional";
+}
+function getLiteralValue(schema2) {
+  if (isZ4Schema(schema2)) {
+    const v4Schema = schema2;
+    const def2 = v4Schema._zod?.def;
+    if (def2) {
+      if (def2.value !== void 0)
+        return def2.value;
+      if (Array.isArray(def2.values) && def2.values.length > 0) {
+        return def2.values[0];
+      }
+    }
+  }
+  const v3Schema = schema2;
+  const def = v3Schema._def;
+  if (def) {
+    if (def.value !== void 0)
+      return def.value;
+    if (Array.isArray(def.values) && def.values.length > 0) {
+      return def.values[0];
+    }
+  }
+  const directValue = schema2.value;
+  if (directValue !== void 0)
+    return directValue;
+  return void 0;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/Options.js
+var ignoreOverride = /* @__PURE__ */ Symbol("Let zodToJsonSchema decide on which parser to use");
+var defaultOptions = {
+  name: void 0,
+  $refStrategy: "root",
+  basePath: ["#"],
+  effectStrategy: "input",
+  pipeStrategy: "all",
+  dateStrategy: "format:date-time",
+  mapStrategy: "entries",
+  removeAdditionalStrategy: "passthrough",
+  allowedAdditionalProperties: true,
+  rejectedAdditionalProperties: false,
+  definitionPath: "definitions",
+  target: "jsonSchema7",
+  strictUnions: false,
+  definitions: {},
+  errorMessages: false,
+  markdownDescription: false,
+  patternStrategy: "escape",
+  applyRegexFlags: false,
+  emailStrategy: "format:email",
+  base64Strategy: "contentEncoding:base64",
+  nameStrategy: "ref",
+  openAiAnyTypeName: "OpenAiAnyType"
+};
+var getDefaultOptions = (options) => typeof options === "string" ? {
+  ...defaultOptions,
+  name: options
+} : {
+  ...defaultOptions,
+  ...options
+};
+
+// node_modules/zod-to-json-schema/dist/esm/Refs.js
+var getRefs = (options) => {
+  const _options = getDefaultOptions(options);
+  const currentPath = _options.name !== void 0 ? [..._options.basePath, _options.definitionPath, _options.name] : _options.basePath;
+  return {
+    ..._options,
+    flags: { hasReferencedOpenAiAnyType: false },
+    currentPath,
+    propertyPath: void 0,
+    seen: new Map(Object.entries(_options.definitions).map(([name, def]) => [
+      def._def,
+      {
+        def: def._def,
+        path: [..._options.basePath, _options.definitionPath, name],
+        // Resolution of references will be forced even though seen, so it's ok that the schema is undefined here for now.
+        jsonSchema: void 0
+      }
+    ]))
+  };
+};
+
+// node_modules/zod-to-json-schema/dist/esm/errorMessages.js
+function addErrorMessage(res, key, errorMessage7, refs) {
+  if (!refs?.errorMessages)
+    return;
+  if (errorMessage7) {
+    res.errorMessage = {
+      ...res.errorMessage,
+      [key]: errorMessage7
+    };
+  }
+}
+function setResponseValueAndErrors(res, key, value, errorMessage7, refs) {
+  res[key] = value;
+  addErrorMessage(res, key, errorMessage7, refs);
+}
+
+// node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
+var getRelativePath = (pathA, pathB) => {
+  let i = 0;
+  for (; i < pathA.length && i < pathB.length; i++) {
+    if (pathA[i] !== pathB[i])
+      break;
+  }
+  return [(pathA.length - i).toString(), ...pathB.slice(i)].join("/");
+};
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/any.js
+function parseAnyDef(refs) {
+  if (refs.target !== "openAi") {
+    return {};
+  }
+  const anyDefinitionPath = [
+    ...refs.basePath,
+    refs.definitionPath,
+    refs.openAiAnyTypeName
+  ];
+  refs.flags.hasReferencedOpenAiAnyType = true;
+  return {
+    $ref: refs.$refStrategy === "relative" ? getRelativePath(anyDefinitionPath, refs.currentPath) : anyDefinitionPath.join("/")
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/array.js
+function parseArrayDef(def, refs) {
+  const res = {
+    type: "array"
+  };
+  if (def.type?._def && def.type?._def?.typeName !== ZodFirstPartyTypeKind.ZodAny) {
+    res.items = parseDef(def.type._def, {
+      ...refs,
+      currentPath: [...refs.currentPath, "items"]
+    });
+  }
+  if (def.minLength) {
+    setResponseValueAndErrors(res, "minItems", def.minLength.value, def.minLength.message, refs);
+  }
+  if (def.maxLength) {
+    setResponseValueAndErrors(res, "maxItems", def.maxLength.value, def.maxLength.message, refs);
+  }
+  if (def.exactLength) {
+    setResponseValueAndErrors(res, "minItems", def.exactLength.value, def.exactLength.message, refs);
+    setResponseValueAndErrors(res, "maxItems", def.exactLength.value, def.exactLength.message, refs);
+  }
+  return res;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/bigint.js
+function parseBigintDef(def, refs) {
+  const res = {
+    type: "integer",
+    format: "int64"
+  };
+  if (!def.checks)
+    return res;
+  for (const check2 of def.checks) {
+    switch (check2.kind) {
+      case "min":
+        if (refs.target === "jsonSchema7") {
+          if (check2.inclusive) {
+            setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
+          } else {
+            setResponseValueAndErrors(res, "exclusiveMinimum", check2.value, check2.message, refs);
+          }
+        } else {
+          if (!check2.inclusive) {
+            res.exclusiveMinimum = true;
+          }
+          setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
+        }
+        break;
+      case "max":
+        if (refs.target === "jsonSchema7") {
+          if (check2.inclusive) {
+            setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
+          } else {
+            setResponseValueAndErrors(res, "exclusiveMaximum", check2.value, check2.message, refs);
+          }
+        } else {
+          if (!check2.inclusive) {
+            res.exclusiveMaximum = true;
+          }
+          setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
+        }
+        break;
+      case "multipleOf":
+        setResponseValueAndErrors(res, "multipleOf", check2.value, check2.message, refs);
+        break;
+    }
+  }
+  return res;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/boolean.js
+function parseBooleanDef() {
+  return {
+    type: "boolean"
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/branded.js
+function parseBrandedDef(_def, refs) {
+  return parseDef(_def.type._def, refs);
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/catch.js
+var parseCatchDef = (def, refs) => {
+  return parseDef(def.innerType._def, refs);
+};
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/date.js
+function parseDateDef(def, refs, overrideDateStrategy) {
+  const strategy = overrideDateStrategy ?? refs.dateStrategy;
+  if (Array.isArray(strategy)) {
+    return {
+      anyOf: strategy.map((item, i) => parseDateDef(def, refs, item))
+    };
+  }
+  switch (strategy) {
+    case "string":
+    case "format:date-time":
+      return {
+        type: "string",
+        format: "date-time"
+      };
+    case "format:date":
+      return {
+        type: "string",
+        format: "date"
+      };
+    case "integer":
+      return integerDateParser(def, refs);
+  }
+}
+var integerDateParser = (def, refs) => {
+  const res = {
+    type: "integer",
+    format: "unix-time"
+  };
+  if (refs.target === "openApi3") {
+    return res;
+  }
+  for (const check2 of def.checks) {
+    switch (check2.kind) {
+      case "min":
+        setResponseValueAndErrors(
+          res,
+          "minimum",
+          check2.value,
+          // This is in milliseconds
+          check2.message,
+          refs
+        );
+        break;
+      case "max":
+        setResponseValueAndErrors(
+          res,
+          "maximum",
+          check2.value,
+          // This is in milliseconds
+          check2.message,
+          refs
+        );
+        break;
+    }
+  }
+  return res;
+};
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/default.js
+function parseDefaultDef(_def, refs) {
+  return {
+    ...parseDef(_def.innerType._def, refs),
+    default: _def.defaultValue()
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/effects.js
+function parseEffectsDef(_def, refs) {
+  return refs.effectStrategy === "input" ? parseDef(_def.schema._def, refs) : parseAnyDef(refs);
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/enum.js
+function parseEnumDef(def) {
+  return {
+    type: "string",
+    enum: Array.from(def.values)
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/intersection.js
+var isJsonSchema7AllOfType = (type) => {
+  if ("type" in type && type.type === "string")
+    return false;
+  return "allOf" in type;
+};
+function parseIntersectionDef(def, refs) {
+  const allOf = [
+    parseDef(def.left._def, {
+      ...refs,
+      currentPath: [...refs.currentPath, "allOf", "0"]
+    }),
+    parseDef(def.right._def, {
+      ...refs,
+      currentPath: [...refs.currentPath, "allOf", "1"]
+    })
+  ].filter((x) => !!x);
+  let unevaluatedProperties = refs.target === "jsonSchema2019-09" ? { unevaluatedProperties: false } : void 0;
+  const mergedAllOf = [];
+  allOf.forEach((schema2) => {
+    if (isJsonSchema7AllOfType(schema2)) {
+      mergedAllOf.push(...schema2.allOf);
+      if (schema2.unevaluatedProperties === void 0) {
+        unevaluatedProperties = void 0;
+      }
+    } else {
+      let nestedSchema = schema2;
+      if ("additionalProperties" in schema2 && schema2.additionalProperties === false) {
+        const { additionalProperties, ...rest } = schema2;
+        nestedSchema = rest;
+      } else {
+        unevaluatedProperties = void 0;
+      }
+      mergedAllOf.push(nestedSchema);
+    }
+  });
+  return mergedAllOf.length ? {
+    allOf: mergedAllOf,
+    ...unevaluatedProperties
+  } : void 0;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/literal.js
+function parseLiteralDef(def, refs) {
+  const parsedType2 = typeof def.value;
+  if (parsedType2 !== "bigint" && parsedType2 !== "number" && parsedType2 !== "boolean" && parsedType2 !== "string") {
+    return {
+      type: Array.isArray(def.value) ? "array" : "object"
+    };
+  }
+  if (refs.target === "openApi3") {
+    return {
+      type: parsedType2 === "bigint" ? "integer" : parsedType2,
+      enum: [def.value]
+    };
+  }
+  return {
+    type: parsedType2 === "bigint" ? "integer" : parsedType2,
+    const: def.value
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/string.js
+var emojiRegex2 = void 0;
+var zodPatterns = {
+  /**
+   * `c` was changed to `[cC]` to replicate /i flag
+   */
+  cuid: /^[cC][^\s-]{8,}$/,
+  cuid2: /^[0-9a-z]+$/,
+  ulid: /^[0-9A-HJKMNP-TV-Z]{26}$/,
+  /**
+   * `a-z` was added to replicate /i flag
+   */
+  email: /^(?!\.)(?!.*\.\.)([a-zA-Z0-9_'+\-\.]*)[a-zA-Z0-9_+-]@([a-zA-Z0-9][a-zA-Z0-9\-]*\.)+[a-zA-Z]{2,}$/,
+  /**
+   * Constructed a valid Unicode RegExp
+   *
+   * Lazily instantiate since this type of regex isn't supported
+   * in all envs (e.g. React Native).
+   *
+   * See:
+   * https://github.com/colinhacks/zod/issues/2433
+   * Fix in Zod:
+   * https://github.com/colinhacks/zod/commit/9340fd51e48576a75adc919bff65dbc4a5d4c99b
+   */
+  emoji: () => {
+    if (emojiRegex2 === void 0) {
+      emojiRegex2 = RegExp("^(\\p{Extended_Pictographic}|\\p{Emoji_Component})+$", "u");
+    }
+    return emojiRegex2;
+  },
+  /**
+   * Unused
+   */
+  uuid: /^[0-9a-fA-F]{8}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{4}\b-[0-9a-fA-F]{12}$/,
+  /**
+   * Unused
+   */
+  ipv4: /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/,
+  ipv4Cidr: /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\/(3[0-2]|[12]?[0-9])$/,
+  /**
+   * Unused
+   */
+  ipv6: /^(([a-f0-9]{1,4}:){7}|::([a-f0-9]{1,4}:){0,6}|([a-f0-9]{1,4}:){1}:([a-f0-9]{1,4}:){0,5}|([a-f0-9]{1,4}:){2}:([a-f0-9]{1,4}:){0,4}|([a-f0-9]{1,4}:){3}:([a-f0-9]{1,4}:){0,3}|([a-f0-9]{1,4}:){4}:([a-f0-9]{1,4}:){0,2}|([a-f0-9]{1,4}:){5}:([a-f0-9]{1,4}:){0,1})([a-f0-9]{1,4}|(((25[0-5])|(2[0-4][0-9])|(1[0-9]{2})|([0-9]{1,2}))\.){3}((25[0-5])|(2[0-4][0-9])|(1[0-9]{2})|([0-9]{1,2})))$/,
+  ipv6Cidr: /^(([0-9a-fA-F]{1,4}:){7,7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:)|fe80:(:[0-9a-fA-F]{0,4}){0,4}%[0-9a-zA-Z]{1,}|::(ffff(:0{1,4}){0,1}:){0,1}((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])|([0-9a-fA-F]{1,4}:){1,4}:((25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9])\.){3,3}(25[0-5]|(2[0-4]|1{0,1}[0-9]){0,1}[0-9]))\/(12[0-8]|1[01][0-9]|[1-9]?[0-9])$/,
+  base64: /^([0-9a-zA-Z+/]{4})*(([0-9a-zA-Z+/]{2}==)|([0-9a-zA-Z+/]{3}=))?$/,
+  base64url: /^([0-9a-zA-Z-_]{4})*(([0-9a-zA-Z-_]{2}(==)?)|([0-9a-zA-Z-_]{3}(=)?))?$/,
+  nanoid: /^[a-zA-Z0-9_-]{21}$/,
+  jwt: /^[A-Za-z0-9-_]+\.[A-Za-z0-9-_]+\.[A-Za-z0-9-_]*$/
+};
+function parseStringDef(def, refs) {
+  const res = {
+    type: "string"
+  };
+  if (def.checks) {
+    for (const check2 of def.checks) {
+      switch (check2.kind) {
+        case "min":
+          setResponseValueAndErrors(res, "minLength", typeof res.minLength === "number" ? Math.max(res.minLength, check2.value) : check2.value, check2.message, refs);
+          break;
+        case "max":
+          setResponseValueAndErrors(res, "maxLength", typeof res.maxLength === "number" ? Math.min(res.maxLength, check2.value) : check2.value, check2.message, refs);
+          break;
+        case "email":
+          switch (refs.emailStrategy) {
+            case "format:email":
+              addFormat(res, "email", check2.message, refs);
+              break;
+            case "format:idn-email":
+              addFormat(res, "idn-email", check2.message, refs);
+              break;
+            case "pattern:zod":
+              addPattern(res, zodPatterns.email, check2.message, refs);
+              break;
+          }
+          break;
+        case "url":
+          addFormat(res, "uri", check2.message, refs);
+          break;
+        case "uuid":
+          addFormat(res, "uuid", check2.message, refs);
+          break;
+        case "regex":
+          addPattern(res, check2.regex, check2.message, refs);
+          break;
+        case "cuid":
+          addPattern(res, zodPatterns.cuid, check2.message, refs);
+          break;
+        case "cuid2":
+          addPattern(res, zodPatterns.cuid2, check2.message, refs);
+          break;
+        case "startsWith":
+          addPattern(res, RegExp(`^${escapeLiteralCheckValue(check2.value, refs)}`), check2.message, refs);
+          break;
+        case "endsWith":
+          addPattern(res, RegExp(`${escapeLiteralCheckValue(check2.value, refs)}$`), check2.message, refs);
+          break;
+        case "datetime":
+          addFormat(res, "date-time", check2.message, refs);
+          break;
+        case "date":
+          addFormat(res, "date", check2.message, refs);
+          break;
+        case "time":
+          addFormat(res, "time", check2.message, refs);
+          break;
+        case "duration":
+          addFormat(res, "duration", check2.message, refs);
+          break;
+        case "length":
+          setResponseValueAndErrors(res, "minLength", typeof res.minLength === "number" ? Math.max(res.minLength, check2.value) : check2.value, check2.message, refs);
+          setResponseValueAndErrors(res, "maxLength", typeof res.maxLength === "number" ? Math.min(res.maxLength, check2.value) : check2.value, check2.message, refs);
+          break;
+        case "includes": {
+          addPattern(res, RegExp(escapeLiteralCheckValue(check2.value, refs)), check2.message, refs);
+          break;
+        }
+        case "ip": {
+          if (check2.version !== "v6") {
+            addFormat(res, "ipv4", check2.message, refs);
+          }
+          if (check2.version !== "v4") {
+            addFormat(res, "ipv6", check2.message, refs);
+          }
+          break;
+        }
+        case "base64url":
+          addPattern(res, zodPatterns.base64url, check2.message, refs);
+          break;
+        case "jwt":
+          addPattern(res, zodPatterns.jwt, check2.message, refs);
+          break;
+        case "cidr": {
+          if (check2.version !== "v6") {
+            addPattern(res, zodPatterns.ipv4Cidr, check2.message, refs);
+          }
+          if (check2.version !== "v4") {
+            addPattern(res, zodPatterns.ipv6Cidr, check2.message, refs);
+          }
+          break;
+        }
+        case "emoji":
+          addPattern(res, zodPatterns.emoji(), check2.message, refs);
+          break;
+        case "ulid": {
+          addPattern(res, zodPatterns.ulid, check2.message, refs);
+          break;
+        }
+        case "base64": {
+          switch (refs.base64Strategy) {
+            case "format:binary": {
+              addFormat(res, "binary", check2.message, refs);
+              break;
+            }
+            case "contentEncoding:base64": {
+              setResponseValueAndErrors(res, "contentEncoding", "base64", check2.message, refs);
+              break;
+            }
+            case "pattern:zod": {
+              addPattern(res, zodPatterns.base64, check2.message, refs);
+              break;
+            }
+          }
+          break;
+        }
+        case "nanoid": {
+          addPattern(res, zodPatterns.nanoid, check2.message, refs);
+        }
+        case "toLowerCase":
+        case "toUpperCase":
+        case "trim":
+          break;
+        default:
+          /* @__PURE__ */ ((_) => {
+          })(check2);
+      }
+    }
+  }
+  return res;
+}
+function escapeLiteralCheckValue(literal2, refs) {
+  return refs.patternStrategy === "escape" ? escapeNonAlphaNumeric(literal2) : literal2;
+}
+var ALPHA_NUMERIC = new Set("ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvxyz0123456789");
+function escapeNonAlphaNumeric(source) {
+  let result = "";
+  for (let i = 0; i < source.length; i++) {
+    if (!ALPHA_NUMERIC.has(source[i])) {
+      result += "\\";
+    }
+    result += source[i];
+  }
+  return result;
+}
+function addFormat(schema2, value, message, refs) {
+  if (schema2.format || schema2.anyOf?.some((x) => x.format)) {
+    if (!schema2.anyOf) {
+      schema2.anyOf = [];
+    }
+    if (schema2.format) {
+      schema2.anyOf.push({
+        format: schema2.format,
+        ...schema2.errorMessage && refs.errorMessages && {
+          errorMessage: { format: schema2.errorMessage.format }
+        }
+      });
+      delete schema2.format;
+      if (schema2.errorMessage) {
+        delete schema2.errorMessage.format;
+        if (Object.keys(schema2.errorMessage).length === 0) {
+          delete schema2.errorMessage;
+        }
+      }
+    }
+    schema2.anyOf.push({
+      format: value,
+      ...message && refs.errorMessages && { errorMessage: { format: message } }
+    });
+  } else {
+    setResponseValueAndErrors(schema2, "format", value, message, refs);
+  }
+}
+function addPattern(schema2, regex, message, refs) {
+  if (schema2.pattern || schema2.allOf?.some((x) => x.pattern)) {
+    if (!schema2.allOf) {
+      schema2.allOf = [];
+    }
+    if (schema2.pattern) {
+      schema2.allOf.push({
+        pattern: schema2.pattern,
+        ...schema2.errorMessage && refs.errorMessages && {
+          errorMessage: { pattern: schema2.errorMessage.pattern }
+        }
+      });
+      delete schema2.pattern;
+      if (schema2.errorMessage) {
+        delete schema2.errorMessage.pattern;
+        if (Object.keys(schema2.errorMessage).length === 0) {
+          delete schema2.errorMessage;
+        }
+      }
+    }
+    schema2.allOf.push({
+      pattern: stringifyRegExpWithFlags(regex, refs),
+      ...message && refs.errorMessages && { errorMessage: { pattern: message } }
+    });
+  } else {
+    setResponseValueAndErrors(schema2, "pattern", stringifyRegExpWithFlags(regex, refs), message, refs);
+  }
+}
+function stringifyRegExpWithFlags(regex, refs) {
+  if (!refs.applyRegexFlags || !regex.flags) {
+    return regex.source;
+  }
+  const flags = {
+    i: regex.flags.includes("i"),
+    m: regex.flags.includes("m"),
+    s: regex.flags.includes("s")
+    // `.` matches newlines
+  };
+  const source = flags.i ? regex.source.toLowerCase() : regex.source;
+  let pattern2 = "";
+  let isEscaped = false;
+  let inCharGroup = false;
+  let inCharRange = false;
+  for (let i = 0; i < source.length; i++) {
+    if (isEscaped) {
+      pattern2 += source[i];
+      isEscaped = false;
+      continue;
+    }
+    if (flags.i) {
+      if (inCharGroup) {
+        if (source[i].match(/[a-z]/)) {
+          if (inCharRange) {
+            pattern2 += source[i];
+            pattern2 += `${source[i - 2]}-${source[i]}`.toUpperCase();
+            inCharRange = false;
+          } else if (source[i + 1] === "-" && source[i + 2]?.match(/[a-z]/)) {
+            pattern2 += source[i];
+            inCharRange = true;
+          } else {
+            pattern2 += `${source[i]}${source[i].toUpperCase()}`;
+          }
+          continue;
+        }
+      } else if (source[i].match(/[a-z]/)) {
+        pattern2 += `[${source[i]}${source[i].toUpperCase()}]`;
+        continue;
+      }
+    }
+    if (flags.m) {
+      if (source[i] === "^") {
+        pattern2 += `(^|(?<=[\r
+]))`;
+        continue;
+      } else if (source[i] === "$") {
+        pattern2 += `($|(?=[\r
+]))`;
+        continue;
+      }
+    }
+    if (flags.s && source[i] === ".") {
+      pattern2 += inCharGroup ? `${source[i]}\r
+` : `[${source[i]}\r
+]`;
+      continue;
+    }
+    pattern2 += source[i];
+    if (source[i] === "\\") {
+      isEscaped = true;
+    } else if (inCharGroup && source[i] === "]") {
+      inCharGroup = false;
+    } else if (!inCharGroup && source[i] === "[") {
+      inCharGroup = true;
+    }
+  }
+  try {
+    new RegExp(pattern2);
+  } catch {
+    console.warn(`Could not convert regex pattern at ${refs.currentPath.join("/")} to a flag-independent form! Falling back to the flag-ignorant source`);
+    return regex.source;
+  }
+  return pattern2;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/record.js
+function parseRecordDef(def, refs) {
+  if (refs.target === "openAi") {
+    console.warn("Warning: OpenAI may not support records in schemas! Try an array of key-value pairs instead.");
+  }
+  if (refs.target === "openApi3" && def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodEnum) {
+    return {
+      type: "object",
+      required: def.keyType._def.values,
+      properties: def.keyType._def.values.reduce((acc, key) => ({
+        ...acc,
+        [key]: parseDef(def.valueType._def, {
+          ...refs,
+          currentPath: [...refs.currentPath, "properties", key]
+        }) ?? parseAnyDef(refs)
+      }), {}),
+      additionalProperties: refs.rejectedAdditionalProperties
+    };
+  }
+  const schema2 = {
+    type: "object",
+    additionalProperties: parseDef(def.valueType._def, {
+      ...refs,
+      currentPath: [...refs.currentPath, "additionalProperties"]
+    }) ?? refs.allowedAdditionalProperties
+  };
+  if (refs.target === "openApi3") {
+    return schema2;
+  }
+  if (def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodString && def.keyType._def.checks?.length) {
+    const { type, ...keyType } = parseStringDef(def.keyType._def, refs);
+    return {
+      ...schema2,
+      propertyNames: keyType
+    };
+  } else if (def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodEnum) {
+    return {
+      ...schema2,
+      propertyNames: {
+        enum: def.keyType._def.values
+      }
+    };
+  } else if (def.keyType?._def.typeName === ZodFirstPartyTypeKind.ZodBranded && def.keyType._def.type._def.typeName === ZodFirstPartyTypeKind.ZodString && def.keyType._def.type._def.checks?.length) {
+    const { type, ...keyType } = parseBrandedDef(def.keyType._def, refs);
+    return {
+      ...schema2,
+      propertyNames: keyType
+    };
+  }
+  return schema2;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/map.js
+function parseMapDef(def, refs) {
+  if (refs.mapStrategy === "record") {
+    return parseRecordDef(def, refs);
+  }
+  const keys = parseDef(def.keyType._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "items", "items", "0"]
+  }) || parseAnyDef(refs);
+  const values = parseDef(def.valueType._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "items", "items", "1"]
+  }) || parseAnyDef(refs);
+  return {
+    type: "array",
+    maxItems: 125,
+    items: {
+      type: "array",
+      items: [keys, values],
+      minItems: 2,
+      maxItems: 2
+    }
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/nativeEnum.js
+function parseNativeEnumDef(def) {
+  const object4 = def.values;
+  const actualKeys = Object.keys(def.values).filter((key) => {
+    return typeof object4[object4[key]] !== "number";
+  });
+  const actualValues = actualKeys.map((key) => object4[key]);
+  const parsedTypes = Array.from(new Set(actualValues.map((values) => typeof values)));
+  return {
+    type: parsedTypes.length === 1 ? parsedTypes[0] === "string" ? "string" : "number" : ["string", "number"],
+    enum: actualValues
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/never.js
+function parseNeverDef(refs) {
+  return refs.target === "openAi" ? void 0 : {
+    not: parseAnyDef({
+      ...refs,
+      currentPath: [...refs.currentPath, "not"]
+    })
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/null.js
+function parseNullDef(refs) {
+  return refs.target === "openApi3" ? {
+    enum: ["null"],
+    nullable: true
+  } : {
+    type: "null"
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/union.js
+var primitiveMappings = {
+  ZodString: "string",
+  ZodNumber: "number",
+  ZodBigInt: "integer",
+  ZodBoolean: "boolean",
+  ZodNull: "null"
+};
+function parseUnionDef(def, refs) {
+  if (refs.target === "openApi3")
+    return asAnyOf(def, refs);
+  const options = def.options instanceof Map ? Array.from(def.options.values()) : def.options;
+  if (options.every((x) => x._def.typeName in primitiveMappings && (!x._def.checks || !x._def.checks.length))) {
+    const types = options.reduce((types2, x) => {
+      const type = primitiveMappings[x._def.typeName];
+      return type && !types2.includes(type) ? [...types2, type] : types2;
+    }, []);
+    return {
+      type: types.length > 1 ? types : types[0]
+    };
+  } else if (options.every((x) => x._def.typeName === "ZodLiteral" && !x.description)) {
+    const types = options.reduce((acc, x) => {
+      const type = typeof x._def.value;
+      switch (type) {
+        case "string":
+        case "number":
+        case "boolean":
+          return [...acc, type];
+        case "bigint":
+          return [...acc, "integer"];
+        case "object":
+          if (x._def.value === null)
+            return [...acc, "null"];
+        case "symbol":
+        case "undefined":
+        case "function":
+        default:
+          return acc;
+      }
+    }, []);
+    if (types.length === options.length) {
+      const uniqueTypes = types.filter((x, i, a) => a.indexOf(x) === i);
+      return {
+        type: uniqueTypes.length > 1 ? uniqueTypes : uniqueTypes[0],
+        enum: options.reduce((acc, x) => {
+          return acc.includes(x._def.value) ? acc : [...acc, x._def.value];
+        }, [])
+      };
+    }
+  } else if (options.every((x) => x._def.typeName === "ZodEnum")) {
+    return {
+      type: "string",
+      enum: options.reduce((acc, x) => [
+        ...acc,
+        ...x._def.values.filter((x2) => !acc.includes(x2))
+      ], [])
+    };
+  }
+  return asAnyOf(def, refs);
+}
+var asAnyOf = (def, refs) => {
+  const anyOf = (def.options instanceof Map ? Array.from(def.options.values()) : def.options).map((x, i) => parseDef(x._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "anyOf", `${i}`]
+  })).filter((x) => !!x && (!refs.strictUnions || typeof x === "object" && Object.keys(x).length > 0));
+  return anyOf.length ? { anyOf } : void 0;
+};
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/nullable.js
+function parseNullableDef(def, refs) {
+  if (["ZodString", "ZodNumber", "ZodBigInt", "ZodBoolean", "ZodNull"].includes(def.innerType._def.typeName) && (!def.innerType._def.checks || !def.innerType._def.checks.length)) {
+    if (refs.target === "openApi3") {
+      return {
+        type: primitiveMappings[def.innerType._def.typeName],
+        nullable: true
+      };
+    }
+    return {
+      type: [
+        primitiveMappings[def.innerType._def.typeName],
+        "null"
+      ]
+    };
+  }
+  if (refs.target === "openApi3") {
+    const base2 = parseDef(def.innerType._def, {
+      ...refs,
+      currentPath: [...refs.currentPath]
+    });
+    if (base2 && "$ref" in base2)
+      return { allOf: [base2], nullable: true };
+    return base2 && { ...base2, nullable: true };
+  }
+  const base = parseDef(def.innerType._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "anyOf", "0"]
+  });
+  return base && { anyOf: [base, { type: "null" }] };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/number.js
+function parseNumberDef(def, refs) {
+  const res = {
+    type: "number"
+  };
+  if (!def.checks)
+    return res;
+  for (const check2 of def.checks) {
+    switch (check2.kind) {
+      case "int":
+        res.type = "integer";
+        addErrorMessage(res, "type", check2.message, refs);
+        break;
+      case "min":
+        if (refs.target === "jsonSchema7") {
+          if (check2.inclusive) {
+            setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
+          } else {
+            setResponseValueAndErrors(res, "exclusiveMinimum", check2.value, check2.message, refs);
+          }
+        } else {
+          if (!check2.inclusive) {
+            res.exclusiveMinimum = true;
+          }
+          setResponseValueAndErrors(res, "minimum", check2.value, check2.message, refs);
+        }
+        break;
+      case "max":
+        if (refs.target === "jsonSchema7") {
+          if (check2.inclusive) {
+            setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
+          } else {
+            setResponseValueAndErrors(res, "exclusiveMaximum", check2.value, check2.message, refs);
+          }
+        } else {
+          if (!check2.inclusive) {
+            res.exclusiveMaximum = true;
+          }
+          setResponseValueAndErrors(res, "maximum", check2.value, check2.message, refs);
+        }
+        break;
+      case "multipleOf":
+        setResponseValueAndErrors(res, "multipleOf", check2.value, check2.message, refs);
+        break;
+    }
+  }
+  return res;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/object.js
+function parseObjectDef(def, refs) {
+  const forceOptionalIntoNullable = refs.target === "openAi";
+  const result = {
+    type: "object",
+    properties: {}
+  };
+  const required2 = [];
+  const shape = def.shape();
+  for (const propName in shape) {
+    let propDef = shape[propName];
+    if (propDef === void 0 || propDef._def === void 0) {
+      continue;
+    }
+    let propOptional = safeIsOptional(propDef);
+    if (propOptional && forceOptionalIntoNullable) {
+      if (propDef._def.typeName === "ZodOptional") {
+        propDef = propDef._def.innerType;
+      }
+      if (!propDef.isNullable()) {
+        propDef = propDef.nullable();
+      }
+      propOptional = false;
+    }
+    const parsedDef = parseDef(propDef._def, {
+      ...refs,
+      currentPath: [...refs.currentPath, "properties", propName],
+      propertyPath: [...refs.currentPath, "properties", propName]
+    });
+    if (parsedDef === void 0) {
+      continue;
+    }
+    result.properties[propName] = parsedDef;
+    if (!propOptional) {
+      required2.push(propName);
+    }
+  }
+  if (required2.length) {
+    result.required = required2;
+  }
+  const additionalProperties = decideAdditionalProperties(def, refs);
+  if (additionalProperties !== void 0) {
+    result.additionalProperties = additionalProperties;
+  }
+  return result;
+}
+function decideAdditionalProperties(def, refs) {
+  if (def.catchall._def.typeName !== "ZodNever") {
+    return parseDef(def.catchall._def, {
+      ...refs,
+      currentPath: [...refs.currentPath, "additionalProperties"]
+    });
+  }
+  switch (def.unknownKeys) {
+    case "passthrough":
+      return refs.allowedAdditionalProperties;
+    case "strict":
+      return refs.rejectedAdditionalProperties;
+    case "strip":
+      return refs.removeAdditionalStrategy === "strict" ? refs.allowedAdditionalProperties : refs.rejectedAdditionalProperties;
+  }
+}
+function safeIsOptional(schema2) {
+  try {
+    return schema2.isOptional();
+  } catch {
+    return true;
+  }
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/optional.js
+var parseOptionalDef = (def, refs) => {
+  if (refs.currentPath.toString() === refs.propertyPath?.toString()) {
+    return parseDef(def.innerType._def, refs);
+  }
+  const innerSchema = parseDef(def.innerType._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "anyOf", "1"]
+  });
+  return innerSchema ? {
+    anyOf: [
+      {
+        not: parseAnyDef(refs)
+      },
+      innerSchema
+    ]
+  } : parseAnyDef(refs);
+};
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/pipeline.js
+var parsePipelineDef = (def, refs) => {
+  if (refs.pipeStrategy === "input") {
+    return parseDef(def.in._def, refs);
+  } else if (refs.pipeStrategy === "output") {
+    return parseDef(def.out._def, refs);
+  }
+  const a = parseDef(def.in._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "allOf", "0"]
+  });
+  const b = parseDef(def.out._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "allOf", a ? "1" : "0"]
+  });
+  return {
+    allOf: [a, b].filter((x) => x !== void 0)
+  };
+};
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/promise.js
+function parsePromiseDef(def, refs) {
+  return parseDef(def.type._def, refs);
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/set.js
+function parseSetDef(def, refs) {
+  const items = parseDef(def.valueType._def, {
+    ...refs,
+    currentPath: [...refs.currentPath, "items"]
+  });
+  const schema2 = {
+    type: "array",
+    uniqueItems: true,
+    items
+  };
+  if (def.minSize) {
+    setResponseValueAndErrors(schema2, "minItems", def.minSize.value, def.minSize.message, refs);
+  }
+  if (def.maxSize) {
+    setResponseValueAndErrors(schema2, "maxItems", def.maxSize.value, def.maxSize.message, refs);
+  }
+  return schema2;
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/tuple.js
+function parseTupleDef(def, refs) {
+  if (def.rest) {
+    return {
+      type: "array",
+      minItems: def.items.length,
+      items: def.items.map((x, i) => parseDef(x._def, {
+        ...refs,
+        currentPath: [...refs.currentPath, "items", `${i}`]
+      })).reduce((acc, x) => x === void 0 ? acc : [...acc, x], []),
+      additionalItems: parseDef(def.rest._def, {
+        ...refs,
+        currentPath: [...refs.currentPath, "additionalItems"]
+      })
+    };
+  } else {
+    return {
+      type: "array",
+      minItems: def.items.length,
+      maxItems: def.items.length,
+      items: def.items.map((x, i) => parseDef(x._def, {
+        ...refs,
+        currentPath: [...refs.currentPath, "items", `${i}`]
+      })).reduce((acc, x) => x === void 0 ? acc : [...acc, x], [])
+    };
+  }
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/undefined.js
+function parseUndefinedDef(refs) {
+  return {
+    not: parseAnyDef(refs)
+  };
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/unknown.js
+function parseUnknownDef(refs) {
+  return parseAnyDef(refs);
+}
+
+// node_modules/zod-to-json-schema/dist/esm/parsers/readonly.js
+var parseReadonlyDef = (def, refs) => {
+  return parseDef(def.innerType._def, refs);
+};
+
+// node_modules/zod-to-json-schema/dist/esm/selectParser.js
+var selectParser = (def, typeName, refs) => {
+  switch (typeName) {
+    case ZodFirstPartyTypeKind.ZodString:
+      return parseStringDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodNumber:
+      return parseNumberDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodObject:
+      return parseObjectDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodBigInt:
+      return parseBigintDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodBoolean:
+      return parseBooleanDef();
+    case ZodFirstPartyTypeKind.ZodDate:
+      return parseDateDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodUndefined:
+      return parseUndefinedDef(refs);
+    case ZodFirstPartyTypeKind.ZodNull:
+      return parseNullDef(refs);
+    case ZodFirstPartyTypeKind.ZodArray:
+      return parseArrayDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodUnion:
+    case ZodFirstPartyTypeKind.ZodDiscriminatedUnion:
+      return parseUnionDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodIntersection:
+      return parseIntersectionDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodTuple:
+      return parseTupleDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodRecord:
+      return parseRecordDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodLiteral:
+      return parseLiteralDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodEnum:
+      return parseEnumDef(def);
+    case ZodFirstPartyTypeKind.ZodNativeEnum:
+      return parseNativeEnumDef(def);
+    case ZodFirstPartyTypeKind.ZodNullable:
+      return parseNullableDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodOptional:
+      return parseOptionalDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodMap:
+      return parseMapDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodSet:
+      return parseSetDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodLazy:
+      return () => def.getter()._def;
+    case ZodFirstPartyTypeKind.ZodPromise:
+      return parsePromiseDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodNaN:
+    case ZodFirstPartyTypeKind.ZodNever:
+      return parseNeverDef(refs);
+    case ZodFirstPartyTypeKind.ZodEffects:
+      return parseEffectsDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodAny:
+      return parseAnyDef(refs);
+    case ZodFirstPartyTypeKind.ZodUnknown:
+      return parseUnknownDef(refs);
+    case ZodFirstPartyTypeKind.ZodDefault:
+      return parseDefaultDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodBranded:
+      return parseBrandedDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodReadonly:
+      return parseReadonlyDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodCatch:
+      return parseCatchDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodPipeline:
+      return parsePipelineDef(def, refs);
+    case ZodFirstPartyTypeKind.ZodFunction:
+    case ZodFirstPartyTypeKind.ZodVoid:
+    case ZodFirstPartyTypeKind.ZodSymbol:
+      return void 0;
+    default:
+      return /* @__PURE__ */ ((_) => void 0)(typeName);
+  }
+};
+
+// node_modules/zod-to-json-schema/dist/esm/parseDef.js
+function parseDef(def, refs, forceResolution = false) {
+  const seenItem = refs.seen.get(def);
+  if (refs.override) {
+    const overrideResult = refs.override?.(def, refs, seenItem, forceResolution);
+    if (overrideResult !== ignoreOverride) {
+      return overrideResult;
+    }
+  }
+  if (seenItem && !forceResolution) {
+    const seenSchema = get$ref(seenItem, refs);
+    if (seenSchema !== void 0) {
+      return seenSchema;
+    }
+  }
+  const newItem = { def, path: refs.currentPath, jsonSchema: void 0 };
+  refs.seen.set(def, newItem);
+  const jsonSchemaOrGetter = selectParser(def, def.typeName, refs);
+  const jsonSchema = typeof jsonSchemaOrGetter === "function" ? parseDef(jsonSchemaOrGetter(), refs) : jsonSchemaOrGetter;
+  if (jsonSchema) {
+    addMeta(def, refs, jsonSchema);
+  }
+  if (refs.postProcess) {
+    const postProcessResult = refs.postProcess(jsonSchema, def, refs);
+    newItem.jsonSchema = jsonSchema;
+    return postProcessResult;
+  }
+  newItem.jsonSchema = jsonSchema;
+  return jsonSchema;
+}
+var get$ref = (item, refs) => {
+  switch (refs.$refStrategy) {
+    case "root":
+      return { $ref: item.path.join("/") };
+    case "relative":
+      return { $ref: getRelativePath(refs.currentPath, item.path) };
+    case "none":
+    case "seen": {
+      if (item.path.length < refs.currentPath.length && item.path.every((value, index) => refs.currentPath[index] === value)) {
+        console.warn(`Recursive reference detected at ${refs.currentPath.join("/")}! Defaulting to any`);
+        return parseAnyDef(refs);
+      }
+      return refs.$refStrategy === "seen" ? parseAnyDef(refs) : void 0;
+    }
+  }
+};
+var addMeta = (def, refs, jsonSchema) => {
+  if (def.description) {
+    jsonSchema.description = def.description;
+    if (refs.markdownDescription) {
+      jsonSchema.markdownDescription = def.description;
+    }
+  }
+  return jsonSchema;
+};
+
+// node_modules/zod-to-json-schema/dist/esm/zodToJsonSchema.js
+var zodToJsonSchema = (schema2, options) => {
+  const refs = getRefs(options);
+  let definitions = typeof options === "object" && options.definitions ? Object.entries(options.definitions).reduce((acc, [name2, schema3]) => ({
+    ...acc,
+    [name2]: parseDef(schema3._def, {
+      ...refs,
+      currentPath: [...refs.basePath, refs.definitionPath, name2]
+    }, true) ?? parseAnyDef(refs)
+  }), {}) : void 0;
+  const name = typeof options === "string" ? options : options?.nameStrategy === "title" ? void 0 : options?.name;
+  const main2 = parseDef(schema2._def, name === void 0 ? refs : {
+    ...refs,
+    currentPath: [...refs.basePath, refs.definitionPath, name]
+  }, false) ?? parseAnyDef(refs);
+  const title = typeof options === "object" && options.name !== void 0 && options.nameStrategy === "title" ? options.name : void 0;
+  if (title !== void 0) {
+    main2.title = title;
+  }
+  if (refs.flags.hasReferencedOpenAiAnyType) {
+    if (!definitions) {
+      definitions = {};
+    }
+    if (!definitions[refs.openAiAnyTypeName]) {
+      definitions[refs.openAiAnyTypeName] = {
+        // Skipping "object" as no properties can be defined and additionalProperties must be "false"
+        type: ["string", "number", "integer", "boolean", "array", "null"],
+        items: {
+          $ref: refs.$refStrategy === "relative" ? "1" : [
+            ...refs.basePath,
+            refs.definitionPath,
+            refs.openAiAnyTypeName
+          ].join("/")
+        }
+      };
+    }
+  }
+  const combined = name === void 0 ? definitions ? {
+    ...main2,
+    [refs.definitionPath]: definitions
+  } : main2 : {
+    $ref: [
+      ...refs.$refStrategy === "relative" ? [] : refs.basePath,
+      refs.definitionPath,
+      name
+    ].join("/"),
+    [refs.definitionPath]: {
+      ...definitions,
+      [name]: main2
+    }
+  };
+  if (refs.target === "jsonSchema7") {
+    combined.$schema = "http://json-schema.org/draft-07/schema#";
+  } else if (refs.target === "jsonSchema2019-09" || refs.target === "openAi") {
+    combined.$schema = "https://json-schema.org/draft/2019-09/schema#";
+  }
+  if (refs.target === "openAi" && ("anyOf" in combined || "oneOf" in combined || "allOf" in combined || "type" in combined && Array.isArray(combined.type))) {
+    console.warn("Warning: OpenAI may not support schemas with unions as roots! Try wrapping it in an object property.");
+  }
+  return combined;
+};
+
+// node_modules/@modelcontextprotocol/sdk/dist/esm/server/zod-json-schema-compat.js
+function mapMiniTarget(t) {
+  if (!t)
+    return "draft-7";
+  if (t === "jsonSchema7" || t === "draft-7")
+    return "draft-7";
+  if (t === "jsonSchema2019-09" || t === "draft-2020-12")
+    return "draft-2020-12";
+  return "draft-7";
+}
+function toJsonSchemaCompat(schema2, opts) {
+  if (isZ4Schema(schema2)) {
+    return toJSONSchema(schema2, {
+      target: mapMiniTarget(opts?.target),
+      io: opts?.pipeStrategy ?? "input"
+    });
+  }
+  return zodToJsonSchema(schema2, {
+    strictUnions: opts?.strictUnions ?? true,
+    pipeStrategy: opts?.pipeStrategy ?? "input"
+  });
+}
+function getMethodLiteral(schema2) {
+  const shape = getObjectShape(schema2);
+  const methodSchema = shape?.method;
+  if (!methodSchema) {
+    throw new Error("Schema is missing a method literal");
+  }
+  const value = getLiteralValue(methodSchema);
+  if (typeof value !== "string") {
+    throw new Error("Schema method literal must be a string");
+  }
+  return value;
+}
+function parseWithCompat(schema2, data) {
+  const result = safeParse3(schema2, data);
+  if (!result.success) {
+    throw result.error;
+  }
+  return result.data;
+}
+
 // packages/skill-summon/src/campaign/ops/incident.ts
 function isPlainObject7(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -36764,7 +36718,27 @@ function normalizeGoalContractInput(raw) {
   }
   return { ok: true, contract };
 }
-async function executeOpen(session, rawInput) {
+async function executeOpen(session, rawInput, options) {
+  const opEnv = inspectOperatorEnvironment(options?.env ?? process.env);
+  if (opEnv.multiplexed && !opEnv.optIn) {
+    const safe = await readSafeCampaignStateAndDigest(session.root);
+    const state2 = safe.state ?? initialCampaignState();
+    const status = safe.status ?? toControllerStatus(state2);
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.open,
+      state: state2,
+      status,
+      goalContract: null,
+      digest: buildCampaignDigest(state2, status),
+      error: {
+        code: "multiplexed-fail-closed",
+        message: `Campaign open refused: a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) was detected in the server environment. A campaign needs an environment where the person can decide.`,
+        retryable: false
+      }
+    });
+  }
   const store = await CampaignStore.load(session.root);
   if (store.corrupted) {
     const status = toControllerStatus(store.state, store.trace.at(-1));
@@ -37918,7 +37892,7 @@ import {
   utimes,
   writeFile as writeFile3
 } from "node:fs/promises";
-import { tmpdir as tmpdir3 } from "node:os";
+import { tmpdir as tmpdir4 } from "node:os";
 import path8 from "node:path";
 var DEFAULT_CACHE_MAX_MB = 16;
 var CACHE_DIR_NAME = "skill-summon-payload-cache-v1";
@@ -38041,7 +38015,7 @@ var PayloadCache = class {
   }
 };
 function payloadCacheRoot() {
-  return process.env.SKILL_SUMMON_CACHE_DIR ?? path8.join(tmpdir3(), CACHE_DIR_NAME);
+  return process.env.SKILL_SUMMON_CACHE_DIR ?? path8.join(tmpdir4(), CACHE_DIR_NAME);
 }
 function payloadCacheMaxBytes() {
   const configured = process.env.SKILL_SUMMON_CACHE_MAX_MB;
@@ -43310,7 +43284,7 @@ var EMPTY_COMPLETION_RESULT = {
 import { constants as constants5 } from "node:fs";
 import { createHash as createHash9 } from "node:crypto";
 import { mkdtemp as mkdtemp3, lstat as lstat11, open as open4, rm as rm7 } from "node:fs/promises";
-import { tmpdir as tmpdir4 } from "node:os";
+import { tmpdir as tmpdir5 } from "node:os";
 import path11 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
 var SKILL_RESOURCE_TEMPLATE = "skill://{+resourcePath}";
@@ -43362,7 +43336,7 @@ function skillUriForSkill(skill) {
     SKILL_MD
   ]);
 }
-async function readSkillResource(entries, rawUri, reader, tempRoot = tmpdir4()) {
+async function readSkillResource(entries, rawUri, reader, tempRoot = tmpdir5()) {
   const parsed = parseSkillUri(rawUri);
   const resolved = resolveResource(entries, parsed);
   if (!resolved) {
@@ -43795,7 +43769,8 @@ function createSkillSummonMcpServer({
   zeroCut = "temporary",
   enableCampaignTool = true,
   resolveSummonRequestPath,
-  elicit: configuredElicit
+  elicit: configuredElicit,
+  env: configuredEnv
 }) {
   const cutsAll = zeroCut === "all";
   const server = new McpServer(
@@ -44008,22 +43983,13 @@ function createSkillSummonMcpServer({
             if (!txActive) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
             if (!skillId) return { allow: true };
-            const externalUnreviewedSource = isExternalUnreviewedSource({
-              skillId,
-              indexOrigin: txMeta?.indexOrigin ?? null,
-              source: txMeta?.source ?? null,
-              canonical: txMeta?.canonical ?? null,
-              hasReviewedDenyListClass: Boolean(
-                candidate.doc?.denyListClass ?? candidate.skill?.denyListClass
-              )
-            });
             const card = resolveGateCard({
               skillId,
               doc: candidate.doc ?? null,
               skill: candidate.skill ?? null,
               arbor: candidate.arbor,
               manifest: txActive.charterStrategy?.manifest ?? null,
-              externalUnreviewedSource
+              sourceMeta: txMeta
             });
             const requestPathForSkill = trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId !== null && confirmedPersonSkillId === skillId ? "person-requested" : "automatic";
             const gateDecision = evaluateSummonGate({
@@ -44099,12 +44065,12 @@ function createSkillSummonMcpServer({
               ranking,
               arbor
             }) => {
+              if (!txActive) return { allow: true };
               txMeta = {
                 indexOrigin: ranking.indexOrigin,
                 source: ranking.source,
                 canonical: arbor.corpus.canonical
               };
-              if (!txActive) return { allow: true };
               const topId = topRanked?.doc?.id ?? topRanked?.skill?.id;
               const topWasFiltered = topId !== void 0 && filtered.some((item) => (item.doc?.id ?? item.skill?.id) === topId);
               if (topRanked && topWasFiltered) {
@@ -44113,11 +44079,16 @@ function createSkillSummonMcpServer({
                   doc: topRanked.doc ?? null,
                   skill: topRanked.skill ?? null,
                   arbor: topRanked.arbor,
-                  manifest: txActive.charterStrategy?.manifest ?? null
+                  manifest: txActive.charterStrategy?.manifest ?? null,
+                  sourceMeta: {
+                    indexOrigin: ranking.indexOrigin,
+                    source: ranking.source,
+                    canonical: arbor.corpus.canonical
+                  }
                 });
                 const topExcluded = txActive.store.state.charter?.excludedSkills?.includes(topId) ?? false;
                 const topPath = trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId !== null && confirmedPersonSkillId === topId ? "person-requested" : "automatic";
-                if (topPath === "automatic" && (topCard.lane === "human-led" || topCard.denyListClass !== null) || topExcluded) {
+                if (topPath === "automatic" && (topCard.lane === "human-led" || topCard.denyListClass !== null || topCard.externalUnreviewedSource === true) || topExcluded) {
                   return evaluateLockedCandidate(topRanked, true);
                 }
               }
@@ -44170,40 +44141,59 @@ function createSkillSummonMcpServer({
         let attempt = await runLockedSummon(null);
         if (attempt.pendingElicitation !== null && effectiveElicit !== void 0) {
           const pending = attempt.pendingElicitation;
-          let confirmed = false;
-          try {
-            const response = await effectiveElicit({
-              message: `Explicit person confirmation required to summon "${pending.skillId}" (lane=${pending.lane}, state=${pending.campaignState}). Enter "${pending.skillId}" to confirm.`,
-              requestedSchema: {
-                type: "object",
-                properties: {
-                  confirmSkillId: {
-                    type: "string",
-                    title: "Skill ID",
-                    description: `Enter "${pending.skillId}" to confirm explicit person-requested summon.`
-                  }
-                },
-                required: ["confirmSkillId"]
-              }
-            });
-            confirmed = response.action === ElicitationActions.accept && response.content?.confirmSkillId === pending.skillId;
-          } catch {
-            confirmed = false;
-          }
-          if (confirmed) {
-            attempt = await runLockedSummon(pending.skillId);
-          } else {
+          const opEnv = inspectOperatorEnvironment(configuredEnv ?? process.env);
+          if (opEnv.multiplexed && !opEnv.optIn) {
+            const muxReason = `${pending.automaticDecision.reason} Confirmation prompt refused because a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) is active in the server environment; this campaign cannot be decided or stopped in this environment.`;
             attempt = {
               ...attempt,
               pendingElicitation: null,
               refusals: {
                 primary: {
-                  decision: pending.automaticDecision,
+                  decision: {
+                    ...pending.automaticDecision,
+                    reason: muxReason
+                  },
                   skillId: pending.skillId
                 },
                 fallback: attempt.refusals.fallback
               }
             };
+          } else {
+            let confirmed = false;
+            try {
+              const response = await effectiveElicit({
+                message: `Explicit person confirmation required to summon "${pending.skillId}" (lane=${pending.lane}, state=${pending.campaignState}). Enter "${pending.skillId}" to confirm.`,
+                requestedSchema: {
+                  type: "object",
+                  properties: {
+                    confirmSkillId: {
+                      type: "string",
+                      title: "Skill ID",
+                      description: `Enter "${pending.skillId}" to confirm explicit person-requested summon.`
+                    }
+                  },
+                  required: ["confirmSkillId"]
+                }
+              });
+              confirmed = response.action === ElicitationActions.accept && response.content?.confirmSkillId === pending.skillId;
+            } catch {
+              confirmed = false;
+            }
+            if (confirmed) {
+              attempt = await runLockedSummon(pending.skillId);
+            } else {
+              attempt = {
+                ...attempt,
+                pendingElicitation: null,
+                refusals: {
+                  primary: {
+                    decision: pending.automaticDecision,
+                    skillId: pending.skillId
+                  },
+                  fallback: attempt.refusals.fallback
+                }
+              };
+            }
           }
         }
         if (!attempt.txHasCampaign || attempt.txDigest === null) {
@@ -44216,8 +44206,13 @@ function createSkillSummonMcpServer({
         }
         const activeRefusal = attempt.refusals.primary ?? (attempt.outcome.summoned.length === 0 ? attempt.refusals.fallback : null);
         if (activeRefusal !== null) {
+          const opEnv = inspectOperatorEnvironment(configuredEnv ?? process.env);
+          const decisionToReturn = opEnv.multiplexed && !opEnv.optIn && activeRefusal.decision.code !== CampaignGateRefusalCodes.charterExcluded && !activeRefusal.decision.reason.includes("cannot be decided or stopped") ? {
+            ...activeRefusal.decision,
+            reason: `${activeRefusal.decision.reason} A terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) is active in the server environment; this campaign cannot be decided or stopped in this environment.`
+          } : activeRefusal.decision;
           return gateRefusalResult(
-            activeRefusal.decision,
+            decisionToReturn,
             attempt.txDigest,
             activeRefusal.skillId,
             attempt.txCampaignState
@@ -44239,7 +44234,8 @@ function createSkillSummonMcpServer({
       service,
       getSession,
       zeroCut,
-      ...configuredElicit ? { elicit: configuredElicit } : {}
+      ...configuredElicit ? { elicit: configuredElicit } : {},
+      ...configuredEnv ? { env: configuredEnv } : {}
     });
   }
   return server;
