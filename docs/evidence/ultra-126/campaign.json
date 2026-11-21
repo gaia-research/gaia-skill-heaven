@@ -1060,7 +1060,7 @@
    "authority": "D-025, D-030, D-035; plan sections 5.3, 5.5, 5.7; FD-11",
    "reversible": true,
    "terra": "CHANGES REQUIRED (reviews/D025-S3d, S3e, S3f, S3g, S3i, S3l, S3n, S3p, S3q, S3t at a19f248); PASS (S3h1, S3h2, S3j, S3k, S3m, S3o, S3r, S3s); S3h incomplete, superseded by S3h1 and S3h2",
-   "outcome": "pending",
+   "outcome": "pending (repair lane 6); the F26 ruling is superseded by D-042",
    "risk": "Until F17 and F26 land, an agent in a multiplexer can confirm its own human-led summon and can write a checkpoint in the person's name. The controller is not released, and U9 does not start before repair lanes 2 and 6 are in. Not yet read by the gate: ops/propose.ts and render.ts (repair lane 2 is changing them), campaign-u4 and campaign-u8-render tests, and the delta slices over core files U5, U6 and repair lane 5 changed. The lanes' own Terra passes missed four critical points in this round, so those remaining reads are not a formality."
   },
   {
@@ -1081,6 +1081,25 @@
    "terra": "PASS (reviews/D025-S5d-a19f248.md, D025-S5e-a19f248.md, D025-S5g-a19f248.md); CHANGES REQUIRED (reviews/D025-S5f-a19f248.md)",
    "outcome": "pending (repair lane 6)",
    "risk": "U6's own Terra loop passed these tests through seven rounds. The source they cover (incident answers) was read in full by S3c and re-read by S5c2, both PASS, so the gap is in the tests, not a known defect in the code."
+  },
+  {
+   "id": "D-042",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "D025-R2, D025-R6, U5",
+   "problem": "Two points raised with the founder after the phase-2 slices. (1) F26: the orchestrator had ruled (D-040) that every checkpoint goes through a prompt on the operator channel, which means no checkpoint headless or under tmux or herdr without the opt-in. (2) U5's publish-class gate rests on a hard-coded table of the 400 skills in the bundled catalog, classified by an AI worker, pinned to one catalog version.",
+   "options": [
+    "Checkpoint: person approves each one / agent-recorded, no approval",
+    "Table: keep as is / keep as a labelled interim, make the gate safe by default now, and open an issue to move the labels into Tree metadata / remove it"
+   ],
+   "selected": "Founder, 2026-11-22: (1) Checkpoints need no approval. A checkpoint is the agent's act and is recorded on the agent channel; no agent call can write an operator-channel event; a checkpoint never clears unplanned summons, which stay in status and the digest until a person has been shown them at the next operator prompt and in the final report. The plan's channel table (section 5.3) and section 5.5 change with the code. F26 moves from repair lane 6 to repair lane 2, which owns the engine. (2) Keep the table as a labelled interim, build the safe-by-default gate now (F31, repair lane 6): on the automatic path during a campaign a skill passes only with a reviewed ruling that it is not publish-class; anything unreviewed is refused whatever its index origin; the person-requested path and the no-campaign path do not change. Issue #281 is filed, open for change, for moving the labels into Tree metadata; the founder reviews the design when revisiting that issue.",
+   "reason": "Founder's words: \"Checkpoints don't need my approval.\" and \"for the table, file an issue, open for change--but create the safe by default version now. I'll review later once I revisit the issue.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "briefs D025-R2.md and D025-R6.md corrected; issue #281 filed; lanes told to re-read",
+   "risk": "Correction to what the orchestrator first told the founder: a skill from the canonical live index that is not in the table is not refused today; wording patterns decide (gate.ts isExternalUnreviewedSource returns false for a canonical corpus), so a new publishing skill whose description matches no pattern would pass on the automatic path. F31 closes that. The D-040 ruling on F26 is superseded by this decision."
   }
  ],
  "blockers": [],
