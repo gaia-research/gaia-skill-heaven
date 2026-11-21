@@ -27,10 +27,22 @@ Terra then reviews the repaired HEAD.
 | S4 `evidence-and-whole-tree` | `docs/evidence/ultra-126/**` (privacy, no images, claims match the committed logs), the one full `npm test` at the final HEAD in the three session modes, typecheck, the three builds with no drift, `tools/list` | Phase 2 |
 | S5 `delta` | Any phase-1 file changed since its phase-1 SHA | Phase 2 |
 
-The first attempt ran `packages/core` as one slice (S1). Terra read five files in 90
-seconds and returned `blocked: incomplete` (`reviews/D025-S1-3754ad2.md`). The slices
-above are sized so one run can read every file, and the prompts no longer offer an early
-exit.
+What the first runs taught (records in `reviews/D025-*-2dfa8ed.md` and `D025-S1-3754ad2.md`):
+
+- One run over all of `packages/core` read five files and stopped. Slices are now about
+  2,500 lines or less.
+- The reviewer's tool output is capped at about 50 KB per call and its context is finite.
+  Prompts tell it to read one file per call, and carry the invariants inline so it does
+  not spend context on the plan.
+- **How each kind of file is reviewed.** A new file is read in full. An existing file with
+  a small change is reviewed from its per-file diff plus every function the diff touches
+  and their callers. A **generated** file (the `plugins/**` bundles built by
+  `build:mcp`, `build:status` and `build:console`) is not read: the reviewer rebuilds it
+  and reports any drift, and reads its diff. Generated data records are checked by
+  command (parse, hash, index agreement, privacy grep) and read individually where the
+  slice says so.
+- S2a, S2b, S2b2 and S2b3 came back incomplete and were re-run as S2a2, S2b1, S2b2a,
+  S2b2b and S2b3b. An incomplete record is kept, never counted as a pass.
 
 ## What every slice asks Terra
 
