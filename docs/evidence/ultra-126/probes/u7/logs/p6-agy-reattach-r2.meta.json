@@ -1,0 +1,16 @@
+{
+  "cell": "P6-agy-reattach",
+  "run": 2,
+  "door": "agy",
+  "harnessVersion": "1.5.14",
+  "model": "gemini-4-argon-medium",
+  "freshConversationId": "6b0adc3b-fbc5-4b19-a294-068141776c5d",
+  "resumeConversationId": "6b0adc3b-fbc5-4b19-a294-068141776c5d",
+  "metaConversationIdEqual": true,
+  "freshPid": 73125,
+  "resumePid": 73624,
+  "sessionDirsAfterFresh": 1,
+  "sessionDirsAfterResume": 2,
+  "reattached": false,
+  "resumeState": "UNARMED"
+}
