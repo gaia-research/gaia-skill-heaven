@@ -2472,6 +2472,55 @@ tbody tr:last-child td {
             </div>
         </dl>
       </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-036</span>
+            <span class="tag">unit: D025-R5, D025-R2</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>Repair lane D025-R5 reported BLOCKED before editing anything. F5c cannot be closed in cli.ts: no charter proposal carries acceptance commands (ops/propose.ts builds the charter without them and render.ts never shows them), so the engine, the report operation and replay all fall back to the commands in the agent&#39;s open event. Removing only replay&#39;s fallback would stop every real campaign from replaying, and the proper repair needs propose.ts and render.ts, which are reserved for U5. F6b and F6c sit in the same function.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Split: lane 5 repairs F13b, F12b and F9b now; F5c, F6b and F6c move to repair lane 2 after U5</span></li><li><span>Hold the whole lane until U5 merges</span></li><li><span>Let lane 5 edit U5&#39;s files now</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Split. Lane 5 keeps F13b, F12b and F9b. Repair lane 2 takes F5c with F5b as one repair: the charter becomes the only source of acceptance commands (propose copies them into the proposal, the renderer prints them verbatim for the person&#39;s approval, every fallback to the open event is removed, in engine.ts, report.ts and cli.ts), plus F6b and F6c on the receipts writer. Both briefs updated.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>The plan already says a unit closes only on a receipt whose command the charter names (PR-5, INV-U15); the code never put the commands in the charter. That is a build gap against the plan, not a plan change, so it is the orchestrator&#39;s to schedule. It touches files U5 has open, and U5 is in its review loop, so it waits for U5 instead of forcing another merge into it.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-025, D-030; plan PR-5, INV-U15</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>CHANGES REQUIRED (reviews/D025-S5a1-4ffe6fe.md)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>Until repair lane 2 lands, a person who runs --campaign-replay-receipts executes commands the agent wrote and the person never approved on the operator channel. The controller is not released (Ultra copy stays provisioned until U9), and U9 does not start before this is closed.</span></dd>
+            </div>
+        </dl>
+      </article>
     </div>
   </div>
     
