@@ -60,7 +60,6 @@ import {
   type PersistedCampaignIncidentsStore,
   type PersistedConvergenceIncidentRecord,
 } from "./store.js";
-import { advanceRetrievalBaseline } from "./retrieval-ledger.js";
 
 export type OperatorEnvironment = Readonly<{
   attribution: typeof OPERATOR_ATTRIBUTION;
@@ -1276,16 +1275,6 @@ async function runOperatorDecisionFlow(
     }
     // Mint U0a operator capability ONLY here, after elicitation accept + all checks.
     const cap = createCampaignOperatorAdapter();
-    try {
-      await advanceRetrievalBaseline(session.root, { resetAllClaims: true });
-    } catch (error) {
-      return simpleRefuse(
-        "campaign-corrupted",
-        error instanceof Error
-          ? error.message
-          : "Failed to advance retrieval refusal baseline (FAILED_SAFE).",
-      );
-    }
     const event = createCampaignOperatorEvent(cap, {
       channel: "operator",
       op: OperatorVerbs.decide,
@@ -1640,17 +1629,6 @@ async function runOperatorDecisionFlow(
       ),
     };
     amendIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
-  }
-
-  try {
-    await advanceRetrievalBaseline(session.root, { resetAllClaims: true });
-  } catch (error) {
-    return simpleRefuse(
-      "campaign-corrupted",
-      error instanceof Error
-        ? error.message
-        : "Failed to advance retrieval refusal baseline (FAILED_SAFE).",
-    );
   }
 
   const appended = await store.amendCharter(
@@ -2192,19 +2170,6 @@ export async function executeOperatorAnswer(
       ? { incidentSha256: nextIncidentSha256 }
       : {}),
   });
-
-  try {
-    await advanceRetrievalBaseline(session.root, {
-      resetUnitIds: affectedUnitIds,
-    });
-  } catch (error) {
-    return simpleRefuse(
-      "campaign-corrupted",
-      error instanceof Error
-        ? error.message
-        : "Failed to advance retrieval refusal baseline (FAILED_SAFE).",
-    );
-  }
 
   const appended = await store.append(event, {
     unitsState: updatedQueue,

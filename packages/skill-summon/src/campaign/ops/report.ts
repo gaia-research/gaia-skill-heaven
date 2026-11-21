@@ -38,10 +38,9 @@ import {
   getActiveIncidentCoveredUnitIds,
 } from "../store.js";
 import {
-  claimSummonLogRefusal,
   extractRefusedReconIds,
-} from "../retrieval-ledger.js";
-import { hasPostResetRefusedReconForUnit } from "./incident.js";
+  hasPostResetRefusedReconForUnit,
+} from "./incident.js";
 import {
   buildCampaignDigest,
   type CampaignDigest,
@@ -233,30 +232,19 @@ export async function executeReport(
         if (target) {
           // Retain U4 HOLD semantics (incrementing retrievalRefusalCount without burning bounds),
           // while emitting `outcome: "retrieval-refusal"` onto the durable trace event ONLY when
-          // backed by an unconsumed server-observed retrieval refusal (recon.json or summon-log.jsonl).
+          // backed by an active, post-reset, unit-scoped server refusal in hash-verified recon.json.
           try {
             const [existingIncidents, reconArtifact] = await Promise.all([
               store.loadIncidentsState(),
               store.loadReconArtifact(),
             ]);
             const refusedReconIds = extractRefusedReconIds(reconArtifact);
-            const hasRefusedRecon = hasPostResetRefusedReconForUnit(
+            serverObservedRefusal = hasPostResetRefusedReconForUnit(
               store.traceLines,
               unitId,
               existingIncidents,
               refusedReconIds,
             );
-            if (hasRefusedRecon) {
-              serverObservedRefusal = true;
-            } else {
-              const claimResult = await claimSummonLogRefusal(
-                session.root,
-                unitId,
-                store.trace.length,
-                store.traceLines,
-              );
-              serverObservedRefusal = claimResult.claimed;
-            }
           } catch (error) {
             return refuseReport(
               store.state,

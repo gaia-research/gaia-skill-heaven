@@ -3269,8 +3269,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path13) {
-      let input = path13;
+    function removeDotSegments(path12) {
+      let input = path12;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3344,11 +3344,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path13) {
-      if (path13 === "" || path13[0] === "/") {
-        return removeDotSegments(path13);
+    function removeDotSegmentsRelative(path12) {
+      if (path12 === "" || path12[0] === "/") {
+        return removeDotSegments(path12);
       }
-      const segments = path13.split("/");
+      const segments = path12.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3711,8 +3711,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path13 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path13 && path13 !== "/" ? path13 : void 0;
+        const path12 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path12 && path12 !== "/" ? path12 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7460,10 +7460,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path13) {
-  if (!path13)
+function getElementAtPath(obj, path12) {
+  if (!path12)
     return obj;
-  return path13.reduce((acc, key) => acc?.[key], obj);
+  return path12.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -7783,11 +7783,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path13, issues) {
+function prefixIssues(path12, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path13);
+    iss.path.unshift(path12);
     return iss;
   });
 }
@@ -19519,18 +19519,18 @@ function readArborPublication(documents) {
     };
   }
   const runtimes = /* @__PURE__ */ new Map();
-  for (const { path: path13, document } of documents.runtimes) {
+  for (const { path: path12, document } of documents.runtimes) {
     try {
-      assertArborRuntime(document, path13);
+      assertArborRuntime(document, path12);
     } catch (error2) {
-      problems.push({ where: path13, detail: describe(error2) });
+      problems.push({ where: path12, detail: describe(error2) });
       continue;
     }
     const claimsLens = document.lenses.claims;
     if (claimsLens.profile !== null) {
       let quarantine = null;
       try {
-        assertArborProfile(claimsLens.profile, `${path13} lenses.claims.profile`);
+        assertArborProfile(claimsLens.profile, `${path12} lenses.claims.profile`);
         const embedded = claimsLens.profile.skill;
         if (embedded.id !== document.subject.id) {
           quarantine = `embedded profile is for skill '${embedded.id}' but the aggregate's subject is '${document.subject.id}'; the lens was quarantined and no claim was consumed`;
@@ -19541,7 +19541,7 @@ function readArborPublication(documents) {
         quarantine = describe(error2);
       }
       if (quarantine !== null) {
-        problems.push({ where: `${path13} lenses.claims.profile`, detail: quarantine });
+        problems.push({ where: `${path12} lenses.claims.profile`, detail: quarantine });
         runtimes.set(subjectKey(document.subject), {
           ...document,
           lenses: {
@@ -19556,7 +19556,7 @@ function readArborPublication(documents) {
       const governed = claim.interpretationSource !== null;
       if (governed === (claim.support === "expert-declared")) {
         problems.push({
-          where: `${path13} lenses.claims.profile claim '${claim.id}'`,
+          where: `${path12} lenses.claims.profile claim '${claim.id}'`,
           detail: governed ? "support is 'expert-declared' but a governed interpretationSource is present" : `support is '${claim.support}' with no interpretationSource; only a governed interpretation may set it`
         });
       }
@@ -26223,8 +26223,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path13, errorMaps, issueData } = params;
-  const fullPath = [...path13, ...issueData.path || []];
+  const { data, path: path12, errorMaps, issueData } = params;
+  const fullPath = [...path12, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -26340,11 +26340,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path13, key) {
+  constructor(parent, value, path12, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path13;
+    this._path = path12;
     this._key = key;
   }
   get path() {
@@ -30695,10 +30695,10 @@ function loadArborIdentityContext() {
   cached2 ??= readIdentityFromDisk();
   return cached2;
 }
-async function readArborIdentityFile(path13) {
-  const directory = dirname3(path13);
+async function readArborIdentityFile(path12) {
+  const directory = dirname3(path12);
   try {
-    const bytes = await readConfinedFile(directory, path13);
+    const bytes = await readConfinedFile(directory, path12);
     const digest = createHash5("sha256").update(bytes).digest("hex");
     let parsed;
     try {
@@ -31279,11 +31279,11 @@ function normalizeObjectSchema(schema2) {
   }
   return void 0;
 }
-function getDotPath(path13) {
-  if (path13.length === 0) {
+function getDotPath(path12) {
+  if (path12.length === 0) {
     return "object root";
   }
-  return path13.reduce((acc, seg, index) => {
+  return path12.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -32682,7 +32682,7 @@ function parseWithCompat(schema2, data) {
 }
 
 // packages/skill-summon/src/campaign/operator.ts
-import { lstat as lstat6 } from "node:fs/promises";
+import { lstat as lstat5 } from "node:fs/promises";
 
 // packages/skill-summon/src/campaign/ops/status.ts
 function displayStateToken(token) {
@@ -33482,380 +33482,6 @@ function buildIncidentPacketGroup(input) {
   });
 }
 
-// packages/skill-summon/src/campaign/retrieval-ledger.ts
-import { randomUUID as randomUUID3 } from "node:crypto";
-import { lstat as lstat5, mkdir as mkdir5, readFile as readFile5, rename as rename3, rm as rm6, writeFile as writeFile3 } from "node:fs/promises";
-import path8 from "node:path";
-
-// packages/skill-summon/src/summon/log.ts
-import { appendFile as appendFile2 } from "node:fs/promises";
-import path7 from "node:path";
-var SUMMON_LOG_FILE = "summon-log.jsonl";
-function summonLogPath(session) {
-  return path7.join(session.root, SUMMON_LOG_FILE);
-}
-async function appendSummonLog(session, outcome) {
-  const chosen = [
-    ...outcome.summoned.map((skill) => ({
-      id: skill.id,
-      score: skill.retrieval?.score ?? 0,
-      margin: skill.retrieval?.margin ?? 0,
-      matchKind: skill.retrieval?.matchKind ?? "ranked"
-    })),
-    ...outcome.previewed.map((skill) => ({
-      id: skill.id,
-      score: skill.retrieval.score,
-      margin: skill.retrieval.margin,
-      matchKind: skill.retrieval.matchKind
-    }))
-  ];
-  const entry = {
-    at: (/* @__PURE__ */ new Date()).toISOString(),
-    query: outcome.query,
-    surface: outcome.surface,
-    source: outcome.source,
-    preview: outcome.previewed.length > 0,
-    chosen,
-    noMatch: outcome.noMatch?.reason ?? null,
-    filtered: outcome.filtered.length,
-    margin: outcome.margin,
-    indexGeneratedAt: outcome.ranking.indexGeneratedAt,
-    totalSeconds: outcome.totalSeconds
-  };
-  try {
-    await appendFile2(summonLogPath(session), `${JSON.stringify(entry)}
-`, "utf8");
-  } catch {
-  }
-}
-
-// packages/skill-summon/src/campaign/retrieval-ledger.ts
-var CAMPAIGN_RETRIEVAL_LEDGER_FILE = "retrieval-ledger.json";
-var MAX_SUMMON_LOG_BYTES = 16 * 1024 * 1024;
-var MAX_LEDGER_BYTES = 4 * 1024 * 1024;
-var EMPTY_VERIFIED_RETRIEVAL_REFUSALS = Object.freeze({
-  refusedReconIds: /* @__PURE__ */ new Set(),
-  corroboratedReportSeqs: /* @__PURE__ */ new Set()
-});
-var EMPTY_LEDGER = Object.freeze({
-  version: 1,
-  baselineLineCount: 0,
-  reconLineIndices: Object.freeze([]),
-  claims: Object.freeze([])
-});
-function isPlainObject6(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-function isNonNegativeSafeInt4(value) {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-async function assertConfinedRegularFile(rootDir, targetPath, label, maxBytes) {
-  const rootResolved = path8.resolve(rootDir);
-  await assertConfinedPath(rootResolved, targetPath, label);
-  let stat5;
-  try {
-    stat5 = await lstat5(targetPath);
-  } catch (error2) {
-    if (error2.code === "ENOENT") {
-      return false;
-    }
-    throw error2;
-  }
-  if (stat5.isSymbolicLink() || !stat5.isFile()) {
-    throw new Error(`${label} must be a regular file: ${targetPath}`);
-  }
-  if (stat5.size > maxBytes) {
-    throw new Error(`${label} exceeds size limit (${stat5.size} > ${maxBytes} bytes).`);
-  }
-  return true;
-}
-function extractRefusedReconIds(reconArtifact) {
-  const refusedIds = /* @__PURE__ */ new Set();
-  if (!reconArtifact || !isPlainObject6(reconArtifact) || !isPlainObject6(reconArtifact.records)) {
-    return refusedIds;
-  }
-  for (const [reconId, rawRecord] of Object.entries(reconArtifact.records)) {
-    if (!isPlainObject6(rawRecord) || !Array.isArray(rawRecord.gaps)) {
-      continue;
-    }
-    if (rawRecord.gaps.some(
-      (gap) => isPlainObject6(gap) && (gap.refused === true || gap.status === "no-match" || gap.status === "refused")
-    )) {
-      refusedIds.add(reconId);
-    }
-  }
-  return refusedIds;
-}
-async function readSummonLogRecords(sessionRoot) {
-  const rootResolved = path8.resolve(sessionRoot);
-  const logPath = path8.join(rootResolved, SUMMON_LOG_FILE);
-  const exists = await assertConfinedRegularFile(
-    rootResolved,
-    logPath,
-    "Summon log",
-    MAX_SUMMON_LOG_BYTES
-  );
-  if (!exists) {
-    return [];
-  }
-  const rawText = await readFile5(logPath, "utf8");
-  const lines = rawText.split(/\r?\n/).filter((line) => line.trim().length > 0);
-  const records = [];
-  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
-    const rawLine = lines[lineIndex];
-    let parsed = null;
-    try {
-      parsed = JSON.parse(rawLine);
-    } catch {
-      parsed = null;
-    }
-    const hasRefusal = isPlainObject6(parsed) && typeof parsed.noMatch === "string" && parsed.noMatch.trim().length > 0;
-    records.push(
-      Object.freeze({
-        lineIndex,
-        rawLine,
-        lineSha256: campaignSha256Hex(rawLine),
-        hasRefusal
-      })
-    );
-  }
-  return records;
-}
-async function countSummonLogLines(sessionRoot) {
-  const records = await readSummonLogRecords(sessionRoot);
-  return records.length;
-}
-function parseRetrievalLedger(raw) {
-  if (!isPlainObject6(raw)) {
-    throw new Error("Campaign retrieval ledger must be a JSON object.");
-  }
-  const keys = Object.keys(raw);
-  for (const key of keys) {
-    if (key !== "version" && key !== "baselineLineCount" && key !== "reconLineIndices" && key !== "claims") {
-      throw new Error(`Unknown key "${key}" in campaign retrieval ledger.`);
-    }
-  }
-  if (raw.version !== 1) {
-    throw new Error(`Unsupported retrieval ledger version: ${String(raw.version)}.`);
-  }
-  if (!isNonNegativeSafeInt4(raw.baselineLineCount)) {
-    throw new Error("Campaign retrieval ledger baselineLineCount must be a non-negative integer.");
-  }
-  if (!Array.isArray(raw.reconLineIndices) || !raw.reconLineIndices.every(isNonNegativeSafeInt4)) {
-    throw new Error("Campaign retrieval ledger reconLineIndices must be an array of integers.");
-  }
-  if (!Array.isArray(raw.claims)) {
-    throw new Error("Campaign retrieval ledger claims must be an array.");
-  }
-  const claims = [];
-  for (const item of raw.claims) {
-    if (!isPlainObject6(item)) {
-      throw new Error("Campaign retrieval ledger claim must be an object.");
-    }
-    for (const key of Object.keys(item)) {
-      if (key !== "lineIndex" && key !== "lineSha256" && key !== "unitId" && key !== "reportSeq") {
-        throw new Error(`Unknown key "${key}" in campaign retrieval claim.`);
-      }
-    }
-    if (!isNonNegativeSafeInt4(item.lineIndex) || typeof item.lineSha256 !== "string" || !/^[a-f0-9]{64}$/.test(item.lineSha256) || typeof item.unitId !== "string" || item.unitId.trim().length === 0 || !isNonNegativeSafeInt4(item.reportSeq)) {
-      throw new Error("Campaign retrieval ledger claim has invalid fields.");
-    }
-    claims.push(
-      Object.freeze({
-        lineIndex: item.lineIndex,
-        lineSha256: item.lineSha256,
-        unitId: item.unitId,
-        reportSeq: item.reportSeq
-      })
-    );
-  }
-  return Object.freeze({
-    version: 1,
-    baselineLineCount: raw.baselineLineCount,
-    reconLineIndices: Object.freeze([...new Set(raw.reconLineIndices)].sort((a, b) => a - b)),
-    claims: Object.freeze(claims)
-  });
-}
-async function loadRetrievalLedger(sessionRoot) {
-  const rootResolved = path8.resolve(sessionRoot);
-  const campaignDir = path8.join(rootResolved, CAMPAIGN_DIR_NAME);
-  const ledgerPath = path8.join(campaignDir, CAMPAIGN_RETRIEVAL_LEDGER_FILE);
-  const exists = await assertConfinedRegularFile(
-    rootResolved,
-    ledgerPath,
-    "Campaign retrieval ledger",
-    MAX_LEDGER_BYTES
-  );
-  if (!exists) {
-    return EMPTY_LEDGER;
-  }
-  const rawText = await readFile5(ledgerPath, "utf8");
-  let parsed;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch (error2) {
-    throw new Error(
-      `Campaign retrieval ledger is corrupt: ${error2 instanceof Error ? error2.message : String(error2)}`
-    );
-  }
-  return parseRetrievalLedger(parsed);
-}
-async function writeRetrievalLedger(sessionRoot, ledger) {
-  const rootResolved = path8.resolve(sessionRoot);
-  const campaignDir = path8.join(rootResolved, CAMPAIGN_DIR_NAME);
-  const ledgerPath = path8.join(campaignDir, CAMPAIGN_RETRIEVAL_LEDGER_FILE);
-  const tmpPath = path8.join(
-    campaignDir,
-    `.${CAMPAIGN_RETRIEVAL_LEDGER_FILE}.tmp-${process.pid}-${randomUUID3()}`
-  );
-  await assertConfinedPath(rootResolved, campaignDir, "Campaign directory");
-  await mkdir5(campaignDir, { recursive: true });
-  await assertConfinedPath(rootResolved, ledgerPath, "Campaign retrieval ledger");
-  await assertConfinedPath(rootResolved, tmpPath, "Campaign retrieval ledger staging file");
-  const normalized = parseRetrievalLedger(ledger);
-  try {
-    await writeFile3(tmpPath, `${JSON.stringify(normalized, null, 2)}
-`, "utf8");
-    await rename3(tmpPath, ledgerPath);
-  } catch (error2) {
-    await rm6(tmpPath, { force: true }).catch(() => {
-    });
-    throw error2;
-  }
-}
-async function advanceRetrievalBaseline(sessionRoot, options = {}) {
-  const [ledger, summonRecords] = await Promise.all([
-    loadRetrievalLedger(sessionRoot),
-    readSummonLogRecords(sessionRoot)
-  ]);
-  const nextBaseline = Math.max(ledger.baselineLineCount, summonRecords.length);
-  const reconLineIndices = ledger.reconLineIndices.filter((idx) => idx >= nextBaseline);
-  let claims = ledger.claims;
-  if (options.resetAllClaims) {
-    claims = [];
-  } else if (options.resetUnitIds) {
-    const resetSet = new Set(options.resetUnitIds);
-    claims = claims.filter((claim) => !resetSet.has(claim.unitId));
-  }
-  await writeRetrievalLedger(sessionRoot, {
-    version: 1,
-    baselineLineCount: nextBaseline,
-    reconLineIndices,
-    claims
-  });
-}
-async function recordReconSummonLogLines(sessionRoot, fromLineIndex, toLineIndexExclusive) {
-  if (toLineIndexExclusive <= fromLineIndex) {
-    return;
-  }
-  const ledger = await loadRetrievalLedger(sessionRoot);
-  const indexSet = new Set(ledger.reconLineIndices);
-  for (let idx = fromLineIndex; idx < toLineIndexExclusive; idx++) {
-    if (idx >= ledger.baselineLineCount) {
-      indexSet.add(idx);
-    }
-  }
-  await writeRetrievalLedger(sessionRoot, {
-    version: 1,
-    baselineLineCount: ledger.baselineLineCount,
-    reconLineIndices: [...indexSet].sort((a, b) => a - b),
-    claims: ledger.claims
-  });
-}
-function isCommittedClaim(claim, traceLines) {
-  return traceLines.some(
-    (line) => line.seq === claim.reportSeq && line.entry.accepted === true && line.event?.channel === "agent" && line.event.op === AgentOps.report && line.event.workUnit === claim.unitId && line.event.outcome === UnitReportOutcomes.retrievalRefusal
-  );
-}
-async function claimSummonLogRefusal(sessionRoot, unitId, reportSeq, traceLines) {
-  const [ledger, summonRecords] = await Promise.all([
-    loadRetrievalLedger(sessionRoot),
-    readSummonLogRecords(sessionRoot)
-  ]);
-  const reconSet = new Set(ledger.reconLineIndices);
-  const unavailableIndices = new Set(ledger.reconLineIndices);
-  let retryableClaim;
-  for (const claim of ledger.claims) {
-    const committed2 = isCommittedClaim(claim, traceLines);
-    if (!committed2 && claim.unitId === unitId && retryableClaim === void 0) {
-      retryableClaim = claim;
-      continue;
-    }
-    unavailableIndices.add(claim.lineIndex);
-  }
-  if (retryableClaim !== void 0) {
-    const record4 = summonRecords[retryableClaim.lineIndex];
-    if (record4 && record4.lineIndex >= ledger.baselineLineCount && record4.hasRefusal && record4.lineSha256 === retryableClaim.lineSha256 && !reconSet.has(record4.lineIndex)) {
-      const updatedClaims = ledger.claims.map(
-        (claim) => claim === retryableClaim ? Object.freeze({ ...claim, reportSeq }) : claim
-      );
-      await writeRetrievalLedger(sessionRoot, {
-        version: 1,
-        baselineLineCount: ledger.baselineLineCount,
-        reconLineIndices: ledger.reconLineIndices,
-        claims: updatedClaims
-      });
-      return Object.freeze({
-        claimed: true,
-        lineIndex: record4.lineIndex,
-        lineSha256: record4.lineSha256
-      });
-    }
-  }
-  const candidate = summonRecords.find(
-    (record4) => record4.lineIndex >= ledger.baselineLineCount && record4.hasRefusal && !unavailableIndices.has(record4.lineIndex)
-  );
-  if (!candidate) {
-    return Object.freeze({ claimed: false });
-  }
-  const nextClaims = [
-    ...ledger.claims.filter((claim) => claim !== retryableClaim),
-    Object.freeze({
-      lineIndex: candidate.lineIndex,
-      lineSha256: candidate.lineSha256,
-      unitId,
-      reportSeq
-    })
-  ];
-  await writeRetrievalLedger(sessionRoot, {
-    version: 1,
-    baselineLineCount: ledger.baselineLineCount,
-    reconLineIndices: ledger.reconLineIndices,
-    claims: nextClaims
-  });
-  return Object.freeze({
-    claimed: true,
-    lineIndex: candidate.lineIndex,
-    lineSha256: candidate.lineSha256
-  });
-}
-async function buildVerifiedRetrievalRefusalEvidence(store) {
-  const [reconArtifact, ledger, summonRecords] = await Promise.all([
-    store.loadReconArtifact(),
-    loadRetrievalLedger(store.sessionRoot),
-    readSummonLogRecords(store.sessionRoot)
-  ]);
-  const refusedReconIds = extractRefusedReconIds(reconArtifact);
-  const corroboratedReportSeqs = /* @__PURE__ */ new Set();
-  for (const claim of ledger.claims) {
-    const record4 = summonRecords[claim.lineIndex];
-    if (!record4 || !record4.hasRefusal || record4.lineSha256 !== claim.lineSha256) {
-      continue;
-    }
-    if (isCommittedClaim(claim, store.traceLines)) {
-      corroboratedReportSeqs.add(claim.reportSeq);
-    }
-  }
-  return Object.freeze({
-    refusedReconIds,
-    corroboratedReportSeqs
-  });
-}
-
 // packages/skill-summon/src/campaign/operator.ts
 function inspectOperatorEnvironment(env = process.env) {
   const detectedVars = MULTIPLEXER_ENV_VARS.filter((key) => {
@@ -33873,7 +33499,7 @@ function inspectOperatorEnvironment(env = process.env) {
     detectedMultiplexerVars: Object.freeze(detectedVars)
   });
 }
-function isPlainObject7(v) {
+function isPlainObject6(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const proto = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
@@ -33945,7 +33571,7 @@ var AMENDMENT_KEYS = [
   "queue"
 ];
 function hasAmendmentFields(amendment) {
-  if (!isPlainObject7(amendment)) return false;
+  if (!isPlainObject6(amendment)) return false;
   return AMENDMENT_KEYS.some(
     (key) => Object.hasOwn(amendment, key) && amendment[key] !== void 0
   );
@@ -33970,7 +33596,7 @@ function parseBoundOrString(v) {
   return v;
 }
 function mergeOperatorAmendment(optionsAmendment, content) {
-  const base = isPlainObject7(optionsAmendment) ? { ...optionsAmendment } : {};
+  const base = isPlainObject6(optionsAmendment) ? { ...optionsAmendment } : {};
   const opFields = {};
   if (Object.hasOwn(content, "goal") && content.goal !== void 0) {
     if (typeof content.goal === "string") {
@@ -34022,18 +33648,18 @@ function mergeOperatorAmendment(optionsAmendment, content) {
   if (Object.hasOwn(content, "queue") && content.queue !== void 0) {
     opFields.queue = content.queue;
   }
-  if (Object.hasOwn(content, "authority") && content.authority !== void 0 && !isPlainObject7(content.authority)) {
+  if (Object.hasOwn(content, "authority") && content.authority !== void 0 && !isPlainObject6(content.authority)) {
     opFields.authority = content.authority;
   } else {
-    const baseAuth = isPlainObject7(base.authority) ? base.authority : {};
-    const contentAuth = isPlainObject7(content.authority) ? content.authority : {};
+    const baseAuth = isPlainObject6(base.authority) ? base.authority : {};
+    const contentAuth = isPlainObject6(content.authority) ? content.authority : {};
     const opAuto = parseStringListOrArray(
       content.automatic !== void 0 ? content.automatic : contentAuth.automatic
     );
     const opHumanOnly = parseStringListOrArray(
       content.humanOnly !== void 0 ? content.humanOnly : contentAuth.humanOnly
     );
-    if (opAuto !== void 0 || opHumanOnly !== void 0 || isPlainObject7(base.authority) || isPlainObject7(content.authority)) {
+    if (opAuto !== void 0 || opHumanOnly !== void 0 || isPlainObject6(base.authority) || isPlainObject6(content.authority)) {
       opFields.authority = {
         ...baseAuth,
         ...contentAuth,
@@ -34079,7 +33705,7 @@ function hasOperatorAmendmentOverrides(content) {
     return true;
   }
   if (Object.hasOwn(content, "authority") && content.authority !== void 0) {
-    if (!isPlainObject7(content.authority)) {
+    if (!isPlainObject6(content.authority)) {
       return true;
     }
     if (parseStringListOrArray(content.authority.automatic) !== void 0 || parseStringListOrArray(content.authority.humanOnly) !== void 0) {
@@ -34311,7 +33937,7 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
   }
   let nextAuthority = currentStrategy.charterTemplate.authority;
   if (amendment.authority !== void 0) {
-    if (!isPlainObject7(amendment.authority)) {
+    if (!isPlainObject6(amendment.authority)) {
       return {
         ok: false,
         code: "invalid-amendment",
@@ -34623,7 +34249,7 @@ async function runOperatorDecisionFlow(session, mode, options) {
       `Unsupported elicitation action: ${String(response.action)}.`
     );
   }
-  const content = isPlainObject7(response.content) ? response.content : {};
+  const content = isPlainObject6(response.content) ? response.content : {};
   const rawDigest = content.digest ?? content.amendmentDigest ?? content.charterDigest ?? content.shortDigest;
   const typedDigest = typeof rawDigest === "string" ? rawDigest.trim() : "";
   const refuseInvalidDigest = async (message) => {
@@ -34766,14 +34392,6 @@ async function runOperatorDecisionFlow(session, mode, options) {
       );
     }
     const cap2 = createCampaignOperatorAdapter();
-    try {
-      await advanceRetrievalBaseline(session.root, { resetAllClaims: true });
-    } catch (error2) {
-      return simpleRefuse(
-        "campaign-corrupted",
-        error2 instanceof Error ? error2.message : "Failed to advance retrieval refusal baseline (FAILED_SAFE)."
-      );
-    }
     const event2 = createCampaignOperatorEvent(cap2, {
       channel: "operator",
       op: OperatorVerbs.decide,
@@ -34910,7 +34528,7 @@ async function runOperatorDecisionFlow(session, mode, options) {
           `Unsupported elicitation action: ${String(confirmResponse.action)}.`
         );
       }
-      const confirmContent = isPlainObject7(confirmResponse.content) ? confirmResponse.content : {};
+      const confirmContent = isPlainObject6(confirmResponse.content) ? confirmResponse.content : {};
       const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice ?? OperatorDecisionChoices.amend;
       if (confirmChoice === OperatorDecisionChoices.decline) {
         const operatorEntry2 = immutableSnapshot({
@@ -34985,7 +34603,7 @@ async function runOperatorDecisionFlow(session, mode, options) {
       store.charterPath,
       "Campaign charter strategy"
     );
-    const stat5 = await lstat6(store.charterPath);
+    const stat5 = await lstat5(store.charterPath);
     if (stat5.isSymbolicLink() || !stat5.isFile()) {
       return simpleRefuse(
         "invalid-charter-artifact",
@@ -35054,14 +34672,6 @@ async function runOperatorDecisionFlow(session, mode, options) {
       )
     };
     amendIncidentSha256 = computeIncidentsStoreSha256(nextIncidentsStore);
-  }
-  try {
-    await advanceRetrievalBaseline(session.root, { resetAllClaims: true });
-  } catch (error2) {
-    return simpleRefuse(
-      "campaign-corrupted",
-      error2 instanceof Error ? error2.message : "Failed to advance retrieval refusal baseline (FAILED_SAFE)."
-    );
   }
   const appended = await store.amendCharter(
     cap,
@@ -35210,7 +34820,7 @@ async function executeOperatorAnswer(session, options) {
       "Operator log"
     );
     try {
-      const logStat = await lstat6(store.operatorLogPath);
+      const logStat = await lstat5(store.operatorLogPath);
       if (logStat.isSymbolicLink() || !logStat.isFile()) {
         throw new Error(
           `Operator log must be a regular file: ${store.operatorLogPath}`
@@ -35343,7 +34953,7 @@ async function executeOperatorAnswer(session, options) {
     );
   }
   const content = response.content;
-  if (!isPlainObject7(content)) {
+  if (!isPlainObject6(content)) {
     return simpleRefuse(
       "missing-elicitation-content",
       "Operator answer elicitation accept response requires a content object."
@@ -35463,16 +35073,6 @@ async function executeOperatorAnswer(session, options) {
     unitsSha256,
     ...nextIncidentSha256 !== void 0 ? { incidentSha256: nextIncidentSha256 } : {}
   });
-  try {
-    await advanceRetrievalBaseline(session.root, {
-      resetUnitIds: affectedUnitIds
-    });
-  } catch (error2) {
-    return simpleRefuse(
-      "campaign-corrupted",
-      error2 instanceof Error ? error2.message : "Failed to advance retrieval refusal baseline (FAILED_SAFE)."
-    );
-  }
   const appended = await store.append(event2, {
     unitsState: updatedQueue,
     ...nextIncidentsStore !== void 0 ? { incidentsState: nextIncidentsStore } : {}
@@ -35542,7 +35142,7 @@ async function executeOperatorAnswer(session, options) {
 }
 
 // packages/skill-summon/src/campaign/ops/incident.ts
-function isPlainObject8(value) {
+function isPlainObject7(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -35568,7 +35168,7 @@ function refuseIncident(state2, status, digest, code, message) {
   });
 }
 function parseConvergenceIncidentPacket(rawArgs) {
-  if (!isPlainObject8(rawArgs)) {
+  if (!isPlainObject7(rawArgs)) {
     return {
       ok: false,
       message: "Incident input must be a plain object."
@@ -35597,7 +35197,7 @@ function parseConvergenceIncidentPacket(rawArgs) {
         message: "Incident call cannot mix packet wrapper with extra or unknown outer keys."
       };
     }
-    if (!isPlainObject8(rawArgs.packet)) {
+    if (!isPlainObject7(rawArgs.packet)) {
       return {
         ok: false,
         message: "Incident packet must be a plain object."
@@ -35620,11 +35220,31 @@ function parseConvergenceIncidentPacket(rawArgs) {
   }
   return { ok: true, packet: parsed };
 }
-function analyzeTracePreparation(traceLines, workAffected, existingIncidents = null, verifiedRefusals = EMPTY_VERIFIED_RETRIEVAL_REFUSALS) {
+var EMPTY_REFUSED_RECON_IDS = /* @__PURE__ */ new Set();
+var RECON_SHA256_CITATION_RE2 = /^recon-sha256:([^:]+):([0-9a-f]{64})$/;
+function extractRefusedReconIds(reconArtifact) {
+  const refusedIds = /* @__PURE__ */ new Set();
+  if (!reconArtifact || !isPlainObject7(reconArtifact) || !isPlainObject7(reconArtifact.records)) {
+    return refusedIds;
+  }
+  for (const [reconId, rawRecord] of Object.entries(reconArtifact.records)) {
+    if (!isPlainObject7(rawRecord) || !Array.isArray(rawRecord.gaps)) {
+      continue;
+    }
+    if (rawRecord.gaps.some(
+      (gap) => isPlainObject7(gap) && (gap.refused === true || gap.status === "no-match" || gap.status === "refused")
+    )) {
+      refusedIds.add(reconId);
+    }
+  }
+  return refusedIds;
+}
+function analyzeTracePreparation(traceLines, workAffected, existingIncidents = null, refusedReconIds = EMPTY_REFUSED_RECON_IDS) {
   const affectedSet = new Set(workAffected);
   const firstInstabilitySeq = /* @__PURE__ */ new Map();
   const prepAfterInstability = /* @__PURE__ */ new Map();
   const explicitRefusal = /* @__PURE__ */ new Map();
+  const seenReconIds = /* @__PURE__ */ new Set();
   const resetUnit = (unitId) => {
     firstInstabilitySeq.delete(unitId);
     prepAfterInstability.delete(unitId);
@@ -35635,6 +35255,20 @@ function analyzeTracePreparation(traceLines, workAffected, existingIncidents = n
       continue;
     }
     const ev = line.event;
+    let ownReconIds = [];
+    if (ev?.channel === "agent" && ev.op === AgentOps.recon) {
+      const citedIds = [];
+      for (const citation of ev.recon.citations) {
+        const match = RECON_SHA256_CITATION_RE2.exec(citation);
+        if (match !== null) {
+          citedIds.push(match[1]);
+        }
+      }
+      ownReconIds = citedIds.filter((id) => !seenReconIds.has(id));
+      for (const id of citedIds) {
+        seenReconIds.add(id);
+      }
+    }
     if (ev?.channel === "operator" && (ev.op === OperatorVerbs.decide || ev.op === OperatorVerbs.amend)) {
       firstInstabilitySeq.clear();
       prepAfterInstability.clear();
@@ -35666,23 +35300,14 @@ function analyzeTracePreparation(traceLines, workAffected, existingIncidents = n
       continue;
     }
     if (ev?.channel === "agent" && ev.op === AgentOps.report) {
-      if (ev.outcome === UnitReportOutcomes.retrievalRefusal && verifiedRefusals.corroboratedReportSeqs.has(line.seq)) {
-        explicitRefusal.set(unitId, true);
-      }
       continue;
     }
     const triggerName = line.entry.trigger;
     const isReconPreview = ev?.channel === "agent" && ev.op === AgentOps.recon && ev.workUnit === unitId;
     const isFutureSummonOrPreview = triggerName === "summon" || triggerName === "preview";
     if (isReconPreview || isFutureSummonOrPreview) {
-      if (isReconPreview) {
-        const hasRefusedRecon = ev.recon.citations.some((citation) => {
-          const match = /^recon-sha256:([^:]+):([0-9a-f]{64})$/.exec(citation);
-          return match !== null && verifiedRefusals.refusedReconIds.has(match[1]);
-        });
-        if (hasRefusedRecon) {
-          explicitRefusal.set(unitId, true);
-        }
+      if (isReconPreview && ownReconIds.some((reconId) => refusedReconIds.has(reconId))) {
+        explicitRefusal.set(unitId, true);
       }
       const instabSeq = firstInstabilitySeq.get(unitId);
       if (instabSeq !== void 0 && line.seq > instabSeq) {
@@ -35704,16 +35329,16 @@ function hasPostResetRefusedReconForUnit(traceLines, unitId, existingIncidents, 
     traceLines,
     [unitId],
     existingIncidents,
-    { refusedReconIds, corroboratedReportSeqs: /* @__PURE__ */ new Set() }
+    refusedReconIds
   );
   return explicitRefusal.get(unitId) === true;
 }
-function checkIncidentPreparationInTrace(traceLines, workAffected, existingIncidents = null, verifiedRefusals = EMPTY_VERIFIED_RETRIEVAL_REFUSALS) {
+function checkIncidentPreparationInTrace(traceLines, workAffected, existingIncidents = null, refusedReconIds = EMPTY_REFUSED_RECON_IDS) {
   const { prepAfterInstability, explicitRefusal } = analyzeTracePreparation(
     traceLines,
     workAffected,
     existingIncidents,
-    verifiedRefusals
+    refusedReconIds
   );
   const qualifiedUnits = workAffected.filter(
     (unitId) => explicitRefusal.get(unitId) === true || prepAfterInstability.get(unitId) === true
@@ -35721,7 +35346,7 @@ function checkIncidentPreparationInTrace(traceLines, workAffected, existingIncid
   if (qualifiedUnits.length === 0) {
     return {
       ok: false,
-      message: "Refusing convergence incident: verified trace holds neither a post-instability skill preview/summon nor a server-observed refusal record for any affected work unit."
+      message: "Refusing convergence incident: verified trace holds neither a post-instability skill preview/summon nor a server-observed unit-scoped refusal record for any affected work unit."
     };
   }
   return { ok: true, qualifiedUnits };
@@ -35789,9 +35414,10 @@ async function executeIncident(session, rawArgs, storeOptions = {}) {
     }
   }
   const existingIncidents = await store.loadIncidentsState();
-  let verifiedRefusals;
+  let refusedReconIds;
   try {
-    verifiedRefusals = await buildVerifiedRetrievalRefusalEvidence(store);
+    const reconArtifact = await store.loadReconArtifact();
+    refusedReconIds = extractRefusedReconIds(reconArtifact);
   } catch (error2) {
     return refuseIncident(
       store.state,
@@ -35805,7 +35431,7 @@ async function executeIncident(session, rawArgs, storeOptions = {}) {
     store.traceLines,
     packet.workAffected,
     existingIncidents,
-    verifiedRefusals
+    refusedReconIds
   );
   if (!prepCheck.ok) {
     return refuseIncident(
@@ -35915,7 +35541,7 @@ async function executeIncident(session, rawArgs, storeOptions = {}) {
 }
 
 // packages/skill-summon/src/campaign/ops/next.ts
-function isPlainObject9(value) {
+function isPlainObject8(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -35951,7 +35577,7 @@ async function executeNext(session, rawArgs) {
       }
     });
   }
-  const hasBatches = isPlainObject9(rawArgs) && rawArgs.batches !== void 0;
+  const hasBatches = isPlainObject8(rawArgs) && rawArgs.batches !== void 0;
   const rawBatches = hasBatches ? rawArgs.batches : void 0;
   if (!store.state.approved && store.state.charter !== null && hasBatches) {
     let regroupedQueue;
@@ -36156,7 +35782,7 @@ async function executeNext(session, rawArgs) {
 }
 
 // packages/skill-summon/src/campaign/ops/open.ts
-import { lstat as lstat7 } from "node:fs/promises";
+import { lstat as lstat6 } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 var ALIASED_FIELDS = [
   ["workUniverse", "work_universe"],
@@ -36290,7 +35916,7 @@ async function executeOpen(session, rawInput) {
       "Campaign goal contract"
     );
     try {
-      const goalStat = await lstat7(store.goalPath);
+      const goalStat = await lstat6(store.goalPath);
       if (goalStat.isSymbolicLink() || !goalStat.isFile()) {
         throw new Error(
           `Campaign goal contract must be a regular file: ${store.goalPath}`
@@ -36355,7 +35981,7 @@ async function executeOpen(session, rawInput) {
 }
 
 // packages/skill-summon/src/campaign/ops/propose.ts
-import { lstat as lstat8 } from "node:fs/promises";
+import { lstat as lstat7 } from "node:fs/promises";
 var CHARTER_AUTHORITY_SPLIT_TEMPLATE = Object.freeze({
   automatic: Object.freeze([
     "local commits",
@@ -36372,7 +35998,7 @@ var CHARTER_AUTHORITY_SPLIT_TEMPLATE = Object.freeze({
   ])
 });
 var CARD_REF_RE = /^recon:([^:]+):gap:(\d+):card:(.+)$/;
-function isPlainObject10(v) {
+function isPlainObject9(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const proto = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
@@ -36455,7 +36081,7 @@ function normalizeArsenalItem(raw, index) {
     }
     return { ok: true, item: { cardRef: trimmed } };
   }
-  if (!isPlainObject10(raw)) {
+  if (!isPlainObject9(raw)) {
     return {
       ok: false,
       code: "invalid-arsenal-entry",
@@ -36505,14 +36131,14 @@ function normalizeArsenalItem(raw, index) {
   };
 }
 function parseCharterProposalInput(rawArgs) {
-  if (!isPlainObject10(rawArgs)) {
+  if (!isPlainObject9(rawArgs)) {
     return {
       ok: false,
       code: "invalid-proposal-input",
       message: "Proposal input must be a plain object."
     };
   }
-  const nestedCharter = isPlainObject10(rawArgs.charter) ? rawArgs.charter : void 0;
+  const nestedCharter = isPlainObject9(rawArgs.charter) ? rawArgs.charter : void 0;
   const source = nestedCharter ? { ...nestedCharter, ...rawArgs } : rawArgs;
   if (Object.hasOwn(rawArgs, "reconId") && (rawArgs.reconId === null || rawArgs.reconId === "")) {
     return {
@@ -36645,7 +36271,7 @@ function parseCharterProposalInput(rawArgs) {
   }
   let authority2;
   if (source.authority !== void 0) {
-    if (!isPlainObject10(source.authority)) {
+    if (!isPlainObject9(source.authority)) {
       return {
         ok: false,
         code: "invalid-proposal-input",
@@ -36943,7 +36569,7 @@ async function executePropose(session, rawArgs, options) {
       store.charterPath,
       "Campaign charter strategy"
     );
-    const stat5 = await lstat8(store.charterPath);
+    const stat5 = await lstat7(store.charterPath);
     if (stat5.isSymbolicLink() || !stat5.isFile()) {
       return refuse(
         "invalid-charter-artifact",
@@ -36999,7 +36625,7 @@ async function executePropose(session, rawArgs, options) {
       store.charterPath,
       "Campaign charter strategy"
     );
-    const stat5 = await lstat8(store.charterPath);
+    const stat5 = await lstat7(store.charterPath);
     if (stat5.isSymbolicLink() || !stat5.isFile()) {
       return refuse(
         "invalid-charter-artifact",
@@ -37054,11 +36680,11 @@ async function executePropose(session, rawArgs, options) {
 }
 
 // packages/skill-summon/src/campaign/ops/recon.ts
-import { lstat as lstat11 } from "node:fs/promises";
+import { lstat as lstat10 } from "node:fs/promises";
 
 // packages/skill-summon/src/summon/summon.ts
 import { stat as stat4 } from "node:fs/promises";
-import path11 from "node:path";
+import path10 from "node:path";
 
 // packages/skill-summon/src/data/arbor-source.ts
 import { createHash as createHash6 } from "node:crypto";
@@ -37188,7 +36814,7 @@ async function verifyProvenance(root, expected, digests, problems) {
   const record4 = file.value;
   const upstream = record4.upstream;
   const commit = record4.commit;
-  const path13 = record4.path;
+  const path12 = record4.path;
   const capturedAt = record4.capturedAt;
   if (typeof upstream !== "string" || upstream.length === 0) {
     return reject("provenance.upstream must be a non-empty string");
@@ -37196,7 +36822,7 @@ async function verifyProvenance(root, expected, digests, problems) {
   if (typeof commit !== "string" || !/^[a-f0-9]{40}$/u.test(commit)) {
     return reject("provenance.commit must be a 40-character commit id");
   }
-  if (typeof path13 !== "string" || path13.length === 0) {
+  if (typeof path12 !== "string" || path12.length === 0) {
     return reject("provenance.path must be a non-empty string");
   }
   if (typeof capturedAt !== "string" || capturedAt.length === 0) {
@@ -37244,7 +36870,7 @@ async function verifyProvenance(root, expected, digests, problems) {
     }
   }
   return {
-    provenance: { upstream, commit, path: path13, capturedAt, files: Object.fromEntries(declared) },
+    provenance: { upstream, commit, path: path12, capturedAt, files: Object.fromEntries(declared) },
     rejected: false
   };
 }
@@ -37279,8 +36905,8 @@ function sessionComposition(publication, source, links, before, reportFor, addit
 
 // packages/skill-summon/src/summon/materialize.ts
 import { createHash as createHash7 } from "node:crypto";
-import { cp, lstat as lstat9, readFile as readFile6, readdir as readdir3 } from "node:fs/promises";
-import path9 from "node:path";
+import { cp, lstat as lstat8, readFile as readFile5, readdir as readdir3 } from "node:fs/promises";
+import path7 from "node:path";
 async function materializeSkillDir(sourceDir, destDir) {
   const startedAt = startTiming();
   await rejectSymlinks(sourceDir);
@@ -37288,26 +36914,26 @@ async function materializeSkillDir(sourceDir, destDir) {
     recursive: true,
     dereference: false,
     filter: (source) => {
-      if (path9.basename(source) === ".git") return false;
+      if (path7.basename(source) === ".git") return false;
       return true;
     }
   });
   await rejectSymlinks(destDir);
   const materializeSeconds = elapsedSeconds(startedAt);
-  const skillContent = await readFile6(path9.join(destDir, "SKILL.md"));
+  const skillContent = await readFile5(path7.join(destDir, "SKILL.md"));
   const sha2564 = createHash7("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2564 };
 }
 async function rejectSymlinks(dir) {
-  const root = await lstat9(dir);
+  const root = await lstat8(dir);
   if (root.isSymbolicLink() || !root.isDirectory()) {
     throw new Error(
       `refusing to materialize skill: '${dir}' is not a real directory.`
     );
   }
   for (const entry of await readdir3(dir, { withFileTypes: true })) {
-    const full = path9.join(dir, entry.name);
+    const full = path7.join(dir, entry.name);
     if (entry.isSymbolicLink()) {
       throw new Error(
         `refusing to materialize skill: '${full}' is a symlink, which could redirect reads outside the summoned payload.`
@@ -37319,7 +36945,7 @@ async function rejectSymlinks(dir) {
 async function countFiles(dir) {
   let count = 0;
   for (const entry of await readdir3(dir, { withFileTypes: true })) {
-    const full = path9.join(dir, entry.name);
+    const full = path7.join(dir, entry.name);
     if (entry.isDirectory()) count += await countFiles(full);
     else count += 1;
   }
@@ -37327,21 +36953,21 @@ async function countFiles(dir) {
 }
 
 // packages/skill-summon/src/summon/payload-cache.ts
-import { createHash as createHash8, randomUUID as randomUUID4 } from "node:crypto";
+import { createHash as createHash8, randomUUID as randomUUID3 } from "node:crypto";
 import {
   cp as cp2,
-  lstat as lstat10,
-  mkdir as mkdir6,
-  readFile as readFile7,
+  lstat as lstat9,
+  mkdir as mkdir5,
+  readFile as readFile6,
   readdir as readdir4,
-  rename as rename4,
-  rm as rm7,
+  rename as rename3,
+  rm as rm6,
   stat as stat3,
   utimes,
-  writeFile as writeFile4
+  writeFile as writeFile3
 } from "node:fs/promises";
 import { tmpdir as tmpdir3 } from "node:os";
-import path10 from "node:path";
+import path8 from "node:path";
 var DEFAULT_CACHE_MAX_MB = 16;
 var CACHE_DIR_NAME = "skill-summon-payload-cache-v1";
 var METADATA_FILE = "metadata.json";
@@ -37358,24 +36984,24 @@ var PayloadCache = class {
         `Payload cache size must be non-negative, got: ${this.maxBytes}`
       );
     }
-    this.#entriesRoot = path10.join(this.root, "entries");
+    this.#entriesRoot = path8.join(this.root, "entries");
   }
   async lookup(identity) {
     await this.prune();
     const entryRoot = this.#entryRoot(identity);
-    const payload = path10.join(entryRoot, PAYLOAD_DIR);
+    const payload = path8.join(entryRoot, PAYLOAD_DIR);
     try {
       const metadata = JSON.parse(
-        await readFile7(path10.join(entryRoot, METADATA_FILE), "utf8")
+        await readFile6(path8.join(entryRoot, METADATA_FILE), "utf8")
       );
       if (metadata.key !== cacheKey(identity)) return void 0;
-      if (!(await stat3(path10.join(payload, "SKILL.md"))).isFile())
+      if (!(await stat3(path8.join(payload, "SKILL.md"))).isFile())
         return void 0;
       const now = /* @__PURE__ */ new Date();
       await utimes(entryRoot, now, now);
       return payload;
     } catch {
-      await rm7(entryRoot, { recursive: true, force: true });
+      await rm6(entryRoot, { recursive: true, force: true });
       return void 0;
     }
   }
@@ -37383,25 +37009,25 @@ var PayloadCache = class {
   async store(identity, sourceDir) {
     const payloadBytes = await directorySize(sourceDir);
     if (payloadBytes > this.maxBytes || this.maxBytes === 0) return false;
-    await mkdir6(this.#entriesRoot, { recursive: true });
+    await mkdir5(this.#entriesRoot, { recursive: true });
     const key = cacheKey(identity);
-    const entryRoot = path10.join(this.#entriesRoot, key);
+    const entryRoot = path8.join(this.#entriesRoot, key);
     if (await pathExists2(entryRoot)) {
       const now = /* @__PURE__ */ new Date();
       await utimes(entryRoot, now, now);
       await this.prune();
       return true;
     }
-    const temporaryRoot = path10.join(
+    const temporaryRoot = path8.join(
       this.#entriesRoot,
-      `.tmp-${process.pid}-${randomUUID4()}`
+      `.tmp-${process.pid}-${randomUUID3()}`
     );
     try {
-      const payload = path10.join(temporaryRoot, PAYLOAD_DIR);
-      await mkdir6(temporaryRoot, { recursive: true });
+      const payload = path8.join(temporaryRoot, PAYLOAD_DIR);
+      await mkdir5(temporaryRoot, { recursive: true });
       await cp2(sourceDir, payload, {
         recursive: true,
-        filter: (source) => path10.basename(source) !== ".git"
+        filter: (source) => path8.basename(source) !== ".git"
       });
       const metadata = {
         ...identity,
@@ -37409,18 +37035,18 @@ var PayloadCache = class {
         retainedAt: (/* @__PURE__ */ new Date()).toISOString(),
         bytes: payloadBytes
       };
-      await writeFile4(
-        path10.join(temporaryRoot, METADATA_FILE),
+      await writeFile3(
+        path8.join(temporaryRoot, METADATA_FILE),
         JSON.stringify(metadata, null, 2),
         "utf8"
       );
       try {
-        await rename4(temporaryRoot, entryRoot);
+        await rename3(temporaryRoot, entryRoot);
       } catch (error2) {
         if (!await pathExists2(entryRoot)) throw error2;
       }
     } finally {
-      await rm7(temporaryRoot, { recursive: true, force: true });
+      await rm6(temporaryRoot, { recursive: true, force: true });
     }
     await this.prune();
     return await pathExists2(entryRoot);
@@ -37435,15 +37061,15 @@ var PayloadCache = class {
     const retained = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      const entryRoot = path10.join(this.#entriesRoot, entry.name);
+      const entryRoot = path8.join(this.#entriesRoot, entry.name);
       if (entry.name.startsWith(".tmp-")) {
         const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
         if (!isProcessLive(pid)) {
-          await rm7(entryRoot, { recursive: true, force: true });
+          await rm6(entryRoot, { recursive: true, force: true });
         }
         continue;
       }
-      const entryStat = await lstat10(entryRoot);
+      const entryStat = await lstat9(entryRoot);
       retained.push({
         root: entryRoot,
         bytes: await directorySize(entryRoot),
@@ -37454,16 +37080,16 @@ var PayloadCache = class {
     retained.sort((left, right) => left.accessedAt - right.accessedAt);
     for (const entry of retained) {
       if (totalBytes <= this.maxBytes) break;
-      await rm7(entry.root, { recursive: true, force: true });
+      await rm6(entry.root, { recursive: true, force: true });
       totalBytes -= entry.bytes;
     }
   }
   #entryRoot(identity) {
-    return path10.join(this.#entriesRoot, cacheKey(identity));
+    return path8.join(this.#entriesRoot, cacheKey(identity));
   }
 };
 function payloadCacheRoot() {
-  return process.env.SKILL_SUMMON_CACHE_DIR ?? path10.join(tmpdir3(), CACHE_DIR_NAME);
+  return process.env.SKILL_SUMMON_CACHE_DIR ?? path8.join(tmpdir3(), CACHE_DIR_NAME);
 }
 function payloadCacheMaxBytes() {
   const configured = process.env.SKILL_SUMMON_CACHE_MAX_MB;
@@ -37482,11 +37108,11 @@ function cacheKey(identity) {
   ).digest("hex");
 }
 async function directorySize(root) {
-  const target = await lstat10(root);
+  const target = await lstat9(root);
   if (!target.isDirectory()) return target.size;
   let bytes = 0;
   for (const entry of await readdir4(root)) {
-    bytes += await directorySize(path10.join(root, entry));
+    bytes += await directorySize(path8.join(root, entry));
   }
   return bytes;
 }
@@ -37505,6 +37131,48 @@ async function pathExists2(target) {
     return true;
   } catch {
     return false;
+  }
+}
+
+// packages/skill-summon/src/summon/log.ts
+import { appendFile as appendFile2 } from "node:fs/promises";
+import path9 from "node:path";
+var SUMMON_LOG_FILE = "summon-log.jsonl";
+function summonLogPath(session) {
+  return path9.join(session.root, SUMMON_LOG_FILE);
+}
+async function appendSummonLog(session, outcome) {
+  const chosen = [
+    ...outcome.summoned.map((skill) => ({
+      id: skill.id,
+      score: skill.retrieval?.score ?? 0,
+      margin: skill.retrieval?.margin ?? 0,
+      matchKind: skill.retrieval?.matchKind ?? "ranked"
+    })),
+    ...outcome.previewed.map((skill) => ({
+      id: skill.id,
+      score: skill.retrieval.score,
+      margin: skill.retrieval.margin,
+      matchKind: skill.retrieval.matchKind
+    }))
+  ];
+  const entry = {
+    at: (/* @__PURE__ */ new Date()).toISOString(),
+    query: outcome.query,
+    surface: outcome.surface,
+    source: outcome.source,
+    preview: outcome.previewed.length > 0,
+    chosen,
+    noMatch: outcome.noMatch?.reason ?? null,
+    filtered: outcome.filtered.length,
+    margin: outcome.margin,
+    indexGeneratedAt: outcome.ranking.indexGeneratedAt,
+    totalSeconds: outcome.totalSeconds
+  };
+  try {
+    await appendFile2(summonLogPath(session), `${JSON.stringify(entry)}
+`, "utf8");
+  } catch {
   }
 }
 
@@ -38096,7 +37764,7 @@ async function installSingle(skill, ctx, viaSuite) {
         /\.git$/,
         ""
       );
-      const cacheDir = path11.join(ctx.session.cacheRoot, cacheOwner, repoName);
+      const cacheDir = path10.join(ctx.session.cacheRoot, cacheOwner, repoName);
       let cloneOutcome;
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
@@ -38111,7 +37779,7 @@ async function installSingle(skill, ctx, viaSuite) {
         };
       }
       try {
-        const candidatePath = path11.resolve(cloneOutcome.path, subpath);
+        const candidatePath = path10.resolve(cloneOutcome.path, subpath);
         await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
         sourceSkillPath = candidatePath;
       } catch (error2) {
@@ -38143,7 +37811,7 @@ async function installSingle(skill, ctx, viaSuite) {
         reason: `links.github for '${skill.id}' points at a file, not a skill directory (${sourceSkillPath}).`
       };
     }
-    if (!await pathExists3(path11.join(sourceSkillPath, "SKILL.md"))) {
+    if (!await pathExists3(path10.join(sourceSkillPath, "SKILL.md"))) {
       return {
         ok: false,
         installed: [],
@@ -38153,7 +37821,7 @@ async function installSingle(skill, ctx, viaSuite) {
     }
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
     const safeId = skill.id.replaceAll("/", "__");
-    const destDir = path11.join(ctx.session.skillsRoot, safeId);
+    const destDir = path10.join(ctx.session.skillsRoot, safeId);
     let materializeOutcome;
     try {
       await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
@@ -38216,12 +37884,12 @@ function installedTrust(skill) {
   };
 }
 async function isResidentPayload(session, payloadPath) {
-  const relative2 = path11.relative(
-    path11.resolve(session.skillsRoot),
-    path11.resolve(payloadPath)
+  const relative2 = path10.relative(
+    path10.resolve(session.skillsRoot),
+    path10.resolve(payloadPath)
   );
-  if (relative2.startsWith("..") || path11.isAbsolute(relative2)) return false;
-  return pathExists3(path11.join(payloadPath, "SKILL.md"));
+  if (relative2.startsWith("..") || path10.isAbsolute(relative2)) return false;
+  return pathExists3(path10.join(payloadPath, "SKILL.md"));
 }
 async function pathExists3(target) {
   try {
@@ -38365,27 +38033,6 @@ async function executeRecon(service, session, rawInput, options = {}) {
       digest: buildCampaignDigest(failedState, failedStatus)
     });
   }
-  let beforeSummonLogCount = 0;
-  if (workUnit !== void 0) {
-    try {
-      beforeSummonLogCount = await countSummonLogLines(session.root);
-    } catch (error2) {
-      const message = error2 instanceof Error ? error2.message : String(error2);
-      return Object.freeze({
-        ok: false,
-        refused: true,
-        op: AgentOps.recon,
-        state: store.state,
-        status: currentStatus,
-        digest: currentDigest,
-        error: Object.freeze({
-          code: "invalid-recon-artifact",
-          message,
-          retryable: false
-        })
-      });
-    }
-  }
   const seq = store.trace.length;
   const reconId = `recon-${seq}`;
   const invocationCache = /* @__PURE__ */ new Map();
@@ -38525,7 +38172,7 @@ async function executeRecon(service, session, rawInput, options = {}) {
       "Campaign recon artifact"
     );
     try {
-      const reconStat = await lstat11(store.reconPath);
+      const reconStat = await lstat10(store.reconPath);
       if (reconStat.isSymbolicLink() || !reconStat.isFile()) {
         throw new Error(
           `Campaign recon artifact must be a regular file: ${store.reconPath}`
@@ -38554,14 +38201,6 @@ async function executeRecon(service, session, rawInput, options = {}) {
   }
   let appended;
   try {
-    if (workUnit !== void 0) {
-      const afterSummonLogCount = await countSummonLogLines(session.root);
-      await recordReconSummonLogLines(
-        session.root,
-        beforeSummonLogCount,
-        afterSummonLogCount
-      );
-    }
     appended = await store.appendRecon(reconRecord, traceRecon, workUnit);
   } catch (error2) {
     const message = error2 instanceof Error ? error2.message : String(error2);
@@ -38609,7 +38248,7 @@ function dedupeStrings(values) {
   return out;
 }
 function parseReconInput(rawInput) {
-  if (!isPlainObject11(rawInput)) {
+  if (!isPlainObject10(rawInput)) {
     return { ok: false, error: "Recon input must be a plain object." };
   }
   const rawGaps = rawInput.gaps;
@@ -38916,7 +38555,7 @@ function collectReconCitations(reconId, gaps) {
   }
   return citations;
 }
-function isPlainObject11(value) {
+function isPlainObject10(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -38939,7 +38578,7 @@ var FORBIDDEN_RETRIEVAL_KEYS = /* @__PURE__ */ new Set([
   "cards",
   "previewed"
 ]);
-function isPlainObject12(value) {
+function isPlainObject11(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -39022,7 +38661,7 @@ async function executeReport(session, rawArgs) {
       `Cannot report work unit in state ${store.state.state} (approved=${store.state.approved}).`
     );
   }
-  if (!isPlainObject12(rawArgs)) {
+  if (!isPlainObject11(rawArgs)) {
     return refuseReport(
       store.state,
       status,
@@ -39050,23 +38689,12 @@ async function executeReport(session, rawArgs) {
               store.loadReconArtifact()
             ]);
             const refusedReconIds = extractRefusedReconIds(reconArtifact);
-            const hasRefusedRecon = hasPostResetRefusedReconForUnit(
+            serverObservedRefusal = hasPostResetRefusedReconForUnit(
               store.traceLines,
               unitId,
               existingIncidents,
               refusedReconIds
             );
-            if (hasRefusedRecon) {
-              serverObservedRefusal = true;
-            } else {
-              const claimResult = await claimSummonLogRefusal(
-                session.root,
-                unitId,
-                store.trace.length,
-                store.traceLines
-              );
-              serverObservedRefusal = claimResult.claimed;
-            }
           } catch (error2) {
             return refuseReport(
               store.state,
@@ -39499,7 +39127,7 @@ var campaignInputSchema = Object.assign(rawCampaignInputSchema, {
   safeParseAsync: async (input) => passthroughCampaignParse(input)
 });
 async function executeCampaignTool(context, rawArgs) {
-  const op = isPlainObject13(rawArgs) && typeof rawArgs.op === "string" ? rawArgs.op.trim() : "";
+  const op = isPlainObject12(rawArgs) && typeof rawArgs.op === "string" ? rawArgs.op.trim() : "";
   let sessionRoot;
   try {
     if (op === AgentOps.recon && context.zeroCut === "all") {
@@ -39570,7 +39198,7 @@ async function executeCampaignTool(context, rawArgs) {
       const session2 = await context.getSession();
       sessionRoot = session2.root;
       const elicit = context.elicit ?? (async () => ({ action: ElicitationActions.cancel }));
-      const amendment = isPlainObject13(rawArgs) ? rawArgs : void 0;
+      const amendment = isPlainObject12(rawArgs) ? rawArgs : void 0;
       const result = await executeOperatorAmend(session2, {
         elicit,
         env: context.env,
@@ -39605,7 +39233,7 @@ async function executeCampaignTool(context, rawArgs) {
     if (op === OperatorVerbs.answer) {
       const session2 = await context.getSession();
       sessionRoot = session2.root;
-      if (isPlainObject13(rawArgs) && Object.hasOwn(rawArgs, "answer") && rawArgs.answer !== void 0) {
+      if (isPlainObject12(rawArgs) && Object.hasOwn(rawArgs, "answer") && rawArgs.answer !== void 0) {
         const statusResult2 = await executeStatus(session2);
         return toCampaignCallToolResult({
           ok: false,
@@ -39721,7 +39349,7 @@ function toCampaignCallToolResult(result) {
     structuredContent: { ...result }
   };
 }
-function isPlainObject13(value) {
+function isPlainObject12(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -40691,7 +40319,7 @@ var Protocol = class {
     };
   }
 };
-function isPlainObject14(value) {
+function isPlainObject13(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function mergeCapabilities(base, additional) {
@@ -40702,7 +40330,7 @@ function mergeCapabilities(base, additional) {
     if (addValue === void 0)
       continue;
     const baseValue = result[k];
-    if (isPlainObject14(baseValue) && isPlainObject14(addValue)) {
+    if (isPlainObject13(baseValue) && isPlainObject13(addValue)) {
       result[k] = { ...baseValue, ...addValue };
     } else {
       result[k] = addValue;
@@ -42566,9 +42194,9 @@ var EMPTY_COMPLETION_RESULT = {
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants5 } from "node:fs";
 import { createHash as createHash9 } from "node:crypto";
-import { mkdtemp as mkdtemp3, lstat as lstat12, open as open4, rm as rm8 } from "node:fs/promises";
+import { mkdtemp as mkdtemp3, lstat as lstat11, open as open4, rm as rm7 } from "node:fs/promises";
 import { tmpdir as tmpdir4 } from "node:os";
-import path12 from "node:path";
+import path11 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
 var SKILL_RESOURCE_TEMPLATE = "skill://{+resourcePath}";
 var SKILL_MD = "SKILL.md";
@@ -42831,15 +42459,15 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
   }
   const sourceSubpath = safeRelativePath(parsed.subpath, "skill source", true);
   const resourceSubpath = safeRelativePath(relativePath, "resource");
-  const root = await mkdtemp3(path12.join(tempRoot, "skill-summon-resource-"));
-  const repoPath = path12.join(root, "repo");
+  const root = await mkdtemp3(path11.join(tempRoot, "skill-summon-resource-"));
+  const repoPath = path11.join(root, "repo");
   try {
     const commit = await resolveRemoteCommit(parsed.repoUrl, parsed.branch);
     const checkout = await ensureCachedRepo(repoPath, parsed.repoUrl, commit);
-    const skillRoot = path12.resolve(checkout.path, sourceSubpath);
+    const skillRoot = path11.resolve(checkout.path, sourceSubpath);
     assertInside(checkout.path, skillRoot);
     await assertNoSymlinkPath(checkout.path, sourceSubpath);
-    const filePath = path12.resolve(skillRoot, resourceSubpath);
+    const filePath = path11.resolve(skillRoot, resourceSubpath);
     assertInside(skillRoot, filePath);
     await assertNoSymlinkPath(skillRoot, resourceSubpath);
     const flags = constants5.O_RDONLY | (constants5.O_NOFOLLOW ?? 0);
@@ -42858,7 +42486,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
       await handle.close();
     }
   } finally {
-    await rm8(root, { recursive: true, force: true });
+    await rm7(root, { recursive: true, force: true });
   }
 }
 function safeRelativePath(value, label, allowEmpty = false) {
@@ -42869,22 +42497,22 @@ function safeRelativePath(value, label, allowEmpty = false) {
   )) {
     throw new Error(`Unsafe ${label} path.`);
   }
-  return segments.join(path12.sep);
+  return segments.join(path11.sep);
 }
 function assertInside(root, target) {
-  const relative2 = path12.relative(path12.resolve(root), path12.resolve(target));
-  if (relative2.startsWith("..") || path12.isAbsolute(relative2)) {
+  const relative2 = path11.relative(path11.resolve(root), path11.resolve(target));
+  if (relative2.startsWith("..") || path11.isAbsolute(relative2)) {
     throw new Error("Skill resource path escapes its source root.");
   }
 }
 async function assertNoSymlinkPath(root, relative2) {
-  const segments = relative2 ? relative2.split(path12.sep) : [];
-  let current = path12.resolve(root);
-  const rootStat = await lstat12(current);
+  const segments = relative2 ? relative2.split(path11.sep) : [];
+  let current = path11.resolve(root);
+  const rootStat = await lstat11(current);
   if (rootStat.isSymbolicLink()) throw new Error("Refusing symlinked skill resource root.");
   for (const segment of segments) {
-    current = path12.join(current, segment);
-    const entry = await lstat12(current);
+    current = path11.join(current, segment);
+    const entry = await lstat11(current);
     if (entry.isSymbolicLink()) {
       throw new Error(`Refusing symlinked skill resource path: ${relative2}.`);
     }
@@ -42901,7 +42529,7 @@ function mimeTypeFor(relativePath) {
   if (relativePath === SKILL_MD || relativePath.toLocaleLowerCase("en-US").endsWith(".md")) {
     return "text/markdown";
   }
-  const extension = path12.extname(relativePath).toLocaleLowerCase("en-US");
+  const extension = path11.extname(relativePath).toLocaleLowerCase("en-US");
   return {
     ".json": "application/json",
     ".txt": "text/plain",
