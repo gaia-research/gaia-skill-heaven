@@ -33,6 +33,7 @@ import {
   type CampaignRefusalError,
   type CampaignUnavailableDigest,
 } from "./status.js";
+import type { ResolvedIndex } from "../../data/skill-index-source.js";
 import type { GaiaService } from "../../service.js";
 import { displayField } from "../../summon/card.js";
 import type { SummonSurface } from "../../summon/rank.js";
@@ -386,14 +387,27 @@ export async function executeRecon(
 
   const seq = store.trace.length;
   const reconId = `recon-${seq}`;
-  const invocationCache = new Map<string, ReadonlyMap<string, IndexedSkill["invocation"]>>();
   const gapRecords: ReconGapRecord[] = [];
 
   for (let gapIndex = 0; gapIndex < gaps.length; gapIndex++) {
     const trimmedGap = gaps[gapIndex]!;
+    let capturedIndex: ResolvedIndex | null = null;
+    const capturingService: GaiaService = new Proxy(service, {
+      get(target, prop) {
+        if (prop === "skillIndex") {
+          return async (override?: string) => {
+            const resolved = await target.skillIndex(override);
+            capturedIndex = resolved;
+            return resolved;
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
     let outcome: SummonOutcome;
     try {
-      outcome = await summon(service, session, {
+      outcome = await summon(capturingService, session, {
         query: trimmedGap,
         preview: true,
         surface,
@@ -446,12 +460,36 @@ export async function executeRecon(
       continue;
     }
 
-    const invocationById = await loadInvocationMap(
-      service,
-      source,
-      outcome.source,
-      invocationCache,
-    );
+    let invocationById: Map<string, IndexedSkill["invocation"]> | null = null;
+    if (capturedIndex !== null) {
+      const docs = (capturedIndex as ResolvedIndex).index?.docs;
+      if (Array.isArray(docs)) {
+        invocationById = new Map<string, IndexedSkill["invocation"]>();
+        for (const doc of docs) {
+          invocationById.set(doc.id, doc.invocation);
+        }
+      }
+    }
+
+    const hasValidInvocationForAll =
+      invocationById !== null &&
+      outcome.previewed.every((candidate) => {
+        if (!invocationById!.has(candidate.id)) return false;
+        const inv = invocationById!.get(candidate.id);
+        return inv === undefined || inv === "human" || inv === "model" || inv === "any";
+      });
+    if (!hasValidInvocationForAll) {
+      gapRecords.push(
+        buildRefusedGapRecord(
+          gapIndex,
+          trimmedGap,
+          surface,
+          outcome.source ?? source ?? null,
+          "Unable to establish candidate invocation metadata from the retrieval index.",
+        ),
+      );
+      continue;
+    }
 
     const candidates = Object.freeze(
       outcome.previewed.map((candidate) =>
@@ -459,7 +497,7 @@ export async function executeRecon(
           reconId,
           gapIndex,
           candidate,
-          invocationById.get(candidate.id),
+          invocationById!.get(candidate.id),
           freshness,
           outcome.ranking.installability?.status,
         ),
@@ -515,16 +553,13 @@ export async function executeRecon(
     citations,
   });
 
-  const mergedTraceFindings = Object.freeze(
-    dedupeStrings([
-      ...(store.state.recon?.findings ?? []),
-      ...findings,
-    ]),
-  );
-
+  // INV-U3 / K4: retrieval outcomes (including no-match and its reason) belong in the
+  // recon artifact (recon.json) only, never in campaign trace events or trace findings.
+  // Consistent with U6 (c4c734b / 0ae5967), genuine operational refusals are inspected
+  // from hash-verified recon.json records rather than trace findings.
   const traceRecon: CampaignRecon = Object.freeze({
     schema: CAMPAIGN_SCHEMA_IDS.recon,
-    findings: mergedTraceFindings,
+    findings: Object.freeze([]),
     citations,
   });
 
@@ -717,31 +752,6 @@ function parseReconInput(
       ...(workUnit !== undefined ? { workUnit } : {}),
     },
   };
-}
-
-async function loadInvocationMap(
-  service: GaiaService,
-  requestedSource: string | undefined,
-  outcomeSource: string,
-  cache: Map<string, ReadonlyMap<string, IndexedSkill["invocation"]>>,
-): Promise<ReadonlyMap<string, IndexedSkill["invocation"]>> {
-  const cached = cache.get(outcomeSource);
-  if (cached !== undefined) return cached;
-
-  const map = new Map<string, IndexedSkill["invocation"]>();
-  try {
-    if (typeof service.skillIndex === "function") {
-      const resolved = await service.skillIndex(requestedSource);
-      for (const doc of resolved.index.docs) {
-        map.set(doc.id, doc.invocation);
-      }
-    }
-  } catch {
-    // Custom test stubs may omit skillIndex or fail on lookup; treat as unclassified.
-  }
-
-  cache.set(outcomeSource, map);
-  return map;
 }
 
 function buildCandidateLaneLens(
@@ -1036,7 +1046,7 @@ function formatGapFinding(gap: ReconGapRecord): string {
 }
 
 function collectReconCitations(
-  reconId: string,
+  _reconId: string,
   gaps: readonly ReconGapRecord[],
 ): string[] {
   const seen = new Set<string>();
@@ -1052,12 +1062,6 @@ function collectReconCitations(
     for (const candidate of gap.candidates) {
       add(candidate.cardRef);
       add(candidate.id);
-    }
-  }
-
-  if (citations.length === 0) {
-    for (const gap of gaps) {
-      add(`recon:${reconId}:gap:${gap.gapIndex}:${gap.status}`);
     }
   }
 
