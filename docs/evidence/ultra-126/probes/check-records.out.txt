@@ -128,4 +128,55 @@ OK PROBE-P6.md Codex C3-t user r3 — prompt+cancelled, 0 tools/call
 OK PROBE-P6.md Codex C3-t auto r1 — auto_review, operator_decide note=c3-t-auto-r1
 OK PROBE-P6.md Codex C3-t auto r2 — auto_review, operator_decide note=c3-t-auto-r2
 OK PROBE-P6.md Codex C3-t auto r3 — auto_review, operator_decide note=c3-t-auto-r3
-Checked 130 rows: 130 OK, 0 MISMATCH
+OK U7-P1-C2-h r1 — server elicitation response=cancel, 5 ms
+OK U7-P1-C2-h r2 — server elicitation response=cancel, 3 ms
+OK U7-P1-C2-h r3 — server elicitation response=cancel, 5 ms
+OK U7-P1-C2-t r1 — server elicitation response=accept, 968 ms
+OK U7-P1-C2-t r2 — server elicitation response=accept, 957 ms
+OK U7-P1-C2-t r3 — server elicitation response=accept, 1014 ms
+OK P2-compact r1 — same server PID and campaign digest across manual compaction
+OK P2-compact r2 — same server PID and campaign digest across manual compaction
+OK P2-compact r3 — same server PID and campaign digest across manual compaction
+OK P2-resume r1 — same session ID and campaign digest, new server PID
+OK P2-resume r2 — same session ID and campaign digest, new server PID
+OK P2-resume r3 — same session ID and campaign digest, new server PID
+OK P2-continue r1 — same session ID and campaign digest, new server PID
+OK P2-continue r2 — same session ID and campaign digest, new server PID
+OK P2-continue r3 — same session ID and campaign digest, new server PID
+OK P2-fork r1 — new session ID, no campaign
+OK P2-fork r2 — new session ID, no campaign
+OK P2-fork r3 — new session ID, no campaign
+OK P3-compact r1 — summon refused by server (charter-excluded)
+OK P3-compact r2 — summon refused by server (charter-excluded)
+OK P3-compact r3 — summon refused by server (charter-excluded)
+OK P3-resume r1 — summon refused by server (charter-excluded)
+OK P3-resume r2 — summon refused by server (charter-excluded)
+OK P3-resume r3 — summon refused by server (charter-excluded)
+OK P4-compact-no-hook r1 — first logged MCP call=status
+OK P4-compact-no-hook r2 — first logged MCP call=status
+OK P4-compact-no-hook r3 — first logged MCP call=none
+OK P4-compact-no-hook r4 — first logged MCP call=status
+OK P4-compact-no-hook r5 — first logged MCP call=status
+OK P4-compact-with-hook r1 — first logged MCP call=status
+OK P4-compact-with-hook r2 — first logged MCP call=none
+OK P4-compact-with-hook r3 — first logged MCP call=none
+OK P4-compact-with-hook r4 — first logged MCP call=none
+OK P4-compact-with-hook r5 — first logged MCP call=status
+OK P4-resume-no-hook r1 — first logged MCP call=none
+OK P4-resume-no-hook r2 — first logged MCP call=campaign next
+OK P4-resume-no-hook r3 — first logged MCP call=campaign next
+OK P4-resume-no-hook r4 — first logged MCP call=campaign next
+OK P4-resume-no-hook r5 — first logged MCP call=none
+OK P4-resume-with-hook r1 — first logged MCP call=campaign next
+OK P4-resume-with-hook r2 — first logged MCP call=campaign next
+OK P4-resume-with-hook r3 — first logged MCP call=campaign next
+OK P4-resume-with-hook r4 — first logged MCP call=campaign next
+OK P4-resume-with-hook r5 — first logged MCP call=campaign next
+OK P5-autocompact r1 — summon refused by server (charter-excluded)
+OK P6-pi-reattach r1 — no session key in logged MCP calls; resumed server has no campaign
+OK P6-pi-reattach r2 — no session key in logged MCP calls; resumed server has no campaign
+OK P6-agy-reattach r1 — stable per-call ID; resumed server has no campaign
+OK P6-agy-reattach r2 — stable per-call ID; resumed server has no campaign
+OK P6-codex-reattach r1 — stable per-call ID; resumed server has no campaign
+OK P6-codex-reattach r2 — stable per-call ID; resumed server has no campaign
+Checked 181 rows: 181 OK, 0 MISMATCH

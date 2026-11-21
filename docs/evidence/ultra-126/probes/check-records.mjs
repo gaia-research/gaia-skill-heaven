@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Verification script for Ultra (#126) empirical probe records:
- *   - PROBE.md (P1: 24 rows, P1b: 9 rows)
+ *   - PROBE.md (P1: 24 rows, P1b: 9 rows, U7: 51 rows)
  *   - PROBE-P1d.md (P1d: 9 rows)
  *   - PROBE-P2a.md (P2a: 18 rows)
  *   - PROBE-P6.md (Pi: 21 rows, Antigravity: 25 rows, Codex: 24 rows)
@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkU7, U7_ROWS } from "./u7/check-records.mjs";
 
 const PROBES_DIR = path.dirname(fileURLToPath(import.meta.url));
 const EVIDENCE_DIR = path.dirname(PROBES_DIR);
@@ -1488,8 +1489,9 @@ function checkMarkdownRow(spec, tableRow, mismatches) {
 }
 
 const TABLE_ROWS = loadMarkdownTableRows();
-if (TABLE_ROWS.length !== ROWS.length) {
-  console.error(`Table row count mismatch: expected ${ROWS.length}, found ${TABLE_ROWS.length}`);
+const totalRows = ROWS.length + U7_ROWS.length;
+if (TABLE_ROWS.length !== totalRows) {
+  console.error(`Table row count mismatch: expected ${totalRows}, found ${TABLE_ROWS.length}`);
   process.exit(1);
 }
 
@@ -1511,5 +1513,15 @@ for (const [idx, spec] of ROWS.entries()) {
   }
 }
 
-console.log(`Checked ${ROWS.length} rows: ${okCount} OK, ${mismatchCount} MISMATCH`);
+for (const [idx, spec] of U7_ROWS.entries()) {
+  try {
+    console.log(`OK ${spec.id} — ${checkU7(spec, TABLE_ROWS[ROWS.length + idx])}`);
+    okCount += 1;
+  } catch (error) {
+    console.log(`MISMATCH ${spec.id} — ${error.message}`);
+    mismatchCount += 1;
+  }
+}
+
+console.log(`Checked ${totalRows} rows: ${okCount} OK, ${mismatchCount} MISMATCH`);
 process.exit(mismatchCount === 0 ? 0 : 1);
