@@ -223,15 +223,15 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
   it("persisted trace containing an operator-channel checkpoint fails safe on load", async () => {
     const session = await makeTempSession();
     await setupExecutingCampaign(session);
+    expect((await executeCheckpoint(session)).ok).toBe(true);
 
     const tracePath = path.join(session.root, CAMPAIGN_DIR_NAME, CAMPAIGN_TRACE_FILE);
     const lines = readFileSync(tracePath, "utf8").trim().split("\n");
-    const last = JSON.parse(lines.at(-1)!) as { seq: number };
-    const forgedOperatorCheckpoint = JSON.stringify({
-      seq: last.seq + 1,
-      event: { channel: "operator", op: "checkpoint" },
-    });
-    writeFileSync(tracePath, `${lines.join("\n")}\n${forgedOperatorCheckpoint}\n`, "utf8");
+    const checkpoint = JSON.parse(lines.at(-1)!) as { event: { channel: string; op: string } };
+    expect(checkpoint.event).toEqual({ channel: "agent", op: AgentOps.checkpoint });
+    checkpoint.event.channel = "operator";
+    lines[lines.length - 1] = JSON.stringify(checkpoint);
+    writeFileSync(tracePath, `${lines.join("\n")}\n`, "utf8");
 
     const loaded = await CampaignStore.load(session.root);
     expect(loaded.corrupted).toBe(true);
@@ -258,6 +258,16 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
         expect(cpHeadless.checkpointWritten).toBe(true);
         expect(cpHeadless.entry?.channel).toBe("agent");
         expect(cpHeadless.entry?.trigger).toBe(AgentOps.checkpoint);
+      }
+
+      const nextHeadless = await executeNext(session, {
+        batches: [{ id: "batch-headless", unitIds }],
+      });
+      expect(nextHeadless.ok).toBe(true);
+      if (nextHeadless.ok) {
+        expect(nextHeadless.checkpointWritten).toBe(true);
+        expect(nextHeadless.checkpointEntry?.channel).toBe("agent");
+        expect(nextHeadless.checkpointEntry?.trigger).toBe(AgentOps.checkpoint);
       }
 
       // Every multiplexer env var in MULTIPLEXER_ENV_VARS succeeds without elicitation
@@ -294,6 +304,33 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
           process.env[key] = savedEnv[key];
         }
       }
+    }
+  });
+
+  it("rejects a stale amendment when another store appends an unplanned summon during elicitation", async () => {
+    const session = await makeTempSession();
+    const { store } = await setupExecutingCampaign(session);
+    const workUnit = store.state.charter!.queue[0]!.id;
+    await store.append({ channel: "agent", op: AgentOps.summon, unplanned: true, skills: ["example/alpha"], workUnit });
+
+    await expect(executeOperatorAmend(session, {
+      env: cleanEnv(),
+      elicit: async (req) => {
+        expect(req.message).toContain("example/alpha");
+        const separateStore = await CampaignStore.load(session.root);
+        await separateStore.append({ channel: "agent", op: AgentOps.summon, unplanned: true, skills: ["example/beta"], workUnit });
+        return { action: ElicitationActions.accept, content: { decision: OperatorDecisionChoices.amend, goal: "Updated goal" } };
+      },
+    })).rejects.toThrow("Campaign trace on disk changed since load");
+    const loaded = await CampaignStore.load(session.root);
+    expect(loaded.state.charter?.goal).toBe(store.state.charter?.goal);
+    const status = await executeStatus(session);
+    expect(status.ok).toBe(true);
+    if (status.ok) {
+      expect(status.unplannedSummons).toHaveLength(2);
+      expect(status.allUnplannedSummons).toHaveLength(2);
+      expect(status.digest.text).toContain("example/alpha");
+      expect(status.digest.text).toContain("example/beta");
     }
   });
 
