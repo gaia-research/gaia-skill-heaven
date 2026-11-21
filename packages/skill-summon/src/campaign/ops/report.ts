@@ -38,6 +38,11 @@ import {
   getActiveIncidentCoveredUnitIds,
 } from "../store.js";
 import {
+  claimSummonLogRefusal,
+  extractRefusedReconIds,
+} from "../retrieval-ledger.js";
+import { hasPostResetRefusedReconForUnit } from "./incident.js";
+import {
   buildCampaignDigest,
   type CampaignDigest,
   type CampaignRefusalError,
@@ -71,6 +76,7 @@ export type CampaignReportResult =
       steering: SteeringState;
       state: CampaignState;
       entry?: CampaignTraceEntry;
+      serverObservedRefusal?: boolean;
       status: ControllerStatus;
       digest: CampaignDigest;
     }>
@@ -218,11 +224,51 @@ export async function executeReport(
     let currentState = store.state;
     let currentStatus = status;
     let currentDigest = digest;
+    let latestEntry: CampaignTraceEntry | undefined;
+    let serverObservedRefusal = false;
     if (unitId) {
       const queue = await store.loadUnitsState();
       if (queue) {
         const target = queue.units.find((u) => u.id === unitId);
         if (target) {
+          // Retain U4 HOLD semantics (incrementing retrievalRefusalCount without burning bounds),
+          // while emitting `outcome: "retrieval-refusal"` onto the durable trace event ONLY when
+          // backed by an unconsumed server-observed retrieval refusal (recon.json or summon-log.jsonl).
+          try {
+            const [existingIncidents, reconArtifact] = await Promise.all([
+              store.loadIncidentsState(),
+              store.loadReconArtifact(),
+            ]);
+            const refusedReconIds = extractRefusedReconIds(reconArtifact);
+            const hasRefusedRecon = hasPostResetRefusedReconForUnit(
+              store.traceLines,
+              unitId,
+              existingIncidents,
+              refusedReconIds,
+            );
+            if (hasRefusedRecon) {
+              serverObservedRefusal = true;
+            } else {
+              const claimResult = await claimSummonLogRefusal(
+                session.root,
+                unitId,
+                store.trace.length,
+                store.traceLines,
+              );
+              serverObservedRefusal = claimResult.claimed;
+            }
+          } catch (error) {
+            return refuseReport(
+              store.state,
+              status,
+              digest,
+              "campaign-corrupted",
+              error instanceof Error
+                ? error.message
+                : "Failed to verify server retrieval refusal evidence (FAILED_SAFE).",
+            );
+          }
+
           const refused = recordRetrievalRefusal(target);
           updatedUnit = refused.unit;
           const updatedQueue = updateWorkUnitInQueue(queue, refused.unit);
@@ -233,7 +279,9 @@ export async function executeReport(
             {
               channel: "agent",
               op: AgentOps.report,
-              outcome: UnitReportOutcomes.retrievalRefusal,
+              ...(serverObservedRefusal
+                ? { outcome: UnitReportOutcomes.retrievalRefusal }
+                : {}),
               workUnit: unitId,
               unitsSha256,
             },
@@ -241,6 +289,7 @@ export async function executeReport(
           );
           currentState = appended.state;
           currentStatus = appended.status;
+          latestEntry = appended.entry;
           currentDigest = buildCampaignDigest(
             appended.state,
             appended.status,
@@ -257,6 +306,8 @@ export async function executeReport(
       outcome: UnitReportOutcomes.retrievalRefusal,
       decision: CampaignDecisions.hold,
       ...(updatedUnit ? { unit: updatedUnit } : {}),
+      ...(latestEntry ? { entry: latestEntry } : {}),
+      serverObservedRefusal,
       steering: currentState.steering,
       state: currentState,
       status: currentStatus,

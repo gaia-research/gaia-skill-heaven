@@ -36,6 +36,7 @@ import {
   CampaignStore,
   GaiaService,
   InMemoryGaiaRegistrySource,
+  checkIncidentPreparationInTrace,
   createSkillSummonMcpServer,
   executeCampaignTool,
   executeIncident,
@@ -488,22 +489,258 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
       }
     });
 
-    it("accepts explicit retrieval-refusal in verified trace without requiring an earlier fail", async () => {
-      await setupApprovedCampaign();
+    it("rejects bare report(retrieval-refusal) or retrievalRefusal:true without a server-observed retrieval refusal", async () => {
+      const { service } = await setupApprovedCampaign();
 
       const n1 = await executeNext(session);
       expect(n1.ok && n1.unit?.id).toBe("u1");
+
+      // Without a real server retrieval refusal, U4 HOLD still returns ok:true but
+      // does NOT record `outcome: "retrieval-refusal"` on the trace event.
+      const bareRef = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      expect(bareRef.ok).toBe(true);
+      if (bareRef.ok) {
+        expect(bareRef.serverObservedRefusal).toBe(false);
+        expect(bareRef.unit?.retrievalRefusalCount).toBe(1);
+      }
+      const storeAfterBare = await CampaignStore.load(session.root);
+      const lastBareEv = storeAfterBare.traceLines.at(-1)?.event;
+      expect(
+        lastBareEv?.channel === "agent" && lastBareEv.op === AgentOps.report
+          ? lastBareEv.outcome
+          : undefined,
+      ).toBeUndefined();
+
+      const incWithoutRetrieval = await executeIncident(
+        session,
+        makeValidPacket({ workAffected: ["u1"] }),
+      );
+      expect(incWithoutRetrieval.ok).toBe(false);
+      if (!incWithoutRetrieval.ok) {
+        expect(incWithoutRetrieval.error.code).toBe(
+          "incident-preparation-required",
+        );
+      }
+
+      const flagRef = await executeReport(session, {
+        unitId: "u1",
+        retrievalRefusal: true,
+      });
+      expect(flagRef.ok).toBe(true);
+      if (flagRef.ok) {
+        expect(flagRef.serverObservedRefusal).toBe(false);
+      }
+      const storeAfterFlag = await CampaignStore.load(session.root);
+      const lastFlagEv = storeAfterFlag.traceLines.at(-1)?.event;
+      expect(
+        lastFlagEv?.channel === "agent" && lastFlagEv.op === AgentOps.report
+          ? lastFlagEv.outcome
+          : undefined,
+      ).toBeUndefined();
+
+      const incAfterFlagOnly = await executeIncident(
+        session,
+        makeValidPacket({ workAffected: ["u1"] }),
+      );
+      expect(incAfterFlagOnly.ok).toBe(false);
+      if (!incAfterFlagOnly.ok) {
+        expect(incAfterFlagOnly.error.code).toBe(
+          "incident-preparation-required",
+        );
+      }
+
+      // Calling checkIncidentPreparationInTrace directly without server corroboration also refuses.
+      const store = await CampaignStore.load(session.root);
+      const baseEntry = store.traceLines.at(-1)!.entry;
+      const syntheticCheck = checkIncidentPreparationInTrace(
+        [
+          ...store.traceLines,
+          {
+            seq: store.traceLines.length,
+            entry: {
+              ...baseEntry,
+              seq: store.traceLines.length,
+              accepted: true,
+              workUnit: "u1",
+            },
+            event: {
+              channel: "agent",
+              op: AgentOps.report,
+              outcome: UnitReportOutcomes.retrievalRefusal,
+              workUnit: "u1",
+            },
+          },
+        ],
+        ["u1"],
+        null,
+      );
+      expect(syntheticCheck.ok).toBe(false);
+
+      // Even unit-scoped recon with a refused gap (human-led on hell surface) belongs only to that unit.
+      const u2RefusedRecon = await executeRecon(service, session, {
+        gaps: ["ops/human-release-signoff"],
+        surface: "hell",
+        workUnit: "u2",
+      });
+      expect(u2RefusedRecon.ok).toBe(true);
+      if (u2RefusedRecon.ok) {
+        expect(u2RefusedRecon.recon.gaps[0]?.refused).toBe(true);
+      }
+      const stealAttempt = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      expect(stealAttempt.ok).toBe(true);
+      if (stealAttempt.ok) {
+        expect(stealAttempt.serverObservedRefusal).toBe(false);
+      }
+      const incStolen = await executeIncident(
+        session,
+        makeValidPacket({ workAffected: ["u1"] }),
+      );
+      expect(incStolen.ok).toBe(false);
+      if (!incStolen.ok) {
+        expect(incStolen.error.code).toBe("incident-preparation-required");
+      }
+
+      // Meanwhile u2 qualifies through its own hash-bound refused recon record.
+      const u2Inc = await executeIncident(
+        session,
+        makeValidPacket({ workAffected: ["u2"] }),
+      );
+      expect(u2Inc.ok ? "ok" : `${u2Inc.error.code}: ${u2Inc.error.message}`).toBe("ok");
+    });
+
+    it("binds explicit retrieval-refusal to server-observed summon refusal without leaking across pre-approval, second units, or O.answer", async () => {
+      const service = makeService();
+      const env = cleanEnv();
+      const opened = await executeOpen(session, VALID_GOAL_CONTRACT);
+      expect(opened.ok).toBe(true);
+
+      // Include a pre-approval no-match gap during RECON; O.decide(approve) must baseline past it.
+      const preRecon = await executeRecon(service, session, {
+        gaps: ["security audit", "typescript verify", "nonexistent-preapproval-cap"],
+      });
+      if (!preRecon.ok) throw new Error("recon failed");
+      expect(preRecon.recon.gaps[2]?.refused).toBe(true);
+
+      const cardA = preRecon.recon.gaps[0]!.candidates[0]!.cardRef;
+      const cardB = preRecon.recon.gaps[1]!.candidates[0]!.cardRef;
+      const proposed = await executePropose(
+        session,
+        {
+          reconId: preRecon.recon.reconId,
+          arsenal: [
+            { id: "u1", cardRef: cardA },
+            { id: "u2", cardRef: cardB },
+          ],
+          recoverLimit: 2,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        { env },
+      );
+      expect(proposed.ok).toBe(true);
+      const decided = await executeOperatorDecide(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { decision: OperatorDecisionChoices.approve },
+        }),
+        env,
+      });
+      expect(decided.ok).toBe(true);
+
+      const n1 = await executeNext(session);
+      expect(n1.ok && n1.unit?.id).toBe("u1");
+
+      // Pre-approval no-match must NOT leak across O.decide(approve).
+      const preLeakReport = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      expect(preLeakReport.ok).toBe(true);
+      if (preLeakReport.ok) {
+        expect(preLeakReport.serverObservedRefusal).toBe(false);
+      }
+      const incPreLeak = await executeIncident(session, makeValidPacket());
+      expect(incPreLeak.ok).toBe(false);
+      if (!incPreLeak.ok) {
+        expect(incPreLeak.error.code).toBe("incident-preparation-required");
+      }
+
+      // Now run one genuine post-approval server summon refusal (human-led on hell surface).
+      const refusedSummon = await summon(service, session, {
+        query: "ops/human-release-signoff",
+        surface: "hell",
+        live: false,
+      });
+      expect(refusedSummon.noMatch).not.toBeNull();
 
       const refRep = await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.retrievalRefusal,
       });
       expect(refRep.ok).toBe(true);
+      if (refRep.ok) {
+        expect(refRep.serverObservedRefusal).toBe(true);
+      }
+      const storeAfterReal = await CampaignStore.load(session.root);
+      const lastRealEv = storeAfterReal.traceLines.at(-1)?.event;
+      expect(
+        lastRealEv?.channel === "agent" && lastRealEv.op === AgentOps.report
+          ? lastRealEv.outcome
+          : undefined,
+      ).toBe(UnitReportOutcomes.retrievalRefusal);
+
+      // That single summon refusal is consumed for u1 and cannot be reused by u2.
+      const u2Reuse = await executeReport(session, {
+        unitId: "u2",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      expect(u2Reuse.ok).toBe(true);
+      if (u2Reuse.ok) {
+        expect(u2Reuse.serverObservedRefusal).toBe(false);
+      }
+      const u2ReuseInc = await executeIncident(
+        session,
+        makeValidPacket({ workAffected: ["u2"] }),
+      );
+      expect(u2ReuseInc.ok).toBe(false);
+      if (!u2ReuseInc.ok) {
+        expect(u2ReuseInc.error.code).toBe("incident-preparation-required");
+      }
 
       const incRes = await executeIncident(session, makeValidPacket());
       expect(incRes.ok).toBe(true);
       if (incRes.ok) {
         expect(incRes.state.state).toBe(CampaignStates.convergence);
+      }
+
+      // Answering resets u1's retrieval preparation so a later incident requires new retrieval.
+      const answered = await executeOperatorAnswer(session, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { answer: "Proceed with u1 after clarification." },
+        }),
+        env,
+      });
+      expect(answered.ok).toBe(true);
+
+      const postAnswerReport = await executeReport(session, {
+        unitId: "u1",
+        outcome: UnitReportOutcomes.retrievalRefusal,
+      });
+      expect(postAnswerReport.ok).toBe(true);
+      if (postAnswerReport.ok) {
+        expect(postAnswerReport.serverObservedRefusal).toBe(false);
+      }
+      const postAnswerInc = await executeIncident(session, makeValidPacket());
+      expect(postAnswerInc.ok).toBe(false);
+      if (!postAnswerInc.ok) {
+        expect(postAnswerInc.error.code).toBe("incident-preparation-required");
       }
     });
   });
@@ -837,6 +1074,11 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
     it("resolves E.verify bounds-exhausted CONVERGENCE via executeOperatorAnswer after an earlier packet incident in incidents.json", async () => {
       const { service, env } = await setupApprovedCampaign({ recoverLimit: 0, reopenLimit: 0 });
       await executeNext(session); // u1
+      await summon(service, session, {
+        query: "ops/human-release-signoff",
+        surface: "hell",
+        live: false,
+      });
       await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.retrievalRefusal,
@@ -902,6 +1144,11 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
     it("handles O.amend during CONVERGENCE by superseding open incident disposition, updating units/bounds, reapproving, and escalating again cleanly", async () => {
       const { service, env } = await setupApprovedCampaign({ recoverLimit: 1, reopenLimit: 1 });
       await executeNext(session); // u1
+      await summon(service, session, {
+        query: "ops/human-release-signoff",
+        surface: "hell",
+        live: false,
+      });
       await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.retrievalRefusal,
@@ -1073,6 +1320,11 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
     it("writes answer byte-for-byte with whitespace and non-ASCII, leaves CONVERGENCE open on cancel/decline, and rejects agent answers", async () => {
       const { service, env } = await setupApprovedCampaign();
       await executeNext(session);
+      await summon(service, session, {
+        query: "ops/human-release-signoff",
+        surface: "hell",
+        live: false,
+      });
       await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.retrievalRefusal,
@@ -1201,8 +1453,13 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
     });
 
     it("fails closed in multiplexed environments without opt-in and requires short digest when opted in", async () => {
-      await setupApprovedCampaign();
+      const { service } = await setupApprovedCampaign();
       await executeNext(session);
+      await summon(service, session, {
+        query: "ops/human-release-signoff",
+        surface: "hell",
+        live: false,
+      });
       await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.retrievalRefusal,
@@ -1332,6 +1589,14 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         });
         const unitId = (nextCall.structuredContent as { unit: { id: string } }).unit.id;
         await client.callTool({
+          name: "summon",
+          arguments: {
+            query: "ops/human-release-signoff",
+            surface: "hell",
+            preview: true,
+          },
+        });
+        await client.callTool({
           name: "campaign",
           arguments: {
             op: AgentOps.report,
@@ -1394,8 +1659,13 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
 
   describe("4. Persistence tamper fail-safe and crash-boundary stage recovery", () => {
     it("fails safe when incidents.json is tampered or deleted", async () => {
-      await setupApprovedCampaign();
+      const { service } = await setupApprovedCampaign();
       await executeNext(session);
+      await summon(service, session, {
+        query: "ops/human-release-signoff",
+        surface: "hell",
+        live: false,
+      });
       await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.retrievalRefusal,
@@ -1431,8 +1701,13 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
     });
 
     it("recovers interrupted incident and answer commits across trace/evidence/rename crash boundaries", async () => {
-      const { env } = await setupApprovedCampaign();
+      const { service, env } = await setupApprovedCampaign();
       await executeNext(session);
+      await summon(service, session, {
+        query: "ops/human-release-signoff",
+        surface: "hell",
+        live: false,
+      });
       await executeReport(session, {
         unitId: "u1",
         outcome: UnitReportOutcomes.retrievalRefusal,

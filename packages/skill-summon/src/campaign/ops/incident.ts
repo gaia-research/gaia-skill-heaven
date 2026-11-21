@@ -38,6 +38,11 @@ import {
 } from "../store.js";
 import { loadOrInitializeWorkUnitQueue } from "./checkpoint.js";
 import {
+  EMPTY_VERIFIED_RETRIEVAL_REFUSALS,
+  buildVerifiedRetrievalRefusalEvidence,
+  type VerifiedRetrievalRefusalEvidence,
+} from "../retrieval-ledger.js";
+import {
   buildCampaignDigest,
   type CampaignDigest,
   type CampaignRefusalError,
@@ -176,11 +181,17 @@ export type IncidentPreparationCheck =
   | Readonly<{ ok: true; qualifiedUnits: readonly string[] }>
   | Readonly<{ ok: false; message: string }>;
 
-export function checkIncidentPreparationInTrace(
+type TracePreparationAnalysis = Readonly<{
+  prepAfterInstability: ReadonlyMap<string, boolean>;
+  explicitRefusal: ReadonlyMap<string, boolean>;
+}>;
+
+function analyzeTracePreparation(
   traceLines: readonly PersistedCampaignTraceLine[],
   workAffected: readonly string[],
   existingIncidents: PersistedCampaignIncidentsStore | null = null,
-): IncidentPreparationCheck {
+  verifiedRefusals: VerifiedRetrievalRefusalEvidence = EMPTY_VERIFIED_RETRIEVAL_REFUSALS,
+): TracePreparationAnalysis {
   const affectedSet = new Set(workAffected);
   const firstInstabilitySeq = new Map<string, number>();
   const prepAfterInstability = new Map<string, boolean>();
@@ -243,7 +254,10 @@ export function checkIncidentPreparationInTrace(
     }
 
     if (ev?.channel === "agent" && ev.op === AgentOps.report) {
-      if (ev.outcome === UnitReportOutcomes.retrievalRefusal) {
+      if (
+        ev.outcome === UnitReportOutcomes.retrievalRefusal &&
+        verifiedRefusals.corroboratedReportSeqs.has(line.seq)
+      ) {
         explicitRefusal.set(unitId, true);
       }
       continue;
@@ -257,6 +271,15 @@ export function checkIncidentPreparationInTrace(
     const isFutureSummonOrPreview =
       triggerName === "summon" || triggerName === "preview";
     if (isReconPreview || isFutureSummonOrPreview) {
+      if (isReconPreview) {
+        const hasRefusedRecon = ev.recon.citations.some((citation) => {
+          const match = /^recon-sha256:([^:]+):([0-9a-f]{64})$/.exec(citation);
+          return match !== null && verifiedRefusals.refusedReconIds.has(match[1]!);
+        });
+        if (hasRefusedRecon) {
+          explicitRefusal.set(unitId, true);
+        }
+      }
       const instabSeq = firstInstabilitySeq.get(unitId);
       if (instabSeq !== undefined && line.seq > instabSeq) {
         prepAfterInstability.set(unitId, true);
@@ -264,10 +287,51 @@ export function checkIncidentPreparationInTrace(
       continue;
     }
 
-    if ((line.entry.signal as string) === "policy-refusal") {
+    if (
+      ev?.channel === "engine" &&
+      (line.entry.signal as string) === "policy-refusal"
+    ) {
       explicitRefusal.set(unitId, true);
     }
   }
+
+  return { prepAfterInstability, explicitRefusal };
+}
+
+/**
+ * Checks whether `unitId` has an active, post-reset `A.recon(workUnit)` entry
+ * whose hash-verified `recon.json` record observed a server refusal/no-match.
+ */
+export function hasPostResetRefusedReconForUnit(
+  traceLines: readonly PersistedCampaignTraceLine[],
+  unitId: string,
+  existingIncidents: PersistedCampaignIncidentsStore | null,
+  refusedReconIds: ReadonlySet<string>,
+): boolean {
+  if (refusedReconIds.size === 0) {
+    return false;
+  }
+  const { explicitRefusal } = analyzeTracePreparation(
+    traceLines,
+    [unitId],
+    existingIncidents,
+    { refusedReconIds, corroboratedReportSeqs: new Set<number>() },
+  );
+  return explicitRefusal.get(unitId) === true;
+}
+
+export function checkIncidentPreparationInTrace(
+  traceLines: readonly PersistedCampaignTraceLine[],
+  workAffected: readonly string[],
+  existingIncidents: PersistedCampaignIncidentsStore | null = null,
+  verifiedRefusals: VerifiedRetrievalRefusalEvidence = EMPTY_VERIFIED_RETRIEVAL_REFUSALS,
+): IncidentPreparationCheck {
+  const { prepAfterInstability, explicitRefusal } = analyzeTracePreparation(
+    traceLines,
+    workAffected,
+    existingIncidents,
+    verifiedRefusals,
+  );
 
   const qualifiedUnits = workAffected.filter(
     (unitId) =>
@@ -278,7 +342,7 @@ export function checkIncidentPreparationInTrace(
     return {
       ok: false,
       message:
-        "Refusing convergence incident: verified trace holds neither a post-instability skill preview/summon nor an explicit refusal record for any affected work unit.",
+        "Refusing convergence incident: verified trace holds neither a post-instability skill preview/summon nor a server-observed refusal record for any affected work unit.",
     };
   }
   return { ok: true, qualifiedUnits };
@@ -361,10 +425,25 @@ export async function executeIncident(
   }
 
   const existingIncidents = await store.loadIncidentsState();
+  let verifiedRefusals: VerifiedRetrievalRefusalEvidence;
+  try {
+    verifiedRefusals = await buildVerifiedRetrievalRefusalEvidence(store);
+  } catch (error) {
+    return refuseIncident(
+      store.state,
+      status,
+      digest,
+      "campaign-corrupted",
+      error instanceof Error
+        ? error.message
+        : "Failed to verify server retrieval refusal evidence (FAILED_SAFE).",
+    );
+  }
   const prepCheck = checkIncidentPreparationInTrace(
     store.traceLines,
     packet.workAffected,
     existingIncidents,
+    verifiedRefusals,
   );
   if (!prepCheck.ok) {
     return refuseIncident(

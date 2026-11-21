@@ -150,6 +150,11 @@ export {
   type IncidentPreparationCheck,
 } from "./campaign/ops/incident.js";
 export {
+  buildVerifiedRetrievalRefusalEvidence,
+  EMPTY_VERIFIED_RETRIEVAL_REFUSALS,
+  type VerifiedRetrievalRefusalEvidence,
+} from "./campaign/retrieval-ledger.js";
+export {
   executeNext,
   type CampaignNextResult,
 } from "./campaign/ops/next.js";

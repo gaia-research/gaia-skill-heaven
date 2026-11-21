@@ -27,6 +27,10 @@ import {
   stripSelfReconShaCitation,
 } from "../store.js";
 import {
+  countSummonLogLines,
+  recordReconSummonLogLines,
+} from "../retrieval-ledger.js";
+import {
   buildCampaignDigest,
   readSafeCampaignStateAndDigest,
   type CampaignDigest,
@@ -384,6 +388,28 @@ export async function executeRecon(
     });
   }
 
+  let beforeSummonLogCount = 0;
+  if (workUnit !== undefined) {
+    try {
+      beforeSummonLogCount = await countSummonLogLines(session.root);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return Object.freeze({
+        ok: false,
+        refused: true,
+        op: AgentOps.recon,
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest,
+        error: Object.freeze({
+          code: "invalid-recon-artifact",
+          message,
+          retryable: false,
+        }),
+      });
+    }
+  }
+
   const seq = store.trace.length;
   const reconId = `recon-${seq}`;
   const invocationCache = new Map<string, ReadonlyMap<string, IndexedSkill["invocation"]>>();
@@ -565,6 +591,14 @@ export async function executeRecon(
 
   let appended;
   try {
+    if (workUnit !== undefined) {
+      const afterSummonLogCount = await countSummonLogLines(session.root);
+      await recordReconSummonLogLines(
+        session.root,
+        beforeSummonLogCount,
+        afterSummonLogCount,
+      );
+    }
     appended = await store.appendRecon(reconRecord, traceRecon, workUnit);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
