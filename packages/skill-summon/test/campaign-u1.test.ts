@@ -6,9 +6,14 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ElicitRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
   CAMPAIGN_SCHEMA_IDS,
   CampaignStates,
+  ElicitationActions,
+  MULTIPLEXER_ENV_VARS,
+  OperatorDecisionChoices,
+  OperatorVerbs,
   formatCampaignEvidenceLine,
   initialCampaignState,
   isValidCharterForRecon,
@@ -31,6 +36,7 @@ import {
   CampaignStore,
   createSkillSummonMcpServer,
   executeCampaignTool,
+  executePropose,
   executeRecon,
   GaiaService,
   getCampaignToolInputJsonSchema,
@@ -1675,6 +1681,335 @@ describe("U1 campaign tool (open, recon, status)", () => {
         digest: { state: CampaignStates.failedSafe },
         error: { code: "campaign-corrupted" },
       });
+    });
+  });
+
+  describe("10. D025-R3 repair verification (Findings F12, F13, F14)", () => {
+    it("F12: refuses decision-shaped arguments on decide and amend over MCP before elicitation", async () => {
+      const savedMux: Record<string, string | undefined> = {};
+      for (const key of MULTIPLEXER_ENV_VARS) {
+        savedMux[key] = process.env[key];
+        delete process.env[key];
+      }
+
+      try {
+        const server = createSkillSummonMcpServer({
+          service: makeService(),
+          version: "0.0.0",
+          enableCampaignTool: true,
+        });
+        const client = new Client(
+          { name: "f12-mcp-test", version: "1.0.0" },
+          { capabilities: { elicitation: {} } },
+        );
+        let elicitCount = 0;
+        client.setRequestHandler(ElicitRequestSchema, async (request) => {
+          elicitCount++;
+          if (request.params.message.includes("Campaign charter decision")) {
+            if (elicitCount === 1) {
+              return {
+                action: ElicitationActions.accept,
+                content: { decision: OperatorDecisionChoices.approve },
+              };
+            }
+            const match = request.params.message.match(
+              /resulting shortDigest: ([0-9a-f]{12})/,
+            );
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                ...(match ? { digest: match[1] } : {}),
+              },
+            };
+          }
+          return { action: ElicitationActions.cancel };
+        });
+        const [cT, sT] = InMemoryTransport.createLinkedPair();
+        await Promise.all([server.connect(sT), client.connect(cT)]);
+        closeCallbacks.push(
+          () => client.close(),
+          () => server.close(),
+        );
+
+        await client.callTool({ name: "campaign", arguments: VALID_OPEN_INPUT });
+        const reconRes = await client.callTool({
+          name: "campaign",
+          arguments: { op: "recon", gaps: ["code review"] },
+        });
+        const reconData = reconRes.structuredContent as unknown as CampaignReconResult;
+        if (!reconData.ok) throw new Error("Expected recon to succeed");
+        await client.callTool({
+          name: "campaign",
+          arguments: {
+            op: "propose",
+            reconId: reconData.recon.reconId,
+            arsenal: [reconData.recon.gaps[0]!.candidates[0]!.cardRef],
+            recoverLimit: 1,
+            reopenLimit: 1,
+            sessionRetention: 3,
+          },
+        });
+
+        for (const badDecideArgs of [
+          { op: OperatorVerbs.decide, decision: "approve" },
+          { op: OperatorVerbs.decide, action: "approve" },
+          { op: OperatorVerbs.decide, choice: "approve" },
+          { op: OperatorVerbs.decide, digest: "000000000000" },
+        ]) {
+          const res = await client.callTool({
+            name: "campaign",
+            arguments: badDecideArgs,
+          });
+          expect(res.isError).toBe(true);
+          expect(res.structuredContent).toMatchObject({
+            ok: false,
+            refused: true,
+            noDecision: true,
+            op: OperatorVerbs.decide,
+            error: { code: "operator-channel-required" },
+          });
+        }
+        expect(elicitCount).toBe(0);
+        const storeAfterBadDecide = await CampaignStore.load(session!.root, {
+          refreshStatus: false,
+        });
+        expect(storeAfterBadDecide.state.state).toBe(CampaignStates.decisions);
+        expect(storeAfterBadDecide.state.approved).toBe(false);
+
+        for (const badAmendArgs of [
+          { op: OperatorVerbs.amend, decision: "amend", recoverLimit: 3 },
+          { op: OperatorVerbs.amend, action: "amend", recoverLimit: 3 },
+          { op: OperatorVerbs.amend, choice: "amend", recoverLimit: 3 },
+          { op: OperatorVerbs.amend, digest: "000000000000", recoverLimit: 3 },
+        ]) {
+          const res = await client.callTool({
+            name: "campaign",
+            arguments: badAmendArgs,
+          });
+          expect(res.isError).toBe(true);
+          expect(res.structuredContent).toMatchObject({
+            ok: false,
+            refused: true,
+            noDecision: true,
+            op: OperatorVerbs.amend,
+            error: { code: "operator-channel-required" },
+          });
+        }
+        expect(elicitCount).toBe(0);
+        const storeAfterBadAmend = await CampaignStore.load(session!.root, {
+          refreshStatus: false,
+        });
+        expect(storeAfterBadAmend.state.charterRevision).toBe(1);
+
+        // Clean decide without decision-shaped args reaches elicitation and approves
+        const cleanDecide = await client.callTool({
+          name: "campaign",
+          arguments: { op: OperatorVerbs.decide },
+        });
+        expect(cleanDecide.isError).not.toBe(true);
+        expect(elicitCount).toBe(1);
+        expect(cleanDecide.structuredContent).toMatchObject({
+          ok: true,
+          state: { state: CampaignStates.executing, approved: true },
+        });
+
+        // Clean amend without decision-shaped args reaches elicitation and amends
+        const cleanAmend = await client.callTool({
+          name: "campaign",
+          arguments: { op: OperatorVerbs.amend, recoverLimit: 3 },
+        });
+        expect(cleanAmend.isError).not.toBe(true);
+        expect(elicitCount).toBe(2);
+        expect(cleanAmend.structuredContent).toMatchObject({
+          ok: true,
+          state: { state: CampaignStates.decisions, charterRevision: 2 },
+        });
+      } finally {
+        for (const key of MULTIPLEXER_ENV_VARS) {
+          const val = savedMux[key];
+          if (val === undefined) delete process.env[key];
+          else process.env[key] = val;
+        }
+      }
+    });
+
+    it("F13: preserves human-led invocation metadata from retrieval index without a second lookup, and fails closed if metadata cannot be established", async () => {
+      const client = await connectServer({
+        service: makeService(),
+        enableCampaignTool: true,
+      });
+      await client.callTool({ name: "campaign", arguments: VALID_OPEN_INPUT });
+
+      // Case 1: retrieval succeeds on call #1, any subsequent lookup fails -> human-led lane preserved
+      const svc1 = makeService();
+      const origSkillIndex1 = svc1.skillIndex.bind(svc1);
+      let calls1 = 0;
+      svc1.skillIndex = async (override?: string) => {
+        calls1++;
+        if (calls1 > 1) {
+          throw new Error("second index lookup failed");
+        }
+        return origSkillIndex1(override);
+      };
+
+      const reconRes1 = await executeRecon(svc1, session!, {
+        gaps: ["automated testing"],
+        surface: "any",
+        limit: 5,
+      });
+      expect(reconRes1.ok).toBe(true);
+      expect(calls1).toBe(1);
+      if (!reconRes1.ok) throw new Error("Expected reconRes1 to succeed");
+      const humanCandidate = reconRes1.recon.gaps[0]!.candidates.find(
+        (c) => c.id === "example/human-tester",
+      );
+      expect(humanCandidate).toBeDefined();
+      expect(humanCandidate?.lane).toEqual({
+        status: "present",
+        invocation: "human",
+        lane: "human-led",
+        convergenceOnly: true,
+      });
+
+      const proposed = await executePropose(session!, {
+        reconId: reconRes1.recon.reconId,
+        arsenal: [humanCandidate!.cardRef],
+        recoverLimit: 1,
+        reopenLimit: 1,
+        sessionRetention: 3,
+      });
+      expect(proposed.ok).toBe(true);
+      if (proposed.ok) {
+        expect(proposed.charterTemplate.arsenal[0]).toMatchObject({
+          skillId: "example/human-tester",
+          lane: "human-led",
+          invocation: "human",
+          convergenceOnly: true,
+        });
+      }
+
+      // Case 2: if invocation metadata cannot be established after retrieval, fail closed
+      const s2 = await openSession();
+      try {
+        await client.callTool({ name: "campaign", arguments: VALID_OPEN_INPUT }).catch(() => {});
+        const c2 = await connectServer({
+          service: makeService(),
+          enableCampaignTool: true,
+        });
+        void c2;
+        const s2Session = s2;
+        const { executeOpen } = await import("../src/index.js");
+        await executeOpen(s2Session, {
+          goal: VALID_OPEN_INPUT.goal,
+          workUniverse: VALID_OPEN_INPUT.workUniverse,
+          repositories: VALID_OPEN_INPUT.repositories,
+          acceptanceCommands: VALID_OPEN_INPUT.acceptanceCommands,
+          humanOnlyOperations: VALID_OPEN_INPUT.humanOnlyOperations,
+          stopConditions: VALID_OPEN_INPUT.stopConditions,
+        });
+
+        const svc2 = makeService();
+        const origSkillIndex2 = svc2.skillIndex.bind(svc2);
+        svc2.skillIndex = async (override?: string) => {
+          const resolved = await origSkillIndex2(override);
+          let reads = 0;
+          const origDocs = resolved.index.docs;
+          return {
+            ...resolved,
+            index: {
+              ...resolved.index,
+              get docs() {
+                reads++;
+                // Return full docs for summon's ranking/disclosure, then corrupt invocation on subsequent read
+                if (reads <= 3) {
+                  return origDocs;
+                }
+                return origDocs.map((d) =>
+                  d.id === "example/human-tester"
+                    ? { ...d, invocation: "corrupt-lane" as never }
+                    : d,
+                );
+              },
+            },
+          };
+        };
+
+        const reconRes2 = await executeRecon(svc2, s2Session, {
+          gaps: ["automated testing"],
+          surface: "any",
+          limit: 5,
+        });
+        expect(reconRes2.ok).toBe(true);
+        if (!reconRes2.ok) throw new Error("Expected reconRes2 to return refused gap");
+        expect(reconRes2.recon.gaps[0]).toMatchObject({
+          status: "refused",
+          refused: true,
+          candidates: [],
+          refusal: {
+            kind: "refused",
+            reason: expect.stringContaining("invocation metadata"),
+          },
+        });
+      } finally {
+        await s2.close();
+      }
+    });
+
+    it("F14: keeps retrieval no-match and gap findings in recon.json only, never in traceRecon or trace.jsonl (INV-U3, K4)", async () => {
+      const client = await connectServer({
+        service: makeService(),
+        enableCampaignTool: true,
+      });
+      await client.callTool({ name: "campaign", arguments: VALID_OPEN_INPUT });
+
+      const reconCall = await client.callTool({
+        name: "campaign",
+        arguments: {
+          op: "recon",
+          gaps: ["automated testing", "totally-nonexistent-quantum-flux-skill"],
+        },
+      });
+      expect(reconCall.isError).not.toBe(true);
+      const sc = reconCall.structuredContent as unknown as CampaignReconResult;
+      expect(sc.ok).toBe(true);
+      if (!sc.ok) throw new Error("Expected recon to succeed");
+
+      // Trace recon carries no findings and no no-match citations
+      expect(sc.traceRecon.findings).toEqual([]);
+      expect(sc.state.recon?.findings).toEqual([]);
+      expect(sc.traceRecon.citations.some((c) => c.includes("no-match"))).toBe(false);
+
+      // Recon artifact retains full gap records and findings
+      expect(sc.recon.findings.length).toBe(2);
+      expect(sc.recon.gaps[1]).toMatchObject({
+        status: "no-match",
+        refused: true,
+      });
+      const persisted = await readPersistedReconRecord(session!.root);
+      expect(persisted?.findings).toEqual(sc.recon.findings);
+      expect(persisted?.gaps[1]?.status).toBe("no-match");
+
+      // trace.jsonl does not contain no-match, noMatch reason, or gap[...] finding strings
+      const store = await CampaignStore.load(session!.root, {
+        refreshStatus: false,
+      });
+      expect(store.corrupted).toBe(false);
+      expect(store.state.recon?.findings).toEqual([]);
+      const rawTrace = await readFile(store.tracePath, "utf8");
+      expect(rawTrace).not.toContain("no-match");
+      expect(rawTrace).not.toContain("gap[");
+      expect(rawTrace).not.toContain(sc.recon.gaps[1]!.noMatch!.reason);
+
+      // Proposal citing matched card still succeeds
+      const proposed = await executePropose(session!, {
+        reconId: sc.recon.reconId,
+        arsenal: [sc.recon.gaps[0]!.candidates[0]!.cardRef],
+        recoverLimit: 1,
+        reopenLimit: 1,
+        sessionRetention: 3,
+      });
+      expect(proposed.ok).toBe(true);
     });
   });
 });
