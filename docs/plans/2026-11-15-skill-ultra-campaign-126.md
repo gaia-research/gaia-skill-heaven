@@ -281,8 +281,8 @@ unit, and whether a person was required (INV-U14, K10).
 
 | Channel | Who | Can do | Trust |
 |---|---|---|---|
-| Operator | the person | decide, amend, answer, checkpoint, stop | Authoritative |
-| Agent | the model, through the `campaign` tool | open, recon, propose, next, report, incident, status | Untrusted; changes state only where the decided charter allows |
+| Operator | the person | decide, amend, answer, stop | Authoritative |
+| Agent | the model, through the `campaign` tool | open, recon, propose, next, checkpoint, report, incident, status | Untrusted; changes state only where the decided charter allows (checkpoint moved from Operator to Agent per founder ruling 2026-11-22 (D-042)) |
 | Engine | the server | mint steering events from verify reports; refuse | Mechanical |
 
 The operator channel is the one part of the design that depends on what the
@@ -337,7 +337,7 @@ skill retrieval returns, unless the charter excludes it, and only for a unit
 that is not waiting on a person. Human-led skills and the publish-class
 deny-list are never reachable this way (INV-U6, K3; research T8). A summon
 outside the manifest goes through and is written to the trace as `unplanned`,
-to be shown at the next checkpoint. The grant ends with the campaign. With no
+never cleared by checkpoints, surfaced in `status`/digest until shown at the next operator prompt (`decide`, `amend`, or `answer`), and listed in the final report (founder ruling 2026-11-22 (D-042)). The grant ends with the campaign. With no
 campaign, the server behaves exactly as today.
 
 `campaign{op:"report"}` moves a unit. A verify failure leads to `RECOVER`

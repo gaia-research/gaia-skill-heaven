@@ -117,7 +117,6 @@ export {
 export {
   executeOperatorAmend,
   executeOperatorAnswer,
-  executeOperatorCheckpoint,
   executeOperatorDecide,
   executeOperatorStop,
   inspectOperatorEnvironment,
@@ -134,19 +133,26 @@ export {
 } from "./campaign/operator.js";
 export {
   buildCampaignDigest,
+  collectAllUnplannedSummons,
+  collectUnshownUnplannedSummons,
   readSessionCampaignDigest,
   executeStatus,
   type CampaignDigest,
   type CampaignRefusalError,
   type CampaignStatusResult,
+  type UnplannedSummonSummary,
 } from "./campaign/ops/status.js";
 export {
   collectUnplannedSummonsSinceLastCheckpoint,
   executeCheckpoint,
   loadOrInitializeWorkUnitQueue,
   type CampaignCheckpointResult,
-  type UnplannedSummonSummary,
 } from "./campaign/ops/checkpoint.js";
+export {
+  renderCampaignFinalReport,
+  renderUnplannedSummonsLines,
+  renderUnplannedSummonsSection,
+} from "./campaign/render.js";
 export {
   classifyCardLane,
   classifyPublishDenyListClass,

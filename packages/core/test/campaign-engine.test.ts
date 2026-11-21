@@ -64,7 +64,7 @@ const transitionCases: [string, CampaignState, unknown, string, string][] = [
   ["automatic continuation", autonomousConvergence, { channel: "agent", op: A.next }, S.executing, D.explore],
   ["answer", convergence, operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed inside the charter" }), S.executing, D.explore],
   ...[decisions, executing, convergence].map(s => ["amend " + s.state, s, operator({ op: O.amend, charter: charter(2) }), S.decisions, D.decisions] as [string, CampaignState, unknown, string, string]),
-  ...[executing, convergence].map(s => ["checkpoint " + s.state, s, operator({ op: O.checkpoint }), s.state, D.checkpoint] as [string, CampaignState, unknown, string, string]),
+  ...[executing, convergence].map(s => ["checkpoint " + s.state, s, { channel: "agent", op: A.checkpoint }, s.state, D.checkpoint] as [string, CampaignState, unknown, string, string]),
   ...[reconnaissance, decisions, executing, convergence].map(s => ["stop " + s.state, s, operator({ op: O.stop }), S.stoppedByUser, D.stop] as [string, CampaignState, unknown, string, string]),
   ["completion", executing, engine({ op: E.complete, clause: "termination" }), S.completed, D.close],
   ["policy end", executing, engine({ op: E.policyStop, clause: "termination" }), S.stoppedByPolicy, D.stop],
@@ -146,7 +146,7 @@ describe("campaign transition contract", () => {
     expect(stepCampaign(reconnaissance, engine({ op, clause: "runtime" })).entry.accepted).toBe(true);
   });
   it("keeps every terminal absorbing for all channel operations", () => {
-    const inputs = [open, reconEvent, proposal, approve(), operator({ op: O.stop }), operator({ op: O.amend, charter: charter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), operator({ op: O.checkpoint }), ...Object.values(E).map(op => engine(op === E.verify ? { op, passed: true, clause: "termination" } : { op, clause: "termination" })), ...AGENT_OPS.map(op => ({ channel: "agent", op }))];
+    const inputs = [open, reconEvent, proposal, approve(), operator({ op: O.stop }), operator({ op: O.amend, charter: charter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), { channel: "agent", op: A.checkpoint }, ...Object.values(E).map(op => engine(op === E.verify ? { op, passed: true, clause: "termination" } : { op, clause: "termination" })), ...AGENT_OPS.map(op => ({ channel: "agent", op }))];
     for (const state of terminals) for (const event of inputs) {
       expect(stepCampaign(state, event).state).toBe(state);
       expect(stepCampaign(state, event).entry.decision).toBe(D.hold);
@@ -190,7 +190,7 @@ describe("exhaustive agent op × reserved action × state refusal", () => {
       { channel: "operator", op: O.decide, action: Actions.decline, charterRevision: 1 },
       { channel: "operator", op: O.amend, charter: charter(2) },
       { channel: "operator", op: O.answer, incidentId: "incident-a", answer: "Proceed" },
-      { channel: "operator", op: O.checkpoint }, { channel: "operator", op: O.stop },
+      { channel: "operator", op: O.stop },
     ];
     for (const command of commands) {
       expect(parseCampaignEvent(command)).not.toBeNull();
@@ -199,18 +199,46 @@ describe("exhaustive agent op × reserved action × state refusal", () => {
     }
     for (const op of ENGINE_OPS) expect(stepCampaign(state, { channel: "engine", op, clause: "termination", ...(op === E.verify ? { passed: true } : {}) }).state).toBe(state);
   });
-  it("has no automatic human-led skill path in any campaign state", () => {
+  it("rejects malformed A.summon payloads and refuses charter-excluded skills on A.summon in executing state", () => {
+    // Live summon-gate enforcement for human-led and excluded skills across all campaign states,
+    // compaction, and resume is tested in packages/skill-summon/test/campaign-u5.test.ts and
+    // packages/skill-summon/test/campaign-summon-gate-f1.test.ts.
     for (const state of states) {
-      const request = { channel: "agent", op: "summon", skill: "human-led", requiresPerson: true };
-      expect(parseCampaignEvent(request)).toBeNull();
-      expect(stepCampaign(state, request).state).toBe(state);
+      const malformed = { channel: "agent", op: A.summon, skill: "human-led", requiresPerson: true };
+      expect(parseCampaignEvent(malformed)).toBeNull();
+      expect(stepCampaign(state, malformed).state).toBe(state);
     }
+    const charterWithExclusion: CampaignCharter = { ...charter(), excludedSkills: ["excluded-skill"] };
+    const executingWithExclusion = at([
+      open,
+      reconEvent,
+      { channel: "agent", op: A.propose, charter: charterWithExclusion },
+      approve(),
+    ]);
+    const excludedSummon = { channel: "agent", op: A.summon, unplanned: true, skills: ["excluded-skill"] };
+    expect(parseCampaignEvent(excludedSummon)).not.toBeNull();
+    const refused = stepCampaign(executingWithExclusion, excludedSummon);
+    expect(refused.entry.accepted).toBe(false);
+    expect(refused.entry.signal).toBe("policy-refusal");
+    expect(refused.state).toBe(executingWithExclusion);
   });
-  it("retains exclusions after a serialized state resume or simulated compaction", () => {
-    for (const state of [executing, parseCampaignState(clone(executing))!, at(setup())]) {
-      const excluded = { channel: "agent", op: A.incident, incident: { ...incident(), skills: ["excluded"] } };
-      expect(stepCampaign(state, excluded).state).toBe(state);
+  it("retains charter allowedSkills and excludedSkills envelope on incident and A.summon events after serialized state resume or trace replay", () => {
+    const charterWithExclusion: CampaignCharter = { ...charter(), excludedSkills: ["excluded-skill"] };
+    const setupWithExclusion = () => [
+      open,
+      reconEvent,
+      { channel: "agent", op: A.propose, charter: charterWithExclusion },
+      approve(),
+    ];
+    const execState = at(setupWithExclusion());
+    for (const state of [execState, parseCampaignState(clone(execState))!, at(setupWithExclusion())]) {
+      const excludedIncident = { channel: "agent", op: A.incident, incident: { ...incident(), skills: ["excluded-skill"] } };
+      expect(stepCampaign(state, excludedIncident).state).toBe(state);
+      const excludedSummon = { channel: "agent", op: A.summon, unplanned: true, skills: ["excluded-skill"] };
+      expect(stepCampaign(state, excludedSummon).entry.accepted).toBe(false);
+      expect(stepCampaign(state, excludedSummon).entry.signal).toBe("policy-refusal");
       expect(state.charter!.allowedSkills).toEqual(["skill-a"]);
+      expect(state.charter!.excludedSkills).toEqual(["excluded-skill"]);
     }
   });
   it("tracks personRequired and pending human convergence gates across accepted and refused transitions", () => {
@@ -334,7 +362,7 @@ function evidenceFor(record: CampaignTraceRecord) {
   return (event: CampaignEventDescriptor, index: number) => JSON.stringify(canonical(event)) === receipts[index];
 }
 describe("replay and record verification", () => {
-  const inputs = () => [...setup(), undefined, operator({ op: O.checkpoint }), { channel: "agent", op: A.incident, incident: incident() }, operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), operator({ op: O.amend, charter: charter(2) }), approve(2), engine({ op: E.verify, passed: false, clause: "verify-command" }), engine({ op: E.complete, clause: "termination" }), undefined];
+  const inputs = () => [...setup(), undefined, { channel: "agent", op: A.checkpoint }, { channel: "agent", op: A.incident, incident: incident() }, operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), operator({ op: O.amend, charter: charter(2) }), approve(2), engine({ op: E.verify, passed: false, clause: "verify-command" }), engine({ op: E.complete, clause: "termination" }), undefined];
   it("replays exactly the left fold with a complete event for every trace entry", () => {
     const events = inputs();
     const replay = replayCampaign(events);
@@ -528,7 +556,7 @@ describe("strict complete handwritten parsers", () => {
     expect(parseCampaignCharter({ ...charter(), goal: " " })).toBeNull();
   });
   it("validates every event variant strictly and never accepts cross-channel fields", () => {
-    const variants = [open, reconEvent, proposal, { channel: "agent", op: A.incident, incident: incident() }, ...[A.next, A.report, A.status].map(op => ({ channel: "agent", op })), approve(), operator({ op: O.decide, action: Actions.decline, charterRevision: 1 }), operator({ op: O.amend, charter: charter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), operator({ op: O.checkpoint }), operator({ op: O.stop }), ...ENGINE_OPS.map(op => engine(op === E.verify ? { op, clause: "verify-command", passed: true } : { op, clause: "termination" }))];
+    const variants = [open, reconEvent, proposal, { channel: "agent", op: A.incident, incident: incident() }, ...[A.next, A.checkpoint, A.report, A.status].map(op => ({ channel: "agent", op })), approve(), operator({ op: O.decide, action: Actions.decline, charterRevision: 1 }), operator({ op: O.amend, charter: charter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), operator({ op: O.stop }), ...ENGINE_OPS.map(op => engine(op === E.verify ? { op, clause: "verify-command", passed: true } : { op, clause: "termination" }))];
     for (const value of variants) {
       expect(parseCampaignEvent(value)).toEqual(value);
       for (const bad of corruptions(value)) expect(parseCampaignEvent(bad)).toBeNull();
@@ -593,7 +621,7 @@ describe("deterministic sequence properties", () => {
   }, 60_000);
   it("runs 1,000 mixed sequences: replay equals fold and audit recomputes", () => {
     const next = seeded(0x321cba);
-    const pool: unknown[] = [open, reconEvent, proposal, approve(), operator({ op: O.decide, action: Actions.decline, charterRevision: 1 }), operator({ op: O.stop }), operator({ op: O.checkpoint }), operator({ op: O.amend, charter: charter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), { channel: "agent", op: A.incident, incident: incident(false) }, { channel: "agent", op: A.next }, undefined, ...ENGINE_OPS.map(op => engine(op === E.verify ? { op, passed: false, clause: "verify-command" } : { op, clause: "termination" }))];
+    const pool: unknown[] = [open, reconEvent, proposal, approve(), operator({ op: O.decide, action: Actions.decline, charterRevision: 1 }), operator({ op: O.stop }), { channel: "agent", op: A.checkpoint }, operator({ op: O.amend, charter: charter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), { channel: "agent", op: A.incident, incident: incident(false) }, { channel: "agent", op: A.next }, undefined, ...ENGINE_OPS.map(op => engine(op === E.verify ? { op, passed: false, clause: "verify-command" } : { op, clause: "termination" }))];
     for (let run = 0; run < 1000; run++) {
       const events = [...setup(), ...Array.from({ length: 12 }, () => pool[next() % pool.length])];
       const replay = replayCampaign(events);

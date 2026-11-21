@@ -1,13 +1,9 @@
 import {
   AgentOps,
-  CampaignSignals,
   CampaignStates,
-  OperatorVerbs,
   buildWorkUnitQueue,
   campaignSha256Hex,
   canonicalCampaignJson,
-  createCampaignOperatorAdapter,
-  createCampaignOperatorEvent,
   immutableSnapshot,
   regroupWorkUnits,
   toControllerStatus,
@@ -21,24 +17,24 @@ import {
 import { CampaignStore } from "../store.js";
 import {
   buildCampaignDigest,
+  collectAllUnplannedSummons,
+  collectUnshownUnplannedSummons,
   type CampaignDigest,
   type CampaignRefusalError,
+  type UnplannedSummonSummary,
 } from "./status.js";
 
-const operatorAdapter = createCampaignOperatorAdapter();
-
-export type UnplannedSummonSummary = Readonly<{
-  seq: number;
-  skills: readonly string[];
-  workUnit: string | null;
-  charterRevision: number;
-}>;
+export {
+  collectAllUnplannedSummons,
+  collectUnshownUnplannedSummons,
+  type UnplannedSummonSummary,
+};
 
 export type CampaignCheckpointResult =
   | Readonly<{
       ok: true;
       refused: false;
-      op: typeof OperatorVerbs.checkpoint;
+      op: typeof AgentOps.checkpoint;
       checkpointWritten: boolean;
       queue?: WorkUnitQueueState;
       unplannedSummons?: readonly UnplannedSummonSummary[];
@@ -50,7 +46,7 @@ export type CampaignCheckpointResult =
   | Readonly<{
       ok: false;
       refused: true;
-      op: typeof OperatorVerbs.checkpoint;
+      op: typeof AgentOps.checkpoint;
       checkpointWritten: false;
       state: CampaignState;
       status: ControllerStatus;
@@ -77,33 +73,7 @@ function getLatestAcceptedOperator(
 export function collectUnplannedSummonsSinceLastCheckpoint(
   trace: readonly CampaignTraceEntry[],
 ): readonly UnplannedSummonSummary[] {
-  let startIndex = 0;
-  for (let i = trace.length - 1; i >= 0; i--) {
-    const entry = trace[i]!;
-    if (
-      entry.channel === "operator" &&
-      entry.trigger === OperatorVerbs.checkpoint &&
-      entry.accepted
-    ) {
-      startIndex = i + 1;
-      break;
-    }
-  }
-  const unplanned: UnplannedSummonSummary[] = [];
-  for (let i = startIndex; i < trace.length; i++) {
-    const entry = trace[i]!;
-    if (entry.accepted && entry.signal === CampaignSignals.unplanned) {
-      unplanned.push(
-        Object.freeze({
-          seq: entry.seq,
-          skills: Object.freeze([...entry.skills]),
-          workUnit: entry.workUnit,
-          charterRevision: entry.charterRevision,
-        }),
-      );
-    }
-  }
-  return Object.freeze(unplanned);
+  return collectUnshownUnplannedSummons(trace);
 }
 
 export async function loadOrInitializeWorkUnitQueue(
@@ -147,17 +117,19 @@ export async function executeCheckpoint(
   const store = await CampaignStore.load(session.root);
   const status = toControllerStatus(store.state, store.trace.at(-1));
   const latestAcceptedOperator = getLatestAcceptedOperator(store.trace);
+  const unshownUnplanned = collectUnshownUnplannedSummons(store.trace);
   const digest = buildCampaignDigest(
     store.state,
     status,
     latestAcceptedOperator,
+    unshownUnplanned,
   );
 
   if (store.corrupted) {
     return immutableSnapshot({
       ok: false,
       refused: true,
-      op: OperatorVerbs.checkpoint,
+      op: AgentOps.checkpoint,
       checkpointWritten: false,
       state: store.state,
       status,
@@ -184,7 +156,7 @@ export async function executeCheckpoint(
       return immutableSnapshot({
         ok: false,
         refused: true,
-        op: OperatorVerbs.checkpoint,
+        op: AgentOps.checkpoint,
         checkpointWritten: false,
         state: store.state,
         status,
@@ -209,12 +181,13 @@ export async function executeCheckpoint(
       appended.state,
       appended.status,
       latestAcceptedOperator,
+      unshownUnplanned,
     );
 
     return immutableSnapshot({
       ok: true,
       refused: false,
-      op: OperatorVerbs.checkpoint,
+      op: AgentOps.checkpoint,
       checkpointWritten: false,
       queue: regroupedQueue,
       state: appended.state,
@@ -231,7 +204,7 @@ export async function executeCheckpoint(
     return immutableSnapshot({
       ok: false,
       refused: true,
-      op: OperatorVerbs.checkpoint,
+      op: AgentOps.checkpoint,
       checkpointWritten: false,
       state: store.state,
       status,
@@ -254,7 +227,7 @@ export async function executeCheckpoint(
       return immutableSnapshot({
         ok: false,
         refused: true,
-        op: OperatorVerbs.checkpoint,
+        op: AgentOps.checkpoint,
         checkpointWritten: false,
         state: store.state,
         status,
@@ -271,29 +244,29 @@ export async function executeCheckpoint(
     }
   }
 
-  const unplannedSummons = collectUnplannedSummonsSinceLastCheckpoint(store.trace);
+  const unplannedSummons = collectUnshownUnplannedSummons(store.trace);
   const unitsSha256 = updatedQueue
     ? campaignSha256Hex(canonicalCampaignJson(updatedQueue))
     : undefined;
-  const event = createCampaignOperatorEvent(operatorAdapter, {
-    channel: "operator",
-    op: OperatorVerbs.checkpoint,
-    ...(unitsSha256 !== undefined ? { unitsSha256 } : {}),
-  });
   const appended = await store.append(
-    event,
+    {
+      channel: "agent",
+      op: AgentOps.checkpoint,
+      ...(unitsSha256 !== undefined ? { unitsSha256 } : {}),
+    },
     updatedQueue ? { unitsState: updatedQueue } : undefined,
   );
   const nextDigest = buildCampaignDigest(
     appended.state,
     appended.status,
     latestAcceptedOperator,
+    unplannedSummons,
   );
 
   return immutableSnapshot({
     ok: true,
     refused: false,
-    op: OperatorVerbs.checkpoint,
+    op: AgentOps.checkpoint,
     checkpointWritten: true,
     ...(updatedQueue ? { queue: updatedQueue } : {}),
     unplannedSummons,

@@ -26,6 +26,7 @@ import {
 } from "./checkpoint.js";
 import {
   buildCampaignDigest,
+  collectUnshownUnplannedSummons,
   type CampaignDigest,
   type CampaignRefusalError,
 } from "./status.js";
@@ -81,10 +82,12 @@ export async function executeNext(
   const store = await CampaignStore.load(session.root);
   const status = toControllerStatus(store.state, store.trace.at(-1));
   const latestAcceptedOperator = getLatestAcceptedOperator(store.trace);
+  const unshownUnplanned = collectUnshownUnplannedSummons(store.trace);
   const digest = buildCampaignDigest(
     store.state,
     status,
     latestAcceptedOperator,
+    unshownUnplanned,
   );
 
   if (store.corrupted) {
@@ -147,6 +150,7 @@ export async function executeNext(
       appended.state,
       appended.status,
       latestAcceptedOperator,
+      collectUnshownUnplannedSummons(store.trace),
     );
     const counts = selectNextWorkUnit(regroupedQueue).counts;
     return immutableSnapshot({
@@ -268,6 +272,7 @@ export async function executeNext(
       appended.state,
       appended.status,
       latestAcceptedOperator,
+      collectUnshownUnplannedSummons(activeStore.trace),
     );
     const updatedCounts = selectNextWorkUnit(updatedQueue).counts;
     return immutableSnapshot({
@@ -301,6 +306,7 @@ export async function executeNext(
       appended.state,
       appended.status,
       latestAcceptedOperator,
+      collectUnshownUnplannedSummons(activeStore.trace),
     );
   }
 

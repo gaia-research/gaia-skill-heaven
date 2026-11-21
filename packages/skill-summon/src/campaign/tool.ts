@@ -473,7 +473,7 @@ export async function executeCampaignTool(
       return toCampaignCallToolResult(result);
     }
 
-    if (op === OperatorVerbs.checkpoint) {
+    if (op === AgentOps.checkpoint) {
       const session = await context.getSession();
       sessionRoot = session.root;
       const result = await executeCheckpoint(session, rawArgs);

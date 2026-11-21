@@ -1,7 +1,9 @@
 import {
   AgentOps,
   CAMPAIGN_SCHEMA_IDS,
+  CampaignSignals,
   CampaignStates,
+  OperatorVerbs,
   immutableSnapshot,
   toControllerStatus,
   type CampaignState,
@@ -11,7 +13,72 @@ import {
   type SteeringRung,
 } from "skill-zero";
 
+import { displayField } from "../../summon/card.js";
 import { CampaignStore, type CampaignGoalContract } from "../store.js";
+
+export type UnplannedSummonSummary = Readonly<{
+  seq: number;
+  skills: readonly string[];
+  workUnit: string | null;
+  charterRevision: number;
+}>;
+
+const UNPLANNED_CLEARING_OPERATOR_OPS = new Set<string>([
+  OperatorVerbs.decide,
+  OperatorVerbs.amend,
+  OperatorVerbs.answer,
+]);
+
+export function collectUnshownUnplannedSummons(
+  trace: readonly CampaignTraceEntry[],
+): readonly UnplannedSummonSummary[] {
+  let startIndex = 0;
+  for (let i = trace.length - 1; i >= 0; i--) {
+    const entry = trace[i]!;
+    if (
+      entry.channel === "operator" &&
+      entry.accepted &&
+      UNPLANNED_CLEARING_OPERATOR_OPS.has(entry.trigger)
+    ) {
+      startIndex = i + 1;
+      break;
+    }
+  }
+  const unplanned: UnplannedSummonSummary[] = [];
+  for (let i = startIndex; i < trace.length; i++) {
+    const entry = trace[i]!;
+    if (entry.accepted && entry.signal === CampaignSignals.unplanned) {
+      unplanned.push(
+        Object.freeze({
+          seq: entry.seq,
+          skills: Object.freeze([...entry.skills]),
+          workUnit: entry.workUnit,
+          charterRevision: entry.charterRevision,
+        }),
+      );
+    }
+  }
+  return Object.freeze(unplanned);
+}
+
+export function collectAllUnplannedSummons(
+  trace: readonly CampaignTraceEntry[],
+): readonly UnplannedSummonSummary[] {
+  const unplanned: UnplannedSummonSummary[] = [];
+  for (const entry of trace) {
+    if (entry.accepted && entry.signal === CampaignSignals.unplanned) {
+      unplanned.push(
+        Object.freeze({
+          seq: entry.seq,
+          skills: Object.freeze([...entry.skills]),
+          workUnit: entry.workUnit,
+          charterRevision: entry.charterRevision,
+        }),
+      );
+    }
+  }
+  return Object.freeze(unplanned);
+}
 
 export type CampaignDigest = Readonly<{
   schema: typeof CAMPAIGN_SCHEMA_IDS.status;
@@ -21,6 +88,7 @@ export type CampaignDigest = Readonly<{
   approved: boolean;
   multiplexed?: boolean;
   optIn?: boolean;
+  unplannedSummons?: readonly UnplannedSummonSummary[];
   progress: Readonly<{ completed: number; total: number }> | null;
   transition: Readonly<{ from: string; to: string; reason: string }> | null;
   text: string;
@@ -53,6 +121,8 @@ export type CampaignStatusResult =
       status: ControllerStatus;
       goalContract: CampaignGoalContract | null;
       recon: unknown;
+      unplannedSummons: readonly UnplannedSummonSummary[];
+      allUnplannedSummons: readonly UnplannedSummonSummary[];
       digest: CampaignDigest;
     }>
   | Readonly<{
@@ -76,6 +146,7 @@ export function buildCampaignDigest(
   state: CampaignState,
   status?: ControllerStatus,
   latestOperatorEntry?: CampaignTraceEntry,
+  unplannedSummons?: readonly UnplannedSummonSummary[],
 ): CampaignDigest {
   const projected = status ?? toControllerStatus(state);
   const effective = projected.effective ?? state.steering.rung;
@@ -89,7 +160,12 @@ export function buildCampaignDigest(
     latestOperatorEntry?.channel === "operator"
       ? `${latestOperatorEntry.multiplexed !== undefined ? ` · multiplexed=${latestOperatorEntry.multiplexed}` : ""}${latestOperatorEntry.optIn === true ? " · optIn=true" : ""}`
       : "";
-  const text = `[Campaign] state=${displayStateToken(projected.state)} · effective=${effective} · charter=r${state.charterRevision} (${state.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText} · reference data, authorizes nothing`;
+  const unshownUnplanned =
+    unplannedSummons && unplannedSummons.length > 0 ? unplannedSummons : undefined;
+  const unplannedText = unshownUnplanned
+    ? ` · unplanned=${unshownUnplanned.length} (${unshownUnplanned.map((u) => (u.skills.length > 0 ? u.skills.map((s) => displayField(s)).join("+") : "unknown")).join(", ")})`
+    : "";
+  const text = `[Campaign] state=${displayStateToken(projected.state)} · effective=${effective} · charter=r${state.charterRevision} (${state.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText}${unplannedText} · reference data, authorizes nothing`;
 
   return immutableSnapshot({
     schema: CAMPAIGN_SCHEMA_IDS.status,
@@ -105,6 +181,7 @@ export function buildCampaignDigest(
     latestOperatorEntry.optIn === true
       ? { optIn: true }
       : {}),
+    ...(unshownUnplanned ? { unplannedSummons: unshownUnplanned } : {}),
     progress: projected.progress
       ? {
           completed: projected.progress.completed,
@@ -164,10 +241,16 @@ export async function readSafeCampaignStateAndDigest(
     const latestAcceptedOperator = [...store.trace]
       .reverse()
       .find((entry) => entry.channel === "operator" && entry.accepted);
+    const unplannedSummons = collectUnshownUnplannedSummons(store.trace);
     return {
       state: store.state,
       status,
-      digest: buildCampaignDigest(store.state, status, latestAcceptedOperator),
+      digest: buildCampaignDigest(
+        store.state,
+        status,
+        latestAcceptedOperator,
+        unplannedSummons,
+      ),
     };
   } catch {
     return {
@@ -192,6 +275,7 @@ export async function readSessionCampaignDigest(
     [...store.trace]
       .reverse()
       .find((entry) => entry.channel === "operator" && entry.accepted),
+    collectUnshownUnplannedSummons(store.trace),
   );
 }
 
@@ -203,10 +287,13 @@ export async function executeStatus(session: {
   const latestAcceptedOperator = [...store.trace]
     .reverse()
     .find((entry) => entry.channel === "operator" && entry.accepted);
+  const unplannedSummons = collectUnshownUnplannedSummons(store.trace);
+  const allUnplannedSummons = collectAllUnplannedSummons(store.trace);
   const digest = buildCampaignDigest(
     store.state,
     status,
     latestAcceptedOperator,
+    unplannedSummons,
   );
 
   if (store.corrupted) {
@@ -298,6 +385,8 @@ export async function executeStatus(session: {
     status,
     goalContract,
     recon,
+    unplannedSummons,
+    allUnplannedSummons,
     digest,
   });
 }
