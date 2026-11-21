@@ -2,15 +2,17 @@
 // pending N4/N5). See README for the full surface.
 
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
   closeSync,
   constants,
   fstatSync,
-  ftruncateSync,
   lstatSync,
   openSync,
   readFileSync,
   realpathSync,
+  renameSync,
+  unlinkSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -665,28 +667,59 @@ export function main(argv: string[]): number {
     let persisted = false;
     const initialDirCheck = validateDisposableCampaignTraceDir(args.campaignReplayReceipts);
     if (hasSiblingReceipts && readStat !== null && initialDirCheck.ok) {
+      if (readStat.nlink !== 1) {
+        throw new Error("invalid campaign receipts: refusing to overwrite hard-linked receipts.jsonl");
+      }
       const recheck = validateDisposableCampaignTraceDir(args.campaignReplayReceipts);
       if (!recheck.ok || recheck.realCampaignDir !== initialDirCheck.realCampaignDir) {
         throw new Error("invalid campaign receipts: session directory changed during replay");
       }
       const targetPath = join(recheck.realCampaignDir, "receipts.jsonl");
-      const content = updatedReceipts.length === 0
-        ? ""
-        : `${updatedReceipts.map((r) => formatVerifyReceiptLine(r)).join("\n")}\n`;
-      const writeFd = openSync(targetPath, constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0));
-      try {
-        const writeStat = fstatSync(writeFd);
+      const assertUnlinkedTarget = () => {
+        const targetStat = lstatSync(targetPath);
+        if (targetStat.nlink !== 1) {
+          throw new Error("invalid campaign receipts: refusing to overwrite hard-linked receipts.jsonl");
+        }
         if (
-          !writeStat.isFile() ||
-          writeStat.dev !== readStat.dev ||
-          writeStat.ino !== readStat.ino
+          targetStat.isSymbolicLink() ||
+          !targetStat.isFile() ||
+          targetStat.dev !== readStat.dev ||
+          targetStat.ino !== readStat.ino
         ) {
           throw new Error("invalid campaign receipts: sibling receipts.jsonl was replaced during replay");
         }
-        ftruncateSync(writeFd, 0);
-        writeAllSync(writeFd, content);
+      };
+      assertUnlinkedTarget();
+
+      const content = updatedReceipts.length === 0
+        ? ""
+        : `${updatedReceipts.map((r) => formatVerifyReceiptLine(r)).join("\n")}\n`;
+      const tmpPath = join(recheck.realCampaignDir, `.receipts.jsonl.tmp-${process.pid}-${randomUUID()}`);
+      let renamed = false;
+      try {
+        const tmpFd = openSync(
+          tmpPath,
+          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
+          0o600,
+        );
+        try {
+          writeAllSync(tmpFd, content);
+        } finally {
+          closeSync(tmpFd);
+        }
+        assertUnlinkedTarget();
+        renameSync(tmpPath, targetPath);
+        renamed = true;
       } finally {
-        closeSync(writeFd);
+        if (!renamed) {
+          try {
+            unlinkSync(tmpPath);
+          } catch (unlinkErr) {
+            if ((unlinkErr as NodeJS.ErrnoException).code !== "ENOENT") {
+              // ignore cleanup errors
+            }
+          }
+        }
       }
       persisted = true;
     }

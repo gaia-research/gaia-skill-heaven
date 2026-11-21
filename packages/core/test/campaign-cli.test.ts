@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -1048,5 +1048,40 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     expect(symFileRes.status).toBe(2);
     expect(symFileRes.stderr).toContain("regular file");
     expect(readFileSync(symlinkTarget, "utf8")).toBe(originalContent);
+
+    // 4. Hard-linked receipts.jsonl inside a valid disposable session dir -> refuses without modifying external file (F6)
+    const { campaignDir: hardLinkCampaignDir } = makeDisposableSessionCampaignDir();
+    const { tracePath: hardLinkTrace } = writePersistedTrace(hardLinkCampaignDir, [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: "decide",
+        action: "approve",
+        charterRevision: 1,
+      }),
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ]);
+    const externalFile = join(makeTempDir(), "external-receipts.jsonl");
+    writeFileSync(externalFile, originalContent, "utf8");
+    const hardLinkedReceipts = join(hardLinkCampaignDir, "receipts.jsonl");
+    linkSync(externalFile, hardLinkedReceipts);
+
+    const hardLinkRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", hardLinkTrace], {
+      encoding: "utf8",
+    });
+    expect(hardLinkRes.status).toBe(2);
+    expect(hardLinkRes.stderr).toContain("hard-linked");
+    expect(readFileSync(externalFile, "utf8")).toBe(originalContent);
+    expect(readFileSync(hardLinkedReceipts, "utf8")).toBe(originalContent);
   });
 });
