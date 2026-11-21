@@ -494,7 +494,7 @@ tbody tr:last-child td {
     </div>
     <p class="lead">Development-orchestration ledger for the #126 build campaign. Source data for DECISION-LOG.html. This is NOT Skill Ultra runtime state (FD-5 governs that).</p>
     <dl class="meta-grid">
-      <div class="meta-card"><dt>Status</dt><dd><span class="pill pill-neutral">EXECUTING: U5 and U6 in agy lanes; U7, the D-025 full-scope Terra review and U9 to follow</span></dd></div><div class="meta-card"><dt>Integration branch</dt><dd><code>integration/skill-ultra-126</code></dd></div><div class="meta-card"><dt>Integration PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/256" target="_blank" rel="noopener noreferrer">#256</a></dd></div><div class="meta-card"><dt>Base main</dt><dd><code class="sha" title="6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d">6eb0507</code> <span class="muted full-sha">(6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d)</span></dd></div><div class="meta-card"><dt>Plan PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/255" target="_blank" rel="noopener noreferrer">#255</a></dd></div><div class="meta-card"><dt>Issue</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/issues/126" target="_blank" rel="noopener noreferrer">#126</a></dd></div><div class="meta-card"><dt>Updated at</dt><dd><code>2026-11-21T15:11:03+00:00</code></dd></div>
+      <div class="meta-card"><dt>Status</dt><dd><span class="pill pill-neutral">EXECUTING: U5 and U6 in agy lanes; U7, the D-025 full-scope Terra review and U9 to follow</span></dd></div><div class="meta-card"><dt>Integration branch</dt><dd><code>integration/skill-ultra-126</code></dd></div><div class="meta-card"><dt>Integration PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/256" target="_blank" rel="noopener noreferrer">#256</a></dd></div><div class="meta-card"><dt>Base main</dt><dd><code class="sha" title="6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d">6eb0507</code> <span class="muted full-sha">(6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d)</span></dd></div><div class="meta-card"><dt>Plan PR</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/pull/255" target="_blank" rel="noopener noreferrer">#255</a></dd></div><div class="meta-card"><dt>Issue</dt><dd><a href="https://github.com/gaia-research/gaia-skill-heaven/issues/126" target="_blank" rel="noopener noreferrer">#126</a></dd></div><div class="meta-card"><dt>Updated at</dt><dd><code>2026-11-21T15:13:52+00:00</code></dd></div>
     </dl>
   </header>
     
@@ -2175,6 +2175,55 @@ tbody tr:last-child td {
             <div class="field-row">
               <dt>risk</dt>
               <dd><span>Lead was briefly stopped and resumed from its session, then compacted with a checkpoint; no work lost (checkpoint matched git).</span></dd>
+            </div>
+        </dl>
+      </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-030</span>
+            <span class="tag">unit: D-025 full-scope Terra gate</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-21</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>D-025 put the whole full-scope Terra pass after U7. That makes the longest review, and any repair it asks for, the last thing on the critical path, while the files U5-U7 do not own sit unreviewed and unchanged.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>One pass after U7 (D-025 as written)</span></li><li><span>Slice by path and review the stable slices now, the rest and any changed file after U7</span></li><li><span>Review everything now and everything again after U7</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Slice by path (briefs/REVIEW-D025.md). Phase 1 now at the integration head: S1 packages/core and S2 console, status, plugin surfaces, root tests and scripts. Phase 2 after U5-U7 land: S3 packages/skill-summon and bundle parity, S4 evidence docs plus the one full suite, typecheck and builds at the final HEAD, S5 any S1/S2 file changed since its phase-1 SHA. Each slice asks Terra for a per-file coverage report and forbids silent narrowing. The orchestrator launches pi-reviewer (reviewer-shared) in a visible tab and files Terra&#39;s text verbatim; it does not review.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>Every file is still read in full once at a recorded SHA, so coverage equals one late pass, but findings in the stable half arrive days earlier and no Terra quota is spent twice. D-025 already allowed splitting by package; the founder&#39;s 2026-11-21 ruling lets any agent run pi-reviewer.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-001 (delegated); refines D-025</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>pending (S1, S2 running)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>A slice reviewed early could miss an interaction with later U5-U7 code. S3 reads the runtime that calls these files, and S5 re-reviews any early-slice file that changes.</span></dd>
             </div>
         </dl>
       </article>

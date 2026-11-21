@@ -848,11 +848,31 @@
    "terra": "n/a",
    "outcome": "COMMON.md 'Lane roster and escalation' and the U7/U9 team shape rewritten. Ten merged, clean worktrees removed to recover disk (4.1 GB free to 7.6 GB; branches kept) after both lanes recorded a test failure from a full disk.",
    "risk": "A lead that delegates can lose track of worker output; the brief keeps interpretation and the handoff with the lead and requires a worker count in the handoff. Orchestrator acceptance checks are unchanged."
+  },
+  {
+   "id": "D-030",
+   "kind": "delegated",
+   "date": "2026-11-21",
+   "team": "A (orchestrator)",
+   "unit": "D-025 full-scope Terra gate",
+   "problem": "D-025 put the whole full-scope Terra pass after U7. That makes the longest review, and any repair it asks for, the last thing on the critical path, while the files U5-U7 do not own sit unreviewed and unchanged.",
+   "options": [
+    "One pass after U7 (D-025 as written)",
+    "Slice by path and review the stable slices now, the rest and any changed file after U7",
+    "Review everything now and everything again after U7"
+   ],
+   "selected": "Slice by path (briefs/REVIEW-D025.md). Phase 1 now at the integration head: S1 packages/core and S2 console, status, plugin surfaces, root tests and scripts. Phase 2 after U5-U7 land: S3 packages/skill-summon and bundle parity, S4 evidence docs plus the one full suite, typecheck and builds at the final HEAD, S5 any S1/S2 file changed since its phase-1 SHA. Each slice asks Terra for a per-file coverage report and forbids silent narrowing. The orchestrator launches pi-reviewer (reviewer-shared) in a visible tab and files Terra's text verbatim; it does not review.",
+   "reason": "Every file is still read in full once at a recorded SHA, so coverage equals one late pass, but findings in the stable half arrive days earlier and no Terra quota is spent twice. D-025 already allowed splitting by package; the founder's 2026-11-21 ruling lets any agent run pi-reviewer.",
+   "authority": "D-001 (delegated); refines D-025",
+   "reversible": true,
+   "terra": "pending (S1, S2 running)",
+   "outcome": "pending",
+   "risk": "A slice reviewed early could miss an interaction with later U5-U7 code. S3 reads the runtime that calls these files, and S5 re-reviews any early-slice file that changes."
   }
  ],
  "blockers": [],
  "awaitingFounder": [],
- "updatedAt": "2026-11-21T15:11:03+00:00",
+ "updatedAt": "2026-11-21T15:13:52+00:00",
  "quota": {
   "asOf": "2026-11-18T02:00:00-08:00",
   "pools": [
