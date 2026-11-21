@@ -1100,6 +1100,26 @@
    "terra": "not applicable",
    "outcome": "briefs D025-R2.md and D025-R6.md corrected; issue #281 filed; lanes told to re-read",
    "risk": "Correction to what the orchestrator first told the founder: a skill from the canonical live index that is not in the table is not refused today; wording patterns decide (gate.ts isExternalUnreviewedSource returns false for a canonical corpus), so a new publishing skill whose description matches no pattern would pass on the automatic path. F31 closes that. The D-040 ruling on F26 is superseded by this decision."
+  },
+  {
+   "id": "D-043",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R6",
+   "problem": "Repair lane 6 reported BLOCKED before editing. F26 (since moved to repair lane 2 by D-042) and F24: the CLI's receipt replay upgrades receipts.jsonl in place from attested to replayed while the trace keeps attested, by design (plan PR-5). An honest replay and a hand edit leave identical bytes, so the store cannot compare status against the trace without breaking the real replay.",
+   "options": [
+    "Narrow F24 to full structural verification and treat the stored label as never being evidence",
+    "Bind each replay into the trace",
+    "Write replays to a separate file and keep receipts.jsonl byte-bound to the trace"
+   ],
+   "selected": "Narrowed. The store verifies structure and fails safe on anything else: base fields equal the trace's receipt; status is attested or replayed only; attested carries no replay fields; replayed carries both, equal to the attested exit code and digest. The lane also establishes, with a test, that no transition, closure or gate decision reads the stored replayed status. The residual is stated: an edited file can claim a replay that never ran.",
+   "reason": "The agent can read and write every file the CLI can, and the trace's neighbours with them, so no local binding makes a stored replayed label unforgeable; binding it into the trace would only move the same gap. The plan already says no receipt is proof the work is good. What can be held is that the label is well formed and that nothing relies on it.",
+   "authority": "D-025, D-040; plan PR-5",
+   "reversible": true,
+   "terra": "CHANGES REQUIRED (reviews/D025-S3p-a19f248.md); the delta slice after the lane lands is given this ruling and may dispute it",
+   "outcome": "pending (repair lane 6)",
+   "risk": "A surface that prints 'replayed' can be made to say it by editing a file. U9's runbook must have the person run the replay and read the CLI's own output in the proof run, not read the stored label, and release copy must not present 'replayed' as independent verification."
   }
  ],
  "blockers": [],

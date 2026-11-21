@@ -2778,6 +2778,55 @@ tbody tr:last-child td {
             </div>
         </dl>
       </article>
+      <article class="decision-card delegated-card">
+        <div class="card-head">
+          <div class="card-head-left">
+            <span class="pill pill-active">D-043</span>
+            <span class="tag">unit: D025-R6</span>
+            <span class="tag">A (orchestrator)</span>
+          </div>
+          <span class="muted mono">2026-11-22</span>
+        </div>
+        <dl class="card-fields">
+          
+            <div class="field-row">
+              <dt>problem</dt>
+              <dd><span>Repair lane 6 reported BLOCKED before editing. F26 (since moved to repair lane 2 by D-042) and F24: the CLI&#39;s receipt replay upgrades receipts.jsonl in place from attested to replayed while the trace keeps attested, by design (plan PR-5). An honest replay and a hand edit leave identical bytes, so the store cannot compare status against the trace without breaking the real replay.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>options</dt>
+              <dd><ul class="compact-list"><li><span>Narrow F24 to full structural verification and treat the stored label as never being evidence</span></li><li><span>Bind each replay into the trace</span></li><li><span>Write replays to a separate file and keep receipts.jsonl byte-bound to the trace</span></li></ul></dd>
+            </div>
+            <div class="field-row">
+              <dt>selected</dt>
+              <dd><span>Narrowed. The store verifies structure and fails safe on anything else: base fields equal the trace&#39;s receipt; status is attested or replayed only; attested carries no replay fields; replayed carries both, equal to the attested exit code and digest. The lane also establishes, with a test, that no transition, closure or gate decision reads the stored replayed status. The residual is stated: an edited file can claim a replay that never ran.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reason</dt>
+              <dd><span>The agent can read and write every file the CLI can, and the trace&#39;s neighbours with them, so no local binding makes a stored replayed label unforgeable; binding it into the trace would only move the same gap. The plan already says no receipt is proof the work is good. What can be held is that the label is well formed and that nothing relies on it.</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>authority</dt>
+              <dd><span>D-025, D-040; plan PR-5</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>reversible</dt>
+              <dd><span>true</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>terra</dt>
+              <dd><span>CHANGES REQUIRED (reviews/D025-S3p-a19f248.md); the delta slice after the lane lands is given this ruling and may dispute it</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>outcome</dt>
+              <dd><span>pending (repair lane 6)</span></dd>
+            </div>
+            <div class="field-row">
+              <dt>risk</dt>
+              <dd><span>A surface that prints &#39;replayed&#39; can be made to say it by editing a file. U9&#39;s runbook must have the person run the replay and read the CLI&#39;s own output in the proof run, not read the stored label, and release copy must not present &#39;replayed&#39; as independent verification.</span></dd>
+            </div>
+        </dl>
+      </article>
     </div>
   </div>
     
