@@ -319,6 +319,8 @@ npx vitest run packages/skill-summon/test/campaign-u1.test.ts packages/skill-sum
 
 ## P1 re-run on Claude Code 2.1.330 (U7, D-034)
 
+The U7 runs below were collected by the previous lead. Their result rows distinguish server replies, argv records and pane captures from session-log extracts and earlier-lead observations. A row checking `OK` verifies its recorded signals, not any labelled observation. A takeover smoke attempt in Herdr pane `w31:p52` confirmed Claude Code `2.1.330`, but a fresh `CLAUDE_CONFIG_DIR` exited `Not logged in` without a real model turn. No new behavioural claim is made for that attempt.
+
 - **Date:** 2026-11-21 (`2026-11-21T21:45:14Z` – `2026-11-21T21:52:55Z`)
 - **Harness binary & version:** `~/.local/bin/claude` — `2.1.330 (Claude Code)`
 - **Model:** `claude-haiku-5-5` (`--model claude-haiku-5-5`, verified via session/stream `model` field)
@@ -486,4 +488,3 @@ Only re-attach/identity was re-probed here; operator-channel results from P6 on 
 ### Interpretation (orchestrator)
 
 pending
-
