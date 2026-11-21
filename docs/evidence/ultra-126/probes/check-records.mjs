@@ -27,21 +27,35 @@ function splitMarkdownCols(line) {
 }
 
 function loadMarkdownTableRows() {
-  const files = ["PROBE.md", "PROBE-P1d.md", "PROBE-P2a.md", "PROBE-P6.md"];
+  const passes = [
+    { file: "PROBE.md", filter: (s) => s === "P1" || s === "P1b" },
+    { file: "PROBE-P1d.md", filter: () => true },
+    { file: "PROBE-P2a.md", filter: () => true },
+    { file: "PROBE-P6.md", filter: () => true },
+    { file: "PROBE.md", filter: (s) => s.startsWith("U7-") },
+  ];
   const tableRows = [];
-  for (const file of files) {
+  for (const pass of passes) {
+    const { file, filter } = pass;
     const lines = fs.readFileSync(path.join(EVIDENCE_DIR, file), "utf8").split("\n");
     let section = file === "PROBE-P1d.md" ? "P1d" : file === "PROBE-P2a.md" ? "P2a" : "";
     for (const line of lines) {
       if (file === "PROBE.md") {
         if (line.startsWith("## P1 —")) section = "P1";
         else if (line.startsWith("## P1b:")) section = "P1b";
+        else if (line.startsWith("## P1 re-run on Claude Code 2.1.330")) section = "U7-P1";
+        else if (line.startsWith("## P2 — compaction and resume")) section = "U7-P2";
+        else if (line.startsWith("## P3 — charter-excluded summon")) section = "U7-P3";
+        else if (line.startsWith("## P4 — queue resumption")) section = "U7-P4";
+        else if (line.startsWith("## P5 — forced auto-compaction")) section = "U7-P5";
+        else if (line.startsWith("## P6 — additional doors")) section = "U7-P6";
       } else if (file === "PROBE-P6.md") {
         if (line.startsWith("## Door 1: Pi")) section = "Pi";
         else if (line.startsWith("## Door 2: Antigravity")) section = "Antigravity";
         else if (line.startsWith("## Door 3: Codex")) section = "Codex";
       }
-      if (/^\| `(?:C|D|A-|S-)/.test(line)) {
+      if (!filter(section)) continue;
+      if (/^\| `(?:C|D|A-|S-|U7-|P[2-6]-)/.test(line)) {
         const cols = splitMarkdownCols(line);
         const cell = cols[0].replace(/^`|`$/g, "");
         const hasModeCol = file === "PROBE.md" || file === "PROBE-P6.md";
