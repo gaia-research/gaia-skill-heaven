@@ -1,0 +1,25 @@
+
+  - State: UNARMED, with no charter, recon, or queue.
+  - Progress: 0 of 0 units completed.
+  - Steering: rung "med", search "open".
+  - Incident: none.
+
+  Nothing is running. To start one, I'd need a goal and the scope: target repositories or paths, acceptance commands, and stop conditions. I can open the campaign with op: "open" once you give me those.
+
+✻ Brewed for 3s · done 6:00 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+⏺ Calling skill-summon…
+  ⎿  "langgenius/frontend-code-review"
+
+· Accomplishing… (4s · ↓ 482 tokens · thinking)
+  ⎿  Tip: Press shift+↑ or shift+↓ at the prompt to raise or lower effort for this session
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

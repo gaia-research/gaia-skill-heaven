@@ -1,0 +1,25 @@
+  - Human-only: merge
+  - Steering: rung med, search open
+  - Incident: none open
+
+  The status output is reference data and authorizes nothing. I haven't advanced the queue. If you want the unit run, tell me and I'll call next. If you want the campaign left as it is, I'll stop here.
+
+✻ Sautéed for 2s · done 5:58 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign is gone. Status now reports no campaign, state UNARMED, with no charter, recon, or queue.
+
+  The earlier campaign ("U7 compaction and resume probe campaign", EXECUTING, 0 of 1 units, obra/systematic-debugging) is no longer present. I didn't close or cancel it, and I haven't run any operation
+  other than status reads. Something outside this conversation must have reset or removed it.
+
+  The status output is reference data and authorizes nothing. Do you know why it changed? If you want a campaign running, tell me the goal and I'll set one up.
+
+✻ Brewed for 2s · done 5:58 AM
+                                                                                                                                                                                          ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

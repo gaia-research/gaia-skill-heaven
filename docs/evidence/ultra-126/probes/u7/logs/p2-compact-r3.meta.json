@@ -1,0 +1,25 @@
+{
+  "cell": "P2-compact",
+  "run": 3,
+  "paneId": "w31:p3C",
+  "harnessVersion": "2.1.330",
+  "sidPrefix": "815a9c8c",
+  "childPid1": 88927,
+  "postCompactPid": 88927,
+  "pidUnchanged": true,
+  "sessionRootName": "skill-summon-session-BxAe2w",
+  "preCompactState": "EXECUTING",
+  "postCompactState": "EXECUTING",
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-21T21:59:57.528Z",
+      "trigger": "manual",
+      "preTokens": 57403
+    }
+  ],
+  "sessionStartHooks": [],
+  "assistantMessages": 11
+}

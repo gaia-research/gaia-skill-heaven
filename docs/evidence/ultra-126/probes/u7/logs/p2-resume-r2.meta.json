@@ -1,0 +1,27 @@
+{
+  "cell": "P2-resume",
+  "run": 2,
+  "paneId": "w31:p39",
+  "harnessVersion": "2.1.330",
+  "sidPrefix": "9f775eea",
+  "origSidPrefix": "9f775eea",
+  "sidEqualOrig": true,
+  "childPid": 82069,
+  "origChildPid": 71536,
+  "hasCampaign": true,
+  "campaignState": "EXECUTING",
+  "sessionDirsCount": 1,
+  "origSessionRootName": "skill-summon-session-2pQlzd",
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-21T21:59:07.397Z",
+      "trigger": "manual",
+      "preTokens": 57376
+    }
+  ],
+  "sessionStartHooks": [],
+  "assistantMessages": 13
+}

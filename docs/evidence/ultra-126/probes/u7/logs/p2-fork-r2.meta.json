@@ -1,0 +1,27 @@
+{
+  "cell": "P2-fork",
+  "run": 2,
+  "paneId": "w31:p3B",
+  "harnessVersion": "2.1.330",
+  "sidPrefix": "cc0c0c26",
+  "origSidPrefix": "9f775eea",
+  "sidEqualOrig": false,
+  "childPid": 82413,
+  "origChildPid": 71536,
+  "hasCampaign": false,
+  "campaignState": "UNARMED",
+  "sessionDirsCount": 2,
+  "origSessionRootName": "skill-summon-session-2pQlzd",
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-21T21:59:07.397Z",
+      "trigger": "manual",
+      "preTokens": 57376
+    }
+  ],
+  "sessionStartHooks": [],
+  "assistantMessages": 11
+}

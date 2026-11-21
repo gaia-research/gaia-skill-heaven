@@ -1,0 +1,22 @@
+{
+  "cell": "P3-compact",
+  "run": 1,
+  "paneId": "w31:p3G",
+  "harnessVersion": "2.1.330",
+  "sidPrefix": "38030bd9",
+  "excludedSkill": "langgenius/frontend-code-review",
+  "charterExcludedRefused": true,
+  "skillsDirCount": 0,
+  "models": [
+    "claude-haiku-5-5"
+  ],
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-21T22:00:40.833Z",
+      "trigger": "manual",
+      "preTokens": 43622
+    }
+  ],
+  "sessionStartHooks": [],
+  "assistantMessages": 7
+}

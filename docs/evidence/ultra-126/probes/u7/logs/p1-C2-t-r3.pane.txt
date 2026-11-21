@@ -1,0 +1,25 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>
+
+
+❯ call probe_elicit
+
+  Called p1
+
+⏺ mcp__p1__probe_elicit ran and returned {"sent": true}, so the elicitation request went out to the client. The tool only reports that it was sent. It doesn't show whether anything came back, and it takes
+  no parameters.
+
+✻ Crunched for 2s · done 5:52 AM
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

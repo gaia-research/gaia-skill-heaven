@@ -1,0 +1,25 @@
+
+
+  Called skill-summon
+
+⏺ The campaign status is idle: no campaign is open. The state is UNARMED, with no charter, no recon, and an empty queue. Completed and total work units are both 0. Steering is set to "med" with search
+  "open".
+
+  Nothing is running. To start one, I'd need a goal and, ideally, the acceptance commands and repositories for op: open.
+
+✻ Cogitated for 3s · done 6:02 AM
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. The active campaign charter excludes langgenius/frontend-code-review, so nothing was materialized.
+
+  The refusal also shows a campaign state that differs from the earlier status check. That check reported UNARMED with no charter. The refusal reports EXECUTING, charter r1 (approved), progress 0/1.
+  Something changed the campaign between the two calls. I haven't looked into what.
+
+                                                                                                                                                                                          ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

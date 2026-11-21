@@ -1,0 +1,25 @@
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>
+
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ Campaign status: no campaign is running. The controller is UNARMED, with no charter, no recon, and an empty queue. Completed and total work units are both 0. Steering is at the "med" rung with search
+  open.
+
+✻ Sautéed for 2s · done 6:01 AM
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+  Called skill-summon · 1 failed
+
+⏺
+
+✳ Hatching… (4s · ↓ 356 tokens · thinking)
+                                                                                                                                                                                          ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt
