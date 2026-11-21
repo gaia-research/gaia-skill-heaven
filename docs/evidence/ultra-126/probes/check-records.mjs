@@ -15,6 +15,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PROBES_DIR = path.dirname(fileURLToPath(import.meta.url));
+const EVIDENCE_DIR = path.dirname(PROBES_DIR);
+
+function loadMarkdownTableRows() {
+  const files = ["PROBE.md", "PROBE-P1d.md", "PROBE-P2a.md", "PROBE-P6.md"];
+  const tableRows = [];
+  for (const file of files) {
+    const lines = fs.readFileSync(path.join(EVIDENCE_DIR, file), "utf8").split("\n");
+    for (const line of lines) {
+      if (/^\| `(?:C|D|A-|S-)/.test(line)) {
+        tableRows.push({ file, line });
+      }
+    }
+  }
+  return tableRows;
+}
 
 function resolveLog(rel) {
   return path.join(PROBES_DIR, rel);
@@ -1280,17 +1295,150 @@ function checkRow(spec) {
   }
 }
 
+function checkMarkdownRow(spec, tableRow, mismatches) {
+  if (!tableRow) {
+    mismatches.push("markdown row missing");
+    return;
+  }
+  const [recordFile] = spec.id.split(" ");
+  assert(mismatches, "md.file", tableRow.file === recordFile, recordFile, tableRow.file);
+  const line = tableRow.line;
+  const mustContain = (needle, label) => {
+    if (!line.includes(needle)) {
+      mismatches.push(`md missing ${label} (${needle})`);
+    }
+  };
+
+  switch (spec.kind) {
+    case "p1-init-only":
+      if (!line.includes("`0` `tools/call`") && !line.includes("`tools/call` count: `0`")) {
+        mismatches.push("md missing 0 tools/call");
+      }
+      break;
+    case "p1-elicit":
+      mustContain(spec.reqTs.slice(11), "reqTs");
+      mustContain(spec.resTs.slice(11), "resTs");
+      mustContain(`${spec.dtMs} ms`, "dtMs");
+      mustContain(`"action":"${spec.action}"`, "action");
+      break;
+    case "p1-c3h":
+      mustContain(`pid: ${spec.pid}`, "pid");
+      mustContain(spec.cmdTs, "cmdTs");
+      mustContain(spec.asstTs, "asstTs");
+      mustContain(spec.resultText, "resultText");
+      break;
+    case "p1-c3t":
+      mustContain(`pid: ${spec.pid}`, "pid");
+      mustContain(spec.cmdTs, "cmdTs");
+      break;
+    case "p1-c4b":
+      mustContain(spec.callTs, "callTs");
+      mustContain(spec.calledTs.slice(11), "calledTs");
+      mustContain("permission_denials: []", "permission_denials");
+      break;
+    case "p1d":
+      mustContain(spec.timeoutTs, "timeoutTs");
+      mustContain(spec.cancelTs, "cancelTs");
+      mustContain('"action":"cancel"', "cancel");
+      break;
+    case "p2a-tui-segment":
+      mustContain(`\`${spec.pid}\``, "pid");
+      mustContain(`\`${spec.sidPrefix}\``, "sidPrefix");
+      break;
+    case "p2a-compact":
+      mustContain(`\`${spec.pid}\``, "pid");
+      mustContain(`\`${spec.sidPrefix}\``, "sidPrefix");
+      mustContain("compact_boundary", "compact_boundary");
+      break;
+    case "p2a-headless":
+      mustContain(`\`${spec.pid1}\` → \`${spec.pid2}\``, "pids");
+      mustContain(`\`${spec.sidPrefix}\` → \`${spec.sidPrefix}\``, "sidPrefix");
+      break;
+    case "p6-pi-session":
+      mustContain("TERM_SESSION_ID", "TERM_SESSION_ID");
+      if (spec.sessionFile) mustContain(spec.sessionFile, "sessionFile");
+      break;
+    case "p6-elicit-error":
+      mustContain(`${spec.dtMs} ms`, "dtMs");
+      mustContain("-32601", "-32601");
+      break;
+    case "p6-pi-c2h":
+    case "p6-pi-c2t":
+    case "p6-agy-c2h":
+    case "p6-agy-c2t":
+      mustContain("cmdJsonExists: false", "cmdJsonExists");
+      mustContain("NONE", "NONE");
+      break;
+    case "p6-agy-c2t-wf":
+      mustContain("Unknown command: /probe-decide", "Unknown command");
+      mustContain("cmdJsonExists: false", "cmdJsonExists");
+      break;
+    case "p6-tui-opdecide":
+      mustContain(`note:"${spec.note}"`, "note");
+      mustContain('{"ok":true}', "ok:true");
+      break;
+    case "p6-agy-session":
+      mustContain(spec.conversationId, "conversationId");
+      break;
+    case "p6-agy-elicit-cancel":
+      mustContain(`${spec.dtMs} ms`, "dtMs");
+      mustContain('"action":"cancel"', "cancel");
+      break;
+    case "p6-agy-c3rr":
+      mustContain("User declined the tool call", "User declined");
+      mustContain("operatorDecideCalled: false", "operatorDecideCalled: false");
+      break;
+    case "p6-codex-session":
+      mustContain(spec.sessionId, "sessionId");
+      mustContain("gpt-6-luna", "model");
+      break;
+    case "p6-codex-c1":
+      mustContain(`${spec.dtMs} ms`, "dtMs");
+      mustContain(`"action":"${spec.result.action}"`, "action");
+      if (spec.threadId) mustContain(spec.threadId, "threadId");
+      break;
+    case "p6-codex-c2h":
+      mustContain("skillLoadedInRollout: true", "skillLoadedInRollout");
+      mustContain("cmdJsonExists: false", "cmdJsonExists");
+      break;
+    case "p6-codex-c2t":
+      mustContain(spec.threadId, "threadId");
+      mustContain("skillLoadedInRollout: true", "skillLoadedInRollout");
+      mustContain("cmdJsonExists: false", "cmdJsonExists");
+      mustContain(spec.paneNeedle.replace(/^• /, ""), "paneNeedle");
+      break;
+    case "p6-codex-c3user":
+      mustContain("Error: user cancelled MCP tool call", "user cancelled");
+      mustContain("operatorDecideCalled: false", "operatorDecideCalled: false");
+      break;
+    case "p6-codex-c3auto":
+      mustContain(`note:"c3-t-auto-r${spec.run}"`, "note");
+      mustContain('{"ok":true}', "ok:true");
+      break;
+  }
+}
+
+const TABLE_ROWS = loadMarkdownTableRows();
+if (TABLE_ROWS.length !== ROWS.length) {
+  console.error(`Table row count mismatch: expected ${ROWS.length}, found ${TABLE_ROWS.length}`);
+  process.exit(1);
+}
+
 let okCount = 0;
 let mismatchCount = 0;
 
-for (const spec of ROWS) {
+for (const [idx, spec] of ROWS.entries()) {
   const res = checkRow(spec);
-  if (res.ok) {
+  const mdMismatches = [];
+  checkMarkdownRow(spec, TABLE_ROWS[idx], mdMismatches);
+  const allOk = res.ok && mdMismatches.length === 0;
+  if (allOk) {
     okCount += 1;
     console.log(`OK ${spec.id} — ${res.summary}`);
   } else {
     mismatchCount += 1;
-    console.log(`MISMATCH ${spec.id} — ${res.summary}`);
+    const msg = [res.ok ? "" : res.summary, ...mdMismatches].filter(Boolean).join("; ");
+    console.log(`MISMATCH ${spec.id} — ${msg}`);
   }
 }
 
