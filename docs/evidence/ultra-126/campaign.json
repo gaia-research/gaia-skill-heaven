@@ -925,6 +925,26 @@
    "terra": "PASS (reviews/D025-R3-941c59c.md)",
    "outcome": "F12: decide and amend refuse a decision-shaped argument before elicitation. F13: recon uses the index retrieval used and refuses a candidate whose invocation metadata cannot be established. F14: gap findings stay in recon.json and out of trace.jsonl. F15: an agent report cannot resume, block or unblock a needs-human unit; only an operator answer moves it. F16: both dependency tests now use charters with real dependsOn edges.",
    "risk": "Terra read the three source files in full and the three test files through their diffs; the phase-2 delta slice (S5) reads these files again at the final HEAD. F15 takes the strict reading of the plan (no agent-initiated exit from needs-human at all); U5 merges this before its next review round."
+  },
+  {
+   "id": "D-034",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R4",
+   "problem": "Repair lane D025-R4 (agy Neon Orchestrator lead, no workers) reported READY FOR REVIEW at e0ac38a (PR #279) for the D-025 evidence-slice findings (S4a-S4b3 at 632d19b). It narrowed several interpretation sentences and raised three questions: (1) P1 and P1b committed no pane capture or argv, so prompt display and CLI flags are lane observations; (2) in P1d, one bypass run's Bash ordering and the three D2-auto runs rest on partial pane captures and the model's own report; (3) P6 Codex model, effort and skill-load rest on extracted .check.json summaries, since raw rollouts were not committed.",
+   "options": [
+    "Accept, keep the relied-on conclusions, and close the gaps in U7's probes",
+    "Accept and re-run P1, P1d and P6 now in a new lane",
+    "Send back"
+   ],
+   "selected": "Accepted, first option. Terra CHANGES REQUIRED on 25e6d3b and 3e415e7 (the checker did not verify the Markdown rows, then matched them by position only), PASS on 2040f95; final HEAD e0ac38a adds the handoff and review record only. Orchestrator checks: no file outside docs/evidence/ultra-126 changed; no committed probe log changed; no private paths or images; check-records.mjs re-run by the orchestrator reproduces the committed output (130 rows, 130 OK); the script only reads. No test reads these files and the code tree equals the tree accepted in D-033, so the full suite was not repeated. Merged --no-ff (1cc255e).",
+   "reason": "None of the three gaps undercuts a conclusion the build relies on. (1) U3's operator channel needs two facts, and both are in committed server logs: a TUI answer arrives as accept with content after 1.6-23.6 s (9/9), and headless answers cancel in 2-8 ms (6/6). (2) FD-11 and D-009 are a fail-closed default; four committed pane captures show the injected text landing in the chat input, which is enough to justify refusing by default, and nothing depends on the model declining to self-approve. (3) Raw Codex rollouts carry private paths and stay out of git; the Codex door's limits are re-measured in U7 on the installed version.",
+   "authority": "D-001",
+   "reversible": true,
+   "terra": "PASS (reviews/D025-R4-2040f95.md)",
+   "outcome": "The four probe records now separate committed signals from observations, row by row, and six factual corrections went the log's way. U7's brief now requires a committed argv and pane capture per cell, U7 rows added to check-records.mjs, and a re-run of P1 C2-t and C2-h on the installed Claude Code with both committed.",
+   "risk": "Until U7's P1 re-run lands, that a person saw the elicitation prompt in the TUI rests on lane observation plus the logged multi-second delay. The founder's proof run (D-015) exercises the same channel live."
   }
  ],
  "blockers": [],
