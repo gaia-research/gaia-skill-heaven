@@ -135,7 +135,17 @@ Pi team below.
   a self-contained brief with exact commands and the exact thing to report. Judgement
   stays with the lead: which cells a probe needs, what a result means, and what goes in
   the handoff. Say in the handoff how many workers ran, on which model, and what each did.
-- **Argon is retired.** Never use any `gemini-4-argon` model or `gemini-pro-orchestrator-g1-pro`.
+- **Argon, solo, when the Neon pool is capped (founder ruling 2026-11-22, D-046).** The
+  Neon and Hydrogen pool hit its usage cap twice on 2026-11-22. The founder then ruled:
+  a lane continues **in the same session**, switched to **Gemini 4 Argon, medium or
+  high** (`/model gemini-4-argon-high`), working **solo**: no workers, no subagents, no
+  split panes. The lead does everything itself, in order, and commits after each
+  finding so a later stop loses nothing. Compacting the session is allowed; before you
+  compact, commit your work and write the state of each finding into your handoff file.
+  `gemini-pro-orchestrator-g1-pro` stays unused. If Argon is capped too, stop and say so:
+  do not switch to any other model. This replaces the earlier line that retired Argon,
+  for lanes the orchestrator has switched; it does not change any other rule above or
+  below.
 - **The reviewer is Terra through `pi-reviewer`**
   (`~/.pi/agent/bin/pi-reviewer --agent reviewer-shared`, `openai-codex`), run from a
   shell. Any agent in the lane may run it, lead or worker. It is a review tool, not a Pi
