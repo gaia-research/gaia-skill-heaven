@@ -79,7 +79,8 @@ That is a simplification the founder may want to settle when locking this in.
 
 After D-045 the table no longer has to match the catalog, and a catalog refresh needs no
 edit in skill-heaven. The table and the patterns stay only until the Tree carries the
-facts, then both are deleted. Tracking: gaia-skill-heaven#281.
+facts, then both are deleted. Tracking: gaia-skill-heaven#281; the Tree-side request is
+gaia-skill-tree#2488.
 
 ## 5. What Skill Ultra needs from the Tree, stated as a consumer
 
