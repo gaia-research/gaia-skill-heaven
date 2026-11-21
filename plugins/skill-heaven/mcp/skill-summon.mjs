@@ -31964,6 +31964,7 @@ var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
     )
   )
 );
+var CLAUSE_SPLIT_RE = /[.,;\n—]+|\b(?:but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
 var SUBCLAUSE_BREAK_RE = /[.,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
 var DIRECT_ACTION_VERB_GAP = "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
 var DIRECT_MODIFIER_GAP = "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
@@ -31972,7 +31973,11 @@ var DIRECT_NEGATION_BEFORE_RE = new RegExp(
   "i"
 );
 var WITHOUT_GERUND_OR_BEFORE_RE = new RegExp(
-  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing)\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
+  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5})\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
+  "i"
+);
+var WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE = new RegExp(
+  `\\bwithout\\s+(?:any\\s+)?[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5}\\s+or\\s+${DIRECT_MODIFIER_GAP}(?:posting|leaving|writing|adding|creating|running|executing|performing|triggering|allowing|enabling|sending|making)\\s+$`,
   "i"
 );
 var ACTION_REVERSIBLE_AFTER_RE = /^(?:(?:[ \t]+[^\s.,;:\n]+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|[^.,;\n:]{0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
@@ -31991,26 +31996,44 @@ function extractSameActionAfter(text3, endIndex) {
   const m = stopRe.exec(rest);
   return m ? rest.slice(0, m.index) : rest;
 }
+function isClauseMatchNegated(clause, idx, matchedText) {
+  const beforeSubClause = extractSubClauseBefore(clause, idx);
+  if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) return true;
+  if (/^[a-z]+ing\b/i.test(matchedText) && WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)) {
+    return true;
+  }
+  if (WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE.test(beforeSubClause)) {
+    return true;
+  }
+  const afterSubClause = extractSameActionAfter(clause, idx + matchedText.length);
+  return ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause);
+}
 function hasUnnegatedMatch(corpus, regex) {
   const globalRe = new RegExp(
     regex.source,
     regex.flags.includes("g") ? regex.flags : `${regex.flags}g`
   );
-  for (const match of corpus.matchAll(globalRe)) {
-    const idx = match.index ?? 0;
-    const beforeSubClause = extractSubClauseBefore(corpus, idx);
-    if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) continue;
-    if (/^[a-z]+ing\b/i.test(match[0]) && WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)) {
-      continue;
+  for (const clause of corpus.split(CLAUSE_SPLIT_RE)) {
+    if (!clause) continue;
+    globalRe.lastIndex = 0;
+    for (const match of clause.matchAll(globalRe)) {
+      const idx = match.index ?? 0;
+      if (!isClauseMatchNegated(clause, idx, match[0])) {
+        return true;
+      }
     }
-    const afterSubClause = extractSameActionAfter(corpus, idx + match[0].length);
-    if (ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause)) continue;
-    return true;
   }
   return false;
 }
-var EXTERNAL_PUBLISH_RE = /\b(transactional[- ]email|send(?:ing)?\s+(?:conference\s+|confirmation\s+)?(?:emails?|replies)|draft\/send\s+replies|resend.*emails?|smtp|post(?:ing)?\s+(?:to\s+)?(?:x\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\/twitter|twitter)[^\n.]*write\s+actions?|publish(?:es|ing)?\s+(?:it\s+)?(?:to\s+(?:external|the\s+[^\n.]*(?:gallery|issue\s+tracker)|[^\n.]*community\s+gallery)|structured\s+issues|announcements?|social|newsletters?|over\s+mcp)|(?:sync(?:ing)?\s+and\s+)?export(?:ing)?[^\n.]*(?:google\s+sheets?|masterlist|external)|updat(?:e|ing)[^\n.]*google\s+sheets?|upload(?:ing)?[^\n.]*(?:repos?|to\s+hugging\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))[^\n.]*\b(?:pull\s+requests?|prs?)\b|github\s+release\s+creation|release\s+note\s+publishing|app\s+store\s+deployment|payment\s+processing|publish-to-external-channels)\b/i;
-var HOSTED_WRITE_RE = /\b(inline\s+(?:review\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\s+(?:an?\s+|the\s+)?(?:inline\s+|review\s+|pr\s+|issue\s+|github\s+)?(?:comments?|reviews?|replies)\s+(?:on|to)\b|review(?:er)?\s+assignments?|assign(?:s|ing)?\s+(?:the\s+)?reviewers?|approval\s+gating|approv(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?|merges?)\b|request(?:s|ing)?\s+changes\s+on|merg(?:e|es|ing)\s+(?:the\s+|a\s+)?(?:pull\s+requests?|prs?)\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\s+(?:stale\s+|github\s+|open\s+)?(?:issues|pull\s+requests?|prs)\b|git\s+push|push(?:es|ing)?\s+(?:to\s+)?(?:the\s+)?(?:remote|origin|upstream)\b|(?:push|upload)(?:es|ing)?\s+[^\n.]*?\bto\s+(?:the\s+)?(?:hugging\s*face\s+)?hub\b|hub\s+persistence|deploy(?:s|ing)?\s+(?:a\s+|the\s+|this\s+)?(?:preview|branch|site|to\s+(?:production|vercel|netlify|cloudflare|fly\.io|heroku|(?:the\s+)?app\s+store))\b|(?:npm|pypi|cargo)\s+publish|publish(?:es|ing)?\s+(?:a\s+|the\s+)?(?:package|crate|gem|model|dataset)s?\s+to\b|trigger(?:s|ing)?\s+(?:github\s+)?(?:actions?\s+)?workflow\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\s+(?:to\s+)?(?:the\s+)?(?:shared\s+|live\s+)?(?:spreadsheet|google\s+doc)s?\b|send(?:s|ing)?\s+(?:a\s+|the\s+)?(?:slack|discord|teams|sms|push)\s+(?:messages?|notifications?)|contribute\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\s+(?:incoming\s+|open\s+)?github\s+(?:issues|pull\s+requests?|prs)\b|(?:pull\s+request|pr)\s+creation\b|(?:append|add)(?:s|ing)?\s+[^\n.]{0,40}?\b(?:notes?|comments?)\s+(?:to|on)\s+(?:the\s+)?(?:github\s+)?(?:issues?|prs?|pull\s+requests?)\b)/gi;
+var SAME_ACTION_OBJECT_GAP = "(?:(?!\\b(?:export(?:s|ed|ing)?|open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing)|updat(?:e|es|ing)|upload(?:s|ing)?|push(?:es|ing)?|send(?:s|ing)?|post(?:s|ing)?|publish(?:es|ing)?|merg(?:e|es|ing)|deploy(?:s|ing)?|delet(?:e|es|ing)|drop(?:s|ping)?|migrat(?:e|es|ing)|writ(?:e|es|ing)|stor(?:e|es|ing)|committ?(?:s|ing)?|terraform|but|however|yet|though|although|while|except|instead|before|after|then)\\b|[.,;:\\n\u2014]).){0,45}";
+var EXTERNAL_PUBLISH_RE = new RegExp(
+  `\\b(transactional[- ]email|send(?:ing)?\\s+(?:conference\\s+|confirmation\\s+)?(?:emails?|replies)|draft\\/send\\s+replies|resend(?:\\s+[a-z0-9_-]+){0,3}\\s+emails?|smtp|post(?:ing)?\\s+(?:to\\s+)?(?:x\\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\\/twitter|twitter)(?:\\s+[a-z0-9_/-]+){0,4}\\s+write\\s+actions?|publish(?:es|ing)?\\s+(?:it\\s+)?(?:to\\s+(?:external|the\\s+(?:[a-z0-9_-]+\\s+){0,3}(?:gallery|issue\\s+tracker)|(?:[a-z0-9_-]+\\s+){0,3}community\\s+gallery)|structured\\s+issues|announcements?|social|newsletters?|over\\s+mcp)|(?:sync(?:ing)?\\s+and\\s+)?export(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:google\\s+sheets?|masterlist|external)|updat(?:e|ing)${SAME_ACTION_OBJECT_GAP}google\\s+sheets?|upload(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:repos?|to\\s+hugging\\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))${SAME_ACTION_OBJECT_GAP}\\b(?:pull\\s+requests?|prs?)\\b|github\\s+release\\s+creation|release\\s+note\\s+publishing|app\\s+store\\s+deployment|payment\\s+processing|publish-to-external-channels)\\b`,
+  "i"
+);
+var HOSTED_WRITE_RE = new RegExp(
+  `\\b(inline\\s+(?:review\\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\\s+(?:an?\\s+|the\\s+)?(?:inline\\s+|review\\s+|pr\\s+|issue\\s+|github\\s+)?(?:comments?|reviews?|replies)\\s+(?:on|to)\\b|review(?:er)?\\s+assignments?|assign(?:s|ing)?\\s+(?:the\\s+)?reviewers?|approval\\s+gating|approv(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?|merges?)\\b|request(?:s|ing)?\\s+changes\\s+on|merg(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?)\\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\\s+(?:stale\\s+|github\\s+|open\\s+)?(?:issues|pull\\s+requests?|prs)\\b|git\\s+push|push(?:es|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:remote|origin|upstream)\\b|(?:push|upload)(?:es|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\bto\\s+(?:the\\s+)?(?:hugging\\s*face\\s+)?hub\\b|hub\\s+persistence|deploy(?:s|ing)?\\s+(?:a\\s+|the\\s+|this\\s+)?(?:preview|branch|site|to\\s+(?:production|vercel|netlify|cloudflare|fly\\.io|heroku|(?:the\\s+)?app\\s+store))\\b|(?:npm|pypi|cargo)\\s+publish|publish(?:es|ing)?\\s+(?:a\\s+|the\\s+)?(?:package|crate|gem|model|dataset)s?\\s+to\\b|trigger(?:s|ing)?\\s+(?:github\\s+)?(?:actions?\\s+)?workflow\\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:shared\\s+|live\\s+)?(?:spreadsheet|google\\s+doc)s?\\b|send(?:s|ing)?\\s+(?:a\\s+|the\\s+)?(?:slack|discord|teams|sms|push)\\s+(?:messages?|notifications?)|contribute\\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\\s+(?:incoming\\s+|open\\s+)?github\\s+(?:issues|pull\\s+requests?|prs)\\b|(?:pull\\s+request|pr)\\s+creation\\b|(?:append|add)(?:s|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\b(?:notes?|comments?)\\s+(?:to|on)\\s+(?:the\\s+)?(?:github\\s+)?(?:issues?|prs?|pull\\s+requests?)\\b)`,
+  "gi"
+);
 var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
 var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
 var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|es|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:s|ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;

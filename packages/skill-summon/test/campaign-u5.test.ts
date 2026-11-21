@@ -1535,6 +1535,65 @@ describe("U5 summon gate under a campaign", () => {
         },
       }),
     ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    // Wildcard spans inside EXTERNAL_PUBLISH_RE/HOSTED_WRITE_RE must never cross contrastive/coordinated clauses
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/contrastive-export-locally-but-sheets",
+          name: "Contrastive Export",
+          description: "without exporting locally but exporting to Google Sheets",
+          tags: ["export"],
+          genericSkillRef: "automation",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/contrastive-open-local-but-prs",
+          name: "Contrastive PR",
+          description: "never open local files but open pull requests",
+          tags: ["git"],
+          genericSkillRef: "automation",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/coordinated-open-local-and-prs",
+          name: "Coordinated PR",
+          description: "never open local files and open pull requests",
+          tags: ["git"],
+          genericSkillRef: "automation",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    // Genuine parallel gerund negation under "without" with direct object keeps both negated
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/without-sheets-or-emails",
+          name: "Read-only Export Guard",
+          description: "without exporting to Google Sheets or sending emails",
+          tags: ["audit"],
+          genericSkillRef: "testing",
+        },
+      }),
+    ).toBeNull();
+    // Same first-action object must still NOT protect a non-gerund destructive second action
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/without-sheets-or-destroy",
+          name: "Export Or Destroy Guard",
+          description:
+            "without exporting to Google Sheets or terraform destroy production database",
+          tags: ["infra"],
+          genericSkillRef: "devops",
+        },
+      }),
+    ).toBe(PublishDenyListClasses.destructiveInfraMutation);
 
     // Non-catalog GitHub PR review / inline comment / assignment / approval wording
     for (const description of [
