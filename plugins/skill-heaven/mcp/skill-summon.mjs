@@ -14983,7 +14983,7 @@ var event = (v) => {
   if (c.value === "agent") {
     switch (o.value) {
       case AgentOps.open:
-        return object2(v, { ...base, goalSha256: sha256, acceptanceCommands: strings }, ["goalSha256", "acceptanceCommands"]);
+        return object2(v, { ...base, goalSha256: sha256, acceptanceCommands: strings, sessionId: text2 }, ["goalSha256", "acceptanceCommands", "sessionId"]);
       case AgentOps.next:
         return object2(v, { ...base, workUnit: text2, unitsSha256: sha256 }, ["workUnit", "unitsSha256"]);
       case AgentOps.report:
@@ -21479,12 +21479,14 @@ var CampaignStore = class _CampaignStore {
       throw new Error("Invalid campaign goal contract.");
     }
     const goalSha256 = computeGoalContractSha256(validatedGoal);
+    const sessionId = await readSessionManifestIdIfPresent(this.sessionRoot);
     return this.append(
       {
         channel: "agent",
         op: AgentOps.open,
         goalSha256,
-        acceptanceCommands: validatedGoal.acceptanceCommands
+        acceptanceCommands: validatedGoal.acceptanceCommands,
+        ...sessionId !== void 0 ? { sessionId } : {}
       },
       { goalContract: validatedGoal, requireGoalContractOnOpen: true }
     );
@@ -23438,6 +23440,11 @@ function parsePersistedCharterStrategy(v) {
   }
   if (!isPlainRecordObject(v.charterTemplate)) return null;
   const tmpl = v.charterTemplate;
+  if (tmpl.acceptanceCommands !== void 0 && (!Array.isArray(tmpl.acceptanceCommands) || tmpl.acceptanceCommands.some(
+    (item) => typeof item !== "string" || item.trim().length === 0
+  ))) {
+    return null;
+  }
   if (tmpl.schema !== CAMPAIGN_SCHEMA_IDS.charter || tmpl.revision !== charter2.revision || tmpl.reconId !== v.reconId || tmpl.charterSha256 !== v.charterSha256 || tmpl.shortDigest !== v.shortDigest || canonicalCampaignJson(tmpl.excludedSkills ?? null) !== canonicalCampaignJson(charter2.excludedSkills ?? null) || canonicalCampaignJson(tmpl.acceptanceCommands ?? null) !== canonicalCampaignJson(charter2.acceptanceCommands ?? null)) {
     return null;
   }
@@ -24798,6 +24805,37 @@ async function writeAtomicJsonArtifact(sessionRoot, campaignDir, targetPath, tmp
       });
     }
   }
+}
+async function readSessionManifestIdIfPresent(sessionRoot) {
+  const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
+  let rawManifest;
+  try {
+    const stat5 = await lstat2(manifestPath);
+    if (stat5.isSymbolicLink() || !stat5.isFile()) {
+      return void 0;
+    }
+    rawManifest = await readFile(manifestPath, "utf8");
+  } catch (error2) {
+    if (error2.code === "ENOENT") {
+      return void 0;
+    }
+    throw error2;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawManifest);
+  } catch {
+    return void 0;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return void 0;
+  }
+  const obj = parsed;
+  if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
+    return void 0;
+  }
+  return obj.id;
 }
 async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line) {
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
@@ -34513,6 +34551,22 @@ function isPlainObject6(v) {
   const proto = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
 }
+function parseExactNonEmptyStringArray(v, field) {
+  if (!Array.isArray(v)) {
+    return { ok: false, message: `Amended '${field}' must be an array of strings.` };
+  }
+  const out = [];
+  for (const item of v) {
+    if (typeof item !== "string" || item.trim().length === 0) {
+      return {
+        ok: false,
+        message: `Amended '${field}' must contain non-empty strings.`
+      };
+    }
+    out.push(item);
+  }
+  return { ok: true, value: Object.freeze(out) };
+}
 function parseNonEmptyStringArray(v, field) {
   if (!Array.isArray(v)) {
     return { ok: false, message: `Amended '${field}' must be an array of strings.` };
@@ -34601,7 +34655,7 @@ function parseNewlineStringListOrArray(v) {
   if (Array.isArray(v)) return v;
   if (typeof v === "string") {
     if (v.trim().length === 0) return void 0;
-    return v.split(/\r?\n+/).map((s) => s.trim()).filter((s) => s.length > 0);
+    return v.split(/\r?\n+/).filter((s) => s.trim().length > 0);
   }
   return v;
 }
@@ -34983,7 +35037,7 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
   }
   let nextAcceptanceCommands = currentCharter.acceptanceCommands ?? [];
   if (amendment.acceptanceCommands !== void 0) {
-    const parsed = parseNonEmptyStringArray(
+    const parsed = parseExactNonEmptyStringArray(
       amendment.acceptanceCommands,
       "acceptanceCommands"
     );
@@ -37154,7 +37208,7 @@ function isPlainObject9(v) {
 function isNonEmptyString(v) {
   return typeof v === "string" && v.trim().length > 0;
 }
-function parseOptionalStringArray(v, fieldName) {
+function parseOptionalStringArray(v, fieldName, preserveWhitespace = false) {
   if (v === void 0) return { ok: true, value: void 0 };
   if (!Array.isArray(v)) {
     return { ok: false, error: `Charter field '${fieldName}' must be an array of strings.` };
@@ -37164,7 +37218,7 @@ function parseOptionalStringArray(v, fieldName) {
     if (!isNonEmptyString(item)) {
       return { ok: false, error: `Charter field '${fieldName}' must contain non-empty strings.` };
     }
-    out.push(item.trim());
+    out.push(preserveWhitespace ? item : item.trim());
   }
   return { ok: true, value: Object.freeze(out) };
 }
@@ -37435,7 +37489,8 @@ function parseCharterProposalInput(rawArgs) {
   }
   const acceptanceCommands = parseOptionalStringArray(
     rawAcceptanceCamel ?? rawAcceptanceSnake,
-    "acceptanceCommands"
+    "acceptanceCommands",
+    true
   );
   if (!acceptanceCommands.ok) {
     return { ok: false, code: "invalid-proposal-input", message: acceptanceCommands.error };
@@ -37443,7 +37498,7 @@ function parseCharterProposalInput(rawArgs) {
   if (acceptanceCommands.value !== void 0 && acceptanceCommands.value.length === 0) {
     return {
       ok: false,
-      code: "invalid-proposal-input",
+      code: "missing-acceptance-commands",
       message: "Charter 'acceptanceCommands' cannot be empty when provided."
     };
   }
