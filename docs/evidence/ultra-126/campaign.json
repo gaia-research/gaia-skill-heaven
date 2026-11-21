@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2 and U7 dispatched; phase 2 of the D-025 review and U9 to follow",
+ "status": "EXECUTING: U5, U6 and repairs D025-R1, R3, R4, R5 integrated; D025-R2 and U7 dispatched and waiting at the Antigravity quota wall; D025-R6 briefed; phase 2 of the D-025 review under way; U9 to follow",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -1042,13 +1042,42 @@
    "terra": "PASS (reviews/D025-R5-9f2ad0a-part1.md, -part2.md, -part3.md)",
    "outcome": "integrated at 99f72a8",
    "risk": "The lane's own Terra runs cleared its changes; the D-025 delta slice over those files at the final HEAD is still owed (S5)."
+  },
+  {
+   "id": "D-040",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D-025 phase 2 (S3), D025-R6",
+   "problem": "With U5 and repair lane 5 integrated, the full-scope Terra gate read the skill-summon files U5 changed at a19f248: 17 slices (S3d to S3t), then S3h again as two smaller slices because the first run was incomplete. Eight runs passed (S3h1, S3h2, S3j, S3k, S3m, S3o, S3r, S3s). The others found eleven points, four of them critical, that the lanes' own reviews had cleared.",
+   "options": [
+    "One new repair lane for the set, beside repair lane 2 and U7",
+    "Add the set to repair lane 2",
+    "Wait for repair lane 2, then repair in sequence"
+   ],
+   "selected": "New repair lane D025-R6 for ten findings. F17 (critical): the summon confirmation prompt skips the multiplexer check (server.ts:769; reported by S3d and S3g independently). F26 (critical): an agent call to checkpoint, or next with batches, writes an accepted operator-channel event with no elicitation and resets the unplanned-summon window (checkpoint.ts:267). F23 (critical as reported): saveGoalContract and saveReconArtifact write under a root the store does not itself establish as a validated session directory (store.ts:600). F24: receipt verification on load ignores status and replay fields (store.ts:4133). F18, F19, F20, F22, F25, F27: tests that cannot fail or do not exercise what their names claim (campaign-u5, campaign-session-lookup, campaign-store, campaign-u3). Rulings: F17 and F26 are valid against the plan (section 5.3 gives checkpoint to the person; FD-11 covers every decision a person makes over elicitation). For F26 the default repair routes every checkpoint through the operator channel; a second kind of checkpoint event is not allowed in this lane. For F23 the lane first establishes whether every production path already passes a validated root, then either adds the check at the store boundary or pins the call chain with a test. F21 (critical as reported, session.ts:1010: the harness-session index is written to a shared directory under the temp root, outside any session directory) is not assigned: it goes to the founder.",
+   "reason": "The findings sit in files repair lane 2 mostly does not need, so a separate lane runs in parallel. store.ts, operator.ts and tool.ts are shared between the two lanes, each confined to named functions; the lane that merges second re-merges, rebuilds and has Terra re-read the shared files. F21 is a question about P3 itself: the plan (section 5.7) says nothing is written outside the session's disposable directory, and the index, added in U0b for bounded re-attach and reviewed there through fifteen rounds as an advisory locator, is written outside it. Either the plan's statement is narrowed or the index is replaced; the orchestrator may not narrow a security invariant.",
+   "authority": "D-025, D-030, D-035; plan sections 5.3, 5.5, 5.7; FD-11",
+   "reversible": true,
+   "terra": "CHANGES REQUIRED (reviews/D025-S3d, S3e, S3f, S3g, S3i, S3l, S3n, S3p, S3q, S3t at a19f248); PASS (S3h1, S3h2, S3j, S3k, S3m, S3o, S3r, S3s); S3h incomplete, superseded by S3h1 and S3h2",
+   "outcome": "pending",
+   "risk": "Until F17 and F26 land, an agent in a multiplexer can confirm its own human-led summon and can write a checkpoint in the person's name. The controller is not released, and U9 does not start before repair lanes 2 and 6 are in. Not yet read by the gate: ops/propose.ts and render.ts (repair lane 2 is changing them), campaign-u4 and campaign-u8-render tests, and the delta slices over core files U5, U6 and repair lane 5 changed. The lanes' own Terra passes missed four critical points in this round, so those remaining reads are not a formality."
   }
  ],
  "blockers": [],
- "awaitingFounder": [],
+ "awaitingFounder": [
+  {
+   "id": "F21",
+   "date": "2026-11-22",
+   "decision": "D-040",
+   "question": "The harness-session index (packages/skill-summon/src/summon/session.ts, added in U0b) keeps locator hints in a private directory under the temp root, outside any session directory. The plan says nothing is written outside the session's disposable directory and that P3 holds without exception. Keep the index and narrow the plan's statement, or replace the index?",
+   "recommendation": "Keep the index and state the exception: it lives in the temp root in an owner-only directory, holds only paths to session directories, is never trusted on its own (re-attach still applies the disposable-root and session-id checks to the directory it points at), and losing it loses no data. Replacing it means scanning the temp root for session directories on start, which U0b removed after review.",
+   "blocks": "Nothing in flight. It must be settled before PR #256 is marked ready."
+  }
+ ],
  "updatedAt": "2026-11-22",
  "quota": {
-  "asOf": "2026-11-18T02:00:00-08:00",
+  "asOf": "2026-11-22T05:05:00-08:00",
   "pools": [
    {
     "pool": "openai",
@@ -1064,8 +1093,8 @@
    },
    {
     "pool": "antigravity",
-    "covers": "Hydrogen, Argon (agy lanes and Pi L2 default)",
-    "state": "available (Agy ~4%); main lane pool while Pi is paused",
+    "covers": "Neon Orchestrator leads; Hydrogen and Neon workers; Opus medium escalation (agy lanes)",
+    "state": "quota wall at about 04:43 on 2026-11-22, four minutes after repair lane 2 and U7 were dispatched; neither had edited a file. The pane reports a reset in about 2 h 25 min (about 07:10). No model substituted; lanes wait.",
     "resetAt": null
    },
    {
