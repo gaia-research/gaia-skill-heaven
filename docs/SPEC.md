@@ -157,9 +157,12 @@ current gap?** It is the front door, not the house.
 
 ### 3.1 What Reach owns
 
-capability retrieval · build-time retrieval expansion · exact and directed
+capability retrieval · exact and directed
 lookup · ranking · refusal (`noMatch`) · local operation when the Tree is reachable locally · index freshness ·
 retrieval explanation · standards-compatible discovery surfaces (§10)
+
+Build-time retrieval expansion and the index artifact itself are the Tree's, under Arbor
+(§3.3, founder ruling 2026-11-22). Reach ranks on what the Tree publishes.
 
 ### 3.2 The ranked-field invariant
 
@@ -208,10 +211,14 @@ Contract obligations for the index artifact, as they now stand:
 - **Versioned and attributable.** Whatever index a summon ranks on carries a schema
   identifier, a builder version and the Tree revision it was built from, so a bad
   generation run is revertible and a result can say which Tree it saw.
-- **Built from the canon Tree, not instead of it.** Index-time enrichment (generated
-  expansions and terms) is derived data about skills. It joins to the Tree's current
-  records by the fingerprint below; a skill the Tree has and the enrichment does not is
-  still found, ranked on its own fields, and said to be unenriched.
+- **Built and published by the Tree, owned by Arbor (founder ruling 2026-11-22,
+  D-048).** The retrieval index is data about skills, generated expansions and terms
+  included. The Tree builds it, in its own CI, and publishes it as an Arbor projection.
+  Skill Heaven does not build it, commit it or refresh it: it validates the published
+  artifact against its schema and ranks on it. The ranker and the refusal criterion
+  (§3.4) stay here, because they are how Skill Heaven searches, not facts about skills.
+  A skill the Tree has published without enrichment is still found, ranked on its own
+  fields, and said to be unenriched.
 - **Incrementally refreshable.** Generated content records a fingerprint of the
   source text it was derived from, so a corpus change invalidates only the
   documents it actually touched. Without this, the maintainability result in
@@ -219,10 +226,12 @@ Contract obligations for the index artifact, as they now stand:
 - **Staleness is disclosed.** A result says when it could not reach the Tree and how old
   the copy it used is (§7).
 
-**Not yet built.** As of 2026-11-22 the code still reads the committed index for the
-default source and has no local-source path. Unit U10 of the Skill Ultra plan
-(`docs/plans/2026-11-15-skill-ultra-campaign-126.md`) brings the code to this section.
-Until it lands, no surface may say that Skill Heaven follows the live Tree.
+**Not yet built.** As of 2026-11-22 the index is still built and committed in this
+repository, the code reads that committed copy for the default source, and there is no
+local-source path. Two units of the Skill Ultra plan
+(`docs/plans/2026-11-15-skill-ultra-campaign-126.md`) bring the code to this section:
+TREE-INDEX moves the build into the Tree, and U10 makes Skill Heaven read what the Tree
+publishes. Until they land, no surface may say that Skill Heaven follows the live Tree.
 
 ### 3.4 Refusal
 
