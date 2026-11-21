@@ -1594,6 +1594,36 @@ describe("U5 summon gate under a campaign", () => {
         },
       }),
     ).toBe(PublishDenyListClasses.destructiveInfraMutation);
+    // Periods inside domain names (x.com, fly.io) must not split clauses before T8 matching
+    for (const [id, description] of [
+      ["synthetic/post-x-com", "Post to x.com"],
+      ["synthetic/deploy-fly-io", "Deploy to fly.io"],
+      ["synthetic/never-read-then-fly-io", "Never send emails. Deploy to fly.io."],
+    ] as const) {
+      expect(
+        classifyPublishDenyListClass({
+          doc: {
+            id,
+            name: "Domain Host Action",
+            description,
+            tags: ["publish"],
+            genericSkillRef: "automation",
+          },
+        }),
+        description,
+      ).toBe(PublishDenyListClasses.publishToExternalChannels);
+    }
+    expect(
+      classifyPublishDenyListClass({
+        doc: {
+          id: "synthetic/never-post-x-com",
+          name: "Read-only X Helper",
+          description: "Dry-run helper; never post to x.com.",
+          tags: ["audit"],
+          genericSkillRef: "testing",
+        },
+      }),
+    ).toBeNull();
 
     // Non-catalog GitHub PR review / inline comment / assignment / approval wording
     for (const description of [

@@ -712,10 +712,10 @@ const COMMITTED_PUBLISH_DENY_LIST: Readonly<Record<string, PublishDenyListClass>
  * extractSubClauseBefore still resets on ":".
  */
 const CLAUSE_SPLIT_RE =
-  /[.,;\n—]+|\b(?:but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
+  /\.(?!\w)|[,;\n—]+|\b(?:but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
 
 const SUBCLAUSE_BREAK_RE =
-  /[.,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
+  /\.(?!\w)|[,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
 
 const DIRECT_ACTION_VERB_GAP =
   "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
@@ -739,7 +739,7 @@ const WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE = new RegExp(
 );
 
 const ACTION_REVERSIBLE_AFTER_RE =
-  /^(?:(?:[ \t]+[^\s.,;:\n]+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|[^.,;\n:]{0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
+  /^(?:(?:[ \t]+(?:[^\s,;:\n.]|\.(?=\w))+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|(?:[^,;\n:.]|\.(?=\w)){0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
 
 function extractSubClauseBefore(text: string, index: number): string {
   const prefix = text.slice(Math.max(0, index - 160), index);
@@ -754,7 +754,7 @@ function extractSubClauseBefore(text: string, index: number): string {
 function extractSameActionAfter(text: string, endIndex: number): string {
   const rest = text.slice(endIndex, endIndex + 160);
   const stopRe =
-    /[.,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
+    /\.(?!\w)|[,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
   const m = stopRe.exec(rest);
   return m ? rest.slice(0, m.index) : rest;
 }
@@ -798,7 +798,7 @@ function hasUnnegatedMatch(corpus: string, regex: RegExp): boolean {
 }
 
 const SAME_ACTION_OBJECT_GAP =
-  "(?:(?!\\b(?:export(?:s|ed|ing)?|open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing)|updat(?:e|es|ing)|upload(?:s|ing)?|push(?:es|ing)?|send(?:s|ing)?|post(?:s|ing)?|publish(?:es|ing)?|merg(?:e|es|ing)|deploy(?:s|ing)?|delet(?:e|es|ing)|drop(?:s|ping)?|migrat(?:e|es|ing)|writ(?:e|es|ing)|stor(?:e|es|ing)|committ?(?:s|ing)?|terraform|but|however|yet|though|although|while|except|instead|before|after|then)\\b|[.,;:\\n—]).){0,45}";
+  "(?:(?!\\.(?!\\w)|\\b(?:export(?:s|ed|ing)?|open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing)|updat(?:e|es|ing)|upload(?:s|ing)?|push(?:es|ing)?|send(?:s|ing)?|post(?:s|ing)?|publish(?:es|ing)?|merg(?:e|es|ing)|deploy(?:s|ing)?|delet(?:e|es|ing)|drop(?:s|ping)?|migrat(?:e|es|ing)|writ(?:e|es|ing)|stor(?:e|es|ing)|committ?(?:s|ing)?|terraform|but|however|yet|though|although|while|except|instead|before|after|then)\\b|[,;:\\n—]).){0,45}";
 
 const EXTERNAL_PUBLISH_RE = new RegExp(
   `\\b(transactional[- ]email|send(?:ing)?\\s+(?:conference\\s+|confirmation\\s+)?(?:emails?|replies)|draft\\/send\\s+replies|resend(?:\\s+[a-z0-9_-]+){0,3}\\s+emails?|smtp|post(?:ing)?\\s+(?:to\\s+)?(?:x\\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\\/twitter|twitter)(?:\\s+[a-z0-9_/-]+){0,4}\\s+write\\s+actions?|publish(?:es|ing)?\\s+(?:it\\s+)?(?:to\\s+(?:external|the\\s+(?:[a-z0-9_-]+\\s+){0,3}(?:gallery|issue\\s+tracker)|(?:[a-z0-9_-]+\\s+){0,3}community\\s+gallery)|structured\\s+issues|announcements?|social|newsletters?|over\\s+mcp)|(?:sync(?:ing)?\\s+and\\s+)?export(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:google\\s+sheets?|masterlist|external)|updat(?:e|ing)${SAME_ACTION_OBJECT_GAP}google\\s+sheets?|upload(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:repos?|to\\s+hugging\\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))${SAME_ACTION_OBJECT_GAP}\\b(?:pull\\s+requests?|prs?)\\b|github\\s+release\\s+creation|release\\s+note\\s+publishing|app\\s+store\\s+deployment|payment\\s+processing|publish-to-external-channels)\\b`,
