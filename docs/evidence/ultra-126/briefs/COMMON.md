@@ -72,6 +72,14 @@ sends you to a section; the plan is `docs/plans/2026-11-15-skill-ultra-campaign-
 - Fallback only: if a reviewer reports it could not run commands, give it an evidence
   packet (`git diff --name-status`, the full diff, and the command outputs written to files
   outside the repo), then re-run it.
+- **Keep each review run small (D-035, 2026-11-22).** Terra's tool output is capped at
+  about 50 KB per call and its context is small. A run given seven files stopped after
+  the diffs and returned `blocked: incomplete`; the same code cut into two-file runs was
+  read through and turned up two critical defects that a diff-only pass had cleared.
+  So: at most two source files (with their tests) per run, one file per tool call, and
+  ask the reviewer to read every function the diff touches from its first line to its
+  last, not the diff alone. A run that returns `blocked: incomplete` is not a pass: cut
+  it smaller and repeat it. File every run's record, including the incomplete ones.
 
 ## Independent review gate (mandatory)
 
