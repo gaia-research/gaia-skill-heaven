@@ -397,16 +397,16 @@ const VALID_GOAL_CONTRACT = {
 async function seedCampaignToState(
   sessionRoot: string,
   service: GaiaService,
-  targetState:
-    | "RECON"
-    | "DECISIONS"
-    | "EXECUTING"
-    | "CONVERGENCE"
-    | "COMPLETED"
-    | "STOPPED_BY_USER"
-    | "STOPPED_BY_POLICY"
-    | "FAILED_SAFE",
+  targetState: (typeof CAMPAIGN_STATES)[number],
 ): Promise<void> {
+  if (targetState === "UNARMED") {
+    const s0 = await CampaignStore.load(sessionRoot);
+    await s0.append({ channel: "agent", op: AgentOps.status });
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.hasTrace).toBe(true);
+    expect(s.state.state).toBe("UNARMED");
+    return;
+  }
   const env = cleanEnv();
   const session = await SummonSession.loadAt(sessionRoot, requireNamespace());
   const opened = await executeOpen(session, VALID_GOAL_CONTRACT);
@@ -530,6 +530,34 @@ async function seedCampaignToState(
     return;
   }
 
+  if (targetState === "BLOCKED") {
+    const engCap = createCampaignEngineAdapter();
+    await loaded.append(
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: EngineOps.block,
+        clause: "bounds-enforced",
+      }),
+    );
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("BLOCKED");
+    return;
+  }
+
+  if (targetState === "ENDED_WITH_SESSION") {
+    const engCap = createCampaignEngineAdapter();
+    await loaded.append(
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: EngineOps.sessionEnd,
+        clause: "bounds-enforced",
+      }),
+    );
+    const s = await CampaignStore.load(sessionRoot);
+    expect(s.state.state).toBe("ENDED_WITH_SESSION");
+    return;
+  }
+
   if (targetState === "FAILED_SAFE") {
     const tracePath = path.join(
       sessionRoot,
@@ -602,16 +630,7 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
     const ns = requireNamespace();
     const docs = await buildFixtureDocs(ns);
 
-    for (const targetState of [
-      "RECON",
-      "DECISIONS",
-      "EXECUTING",
-      "CONVERGENCE",
-      "COMPLETED",
-      "STOPPED_BY_USER",
-      "STOPPED_BY_POLICY",
-      "FAILED_SAFE",
-    ] as const) {
+    for (const targetState of CAMPAIGN_STATES) {
       process.env.CLAUDE_CODE_SESSION_ID = `f1-state-${targetState}`;
       const conn = await connectLiveServer(docs, `f1-client-${targetState}`);
       const init = await conn.client.callTool({
@@ -636,7 +655,7 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
         "example__human-led-skill",
       );
 
-      if (targetState !== "RECON") {
+      if (targetState !== "UNARMED" && targetState !== "RECON") {
         const resExcluded = await conn.client.callTool({
           name: "summon",
           arguments: { query: "excluded-token-gamma" },
