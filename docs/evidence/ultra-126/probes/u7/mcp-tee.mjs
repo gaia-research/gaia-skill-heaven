@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const targetMcp =
   process.env.U7_TARGET_MCP ||
-  resolve(here, "../../../../plugins/skill-heaven/mcp/skill-summon.mjs");
+  resolve(here, "../../../../../plugins/skill-heaven/mcp/skill-summon.mjs");
 const logPath = process.env.U7_LOG;
 
 if (logPath) {
