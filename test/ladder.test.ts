@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BAND_INFO, LADDER_LEVELS, RUNG_BANDS } from "skill-zero";
 import { buildLadderArtifact } from "../packages/claude-zero/scripts/generate-ladder.js";
 import {
+  CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
   formatTokens,
   isLaunchManifest,
   levelForPosture,
@@ -457,6 +458,27 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
         }
         expect(res.text.split("\n").filter((l) => l.startsWith("SYSTEM:"))).toEqual([]);
         expect(res.text.split("\n").filter((l) => l.startsWith("⛔"))).toEqual([]);
+      }
+    }
+  });
+
+  it("never prints LIVE or production tool in campaign renderings and always states the controller is provisioned (F11)", () => {
+    for (const target of [
+      "build campaign controller",
+      "decide",
+      "amend tighten bounds",
+      "status",
+      "stop",
+      "answer proceed",
+    ]) {
+      for (const detail of ["concise", "full"] as const) {
+        const res = render("ultra", target, {}, detail);
+        expect(res.refused).toBe(false);
+        expect(res.text, `${target} ${detail}`).not.toContain("LIVE");
+        expect(res.text, `${target} ${detail}`).not.toContain("production tool");
+        expect(res.text, `${target} ${detail}`).toContain(
+          CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
+        );
       }
     }
   });
