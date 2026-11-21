@@ -1,0 +1,17 @@
+{
+  "cell": "P6-codex-reattach",
+  "run": 1,
+  "door": "codex",
+  "harnessVersion": "0.171.0",
+  "model": "gpt-6-luna",
+  "reasoningEffort": "low",
+  "freshThreadId": "01a20054-3f5c-7cb0-b2df-7b5eed9d3e19",
+  "resumeThreadId": "01a20054-3f5c-7cb0-b2df-7b5eed9d3e19",
+  "metaSessionIdEqual": true,
+  "freshPid": 70541,
+  "resumePid": 71020,
+  "sessionDirsAfterFresh": 1,
+  "sessionDirsAfterResume": 2,
+  "reattached": false,
+  "resumeState": "UNARMED"
+}
