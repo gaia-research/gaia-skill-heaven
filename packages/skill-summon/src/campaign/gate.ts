@@ -28,7 +28,7 @@ export type SummonGateCard = Readonly<{
   skillId: string;
   lane: GateCardLane;
   denyListClass?: PublishDenyListClass | null;
-  /** True when retrieved from an unreviewed external source rather than committed/memory catalog. */
+  /** True when retrieved from an unreviewed external source outside the canonical Skill Tree. */
   externalUnreviewedSource?: boolean;
 }>;
 
@@ -144,13 +144,20 @@ export function evaluateSummonGate(
     return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
   }
 
-  // Rule 3: Publish-class deny-list or unreviewed external source -> refuse on automatic path (K3, T8).
+  // Rule 3: Publish-class gate on the automatic path (K3, T8, F31 / D-045).
+  // 3a: publish-class deny-list.
   if (
     input.requestPath === "automatic" &&
-    (isPublishDenyListed(input.card.denyListClass) ||
-      input.card.externalUnreviewedSource === true)
+    isPublishDenyListed(input.card.denyListClass)
   ) {
     return refuseGate(CampaignGateRefusalCodes.publishDenyList);
+  }
+  // 3b: safe-by-default for sources outside the canonical Skill Tree.
+  if (
+    input.requestPath === "automatic" &&
+    input.card.externalUnreviewedSource === true
+  ) {
+    return refuseGate(CampaignGateRefusalCodes.externalUnreviewedSource);
   }
 
   // Rule 4: Charter exclusion -> refuse in every state (INV-U8).
@@ -257,21 +264,13 @@ function asDenyListClass(value: unknown): PublishDenyListClass | null {
 }
 
 /**
- * Content digest of the committed catalog (`plugins/skill-heaven/data/skill-index.json`)
- * that `COMMITTED_CATALOG_T8_REVIEW` was audited against. It covers every field a
- * reviewer reads (id, name, genericSkillRef, invocation, tags, description,
- * suiteComponents, denyListClass and retrieval expansions). The campaign test suite
- * recomputes it, so any catalog change fails until the review below is redone.
- */
-export const COMMITTED_CATALOG_REVIEW_DIGEST =
-  "fd0a5555dcba91ab23c7c9915529975a6a4fd3aee897ec58290747de97c20777";
-
-/**
- * Reviewed T8 classification of EVERY entry in the committed 400-skill catalog.
- * A `PublishDenyListClass` value means "reviewed: T8 class"; `null` means
- * "reviewed: not T8". No catalog ID is left to the regex fallback alone, and the
- * campaign tests assert that the key set equals the catalog ID set and that
- * `classifyPublishDenyListClass` returns exactly this value for every catalog doc.
+ * INTERIM COPY OF TREE-OWNED FACTS (issue #281):
+ * This table is an interim copy of Tree-owned facts from one catalog snapshot
+ * (`skill-index.json`), classified by an AI worker and read by an AI reviewer,
+ * not reviewed by a person. It is to be deleted when Arbor carries these facts
+ * (issue #281).
+ *
+ * A `PublishDenyListClass` value means "T8 class"; `null` means "not T8".
  *
  * Review rules applied to each entry's full description, tags and expansions:
  * - publish-to-external-channels: the skill itself posts, comments, reviews,
@@ -932,10 +931,29 @@ export function resolveGateCard(params: {
   arbor?: ArborSubjectReport | null;
   manifest?: CampaignManifest | null;
   externalUnreviewedSource?: boolean;
+  sourceMeta?: {
+    indexOrigin?: "committed" | "fetched" | null;
+    source?: string | null;
+    canonical?: boolean | null;
+  } | null;
 }): SummonGateCard {
   const manifestEntry = params.manifest?.entries.find(
     (entry) => entry.id === params.skillId,
   );
+  const externalUnreviewedSource =
+    params.externalUnreviewedSource !== undefined
+      ? params.externalUnreviewedSource
+      : params.sourceMeta
+        ? isExternalUnreviewedSource({
+            skillId: params.skillId,
+            indexOrigin: params.sourceMeta.indexOrigin ?? null,
+            source: params.sourceMeta.source ?? null,
+            canonical: params.sourceMeta.canonical ?? null,
+            hasReviewedDenyListClass: Boolean(
+              params.doc?.denyListClass ?? params.skill?.denyListClass,
+            ),
+          })
+        : false;
   return Object.freeze({
     skillId: params.skillId,
     lane: classifyCardLane({
@@ -948,7 +966,7 @@ export function resolveGateCard(params: {
       doc: params.doc,
       skill: params.skill,
     }),
-    ...(params.externalUnreviewedSource ? { externalUnreviewedSource: true } : {}),
+    ...(externalUnreviewedSource ? { externalUnreviewedSource: true } : {}),
   });
 }
 

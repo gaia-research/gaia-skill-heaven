@@ -24,6 +24,13 @@ export const HERMETIC_SESSION_ENV_VARS = Object.freeze([
   "SKILL_SUMMON_SESSION",
 ] as const);
 
+export const HERMETIC_MULTIPLEXER_ENV_VARS = Object.freeze([
+  "TMUX",
+  "HERDR_ENV",
+  "HERDR_SOCKET_PATH",
+  "SKILL_ULTRA_MULTIPLEXED_DECISIONS",
+] as const);
+
 export const HERMETIC_TEMP_ENV_VARS = Object.freeze([
   "TMPDIR",
   "TMP",
@@ -55,6 +62,9 @@ export function scrubInheritedSessionEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): void {
   for (const key of HERMETIC_SESSION_ENV_VARS) {
+    delete env[key];
+  }
+  for (const key of HERMETIC_MULTIPLEXER_ENV_VARS) {
     delete env[key];
   }
 }

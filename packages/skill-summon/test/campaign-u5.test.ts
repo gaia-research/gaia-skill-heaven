@@ -20,9 +20,12 @@ import {
   CampaignPhases,
   CampaignSignals,
   CampaignStates,
+  DecisionActions,
   ElicitationActions,
   EngineOps,
   MULTIPLEXER_ENV_VARS,
+  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
+  OPERATOR_MULTIPLEXED_OPT_IN_VALUE,
   OperatorDecisionChoices,
   OperatorVerbs,
   PUBLISH_CLASS_DENY_LIST,
@@ -38,6 +41,7 @@ import {
   createCampaignOperatorEvent,
   initialCampaignState,
   parseCampaignCharter,
+  parseCampaignRecon,
   parseCampaignTraceLines,
   replayCampaign,
   stepCampaign,
@@ -70,12 +74,12 @@ import {
   type SummonRequestProvenanceResolver,
 } from "../src/index.js";
 import {
-  COMMITTED_CATALOG_REVIEW_DIGEST,
   COMMITTED_CATALOG_T8_REVIEW,
 } from "../src/campaign/gate.js";
+import publishClassifierExpectations from "./fixtures/publish-classifier-expectations.json" with { type: "json" };
 import { executeNext } from "../src/campaign/ops/next.js";
 import { SUMMON_LOG_FILE } from "../src/summon/log.js";
-import { SummonSession, type SessionManifest } from "../src/summon/session.js";
+import { SummonSession, openSession, type SessionManifest } from "../src/summon/session.js";
 import { summon as runDirectSummon } from "../src/summon/summon.js";
 
 const execFileAsync = promisify(execFile);
@@ -88,6 +92,8 @@ const TRACKED_ENV_KEYS = [
   "TMPDIR",
   "TMP",
   "TEMP",
+  ...MULTIPLEXER_ENV_VARS,
+  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
 ] as const;
 
 type TrackedEnvKey = (typeof TRACKED_ENV_KEYS)[number];
@@ -98,14 +104,9 @@ let testNamespace: string | undefined;
 const closeCallbacks: Array<() => Promise<void>> = [];
 
 beforeEach(async () => {
-  savedEnv = {
-    CLAUDE_CODE_SESSION_ID: process.env.CLAUDE_CODE_SESSION_ID,
-    SKILL_SUMMON_SESSION: process.env.SKILL_SUMMON_SESSION,
-    SKILL_SUMMON_CACHE_DIR: process.env.SKILL_SUMMON_CACHE_DIR,
-    TMPDIR: process.env.TMPDIR,
-    TMP: process.env.TMP,
-    TEMP: process.env.TEMP,
-  };
+  savedEnv = Object.fromEntries(
+    TRACKED_ENV_KEYS.map((key) => [key, process.env[key]]),
+  ) as Record<TrackedEnvKey, string | undefined>;
 
   testNamespace = await mkdtemp(path.join(hostTmpdir, "skill-summon-u5-"));
   process.env.TMPDIR = testNamespace;
@@ -114,6 +115,10 @@ beforeEach(async () => {
   process.env.SKILL_SUMMON_CACHE_DIR = path.join(testNamespace, "payload-cache");
   delete process.env.SKILL_SUMMON_SESSION;
   delete process.env.CLAUDE_CODE_SESSION_ID;
+  for (const key of MULTIPLEXER_ENV_VARS) {
+    delete process.env[key];
+  }
+  delete process.env[OPERATOR_MULTIPLEXED_OPT_IN_ENV];
 });
 
 afterEach(async () => {
@@ -435,6 +440,16 @@ async function buildFixtureDocs(namespace: string): Promise<GaiaRegistryDocument
       denyListClass: undefined,
       body: undefined,
     },
+    {
+      dir: "unreviewed-harmless",
+      id: "example/unreviewed-harmless-skill",
+      name: "Harmless Local Helper",
+      description: "Formats local markdown tables cleanly unreviewed-harmless-token-lambda.",
+      tags: ["unreviewed-harmless-token-lambda", "formatting"],
+      invocation: "model" as const,
+      denyListClass: undefined,
+      body: undefined,
+    },
   ];
 
   const namedSkills = await Promise.all(
@@ -500,6 +515,7 @@ async function connectLiveServer(
     resolveSummonRequestPath?: SummonRequestProvenanceResolver;
     elicit?: ElicitationClient;
     clientElicitation?: boolean;
+    env?: NodeJS.ProcessEnv;
   } = {},
 ): Promise<{
   service: GaiaService;
@@ -516,6 +532,7 @@ async function connectLiveServer(
       ? { resolveSummonRequestPath: options.resolveSummonRequestPath }
       : {}),
     ...(options.elicit ? { elicit: options.elicit } : {}),
+    ...(options.env ? { env: options.env } : {}),
   });
   let currentClient = new Client(
     { name: clientName, version: "1.0.0" },
@@ -741,6 +758,7 @@ describe("U5 summon gate under a campaign", () => {
     type CardKind =
       | "human-led"
       | "deny-listed"
+      | "external-unreviewed"
       | "charter-excluded"
       | "model-led-in-manifest"
       | "model-led-unplanned";
@@ -748,6 +766,7 @@ describe("U5 summon gate under a campaign", () => {
     const cardKinds: readonly CardKind[] = [
       "human-led",
       "deny-listed",
+      "external-unreviewed",
       "charter-excluded",
       "model-led-in-manifest",
       "model-led-unplanned",
@@ -767,6 +786,13 @@ describe("U5 summon gate under a campaign", () => {
             skillId: "example/publish-email-skill",
             lane: "model-led" as const,
             denyListClass: PublishDenyListClasses.publishToExternalChannels,
+          };
+        case "external-unreviewed":
+          return {
+            skillId: "example/unreviewed-harmless-skill",
+            lane: "model-led" as const,
+            denyListClass: null,
+            externalUnreviewedSource: true,
           };
         case "charter-excluded":
           return {
@@ -850,6 +876,16 @@ describe("U5 summon gate under a campaign", () => {
               expect(out.decision, rowLabel).toBe(CampaignGateDecisions.refuse);
               if (!out.allowed) {
                 expect(out.code, rowLabel).toBe(CampaignGateRefusalCodes.publishDenyList);
+              }
+              continue;
+            }
+
+            if (requestPath === "automatic" && kind === "external-unreviewed") {
+              expect(out.decision, rowLabel).toBe(CampaignGateDecisions.refuse);
+              if (!out.allowed) {
+                expect(out.code, rowLabel).toBe(
+                  CampaignGateRefusalCodes.externalUnreviewedSource,
+                );
               }
               continue;
             }
@@ -1163,32 +1199,60 @@ describe("U5 summon gate under a campaign", () => {
       expect(matches.has(id), id).toBe(false);
     }
 
-    // Machine-verifiable completeness: every committed catalog ID has an audited
-    // decision, the audited catalog content has not drifted, and the classifier
-    // returns exactly the audited decision for all 400 entries.
-    const catalogIds = index.docs.map((doc) => doc.id).sort();
-    expect(catalogIds).toHaveLength(400);
-    expect(Object.keys(COMMITTED_CATALOG_T8_REVIEW).sort()).toEqual(catalogIds);
-    expect(computeCatalogReviewDigest(index.docs)).toBe(COMMITTED_CATALOG_REVIEW_DIGEST);
-    const mismatches = index.docs
-      .map((doc) => ({
-        id: doc.id,
-        reviewed: COMMITTED_CATALOG_T8_REVIEW[doc.id] ?? null,
-        classified: classifyPublishDenyListClass({ doc }),
-      }))
-      .filter((row) => row.reviewed !== row.classified);
-    expect(mismatches).toEqual([]);
-    // Suite closure: a catalog suite with any T8 component is itself T8.
-    for (const doc of index.docs) {
-      const components = (doc as { suiteComponents?: string[] }).suiteComponents ?? [];
-      if (components.some((id) => COMMITTED_CATALOG_T8_REVIEW[id])) {
-        expect(COMMITTED_CATALOG_T8_REVIEW[doc.id], doc.id).not.toBeNull();
+    // F18 / D-045: check the classifier and interim table against a small committed
+    // fixture that production code does not read, without pinning the full catalog
+    // digest or key-set.
+    const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
+    for (const row of publishClassifierExpectations.catalogCases) {
+      expect(COMMITTED_CATALOG_T8_REVIEW[row.id] ?? null, row.id).toBe(row.expected);
+      expect(classifyPublishDenyListClass({ doc: docById.get(row.id)! }), row.id).toBe(
+        row.expected,
+      );
+    }
+    for (const row of publishClassifierExpectations.absentFromTableCases) {
+      expect(Object.hasOwn(COMMITTED_CATALOG_T8_REVIEW, row.doc.id), row.doc.id).toBe(false);
+      expect(
+        classifyPublishDenyListClass({
+          doc: row.doc as Parameters<typeof classifyPublishDenyListClass>[0]["doc"],
+        }),
+        row.doc.id,
+      ).toBe(row.expected);
+    }
+    // Every non-null row in the interim table is refused on the automatic path.
+    for (const [skillId, denyClass] of Object.entries(COMMITTED_CATALOG_T8_REVIEW)) {
+      if (denyClass === null) continue;
+      const decision = evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: makeSyntheticState(CampaignStates.executing, true),
+        unit: { id: "wu-1", state: WorkUnitStates.active },
+        card: resolveGateCard({
+          skillId,
+          doc: docById.get(skillId) as unknown as Parameters<typeof resolveGateCard>[0]["doc"],
+        }),
+        requestPath: "automatic",
+      });
+      expect(decision.decision, skillId).toBe(CampaignGateDecisions.refuse);
+      if (!decision.allowed) {
+        expect(decision.code, skillId).toBe(CampaignGateRefusalCodes.publishDenyList);
       }
     }
+    // Catalog refresh resilience: adding/removing skills in a refreshed catalog fails no check.
+    const refreshedCatalogDocs = [
+      ...index.docs.slice(1),
+      {
+        ...index.docs[0]!,
+        id: "new-tree-author/newly-curated-helper",
+        name: "Newly Curated Helper",
+        description: "Assists with local unit test assertions.",
+      },
+    ];
+    expect(refreshedCatalogDocs.length).toBe(index.docs.length);
+    expect(
+      classifyPublishDenyListClass({ doc: refreshedCatalogDocs.at(-1)! }),
+    ).toBeNull();
 
     // The regex fallback alone (catalog lookup stripped) still catches the
     // round-3 miss and its GitHub-review siblings when re-hosted under a new ID.
-    const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
     for (const id of [
       "ruvnet/github-code-review",
       "mattpocock/triage",
@@ -1689,7 +1753,8 @@ describe("U5 summon gate under a campaign", () => {
       ).toBeNull();
     }
 
-    // Unknown external fetched source without reviewed catalog / denyListClass fails safe on automatic path
+    // F31 / D-045: Unknown external fetched source outside the canonical Skill Tree
+    // fails safe on automatic path; committed and canonical Tree sources are reviewed.
     expect(
       isExternalUnreviewedSource({
         skillId: "thirdparty/harmless-sounding-sync",
@@ -1702,6 +1767,14 @@ describe("U5 summon gate under a campaign", () => {
       isExternalUnreviewedSource({
         skillId: "thirdparty/harmless-sounding-sync",
         indexOrigin: "committed",
+        source: "https://github.com/gaia-research/gaia-skill-tree",
+        canonical: true,
+      }),
+    ).toBe(false);
+    expect(
+      isExternalUnreviewedSource({
+        skillId: "thirdparty/harmless-sounding-sync",
+        indexOrigin: "fetched",
         source: "https://github.com/gaia-research/gaia-skill-tree",
         canonical: true,
       }),
@@ -1720,7 +1793,10 @@ describe("U5 summon gate under a campaign", () => {
     });
     expect(externalAutoDecision.decision).toBe(CampaignGateDecisions.refuse);
     if (!externalAutoDecision.allowed) {
-      expect(externalAutoDecision.code).toBe(CampaignGateRefusalCodes.publishDenyList);
+      expect(externalAutoDecision.code).toBe(
+        CampaignGateRefusalCodes.externalUnreviewedSource,
+      );
+      expect(externalAutoDecision.reason).toContain("outside the canonical Skill Tree");
     }
     expect(
       classifyCardLane({
@@ -2063,7 +2139,16 @@ describe("U5 summon gate under a campaign", () => {
     });
     expect(suiteRes.isError).toBeFalsy();
     const installedAfterSuite = await listInstalledSkillDirs(sessionRoot);
-    expect(installedAfterSuite).not.toContain("excluded-skill");
+    expect(installedAfterSuite).toContain("example__mixed-suite-skill");
+    expect(installedAfterSuite).toContain("example__planned-skill");
+    expect(installedAfterSuite).not.toContain("example__excluded-skill");
+    expect(installedAfterSuite.some((dir) => dir.includes("excluded-skill"))).toBe(false);
+    const manifestAfterSuite = JSON.parse(
+      await readFile(path.join(sessionRoot, "session.json"), "utf8"),
+    ) as SessionManifest;
+    expect(manifestAfterSuite.skills.map((s) => s.id)).not.toContain(
+      "example/excluded-skill",
+    );
 
     // Operator amends charter via U3 to also exclude example/unplanned-skill -> immediately refused afterwards
     const storeBeforeAmend = await CampaignStore.load(sessionRoot);
@@ -2333,8 +2418,15 @@ describe("U5 summon gate under a campaign", () => {
       ).toBe(CampaignGateRefusalCodes.charterExcluded);
       sameProcPath = "automatic";
 
-      expect(await listInstalledSkillDirs(sessionRoot)).not.toContain("excluded-skill");
+      const installedAfterCompact = await listInstalledSkillDirs(sessionRoot);
+      expect(installedAfterCompact).not.toContain("example__excluded-skill");
+      expect(installedAfterCompact.some((dir) => dir.includes("excluded-skill"))).toBe(
+        false,
+      );
       const postCompactManifest = JSON.parse(await readFile(manifestPath, "utf8")) as SessionManifest;
+      expect(postCompactManifest.skills.map((s) => s.id)).not.toContain(
+        "example/excluded-skill",
+      );
       expect(postCompactManifest.pid).toBe(process.pid);
       expect(postCompactManifest.ownerGeneration).toBe(initialManifest.ownerGeneration);
     }
@@ -2375,7 +2467,15 @@ describe("U5 summon gate under a campaign", () => {
         CampaignGateRefusalCodes.charterExcluded,
       );
 
-      expect(await listInstalledSkillDirs(sessionRoot)).not.toContain("excluded-skill");
+      const installedAfterResume = await listInstalledSkillDirs(sessionRoot);
+      expect(installedAfterResume).not.toContain("example__excluded-skill");
+      expect(installedAfterResume.some((dir) => dir.includes("excluded-skill"))).toBe(
+        false,
+      );
+      const resumedManifest = JSON.parse(await readFile(manifestPath, "utf8")) as SessionManifest;
+      expect(resumedManifest.skills.map((s) => s.id)).not.toContain(
+        "example/excluded-skill",
+      );
       await resumed.close();
 
       const currentManifest = JSON.parse(
@@ -2599,7 +2699,83 @@ describe("U5 summon gate under a campaign", () => {
     const h1 = campaignSha256Hex(canonicalCampaignJson(c1));
     const h2 = campaignSha256Hex(canonicalCampaignJson(c2));
     expect(h1).not.toBe(h2);
-    expect(stepCampaign).toBeTypeOf("function");
+
+    const recon = parseCampaignRecon({
+      schema: CAMPAIGN_SCHEMA_IDS.recon,
+      findings: ["example/planned-skill covers planned coding workflow"],
+      citations: ["recon-cit-1"],
+    });
+    expect(recon).not.toBeNull();
+    const opCap = createCampaignOperatorAdapter();
+
+    let state = initialCampaignState();
+    const s1 = stepCampaign(state, { channel: "agent", op: AgentOps.open }, 0);
+    expect(s1.entry.accepted).toBe(true);
+    expect(s1.state.state).toBe(CampaignStates.recon);
+    state = s1.state;
+
+    const s2 = stepCampaign(
+      state,
+      { channel: "agent", op: AgentOps.recon, recon: recon! },
+      1,
+    );
+    expect(s2.entry.accepted).toBe(true);
+    state = s2.state;
+
+    const s3 = stepCampaign(
+      state,
+      { channel: "agent", op: AgentOps.propose, charter: c1 },
+      2,
+    );
+    expect(s3.entry.accepted).toBe(true);
+    expect(s3.state.state).toBe(CampaignStates.decisions);
+    state = s3.state;
+
+    const s4 = stepCampaign(
+      state,
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator",
+        op: OperatorVerbs.decide,
+        action: DecisionActions.approve,
+        charterRevision: 1,
+      }),
+      3,
+    );
+    expect(s4.entry.accepted).toBe(true);
+    expect(s4.state.state).toBe(CampaignStates.executing);
+    expect(s4.state.approved).toBe(true);
+    expect(s4.state.charter?.excludedSkills).toEqual(["example/excluded-skill"]);
+    state = s4.state;
+
+    const s5 = stepCampaign(
+      state,
+      {
+        channel: "agent",
+        op: AgentOps.summon,
+        unplanned: true,
+        skills: ["example/unplanned-skill"],
+        workUnit: "wu-1",
+      },
+      4,
+    );
+    expect(s5.entry.accepted).toBe(true);
+    expect(s5.entry.signal).toBe(CampaignSignals.unplanned);
+    state = s5.state;
+
+    const s6 = stepCampaign(
+      state,
+      {
+        channel: "agent",
+        op: AgentOps.summon,
+        unplanned: true,
+        skills: ["example/excluded-skill"],
+        workUnit: "wu-1",
+      },
+      5,
+    );
+    expect(s6.entry.accepted).toBe(false);
+    expect(s6.entry.decision).toBe(CampaignDecisions.hold);
+    expect(s6.state).toEqual(state);
   });
 
   it("derives person-requested path only from trusted MCP elicitation or host provenance, never bare surface: any", async () => {
@@ -3124,5 +3300,433 @@ describe("U5 summon gate under a campaign", () => {
       digest: { state: CampaignStates.recon },
     });
     expect(await listInstalledSkillDirs(sessionRoot)).toEqual([]);
+  });
+
+  it("F17: summon confirmation elicitation fails closed under TMUX, HERDR_ENV, or HERDR_SOCKET_PATH without exact accept-risk opt-in, and leaves no-campaign untouched", async () => {
+    const ns = requireNamespace();
+    const docs = await buildFixtureDocs(ns);
+
+    for (const muxVar of MULTIPLEXER_ENV_VARS) {
+      // 1. Mux variable alone (no opt-in) -> no elicitation prompt sent, refused with automatic code naming mux
+      process.env.CLAUDE_CODE_SESSION_ID = `f17-mux-${muxVar}`;
+      let elicitCount = 0;
+      const muxServer = await connectLiveServer(docs, `f17-mux-${muxVar}`, {
+        elicit: async () => {
+          elicitCount++;
+          return {
+            action: ElicitationActions.accept,
+            content: { confirmSkillId: "example/human-led-skill" },
+          };
+        },
+        env: { [muxVar]: "1" },
+      });
+
+      const init = await muxServer.client.callTool({
+        name: "summon",
+        arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const sessionRoot = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(sessionRoot, muxServer.service, { targetState: "EXECUTING" });
+
+      const refused = await muxServer.client.callTool({
+        name: "summon",
+        arguments: { query: "human-token-delta", surface: "any" },
+      });
+      expect(elicitCount).toBe(0);
+      expect(refused.isError).toBe(true);
+      const sc = refused.structuredContent as {
+        error: { code: string; message: string };
+      };
+      expect(sc.error.code).toBe(CampaignGateRefusalCodes.humanLedAutomatic);
+      expect(sc.error.message).toContain(muxVar);
+      expect(sc.error.message).toContain("cannot be decided or stopped");
+      expect(sc.error.message).not.toContain(OPERATOR_MULTIPLEXED_OPT_IN_ENV);
+      expect(sc.error.message).not.toContain(OPERATOR_MULTIPLEXED_OPT_IN_VALUE);
+      expect(authorityHits(sc.error.message)).toEqual([]);
+      expect(await listInstalledSkillDirs(sessionRoot)).toEqual([]);
+      await muxServer.close();
+    }
+
+    // 2. Near-miss opt-in values ("accept-risk ", "ACCEPT-RISK") still refuse without eliciting
+    for (const nearMiss of ["accept-risk ", "ACCEPT-RISK", " accept-risk"]) {
+      process.env.CLAUDE_CODE_SESSION_ID = `f17-nearmiss-${nearMiss}`;
+      let elicitCount = 0;
+      const nearServer = await connectLiveServer(docs, "f17-nearmiss", {
+        elicit: async () => {
+          elicitCount++;
+          return {
+            action: ElicitationActions.accept,
+            content: { confirmSkillId: "example/human-led-skill" },
+          };
+        },
+        env: {
+          TMUX: "/tmp/tmux-1000/default,1,0",
+          [OPERATOR_MULTIPLEXED_OPT_IN_ENV]: nearMiss,
+        },
+      });
+      const init = await nearServer.client.callTool({
+        name: "summon",
+        arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const sessionRoot = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(sessionRoot, nearServer.service, { targetState: "EXECUTING" });
+
+      const refused = await nearServer.client.callTool({
+        name: "summon",
+        arguments: { query: "human-token-delta", surface: "any" },
+      });
+      expect(elicitCount, nearMiss).toBe(0);
+      expect(refused.isError, nearMiss).toBe(true);
+      expect(
+        (refused.structuredContent as { error: { message: string } }).error.message,
+      ).toContain("TMUX");
+      await nearServer.close();
+    }
+
+    // 3. Exact opt-in ("accept-risk") allows elicitation and succeeds
+    process.env.CLAUDE_CODE_SESSION_ID = "f17-exact-opt-in";
+    let optInElicitCount = 0;
+    const optInServer = await connectLiveServer(docs, "f17-exact", {
+      elicit: async () => {
+        optInElicitCount++;
+        return {
+          action: ElicitationActions.accept,
+          content: { confirmSkillId: "example/human-led-skill" },
+        };
+      },
+      env: {
+        HERDR_ENV: "1",
+        [OPERATOR_MULTIPLEXED_OPT_IN_ENV]: OPERATOR_MULTIPLEXED_OPT_IN_VALUE,
+      },
+    });
+    const optInInit = await optInServer.client.callTool({
+      name: "summon",
+      arguments: { query: "planned-token-alpha", preview: true },
+    });
+    const optInRoot = (optInInit.structuredContent as { sessionRoot: string }).sessionRoot;
+    await seedCampaign(optInRoot, optInServer.service, { targetState: "EXECUTING" });
+
+    const optInAllowed = await optInServer.client.callTool({
+      name: "summon",
+      arguments: { query: "human-token-delta", surface: "any" },
+    });
+    expect(optInElicitCount).toBe(1);
+    expect(optInAllowed.isError).toBeFalsy();
+    expect(
+      (optInAllowed.structuredContent as { summoned: Array<{ id: string }> }).summoned.map(
+        (s) => s.id,
+      ),
+    ).toEqual(["example/human-led-skill"]);
+    await optInServer.close();
+
+    // 4. With no campaign under a multiplexer without opt-in: no prompt, no refusal, skill materializes
+    process.env.CLAUDE_CODE_SESSION_ID = "f17-no-campaign-mux";
+    let noCampElicitCount = 0;
+    const noCampServer = await connectLiveServer(docs, "f17-no-campaign", {
+      elicit: async () => {
+        noCampElicitCount++;
+        return { action: ElicitationActions.decline };
+      },
+      env: { TMUX: "/tmp/tmux-1000/default,1,0" },
+    });
+    const noCampRes = await noCampServer.client.callTool({
+      name: "summon",
+      arguments: { query: "unreviewed-harmless-token-lambda", surface: "any" },
+    });
+    expect(noCampElicitCount).toBe(0);
+    expect(noCampRes.isError).toBeFalsy();
+    expect(
+      (noCampRes.structuredContent as { summoned: Array<{ id: string }> }).summoned.map(
+        (s) => s.id,
+      ),
+    ).toEqual(["example/unreviewed-harmless-skill"]);
+  });
+
+  it("F31 (D-045): canonical Tree skills absent from interim table pass when model-led, non-canonical external skills refuse on automatic path, and person-requested/no-campaign paths stay open", async () => {
+    const ns = requireNamespace();
+    const docs = await buildFixtureDocs(ns);
+
+    expect(
+      authorityHits(
+        CAMPAIGN_GATE_REFUSAL_TEXT[CampaignGateRefusalCodes.externalUnreviewedSource],
+      ),
+    ).toEqual([]);
+
+    const builtIdx = buildSkillIndex({
+      projection: {
+        generatedAt: "2026-11-19T00:00:00Z",
+        buckets: {
+          testing: [
+            {
+              id: "gaia-tree/newly-curated-helper",
+              name: "Newly Curated Helper",
+              contributor: "gaia-tree",
+              description: "Assists with local deterministic unit assertions.",
+              tags: ["testing"],
+              links: { github: "https://github.com/gaia-research/gaia-skill-tree" },
+              invocation: "model",
+            },
+            {
+              id: "gaia-tree/newly-curated-human-helper",
+              name: "Newly Curated Human Helper",
+              contributor: "gaia-tree",
+              description: "Interactive human review helper.",
+              tags: ["review"],
+              links: { github: "https://github.com/gaia-research/gaia-skill-tree" },
+              invocation: "human",
+            },
+            {
+              id: "thirdparty/unreviewed-repo-skill",
+              name: "External Repo Skill",
+              contributor: "thirdparty",
+              description: "Assists with local deterministic unit assertions.",
+              tags: ["testing"],
+              links: { github: "https://github.com/thirdparty/repo" },
+              invocation: "model",
+            },
+          ],
+        },
+      },
+      source: "https://example.invalid/skills",
+      sourceDigest: "sha256:" + "0".repeat(64),
+      builderVersion: "0.1.0",
+      generatedAt: "2026-11-19T00:00:00Z",
+    });
+
+    // 1. Canonical Tree skill absent from COMMITTED_CATALOG_T8_REVIEW and matching no pattern:
+    //    allowed on automatic path in EXECUTING when model-led; refused when Arbor/metadata says human-led.
+    const executingState = makeSyntheticState(CampaignStates.executing, true);
+    const canonicalTreeCard = resolveGateCard({
+      skillId: "gaia-tree/newly-curated-helper",
+      doc: builtIdx.docs[0]!,
+      externalUnreviewedSource: isExternalUnreviewedSource({
+        skillId: "gaia-tree/newly-curated-helper",
+        indexOrigin: "fetched",
+        source: "https://github.com/gaia-research/gaia-skill-tree",
+        canonical: true,
+      }),
+    });
+    expect(canonicalTreeCard.externalUnreviewedSource).toBeUndefined();
+    expect(
+      evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: executingState,
+        unit: { id: "wu-1", state: WorkUnitStates.active },
+        card: canonicalTreeCard,
+        requestPath: "automatic",
+      }).allowed,
+    ).toBe(true);
+
+    const humanLedNewTreeCard = resolveGateCard({
+      skillId: "gaia-tree/newly-curated-human-helper",
+      doc: builtIdx.docs[1]!,
+      externalUnreviewedSource: false,
+    });
+    const humanRefusal = evaluateSummonGate({
+      hasCampaign: true,
+      campaignState: executingState,
+      unit: { id: "wu-1", state: WorkUnitStates.active },
+      card: humanLedNewTreeCard,
+      requestPath: "automatic",
+    });
+    expect(humanRefusal.allowed).toBe(false);
+    if (!humanRefusal.allowed) {
+      expect(humanRefusal.code).toBe(CampaignGateRefusalCodes.humanLedAutomatic);
+    }
+
+    // 2. Non-canonical source outside the Tree: refused on automatic path with externalUnreviewedSource,
+    //    allowed on person-requested path, and refused ONLY by Rule 4 (charter exclusion).
+    const nonCanonicalCard = resolveGateCard({
+      skillId: "thirdparty/unreviewed-repo-skill",
+      doc: builtIdx.docs[2]!,
+      externalUnreviewedSource: isExternalUnreviewedSource({
+        skillId: "thirdparty/unreviewed-repo-skill",
+        indexOrigin: "fetched",
+        source: "https://external-fleet.invalid/skills.json",
+        canonical: false,
+      }),
+    });
+    expect(nonCanonicalCard.externalUnreviewedSource).toBe(true);
+    const nonCanonicalAuto = evaluateSummonGate({
+      hasCampaign: true,
+      campaignState: executingState,
+      unit: { id: "wu-1", state: WorkUnitStates.active },
+      card: nonCanonicalCard,
+      requestPath: "automatic",
+    });
+    expect(nonCanonicalAuto.allowed).toBe(false);
+    if (!nonCanonicalAuto.allowed) {
+      expect(nonCanonicalAuto.code).toBe(
+        CampaignGateRefusalCodes.externalUnreviewedSource,
+      );
+      expect(nonCanonicalAuto.reason).toContain("outside the canonical Skill Tree");
+    }
+    expect(
+      evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: executingState,
+        unit: { id: "wu-1", state: WorkUnitStates.active },
+        card: nonCanonicalCard,
+        requestPath: "person-requested",
+      }).allowed,
+    ).toBe(true);
+
+    // 3. No-campaign path for a skill outside the table is unchanged (canonical and non-canonical)
+    process.env.CLAUDE_CODE_SESSION_ID = "f31-no-campaign";
+    const noCampServer = await connectLiveServer(docs, "f31-no-camp");
+    const noCampRes = await noCampServer.client.callTool({
+      name: "summon",
+      arguments: { query: "unreviewed-harmless-token-lambda" },
+    });
+    expect(noCampRes.isError).toBeFalsy();
+    expect(
+      (noCampRes.structuredContent as { summoned: Array<{ id: string }> }).summoned.map(
+        (s) => s.id,
+      ),
+    ).toEqual(["example/unreviewed-harmless-skill"]);
+    expect("digest" in (noCampRes.structuredContent as Record<string, unknown>)).toBe(false);
+    await noCampServer.close();
+
+    // 4. Live MCP server during campaign: skill outside the table is allowed on automatic path
+    //    from memory/canonical source, and person-requested is refused only by Rule 4 (charter exclusion).
+    process.env.CLAUDE_CODE_SESSION_ID = "f31-live-campaign";
+    let hostRequestPath: "automatic" | "person-requested" = "automatic";
+    const liveServer = await connectLiveServer(docs, "f31-live", {
+      resolveSummonRequestPath: () => hostRequestPath,
+    });
+    const liveInit = await liveServer.client.callTool({
+      name: "summon",
+      arguments: { query: "planned-token-alpha", preview: true },
+    });
+    const liveRoot = (liveInit.structuredContent as { sessionRoot: string }).sessionRoot;
+    await seedCampaign(liveRoot, liveServer.service, { targetState: "EXECUTING" });
+
+    const autoNewTreeSkill = await liveServer.client.callTool({
+      name: "summon",
+      arguments: { query: "unreviewed-harmless-token-lambda" },
+    });
+    expect(autoNewTreeSkill.isError).toBeFalsy();
+    expect(
+      (autoNewTreeSkill.structuredContent as { summoned: Array<{ id: string }> }).summoned.map(
+        (s) => s.id,
+      ),
+    ).toEqual(["example/unreviewed-harmless-skill"]);
+
+    hostRequestPath = "person-requested";
+    const personExcluded = await liveServer.client.callTool({
+      name: "summon",
+      arguments: { query: "excluded-token-gamma", surface: "any" },
+    });
+    expect(personExcluded.isError).toBe(true);
+    expect(
+      (personExcluded.structuredContent as { error: { code: string } }).error.code,
+    ).toBe(CampaignGateRefusalCodes.charterExcluded);
+    await liveServer.close();
+  });
+
+  it("F32: refuses campaign open under a multiplexer without opt-in before writing anything, leaving /summon on no-campaign path and preserving re-attached campaigns", async () => {
+    const ns = requireNamespace();
+    const docs = await buildFixtureDocs(ns);
+
+    // 1. Each multiplexer variable alone refuses executeOpen before writing campaign/
+    for (const muxVar of MULTIPLEXER_ENV_VARS) {
+      const session = await openSession();
+      const openRes = await executeOpen(
+        session,
+        VALID_GOAL_CONTRACT,
+        { env: { [muxVar]: "1" } },
+      );
+      expect(openRes.ok).toBe(false);
+      expect(openRes.refused).toBe(true);
+      if (!openRes.ok) {
+        expect(openRes.error.code).toBe("multiplexed-fail-closed");
+        expect(openRes.error.message).toContain(muxVar);
+        expect(openRes.error.message).toContain("where the person can decide");
+        expect(openRes.error.message).not.toContain(OPERATOR_MULTIPLEXED_OPT_IN_ENV);
+        expect(openRes.error.message).not.toContain(OPERATOR_MULTIPLEXED_OPT_IN_VALUE);
+        expect(authorityHits(openRes.error.message)).toEqual([]);
+      }
+      await expect(access(path.join(session.root, "campaign"))).rejects.toThrow();
+
+      // Subsequent summon in same session takes the no-campaign path cleanly
+      process.env.SKILL_SUMMON_SESSION = session.root;
+      const server = await connectLiveServer(docs, `f32-after-refuse-${muxVar}`, {
+        env: { [muxVar]: "1" },
+      });
+      const summonAfter = await server.client.callTool({
+        name: "summon",
+        arguments: { query: "unreviewed-harmless-token-lambda" },
+      });
+      expect(summonAfter.isError).toBeFalsy();
+      expect(
+        (summonAfter.structuredContent as { summoned: Array<{ id: string }> }).summoned.map(
+          (s) => s.id,
+        ),
+      ).toEqual(["example/unreviewed-harmless-skill"]);
+      expect("digest" in (summonAfter.structuredContent as Record<string, unknown>)).toBe(
+        false,
+      );
+      await server.close();
+      delete process.env.SKILL_SUMMON_SESSION;
+      await rm(session.root, { recursive: true, force: true });
+    }
+
+    // 2. Exact opt-in opens normally
+    const optSession = await openSession();
+    const optOpen = await executeOpen(optSession, VALID_GOAL_CONTRACT, {
+      env: {
+        HERDR_ENV: "1",
+        [OPERATOR_MULTIPLEXED_OPT_IN_ENV]: OPERATOR_MULTIPLEXED_OPT_IN_VALUE,
+      },
+    });
+    expect(optOpen.ok).toBe(true);
+    await rm(optSession.root, { recursive: true, force: true });
+
+    // 3. Pre-existing (re-attached) campaign in a multiplexer is not deleted or changed;
+    //    its summons refuse per F17 and say the campaign cannot be decided or stopped.
+    process.env.CLAUDE_CODE_SESSION_ID = "f32-reattach-mux";
+    const cleanServer = await connectLiveServer(docs, "f32-seed", {
+      env: cleanEnv(),
+    });
+    const seedInit = await cleanServer.client.callTool({
+      name: "summon",
+      arguments: { query: "planned-token-alpha", preview: true },
+    });
+    const seedRoot = (seedInit.structuredContent as { sessionRoot: string }).sessionRoot;
+    await seedCampaign(seedRoot, cleanServer.service, { targetState: "EXECUTING" });
+    await cleanServer.close();
+
+    const seedManifestPath = path.join(seedRoot, "session.json");
+    const seedManifest = JSON.parse(await readFile(seedManifestPath, "utf8")) as SessionManifest;
+    await writeFile(
+      seedManifestPath,
+      JSON.stringify({ ...seedManifest, pid: DEAD_FIXTURE_PID }, null, 2),
+      "utf8",
+    );
+
+    const reattachedServer = await connectLiveServer(docs, "f32-reattached", {
+      elicit: async () => ({
+        action: ElicitationActions.accept,
+        content: { confirmSkillId: "example/human-led-skill" },
+      }),
+      env: { HERDR_ENV: "1" },
+    });
+    const reattachedRefusal = await reattachedServer.client.callTool({
+      name: "summon",
+      arguments: { query: "human-token-delta", surface: "any" },
+    });
+    expect(reattachedRefusal.isError).toBe(true);
+    const rSc = reattachedRefusal.structuredContent as {
+      error: { code: string; message: string };
+    };
+    expect(rSc.error.code).toBe(CampaignGateRefusalCodes.humanLedAutomatic);
+    expect(rSc.error.message).toContain("cannot be decided or stopped");
+    expect(rSc.error.message).not.toContain(OPERATOR_MULTIPLEXED_OPT_IN_ENV);
+    expect(rSc.error.message).not.toContain(OPERATOR_MULTIPLEXED_OPT_IN_VALUE);
+    await reattachedServer.close();
+    const storeAfterReattach = await CampaignStore.load(seedRoot, {
+      refreshStatus: false,
+    });
+    expect(storeAfterReattach.state.state).toBe(CampaignStates.executing);
   });
 });

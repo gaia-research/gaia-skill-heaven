@@ -147,6 +147,7 @@ export type CampaignGateDecision = typeof CAMPAIGN_GATE_DECISIONS[number];
 export const CampaignGateRefusalCodes = Object.freeze({
   humanLedAutomatic: "human-led-automatic",
   publishDenyList: "publish-deny-list",
+  externalUnreviewedSource: "external-unreviewed-source",
   charterExcluded: "charter-excluded",
   notExecuting: "campaign-not-executing",
   unitWaitingOnPerson: "unit-waiting-on-person",
@@ -159,6 +160,8 @@ export const CAMPAIGN_GATE_REFUSAL_TEXT: Readonly<Record<CampaignGateRefusalCode
     "Refused: human-led skills cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
   [CampaignGateRefusalCodes.publishDenyList]:
     "Refused: skills in the publish-class deny-list cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
+  [CampaignGateRefusalCodes.externalUnreviewedSource]:
+    "Refused: this skill comes from a source outside the canonical Skill Tree; a person can request it by name.",
   [CampaignGateRefusalCodes.charterExcluded]:
     "Refused: this skill is excluded by the campaign charter.",
   [CampaignGateRefusalCodes.notExecuting]:

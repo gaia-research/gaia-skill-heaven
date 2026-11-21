@@ -5,6 +5,7 @@ import {
   AgentOps,
   CampaignStates,
   immutableSnapshot,
+  initialCampaignState,
   toControllerStatus,
   type CampaignState,
   type CampaignTraceEntry,
@@ -18,6 +19,7 @@ import {
   parseCampaignGoalContract,
   type CampaignGoalContract,
 } from "../store.js";
+import { inspectOperatorEnvironment } from "../operator.js";
 import {
   buildCampaignDigest,
   readSafeCampaignStateAndDigest,
@@ -113,7 +115,31 @@ export function normalizeGoalContractInput(
 export async function executeOpen(
   session: { readonly root: string },
   rawInput: unknown,
+  options?: { readonly env?: NodeJS.ProcessEnv },
 ): Promise<CampaignOpenResult> {
+  const opEnv = inspectOperatorEnvironment(options?.env ?? process.env);
+  if (opEnv.multiplexed && !opEnv.optIn) {
+    const safe = await readSafeCampaignStateAndDigest(session.root);
+    const state = safe.state ?? initialCampaignState();
+    const status = safe.status ?? toControllerStatus(state);
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.open,
+      state,
+      status,
+      goalContract: null,
+      digest: buildCampaignDigest(state, status),
+      error: {
+        code: "multiplexed-fail-closed",
+        message:
+          `Campaign open refused: a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) was detected in the server environment. ` +
+          `A campaign needs an environment where the person can decide.`,
+        retryable: false,
+      },
+    });
+  }
+
   const store = await CampaignStore.load(session.root);
 
   if (store.corrupted) {
