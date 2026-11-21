@@ -1,7 +1,7 @@
 # TREE-INDEX: the Tree builds and publishes the retrieval index, under Arbor (tier: heavy)
 
 **You work in `gaia-skill-tree`, not in `gaia-skill-heaven`.** Your worktree is a checkout
-of the Tree on branch `arbor/ultra-126-retrieval-index`, cut from the Tree's
+of the Tree on branch `infra/arbor-ultra-126-retrieval-index`, cut from the Tree's
 `origin/main`. Read the Tree's own `CLAUDE.md` first and follow it; where it and this
 brief disagree, stop and report. Then read, in the Tree: `registry/arbor/README.md`,
 `registry/arbor/contracts/`, and how the existing Arbor projections under
@@ -77,7 +77,17 @@ port is right. Bring the builder's tests with it.
 
 ## Branch, pull request, review
 
-- Commit as you go. Push `arbor/ultra-126-retrieval-index`.
+**Branch name and the Tree's scope check (ruled 2026-11-22, D-050).** The Tree's
+`branch-scope` CI accepts only its listed prefixes, so this lane's branch is
+`infra/arbor-ultra-126-retrieval-index`. Your change crosses scopes, and your pull request goes into the
+integration branch `dev/arbor-ultra-126`, not into `main`. The Tree's `CLAUDE.md` says
+the integration branch does not have to be green, that branch scopes are for naming and
+leniency is expected, and that the only CI that gates is integration into `main`. So a
+red `branch-scope` check on your pull request into `dev/arbor-ultra-126` is accepted:
+say so in the pull request body and in the handoff, do not add the `skip-scope-check`
+label yourself (that is the founder's), and keep every other check green.
+
+- Commit as you go. Push `infra/arbor-ultra-126-retrieval-index`.
 - The integration branch is `dev/arbor-ultra-126` (create it from the Tree's
   `origin/main` if lane TREE-ARBOR has not already). Open a **draft** pull request from
   your branch into it, body written to a file and passed with `--body-file`.
