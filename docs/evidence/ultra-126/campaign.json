@@ -906,11 +906,30 @@
    "terra": "PASS (reviews/U6-0ae5967.md)",
    "outcome": "U7 and D025-R2 now wait only on U5.",
    "risk": "The lane changed model mid-run (Hydrogen xhigh, then Neon, then the Neon Orchestrator, switched by the founder in the pane). U6 edits five packages/core files and three root tests that phase 1 of D-025 already read; S5 re-reviews them."
+  },
+  {
+   "id": "D-033",
+   "kind": "delegated",
+   "date": "2026-11-22",
+   "team": "A (orchestrator)",
+   "unit": "D025-R3",
+   "problem": "Repair lane D025-R3 (agy Neon Orchestrator lead, no workers) reported READY FOR REVIEW at b8aba17 (PR #278) for D-025 phase-2 findings F12-F16.",
+   "options": [
+    "Accept and merge",
+    "Send back"
+   ],
+   "selected": "Accepted. Terra PASS on 941c59c with all five findings closed in one round; final HEAD b8aba17 adds the handoff and review record only. Orchestrator checks: none of the files reserved for U5 touched; no private paths or images; no assertion removed from the authority regression; typecheck 0; 2904/2904 unset, fixed and inherited; three builds with no drift; tools/list ['summon','campaign']. Merged --no-ff (080b2a3); the merged tree is byte-identical to the tested branch, so the suite was not repeated.",
+   "reason": "All acceptance checks met.",
+   "authority": "D-001",
+   "reversible": true,
+   "terra": "PASS (reviews/D025-R3-941c59c.md)",
+   "outcome": "F12: decide and amend refuse a decision-shaped argument before elicitation. F13: recon uses the index retrieval used and refuses a candidate whose invocation metadata cannot be established. F14: gap findings stay in recon.json and out of trace.jsonl. F15: an agent report cannot resume, block or unblock a needs-human unit; only an operator answer moves it. F16: both dependency tests now use charters with real dependsOn edges.",
+   "risk": "Terra read the three source files in full and the three test files through their diffs; the phase-2 delta slice (S5) reads these files again at the final HEAD. F15 takes the strict reading of the plan (no agent-initiated exit from needs-human at all); U5 merges this before its next review round."
   }
  ],
  "blockers": [],
  "awaitingFounder": [],
- "updatedAt": "2026-11-21T16:33:02+00:00",
+ "updatedAt": "2026-11-22",
  "quota": {
   "asOf": "2026-11-18T02:00:00-08:00",
   "pools": [
