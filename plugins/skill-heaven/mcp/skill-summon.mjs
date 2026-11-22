@@ -21473,14 +21473,24 @@ var CampaignStore = class _CampaignStore {
       }
     });
   }
+  /**
+   * Open the campaign. A session manifest that exists but is unusable refuses
+   * the open before anything is appended (`SessionManifestUnavailableError`). A
+   * manifest that is simply absent opens without a session id; the returned
+   * `sessionId` is `null` then, and the campaign is never bound for replay.
+   */
   async openCampaign(goalContract) {
     const validatedGoal = parseCampaignGoalContract(goalContract);
     if (!validatedGoal) {
       throw new Error("Invalid campaign goal contract.");
     }
     const goalSha256 = computeGoalContractSha256(validatedGoal);
-    const sessionId = await readSessionManifestIdIfPresent(this.sessionRoot);
-    return this.append(
+    const manifest = await readSessionManifestState(this.sessionRoot);
+    if (manifest.kind === "unavailable") {
+      throw new SessionManifestUnavailableError(manifest.reason);
+    }
+    const sessionId = manifest.kind === "present" ? manifest.id : void 0;
+    const appended = await this.append(
       {
         channel: "agent",
         op: AgentOps.open,
@@ -21490,6 +21500,7 @@ var CampaignStore = class _CampaignStore {
       },
       { goalContract: validatedGoal, requireGoalContractOnOpen: true }
     );
+    return { ...appended, sessionId: sessionId ?? null };
   }
   async appendRecon(reconRecord, traceRecon, workUnit) {
     return this.append(
@@ -24810,37 +24821,59 @@ async function writeAtomicJsonArtifact(sessionRoot, campaignDir, targetPath, tmp
     }
   }
 }
-async function readSessionManifestIdIfPresent(sessionRoot) {
+async function readSessionManifestState(sessionRoot) {
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
-  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
-  let rawManifest;
   try {
+    await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
     const stat5 = await lstat2(manifestPath);
     if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      return void 0;
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a regular file"
+      };
     }
-    rawManifest = await readFile(manifestPath, "utf8");
+    const raw = await readFile(manifestPath, "utf8");
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not valid JSON"
+      };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a JSON object"
+      };
+    }
+    const id = parsed.id;
+    if (typeof id !== "string" || id.trim().length === 0) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) has no session id"
+      };
+    }
+    return { kind: "present", id };
   } catch (error2) {
     if (error2.code === "ENOENT") {
-      return void 0;
+      return { kind: "absent" };
     }
-    throw error2;
+    const detail = error2 instanceof Error ? error2.message : String(error2);
+    return {
+      kind: "unavailable",
+      reason: `the session manifest (session.json) could not be read: ${detail}`
+    };
   }
-  let parsed;
-  try {
-    parsed = JSON.parse(rawManifest);
-  } catch {
-    return void 0;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return void 0;
-  }
-  const obj = parsed;
-  if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
-    return void 0;
-  }
-  return obj.id;
 }
+var SessionManifestUnavailableError = class extends Error {
+  code = "session-manifest-unavailable";
+  constructor(reason) {
+    super(`Campaign open refused: ${reason}.`);
+    this.name = "SessionManifestUnavailableError";
+  }
+};
 async function ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, seq0Line) {
   try {
     const bindingPath = path3.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE);
@@ -24883,6 +24916,10 @@ async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, se
   }
   const obj = parsed;
   if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
+    return;
+  }
+  const event0 = seq0Line.event;
+  if (event0 === null || event0.channel !== "agent" || event0.op !== AgentOps.open || event0.sessionId !== obj.id) {
     return;
   }
   const harnessSessionId = typeof obj.harnessSessionId === "string" && obj.harnessSessionId.trim().length > 0 ? obj.harnessSessionId.trim() : void 0;
@@ -34766,12 +34803,23 @@ function parseStringListOrArray(v) {
   }
   return v;
 }
+function trimAcceptanceCommandLine(line) {
+  const start = line.trimStart();
+  const end = start.trimEnd();
+  const removed = start.slice(end.length);
+  const backslashes = /\\*$/.exec(end)?.[0].length ?? 0;
+  if (backslashes % 2 === 1 && (removed.startsWith(" ") || removed.startsWith("	"))) {
+    return `${end}${removed[0]}`;
+  }
+  return end;
+}
 function parseNewlineStringListOrArray(v) {
   if (v === void 0 || v === null) return void 0;
   if (Array.isArray(v)) return v;
   if (typeof v === "string") {
     if (v.trim().length === 0) return void 0;
-    return v.split(/\r?\n+/).filter((s) => s.trim().length > 0);
+    const lines = v.split(/\r?\n/).map(trimAcceptanceCommandLine).filter((s) => s.length > 0);
+    return lines.length > 0 ? lines : void 0;
   }
   return v;
 }
@@ -34917,11 +34965,18 @@ function hasOperatorAmendmentOverrides(content) {
   }
   return false;
 }
+function acceptanceCommandEcho(charter2) {
+  const commands = charter2.acceptanceCommands ?? [];
+  return `Acceptance commands, exactly as they will be stored (JSON strings, ${commands.length} item(s)):
+` + (commands.length === 0 ? "  none" : commands.map((c) => `  - ${JSON.stringify(c)}`).join("\n"));
+}
 function buildElicitationPrompt(charter2, shortDigest, rendered, opEnv, defaultChoice, candidateAmendment, unplannedSummonsSection) {
   const candidateSection = candidateAmendment ? `
 
 Proposed Amendment (r${candidateAmendment.nextCharter.revision}, resulting shortDigest: ${candidateAmendment.nextStrategy.shortDigest}):
 ${candidateAmendment.nextRendered}
+
+${acceptanceCommandEcho(candidateAmendment.nextCharter)}
 
 To confirm this proposed amendment, type its resulting short digest (${candidateAmendment.nextStrategy.shortDigest}) in 'digest' (or enter replacement amendment fields directly in the form).` : "";
   const unplannedBlock = unplannedSummonsSection && unplannedSummonsSection.length > 0 ? `
@@ -34999,7 +35054,7 @@ Channel: ${opEnv.channel} \xB7 Attribution: ${opEnv.attribution} \xB7 Multiplexe
     acceptanceCommands: {
       type: "string",
       title: "Amended acceptanceCommands",
-      description: "Optional newline-separated acceptance commands (used when decision is amend)."
+      description: "Optional acceptance commands, one single-line command per line (used when decision is amend). Each line is trimmed and empty lines are dropped. Multi-line commands cannot be entered through this form."
     },
     automatic: {
       type: "string",
@@ -35040,6 +35095,8 @@ Channel: ${opEnv.channel} \xB7 Attribution: ${opEnv.attribution} \xB7 Multiplexe
 
 Resulting Amended Charter (r${resultingCharter.revision}, resulting shortDigest: ${resultingStrategy.shortDigest}):
 ${resultingRendered}
+
+${acceptanceCommandEcho(resultingCharter)}
 
 ` + unplannedBlock + `To confirm this resulting amended charter, type its resulting short digest (${resultingStrategy.shortDigest}) in 'digest'.`;
   return {
@@ -37273,7 +37330,11 @@ async function executeOpen(session, rawInput) {
       entry: appended.entry,
       status: appended.status,
       goalContract: normalized.contract,
-      digest: buildCampaignDigest(appended.state, appended.status)
+      digest: buildCampaignDigest(appended.state, appended.status),
+      session: appended.sessionId === null ? {
+        sessionId: null,
+        note: "This session has no session.json, so the open recorded no session id: the campaign is unbound and --campaign-replay-receipts will refuse to replay its receipts."
+      } : { sessionId: appended.sessionId }
     });
   } catch (error2) {
     const message = error2 instanceof Error ? error2.message : String(error2);
@@ -37290,7 +37351,7 @@ async function executeOpen(session, rawInput) {
       goalContract: null,
       digest,
       error: {
-        code: "invalid-goal-artifact",
+        code: error2 instanceof SessionManifestUnavailableError ? error2.code : "invalid-goal-artifact",
         message,
         retryable: false
       }
