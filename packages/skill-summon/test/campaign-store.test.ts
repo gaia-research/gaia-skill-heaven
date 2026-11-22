@@ -1472,7 +1472,11 @@ process.stdin.on("data", async (chunk) => {
       }
     }
 
-    expect((await readdir(isolatedParent)).sort()).toEqual([
+    // tsx writes its transpile cache under TMPDIR (stubbed to isolatedParent
+    // above); that cache is the runner's, not an external claim of the store.
+    expect(
+      (await readdir(isolatedParent)).filter((name) => !name.startsWith("tsx-")).sort(),
+    ).toEqual([
       "hold-campaign-claim.mts",
       "race-store-append.mts",
       path.basename(standaloneRoot),

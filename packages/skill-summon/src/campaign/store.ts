@@ -61,7 +61,6 @@ import {
 import {
   assertConfinedPath,
   assertDisposableSessionRoot,
-  isDisposableSessionRoot,
   SummonSession,
 } from "../summon/session.js";
 import {
@@ -3039,14 +3038,21 @@ async function syncStatusIfNeeded(
 }
 
 async function assertCampaignSessionRoot(sessionRoot: string): Promise<void> {
-  if (isDisposableSessionRoot(sessionRoot)) {
+  // Cheap lexical test first: a direct child of the OS temp directory is the
+  // production shape and needs no manifest read.
+  if (
+    typeof sessionRoot === "string" &&
+    !sessionRoot.includes("\0") &&
+    path.dirname(path.resolve(sessionRoot)) === path.resolve(tmpdir())
+  ) {
     await assertDisposableSessionRoot(sessionRoot);
     return;
   }
 
-  // The session API also supports an explicit, isolated temp namespace.
-  // Below the OS temp root, require a real session manifest validated by that
-  // API, not just a directory with a matching name somewhere in the tree.
+  // The session API also supports an explicit, isolated temp namespace (a
+  // `tempRoot` argument). Below the OS temp root, require a real session
+  // manifest validated by that API, not just a directory with a matching name
+  // somewhere in the tree.
   const tempRoot = await realpath(tmpdir());
   const namespace = path.dirname(path.resolve(sessionRoot));
   await assertConfinedPath(tempRoot, await realpath(namespace), "Campaign temp namespace");
