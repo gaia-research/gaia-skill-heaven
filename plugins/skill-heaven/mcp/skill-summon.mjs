@@ -33745,7 +33745,11 @@ function evaluateSummonGate(input) {
       reason: null
     });
   }
-  if (input.requestPath === "automatic" && input.card.lane === "human-led") {
+  const charterEntry = input.manifest?.entries.find(
+    (entry) => entry.id === input.card.skillId
+  );
+  const charterHumanLed = charterEntry?.convergenceOnly === true || charterEntry?.lane.lane === "human-led";
+  if (input.requestPath === "automatic" && (input.card.lane === "human-led" || charterHumanLed)) {
     return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
   }
   if (input.requestPath === "automatic" && input.card.externalUnreviewedSource === true) {
@@ -33792,9 +33796,17 @@ function evaluateSummonGate(input) {
     reason: null
   });
 }
+function isYamlTrue(value) {
+  if (value === true) return true;
+  if (typeof value !== "string") return false;
+  const bare = value.replace(/\s+#.*$/u, "").trim().replace(/^(["'])(.*)\1$/u, "$2").trim().toLowerCase();
+  return bare === "true" || bare === "yes" || bare === "on";
+}
 function classifyCardLane(params) {
   const { doc, skill, arbor, manifestEntry } = params;
-  const frontmatterDisableModel = skill?.frontmatter?.["disable-model-invocation"] === true || skill?.frontmatter?.["disable-model-invocation"] === "true";
+  const frontmatterDisableModel = isYamlTrue(
+    skill?.frontmatter?.["disable-model-invocation"]
+  );
   if (frontmatterDisableModel || doc?.invocation === "human" || skill?.invocation === "human" || manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led") {
     return "human-led";
   }
@@ -33809,8 +33821,17 @@ function classifyCardLane(params) {
   }
   return "unclassified";
 }
+function isCanonicalTreeOrigin(source) {
+  try {
+    const url = new URL(source);
+    const canonical2 = new URL(DEFAULT_SKILL_SOURCE);
+    return url.protocol === "https:" && url.username === "" && url.password === "" && url.origin === canonical2.origin;
+  } catch {
+    return false;
+  }
+}
 function isExternalUnreviewedSource(source) {
-  return !sameSource(source, DEFAULT_SKILL_SOURCE);
+  return !isCanonicalTreeOrigin(source);
 }
 function resolveGateCard(params) {
   const manifestEntry = params.approvedManifest?.entries.find(
@@ -36117,26 +36138,6 @@ function normalizeGoalContractInput(raw) {
   return { ok: true, contract };
 }
 async function executeOpen(session, rawInput) {
-  const opEnv = inspectOperatorEnvironment();
-  if (opEnv.multiplexed && !opEnv.optIn) {
-    const safe = await readSafeCampaignStateAndDigest(session.root);
-    const state2 = safe.state ?? initialCampaignState();
-    const status = safe.status ?? toControllerStatus(state2);
-    return immutableSnapshot({
-      ok: false,
-      refused: true,
-      op: AgentOps.open,
-      state: state2,
-      status,
-      goalContract: null,
-      digest: buildCampaignDigest(state2, status),
-      error: {
-        code: "multiplexed-fail-closed",
-        message: `Campaign open refused: a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) was detected in the server environment. A campaign needs an environment where the person can decide.`,
-        retryable: false
-      }
-    });
-  }
   const store = await CampaignStore.load(session.root);
   if (store.corrupted) {
     const status = toControllerStatus(store.state, store.trace.at(-1));
@@ -36191,6 +36192,24 @@ async function executeOpen(session, rawInput) {
       error: {
         code: "invalid-campaign-state",
         message: "Campaign open is refused because a campaign is already active or terminated in this session.",
+        retryable: false
+      }
+    });
+  }
+  const opEnv = inspectOperatorEnvironment();
+  if (opEnv.multiplexed && !opEnv.optIn) {
+    const status = toControllerStatus(store.state, store.trace.at(-1));
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.open,
+      state: store.state,
+      status,
+      goalContract: null,
+      digest: buildCampaignDigest(store.state, status),
+      error: {
+        code: "multiplexed-fail-closed",
+        message: `Campaign open refused: a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) was detected in the server environment. A campaign needs an environment where the person can decide.`,
         retryable: false
       }
     });
@@ -37727,6 +37746,7 @@ async function summon(service, session, {
           name: candidate.name,
           reason: outcome2.reason ?? "install failed"
         });
+        if (outcome2.terminal === true) break;
       }
     }
     const outcome = {
@@ -37854,7 +37874,8 @@ function checkMaterializeGate(skill, doc, ctx, fromPayload) {
     ok: false,
     installed: [],
     suites: [],
-    reason: check2.reason ?? `Skill '${skill.id}' refused by campaign gate`
+    reason: check2.reason ?? `Skill '${skill.id}' refused by campaign gate`,
+    ...check2.terminal === true ? { terminal: true } : {}
   };
 }
 async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath) {
@@ -43404,12 +43425,13 @@ function createSkillSummonMcpServer({
             if (!txActive) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
             if (!skillId) return { allow: true };
+            const approvedManifest = txActive.store.state.approved ? txActive.charterStrategy?.manifest ?? null : null;
             const card = resolveGateCard({
               skillId,
               doc: candidate.doc ?? null,
               skill: candidate.skill ?? null,
               arbor: candidate.arbor,
-              approvedManifest: txActive.store.state.approved ? txActive.charterStrategy?.manifest ?? null : null,
+              approvedManifest,
               source: txSource
             });
             const gateDecision = evaluateSummonGate({
@@ -43418,25 +43440,31 @@ function createSkillSummonMcpServer({
               unit: txActive.gateUnit,
               card,
               requestPath: requestPathFor(skillId),
-              manifest: txActive.charterStrategy?.manifest ?? null
+              manifest: approvedManifest
             });
             const isCharterExcluded = txActive.store.state.charter?.excludedSkills?.includes(skillId) ?? false;
             if (gateDecision.decision === CampaignGateDecisions.refuse) {
-              if (isPrimary && !isCharterExcluded && confirmedPersonSkillId === null && !resolveSummonRequestPath && surface === "any" && effectiveElicit !== void 0 && gateDecision.code !== CampaignGateRefusalCodes.charterExcluded) {
+              const refused = {
+                allow: false,
+                reason: gateDecision.reason,
+                ...isPrimary && candidate.fromPayload === true ? { terminal: true } : {}
+              };
+              const promptEligible = isPrimary && !isCharterExcluded && confirmedPersonSkillId === null && !resolveSummonRequestPath && surface === "any" && gateDecision.code !== CampaignGateRefusalCodes.charterExcluded;
+              if (promptEligible && effectiveElicit !== void 0) {
                 pendingElicitation = {
                   skillId,
                   lane: card.lane,
                   campaignState: txActive.store.state.state,
                   automaticDecision: gateDecision
                 };
-                return { allow: false, reason: gateDecision.reason };
+                return refused;
               }
               if (isPrimary) {
-                refusals.primary = { decision: gateDecision, skillId };
+                refusals.primary = { decision: gateDecision, skillId, promptEligible };
               } else {
-                refusals.fallback ??= { decision: gateDecision, skillId };
+                refusals.fallback ??= { decision: gateDecision, skillId, promptEligible: false };
               }
-              return { allow: false, reason: gateDecision.reason };
+              return refused;
             }
             if (gateDecision.unplanned) {
               unplannedSkillIds.add(skillId);
@@ -43554,11 +43582,11 @@ function createSkillSummonMcpServer({
           };
         };
         let attempt = await runLockedSummon(null);
-        if (attempt.pendingElicitation !== null && effectiveElicit !== void 0 && attempt.outcome.summoned.length === 0) {
+        if (attempt.pendingElicitation !== null && effectiveElicit !== void 0) {
           const pending = attempt.pendingElicitation;
           const opEnv = inspectOperatorEnvironment();
           let confirmed = false;
-          if (!opEnv.multiplexed || opEnv.optIn) {
+          if (attempt.outcome.summoned.length === 0 && (!opEnv.multiplexed || opEnv.optIn)) {
             try {
               const response = await effectiveElicit({
                 message: `Explicit person confirmation required to summon "${pending.skillId}" (lane=${pending.lane}, state=${pending.campaignState}). Enter "${pending.skillId}" to confirm.`,
@@ -43584,7 +43612,8 @@ function createSkillSummonMcpServer({
           } else {
             attempt.refusals.primary = {
               decision: pending.automaticDecision,
-              skillId: pending.skillId
+              skillId: pending.skillId,
+              promptEligible: true
             };
           }
         }
@@ -43599,7 +43628,7 @@ function createSkillSummonMcpServer({
         const activeRefusal = attempt.refusals.primary ?? (attempt.outcome.summoned.length === 0 ? attempt.refusals.fallback : null);
         if (activeRefusal !== null) {
           const opEnv = inspectOperatorEnvironment();
-          const decisionToReturn = opEnv.multiplexed && !opEnv.optIn ? {
+          const decisionToReturn = activeRefusal.promptEligible && opEnv.multiplexed && !opEnv.optIn ? {
             ...activeRefusal.decision,
             reason: `${activeRefusal.decision.reason} A terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) is active in the server environment; this campaign cannot be decided or stopped in this environment.`
           } : activeRefusal.decision;
