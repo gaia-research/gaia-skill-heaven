@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "PAUSED by the founder on 2026-11-22 (D-051). No lane is running. Do not resume or dispatch without the founder's word.",
+ "status": "RUNNING under the Claude Team (D-052, 2026-11-22): orchestrator plus Sonnet agents in-harness.",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -1319,6 +1319,14 @@
    "terra": "not applicable",
    "outcome": "paused; waiting for the founder",
    "risk": "State at the pause, all in worktrees under the lane tooling directory and not accepted by the orchestrator: repair lane 2 at a1eda3c with draft PR #282, its full-suite runs and Terra review interrupted; repair lane 6 at 3bf6f07 with 18 files uncommitted; U7 at 8082764 with one file uncommitted; TREE-ARBOR at e4f4981fe and TREE-INDEX at 5fd6b01f9 in gaia-skill-tree worktrees, with uncommitted work, nothing pushed to the Tree by the orchestrator. Each unit now carries work from several models. The openai pool that reviews moved to read 93% of its week used."
+  },
+  {
+   "id": "D-052",
+   "date": "2026-11-22",
+   "by": "founder",
+   "decision": "Pause lifted. Founder, verbatim: \"Continue. Approved roster right now: sonnet agents only in-harness. Rosters are usually temporary--record them as a \\\"team\\\" and do not remove them. Ex: \\\"Claude Team\\\" should be you + sonnets only. You are still orchestrating. Start.\"",
+   "effect": "COMMON.md gains a Teams table: Claude Team (orchestrator + Sonnet agents in-harness) active; Pi Team (D-049 rules) and Antigravity Team kept, inactive. Lanes are Sonnet agents started from the orchestrator's harness and start no agents of their own. Orchestrator's own limit (not a founder rule): at most two implementation lanes at once, never two writing the same file at once.",
+   "open": "How final review runs under the Claude Team: the standing gate names Terra as the only final reviewer, Terra is not in the Claude Team, and the openai review pool is at 94% of its week (resets Thursday). Asked the founder; no Sonnet review is counted as the final gate until ruled."
   }
  ],
  "blockers": [],

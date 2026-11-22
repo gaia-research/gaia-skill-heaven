@@ -137,11 +137,32 @@ For any lane:
   files (Pi JSONL, agy transcripts) to `~/skill-heaven-wt/sessions/<lane>/` and
   then closes the tab.
 
-## Lane roster (founder rule, 2026-11-22, D-049; replaces every earlier roster)
+## Teams (founder rule, 2026-11-22, D-052)
 
-The Antigravity pool is capped for the week (Neon and Hydrogen on 2026-11-22 at 06:18,
-Argon the same morning). No lane uses `agy` or any `antigravity/...` model. Every lane
-dispatched from now on is a Pi lane:
+The founder approves rosters as **teams**. A roster is usually temporary, so each team
+stays recorded here once named and is never deleted; only which team is **active**
+changes. Lanes are dispatched only from the active team.
+
+| Team | Members | Status |
+|---|---|---|
+| **Claude Team** | The orchestrator (Claude) plus Claude Sonnet agents, in-harness (the orchestrator's Agent tool) | **Active** from 2026-11-22 (D-052) |
+| **Pi Team** | One Pi lead (Sol `xhigh`, `openai-codex`) and its listed workers | Inactive since D-051; rules kept below |
+| **Antigravity Team** | `agy` lanes on Gemini 4 Hydrogen or Neon (Argon solo by ruling D-046) | Inactive: weekly pool capped 2026-11-22 |
+
+### Claude Team (active, D-052)
+
+- **Members: the orchestrator and Sonnet agents only.** Every lane is a Sonnet agent
+  started by the orchestrator in its own harness. No Pi, no `agy`, no other model.
+- **A lane does not start agents of its own.** It does its unit itself, with its own
+  tools, and reports back. If the unit is too big for one agent, it says so in its report.
+- **The orchestrator keeps the expensive seat narrow:** it plans, dispatches, accepts and
+  merges. It does not implement and does not review.
+- **At most two implementation lanes at once** (orchestrator's limit, to keep test runs
+  and spend sane), and never two lanes that write the same file at the same time.
+- **Review.** The author never reviews its own change. How review runs while this team is
+  active is recorded in the ledger (D-052 and after); follow the brief you were given.
+
+### Pi Team (inactive since D-051; D-049 rules kept)
 
 - **One Pi team at a time, for the whole campaign (founder rule, standing since the
   first roster; restated 2026-11-22, D-051).** A Pi team is one lead and its workers.
