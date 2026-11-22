@@ -656,7 +656,7 @@ function renderUltraCampaign(
   if (firstToken === "stop") {
     if (detail === "concise") {
       return {
-        text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · ${REFERENCE_TAG}\nstandalone stop is not wired in the bundled tool\n`,
+        text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG} · standalone stop is not wired in the bundled tool\n`,
         refused: false,
       };
     }

@@ -444,6 +444,9 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
     if (arg === "stop") {
       expect(concise.text).toContain("standalone stop is not wired");
       expect(full.text).toContain("standalone stop is not wired");
+      // Concise stop must not present an operator channel for an unwired operation.
+      expect(concise.text).not.toContain("operator channel");
+      expect(concise.text).not.toContain("mcp-elicitation");
     }
     if (arg.startsWith("answer")) {
       expect(concise.text).not.toContain("wired in U6");
