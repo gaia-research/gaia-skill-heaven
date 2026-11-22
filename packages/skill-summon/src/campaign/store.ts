@@ -1597,13 +1597,6 @@ export class CampaignStore {
           `${JSON.stringify(status, null, 2)}\n`,
           "utf8",
         );
-        if (seq === 0 && step.entry.accepted) {
-          await writeCampaignSessionBindingIfPresent(
-            this.sessionRoot,
-            this.campaignDir,
-            line,
-          );
-        }
         await rm(this.txStagePath, { force: true });
       } catch (error) {
         if (!traceMutated) {
@@ -1648,6 +1641,17 @@ export class CampaignStore {
       this.#hasCompleteEvidence = true;
       this.#evidenceError = undefined;
       this.#recordSha256 = evidenceLine.recordSha256;
+
+      // The session binding is a best-effort step after the committed append: a
+      // failed write must never mark a committed `open` as store corruption. A
+      // missing binding is repaired on the next load.
+      if (seq === 0 && step.entry.accepted) {
+        await ensureCampaignSessionBindingBestEffort(
+          this.sessionRoot,
+          this.campaignDir,
+          line,
+        );
+      }
 
       return { state: step.state, entry: step.entry, status };
   }
@@ -1851,6 +1855,12 @@ async function buildLoadedStore(
       verified.lines.at(-1)?.entry,
     );
     await syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus);
+    // Recovery path for seq 0: a crash after the committed `open` but before the
+    // best-effort binding write leaves the campaign unbound until this load.
+    const seq0 = verified.lines[0];
+    if (seq0 !== undefined && seq0.entry.accepted === true && verified.hasEvidence) {
+      await ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, seq0);
+    }
   }
 
   const hasCompleteEvidence =
@@ -5360,6 +5370,31 @@ export async function readSessionManifestIdIfPresent(
     return undefined;
   }
   return obj.id;
+}
+
+/**
+ * Write the session binding only when it is missing, and never throw: a binding
+ * failure leaves the campaign unbound (replay then refuses and says why), it does
+ * not corrupt the store.
+ */
+export async function ensureCampaignSessionBindingBestEffort(
+  sessionRoot: string,
+  campaignDir: string,
+  seq0Line: PersistedCampaignTraceLine,
+): Promise<boolean> {
+  try {
+    const bindingPath = path.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE);
+    try {
+      await lstat(bindingPath);
+      return false;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
+    }
+    await writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function writeCampaignSessionBindingIfPresent(
