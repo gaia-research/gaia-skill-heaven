@@ -1322,11 +1322,44 @@
   },
   {
    "id": "D-052",
+   "kind": "founder",
    "date": "2026-11-22",
-   "by": "founder",
-   "decision": "Pause lifted. Founder, verbatim: \"Continue. Approved roster right now: sonnet agents only in-harness. Rosters are usually temporary--record them as a \\\"team\\\" and do not remove them. Ex: \\\"Claude Team\\\" should be you + sonnets only. You are still orchestrating. Start.\"",
-   "effect": "COMMON.md gains a Teams table: Claude Team (orchestrator + Sonnet agents in-harness) active; Pi Team (D-049 rules) and Antigravity Team kept, inactive. Lanes are Sonnet agents started from the orchestrator's harness and start no agents of their own. Orchestrator's own limit (not a founder rule): at most two implementation lanes at once, never two writing the same file at once.",
-   "open": "How final review runs under the Claude Team: the standing gate names Terra as the only final reviewer, Terra is not in the Claude Team, and the openai review pool is at 94% of its week (resets Thursday). Asked the founder; no Sonnet review is counted as the final gate until ruled."
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "Campaign paused since D-051; the Pi and Antigravity pools are spent for the week.",
+   "options": [
+    "Stay paused",
+    "Resume under a new roster"
+   ],
+   "selected": "Founder, 2026-11-22: resume. Rosters are recorded as teams and never removed; only the active team changes. COMMON.md gains a Teams table: Claude Team (the orchestrator plus Claude Sonnet sessions) active; Pi Team (D-049 rules kept) and Antigravity Team inactive. Lanes start no agents of their own. Orchestrator's own limit, not a founder rule: at most two implementation lanes at once, never two writing the same file at once. Founder's follow-up the same turn: lanes are still launched as new Claude sessions in herdr panes for the founder's visibility, as benchmarking protocol.",
+   "reason": "Founder's words: \"Continue. Approved roster right now: sonnet agents only in-harness. Rosters are usually temporary--record them as a \\\"team\\\" and do not remove them. Ex: \\\"Claude Team\\\" should be you + sonnets only. You are still orchestrating. Start.\" and \"Reminder: STILL invoke new claude haikus using herdr for my visibility as benchmarking protocol\".",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "resumed under the Claude Team",
+   "risk": "Both questions answered the same day in D-053."
+  },
+  {
+   "id": "D-053",
+   "kind": "founder",
+   "date": "2026-11-22",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "Under the Claude Team (D-052): which model runs the lanes, and who gives final review now that Terra is not in the team and the openai pool reads 94% of its week.",
+   "options": [
+    "Sonnet lanes",
+    "Haiku lanes",
+    "Claude review in a separate session",
+    "Wait for Terra",
+    "Terra in small runs now"
+   ],
+   "selected": "Lanes are Sonnet agents in the orchestrator's harness. Sonnet starts Haiku in a herdr pane when benchmarking or using Skill Heaven, for the founder's visibility. Final review is the orchestrator (Opus) running Claude Code's /code-review on each lane's HEAD. This replaces, for the Claude Team only, the standing rules that only Terra gives final review and that the orchestrator never reviews.",
+   "reason": "Founder's words: \"Your \\\"lanes\\\" should run Sonnet in-harness. Sonnet should invoke haiku using herdr when benchmarking or using skill heaven for my visibility.\" and \"You (Opus) reviews efficiently by invoking claude's /code-review.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not applicable",
+   "outcome": "COMMON.md Claude Team section rewritten to this",
+   "risk": "Reviews are now by the orchestrator, which also accepts and merges; each review record says so."
   }
  ],
  "blockers": [],

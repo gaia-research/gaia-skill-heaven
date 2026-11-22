@@ -145,22 +145,31 @@ changes. Lanes are dispatched only from the active team.
 
 | Team | Members | Status |
 |---|---|---|
-| **Claude Team** | The orchestrator (Claude) plus Claude Sonnet agents, in-harness (the orchestrator's Agent tool) | **Active** from 2026-11-22 (D-052) |
+| **Claude Team** | The orchestrator (Claude Opus) plus Claude Sonnet lane agents in the orchestrator's harness; Sonnet starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven | **Active** from 2026-11-22 (D-052) |
 | **Pi Team** | One Pi lead (Sol `xhigh`, `openai-codex`) and its listed workers | Inactive since D-051; rules kept below |
 | **Antigravity Team** | `agy` lanes on Gemini 4 Hydrogen or Neon (Argon solo by ruling D-046) | Inactive: weekly pool capped 2026-11-22 |
 
-### Claude Team (active, D-052)
+### Claude Team (active, D-052, D-053)
 
-- **Members: the orchestrator and Sonnet agents only.** Every lane is a Sonnet agent
-  started by the orchestrator in its own harness. No Pi, no `agy`, no other model.
-- **A lane does not start agents of its own.** It does its unit itself, with its own
-  tools, and reports back. If the unit is too big for one agent, it says so in its report.
-- **The orchestrator keeps the expensive seat narrow:** it plans, dispatches, accepts and
-  merges. It does not implement and does not review.
-- **At most two implementation lanes at once** (orchestrator's limit, to keep test runs
-  and spend sane), and never two lanes that write the same file at the same time.
-- **Review.** The author never reviews its own change. How review runs while this team is
-  active is recorded in the ledger (D-052 and after); follow the brief you were given.
+- **Lanes are Claude Sonnet agents**, started by the orchestrator in its own harness. No
+  Pi, no `agy`, no other model for lane work.
+- **Haiku in a herdr pane, for the founder's visibility.** When a lane benchmarks, or
+  exercises Skill Heaven itself (the plugin, `/summon`, the MCP server, a door), it does
+  not do that inside its own session: it starts a new Claude Haiku session in its own
+  herdr pane and drives it there, so the founder can see which model ran. Use
+  `HERDR_WS=w31 ~/skill-heaven-wt/dispatch.sh <lane>-haiku-<n> claude <worktree> <brief-file> -- ~/.local/bin/claude --model haiku`
+  (write the Haiku's brief to a file first; exact argv and the exact thing to report).
+  Record what the Haiku was asked and what came back in the handoff. Archive it with
+  `~/skill-heaven-wt/archive.sh <name> <worktree>` and close its tab when done. Ordinary
+  work (editing, typecheck, `npm test`, builds) stays in the lane's own session.
+- **A lane starts no other agents.** If the unit is too big for one agent, it says so.
+- **Review: the orchestrator (Opus) reviews, with Claude Code's `/code-review`** (founder,
+  D-053). Lanes do not run `pi-reviewer` while this team is active, and do not review
+  their own change. A lane reports when its HEAD is pushed, tested and handed off; the
+  orchestrator reviews that exact HEAD and sends blocking findings back to the lane.
+  The Terra-only wording in "Independent review gate" applies to the Pi Team.
+- **At most two implementation lanes at once** (orchestrator's limit), and never two
+  lanes writing the same file at the same time.
 
 ### Pi Team (inactive since D-051; D-049 rules kept)
 
