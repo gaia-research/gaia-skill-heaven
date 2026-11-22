@@ -4091,21 +4091,25 @@ function verifyReceiptsSnapshot(
     // D-043: verify full receipt structure matching `--campaign-replay-receipts`
     // (`packages/core/src/cli.ts`). Stored `replayed` status is a CLI record
     // only and never authoritative evidence.
+    // One rule for both branches: the trace keeps the receipt as attested (an
+    // honest replay upgrades only receipts.jsonl), so a trace receipt that is
+    // not attested matches neither stored status.
     let matchesStatusAndReplay = false;
-    if (r.status === ReceiptStatuses.attested) {
-      matchesStatusAndReplay =
-        tr.status === ReceiptStatuses.attested &&
-        r.replayedExitCode === undefined &&
-        r.replayedOutputSha256 === undefined;
-    } else if (r.status === ReceiptStatuses.replayed) {
-      matchesStatusAndReplay =
-        typeof r.replayedExitCode === "number" &&
-        Number.isSafeInteger(r.replayedExitCode) &&
-        r.replayedExitCode >= 0 &&
-        r.replayedExitCode === tr.exitCode &&
-        typeof r.replayedOutputSha256 === "string" &&
-        /^[0-9a-f]{64}$/.test(r.replayedOutputSha256) &&
-        r.replayedOutputSha256 === tr.outputSha256;
+    if (tr.status === ReceiptStatuses.attested) {
+      if (r.status === ReceiptStatuses.attested) {
+        matchesStatusAndReplay =
+          r.replayedExitCode === undefined &&
+          r.replayedOutputSha256 === undefined;
+      } else if (r.status === ReceiptStatuses.replayed) {
+        matchesStatusAndReplay =
+          typeof r.replayedExitCode === "number" &&
+          Number.isSafeInteger(r.replayedExitCode) &&
+          r.replayedExitCode >= 0 &&
+          r.replayedExitCode === tr.exitCode &&
+          typeof r.replayedOutputSha256 === "string" &&
+          /^[0-9a-f]{64}$/.test(r.replayedOutputSha256) &&
+          r.replayedOutputSha256 === tr.outputSha256;
+      }
     }
     if (!matchesBase || !matchesStatusAndReplay) {
       return {

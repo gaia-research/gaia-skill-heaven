@@ -2433,6 +2433,58 @@ process.stdin.on("data", async (chunk) => {
     expect((await CampaignStore.load(root)).hasTrace).toBe(false);
   });
 
+  it("F24 (D-043): one trace-status rule for stored attested and stored replayed receipts", async () => {
+    const root = await makeTempSessionRoot();
+    const store = await CampaignStore.load(root);
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    await store.append({ channel: "agent", op: AgentOps.open });
+    await store.append({ channel: "agent", op: AgentOps.recon, recon: reconPayload });
+    const charter: CampaignCharter = { ...makeCharter(1), acceptanceCommands: ["npm test"] };
+    await store.append({ channel: "agent", op: AgentOps.propose, charter });
+    await store.append(
+      createCampaignOperatorEvent(opCap, {
+        channel: "operator", op: OperatorVerbs.decide,
+        action: DecisionActions.approve, charterRevision: 1,
+      }),
+    );
+    await store.append({ channel: "agent", op: AgentOps.next, workUnit: "unit-1" });
+
+    // The trace itself carries a replayed receipt (not what an honest replay leaves).
+    const attested = createAttestedReceipt({
+      unitId: "unit-1", command: "npm test", output: "typecheck ok\n", exitCode: 0,
+    });
+    const replayed = {
+      ...attested,
+      status: ReceiptStatuses.replayed,
+      replayedExitCode: attested.exitCode,
+      replayedOutputSha256: attested.outputSha256,
+    };
+    const baseQueue = buildWorkUnitQueue(charter, { decisionsApproved: true });
+    const unitsState = {
+      ...baseQueue,
+      units: baseQueue.units.map((u, idx) => (idx === 0 ? { ...u, state: "done" as const } : u)),
+    };
+    const unitsSha256 = campaignSha256Hex(canonicalCampaignJson(unitsState));
+    await store.append(
+      createCampaignEngineEvent(engCap, {
+        channel: "engine", op: EngineOps.verify, passed: true, closesUnit: true,
+        clause: charter.clauses[0]!, workUnit: "unit-1", receipt: replayed, unitsSha256,
+      }),
+      { receipt: replayed, unitsState },
+    );
+
+    const receiptsPath = path.join(store.campaignDir, CAMPAIGN_RECEIPTS_FILE);
+    // Pairing 1: stored replayed, trace replayed.
+    await writeFile(receiptsPath, `${JSON.stringify(replayed)}\n`, "utf8");
+    const storedReplayed = await CampaignStore.load(root);
+    expect(storedReplayed.corrupted).toBe(true);
+    // Pairing 2: stored attested, trace replayed.
+    await writeFile(receiptsPath, `${JSON.stringify(attested)}\n`, "utf8");
+    const storedAttested = await CampaignStore.load(root);
+    expect(storedAttested.corrupted).toBe(true);
+  });
+
   it("F24 (D-043): enforces full structural receipt verification and proves no transition, closure, or gate relies on stored replayed status", async () => {
     const root = await makeTempSessionRoot();
     const store = await CampaignStore.load(root);
