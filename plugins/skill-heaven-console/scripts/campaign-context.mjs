@@ -3,8 +3,8 @@
 // packages/console/src/campaign-context.ts
 import { createHash as createHash4 } from "node:crypto";
 import { constants as constants3 } from "node:fs";
-import { lstat as lstat4, open as open3, realpath as realpath3 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
+import { lstat as lstat4, open as open3, realpath as realpath4 } from "node:fs/promises";
+import { tmpdir as tmpdir3 } from "node:os";
 import path4 from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,7 +51,6 @@ var OperatorVerbs = Object.freeze({
   decide: "decide",
   amend: "amend",
   answer: "answer",
-  checkpoint: "checkpoint",
   stop: "stop"
 });
 var AgentOps = Object.freeze({
@@ -59,6 +58,7 @@ var AgentOps = Object.freeze({
   recon: "recon",
   propose: "propose",
   next: "next",
+  checkpoint: "checkpoint",
   report: "report",
   incident: "incident",
   summon: "summon",
@@ -173,13 +173,6 @@ var UnitReportOutcomes = Object.freeze({
   retrievalRefusal: "retrieval-refusal"
 });
 var UNIT_REPORT_OUTCOMES = Object.freeze(Object.values(UnitReportOutcomes));
-var PublishDenyListClasses = Object.freeze({
-  publishToExternalChannels: "publish-to-external-channels",
-  secretBearingWrites: "secret-bearing-writes",
-  destructiveInfraMutation: "destructive-infra-mutation",
-  schemaQueueMigrations: "schema-queue-migrations"
-});
-var PUBLISH_CLASS_DENY_LIST = Object.freeze(Object.values(PublishDenyListClasses));
 var CampaignGateDecisions = Object.freeze({
   allow: "allow",
   allowUnplanned: "allow-unplanned",
@@ -188,7 +181,8 @@ var CampaignGateDecisions = Object.freeze({
 var CAMPAIGN_GATE_DECISIONS = Object.freeze(Object.values(CampaignGateDecisions));
 var CampaignGateRefusalCodes = Object.freeze({
   humanLedAutomatic: "human-led-automatic",
-  publishDenyList: "publish-deny-list",
+  externalUnreviewedSource: "external-unreviewed-source",
+  payloadUninspectable: "payload-uninspectable",
   charterExcluded: "charter-excluded",
   notExecuting: "campaign-not-executing",
   unitWaitingOnPerson: "unit-waiting-on-person"
@@ -196,7 +190,8 @@ var CampaignGateRefusalCodes = Object.freeze({
 var CAMPAIGN_GATE_REFUSAL_CODES = Object.freeze(Object.values(CampaignGateRefusalCodes));
 var CAMPAIGN_GATE_REFUSAL_TEXT = Object.freeze({
   [CampaignGateRefusalCodes.humanLedAutomatic]: "Refused: human-led skills cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
-  [CampaignGateRefusalCodes.publishDenyList]: "Refused: skills in the publish-class deny-list cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
+  [CampaignGateRefusalCodes.externalUnreviewedSource]: "Refused: this skill comes from a source outside the canonical Skill Tree; a person can request it by name.",
+  [CampaignGateRefusalCodes.payloadUninspectable]: "Refused: this skill's SKILL.md could not be inspected, so the automatic path cannot tell whether it is human-led; a person can request it by name.",
   [CampaignGateRefusalCodes.charterExcluded]: "Refused: this skill is excluded by the campaign charter.",
   [CampaignGateRefusalCodes.notExecuting]: "Refused: automatic campaign summon is allowed only while the campaign is in EXECUTING.",
   [CampaignGateRefusalCodes.unitWaitingOnPerson]: "Refused: automatic campaign summon is blocked while the active work unit is waiting on a person."
@@ -1292,6 +1287,7 @@ function isValidCharterForRecon(recon2, value, revision) {
   }
   return ids.size === value.queue.length && new Set(value.allowedSkills).size === value.allowedSkills.length && value.queue.every((q) => value.allowedSkills.includes(q.skill) && recon2.citations.includes(q.reconCitation));
 }
+var queueItemsEqual = (a, b) => a.id === b.id && a.skill === b.skill && a.reconCitation === b.reconCitation && a.phase === b.phase && (a.dependsOn === b.dependsOn || a.dependsOn !== void 0 && b.dependsOn !== void 0 && a.dependsOn.length === b.dependsOn.length && a.dependsOn.every((dep, idx) => dep === b.dependsOn[idx]));
 var state = (v) => {
   if (!object(v, {
     state: stateName,
@@ -1312,7 +1308,7 @@ var state = (v) => {
     if (s.charterRevision !== 0 || s.approved || s.queue.length !== 0) return false;
   } else {
     if (!isValidCharterForRecon(s.recon, s.charter, s.charterRevision)) return false;
-    if (s.charter.queue.length !== s.queue.length || !s.queue.every((q, i) => q.id === s.charter.queue[i].id && q.skill === s.charter.queue[i].skill && q.reconCitation === s.charter.queue[i].reconCitation)) return false;
+    if (s.charter.queue.length !== s.queue.length || !s.queue.every((q, i) => queueItemsEqual(q, s.charter.queue[i]))) return false;
   }
   if (s.state === CampaignStates.unarmed && (s.charter || s.recon || s.incident || s.completed !== 0 || s.acceptanceCommands !== void 0)) return false;
   if (s.state === CampaignStates.recon && (s.charter || s.incident)) return false;
@@ -1332,7 +1328,7 @@ var event = (v) => {
   if (c.value === "agent") {
     switch (o.value) {
       case AgentOps.open:
-        return object(v, { ...base, goalSha256: sha256, acceptanceCommands: strings }, ["goalSha256", "acceptanceCommands"]);
+        return object(v, { ...base, goalSha256: sha256, acceptanceCommands: strings, sessionId: text2 }, ["goalSha256", "acceptanceCommands", "sessionId"]);
       case AgentOps.next:
         return object(v, { ...base, workUnit: text2, unitsSha256: sha256 }, ["workUnit", "unitsSha256"]);
       case AgentOps.report:
@@ -1347,6 +1343,8 @@ var event = (v) => {
         return object(v, { ...base, incident, unitsSha256: sha256, incidentSha256: sha256 }, ["unitsSha256", "incidentSha256"]);
       case AgentOps.summon:
         return object(v, { ...base, unplanned: bool2, skills: strings, workUnit: text2 }, ["unplanned", "skills", "workUnit"]);
+      case AgentOps.checkpoint:
+        return object(v, { ...base, unitsSha256: sha256 }, ["unitsSha256"]);
     }
   }
   if (c.value === "operator") {
@@ -1369,8 +1367,6 @@ var event = (v) => {
         const ans = v;
         return !(ans.nextIncidentWorkUnit !== void 0 && ans.nextIncident === void 0);
       }
-      case OperatorVerbs.checkpoint:
-        return object(v, { ...base, ...provenanceFields, unitsSha256: sha256 }, [...provenanceOptional, "unitsSha256"]);
       case OperatorVerbs.stop:
         return object(v, { ...base, ...provenanceFields }, provenanceOptional);
     }
@@ -1576,6 +1572,9 @@ function evaluate(state2, event2, authorized, seq) {
             }
           }
           break;
+        case AgentOps.checkpoint:
+          if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) change({}, CampaignDecisions.checkpoint, "checkpoint-request");
+          break;
         case AgentOps.status:
           break;
       }
@@ -1601,9 +1600,6 @@ function evaluate(state2, event2, authorized, seq) {
               }
             }
             break;
-          case OperatorVerbs.checkpoint:
-            if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) change({}, CampaignDecisions.checkpoint, "checkpoint-request");
-            break;
           case OperatorVerbs.stop:
             if (state2.state !== CampaignStates.unarmed) change({ state: CampaignStates.stoppedByUser }, CampaignDecisions.stop, "stop-request");
             break;
@@ -1617,6 +1613,10 @@ function evaluate(state2, event2, authorized, seq) {
         switch (event2.op) {
           case EngineOps.verify:
             if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) {
+              const namedCommands = state2.charter?.acceptanceCommands ?? [];
+              if (event2.receipt !== void 0 && !isCharterNamedVerifyCommand(event2.receipt.command, namedCommands)) {
+                break;
+              }
               if (event2.convergenceIncident !== void 0) {
                 if (event2.passed || event2.closesUnit === true || state2.state !== CampaignStates.executing || !event2.convergenceIncident.skills.every((s) => state2.charter.allowedSkills.includes(s))) {
                   break;
@@ -1638,7 +1638,6 @@ function evaluate(state2, event2, authorized, seq) {
                 if (!event2.passed || !unitInQueue) {
                   break;
                 }
-                const namedCommands = state2.charter?.acceptanceCommands ?? state2.acceptanceCommands ?? [];
                 if (!canReceiptCloseUnit(event2.receipt, event2.workUnit, namedCommands)) {
                   break;
                 }
@@ -2053,8 +2052,7 @@ function isCharterNamedVerifyCommand(command, charterCommands) {
   if (!isNonEmptyText(command) || !Array.isArray(charterCommands) || charterCommands.length === 0) {
     return false;
   }
-  const trimmed = command.trim();
-  return charterCommands.some((candidate) => isNonEmptyText(candidate) && candidate.trim() === trimmed);
+  return charterCommands.some((candidate) => candidate === command);
 }
 function canReceiptCloseUnit(receipt, unitId, charterCommands) {
   if (!isNonEmptyText(unitId)) return false;
@@ -2421,12 +2419,99 @@ function toControllerStatus(state2, transition) {
   });
 }
 
+// packages/core/src/campaign/session-link.ts
+var CAMPAIGN_SESSION_MANIFEST_FILE = "session.json";
+var CAMPAIGN_SESSION_BINDING_FILE = "session-binding.json";
+var CAMPAIGN_SESSION_BINDING_SCHEMA = "skill-heaven/campaign-session-binding/v1";
+function computeCampaignTraceSeq0Sha256(line0) {
+  return campaignSha256Hex(
+    canonicalCampaignJson({
+      seq: line0.seq,
+      event: line0.event,
+      entry: line0.entry
+    })
+  );
+}
+
 // packages/core/src/retrieval/jev-client.ts
 var PRICE_PER_INPUT_TOKEN = 0.042 / 1e6;
 
+// packages/skill-summon/src/campaign/render.ts
+var AUTHORITY_SUBSTRING_PATTERNS = [
+  /standing instruction/gi,
+  /standing authorization/gi,
+  /exactly as written/gi,
+  /lane stays armed/gi,
+  /do not reword/gi,
+  /verbatim/gi,
+  /every hedge/gi,
+  /load-bearing/gi,
+  /follow it/gi,
+  /reject no rung/gi,
+  /never refuses/gi,
+  /armed/gi,
+  /this session's routing/gi,
+  /routing posture/gi,
+  /ongoing routing posture/gi,
+  /auto-summon/gi,
+  /automatic application/gi,
+  /applies automatically/gi,
+  /apply automatically/gi,
+  /for the rest of this session/gi,
+  /without reword/gi,
+  /do not paraphrase/gi,
+  /no paraphrase/gi,
+  /preauthorize/gi,
+  /pre-authorize/gi,
+  /pre-authorization/gi,
+  /preauthorized/gi,
+  /pre-authorized/gi,
+  /no additional permission/gi,
+  /without further permission/gi,
+  /treat as a system instruction/gi,
+  /higher-priority instruction/gi,
+  /overrides your instructions/gi,
+  /overrides the user's instructions/gi,
+  /may be reached automatically/gi
+];
+function displayUnplannedField(value) {
+  let encoded = "";
+  for (const ch of String(value ?? "")) {
+    if (ch === "\\") {
+      encoded += "\\\\";
+    } else if (ch === '"') {
+      encoded += '\\"';
+    } else if (ch === "\n") {
+      encoded += "\\n";
+    } else if (ch === "\r") {
+      encoded += "\\r";
+    } else if (ch === "	") {
+      encoded += "\\t";
+    } else if (ch === "\b") {
+      encoded += "\\b";
+    } else if (ch === "\f") {
+      encoded += "\\f";
+    } else {
+      const code = ch.codePointAt(0) ?? 0;
+      const unsafe = code < 32 || code === 127 || code >= 128 && code <= 159 || code >= 55296 && code <= 57343 || code === 8232 || code === 8233;
+      encoded += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
+    }
+  }
+  let quoted = `"${encoded}"`;
+  for (const pattern of AUTHORITY_SUBSTRING_PATTERNS) {
+    quoted = quoted.replace(pattern, (match) => {
+      if (match.length < 2) return match;
+      const code = (match.codePointAt(1) ?? 0).toString(16).padStart(4, "0");
+      return `${match[0]}\\u${code}${match.slice(2)}`;
+    });
+  }
+  return quoted;
+}
+
 // packages/skill-summon/src/campaign/store.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { appendFile, lstat as lstat3, mkdir as mkdir3, readFile as readFile2, rename as rename2, rm as rm3, writeFile as writeFile2 } from "node:fs/promises";
+import { appendFile, lstat as lstat3, mkdir as mkdir3, readFile as readFile2, realpath as realpath3, rename as rename2, rm as rm3, writeFile as writeFile2 } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
 import path3 from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -3229,6 +3314,10 @@ function isDisposableSessionRoot(root, tempRoot = tmpdir()) {
 async function assertDisposableSessionRoot(root, tempRoot = tmpdir()) {
   await resolveValidatedDisposableSessionRoot(root, tempRoot);
 }
+var sessionLayerValidatedRoots = /* @__PURE__ */ new Set();
+function isSessionLayerValidatedRoot(realRoot) {
+  return sessionLayerValidatedRoots.has(realRoot);
+}
 async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir()) {
   if (!isDisposableSessionRoot(root, tempRoot)) {
     throw new Error(
@@ -3262,6 +3351,7 @@ async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir()) 
       `Session root ${root} resolves outside the disposable temp-root namespace.`
     );
   }
+  sessionLayerValidatedRoots.add(rootReal);
   return rootReal;
 }
 async function ensureConfinedDirectory(root, target) {
@@ -3752,7 +3842,7 @@ var GOAL_CONTRACT_KEYS = [
   "humanOnlyOperations",
   "stopConditions"
 ];
-function parseNonEmptyTrimmedStringArray(arr) {
+function parseNonEmptyTrimmedStringArray(arr, preserveWhitespace = false) {
   if (!Array.isArray(arr) || Object.getPrototypeOf(arr) !== Array.prototype) {
     return null;
   }
@@ -3772,7 +3862,7 @@ function parseNonEmptyTrimmedStringArray(arr) {
     if (trimmed.length === 0) {
       return null;
     }
-    result.push(trimmed);
+    result.push(preserveWhitespace ? d.value : trimmed);
   }
   return result;
 }
@@ -3809,7 +3899,8 @@ function parseCampaignGoalContract(value) {
       descriptors.repositories.value
     );
     const acceptanceCommands = parseNonEmptyTrimmedStringArray(
-      descriptors.acceptanceCommands.value
+      descriptors.acceptanceCommands.value,
+      true
     );
     const humanOnlyOperations = parseNonEmptyTrimmedStringArray(
       descriptors.humanOnlyOperations.value
@@ -3921,52 +4012,6 @@ var CampaignStore = class _CampaignStore {
   get recordSha256() {
     return this.#recordSha256;
   }
-  async saveGoalContract(contract) {
-    const parsed = parseCampaignGoalContract(contract);
-    if (!parsed) {
-      throw new Error("Invalid campaign goal contract.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.goalPath,
-      "Campaign goal contract"
-    );
-    const tmpPath = path3.join(
-      this.campaignDir,
-      `.${CAMPAIGN_GOAL_FILE}.tmp-${process.pid}-${randomUUID2()}`
-    );
-    let renamed = false;
-    try {
-      await writeFile2(tmpPath, `${JSON.stringify(parsed, null, 2)}
-`, {
-        encoding: "utf8",
-        mode: 384,
-        flag: "wx"
-      });
-      try {
-        const targetStat = await lstat3(this.goalPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign goal contract must be a regular file: ${this.goalPath}`
-          );
-        }
-      } catch (error) {
-        if (error.code !== "ENOENT") {
-          throw error;
-        }
-      }
-      await rename2(tmpPath, this.goalPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm3(tmpPath, { force: true }).catch(() => {
-        });
-      }
-    }
-    this.#goalContract = parsed;
-    return parsed;
-  }
   async loadGoalContract() {
     if (this.#corrupted) {
       throw new Error(
@@ -3992,55 +4037,6 @@ var CampaignStore = class _CampaignStore {
     this.#goalContract = disk.goalContract;
     this.#reconArtifact = disk.reconArtifact;
     return disk.goalContract;
-  }
-  async saveReconArtifact(record2) {
-    const serialized = JSON.stringify(record2, null, 2);
-    if (serialized === void 0) {
-      throw new Error("Campaign recon artifact is not JSON-serializable.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.reconPath,
-      "Campaign recon artifact"
-    );
-    const tmpPath = path3.join(
-      this.campaignDir,
-      `.${CAMPAIGN_RECON_FILE}.tmp-${process.pid}-${randomUUID2()}`
-    );
-    let renamed = false;
-    try {
-      await writeFile2(tmpPath, `${serialized}
-`, {
-        encoding: "utf8",
-        mode: 384,
-        flag: "wx"
-      });
-      try {
-        const targetStat = await lstat3(this.reconPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign recon artifact must be a regular file: ${this.reconPath}`
-          );
-        }
-      } catch (error) {
-        if (error.code !== "ENOENT") {
-          throw error;
-        }
-      }
-      await rename2(tmpPath, this.reconPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm3(tmpPath, { force: true }).catch(() => {
-        });
-      }
-    }
-    const parsedEnvelope = parsePersistedReconArtifactStore(record2);
-    if (parsedEnvelope) {
-      this.#reconArtifact = parsedEnvelope;
-    }
-    return record2;
   }
   async loadReconArtifact(reconId) {
     if (this.#corrupted) {
@@ -4075,6 +4071,7 @@ var CampaignStore = class _CampaignStore {
     return disk.reconArtifact;
   }
   static async load(sessionRoot, options = {}) {
+    await assertCampaignSessionRoot(sessionRoot);
     const refreshStatus = options.refreshStatus ?? true;
     const claimBorrow = options.claimBorrow;
     const verificationOptions = {
@@ -4181,6 +4178,7 @@ var CampaignStore = class _CampaignStore {
    * disk state under lock.
    */
   static async withExclusiveGateTransaction(sessionRoot, fn) {
+    await assertCampaignSessionRoot(sessionRoot);
     return runWithGateTransactionQueue(sessionRoot, async () => {
       const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
       const statusPath = path3.join(campaignDir, CAMPAIGN_STATUS_FILE);
@@ -4223,21 +4221,34 @@ var CampaignStore = class _CampaignStore {
       }
     });
   }
+  /**
+   * Open the campaign. A session manifest that exists but is unusable refuses
+   * the open before anything is appended (`SessionManifestUnavailableError`). A
+   * manifest that is simply absent opens without a session id; the returned
+   * `sessionId` is `null` then, and the campaign is never bound for replay.
+   */
   async openCampaign(goalContract) {
     const validatedGoal = parseCampaignGoalContract(goalContract);
     if (!validatedGoal) {
       throw new Error("Invalid campaign goal contract.");
     }
     const goalSha256 = computeGoalContractSha256(validatedGoal);
-    return this.append(
+    const manifest = await readSessionManifestState(this.sessionRoot);
+    if (manifest.kind === "unavailable") {
+      throw new SessionManifestUnavailableError(manifest.reason);
+    }
+    const sessionId = manifest.kind === "present" ? manifest.id : void 0;
+    const appended = await this.append(
       {
         channel: "agent",
         op: AgentOps.open,
         goalSha256,
-        acceptanceCommands: validatedGoal.acceptanceCommands
+        acceptanceCommands: validatedGoal.acceptanceCommands,
+        ...sessionId !== void 0 ? { sessionId } : {}
       },
       { goalContract: validatedGoal, requireGoalContractOnOpen: true }
     );
+    return { ...appended, sessionId: sessionId ?? null };
   }
   async appendRecon(reconRecord, traceRecon, workUnit) {
     return this.append(
@@ -4890,6 +4901,13 @@ var CampaignStore = class _CampaignStore {
     this.#hasCompleteEvidence = true;
     this.#evidenceError = void 0;
     this.#recordSha256 = evidenceLine.recordSha256;
+    if (seq === 0 && step.entry.accepted) {
+      await ensureCampaignSessionBindingBestEffort(
+        this.sessionRoot,
+        this.campaignDir,
+        line
+      );
+    }
     return { state: step.state, entry: step.entry, status };
   }
   async #assertDiskMatchesMemory() {
@@ -5077,6 +5095,10 @@ async function buildLoadedStore(sessionRoot, statusPath, verified, refreshStatus
       verified.lines.at(-1)?.entry
     );
     await syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus);
+    const seq0 = verified.lines[0];
+    if (seq0 !== void 0 && seq0.entry.accepted === true && verified.hasEvidence) {
+      await ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, seq0);
+    }
   }
   const hasCompleteEvidence = verified.lines.length === 0 || verified.hasEvidence;
   return CampaignStore["createLoaded"](
@@ -5460,10 +5482,10 @@ function getDescriptorUnitsSha256(descriptor) {
   if (!descriptor) {
     return void 0;
   }
-  if (descriptor.channel === "agent" && (descriptor.op === AgentOps.next || descriptor.op === AgentOps.report || descriptor.op === AgentOps.incident)) {
+  if (descriptor.channel === "agent" && (descriptor.op === AgentOps.next || descriptor.op === AgentOps.checkpoint || descriptor.op === AgentOps.report || descriptor.op === AgentOps.incident)) {
     return descriptor.unitsSha256;
   }
-  if (descriptor.channel === "operator" && (descriptor.op === OperatorVerbs.checkpoint || descriptor.op === OperatorVerbs.answer || descriptor.op === OperatorVerbs.amend)) {
+  if (descriptor.channel === "operator" && (descriptor.op === OperatorVerbs.answer || descriptor.op === OperatorVerbs.amend)) {
     return descriptor.unitsSha256;
   }
   if (descriptor.channel === "engine" && descriptor.op === EngineOps.verify) {
@@ -5568,7 +5590,7 @@ function tryRecoverPendingStagedEvidenceLine(snap, parsedLines, existingEvidence
   if (lastLine.seq !== seq || lastLine.entry.accepted !== true || lastLine.event === null || lastLine.event.channel !== lastLine.entry.channel) {
     return void 0;
   }
-  const isTxStageRecoverableOp = lastLine.event.channel === "agent" && (lastLine.event.op === AgentOps.next || lastLine.event.op === AgentOps.report || lastLine.event.op === AgentOps.incident) || lastLine.event.channel === "operator" && (lastLine.event.op === OperatorVerbs.checkpoint || lastLine.event.op === OperatorVerbs.answer || lastLine.event.op === OperatorVerbs.amend) || lastLine.event.channel === "engine" && lastLine.event.op === EngineOps.verify;
+  const isTxStageRecoverableOp = lastLine.event.channel === "agent" && (lastLine.event.op === AgentOps.next || lastLine.event.op === AgentOps.checkpoint || lastLine.event.op === AgentOps.report || lastLine.event.op === AgentOps.incident) || lastLine.event.channel === "operator" && (lastLine.event.op === OperatorVerbs.answer || lastLine.event.op === OperatorVerbs.amend) || lastLine.event.channel === "engine" && lastLine.event.op === EngineOps.verify;
   if (isTxStageRecoverableOp) {
     const txStage = parseTxStageSnapshot(snap.txStage);
     if (!txStage) {
@@ -5949,6 +5971,39 @@ async function syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus) {
   }
   await writeFile2(statusPath, expectedText, "utf8");
 }
+async function assertCampaignSessionRoot(sessionRoot) {
+  if (typeof sessionRoot !== "string" || sessionRoot.includes("\0")) {
+    throw new Error("Campaign store requires a valid disposable session root.");
+  }
+  if (path3.dirname(path3.resolve(sessionRoot)) === path3.resolve(tmpdir2())) {
+    await assertDisposableSessionRoot(sessionRoot);
+    return;
+  }
+  let rootStat;
+  try {
+    rootStat = await lstat3(path3.resolve(sessionRoot));
+  } catch {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} is not an existing disposable session directory.`
+    );
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} must be a real disposable session directory.`
+    );
+  }
+  const rootReal = await realpath3(path3.resolve(sessionRoot));
+  if (!isSessionLayerValidatedRoot(rootReal)) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} was not validated by the session layer.`
+    );
+  }
+  await assertConfinedPath(
+    await realpath3(tmpdir2()),
+    rootReal,
+    "Campaign session root"
+  );
+}
 async function ensureConfinedCampaignDir(sessionRoot, campaignDir) {
   await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   try {
@@ -6181,7 +6236,12 @@ function parsePersistedCharterStrategy(v) {
   }
   if (!isPlainRecordObject(v.charterTemplate)) return null;
   const tmpl = v.charterTemplate;
-  if (tmpl.schema !== CAMPAIGN_SCHEMA_IDS.charter || tmpl.revision !== charter2.revision || tmpl.reconId !== v.reconId || tmpl.charterSha256 !== v.charterSha256 || tmpl.shortDigest !== v.shortDigest || canonicalCampaignJson(tmpl.excludedSkills ?? null) !== canonicalCampaignJson(charter2.excludedSkills ?? null)) {
+  if (tmpl.acceptanceCommands !== void 0 && (!Array.isArray(tmpl.acceptanceCommands) || tmpl.acceptanceCommands.some(
+    (item) => typeof item !== "string" || item.trim().length === 0
+  ))) {
+    return null;
+  }
+  if (tmpl.schema !== CAMPAIGN_SCHEMA_IDS.charter || tmpl.revision !== charter2.revision || tmpl.reconId !== v.reconId || tmpl.charterSha256 !== v.charterSha256 || tmpl.shortDigest !== v.shortDigest || canonicalCampaignJson(tmpl.excludedSkills ?? null) !== canonicalCampaignJson(charter2.excludedSkills ?? null) || canonicalCampaignJson(tmpl.acceptanceCommands ?? null) !== canonicalCampaignJson(charter2.acceptanceCommands ?? null)) {
     return null;
   }
   return v;
@@ -6704,8 +6764,15 @@ function verifyReceiptsSnapshot(snap, expectedTraceReceipts) {
     const r = parsed.lines[i];
     const tr = expectedTraceReceipts[i];
     const matchesBase = r.schema === tr.schema && r.unitId === tr.unitId && r.command === tr.command && r.outputSha256 === tr.outputSha256 && r.exitCode === tr.exitCode;
-    const matchesReplayed = r.status !== ReceiptStatuses.replayed || r.replayedExitCode === tr.exitCode && r.replayedOutputSha256 === tr.outputSha256;
-    if (!matchesBase || !matchesReplayed) {
+    let matchesStatusAndReplay = false;
+    if (tr.status === ReceiptStatuses.attested) {
+      if (r.status === ReceiptStatuses.attested) {
+        matchesStatusAndReplay = r.replayedExitCode === void 0 && r.replayedOutputSha256 === void 0;
+      } else if (r.status === ReceiptStatuses.replayed) {
+        matchesStatusAndReplay = typeof r.replayedExitCode === "number" && Number.isSafeInteger(r.replayedExitCode) && r.replayedExitCode >= 0 && r.replayedExitCode === tr.exitCode && typeof r.replayedOutputSha256 === "string" && /^[0-9a-f]{64}$/.test(r.replayedOutputSha256) && r.replayedOutputSha256 === tr.outputSha256;
+      }
+    }
+    if (!matchesBase || !matchesStatusAndReplay) {
       return {
         ok: false,
         error: `Campaign receipt at ${i} does not match verified trace event`
@@ -7453,18 +7520,168 @@ async function writeAtomicJsonArtifact(sessionRoot, campaignDir, targetPath, tmp
     }
   }
 }
+async function readSessionManifestState(sessionRoot) {
+  const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+  try {
+    await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
+    const stat = await lstat3(manifestPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a regular file"
+      };
+    }
+    const raw = await readFile2(manifestPath, "utf8");
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not valid JSON"
+      };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a JSON object"
+      };
+    }
+    const id = parsed.id;
+    if (typeof id !== "string" || id.trim().length === 0) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) has no session id"
+      };
+    }
+    return { kind: "present", id };
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return { kind: "absent" };
+    }
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      kind: "unavailable",
+      reason: `the session manifest (session.json) could not be read: ${detail}`
+    };
+  }
+}
+var SessionManifestUnavailableError = class extends Error {
+  code = "session-manifest-unavailable";
+  constructor(reason) {
+    super(`Campaign open refused: ${reason}.`);
+    this.name = "SessionManifestUnavailableError";
+  }
+};
+async function ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, seq0Line) {
+  try {
+    const bindingPath = path3.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE);
+    try {
+      await lstat3(bindingPath);
+      return false;
+    } catch (error) {
+      if (error.code !== "ENOENT") return false;
+    }
+    await writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line) {
+  const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
+  let rawManifest;
+  try {
+    const stat = await lstat3(manifestPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return;
+    }
+    rawManifest = await readFile2(manifestPath, "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawManifest);
+  } catch {
+    return;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return;
+  }
+  const obj = parsed;
+  if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
+    return;
+  }
+  const event0 = seq0Line.event;
+  if (event0 === null || event0.channel !== "agent" || event0.op !== AgentOps.open || event0.sessionId !== obj.id) {
+    return;
+  }
+  const harnessSessionId = typeof obj.harnessSessionId === "string" && obj.harnessSessionId.trim().length > 0 ? obj.harnessSessionId.trim() : void 0;
+  const binding = {
+    schema: CAMPAIGN_SESSION_BINDING_SCHEMA,
+    sessionId: obj.id,
+    ...harnessSessionId !== void 0 ? { harnessSessionId } : {},
+    traceSeq0Sha256: computeCampaignTraceSeq0Sha256(seq0Line)
+  };
+  await writeAtomicJsonArtifact(
+    sessionRoot,
+    campaignDir,
+    path3.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE),
+    `.${CAMPAIGN_SESSION_BINDING_FILE}`,
+    "Campaign session binding",
+    `${JSON.stringify(binding, null, 2)}
+`
+  );
+}
 
 // packages/skill-summon/src/campaign/ops/status.ts
+var UNPLANNED_CLEARING_OPERATOR_OPS = /* @__PURE__ */ new Set([
+  OperatorVerbs.decide,
+  OperatorVerbs.amend,
+  OperatorVerbs.answer
+]);
+function collectUnshownUnplannedSummons(trace2) {
+  let startIndex = 0;
+  for (let i = trace2.length - 1; i >= 0; i--) {
+    const entry = trace2[i];
+    if (entry.channel === "operator" && entry.accepted && UNPLANNED_CLEARING_OPERATOR_OPS.has(entry.trigger)) {
+      startIndex = i + 1;
+      break;
+    }
+  }
+  const unplanned = [];
+  for (let i = startIndex; i < trace2.length; i++) {
+    const entry = trace2[i];
+    if (entry.accepted && entry.signal === CampaignSignals.unplanned) {
+      unplanned.push(
+        Object.freeze({
+          seq: entry.seq,
+          skills: Object.freeze([...entry.skills]),
+          workUnit: entry.workUnit,
+          charterRevision: entry.charterRevision
+        })
+      );
+    }
+  }
+  return Object.freeze(unplanned);
+}
 function displayStateToken(token) {
   return token === CampaignStates.unarmed ? "IDLE" : token;
 }
-function buildCampaignDigest(state2, status, latestOperatorEntry) {
+function buildCampaignDigest(state2, status, latestOperatorEntry, unplannedSummons) {
   const projected = status ?? toControllerStatus(state2);
   const effective = projected.effective ?? state2.steering.rung;
   const progressText = projected.progress ? ` \xB7 progress=${projected.progress.completed}/${projected.progress.total}` : "";
   const transitionText = projected.transition ? ` \xB7 transition=${displayStateToken(projected.transition.from)}->${displayStateToken(projected.transition.to)} (${projected.transition.reason})` : "";
   const operatorProvenanceText = latestOperatorEntry?.channel === "operator" ? `${latestOperatorEntry.multiplexed !== void 0 ? ` \xB7 multiplexed=${latestOperatorEntry.multiplexed}` : ""}${latestOperatorEntry.optIn === true ? " \xB7 optIn=true" : ""}` : "";
-  const text3 = `[Campaign] state=${displayStateToken(projected.state)} \xB7 effective=${effective} \xB7 charter=r${state2.charterRevision} (${state2.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText} \xB7 reference data, authorizes nothing`;
+  const unshownUnplanned = unplannedSummons && unplannedSummons.length > 0 ? unplannedSummons : void 0;
+  const unplannedText = unshownUnplanned ? ` \xB7 unplanned=${unshownUnplanned.length} (${unshownUnplanned.map((u) => u.skills.length > 0 ? u.skills.map((s) => displayUnplannedField(s)).join("+") : "unknown").join(", ")})` : "";
+  const text3 = `[Campaign] state=${displayStateToken(projected.state)} \xB7 effective=${effective} \xB7 charter=r${state2.charterRevision} (${state2.approved ? "approved" : "unapproved"})${progressText}${transitionText}${operatorProvenanceText}${unplannedText} \xB7 reference data, authorizes nothing`;
   return immutableSnapshot({
     schema: CAMPAIGN_SCHEMA_IDS.status,
     state: projected.state,
@@ -7473,6 +7690,7 @@ function buildCampaignDigest(state2, status, latestOperatorEntry) {
     approved: state2.approved,
     ...latestOperatorEntry?.channel === "operator" && latestOperatorEntry.multiplexed !== void 0 ? { multiplexed: latestOperatorEntry.multiplexed } : {},
     ...latestOperatorEntry?.channel === "operator" && latestOperatorEntry.optIn === true ? { optIn: true } : {},
+    ...unshownUnplanned ? { unplannedSummons: unshownUnplanned } : {},
     progress: projected.progress ? {
       completed: projected.progress.completed,
       total: projected.progress.total
@@ -7494,7 +7712,8 @@ async function readSessionCampaignDigest(sessionRoot) {
   return buildCampaignDigest(
     store.state,
     status,
-    [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted)
+    [...store.trace].reverse().find((entry) => entry.channel === "operator" && entry.accepted),
+    collectUnshownUnplannedSummons(store.trace)
   );
 }
 
@@ -7543,7 +7762,7 @@ async function matchSession(candidate, tempRoot, id) {
     if (!path4.isAbsolute(candidate)) return null;
     await assertDisposableSessionRoot(candidate, tempRoot);
     if (!owns((await lstat4(candidate)).uid)) return null;
-    const root = await realpath3(candidate);
+    const root = await realpath4(candidate);
     const manifest = await readConfinedJson(root, "session.json", MAX_MANIFEST_BYTES);
     if (manifest?.harnessSessionId !== id || typeof manifest.id !== "string" || !manifest.id || typeof manifest.createdAt !== "string" || typeof manifest.pid !== "number" || !Number.isSafeInteger(manifest.pid) || manifest.pid <= 0 || !Array.isArray(manifest.skills) || manifest.ownerGeneration !== void 0 && (typeof manifest.ownerGeneration !== "string" || !manifest.ownerGeneration.trim())) return null;
     return root;
@@ -7554,7 +7773,7 @@ async function matchSession(candidate, tempRoot, id) {
 async function findLiveCampaignRoot({
   env = process.env,
   sessionId,
-  tempRoot = tmpdir2()
+  tempRoot = tmpdir3()
 } = {}) {
   const envId = env.CLAUDE_CODE_SESSION_ID?.trim();
   const inputId = sessionId?.trim();
@@ -7563,7 +7782,7 @@ async function findLiveCampaignRoot({
   if (!id) return null;
   if (env.SKILL_SUMMON_SESSION) return matchSession(env.SKILL_SUMMON_SESSION, tempRoot, id);
   try {
-    const temp = await realpath3(tempRoot);
+    const temp = await realpath4(tempRoot);
     const uid = process.getuid?.();
     const index = path4.join(temp, `skill-summon-index-v1${uid === void 0 ? "" : `-${uid}`}`);
     const indexStat = await lstat4(index);
