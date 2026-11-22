@@ -2657,6 +2657,29 @@ describe("U5 summon gate under a campaign", () => {
     expect(open.structuredContent).toMatchObject({ ok: true, state: { state: CampaignStates.recon } });
   });
 
+  it("F32: open on an existing campaign under a multiplexer is the already-active refusal, traced", async () => {
+    const docs = await buildFixtureDocs(requireNamespace());
+    const server = await connectLiveServer(docs, "f32-existing");
+    const init = await server.client.callTool({
+      name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+    });
+    const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+    await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+    const before = await CampaignStore.load(root, { refreshStatus: false });
+
+    process.env.TMUX = "1";
+    const open = await server.client.callTool({
+      name: "campaign", arguments: { op: AgentOps.open, ...VALID_GOAL_CONTRACT },
+    });
+    expect(open.isError).toBe(true);
+    expect(open.structuredContent).toMatchObject({
+      ok: false, refused: true, error: { code: "invalid-campaign-state" },
+    });
+    const after = await CampaignStore.load(root, { refreshStatus: false });
+    expect(after.trace).toHaveLength(before.trace.length + 1);
+    expect(after.trace.at(-1)).toMatchObject({ trigger: AgentOps.open, accepted: false });
+  });
+
   it("F32: re-attaching under a multiplexer leaves existing campaign bytes unchanged", async () => {
     const docs = await buildFixtureDocs(requireNamespace());
     process.env.CLAUDE_CODE_SESSION_ID = "f32-reattach-mux";

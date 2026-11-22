@@ -5,7 +5,6 @@ import {
   AgentOps,
   CampaignStates,
   immutableSnapshot,
-  initialCampaignState,
   toControllerStatus,
   type CampaignState,
   type CampaignTraceEntry,
@@ -116,29 +115,6 @@ export async function executeOpen(
   session: { readonly root: string },
   rawInput: unknown,
 ): Promise<CampaignOpenResult> {
-  const opEnv = inspectOperatorEnvironment();
-  if (opEnv.multiplexed && !opEnv.optIn) {
-    const safe = await readSafeCampaignStateAndDigest(session.root);
-    const state = safe.state ?? initialCampaignState();
-    const status = safe.status ?? toControllerStatus(state);
-    return immutableSnapshot({
-      ok: false,
-      refused: true,
-      op: AgentOps.open,
-      state,
-      status,
-      goalContract: null,
-      digest: buildCampaignDigest(state, status),
-      error: {
-        code: "multiplexed-fail-closed",
-        message:
-          `Campaign open refused: a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) was detected in the server environment. ` +
-          `A campaign needs an environment where the person can decide.`,
-        retryable: false,
-      },
-    });
-  }
-
   const store = await CampaignStore.load(session.root);
 
   if (store.corrupted) {
@@ -199,6 +175,31 @@ export async function executeOpen(
         code: "invalid-campaign-state",
         message:
           "Campaign open is refused because a campaign is already active or terminated in this session.",
+        retryable: false,
+      },
+    });
+  }
+
+  // F32: a campaign needs an environment where the person can decide. Checked
+  // only for a session with no campaign: an existing or terminated campaign
+  // keeps its own refusal above (and its traced open attempt), and re-attach is
+  // never changed here.
+  const opEnv = inspectOperatorEnvironment();
+  if (opEnv.multiplexed && !opEnv.optIn) {
+    const status = toControllerStatus(store.state, store.trace.at(-1));
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.open,
+      state: store.state,
+      status,
+      goalContract: null,
+      digest: buildCampaignDigest(store.state, status),
+      error: {
+        code: "multiplexed-fail-closed",
+        message:
+          `Campaign open refused: a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) was detected in the server environment. ` +
+          `A campaign needs an environment where the person can decide.`,
         retryable: false,
       },
     });
