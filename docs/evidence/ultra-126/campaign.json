@@ -1379,6 +1379,25 @@
    "terra": "not applicable under the Claude Team (D-053)",
    "outcome": "integrated",
    "risk": "Lane 6 (PR #283) shares store.ts, vocabulary.ts and campaign-u5.test.ts and must re-merge integration before its acceptance. Lane work by Gemini, Pi Sol and Claude Sonnet across attempts; the handoff records which did what."
+  },
+  {
+   "id": "D-055",
+   "kind": "acceptance",
+   "date": "2026-11-22",
+   "team": "Claude Team",
+   "unit": "D025-R6",
+   "problem": "Accept repair lane 6 (PR #283).",
+   "options": [
+    "Accept",
+    "Return to lane"
+   ],
+   "selected": "Accepted at 34f0629 (reviewed code at 7b038a7 plus one evidence-only commit) and merged into integration (--no-ff). The publish-class table and its plumbing are deleted (F31, D-047); the gate reads a Tree skill's own disable-model-invocation flag after fetch and refuses sources outside the canon Tree on the automatic path.",
+   "reason": "Orchestrator /code-review (D-053): round 1 at 6440bf9, 3 important + 5 nits, all repaired; round 2 at 8d80cf9, 1 important (suites) + 5 nits, all repaired; round 3 at 7b038a7 (low) no findings. Out-of-brief edits confirmed: summon.ts post-fetch hook (F31 Rule 2 source flag), test/hermetic-session-env.ts multiplexer scrub, campaign-live-server-isolation.test.ts default source, session.ts in-process validated-roots set (memory only; no new write location; F21 untouched). Acceptance: typecheck OK; vitest 130 files / 3093 passed, 1 skipped, in unset, fixed and inherited modes; three builds OK, no drift; tools/list ['summon','campaign']; privacy grep 0; no images; authority-regression removes no line. Branch already contained integration with D025-R2.",
+   "authority": "Orchestrator",
+   "reversible": true,
+   "terra": "not applicable under the Claude Team (D-053)",
+   "outcome": "integrated",
+   "risk": "F21 (session index vs P3) still awaits the founder. Tree-skill classification now comes from the skill's own source flag and the charter; Arbor claims are consumed per U10, still to build."
   }
  ],
  "blockers": [],
