@@ -2,7 +2,6 @@
 // pending N4/N5). See README for the full surface.
 
 import { spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import {
   closeSync,
   constants,
@@ -10,14 +9,9 @@ import {
   lstatSync,
   openSync,
   readFileSync,
-  realpathSync,
-  renameSync,
-  unlinkSync,
   writeFileSync,
-  writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { compile, DEFAULT_CLAUDE_MECHANISM, HARNESSES, LEVEL_ALIASES, MECHANISMS, POSTURE_ALIASES, POSTURES, SUMMON_ONLY_LEVELS, floorOf, type CompileInput, type Harness, type Mechanism, type Posture } from "./compile.js";
 import { exec, harnessVersion } from "./exec.js";
 import { assembleRecord, type RecordOpts } from "./record.js";
@@ -52,6 +46,8 @@ import {
   ReceiptStatuses,
   campaignSha256Hex,
   canonicalCampaignJson,
+  commitReplayedReceiptsAtomically,
+  computeCampaignTraceSeq0Sha256,
   computeOutputDigest,
   explainCampaignTransition,
   formatVerifyReceiptLine,
@@ -62,6 +58,7 @@ import {
   parseVerifyReceiptLines,
   serializeCampaignRecord,
   upgradeReceiptOnReplay,
+  validateCampaignSessionLink,
   verifyCampaignRecord,
   verifyCampaignTraceLines,
   type CampaignCharter,
@@ -378,62 +375,6 @@ export function parseArgs(argv: string[]): CliArgs {
   };
 }
 
-const SESSION_DIR_PREFIX = "skill-summon-session-";
-
-type DisposableCampaignTraceDir =
-  | { ok: true; realCampaignDir: string; realSessionRoot: string }
-  | { ok: false };
-
-function validateDisposableCampaignTraceDir(
-  tracePath: string,
-  tempRoot: string = tmpdir(),
-): DisposableCampaignTraceDir {
-  if (!tracePath || tracePath.includes("\0")) return { ok: false };
-  try {
-    const resolvedTrace = resolve(tracePath);
-    const campaignDir = dirname(resolvedTrace);
-    const sessionRoot = dirname(campaignDir);
-    if (basename(campaignDir) !== "campaign") return { ok: false };
-    if (!basename(sessionRoot).startsWith(SESSION_DIR_PREFIX)) return { ok: false };
-
-    const rootStat = lstatSync(sessionRoot);
-    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return { ok: false };
-
-    const realTempRoot = realpathSync(tempRoot);
-    const realSessionRoot = realpathSync(sessionRoot);
-    if (
-      dirname(realSessionRoot) !== realTempRoot ||
-      !basename(realSessionRoot).startsWith(SESSION_DIR_PREFIX)
-    ) {
-      return { ok: false };
-    }
-
-    const campaignStat = lstatSync(campaignDir);
-    if (campaignStat.isSymbolicLink() || !campaignStat.isDirectory()) return { ok: false };
-    const realCampaignDir = realpathSync(campaignDir);
-    if (realCampaignDir !== join(realSessionRoot, "campaign")) return { ok: false };
-
-    const traceStat = lstatSync(resolvedTrace);
-    if (traceStat.isSymbolicLink() || !traceStat.isFile()) return { ok: false };
-    const realTracePath = realpathSync(resolvedTrace);
-    if (realTracePath !== join(realCampaignDir, basename(resolvedTrace))) {
-      return { ok: false };
-    }
-
-    return { ok: true, realCampaignDir, realSessionRoot };
-  } catch {
-    return { ok: false };
-  }
-}
-
-function writeAllSync(fd: number, content: string): void {
-  const buf = Buffer.from(content, "utf8");
-  let offset = 0;
-  while (offset < buf.length) {
-    offset += writeSync(fd, buf, offset, buf.length - offset);
-  }
-}
-
 function verifyCampaignTraceFile(tracePath: string): CampaignTraceRecord {
   const raw = readFileSync(tracePath, "utf8");
   const parsed = parseCampaignTraceInput(raw);
@@ -494,6 +435,22 @@ export function main(argv: string[]): number {
   }
   if (args.campaignReplayReceipts !== undefined) {
     const record = verifyCampaignTraceFile(args.campaignReplayReceipts);
+    const expectedTraceLine0 =
+      record.trace.length > 0
+        ? {
+            seq: 0,
+            event: record.events[0] ?? null,
+            entry: record.trace[0]!,
+          }
+        : undefined;
+    const expectedTraceSeq0Sha256 = expectedTraceLine0
+      ? computeCampaignTraceSeq0Sha256(expectedTraceLine0)
+      : undefined;
+    const initialSessionLink = validateCampaignSessionLink(
+      args.campaignReplayReceipts,
+      { env: process.env, expectedTraceSeq0Sha256 },
+    );
+
     const receiptsPath = join(dirname(args.campaignReplayReceipts), "receipts.jsonl");
     let hasSiblingReceipts = false;
     let receipts: VerifyReceipt[] = [];
@@ -534,18 +491,54 @@ export function main(argv: string[]): number {
       charterRevision: number | null;
     };
     const traceVerifyItems: TraceVerifyItem[] = [];
-    let openAcceptanceCommands: readonly string[] | undefined;
+    let refused = 0;
+    const refusedReceipts: Array<{
+      /** Position in receipts.jsonl; present only for sibling receipts. */
+      index?: number;
+      /** Trace event index; present only for refusals derived from the trace. */
+      traceSeq?: number;
+      unitId: string;
+      command: string;
+      charterRevision: number | null;
+      reason: string;
+    }> = [];
     let pendingCharter: CampaignCharter | null = null;
     let approvedCharter: CampaignCharter | null = null;
     for (let i = 0; i < record.events.length; i++) {
       const event = record.events[i];
-      if (record.trace[i]?.accepted !== true || !event) {
+      if (!event) continue;
+      if (record.trace[i]?.accepted !== true) {
+        if (
+          event.channel === "engine" &&
+          event.op === EngineOps.verify &&
+          event.receipt !== undefined
+        ) {
+          const parsedRefusedReceipt = parseVerifyReceipt(event.receipt);
+          const allowedCommands = approvedCharter?.acceptanceCommands ?? [];
+          if (
+            parsedRefusedReceipt &&
+            !isCharterNamedVerifyCommand(parsedRefusedReceipt.command, allowedCommands)
+          ) {
+            refused++;
+            refusedReceipts.push({
+              traceSeq: i,
+              unitId: parsedRefusedReceipt.unitId,
+              command: parsedRefusedReceipt.command,
+              charterRevision: approvedCharter?.revision ?? null,
+              // Name the charter only when an approved charter existed at this seq.
+              reason:
+                approvedCharter !== null
+                  ? "command is not authorized by the applicable approved charter revision"
+                  : record.trace[i] !== undefined
+                    ? `refused with no approved charter in effect (campaign state ${record.trace[i]!.from})`
+                    : "reason not recorded",
+            });
+          }
+        }
         continue;
       }
       if (event.channel === "agent") {
-        if (event.op === AgentOps.open && event.acceptanceCommands !== undefined) {
-          openAcceptanceCommands = event.acceptanceCommands;
-        } else if (event.op === AgentOps.propose) {
+        if (event.op === AgentOps.propose) {
           pendingCharter = event.charter;
           approvedCharter = null;
         }
@@ -570,10 +563,7 @@ export function main(argv: string[]): number {
         if (!parsedReceipt) {
           throw new Error("invalid campaign receipts: malformed receipt in verify event");
         }
-        const allowedCommands =
-          approvedCharter !== null
-            ? (approvedCharter.acceptanceCommands ?? openAcceptanceCommands ?? [])
-            : [];
+        const allowedCommands = approvedCharter?.acceptanceCommands ?? [];
         traceVerifyItems.push({
           receipt: parsedReceipt,
           allowedCommands,
@@ -610,16 +600,31 @@ export function main(argv: string[]): number {
       );
     }
 
+    if (hasSiblingReceipts && !initialSessionLink.ok) {
+      // The session link is validated before any acceptance command runs: an
+      // unbound, mismatched or foreign session replays nothing and persists nothing.
+      console.error(`campaign receipts not replayed: ${initialSessionLink.reason}`);
+      console.log(JSON.stringify({
+        valid: false,
+        status: "refused-session-link",
+        schema: CAMPAIGN_SCHEMA_IDS.receipt,
+        error: `receipts not replayed: ${initialSessionLink.reason}`,
+        total: receipts.length,
+        replayed: false,
+        // Nothing ran, so nothing is upgraded, unchanged or refused-by-charter.
+        upgraded: 0,
+        unchanged: 0,
+        notReplayed: receipts.length,
+        refused,
+        refusedReceipts,
+        sessionLink: { ok: false, reason: initialSessionLink.reason },
+        persisted: false,
+      }, null, 2));
+      return 1;
+    }
+
     let upgraded = 0;
     let unchanged = 0;
-    let refused = 0;
-    const refusedReceipts: Array<{
-      index: number;
-      unitId: string;
-      command: string;
-      charterRevision: number | null;
-      reason: string;
-    }> = [];
     const updatedReceipts: VerifyReceipt[] = [];
     for (let i = 0; i < receipts.length; i++) {
       const receipt = receipts[i]!;
@@ -665,73 +670,34 @@ export function main(argv: string[]): number {
     }
 
     let persisted = false;
-    const initialDirCheck = validateDisposableCampaignTraceDir(args.campaignReplayReceipts);
-    if (hasSiblingReceipts && readStat !== null && initialDirCheck.ok) {
-      if (readStat.nlink !== 1) {
-        throw new Error("invalid campaign receipts: refusing to overwrite hard-linked receipts.jsonl");
-      }
-      const recheck = validateDisposableCampaignTraceDir(args.campaignReplayReceipts);
-      if (!recheck.ok || recheck.realCampaignDir !== initialDirCheck.realCampaignDir) {
-        throw new Error("invalid campaign receipts: session directory changed during replay");
-      }
-      const targetPath = join(recheck.realCampaignDir, "receipts.jsonl");
-      const assertUnlinkedTarget = () => {
-        const targetStat = lstatSync(targetPath);
-        if (targetStat.nlink !== 1) {
-          throw new Error("invalid campaign receipts: refusing to overwrite hard-linked receipts.jsonl");
-        }
-        if (
-          targetStat.isSymbolicLink() ||
-          !targetStat.isFile() ||
-          targetStat.dev !== readStat.dev ||
-          targetStat.ino !== readStat.ino
-        ) {
-          throw new Error("invalid campaign receipts: sibling receipts.jsonl was replaced during replay");
-        }
-      };
-      assertUnlinkedTarget();
-
+    if (hasSiblingReceipts && readStat !== null && initialSessionLink.ok) {
       const content = updatedReceipts.length === 0
         ? ""
         : `${updatedReceipts.map((r) => formatVerifyReceiptLine(r)).join("\n")}\n`;
-      const tmpPath = join(recheck.realCampaignDir, `.receipts.jsonl.tmp-${process.pid}-${randomUUID()}`);
-      let renamed = false;
-      try {
-        const tmpFd = openSync(
-          tmpPath,
-          constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0),
-          0o600,
-        );
-        try {
-          writeAllSync(tmpFd, content);
-        } finally {
-          closeSync(tmpFd);
-        }
-        assertUnlinkedTarget();
-        renameSync(tmpPath, targetPath);
-        renamed = true;
-      } finally {
-        if (!renamed) {
-          try {
-            unlinkSync(tmpPath);
-          } catch (unlinkErr) {
-            if ((unlinkErr as NodeJS.ErrnoException).code !== "ENOENT") {
-              // ignore cleanup errors
-            }
-          }
-        }
-      }
+      commitReplayedReceiptsAtomically({
+        tracePath: args.campaignReplayReceipts,
+        initialLink: initialSessionLink,
+        readStat,
+        content,
+        env: process.env,
+        expectedTraceSeq0Sha256,
+      });
       persisted = true;
     }
 
     console.log(JSON.stringify({
       valid: true,
+      status: "replayed",
       schema: CAMPAIGN_SCHEMA_IDS.receipt,
       total: updatedReceipts.length,
       upgraded,
       unchanged,
       refused,
       refusedReceipts,
+      replayed: hasSiblingReceipts,
+      sessionLink: initialSessionLink.ok
+        ? { ok: true }
+        : { ok: false, reason: initialSessionLink.reason },
       persisted,
       receipts: updatedReceipts,
     }, null, 2));

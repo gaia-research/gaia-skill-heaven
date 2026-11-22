@@ -36,11 +36,13 @@ import {
   CampaignStore,
   GaiaService,
   InMemoryGaiaRegistrySource,
+  buildCharterTemplate,
   createSkillSummonMcpServer,
   executeCampaignTool,
   executeCheckpoint,
   executeNext,
   executeOpen,
+  executeOperatorAmend,
   executeOperatorDecide,
   executePropose,
   executeRecon,
@@ -802,7 +804,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
 
     const cpRes = await client.callTool({
       name: "campaign",
-      arguments: { op: OperatorVerbs.checkpoint },
+      arguments: { op: AgentOps.checkpoint },
     });
     expect(cpRes.isError).not.toBe(true);
     const cpStructured = cpRes.structuredContent as {
@@ -1021,7 +1023,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
     }
 
     // 2. Post-decision regrouping writes checkpoint + unitsSha256 in the same evidence line
-    // and missing evidence.jsonl after privileged E.verify/O.checkpoint fails closed.
+    // and missing evidence.jsonl after privileged E.verify/A.checkpoint fails closed.
     {
       const s = await openSession();
       try {
@@ -1050,7 +1052,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
           .split("\n")
           .map((l) => JSON.parse(l) as Record<string, unknown>);
         const lastEv = evidenceLines.at(-1)!;
-        expect(lastEv.authorizedPrivileged).toBe(true);
+        expect(lastEv.authorizedPrivileged).toBe(false);
         expect(lastEv.unitsSha256).toBe(
           campaignSha256Hex(canonicalCampaignJson(cp.ok ? cp.queue : null)),
         );
@@ -1159,6 +1161,11 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       { env },
     );
     expect(proposed.ok).toBe(true);
+    if (proposed.ok) {
+      expect(proposed.charter.acceptanceCommands).toEqual([deterministicCmd]);
+      expect(proposed.charterTemplate.acceptanceCommands).toEqual([deterministicCmd]);
+      expect(proposed.rendered).toContain(deterministicCmd);
+    }
 
     await executeOperatorDecide(session, {
       elicit: async () => ({
@@ -1338,7 +1345,7 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       }
     }
 
-    // 4. Replacing evidence+units.json commitment on O.checkpoint without matching trace unitsSha256 -> FAILED_SAFE
+    // 4. Replacing evidence+units.json commitment on A.checkpoint without matching trace unitsSha256 -> FAILED_SAFE
     {
       const s = await openSession();
       try {
@@ -1552,5 +1559,353 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
     await testBoundariesForOp("agent-report");
     await testBoundariesForOp("engine-verify");
     await testBoundariesForOp("operator-checkpoint");
+  });
+
+  it("F5c: refuses charter proposal when goal contract and proposal input have no acceptanceCommands, renders commands verbatim, and updates digest on amend", async () => {
+    const service = makeService();
+    const env = cleanEnv();
+
+    // 1. Proposal without acceptanceCommands in goal contract or proposal input -> refused (missing-acceptance-commands)
+    const sNoCmd = await openSession();
+    try {
+      await executeOpen(sNoCmd, VALID_GOAL_CONTRACT);
+      const reconNoCmd = await executeRecon(service, sNoCmd, {
+        gaps: ["security audit"],
+      });
+      expect(reconNoCmd.ok).toBe(true);
+      if (!reconNoCmd.ok) throw new Error("recon failed");
+
+      const noCmdMissing = buildCharterTemplate(
+        reconNoCmd.recon as never,
+        {
+          reconId: reconNoCmd.recon.reconId,
+          arsenal: [{ cardRef: reconNoCmd.recon.gaps[0]!.candidates[0]!.cardRef }],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        VALID_GOAL_CONTRACT.goal,
+        VALID_GOAL_CONTRACT.stopConditions,
+        VALID_GOAL_CONTRACT.humanOnlyOperations,
+      );
+      expect(noCmdMissing.ok).toBe(false);
+      if (!noCmdMissing.ok) {
+        expect(noCmdMissing.code).toBe("missing-acceptance-commands");
+      }
+
+      const noCmdEmpty = buildCharterTemplate(
+        reconNoCmd.recon as never,
+        {
+          reconId: reconNoCmd.recon.reconId,
+          arsenal: [{ cardRef: reconNoCmd.recon.gaps[0]!.candidates[0]!.cardRef }],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        VALID_GOAL_CONTRACT.goal,
+        VALID_GOAL_CONTRACT.stopConditions,
+        VALID_GOAL_CONTRACT.humanOnlyOperations,
+        [],
+      );
+      expect(noCmdEmpty.ok).toBe(false);
+      if (!noCmdEmpty.ok) {
+        expect(noCmdEmpty.code).toBe("missing-acceptance-commands");
+      }
+    } finally {
+      await rm(sNoCmd.root, { recursive: true, force: true });
+    }
+
+    // 2. Propose with goal contract acceptanceCommands containing quotes/flags/commas -> rendered verbatim in proposal & operator prompt, and amendable
+    const cmd1 = `node -e "console.log('a,b')" --flag=1`;
+    const cmd2 = "printf %s sample\\ ";
+    const multiline = "printf '%s\\n' first\nprintf '%s\\n' second";
+    const goalCommands = [cmd1, cmd2, multiline];
+    const amendedCmd = "printf %s reviewed\\ ";
+
+    await executeOpen(session, {
+      ...VALID_GOAL_CONTRACT,
+      acceptanceCommands: goalCommands,
+    });
+    const recon = await executeRecon(service, session, {
+      gaps: ["security audit"],
+    });
+    if (!recon.ok) throw new Error("recon failed");
+
+    const proposal = {
+      reconId: recon.recon.reconId,
+      arsenal: [recon.recon.gaps[0]!.candidates[0]!.cardRef],
+      recoverLimit: 1,
+      reopenLimit: 1,
+      sessionRetention: 3,
+    };
+    expect(await executePropose(session, { ...proposal, acceptanceCommands: [cmd1] }, { env }))
+      .toMatchObject({ ok: false, error: { code: "invalid-proposal-input" } });
+    const proposed = await executePropose(session, proposal, { env });
+    expect(proposed.ok).toBe(true);
+    if (!proposed.ok) throw new Error("propose failed");
+    expect(proposed.charter.acceptanceCommands).toEqual(goalCommands);
+    expect(proposed.charterTemplate.acceptanceCommands).toEqual(goalCommands);
+    expect(proposed.rendered).toContain(`command: ${cmd1}\n`);
+    expect(proposed.rendered).toContain(`command: ${cmd2}\n`);
+    expect(proposed.rendered).toContain(`command (JSON string): ${JSON.stringify(multiline)}\n`);
+
+    // 3. Amend acceptanceCommands via operator channel -> prompt renders amended commands verbatim and digest changes
+    let capturedConfirmPrompt = "";
+    const amended = await executeOperatorAmend(session, {
+      elicit: async (req) => {
+        capturedConfirmPrompt = req.message;
+        const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+        return {
+          action: ElicitationActions.accept,
+          content: {
+            decision: OperatorDecisionChoices.amend,
+            digest: match?.[1] ?? "",
+          },
+        };
+      },
+      amendment: {
+        acceptanceCommands: [amendedCmd],
+      },
+      env,
+    });
+    expect(amended.ok).toBe(true);
+    if (!amended.ok) throw new Error("amend failed");
+    expect(capturedConfirmPrompt).toContain(amendedCmd);
+    expect(amended.charter?.acceptanceCommands).toEqual([amendedCmd]);
+    expect(amended.charterTemplate?.acceptanceCommands).toEqual([amendedCmd]);
+    expect(amended.shortDigest).not.toBe(proposed.shortDigest);
+    expect(amended.charterSha256).not.toBe(proposed.charterSha256);
+
+    // Approve amended r2 and verify report enforces the amended command list (refuses old cmd1, even on fail)
+    const decided = await executeOperatorDecide(session, {
+      elicit: async () => ({
+        action: ElicitationActions.accept,
+        content: { decision: OperatorDecisionChoices.approve },
+      }),
+      env,
+    });
+    expect(decided.ok).toBe(true);
+
+    const n = await executeNext(session);
+    expect(n.ok && n.unit).toBeTruthy();
+    const unitId = n.ok && n.unit ? n.unit.id : "u1";
+
+    const refusedOldFail = await executeReport(session, {
+      unitId,
+      outcome: UnitReportOutcomes.fail,
+      command: cmd1,
+      output: "failed",
+    });
+    expect(refusedOldFail.ok).toBe(false);
+    if (!refusedOldFail.ok) {
+      expect(refusedOldFail.error.code).toBe("unlisted-verify-command");
+    }
+
+    const refusedTrimmed = await executeReport(session, {
+      unitId,
+      outcome: UnitReportOutcomes.pass,
+      command: amendedCmd.trimEnd(),
+      output: "ok",
+    });
+    expect(refusedTrimmed).toMatchObject({ ok: false, error: { code: "unlisted-verify-command" } });
+
+    const acceptedNewPass = await executeReport(session, {
+      unitId,
+      outcome: UnitReportOutcomes.pass,
+      command: amendedCmd,
+      output: "ok",
+    });
+    expect(acceptedNewPass).toMatchObject({ ok: true, receipt: { command: amendedCmd } });
+
+    // 4. Explicit empty acceptanceCommands: [] is refused with missing-acceptance-commands even when goalContract has commands
+    const emptyAcceptSession = await openSession();
+    try {
+      await executeOpen(emptyAcceptSession, VALID_GOAL_CONTRACT);
+      const recon2 = await executeRecon(service, emptyAcceptSession, {
+        gaps: ["security audit"],
+      });
+      expect(recon2.ok).toBe(true);
+      if (!recon2.ok) throw new Error("recon2 failed");
+      const cardRef2 = recon2.recon.gaps[0]!.candidates[0]!.cardRef;
+      const refusedEmpty = await executePropose(
+        emptyAcceptSession,
+        {
+          reconId: recon2.recon.reconId,
+          arsenal: [cardRef2],
+          phases: ["phase-1"],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+          acceptanceCommands: [],
+        },
+        { env },
+      );
+      expect(refusedEmpty.ok).toBe(false);
+      if (!refusedEmpty.ok) {
+        expect(refusedEmpty.error.code).toBe("missing-acceptance-commands");
+      }
+    } finally {
+      await rm(emptyAcceptSession.root, { recursive: true, force: true });
+    }
+
+    // 5. Amending acceptanceCommands preserves trailing escaped spaces verbatim (both newline string and array)
+    const trailingSpaceCmd = "printf %s foo\\ ";
+    const amendSession = await openSession();
+    try {
+      await executeOpen(amendSession, VALID_GOAL_CONTRACT);
+      const recon3 = await executeRecon(service, amendSession, {
+        gaps: ["security audit"],
+      });
+      expect(recon3.ok).toBe(true);
+      if (!recon3.ok) throw new Error("recon3 failed");
+      const cardRef3 = recon3.recon.gaps[0]!.candidates[0]!.cardRef;
+      const prop3 = await executePropose(
+        amendSession,
+        {
+          reconId: recon3.recon.reconId,
+          arsenal: [cardRef3],
+          phases: ["phase-1"],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        { env },
+      );
+      expect(prop3.ok).toBe(true);
+      const amendedTrailing = await executeOperatorAmend(amendSession, {
+        elicit: async (req) => {
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              acceptanceCommands: trailingSpaceCmd,
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env,
+      });
+      expect(amendedTrailing.ok).toBe(true);
+      if (amendedTrailing.ok) {
+        expect(amendedTrailing.charter?.acceptanceCommands).toEqual([trailingSpaceCmd]);
+        expect(amendedTrailing.rendered).toContain(trailingSpaceCmd);
+      }
+
+      // 5b. Amending acceptanceCommands with duplicate entries preserves duplicates in order
+      const dupApproved = await executeOperatorDecide(amendSession, {
+        elicit: async () => ({
+          action: ElicitationActions.accept,
+          content: { decision: OperatorDecisionChoices.approve },
+        }),
+        env,
+      });
+      expect(dupApproved.ok).toBe(true);
+      const amendedDuplicates = await executeOperatorAmend(amendSession, {
+        elicit: async (req) => {
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              acceptanceCommands: `${trailingSpaceCmd}\n${trailingSpaceCmd}`,
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env,
+      });
+      expect(amendedDuplicates.ok).toBe(true);
+      if (amendedDuplicates.ok) {
+        expect(amendedDuplicates.charter?.acceptanceCommands).toEqual([
+          trailingSpaceCmd,
+          trailingSpaceCmd,
+        ]);
+      }
+
+      // 6. Tampered charterTemplate.acceptanceCommands: null fails closed on CampaignStore.load
+      const storeBeforeTamper = await CampaignStore.load(amendSession.root);
+      const charterPath = storeBeforeTamper.charterPath;
+      const rawStrategy = JSON.parse(await readFile(charterPath, "utf8")) as {
+        charter: Record<string, unknown>;
+        charterTemplate: Record<string, unknown>;
+      };
+      delete rawStrategy.charter.acceptanceCommands;
+      rawStrategy.charterTemplate.acceptanceCommands = null;
+      await writeFile(charterPath, JSON.stringify(rawStrategy), "utf8");
+      const reloaded = await CampaignStore.load(amendSession.root);
+      expect(reloaded.corrupted).toBe(true);
+      expect(reloaded.state.state).toBe(CampaignStates.failedSafe);
+    } finally {
+      await rm(amendSession.root, { recursive: true, force: true });
+    }
+  });
+
+  it("review round 2 (5): the amend form trims each acceptance-command line, drops empty lines, echoes the exact strings, and says multi-line is unsupported", async () => {
+    const service = makeService();
+    const env = cleanEnv();
+    const session = await openSession();
+    try {
+      await executeOpen(session, VALID_GOAL_CONTRACT);
+      const recon = await executeRecon(service, session, { gaps: ["security audit"] });
+      if (!recon.ok) throw new Error("recon failed");
+      const proposed = await executePropose(
+        session,
+        {
+          reconId: recon.recon.reconId,
+          arsenal: [recon.recon.gaps[0]!.candidates[0]!.cardRef],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        { env },
+      );
+      expect(proposed.ok).toBe(true);
+
+      const prompts: { message: string; schema: unknown }[] = [];
+      const amended = await executeOperatorAmend(session, {
+        // A candidate amendment makes the first prompt show a proposal; the person's
+        // form edits then differ from it, which forces the confirmation prompt.
+        amendment: { acceptanceCommands: ["echo candidate"] },
+        elicit: async (req) => {
+          prompts.push({ message: req.message, schema: req.requestedSchema });
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          const isConfirmation = req.message.includes("Resulting Amended Charter");
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              ...(isConfirmation
+                ? {}
+                : { acceptanceCommands: "   npm run typecheck   \n\n\t npm test\t\r\n   \nprintf %s keep\\ " }),
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env,
+      });
+      expect(amended.ok).toBe(true);
+      if (!amended.ok) return;
+      // Trimmed, empty lines dropped; a backslash-escaped trailing space is kept.
+      expect(amended.charter?.acceptanceCommands).toEqual([
+        "npm run typecheck",
+        "npm test",
+        "printf %s keep\\ ",
+      ]);
+      // The confirmation prompt echoes the exact resulting strings.
+      const confirm = prompts.find((p) => p.message.includes("Resulting Amended Charter"));
+      expect(confirm).toBeDefined();
+      expect(confirm!.message).toContain("Acceptance commands, exactly as they will be stored");
+      expect(prompts[0]!.message).toContain(`  - ${JSON.stringify("echo candidate")}`);
+      expect(confirm!.message).toContain(`  - ${JSON.stringify("npm run typecheck")}`);
+      expect(confirm!.message).toContain(`  - ${JSON.stringify("npm test")}`);
+      expect(confirm!.message).toContain(`  - ${JSON.stringify("printf %s keep\\ ")}`);
+      // The form's field description says multi-line commands are unsupported.
+      const firstSchema = prompts[0]!.schema as { properties: Record<string, { description?: string }> };
+      expect(firstSchema.properties.acceptanceCommands!.description).toMatch(/one single-line command per line/);
+      expect(firstSchema.properties.acceptanceCommands!.description).toMatch(/Multi-line commands cannot be entered/);
+    } finally {
+      await rm(session.root, { recursive: true, force: true });
+    }
   });
 });

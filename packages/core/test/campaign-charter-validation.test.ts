@@ -169,6 +169,86 @@ describe("campaign state charter validation", () => {
           queue: [{ id: "unit-b", skill: "skill-a", reconCitation: "citation:source" }],
         }),
       ],
+      [
+        "state queue phase diverging from charter queue phase",
+        s => ({
+          ...cloneJson(s),
+          charter: {
+            ...cloneJson(s.charter!),
+            queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", phase: "phase-1" }],
+          },
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", phase: "phase-2" }],
+        }),
+      ],
+      [
+        "state queue adding phase absent from charter queue",
+        s => ({
+          ...cloneJson(s),
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", phase: "phase-1" }],
+        }),
+      ],
+      [
+        "state queue removing phase present in charter queue",
+        s => ({
+          ...cloneJson(s),
+          charter: {
+            ...cloneJson(s.charter!),
+            queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", phase: "phase-1" }],
+          },
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source" }],
+        }),
+      ],
+      [
+        "state queue dependsOn diverging from charter queue dependsOn",
+        s => ({
+          ...cloneJson(s),
+          charter: {
+            ...cloneJson(s.charter!),
+            queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-0"] }],
+          },
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-99"] }],
+        }),
+      ],
+      [
+        "state queue dependsOn adding entry absent from charter queue",
+        s => ({
+          ...cloneJson(s),
+          charter: {
+            ...cloneJson(s.charter!),
+            queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-0"] }],
+          },
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-0", "unit-1"] }],
+        }),
+      ],
+      [
+        "state queue dependsOn reordered relative to charter queue",
+        s => ({
+          ...cloneJson(s),
+          charter: {
+            ...cloneJson(s.charter!),
+            queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-0", "unit-1"] }],
+          },
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-1", "unit-0"] }],
+        }),
+      ],
+      [
+        "state queue adding dependsOn absent from charter queue",
+        s => ({
+          ...cloneJson(s),
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-0"] }],
+        }),
+      ],
+      [
+        "state queue removing dependsOn present in charter queue",
+        s => ({
+          ...cloneJson(s),
+          charter: {
+            ...cloneJson(s.charter!),
+            queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source", dependsOn: ["unit-0"] }],
+          },
+          queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:source" }],
+        }),
+      ],
     ];
 
     for (const [, mutate] of cases) {
@@ -176,6 +256,17 @@ describe("campaign state charter validation", () => {
       expect(parseCampaignState(tampered)).toBeNull();
       expect(() => stepCampaign(tampered, approveEvent(1))).toThrow("Invalid campaign state");
     }
+  });
+
+  it("accepts matching queue scheduling metadata (phase and dependsOn) across serialization", () => {
+    const queueWithMeta: CampaignCharter["queue"] = [
+      { id: "unit-a", skill: "skill-a", reconCitation: "citation:source", phase: "p1" },
+      { id: "unit-b", skill: "skill-a", reconCitation: "citation:source", phase: "p2", dependsOn: ["unit-a"] },
+    ];
+    const proposed = stepCampaign(afterRecon(), proposal(validCharter(1, queueWithMeta)));
+    expect(proposed.state.state).toBe(S.decisions);
+    const parsed = parseCampaignState(cloneJson(proposed.state));
+    expect(parsed).toEqual(proposed.state);
   });
 
   it("parses and acts on valid decided, approved, and amended states across serialization", () => {

@@ -34,27 +34,37 @@ replayable trace.
 
 When the block reports a provisioned campaign goal or subcommand
 (`/skill-ultra <goal>`, `decide`, `amend`, `status`, `answer`, and `stop`), treat
-it under the same boundary. Under `/skill-ultra <goal>`, when a campaign
-handshake fits the user's request and permissions already held, the `campaign`
-tool runs `op: "open"` (goal contract), `op: "recon"` (deterministic
-`preview: true` per gap, materializing nothing), and `op: "propose"` (citing a
-recon record where every arsenal entry traces to a card in that record, with
-explicit `recoverLimit`, `reopenLimit`, and `sessionRetention` bounds and no
-compiled default), then presents the rendered control strategy at `DECISIONS`.
-Under `decide` or `amend`, the `campaign` tool (`op: "decide"` or
-`op: "amend"`) requests the person's decision (`approve`, `amend` at revision
-`n+1` keeping the queue, or `decline`) over MCP elicitation
-(`channel: "mcp-elicitation"`, `attribution: "terminal-input, unauthenticated"`),
-where elicitation `cancel` or `decline` leaves `DECISIONS` unchanged and
-multiplexed environments fail closed by default. During `EXECUTING`, `op: "next"`
-and `op: "report"` track work units and verification receipts, and `op: "incident"`
-opens a `CONVERGENCE` packet (after trace-verified post-instability consultation
-or explicit refusal) blocking dependent work while independent units continue.
-Under `answer`, `op: "answer"` collects the person's response over MCP
-elicitation (agent text, tool results, and summoned output cannot supply it;
-`cancel`/`decline` leaves `CONVERGENCE` open and multiplexed environments fail
-closed). Under `status`, `op: "status"` reports the current state and digest;
-`stop` uses the operator channel.
+it under the same boundary. The campaign controller is provisioned (wired and
+under proof, not yet proven or released): the `campaign` tool is registered in
+the bundle and its operations run for proof runs, but it has not passed the
+founder's proof run and its safeguards are not yet proven end to end.
+
+To run those provisioned operations when they fit the user's request and the
+permissions already held:
+- Under `/skill-ultra <goal>`, call `campaign` with `op: "open"` (goal
+  contract), `op: "recon"` (deterministic `preview: true` per gap,
+  materializing nothing), and `op: "propose"` (citing a recon record where every
+  arsenal entry traces to a card in that record, with explicit `recoverLimit`,
+  `reopenLimit`, and `sessionRetention` bounds and no compiled default), then
+  present the rendered control strategy at `DECISIONS`.
+- Under `decide` or `amend`, call `campaign` (`op: "decide"` or `op: "amend"`)
+  to request the person's decision (`approve`, `amend` at revision `n+1` keeping
+  the queue, or `decline`) over MCP elicitation (`channel: "mcp-elicitation"`,
+  `attribution: "terminal-input, unauthenticated"`), where elicitation `cancel`
+  or `decline` leaves `DECISIONS` unchanged and multiplexed environments fail
+  closed by default (measured in `P1b` and `campaign-u3.test.ts`).
+- During `EXECUTING`, call `campaign` with `op: "next"` and `op: "report"` to
+  track work units and verification receipts, `op: "checkpoint"` on the agent
+  channel when regrouping, and `op: "incident"` to open a `CONVERGENCE` packet
+  (after trace-verified post-instability consultation or explicit refusal)
+  blocking dependent work while independent units continue (`campaign-u6.test.ts`).
+- Under `answer`, call `campaign` (`op: "answer"`) to collect the person's
+  response over MCP elicitation (agent text, tool results, and summoned output
+  are rejected in `campaign-u6.test.ts`; `cancel`/`decline` leaves `CONVERGENCE`
+  open and multiplexed environments fail closed).
+- Under `status`, call `campaign` (`op: "status"`) to read the current state and
+  digest. The `stop` reference is for an operator-channel action; the bundled
+  `campaign` tool does not accept a standalone `stop` operation.
 
 Honor source invocation metadata: fleet skills marked
 `disable-model-invocation: true` are human-led and stay out of the model-led

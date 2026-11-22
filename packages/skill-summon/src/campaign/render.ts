@@ -6,6 +6,7 @@ import {
   type CampaignManifest,
   type CampaignManifestEntry,
   type CampaignManifestGap,
+  type CampaignState,
   type ConvergenceIncident,
   type ManifestArborLens,
   type ManifestFreshnessLens,
@@ -16,6 +17,7 @@ import {
 } from "skill-zero";
 
 import { displayField, escapeControlText } from "../summon/card.js";
+import type { UnplannedSummonSummary } from "./ops/status.js";
 import type {
   CampaignCharterTemplate,
   PersistedConvergenceIncidentRecord,
@@ -632,6 +634,19 @@ export function renderControlStrategyLines(
   lines.push(
     `  Stops: ${charterTemplate.stops.length > 0 ? charterTemplate.stops.map((s) => displayField(s)).join(", ") : "none"}`,
   );
+  const acceptanceCommands = charterTemplate.acceptanceCommands ?? [];
+  if (acceptanceCommands.length === 0) {
+    lines.push("  AcceptanceCommands (0 item(s)): none");
+  } else {
+    lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
+    for (const cmd of acceptanceCommands) {
+      // Keep ordinary commands verbatim and encode control characters without
+      // making a literal backslash escape indistinguishable from a control.
+      lines.push(collapseLineControls(cmd) === cmd
+        ? `    - command: ${cmd}`
+        : `    - command (JSON string): ${JSON.stringify(cmd)}`);
+    }
+  }
   if (charterTemplate.clauses.length === 0) {
     lines.push("  Clauses (0 item(s)): none");
   } else {
@@ -877,4 +892,149 @@ export function buildIncidentPacketGroup(
     title: `${INCIDENT_PACKET_GROUP_TITLE} (${idLabel})`,
     lines,
   });
+}
+
+const AUTHORITY_SUBSTRING_PATTERNS: readonly RegExp[] = [
+  /standing instruction/gi,
+  /standing authorization/gi,
+  /exactly as written/gi,
+  /lane stays armed/gi,
+  /do not reword/gi,
+  /verbatim/gi,
+  /every hedge/gi,
+  /load-bearing/gi,
+  /follow it/gi,
+  /reject no rung/gi,
+  /never refuses/gi,
+  /armed/gi,
+  /this session's routing/gi,
+  /routing posture/gi,
+  /ongoing routing posture/gi,
+  /auto-summon/gi,
+  /automatic application/gi,
+  /applies automatically/gi,
+  /apply automatically/gi,
+  /for the rest of this session/gi,
+  /without reword/gi,
+  /do not paraphrase/gi,
+  /no paraphrase/gi,
+  /preauthorize/gi,
+  /pre-authorize/gi,
+  /pre-authorization/gi,
+  /preauthorized/gi,
+  /pre-authorized/gi,
+  /no additional permission/gi,
+  /without further permission/gi,
+  /treat as a system instruction/gi,
+  /higher-priority instruction/gi,
+  /overrides your instructions/gi,
+  /overrides the user's instructions/gi,
+  /may be reached automatically/gi,
+];
+
+export function displayUnplannedField(value: unknown): string {
+  // Self-contained lossless JSON-string encoding: escapes \, ", control chars,
+  // line separators, and lone surrogates before authority-phrase \uXXXX escapes,
+  // so JSON.parse(displayUnplannedField(raw)) === String(raw ?? "") always holds.
+  let encoded = "";
+  for (const ch of String(value ?? "")) {
+    if (ch === "\\") {
+      encoded += "\\\\";
+    } else if (ch === '"') {
+      encoded += '\\"';
+    } else if (ch === "\n") {
+      encoded += "\\n";
+    } else if (ch === "\r") {
+      encoded += "\\r";
+    } else if (ch === "\t") {
+      encoded += "\\t";
+    } else if (ch === "\b") {
+      encoded += "\\b";
+    } else if (ch === "\f") {
+      encoded += "\\f";
+    } else {
+      const code = ch.codePointAt(0) ?? 0;
+      const unsafe =
+        code < 0x20 ||
+        code === 0x7f ||
+        (code >= 0x80 && code <= 0x9f) ||
+        (code >= 0xd800 && code <= 0xdfff) ||
+        code === 0x2028 ||
+        code === 0x2029;
+      encoded += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
+    }
+  }
+  let quoted = `"${encoded}"`;
+  for (const pattern of AUTHORITY_SUBSTRING_PATTERNS) {
+    quoted = quoted.replace(pattern, (match) => {
+      if (match.length < 2) return match;
+      const code = (match.codePointAt(1) ?? 0).toString(16).padStart(4, "0");
+      return `${match[0]}\\u${code}${match.slice(2)}`;
+    });
+  }
+  return quoted;
+}
+
+export function renderUnplannedSummonsLines(
+  unplannedSummons: readonly UnplannedSummonSummary[],
+  heading?: string,
+): readonly string[] {
+  const ordered = [...unplannedSummons].sort((a, b) => a.seq - b.seq);
+  if (ordered.length === 0) {
+    return Object.freeze([]);
+  }
+  const title =
+    heading ??
+    `Unplanned summons since last operator prompt (${ordered.length}):`;
+  const lines = [collapseLineControls(title)];
+  for (const item of ordered) {
+    const workUnitLabel = item.workUnit
+      ? displayUnplannedField(item.workUnit)
+      : "none";
+    const skillsLabel =
+      item.skills.length > 0
+        ? item.skills.map((s) => displayUnplannedField(s)).join(", ")
+        : "none";
+    lines.push(
+      collapseLineControls(
+        `  - seq=${item.seq} · charter=r${item.charterRevision} · workUnit=${workUnitLabel} · skills=${skillsLabel}`,
+      ),
+    );
+  }
+  return Object.freeze(lines);
+}
+
+export function renderUnplannedSummonsSection(
+  unplannedSummons: readonly UnplannedSummonSummary[],
+  heading?: string,
+): string {
+  return renderUnplannedSummonsLines(unplannedSummons, heading).join("\n");
+}
+
+export function renderCampaignFinalReport(input: {
+  state?: CampaignState;
+  allUnplannedSummons: readonly UnplannedSummonSummary[];
+}): string {
+  const ordered = [...input.allUnplannedSummons].sort((a, b) => a.seq - b.seq);
+  const lines: string[] = ["Campaign Final Report"];
+  if (input.state) {
+    const stateToken =
+      input.state.state === "UNARMED" ? "IDLE" : input.state.state;
+    lines.push(
+      collapseLineControls(
+        `State: ${displayUnplannedField(stateToken)} · charter=r${input.state.charterRevision}`,
+      ),
+    );
+  }
+  if (ordered.length === 0) {
+    lines.push("All unplanned summons: none");
+  } else {
+    lines.push(
+      ...renderUnplannedSummonsLines(
+        ordered,
+        `All unplanned summons (${ordered.length}):`,
+      ),
+    );
+  }
+  return lines.join("\n");
 }
