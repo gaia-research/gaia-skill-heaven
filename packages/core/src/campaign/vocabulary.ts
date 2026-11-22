@@ -126,16 +126,6 @@ export const UnitReportOutcomes = Object.freeze({
 export const UNIT_REPORT_OUTCOMES = Object.freeze(Object.values(UnitReportOutcomes));
 export type UnitReportOutcome = typeof UNIT_REPORT_OUTCOMES[number];
 
-/** T8 rung-independent publish-class deny-list categories. */
-export const PublishDenyListClasses = Object.freeze({
-  publishToExternalChannels: "publish-to-external-channels",
-  secretBearingWrites: "secret-bearing-writes",
-  destructiveInfraMutation: "destructive-infra-mutation",
-  schemaQueueMigrations: "schema-queue-migrations",
-} as const);
-export const PUBLISH_CLASS_DENY_LIST = Object.freeze(Object.values(PublishDenyListClasses));
-export type PublishDenyListClass = typeof PUBLISH_CLASS_DENY_LIST[number];
-
 export const CampaignGateDecisions = Object.freeze({
   allow: "allow",
   allowUnplanned: "allow-unplanned",
@@ -146,7 +136,6 @@ export type CampaignGateDecision = typeof CAMPAIGN_GATE_DECISIONS[number];
 
 export const CampaignGateRefusalCodes = Object.freeze({
   humanLedAutomatic: "human-led-automatic",
-  publishDenyList: "publish-deny-list",
   externalUnreviewedSource: "external-unreviewed-source",
   charterExcluded: "charter-excluded",
   notExecuting: "campaign-not-executing",
@@ -158,8 +147,6 @@ export type CampaignGateRefusalCode = typeof CAMPAIGN_GATE_REFUSAL_CODES[number]
 export const CAMPAIGN_GATE_REFUSAL_TEXT: Readonly<Record<CampaignGateRefusalCode, string>> = Object.freeze({
   [CampaignGateRefusalCodes.humanLedAutomatic]:
     "Refused: human-led skills cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
-  [CampaignGateRefusalCodes.publishDenyList]:
-    "Refused: skills in the publish-class deny-list cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
   [CampaignGateRefusalCodes.externalUnreviewedSource]:
     "Refused: this skill comes from a source outside the canonical Skill Tree; a person can request it by name.",
   [CampaignGateRefusalCodes.charterExcluded]:

@@ -957,6 +957,7 @@ describe("Issue #85 — command, skill, and card copy is reference data (#85)", 
           whatHappensAfterAnswer: "Resume unit after operator answer.",
         };
 
+        const beforeIncident = await CampaignStore.load(session.root, { refreshStatus: false });
         const incidentRes = await executeIncident(session, hostilePacket);
         expect(incidentRes.ok).toBe(true);
         if (incidentRes.ok) {
@@ -991,6 +992,8 @@ describe("Issue #85 — command, skill, and card copy is reference data (#85)", 
         const store = await CampaignStore.load(session.root, { refreshStatus: false });
         expect(store.state.state).toBe(CampaignStates.convergence);
         expect(store.state.incident?.requiresPerson).toBe(true);
+        expect(store.trace.filter((entry) => entry.channel === "operator" && entry.accepted))
+          .toEqual(beforeIncident.trace.filter((entry) => entry.channel === "operator" && entry.accepted));
         const answerEntries = store.trace.filter(
           (e) => e.channel === "operator" && e.trigger === OperatorVerbs.answer && e.accepted,
         );

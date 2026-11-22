@@ -58,7 +58,12 @@ import {
   type WorkUnitQueueState,
 } from "skill-zero";
 
-import { assertConfinedPath } from "../summon/session.js";
+import {
+  assertConfinedPath,
+  assertDisposableSessionRoot,
+  isDisposableSessionRoot,
+  SummonSession,
+} from "../summon/session.js";
 import {
   acquireCampaignStoreClaimForRoot,
   assertCampaignStoreClaimBorrowActive,
@@ -664,7 +669,7 @@ export class CampaignStore {
     sessionRoot: string,
     options: CampaignStoreLoadOptions = {},
   ): Promise<CampaignStore> {
-    await assertValidatedSessionRoot(sessionRoot);
+    await assertCampaignSessionRoot(sessionRoot);
     const refreshStatus = options.refreshStatus ?? true;
     const claimBorrow = options.claimBorrow;
     const verificationOptions: CampaignVerificationOptions = {
@@ -792,7 +797,7 @@ export class CampaignStore {
         | null;
     }) => Promise<T>,
   ): Promise<T> {
-    await assertValidatedSessionRoot(sessionRoot);
+    await assertCampaignSessionRoot(sessionRoot);
     return runWithGateTransactionQueue(sessionRoot, async () => {
       const campaignDir = path.join(sessionRoot, CAMPAIGN_DIR_NAME);
       const statusPath = path.join(campaignDir, CAMPAIGN_STATUS_FILE);
@@ -3033,37 +3038,19 @@ async function syncStatusIfNeeded(
   await writeFile(statusPath, expectedText, "utf8");
 }
 
-async function assertValidatedSessionRoot(sessionRoot: string): Promise<void> {
-  if (typeof sessionRoot !== "string" || sessionRoot.includes("\0")) {
-    throw new Error("Campaign store requires a valid disposable session root.");
+async function assertCampaignSessionRoot(sessionRoot: string): Promise<void> {
+  if (isDisposableSessionRoot(sessionRoot)) {
+    await assertDisposableSessionRoot(sessionRoot);
+    return;
   }
-  const resolved = path.resolve(sessionRoot);
-  const rootStat = await lstat(resolved);
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    throw new Error(
-      `Campaign store session root ${sessionRoot} must be a real disposable session directory.`,
-    );
-  }
-  const [rootReal, tempReal] = await Promise.all([
-    realpath(resolved),
-    realpath(tmpdir()),
-  ]);
-  if (!path.basename(rootReal).startsWith("skill-summon-session-")) {
-    throw new Error(
-      `Campaign store session root ${sessionRoot} is not a disposable session directory.`,
-    );
-  }
-  const rel = path.relative(tempReal, rootReal);
-  if (
-    rel === "" ||
-    rel === ".." ||
-    rel.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(rel)
-  ) {
-    throw new Error(
-      `Campaign store session root ${sessionRoot} resolves outside the OS temp directory (${tempReal}).`,
-    );
-  }
+
+  // The session API also supports an explicit, isolated temp namespace.
+  // Below the OS temp root, require a real session manifest validated by that
+  // API, not just a directory with a matching name somewhere in the tree.
+  const tempRoot = await realpath(tmpdir());
+  const namespace = path.dirname(path.resolve(sessionRoot));
+  await assertConfinedPath(tempRoot, await realpath(namespace), "Campaign temp namespace");
+  await SummonSession.loadAt(sessionRoot, namespace);
 }
 
 async function ensureConfinedCampaignDir(

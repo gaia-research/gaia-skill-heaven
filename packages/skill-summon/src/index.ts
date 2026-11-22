@@ -149,7 +149,6 @@ export {
 } from "./campaign/ops/checkpoint.js";
 export {
   classifyCardLane,
-  classifyPublishDenyListClass,
   evaluateSummonGate,
   isExternalUnreviewedSource,
   resolveActiveWorkUnit,

@@ -15,10 +15,6 @@ import {
   DecisionActions,
   EngineOps,
   OperatorVerbs,
-  PUBLISH_CLASS_DENY_LIST,
-  PublishDenyListClasses,
-  assertSkillIndex,
-  buildSkillIndex,
   createCampaignEngineAdapter,
   createCampaignEngineEvent,
   createCampaignOperatorAdapter,
@@ -38,7 +34,6 @@ import {
   verifyCampaignTraceLines,
   type CampaignCharter,
   type CampaignEvent,
-  type SkillIndex,
 } from "../src/index.js";
 
 function makeRecon() {
@@ -76,14 +71,7 @@ function makeCharter(overrides: Partial<CampaignCharter> = {}): CampaignCharter 
 }
 
 describe("U5 core vocabulary, schema, engine, and explain", () => {
-  it("exports frozen T8 publish deny-list classes and non-prescriptive refusal text", () => {
-    expect(PUBLISH_CLASS_DENY_LIST).toEqual([
-      PublishDenyListClasses.publishToExternalChannels,
-      PublishDenyListClasses.secretBearingWrites,
-      PublishDenyListClasses.destructiveInfraMutation,
-      PublishDenyListClasses.schemaQueueMigrations,
-    ]);
-    expect(Object.isFrozen(PUBLISH_CLASS_DENY_LIST)).toBe(true);
+  it("exports frozen gate decisions, refusal codes, and non-prescriptive refusal text", () => {
     expect(Object.isFrozen(CAMPAIGN_GATE_REFUSAL_TEXT)).toBe(true);
     expect(CAMPAIGN_GATE_DECISIONS).toEqual([
       CampaignGateDecisions.allow,
@@ -92,7 +80,7 @@ describe("U5 core vocabulary, schema, engine, and explain", () => {
     ]);
     expect(CAMPAIGN_GATE_REFUSAL_CODES).toEqual([
       CampaignGateRefusalCodes.humanLedAutomatic,
-      CampaignGateRefusalCodes.publishDenyList,
+      CampaignGateRefusalCodes.externalUnreviewedSource,
       CampaignGateRefusalCodes.charterExcluded,
       CampaignGateRefusalCodes.notExecuting,
       CampaignGateRefusalCodes.unitWaitingOnPerson,
@@ -129,43 +117,6 @@ describe("U5 core vocabulary, schema, engine, and explain", () => {
       excludedSkills: ["example/planned-skill"],
     });
     expect(isValidCharterForRecon(recon, overlappingAllowed, 1)).toBe(false);
-  });
-
-  it("validates IndexedSkill.denyListClass in assertSkillIndex", () => {
-    const baseIndex = buildSkillIndex({
-      projection: {
-        generatedAt: "2026-11-19T00:00:00Z",
-        buckets: {
-          email: [
-            {
-              id: "example/publish-skill",
-              name: "Publish Skill",
-              contributor: "example",
-              description: "Sends emails via SMTP",
-              tags: ["email"],
-              links: { github: "https://github.com/example/publish-skill" },
-              invocation: "any",
-              denyListClass: PublishDenyListClasses.publishToExternalChannels,
-            },
-          ],
-        },
-      },
-      source: "https://example.invalid/skills",
-      sourceDigest: "sha256:" + "0".repeat(64),
-      builderVersion: "0.1.0",
-      generatedAt: "2026-11-19T00:00:00Z",
-    });
-
-    expect(() => assertSkillIndex(baseIndex)).not.toThrow();
-    expect(baseIndex.docs[0]?.denyListClass).toBe(
-      PublishDenyListClasses.publishToExternalChannels,
-    );
-
-    const invalidIndex = {
-      ...baseIndex,
-      docs: [{ ...baseIndex.docs[0]!, denyListClass: "not-a-t8-class" }],
-    } as unknown as SkillIndex;
-    expect(() => assertSkillIndex(invalidIndex)).toThrow(/denyListClass/u);
   });
 
   it("folds, verifies, replays, and explains A.summon unplanned events deterministically", () => {

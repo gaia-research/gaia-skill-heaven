@@ -115,9 +115,8 @@ export function normalizeGoalContractInput(
 export async function executeOpen(
   session: { readonly root: string },
   rawInput: unknown,
-  options?: { readonly env?: NodeJS.ProcessEnv },
 ): Promise<CampaignOpenResult> {
-  const opEnv = inspectOperatorEnvironment(options?.env ?? process.env);
+  const opEnv = inspectOperatorEnvironment();
   if (opEnv.multiplexed && !opEnv.optIn) {
     const safe = await readSafeCampaignStateAndDigest(session.root);
     const state = safe.state ?? initialCampaignState();
