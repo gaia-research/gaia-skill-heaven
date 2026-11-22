@@ -1,9 +1,24 @@
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// Fault injection: while `failBindingRename.on` is set, renaming onto session-binding.json fails.
+const failBindingRename = vi.hoisted(() => ({ on: false }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    default: actual,
+    rename: async (from: string, to: string) => {
+      if (failBindingRename.on && String(to).endsWith("session-binding.json")) {
+        throw new Error("injected binding rename failure");
+      }
+      return actual.rename(from, to);
+    },
+  };
+});
 import {
-  AgentOps,
   CampaignStates,
   CAMPAIGN_SESSION_BINDING_FILE,
   CAMPAIGN_SESSION_MANIFEST_FILE,
@@ -36,39 +51,52 @@ afterEach(() => {
   }
 });
 
-const canChmodBlock = process.getuid?.() !== 0;
+const GOAL = {
+  goal: "Bind a campaign to its session",
+  workUniverse: ["packages/skill-summon/src/campaign"],
+  repositories: ["gaia-research/gaia-skill-heaven"],
+  acceptanceCommands: ["npm run typecheck"],
+  humanOnlyOperations: ["merge"],
+  stopConditions: ["any failed verification check"],
+};
 
 describe("session binding is a best-effort step after the committed open (review 2)", () => {
-  it.skipIf(!canChmodBlock)(
-    "a failed binding write leaves the store healthy and the open committed, and the next load binds the campaign",
-    async () => {
-      const session = await makeSession();
-      const manifestPath = path.join(session.root, CAMPAIGN_SESSION_MANIFEST_FILE);
-      const bindingPath = path.join(session.root, CAMPAIGN_DIR_NAME, CAMPAIGN_SESSION_BINDING_FILE);
-      chmodSync(manifestPath, 0o000);
+  it("a failed binding write leaves the store healthy and the open committed, and the next load binds the campaign", async () => {
+    const session = await makeSession();
+    const bindingPath = path.join(session.root, CAMPAIGN_DIR_NAME, CAMPAIGN_SESSION_BINDING_FILE);
 
-      const store = await CampaignStore.load(session.root);
-      const result = await store.append({ channel: "agent", op: AgentOps.open });
-      expect(result.entry.accepted).toBe(true);
-      expect(store.corrupted).toBe(false);
-      expect(store.error).toBeUndefined();
-      expect(existsSync(bindingPath)).toBe(false);
+    const store = await CampaignStore.load(session.root);
+    failBindingRename.on = true;
+    let result;
+    try {
+      result = await store.openCampaign(GOAL);
+    } finally {
+      failBindingRename.on = false;
+    }
+    expect(result.entry.accepted).toBe(true);
+    expect(store.corrupted).toBe(false);
+    expect(store.error).toBeUndefined();
+    expect(existsSync(bindingPath)).toBe(false);
 
-      // The open is committed: the trace holds it and a fresh load is healthy.
-      const traceRaw = readFileSync(path.join(session.root, CAMPAIGN_DIR_NAME, CAMPAIGN_TRACE_FILE), "utf8");
-      expect(traceRaw.trim().split("\n")).toHaveLength(1);
-      const stillBlocked = await CampaignStore.load(session.root);
-      expect(stillBlocked.corrupted).toBe(false);
-      expect(stillBlocked.state.state).toBe(CampaignStates.recon);
-      expect(existsSync(bindingPath)).toBe(false);
+    // The open is committed: the trace holds it and a fresh load is healthy.
+    const traceRaw = readFileSync(path.join(session.root, CAMPAIGN_DIR_NAME, CAMPAIGN_TRACE_FILE), "utf8");
+    expect(traceRaw.trim().split("\n")).toHaveLength(1);
+    failBindingRename.on = true;
+    let stillFailing;
+    try {
+      stillFailing = await CampaignStore.load(session.root);
+    } finally {
+      failBindingRename.on = false;
+    }
+    expect(stillFailing.corrupted).toBe(false);
+    expect(stillFailing.state.state).toBe(CampaignStates.recon);
+    expect(existsSync(bindingPath)).toBe(false);
 
-      // Once the manifest is readable again, the next load repairs the missing binding.
-      chmodSync(manifestPath, 0o600);
-      const recovered = await CampaignStore.load(session.root);
-      expect(recovered.corrupted).toBe(false);
-      expect(existsSync(bindingPath)).toBe(true);
-    },
-  );
+    // Once writes work again, the next load repairs the missing binding.
+    const recovered = await CampaignStore.load(session.root);
+    expect(recovered.corrupted).toBe(false);
+    expect(existsSync(bindingPath)).toBe(true);
+  });
 
   it("a crash between the committed open and the binding write is repaired on load and binds to trace line 0", async () => {
     const session = await makeSession();
@@ -76,7 +104,7 @@ describe("session binding is a best-effort step after the committed open (review
     const bindingPath = path.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE);
 
     const store = await CampaignStore.load(session.root);
-    await store.append({ channel: "agent", op: AgentOps.open });
+    await store.openCampaign(GOAL);
     expect(existsSync(bindingPath)).toBe(true);
 
     // Simulate the crash: everything committed, binding never written.
