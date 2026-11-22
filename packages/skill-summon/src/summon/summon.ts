@@ -997,6 +997,36 @@ async function installSuite(
   const nestedSuites: SuiteAttempt[] = [];
   const failed: string[] = [];
   let succeededComponents = 0;
+  let terminalReason: string | undefined;
+
+  const rootHasOwnSource = Boolean(suiteSkill.links.github);
+  // A suite root's own payload can carry the human-led flag. On a campaign's
+  // automatic path it is read before any component is installed, so a refusal
+  // leaves nothing behind. The result is reused below; order is otherwise
+  // unchanged (this runs only when the payload check is active).
+  let rootResult: InstallOutcome | undefined;
+  if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
+    rootResult = await installSingle(suiteSkill, ctx, viaSuite);
+    if (rootResult.terminal === true) {
+      return {
+        ok: false,
+        installed: rootResult.installed,
+        suites: [
+          {
+            suiteId: suiteSkill.id,
+            totalComponents: components.length,
+            succeededComponents: 0,
+            failedComponents: [suiteSkill.id],
+            rootHasOwnSource,
+            rootInstalled: false,
+            ok: false,
+          },
+        ],
+        ...(rootResult.reason ? { reason: rootResult.reason } : {}),
+        terminal: true,
+      };
+    }
+  }
 
   for (const componentRef of components) {
     const result = await installSkill(
@@ -1007,6 +1037,11 @@ async function installSuite(
     );
     installed.push(...result.installed);
     nestedSuites.push(...result.suites);
+    if (result.terminal === true) {
+      terminalReason = result.reason;
+      failed.push(componentRef);
+      break;
+    }
     if (result.ok) {
       succeededComponents++;
     } else {
@@ -1020,10 +1055,9 @@ async function installSuite(
     }
   }
 
-  const rootHasOwnSource = Boolean(suiteSkill.links.github);
   let rootInstalled = false;
-  if (rootHasOwnSource) {
-    const rootResult = await installSingle(suiteSkill, ctx, viaSuite);
+  if (rootHasOwnSource && terminalReason === undefined) {
+    rootResult ??= await installSingle(suiteSkill, ctx, viaSuite);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
@@ -1049,6 +1083,7 @@ async function installSuite(
     ok,
     installed,
     suites: [...nestedSuites, suite],
+    ...(terminalReason !== undefined ? { terminal: true as const } : {}),
     ...(ok
       ? {}
       : {

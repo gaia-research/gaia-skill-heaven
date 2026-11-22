@@ -2782,6 +2782,45 @@ describe("U5 summon gate under a campaign", () => {
       expect(await unplannedEntries(root)).toEqual([]);
     });
 
+    it("a suite root flagged in its own SKILL.md is refused before any component is installed", async () => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const suiteId = "example/unplanned-suite-skill";
+      const skills = docs.named.buckets.testing!;
+      const suite = skills.find((skill) => skill.id === suiteId)!;
+      const repo = await createLocalSkillRepo(ns, "flagged-suite-root", "unplanned-suite-skill", [
+        "---", "name: unplanned-suite-skill", "disable-model-invocation: true", "---", "# Suite root", "",
+      ].join("\n"));
+      docs.named.buckets.testing = skills.map((skill) =>
+        skill === suite
+          ? {
+              ...suite,
+              // Ranks first for the query below, ahead of the independent planned skill.
+              description: `${suite.description} planned-token-alpha`,
+              tags: [...suite.tags, "planned-token-alpha"],
+              links: { github: `file://${repo}` },
+            }
+          : skill,
+      );
+      const server = await connectLiveServer(docs, "flagged-suite");
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+
+      const result = await server.client.callTool({
+        name: "summon",
+        arguments: { query: "unplanned-suite-token planned-token-alpha", limit: 3, surface: "any" },
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: { code: CampaignGateRefusalCodes.humanLedAutomatic, skillId: suiteId },
+      });
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
     it("a person-requested confirmation still delivers the flagged skill, and only it", async () => {
       const { server, root } = await flaggedPrimaryServer({
         elicit: async () => ({
