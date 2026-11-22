@@ -1,1 +1,0 @@
-<HOME>/.local/bin/claude --model claude-haiku-5-5 --strict-mcp-config --mcp-config <RUN_DIR>/mcp.json --setting-sources project --permission-mode bypassPermissions --plugin-dir <WORKTREE>/plugins/skill-heaven-console --resume 73c2e0cd-0088-49ed-80ee-d2b80ab25d7b

@@ -1,1 +1,0 @@
-<HOME>/.local/bin/claude --model claude-haiku-5-5 --strict-mcp-config --mcp-config <RUN_DIR>/mcp.json --setting-sources project --permission-mode bypassPermissions --resume 9f775eea-cf16-4ff4-9e50-d7ce3326edab --fork-session
