@@ -39,6 +39,7 @@ import {
   HARNESS_SESSION_ID_ENV_VARS,
   reapSessions,
   resolveSession,
+  SummonSession,
   type InstalledSkill,
 } from "../src/summon/session.js";
 
@@ -117,6 +118,10 @@ async function seedPausedCampaign(
   sessionRetention: number,
 ): Promise<void> {
   const opCap = createCampaignOperatorAdapter();
+  // These roots are written by hand under a test namespace; the campaign store
+  // takes a root outside the OS temp directory only after the session layer has
+  // validated it, so do that through the session API itself.
+  await SummonSession.loadAt(sessionRoot, path.dirname(sessionRoot));
   const store = await CampaignStore.load(sessionRoot);
   await store.append({ channel: "agent", op: "open" });
   await store.append({ channel: "agent", op: "recon", recon: reconPayload });
@@ -407,6 +412,9 @@ describe("paused campaign reaper retention (deterministic clock)", () => {
       }),
       "utf8",
     );
+    // Hand-written root: have the session layer validate it, as the campaign
+    // store requires for a root outside the OS temp directory.
+    await SummonSession.loadAt(root, tempRoot);
     return root;
   }
 

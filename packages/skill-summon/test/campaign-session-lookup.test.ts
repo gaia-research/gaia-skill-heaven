@@ -569,11 +569,8 @@ describe("O(1) harness-session lookup and startup scaling", () => {
 
     assertZeroEnumerationAndZeroForeignInspection(crowdedHit.ops, foreignNames);
     expect(crowdedHit.counts).toEqual(emptyHit.counts);
-    // Measured 97 ops with exclusive claim + post-claim revalidation + release.
-    // Of these, 12 are the F23 store-boundary root validation for a root under
-    // an explicit temp namespace (manifest-backed loadAt); a production root is
-    // a direct child of the OS temp directory and takes the 3-op path instead.
-    expect(crowdedHit.ops.length).toBeLessThanOrEqual(105);
+    // Measured 85 ops with exclusive claim + post-claim revalidation + release.
+    expect(crowdedHit.ops.length).toBeLessThanOrEqual(95);
   });
 
   it("performs O(1) lookup on actual MCP server first-call getSession() startup with 1000 foreign roots", async () => {

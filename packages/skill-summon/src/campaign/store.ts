@@ -61,7 +61,7 @@ import {
 import {
   assertConfinedPath,
   assertDisposableSessionRoot,
-  SummonSession,
+  isSessionLayerValidatedRoot,
 } from "../summon/session.js";
 import {
   acquireCampaignStoreClaimForRoot,
@@ -3038,25 +3038,43 @@ async function syncStatusIfNeeded(
 }
 
 async function assertCampaignSessionRoot(sessionRoot: string): Promise<void> {
-  // Cheap lexical test first: a direct child of the OS temp directory is the
-  // production shape and needs no manifest read.
-  if (
-    typeof sessionRoot === "string" &&
-    !sessionRoot.includes("\0") &&
-    path.dirname(path.resolve(sessionRoot)) === path.resolve(tmpdir())
-  ) {
+  if (typeof sessionRoot !== "string" || sessionRoot.includes("\0")) {
+    throw new Error("Campaign store requires a valid disposable session root.");
+  }
+  // Production shape: a direct child of the OS temp directory.
+  if (path.dirname(path.resolve(sessionRoot)) === path.resolve(tmpdir())) {
     await assertDisposableSessionRoot(sessionRoot);
     return;
   }
 
-  // The session API also supports an explicit, isolated temp namespace (a
-  // `tempRoot` argument). Below the OS temp root, require a real session
-  // manifest validated by that API, not just a directory with a matching name
-  // somewhere in the tree.
-  const tempRoot = await realpath(tmpdir());
-  const namespace = path.dirname(path.resolve(sessionRoot));
-  await assertConfinedPath(tempRoot, await realpath(namespace), "Campaign temp namespace");
-  await SummonSession.loadAt(sessionRoot, namespace);
+  // Any other location is valid only if this process's session layer validated
+  // it (the session API's explicit `tempRoot` namespace). A directory that is
+  // merely named like a session and carries a manifest, at any depth under the
+  // temp directory, is not.
+  let rootStat;
+  try {
+    rootStat = await lstat(path.resolve(sessionRoot));
+  } catch {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} is not an existing disposable session directory.`,
+    );
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} must be a real disposable session directory.`,
+    );
+  }
+  const rootReal = await realpath(path.resolve(sessionRoot));
+  if (!isSessionLayerValidatedRoot(rootReal)) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} was not validated by the session layer.`,
+    );
+  }
+  await assertConfinedPath(
+    await realpath(tmpdir()),
+    rootReal,
+    "Campaign session root",
+  );
 }
 
 async function ensureConfinedCampaignDir(

@@ -251,7 +251,7 @@ import {
 
 import { evaluateSummonGate } from "../src/campaign/gate.js";
 import { CAMPAIGN_RECEIPTS_FILE, CampaignStore } from "../src/campaign/store.js";
-import { openSession } from "../src/summon/session.js";
+import { openSession, SummonSession } from "../src/summon/session.js";
 import {
   acquireCampaignStoreClaimForRoot,
   type CampaignStoreClaimBorrow,
@@ -2387,17 +2387,50 @@ process.stdin.on("data", async (chunk) => {
     await symlink(session.root, symlinkToValid);
 
     for (const badRoot of [nonPrefixed, nested, symlinkToValid]) {
-      await expect(CampaignStore.load(badRoot)).rejects.toThrow(/Session root|no session manifest/u);
+      await expect(CampaignStore.load(badRoot)).rejects.toThrow(/[Ss]ession root|no session manifest/u);
       const callback = vi.fn();
       await expect(
         CampaignStore.withExclusiveGateTransaction(badRoot, callback),
-      ).rejects.toThrow(/Session root|no session manifest/u);
+      ).rejects.toThrow(/[Ss]ession root|no session manifest/u);
       expect(callback).not.toHaveBeenCalled();
       await expect(access(path.join(badRoot, "campaign"))).rejects.toMatchObject({ code: "ENOENT" });
     }
 
     expect("saveGoalContract" in CampaignStore.prototype).toBe(false);
     expect("saveReconArtifact" in CampaignStore.prototype).toBe(false);
+  });
+
+  it("F23: a nested session-named directory with a valid manifest is refused until the session layer validates it", async () => {
+    const temp = await mkdtemp(path.join(tmpdir(), "campaign-nested-root-"));
+    cleanupRoots.push(temp);
+    vi.stubEnv("TMPDIR", temp);
+    vi.stubEnv("CLAUDE_CODE_SESSION_ID", undefined);
+    const namespace = path.join(temp, "a", "b");
+    await mkdir(namespace, { recursive: true });
+    const root = path.join(namespace, "skill-summon-session-handmade");
+    await mkdir(root);
+    await writeFile(
+      path.join(root, "session.json"),
+      JSON.stringify({
+        id: "handmade",
+        createdAt: "2026-04-01T00:00:00.000Z",
+        pid: process.pid,
+        skills: [],
+      }),
+      "utf8",
+    );
+
+    const callback = vi.fn();
+    await expect(CampaignStore.load(root)).rejects.toThrow(/not validated by the session layer/u);
+    await expect(
+      CampaignStore.withExclusiveGateTransaction(root, callback),
+    ).rejects.toThrow(/not validated by the session layer/u);
+    expect(callback).not.toHaveBeenCalled();
+    await expect(access(path.join(root, "campaign"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    // The session API's own validation, for its explicit temp namespace, is what vouches for it.
+    await SummonSession.loadAt(root, namespace);
+    expect((await CampaignStore.load(root)).hasTrace).toBe(false);
   });
 
   it("F24 (D-043): enforces full structural receipt verification and proves no transition, closure, or gate relies on stored replayed status", async () => {

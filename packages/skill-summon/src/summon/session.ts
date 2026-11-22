@@ -553,6 +553,19 @@ export async function assertDisposableSessionRoot(
   await resolveValidatedDisposableSessionRoot(root, tempRoot);
 }
 
+/**
+ * Real paths of roots this process's session layer has validated as disposable
+ * children of the temp root it was given (the OS temp directory, or the
+ * explicit `tempRoot` seam). The campaign store consults it so a root under a
+ * non-default namespace is accepted only if the session layer vouched for it,
+ * never because a directory names itself like a session.
+ */
+const sessionLayerValidatedRoots = new Set<string>();
+
+export function isSessionLayerValidatedRoot(realRoot: string): boolean {
+  return sessionLayerValidatedRoots.has(realRoot);
+}
+
 async function resolveValidatedDisposableSessionRoot(
   root: string,
   tempRoot: string = tmpdir(),
@@ -594,6 +607,7 @@ async function resolveValidatedDisposableSessionRoot(
       `Session root ${root} resolves outside the disposable temp-root namespace.`,
     );
   }
+  sessionLayerValidatedRoots.add(rootReal);
   return rootReal;
 }
 
