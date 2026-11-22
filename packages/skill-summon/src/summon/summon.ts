@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { lstat, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -34,6 +34,7 @@ import {
 import type { NamedSkill } from "../domain/types.js";
 import { loadArborIdentityContext } from "../data/arbor-identity-source.js";
 import { loadArborPublication } from "../data/arbor-source.js";
+import { readSkillFrontmatter } from "../data/fleet-source.js";
 import type { ResolvedIndex } from "../data/skill-index-source.js";
 import { starCount } from "../service.js";
 import type { GaiaService } from "../service.js";
@@ -64,6 +65,16 @@ export type SummonGateCandidate = {
   doc: IndexedSkill | undefined;
   skill: NamedSkill | undefined;
   arbor: ArborSubjectReport;
+  /** Rechecking the retrieved SKILL.md immediately before delivery. */
+  fromPayload?: true;
+  /** With `fromPayload`: why that SKILL.md could not be read (no paths). */
+  payloadUninspectable?: string;
+  /**
+   * With `fromPayload`: the copy being checked is already in the session (an
+   * earlier summon put it there). The gate may evaluate it but must not record a
+   * refusal or a prompt: nothing is being delivered.
+   */
+  resident?: true;
 };
 
 export type SummonBeforeMaterializeContext = {
@@ -78,7 +89,15 @@ export type SummonBeforeMaterializeContext = {
 
 export type SummonGateCheckResult =
   | { allow: true }
-  | { allow: false; reason?: string | undefined };
+  | {
+      allow: false;
+      reason?: string | undefined;
+      /**
+       * The refusal ends this summon call: no further candidate is materialized.
+       * Used when the primary candidate is refused after its payload was read.
+       */
+      terminal?: boolean | undefined;
+    };
 
 export type SummonOptions = {
   query: string;
@@ -120,6 +139,14 @@ export type SummonOptions = {
   canMaterializeSkill?:
     | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
     | undefined;
+  /**
+   * Deliver only this candidate: every other ranked candidate is left alone.
+   * Used for the re-run a person's confirmation authorizes, which covers the one
+   * skill they were asked about and nothing else.
+   */
+  onlySkillId?: string | undefined;
+  /** Inspect payload frontmatter only for an active campaign's automatic summons. */
+  inspectPayloadInvocation?: ((skillId: string) => boolean) | undefined;
   /** Post-materialization hook invoked inside the lock before release. */
   onAfterMaterialize?:
     | ((outcome: SummonOutcome) => void | Promise<void>)
@@ -264,6 +291,7 @@ type InstallContext = {
   canMaterializeSkill?:
     | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
     | undefined;
+  inspectPayloadInvocation?: SummonOptions["inspectPayloadInvocation"];
 };
 
 type InstallOutcome = {
@@ -271,6 +299,8 @@ type InstallOutcome = {
   installed: InstalledSkill[];
   suites: SuiteAttempt[];
   reason?: string;
+  /** A terminal gate refusal: the candidate loop stops here. */
+  terminal?: true;
 };
 
 /**
@@ -300,6 +330,8 @@ export async function summon(
     withMaterializationLock,
     onBeforeMaterialize,
     canMaterializeSkill,
+    inspectPayloadInvocation,
+    onlySkillId,
     onAfterMaterialize,
   }: SummonOptions,
 ): Promise<SummonOutcome> {
@@ -545,6 +577,7 @@ export async function summon(
       index: resolved.index,
       arborFor,
       canMaterializeSkill,
+      inspectPayloadInvocation,
     };
     const summoned: InstalledSkill[] = [];
     const skipped: SkippedCandidate[] = [];
@@ -553,6 +586,7 @@ export async function summon(
 
     for (const candidate of candidates) {
       if (successCount >= limit) break;
+      if (onlySkillId !== undefined && candidate.id !== onlySkillId) continue;
 
       const outcome = await installSkill(candidate.id, ctx, new Set());
       summoned.push(...outcome.installed);
@@ -566,6 +600,7 @@ export async function summon(
           name: candidate.name,
           reason: outcome.reason ?? "install failed",
         });
+        if (outcome.terminal === true) break;
       }
     }
 
@@ -753,12 +788,18 @@ function checkMaterializeGate(
   skill: NamedSkill,
   doc: IndexedSkill | undefined,
   ctx: InstallContext,
+  fromPayload?: true,
+  payloadUninspectable?: string,
+  resident?: true,
 ): InstallOutcome | null {
   if (!ctx.canMaterializeSkill) return null;
   const check = ctx.canMaterializeSkill({
     doc,
     skill,
     arbor: ctx.arborFor(skill.id, "not-materialized"),
+    ...(fromPayload ? { fromPayload } : {}),
+    ...(payloadUninspectable !== undefined ? { payloadUninspectable } : {}),
+    ...(resident ? { resident } : {}),
   });
   if (check.allow) return null;
   return {
@@ -766,7 +807,51 @@ function checkMaterializeGate(
     installed: [],
     suites: [],
     reason: check.reason ?? `Skill '${skill.id}' refused by campaign gate`,
+    ...(check.terminal === true ? { terminal: true as const } : {}),
   };
+}
+
+async function checkPayloadInvocation(
+  payloadPath: string,
+  skill: NamedSkill,
+  doc: IndexedSkill | undefined,
+  ctx: InstallContext,
+  confinedRoot = payloadPath,
+  resident?: true,
+): Promise<InstallOutcome | null> {
+  const skillFile = path.join(payloadPath, "SKILL.md");
+  let frontmatter: Record<string, string>;
+  let uninspectable: string | undefined;
+  try {
+    try {
+      await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
+    } catch {
+      throw new Error("SKILL.md resolves outside the skill directory");
+    }
+    if (!(await lstat(skillFile)).isFile()) {
+      throw new Error("SKILL.md is not a regular file");
+    }
+    frontmatter = readSkillFrontmatter(await readFile(skillFile, "utf8"));
+  } catch (error) {
+    uninspectable =
+      error instanceof Error && error.message.startsWith("SKILL.md ")
+        ? error.message
+        : "SKILL.md could not be read";
+    frontmatter = {};
+  }
+  const outcome = checkMaterializeGate(
+    { ...skill, frontmatter },
+    doc,
+    ctx,
+    true,
+    uninspectable,
+    resident,
+  );
+  if (outcome === null && uninspectable !== undefined) {
+    // Fail closed even if the gate did not refuse: nothing unread is delivered.
+    return { ok: false, installed: [], suites: [], reason: uninspectable };
+  }
+  return outcome;
 }
 
 function toNamedSkill(doc: IndexedSkill): NamedSkill {
@@ -789,7 +874,6 @@ function toNamedSkill(doc: IndexedSkill): NamedSkill {
     ...(doc.installability ? { installability: doc.installability } : {}),
     ...(doc.trust.trustNumber === undefined ? {} : { trustMagnitude: doc.trust.trustNumber }),
     ...(doc.trust.grade ? { overallTrustGrade: doc.trust.grade } : {}),
-    ...(doc.denyListClass ? { denyListClass: doc.denyListClass } : {}),
     ...(doc.registryOnly ? { installable: false } : {}),
   };
 }
@@ -957,6 +1041,36 @@ async function installSuite(
   const nestedSuites: SuiteAttempt[] = [];
   const failed: string[] = [];
   let succeededComponents = 0;
+  let terminalReason: string | undefined;
+
+  const rootHasOwnSource = Boolean(suiteSkill.links.github);
+  // A suite root's own payload can carry the human-led flag. On a campaign's
+  // automatic path it is read before any component is installed, so a refusal
+  // leaves nothing behind. The result is reused below; order is otherwise
+  // unchanged (this runs only when the payload check is active).
+  let rootResult: InstallOutcome | undefined;
+  if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
+    rootResult = await installSingle(suiteSkill, ctx, viaSuite);
+    if (rootResult.terminal === true) {
+      return {
+        ok: false,
+        installed: rootResult.installed,
+        suites: [
+          {
+            suiteId: suiteSkill.id,
+            totalComponents: components.length,
+            succeededComponents: 0,
+            failedComponents: [suiteSkill.id],
+            rootHasOwnSource,
+            rootInstalled: false,
+            ok: false,
+          },
+        ],
+        ...(rootResult.reason ? { reason: rootResult.reason } : {}),
+        terminal: true,
+      };
+    }
+  }
 
   for (const componentRef of components) {
     const result = await installSkill(
@@ -967,6 +1081,11 @@ async function installSuite(
     );
     installed.push(...result.installed);
     nestedSuites.push(...result.suites);
+    if (result.terminal === true) {
+      terminalReason = result.reason;
+      failed.push(componentRef);
+      break;
+    }
     if (result.ok) {
       succeededComponents++;
     } else {
@@ -980,10 +1099,9 @@ async function installSuite(
     }
   }
 
-  const rootHasOwnSource = Boolean(suiteSkill.links.github);
   let rootInstalled = false;
-  if (rootHasOwnSource) {
-    const rootResult = await installSingle(suiteSkill, ctx, viaSuite);
+  if (rootHasOwnSource && terminalReason === undefined) {
+    rootResult ??= await installSingle(suiteSkill, ctx, viaSuite);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
@@ -1009,6 +1127,7 @@ async function installSuite(
     ok,
     installed,
     suites: [...nestedSuites, suite],
+    ...(terminalReason !== undefined ? { terminal: true as const } : {}),
     ...(ok
       ? {}
       : {
@@ -1119,6 +1238,22 @@ async function installSingle(
     .reverse()
     .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
   if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(
+        resident.path, skill, doc, ctx, ctx.session.root, true,
+      );
+      if (payloadGate) {
+        // Already in this session from an earlier summon: not re-refused (the
+        // files stay, and nothing is recorded as an automatic summon), and not
+        // delivered again on the automatic path either.
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Skill '${skill.id}' is already present in this session from an earlier summon; it is not delivered again on the automatic path.`,
+        };
+      }
+    }
     const base: Omit<InstalledSkill, "card"> = {
       ...installedTrust(skill),
       id: skill.id,
@@ -1236,6 +1371,11 @@ async function installSingle(
         suites: [],
         reason: `no SKILL.md at ${sourceSkillPath}.`,
       };
+    }
+
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
+      if (payloadGate) return payloadGate;
     }
 
     const cloneSeconds = elapsedSeconds(sourceStartedAt);

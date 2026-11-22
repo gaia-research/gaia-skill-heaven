@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { appendFile, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -62,7 +63,11 @@ import {
   type WorkUnitQueueState,
 } from "skill-zero";
 
-import { assertConfinedPath } from "../summon/session.js";
+import {
+  assertConfinedPath,
+  assertDisposableSessionRoot,
+  isSessionLayerValidatedRoot,
+} from "../summon/session.js";
 import {
   acquireCampaignStoreClaimForRoot,
   assertCampaignStoreClaimBorrowActive,
@@ -604,53 +609,6 @@ export class CampaignStore {
     return this.#recordSha256;
   }
 
-  async saveGoalContract(
-    contract: CampaignGoalContract,
-  ): Promise<CampaignGoalContract> {
-    const parsed = parseCampaignGoalContract(contract);
-    if (!parsed) {
-      throw new Error("Invalid campaign goal contract.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.goalPath,
-      "Campaign goal contract",
-    );
-    const tmpPath = path.join(
-      this.campaignDir,
-      `.${CAMPAIGN_GOAL_FILE}.tmp-${process.pid}-${randomUUID()}`,
-    );
-    let renamed = false;
-    try {
-      await writeFile(tmpPath, `${JSON.stringify(parsed, null, 2)}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-        flag: "wx",
-      });
-      try {
-        const targetStat = await lstat(this.goalPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign goal contract must be a regular file: ${this.goalPath}`,
-          );
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw error;
-        }
-      }
-      await rename(tmpPath, this.goalPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm(tmpPath, { force: true }).catch(() => {});
-      }
-    }
-    this.#goalContract = parsed;
-    return parsed;
-  }
-
   async loadGoalContract(): Promise<CampaignGoalContract | null> {
     if (this.#corrupted) {
       throw new Error(
@@ -676,54 +634,6 @@ export class CampaignStore {
     this.#goalContract = disk.goalContract;
     this.#reconArtifact = disk.reconArtifact;
     return disk.goalContract;
-  }
-
-  async saveReconArtifact<T>(record: T): Promise<T> {
-    const serialized = JSON.stringify(record, null, 2);
-    if (serialized === undefined) {
-      throw new Error("Campaign recon artifact is not JSON-serializable.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.reconPath,
-      "Campaign recon artifact",
-    );
-    const tmpPath = path.join(
-      this.campaignDir,
-      `.${CAMPAIGN_RECON_FILE}.tmp-${process.pid}-${randomUUID()}`,
-    );
-    let renamed = false;
-    try {
-      await writeFile(tmpPath, `${serialized}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-        flag: "wx",
-      });
-      try {
-        const targetStat = await lstat(this.reconPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign recon artifact must be a regular file: ${this.reconPath}`,
-          );
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw error;
-        }
-      }
-      await rename(tmpPath, this.reconPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm(tmpPath, { force: true }).catch(() => {});
-      }
-    }
-    const parsedEnvelope = parsePersistedReconArtifactStore(record);
-    if (parsedEnvelope) {
-      this.#reconArtifact = parsedEnvelope;
-    }
-    return record;
   }
 
   async loadReconArtifact(
@@ -765,6 +675,7 @@ export class CampaignStore {
     sessionRoot: string,
     options: CampaignStoreLoadOptions = {},
   ): Promise<CampaignStore> {
+    await assertCampaignSessionRoot(sessionRoot);
     const refreshStatus = options.refreshStatus ?? true;
     const claimBorrow = options.claimBorrow;
     const verificationOptions: CampaignVerificationOptions = {
@@ -892,6 +803,7 @@ export class CampaignStore {
         | null;
     }) => Promise<T>,
   ): Promise<T> {
+    await assertCampaignSessionRoot(sessionRoot);
     return runWithGateTransactionQueue(sessionRoot, async () => {
       const campaignDir = path.join(sessionRoot, CAMPAIGN_DIR_NAME);
       const statusPath = path.join(campaignDir, CAMPAIGN_STATUS_FILE);
@@ -3162,6 +3074,46 @@ async function syncStatusIfNeeded(
   await writeFile(statusPath, expectedText, "utf8");
 }
 
+async function assertCampaignSessionRoot(sessionRoot: string): Promise<void> {
+  if (typeof sessionRoot !== "string" || sessionRoot.includes("\0")) {
+    throw new Error("Campaign store requires a valid disposable session root.");
+  }
+  // Production shape: a direct child of the OS temp directory.
+  if (path.dirname(path.resolve(sessionRoot)) === path.resolve(tmpdir())) {
+    await assertDisposableSessionRoot(sessionRoot);
+    return;
+  }
+
+  // Any other location is valid only if this process's session layer validated
+  // it (the session API's explicit `tempRoot` namespace). A directory that is
+  // merely named like a session and carries a manifest, at any depth under the
+  // temp directory, is not.
+  let rootStat;
+  try {
+    rootStat = await lstat(path.resolve(sessionRoot));
+  } catch {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} is not an existing disposable session directory.`,
+    );
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} must be a real disposable session directory.`,
+    );
+  }
+  const rootReal = await realpath(path.resolve(sessionRoot));
+  if (!isSessionLayerValidatedRoot(rootReal)) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} was not validated by the session layer.`,
+    );
+  }
+  await assertConfinedPath(
+    await realpath(tmpdir()),
+    rootReal,
+    "Campaign session root",
+  );
+}
+
 async function ensureConfinedCampaignDir(
   sessionRoot: string,
   campaignDir: string,
@@ -4184,11 +4136,30 @@ function verifyReceiptsSnapshot(
       r.command === tr.command &&
       r.outputSha256 === tr.outputSha256 &&
       r.exitCode === tr.exitCode;
-    const matchesReplayed =
-      r.status !== ReceiptStatuses.replayed ||
-      (r.replayedExitCode === tr.exitCode &&
-        r.replayedOutputSha256 === tr.outputSha256);
-    if (!matchesBase || !matchesReplayed) {
+    // D-043: verify full receipt structure matching `--campaign-replay-receipts`
+    // (`packages/core/src/cli.ts`). Stored `replayed` status is a CLI record
+    // only and never authoritative evidence.
+    // One rule for both branches: the trace keeps the receipt as attested (an
+    // honest replay upgrades only receipts.jsonl), so a trace receipt that is
+    // not attested matches neither stored status.
+    let matchesStatusAndReplay = false;
+    if (tr.status === ReceiptStatuses.attested) {
+      if (r.status === ReceiptStatuses.attested) {
+        matchesStatusAndReplay =
+          r.replayedExitCode === undefined &&
+          r.replayedOutputSha256 === undefined;
+      } else if (r.status === ReceiptStatuses.replayed) {
+        matchesStatusAndReplay =
+          typeof r.replayedExitCode === "number" &&
+          Number.isSafeInteger(r.replayedExitCode) &&
+          r.replayedExitCode >= 0 &&
+          r.replayedExitCode === tr.exitCode &&
+          typeof r.replayedOutputSha256 === "string" &&
+          /^[0-9a-f]{64}$/.test(r.replayedOutputSha256) &&
+          r.replayedOutputSha256 === tr.outputSha256;
+      }
+    }
+    if (!matchesBase || !matchesStatusAndReplay) {
       return {
         ok: false,
         error: `Campaign receipt at ${i} does not match verified trace event`,

@@ -12,11 +12,13 @@ import {
   type SummonSurface,
 } from "skill-zero";
 import { CAMPAIGN_DIR_NAME, CampaignStore } from "../campaign/store.js";
-import type { ElicitationClient } from "../campaign/operator.js";
+import {
+  inspectOperatorEnvironment,
+  type ElicitationClient,
+} from "../campaign/operator.js";
 import { buildCampaignDigest, type CampaignDigest } from "../campaign/ops/status.js";
 import {
   evaluateSummonGate,
-  isExternalUnreviewedSource,
   resolveActiveWorkUnit,
   resolveGateCard,
   type GateCardLane,
@@ -513,6 +515,12 @@ export function createSkillSummonMcpServer({
         type GateRefusalState = {
           decision: Extract<SummonGateDecision, { allowed: false }>;
           skillId: string;
+          /**
+           * True when a person-confirmation prompt would be offered for this
+           * refusal (whether or not a client can show it). Only such a refusal
+           * can be mislabelled by a multiplexer that closes the prompt.
+           */
+          promptEligible: boolean;
         };
         type PendingPersonElicitation = {
           skillId: string;
@@ -542,78 +550,82 @@ export function createSkillSummonMcpServer({
               Parameters<Parameters<typeof CampaignStore.withExclusiveGateTransaction>[1]>[0]["appendHeld"]
             > | null;
           } | null = null;
-          let txMeta: {
-            indexOrigin: "committed" | "fetched";
-            source: string;
-            canonical: boolean;
-          } | null = null;
+          let txSource = "";
+          let primarySkillId: string | undefined;
+          const requestPathFor = (skillId: string): GateRequestPath =>
+            trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId === skillId
+              ? "person-requested"
+              : "automatic";
 
           const evaluateLockedCandidate = (
             candidate: SummonGateCandidate,
             isPrimary: boolean,
           ): SummonGateCheckResult => {
+            // A copy that is already in the session is evaluated but never
+            // recorded: no refusal, no prompt, no terminal stop.
+            const dry = candidate.resident === true;
             if (!txActive) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
             if (!skillId) return { allow: true };
 
-            const externalUnreviewedSource = isExternalUnreviewedSource({
-              skillId,
-              indexOrigin: txMeta?.indexOrigin ?? null,
-              source: txMeta?.source ?? null,
-              canonical: txMeta?.canonical ?? null,
-              hasReviewedDenyListClass: Boolean(
-                candidate.doc?.denyListClass ?? candidate.skill?.denyListClass,
-              ),
-            });
+            // One approved manifest for the card and for the gate.
+            const approvedManifest = txActive.store.state.approved
+              ? txActive.charterStrategy?.manifest ?? null
+              : null;
             const card = resolveGateCard({
               skillId,
               doc: candidate.doc ?? null,
               skill: candidate.skill ?? null,
               arbor: candidate.arbor,
-              manifest: txActive.charterStrategy?.manifest ?? null,
-              externalUnreviewedSource,
+              approvedManifest,
+              source: txSource,
+              ...(candidate.payloadUninspectable !== undefined
+                ? { payloadUninspectable: candidate.payloadUninspectable }
+                : {}),
             });
-            const requestPathForSkill: GateRequestPath =
-              trustedBaseRequestPath === "person-requested" ||
-              (confirmedPersonSkillId !== null && confirmedPersonSkillId === skillId)
-                ? "person-requested"
-                : "automatic";
-
             const gateDecision = evaluateSummonGate({
               hasCampaign: true,
               campaignState: txActive.store.state,
               unit: txActive.gateUnit,
               card,
-              requestPath: requestPathForSkill,
-              manifest: txActive.charterStrategy?.manifest ?? null,
+              requestPath: requestPathFor(skillId),
+              manifest: approvedManifest,
             });
             const isCharterExcluded =
               txActive.store.state.charter?.excludedSkills?.includes(skillId) ??
               false;
+            if (dry && gateDecision.decision === CampaignGateDecisions.refuse) {
+              return { allow: false, reason: gateDecision.reason };
+            }
             if (gateDecision.decision === CampaignGateDecisions.refuse) {
-              if (
+              // Refused after its payload was read: nothing else is delivered in this call.
+              const refused: SummonGateCheckResult = {
+                allow: false,
+                reason: gateDecision.reason,
+                ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}),
+              };
+              const promptEligible =
                 isPrimary &&
                 !isCharterExcluded &&
                 confirmedPersonSkillId === null &&
                 !resolveSummonRequestPath &&
                 surface === "any" &&
-                effectiveElicit !== undefined &&
-                gateDecision.code !== CampaignGateRefusalCodes.charterExcluded
-              ) {
+                gateDecision.code !== CampaignGateRefusalCodes.charterExcluded;
+              if (promptEligible && effectiveElicit !== undefined) {
                 pendingElicitation = {
                   skillId,
                   lane: card.lane,
                   campaignState: txActive.store.state.state,
                   automaticDecision: gateDecision,
                 };
-                return { allow: false, reason: gateDecision.reason };
+                return refused;
               }
               if (isPrimary) {
-                refusals.primary = { decision: gateDecision, skillId };
+                refusals.primary = { decision: gateDecision, skillId, promptEligible };
               } else {
-                refusals.fallback ??= { decision: gateDecision, skillId };
+                refusals.fallback ??= { decision: gateDecision, skillId, promptEligible: false };
               }
-              return { allow: false, reason: gateDecision.reason };
+              return refused;
             }
             if (gateDecision.unplanned) {
               unplannedSkillIds.add(skillId);
@@ -623,6 +635,7 @@ export function createSkillSummonMcpServer({
 
           const outcome = await summon(service, session, {
             ...summonArgs,
+            ...(confirmedPersonSkillId === null ? {} : { onlySkillId: confirmedPersonSkillId }),
             withMaterializationLock: (runInstall) =>
               CampaignStore.withExclusiveGateTransaction(
                 session.root,
@@ -672,14 +685,9 @@ export function createSkillSummonMcpServer({
               candidates,
               filtered,
               ranking,
-              arbor,
             }) => {
-              txMeta = {
-                indexOrigin: ranking.indexOrigin,
-                source: ranking.source,
-                canonical: arbor.corpus.canonical,
-              };
               if (!txActive) return { allow: true };
+              txSource = ranking.source;
 
               const topId = topRanked?.doc?.id ?? topRanked?.skill?.id;
               const topWasFiltered =
@@ -691,20 +699,18 @@ export function createSkillSummonMcpServer({
                   doc: topRanked.doc ?? null,
                   skill: topRanked.skill ?? null,
                   arbor: topRanked.arbor,
-                  manifest: txActive.charterStrategy?.manifest ?? null,
+                  approvedManifest: txActive.store.state.approved
+                    ? txActive.charterStrategy?.manifest ?? null
+                    : null,
+                  source: txSource,
                 });
                 const topExcluded =
                   txActive.store.state.charter?.excludedSkills?.includes(topId) ??
                   false;
-                const topPath: GateRequestPath =
-                  trustedBaseRequestPath === "person-requested" ||
-                  (confirmedPersonSkillId !== null &&
-                    confirmedPersonSkillId === topId)
-                    ? "person-requested"
-                    : "automatic";
                 if (
-                  (topPath === "automatic" &&
-                    (topCard.lane === "human-led" || topCard.denyListClass !== null)) ||
+                  (requestPathFor(topId) === "automatic" &&
+                    (topCard.lane === "human-led" ||
+                      topCard.externalUnreviewedSource === true)) ||
                   topExcluded
                 ) {
                   return evaluateLockedCandidate(topRanked, true);
@@ -715,10 +721,17 @@ export function createSkillSummonMcpServer({
                 candidates[0] ??
                 (noMatch?.reason === "all_filtered" ? filtered[0] : undefined);
               if (!primary) return { allow: true };
+              primarySkillId = primary.doc?.id ?? primary.skill?.id;
               return evaluateLockedCandidate(primary, true);
             },
+            inspectPayloadInvocation: (skillId) =>
+              txActive !== null && requestPathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) =>
-              evaluateLockedCandidate(candidate, false),
+              evaluateLockedCandidate(
+                candidate,
+                candidate.fromPayload === true &&
+                  (candidate.doc?.id ?? candidate.skill?.id) === primarySkillId,
+              ),
             onAfterMaterialize: async (installedOutcome) => {
               if (!txActive || txActive.store.corrupted || !txActive.appendHeld) {
                 return;
@@ -770,44 +783,46 @@ export function createSkillSummonMcpServer({
         let attempt = await runLockedSummon(null);
         if (attempt.pendingElicitation !== null && effectiveElicit !== undefined) {
           const pending = attempt.pendingElicitation;
+          const opEnv = inspectOperatorEnvironment();
           let confirmed = false;
-          try {
-            const response = await effectiveElicit({
-              message:
-                `Explicit person confirmation required to summon "${pending.skillId}" ` +
-                `(lane=${pending.lane}, state=${pending.campaignState}). ` +
-                `Enter "${pending.skillId}" to confirm.`,
-              requestedSchema: {
-                type: "object",
-                properties: {
-                  confirmSkillId: {
-                    type: "string",
-                    title: "Skill ID",
-                    description: `Enter "${pending.skillId}" to confirm explicit person-requested summon.`,
+          // No prompt when the multiplexer closes it, or when this call already
+          // delivered something: the refusal is still recorded below.
+          if (
+            attempt.outcome.summoned.length === 0 &&
+            (!opEnv.multiplexed || opEnv.optIn)
+          ) {
+            try {
+              const response = await effectiveElicit({
+                message:
+                  `Explicit person confirmation required to summon "${pending.skillId}" ` +
+                  `(lane=${pending.lane}, state=${pending.campaignState}). ` +
+                  `Enter "${pending.skillId}" to confirm.`,
+                requestedSchema: {
+                  type: "object",
+                  properties: {
+                    confirmSkillId: {
+                      type: "string",
+                      title: "Skill ID",
+                      description: `Enter "${pending.skillId}" to confirm explicit person-requested summon.`,
+                    },
                   },
+                  required: ["confirmSkillId"],
                 },
-                required: ["confirmSkillId"],
-              },
-            });
-            confirmed =
-              response.action === ElicitationActions.accept &&
-              response.content?.confirmSkillId === pending.skillId;
-          } catch {
-            confirmed = false;
+              });
+              confirmed =
+                response.action === ElicitationActions.accept &&
+                response.content?.confirmSkillId === pending.skillId;
+            } catch {
+              confirmed = false;
+            }
           }
           if (confirmed) {
             attempt = await runLockedSummon(pending.skillId);
           } else {
-            attempt = {
-              ...attempt,
-              pendingElicitation: null,
-              refusals: {
-                primary: {
-                  decision: pending.automaticDecision,
-                  skillId: pending.skillId,
-                },
-                fallback: attempt.refusals.fallback,
-              },
+            attempt.refusals.primary = {
+              decision: pending.automaticDecision,
+              skillId: pending.skillId,
+              promptEligible: true,
             };
           }
         }
@@ -825,8 +840,19 @@ export function createSkillSummonMcpServer({
           attempt.refusals.primary ??
           (attempt.outcome.summoned.length === 0 ? attempt.refusals.fallback : null);
         if (activeRefusal !== null) {
+          const opEnv = inspectOperatorEnvironment();
+          const decisionToReturn =
+            activeRefusal.promptEligible && opEnv.multiplexed && !opEnv.optIn
+              ? {
+                  ...activeRefusal.decision,
+                  reason:
+                    `${activeRefusal.decision.reason} A terminal multiplexer ` +
+                    `(${opEnv.detectedMultiplexerVars.join(", ")}) is active in the server environment; ` +
+                    `this campaign cannot be decided or stopped in this environment.`,
+                }
+              : activeRefusal.decision;
           return gateRefusalResult(
-            activeRefusal.decision,
+            decisionToReturn,
             attempt.txDigest,
             activeRefusal.skillId,
             attempt.txCampaignState,

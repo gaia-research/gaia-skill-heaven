@@ -154,7 +154,6 @@ export {
 } from "./campaign/render.js";
 export {
   classifyCardLane,
-  classifyPublishDenyListClass,
   evaluateSummonGate,
   isExternalUnreviewedSource,
   resolveActiveWorkUnit,

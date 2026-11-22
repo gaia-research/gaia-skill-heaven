@@ -45,6 +45,7 @@ import {
   type GaiaRegistryDocuments,
 } from "../src/index.js";
 import { CAMPAIGN_DIR_NAME, CAMPAIGN_TRACE_FILE } from "../src/campaign/store.js";
+import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { executeNext } from "../src/campaign/ops/next.js";
 import { SummonSession, type SessionManifest } from "../src/summon/session.js";
 
@@ -347,9 +348,22 @@ async function connectLiveServer(
   docs: GaiaRegistryDocuments,
   clientName: string,
 ) {
-  const service = new GaiaService(new InMemoryGaiaRegistrySource(docs), {
-    now: () => new Date("2026-11-19T12:00:00Z"),
-  });
+  // The fixture stands in for the canonical Tree: the source rule (D-047, Rule 3)
+  // refuses automatic summons from any other source before the charter exclusion
+  // (Rule 4) is reached, and this test is about the exclusion and human-led rules.
+  const registry = new InMemoryGaiaRegistrySource(docs);
+  const service = new GaiaService(
+    {
+      async load() {
+        const snapshot = await registry.load();
+        return {
+          ...snapshot,
+          source: { ...snapshot.source, rootUrl: DEFAULT_SKILL_SOURCE },
+        };
+      },
+    },
+    { now: () => new Date("2026-11-19T12:00:00Z") },
+  );
   const server = createSkillSummonMcpServer({
     service,
     version: "0.0.0",
@@ -594,7 +608,6 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
         card: {
           skillId: "example/human-led-skill",
           lane: "human-led",
-          denyListClass: null,
         },
         requestPath: "automatic",
         manifest,
@@ -614,7 +627,6 @@ describe("F1: real summon gate enforcement for human-led and excluded skills", (
         card: {
           skillId: "example/excluded-skill",
           lane: "model-led",
-          denyListClass: null,
         },
         requestPath: "automatic",
         manifest,

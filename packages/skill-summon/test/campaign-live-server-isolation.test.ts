@@ -16,6 +16,7 @@ import {
 } from "skill-zero";
 
 import { CampaignStore } from "../src/campaign/store.js";
+import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import {
   createSkillSummonMcpServer,
   GaiaService,
@@ -178,9 +179,21 @@ async function connectLiveServer(
   client: Client;
   close: () => Promise<void>;
 }> {
-  const service = new GaiaService(new InMemoryGaiaRegistrySource(docs), {
-    now: () => new Date("2026-07-16T12:00:00Z"),
-  });
+  // The fixture stands in for the canonical Tree: the source rule (D-047) refuses
+  // automatic summons from any other source, and this test is about isolation.
+  const registry = new InMemoryGaiaRegistrySource(docs);
+  const service = new GaiaService(
+    {
+      async load() {
+        const snapshot = await registry.load();
+        return {
+          ...snapshot,
+          source: { ...snapshot.source, rootUrl: DEFAULT_SKILL_SOURCE },
+        };
+      },
+    },
+    { now: () => new Date("2026-07-16T12:00:00Z") },
+  );
   const server = createSkillSummonMcpServer({ service, version: "0.0.0" });
   const client = new Client({ name: clientName, version: "1.0.0" });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
