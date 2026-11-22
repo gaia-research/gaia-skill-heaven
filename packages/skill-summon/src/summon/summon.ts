@@ -139,6 +139,12 @@ export type SummonOptions = {
   canMaterializeSkill?:
     | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
     | undefined;
+  /**
+   * Deliver only this candidate: every other ranked candidate is left alone.
+   * Used for the re-run a person's confirmation authorizes, which covers the one
+   * skill they were asked about and nothing else.
+   */
+  onlySkillId?: string | undefined;
   /** Inspect payload frontmatter only for an active campaign's automatic summons. */
   inspectPayloadInvocation?: ((skillId: string) => boolean) | undefined;
   /** Post-materialization hook invoked inside the lock before release. */
@@ -325,6 +331,7 @@ export async function summon(
     onBeforeMaterialize,
     canMaterializeSkill,
     inspectPayloadInvocation,
+    onlySkillId,
     onAfterMaterialize,
   }: SummonOptions,
 ): Promise<SummonOutcome> {
@@ -579,6 +586,7 @@ export async function summon(
 
     for (const candidate of candidates) {
       if (successCount >= limit) break;
+      if (onlySkillId !== undefined && candidate.id !== onlySkillId) continue;
 
       const outcome = await installSkill(candidate.id, ctx, new Set());
       summoned.push(...outcome.installed);

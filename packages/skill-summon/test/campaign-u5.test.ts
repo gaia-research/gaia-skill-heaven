@@ -2914,6 +2914,22 @@ describe("U5 summon gate under a campaign", () => {
       expect(await unplannedEntries(root)).toEqual([]);
     });
 
+    it("a confirmed re-run with limit 3 delivers only the confirmed skill", async () => {
+      const { server, root } = await flaggedPrimaryServer({
+        elicit: async () => ({
+          action: ElicitationActions.accept, content: { confirmSkillId: FLAGGED },
+        }),
+      });
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 3, surface: "any" },
+      });
+      expect(result.isError).toBeFalsy();
+      const body = result.structuredContent as { summoned: Array<{ id: string }> };
+      expect(body.summoned.map((skill) => skill.id)).toEqual([FLAGGED]);
+      expect(await listInstalledSkillDirs(root)).toEqual(["example__unplanned-skill"]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
     it("a person-requested confirmation still delivers the flagged skill, and only it", async () => {
       const { server, root } = await flaggedPrimaryServer({
         elicit: async () => ({

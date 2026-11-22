@@ -635,6 +635,7 @@ export function createSkillSummonMcpServer({
 
           const outcome = await summon(service, session, {
             ...summonArgs,
+            ...(confirmedPersonSkillId === null ? {} : { onlySkillId: confirmedPersonSkillId }),
             withMaterializationLock: (runInstall) =>
               CampaignStore.withExclusiveGateTransaction(
                 session.root,
