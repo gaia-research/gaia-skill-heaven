@@ -881,11 +881,13 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     });
     expect(out.refusedReceipts).toHaveLength(1);
     expect(out.refusedReceipts[0]).toMatchObject({
-      index: 5,
+      traceSeq: 5,
       unitId: "u1",
       command: unlistedCmd,
       charterRevision: 1,
     });
+    // Trace-derived refusals carry traceSeq; `index` is only a receipts.jsonl position.
+    expect(out.refusedReceipts[0]).not.toHaveProperty("index");
     expect(out.receipts[0].status).toBe(ReceiptStatuses.replayed);
   });
 
@@ -984,7 +986,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       refused: 1,
     });
     expect(out.refusedReceipts[0]).toMatchObject({
-      index: 6,
+      traceSeq: 6,
       charterRevision: 2,
       command: rev1OnlyCmd,
     });
@@ -1042,7 +1044,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     });
     expect(out.refusedReceipts).toHaveLength(1);
     expect(out.refusedReceipts[0]).toMatchObject({
-      index: 4,
+      traceSeq: 4,
       unitId: "u1",
       command: markerCmd,
       charterRevision: 1,

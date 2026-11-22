@@ -493,7 +493,10 @@ export function main(argv: string[]): number {
     const traceVerifyItems: TraceVerifyItem[] = [];
     let refused = 0;
     const refusedReceipts: Array<{
-      index: number;
+      /** Position in receipts.jsonl; present only for sibling receipts. */
+      index?: number;
+      /** Trace event index; present only for refusals derived from the trace. */
+      traceSeq?: number;
       unitId: string;
       command: string;
       charterRevision: number | null;
@@ -518,7 +521,7 @@ export function main(argv: string[]): number {
           ) {
             refused++;
             refusedReceipts.push({
-              index: i,
+              traceSeq: i,
               unitId: parsedRefusedReceipt.unitId,
               command: parsedRefusedReceipt.command,
               charterRevision: approvedCharter?.revision ?? null,
