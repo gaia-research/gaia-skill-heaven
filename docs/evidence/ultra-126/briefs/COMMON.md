@@ -151,6 +151,10 @@ changes. Lanes are dispatched only from the active team.
 
 ### Claude Team (active, D-052, D-053)
 
+While the Claude Team is active, this section overrides every unit brief's "Team shape"
+section and any step there that tells the lane to run Terra or `pi-reviewer`: the lane
+skips those steps and reports for the orchestrator's review instead.
+
 - **Lanes are Claude Sonnet agents**, started by the orchestrator in its own harness. No
   Pi, no `agy`, no other model for lane work.
 - **Haiku in a herdr pane, for the founder's visibility.** When a lane benchmarks, or
