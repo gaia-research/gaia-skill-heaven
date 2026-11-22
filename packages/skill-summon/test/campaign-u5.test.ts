@@ -2687,7 +2687,14 @@ describe("U5 summon gate under a campaign", () => {
     expect(allowed.isError).toBeFalsy();
     expect(allowed.structuredContent).toMatchObject({ summoned: [{ id: planned.id }] });
     requestPath = "automatic";
-    expectFlagRefusal(await summon());
+    // The person's copy is resident now: the automatic path neither re-refuses
+    // it nor hands it over again (review round 2, finding 3).
+    const resident = await summon();
+    expect(resident.isError).toBeFalsy();
+    expect(resident.structuredContent).toMatchObject({
+      summoned: [],
+      skipped: [{ id: planned.id, reason: expect.stringContaining("already present") }],
+    });
   });
 
   describe("review: a payload-stage refusal of the primary candidate is terminal for the call", () => {
