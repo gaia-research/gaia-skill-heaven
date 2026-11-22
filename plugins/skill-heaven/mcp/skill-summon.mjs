@@ -22092,13 +22092,6 @@ var CampaignStore = class _CampaignStore {
 `,
         "utf8"
       );
-      if (seq === 0 && step.entry.accepted) {
-        await writeCampaignSessionBindingIfPresent(
-          this.sessionRoot,
-          this.campaignDir,
-          line
-        );
-      }
       await rm3(this.txStagePath, { force: true });
     } catch (error2) {
       if (!traceMutated) {
@@ -22149,6 +22142,13 @@ var CampaignStore = class _CampaignStore {
     this.#hasCompleteEvidence = true;
     this.#evidenceError = void 0;
     this.#recordSha256 = evidenceLine.recordSha256;
+    if (seq === 0 && step.entry.accepted) {
+      await ensureCampaignSessionBindingBestEffort(
+        this.sessionRoot,
+        this.campaignDir,
+        line
+      );
+    }
     return { state: step.state, entry: step.entry, status };
   }
   async #assertDiskMatchesMemory() {
@@ -22336,6 +22336,10 @@ async function buildLoadedStore(sessionRoot, statusPath, verified, refreshStatus
       verified.lines.at(-1)?.entry
     );
     await syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus);
+    const seq0 = verified.lines[0];
+    if (seq0 !== void 0 && seq0.entry.accepted === true && verified.hasEvidence) {
+      await ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, seq0);
+    }
   }
   const hasCompleteEvidence = verified.lines.length === 0 || verified.hasEvidence;
   return CampaignStore["createLoaded"](
@@ -24836,6 +24840,21 @@ async function readSessionManifestIdIfPresent(sessionRoot) {
     return void 0;
   }
   return obj.id;
+}
+async function ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, seq0Line) {
+  try {
+    const bindingPath = path3.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE);
+    try {
+      await lstat2(bindingPath);
+      return false;
+    } catch (error2) {
+      if (error2.code !== "ENOENT") return false;
+    }
+    await writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line);
+    return true;
+  } catch {
+    return false;
+  }
 }
 async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line) {
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
