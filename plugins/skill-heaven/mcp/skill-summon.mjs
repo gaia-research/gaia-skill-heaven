@@ -13568,13 +13568,6 @@ var UnitReportOutcomes = Object.freeze({
   retrievalRefusal: "retrieval-refusal"
 });
 var UNIT_REPORT_OUTCOMES = Object.freeze(Object.values(UnitReportOutcomes));
-var PublishDenyListClasses = Object.freeze({
-  publishToExternalChannels: "publish-to-external-channels",
-  secretBearingWrites: "secret-bearing-writes",
-  destructiveInfraMutation: "destructive-infra-mutation",
-  schemaQueueMigrations: "schema-queue-migrations"
-});
-var PUBLISH_CLASS_DENY_LIST = Object.freeze(Object.values(PublishDenyListClasses));
 var CampaignGateDecisions = Object.freeze({
   allow: "allow",
   allowUnplanned: "allow-unplanned",
@@ -13583,7 +13576,6 @@ var CampaignGateDecisions = Object.freeze({
 var CAMPAIGN_GATE_DECISIONS = Object.freeze(Object.values(CampaignGateDecisions));
 var CampaignGateRefusalCodes = Object.freeze({
   humanLedAutomatic: "human-led-automatic",
-  publishDenyList: "publish-deny-list",
   externalUnreviewedSource: "external-unreviewed-source",
   charterExcluded: "charter-excluded",
   notExecuting: "campaign-not-executing",
@@ -13592,7 +13584,6 @@ var CampaignGateRefusalCodes = Object.freeze({
 var CAMPAIGN_GATE_REFUSAL_CODES = Object.freeze(Object.values(CampaignGateRefusalCodes));
 var CAMPAIGN_GATE_REFUSAL_TEXT = Object.freeze({
   [CampaignGateRefusalCodes.humanLedAutomatic]: "Refused: human-led skills cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
-  [CampaignGateRefusalCodes.publishDenyList]: "Refused: skills in the publish-class deny-list cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
   [CampaignGateRefusalCodes.externalUnreviewedSource]: "Refused: this skill comes from a source outside the canonical Skill Tree; a person can request it by name.",
   [CampaignGateRefusalCodes.charterExcluded]: "Refused: this skill is excluded by the campaign charter.",
   [CampaignGateRefusalCodes.notExecuting]: "Refused: automatic campaign summon is allowed only while the campaign is in EXECUTING.",
@@ -16992,9 +16983,6 @@ function assertSkillIndex(value) {
     if (!isInvocation(doc.invocation)) {
       throw new SkillIndexError(`Indexed skill ${id} has an invalid invocation.`);
     }
-    if (doc.denyListClass !== void 0 && (typeof doc.denyListClass !== "string" || !PUBLISH_CLASS_DENY_LIST.includes(doc.denyListClass))) {
-      throw new SkillIndexError(`Indexed skill ${id} has an invalid denyListClass.`);
-    }
     requiredBoolean(doc, "installable", `Indexed skill ${id}`);
     stringArray(doc.suiteComponents, `Indexed skill ${id}.suiteComponents`);
     requiredBoolean(doc, "registryOnly", `Indexed skill ${id}`);
@@ -17269,7 +17257,6 @@ function toIndexedSkill(skill, expansion, classified) {
     tags: [...skill.tags ?? []],
     links: typeof links.github === "string" ? { github: links.github } : {},
     invocation: readInvocation(skill.invocation),
-    ...skill.denyListClass !== void 0 && PUBLISH_CLASS_DENY_LIST.includes(skill.denyListClass) ? { denyListClass: skill.denyListClass } : {},
     installable: isInstallableLink(links),
     suiteComponents: [...skill.suiteComponents ?? []],
     registryOnly: skill.installable === false,
@@ -21215,7 +21202,7 @@ var CampaignStore = class _CampaignStore {
     return disk.reconArtifact;
   }
   static async load(sessionRoot, options = {}) {
-    await assertValidatedSessionRoot(sessionRoot);
+    await assertCampaignSessionRoot(sessionRoot);
     const refreshStatus = options.refreshStatus ?? true;
     const claimBorrow = options.claimBorrow;
     const verificationOptions = {
@@ -21322,7 +21309,7 @@ var CampaignStore = class _CampaignStore {
    * disk state under lock.
    */
   static async withExclusiveGateTransaction(sessionRoot, fn) {
-    await assertValidatedSessionRoot(sessionRoot);
+    await assertCampaignSessionRoot(sessionRoot);
     return runWithGateTransactionQueue(sessionRoot, async () => {
       const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
       const statusPath = path3.join(campaignDir, CAMPAIGN_STATUS_FILE);
@@ -23091,32 +23078,15 @@ async function syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus) {
   }
   await writeFile(statusPath, expectedText, "utf8");
 }
-async function assertValidatedSessionRoot(sessionRoot) {
-  if (typeof sessionRoot !== "string" || sessionRoot.includes("\0")) {
-    throw new Error("Campaign store requires a valid disposable session root.");
+async function assertCampaignSessionRoot(sessionRoot) {
+  if (typeof sessionRoot === "string" && !sessionRoot.includes("\0") && path3.dirname(path3.resolve(sessionRoot)) === path3.resolve(tmpdir())) {
+    await assertDisposableSessionRoot(sessionRoot);
+    return;
   }
-  const resolved = path3.resolve(sessionRoot);
-  const rootStat = await lstat2(resolved);
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    throw new Error(
-      `Campaign store session root ${sessionRoot} must be a real disposable session directory.`
-    );
-  }
-  const [rootReal, tempReal] = await Promise.all([
-    realpath2(resolved),
-    realpath2(tmpdir())
-  ]);
-  if (!path3.basename(rootReal).startsWith("skill-summon-session-")) {
-    throw new Error(
-      `Campaign store session root ${sessionRoot} is not a disposable session directory.`
-    );
-  }
-  const rel = path3.relative(tempReal, rootReal);
-  if (rel === "" || rel === ".." || rel.startsWith(`..${path3.sep}`) || path3.isAbsolute(rel)) {
-    throw new Error(
-      `Campaign store session root ${sessionRoot} resolves outside the OS temp directory (${tempReal}).`
-    );
-  }
+  const tempRoot = await realpath2(tmpdir());
+  const namespace = path3.dirname(path3.resolve(sessionRoot));
+  await assertConfinedPath(tempRoot, await realpath2(namespace), "Campaign temp namespace");
+  await SummonSession.loadAt(sessionRoot, namespace);
 }
 async function ensureConfinedCampaignDir(sessionRoot, campaignDir) {
   await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
@@ -30323,7 +30293,6 @@ function toProjectionSkill(skill) {
     ...skill.level ? { level: skill.level } : {},
     ...skill.status ? { status: skill.status } : {},
     ...skill.invocation ? { invocation: skill.invocation } : {},
-    ...skill.denyListClass ? { denyListClass: skill.denyListClass } : {},
     ...skill.overallTrustGrade ? { overallTrustGrade: skill.overallTrustGrade } : {},
     ...skill.trustMagnitude === void 0 ? {} : { trustMagnitude: skill.trustMagnitude },
     ...skill.suiteComponents?.length ? { suiteComponents: skill.suiteComponents } : {},
@@ -31224,7 +31193,7 @@ function localPath(value) {
 }
 
 // packages/skill-summon/src/mcp/server.ts
-import { lstat as lstat12 } from "node:fs/promises";
+import { lstat as lstat13 } from "node:fs/promises";
 import path12 from "node:path";
 
 // packages/skill-summon/src/campaign/operator.ts
@@ -33749,7 +33718,6 @@ async function executeOperatorAnswer(session, options) {
 }
 
 // packages/skill-summon/src/campaign/gate.ts
-var DENY_LIST_SET = new Set(PUBLISH_CLASS_DENY_LIST);
 function refuseGate(code) {
   return Object.freeze({
     decision: CampaignGateDecisions.refuse,
@@ -33759,9 +33727,6 @@ function refuseGate(code) {
     code,
     reason: CAMPAIGN_GATE_REFUSAL_TEXT[code]
   });
-}
-function isPublishDenyListed(denyListClass) {
-  return typeof denyListClass === "string" && DENY_LIST_SET.has(denyListClass);
 }
 function isSkillInManifest(skillId, campaignState, manifest) {
   if (campaignState.charter) {
@@ -33780,15 +33745,8 @@ function evaluateSummonGate(input) {
       reason: null
     });
   }
-  const manifestEntry = input.manifest?.entries.find(
-    (entry) => entry.id === input.card.skillId
-  );
-  const effectiveLane = manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led" ? "human-led" : input.card.lane;
-  if (input.requestPath === "automatic" && effectiveLane === "human-led") {
+  if (input.requestPath === "automatic" && input.card.lane === "human-led") {
     return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
-  }
-  if (input.requestPath === "automatic" && isPublishDenyListed(input.card.denyListClass)) {
-    return refuseGate(CampaignGateRefusalCodes.publishDenyList);
   }
   if (input.requestPath === "automatic" && input.card.externalUnreviewedSource === true) {
     return refuseGate(CampaignGateRefusalCodes.externalUnreviewedSource);
@@ -33837,584 +33795,28 @@ function evaluateSummonGate(input) {
 function classifyCardLane(params) {
   const { doc, skill, arbor, manifestEntry } = params;
   const frontmatterDisableModel = skill?.frontmatter?.["disable-model-invocation"] === true || skill?.frontmatter?.["disable-model-invocation"] === "true";
-  if (doc?.invocation === "human" || skill?.invocation === "human" || frontmatterDisableModel || manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led") {
+  if (frontmatterDisableModel || doc?.invocation === "human" || skill?.invocation === "human" || manifestEntry?.convergenceOnly === true || manifestEntry?.lane.lane === "human-led") {
     return "human-led";
   }
-  if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.length > 0) {
-    const hasHuman = arbor.claims.some((claim) => claim.facet === "human-led");
-    const hasModel = arbor.claims.some((claim) => claim.facet === "model-led");
-    if (hasHuman && !hasModel) {
-      return "human-led";
-    }
+  if (manifestEntry?.lane.lane === "model-led") {
+    return "model-led";
   }
-  if (doc?.invocation === "model" || skill?.invocation === "model" || manifestEntry?.lane.lane === "model-led" || arbor?.claims.some((claim) => claim.facet === "model-led")) {
+  if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.some((claim) => claim.facet === "human-led")) {
+    return "human-led";
+  }
+  if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.some((claim) => claim.facet === "model-led") || doc?.invocation === "model" || skill?.invocation === "model") {
     return "model-led";
   }
   return "unclassified";
 }
-function asDenyListClass(value) {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  return DENY_LIST_SET.has(trimmed) ? trimmed : null;
-}
-var COMMITTED_CATALOG_T8_REVIEW = Object.freeze({
-  "0xdarkmatter/pytest-patterns": null,
-  "Manavarya09/design-extract": null,
-  "addy-osmani/agent-skills": null,
-  "addy-osmani/api-and-interface-design": null,
-  "addy-osmani/browser-testing-with-devtools": null,
-  "addy-osmani/ci-cd-and-automation": null,
-  "addy-osmani/code-review-and-quality": null,
-  "addy-osmani/code-simplification": null,
-  "addy-osmani/constraint-driven-development": null,
-  "addy-osmani/context-engineering": null,
-  "addy-osmani/deprecation-and-migration": PublishDenyListClasses.schemaQueueMigrations,
-  "addy-osmani/documentation-and-adrs": null,
-  "addy-osmani/doubt-driven-development": null,
-  "addy-osmani/frontend-ui-engineering": null,
-  "addy-osmani/incremental-implementation": null,
-  "addy-osmani/observability-and-instrumentation": null,
-  "addy-osmani/performance-optimization": null,
-  "addy-osmani/planning-and-task-breakdown": null,
-  "addy-osmani/security-and-hardening": null,
-  "addy-osmani/shipping-and-launch": null,
-  "addy-osmani/source-driven-development": null,
-  "addy-osmani/spec-driven-development": null,
-  "addy-osmani/test-driven-development": null,
-  "anthropic/pptx": null,
-  "anthropic/skill-creator": null,
-  "anthropics/brand-guidelines": null,
-  "anthropics/canvas-design": null,
-  "aplaceforallmystuff/log-to-daily": null,
-  "ayghri/i-have-adhd": null,
-  "balukosuri/autoresearch-universal": null,
-  "bradautomates/watch": null,
-  "browser-use/browser-harness": null,
-  "browserbase/browse": null,
-  "caioribeiroclw-pixel/evidence-attestation": null,
-  "citrolabs/ego-browser": null,
-  "dietrichgebert/ponytail": null,
-  "disler/agent-fusion": null,
-  "disler/auto-review": null,
-  "disler/opinion": null,
-  "disler/plan-synthesis": null,
-  "favorchurch/attendees": null,
-  "favorchurch/count-checkin-by-church": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/export-attendees": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/financial-assistance": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/resend-conference-emails-carefully-with-smtp": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/speak-like-favor": null,
-  "favorchurch/ticket-transfer": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/triage-conference": PublishDenyListClasses.publishToExternalChannels,
-  "favorchurch/update-unique-churches": PublishDenyListClasses.publishToExternalChannels,
-  "firecrawl/firecrawl-build-interact": null,
-  "firecrawl/firecrawl-build-onboarding": PublishDenyListClasses.secretBearingWrites,
-  "firecrawl/firecrawl-build-scrape": null,
-  "firecrawl/firecrawl-build-search": null,
-  "firecrawl/firecrawl-research-index": null,
-  "firecrawl/firecrawl-skills": PublishDenyListClasses.secretBearingWrites,
-  "gaia-research/ci-churn": null,
-  "gaia-research/cost": null,
-  "gaia-research/fuse": PublishDenyListClasses.publishToExternalChannels,
-  "gaiabot/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
-  "gaiabot/repo-docs-before-pr": null,
-  "garrytan/academic-verify": null,
-  "garrytan/archive-crawler": null,
-  "garrytan/benchmark": null,
-  "garrytan/benchmark-models": null,
-  "garrytan/blog-ingest": null,
-  "garrytan/book-mirror": null,
-  "garrytan/brain-ops": null,
-  "garrytan/browse": null,
-  "garrytan/bulk-ingestion": null,
-  "garrytan/canary": null,
-  "garrytan/capture": null,
-  "garrytan/careful": null,
-  "garrytan/citation-graph-ingest": null,
-  "garrytan/codex": null,
-  "garrytan/concept-synthesis": null,
-  "garrytan/context-audit": null,
-  "garrytan/context-restore": null,
-  "garrytan/context-save": null,
-  "garrytan/conversation-archive": null,
-  "garrytan/cso": null,
-  "garrytan/data-research": null,
-  "garrytan/design-consultation": null,
-  "garrytan/design-html": null,
-  "garrytan/design-review": null,
-  "garrytan/design-shotgun": null,
-  "garrytan/devex-review": null,
-  "garrytan/document-generate": null,
-  "garrytan/document-release": null,
-  "garrytan/draft-in-voice": null,
-  "garrytan/fact-check": null,
-  "garrytan/freeze": null,
-  "garrytan/functional-area-resolver": null,
-  "garrytan/garrytan": null,
-  "garrytan/gbrain": null,
-  "garrytan/gstack": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/gstack-upgrade": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/guard": null,
-  "garrytan/health": null,
-  "garrytan/idea-lineage": null,
-  "garrytan/investigate": null,
-  "garrytan/land-and-deploy": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/landing-report": null,
-  "garrytan/learn": null,
-  "garrytan/make-pdf": null,
-  "garrytan/measure-before-you-fix": null,
-  "garrytan/meeting-ingestion": null,
-  "garrytan/minion-orchestrator": null,
-  "garrytan/office-hours": null,
-  "garrytan/open-gstack-browser": null,
-  "garrytan/pair-agent": null,
-  "garrytan/plan-ceo-review": null,
-  "garrytan/plan-design-review": null,
-  "garrytan/plan-devex-review": null,
-  "garrytan/plan-eng-review": null,
-  "garrytan/plan-tune": null,
-  "garrytan/qa": null,
-  "garrytan/qa-only": null,
-  "garrytan/remote-mcp": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/research-compendium": null,
-  "garrytan/retro": null,
-  "garrytan/review": null,
-  "garrytan/scrape": null,
-  "garrytan/setup-browser-cookies": PublishDenyListClasses.secretBearingWrites,
-  "garrytan/setup-deploy": PublishDenyListClasses.secretBearingWrites,
-  "garrytan/setup-gbrain": null,
-  "garrytan/ship": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/signal-detector": null,
-  "garrytan/skill-autobench": null,
-  "garrytan/skill-optimizer": null,
-  "garrytan/skillify": PublishDenyListClasses.publishToExternalChannels,
-  "garrytan/strategic-reading": null,
-  "garrytan/sync-gbrain": null,
-  "garrytan/two-tier-extraction": null,
-  "garrytan/unfreeze": null,
-  "glincker/readme-generator": null,
-  "google-deepmind/alphafold-database-fetch-and-analyze": null,
-  "google-deepmind/alphagenome-single-variant-analysis": null,
-  "google-deepmind/chembl-database": null,
-  "google-deepmind/clinical-trials-database": null,
-  "google-deepmind/clinvar-database": null,
-  "google-deepmind/dbsnp-database": null,
-  "google-deepmind/embl-ebi-ols": null,
-  "google-deepmind/encode-ccres-database": null,
-  "google-deepmind/ensembl-database": null,
-  "google-deepmind/foldseek-structural-search": null,
-  "google-deepmind/gnomad-database": null,
-  "google-deepmind/gtex-database": null,
-  "google-deepmind/human-protein-atlas-database": null,
-  "google-deepmind/interpro-database": null,
-  "google-deepmind/jaspar-database": null,
-  "google-deepmind/literature-search-arxiv": null,
-  "google-deepmind/literature-search-biorxiv": null,
-  "google-deepmind/literature-search-europepmc": null,
-  "google-deepmind/literature-search-openalex": null,
-  "google-deepmind/ncbi-sequence-fetch": null,
-  "google-deepmind/openfda-database": null,
-  "google-deepmind/opentargets-database": null,
-  "google-deepmind/pdb-database": null,
-  "google-deepmind/protein-sequence-msa": null,
-  "google-deepmind/protein-sequence-similarity-search": null,
-  "google-deepmind/pubchem-database": null,
-  "google-deepmind/pubmed-database": null,
-  "google-deepmind/pymol": null,
-  "google-deepmind/quickgo-database": null,
-  "google-deepmind/reactome-database": null,
-  "google-deepmind/string-database": null,
-  "google-deepmind/ucsc-conservation-and-tfbs": null,
-  "google-deepmind/unibind-database": null,
-  "google-deepmind/uniprot-database": null,
-  "google-deepmind/uv": null,
-  "google-deepmind/workflow-skill-creator": null,
-  "gooseworks/browser-automation-notte": PublishDenyListClasses.secretBearingWrites,
-  "gsd-build/get-shit-done": PublishDenyListClasses.publishToExternalChannels,
-  "gsd-build/gsd-discuss-phase": null,
-  "gsd-build/gsd-execute-phase": null,
-  "gsd-build/gsd-plan-phase": null,
-  "gsd-build/gsd-ship": PublishDenyListClasses.publishToExternalChannels,
-  "gsd-build/gsd-verify-work": null,
-  "heygen-com/embedded-captions": null,
-  "heygen-com/faceless-explainer": null,
-  "heygen-com/figma": null,
-  "heygen-com/general-video": null,
-  "heygen-com/hyperframes": PublishDenyListClasses.publishToExternalChannels,
-  "heygen-com/hyperframes-animation": null,
-  "heygen-com/hyperframes-audio": null,
-  "heygen-com/hyperframes-cli": PublishDenyListClasses.publishToExternalChannels,
-  "heygen-com/hyperframes-core": null,
-  "heygen-com/hyperframes-creative": null,
-  "heygen-com/hyperframes-keyframes": null,
-  "heygen-com/hyperframes-registry": PublishDenyListClasses.publishToExternalChannels,
-  "heygen-com/media-use": null,
-  "heygen-com/motion-graphics": null,
-  "heygen-com/music-to-video": null,
-  "heygen-com/pr-to-video": null,
-  "heygen-com/product-launch-video": null,
-  "heygen-com/remotion-to-hyperframes": null,
-  "heygen-com/slideshow": null,
-  "heygen-com/talking-head-recut": null,
-  "hikari9/auto-office": PublishDenyListClasses.publishToExternalChannels,
-  "hikari9/office-submit": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/hf-cli": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/huggingface-datasets": null,
-  "huggingface/huggingface-llm-trainer": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/huggingface-papers": null,
-  "huggingface/huggingface-vision-trainer": PublishDenyListClasses.publishToExternalChannels,
-  "huggingface/transformers-js": null,
-  "intelligentcode-ai/database-engineer": null,
-  "intelligentcode-ai/devops-engineer": PublishDenyListClasses.publishToExternalChannels,
-  "intelligentcode-ai/mcp-client": PublishDenyListClasses.secretBearingWrites,
-  "intelligentcode-ai/parallel-execution": null,
-  "intelligentcode-ai/release": PublishDenyListClasses.publishToExternalChannels,
-  "intelligentcode-ai/requirements-engineer": null,
-  "intelligentcode-ai/security-engineer": null,
-  "intelligentcode-ai/user-tester": null,
-  "juliusbrussee/caveman": null,
-  "k-dense-ai/deepchem": null,
-  "k-dense-ai/pymc": null,
-  "k-dense-ai/pytorch-lightning": null,
-  "k-dense-ai/qiskit": null,
-  "k-dense-ai/rdkit": null,
-  "k-dense-ai/scanpy": null,
-  "k-dense-ai/scvi-tools": null,
-  "k-dense-ai/stable-baselines3": null,
-  "k-dense-ai/torch-geometric": null,
-  "k-dense-ai/transformers": null,
-  "langgenius/backend-code-review": null,
-  "langgenius/component-refactoring": null,
-  "langgenius/e2e-cucumber-playwright": null,
-  "langgenius/frontend-code-review": null,
-  "langgenius/frontend-testing": null,
-  "laravel/upgrade-laravel-v13": null,
-  "latent-spaces/brag": null,
-  "leonxlnx/brandkit": null,
-  "leonxlnx/brutalist-skill": null,
-  "leonxlnx/gpt-tasteskill": null,
-  "leonxlnx/image-to-code-skill": null,
-  "leonxlnx/imagegen-frontend-mobile": null,
-  "leonxlnx/imagegen-frontend-web": null,
-  "leonxlnx/minimalist-skill": null,
-  "leonxlnx/output-skill": null,
-  "leonxlnx/redesign-skill": null,
-  "leonxlnx/soft-skill": null,
-  "leonxlnx/stitch-skill": null,
-  "leonxlnx/taste-skill": null,
-  "leonxlnx/unlazy": null,
-  "martin-stepanoski/nielsen-heuristics-audit": null,
-  "mattpocock/ask-matt": null,
-  "mattpocock/code-review": null,
-  "mattpocock/codebase-design": null,
-  "mattpocock/diagnose": null,
-  "mattpocock/diagnosing-bugs": null,
-  "mattpocock/domain-modeling": null,
-  "mattpocock/edit-article": null,
-  "mattpocock/engineering": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/git-guardrails-claude-code": null,
-  "mattpocock/grill-me": null,
-  "mattpocock/grill-with-docs": null,
-  "mattpocock/grilling": null,
-  "mattpocock/handoff": null,
-  "mattpocock/implement": null,
-  "mattpocock/improve-codebase-architecture": null,
-  "mattpocock/migrate-to-shoehorn": null,
-  "mattpocock/misc": null,
-  "mattpocock/obsidian-vault": null,
-  "mattpocock/personal": null,
-  "mattpocock/productivity": null,
-  "mattpocock/prototype": null,
-  "mattpocock/research": null,
-  "mattpocock/resolving-merge-conflicts": null,
-  "mattpocock/scaffold-exercises": null,
-  "mattpocock/setup-matt-pocock-skills": null,
-  "mattpocock/setup-pre-commit": null,
-  "mattpocock/skills": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/tdd": null,
-  "mattpocock/teach": null,
-  "mattpocock/to-questionnaire": null,
-  "mattpocock/to-spec": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/to-tickets": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/triage": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/ubiquitous-language": null,
-  "mattpocock/wait-what": null,
-  "mattpocock/wayfinder": PublishDenyListClasses.publishToExternalChannels,
-  "mattpocock/wizard": PublishDenyListClasses.secretBearingWrites,
-  "mattpocock/write-a-skill": null,
-  "mattpocock/writing-for-agents": null,
-  "mattpocock/zoom-out": null,
-  "mbtiongson1/gaia-audit": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-bot-curate": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-curate": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-curation-review": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-docs-sync": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-draft-curate": null,
-  "mbtiongson1/gaia-integrity": null,
-  "mbtiongson1/gaia-meta-audit": null,
-  "mbtiongson1/gaia-preview": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-triage": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/gaia-wiki-sync": PublishDenyListClasses.publishToExternalChannels,
-  "mbtiongson1/graphify-triage": null,
-  "mksglu/context-mode": null,
-  "mvanhorn/last30days": null,
-  "nateherkai/scroll-craft": null,
-  "nextlevelbuilder/ui-ux-pro-max": null,
-  "nexu-io/open-design": null,
-  "nousresearch/feed-monitoring": null,
-  "nvidia/accelerated-computing-cudf": null,
-  "obra/brainstorming": null,
-  "obra/dispatching-parallel-agents": null,
-  "obra/executing-plans": null,
-  "obra/finishing-a-development-branch": PublishDenyListClasses.publishToExternalChannels,
-  "obra/receiving-code-review": null,
-  "obra/requesting-code-review": null,
-  "obra/subagent-driven-development": null,
-  "obra/superpowers": PublishDenyListClasses.publishToExternalChannels,
-  "obra/systematic-debugging": null,
-  "obra/test-driven-development": null,
-  "obra/using-git-worktrees": null,
-  "obra/verification-before-completion": null,
-  "obra/writing-plans": null,
-  "obra/writing-skills": null,
-  "oso95/scroll-world": null,
-  "panniantong/agent-reach": null,
-  "pbakaus/impeccable": null,
-  "pexp13/sentiment-analysis": null,
-  "remotion-dev/remotion-best-practices": null,
-  "remotion-dev/remotion-captions": null,
-  "remotion-dev/remotion-create": null,
-  "remotion-dev/remotion-docs": null,
-  "remotion-dev/remotion-interactivity": null,
-  "remotion-dev/remotion-maps": null,
-  "remotion-dev/remotion-markup": null,
-  "remotion-dev/remotion-multimedia": null,
-  "remotion-dev/remotion-render": null,
-  "remotion-dev/remotion-saas": null,
-  "remotion-dev/remotion-studio": null,
-  "remotion-dev/remotion-upgrade": null,
-  "rico-favor/implement-with-discernment": null,
-  "ruvnet/agentdb": null,
-  "ruvnet/agentdb-advanced": null,
-  "ruvnet/agentdb-learning": null,
-  "ruvnet/agentdb-memory-patterns": null,
-  "ruvnet/agentdb-optimization": null,
-  "ruvnet/agentdb-vector-search": null,
-  "ruvnet/agentic-jujutsu": null,
-  "ruvnet/browser": null,
-  "ruvnet/dual-collect": null,
-  "ruvnet/dual-coordinate": null,
-  "ruvnet/dual-mode": null,
-  "ruvnet/dual-spawn": null,
-  "ruvnet/flow-nexus": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/flow-nexus-neural": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/flow-nexus-platform": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/flow-nexus-swarm": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-code-review": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-multi-repo": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-project-management": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-release-management": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-suite": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/github-workflow-automation": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/hive-mind": null,
-  "ruvnet/hooks-automation": null,
-  "ruvnet/pair-programming": null,
-  "ruvnet/performance-analysis": null,
-  "ruvnet/reasoningbank": null,
-  "ruvnet/reasoningbank-agentdb": null,
-  "ruvnet/reasoningbank-intelligence": null,
-  "ruvnet/ruflo": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/ruflo-v3": null,
-  "ruvnet/skill-builder": PublishDenyListClasses.publishToExternalChannels,
-  "ruvnet/sparc-methodology": null,
-  "ruvnet/stream-chain": null,
-  "ruvnet/swarm-advanced": null,
-  "ruvnet/swarm-orchestration": null,
-  "ruvnet/v3-cli-modernization": null,
-  "ruvnet/v3-core-implementation": null,
-  "ruvnet/v3-ddd-architecture": null,
-  "ruvnet/v3-integration-deep": null,
-  "ruvnet/v3-mcp-optimization": null,
-  "ruvnet/v3-memory-unification": null,
-  "ruvnet/v3-performance-optimization": null,
-  "ruvnet/v3-security-overhaul": null,
-  "ruvnet/v3-swarm-coordination": null,
-  "ruvnet/verification-quality": null,
-  "ruvnet/worker-benchmarks": null,
-  "ruvnet/worker-integration": null,
-  "safishamsi/graphify": null,
-  "santifer/career-ops": null,
-  "sickn33/ai-dev-jobs-mcp": null,
-  "sickn33/mcp-builder": null,
-  "sickn33/n8n-mcp-tools-expert": null,
-  "spring-ai/readme-generate": null,
-  "supabase/supabase": PublishDenyListClasses.schemaQueueMigrations,
-  "supabase/supabase-postgres-best-practices": null,
-  "trailhq/graft": null,
-  "upsonic/unittest-generator": null,
-  "vercel-labs/vercel-react-best-practices": null,
-  "vercel/find-skills": null,
-  "wheresryan22/anatomy": PublishDenyListClasses.publishToExternalChannels,
-  "xquik-dev/hermes-tweet": PublishDenyListClasses.publishToExternalChannels,
-  "yonatangross/rag-retrieval": null,
-  "yylo-dev/ledger-tasks-yylo": null
-});
-var COMMITTED_PUBLISH_DENY_LIST = Object.freeze(
-  Object.fromEntries(
-    Object.entries(COMMITTED_CATALOG_T8_REVIEW).filter(
-      (entry) => entry[1] !== null
-    )
-  )
-);
-var CLAUSE_SPLIT_RE = /\.(?!\w)|[,;\n—]+|\b(?:but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
-var SUBCLAUSE_BREAK_RE = /\.(?!\w)|[,;:\n—]|\b(?:and|but|however|yet|though|although|while|except|instead|before|after|then)\b/gi;
-var DIRECT_ACTION_VERB_GAP = "(?:(?:post|posts|posting|leave|leaves|leaving|write|writes|writing|add|adds|adding|create|creates|creating|run|runs|running|execute|executes|executing|perform|performs|performing|trigger|triggers|triggering|allow|allows|allowing|enable|enables|enabling|send|sends|sending|make|makes|making)\\s+)?";
-var DIRECT_MODIFIER_GAP = "(?:(?:ever|even|actually|directly|automatically|silently|publicly|externally|permanently|the|a|an|any)\\s+){0,2}";
-var DIRECT_NEGATION_BEFORE_RE = new RegExp(
-  `(?:\\b(?:nor|never|not|without|don't|doesn't|does\\s+not|won't|will\\s+not|cannot|can't)\\s+${DIRECT_MODIFIER_GAP}${DIRECT_ACTION_VERB_GAP}|\\bno\\s+)$`,
-  "i"
-);
-var WITHOUT_GERUND_OR_BEFORE_RE = new RegExp(
-  `\\bwithout\\s+(?:any\\s+)?(?:mutations?|[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5})\\s+or\\s+${DIRECT_MODIFIER_GAP}$`,
-  "i"
-);
-var WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE = new RegExp(
-  `\\bwithout\\s+(?:any\\s+)?[a-z]+ing(?:\\s+[a-z0-9_-]+){0,5}\\s+or\\s+${DIRECT_MODIFIER_GAP}(?:posting|leaving|writing|adding|creating|running|executing|performing|triggering|allowing|enabling|sending|making)\\s+$`,
-  "i"
-);
-var ACTION_REVERSIBLE_AFTER_RE = /^(?:(?:[ \t]+(?:[^\s,;:\n.]|\.(?=\w))+){0,4}[ \t]+(?:\b(?:with\s+verifiable\s+undo|canonical\s+down[- ]migrations?)\b|\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\))|\s*\(\s*(?:dry[- ]run|plan[- ]preview)\s+only\s*\)|(?:[^,;\n:.]|\.(?=\w)){0,40}:\s*(?:dry[- ]run|plan[- ]preview)\s+only\b)/i;
-function extractSubClauseBefore(text3, index) {
-  const prefix = text3.slice(Math.max(0, index - 160), index);
-  const breakRe = new RegExp(SUBCLAUSE_BREAK_RE.source, "gi");
-  let lastBreakEnd = 0;
-  for (const m of prefix.matchAll(breakRe)) {
-    lastBreakEnd = (m.index ?? 0) + m[0].length;
-  }
-  return prefix.slice(lastBreakEnd);
-}
-function extractSameActionAfter(text3, endIndex) {
-  const rest = text3.slice(endIndex, endIndex + 160);
-  const stopRe = /\.(?!\w)|[,;\n—&+]|\b(?:and|or|plus|nor|but|however|yet|though|although|while|except|instead|before|after|then|until|unless|when|if)\b/i;
-  const m = stopRe.exec(rest);
-  return m ? rest.slice(0, m.index) : rest;
-}
-function isClauseMatchNegated(clause, idx, matchedText) {
-  const beforeSubClause = extractSubClauseBefore(clause, idx);
-  if (DIRECT_NEGATION_BEFORE_RE.test(beforeSubClause)) return true;
-  if (/^[a-z]+ing\b/i.test(matchedText) && WITHOUT_GERUND_OR_BEFORE_RE.test(beforeSubClause)) {
-    return true;
-  }
-  if (WITHOUT_GERUND_VERB_AND_OBJECT_OR_RE.test(beforeSubClause)) {
-    return true;
-  }
-  const afterSubClause = extractSameActionAfter(clause, idx + matchedText.length);
-  return ACTION_REVERSIBLE_AFTER_RE.test(afterSubClause);
-}
-function hasUnnegatedMatch(corpus, regex) {
-  const globalRe = new RegExp(
-    regex.source,
-    regex.flags.includes("g") ? regex.flags : `${regex.flags}g`
-  );
-  for (const clause of corpus.split(CLAUSE_SPLIT_RE)) {
-    if (!clause) continue;
-    globalRe.lastIndex = 0;
-    for (const match of clause.matchAll(globalRe)) {
-      const idx = match.index ?? 0;
-      if (!isClauseMatchNegated(clause, idx, match[0])) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-var SAME_ACTION_OBJECT_GAP = "(?:(?!\\.(?!\\w)|\\b(?:export(?:s|ed|ing)?|open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing)|updat(?:e|es|ing)|upload(?:s|ing)?|push(?:es|ing)?|send(?:s|ing)?|post(?:s|ing)?|publish(?:es|ing)?|merg(?:e|es|ing)|deploy(?:s|ing)?|delet(?:e|es|ing)|drop(?:s|ping)?|migrat(?:e|es|ing)|writ(?:e|es|ing)|stor(?:e|es|ing)|committ?(?:s|ing)?|terraform|but|however|yet|though|although|while|except|instead|before|after|then)\\b|[,;:\\n\u2014]).){0,45}";
-var EXTERNAL_PUBLISH_RE = new RegExp(
-  `\\b(transactional[- ]email|send(?:ing)?\\s+(?:conference\\s+|confirmation\\s+)?(?:emails?|replies)|draft\\/send\\s+replies|resend(?:\\s+[a-z0-9_-]+){0,3}\\s+emails?|smtp|post(?:ing)?\\s+(?:to\\s+)?(?:x\\.com|twitter|slack|discord|social|mastodon|bluesky|linkedin)|(?:x\\/twitter|twitter)(?:\\s+[a-z0-9_/-]+){0,4}\\s+write\\s+actions?|publish(?:es|ing)?\\s+(?:it\\s+)?(?:to\\s+(?:external|the\\s+(?:[a-z0-9_-]+\\s+){0,3}(?:gallery|issue\\s+tracker)|(?:[a-z0-9_-]+\\s+){0,3}community\\s+gallery)|structured\\s+issues|announcements?|social|newsletters?|over\\s+mcp)|(?:sync(?:ing)?\\s+and\\s+)?export(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:google\\s+sheets?|masterlist|external)|updat(?:e|ing)${SAME_ACTION_OBJECT_GAP}google\\s+sheets?|upload(?:ing)?${SAME_ACTION_OBJECT_GAP}(?:repos?|to\\s+hugging\\s*face)|(?:open(?:s|ing)?|creat(?:e|es|ing)|fil(?:e|es|ing))${SAME_ACTION_OBJECT_GAP}\\b(?:pull\\s+requests?|prs?)\\b|github\\s+release\\s+creation|release\\s+note\\s+publishing|app\\s+store\\s+deployment|payment\\s+processing|publish-to-external-channels)\\b`,
-  "i"
-);
-var HOSTED_WRITE_RE = new RegExp(
-  `\\b(inline\\s+(?:review\\s+)?comments?|(?:post|leave|add|write|submit|publish|drop)(?:s|es|ed|ing)?\\s+(?:an?\\s+|the\\s+)?(?:inline\\s+|review\\s+|pr\\s+|issue\\s+|github\\s+)?(?:comments?|reviews?|replies)\\s+(?:on|to)\\b|review(?:er)?\\s+assignments?|assign(?:s|ing)?\\s+(?:the\\s+)?reviewers?|approval\\s+gating|approv(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?|merges?)\\b|request(?:s|ing)?\\s+changes\\s+on|merg(?:e|es|ing)\\s+(?:the\\s+|a\\s+)?(?:pull\\s+requests?|prs?)\\b|(?:clos(?:e|es|ing)|label(?:s|l?ing)?|reopen(?:s|ing)?)\\s+(?:stale\\s+|github\\s+|open\\s+)?(?:issues|pull\\s+requests?|prs)\\b|git\\s+push|push(?:es|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:remote|origin|upstream)\\b|(?:push|upload)(?:es|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\bto\\s+(?:the\\s+)?(?:hugging\\s*face\\s+)?hub\\b|hub\\s+persistence|deploy(?:s|ing)?\\s+(?:a\\s+|the\\s+|this\\s+)?(?:preview|branch|site|to\\s+(?:production|vercel|netlify|cloudflare|fly\\.io|heroku|(?:the\\s+)?app\\s+store))\\b|(?:npm|pypi|cargo)\\s+publish|publish(?:es|ing)?\\s+(?:a\\s+|the\\s+)?(?:package|crate|gem|model|dataset)s?\\s+to\\b|trigger(?:s|ing)?\\s+(?:github\\s+)?(?:actions?\\s+)?workflow\\s+(?:runs?|dispatch)|workflow_dispatch|(?:update|write|append)(?:s|ing)?\\s+(?:to\\s+)?(?:the\\s+)?(?:shared\\s+|live\\s+)?(?:spreadsheet|google\\s+doc)s?\\b|send(?:s|ing)?\\s+(?:a\\s+|the\\s+)?(?:slack|discord|teams|sms|push)\\s+(?:messages?|notifications?)|contribute\\s+upstream|(?:mov|transition|relabel|triag|clos)(?:e|es|ing)\\s+(?:incoming\\s+|open\\s+)?github\\s+(?:issues|pull\\s+requests?|prs)\\b|(?:pull\\s+request|pr)\\s+creation\\b|(?:append|add)(?:s|ing)?\\s+${SAME_ACTION_OBJECT_GAP}\\b(?:notes?|comments?)\\s+(?:to|on)\\s+(?:the\\s+)?(?:github\\s+)?(?:issues?|prs?|pull\\s+requests?)\\b)`,
-  "gi"
-);
-var SECRET_BEARING_WRITE_RE = /\b((?:write|persist|commit|embed|store|append|export|creat(?:e|ing)|set(?:ting)?\s+up|configur(?:e|ing)|manag(?:ed|ing)|inject(?:s|ing)?)\s+(?:discovered\s+|raw\s+|pre-authenticated\s+|firecrawl\s+|ci\s+)?(?:credentials?|secrets?|session\s+cookies?|api[- ]?keys?|private[- ]?keys?|access[- ]?tokens?)|secret-bearing-writes)\b/i;
-var DESTRUCTIVE_INFRA_RE = /\b(drop(?:ping)?\s+(?:databases?|tables?|queues?|dns|storage)|terraform\s+(?:destroy|apply)|delete\s+(?:production\s+)?(?:database|dns|bucket|cluster)|destructive[- ]infra[- ]mutation)\b/i;
-var IRREVERSIBLE_MIGRATION_RE = /\b(irreversible\s+(?:schema|queue)\s+migrations?|schema[- ]queue[- ]migrations?|migrat(?:e|es|ing)\s+(?:a\s+)?(?:production\s+)?(?:database\s+)?schema\b|drop(?:s|ping)?\s+(?:a\s+)?(?:database\s+|schema\s+)?column\b)/i;
-function classifyPublishDenyListClass(params) {
-  const { doc, skill } = params;
-  const explicit = asDenyListClass(doc?.denyListClass) ?? asDenyListClass(skill?.denyListClass) ?? asDenyListClass(skill?.frontmatter?.["deny-list-class"]) ?? asDenyListClass(skill?.frontmatter?.["publish-class"]) ?? asDenyListClass(skill?.frontmatter?.["denyListClass"]);
-  if (explicit) return explicit;
-  const skillId = doc?.id ?? skill?.id;
-  if (skillId && Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, skillId)) {
-    return COMMITTED_PUBLISH_DENY_LIST[skillId];
-  }
-  for (const componentId of [
-    ...doc?.suiteComponents ?? [],
-    ...skill?.suiteComponents ?? []
-  ]) {
-    if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, componentId)) {
-      return COMMITTED_PUBLISH_DENY_LIST[componentId];
-    }
-  }
-  const allTags = [...doc?.tags ?? [], ...skill?.tags ?? []];
-  for (const tag of allTags) {
-    const direct = asDenyListClass(tag);
-    if (direct) return direct;
-    const prefixed = tag.replace(/^(?:publish-class|deny-list):/u, "");
-    const fromPrefix = asDenyListClass(prefixed);
-    if (fromPrefix) return fromPrefix;
-  }
-  const corpus = [
-    doc?.id ?? skill?.id ?? "",
-    doc?.name ?? skill?.name ?? "",
-    doc?.genericSkillRef ?? skill?.genericSkillRef ?? "",
-    ...allTags,
-    doc?.description ?? skill?.description ?? ""
-  ].join(" ");
-  if (hasUnnegatedMatch(corpus, EXTERNAL_PUBLISH_RE)) {
-    return PublishDenyListClasses.publishToExternalChannels;
-  }
-  if (hasUnnegatedMatch(corpus, HOSTED_WRITE_RE)) {
-    return PublishDenyListClasses.publishToExternalChannels;
-  }
-  if (hasUnnegatedMatch(corpus, SECRET_BEARING_WRITE_RE)) {
-    return PublishDenyListClasses.secretBearingWrites;
-  }
-  if (hasUnnegatedMatch(corpus, DESTRUCTIVE_INFRA_RE)) {
-    return PublishDenyListClasses.destructiveInfraMutation;
-  }
-  if (hasUnnegatedMatch(corpus, IRREVERSIBLE_MIGRATION_RE)) {
-    return PublishDenyListClasses.schemaQueueMigrations;
-  }
-  return null;
-}
-function isExternalUnreviewedSource(params) {
-  if (params.indexOrigin === "committed" || params.canonical === true) {
-    return false;
-  }
-  if (params.source?.startsWith("memory://")) {
-    return false;
-  }
-  if (Object.hasOwn(COMMITTED_PUBLISH_DENY_LIST, params.skillId)) {
-    return false;
-  }
-  if (params.hasReviewedDenyListClass) {
-    return false;
-  }
-  return params.indexOrigin === "fetched";
+function isExternalUnreviewedSource(source) {
+  return !sameSource(source, DEFAULT_SKILL_SOURCE);
 }
 function resolveGateCard(params) {
-  const manifestEntry = params.manifest?.entries.find(
+  const manifestEntry = params.approvedManifest?.entries.find(
     (entry) => entry.id === params.skillId
   );
-  const externalUnreviewedSource = params.externalUnreviewedSource !== void 0 ? params.externalUnreviewedSource : params.sourceMeta ? isExternalUnreviewedSource({
-    skillId: params.skillId,
-    indexOrigin: params.sourceMeta.indexOrigin ?? null,
-    source: params.sourceMeta.source ?? null,
-    canonical: params.sourceMeta.canonical ?? null,
-    hasReviewedDenyListClass: Boolean(
-      params.doc?.denyListClass ?? params.skill?.denyListClass
-    )
-  }) : false;
+  const externalUnreviewedSource = isExternalUnreviewedSource(params.source);
   return Object.freeze({
     skillId: params.skillId,
     lane: classifyCardLane({
@@ -34422,10 +33824,6 @@ function resolveGateCard(params) {
       skill: params.skill,
       arbor: params.arbor,
       manifestEntry
-    }),
-    denyListClass: classifyPublishDenyListClass({
-      doc: params.doc,
-      skill: params.skill
     }),
     ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {}
   });
@@ -36718,8 +36116,8 @@ function normalizeGoalContractInput(raw) {
   }
   return { ok: true, contract };
 }
-async function executeOpen(session, rawInput, options) {
-  const opEnv = inspectOperatorEnvironment(options?.env ?? process.env);
+async function executeOpen(session, rawInput) {
+  const opEnv = inspectOperatorEnvironment();
   if (opEnv.multiplexed && !opEnv.optIn) {
     const safe = await readSafeCampaignStateAndDigest(session.root);
     const state2 = safe.state ?? initialCampaignState();
@@ -37606,10 +37004,10 @@ async function executePropose(session, rawArgs, options) {
 }
 
 // packages/skill-summon/src/campaign/ops/recon.ts
-import { lstat as lstat10 } from "node:fs/promises";
+import { lstat as lstat11 } from "node:fs/promises";
 
 // packages/skill-summon/src/summon/summon.ts
-import { stat as stat4 } from "node:fs/promises";
+import { lstat as lstat10, readFile as readFile7, stat as stat4 } from "node:fs/promises";
 import path10 from "node:path";
 
 // packages/skill-summon/src/data/arbor-source.ts
@@ -38117,6 +37515,7 @@ async function summon(service, session, {
   withMaterializationLock,
   onBeforeMaterialize,
   canMaterializeSkill,
+  inspectPayloadInvocation,
   onAfterMaterialize
 }) {
   const runStartedAt = startTiming();
@@ -38308,7 +37707,8 @@ async function summon(service, session, {
       surface,
       index: resolved.index,
       arborFor,
-      canMaterializeSkill
+      canMaterializeSkill,
+      inspectPayloadInvocation
     };
     const summoned = [];
     const skipped = [];
@@ -38441,12 +37841,13 @@ function disclosureById(decision, query) {
     ])
   );
 }
-function checkMaterializeGate(skill, doc, ctx) {
+function checkMaterializeGate(skill, doc, ctx, fromPayload) {
   if (!ctx.canMaterializeSkill) return null;
   const check2 = ctx.canMaterializeSkill({
     doc,
     skill,
-    arbor: ctx.arborFor(skill.id, "not-materialized")
+    arbor: ctx.arborFor(skill.id, "not-materialized"),
+    ...fromPayload ? { fromPayload } : {}
   });
   if (check2.allow) return null;
   return {
@@ -38455,6 +37856,18 @@ function checkMaterializeGate(skill, doc, ctx) {
     suites: [],
     reason: check2.reason ?? `Skill '${skill.id}' refused by campaign gate`
   };
+}
+async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath) {
+  const skillFile = path10.join(payloadPath, "SKILL.md");
+  let frontmatter;
+  try {
+    await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
+    if (!(await lstat10(skillFile)).isFile()) throw new Error("SKILL.md is not a regular file");
+    frontmatter = readSkillFrontmatter(await readFile7(skillFile, "utf8"));
+  } catch (error2) {
+    return { ok: false, installed: [], suites: [], reason: errorMessage6(error2) };
+  }
+  return checkMaterializeGate({ ...skill, frontmatter }, doc, ctx, true);
 }
 function toNamedSkill(doc) {
   return {
@@ -38476,7 +37889,6 @@ function toNamedSkill(doc) {
     ...doc.installability ? { installability: doc.installability } : {},
     ...doc.trust.trustNumber === void 0 ? {} : { trustMagnitude: doc.trust.trustNumber },
     ...doc.trust.grade ? { overallTrustGrade: doc.trust.grade } : {},
-    ...doc.denyListClass ? { denyListClass: doc.denyListClass } : {},
     ...doc.registryOnly ? { installable: false } : {}
   };
 }
@@ -38710,6 +38122,10 @@ async function installSingle(skill, ctx, viaSuite) {
   const { repoUrl, branch, subpath } = parseGithubUrl(githubUrl);
   const resident = [...ctx.session.skills].reverse().find((record4) => record4.id === skill.id && record4.sourceUrl === githubUrl);
   if (resident && await isResidentPayload(ctx.session, resident.path)) {
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(resident.path, skill, doc, ctx, ctx.session.root);
+      if (payloadGate) return payloadGate;
+    }
     const base = {
       ...installedTrust(skill),
       id: skill.id,
@@ -38823,6 +38239,10 @@ async function installSingle(skill, ctx, viaSuite) {
         suites: [],
         reason: `no SKILL.md at ${sourceSkillPath}.`
       };
+    }
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
+      if (payloadGate) return payloadGate;
     }
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
     const safeId = skill.id.replaceAll("/", "__");
@@ -39205,7 +38625,7 @@ async function executeRecon(service, session, rawInput, options = {}) {
       "Campaign recon artifact"
     );
     try {
-      const reconStat = await lstat10(store.reconPath);
+      const reconStat = await lstat11(store.reconPath);
       if (reconStat.isSymbolicLink() || !reconStat.isFile()) {
         throw new Error(
           `Campaign recon artifact must be a regular file: ${store.reconPath}`
@@ -43283,7 +42703,7 @@ var EMPTY_COMPLETION_RESULT = {
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants5 } from "node:fs";
 import { createHash as createHash9 } from "node:crypto";
-import { mkdtemp as mkdtemp3, lstat as lstat11, open as open4, rm as rm7 } from "node:fs/promises";
+import { mkdtemp as mkdtemp3, lstat as lstat12, open as open4, rm as rm7 } from "node:fs/promises";
 import { tmpdir as tmpdir5 } from "node:os";
 import path11 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
@@ -43597,11 +43017,11 @@ function assertInside(root, target) {
 async function assertNoSymlinkPath(root, relative2) {
   const segments = relative2 ? relative2.split(path11.sep) : [];
   let current = path11.resolve(root);
-  const rootStat = await lstat11(current);
+  const rootStat = await lstat12(current);
   if (rootStat.isSymbolicLink()) throw new Error("Refusing symlinked skill resource root.");
   for (const segment of segments) {
     current = path11.join(current, segment);
-    const entry = await lstat11(current);
+    const entry = await lstat12(current);
     if (entry.isSymbolicLink()) {
       throw new Error(`Refusing symlinked skill resource path: ${relative2}.`);
     }
@@ -43769,8 +43189,7 @@ function createSkillSummonMcpServer({
   zeroCut = "temporary",
   enableCampaignTool = true,
   resolveSummonRequestPath,
-  elicit: configuredElicit,
-  env: configuredEnv
+  elicit: configuredElicit
 }) {
   const cutsAll = zeroCut === "all";
   const server = new McpServer(
@@ -43978,7 +43397,9 @@ function createSkillSummonMcpServer({
           let txCampaignState = CampaignStates.unarmed;
           let txHasCampaign = false;
           let txActive = null;
-          let txMeta = null;
+          let txSource = "";
+          let primarySkillId;
+          const requestPathFor = (skillId) => trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId === skillId ? "person-requested" : "automatic";
           const evaluateLockedCandidate = (candidate, isPrimary) => {
             if (!txActive) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
@@ -43988,16 +43409,15 @@ function createSkillSummonMcpServer({
               doc: candidate.doc ?? null,
               skill: candidate.skill ?? null,
               arbor: candidate.arbor,
-              manifest: txActive.charterStrategy?.manifest ?? null,
-              sourceMeta: txMeta
+              approvedManifest: txActive.store.state.approved ? txActive.charterStrategy?.manifest ?? null : null,
+              source: txSource
             });
-            const requestPathForSkill = trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId !== null && confirmedPersonSkillId === skillId ? "person-requested" : "automatic";
             const gateDecision = evaluateSummonGate({
               hasCampaign: true,
               campaignState: txActive.store.state,
               unit: txActive.gateUnit,
               card,
-              requestPath: requestPathForSkill,
+              requestPath: requestPathFor(skillId),
               manifest: txActive.charterStrategy?.manifest ?? null
             });
             const isCharterExcluded = txActive.store.state.charter?.excludedSkills?.includes(skillId) ?? false;
@@ -44062,15 +43482,10 @@ function createSkillSummonMcpServer({
               noMatch,
               candidates,
               filtered,
-              ranking,
-              arbor
+              ranking
             }) => {
               if (!txActive) return { allow: true };
-              txMeta = {
-                indexOrigin: ranking.indexOrigin,
-                source: ranking.source,
-                canonical: arbor.corpus.canonical
-              };
+              txSource = ranking.source;
               const topId = topRanked?.doc?.id ?? topRanked?.skill?.id;
               const topWasFiltered = topId !== void 0 && filtered.some((item) => (item.doc?.id ?? item.skill?.id) === topId);
               if (topRanked && topWasFiltered) {
@@ -44079,24 +43494,24 @@ function createSkillSummonMcpServer({
                   doc: topRanked.doc ?? null,
                   skill: topRanked.skill ?? null,
                   arbor: topRanked.arbor,
-                  manifest: txActive.charterStrategy?.manifest ?? null,
-                  sourceMeta: {
-                    indexOrigin: ranking.indexOrigin,
-                    source: ranking.source,
-                    canonical: arbor.corpus.canonical
-                  }
+                  approvedManifest: txActive.store.state.approved ? txActive.charterStrategy?.manifest ?? null : null,
+                  source: txSource
                 });
                 const topExcluded = txActive.store.state.charter?.excludedSkills?.includes(topId) ?? false;
-                const topPath = trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId !== null && confirmedPersonSkillId === topId ? "person-requested" : "automatic";
-                if (topPath === "automatic" && (topCard.lane === "human-led" || topCard.denyListClass !== null || topCard.externalUnreviewedSource === true) || topExcluded) {
+                if (requestPathFor(topId) === "automatic" && (topCard.lane === "human-led" || topCard.externalUnreviewedSource === true) || topExcluded) {
                   return evaluateLockedCandidate(topRanked, true);
                 }
               }
               const primary = candidates[0] ?? (noMatch?.reason === "all_filtered" ? filtered[0] : void 0);
               if (!primary) return { allow: true };
+              primarySkillId = primary.doc?.id ?? primary.skill?.id;
               return evaluateLockedCandidate(primary, true);
             },
-            canMaterializeSkill: (candidate) => evaluateLockedCandidate(candidate, false),
+            inspectPayloadInvocation: (skillId) => txActive !== null && requestPathFor(skillId) === "automatic",
+            canMaterializeSkill: (candidate) => evaluateLockedCandidate(
+              candidate,
+              candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === primarySkillId
+            ),
             onAfterMaterialize: async (installedOutcome) => {
               if (!txActive || txActive.store.corrupted || !txActive.appendHeld) {
                 return;
@@ -44139,27 +43554,11 @@ function createSkillSummonMcpServer({
           };
         };
         let attempt = await runLockedSummon(null);
-        if (attempt.pendingElicitation !== null && effectiveElicit !== void 0) {
+        if (attempt.pendingElicitation !== null && effectiveElicit !== void 0 && attempt.outcome.summoned.length === 0) {
           const pending = attempt.pendingElicitation;
-          const opEnv = inspectOperatorEnvironment(configuredEnv ?? process.env);
-          if (opEnv.multiplexed && !opEnv.optIn) {
-            const muxReason = `${pending.automaticDecision.reason} Confirmation prompt refused because a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) is active in the server environment; this campaign cannot be decided or stopped in this environment.`;
-            attempt = {
-              ...attempt,
-              pendingElicitation: null,
-              refusals: {
-                primary: {
-                  decision: {
-                    ...pending.automaticDecision,
-                    reason: muxReason
-                  },
-                  skillId: pending.skillId
-                },
-                fallback: attempt.refusals.fallback
-              }
-            };
-          } else {
-            let confirmed = false;
+          const opEnv = inspectOperatorEnvironment();
+          let confirmed = false;
+          if (!opEnv.multiplexed || opEnv.optIn) {
             try {
               const response = await effectiveElicit({
                 message: `Explicit person confirmation required to summon "${pending.skillId}" (lane=${pending.lane}, state=${pending.campaignState}). Enter "${pending.skillId}" to confirm.`,
@@ -44179,21 +43578,14 @@ function createSkillSummonMcpServer({
             } catch {
               confirmed = false;
             }
-            if (confirmed) {
-              attempt = await runLockedSummon(pending.skillId);
-            } else {
-              attempt = {
-                ...attempt,
-                pendingElicitation: null,
-                refusals: {
-                  primary: {
-                    decision: pending.automaticDecision,
-                    skillId: pending.skillId
-                  },
-                  fallback: attempt.refusals.fallback
-                }
-              };
-            }
+          }
+          if (confirmed) {
+            attempt = await runLockedSummon(pending.skillId);
+          } else {
+            attempt.refusals.primary = {
+              decision: pending.automaticDecision,
+              skillId: pending.skillId
+            };
           }
         }
         if (!attempt.txHasCampaign || attempt.txDigest === null) {
@@ -44206,8 +43598,8 @@ function createSkillSummonMcpServer({
         }
         const activeRefusal = attempt.refusals.primary ?? (attempt.outcome.summoned.length === 0 ? attempt.refusals.fallback : null);
         if (activeRefusal !== null) {
-          const opEnv = inspectOperatorEnvironment(configuredEnv ?? process.env);
-          const decisionToReturn = opEnv.multiplexed && !opEnv.optIn && activeRefusal.decision.code !== CampaignGateRefusalCodes.charterExcluded && !activeRefusal.decision.reason.includes("cannot be decided or stopped") ? {
+          const opEnv = inspectOperatorEnvironment();
+          const decisionToReturn = opEnv.multiplexed && !opEnv.optIn ? {
             ...activeRefusal.decision,
             reason: `${activeRefusal.decision.reason} A terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) is active in the server environment; this campaign cannot be decided or stopped in this environment.`
           } : activeRefusal.decision;
@@ -44234,8 +43626,7 @@ function createSkillSummonMcpServer({
       service,
       getSession,
       zeroCut,
-      ...configuredElicit ? { elicit: configuredElicit } : {},
-      ...configuredEnv ? { env: configuredEnv } : {}
+      ...configuredElicit ? { elicit: configuredElicit } : {}
     });
   }
   return server;
@@ -44256,7 +43647,7 @@ async function resolveOutcomeLinks(service, outcome, describeSkill) {
 }
 async function loadExistingCampaignStore(sessionRoot) {
   try {
-    await lstat12(path12.join(sessionRoot, CAMPAIGN_DIR_NAME));
+    await lstat13(path12.join(sessionRoot, CAMPAIGN_DIR_NAME));
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return null;
