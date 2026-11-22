@@ -317,14 +317,34 @@ function parseStringListOrArray(v: unknown): unknown {
   return v;
 }
 
+/**
+ * Trim one acceptance-command line from the elicitation form: leading whitespace
+ * and trailing whitespace go, except that a backslash-escaped trailing space
+ * (an odd run of backslashes before the whitespace) keeps that one space, because
+ * dropping it would change what the shell runs.
+ */
+export function trimAcceptanceCommandLine(line: string): string {
+  const start = line.trimStart();
+  const end = start.trimEnd();
+  const removed = start.slice(end.length);
+  const backslashes = /\\*$/.exec(end)?.[0].length ?? 0;
+  if (backslashes % 2 === 1 && (removed.startsWith(" ") || removed.startsWith("\t"))) {
+    return `${end}${removed[0]}`;
+  }
+  return end;
+}
+
 function parseNewlineStringListOrArray(v: unknown): unknown {
   if (v === undefined || v === null) return undefined;
   if (Array.isArray(v)) return v;
   if (typeof v === "string") {
     if (v.trim().length === 0) return undefined;
-    return v
-      .split(/\r?\n+/)
-      .filter((s) => s.trim().length > 0);
+    // One single-line command per line: trim each line, drop empty ones.
+    const lines = v
+      .split(/\r?\n/)
+      .map(trimAcceptanceCommandLine)
+      .filter((s) => s.length > 0);
+    return lines.length > 0 ? lines : undefined;
   }
   return v;
 }
@@ -511,6 +531,17 @@ function hasOperatorAmendmentOverrides(
   return false;
 }
 
+/** The acceptance commands exactly as they will be stored, one JSON string per line. */
+function acceptanceCommandEcho(charter: CampaignCharter): string {
+  const commands = charter.acceptanceCommands ?? [];
+  return (
+    `Acceptance commands, exactly as they will be stored (JSON strings, ${commands.length} item(s)):\n` +
+    (commands.length === 0
+      ? "  none"
+      : commands.map((c) => `  - ${JSON.stringify(c)}`).join("\n"))
+  );
+}
+
 function buildElicitationPrompt(
   charter: CampaignCharter,
   shortDigest: string,
@@ -525,7 +556,7 @@ function buildElicitationPrompt(
   unplannedSummonsSection?: string,
 ): ElicitationFormRequest {
   const candidateSection = candidateAmendment
-    ? `\n\nProposed Amendment (r${candidateAmendment.nextCharter.revision}, resulting shortDigest: ${candidateAmendment.nextStrategy.shortDigest}):\n${candidateAmendment.nextRendered}\n\nTo confirm this proposed amendment, type its resulting short digest (${candidateAmendment.nextStrategy.shortDigest}) in 'digest' (or enter replacement amendment fields directly in the form).`
+    ? `\n\nProposed Amendment (r${candidateAmendment.nextCharter.revision}, resulting shortDigest: ${candidateAmendment.nextStrategy.shortDigest}):\n${candidateAmendment.nextRendered}\n\n${acceptanceCommandEcho(candidateAmendment.nextCharter)}\n\nTo confirm this proposed amendment, type its resulting short digest (${candidateAmendment.nextStrategy.shortDigest}) in 'digest' (or enter replacement amendment fields directly in the form).`
     : "";
   const unplannedBlock =
     unplannedSummonsSection && unplannedSummonsSection.length > 0
@@ -610,7 +641,8 @@ function buildElicitationPrompt(
     acceptanceCommands: {
       type: "string",
       title: "Amended acceptanceCommands",
-      description: "Optional newline-separated acceptance commands (used when decision is amend).",
+      description:
+        "Optional acceptance commands, one single-line command per line (used when decision is amend). Each line is trimmed and empty lines are dropped. Multi-line commands cannot be entered through this form.",
     },
     automatic: {
       type: "string",
@@ -665,6 +697,7 @@ function buildAmendmentConfirmationPrompt(
     `Channel: ${opEnv.channel} · Attribution: ${opEnv.attribution} · Multiplexed: ${opEnv.multiplexed}\n\n` +
     `Resulting Amended Charter (r${resultingCharter.revision}, resulting shortDigest: ${resultingStrategy.shortDigest}):\n` +
     `${resultingRendered}\n\n` +
+    `${acceptanceCommandEcho(resultingCharter)}\n\n` +
     unplannedBlock +
     `To confirm this resulting amended charter, type its resulting short digest (${resultingStrategy.shortDigest}) in 'digest'.`;
 

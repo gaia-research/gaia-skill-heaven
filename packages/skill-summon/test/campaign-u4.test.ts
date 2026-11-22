@@ -1840,4 +1840,72 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       await rm(amendSession.root, { recursive: true, force: true });
     }
   });
+
+  it("review round 2 (5): the amend form trims each acceptance-command line, drops empty lines, echoes the exact strings, and says multi-line is unsupported", async () => {
+    const service = makeService();
+    const env = cleanEnv();
+    const session = await openSession();
+    try {
+      await executeOpen(session, VALID_GOAL_CONTRACT);
+      const recon = await executeRecon(service, session, { gaps: ["security audit"] });
+      if (!recon.ok) throw new Error("recon failed");
+      const proposed = await executePropose(
+        session,
+        {
+          reconId: recon.recon.reconId,
+          arsenal: [recon.recon.gaps[0]!.candidates[0]!.cardRef],
+          recoverLimit: 1,
+          reopenLimit: 1,
+          sessionRetention: 3,
+        },
+        { env },
+      );
+      expect(proposed.ok).toBe(true);
+
+      const prompts: { message: string; schema: unknown }[] = [];
+      const amended = await executeOperatorAmend(session, {
+        // A candidate amendment makes the first prompt show a proposal; the person's
+        // form edits then differ from it, which forces the confirmation prompt.
+        amendment: { acceptanceCommands: ["echo candidate"] },
+        elicit: async (req) => {
+          prompts.push({ message: req.message, schema: req.requestedSchema });
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          const isConfirmation = req.message.includes("Resulting Amended Charter");
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              ...(isConfirmation
+                ? {}
+                : { acceptanceCommands: "   npm run typecheck   \n\n\t npm test\t\r\n   \nprintf %s keep\\ " }),
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env,
+      });
+      expect(amended.ok).toBe(true);
+      if (!amended.ok) return;
+      // Trimmed, empty lines dropped; a backslash-escaped trailing space is kept.
+      expect(amended.charter?.acceptanceCommands).toEqual([
+        "npm run typecheck",
+        "npm test",
+        "printf %s keep\\ ",
+      ]);
+      // The confirmation prompt echoes the exact resulting strings.
+      const confirm = prompts.find((p) => p.message.includes("Resulting Amended Charter"));
+      expect(confirm).toBeDefined();
+      expect(confirm!.message).toContain("Acceptance commands, exactly as they will be stored");
+      expect(prompts[0]!.message).toContain(`  - ${JSON.stringify("echo candidate")}`);
+      expect(confirm!.message).toContain(`  - ${JSON.stringify("npm run typecheck")}`);
+      expect(confirm!.message).toContain(`  - ${JSON.stringify("npm test")}`);
+      expect(confirm!.message).toContain(`  - ${JSON.stringify("printf %s keep\\ ")}`);
+      // The form's field description says multi-line commands are unsupported.
+      const firstSchema = prompts[0]!.schema as { properties: Record<string, { description?: string }> };
+      expect(firstSchema.properties.acceptanceCommands!.description).toMatch(/one single-line command per line/);
+      expect(firstSchema.properties.acceptanceCommands!.description).toMatch(/Multi-line commands cannot be entered/);
+    } finally {
+      await rm(session.root, { recursive: true, force: true });
+    }
+  });
 });
