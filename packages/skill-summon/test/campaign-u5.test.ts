@@ -67,6 +67,7 @@ import {
 } from "../src/index.js";
 import { executeNext } from "../src/campaign/ops/next.js";
 import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
+import { readSkillFrontmatter } from "../src/data/fleet-source.js";
 import { SUMMON_LOG_FILE } from "../src/summon/log.js";
 import { SummonSession, openSession, type SessionManifest } from "../src/summon/session.js";
 import { summon as runDirectSummon } from "../src/summon/summon.js";
@@ -943,6 +944,34 @@ describe("U5 summon gate under a campaign", () => {
     expect(gate(resolveGateCard({ ...base, arbor: both })).code).toBe(
       CampaignGateRefusalCodes.humanLedAutomatic,
     );
+  });
+
+  it.each([
+    ["true", true], ["True", true], ["TRUE", true],
+    ["yes", true], ["Yes", true], ["YES", true],
+    ["on", true], ["On", true], ["ON", true],
+    ['"true"', true], ["'Yes'", true], ['"ON"', true], ["yes # keep human", true],
+    ["false", false], ["False", false], ["no", false], ["off", false], ["", false],
+    ["truth", false], ["yes please", false], ["0", false],
+  ])("F31: frontmatter disable-model-invocation: %s is read as a YAML boolean (human-led: %s)", (raw, humanLed) => {
+    const frontmatter = readSkillFrontmatter(
+      ["---", "name: probe", `disable-model-invocation: ${raw}`, "---", "# Body", ""].join("\n"),
+    );
+    const card = resolveGateCard({
+      skillId: "example/yaml-flag-probe",
+      source: DEFAULT_SKILL_SOURCE,
+      skill: { frontmatter },
+      doc: { invocation: "model" },
+    });
+    expect(card.lane).toBe(humanLed ? "human-led" : "model-led");
+    const gate = evaluateSummonGate({
+      hasCampaign: true,
+      campaignState: makeSyntheticState(CampaignStates.executing, true),
+      unit: { id: "wu-1", state: WorkUnitStates.active },
+      card,
+      requestPath: "automatic",
+    });
+    expect(gate.allowed).toBe(!humanLed);
   });
 
   it.each([DEFAULT_SKILL_SOURCE, EXTERNAL_FIXTURE_SOURCE])("no-campaign summons from %s remain byte-identical", async (source) => {

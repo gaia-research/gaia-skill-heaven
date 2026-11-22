@@ -189,6 +189,24 @@ type GateArborReport = Readonly<{
   claims: readonly Pick<ArborSubjectReport["claims"][number], "facet">[];
 }>;
 
+/**
+ * A skill's own `disable-model-invocation` flag, read as YAML would read a
+ * boolean: true or the YAML 1.1 spellings yes/on, any case, quoted or not, with
+ * an optional trailing comment. Anything else (false, no, off, empty, prose) is
+ * not set. `readSkillFrontmatter` hands back raw strings.
+ */
+function isYamlTrue(value: unknown): boolean {
+  if (value === true) return true;
+  if (typeof value !== "string") return false;
+  const bare = value
+    .replace(/\s+#.*$/u, "")
+    .trim()
+    .replace(/^(["'])(.*)\1$/u, "$2")
+    .trim()
+    .toLowerCase();
+  return bare === "true" || bare === "yes" || bare === "on";
+}
+
 export function classifyCardLane(params: {
   doc?: Pick<IndexedSkill, "invocation"> | null;
   skill?: Pick<NamedSkill, "invocation" | "frontmatter"> | null;
@@ -196,9 +214,9 @@ export function classifyCardLane(params: {
   manifestEntry?: Pick<CampaignManifestEntry, "lane" | "convergenceOnly"> | null;
 }): GateCardLane {
   const { doc, skill, arbor, manifestEntry } = params;
-  const frontmatterDisableModel =
-    skill?.frontmatter?.["disable-model-invocation"] === true ||
-    skill?.frontmatter?.["disable-model-invocation"] === "true";
+  const frontmatterDisableModel = isYamlTrue(
+    skill?.frontmatter?.["disable-model-invocation"],
+  );
 
   // (1) Its own disable-model-invocation flag, or the index/skill says invocation: human,
   // or the approved charter marks it human-led or convergence-only:
