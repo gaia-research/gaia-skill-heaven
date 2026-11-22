@@ -15,6 +15,7 @@ import { assertConfinedPath } from "../../summon/session.js";
 
 import {
   CampaignStore,
+  SessionManifestUnavailableError,
   parseCampaignGoalContract,
   type CampaignGoalContract,
 } from "../store.js";
@@ -35,6 +36,12 @@ export type CampaignOpenResult =
       status: ControllerStatus;
       goalContract: CampaignGoalContract;
       digest: CampaignDigest;
+      /**
+       * `sessionId` is the session this open recorded, or `null` when the session
+       * has no session.json: the campaign then opens unbound and its receipts
+       * can never be replayed (`note` says so).
+       */
+      session: Readonly<{ sessionId: string | null; note?: string }>;
     }>
   | Readonly<{
       ok: false;
@@ -246,6 +253,13 @@ export async function executeOpen(
       status: appended.status,
       goalContract: normalized.contract,
       digest: buildCampaignDigest(appended.state, appended.status),
+      session:
+        appended.sessionId === null
+          ? {
+              sessionId: null,
+              note: "This session has no session.json, so the open recorded no session id: the campaign is unbound and --campaign-replay-receipts will refuse to replay its receipts.",
+            }
+          : { sessionId: appended.sessionId },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -262,7 +276,10 @@ export async function executeOpen(
       goalContract: null,
       digest,
       error: {
-        code: "invalid-goal-artifact",
+        code:
+          error instanceof SessionManifestUnavailableError
+            ? error.code
+            : "invalid-goal-artifact",
         message,
         retryable: false,
       },

@@ -301,6 +301,23 @@ export function validateCampaignSessionLink(
       return { ok: false, reason: "invalid session.json shape" };
     }
 
+    const traceFirstLine = readRegularConfinedFileSync(realCampaignDir, realTracePath, true);
+    const firstLine = traceFirstLine === null ? null : parseCampaignTraceLines(traceFirstLine);
+    const line0 = firstLine?.ok ? firstLine.lines[0] : undefined;
+    const event0 = line0?.event;
+
+    if (
+      line0?.entry.accepted === true &&
+      event0?.channel === "agent" &&
+      event0.op === AgentOps.open &&
+      event0.sessionId === undefined
+    ) {
+      return {
+        ok: false,
+        reason:
+          "the campaign's open recorded no session id (the session had no session.json when it opened), so its receipts cannot be bound to this session",
+      };
+    }
     const bindingRaw = readRegularConfinedFileSync(
       realCampaignDir,
       join(realCampaignDir, CAMPAIGN_SESSION_BINDING_FILE),
@@ -341,10 +358,6 @@ export function validateCampaignSessionLink(
         reason: "session-binding.json traceSeq0Sha256 does not match trace",
       };
     }
-    const traceFirstLine = readRegularConfinedFileSync(realCampaignDir, realTracePath, true);
-    const firstLine = traceFirstLine === null ? null : parseCampaignTraceLines(traceFirstLine);
-    const line0 = firstLine?.ok ? firstLine.lines[0] : undefined;
-    const event0 = line0?.event;
     if (
       !line0?.entry.accepted ||
       event0?.channel !== "agent" ||

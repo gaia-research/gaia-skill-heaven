@@ -937,16 +937,26 @@ export class CampaignStore {
     });
   }
 
+  /**
+   * Open the campaign. A session manifest that exists but is unusable refuses
+   * the open before anything is appended (`SessionManifestUnavailableError`). A
+   * manifest that is simply absent opens without a session id; the returned
+   * `sessionId` is `null` then, and the campaign is never bound for replay.
+   */
   async openCampaign(
     goalContract: CampaignGoalContract,
-  ): Promise<CampaignStoreAppendResult> {
+  ): Promise<CampaignStoreAppendResult & { readonly sessionId: string | null }> {
     const validatedGoal = parseCampaignGoalContract(goalContract);
     if (!validatedGoal) {
       throw new Error("Invalid campaign goal contract.");
     }
     const goalSha256 = computeGoalContractSha256(validatedGoal);
-    const sessionId = await readSessionManifestIdIfPresent(this.sessionRoot);
-    return this.append(
+    const manifest = await readSessionManifestState(this.sessionRoot);
+    if (manifest.kind === "unavailable") {
+      throw new SessionManifestUnavailableError(manifest.reason);
+    }
+    const sessionId = manifest.kind === "present" ? manifest.id : undefined;
+    const appended = await this.append(
       {
         channel: "agent",
         op: AgentOps.open,
@@ -956,6 +966,7 @@ export class CampaignStore {
       },
       { goalContract: validatedGoal, requireGoalContractOnOpen: true },
     );
+    return { ...appended, sessionId: sessionId ?? null };
   }
 
   async appendRecon(
@@ -5338,38 +5349,72 @@ async function writeAtomicJsonArtifact(
   }
 }
 
-export async function readSessionManifestIdIfPresent(
+export type SessionManifestState =
+  | Readonly<{ kind: "present"; id: string }>
+  | Readonly<{ kind: "absent" }>
+  | Readonly<{ kind: "unavailable"; reason: string }>;
+
+/**
+ * Read the session manifest id without ever throwing. `absent` means
+ * `session.json` does not exist (ENOENT); anything else that stops a usable id
+ * (unreadable, a symlink or non-file, malformed, no id, failed confinement) is
+ * `unavailable`, with a person-readable reason.
+ */
+export async function readSessionManifestState(
   sessionRoot: string,
-): Promise<string | undefined> {
+): Promise<SessionManifestState> {
   const manifestPath = path.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
-  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
-  let rawManifest: string;
   try {
+    await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
     const stat = await lstat(manifestPath);
     if (stat.isSymbolicLink() || !stat.isFile()) {
-      return undefined;
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a regular file",
+      };
     }
-    rawManifest = await readFile(manifestPath, "utf8");
+    const raw = await readFile(manifestPath, "utf8");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw) as unknown;
+    } catch {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not valid JSON",
+      };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a JSON object",
+      };
+    }
+    const id = (parsed as Record<string, unknown>).id;
+    if (typeof id !== "string" || id.trim().length === 0) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) has no session id",
+      };
+    }
+    return { kind: "present", id };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return undefined;
+      return { kind: "absent" };
     }
-    throw error;
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      kind: "unavailable",
+      reason: `the session manifest (session.json) could not be read: ${detail}`,
+    };
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(rawManifest) as unknown;
-  } catch {
-    return undefined;
+}
+
+export class SessionManifestUnavailableError extends Error {
+  readonly code = "session-manifest-unavailable";
+  constructor(reason: string) {
+    super(`Campaign open refused: ${reason}.`);
+    this.name = "SessionManifestUnavailableError";
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return undefined;
-  }
-  const obj = parsed as Record<string, unknown>;
-  if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
-    return undefined;
-  }
-  return obj.id;
 }
 
 /**
@@ -5429,6 +5474,16 @@ export async function writeCampaignSessionBindingIfPresent(
   }
   const obj = parsed as Record<string, unknown>;
   if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
+    return;
+  }
+  // Only a campaign whose `open` recorded this very session id is ever bound.
+  const event0 = seq0Line.event;
+  if (
+    event0 === null ||
+    event0.channel !== "agent" ||
+    event0.op !== AgentOps.open ||
+    event0.sessionId !== obj.id
+  ) {
     return;
   }
   const harnessSessionId =

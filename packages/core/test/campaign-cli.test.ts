@@ -1407,7 +1407,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const out = JSON.parse(res.stdout);
       expect(existsSync(marker)).toBe(false);
       expect(out).toMatchObject({ replayed: false, upgraded: 0, persisted: false, sessionLink: { ok: false } });
-      expect(out.sessionLink.reason).toMatch(/\S/);
+      expect(out.sessionLink.reason).toMatch(/session-binding\.json/);
       expect(res.stderr).toContain(out.sessionLink.reason);
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(original);
     }
@@ -1441,6 +1441,29 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const okOut = JSON.parse(ok.stdout);
       expect(okOut).toMatchObject({ replayed: true, persisted: true, sessionLink: { ok: true } });
       expect(existsSync(marker)).toBe(true);
+    }
+
+    // 3. The open recorded no session id (the session had no session.json then): the reason says so.
+    {
+      const { campaignDir, sessionRoot, sessionId } = makeDisposableSessionCampaignDir();
+      const marker = join(campaignDir, "no-id-marker");
+      const { receipt, events } = buildEvents(`touch '${marker}'`);
+      const manifestFile = join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+      const manifestText = readFileSync(manifestFile, "utf8");
+      rmSync(manifestFile);
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeFileSync(manifestFile, manifestText, "utf8");
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId);
+      writeFileSync(join(campaignDir, "receipts.jsonl"), `${formatVerifyReceiptLine(receipt)}\n`, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      const out = JSON.parse(res.stdout);
+      expect(existsSync(marker)).toBe(false);
+      expect(out.sessionLink.ok).toBe(false);
+      expect(out.sessionLink.reason).toMatch(/recorded no session id/);
+      expect(out.sessionLink.reason).not.toMatch(/not an accepted open/);
     }
   });
 
