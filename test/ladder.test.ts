@@ -419,6 +419,10 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
     expect(full.text).toContain('op: "recon"');
     expect(full.text).toContain('op: "propose"');
     expect(full.text).toContain("recoverLimit");
+    // Step 4 must not list standalone stop as a wired operator command (review 7).
+    const step4 = full.text.split("\n").find((l) => l.includes("4. decisions:")) ?? "";
+    expect(step4).not.toContain("`/skill-ultra stop`,");
+    expect(step4).toContain("standalone `/skill-ultra stop` is not wired in the bundled tool");
   });
 
   it.each([

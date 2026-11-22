@@ -711,7 +711,7 @@ function renderUltraCampaign(
     '   1. open: `campaign` with `op: "open"` to store the goal contract (`goal`, `workUniverse`, `repositories`, `acceptanceCommands`, `humanOnlyOperations`, `stopConditions`).',
     '   2. recon: `campaign` with `op: "recon"` and `gaps` to run deterministic previews (`preview: true`) without materializing skills.',
     '   3. propose: `campaign` with `op: "propose"` citing the recon record (`reconId`), tracing every arsenal entry to a card in that record, carrying the default authority split (automatic: local commits, pushes to campaign branches, draft pull requests; human-only: merge, close, release, force-push, deletion, irreversible operations) and explicit charter bounds (`recoverLimit`, `reopenLimit`, `sessionRetention`) with no compiled default.',
-    "   4. decisions: rendered control strategy for review by the person on the MCP elicitation operator channel (`/skill-ultra decide`, `/skill-ultra amend`, `/skill-ultra status`, `/skill-ultra stop`, `/skill-ultra answer`).",
+    "   4. decisions: rendered control strategy for review by the person on the MCP elicitation operator channel (`/skill-ultra decide`, `/skill-ultra amend`, `/skill-ultra status`, `/skill-ultra answer`; standalone `/skill-ultra stop` is not wired in the bundled tool).",
   );
   if (manifest) lines.push(`   ${sessionLine(manifest)}`);
   lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
