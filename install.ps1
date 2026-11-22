@@ -284,7 +284,8 @@ try {
 
   Say-Message "[3/5] Extracting source archive..."
   $EXTRACT_TEMP = Join-Path $STAGE "extract_temp"
-  Expand-Archive -Path $ARCHIVE -DestinationPath $EXTRACT_TEMP -Force
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($ARCHIVE, $EXTRACT_TEMP)
   Remove-Item -Force $ARCHIVE
 
   $extractedDirs = @(Get-ChildItem -LiteralPath $EXTRACT_TEMP -Directory -Force)
