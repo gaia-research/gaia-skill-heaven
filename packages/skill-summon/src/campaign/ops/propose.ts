@@ -78,6 +78,7 @@ export type CharterProposalInput = Readonly<{
   checkpoints?: readonly string[];
   stops?: readonly string[];
   clauses?: readonly string[];
+  acceptanceCommands?: readonly string[];
 }>;
 
 export type CampaignProposeResult =
@@ -119,6 +120,7 @@ function isNonEmptyString(v: unknown): v is string {
 function parseOptionalStringArray(
   v: unknown,
   fieldName: string,
+  preserveWhitespace = false,
 ): { ok: true; value: readonly string[] | undefined } | { ok: false; error: string } {
   if (v === undefined) return { ok: true, value: undefined };
   if (!Array.isArray(v)) {
@@ -129,7 +131,7 @@ function parseOptionalStringArray(
     if (!isNonEmptyString(item)) {
       return { ok: false, error: `Charter field '${fieldName}' must contain non-empty strings.` };
     }
-    out.push(item.trim());
+    out.push(preserveWhitespace ? item : item.trim());
   }
   return { ok: true, value: Object.freeze(out) };
 }
@@ -438,6 +440,35 @@ export function parseCharterProposalInput(
     };
   }
 
+  const rawAcceptanceCamel = source.acceptanceCommands;
+  const rawAcceptanceSnake = source.acceptance_commands;
+  if (
+    rawAcceptanceCamel !== undefined &&
+    rawAcceptanceSnake !== undefined &&
+    JSON.stringify(rawAcceptanceCamel) !== JSON.stringify(rawAcceptanceSnake)
+  ) {
+    return {
+      ok: false,
+      code: "invalid-proposal-input",
+      message: "Conflicting values provided for 'acceptanceCommands' and 'acceptance_commands'.",
+    };
+  }
+  const acceptanceCommands = parseOptionalStringArray(
+    rawAcceptanceCamel ?? rawAcceptanceSnake,
+    "acceptanceCommands",
+    true,
+  );
+  if (!acceptanceCommands.ok) {
+    return { ok: false, code: "invalid-proposal-input", message: acceptanceCommands.error };
+  }
+  if (acceptanceCommands.value !== undefined && acceptanceCommands.value.length === 0) {
+    return {
+      ok: false,
+      code: "missing-acceptance-commands",
+      message: "Charter 'acceptanceCommands' cannot be empty when provided.",
+    };
+  }
+
   let authority: Partial<CampaignCharterAuthoritySplit> | undefined;
   if (source.authority !== undefined) {
     if (!isPlainObject(source.authority)) {
@@ -495,6 +526,9 @@ export function parseCharterProposalInput(
       ...(checkpoints.value !== undefined ? { checkpoints: checkpoints.value } : {}),
       ...(stops.value !== undefined ? { stops: stops.value } : {}),
       ...(clauses.value !== undefined ? { clauses: clauses.value } : {}),
+      ...(acceptanceCommands.value !== undefined
+        ? { acceptanceCommands: acceptanceCommands.value }
+        : {}),
     }),
   };
 }
@@ -505,6 +539,7 @@ export function buildCharterTemplate(
   fallbackGoal?: string,
   fallbackStops?: readonly string[],
   fallbackHumanOnly?: readonly string[],
+  goalAcceptanceCommands?: readonly string[],
 ):
   | {
       ok: true;
@@ -697,6 +732,24 @@ export function buildCharterTemplate(
     ],
   );
 
+  const acceptanceCommands = goalAcceptanceCommands ?? [];
+  if (acceptanceCommands.length === 0) {
+    return {
+      ok: false,
+      code: "missing-acceptance-commands",
+      message: "Proposal requires acceptanceCommands from the goal contract.",
+    };
+  }
+  if (input.acceptanceCommands !== undefined &&
+      (input.acceptanceCommands.length !== acceptanceCommands.length ||
+        input.acceptanceCommands.some((command, index) => command !== acceptanceCommands[index]))) {
+    return {
+      ok: false,
+      code: "invalid-proposal-input",
+      message: "Proposal commands must match the goal contract; change them on the operator channel.",
+    };
+  }
+
   const baseCharter: CampaignCharter = {
     schema: CAMPAIGN_SCHEMA_IDS.charter,
     revision: 1,
@@ -708,6 +761,7 @@ export function buildCharterTemplate(
     reopenLimit: input.reopenLimit,
     sessionRetention: input.sessionRetention,
     clauses: [...clauses],
+    acceptanceCommands: [...acceptanceCommands],
   };
 
   const authority: CampaignCharterAuthoritySplit = {
@@ -743,6 +797,7 @@ export function buildCharterTemplate(
     checkpoints: [...checkpoints],
     stops: [...stops],
     clauses: [...baseCharter.clauses],
+    acceptanceCommands: [...acceptanceCommands],
   };
 
   const charterSha256 = campaignSha256Hex(
@@ -869,6 +924,7 @@ export async function executePropose(
     goalContract?.goal,
     goalContract?.stopConditions,
     goalContract?.humanOnlyOperations,
+    goalContract?.acceptanceCommands,
   );
   if (!built.ok) {
     return refuse(built.code, built.message);

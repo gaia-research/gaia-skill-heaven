@@ -19,6 +19,7 @@ import {
   ladderArtifactPath,
   serializeLadderArtifact,
 } from "../packages/claude-zero/scripts/generate-ladder.js";
+import { CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT } from "../plugins/skill-heaven/scripts/render-ladder.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = join(REPO, "plugins", "skill-heaven");
@@ -492,6 +493,13 @@ describe("/skill-ultra campaign subcommands and handshake", () => {
     expect(flat).toContain('op: "answer"');
     expect(flat).toContain('op: "status"');
     expect(flat).toContain("provisioned");
+    expect(flat).toContain(CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT);
+    expect(flat).not.toContain("LIVE");
+    expect(flat).not.toContain("production tool");
     expect(flat).not.toContain("wired in U6");
+    const statementIdx = flat.indexOf(CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT);
+    const firstOpIdx = flat.indexOf('op: "open"');
+    expect(statementIdx).toBeGreaterThan(-1);
+    expect(firstOpIdx).toBeGreaterThan(statementIdx);
   });
 });

@@ -1360,6 +1360,25 @@
    "terra": "not applicable",
    "outcome": "COMMON.md Claude Team section rewritten to this",
    "risk": "Reviews are now by the orchestrator, which also accepts and merges; each review record says so."
+  },
+  {
+   "id": "D-054",
+   "kind": "acceptance",
+   "date": "2026-11-22",
+   "team": "Claude Team",
+   "unit": "D025-R2",
+   "problem": "Accept repair lane 2 (PR #282).",
+   "options": [
+    "Accept",
+    "Return to lane"
+   ],
+   "selected": "Accepted at 87c0b12 (reviewed code at 5dd4192 plus one evidence-only commit) and merged into integration as 0901582 (--no-ff).",
+   "reason": "Orchestrator /code-review (D-053): round 1 at 302a9f7, 2 important + 5 nits, all repaired except two legacy-compatibility nits ruled out of scope (no campaign has run outside the integration branch; pre-PR traces and charters deliberately unsupported, recorded in the handoff); round 2 at 08ae169, 3 important + 3 nits, all repaired; round 3 at 5dd4192 (low effort) no findings. Acceptance: typecheck OK; vitest 130 files / 3026 passed, 1 skipped, in unset, fixed and inherited session modes; three builds OK with no drift; bundled tools/list ['summon','campaign']; privacy grep 0; no images; authority-regression removes no line. Post-merge suite skipped: the merged tree differs from the reviewed branch only in briefs/COMMON.md (docs).",
+   "authority": "Orchestrator",
+   "reversible": true,
+   "terra": "not applicable under the Claude Team (D-053)",
+   "outcome": "integrated",
+   "risk": "Lane 6 (PR #283) shares store.ts, vocabulary.ts and campaign-u5.test.ts and must re-merge integration before its acceptance. Lane work by Gemini, Pi Sol and Claude Sonnet across attempts; the handoff records which did what."
   }
  ],
  "blockers": [],

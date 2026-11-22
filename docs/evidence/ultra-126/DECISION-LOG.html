@@ -3063,6 +3063,17 @@ tbody tr:last-child td {
     </div>
   </div>
     
+      <div class="decision-group">
+        <h3>Other decisions</h3>
+        <div class="card-stack">
+          
+            <article class="decision-card">
+              <dl class="card-fields">
+                <div class="field-row"><dt>id</dt><dd><span>D-054</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-22</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>D025-R2</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>Accept repair lane 2 (PR #282).</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept</span></li><li><span>Return to lane</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accepted at 87c0b12 (reviewed code at 5dd4192 plus one evidence-only commit) and merged into integration as 0901582 (--no-ff).</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Orchestrator /code-review (D-053): round 1 at 302a9f7, 2 important + 5 nits, all repaired except two legacy-compatibility nits ruled out of scope (no campaign has run outside the integration branch; pre-PR traces and charters deliberately unsupported, recorded in the handoff); round 2 at 08ae169, 3 important + 3 nits, all repaired; round 3 at 5dd4192 (low effort) no findings. Acceptance: typecheck OK; vitest 130 files / 3026 passed, 1 skipped, in unset, fixed and inherited session modes; three builds OK with no drift; bundled tools/list [&#39;summon&#39;,&#39;campaign&#39;]; privacy grep 0; no images; authority-regression removes no line. Post-merge suite skipped: the merged tree differs from the reviewed branch only in briefs/COMMON.md (docs).</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>not applicable under the Claude Team (D-053)</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>Lane 6 (PR #283) shares store.ts, vocabulary.ts and campaign-u5.test.ts and must re-merge integration before its acceptance. Lane work by Gemini, Pi Sol and Claude Sonnet across attempts; the handoff records which did what.</span></dd></div>
+              </dl>
+            </article>
+        </div>
+      </div>
   </section>
   </main>
   <script>

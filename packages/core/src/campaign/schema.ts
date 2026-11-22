@@ -20,7 +20,7 @@ import {
   ReceiptStatuses,
   UNIT_REPORT_OUTCOMES,
 } from "./vocabulary.js";
-import type { CampaignCharter, CampaignRecon, CampaignTraceEntry, CampaignTraceRecord, CampaignState, CampaignEventDescriptor, ConvergenceIncident, ControllerStatus } from "./types.js";
+import type { CampaignCharter, CampaignQueueItem, CampaignRecon, CampaignTraceEntry, CampaignTraceRecord, CampaignState, CampaignEventDescriptor, ConvergenceIncident, ControllerStatus } from "./types.js";
 export { CAMPAIGN_SCHEMA_IDS };
 export { parseCampaignManifest, isValidManifestForRecon } from "./manifest.js";
 type Rec = Record<string, unknown>;
@@ -105,6 +105,16 @@ export function isValidCharterForRecon(recon: CampaignRecon | null, value: Campa
     value.queue.every(q => value.allowedSkills.includes(q.skill) && recon.citations.includes(q.reconCitation))
   );
 }
+const queueItemsEqual = (a: CampaignQueueItem, b: CampaignQueueItem): boolean =>
+  a.id === b.id &&
+  a.skill === b.skill &&
+  a.reconCitation === b.reconCitation &&
+  a.phase === b.phase &&
+  (a.dependsOn === b.dependsOn ||
+    (a.dependsOn !== undefined &&
+      b.dependsOn !== undefined &&
+      a.dependsOn.length === b.dependsOn.length &&
+      a.dependsOn.every((dep, idx) => dep === b.dependsOn![idx])));
 const state: Check = v => {
   if (!object(v, {
     state: stateName, charter: nullable(charter), recon: nullable(recon), queue,
@@ -117,7 +127,7 @@ const state: Check = v => {
     if (s.charterRevision !== 0 || s.approved || s.queue.length !== 0) return false;
   } else {
     if (!isValidCharterForRecon(s.recon, s.charter, s.charterRevision)) return false;
-    if (s.charter.queue.length !== s.queue.length || !s.queue.every((q, i) => q.id === s.charter!.queue[i]!.id && q.skill === s.charter!.queue[i]!.skill && q.reconCitation === s.charter!.queue[i]!.reconCitation)) return false;
+    if (s.charter.queue.length !== s.queue.length || !s.queue.every((q, i) => queueItemsEqual(q, s.charter!.queue[i]!))) return false;
   }
   if (s.state === S.unarmed && (s.charter || s.recon || s.incident || s.completed !== 0 || s.acceptanceCommands !== undefined)) return false;
   if (s.state === S.recon && (s.charter || s.incident)) return false;
@@ -137,7 +147,7 @@ const event: Check = v => {
   const base = { channel: schema(c.value), op: schema(o.value) };
   if (c.value === "agent") {
     switch (o.value) {
-      case A.open: return object(v, { ...base, goalSha256: sha256, acceptanceCommands: strings }, ["goalSha256", "acceptanceCommands"]);
+      case A.open: return object(v, { ...base, goalSha256: sha256, acceptanceCommands: strings, sessionId: text }, ["goalSha256", "acceptanceCommands", "sessionId"]);
       case A.next: return object(v, { ...base, workUnit: text, unitsSha256: sha256 }, ["workUnit", "unitsSha256"]);
       case A.report: return object(v, { ...base, workUnit: text, unitsSha256: sha256, outcome: member(UNIT_REPORT_OUTCOMES) }, ["workUnit", "unitsSha256", "outcome"]);
       case A.status: return object(v, base);
@@ -145,6 +155,7 @@ const event: Check = v => {
       case A.propose: return object(v, { ...base, charter });
       case A.incident: return object(v, { ...base, incident, unitsSha256: sha256, incidentSha256: sha256 }, ["unitsSha256", "incidentSha256"]);
       case A.summon: return object(v, { ...base, unplanned: bool, skills: strings, workUnit: text }, ["unplanned", "skills", "workUnit"]);
+      case A.checkpoint: return object(v, { ...base, unitsSha256: sha256 }, ["unitsSha256"]);
     }
   }
   if (c.value === "operator") {
@@ -165,7 +176,6 @@ const event: Check = v => {
         const ans = v as { nextIncident?: unknown; nextIncidentWorkUnit?: unknown };
         return !(ans.nextIncidentWorkUnit !== undefined && ans.nextIncident === undefined);
       }
-      case O.checkpoint: return object(v, { ...base, ...provenanceFields, unitsSha256: sha256 }, [...provenanceOptional, "unitsSha256"]);
       case O.stop: return object(v, { ...base, ...provenanceFields }, provenanceOptional);
     }
   }

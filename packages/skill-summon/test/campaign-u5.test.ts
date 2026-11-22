@@ -1355,7 +1355,7 @@ describe("U5 summon gate under a campaign", () => {
       expect(replayed.final).toEqual(storeAfterUnplanned.state);
     }
 
-    // Next checkpoint surfaces unplannedSummons and clears window for following checkpoint
+    // Next checkpoint surfaces unplannedSummons and does NOT clear them until an operator prompt
     const cp1 = await executeCheckpoint({ root: sessionRoot });
     expect(cp1.ok).toBe(true);
     if (cp1.ok) {
@@ -1367,7 +1367,9 @@ describe("U5 summon gate under a campaign", () => {
     const cp2 = await executeCheckpoint({ root: sessionRoot });
     expect(cp2.ok).toBe(true);
     if (cp2.ok) {
-      expect(cp2.unplannedSummons).toEqual([]);
+      expect(cp2.unplannedSummons).toHaveLength(1);
+      expect(cp2.unplannedSummons?.[0]?.skills).toEqual(["example/unplanned-skill"]);
+      expect(cp2.unplannedSummons?.[0]?.workUnit).toBe(activeUnitId);
     }
 
     // Suite containing charter-excluded component blocks the excluded component
@@ -2370,7 +2372,10 @@ describe("U5 summon gate under a campaign", () => {
     const cpCleared = await executeCheckpoint({ root: sessionRoot });
     expect(cpCleared.ok).toBe(true);
     if (cpCleared.ok) {
-      expect(cpCleared.unplannedSummons).toEqual([]);
+      expect(cpCleared.unplannedSummons).toHaveLength(2);
+      expect(
+        cpCleared.unplannedSummons!.flatMap((u) => u.skills).sort(),
+      ).toEqual(summonedIds);
     }
 
     // Suite containing unplanned root + 2 unplanned components emits 1 entry per materialized unplanned id

@@ -25,10 +25,10 @@ export const CampaignDecisions = Object.freeze({
   convergence: "CONVERGENCE",
 } as const);
 export const OperatorVerbs = Object.freeze({
-  decide: "decide", amend: "amend", answer: "answer", checkpoint: "checkpoint", stop: "stop",
+  decide: "decide", amend: "amend", answer: "answer", stop: "stop",
 } as const);
 export const AgentOps = Object.freeze({
-  open: "open", recon: "recon", propose: "propose", next: "next", report: "report", incident: "incident", summon: "summon", status: "status",
+  open: "open", recon: "recon", propose: "propose", next: "next", checkpoint: "checkpoint", report: "report", incident: "incident", summon: "summon", status: "status",
 } as const);
 export const EngineOps = Object.freeze({
   verify: "verify", complete: "complete", policyStop: "policy-stop", block: "block", fail: "fail", sessionEnd: "session-end",
