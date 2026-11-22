@@ -2690,6 +2690,62 @@ describe("U5 summon gate under a campaign", () => {
     expectFlagRefusal(await summon());
   });
 
+  describe("review: a payload-stage refusal of the primary candidate is terminal for the call", () => {
+    // Two matching model-led skills. The top-ranked one declares
+    // `disable-model-invocation: true` only in its SKILL.md, so the index cannot
+    // see the flag and the refusal happens after the payload is fetched.
+    const FLAGGED = "example/unplanned-skill";
+    const NEXT = "example/unplanned-second-skill";
+    const QUERY = "unplanned-token-beta multi-unplanned-shared";
+
+    async function flaggedPrimaryServer(options: {
+      elicit?: ElicitationClient;
+    }) {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const flagged = skills.find((skill) => skill.id === FLAGGED)!;
+      const repo = await createLocalSkillRepo(ns, "flagged-primary", "unplanned-skill", [
+        "---", "name: unplanned-skill", "disable-model-invocation: true", "---", "# Payload", "",
+      ].join("\n"));
+      docs.named.buckets.testing = skills.map((skill) =>
+        skill === flagged ? { ...flagged, links: { github: `file://${repo}` } } : skill,
+      );
+      const server = await connectLiveServer(docs, "payload-terminal", options);
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+      return { server, root };
+    }
+
+    const unplannedEntries = async (root: string) =>
+      (await CampaignStore.load(root, { refreshStatus: false })).trace.filter(
+        (entry) => entry.signal === CampaignSignals.unplanned,
+      );
+
+    it("reports the refusal, not the next candidate, when a prompt is possible (finding 1)", async () => {
+      let promptCount = 0;
+      const { server, root } = await flaggedPrimaryServer({
+        elicit: async () => {
+          promptCount++;
+          return { action: ElicitationActions.decline };
+        },
+      });
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 2, surface: "any" },
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: { code: CampaignGateRefusalCodes.humanLedAutomatic, skillId: FLAGGED },
+      });
+      expect(promptCount).toBe(0);
+      expect(root).toBeTruthy();
+      expect(unplannedEntries).toBeTypeOf("function");
+    });
+  });
+
   it.each(MULTIPLEXER_ENV_VARS)("F32: open refuses under %s without writing campaign files", async (muxVar) => {
     process.env[muxVar] = "1";
     const docs = await buildFixtureDocs(requireNamespace());

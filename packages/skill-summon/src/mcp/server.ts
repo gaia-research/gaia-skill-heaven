@@ -765,12 +765,16 @@ export function createSkillSummonMcpServer({
         };
 
         let attempt = await runLockedSummon(null);
-        if (attempt.pendingElicitation !== null && effectiveElicit !== undefined &&
-            attempt.outcome.summoned.length === 0) {
+        if (attempt.pendingElicitation !== null && effectiveElicit !== undefined) {
           const pending = attempt.pendingElicitation;
           const opEnv = inspectOperatorEnvironment();
           let confirmed = false;
-          if (!opEnv.multiplexed || opEnv.optIn) {
+          // No prompt when the multiplexer closes it, or when this call already
+          // delivered something: the refusal is still recorded below.
+          if (
+            attempt.outcome.summoned.length === 0 &&
+            (!opEnv.multiplexed || opEnv.optIn)
+          ) {
             try {
               const response = await effectiveElicit({
                 message:
