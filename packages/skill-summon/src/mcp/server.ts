@@ -589,6 +589,12 @@ export function createSkillSummonMcpServer({
               txActive.store.state.charter?.excludedSkills?.includes(skillId) ??
               false;
             if (gateDecision.decision === CampaignGateDecisions.refuse) {
+              // Refused after its payload was read: nothing else is delivered in this call.
+              const refused: SummonGateCheckResult = {
+                allow: false,
+                reason: gateDecision.reason,
+                ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}),
+              };
               const promptEligible =
                 isPrimary &&
                 !isCharterExcluded &&
@@ -603,14 +609,14 @@ export function createSkillSummonMcpServer({
                   campaignState: txActive.store.state.state,
                   automaticDecision: gateDecision,
                 };
-                return { allow: false, reason: gateDecision.reason };
+                return refused;
               }
               if (isPrimary) {
                 refusals.primary = { decision: gateDecision, skillId, promptEligible };
               } else {
                 refusals.fallback ??= { decision: gateDecision, skillId, promptEligible: false };
               }
-              return { allow: false, reason: gateDecision.reason };
+              return refused;
             }
             if (gateDecision.unplanned) {
               unplannedSkillIds.add(skillId);

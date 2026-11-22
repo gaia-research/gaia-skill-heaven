@@ -81,7 +81,15 @@ export type SummonBeforeMaterializeContext = {
 
 export type SummonGateCheckResult =
   | { allow: true }
-  | { allow: false; reason?: string | undefined };
+  | {
+      allow: false;
+      reason?: string | undefined;
+      /**
+       * The refusal ends this summon call: no further candidate is materialized.
+       * Used when the primary candidate is refused after its payload was read.
+       */
+      terminal?: boolean | undefined;
+    };
 
 export type SummonOptions = {
   query: string;
@@ -277,6 +285,8 @@ type InstallOutcome = {
   installed: InstalledSkill[];
   suites: SuiteAttempt[];
   reason?: string;
+  /** A terminal gate refusal: the candidate loop stops here. */
+  terminal?: true;
 };
 
 /**
@@ -574,6 +584,7 @@ export async function summon(
           name: candidate.name,
           reason: outcome.reason ?? "install failed",
         });
+        if (outcome.terminal === true) break;
       }
     }
 
@@ -776,6 +787,7 @@ function checkMaterializeGate(
     installed: [],
     suites: [],
     reason: check.reason ?? `Skill '${skill.id}' refused by campaign gate`,
+    ...(check.terminal === true ? { terminal: true as const } : {}),
   };
 }
 

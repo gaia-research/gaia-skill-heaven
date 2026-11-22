@@ -2740,9 +2740,61 @@ describe("U5 summon gate under a campaign", () => {
       expect(result.structuredContent).toMatchObject({
         error: { code: CampaignGateRefusalCodes.humanLedAutomatic, skillId: FLAGGED },
       });
+      expect(promptCount).toBe(1);
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
+    it("installs and traces nothing for the next candidate without a prompt (finding 2)", async () => {
+      const { server, root } = await flaggedPrimaryServer({});
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 2, surface: "any" },
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: { code: CampaignGateRefusalCodes.humanLedAutomatic, skillId: FLAGGED },
+      });
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
+    it.each(MULTIPLEXER_ENV_VARS)("installs and traces nothing under %s, with a prompt client (finding 2)", async (muxVar) => {
+      let promptCount = 0;
+      const { server, root } = await flaggedPrimaryServer({
+        elicit: async () => {
+          promptCount++;
+          return { action: ElicitationActions.accept, content: { confirmSkillId: FLAGGED } };
+        },
+      });
+      process.env[muxVar] = "1";
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 2, surface: "any" },
+      });
       expect(promptCount).toBe(0);
-      expect(root).toBeTruthy();
-      expect(unplannedEntries).toBeTypeOf("function");
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: {
+          code: CampaignGateRefusalCodes.humanLedAutomatic,
+          message: expect.stringContaining("cannot be decided or stopped"),
+        },
+      });
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
+    it("a person-requested confirmation still delivers the flagged skill, and only it", async () => {
+      const { server, root } = await flaggedPrimaryServer({
+        elicit: async () => ({
+          action: ElicitationActions.accept, content: { confirmSkillId: FLAGGED },
+        }),
+      });
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 1, surface: "any" },
+      });
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent).toMatchObject({ summoned: [{ id: FLAGGED }] });
+      expect(await listInstalledSkillDirs(root)).toEqual(["example__unplanned-skill"]);
+      expect(NEXT).not.toBe(FLAGGED);
     });
   });
 
