@@ -70,12 +70,6 @@ function getLatestAcceptedOperator(
     .find((entry) => entry.channel === "operator" && entry.accepted);
 }
 
-export function collectUnplannedSummonsSinceLastCheckpoint(
-  trace: readonly CampaignTraceEntry[],
-): readonly UnplannedSummonSummary[] {
-  return collectUnshownUnplannedSummons(trace);
-}
-
 export async function loadOrInitializeWorkUnitQueue(
   store: CampaignStore,
 ): Promise<{ queue: WorkUnitQueueState; initialized: boolean }> {

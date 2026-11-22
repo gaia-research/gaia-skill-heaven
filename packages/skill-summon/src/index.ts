@@ -143,7 +143,6 @@ export {
   type UnplannedSummonSummary,
 } from "./campaign/ops/status.js";
 export {
-  collectUnplannedSummonsSinceLastCheckpoint,
   executeCheckpoint,
   loadOrInitializeWorkUnitQueue,
   type CampaignCheckpointResult,
