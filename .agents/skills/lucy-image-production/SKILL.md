@@ -24,6 +24,8 @@ character. Her anatomy and outfit do not transform between states.
 
 ## Authorized image-generation providers and paid generation contract
 
+**Living authorization registry (owner-maintained):** This numbered list is the current approved set, not a permanent or exhaustive catalog. The Gaia Research founder may add, remove, replace, or reprioritize providers and models whenever checkpoints, availability, or policy change by editing this section in a docs-only update. Changes take effect for future, not-yet-dispatched work after the updated documentation is adopted; do not silently reinterpret an in-flight job or override a frozen brief. Before each new generation, read the latest approved list and preflight the selected route/model. A newer release is **not automatically authorized** just because it exists. Record the chosen provider/model in the job receipt; if no listed route works, stop for owner direction rather than silently falling back.
+
 The only authorized image-generation choices for new Lucy work are:
 
 1. **GPT Image 2.6** (`gpt-image-2.6`), preferred; use a precision-specific variant only when the owner authorizes that exact variant for the job.
