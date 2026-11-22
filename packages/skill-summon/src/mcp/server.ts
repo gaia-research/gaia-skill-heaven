@@ -559,14 +559,16 @@ export function createSkillSummonMcpServer({
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
             if (!skillId) return { allow: true };
 
+            // One approved manifest for the card and for the gate.
+            const approvedManifest = txActive.store.state.approved
+              ? txActive.charterStrategy?.manifest ?? null
+              : null;
             const card = resolveGateCard({
               skillId,
               doc: candidate.doc ?? null,
               skill: candidate.skill ?? null,
               arbor: candidate.arbor,
-              approvedManifest: txActive.store.state.approved
-                ? txActive.charterStrategy?.manifest ?? null
-                : null,
+              approvedManifest,
               source: txSource,
             });
             const gateDecision = evaluateSummonGate({
@@ -575,7 +577,7 @@ export function createSkillSummonMcpServer({
               unit: txActive.gateUnit,
               card,
               requestPath: requestPathFor(skillId),
-              manifest: txActive.charterStrategy?.manifest ?? null,
+              manifest: approvedManifest,
             });
             const isCharterExcluded =
               txActive.store.state.charter?.excludedSkills?.includes(skillId) ??

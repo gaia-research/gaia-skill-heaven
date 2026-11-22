@@ -974,6 +974,40 @@ describe("U5 summon gate under a campaign", () => {
     expect(gate.allowed).toBe(!humanLed);
   });
 
+  it("F31: the gate itself enforces the approved charter's human-led and convergence-only marks", () => {
+    const manifest = makeManifest();
+    const template = manifest.entries[0]!;
+    const entryWith = (id: string, lane: "human-led" | "model-led", convergenceOnly: boolean) => ({
+      ...template, id, convergenceOnly, lane: { ...template.lane, lane, convergenceOnly },
+    });
+    const marked: CampaignManifest = {
+      ...manifest,
+      entries: [
+        entryWith("example/charter-human", "human-led", false),
+        entryWith("example/charter-convergence-only", "model-led", true),
+        entryWith("example/charter-model", "model-led", false),
+      ],
+    };
+    const decide = (skillId: string, requestPath: "automatic" | "person-requested", withManifest = true) =>
+      evaluateSummonGate({
+        hasCampaign: true,
+        campaignState: makeSyntheticState(CampaignStates.executing, true),
+        unit: { id: "wu-1", state: WorkUnitStates.active },
+        // A card built without the charter: lane says model-led.
+        card: { skillId, lane: "model-led" },
+        requestPath,
+        ...(withManifest ? { manifest: marked } : {}),
+      });
+    for (const id of ["example/charter-human", "example/charter-convergence-only"]) {
+      expect(decide(id, "automatic")).toMatchObject({
+        allowed: false, code: CampaignGateRefusalCodes.humanLedAutomatic,
+      });
+      expect(decide(id, "person-requested").allowed).toBe(true);
+      expect(decide(id, "automatic", false).allowed).toBe(true);
+    }
+    expect(decide("example/charter-model", "automatic").allowed).toBe(true);
+  });
+
   it.each([DEFAULT_SKILL_SOURCE, EXTERNAL_FIXTURE_SOURCE])("no-campaign summons from %s remain byte-identical", async (source) => {
     const ns = requireNamespace();
     const docs = await buildFixtureDocs(ns);

@@ -41,6 +41,7 @@ export type SummonGateInput = Readonly<{
   unit: SummonGateUnit | null;
   card: SummonGateCard;
   requestPath: GateRequestPath;
+  /** The approved charter's manifest only; pass null or omit it before approval. */
   manifest?: CampaignManifest | null;
 }>;
 
@@ -119,7 +120,18 @@ export function evaluateSummonGate(
   }
 
   // Rule 2: Human-led skill on the automatic path -> refuse in every state (FD-3, INV-U6, D-047).
-  if (input.requestPath === "automatic" && input.card.lane === "human-led") {
+  // The approved charter's human-led and convergence-only marks are enforced here
+  // too, so a card built without `resolveGateCard(approvedManifest)` cannot lose them.
+  const charterEntry = input.manifest?.entries.find(
+    (entry) => entry.id === input.card.skillId,
+  );
+  const charterHumanLed =
+    charterEntry?.convergenceOnly === true ||
+    charterEntry?.lane.lane === "human-led";
+  if (
+    input.requestPath === "automatic" &&
+    (input.card.lane === "human-led" || charterHumanLed)
+  ) {
     return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
   }
 
