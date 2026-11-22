@@ -1129,12 +1129,14 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     const nonSessionRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", nonSessionTrace], {
       encoding: "utf8",
     });
-    expect(nonSessionRes.status).toBe(0);
+    expect(nonSessionRes.status).toBe(1);
     const nonSessionOut = JSON.parse(nonSessionRes.stdout);
     // The session link is validated before any command runs: nothing is replayed.
     expect(nonSessionOut).toMatchObject({
-      valid: true,
+      valid: false,
+      status: "refused-session-link",
       upgraded: 0,
+      unchanged: 0,
       replayed: false,
       persisted: false,
       sessionLink: { ok: false },
@@ -1178,8 +1180,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       [bin, "--campaign-replay-receipts", join(symlinkCampaignDir, "trace.jsonl")],
       { encoding: "utf8" },
     );
-    expect(symDirRes.status).toBe(0);
-    expect(JSON.parse(symDirRes.stdout).persisted).toBe(false);
+    expect(symDirRes.status).toBe(1);
+    expect(JSON.parse(symDirRes.stdout)).toMatchObject({ valid: false, persisted: false });
     expect(readFileSync(outsideReceipts, "utf8")).toBe(originalContent);
 
     // 3. Symlinked receipts.jsonl inside a valid disposable session dir -> fails closed with exit 2
@@ -1300,8 +1302,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
         encoding: "utf8",
       });
-      expect(res.status).toBe(0);
-      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(res.status).toBe(1);
+      expect(JSON.parse(res.stdout)).toMatchObject({ valid: false, status: "refused-session-link", persisted: false });
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
     }
 
@@ -1314,8 +1316,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
         encoding: "utf8",
       });
-      expect(res.status).toBe(0);
-      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(res.status).toBe(1);
+      expect(JSON.parse(res.stdout)).toMatchObject({ valid: false, status: "refused-session-link", persisted: false });
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
     }
 
@@ -1329,8 +1331,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
         encoding: "utf8",
       });
-      expect(res.status).toBe(0);
-      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(res.status).toBe(1);
+      expect(JSON.parse(res.stdout)).toMatchObject({ valid: false, status: "refused-session-link", persisted: false });
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
     }
 
@@ -1346,8 +1348,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
         encoding: "utf8",
       });
-      expect(res.status).toBe(0);
-      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(res.status).toBe(1);
+      expect(JSON.parse(res.stdout)).toMatchObject({ valid: false, status: "refused-session-link", persisted: false });
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
     }
 
@@ -1369,8 +1371,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
         encoding: "utf8",
       });
-      expect(res.status).toBe(0);
-      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(res.status).toBe(1);
+      expect(JSON.parse(res.stdout)).toMatchObject({ valid: false, status: "refused-session-link", persisted: false });
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
     }
 
@@ -1387,8 +1389,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         encoding: "utf8",
         env: { ...process.env, CLAUDE_CODE_SESSION_ID: "other-session" },
       });
-      expect(res.status).toBe(0);
-      expect(JSON.parse(res.stdout).persisted).toBe(false);
+      expect(res.status).toBe(1);
+      expect(JSON.parse(res.stdout)).toMatchObject({ valid: false, status: "refused-session-link", persisted: false });
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
     }
   });
@@ -1436,10 +1438,19 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
         encoding: "utf8",
       });
-      expect(res.status).toBe(0);
+      expect(res.status).toBe(1);
       const out = JSON.parse(res.stdout);
       expect(existsSync(marker)).toBe(false);
-      expect(out).toMatchObject({ replayed: false, upgraded: 0, persisted: false, sessionLink: { ok: false } });
+      expect(out).toMatchObject({
+        valid: false,
+        status: "refused-session-link",
+        replayed: false,
+        upgraded: 0,
+        unchanged: 0,
+        notReplayed: 1,
+        persisted: false,
+        sessionLink: { ok: false },
+      });
       expect(out.sessionLink.reason).toMatch(/session-binding\.json/);
       expect(res.stderr).toContain(out.sessionLink.reason);
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(original);
@@ -1459,11 +1470,19 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         encoding: "utf8",
         env: { ...process.env, CLAUDE_CODE_SESSION_ID: "other-session" },
       });
-      expect(res.status).toBe(0);
+      expect(res.status).toBe(1);
       const out = JSON.parse(res.stdout);
       expect(existsSync(marker)).toBe(false);
-      expect(out).toMatchObject({ replayed: false, upgraded: 0, persisted: false, sessionLink: { ok: false } });
-      expect(out.sessionLink.reason).toMatch(/\S/);
+      expect(out).toMatchObject({
+        valid: false,
+        status: "refused-session-link",
+        replayed: false,
+        upgraded: 0,
+        unchanged: 0,
+        persisted: false,
+        sessionLink: { ok: false },
+      });
+      expect(out.sessionLink.reason).toMatch(/harnessSessionId/);
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(original);
 
       // Control: with the matching id the same command runs and persists.
@@ -1471,8 +1490,9 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         encoding: "utf8",
         env: { ...process.env, CLAUDE_CODE_SESSION_ID: "owner-session" },
       });
+      expect(ok.status).toBe(0);
       const okOut = JSON.parse(ok.stdout);
-      expect(okOut).toMatchObject({ replayed: true, persisted: true, sessionLink: { ok: true } });
+      expect(okOut).toMatchObject({ valid: true, status: "replayed", replayed: true, persisted: true, sessionLink: { ok: true } });
       expect(existsSync(marker)).toBe(true);
     }
 
@@ -1720,8 +1740,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     const resWithB = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", traceB], {
       encoding: "utf8",
     });
-    expect(resWithB.status).toBe(0);
-    expect(JSON.parse(resWithB.stdout).persisted).toBe(false);
+    expect(resWithB.status).toBe(1);
+    expect(JSON.parse(resWithB.stdout)).toMatchObject({ valid: false, persisted: false });
     expect(readFileSync(receiptsB, "utf8")).toBe(transplantedReceiptsRaw);
 
     // Also transplant sessionA's session-binding.json into sessionB -> still refused
@@ -1733,8 +1753,8 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     const resWithABinding = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", traceB], {
       encoding: "utf8",
     });
-    expect(resWithABinding.status).toBe(0);
-    expect(JSON.parse(resWithABinding.stdout).persisted).toBe(false);
+    expect(resWithABinding.status).toBe(1);
+    expect(JSON.parse(resWithABinding.stdout)).toMatchObject({ valid: false, persisted: false });
     expect(readFileSync(receiptsB, "utf8")).toBe(transplantedReceiptsRaw);
   });
 });

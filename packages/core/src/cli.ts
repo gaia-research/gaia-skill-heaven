@@ -605,19 +605,22 @@ export function main(argv: string[]): number {
       // unbound, mismatched or foreign session replays nothing and persists nothing.
       console.error(`campaign receipts not replayed: ${initialSessionLink.reason}`);
       console.log(JSON.stringify({
-        valid: true,
+        valid: false,
+        status: "refused-session-link",
         schema: CAMPAIGN_SCHEMA_IDS.receipt,
+        error: `receipts not replayed: ${initialSessionLink.reason}`,
         total: receipts.length,
-        upgraded: 0,
-        unchanged: receipts.length,
-        refused: refused,
-        refusedReceipts,
         replayed: false,
+        // Nothing ran, so nothing is upgraded, unchanged or refused-by-charter.
+        upgraded: 0,
+        unchanged: 0,
+        notReplayed: receipts.length,
+        refused,
+        refusedReceipts,
         sessionLink: { ok: false, reason: initialSessionLink.reason },
         persisted: false,
-        receipts,
       }, null, 2));
-      return 0;
+      return 1;
     }
 
     let upgraded = 0;
@@ -684,6 +687,7 @@ export function main(argv: string[]): number {
 
     console.log(JSON.stringify({
       valid: true,
+      status: "replayed",
       schema: CAMPAIGN_SCHEMA_IDS.receipt,
       total: updatedReceipts.length,
       upgraded,
