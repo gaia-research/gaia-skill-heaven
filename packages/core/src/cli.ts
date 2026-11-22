@@ -594,6 +594,26 @@ export function main(argv: string[]): number {
       );
     }
 
+    if (hasSiblingReceipts && !initialSessionLink.ok) {
+      // The session link is validated before any acceptance command runs: an
+      // unbound, mismatched or foreign session replays nothing and persists nothing.
+      console.error(`campaign receipts not replayed: ${initialSessionLink.reason}`);
+      console.log(JSON.stringify({
+        valid: true,
+        schema: CAMPAIGN_SCHEMA_IDS.receipt,
+        total: receipts.length,
+        upgraded: 0,
+        unchanged: receipts.length,
+        refused: refused,
+        refusedReceipts,
+        replayed: false,
+        sessionLink: { ok: false, reason: initialSessionLink.reason },
+        persisted: false,
+        receipts,
+      }, null, 2));
+      return 0;
+    }
+
     let upgraded = 0;
     let unchanged = 0;
     const updatedReceipts: VerifyReceipt[] = [];
@@ -664,6 +684,10 @@ export function main(argv: string[]): number {
       unchanged,
       refused,
       refusedReceipts,
+      replayed: hasSiblingReceipts,
+      sessionLink: initialSessionLink.ok
+        ? { ok: true }
+        : { ok: false, reason: initialSessionLink.reason },
       persisted,
       receipts: updatedReceipts,
     }, null, 2));

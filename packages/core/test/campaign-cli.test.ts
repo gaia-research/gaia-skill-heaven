@@ -1098,11 +1098,15 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     });
     expect(nonSessionRes.status).toBe(0);
     const nonSessionOut = JSON.parse(nonSessionRes.stdout);
+    // The session link is validated before any command runs: nothing is replayed.
     expect(nonSessionOut).toMatchObject({
       valid: true,
-      upgraded: 1,
+      upgraded: 0,
+      replayed: false,
       persisted: false,
+      sessionLink: { ok: false },
     });
+    expect(typeof nonSessionOut.sessionLink.reason).toBe("string");
     expect(readFileSync(nonSessionReceiptsPath, "utf8")).toBe(originalContent);
 
     // 2. Symlinked campaign directory inside skill-summon-session-* -> persisted: false, target untouched
@@ -1353,6 +1357,90 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       expect(res.status).toBe(0);
       expect(JSON.parse(res.stdout).persisted).toBe(false);
       expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(originalContent);
+    }
+  });
+
+  it("runs no acceptance command and prints the reason when the session link is invalid (review 1)", () => {
+    const opCap = createCampaignOperatorAdapter();
+    const engCap = createCampaignEngineAdapter();
+    const buildEvents = (cmd: string) => {
+      const localCharter: CampaignCharter = { ...charter, acceptanceCommands: [cmd] };
+      const receipt = createAttestedReceipt({ unitId: "u1", command: cmd, output: "", exitCode: 0 });
+      return {
+        receipt,
+        events: [
+          { channel: "agent", op: "open" },
+          { channel: "agent", op: "recon", recon },
+          { channel: "agent", op: "propose", charter: localCharter },
+          createCampaignOperatorEvent(opCap, {
+            channel: "operator",
+            op: "decide",
+            action: "approve",
+            charterRevision: 1,
+          }),
+          createCampaignEngineEvent(engCap, {
+            channel: "engine",
+            op: "verify",
+            passed: true,
+            clause: "verify-command",
+            workUnit: "u1",
+            closesUnit: true,
+            receipt,
+          }),
+        ],
+      };
+    };
+
+    // 1. Unbound session (no session-binding.json): the charter-named command must not run.
+    {
+      const { campaignDir } = makeDisposableSessionCampaignDir();
+      const marker = join(campaignDir, "unbound-marker");
+      const { receipt, events } = buildEvents(`touch '${marker}'`);
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      const original = `${formatVerifyReceiptLine(receipt)}\n`;
+      writeFileSync(join(campaignDir, "receipts.jsonl"), original, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(0);
+      const out = JSON.parse(res.stdout);
+      expect(existsSync(marker)).toBe(false);
+      expect(out).toMatchObject({ replayed: false, upgraded: 0, persisted: false, sessionLink: { ok: false } });
+      expect(out.sessionLink.reason).toMatch(/\S/);
+      expect(res.stderr).toContain(out.sessionLink.reason);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(original);
+    }
+
+    // 2. Bound session, but CLAUDE_CODE_SESSION_ID differs from the bound harness id.
+    {
+      const { campaignDir, sessionId } = makeDisposableSessionCampaignDir({ harnessSessionId: "owner-session" });
+      const marker = join(campaignDir, "mismatch-marker");
+      const { receipt, events } = buildEvents(`touch '${marker}'`);
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId, "owner-session");
+      const original = `${formatVerifyReceiptLine(receipt)}\n`;
+      writeFileSync(join(campaignDir, "receipts.jsonl"), original, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+        env: { ...process.env, CLAUDE_CODE_SESSION_ID: "other-session" },
+      });
+      expect(res.status).toBe(0);
+      const out = JSON.parse(res.stdout);
+      expect(existsSync(marker)).toBe(false);
+      expect(out).toMatchObject({ replayed: false, upgraded: 0, persisted: false, sessionLink: { ok: false } });
+      expect(out.sessionLink.reason).toMatch(/\S/);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(original);
+
+      // Control: with the matching id the same command runs and persists.
+      const ok = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+        env: { ...process.env, CLAUDE_CODE_SESSION_ID: "owner-session" },
+      });
+      const okOut = JSON.parse(ok.stdout);
+      expect(okOut).toMatchObject({ replayed: true, persisted: true, sessionLink: { ok: true } });
+      expect(existsSync(marker)).toBe(true);
     }
   });
 
