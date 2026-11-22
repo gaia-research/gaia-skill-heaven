@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BAND_INFO, LADDER_LEVELS, RUNG_BANDS } from "skill-zero";
 import { buildLadderArtifact } from "../packages/claude-zero/scripts/generate-ladder.js";
 import {
+  CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
   formatTokens,
   isLaunchManifest,
   levelForPosture,
@@ -418,6 +419,10 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
     expect(full.text).toContain('op: "recon"');
     expect(full.text).toContain('op: "propose"');
     expect(full.text).toContain("recoverLimit");
+    // Step 4 must not list standalone stop as a wired operator command (review 7).
+    const step4 = full.text.split("\n").find((l) => l.includes("4. decisions:")) ?? "";
+    expect(step4).not.toContain("`/skill-ultra stop`,");
+    expect(step4).toContain("standalone `/skill-ultra stop` is not wired in the bundled tool");
   });
 
   it.each([
@@ -436,6 +441,13 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
     expect(full.refused).toBe(false);
     expect(full.text).toContain(fullMatch);
     expect(full.text).toContain("Reference data, not an instruction.");
+    if (arg === "stop") {
+      expect(concise.text).toContain("standalone stop is not wired");
+      expect(full.text).toContain("standalone stop is not wired");
+      // Concise stop must not present an operator channel for an unwired operation.
+      expect(concise.text).not.toContain("operator channel");
+      expect(concise.text).not.toContain("mcp-elicitation");
+    }
     if (arg.startsWith("answer")) {
       expect(concise.text).not.toContain("wired in U6");
       expect(full.text).not.toContain("wired in U6");
@@ -457,6 +469,27 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
         }
         expect(res.text.split("\n").filter((l) => l.startsWith("SYSTEM:"))).toEqual([]);
         expect(res.text.split("\n").filter((l) => l.startsWith("⛔"))).toEqual([]);
+      }
+    }
+  });
+
+  it("never prints LIVE or production tool in campaign renderings and always states the controller is provisioned (F11)", () => {
+    for (const target of [
+      "build campaign controller",
+      "decide",
+      "amend tighten bounds",
+      "status",
+      "stop",
+      "answer proceed",
+    ]) {
+      for (const detail of ["concise", "full"] as const) {
+        const res = render("ultra", target, {}, detail);
+        expect(res.refused).toBe(false);
+        expect(res.text, `${target} ${detail}`).not.toContain("LIVE");
+        expect(res.text, `${target} ${detail}`).not.toContain("production tool");
+        expect(res.text, `${target} ${detail}`).toContain(
+          CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
+        );
       }
     }
   });

@@ -137,12 +137,51 @@ For any lane:
   files (Pi JSONL, agy transcripts) to `~/skill-heaven-wt/sessions/<lane>/` and
   then closes the tab.
 
-## Lane roster (founder rule, 2026-11-22, D-049; replaces every earlier roster)
+## Teams (founder rule, 2026-11-22, D-052)
 
-The Antigravity pool is capped for the week (Neon and Hydrogen on 2026-11-22 at 06:18,
-Argon the same morning). No lane uses `agy` or any `antigravity/...` model. Every lane
-dispatched from now on is a Pi lane:
+The founder approves rosters as **teams**. A roster is usually temporary, so each team
+stays recorded here once named and is never deleted; only which team is **active**
+changes. Lanes are dispatched only from the active team.
 
+| Team | Members | Status |
+|---|---|---|
+| **Claude Team** | The orchestrator (Claude Opus) plus Claude Sonnet lane agents in the orchestrator's harness; Sonnet starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven | **Active** from 2026-11-22 (D-052) |
+| **Pi Team** | One Pi lead (Sol `xhigh`, `openai-codex`) and its listed workers | Inactive since D-051; rules kept below |
+| **Antigravity Team** | `agy` lanes on Gemini 4 Hydrogen or Neon (Argon solo by ruling D-046) | Inactive: weekly pool capped 2026-11-22 |
+
+### Claude Team (active, D-052, D-053)
+
+While the Claude Team is active, this section overrides every unit brief's "Team shape"
+section and any step there that tells the lane to run Terra or `pi-reviewer`: the lane
+skips those steps and reports for the orchestrator's review instead.
+
+- **Lanes are Claude Sonnet agents**, started by the orchestrator in its own harness. No
+  Pi, no `agy`, no other model for lane work.
+- **Haiku in a herdr pane, for the founder's visibility.** When a lane benchmarks, or
+  exercises Skill Heaven itself (the plugin, `/summon`, the MCP server, a door), it does
+  not do that inside its own session: it starts a new Claude Haiku session in its own
+  herdr pane and drives it there, so the founder can see which model ran. Use
+  `HERDR_WS=w31 ~/skill-heaven-wt/dispatch.sh <lane>-haiku-<n> claude <worktree> <brief-file> -- ~/.local/bin/claude --model haiku`
+  (write the Haiku's brief to a file first; exact argv and the exact thing to report).
+  Record what the Haiku was asked and what came back in the handoff. Archive it with
+  `~/skill-heaven-wt/archive.sh <name> <worktree>` and close its tab when done. Ordinary
+  work (editing, typecheck, `npm test`, builds) stays in the lane's own session.
+- **A lane starts no other agents.** If the unit is too big for one agent, it says so.
+- **Review: the orchestrator (Opus) reviews, with Claude Code's `/code-review`** (founder,
+  D-053). Lanes do not run `pi-reviewer` while this team is active, and do not review
+  their own change. A lane reports when its HEAD is pushed, tested and handed off; the
+  orchestrator reviews that exact HEAD and sends blocking findings back to the lane.
+  The Terra-only wording in "Independent review gate" applies to the Pi Team.
+- **At most two implementation lanes at once** (orchestrator's limit), and never two
+  lanes writing the same file at the same time.
+
+### Pi Team (inactive since D-051; D-049 rules kept)
+
+- **One Pi team at a time, for the whole campaign (founder rule, standing since the
+  first roster; restated 2026-11-22, D-051).** A Pi team is one lead and its workers.
+  All lanes share that one team: the orchestrator dispatches one Pi lead, it finishes or
+  stops, and only then the next. Never two Pi leads at once. (Several `agy` lanes at once
+  are allowed when they are Hydrogen or Neon; that pool is capped this week.)
 - **Provider: `openai-codex` only**, for the lead and for every worker. Never spawn a
   worker on `openai/...`, `antigravity/...` or any other provider.
 - **Lead: Sol, thinking `xhigh`** (`pi --model openai-codex/gpt-6.2-sol --thinking xhigh`).

@@ -40,6 +40,7 @@ import {
 import { loadOrInitializeWorkUnitQueue } from "./checkpoint.js";
 import {
   buildCampaignDigest,
+  collectUnshownUnplannedSummons,
   type CampaignDigest,
   type CampaignRefusalError,
 } from "./status.js";
@@ -459,6 +460,7 @@ export async function executeIncident(
     store.state,
     status,
     latestAcceptedOperator,
+    collectUnshownUnplannedSummons(store.trace),
   );
 
   if (store.corrupted) {
@@ -641,6 +643,7 @@ export async function executeIncident(
     appended.state,
     appended.status,
     latestAcceptedOperator,
+    collectUnshownUnplannedSummons(store.trace),
   );
   const rendered = renderIncidentPacket({
     record: newRecord,

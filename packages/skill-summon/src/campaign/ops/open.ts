@@ -15,9 +15,11 @@ import { assertConfinedPath } from "../../summon/session.js";
 
 import {
   CampaignStore,
+  SessionManifestUnavailableError,
   parseCampaignGoalContract,
   type CampaignGoalContract,
 } from "../store.js";
+import { inspectOperatorEnvironment } from "../operator.js";
 import {
   buildCampaignDigest,
   readSafeCampaignStateAndDigest,
@@ -35,6 +37,12 @@ export type CampaignOpenResult =
       status: ControllerStatus;
       goalContract: CampaignGoalContract;
       digest: CampaignDigest;
+      /**
+       * `sessionId` is the session this open recorded, or `null` when the session
+       * has no session.json: the campaign then opens unbound and its receipts
+       * can never be replayed (`note` says so).
+       */
+      session: Readonly<{ sessionId: string | null; note?: string }>;
     }>
   | Readonly<{
       ok: false;
@@ -179,6 +187,31 @@ export async function executeOpen(
     });
   }
 
+  // F32: a campaign needs an environment where the person can decide. Checked
+  // only for a session with no campaign: an existing or terminated campaign
+  // keeps its own refusal above (and its traced open attempt), and re-attach is
+  // never changed here.
+  const opEnv = inspectOperatorEnvironment();
+  if (opEnv.multiplexed && !opEnv.optIn) {
+    const status = toControllerStatus(store.state, store.trace.at(-1));
+    return immutableSnapshot({
+      ok: false,
+      refused: true,
+      op: AgentOps.open,
+      state: store.state,
+      status,
+      goalContract: null,
+      digest: buildCampaignDigest(store.state, status),
+      error: {
+        code: "multiplexed-fail-closed",
+        message:
+          `Campaign open refused: a terminal multiplexer (${opEnv.detectedMultiplexerVars.join(", ")}) was detected in the server environment. ` +
+          `A campaign needs an environment where the person can decide.`,
+        retryable: false,
+      },
+    });
+  }
+
   const normalized = normalizeGoalContractInput(rawInput);
   if (!normalized.ok) {
     const status = toControllerStatus(store.state, store.trace.at(-1));
@@ -246,6 +279,13 @@ export async function executeOpen(
       status: appended.status,
       goalContract: normalized.contract,
       digest: buildCampaignDigest(appended.state, appended.status),
+      session:
+        appended.sessionId === null
+          ? {
+              sessionId: null,
+              note: "This session has no session.json, so the open recorded no session id: the campaign is unbound and --campaign-replay-receipts will refuse to replay its receipts.",
+            }
+          : { sessionId: appended.sessionId },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -262,7 +302,10 @@ export async function executeOpen(
       goalContract: null,
       digest,
       error: {
-        code: "invalid-goal-artifact",
+        code:
+          error instanceof SessionManifestUnavailableError
+            ? error.code
+            : "invalid-goal-artifact",
         message,
         retryable: false,
       },

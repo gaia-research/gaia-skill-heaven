@@ -235,8 +235,8 @@ export function isCharterNamedVerifyCommand(command: string, charterCommands: re
   if (!isNonEmptyText(command) || !Array.isArray(charterCommands) || charterCommands.length === 0) {
     return false;
   }
-  const trimmed = command.trim();
-  return charterCommands.some((candidate) => isNonEmptyText(candidate) && candidate.trim() === trimmed);
+  // Shell source is not a whitespace-normalized identifier.
+  return charterCommands.some((candidate) => candidate === command);
 }
 
 export function canReceiptCloseUnit(
@@ -280,7 +280,7 @@ export function upgradeReceiptOnReplay(
   }
 
   const matched =
-    parsed.command.trim() === observed.command.trim() &&
+    parsed.command === observed.command &&
     parsed.outputSha256 === observed.outputSha256 &&
     parsed.exitCode === observed.exitCode;
 

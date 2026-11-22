@@ -1,6 +1,6 @@
 import { createRuntimeAdapter, createRuntimeEvent, initialSteeringState, stepSteering } from "../steering.js";
 import type { SteeringState, SteeringStep } from "../steering.js";
-import { canReceiptCloseUnit } from "./receipts.js";
+import { canReceiptCloseUnit, isCharterNamedVerifyCommand } from "./receipts.js";
 import { CampaignStates as S, CampaignDecisions as D, CampaignPhases as P, CampaignSignals, AgentOps as A, OperatorVerbs as O, EngineOps as E, DecisionActions, TERMINAL_STATES, CAMPAIGN_SCHEMA_IDS } from "./vocabulary.js";
 import { immutableSnapshot, isValidCharterForRecon, parseCampaignEvent, parseCampaignState, parseCampaignRecord } from "./schema.js";
 import type { CampaignState, CampaignEventDescriptor, CampaignStep, CampaignReplay, CampaignTraceEntry, CampaignTraceRecord, CampaignVerification, CampaignVerificationOptions, CampaignOperatorCommand, EngineCommand, OperatorEventCapability, EngineEventCapability, OperatorCampaignEvent, EngineCampaignEvent, CampaignCharter } from "./types.js";
@@ -177,6 +177,9 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
             }
           }
           break;
+        case A.checkpoint:
+          if (state.approved && (state.state === S.executing || state.state === S.convergence)) change({}, D.checkpoint, "checkpoint-request");
+          break;
         case A.status: break;
       }
     } else if (authorized && event.channel === "operator") {
@@ -209,9 +212,6 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
               }
             }
             break;
-          case O.checkpoint:
-            if (state.approved && (state.state === S.executing || state.state === S.convergence)) change({}, D.checkpoint, "checkpoint-request");
-            break;
           case O.stop:
             if (state.state !== S.unarmed) change({ state: S.stoppedByUser }, D.stop, "stop-request");
             break;
@@ -227,6 +227,13 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
         switch (event.op) {
           case E.verify:
             if (state.approved && (state.state === S.executing || state.state === S.convergence)) {
+              const namedCommands = state.charter?.acceptanceCommands ?? [];
+              if (
+                event.receipt !== undefined &&
+                !isCharterNamedVerifyCommand(event.receipt.command, namedCommands)
+              ) {
+                break;
+              }
               if (event.convergenceIncident !== undefined) {
                 if (
                   event.passed ||
@@ -253,7 +260,6 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
                 if (!event.passed || !unitInQueue) {
                   break;
                 }
-                const namedCommands = state.charter?.acceptanceCommands ?? state.acceptanceCommands ?? [];
                 if (!canReceiptCloseUnit(event.receipt, event.workUnit!, namedCommands)) {
                   break;
                 }

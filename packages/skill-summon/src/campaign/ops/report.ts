@@ -15,6 +15,7 @@ import {
   createCampaignEngineAdapter,
   createCampaignEngineEvent,
   immutableSnapshot,
+  isCharterNamedVerifyCommand,
   markWorkUnitNeedsHuman,
   recordRetrievalRefusal,
   reportUnitVerification,
@@ -40,8 +41,11 @@ import {
   extractRefusedReconIds,
   hasPostResetRefusedReconForUnit,
 } from "./incident.js";
+import { renderCampaignFinalReport } from "../render.js";
 import {
   buildCampaignDigest,
+  collectAllUnplannedSummons,
+  collectUnshownUnplannedSummons,
   type CampaignDigest,
   type CampaignRefusalError,
 } from "./status.js";
@@ -75,6 +79,7 @@ export type CampaignReportResult =
       state: CampaignState;
       entry?: CampaignTraceEntry;
       serverObservedRefusal?: boolean;
+      finalReport?: string;
       status: ControllerStatus;
       digest: CampaignDigest;
     }>
@@ -154,10 +159,12 @@ export async function executeReport(
   const store = await CampaignStore.load(session.root);
   const status = toControllerStatus(store.state, store.trace.at(-1));
   const latestAcceptedOperator = getLatestAcceptedOperator(store.trace);
+  const unshownUnplanned = collectUnshownUnplannedSummons(store.trace);
   const digest = buildCampaignDigest(
     store.state,
     status,
     latestAcceptedOperator,
+    unshownUnplanned,
   );
 
   if (store.corrupted) {
@@ -281,6 +288,7 @@ export async function executeReport(
             appended.state,
             appended.status,
             latestAcceptedOperator,
+            collectUnshownUnplannedSummons(store.trace),
           );
         }
       }
@@ -371,8 +379,8 @@ export async function executeReport(
     }
 
     const command =
-      typeof rawArgs.command === "string" ? rawArgs.command.trim() : "";
-    if (!command) {
+      typeof rawArgs.command === "string" ? rawArgs.command : "";
+    if (command.trim().length === 0) {
       return refuseReport(
         store.state,
         status,
@@ -430,11 +438,19 @@ export async function executeReport(
       );
     }
 
-    const goalContract = await store.loadGoalContract();
-    const charterCommands =
-      store.state.charter.acceptanceCommands ??
-      goalContract?.acceptanceCommands ??
-      [];
+    const charterCommands = store.state.charter.acceptanceCommands ?? [];
+
+    if (!isCharterNamedVerifyCommand(command, charterCommands)) {
+      return refuseReport(
+        store.state,
+        status,
+        digest,
+        "unlisted-verify-command",
+        outcome === UnitReportOutcomes.pass
+          ? `Refusing to close work unit "${unitId}": command ${JSON.stringify(command)} is not in the charter's acceptanceCommands.`
+          : `Refusing verification report for work unit "${unitId}": command ${JSON.stringify(command)} is not in the charter's acceptanceCommands.`,
+      );
+    }
 
     if (
       outcome === UnitReportOutcomes.pass &&
@@ -497,7 +513,19 @@ export async function executeReport(
       appended.state,
       appended.status,
       latestAcceptedOperator,
+      collectUnshownUnplannedSummons(store.trace),
     );
+
+    const allUnitsDone =
+      updatedQueue.units.length > 0 &&
+      updatedQueue.units.every((u) => u.state === WorkUnitStates.done);
+    const finalReport =
+      appended.state.state === CampaignStates.completed || allUnitsDone
+        ? renderCampaignFinalReport({
+            state: appended.state,
+            allUnplannedSummons: collectAllUnplannedSummons(store.trace),
+          })
+        : undefined;
 
     return immutableSnapshot({
       ok: true,
@@ -510,6 +538,7 @@ export async function executeReport(
       steering: appended.state.steering,
       state: appended.state,
       entry: appended.entry,
+      ...(finalReport !== undefined ? { finalReport } : {}),
       status: appended.status,
       digest: nextDigest,
     });
@@ -659,6 +688,7 @@ export async function executeReport(
     appended.state,
     appended.status,
     latestAcceptedOperator,
+    collectUnshownUnplannedSummons(store.trace),
   );
   return immutableSnapshot({
     ok: true,

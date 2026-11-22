@@ -62,8 +62,9 @@ export type CampaignState = Readonly<{
 }>;
 
 export type AgentCampaignEvent =
-  | Readonly<{ channel: "agent"; op: typeof A.open; goalSha256?: string; acceptanceCommands?: readonly string[] }>
+  | Readonly<{ channel: "agent"; op: typeof A.open; goalSha256?: string; acceptanceCommands?: readonly string[]; sessionId?: string }>
   | Readonly<{ channel: "agent"; op: typeof A.next; workUnit?: string; unitsSha256?: string }>
+  | Readonly<{ channel: "agent"; op: typeof A.checkpoint; unitsSha256?: string }>
   | Readonly<{ channel: "agent"; op: typeof A.report; workUnit?: string; unitsSha256?: string; outcome?: UnitReportOutcome }>
   | Readonly<{ channel: "agent"; op: typeof A.status }>
   | Readonly<{ channel: "agent"; op: typeof A.recon; recon: CampaignRecon; workUnit?: string }>
@@ -80,7 +81,6 @@ export type CampaignOperatorCommand = (
   | Readonly<{ channel: "operator"; op: typeof O.decide; action: typeof D[keyof typeof D]; charterRevision: number }>
   | Readonly<{ channel: "operator"; op: typeof O.amend; charter: CampaignCharter; unitsSha256?: string; incidentSha256?: string }>
   | Readonly<{ channel: "operator"; op: typeof O.answer; incidentId: string; answer: string; nextIncident?: ConvergenceIncident; nextIncidentWorkUnit?: string; unitsSha256?: string; incidentSha256?: string }>
-  | Readonly<{ channel: "operator"; op: typeof O.checkpoint; unitsSha256?: string }>
   | Readonly<{ channel: "operator"; op: typeof O.stop }>
 ) & OperatorProvenanceFields;
 export type EngineCommand =

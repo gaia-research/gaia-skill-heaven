@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { appendFile, lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import {
   AgentOps,
   CAMPAIGN_SCHEMA_IDS,
+  CAMPAIGN_SESSION_BINDING_FILE,
+  CAMPAIGN_SESSION_BINDING_SCHEMA,
+  CAMPAIGN_SESSION_MANIFEST_FILE,
   CampaignStates,
   EngineOps,
   INCIDENT_REASONS,
@@ -17,6 +21,7 @@ import {
   WorkUnitStates,
   campaignSha256Hex,
   canonicalCampaignJson,
+  computeCampaignTraceSeq0Sha256,
   createCampaignOperatorEvent,
   formatCampaignEvidenceLine,
   formatCampaignTraceLine,
@@ -42,6 +47,7 @@ import {
   type CampaignOperatorCommand,
   type CampaignQueueItem,
   type CampaignRecon,
+  type CampaignSessionBinding,
   type CampaignState,
   type CampaignTraceEntry,
   type CampaignTraceRecord,
@@ -57,7 +63,11 @@ import {
   type WorkUnitQueueState,
 } from "skill-zero";
 
-import { assertConfinedPath } from "../summon/session.js";
+import {
+  assertConfinedPath,
+  assertDisposableSessionRoot,
+  isSessionLayerValidatedRoot,
+} from "../summon/session.js";
 import {
   acquireCampaignStoreClaimForRoot,
   assertCampaignStoreClaimBorrowActive,
@@ -211,6 +221,7 @@ export type CampaignCharterTemplate = Readonly<{
   checkpoints: readonly string[];
   stops: readonly string[];
   clauses: readonly string[];
+  acceptanceCommands?: readonly string[];
   charterSha256: string;
   shortDigest: string;
 }>;
@@ -344,7 +355,7 @@ const GOAL_CONTRACT_KEYS = [
   "stopConditions",
 ] as const;
 
-function parseNonEmptyTrimmedStringArray(arr: unknown): string[] | null {
+function parseNonEmptyTrimmedStringArray(arr: unknown, preserveWhitespace = false): string[] | null {
   if (!Array.isArray(arr) || Object.getPrototypeOf(arr) !== Array.prototype) {
     return null;
   }
@@ -369,7 +380,7 @@ function parseNonEmptyTrimmedStringArray(arr: unknown): string[] | null {
     if (trimmed.length === 0) {
       return null;
     }
-    result.push(trimmed);
+    result.push(preserveWhitespace ? d.value : trimmed);
   }
   return result;
 }
@@ -412,6 +423,7 @@ export function parseCampaignGoalContract(
     );
     const acceptanceCommands = parseNonEmptyTrimmedStringArray(
       descriptors.acceptanceCommands!.value,
+      true,
     );
     const humanOnlyOperations = parseNonEmptyTrimmedStringArray(
       descriptors.humanOnlyOperations!.value,
@@ -597,53 +609,6 @@ export class CampaignStore {
     return this.#recordSha256;
   }
 
-  async saveGoalContract(
-    contract: CampaignGoalContract,
-  ): Promise<CampaignGoalContract> {
-    const parsed = parseCampaignGoalContract(contract);
-    if (!parsed) {
-      throw new Error("Invalid campaign goal contract.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.goalPath,
-      "Campaign goal contract",
-    );
-    const tmpPath = path.join(
-      this.campaignDir,
-      `.${CAMPAIGN_GOAL_FILE}.tmp-${process.pid}-${randomUUID()}`,
-    );
-    let renamed = false;
-    try {
-      await writeFile(tmpPath, `${JSON.stringify(parsed, null, 2)}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-        flag: "wx",
-      });
-      try {
-        const targetStat = await lstat(this.goalPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign goal contract must be a regular file: ${this.goalPath}`,
-          );
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw error;
-        }
-      }
-      await rename(tmpPath, this.goalPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm(tmpPath, { force: true }).catch(() => {});
-      }
-    }
-    this.#goalContract = parsed;
-    return parsed;
-  }
-
   async loadGoalContract(): Promise<CampaignGoalContract | null> {
     if (this.#corrupted) {
       throw new Error(
@@ -669,54 +634,6 @@ export class CampaignStore {
     this.#goalContract = disk.goalContract;
     this.#reconArtifact = disk.reconArtifact;
     return disk.goalContract;
-  }
-
-  async saveReconArtifact<T>(record: T): Promise<T> {
-    const serialized = JSON.stringify(record, null, 2);
-    if (serialized === undefined) {
-      throw new Error("Campaign recon artifact is not JSON-serializable.");
-    }
-    await ensureConfinedCampaignDir(this.sessionRoot, this.campaignDir);
-    await assertConfinedPath(
-      this.sessionRoot,
-      this.reconPath,
-      "Campaign recon artifact",
-    );
-    const tmpPath = path.join(
-      this.campaignDir,
-      `.${CAMPAIGN_RECON_FILE}.tmp-${process.pid}-${randomUUID()}`,
-    );
-    let renamed = false;
-    try {
-      await writeFile(tmpPath, `${serialized}\n`, {
-        encoding: "utf8",
-        mode: 0o600,
-        flag: "wx",
-      });
-      try {
-        const targetStat = await lstat(this.reconPath);
-        if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
-          throw new Error(
-            `Campaign recon artifact must be a regular file: ${this.reconPath}`,
-          );
-        }
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-          throw error;
-        }
-      }
-      await rename(tmpPath, this.reconPath);
-      renamed = true;
-    } finally {
-      if (!renamed) {
-        await rm(tmpPath, { force: true }).catch(() => {});
-      }
-    }
-    const parsedEnvelope = parsePersistedReconArtifactStore(record);
-    if (parsedEnvelope) {
-      this.#reconArtifact = parsedEnvelope;
-    }
-    return record;
   }
 
   async loadReconArtifact(
@@ -758,6 +675,7 @@ export class CampaignStore {
     sessionRoot: string,
     options: CampaignStoreLoadOptions = {},
   ): Promise<CampaignStore> {
+    await assertCampaignSessionRoot(sessionRoot);
     const refreshStatus = options.refreshStatus ?? true;
     const claimBorrow = options.claimBorrow;
     const verificationOptions: CampaignVerificationOptions = {
@@ -885,6 +803,7 @@ export class CampaignStore {
         | null;
     }) => Promise<T>,
   ): Promise<T> {
+    await assertCampaignSessionRoot(sessionRoot);
     return runWithGateTransactionQueue(sessionRoot, async () => {
       const campaignDir = path.join(sessionRoot, CAMPAIGN_DIR_NAME);
       const statusPath = path.join(campaignDir, CAMPAIGN_STATUS_FILE);
@@ -930,23 +849,36 @@ export class CampaignStore {
     });
   }
 
+  /**
+   * Open the campaign. A session manifest that exists but is unusable refuses
+   * the open before anything is appended (`SessionManifestUnavailableError`). A
+   * manifest that is simply absent opens without a session id; the returned
+   * `sessionId` is `null` then, and the campaign is never bound for replay.
+   */
   async openCampaign(
     goalContract: CampaignGoalContract,
-  ): Promise<CampaignStoreAppendResult> {
+  ): Promise<CampaignStoreAppendResult & { readonly sessionId: string | null }> {
     const validatedGoal = parseCampaignGoalContract(goalContract);
     if (!validatedGoal) {
       throw new Error("Invalid campaign goal contract.");
     }
     const goalSha256 = computeGoalContractSha256(validatedGoal);
-    return this.append(
+    const manifest = await readSessionManifestState(this.sessionRoot);
+    if (manifest.kind === "unavailable") {
+      throw new SessionManifestUnavailableError(manifest.reason);
+    }
+    const sessionId = manifest.kind === "present" ? manifest.id : undefined;
+    const appended = await this.append(
       {
         channel: "agent",
         op: AgentOps.open,
         goalSha256,
         acceptanceCommands: validatedGoal.acceptanceCommands,
+        ...(sessionId !== undefined ? { sessionId } : {}),
       },
       { goalContract: validatedGoal, requireGoalContractOnOpen: true },
     );
+    return { ...appended, sessionId: sessionId ?? null };
   }
 
   async appendRecon(
@@ -1633,6 +1565,17 @@ export class CampaignStore {
       this.#evidenceError = undefined;
       this.#recordSha256 = evidenceLine.recordSha256;
 
+      // The session binding is a best-effort step after the committed append: a
+      // failed write must never mark a committed `open` as store corruption. A
+      // missing binding is repaired on the next load.
+      if (seq === 0 && step.entry.accepted) {
+        await ensureCampaignSessionBindingBestEffort(
+          this.sessionRoot,
+          this.campaignDir,
+          line,
+        );
+      }
+
       return { state: step.state, entry: step.entry, status };
   }
 
@@ -1835,6 +1778,12 @@ async function buildLoadedStore(
       verified.lines.at(-1)?.entry,
     );
     await syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus);
+    // Recovery path for seq 0: a crash after the committed `open` but before the
+    // best-effort binding write leaves the campaign unbound until this load.
+    const seq0 = verified.lines[0];
+    if (seq0 !== undefined && seq0.entry.accepted === true && verified.hasEvidence) {
+      await ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, seq0);
+    }
   }
 
   const hasCompleteEvidence =
@@ -2416,6 +2365,7 @@ function getDescriptorUnitsSha256(
   if (
     descriptor.channel === "agent" &&
     (descriptor.op === AgentOps.next ||
+      descriptor.op === AgentOps.checkpoint ||
       descriptor.op === AgentOps.report ||
       descriptor.op === AgentOps.incident)
   ) {
@@ -2423,8 +2373,7 @@ function getDescriptorUnitsSha256(
   }
   if (
     descriptor.channel === "operator" &&
-    (descriptor.op === OperatorVerbs.checkpoint ||
-      descriptor.op === OperatorVerbs.answer ||
+    (descriptor.op === OperatorVerbs.answer ||
       descriptor.op === OperatorVerbs.amend)
   ) {
     return descriptor.unitsSha256;
@@ -2609,11 +2558,11 @@ function tryRecoverPendingStagedEvidenceLine(
   const isTxStageRecoverableOp =
     (lastLine.event.channel === "agent" &&
       (lastLine.event.op === AgentOps.next ||
+        lastLine.event.op === AgentOps.checkpoint ||
         lastLine.event.op === AgentOps.report ||
         lastLine.event.op === AgentOps.incident)) ||
     (lastLine.event.channel === "operator" &&
-      (lastLine.event.op === OperatorVerbs.checkpoint ||
-        lastLine.event.op === OperatorVerbs.answer ||
+      (lastLine.event.op === OperatorVerbs.answer ||
         lastLine.event.op === OperatorVerbs.amend)) ||
     (lastLine.event.channel === "engine" &&
       lastLine.event.op === EngineOps.verify);
@@ -3125,6 +3074,46 @@ async function syncStatusIfNeeded(
   await writeFile(statusPath, expectedText, "utf8");
 }
 
+async function assertCampaignSessionRoot(sessionRoot: string): Promise<void> {
+  if (typeof sessionRoot !== "string" || sessionRoot.includes("\0")) {
+    throw new Error("Campaign store requires a valid disposable session root.");
+  }
+  // Production shape: a direct child of the OS temp directory.
+  if (path.dirname(path.resolve(sessionRoot)) === path.resolve(tmpdir())) {
+    await assertDisposableSessionRoot(sessionRoot);
+    return;
+  }
+
+  // Any other location is valid only if this process's session layer validated
+  // it (the session API's explicit `tempRoot` namespace). A directory that is
+  // merely named like a session and carries a manifest, at any depth under the
+  // temp directory, is not.
+  let rootStat;
+  try {
+    rootStat = await lstat(path.resolve(sessionRoot));
+  } catch {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} is not an existing disposable session directory.`,
+    );
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} must be a real disposable session directory.`,
+    );
+  }
+  const rootReal = await realpath(path.resolve(sessionRoot));
+  if (!isSessionLayerValidatedRoot(rootReal)) {
+    throw new Error(
+      `Campaign store session root ${sessionRoot} was not validated by the session layer.`,
+    );
+  }
+  await assertConfinedPath(
+    await realpath(tmpdir()),
+    rootReal,
+    "Campaign session root",
+  );
+}
+
 async function ensureConfinedCampaignDir(
   sessionRoot: string,
   campaignDir: string,
@@ -3461,13 +3450,24 @@ function parsePersistedCharterStrategy(
   if (!isPlainRecordObject(v.charterTemplate)) return null;
   const tmpl = v.charterTemplate;
   if (
+    tmpl.acceptanceCommands !== undefined &&
+    (!Array.isArray(tmpl.acceptanceCommands) ||
+      tmpl.acceptanceCommands.some(
+        (item) => typeof item !== "string" || item.trim().length === 0,
+      ))
+  ) {
+    return null;
+  }
+  if (
     tmpl.schema !== CAMPAIGN_SCHEMA_IDS.charter ||
     tmpl.revision !== charter.revision ||
     tmpl.reconId !== v.reconId ||
     tmpl.charterSha256 !== v.charterSha256 ||
     tmpl.shortDigest !== v.shortDigest ||
     canonicalCampaignJson(tmpl.excludedSkills ?? null) !==
-      canonicalCampaignJson(charter.excludedSkills ?? null)
+      canonicalCampaignJson(charter.excludedSkills ?? null) ||
+    canonicalCampaignJson(tmpl.acceptanceCommands ?? null) !==
+      canonicalCampaignJson(charter.acceptanceCommands ?? null)
   ) {
     return null;
   }
@@ -4136,11 +4136,30 @@ function verifyReceiptsSnapshot(
       r.command === tr.command &&
       r.outputSha256 === tr.outputSha256 &&
       r.exitCode === tr.exitCode;
-    const matchesReplayed =
-      r.status !== ReceiptStatuses.replayed ||
-      (r.replayedExitCode === tr.exitCode &&
-        r.replayedOutputSha256 === tr.outputSha256);
-    if (!matchesBase || !matchesReplayed) {
+    // D-043: verify full receipt structure matching `--campaign-replay-receipts`
+    // (`packages/core/src/cli.ts`). Stored `replayed` status is a CLI record
+    // only and never authoritative evidence.
+    // One rule for both branches: the trace keeps the receipt as attested (an
+    // honest replay upgrades only receipts.jsonl), so a trace receipt that is
+    // not attested matches neither stored status.
+    let matchesStatusAndReplay = false;
+    if (tr.status === ReceiptStatuses.attested) {
+      if (r.status === ReceiptStatuses.attested) {
+        matchesStatusAndReplay =
+          r.replayedExitCode === undefined &&
+          r.replayedOutputSha256 === undefined;
+      } else if (r.status === ReceiptStatuses.replayed) {
+        matchesStatusAndReplay =
+          typeof r.replayedExitCode === "number" &&
+          Number.isSafeInteger(r.replayedExitCode) &&
+          r.replayedExitCode >= 0 &&
+          r.replayedExitCode === tr.exitCode &&
+          typeof r.replayedOutputSha256 === "string" &&
+          /^[0-9a-f]{64}$/.test(r.replayedOutputSha256) &&
+          r.replayedOutputSha256 === tr.outputSha256;
+      }
+    }
+    if (!matchesBase || !matchesStatusAndReplay) {
       return {
         ok: false,
         error: `Campaign receipt at ${i} does not match verified trace event`,
@@ -5299,4 +5318,164 @@ async function writeAtomicJsonArtifact(
       await rm(tmpPath, { force: true }).catch(() => {});
     }
   }
+}
+
+export type SessionManifestState =
+  | Readonly<{ kind: "present"; id: string }>
+  | Readonly<{ kind: "absent" }>
+  | Readonly<{ kind: "unavailable"; reason: string }>;
+
+/**
+ * Read the session manifest id without ever throwing. `absent` means
+ * `session.json` does not exist (ENOENT); anything else that stops a usable id
+ * (unreadable, a symlink or non-file, malformed, no id, failed confinement) is
+ * `unavailable`, with a person-readable reason.
+ */
+export async function readSessionManifestState(
+  sessionRoot: string,
+): Promise<SessionManifestState> {
+  const manifestPath = path.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+  try {
+    await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
+    const stat = await lstat(manifestPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a regular file",
+      };
+    }
+    const raw = await readFile(manifestPath, "utf8");
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw) as unknown;
+    } catch {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not valid JSON",
+      };
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a JSON object",
+      };
+    }
+    const id = (parsed as Record<string, unknown>).id;
+    if (typeof id !== "string" || id.trim().length === 0) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) has no session id",
+      };
+    }
+    return { kind: "present", id };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { kind: "absent" };
+    }
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      kind: "unavailable",
+      reason: `the session manifest (session.json) could not be read: ${detail}`,
+    };
+  }
+}
+
+export class SessionManifestUnavailableError extends Error {
+  readonly code = "session-manifest-unavailable";
+  constructor(reason: string) {
+    super(`Campaign open refused: ${reason}.`);
+    this.name = "SessionManifestUnavailableError";
+  }
+}
+
+/**
+ * Write the session binding only when it is missing, and never throw: a binding
+ * failure leaves the campaign unbound (replay then refuses and says why), it does
+ * not corrupt the store.
+ */
+export async function ensureCampaignSessionBindingBestEffort(
+  sessionRoot: string,
+  campaignDir: string,
+  seq0Line: PersistedCampaignTraceLine,
+): Promise<boolean> {
+  try {
+    const bindingPath = path.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE);
+    try {
+      await lstat(bindingPath);
+      return false;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") return false;
+    }
+    await writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function writeCampaignSessionBindingIfPresent(
+  sessionRoot: string,
+  campaignDir: string,
+  seq0Line: PersistedCampaignTraceLine,
+): Promise<void> {
+  const manifestPath = path.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
+  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
+  let rawManifest: string;
+  try {
+    const stat = await lstat(manifestPath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
+      return;
+    }
+    rawManifest = await readFile(manifestPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return;
+    }
+    throw error;
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawManifest) as unknown;
+  } catch {
+    return;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return;
+  }
+  const obj = parsed as Record<string, unknown>;
+  if (typeof obj.id !== "string" || obj.id.trim().length === 0) {
+    return;
+  }
+  // Only a campaign whose `open` recorded this very session id is ever bound.
+  const event0 = seq0Line.event;
+  if (
+    event0 === null ||
+    event0.channel !== "agent" ||
+    event0.op !== AgentOps.open ||
+    event0.sessionId !== obj.id
+  ) {
+    return;
+  }
+  const harnessSessionId =
+    typeof obj.harnessSessionId === "string" &&
+    obj.harnessSessionId.trim().length > 0
+      ? obj.harnessSessionId.trim()
+      : undefined;
+
+  const binding: CampaignSessionBinding = {
+    schema: CAMPAIGN_SESSION_BINDING_SCHEMA,
+    sessionId: obj.id,
+    ...(harnessSessionId !== undefined ? { harnessSessionId } : {}),
+    traceSeq0Sha256: computeCampaignTraceSeq0Sha256(seq0Line),
+  };
+
+  await writeAtomicJsonArtifact(
+    sessionRoot,
+    campaignDir,
+    path.join(campaignDir, CAMPAIGN_SESSION_BINDING_FILE),
+    `.${CAMPAIGN_SESSION_BINDING_FILE}`,
+    "Campaign session binding",
+    `${JSON.stringify(binding, null, 2)}\n`,
+  );
 }

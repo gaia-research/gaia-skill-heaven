@@ -29,6 +29,7 @@ import {
   reportUnitVerification,
   resumeWorkUnitFromHuman,
   selectNextWorkUnit,
+  serializeCampaignRecord,
   stepCampaign,
   updateWorkUnitInQueue,
   verifyCampaignRecord,
@@ -311,6 +312,16 @@ describe("U6 core campaign vocabulary, schema, and convergence transitions", () 
     expect(resolved.state.state).toBe(CampaignStates.executing);
     expect(resolved.state.incident).toBeNull();
     expect(resolved.entry.signal).toBe(CampaignSignals.answer);
+    const parsedAnswerEvent = parseCampaignEvent(validAnswer);
+    expect(parsedAnswerEvent?.channel).toBe("operator");
+    if (parsedAnswerEvent?.channel === "operator" && parsedAnswerEvent.op === OperatorVerbs.answer) {
+      expect(parsedAnswerEvent.answer).toBe(exactAnswer);
+      expect(
+        Buffer.from(parsedAnswerEvent.answer, "utf8").equals(
+          Buffer.from(exactAnswer, "utf8"),
+        ),
+      ).toBe(true);
+    }
 
     // O.answer carrying atomic nextIncident stays in CONVERGENCE with nextIncident active (and rejects invalid skills/workUnit)
     const promotedIncident: ConvergenceIncident = {
@@ -387,18 +398,46 @@ describe("U6 core campaign vocabulary, schema, and convergence transitions", () 
       }),
       validAnswer,
     ];
-    const replayed = replayCampaign(events);
-    expect(replayed.final.state).toBe(CampaignStates.executing);
-    expect(replayed.final.incident).toBeNull();
+    const replayed1 = replayCampaign(events);
+    const replayed2 = replayCampaign(events);
+    expect(replayed1.final.state).toBe(CampaignStates.executing);
+    expect(replayed1.final.incident).toBeNull();
+    expect(replayed1.final).toEqual(replayed2.final);
+    expect(replayed1.final.state).toBe(resolved.state.state);
+    expect(replayed1.final.incident).toEqual(resolved.state.incident);
+    expect(serializeCampaignRecord(replayed1.record)).toBe(
+      serializeCampaignRecord(replayed2.record),
+    );
+    const replayedAnswerEvent = replayed1.record.events[7];
+    expect(replayedAnswerEvent?.channel).toBe("operator");
+    if (
+      replayedAnswerEvent?.channel === "operator" &&
+      replayedAnswerEvent.op === OperatorVerbs.answer
+    ) {
+      expect(
+        Buffer.from(replayedAnswerEvent.answer, "utf8").equals(
+          Buffer.from(exactAnswer, "utf8"),
+        ),
+      ).toBe(true);
+    }
+    const expectedSerialized = serializeCampaignRecord(replayed1.record);
     expect(
-      verifyCampaignRecord(replayed.record, {
+      verifyCampaignRecord(replayed2.record, {
         authorize: (descriptor) =>
           descriptor.channel === "operator" || descriptor.channel === "engine",
-        expectedRecord: campaignSha256Hex(canonicalCampaignJson(replayed.record))
-          ? undefined
-          : undefined,
+        expectedRecord: expectedSerialized,
       }).valid,
     ).toBe(true);
+    expect(
+      verifyCampaignRecord(replayed2.record, {
+        authorize: (descriptor) =>
+          descriptor.channel === "operator" || descriptor.channel === "engine",
+        expectedRecord: expectedSerialized.replace(
+          `"state":"${CampaignStates.executing}"`,
+          `"state":"${CampaignStates.convergence}"`,
+        ),
+      }).valid,
+    ).toBe(false);
   });
 
   it("enforces K8 DAG blocking: needs-human unit blocks dependents while independent branch runs and completes", () => {

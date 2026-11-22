@@ -1034,21 +1034,49 @@ describe("O(1) harness-session lookup and startup scaling", () => {
     await expect(access(path.join(outsideDir, "cache"))).rejects.toThrow();
 
     // 4. Symlinked index entry file pointing outside -> never followed, never overwritten, zero readdir
-    const symlinkTarget = path.join(outsideDir, "outside-index.json");
-    const targetPayload = JSON.stringify({ version: 1, roots: [legacyRoot] });
-    await writeFile(symlinkTarget, targetPayload, "utf8");
     const symId = "symlink-entry-id";
-    await symlink(
-      symlinkTarget,
-      path.join(indexDir, `${expectedIndexKey(symId)}.json`),
-      "file",
+    const symMatchingRoot = path.join(
+      tempRoot,
+      "skill-summon-session-symlink-match",
     );
+    await mkdir(symMatchingRoot);
+    await writeFile(
+      path.join(symMatchingRoot, "session.json"),
+      JSON.stringify({
+        id: "symlink-match-1",
+        harnessSessionId: symId,
+        createdAt: "2026-04-01T00:00:00.000Z",
+        pid: DEAD_PID,
+        skills: [],
+      }),
+      "utf8",
+    );
+    const symlinkTarget = path.join(outsideDir, "outside-index.json");
+    const targetPayload = JSON.stringify({
+      version: 1,
+      roots: [symMatchingRoot],
+    });
+    await writeFile(symlinkTarget, targetPayload, "utf8");
+    const symlinkIndexPath = path.join(
+      indexDir,
+      `${expectedIndexKey(symId)}.json`,
+    );
+    await symlink(symlinkTarget, symlinkIndexPath, "file");
     const symEntryLookup = await recordFsOps(() =>
       resolveSession({ tempRoot, harnessSessionId: symId }),
     );
     expect(symEntryLookup.result.created).toBe(true);
-    expect(symEntryLookup.result.session.root).not.toBe(legacyRoot);
+    expect(symEntryLookup.result.session.root).not.toBe(symMatchingRoot);
     expect(symEntryLookup.ops.filter((op) => op.op === "readdir")).toEqual([]);
+    expect(
+      symEntryLookup.ops.filter(
+        (op) =>
+          (op.op === "open" || op.op === "readFile") &&
+          (op.args[0] === symlinkTarget ||
+            op.args[0] === symlinkIndexPath ||
+            op.args[0] === path.join(symMatchingRoot, "session.json")),
+      ),
+    ).toEqual([]);
     expect(await readFile(symlinkTarget, "utf8")).toBe(targetPayload);
 
     // 5. Symlinked indexDir itself -> never followed, never written through, zero readdir
