@@ -137,6 +137,7 @@ export type CampaignGateDecision = typeof CAMPAIGN_GATE_DECISIONS[number];
 export const CampaignGateRefusalCodes = Object.freeze({
   humanLedAutomatic: "human-led-automatic",
   externalUnreviewedSource: "external-unreviewed-source",
+  payloadUninspectable: "payload-uninspectable",
   charterExcluded: "charter-excluded",
   notExecuting: "campaign-not-executing",
   unitWaitingOnPerson: "unit-waiting-on-person",
@@ -149,6 +150,8 @@ export const CAMPAIGN_GATE_REFUSAL_TEXT: Readonly<Record<CampaignGateRefusalCode
     "Refused: human-led skills cannot be summoned on the automatic path during a campaign; explicit user invocation is required.",
   [CampaignGateRefusalCodes.externalUnreviewedSource]:
     "Refused: this skill comes from a source outside the canonical Skill Tree; a person can request it by name.",
+  [CampaignGateRefusalCodes.payloadUninspectable]:
+    "Refused: this skill's SKILL.md could not be inspected, so the automatic path cannot tell whether it is human-led; a person can request it by name.",
   [CampaignGateRefusalCodes.charterExcluded]:
     "Refused: this skill is excluded by the campaign charter.",
   [CampaignGateRefusalCodes.notExecuting]:

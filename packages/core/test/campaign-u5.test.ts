@@ -81,6 +81,7 @@ describe("U5 core vocabulary, schema, engine, and explain", () => {
     expect(CAMPAIGN_GATE_REFUSAL_CODES).toEqual([
       CampaignGateRefusalCodes.humanLedAutomatic,
       CampaignGateRefusalCodes.externalUnreviewedSource,
+      CampaignGateRefusalCodes.payloadUninspectable,
       CampaignGateRefusalCodes.charterExcluded,
       CampaignGateRefusalCodes.notExecuting,
       CampaignGateRefusalCodes.unitWaitingOnPerson,

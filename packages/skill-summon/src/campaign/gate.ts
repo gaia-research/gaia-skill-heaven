@@ -27,6 +27,11 @@ export type SummonGateCard = Readonly<{
   lane: GateCardLane;
   /** True when retrieved from an unreviewed external source outside the canonical Skill Tree. */
   externalUnreviewedSource?: boolean;
+  /**
+   * Set when the skill's own SKILL.md had to be read for the automatic path and
+   * could not be: a short, path-free reason. The skill is then not delivered.
+   */
+  payloadUninspectable?: string;
 }>;
 
 export type SummonGateUnit = Readonly<{
@@ -70,14 +75,17 @@ export type SummonGateDecision =
       reason: string;
     }>;
 
-function refuseGate(code: CampaignGateRefusalCode): SummonGateDecision {
+function refuseGate(code: CampaignGateRefusalCode, detail?: string): SummonGateDecision {
   return Object.freeze({
     decision: CampaignGateDecisions.refuse,
     allowed: false,
     unplanned: false,
     passthrough: false,
     code,
-    reason: CAMPAIGN_GATE_REFUSAL_TEXT[code],
+    reason:
+      detail === undefined
+        ? CAMPAIGN_GATE_REFUSAL_TEXT[code]
+        : `${CAMPAIGN_GATE_REFUSAL_TEXT[code]} (${detail})`,
   });
 }
 
@@ -132,6 +140,18 @@ export function evaluateSummonGate(
     (input.card.lane === "human-led" || charterHumanLed)
   ) {
     return refuseGate(CampaignGateRefusalCodes.humanLedAutomatic);
+  }
+
+  // Rule 2b: a payload that could not be read cannot be cleared, so it is not delivered
+  // on the automatic path (the person can still request it by name).
+  if (
+    input.requestPath === "automatic" &&
+    input.card.payloadUninspectable !== undefined
+  ) {
+    return refuseGate(
+      CampaignGateRefusalCodes.payloadUninspectable,
+      input.card.payloadUninspectable,
+    );
   }
 
   // Rule 3: Non-canonical source outside the Skill Tree on the automatic path -> refuse (D-047).
@@ -302,6 +322,7 @@ export function resolveGateCard(params: {
   arbor?: GateArborReport | null;
   approvedManifest?: CampaignManifest | null;
   source: string;
+  payloadUninspectable?: string | undefined;
 }): SummonGateCard {
   const manifestEntry = params.approvedManifest?.entries.find(
     (entry) => entry.id === params.skillId,
@@ -316,6 +337,9 @@ export function resolveGateCard(params: {
       manifestEntry,
     }),
     ...(externalUnreviewedSource ? { externalUnreviewedSource: true } : {}),
+    ...(params.payloadUninspectable !== undefined
+      ? { payloadUninspectable: params.payloadUninspectable }
+      : {}),
   });
 }
 

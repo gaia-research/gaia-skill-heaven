@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -2778,6 +2778,49 @@ describe("U5 summon gate under a campaign", () => {
           message: expect.stringContaining("cannot be decided or stopped"),
         },
       });
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
+    it("a primary whose SKILL.md cannot be inspected is refused, with the reason, and nothing else is delivered", async () => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const target = skills.find((skill) => skill.id === FLAGGED)!;
+      const repo = await createLocalSkillRepo(ns, "symlinked-skill-md", "unplanned-skill");
+      const git = (...args: string[]) => execFileAsync("git", [
+        "-c", "user.name=U5 Test", "-c", "user.email=u5@example.invalid", ...args,
+      ], {
+        cwd: repo,
+        env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+      });
+      await rename(path.join(repo, "SKILL.md"), path.join(repo, "real.md"));
+      await symlink("real.md", path.join(repo, "SKILL.md"));
+      await git("add", "-A");
+      await git("commit", "-q", "-m", "Symlink SKILL.md");
+      docs.named.buckets.testing = skills.map((skill) =>
+        skill === target ? { ...target, links: { github: `file://${repo}` } } : skill,
+      );
+      const server = await connectLiveServer(docs, "uninspectable");
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 2, surface: "any" },
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: {
+          code: CampaignGateRefusalCodes.payloadUninspectable,
+          skillId: FLAGGED,
+          message: expect.stringMatching(/SKILL\.md .*\)/u),
+        },
+      });
+      const { error } = result.structuredContent as { error: { message: string } };
+      expect(error.message).not.toContain(ns);
       expect(await listInstalledSkillDirs(root)).toEqual([]);
       expect(await unplannedEntries(root)).toEqual([]);
     });

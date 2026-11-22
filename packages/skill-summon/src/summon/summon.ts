@@ -67,6 +67,8 @@ export type SummonGateCandidate = {
   arbor: ArborSubjectReport;
   /** Rechecking the retrieved SKILL.md immediately before delivery. */
   fromPayload?: true;
+  /** With `fromPayload`: why that SKILL.md could not be read (no paths). */
+  payloadUninspectable?: string;
 };
 
 export type SummonBeforeMaterializeContext = {
@@ -773,6 +775,7 @@ function checkMaterializeGate(
   doc: IndexedSkill | undefined,
   ctx: InstallContext,
   fromPayload?: true,
+  payloadUninspectable?: string,
 ): InstallOutcome | null {
   if (!ctx.canMaterializeSkill) return null;
   const check = ctx.canMaterializeSkill({
@@ -780,6 +783,7 @@ function checkMaterializeGate(
     skill,
     arbor: ctx.arborFor(skill.id, "not-materialized"),
     ...(fromPayload ? { fromPayload } : {}),
+    ...(payloadUninspectable !== undefined ? { payloadUninspectable } : {}),
   });
   if (check.allow) return null;
   return {
@@ -800,14 +804,36 @@ async function checkPayloadInvocation(
 ): Promise<InstallOutcome | null> {
   const skillFile = path.join(payloadPath, "SKILL.md");
   let frontmatter: Record<string, string>;
+  let uninspectable: string | undefined;
   try {
-    await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
-    if (!(await lstat(skillFile)).isFile()) throw new Error("SKILL.md is not a regular file");
+    try {
+      await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
+    } catch {
+      throw new Error("SKILL.md resolves outside the skill directory");
+    }
+    if (!(await lstat(skillFile)).isFile()) {
+      throw new Error("SKILL.md is not a regular file");
+    }
     frontmatter = readSkillFrontmatter(await readFile(skillFile, "utf8"));
   } catch (error) {
-    return { ok: false, installed: [], suites: [], reason: errorMessage(error) };
+    uninspectable =
+      error instanceof Error && error.message.startsWith("SKILL.md ")
+        ? error.message
+        : "SKILL.md could not be read";
+    frontmatter = {};
   }
-  return checkMaterializeGate({ ...skill, frontmatter }, doc, ctx, true);
+  const outcome = checkMaterializeGate(
+    { ...skill, frontmatter },
+    doc,
+    ctx,
+    true,
+    uninspectable,
+  );
+  if (outcome === null && uninspectable !== undefined) {
+    // Fail closed even if the gate did not refuse: nothing unread is delivered.
+    return { ok: false, installed: [], suites: [], reason: uninspectable };
+  }
+  return outcome;
 }
 
 function toNamedSkill(doc: IndexedSkill): NamedSkill {

@@ -576,6 +576,9 @@ export function createSkillSummonMcpServer({
               arbor: candidate.arbor,
               approvedManifest,
               source: txSource,
+              ...(candidate.payloadUninspectable !== undefined
+                ? { payloadUninspectable: candidate.payloadUninspectable }
+                : {}),
             });
             const gateDecision = evaluateSummonGate({
               hasCampaign: true,
