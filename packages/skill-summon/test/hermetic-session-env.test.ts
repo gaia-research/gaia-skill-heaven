@@ -8,7 +8,15 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { HERMETIC_SESSION_ENV_VARS } from "../../../test/hermetic-session-env.js";
+import {
+  HERMETIC_MULTIPLEXER_ENV_VARS,
+  HERMETIC_SESSION_ENV_VARS,
+  scrubInheritedSessionEnv,
+} from "../../../test/hermetic-session-env.js";
+import {
+  MULTIPLEXER_ENV_VARS,
+  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
+} from "../../core/src/campaign/vocabulary.js";
 import {
   HARNESS_SESSION_ID_ENV_VARS,
   openSession,
@@ -458,6 +466,36 @@ async function runBoundedVitest(
 }
 
 describe("hermetic session environment setup", () => {
+  it("scrubs every multiplexer variable and the opt-in, taken from the campaign vocabulary", () => {
+    expect([...HERMETIC_MULTIPLEXER_ENV_VARS].sort()).toEqual(
+      [...MULTIPLEXER_ENV_VARS, OPERATOR_MULTIPLEXED_OPT_IN_ENV].sort(),
+    );
+    // Not a hand-kept copy: the list is built from the vocabulary exports.
+    const source = readFileSync(
+      path.join(repoRoot, "test/hermetic-session-env.ts"),
+      "utf8",
+    );
+    expect(source).toMatch(/\.\.\.MULTIPLEXER_ENV_VARS/u);
+    expect(source).toMatch(/OPERATOR_MULTIPLEXED_OPT_IN_ENV,\s*\]/u);
+    expect(source).not.toMatch(/"HERDR_SOCKET_PATH"/u);
+
+    const saved = Object.fromEntries(
+      HERMETIC_MULTIPLEXER_ENV_VARS.map((key) => [key, process.env[key]]),
+    );
+    try {
+      for (const key of HERMETIC_MULTIPLEXER_ENV_VARS) process.env[key] = "1";
+      scrubInheritedSessionEnv();
+      for (const key of HERMETIC_MULTIPLEXER_ENV_VARS) {
+        expect(process.env[key], key).toBeUndefined();
+      }
+    } finally {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  });
+
   it("scrubs inherited harness-id and session-root env vars at test entry", () => {
     expect(HERMETIC_SESSION_ENV_VARS).toContain("SKILL_SUMMON_SESSION");
     for (const key of HARNESS_SESSION_ID_ENV_VARS) {

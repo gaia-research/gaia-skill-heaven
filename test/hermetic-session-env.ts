@@ -12,6 +12,11 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 
+import {
+  MULTIPLEXER_ENV_VARS,
+  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
+} from "../packages/core/src/campaign/vocabulary.js";
+
 /**
  * Inherited session variables that must never leak from a caller's host
  * harness (e.g. Claude Code setting CLAUDE_CODE_SESSION_ID or a shell having
@@ -24,11 +29,14 @@ export const HERMETIC_SESSION_ENV_VARS = Object.freeze([
   "SKILL_SUMMON_SESSION",
 ] as const);
 
+/**
+ * The multiplexer variables the campaign operator checks, plus its opt-in, taken
+ * from the vocabulary so a variable added there is scrubbed here too. The core
+ * vocabulary module has no imports, so this stays safe before vi.mock() hoists.
+ */
 export const HERMETIC_MULTIPLEXER_ENV_VARS = Object.freeze([
-  "TMUX",
-  "HERDR_ENV",
-  "HERDR_SOCKET_PATH",
-  "SKILL_ULTRA_MULTIPLEXED_DECISIONS",
+  ...MULTIPLEXER_ENV_VARS,
+  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
 ] as const);
 
 export const HERMETIC_TEMP_ENV_VARS = Object.freeze([
