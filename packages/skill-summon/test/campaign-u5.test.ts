@@ -2730,6 +2730,48 @@ describe("U5 summon gate under a campaign", () => {
     expect(summon.structuredContent).not.toHaveProperty("digest");
   });
 
+  it("F17: the multiplexer notice is only on refusals whose prompt the multiplexer closed", async () => {
+    const docs = await buildFixtureDocs(requireNamespace());
+    const notice = "cannot be decided or stopped";
+    const refuseUnder = async (
+      resolver: SummonRequestProvenanceResolver | undefined,
+      query: string,
+    ) => {
+      const server = await connectLiveServer(docs, "f17-notice", {
+        ...(resolver ? { resolveSummonRequestPath: resolver } : {}),
+        elicit: async () => ({ action: ElicitationActions.decline }),
+      });
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+      process.env.TMUX = "1";
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query, surface: "any" },
+      });
+      delete process.env.TMUX;
+      expect(result.isError).toBe(true);
+      return result.structuredContent as { error: { code: string; message: string } };
+    };
+
+    // Prompt-eligible (human-led, no host provenance, surface any): notice present.
+    const eligible = await refuseUnder(undefined, "human-token-delta");
+    expect(eligible.error.code).toBe(CampaignGateRefusalCodes.humanLedAutomatic);
+    expect(eligible.error.message).toContain(notice);
+
+    // Charter exclusion never gets a prompt, so the multiplexer closed nothing.
+    const excluded = await refuseUnder(undefined, "excluded-token-gamma");
+    expect(excluded.error.code).toBe(CampaignGateRefusalCodes.charterExcluded);
+    expect(excluded.error.message).not.toContain(notice);
+    expect(excluded.error.message).not.toContain("multiplexer");
+
+    // Host-provenance path: no prompt exists to be closed.
+    const provenance = await refuseUnder(() => "automatic", "human-token-delta");
+    expect(provenance.error.code).toBe(CampaignGateRefusalCodes.humanLedAutomatic);
+    expect(provenance.error.message).not.toContain(notice);
+  });
+
   it("F32: open works with the exact opt-in in the server environment", async () => {
     process.env.HERDR_ENV = "1";
     process.env[OPERATOR_MULTIPLEXED_OPT_IN_ENV] = OPERATOR_MULTIPLEXED_OPT_IN_VALUE;

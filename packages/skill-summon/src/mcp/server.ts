@@ -515,6 +515,12 @@ export function createSkillSummonMcpServer({
         type GateRefusalState = {
           decision: Extract<SummonGateDecision, { allowed: false }>;
           skillId: string;
+          /**
+           * True when a person-confirmation prompt would be offered for this
+           * refusal (whether or not a client can show it). Only such a refusal
+           * can be mislabelled by a multiplexer that closes the prompt.
+           */
+          promptEligible: boolean;
         };
         type PendingPersonElicitation = {
           skillId: string;
@@ -583,15 +589,14 @@ export function createSkillSummonMcpServer({
               txActive.store.state.charter?.excludedSkills?.includes(skillId) ??
               false;
             if (gateDecision.decision === CampaignGateDecisions.refuse) {
-              if (
+              const promptEligible =
                 isPrimary &&
                 !isCharterExcluded &&
                 confirmedPersonSkillId === null &&
                 !resolveSummonRequestPath &&
                 surface === "any" &&
-                effectiveElicit !== undefined &&
-                gateDecision.code !== CampaignGateRefusalCodes.charterExcluded
-              ) {
+                gateDecision.code !== CampaignGateRefusalCodes.charterExcluded;
+              if (promptEligible && effectiveElicit !== undefined) {
                 pendingElicitation = {
                   skillId,
                   lane: card.lane,
@@ -601,9 +606,9 @@ export function createSkillSummonMcpServer({
                 return { allow: false, reason: gateDecision.reason };
               }
               if (isPrimary) {
-                refusals.primary = { decision: gateDecision, skillId };
+                refusals.primary = { decision: gateDecision, skillId, promptEligible };
               } else {
-                refusals.fallback ??= { decision: gateDecision, skillId };
+                refusals.fallback ??= { decision: gateDecision, skillId, promptEligible: false };
               }
               return { allow: false, reason: gateDecision.reason };
             }
@@ -797,6 +802,7 @@ export function createSkillSummonMcpServer({
             attempt.refusals.primary = {
               decision: pending.automaticDecision,
               skillId: pending.skillId,
+              promptEligible: true,
             };
           }
         }
@@ -816,7 +822,7 @@ export function createSkillSummonMcpServer({
         if (activeRefusal !== null) {
           const opEnv = inspectOperatorEnvironment();
           const decisionToReturn =
-            opEnv.multiplexed && !opEnv.optIn
+            activeRefusal.promptEligible && opEnv.multiplexed && !opEnv.optIn
               ? {
                   ...activeRefusal.decision,
                   reason:
