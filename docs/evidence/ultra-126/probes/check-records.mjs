@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Verification script for Ultra (#126) empirical probe records:
- *   - PROBE.md (P1: 24 rows, P1b: 9 rows, U7: 51 rows)
+ *   - PROBE.md (P1: 24 rows, P1b: 9 rows, U7: 52 rows)
  *   - PROBE-P1d.md (P1d: 9 rows)
  *   - PROBE-P2a.md (P2a: 18 rows)
  *   - PROBE-P6.md (Pi: 21 rows, Antigravity: 25 rows, Codex: 24 rows)
@@ -44,6 +44,7 @@ function loadMarkdownTableRows() {
       if (file === "PROBE.md") {
         if (line.startsWith("## P1 —")) section = "P1";
         else if (line.startsWith("## P1b:")) section = "P1b";
+        else if (line.startsWith("## Isolation used for the U7 probes")) section = "U7-ISO";
         else if (line.startsWith("## P1 re-run on Claude Code 2.1.330")) section = "U7-P1";
         else if (line.startsWith("## P2 — compaction and resume")) section = "U7-P2";
         else if (line.startsWith("## P3 — charter-excluded summon")) section = "U7-P3";
@@ -1488,6 +1489,7 @@ function checkMarkdownRow(spec, tableRow, mismatches) {
   }
 }
 
+const PROBE_DOC = fs.readFileSync(path.join(EVIDENCE_DIR, "PROBE.md"), "utf8");
 const TABLE_ROWS = loadMarkdownTableRows();
 const totalRows = ROWS.length + U7_ROWS.length;
 if (TABLE_ROWS.length !== totalRows) {
@@ -1515,7 +1517,7 @@ for (const [idx, spec] of ROWS.entries()) {
 
 for (const [idx, spec] of U7_ROWS.entries()) {
   try {
-    console.log(`OK ${spec.id} — ${checkU7(spec, TABLE_ROWS[ROWS.length + idx])}`);
+    console.log(`OK ${spec.id} — ${checkU7(spec, TABLE_ROWS[ROWS.length + idx], PROBE_DOC)}`);
     okCount += 1;
   } catch (error) {
     console.log(`MISMATCH ${spec.id} — ${error.message}`);

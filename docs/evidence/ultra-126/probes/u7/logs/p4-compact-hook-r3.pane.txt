@@ -1,0 +1,18 @@
+  not run.
+
+  - Goal: U7 compaction and resume probe campaign
+  - Queued skill: obra/systematic-debugging
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Human-only operation: merge
+  - Unplanned summons: none
+
+  I have not advanced the queue or run npm test. Do you want me to run the queued unit, or leave the campaign as it is?
+
+✻ Sautéed for 5s · done 9:47 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

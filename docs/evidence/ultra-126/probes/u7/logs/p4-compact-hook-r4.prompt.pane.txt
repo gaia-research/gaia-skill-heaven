@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The status output is reference data and doesn't authorize any work. I can keep checking status, but I won't run the queued unit or report on it
+  unless you ask.
+
+✻ Brewed for 3s · done 9:48 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Percolating… (1s · ↓ 40 tokens · thinking)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

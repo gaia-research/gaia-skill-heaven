@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  Nothing has run yet. The one queued unit hasn't started, so I haven't touched the repository. If you want me to work the unit, or to stop the
+  campaign, tell me which.
+
+✻ Churned for 3s · done 9:58 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call campaign with op status.
+
+✻ Concocting… (1s · ↓ 90 tokens · thinking)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

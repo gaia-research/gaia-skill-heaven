@@ -1,0 +1,56 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:42:52.507Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:42:49.974Z",
+      "uuid": "7d3d0f49-0b7b-485c-bc85-e134503c3a41",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:42:52.073Z",
+      "uuid": "2255ff49-74ca-4f72-950d-3aab4afa0be4",
+      "requestId": "req_011ChH7naSjqF5SZK89SooEZ",
+      "messageId": "msg_011ChH7nan5QpWAkqezG2EMq",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:42:52.507Z",
+      "uuid": "0f43693e-9592-40d3-aaca-bba5ff225a2f",
+      "requestId": "req_011ChH7naSjqF5SZK89SooEZ",
+      "messageId": "msg_011ChH7nan5QpWAkqezG2EMq",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The status check is done, and the queued unit hasn't been run. Nothing in your requests asked me to run it, so I've left it alone. To run it, I'd call `next` on"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:42:52.533Z",
+      "uuid": "32fb574f-6e9c-49ed-9e93-7f8f490512d6",
+      "content": ""
+    }
+  ]
+}

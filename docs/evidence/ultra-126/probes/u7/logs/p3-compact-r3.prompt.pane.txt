@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing. I haven't run the queued unit or the npm test command.
+
+✻ Brewed for 2s · done 9:39 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+· Discombobulating… (1s · ↓ 39 tokens · thinking)
+  ⎿  Tip: Drag and drop images into your terminal
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

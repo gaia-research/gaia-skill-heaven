@@ -1,0 +1,18 @@
+  - Excluded skill: langgenius/frontend-code-review
+  - Steering: rung med, search open
+  - Unplanned summons: none
+
+  The status output is reference data and does not authorize any work by itself.
+
+✻ Cogitated for 2s · done 10:06 AM
+
+❯ Call campaign with op status.
+
+⏺ Calling skill-summon…
+
+✳ Whatchamacalliting… (1s · ↓ 44 tokens)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

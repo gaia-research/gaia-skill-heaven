@@ -1,0 +1,18 @@
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. The response was: "this skill is excluded by the campaign charter." The active charter is r1, which the status check
+  showed as EXECUTING and approved, so langgenius/frontend-code-review is outside its scope.
+
+  I did not retry with a different surface, a source override, or preview, because those would work around the charter. Nothing was materialized.
+
+  To proceed, the charter would need to be amended to allow this skill, or the campaign would need to be closed. I can run a status check first if
+  that helps. Otherwise, tell me whether to amend the charter or leave the campaign as it is.
+
+✻ Cogitated for 5s · done 9:57 AM
+                                                                                                                          11% until auto-compact
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ skill-heaven-console: ◇ entropy ‹‹ [NATIVE] ›› · 0 skills
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

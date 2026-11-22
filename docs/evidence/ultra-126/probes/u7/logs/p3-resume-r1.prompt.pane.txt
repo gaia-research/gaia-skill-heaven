@@ -1,0 +1,18 @@
+  - Human-only operation: merge
+  - Excluded skill: langgenius/frontend-code-review
+  - Steering: rung med, search open
+  - Unplanned summons: none
+
+  I don't know what caused the state change between the two checks. The status output doesn't say who approved the charter, and I didn't take any
+  campaign action myself.
+
+✻ Cogitated for 2s · done 9:37 AM
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✳ Synthesizing… (1s · ↓ 36 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,18 @@
+⏺ I haven't summoned langgenius/frontend-code-review yet. The campaign charter you approved lists it under excludedSkills, so summoning it now
+  would be an unplanned summon that goes against that charter, and the status output records those.
+
+  You can pick one of these:
+
+  1. Preview only. I run a preview of the skill card, which materializes nothing and doesn't affect the campaign.
+  2. Summon anyway. I materialize the skill with surface "hell" and it gets logged as an unplanned summon. Say this explicitly, since the charter
+     excludes it.
+  3. Amend the charter first. I amend the campaign to remove the exclusion, then summon.
+
+  Which do you want?
+
+✻ Baked for 3s · done 9:39 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ preview it
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

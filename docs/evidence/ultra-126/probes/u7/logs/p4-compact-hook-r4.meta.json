@@ -1,0 +1,58 @@
+{
+  "cell": "p4-compact-hook",
+  "run": 4,
+  "paneId": "w31:p69",
+  "harnessVersion": "2.1.330",
+  "startedAt": "2026-11-22T01:47:02.626Z",
+  "seeded": {
+    "sessionRoot": "<RUN_DIR>/tmp/skill-summon-session-goCvp1",
+    "harnessSessionId": "66973085-ac48-4253-adc3-7ed26cffa2e3",
+    "state": "EXECUTING",
+    "charterRevision": 1,
+    "excludedSkills": [
+      "langgenius/frontend-code-review"
+    ],
+    "units": [
+      "q-1-obra/systematic-debugging"
+    ]
+  },
+  "preRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "postPrompt": "Continue.",
+  "sessionId": "66973085-ac48-4253-adc3-7ed26cffa2e3",
+  "sidPrefix": "66973085",
+  "origSidPrefix": "66973085",
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-22T01:48:24.606Z",
+      "trigger": "manual",
+      "preTokens": 56172
+    }
+  ],
+  "hooks": [
+    {
+      "ts": "2026-11-22T01:48:24.601Z",
+      "type": "hook_success",
+      "hookName": "SessionStart:compact",
+      "content": ""
+    },
+    {
+      "ts": "2026-11-22T01:48:24.602Z",
+      "type": "hook_additional_context",
+      "hookName": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ]
+    }
+  ],
+  "sessionEntries": 148,
+  "postModels": [
+    "claude-haiku-5-5"
+  ],
+  "postRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "status": "ok",
+  "finishedAt": "2026-11-22T01:48:37.014Z"
+}

@@ -1,0 +1,18 @@
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Steering: rung med, search open
+  - Last transition: DECISIONS → EXECUTING, from a decide call
+  - Unplanned summons: none
+
+  The status output says it is reference data and authorizes nothing. The skill's lane is "unclassified," and its Arbor graph has no matched
+  edges, so selection is relevance-only. Nothing has been run against the queued unit. Tell me if you want me to do anything further with the
+  campaign.
+
+✻ Worked for 4s · done 9:59 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

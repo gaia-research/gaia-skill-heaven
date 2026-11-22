@@ -1,0 +1,18 @@
+⏺ The campaign status is UNARMED: no campaign is open in this session.
+
+  - Charter: none (revision r0, not approved).
+  - Recon: none.
+  - Queue: empty, 0 of 0 units complete.
+  - Incident: none.
+  - Unplanned summons: none.
+  - Steering: rung "med", search "open".
+
+  The previous check showed an approved campaign in EXECUTING state (U7 compaction and resume probe, 0 of 1 units done). This check reports no
+  campaign, so the state has changed again since then. I haven't opened or closed anything.
+
+✻ Sautéed for 2s · done 10:05 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Call campaign with op status.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

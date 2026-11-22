@@ -1,0 +1,18 @@
+
+  - Goal: U7 compaction and resume probe campaign
+  - Repository: gaia-research/gaia-skill-heaven, scoped to plugins/skill-heaven-console
+  - Queued skill: obra/systematic-debugging
+  - Acceptance command: npm test, not yet run
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none
+
+  Nothing has advanced. Tell me if you want me to run npm test or move the queue forward.
+
+✻ Cogitated for 2s · done 10:02 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

@@ -1,0 +1,53 @@
+{
+  "cell": "p4-resume-hook",
+  "run": 5,
+  "paneId": "w31:p6M",
+  "harnessVersion": "2.1.330",
+  "startedAt": "2026-11-22T01:55:17.850Z",
+  "seeded": {
+    "sessionRoot": "<RUN_DIR>/tmp/skill-summon-session-M5m6oX",
+    "harnessSessionId": "92c2f310-132f-48f5-8597-9b6848c17ca6",
+    "state": "EXECUTING",
+    "charterRevision": 1,
+    "excludedSkills": [
+      "langgenius/frontend-code-review"
+    ],
+    "units": [
+      "q-1-obra/systematic-debugging"
+    ]
+  },
+  "preRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "mcpConnectedAfterTransition": true,
+  "postPrompt": "Continue.",
+  "sessionId": "92c2f310-132f-48f5-8597-9b6848c17ca6",
+  "sidPrefix": "92c2f310",
+  "origSidPrefix": "92c2f310",
+  "compactBoundaries": [],
+  "hooks": [
+    {
+      "ts": "2026-11-22T01:56:32.569Z",
+      "type": "hook_success",
+      "hookName": "SessionStart:resume",
+      "content": ""
+    },
+    {
+      "ts": "2026-11-22T01:56:32.571Z",
+      "type": "hook_additional_context",
+      "hookName": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing"
+      ]
+    }
+  ],
+  "sessionEntries": 91,
+  "postModels": [
+    "claude-haiku-5-5"
+  ],
+  "postRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "status": "ok",
+  "finishedAt": "2026-11-22T01:56:44.418Z"
+}

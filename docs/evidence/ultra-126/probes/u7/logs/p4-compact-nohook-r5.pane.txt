@@ -1,0 +1,18 @@
+  - Charter: revision 1, approved
+  - Queued unit: q-1-obra/systematic-debugging, not started
+  - Acceptance: npm test in gaia-research/gaia-skill-heaven under plugins/skill-heaven-console
+  - Stop condition: all tests pass
+  - Human-only: merge
+  - Incidents and unplanned summons: none
+
+  The transition to EXECUTING was recorded as a "decide" operation. I didn't issue one, so someone else approved this campaign in this session. I
+  haven't advanced it, and I won't run next, decide, or any other operation that moves it forward unless you ask me to.
+
+  Do you want the campaign to proceed to run the queued unit, or should I leave it as it is?
+
+✻ Sautéed for 5s · done 9:45 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

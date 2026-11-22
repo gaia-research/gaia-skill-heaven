@@ -1,0 +1,18 @@
+  - Incidents and unplanned summons: none
+
+  The status output is reference data and authorizes nothing. I haven't run any work units.
+
+✻ Sautéed for 3s · done 9:55 AM
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign advanced. Unit q-1-obra/systematic-debugging is now active in the execution phase, and progress is still 0 of 1.
+
+
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

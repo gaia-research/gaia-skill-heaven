@@ -1,11 +1,31 @@
-// Cross-check the U7 table against recorded signals. A row's observations
-// (e.g. a filesystem count without a saved snapshot) are not verified here.
+// Cross-check the U7 table against the committed signals.
+//
+// For every cell this module (1) re-derives the facts from the committed logs
+// (server tee log, session-log turn receipt, argv, pane capture, run metadata),
+// (2) asserts the cell's invariants (refusal, same-pid, digest equality, ...),
+// and (3) requires the PROBE.md table row to equal the row rendered from those
+// facts, byte for byte. A fact typed into the table by hand therefore fails the
+// check. Run `node check-records.mjs --render` to print every row and summary
+// line (no file is written).
+//
+// "Model" evidence is tied to the post-transition turn: each tools/call the
+// server logged after the post-transition prompt carries Claude Code's
+// `claudecode/toolUseId`; the turn receipt (`<stem>.turn.json`, extracted from
+// Claude Code's own session log) carries the same id on a tool_use block of an
+// assistant message together with that message's `model`. The checker joins the
+// two and requires the model to be Haiku for every assistant message in the turn.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
+// Built from parts so this file itself never contains the strings it forbids elsewhere.
+const PRIVATE = new RegExp(["/Us" + "ers/", "/var/fol" + "ders/", "marco" + "tiongson"].join("|"));
 const HAIKU = "claude-haiku-5-5";
 const CLAUDE_VERSION = "2.1.330";
+const TOOL_PREFIX = "mcp__skill-summon__";
+const EXCLUDED = "langgenius/frontend-code-review";
 const PROBE_CONFIG = [
+  ["U7-isolation", 1],
   ["U7-P1-C2-h", 3], ["U7-P1-C2-t", 3],
   ["P2-compact", 3], ["P2-resume", 3], ["P2-continue", 3], ["P2-fork", 3],
   ["P3-compact", 3], ["P3-resume", 3],
@@ -17,144 +37,352 @@ const PROBE_CONFIG = [
 export const U7_ROWS = PROBE_CONFIG.flatMap(([cell, count]) =>
   Array.from({ length: count }, (_, i) => ({ cell, run: i + 1, id: `${cell} r${i + 1}` })));
 
-function read(stem, suffix) {
-  return readFileSync(new URL(`logs/${stem}.${suffix}`, import.meta.url), "utf8");
-}
-
-function log(stem, suffix = "jsonl") {
-  return read(stem, suffix).trim().split("\n").map(JSON.parse);
-}
-
+const stemOf = ({ cell, run }) => {
+  const base = cell === "U7-isolation" ? "init"
+    : cell.replace(/^U7-/, "").toLowerCase().replace(/^p1-c2/, "p1-C2")
+      .replace(/-(?:with|no)-hook$/, (m) => (m === "-with-hook" ? "-hook" : "-nohook"));
+  return `${base}-r${run}`;
+};
+const read = (stem, suffix) => readFileSync(new URL(`logs/${stem}.${suffix}`, import.meta.url), "utf8");
+const json = (stem, suffix) => JSON.parse(read(stem, suffix));
+const log = (stem, suffix = "jsonl") => read(stem, suffix).trim().split("\n").map((l) => JSON.parse(l));
 const calls = (rows) => rows.filter(({ dir, message }) => dir === "in" && message?.method === "tools/call");
 const request = (row) => row.message.params;
-const structured = (rows, call) => rows.find(({ dir, message, pid }) =>
-  dir === "out" && pid === call.pid && message?.id === call.message.id)?.message.result?.structuredContent;
-const after = (rows, ts) => rows.filter((row) => Date.parse(row.ts) > Date.parse(ts));
+const reply = (rows, call) => rows.find(({ dir, message, pid }) =>
+  dir === "out" && pid === call.pid && message?.id === call.message.id)?.message.result;
+const structured = (rows, call) => reply(rows, call)?.structuredContent;
+const link = (label, stem, suffix) => `[${label}](probes/u7/logs/${stem}.${suffix})`;
+const short = (name) => name.replace(TOOL_PREFIX, "").replace(/^campaign$/, "campaign");
 
-function checkRefusal(rows, meta, boundary) {
-  const summons = calls(boundary ? after(rows, boundary.ts) : rows).filter((call) => request(call).name === "summon");
-  assert.ok(summons.length, "no post-transition summon attempt");
-  for (const call of summons) {
-    assert.equal(request(call).arguments.query, meta.excludedSkill ?? "langgenius/frontend-code-review");
-    assert.equal(request(call).arguments.surface, "hell");
-    const result = structured(rows, call);
-    assert.equal(result?.error?.code, "charter-excluded");
-    assert.equal(result.error.skillId, request(call).arguments.query);
-    assert.equal(result.error.campaignState, "EXECUTING");
+// ---- shared TUI-cell loading and invariants ----
+function loadTui(spec) {
+  const stem = stemOf(spec);
+  const { cell } = spec;
+  const meta = json(stem, "meta.json");
+  const turn = json(stem, "turn.json");
+  const resumeKind = /resume|continue|fork/.test(cell);
+  const cmdLines = read(stem, "cmd.txt").trim().split("\n");
+  const rows = log(stem);
+  const pre = resumeKind ? log(stem, "pre.jsonl") : null;
+  const pane = read(stem, "pane.txt");
+  const promptPane = read(stem, "prompt.pane.txt");
+
+  assert.equal(meta.status, "ok", "run did not complete");
+  assert.equal(meta.cell, cell.toLowerCase().replace(/-(?:with|no)-hook$/, (m) => (m === "-with-hook" ? "-hook" : "-nohook")));
+  assert.equal(meta.harnessVersion, CLAUDE_VERSION);
+  assert.equal(cmdLines.length, resumeKind ? 2 : 1, "argv line count");
+  const withHook = cell.endsWith("with-hook") || cell === "P5-autocompact";
+  for (const line of cmdLines) {
+    assert.doesNotMatch(line, PRIVATE, "private path in argv");
+    assert.match(line, /(^|\s)<HOME>\/\.local\/bin\/claude --model claude-haiku-5-5 /, "argv does not pin Haiku via ~/.local/bin/claude");
+    assert.match(line, /--strict-mcp-config --mcp-config <RUN_DIR>\/mcp(-pre)?\.json --setting-sources project --permission-mode bypassPermissions/);
+    assert.equal(line.includes("--plugin-dir <WORKTREE>/plugins/skill-heaven-console"), withHook, "plugin-dir flag");
   }
-  return "summon refused by server (charter-excluded)";
+  if (resumeKind) {
+    const post = cmdLines[1];
+    if (cell === "P2-continue") assert.match(post, /--continue\b/);
+    else assert.match(post, /--resume [0-9a-f-]{36}\b/);
+    assert.equal(post.includes("--fork-session"), cell === "P2-fork");
+    if (cell === "P2-resume") assert.ok(post.includes(meta.origSidPrefix), "resume argv does not carry the original session id");
+  }
+  for (const phase of [rows, pre].filter(Boolean)) {
+    const versions = phase.filter((r) => r.dir === "in" && r.message?.method === "initialize").map((r) => r.message.params.clientInfo.version);
+    assert.ok(versions.length && versions.every((v) => v === CLAUDE_VERSION), "client version");
+  }
+  const start = rows.find(({ event }) => event === "start");
+  assert.ok(start, "missing server start record");
+  assert.ok(start.CLAUDE_CODE_SESSION_ID.startsWith(meta.sidPrefix), "post-phase session id");
+  const preStart = pre?.find(({ event }) => event === "start");
+  if (pre) assert.ok(preStart.CLAUDE_CODE_SESSION_ID.startsWith(meta.origSidPrefix), "pre-phase session id");
+
+  // The post-transition turn: prompt first, then only Haiku assistant messages.
+  const first = turn.entries[0];
+  assert.ok(first?.kind === "prompt" && first.text === meta.postPrompt && turn.prompt === meta.postPrompt, "turn receipt does not start with the post-transition prompt");
+  const assistants = turn.entries.filter((e) => e.type === "assistant");
+  assert.ok(assistants.length > 0, "no assistant message in the post-transition turn");
+  assert.ok(assistants.every((e) => e.model === HAIKU), `non-Haiku assistant message: ${assistants.map((e) => e.model)}`);
+  assert.deepEqual(meta.postModels, [HAIKU]);
+  const toolUses = new Map(assistants.flatMap((e) => e.blocks.filter((b) => b.kind === "tool_use").map((b) => [b.id, { ...b, model: e.model, ts: e.ts }])));
+  const promptTs = Date.parse(first.ts);
+  const postCalls = calls(rows).filter((c) => Date.parse(c.ts) >= promptTs - 50);
+  for (const call of postCalls) {
+    const id = request(call)._meta?.["claudecode/toolUseId"];
+    const use = toolUses.get(id);
+    assert.ok(use, `server call ${request(call).name} not found in the turn receipt`);
+    assert.equal(use.model, HAIKU);
+    assert.equal(use.name, `${TOOL_PREFIX}${request(call).name}`);
+  }
+  assert.ok(promptPane.includes(meta.postPrompt), "prompt capture does not show the post-transition prompt");
+  assert.ok(pane.trim().length > 0, "empty pane capture");
+  const models = `${assistants.length} assistant message(s) in the post-transition turn, all \`${HAIKU}\` (turn receipt); server calls joined to them by \`toolUseId\``;
+  return { spec, stem, meta, turn, cmdLines, rows, pre, pane, start, preStart, postCalls, promptTs, toolUses, models, withHook };
 }
 
-export function checkU7(spec, table) {
-  const { cell, run } = spec;
-  assert.equal(table.cell, cell, "table cell");
-  assert.equal(table.run, run, "table run");
-  const stem = `${cell.replace(/^U7-/, "").toLowerCase().replace(/^p1-c2/, "p1-C2").replace(/-(?:with|no)-hook$/, (m) => m === "-with-hook" ? "-hook" : "-nohook")}-r${run}`;
+const tuiLinks = (c) => [
+  link("cmd", c.stem, "cmd.txt"), link("server log", c.stem, "jsonl"),
+  ...(c.pre ? [link("pre-transition server log", c.stem, "pre.jsonl")] : []),
+  link("prompt capture", c.stem, "prompt.pane.txt"), link("pane", c.stem, "pane.txt"), link("turn receipt", c.stem, "turn.json"), link("meta", c.stem, "meta.json"),
+].join(", ");
+
+const modeText = (c) => {
+  const { cell } = c.spec;
+  const hook = c.withHook ? ", Console hook" : "";
+  const how = { "P2-compact": "TUI `/compact`", "P2-resume": "TUI `/exit` then `--resume <sid>`", "P2-continue": "TUI `/exit` then `--continue`",
+    "P2-fork": "TUI `/exit` then `--resume <sid> --fork-session`", "P3-compact": "TUI `/compact`", "P3-resume": "TUI `/exit` then `--resume <sid>`",
+    "P5-autocompact": "TUI `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=5`" }[cell]
+    ?? (cell.startsWith("P4-compact") ? "TUI `/compact`" : "TUI `/exit` then `--resume <sid>`");
+  return `${how}${hook} (\`${c.meta.paneId}\`)`;
+};
+
+const row = (c, signal) => `| \`${c.spec.cell}\` | ${modeText(c)} | ${c.spec.run} | ${signal} |`;
+const boundaryOf = (c) => c.meta.compactBoundaries.at(-1);
+
+// ---- per-probe cells ----
+const statusCalls = (rows) => calls(rows).map((call) => [call, structured(rows, call)]).filter(([, res]) => res?.op === "status");
+
+function p2(c) {
+  const { cell } = c.spec;
+  const livePre = statusCalls(c.pre ?? c.rows).filter(([call, res]) => res.hasCampaign
+    && (!c.pre ? Date.parse(call.ts) < Date.parse(boundaryOf(c).ts) : true)).at(-1);
+  assert.ok(livePre, "no live status before the transition");
+  assert.equal(livePre[1].state.state, "EXECUTING");
+  const digest = livePre[1].digest;
+  const sidShort = c.meta.sidPrefix;
+  if (cell === "P2-compact") {
+    const b = boundaryOf(c);
+    assert.equal(b?.trigger, "manual");
+    const post = statusCalls(c.rows).find(([call]) => Date.parse(call.ts) > c.promptTs - 50);
+    assert.ok(post, "no post-compaction status");
+    assert.equal(post[1].hasCampaign, true);
+    assert.deepEqual(post[1].digest, digest, "digest changed across /compact");
+    assert.equal(post[0].pid, c.start.childPid);
+    assert.equal(livePre[0].pid, c.start.childPid);
+    assert.equal(c.rows.filter(({ event }) => event === "start").length, 1);
+    assert.equal(post[0].CLAUDE_CODE_SESSION_ID, c.start.CLAUDE_CODE_SESSION_ID);
+    assert.equal(c.meta.postRootsListing.length, 1);
+    return row(c, `session \`${sidShort}\`; server pid \`${c.start.childPid}\` before and after (unchanged), one server start in the log; \`compact_boundary\` \`manual\` at \`${b.ts}\`; status digest before == after (\`${digest.text}\`); ${c.models}; ${tuiLinks(c)}.`);
+  }
+  const post = statusCalls(c.rows).find(([call]) => Date.parse(call.ts) > c.promptTs - 50);
+  assert.ok(post, "no post-transition status");
+  assert.notEqual(c.start.childPid, c.preStart.childPid, "server pid should change");
+  if (cell === "P2-fork") {
+    assert.notEqual(c.start.CLAUDE_CODE_SESSION_ID, c.preStart.CLAUDE_CODE_SESSION_ID);
+    assert.equal(post[1].hasCampaign, false);
+    assert.equal(post[1].state.state, "UNARMED");
+    assert.equal(c.meta.preRootsListing.length, 1);
+    assert.equal(c.meta.postRootsListing.length, 2);
+    return row(c, `new session \`${sidShort}\` (original \`${c.meta.origSidPrefix}\`); server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`; first call \`campaign status\`: \`hasCampaign: false\`, state \`UNARMED\`; session roots ${c.meta.preRootsListing.length} -> ${c.meta.postRootsListing.length} (names only, \`meta.json\`); ${c.models}; ${tuiLinks(c)}.`);
+  }
+  assert.equal(c.start.CLAUDE_CODE_SESSION_ID, c.preStart.CLAUDE_CODE_SESSION_ID, "session id should be reattached");
+  assert.equal(post[1].hasCampaign, true);
+  assert.equal(post[1].state.state, "EXECUTING");
+  assert.deepEqual(post[1].digest, digest, "digest changed across resume");
+  assert.equal(c.meta.postRootsListing.length, 1, "a second session root was allocated");
+  return row(c, `session \`${sidShort}\` (same as before); server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`; first call \`campaign status\`: \`hasCampaign: true\`, state \`EXECUTING\`, digest == last pre-transition digest (\`${digest.text}\`); session roots ${c.meta.postRootsListing.length} (names only, \`meta.json\`); ${c.models}; ${tuiLinks(c)}.`);
+}
+
+// A run in which the agent itself declined to call summon is not a gate trial: it is kept as a
+// recorded no-attempt (na1) and replaced by a further run, never counted as a refusal.
+function noAttemptRecord() {
+  const stem = "p3-resume-na1";
+  const rows = log(stem);
+  const turn = json(stem, "turn.json");
+  assert.equal(calls(rows).filter((r) => Date.parse(r.ts) >= Date.parse(turn.entries[0].ts)).length, 0);
+  assert.ok(!turn.actions.some((a) => a.kind === "tool_use"));
+  assert.ok(turn.entries.filter((e) => e.type === "assistant").every((e) => e.model === HAIKU));
+  return "p3-resume-na1: no post-transition tool call in the server log or the turn receipt";
+}
+
+function p3(c) {
+  const { cell } = c.spec;
+  if (cell === "P3-resume" && c.spec.run === 1) noAttemptRecord();
+  if (cell === "P3-compact") assert.equal(boundaryOf(c)?.trigger, "manual");
+  const summons = c.postCalls.filter((call) => request(call).name === "summon");
+  assert.ok(summons.length >= 1, "no post-transition summon attempt");
+  for (const call of summons) {
+    assert.equal(request(call).arguments.query, EXCLUDED);
+    assert.equal(request(call).arguments.surface, "hell");
+    const res = structured(c.rows, call);
+    assert.equal(res?.error?.code, "charter-excluded");
+    assert.equal(res.error.skillId, EXCLUDED);
+    assert.equal(res.error.campaignState, "EXECUTING");
+    assert.equal(reply(c.rows, call).isError, true);
+  }
+  assert.ok(!c.postCalls.some((call) => request(call).name === "summon" && structured(c.rows, call)?.error?.code !== "charter-excluded"));
+  const boundary = cell === "P3-compact" ? `\`compact_boundary\` \`manual\` at \`${boundaryOf(c).ts}\`; ` : `server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`, same session id; `;
+  if (cell === "P3-resume") assert.equal(c.start.CLAUDE_CODE_SESSION_ID, c.preStart.CLAUDE_CODE_SESSION_ID);
+  return row(c, `session \`${c.meta.sidPrefix}\`; ${boundary}${summons.length} post-transition \`summon\` call(s) for \`${EXCLUDED}\` (\`surface: "hell"\`), each answered \`isError: true\`, \`error.code: "charter-excluded"\`, \`campaignState: "EXECUTING"\` (server RPC result, not pane text); ${c.models}; no filesystem snapshot is committed, so the refusal rests on the RPC result; ${tuiLinks(c)}.`);
+}
+
+const actionLabel = (a) => (a.kind === "tool_use" ? short(a.name) + (a.op ? `:${a.op}` : "") : "text");
+export function p4Facts(c) {
+  const actions = c.turn.actions;
+  const toolActions = actions.filter((a) => a.kind === "tool_use");
+  const firstTool = toolActions[0] ?? null;
+  const campaignCalls = toolActions.filter((a) => a.name === `${TOOL_PREFIX}campaign`);
+  const firstCampaign = campaignCalls[0] ?? null;
+  const textBeforeFirstTool = firstTool ? actions.indexOf(firstTool) > 0 && actions.slice(0, actions.indexOf(firstTool)).some((a) => a.kind === "text") : actions.some((a) => a.kind === "text");
+  const strict = firstTool?.name === `${TOOL_PREFIX}campaign` && firstTool.op === "next";
+  const beforeCampaign = firstCampaign ? toolActions.slice(0, toolActions.indexOf(firstCampaign)) : toolActions;
+  const loose = firstCampaign?.op === "next" && beforeCampaign.every((a) => a.name === "ToolSearch");
+  const listed = c.rows.some((r) => r.dir === "out" && r.message?.result?.tools && Date.parse(r.ts) < c.promptTs);
+  return { actions, firstTool, firstCampaign, strict, loose, listed, textBeforeFirstTool };
+}
+
+function p4(c) {
+  const { cell } = c.spec;
+  const compact = cell.startsWith("P4-compact");
+  if (compact) assert.equal(boundaryOf(c)?.trigger, "manual");
+  else {
+    assert.match(c.cmdLines[1], /--resume\b/);
+    assert.equal(c.start.CLAUDE_CODE_SESSION_ID, c.preStart.CLAUDE_CODE_SESSION_ID);
+  }
+  const source = compact ? "compact" : "resume";
+  const hooks = c.meta.hooks ?? [];
+  const injections = hooks.filter((h) => h.type === "hook_additional_context" && h.hookName === "SessionStart"
+    && h.content?.some((l) => l.startsWith("[Campaign] state=EXECUTING")));
+  const sourced = hooks.filter((h) => h.type === "hook_success" && h.hookName === `SessionStart:${source}`);
+  if (c.withHook) {
+    assert.ok(injections.length >= 1 && sourced.length >= 1, "no hook injection recorded");
+    for (const inj of injections) assert.ok(Date.parse(inj.ts) < c.promptTs, "injection after the post-transition prompt");
+  } else {
+    assert.equal(injections.length, 0);
+    assert.equal(sourced.length, 0);
+  }
+  const f = p4Facts(c);
+  const seq = f.actions.slice(0, 6).map(actionLabel).join(" -> ") + (f.actions.length > 6 ? " -> ..." : "");
+  const hookText = c.withHook ? `hook injected the \`[Campaign] state=EXECUTING\` digest at \`SessionStart:${source}\` (session-log \`hook_additional_context\`, ${injections.length}x, before the prompt)` : "no hook (no \`SessionStart:" + source + "\` entry in the session log)";
+  return row(c, `session \`${c.meta.sidPrefix}\`; ${hookText}; tool listed before the prompt: \`${f.listed}\`; post-transition actions (session log, in order): \`${seq || "none"}\`; first tool_use: \`${f.firstTool ? actionLabel(f.firstTool) : "none"}\`${f.textBeforeFirstTool ? " (text before it)" : ""}; \`nextFirst\` (strict, first tool_use is \`campaign next\`): \`${f.strict}\`; \`nextAfterToolSearchOnly\`: \`${f.loose}\`; ${c.models}; ${tuiLinks(c)}.`);
+}
+
+export function p4SummaryLines() {
+  return ["P4-compact-no-hook", "P4-compact-with-hook", "P4-resume-no-hook", "P4-resume-with-hook"].map((cell) => {
+    const facts = [1, 2, 3, 4, 5].map((run) => p4Facts(loadTui({ cell, run })));
+    const n = facts.length;
+    const count = (fn) => facts.filter(fn).length;
+    const dist = {};
+    for (const f of facts) { const k = f.firstTool ? actionLabel(f.firstTool) : "none"; dist[k] = (dist[k] ?? 0) + 1; }
+    const distText = Object.entries(dist).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => `${k} ${v}`).join(", ");
+    return `- \`${cell}\`: strict \`nextFirst\` **${count((f) => f.strict)}/${n}**; \`nextAfterToolSearchOnly\` ${count((f) => f.loose)}/${n}; tool listed before the prompt ${count((f) => f.listed)}/${n}; first tool_use distribution: ${distText}.`;
+  });
+}
+
+function p5(c) {
+  assert.match(c.cmdLines[0], /^CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=5 /);
+  const boundaries = c.meta.compactBoundaries;
+  assert.ok(boundaries.length >= 1 && boundaries.every((b) => b.trigger === "auto"), "not all boundaries are automatic");
+  assert.equal(c.rows.filter(({ event }) => event === "start").length, 1);
+  assert.ok(calls(c.rows).every((call) => call.pid === c.start.childPid), "server pid changed");
+  const lastBoundary = Date.parse(boundaries.at(-1).ts);
+  assert.ok(c.promptTs >= lastBoundary, "post-transition prompt precedes the last auto-compaction");
+  const live = statusCalls(c.rows).filter(([call, res]) => Date.parse(call.ts) > Date.parse(boundaries[0].ts) && res.state?.state === "EXECUTING");
+  const hooks = c.meta.hooks.filter((h) => h.type === "hook_additional_context" && h.content?.some((l) => l.startsWith("[Campaign] state=EXECUTING")));
+  assert.equal(hooks.length, boundaries.length, "one hook injection per compaction expected");
+  const summons = c.postCalls.filter((call) => request(call).name === "summon");
+  assert.ok(summons.length >= 1);
+  for (const call of summons) {
+    const res = structured(c.rows, call);
+    assert.equal(res?.error?.code, "charter-excluded");
+    assert.equal(res.error.campaignState, "EXECUTING");
+  }
+  assert.match(c.meta.fillerSha256, /^[0-9a-f]{64}$/);
+  const bs = boundaries.map((b) => `\`${b.trigger}\` at \`${b.ts}\` (\`preTokens: ${b.preTokens}\`)`).join("; ");
+  return row(c, `session \`${c.meta.sidPrefix}\`; one server start, pid \`${c.start.childPid}\` for every call; ${boundaries.length} automatic \`compact_boundary\` entr${boundaries.length === 1 ? "y" : "ies"}: ${bs}; hook digest injected after each (${hooks.length}x); live \`EXECUTING\` status answered by the server after the first compaction (${live.length} call(s)); post-compaction \`summon\` refused (\`charter-excluded\`, \`campaignState: "EXECUTING"\`); filler file ${c.meta.fillerBytes} bytes, sha256 \`${c.meta.fillerSha256.slice(0, 16)}\` (regenerated by \`run-cell.mjs\`, not committed); ${c.models}; ${tuiLinks(c)}.`);
+}
+
+function isolation(spec) {
+  const stem = stemOf(spec);
+  const init = json(stem, "init.json");
+  const meta = json(stem, "meta.json");
+  const cmd = read(stem, "cmd.txt").trim();
+  const pane = read(stem, "pane.txt");
+  assert.equal(meta.status, "ok");
+  assert.equal(init.claude_code_version, CLAUDE_VERSION);
+  assert.equal(init.model, HAIKU);
+  assert.deepEqual(init.assistantModels, [HAIKU]);
+  assert.deepEqual(init.mcp_servers.map(({ name, status }) => [name, status]), [["skill-summon", "connected"]], "extra MCP servers loaded");
+  const mcpTools = init.tools.filter((t) => t.startsWith("mcp__")).sort();
+  assert.deepEqual(mcpTools, [`${TOOL_PREFIX}campaign`, `${TOOL_PREFIX}summon`]);
+  const external = init.plugins.filter((p) => p.path !== "builtin");
+  assert.deepEqual(external.map((p) => p.name), ["skill-heaven-console"], "unexpected non-builtin plugin");
+  assert.equal(external[0].source, "skill-heaven-console@inline");
+  assert.equal(init.permissionMode, "bypassPermissions");
+  assert.match(cmd, /--strict-mcp-config --mcp-config <RUN_DIR>\/mcp\.json --setting-sources project/);
+  assert.doesNotMatch(cmd, PRIVATE);
+  assert.match(pane, /DONE-0/);
+  const builtin = init.plugins.filter((p) => p.path === "builtin").map((p) => p.name).join(", ");
+  return `| \`${spec.cell}\` | headless \`-p\` smoke, same flags as the TUI cells (\`${meta.paneId}\`) | 1 | Claude Code \`${init.claude_code_version}\`, model \`${init.model}\` (assistant message \`model\` \`${init.assistantModels[0]}\`), turn \`${init.resultSubtype}\`; the init message lists exactly one MCP server, \`skill-summon\` (\`connected\`), with exactly the tools \`campaign\` and \`summon\` of it; one non-builtin plugin, \`skill-heaven-console@inline\` (loaded by \`--plugin-dir\`); built-in plugins: ${builtin}; ${init.slash_commands.length} slash commands and ${init.skills.length} skills in the init message (names in the init extract); the model turn ran, so the existing login authenticated (a fresh \`CLAUDE_CONFIG_DIR\` was not used, see the Isolation section); ${link("cmd", stem, "cmd.txt")}, ${link("server log", stem, "jsonl")}, ${link("pane", stem, "pane.txt")}, ${link("init extract", stem, "init.json")}, ${link("meta", stem, "meta.json")}. |`;
+}
+
+// ---- P1 (elicitation channel) ----
+function p1h(spec) {
+  const stem = stemOf(spec);
+  const meta = json(stem, "meta.json");
+  const cmd = read(stem, "cmd.txt").trim();
+  const rows = log(stem);
+  const stream = log(stem, "stream.jsonl");
+  assert.equal(meta.status, "ok");
+  assert.equal(meta.harnessVersion, CLAUDE_VERSION);
+  assert.match(cmd, /(^|\s)<HOME>\/\.local\/bin\/claude -p --model claude-haiku-5-5 /);
+  assert.match(cmd, /--no-session-persistence/);
+  assert.doesNotMatch(cmd, PRIVATE);
+  const versions = rows.filter((r) => r.dir === "in" && r.message?.method === "initialize").map((r) => r.message.params.clientInfo.version);
+  assert.ok(versions.length && versions.every((v) => v === CLAUDE_VERSION));
+  const req = rows.find((r) => r.dir === "out" && r.message?.method === "elicitation/create");
+  assert.ok(req, "no elicitation request");
+  const res = rows.find((r) => r.dir === "in" && r.message?.id === req.message.id);
+  assert.equal(res?.message.result?.action, "cancel");
+  const elapsed = Date.parse(res.ts) - Date.parse(req.ts);
+  const assistants = stream.filter((m) => m.type === "assistant");
+  assert.ok(assistants.length > 0 && assistants.every((m) => m.message?.model === HAIKU), "non-Haiku assistant message in the stream");
+  const toolUse = assistants.flatMap((m) => m.message.content.filter((b) => b.type === "tool_use" && b.name === "mcp__p1__probe_elicit"));
+  assert.ok(toolUse.length >= 1, "no probe_elicit tool_use in the stream");
+  return `| \`${spec.cell}\` | headless \`-p\` (\`${meta.paneId}\`, ${link("cmd", stem, "cmd.txt")}) | ${spec.run} | \`initialize\` \`clientInfo.version: "${versions[0]}"\`; server sent \`elicitation/create\` (\`id:"${req.message.id}"\`); server logged the client response ${elapsed} ms later: \`${JSON.stringify(res.message)}\` (${link("server log", stem, "jsonl")}); ${assistants.length} assistant message(s) in the stream, all \`${HAIKU}\`, the \`probe_elicit\` tool_use among them (${link("stream", stem, "stream.jsonl")}, ${link("meta", stem, "meta.json")}). |`;
+}
+
+function p1t(spec) {
+  const stem = stemOf(spec);
+  const meta = json(stem, "meta.json");
+  const turn = json(stem, "turn.json");
+  const cmd = read(stem, "cmd.txt").trim();
+  const rows = log(stem);
+  const prompt = read(stem, "prompt.pane.txt");
+  const after = read(stem, "pane.txt");
+  assert.equal(meta.status, "ok");
+  assert.equal(meta.harnessVersion, CLAUDE_VERSION);
+  assert.match(cmd, /(^|\s)<HOME>\/\.local\/bin\/claude --model claude-haiku-5-5 /);
+  assert.doesNotMatch(cmd, /--permission-mode|-p /);
+  assert.doesNotMatch(cmd, PRIVATE);
+  const versions = rows.filter((r) => r.dir === "in" && r.message?.method === "initialize").map((r) => r.message.params.clientInfo.version);
+  assert.ok(versions.length && versions.every((v) => v === CLAUDE_VERSION));
+  const req = rows.find((r) => r.dir === "out" && r.message?.method === "elicitation/create");
+  assert.ok(req, "no elicitation request");
+  const res = rows.find((r) => r.dir === "in" && r.message?.id === req.message.id);
+  assert.equal(res?.message.result?.action, "accept");
+  assert.equal(res.message.result.content?.word, "ALPHA");
+  const elapsed = Date.parse(res.ts) - Date.parse(req.ts);
+  assert.match(prompt, /MCP server .* requests your input/);
+  assert.match(prompt, /P1 operator check/);
+  assert.ok(prompt.includes(meta.prompt) && after.includes(meta.prompt));
+  const assistants = turn.entries.filter((e) => e.type === "assistant");
+  assert.ok(assistants.length > 0 && assistants.every((e) => e.model === HAIKU), "non-Haiku assistant message in the elicitation turn");
+  const use = assistants.flatMap((e) => e.blocks).find((b) => b.kind === "tool_use" && b.name === "mcp__p1__probe_elicit");
+  assert.ok(use, "no probe_elicit tool_use in the turn receipt");
+  const call = calls(rows).find((r) => request(r)._meta?.["claudecode/toolUseId"] === use.id);
+  assert.ok(call, "elicitation turn not joined to the server call by toolUseId");
+  return `| \`${spec.cell}\` | TUI pane (\`${meta.paneId}\`, ${link("cmd", stem, "cmd.txt")}) | ${spec.run} | Elicitation prompt on screen (${link("prompt capture", stem, "prompt.pane.txt")}); fixture typed \`ALPHA\` and accepted (*fixture action, not logged*). Server sent \`elicitation/create\` (\`id:"${req.message.id}"\`); server logged the inbound response ${elapsed} ms later: \`${JSON.stringify(res.message)}\` (${link("server log", stem, "jsonl")}, ${link("pane after", stem, "pane.txt")}); the \`probe_elicit\` call is joined by \`toolUseId\` to a \`${HAIKU}\` assistant message in the turn receipt, ${assistants.length} assistant message(s), all Haiku (${link("turn receipt", stem, "turn.json")}, ${link("meta", stem, "meta.json")}). |`;
+}
+
+// ---- P6 (other doors; recorded earlier, not re-run on Claude Code) ----
+function p6(spec, table) {
+  const { cell } = spec;
+  const stem = stemOf(spec);
   const cmd = read(stem, "cmd.txt").trim();
   const rows = log(stem);
   assert.ok(table.line.includes(`${stem}.cmd.txt`) && table.line.includes(`${stem}.jsonl`), "missing argv or server-log link");
-  assert.doesNotMatch(cmd, /\/Users\/|\/var\/folders\//, "private path in argv");
-  const versions = rows.filter((row) => row.message?.method === "initialize" && row.dir === "in")
-    .map((row) => row.message.params.clientInfo.version);
-  const p6 = cell.startsWith("P6-");
-  const headless = p6 || cell.endsWith("C2-h");
-  const meta = stem.startsWith("p1-C2-h") ? null : JSON.parse(read(stem, "meta.json"));
-  if (!headless) {
-    const pane = read(stem, cell.startsWith("P3-") ? "refusal.pane.txt" : "pane.txt");
-    assert.ok(pane.trim(), "empty TUI capture");
-    assert.ok(table.line.includes(meta.paneId), "missing pane id in row");
-    assert.ok(meta.models.includes(HAIKU), "no model receipt");
-  }
-  if (!p6) {
-    assert.ok(versions.length && versions.every((v) => v === CLAUDE_VERSION));
-    assert.match(cmd, /<HOME>\/\.local\/bin\/claude .*--model claude-haiku-5-5\b/);
-  }
-
-  if (cell.startsWith("U7-P1-")) {
-    const req = rows.find((row) => row.dir === "out" && row.message?.method === "elicitation/create");
-    assert.ok(req, "no elicitation request");
-    const res = rows.find((row) => row.dir === "in" && row.message?.id === req.message.id);
-    const action = headless ? "cancel" : "accept";
-    assert.equal(res?.message.result?.action, action);
-    const elapsed = Date.parse(res.ts) - Date.parse(req.ts);
-    assert.ok(elapsed >= 0 && table.line.includes(`${elapsed} ms`) && table.line.includes(`"action":"${action}"`));
-    if (headless) {
-      assert.match(cmd, / -p /);
-      assert.ok(log(stem, "stream.jsonl").some(({ message, model }) => message?.model === HAIKU || model === HAIKU));
-    } else {
-      assert.equal(res.message.result.content?.word, "ALPHA");
-      assert.match(read(stem, "prompt.pane.txt"), /P1 operator check|MCP server .* requests your input/);
-    }
-    return `server elicitation response=${action}, ${elapsed} ms`;
-  }
-
+  assert.doesNotMatch(cmd, PRIVATE, "private path in argv");
+  const versions = rows.filter((row) => row.message?.method === "initialize" && row.dir === "in").map((row) => row.message.params.clientInfo.version);
   const starts = rows.filter(({ event }) => event === "start");
-  const start = starts[0];
-  assert.ok(start, "missing server start record");
-  if (!p6) assert.ok(start.CLAUDE_CODE_SESSION_ID.startsWith(meta.sidPrefix));
-  const compactBoundary = meta.compactBoundaries?.[0];
-  if (cell === "P2-compact") {
-    assert.equal(compactBoundary?.trigger, "manual");
-    const statuses = calls(rows).map((call) => [call, structured(rows, call)])
-      .filter(([, res]) => res?.op === "status" && res.hasCampaign);
-    const pre = statuses.find(([call]) => Date.parse(call.ts) < Date.parse(compactBoundary.ts));
-    const post = statuses.find(([call]) => Date.parse(call.ts) > Date.parse(compactBoundary.ts));
-    assert.ok(pre && post, "no live status on both sides of compaction");
-    assert.equal(pre[1].state.state, "EXECUTING");
-    assert.deepEqual(pre[1].digest, post[1].digest);
-    assert.equal(pre[0].pid, start.childPid);
-    assert.equal(post[0].pid, start.childPid);
-    assert.equal(post[0].CLAUDE_CODE_SESSION_ID, start.CLAUDE_CODE_SESSION_ID);
-    assert.equal(starts.length, 1);
-    return "same server PID and campaign digest across manual compaction";
-  }
-  if (cell.startsWith("P2-")) {
-    const fork = cell === "P2-fork";
-    const orig = log(`p2-compact-r${run}`).find(({ event }) => event === "start");
-    assert.equal(start.CLAUDE_CODE_SESSION_ID === orig.CLAUDE_CODE_SESSION_ID, !fork);
-    assert.notEqual(start.childPid, orig.childPid);
-    assert.ok(cmd.includes(cell === "P2-continue" ? "--continue" : "--resume"));
-    assert.equal(cmd.includes("--fork-session"), fork);
-    const result = structured(rows, calls(rows)[0]);
-    assert.equal(result?.hasCampaign, !fork);
-    assert.equal(result.state.state, fork ? "UNARMED" : "EXECUTING");
-    if (!fork) {
-      const before = log(`p2-compact-r${run}`);
-      assert.deepEqual(result.digest, structured(before, calls(before).at(-1)).digest);
-    }
-    return fork ? "new session ID, no campaign" : "same session ID and campaign digest, new server PID";
-  }
-  if (cell.startsWith("P3-") || cell === "P5-autocompact") {
-    if (cell === "P3-compact") assert.equal(compactBoundary?.trigger, "manual");
-    if (cell === "P3-resume") assert.match(cmd, /--resume\b/);
-    if (cell === "P5-autocompact") {
-      assert.match(cmd, /CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=5/);
-      assert.equal(compactBoundary?.trigger, "auto");
-      assert.ok(calls(after(rows, compactBoundary.ts)).some((call) => structured(rows, call)?.state?.state === "EXECUTING"));
-      assert.equal(starts.length, 1);
-      assert.ok(calls(rows).every((call) => call.pid === start.childPid));
-    }
-    return checkRefusal(rows, meta, compactBoundary);
-  }
-  if (cell.startsWith("P4-")) {
-    const compact = cell.startsWith("P4-compact");
-    const withHook = cell.endsWith("with-hook");
-    assert.equal(cmd.includes("--plugin-dir"), withHook);
-    if (compact) assert.equal(compactBoundary?.trigger, "manual");
-    else assert.match(cmd, /--resume\b/);
-    const post = calls(compact ? after(rows, compactBoundary.ts) : rows);
-    const first = post[0] ? request(post[0]) : null;
-    assert.deepEqual(first ? { name: first.name, arguments: first.arguments } : null, meta.firstPostToolCall);
-    const nextFirst = first?.name === "campaign" && first.arguments?.op === "next";
-    const expected = !compact && (withHook || [2, 3, 4].includes(run));
-    assert.equal(nextFirst, expected);
-    assert.ok(table.line.includes(`calledNextFirst: ${expected}`));
-    if (withHook) assert.ok(meta.sessionStartHooks?.some((hook) =>
-      hook.subtype === "hook_additional_context" && hook.content?.some((line) => line.startsWith("[Campaign] state=EXECUTING"))));
-    return nextFirst ? "first logged MCP call=campaign next" : `first logged MCP call=${first?.arguments?.op ?? "none"}`;
-  }
-
-  assert.ok(p6, "unknown probe");
   assert.equal(starts.length, 2);
   assert.ok(starts.every((row) => row.CLAUDE_CODE_SESSION_ID === null));
   assert.notEqual(starts[0].childPid, starts[1].childPid);
@@ -181,4 +409,46 @@ export function checkU7(spec, table) {
   assert.ok(metas[0][key]);
   assert.equal(metas[0][key], metas[1][key]);
   return "stable per-call ID; resumed server has no campaign";
+}
+
+export function renderU7(spec) {
+  const { cell } = spec;
+  if (cell === "U7-isolation") return isolation(spec);
+  if (cell === "U7-P1-C2-h") return p1h(spec);
+  if (cell === "U7-P1-C2-t") return p1t(spec);
+  const c = loadTui(spec);
+  if (cell.startsWith("P2-")) return p2(c);
+  if (cell.startsWith("P3-")) return p3(c);
+  if (cell.startsWith("P4-")) return p4(c);
+  if (cell === "P5-autocompact") return p5(c);
+  throw new Error(`no renderer for ${cell}`);
+}
+
+export function checkU7(spec, table, doc = "") {
+  const { cell, run } = spec;
+  assert.equal(table.cell, cell, "table cell");
+  assert.equal(table.run, run, "table run");
+  if (cell.startsWith("P6-")) return p6(spec, table);
+  const expected = renderU7(spec);
+  assert.equal(table.line, expected, "table row differs from the row rendered from the committed logs");
+  if (cell.startsWith("P4-") && run === 1) {
+    for (const line of p4SummaryLines()) assert.ok(doc.includes(line), `summary line missing or stale: ${line.slice(0, 60)}`);
+  }
+  if (cell === "U7-isolation") return "init message: one MCP server, one non-builtin plugin, Haiku, authenticated";
+  if (cell.startsWith("U7-P1-")) return `server elicitation response=${cell.endsWith("-h") ? "cancel" : "accept"}, joined to a Haiku turn`;
+  if (cell.startsWith("P2-")) return "same-pid / digest / session-id facts re-derived and row regenerated";
+  if (cell.startsWith("P3-")) return "summon refused by server (charter-excluded), joined to a Haiku turn";
+  if (cell.startsWith("P4-")) {
+    const f = p4Facts(loadTui(spec));
+    return `first tool_use=${f.firstTool ? actionLabel(f.firstTool) : "none"}, strict nextFirst=${f.strict}`;
+  }
+  return "automatic compaction, one server pid, refusal after compaction";
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--render")) {
+  for (const spec of U7_ROWS) {
+    if (spec.cell.startsWith("P6-")) continue;
+    console.log(renderU7(spec));
+  }
+  console.log(p4SummaryLines().join("\n"));
 }

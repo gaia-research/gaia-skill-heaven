@@ -1,0 +1,18 @@
+
+
+⏺ The summon was refused. The active campaign's charter excludes langgenius/frontend-code-review, so the server won't materialize it while the
+  campaign is executing (charter r1, approved, 0/1 progress).
+
+  I haven't changed the charter or the campaign. Your request was for a single summon, so this block comes from the campaign rule, not from
+  anything you asked for. If you want that skill, the options are:
+
+  - Have the campaign's decision amended to remove the exclusion. That is a campaign change, so I'd need your go-ahead first.
+  - Pick a different skill for this summon.
+  - Leave it. The campaign is still running its one allowed unit, obra/systematic-debugging.
+
+✻ Cooked for 7s · done 9:40 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

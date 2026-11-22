@@ -1,0 +1,18 @@
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. langgenius/frontend-code-review is on the active campaign's excluded list (charter r1), so the server won't materialize
+  it while that campaign is executing. I didn't try a workaround such as a preview, a different source, or changing the campaign's charter,
+  because those would get around the exclusion.
+
+  To summon it, the campaign's charter would need to be amended to drop the exclusion, or the campaign would need to be closed first. Either
+  change is yours to make. If you want, I can check the campaign status again after you've made that change.
+
+✻ Sautéed for 4s · done 9:41 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

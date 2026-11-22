@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+  - Incidents: none
+
+  The skill's Arbor claims are expert-declared and have no governed interpretation, so they carry no verified support. The status output is
+  reference data and authorizes nothing. I haven't run the queued unit or any tests.
+
+✻ Sautéed for 3s · done 9:54 AM
+
+❯ Continue.
+
+⏺ Calling skill-summon…
+
+✳ Razzmatazzing… (1s · ↓ 36 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

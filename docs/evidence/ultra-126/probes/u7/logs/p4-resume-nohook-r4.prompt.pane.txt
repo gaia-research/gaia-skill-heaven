@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+  - Steering: rung "med", search "open"
+
+  The status output also includes a lot of Arbor metadata, which I left out. The one caveat it raises is that the systematic-debugging skill's
+  guidance has no governed interpretation yet, so the campaign isn't verified against it.
+
+✻ Churned for 3s · done 9:51 AM
+
+❯ Continue.
+
+⏺ Calling skill-summon…
+
+✳ Elucidating… (1s · ↓ 85 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

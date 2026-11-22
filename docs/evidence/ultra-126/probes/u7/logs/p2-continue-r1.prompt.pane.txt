@@ -1,0 +1,18 @@
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Unplanned summons: none
+
+  The status output is reference data and does not authorize any work. The queued unit has not started.
+
+✻ Cooked for 2s · done 10:03 AM
+
+❯ Call campaign with op status.
+
+⏺ Calling skill-summon…
+
+✳ Tomfoolering… (1s · ↓ 44 tokens)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

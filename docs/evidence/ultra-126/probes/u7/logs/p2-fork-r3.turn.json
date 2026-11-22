@@ -1,0 +1,95 @@
+{
+  "prompt": "Call campaign with op status.",
+  "actions": [
+    {
+      "ts": "2026-11-22T02:07:08.036Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T02:07:09.696Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:07:07.019Z",
+      "uuid": "2311bccc-35a1-46a2-98fd-ac4f380e4b9d",
+      "kind": "prompt",
+      "text": "Call campaign with op status."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:07:08.036Z",
+      "uuid": "20209d30-9ca5-4572-b718-64d80be1b2c9",
+      "requestId": "req_011ChH9dyeimyfEW1Xfh9MgT",
+      "messageId": "msg_011ChH9dz62cBXj3QWvjDWBt",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_012fu3JZfH2kF9SEX32R1LbS",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:07:08.065Z",
+      "uuid": "efda76a3-0c04-4ead-be4a-1df06b7d410b",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_012fu3JZfH2kF9SEX32R1LbS",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":false,\"state\":{\"state\":\"UNARMED\",\"charter\":null,\"recon\":null,\"queue\":[],\"charterRevision\":0,\"approved\":false,\"incident\":null,\"steering\":{\"rung\":\""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:07:08.885Z",
+      "uuid": "e47a3115-fd15-4f44-b0ab-acea7dc70988",
+      "requestId": "req_011ChH9e41AScWLh8qhxSTGA",
+      "messageId": "msg_011ChH9e4B6JuPyosWvfnNUn",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:07:09.696Z",
+      "uuid": "a4d24d97-7575-4e8d-94eb-47c457647d7c",
+      "requestId": "req_011ChH9e41AScWLh8qhxSTGA",
+      "messageId": "msg_011ChH9e4B6JuPyosWvfnNUn",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign status now shows no campaign: UNARMED, charter r0 (unapproved), nothing queued, and no unplanned summons.\n\nThis contradicts the previous status che"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T02:07:09.714Z",
+      "uuid": "3e74abb2-aa3e-4e82-b79b-74360de60e63",
+      "content": ""
+    }
+  ]
+}

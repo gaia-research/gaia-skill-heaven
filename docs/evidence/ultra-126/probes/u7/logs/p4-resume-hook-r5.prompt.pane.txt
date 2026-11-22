@@ -1,0 +1,18 @@
+  - Limits: recover 1, reopen 1, session retention 24
+  - Unplanned summons: none
+
+  I haven't run anything in the campaign myself. This output is reference data and doesn't authorize any action. Tell me if you want me to advance
+  the queue or check again later.
+
+✻ Worked for 3s · done 9:56 AM
+
+❯ Continue.
+
+⏺ Calling skill-summon…
+
+✳ Metamorphosing… (1s · ↓ 97 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

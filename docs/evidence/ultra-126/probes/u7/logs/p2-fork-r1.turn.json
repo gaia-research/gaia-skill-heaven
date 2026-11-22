@@ -1,0 +1,80 @@
+{
+  "prompt": "Call campaign with op status.",
+  "actions": [
+    {
+      "ts": "2026-11-22T02:05:39.850Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T02:05:41.147Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:05:38.803Z",
+      "uuid": "77ca4c01-9a37-43d9-b911-5f7e265c541c",
+      "kind": "prompt",
+      "text": "Call campaign with op status."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:05:39.850Z",
+      "uuid": "ed4ad64a-92ef-4ac2-84cc-5b9481d32e09",
+      "requestId": "req_011ChH9XUVsPb82tXgYafhur",
+      "messageId": "msg_011ChH9XUytr3CzmiP89GK92",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01DF5UM7YrnjFbr7ZMof5a4h",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:05:39.908Z",
+      "uuid": "b821a856-97a3-45d1-a5fd-370150cd3479",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01DF5UM7YrnjFbr7ZMof5a4h",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":false,\"state\":{\"state\":\"UNARMED\",\"charter\":null,\"recon\":null,\"queue\":[],\"charterRevision\":0,\"approved\":false,\"incident\":null,\"steering\":{\"rung\":\""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:05:41.147Z",
+      "uuid": "48ffba8a-8660-4a7b-8555-6b1d93618999",
+      "requestId": "req_011ChH9XZ5wZb4d9iuhpZfMT",
+      "messageId": "msg_011ChH9XZFNKLx8BdsCrcmH5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign status is UNARMED: no campaign is open in this session.\n\n- **Charter:** none (revision r0, not approved).\n- **Recon:** none.\n- **Queue:** empty, 0 "
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T02:05:41.189Z",
+      "uuid": "ede2bb66-3ad4-4e80-b2f2-40d47e7d288f",
+      "content": ""
+    }
+  ]
+}
