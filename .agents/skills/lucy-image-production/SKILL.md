@@ -22,9 +22,15 @@ Read these before production, in this order:
 The final sheet and written canon win over every earlier iteration. Lucy is one
 character. Her anatomy and outfit do not transform between states.
 
-## Paid generation contract
+## Authorized image-generation providers and paid generation contract
 
-- Use `gpt-image-2.6` only (`gpt-image-2.6-sunburst` for precision masters).
+The only authorized image-generation choices for new Lucy work are:
+
+1. **GPT Image 2.6** (`gpt-image-2.6`), preferred; use a precision-specific variant only when the owner authorizes that exact variant for the job.
+2. **Nano Banana Pro via AGY (Antigravity)** only; preflight the AGY route and verify its actual resolved model ID before making a generation call.
+
+A provider is allowed, not automatically selected as a fallback. Record the selected provider, resolved model identifier, AGY/GPT route, prompt, inputs, and output in the `GEN-*` receipt. If the chosen route is unavailable, its model cannot be confirmed, or the brief freezes a different model, stop for explicit owner direction. No silent downgrade to Nano Banana 2, Nano Banana v1, or any unlisted model. The job-specific frozen brief overrides this general provider list until explicitly amended by the owner.
+
 - Make exactly one generation call for each assigned `GEN-*` job.
 - Do not request alternates, variations, or a second attempt.
 - Include the authority images in the generation context.
