@@ -2825,6 +2825,49 @@ describe("U5 summon gate under a campaign", () => {
       expect(await unplannedEntries(root)).toEqual([]);
     });
 
+    it("a flagged skill a person already summoned is reported as present, not re-refused or re-traced", async () => {
+      let requestPath: "automatic" | "person-requested" = "person-requested";
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const target = skills.find((skill) => skill.id === FLAGGED)!;
+      const repo = await createLocalSkillRepo(ns, "resident-flagged", "unplanned-skill", [
+        "---", "name: unplanned-skill", "disable-model-invocation: true", "---", "# Payload", "",
+      ].join("\n"));
+      docs.named.buckets.testing = skills.filter((skill) => skill.id === FLAGGED).map(
+        (skill) => ({ ...target, links: { github: `file://${repo}` } }),
+      );
+      const server = await connectLiveServer(docs, "resident-flagged", {
+        resolveSummonRequestPath: () => requestPath,
+      });
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: FLAGGED, preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+
+      const first = await server.client.callTool({
+        name: "summon", arguments: { query: FLAGGED, surface: "any" },
+      });
+      expect(first.structuredContent).toMatchObject({ summoned: [{ id: FLAGGED }] });
+      const traceBefore = (await CampaignStore.load(root, { refreshStatus: false })).trace.length;
+
+      requestPath = "automatic";
+      const again = await server.client.callTool({
+        name: "summon", arguments: { query: FLAGGED, surface: "any" },
+      });
+      expect(again.isError).toBeFalsy();
+      const body = again.structuredContent as {
+        summoned: unknown[]; skipped: Array<{ id: string; reason: string }>;
+      };
+      expect(body.summoned).toEqual([]);
+      expect(body.skipped).toEqual([
+        expect.objectContaining({ id: FLAGGED, reason: expect.stringContaining("already present") }),
+      ]);
+      expect(await listInstalledSkillDirs(root)).toEqual(["example__unplanned-skill"]);
+      expect((await CampaignStore.load(root, { refreshStatus: false })).trace).toHaveLength(traceBefore);
+    });
+
     it("a suite root flagged in its own SKILL.md is refused before any component is installed", async () => {
       const ns = requireNamespace();
       const docs = await buildFixtureDocs(ns);

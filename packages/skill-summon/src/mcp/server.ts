@@ -561,6 +561,9 @@ export function createSkillSummonMcpServer({
             candidate: SummonGateCandidate,
             isPrimary: boolean,
           ): SummonGateCheckResult => {
+            // A copy that is already in the session is evaluated but never
+            // recorded: no refusal, no prompt, no terminal stop.
+            const dry = candidate.resident === true;
             if (!txActive) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
             if (!skillId) return { allow: true };
@@ -591,6 +594,9 @@ export function createSkillSummonMcpServer({
             const isCharterExcluded =
               txActive.store.state.charter?.excludedSkills?.includes(skillId) ??
               false;
+            if (dry && gateDecision.decision === CampaignGateDecisions.refuse) {
+              return { allow: false, reason: gateDecision.reason };
+            }
             if (gateDecision.decision === CampaignGateDecisions.refuse) {
               // Refused after its payload was read: nothing else is delivered in this call.
               const refused: SummonGateCheckResult = {

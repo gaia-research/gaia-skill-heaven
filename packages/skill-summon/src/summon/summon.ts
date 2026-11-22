@@ -69,6 +69,12 @@ export type SummonGateCandidate = {
   fromPayload?: true;
   /** With `fromPayload`: why that SKILL.md could not be read (no paths). */
   payloadUninspectable?: string;
+  /**
+   * With `fromPayload`: the copy being checked is already in the session (an
+   * earlier summon put it there). The gate may evaluate it but must not record a
+   * refusal or a prompt: nothing is being delivered.
+   */
+  resident?: true;
 };
 
 export type SummonBeforeMaterializeContext = {
@@ -776,6 +782,7 @@ function checkMaterializeGate(
   ctx: InstallContext,
   fromPayload?: true,
   payloadUninspectable?: string,
+  resident?: true,
 ): InstallOutcome | null {
   if (!ctx.canMaterializeSkill) return null;
   const check = ctx.canMaterializeSkill({
@@ -784,6 +791,7 @@ function checkMaterializeGate(
     arbor: ctx.arborFor(skill.id, "not-materialized"),
     ...(fromPayload ? { fromPayload } : {}),
     ...(payloadUninspectable !== undefined ? { payloadUninspectable } : {}),
+    ...(resident ? { resident } : {}),
   });
   if (check.allow) return null;
   return {
@@ -801,6 +809,7 @@ async function checkPayloadInvocation(
   doc: IndexedSkill | undefined,
   ctx: InstallContext,
   confinedRoot = payloadPath,
+  resident?: true,
 ): Promise<InstallOutcome | null> {
   const skillFile = path.join(payloadPath, "SKILL.md");
   let frontmatter: Record<string, string>;
@@ -828,6 +837,7 @@ async function checkPayloadInvocation(
     ctx,
     true,
     uninspectable,
+    resident,
   );
   if (outcome === null && uninspectable !== undefined) {
     // Fail closed even if the gate did not refuse: nothing unread is delivered.
@@ -1221,8 +1231,20 @@ async function installSingle(
     .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
   if (resident && (await isResidentPayload(ctx.session, resident.path))) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
-      const payloadGate = await checkPayloadInvocation(resident.path, skill, doc, ctx, ctx.session.root);
-      if (payloadGate) return payloadGate;
+      const payloadGate = await checkPayloadInvocation(
+        resident.path, skill, doc, ctx, ctx.session.root, true,
+      );
+      if (payloadGate) {
+        // Already in this session from an earlier summon: not re-refused (the
+        // files stay, and nothing is recorded as an automatic summon), and not
+        // delivered again on the automatic path either.
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Skill '${skill.id}' is already present in this session from an earlier summon; it is not delivered again on the automatic path.`,
+        };
+      }
     }
     const base: Omit<InstalledSkill, "card"> = {
       ...installedTrust(skill),
