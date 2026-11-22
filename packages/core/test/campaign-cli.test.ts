@@ -1052,6 +1052,39 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     });
   });
 
+  it("names the charter in a refusal reason only when an approved charter existed at that seq (review round 2, 6)", () => {
+    const engCap = createCampaignEngineAdapter();
+    const dir = makeTempDir();
+    const cmd = "printf 'ok\\n'";
+    const localCharter: CampaignCharter = { ...charter, acceptanceCommands: [cmd] };
+    const receipt = createAttestedReceipt({ unitId: "u1", command: cmd, output: "ok\n", exitCode: 0 });
+    // The verify arrives while the charter is proposed but not yet approved (DECISIONS).
+    const { tracePath } = writePersistedTrace(dir, [
+      { channel: "agent", op: "open" },
+      { channel: "agent", op: "recon", recon },
+      { channel: "agent", op: "propose", charter: localCharter },
+      createCampaignEngineEvent(engCap, {
+        channel: "engine",
+        op: "verify",
+        passed: true,
+        clause: "verify-command",
+        workUnit: "u1",
+        closesUnit: true,
+        receipt,
+      }),
+    ]);
+    const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+      encoding: "utf8",
+    });
+    expect(res.status).toBe(0);
+    const out = JSON.parse(res.stdout);
+    expect(out.refusedReceipts).toHaveLength(1);
+    const entry = out.refusedReceipts[0];
+    expect(entry).toMatchObject({ traceSeq: 3, charterRevision: null });
+    expect(entry.reason).toMatch(/no approved charter in effect \(campaign state [A-Z_]+\)/);
+    expect(entry.reason).not.toMatch(/approved charter revision/);
+  });
+
   it("emits replay on stdout without overwriting receipts.jsonl outside a disposable session dir, and rejects symlinks (F6)", () => {
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();

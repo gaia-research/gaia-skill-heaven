@@ -525,7 +525,13 @@ export function main(argv: string[]): number {
               unitId: parsedRefusedReceipt.unitId,
               command: parsedRefusedReceipt.command,
               charterRevision: approvedCharter?.revision ?? null,
-              reason: "command is not authorized by the applicable approved charter revision",
+              // Name the charter only when an approved charter existed at this seq.
+              reason:
+                approvedCharter !== null
+                  ? "command is not authorized by the applicable approved charter revision"
+                  : record.trace[i] !== undefined
+                    ? `refused with no approved charter in effect (campaign state ${record.trace[i]!.from})`
+                    : "reason not recorded",
             });
           }
         }
