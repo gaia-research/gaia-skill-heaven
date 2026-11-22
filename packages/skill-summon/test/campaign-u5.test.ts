@@ -54,6 +54,7 @@ import {
   InMemoryGaiaRegistrySource,
   createSkillSummonMcpServer,
   evaluateSummonGate,
+  isExternalUnreviewedSource,
   executeCheckpoint,
   executeOpen,
   executeOperatorAmend,
@@ -1006,6 +1007,26 @@ describe("U5 summon gate under a campaign", () => {
       expect(decide(id, "automatic", false).allowed).toBe(true);
     }
     expect(decide("example/charter-model", "automatic").allowed).toBe(true);
+  });
+
+  it.each([
+    [DEFAULT_SKILL_SOURCE, false],
+    [`${DEFAULT_SKILL_SOURCE}/`, false],
+    [`${DEFAULT_SKILL_SOURCE}/graph/gaia.json`, false],
+    [`${DEFAULT_SKILL_SOURCE}/graph/named/index.json`, false],
+    ["https://GAIASKILLTREE.com/", false],
+    ["http://gaiaskilltree.com", true],
+    ["https://gaiaskilltree.com.other-tree.invalid", true],
+    ["https://other-tree.invalid/gaiaskilltree.com", true],
+    ["https://user@gaiaskilltree.com", true],
+    ["https://github.com/example/skills", true],
+    [EXTERNAL_FIXTURE_SOURCE, true],
+    ["not a url", true],
+    ["", true],
+  ])("F31: source %s is external to the Tree: %s", (source, external) => {
+    expect(isExternalUnreviewedSource(source)).toBe(external);
+    expect(resolveGateCard({ skillId: "example/origin-probe", source }).externalUnreviewedSource === true)
+      .toBe(external);
   });
 
   it.each([DEFAULT_SKILL_SOURCE, EXTERNAL_FIXTURE_SOURCE])("no-campaign summons from %s remain byte-identical", async (source) => {

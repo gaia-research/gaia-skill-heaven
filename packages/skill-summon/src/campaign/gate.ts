@@ -17,7 +17,6 @@ import {
 } from "skill-zero";
 
 import { DEFAULT_SKILL_SOURCE } from "../data/configured-source.js";
-import { sameSource } from "../data/skill-index-source.js";
 import type { NamedSkill } from "../domain/types.js";
 
 export type GateRequestPath = "automatic" | "person-requested";
@@ -269,9 +268,31 @@ export function classifyCardLane(params: {
   return "unclassified";
 }
 
+/**
+ * The canonical Tree is the default source's origin, however it was configured:
+ * the root, a path under it (the legacy TREE_URL/TREE_NAMED_URL projection URLs
+ * point at `/graph/...` there), or a trailing slash. The origin must be https,
+ * with no credentials; any other origin, a plain-http one, a lookalike host or
+ * something that is not a URL is outside the Tree.
+ */
+function isCanonicalTreeOrigin(source: string): boolean {
+  try {
+    const url = new URL(source);
+    const canonical = new URL(DEFAULT_SKILL_SOURCE);
+    return (
+      url.protocol === "https:" &&
+      url.username === "" &&
+      url.password === "" &&
+      url.origin === canonical.origin
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function isExternalUnreviewedSource(source: string): boolean {
   // Index storage or Arbor availability says nothing about who curated it.
-  return !sameSource(source, DEFAULT_SKILL_SOURCE);
+  return !isCanonicalTreeOrigin(source);
 }
 
 export function resolveGateCard(params: {
