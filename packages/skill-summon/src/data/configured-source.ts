@@ -1,5 +1,9 @@
 import { GithubFleetSource } from "./fleet-source.js";
 import {
+  LocalDirectoryGaiaRegistrySource,
+  parseLocalSourcePath,
+} from "./local-source.js";
+import {
   HttpGaiaRegistrySource,
   type GaiaRegistrySource,
 } from "./source.js";
@@ -16,8 +20,9 @@ type SourceEnvironment = {
 
 export type SkillSourceResolution = {
   source: GaiaRegistrySource;
-  kind: "tree" | "fleet";
+  kind: "tree" | "fleet" | "local";
   sourceUrl: string;
+  localPath?: string | undefined;
   legacy: boolean;
 };
 
@@ -34,6 +39,16 @@ export function resolveSkillSource(
   const env = options.env ?? process.env;
   const configuredSource = configuredValue(env.SKILL_SOURCE);
   if (configuredSource) {
+    const localPath = parseLocalSourcePath(configuredSource);
+    if (localPath !== null) {
+      return {
+        source: new LocalDirectoryGaiaRegistrySource(localPath),
+        kind: "local",
+        sourceUrl: localPath,
+        localPath,
+        legacy: false,
+      };
+    }
     if (isGithubRepository(configuredSource)) {
       return {
         source:

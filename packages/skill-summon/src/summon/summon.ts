@@ -1,5 +1,6 @@
 import { lstat, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
   Bm25fRanker,
@@ -34,6 +35,7 @@ import {
 import type { NamedSkill } from "../domain/types.js";
 import { loadArborIdentityContext } from "../data/arbor-identity-source.js";
 import { loadArborPublication } from "../data/arbor-source.js";
+import { readConfinedFile } from "../data/confined-file.js";
 import { readSkillFrontmatter } from "../data/fleet-source.js";
 import type { ResolvedIndex } from "../data/skill-index-source.js";
 import { starCount } from "../service.js";
@@ -286,6 +288,8 @@ type InstallContext = {
   disclosures: Map<string, RetrievalDisclosure>;
   surface: SummonSurface;
   index: SkillIndex;
+  localRepoRoot?: string | undefined;
+  localSkillPaths?: ReadonlyMap<string, string> | undefined;
   /** Arbor disclosure for one candidate id. Never affects what is installed. */
   arborFor: (skillId: string, delivery?: ArborDeliveryContext) => ArborSubjectReport;
   canMaterializeSkill?:
@@ -378,7 +382,9 @@ export async function summon(
     live,
   });
   const ranking = disclose(resolved, decision, decisionMode);
-  const registry = resolved.index.docs.map(toNamedSkill);
+  const registry = resolved.index.docs.map((doc) =>
+    toNamedSkill(doc, resolved.localFrontmatter?.get(doc.id)),
+  );
   const disclosures = disclosureById(decision, trimmedQuery);
 
   // Arbor is consumed AFTER the decision is made, from a committed local cache,
@@ -575,6 +581,8 @@ export async function summon(
       disclosures,
       surface,
       index: resolved.index,
+      ...(resolved.localRepoRoot ? { localRepoRoot: resolved.localRepoRoot } : {}),
+      ...(resolved.localSkillPaths ? { localSkillPaths: resolved.localSkillPaths } : {}),
       arborFor,
       canMaterializeSkill,
       inspectPayloadInvocation,
@@ -864,7 +872,10 @@ async function checkPayloadInvocation(
   return outcome;
 }
 
-function toNamedSkill(doc: IndexedSkill): NamedSkill {
+function toNamedSkill(
+  doc: IndexedSkill,
+  frontmatter?: Record<string, unknown> | undefined,
+): NamedSkill {
   return {
     id: doc.id,
     name: doc.name,
@@ -879,6 +890,7 @@ function toNamedSkill(doc: IndexedSkill): NamedSkill {
     status: "named",
     ...(doc.level ? { level: doc.level } : {}),
     description: doc.description,
+    ...(frontmatter ? { frontmatter } : {}),
     tags: doc.tags,
     links: { ...doc.links },
     ...(doc.suiteComponents.length > 0 ? { suiteComponents: doc.suiteComponents } : {}),
@@ -1273,6 +1285,11 @@ async function runSingleSkillFlow(
     };
   }
 
+  const localSkillDir = ctx.localSkillPaths?.get(skill.id);
+  if (localSkillDir !== undefined) {
+    return runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skillStartedAt);
+  }
+
   const githubUrl =
     typeof skill.links.github === "string" ? skill.links.github : undefined;
   if (!githubUrl) {
@@ -1521,6 +1538,163 @@ async function runSingleSkillFlow(
   } finally {
     if (transientClone) await discardCachedRepo(transientClone);
   }
+}
+
+async function runLocalRepoSkillFlow(
+  skill: NamedSkill,
+  doc: IndexedSkill | undefined,
+  localSkillDir: string,
+  ctx: InstallContext,
+  mode:
+    | { materialize: false; onCommit?: (commit: string) => void }
+    | { materialize: true; viaSuite?: string; pinnedCommit?: string },
+  skillStartedAt: number,
+): Promise<InstallOutcome | null> {
+  const localUrl = pathToFileURL(localSkillDir).href;
+  const repoUrl = ctx.localRepoRoot ? pathToFileURL(ctx.localRepoRoot).href : localUrl;
+  const subpath = ctx.localRepoRoot
+    ? path.relative(ctx.localRepoRoot, localSkillDir).split(path.sep).join("/") || "."
+    : ".";
+  const inspectFileUrl = pathToFileURL(path.join(localSkillDir, "SKILL.md")).href;
+
+  const resident = [...ctx.session.skills]
+    .reverse()
+    .find((record) => record.id === skill.id && record.sourceUrl === localUrl);
+  if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(
+        resident.path,
+        skill,
+        doc,
+        ctx,
+        ctx.session.root,
+        true,
+      );
+      if (payloadGate) {
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Skill '${skill.id}' is already present in this session from an earlier summon; it is not delivered again on the automatic path.`,
+        };
+      }
+    }
+    if (!mode.materialize) return null;
+    const base: Omit<InstalledSkill, "card"> = {
+      ...installedTrust(skill),
+      id: skill.id,
+      name: skill.name,
+      contributor: skill.contributor,
+      ...(skill.invocation ? { invocation: skill.invocation } : {}),
+      ...(skill.installability ? { installability: skill.installability } : {}),
+      ...(skill.origin ? { origin: skill.origin } : {}),
+      sourceUrl: localUrl,
+      repoUrl,
+      branch: null,
+      subpath,
+      path: resident.path,
+      fileCount: resident.fileCount,
+      sha256: resident.sha256,
+      cacheState: "warm",
+      cache: "warm",
+      cacheSource: "session",
+      inspectUrl: inspectFileUrl,
+      source: ctx.ranking.source,
+      ...(ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {}),
+      arbor: ctx.arborFor(skill.id, "delivered-unverified"),
+      cloneSeconds: 0,
+      materializeSeconds: 0,
+      totalSeconds: elapsedSeconds(skillStartedAt),
+    };
+    return {
+      ok: true,
+      installed: [{ ...base, card: renderSummonCard(base, ctx.ranking) }],
+      suites: [],
+    };
+  }
+
+  const confinedRoot = ctx.localRepoRoot ?? localSkillDir;
+  try {
+    await assertConfinedPath(confinedRoot, localSkillDir, "Local skill directory");
+    const dirStat = await lstat(localSkillDir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Local skill path is not a regular directory: ${localSkillDir}`,
+      };
+    }
+    await readConfinedFile(confinedRoot, path.join(localSkillDir, "SKILL.md"));
+  } catch (error) {
+    return {
+      ok: false,
+      installed: [],
+      suites: [],
+      reason: `Could not read local SKILL.md for '${skill.id}': ${errorMessage(error)}`,
+    };
+  }
+
+  if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    const payloadGate = await checkPayloadInvocation(
+      localSkillDir,
+      skill,
+      doc,
+      ctx,
+      confinedRoot,
+    );
+    if (payloadGate) return payloadGate;
+  }
+
+  if (!mode.materialize) return null;
+
+  const safeId = skill.id.replaceAll("/", "__");
+  const destDir = path.join(ctx.session.skillsRoot, safeId);
+  let materializeOutcome;
+  try {
+    await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
+    materializeOutcome = await materializeSkillDir(localSkillDir, destDir);
+  } catch (error) {
+    return {
+      ok: false,
+      installed: [],
+      suites: [],
+      reason: `Could not materialize ${localSkillDir}: ${errorMessage(error)}`,
+    };
+  }
+
+  const base: Omit<InstalledSkill, "card"> = {
+    ...installedTrust(skill),
+    id: skill.id,
+    name: skill.name,
+    contributor: skill.contributor,
+    ...(skill.invocation ? { invocation: skill.invocation } : {}),
+    ...(skill.installability ? { installability: skill.installability } : {}),
+    ...(skill.origin ? { origin: skill.origin } : {}),
+    sourceUrl: localUrl,
+    repoUrl,
+    branch: null,
+    subpath,
+    path: materializeOutcome.path,
+    fileCount: materializeOutcome.fileCount,
+    sha256: materializeOutcome.sha256,
+    cacheState: "cold",
+    cache: "cold",
+    cacheSource: "local",
+    inspectUrl: inspectFileUrl,
+    source: ctx.ranking.source,
+    ...(ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {}),
+    arbor: ctx.arborFor(skill.id, "delivered-unverified"),
+    cloneSeconds: 0,
+    materializeSeconds: materializeOutcome.materializeSeconds,
+    totalSeconds: elapsedSeconds(skillStartedAt),
+  };
+  const installedSkill: InstalledSkill = {
+    ...base,
+    card: renderSummonCard(base, ctx.ranking),
+  };
+  await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
+  return { ok: true, installed: [installedSkill], suites: [] };
 }
 
 function installedTrust(

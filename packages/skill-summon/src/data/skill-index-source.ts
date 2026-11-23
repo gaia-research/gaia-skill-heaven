@@ -21,6 +21,7 @@ import {
 
 import { flattenNamedSkills, type GaiaRegistrySnapshot, type NamedSkill } from "../domain/types.js";
 import { resolveSkillSource } from "./configured-source.js";
+import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
 import { GaiaDataError } from "./source.js";
 
 /** Where the committed index lives relative to the plugin root. */
@@ -97,7 +98,17 @@ export type ResolvedIndex = {
   /** "committed" needed no network; "fetched" reached the named source. */
   origin: "committed" | "fetched";
   /** Source class gates Tree-only installability evidence. */
-  sourceKind?: "tree" | "fleet" | "unknown" | undefined;
+  sourceKind?: "tree" | "fleet" | "local-tree" | "local-repo" | "unknown" | undefined;
+  /** True only when the resolved index is a canon Gaia Tree corpus. */
+  canonicalTree?: boolean | undefined;
+  /** Local Tree checkout root when resolved from a local Tree directory. */
+  localTreeRoot?: string | undefined;
+  /** Local skill repository root when resolved from a local skill repo. */
+  localRepoRoot?: string | undefined;
+  /** Map of `skillId -> absolute directory` for local skill repository materialization. */
+  localSkillPaths?: ReadonlyMap<string, string> | undefined;
+  /** Verified frontmatter for local skill repository skills. */
+  localFrontmatter?: ReadonlyMap<string, Record<string, unknown>> | undefined;
   /** Optional evidence adapter status, disclosed without affecting retrieval. */
   installability?: {
     status: "not-configured" | "applied" | "not-applicable" | "unavailable";
@@ -136,12 +147,16 @@ export async function resolveIndex({
       env: environment,
       ...(fetchFn ? { fetchFn } : {}),
     });
+    if (configured.kind === "local" && configured.localPath) {
+      return resolveLocalSourceIndex(configured.localPath);
+    }
     if (sameSource(configured.sourceUrl, committedIndex.source)) {
       return {
         index: committedIndex,
         source: committedIndex.source,
         origin: "committed",
         sourceKind: "tree",
+        canonicalTree: true,
       };
     }
     return fetchIndex(configured.sourceUrl, environment, fetchFn);
@@ -151,15 +166,46 @@ export async function resolveIndex({
   if (requested.length === 0) {
     throw new GaiaDataError("summon(source) must not be empty.");
   }
+  const localRequested = parseLocalSourcePath(requested);
+  if (localRequested !== null) {
+    return resolveLocalSourceIndex(localRequested);
+  }
   if (sameSource(requested, committedIndex.source)) {
     return {
       index: committedIndex,
       source: committedIndex.source,
       origin: "committed",
       sourceKind: "tree",
+      canonicalTree: true,
     };
   }
   return fetchIndex(expandSource(requested), environment, fetchFn);
+}
+
+export async function resolveLocalSourceIndex(
+  localPath: string,
+): Promise<ResolvedIndex> {
+  const local = await loadLocalSource(localPath);
+  if (local.kind === "local-tree") {
+    return {
+      index: local.index,
+      source: local.source,
+      origin: "committed",
+      sourceKind: "local-tree",
+      canonicalTree: true,
+      localTreeRoot: local.treeRoot,
+    };
+  }
+  return {
+    index: local.index,
+    source: local.source,
+    origin: "fetched",
+    sourceKind: "local-repo",
+    canonicalTree: false,
+    localRepoRoot: local.localRepoRoot,
+    localSkillPaths: local.localSkillPaths,
+    localFrontmatter: local.localFrontmatter,
+  };
 }
 
 /** Build an in-memory index from an already-loaded snapshot, so a fetched source ranks through exactly the same code as the committed one. */
@@ -193,6 +239,9 @@ async function fetchIndex(
     env: { ...env, SKILL_SOURCE: sourceUrl },
     ...(fetchFn ? { fetchFn } : {}),
   });
+  if (resolution.kind === "local" && resolution.localPath) {
+    return resolveLocalSourceIndex(resolution.localPath);
+  }
 
   let snapshot: GaiaRegistrySnapshot;
   try {
@@ -209,7 +258,7 @@ async function fetchIndex(
     index: indexFromSnapshot(snapshot, resolution.sourceUrl),
     source: resolution.sourceUrl,
     origin: "fetched",
-    sourceKind: resolution.kind,
+    sourceKind: resolution.kind === "local" ? "unknown" : resolution.kind,
   };
 }
 
@@ -237,7 +286,10 @@ function toProjectionSkill(skill: NamedSkill): ProjectionSkill {
 
 /** `owner/repo` is accepted as shorthand for a flat GitHub fleet (SPEC §5.1). */
 export function expandSource(value: string): string {
-  if (/^[\w.-]+\/[\w.-]+$/u.test(value)) return `https://github.com/${value}`;
+  if (parseLocalSourcePath(value) !== null) return value;
+  if (!value.startsWith(".") && /^[\w.-]+\/[\w.-]+$/u.test(value)) {
+    return `https://github.com/${value}`;
+  }
   return value;
 }
 

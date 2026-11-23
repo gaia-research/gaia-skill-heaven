@@ -8,10 +8,10 @@ import { discardCachedRepo, ensureCachedRepo } from "../summon/clone.js";
 import { assertConfinedPath } from "../summon/session.js";
 import { parseGithubUrl } from "../summon/giturl.js";
 
-const MAX_DISCOVERY_DEPTH = 8;
-const MAX_DISCOVERED_SKILLS = 1_000;
-const MAX_SKILL_MD_BYTES = 1_000_000;
-const SKIP_DIRECTORIES = new Set([".git", "node_modules", "vendor", "dist", "build"]);
+export const MAX_DISCOVERY_DEPTH = 8;
+export const MAX_DISCOVERED_SKILLS = 1_000;
+export const MAX_SKILL_MD_BYTES = 1_000_000;
+export const SKIP_DIRECTORIES = new Set([".git", "node_modules", "vendor", "dist", "build"]);
 
 export type GithubFleetCheckout = {
   path: string;
@@ -318,11 +318,11 @@ function stripQuotes(value: string): string {
   return value;
 }
 
-function words(value: string): string[] {
+export function words(value: string): string[] {
   return value.toLocaleLowerCase("en-US").split(/[^a-z0-9]+/u).filter(Boolean);
 }
 
-function slug(value: string): string {
+export function slug(value: string): string {
   return words(value).join("-") || "skill";
 }
 

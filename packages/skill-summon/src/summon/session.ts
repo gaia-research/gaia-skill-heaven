@@ -112,7 +112,7 @@ export type InstalledSkill = {
   cacheState: "cold" | "warm";
   /** Back-compatible alias consumed by Heaven renderers. */
   cache: "cold" | "warm";
-  cacheSource: "remote" | "payload" | "session";
+  cacheSource: "remote" | "local" | "payload" | "session";
   inspectUrl: string;
   /** Where this skill came from — `source` can now vary per call (SPEC §5.4). */
   source?: string | undefined;

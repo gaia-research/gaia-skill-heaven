@@ -10,9 +10,11 @@ import {
   indexFromSnapshot,
   loadCommittedIndex,
   resolveIndex,
+  resolveLocalSourceIndex,
   sameSource,
   type ResolvedIndex,
 } from "./data/skill-index-source.js";
+import { LocalDirectoryGaiaRegistrySource } from "./data/local-source.js";
 import type { GaiaInstallabilityAdapter } from "./data/installability.js";
 import {
   TREE_CONTRACT_VERSION,
@@ -99,6 +101,12 @@ export class GaiaService {
       }
     }
 
+    if (this.#source instanceof LocalDirectoryGaiaRegistrySource && this.#sourceUrl) {
+      return this.#decorateInstallability(
+        await resolveLocalSourceIndex(this.#sourceUrl),
+      );
+    }
+
     const snapshot = await this.#source.load();
     const sourceUrl =
       this.#sourceUrl ?? snapshot.source.rootUrl ?? snapshot.source.namedUrl;
@@ -126,7 +134,12 @@ export class GaiaService {
     try {
       const applied = await this.#installabilityAdapter.apply(unknown, {
         source: resolved.source,
-        sourceKind: resolved.sourceKind ?? "unknown",
+        sourceKind:
+          resolved.sourceKind === "local-tree"
+            ? "tree"
+            : resolved.sourceKind === "local-repo"
+              ? "fleet"
+              : (resolved.sourceKind ?? "unknown"),
       });
       return {
         ...resolved,

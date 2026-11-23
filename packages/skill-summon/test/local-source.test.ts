@@ -1,0 +1,234 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
+
+import { buildSkillIndex, sha256 } from "skill-zero";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createConfiguredService } from "../src/configured-service.js";
+import { resolveSkillSource } from "../src/data/configured-source.js";
+import { loadLocalSource, parseLocalSourcePath } from "../src/data/local-source.js";
+import { expandSource, resolveIndex } from "../src/data/skill-index-source.js";
+import { GaiaService } from "../src/service.js";
+import { openSession } from "../src/summon/session.js";
+import { summon } from "../src/summon/summon.js";
+
+const execFileAsync = promisify(execFile);
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await Promise.all(
+    tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+  );
+});
+
+async function makeTempDir(prefix = "local-source-test-"): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+describe("local skill sources & summon session persistence", () => {
+  it("resolves absolute, relative, and file:// paths without misclassifying ./ or ../ as GitHub owner/repo", () => {
+    const cwd = "/workspace/project";
+    expect(parseLocalSourcePath("./local-repo", cwd)).toBe(path.resolve(cwd, "./local-repo"));
+    expect(parseLocalSourcePath("../local-repo", cwd)).toBe(path.resolve(cwd, "../local-repo"));
+    expect(parseLocalSourcePath("/abs/local-repo", cwd)).toBe(path.resolve("/abs/local-repo"));
+    expect(parseLocalSourcePath(pathToFileURL("/abs/local-repo").href, cwd)).toBe(
+      path.resolve("/abs/local-repo"),
+    );
+
+    expect(expandSource("./local-repo")).toBe("./local-repo");
+    expect(expandSource("../local-repo")).toBe("../local-repo");
+    expect(expandSource("owner/repo")).toBe("https://github.com/owner/repo");
+
+    const resolution = resolveSkillSource({
+      env: { SKILL_SOURCE: "./local-repo" },
+    });
+    expect(resolution.kind).toBe("local");
+    expect(resolution.localPath).toBe(path.resolve("./local-repo"));
+  });
+
+  it("loads a local Tree checkout (preferring docs/graph/arbor/skill-index.json, falling back to docs/graph/named/index.json)", async () => {
+    const siblingTreeIndex = path.resolve(
+      import.meta.dirname,
+      "../../../../tree-index",
+    );
+    const treeCheckout = await makeTempDir("local-tree-fixture-");
+    let skillIndexJson: string;
+    let namedJson: string;
+    if (existsSync(siblingTreeIndex)) {
+      // Copy pinned tree-index revision c16193e04 read-only via git show into disposable temp dir.
+      skillIndexJson = (
+        await execFileAsync(
+          "git",
+          [
+            "-C",
+            siblingTreeIndex,
+            "show",
+            "c16193e04:docs/graph/arbor/skill-index.json",
+          ],
+          { maxBuffer: 25 * 1024 * 1024 },
+        )
+      ).stdout;
+      namedJson = (
+        await execFileAsync(
+          "git",
+          [
+            "-C",
+            siblingTreeIndex,
+            "show",
+            "c16193e04:docs/graph/named/index.json",
+          ],
+          { maxBuffer: 25 * 1024 * 1024 },
+        )
+      ).stdout;
+    } else {
+      const projection = {
+        generatedAt: "2026-11-22T00:00:00.000Z",
+        buckets: {
+          grounding: [
+            {
+              id: "acme/check",
+              name: "check",
+              contributor: "acme",
+              description: "Verifies grounding.",
+              tags: ["grounding"],
+              links: { github: "https://github.com/acme/repo/blob/main/SKILL.md" },
+            },
+          ],
+        },
+      };
+      const built = buildSkillIndex({
+        projection,
+        source: "https://gaiaskilltree.com",
+        sourceDigest: sha256("fixture"),
+        builderVersion: "skill-index-builder/0.2.0",
+        generatedAt: "2026-11-22T00:00:00.000Z",
+      });
+      skillIndexJson = JSON.stringify(built);
+      namedJson = JSON.stringify(projection);
+    }
+
+    await mkdir(path.join(treeCheckout, "docs", "graph", "arbor"), { recursive: true });
+    await mkdir(path.join(treeCheckout, "docs", "graph", "named"), { recursive: true });
+    await writeFile(
+      path.join(treeCheckout, "docs", "graph", "arbor", "skill-index.json"),
+      skillIndexJson,
+    );
+    await writeFile(
+      path.join(treeCheckout, "docs", "graph", "named", "index.json"),
+      namedJson,
+    );
+
+    const preferred = await resolveIndex({ source: treeCheckout });
+    expect(preferred.sourceKind).toBe("local-tree");
+    expect(preferred.canonicalTree).toBe(true);
+    expect(preferred.index.builder.version).toContain("skill-index-builder");
+
+    // Remove arbor skill-index.json -> falls back cleanly to docs/graph/named/index.json in memory.
+    await rm(path.join(treeCheckout, "docs", "graph", "arbor", "skill-index.json"));
+    const fallback = await resolveIndex({
+      source: pathToFileURL(treeCheckout).href,
+    });
+    expect(fallback.sourceKind).toBe("local-tree");
+    expect(fallback.canonicalTree).toBe(true);
+    expect(fallback.index.builder.version).toBe("local-tree-named");
+    expect(fallback.index.docs.some((doc) => doc.invocation === undefined)).toBe(true);
+  });
+
+  it("discovers SKILL.md at root or nested dirs, skips .git/node_modules, rejects symlinks, and persists across summon calls with egress blocked", async () => {
+    const repoRoot = await makeTempDir("local-repo-");
+    await mkdir(path.join(repoRoot, ".git", "hidden"), { recursive: true });
+    await mkdir(path.join(repoRoot, "node_modules", "ignored-pkg"), { recursive: true });
+    await mkdir(path.join(repoRoot, "skills", "alpha-audit"), { recursive: true });
+
+    await writeFile(
+      path.join(repoRoot, ".git", "hidden", "SKILL.md"),
+      "---\nname: git-secret\ndescription: Must be skipped.\n---\n",
+    );
+    await writeFile(
+      path.join(repoRoot, "node_modules", "ignored-pkg", "SKILL.md"),
+      "---\nname: dep-skill\ndescription: Must be skipped.\n---\n",
+    );
+    await writeFile(
+      path.join(repoRoot, "skills", "alpha-audit", "SKILL.md"),
+      [
+        "---",
+        "name: alpha-audit",
+        "description: Audits local configuration invariants offline.",
+        "---",
+        "",
+        "# Alpha Audit",
+        "Inspect local repository invariants.",
+        "",
+      ].join("\n"),
+    );
+
+    // Block all network egress completely.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("Network egress blocked in offline test");
+      }),
+    );
+
+    const sessionDir = await makeTempDir("local-session-");
+    const session = await openSession();
+    try {
+      const svc = createConfiguredService({ env: { SKILL_SOURCE: repoRoot } });
+
+      const first = await summon(svc, session, {
+        query: "alpha-audit",
+        surface: "any",
+      });
+      expect(first.noMatch).toBeNull();
+      expect(first.summoned).toHaveLength(1);
+      expect(first.summoned[0]?.name).toBe("alpha-audit");
+      expect(first.summoned[0]?.cacheState).toBe("cold");
+      expect(first.summoned[0]?.cacheSource).toBe("local");
+      const copied = await readFile(
+        path.join(first.summoned[0]!.path, "SKILL.md"),
+        "utf8",
+      );
+      expect(copied).toContain("# Alpha Audit");
+
+      // Second summon in same session with egress blocked hits session persistence.
+      const second = await summon(svc, session, {
+        query: "alpha-audit",
+        surface: "any",
+      });
+      expect(second.summoned).toHaveLength(1);
+      expect(second.summoned[0]?.cacheState).toBe("warm");
+      expect(second.summoned[0]?.cacheSource).toBe("session");
+
+      // Also test root SKILL.md discovery + symlink rejection.
+      const singleSkillDir = await makeTempDir("single-skill-");
+      await writeFile(
+        path.join(singleSkillDir, "SKILL.md"),
+        "---\nname: root-skill\ndescription: Root SKILL.md.\n---\n",
+      );
+      const singleLoaded = await loadLocalSource(singleSkillDir);
+      expect(singleLoaded.kind).toBe("local-repo");
+      expect(singleLoaded.index.docs).toHaveLength(1);
+
+      const outsideTarget = await makeTempDir("outside-");
+      await writeFile(path.join(outsideTarget, "SKILL.md"), "---\nname: evil\n---\n");
+      const symlinkRepo = await makeTempDir("symlink-repo-");
+      await mkdir(path.join(symlinkRepo, "linked"), { recursive: true });
+      await symlink(
+        path.join(outsideTarget, "SKILL.md"),
+        path.join(symlinkRepo, "linked", "SKILL.md"),
+      );
+      await expect(loadLocalSource(symlinkRepo)).rejects.toThrow(/symlink/i);
+    } finally {
+      await session.close();
+    }
+  });
+});
