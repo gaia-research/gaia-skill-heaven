@@ -10,7 +10,12 @@ import {
   type ResolveArborResult,
 } from "./data/arbor-source.js";
 import { DEFAULT_SKILL_SOURCE } from "./data/configured-source.js";
-import { InMemoryGaiaRegistrySource, type GaiaRegistrySource } from "./data/source.js";
+import { GithubFleetSource } from "./data/fleet-source.js";
+import {
+  HttpGaiaRegistrySource,
+  InMemoryGaiaRegistrySource,
+  type GaiaRegistrySource,
+} from "./data/source.js";
 import {
   indexFromSnapshot,
   loadCommittedIndex,
@@ -179,11 +184,12 @@ export class GaiaService {
    * `(a) -> (b) -> (c) -> (d)` order for canonical Tree indexes.
    */
   async resolveArbor(resolved: ResolvedIndex): Promise<ResolveArborResult> {
+    const isTestDoubleSource =
+      !(this.#source instanceof HttpGaiaRegistrySource) &&
+      !(this.#source instanceof GithubFleetSource) &&
+      !(this.#source instanceof LocalDirectoryGaiaRegistrySource);
     const offlineBundledOnly =
-      this.#source instanceof InMemoryGaiaRegistrySource &&
-      this.#fetchFn === undefined &&
-      this.#sourceUrl !== undefined &&
-      sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE);
+      isTestDoubleSource && this.#fetchFn === undefined;
     return resolveArborForIndex(resolved, {
       env: this.#env,
       fetchFn: this.#fetchFn,

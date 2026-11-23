@@ -32402,7 +32402,8 @@ var GaiaService = class {
    * `(a) -> (b) -> (c) -> (d)` order for canonical Tree indexes.
    */
   async resolveArbor(resolved) {
-    const offlineBundledOnly = this.#source instanceof InMemoryGaiaRegistrySource && this.#fetchFn === void 0 && this.#sourceUrl !== void 0 && sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE);
+    const isTestDoubleSource = !(this.#source instanceof HttpGaiaRegistrySource) && !(this.#source instanceof GithubFleetSource) && !(this.#source instanceof LocalDirectoryGaiaRegistrySource);
+    const offlineBundledOnly = isTestDoubleSource && this.#fetchFn === void 0;
     return resolveArborForIndex(resolved, {
       env: this.#env,
       fetchFn: this.#fetchFn,
