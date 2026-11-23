@@ -1475,6 +1475,25 @@
    "terra": "reviewer-shared, 13 slices PASS",
    "outcome": "integrated",
    "risk": "U7 must merge integration to pick up the bounded reader before its acceptance. Remaining D-025 work: whole-tree S4 at the final HEAD."
+  },
+  {
+   "id": "D-060",
+   "kind": "acceptance",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "TREE-INDEX",
+   "problem": "TREE-INDEX reports ready: gaia-skill-tree draft PR #2490 into dev/arbor-ultra-126, code at c16193e04, evidence commit 4f7d00ff8.",
+   "options": [
+    "Accept for the founder's review",
+    "Return to lane"
+   ],
+   "selected": "Accepted as ready for the founder's review; not merged (the founder merges dev/arbor-ultra-126 with #256). The Tree now builds gaia.skill-index/v2 as an Arbor projection (docs/graph/arbor/skill-index.json) with a closed contract, its own build_docs step, a CI drift gate (routine trust/date drift warn-only like docs-named-index, structural drift hard), expansions with provenance and fingerprints, and a plan command; no floor fields and no invented invocation value.",
+   "reason": "Byte parity with Skill Heaven's committed index from Tree revision dc07528 (except stats.floor and stats.floorCalibration), digests unchanged across all repair rounds (production 70a899a1…67b861; historical wire shape 17018985…d6f371). Review: orchestrator /code-review round 1 (8 findings, fixed); Terra reviewer-shared X1 PASS at f025a96 (files unchanged since), X2r and X3r PASS at 448bc2b (only a test file changed since), X4rr PASS at c16193e. Local: 204 passed / 2 Linux-only skipped at 448bc2b plus 20 in the final test files; CI green except the accepted branch-scope check (D-050). Built by a Claude Sonnet lane over earlier Antigravity and Pi work.",
+   "authority": "Orchestrator (acceptance of evidence); merge is the founder's",
+   "reversible": true,
+   "terra": "reviewer-shared, all slices PASS",
+   "outcome": "ready for the founder",
+   "risk": "One change beyond the brief: docs-cohesion rarity guard excludes the exact index path (a real skill description contains the word). Lane U10 consumes this branch through a local checkout until the founder merges."
   }
  ],
  "blockers": [],
