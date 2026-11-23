@@ -1593,6 +1593,26 @@
    "terra": "reviewer-shared, all 18 slices PASS",
    "outcome": "integrated",
    "risk": "U10 reads the Tree index produced by TREE-INDEX (gaia-skill-tree #2490), which the founder has not merged yet."
+  },
+  {
+   "id": "D-066",
+   "kind": "founder-ruling",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "U7H",
+   "problem": "U7H design D1 (a fixed queue note after the digest on resume|compact while EXECUTING under an approved charter) moved firstCampaignCallIsNext after /compact from 0/5 (no-hook control) to 3/5, short of the 4/5 bar set before the runs (orchestrator's bar, U7H brief). In the two misses the Haiku quoted the note and declined, citing that the campaign was not opened or approved in the conversation (the probe fixture seeds it on disk, because campaign open is refused inside a multiplexer by design). Terra round 1 at 979b592: no blocking defect in the hook's behaviour or authority; changes required in tests, checker and evidence wording.",
+   "options": [
+    "One more design: cite the approval record instead of asserting approval, measured on new cells; if it misses, accept as measured",
+    "Accept D1 at 3/5 with the bar recorded unmet",
+    "Lower the bar to 3/5"
+   ],
+   "selected": "Founder: one more design (D2), then stop. D2 states the approval record and remaining queue as facts from the verified fold instead of asserting \"the person already approved\"; measured on P4 compact n=5 and P3 compact n=3; D1 and control cells kept. If D2 misses, the result is accepted as measured; no D3.",
+   "reason": "Founder choice from the orchestrator's options (AskUserQuestion, recommended option).",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "round 1 at 979b592: H1 CHANGES REQUIRED (non-blocking), H2 and H3 blocking (checker standalone output, metrics derivation, evidence wording)",
+   "outcome": "lane U7H round 2 dispatched",
+   "risk": "D2 adds variable parts to the note; they must be validated and bounded and come only from the verified fold."
   }
  ],
  "blockers": [],
