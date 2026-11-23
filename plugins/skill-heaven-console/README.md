@@ -42,14 +42,14 @@ user-scope install, but the install command itself is typed in a terminal sessio
 ## What it reads and writes
 
 - **Reads:** the results of the Skill Heaven summon tool, the `/skill-*` commands you submit, and
-  `Read` and `Agent` tool calls — only to observe them.
+  `Read` and `Agent` tool calls — only to observe them. The `resume|compact` hook (below) also reads, under your temp dir, this session's U0b index entry, its `session.json` and its campaign trace.
 - **Hooks:** two `SessionStart` command hooks, visible in `claude plugin details` and `/hooks`:
   - `startup|clear`: runs `scripts/session-context.mjs`, which reads the `session_context` option below and prints one line when `on` (empty when `off`).
   - `resume|compact`: runs `scripts/campaign-context.mjs`, which checks only this session's disposable root for a live campaign and prints its factual digest when present (empty otherwise).
   Both hooks are read-only, write nothing and call no network. Skill Heaven Core installs no hook at all.
 - **Writes:** nothing of its own to disk and nothing to your settings. State lives in the session only and is gone when it ends. (The summon engine keeps its own session directory, including for a `/lens` preview.)
 - **Network:** none of its own. `/lens` calls the bundled summon tool, which fetches the skill source.
-- **What the model can read:** the one-line result of `/lens` and `/heaven` is a row the model can see. It is fixed text and carries nothing a skill source, a tool error or a refusal supplied; all detail stays in the band and the pane.
+- **What the model can read:** the one-line result of `/lens` and `/heaven` is a row the model can see. It is fixed text and carries nothing a skill source, a tool error or a refusal supplied; all detail stays in the band and the pane. The one exception is the `resume|compact` hook: when this session has a live campaign it adds the campaign digest to the model's context. The digest is factual, not authority, but it may carry skill ids from unplanned summons (ids a skill source supplied), and it is cut at 2000 characters with a `[digest truncated]` marker.
 - **Never:** rewrites or refuses a tool call, submits a prompt, or edits `~/.claude`. Buttons pre-fill a
   command for you to submit. All text that came from a skill source or a model is sanitized before it is drawn.
 
@@ -69,7 +69,7 @@ Skill Heaven console is on for this session (preview). No rung has been selected
 ```
 
 That is 203 characters, 50 tokens by the repo's `chars4` count, paid once per session as a *standing* dose; there is no
-invocation dose. `off` pays 0: the hook still runs (it is installed) but prints nothing. The line states facts only. It
+invocation dose. `off` pays 0: the `startup|clear` hook still runs (it is installed) but prints nothing. The line states facts only. It
 does not summon, grant permission, select a rung or keep any state, and the console still knows no rung until you
 choose one. Turn it on with `claude plugin install skill-heaven-console@gaia-skill-heaven --config session_context=on` or
 `/plugin configure skill-heaven-console@gaia-skill-heaven`. It is off by default because the console is dormant until used
@@ -85,7 +85,7 @@ the optional cross-product Gaia Ecosystem Desktop Mod / Living Tree B.
 /plugin uninstall skill-heaven-console@gaia-skill-heaven
 ```
 
-The status entry, band, pane and the SessionStart hook disappear. Skill Heaven is unchanged. Claude Code keeps its
+The status entry, band, pane and both SessionStart hooks disappear. Skill Heaven is unchanged. Claude Code keeps its
 own uninstall residue (the marketplace entry and `plugins/cache`); no hook or `pluginConfigs` entry remains.
 
 ## What a live probe established (Claude Code 2.1.294, terminal)

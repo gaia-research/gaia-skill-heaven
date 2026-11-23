@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
+import { HARNESS_PATHS } from "../packages/status/src/compat.js";
 import { CampaignStates, OperatorVerbs, createCampaignOperatorAdapter, createCampaignOperatorEvent } from "../packages/core/src/index.js";
 import { MAX_DIGEST_CHARS, boundDigest, campaignContextOutput, readConfinedJson } from "../packages/console/src/campaign-context.js";
 import { executeOpen } from "../packages/skill-summon/src/campaign/ops/open.js";
@@ -216,4 +217,18 @@ test("the injected digest is bounded and says so when truncated; a normal digest
   expect(bounded.endsWith("[digest truncated]")).toBe(true);
   expect(bounded.startsWith("[Campaign] state=EXECUTING")).toBe(true);
   expect(JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext).toBe(digest!.text);
+});
+
+test("the console's disclosed reads, the model-readable digest and the hook count match what the hook does", () => {
+  const claude = HARNESS_PATHS.find((p) => p.id === "claude")!;
+  const entry = claude.console.trust.find((e) => e.id === "skill-heaven-console")!;
+  const reads = entry.reads.join(" ");
+  for (const word of ["session.json", "U0b index", "campaign trace", "resume|compact"]) expect(reads).toContain(word);
+  expect((entry.notes ?? []).join(" ")).toMatch(/digest.*skill ids.*2000 characters/);
+  const readme = readFileSync(join(import.meta.dirname, "../plugins/skill-heaven-console/README.md"), "utf8");
+  expect(readme).toMatch(/the campaign digest to the model's context/);
+  expect(readme).toMatch(/may carry skill ids from unplanned summons/);
+  expect(readme).toContain(`cut at ${MAX_DIGEST_CHARS} characters`);
+  expect(readme).toContain("both SessionStart hooks disappear");
+  expect(JSON.parse(readFileSync(join(import.meta.dirname, "../plugins/skill-heaven-console/hooks/hooks.json"), "utf8")).hooks.SessionStart).toHaveLength(2);
 });
