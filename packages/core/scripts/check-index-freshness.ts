@@ -5,9 +5,9 @@
 //   npx tsx packages/core/scripts/check-index-freshness.ts --upstream-file /path/to/index.json --upstream-version v8.29.1 --upstream-revision dc075288...
 //   npx tsx packages/core/scripts/check-index-freshness.ts --reconcile-issue --apply-issue --repo gaia-research/gaia-skill-heaven
 //
-// Compares the committed retrieval index (`plugins/skill-heaven/data/skill-index.json`)
-// with the latest released `gaia-skill-tree` named projection. Never modifies
-// or commits repository files.
+// Compares the bundled last-resort snapshot (`plugins/skill-heaven/data/skill-index.json`)
+// with the latest released `gaia-skill-tree` projection to measure how far the
+// bundled fallback lags behind the live canon Tree. Never modifies or commits files.
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
