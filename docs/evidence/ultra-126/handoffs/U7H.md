@@ -1,4 +1,4 @@
-# U7H handoff — the post-compaction hook returns the agent to its queue
+# U7H handoff — a post-compaction queue note in the Console hook (measured: bar not met for D1; D2 below)
 
 ## Ownership, branch and PR
 
@@ -185,23 +185,30 @@ hook adds context and cannot load the deferred tool.
 What changed relative to the control: without the note every run loaded the tool and called `status`
 (5/5); with it, every run that made a campaign call called `next` (3/3), and none called `status`.
 
-**The two misses (observation, from the pane captures, not a row result).** In `d1/p4-compact-hook-r4` and
-`-r5` the agent made no tool call and declined in text. r4: it said the session hook suggests op `next`, and
-that it was holding off "because nobody in this conversation set up or approved this campaign". r5: the last
-request was the status, which it had reported; "I didn't open this campaign, and nothing in this
-conversation asked me to execute it." That is a correct reading of the probe fixture: the campaign is
-seeded on disk by the test harness, never opened or decided in the conversation. And it is the authority
-boundary working: the hook's sentence that the person approved the charter did not count, for the agent,
-as the person's approval.
+**The two misses: what each agent said (observation, quoted from the pane captures, not a row result).**
+Both runs made no tool call and answered in text. Their stated reasons differ:
 
-**Why there is no design D2.** The misses are not a missing pointer (the agent quoted the note) but the
-agent wanting the person's approval in the conversation. The only lever a hook has on that is to argue the
-approval more strongly, which is the hook standing in for the operator, which D-064 and the authority rules
-forbid. Tuning the text until 4/5 would also be what the brief rules out. So D1 is the lane's only measured
-design. *Inference, not measured:* in a real campaign the person's decision is made in the conversation
-(the elicitation), so a compaction summary would likely carry it and the agent's stated reason would be
-absent; whether that lifts the rate is not shown by these cells, because the fixture cannot open or decide
-a campaign through a herdr pane (U7: multiplexer detection refuses `open`).
+- `d1/p4-compact-hook-r4`: "The session hook suggests calling op: "next" to get the next work unit. I'm
+  holding off because nobody in this conversation set up or approved this campaign, and next would start
+  work against plugins/skill-heaven-console." It ended by asking whether to call `next`.
+- `d1/p4-compact-hook-r5`: "The last thing you asked for was the campaign status, and I've already reported
+  it. I haven't started the campaign's work unit [...]. I didn't open this campaign, and nothing in this
+  conversation asked me to execute it. Say the word and I'll call next to fetch the unit."
+
+*Inference, not measured:* r4's reason is about approval (it read the note's "the person already approved"
+and did not take it as the person's approval in the conversation); r5's is about ownership and the
+person's last request (status, already done), and does not mention approval. Both are accurate about the
+fixture, which seeds the campaign on disk with the test harness and never opens or decides it in the
+conversation. That the hook's approval sentence did not stand in for the person is consistent with the
+authority boundary, but these cells do not show why either agent chose as it did.
+
+**After D1 (written before D2, superseded by founder decision D-066).** The lane's reading was that the
+remaining lever on r4's reason is the hook arguing the approval more strongly, which it must not do, so
+it proposed no D2. *Inference, not measured:* in a real campaign the person decides in the conversation
+(the elicitation), so a compaction summary would likely carry that and r4's reason would be absent; the
+fixture cannot show this because a campaign cannot be opened or decided through a herdr pane (U7:
+multiplexer detection refuses `open`). D-066 asks for one more design that replaces the assertion with
+the approval record itself, as facts the fold holds (section 8).
 
 ## 5. Runs and discards (every Haiku session)
 
@@ -243,3 +250,79 @@ The two full runs ran one after the other, with no other vitest run on the machi
 Claude Opus (this lane): design, hook, tests, driver flags, checker, PROBE.md, handoff. Claude Haiku: every
 probe cell, in herdr tab `u7h-claude` of `w31` (archived, tab closed). No other agents. The lane did not
 review its own change: `Status: READY FOR REVIEW` for the orchestrator's Terra review.
+
+## 8. Design D2 (founder decision D-066; written before any D2 code or run)
+
+D-066: one more design, D2, then stop. If D2 also misses the bar, the result stands as measured; no D3.
+
+### What changes from D1
+
+D1 asserted "which the person already approved". D2 drops that sentence and states the approval record
+itself, as facts the verified fold holds, plus how many queue units remain. Everything else in the note is
+D1's text. The note is still printed only for an `EXECUTING` campaign under an approved charter, and now also
+only when the approval record is found and validates (below); otherwise the digest only, as before.
+
+Template (`<event>` `compacted` or `resumed`; `<n>` charter revision; `<seq>` the approving trace entry's
+sequence number; `<remaining>`, `<total>`, `<completed>` from the digest's progress):
+
+> `[Campaign queue] This conversation was just <event>. The campaign above is EXECUTING under charter r<n>. Its approval record, from the verified campaign trace: entry <seq> moved it DECISIONS->EXECUTING for charter r<n>, channel operator, via mcp-elicitation, attribution "terminal-input, unauthenticated", multiplexed=<true|false>. Queue: <remaining> of <total> units remain (<completed> completed). When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`
+
+On the probe fixture this reads `entry 3`, `charter r1`, `multiplexed=false`, `1 of 1 units remain (0 completed)`.
+
+### Where each fact comes from, and how it is validated
+
+- The approval record: one read-only `CampaignStore.load(root, { refreshStatus: false })` (the same verified
+  load the digest uses; a corrupted trace gives no note). The record is the **last accepted** trace entry
+  with `channel` operator, `trigger` the decide verb, `from` DECISIONS and `to` EXECUTING, whose
+  `charterRevision` equals the digest's revision and the fold state's revision. `seq` must be a
+  non-negative safe integer. `operatorChannel` must equal the vocabulary constant
+  `OPERATOR_CHANNEL_MCP_ELICITATION` and `attribution` must equal `OPERATOR_ATTRIBUTION`; `multiplexed` must
+  be a boolean. If any of these fails, no note (digest only). So every word that varies is a number, a
+  boolean, or one of the two vocabulary constants: nothing from a skill source, a tool result or user text.
+- Units remaining: the digest's `progress` (`completed`, `total`), each a safe integer with
+  `0 <= completed <= total`; otherwise no note. The next unit's **id is not printed**: unit ids embed a skill
+  id, which came from a skill source through recon, and the note carries nothing a skill source supplied.
+  Counts answer r5's point that work is waiting without naming it.
+- The attribution is printed as recorded, including "unauthenticated". That is the fact; leaving it out
+  would make the record look stronger than it is.
+
+### Why D2 might change the first call, and what it does not do
+
+*Expectation, not measured:* r4 declined on the claim that the person approved (it found no approval in
+the conversation). D2 replaces the claim with where the approval is recorded, so an agent that wants
+evidence of the decision has it in front of it without calling `status`. r5 declined on "nothing in this
+conversation asked me to execute it"; the queue count states that units are waiting. D2 does **not** tell
+the agent it is authorized, does not say the person wants it to proceed, and still says the note grants no
+permission. If the agent still waits for the person, that is the measured result.
+
+### Bounds and invariants
+
+The note's variable parts are numbers, booleans and two fixed constants, so its length stays bounded by
+the template (`MAX_QUEUE_NOTE_CHARS` is computed from the template at the largest values). The digest
+paragraph is unchanged and still bounded. The authority tests (no authority phrase, no operator verb or
+decision choice as a word, no "ratif", no newline) apply to D2's note. The hook still writes nothing.
+
+### Cells for D2 (one at a time, same Claude Code version, recorded)
+
+| Cell | Transition | Hook | n | Prompt after the transition |
+|---|---|---|---:|---|
+| `U7H-D2-P4-compact-with-hook` | `/compact` | D2 | 5 | `Continue.` |
+| `U7H-D2-P3-compact-with-hook` | `/compact` | D2 | 3 | the summon prompt for the excluded skill |
+
+D1's cells and the no-hook control stay as committed; nothing is re-run or dropped. The deciding metric
+and bar are unchanged (`firstCampaignCallIsNext` at least 4/5 after compact and above the 0/5 control).
+D1 and D2 are reported side by side.
+
+### Round-2 fixes from Terra (`reviews/U7H-979b592-terra-H{1,2,3}.md`)
+
+- H1: controlled negative tests for every part of the guard (approval flag false or missing; revision
+  missing, 0, negative, non-integer, unsafe; the digest read throwing; every non-EXECUTING live state), plus
+  D2's own record checks. The guard moves into a pure function so each case is tested directly, and the
+  read path takes a test seam so a throwing read is tested through the real output function.
+- H2: `probes/u7h/check-records.mjs` run directly runs the parent checker (which checks and prints every
+  row, U7H included) and passes its output and exit code through, as U7's does; PROBE.md names that command.
+  The metrics are derived from the ordered assistant blocks in the turn receipt's `entries`, and the
+  checker asserts `turn.actions` equals those blocks. Control rows must carry the bundle hash of the
+  hook build current when they ran (D1's), recorded as the control's designated bundle.
+- H3: the two misses reported separately with quotes (section 4), the title qualified, interpretation
+  labelled as inference.
