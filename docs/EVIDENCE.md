@@ -30,7 +30,7 @@ the repo-local Arbor type, retired by **Lane A1**.
 | **0 — Ground truth** (#108) | Shipped. The ruler exists and the baseline is 0.039 |
 | **1 — Index, rank, refuse** (#109) | Shipped, all 12 items. G1 and G3 pass; G2 fails at 75% and is recorded rather than tuned around |
 | **2 — Semantic recall** (#110) | **Does not ship.** 2.1's failure analysis killed it: zero vocabulary-gap misses. Negative result (D8) |
-| **3 — Ultra** (#111) | Shipped. Controller, calibrated thresholds, stability gate. Superseded intent adds SPEC INV-11: `noMatch` must not drive exploration |
+| **3 — Ultra** (#111) | Shipped: the historical #111 S-now steering controller (not the #126 campaign controller, which is provisioned, not built), calibrated thresholds, stability gate. Superseded intent adds SPEC INV-11: `noMatch` must not drive exploration |
 | **4 — Arbor + SEP** (#112) | Split — and the split is now a specified anti-pattern (SPEC INV-16). The SEP half shipped; the Arbor half shipped a local schema that Lane A1 retires |
 
 This document exists because five things were measured that the spec had
