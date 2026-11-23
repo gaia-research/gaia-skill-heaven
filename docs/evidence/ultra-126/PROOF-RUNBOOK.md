@@ -244,8 +244,16 @@ private:
 - **The session root** (`$PROOF/tmp/skill-summon-session-*`) holds the campaign trace, the goal,
   the reconnaissance and charter, your answers to the incidents as you typed them, and the
   skills summoned into the session.
-- `proof-check.txt` holds structural values only (sequence numbers, states, ops, counts, file and
-  line numbers, `~`-shortened paths); `proof-check` never prints message text from the log.
+- `proof-check.txt` holds exactly these: sequence numbers, campaign states, ops, decisions and
+  signals, charter revisions and counts; work-unit ids as the proposal named them; skill ids
+  (public Tree ids); incident ids (the product makes them); operator provenance values (channel,
+  attribution, `multiplexed`, `optIn`); lens statuses; Claude Code's session id; hook names; file
+  names and line numbers, with paths shortened to `~` when they are under your home directory.
+  Text from the run is never printed: a gap query, the agent's summon query, the acceptance
+  command, `skill-zero`'s explanation and error text, and any op name outside the vocabulary are
+  shown as a sha256 prefix and a length (for example `sha256:3f1c0a9e2b7d (14 chars)`), so equal
+  texts can be matched without being shown. Your prompts, your answers, the goal, the incident
+  packet and the agent's messages are not in it.
 
 You decide what to share, and you may decline any of it. Three ways to do it, from least shared
 to most:
