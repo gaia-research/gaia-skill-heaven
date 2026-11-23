@@ -458,8 +458,12 @@ async function loadResolvedSource(
   } catch (error) {
     // Never fall back to the configured source: a caller who named a repo and
     // silently got results from somewhere else has been misled (SPEC §5.1).
+    const safeLabel = redactUrlCredentials(requestedLabel);
+    const safeDetail = redactUrlCredentials(
+      error instanceof Error ? error.message : String(error),
+    );
     throw new GaiaDataError(
-      `Could not resolve source '${requestedLabel}': ${error instanceof Error ? error.message : String(error)}`,
+      `Could not resolve source '${safeLabel}': ${safeDetail}`,
     );
   }
 
@@ -528,6 +532,10 @@ function canonicalTreeBase(value: string): string {
   } catch {
     return stripped.toLocaleLowerCase("en-US");
   }
+}
+
+function redactUrlCredentials(value: string): string {
+  return value.replace(/\b(https?:\/\/)([^/\s@]+)@/giu, "$1[REDACTED]@");
 }
 
 function canonical(value: string): string {

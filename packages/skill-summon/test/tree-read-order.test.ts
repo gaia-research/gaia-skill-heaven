@@ -496,19 +496,28 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
     expect(lowerOffline.readPath).toBe("bundled-last-resort");
 
-    // Credential-bearing URLs must not compare equal to unauthenticated DEFAULT_SKILL_SOURCE or share cache entries.
+    // Credential-bearing URLs must not compare equal to unauthenticated DEFAULT_SKILL_SOURCE or share cache entries,
+    // and resolution errors must redact URL credentials rather than leaking username/password.
     const authUrls: string[] = [];
-    await expect(
-      resolveIndex({
+    let caughtAuthErr: unknown;
+    try {
+      await resolveIndex({
         source: "https://user:pass@gaiaskilltree.com",
         env: { SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
         fetchFn: async (input) => {
           authUrls.push(String(input));
-          throw new Error("Auth endpoint unreachable");
+          throw new Error("Auth endpoint https://user:pass@gaiaskilltree.com/ unreachable");
         },
         timeoutMs: 100,
-      }),
-    ).rejects.toThrow(/Could not resolve source 'https:\/\/user:pass@gaiaskilltree\.com'/);
+      });
+    } catch (err) {
+      caughtAuthErr = err;
+    }
+    expect(caughtAuthErr).toBeInstanceOf(Error);
+    expect((caughtAuthErr as Error).message).toContain(
+      "Could not resolve source 'https://[REDACTED]@gaiaskilltree.com'",
+    );
+    expect((caughtAuthErr as Error).message).not.toContain("user:pass");
     expect(authUrls[0]).toContain("https://user:pass@gaiaskilltree.com/");
 
     const authUpperBase = "https://user:pass@example.test/Tree";

@@ -32047,8 +32047,12 @@ async function loadResolvedSource(resolution, requestedLabel) {
   try {
     snapshot = await resolution.source.load();
   } catch (error2) {
+    const safeLabel = redactUrlCredentials(requestedLabel);
+    const safeDetail = redactUrlCredentials(
+      error2 instanceof Error ? error2.message : String(error2)
+    );
     throw new GaiaDataError(
-      `Could not resolve source '${requestedLabel}': ${error2 instanceof Error ? error2.message : String(error2)}`
+      `Could not resolve source '${safeLabel}': ${safeDetail}`
     );
   }
   return {
@@ -32107,6 +32111,9 @@ function canonicalTreeBase(value) {
   } catch {
     return stripped.toLocaleLowerCase("en-US");
   }
+}
+function redactUrlCredentials(value) {
+  return value.replace(/\b(https?:\/\/)([^/\s@]+)@/giu, "$1[REDACTED]@");
 }
 function canonical(value) {
   const trimmed = expandSource(value).trim();
