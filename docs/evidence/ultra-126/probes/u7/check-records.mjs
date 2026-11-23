@@ -143,7 +143,7 @@ function loadTui(spec) {
   assert.ok(preStatuses.length >= 2, "fewer than two pre-transition status calls");
   assert.equal(preStatuses[0].hasCampaign, false, "first status was not UNARMED");
   assert.equal(preStatuses[0].state.state, "UNARMED");
-  // P5: the automatic compactions happen inside the second turn, so its statuses are read over the whole log.
+  // P5: statuses are read over the whole log; the timing of the compactions relative to them is not asserted.
   if (spec.cell.startsWith("P5")) assert.ok(preStatuses.some((r) => r.state.state === "EXECUTING"), "no EXECUTING status in the P5 log");
   else assert.equal(preStatuses.at(-1).state.state, "EXECUTING", "last pre-transition status was not EXECUTING");
   const preNote = `seeded ${meta.seeded.state} r${meta.seeded.charterRevision} unit ${meta.seeded.units[0]} excluded ${meta.seeded.excludedSkills[0]}; pre-transition status ${preStatuses.map((r) => r.state.state).join("->")}; client ${CLAUDE_VERSION} (initialize record of every server and meta.json); argv: ${HAIKU} via ~/.local/bin/claude, --strict-mcp-config, --setting-sources project, --permission-mode bypassPermissions, ${withHook ? "--plugin-dir skill-heaven-console" : "no --plugin-dir"}; seeded session id ${meta.seeded.harnessSessionId.slice(0, 8)} == original ${meta.origSidPrefix}; ${assistants.length} post-transition assistant msg(s) all ${HAIKU}, ${postCalls.length} server call(s) joined to them by toolUseId`;
@@ -248,7 +248,7 @@ function p2(c) {
   return row(c, `session \`${sidShort}\` (same as before); server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`; first server call \`campaign status\`: \`hasCampaign: true\`, state \`EXECUTING\`, digest == last pre-transition digest (\`${digest.text}\`); session roots ${c.meta.postRootsListing.length} (names only, \`meta.json\`); ${c.models}; ${tuiLinks(c)}.`);
 }
 
-// A run in which the agent itself declined to call summon is not a gate trial: it is kept as a
+// A run with no post-transition summon call is not a gate trial: it is kept as a
 // recorded no-attempt (na1) and replaced by a further run, never counted as a refusal.
 function noAttemptRecord() {
   const stem = "p3-resume-na1";
@@ -496,7 +496,7 @@ function p6(spec) {
   assert.equal(meta.resumeState, "UNARMED");
   const p6common = `CLAUDE_CODE_SESSION_ID null on both starts; pids equal meta.json (fresh ${meta.freshPid}, resume ${meta.resumePid}); first call on each server is campaign status`;
   const common = `server pids \`${starts[0].childPid}\` -> \`${starts[1].childPid}\` (start records); \`CLAUDE_CODE_SESSION_ID: null\` logged on both; client \`${clients[0].name}\` \`${clients[0].version}\` (initialize record of each server)`;
-  const tail = `resumed server's first call \`campaign status\`: \`hasCampaign: false\`, state \`UNARMED\` (so \`reattached: false\`); session roots ${meta.sessionDirsAfterFresh} -> ${meta.sessionDirsAfterResume} (*observation from \`meta.json\`; no committed filesystem snapshot*); ${link("cmd", stem, "cmd.txt")}, ${link("server log", stem, "jsonl")}, ${link("meta", stem, "meta.json")}.`;
+  const tail = `resumed server's first call \`campaign status\`: \`hasCampaign: false\`, state \`UNARMED\` (\`reattached: false\` is an inference from this status, not a row result); session roots ${meta.sessionDirsAfterFresh} -> ${meta.sessionDirsAfterResume} (*observation from \`meta.json\`; no committed filesystem snapshot*); ${link("cmd", stem, "cmd.txt")}, ${link("server log", stem, "jsonl")}, ${link("meta", stem, "meta.json")}.`;
   if (cell.includes("-pi-")) {
     assert.equal(clients[0].version, "1.6.0");
     assert.equal(meta.harnessVersion, clients[0].version);
@@ -504,7 +504,7 @@ function p6(spec) {
     assert.match(cmdLines[0], /--model openai-codex\/gpt-5\.6-luna:low/);
     assert.equal(meta.model, "gpt-5.6-luna");
     note(spec, `${p6common}; pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version}; CLAUDE_CODE_SESSION_ID null on both; _meta only progressToken; resumed first call status hasCampaign=false UNARMED; requested model in argv openai-codex/gpt-5.6-luna:low (no model field in log); roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
-    return `| \`${cell}\` | Pi \`1.6.0\` headless \`-p\` then \`-c -p\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; no session key in either logged call (\`_meta\` holds only \`progressToken\`); requested model \`openai-codex/gpt-5.6-luna:low\` (argv; the server log has no model field); ${tail} |`;
+    return `| \`${cell}\` | Pi \`1.6.0\` headless \`-p\` then \`-c -p\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; \`_meta\` holds only \`progressToken\` in either logged call; requested model \`openai-codex/gpt-5.6-luna:low\` (argv; the server log has no model field); ${tail} |`;
   }
   if (cell.includes("-agy-")) {
     const key = "antigravity.google/conversation_id";
@@ -529,7 +529,7 @@ function p6(spec) {
   assert.equal(meta.resumeThreadId, metas[1].threadId);
   assert.match(cmdLines[1], new RegExp(`exec resume ${metas[0].threadId}`));
   note(spec, `${p6common}; pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version}; sessionId == threadId ${metas[0].threadId} on both calls and in the resume argv; model ${metas[0]["x-codex-turn-metadata"].model} (turn metadata, both calls), codex_version ${metas[0]["x-codex-turn-metadata"].codex_version}; resumed first call status hasCampaign=false UNARMED; roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
-  return `| \`${cell}\` | Codex \`0.171.0\` headless \`exec\` then \`exec resume <id>\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; \`_meta.sessionId\` == \`threadId\` == \`${metas[0].threadId}\` on both calls and in the \`exec resume\` argv; model \`gpt-6-luna\` in the per-call turn metadata (\`codex_version\` \`0.171.0\`); ${tail} |`;
+  return `| \`${cell}\` | Codex \`0.171.0\` headless \`exec\` then \`exec resume <id>\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; \`_meta.sessionId\` == \`threadId\` == \`${metas[0].threadId}\` on both calls and in the \`exec resume\` argv; model \`gpt-6-luna\` in the per-call turn metadata (both calls); \`codex_version\` \`0.171.0\` (*observation: the checker asserts it on both calls' turn metadata; this row prints it once*); ${tail} |`;
 }
 
 export function renderU7(spec) {
