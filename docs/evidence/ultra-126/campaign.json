@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "paused by the founder 2026-11-23 for a checkpoint; U9 lane finishing its round-10 fixes, nothing new dispatched",
+ "status": "active: U9 round 11 fixes in progress",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "Phase 1 in review (round 10 fixes in progress, PR #290); reviewer /code-review medium since D-073; runbook passed Terra"
+   "status": "Phase 1 round 11: /code-review medium at 233fcbd found 1 important (symlinked argv[1] exits 0 silently) and 9 nits (5 can fail a valid run); all ten sent back to the U9 Opus lane"
   },
   {
    "id": "U10",
@@ -1751,6 +1751,25 @@
    "terra": "not used from D-073",
    "outcome": "COMMON.md Claude Team review rule updated",
    "risk": "A different reviewer may raise or miss different findings than Terra's adversarial slices; earlier Terra records stay as filed."
+  },
+  {
+   "id": "D-074",
+   "kind": "resume",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "campaign",
+   "problem": "Founder paused for a checkpoint; U9 finished round 10 during the pause; lanes archived for cost analysis.",
+   "options": [
+    "resume with the same roster",
+    "change roster"
+   ],
+   "selected": "Founder: \"Continue. Same roster.\" Resume under the Claude Team (D-061) with /code-review medium reviews (D-073). Next: /code-review medium on PR #290 at 233fcbd. Lane session logs were copied to the local session archive (claude-team-2026-11-23, outside git) for later cost analysis; Terra reviews ran with --no-session and have no logs.",
+   "reason": "Founder instruction.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "resumed",
+   "risk": "none new"
   }
  ],
  "blockers": [],
@@ -1772,7 +1791,7 @@
    "blocks": "Final merge of PR #256."
   }
  ],
- "updatedAt": "2026-11-23",
+ "updatedAt": "2026-11-24",
  "quota": {
   "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [
