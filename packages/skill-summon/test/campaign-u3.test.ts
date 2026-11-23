@@ -1424,6 +1424,35 @@ describe("U3 charter, decisions step, and MCP elicitation operator channel", () 
       expect(wrongDigestRes.refused).toBe(true);
       expect(wrongDigestRes.state.charterRevision).toBe(1);
 
+      // Digest-only confirmation (missing explicit decision: "amend") is refused
+      const missingDecisionPrompts: string[] = [];
+      const missingDecisionRes = await executeOperatorAmend(session, {
+        elicit: async (request) => {
+          missingDecisionPrompts.push(request.message);
+          if (missingDecisionPrompts.length === 1) {
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                acceptanceCommands: "npm run typecheck\nprintf %s verified\\ ",
+              },
+            };
+          }
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(request.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env: {},
+      });
+      expect(missingDecisionPrompts).toHaveLength(2);
+      expect(missingDecisionRes.ok).toBe(false);
+      expect(missingDecisionRes.refused).toBe(true);
+      expect(missingDecisionRes.state.charterRevision).toBe(1);
+
       // Confirming with resulting shortDigest applies r2
       let resultingDigest = "";
       const confirmPrompts: string[] = [];

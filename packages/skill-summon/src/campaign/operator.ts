@@ -1636,8 +1636,7 @@ async function runOperatorDecisionFlow(
     const confirmChoice =
       confirmContent.decision ??
       confirmContent.action ??
-      confirmContent.choice ??
-      OperatorDecisionChoices.amend;
+      confirmContent.choice;
 
     if (confirmChoice === OperatorDecisionChoices.decline) {
       const operatorEntry: OperatorLogEntry = immutableSnapshot({
