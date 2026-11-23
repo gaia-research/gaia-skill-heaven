@@ -710,7 +710,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">ready to dispatch (Claude Team, Opus lane for Phase 1)</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">Phase 1 in Terra review loop (round 3); runbook PASS</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>U10</strong></td>
@@ -775,7 +775,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">briefed and dispatched (D-068), Sonnet lane</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">integrated 2026-11-23 (PR #291; Terra P1 PASS; D-069)</span></td>
       </tr>
         </tbody>
       </table>
@@ -3180,6 +3180,11 @@ tbody tr:last-child td {
             <article class="decision-card">
               <dl class="card-fields">
                 <div class="field-row"><dt>id</dt><dd><span>D-068</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>founder-ruling</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>PERM</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U9 found that plugins/skill-heaven/commands/{summon,skill-heaven,skill-hell,skill-ultra}.md pre-approve mcp__skill-summon__* (the claude-zero launcher&#39;s name), while a marketplace install names the tools mcp__plugin_skill-heaven_skill-summon__*; the pre-approval never matches there and every call prompts, including in the founder&#39;s proof run. Predates the campaign. Correcting it makes the existing pre-approvals take effect for the first time, so the orchestrator asked the founder.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Correct the names before the proof run</span></li><li><span>Leave them; prompts are not campaign decisions</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Founder: &quot;Yep correct them, go ahead.&quot; Lane PERM lists both install names for exactly the tools each command already pre-approves (no new tools), with tests, docs and a Haiku smoke in herdr.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Founder decision.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Founder</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>PERM to be reviewed by Terra reviewer-shared</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>lane PERM dispatched (briefs/PERM.md), Sonnet per D-061</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>None to the authority model: operator decisions go through elicitation, not tool permissions; the set of pre-approved tools is unchanged.</span></dd></div>
+              </dl>
+            </article>
+            <article class="decision-card">
+              <dl class="card-fields">
+                <div class="field-row"><dt>id</dt><dd><span>D-069</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>PERM</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>PERM reports ready: PR #291 at 564275e (code 6feeb5a). The four plugin commands list both install names (claude-zero launcher mcp__skill-summon__*, marketplace mcp__plugin_skill-heaven_skill-summon__*) for exactly the tools each already pre-approved.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept and merge into integration</span></li><li><span>Return to lane</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accepted and merged with --no-ff; the merged tree differs from the tested HEAD only in the ledger, its render and briefs.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Terra reviewer-shared P1 PASS at ea53e2b (no new tool, no wildcard, skill-zero unchanged, names match the plugin and server, tests pin exact grants, no assertion removed). Acceptance at 564275e: typecheck, 138 files / 3182 tests passed (1 skipped) in unset, fixed and inherit modes, builds, no drift, tools/list summon and campaign. Static: no private paths or images, authority regression unchanged.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator (acceptance of evidence; change per founder D-068)</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>reviewer-shared P1 PASS</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>Not observed end to end: the Haiku smoke was not run because a throwaway config starts logged out and only the person may log in. The founder&#39;s proof run will show whether the prompt is gone after a marketplace install.</span></dd></div>
               </dl>
             </article>
         </div>
