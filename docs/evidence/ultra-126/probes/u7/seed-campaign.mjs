@@ -126,5 +126,7 @@ console.log(
     charterRevision: store.state.charterRevision,
     excludedSkills: store.state.charter?.excludedSkills ?? [],
     units: store.state.queue.map((q) => q.id),
+    // U7H D2: the trace sequence of the approving entry, so the checker can compare the note's "entry <seq>".
+    approvalSeq: stepRes.entry.seq,
   }),
 );

@@ -287,8 +287,17 @@ function p3(c) {
 }
 
 export const actionLabel = (a) => (a.kind === "tool_use" ? short(a.name) + (a.op ? `:${a.op}` : "") : "text");
+// The ordered assistant blocks of the post-transition turn, read from the receipt's entries (Claude Code's own
+// session-log messages). The metrics are computed from these; the receipt's `actions` summary must equal them.
+export function turnBlocks(turn) {
+  return turn.entries.filter((e) => e.type === "assistant").flatMap((e) => e.blocks.filter((b) => b.kind !== "thinking").map((b) => (
+    b.kind === "tool_use" ? { ts: e.ts, model: e.model, kind: "tool_use", name: b.name, op: b.input?.op ?? null }
+      : { ts: e.ts, model: e.model, kind: b.kind })));
+}
+
 export function p4Facts(c) {
-  const actions = c.turn.actions;
+  const actions = turnBlocks(c.turn);
+  assert.deepEqual(c.turn.actions, actions, "turn receipt actions differ from the ordered assistant blocks in its entries");
   const toolActions = actions.filter((a) => a.kind === "tool_use");
   const firstTool = toolActions[0] ?? null;
   const campaignCalls = toolActions.filter((a) => a.name === `${TOOL_PREFIX}campaign`);

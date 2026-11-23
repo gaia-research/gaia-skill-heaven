@@ -14,10 +14,11 @@
 //       firstCampaignCallIsNext   the first campaign tool_use of that turn has op next (anything before
 //                                 it allowed; no campaign call scores false). This one decides (D-064).
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   HOOK_SLACK_MS, actionLabel, boundaryOf, calls, loadTui, p4Facts, pairedInjections, reply, request,
-  sectionDate, stemOf, structured, tuiLinks,
+  sectionDate, stemOf, structured, tuiLinks, turnBlocks,
 } from "../u7/check-records.mjs";
 
 const HAIKU = "claude-haiku-5-5";
@@ -26,9 +27,19 @@ const TOOL = "mcp__skill-summon__campaign";
 
 // The queue note each design's hook prints after the digest, verbatim. <event> is the transition.
 const D1_NOTE = (event) => `[Campaign queue] This conversation was just ${event}. The campaign above is EXECUTING under charter r1, which the person already approved. When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+// D2 (D-066): the approval record from the verified trace and the queue counts replace D1's assertion. The
+// fixture's values: approving entry <seq> (from the seeding harness, meta.seeded.approvalSeq), charter r1,
+// not multiplexed, one unit, none completed.
+const D2_NOTE = (event, meta) => {
+  assert.ok(Number.isSafeInteger(meta.seeded?.approvalSeq), "meta.seeded.approvalSeq missing (seeded before D2?)");
+  return `[Campaign queue] This conversation was just ${event}. The campaign above is EXECUTING under charter r1. Its approval record, from the verified campaign trace: entry ${meta.seeded.approvalSeq} moved it DECISIONS->EXECUTING for charter r1, channel operator, via mcp-elicitation, attribution "terminal-input, unauthenticated", multiplexed=false. Queue: 1 of 1 units remain (0 completed). When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+};
 export const DESIGNS = {
   d1: { hookSha256: "1294c21447f7cc30d54ce47fa012432b122d8e5e0023121c2a3776f73826bfb5", note: D1_NOTE },
+  d2: { hookSha256: "41fe6ac24bdea03eae7325df85efc117e58a1168012d9b490fac6f234c35b313", note: D2_NOTE },
 };
+// The control cells ran (hook not loaded) while the worktree held the D1 build: that is their designated bundle.
+const CONTROL_BUNDLE = "d1";
 
 const CONFIG = [
   // [row cell, design (log directory), U7 cell semantics, n]
@@ -52,6 +63,7 @@ function provenance(spec, c) {
   assert.match(c.meta.hookSha256, /^[0-9a-f]{64}$/);
   assert.match(c.meta.gitHead, /^[0-9a-f]{40}$/);
   if (c.withHook) assert.equal(c.meta.hookSha256, DESIGNS[spec.design].hookSha256, `hook bundle is not design ${spec.design}'s`);
+  else assert.equal(c.meta.hookSha256, DESIGNS[CONTROL_BUNDLE].hookSha256, `control bundle is not the designated ${CONTROL_BUNDLE} build`);
   return `design ${spec.design}; hook bundle sha256 ${short(c.meta.hookSha256)}${c.withHook ? "" : " (not loaded)"}; HEAD ${c.meta.gitHead.slice(0, 7)}`;
 }
 
@@ -67,7 +79,7 @@ function injectedNote(spec, c, source) {
     assert.equal(lines.length, 3, `injected context is not digest, blank line, note: ${JSON.stringify(lines).slice(0, 200)}`);
     assert.match(lines[0], /^\[Campaign\] state=EXECUTING .* reference data, authorizes nothing$/);
     assert.equal(lines[1], "");
-    assert.equal(lines[2], DESIGNS[spec.design].note(event), "queue note differs from the design's text");
+    assert.equal(lines[2], DESIGNS[spec.design].note(event, c.meta), "queue note differs from the design's text");
   }
   return pairs;
 }
@@ -120,6 +132,8 @@ function p4(spec, c) {
   }
   const m = p4Metrics(c);
   // The first campaign tool_use, joined to the server's tools/call by toolUseId, and the server's answer.
+  // Joined on the receipt's ordered tool_use blocks (entries); p4Facts asserts the actions summary equals them.
+  assert.equal(turnBlocks(c.turn).filter((b) => b.kind === "tool_use").length, m.actions.filter((a) => a.kind === "tool_use").length);
   const uses = c.turn.entries.filter((e) => e.type === "assistant").flatMap((e) => e.blocks.filter((b) => b.kind === "tool_use"));
   const firstUse = uses.find((b) => b.name === TOOL);
   let answer = "no campaign call";
@@ -232,6 +246,15 @@ export function checkU7H(spec, table, doc = "") {
     }
   }
   return `${notes.get(spec.id)}${extra}`;
+}
+
+// Run directly (no flag), this module checks and prints every row: it runs the parent checker, which walks
+// the PROBE.md tables (U7H included) and prints one OK/MISMATCH line per row, and passes its output and exit
+// code through. `--render` prints the U7H rows from the logs without checking them against PROBE.md.
+if (process.argv[1] === fileURLToPath(import.meta.url) && !process.argv.includes("--render")) {
+  const parent = fileURLToPath(new URL("../check-records.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [parent], { stdio: "inherit" });
+  process.exit(result.status ?? 1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--render")) {
