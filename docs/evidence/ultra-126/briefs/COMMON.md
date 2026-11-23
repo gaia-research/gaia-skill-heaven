@@ -151,6 +151,9 @@ changes. Lanes are dispatched only from the active team.
 
 ### Antigravity Team (active from 2026-11-23, D-057)
 
+While this team is active, this section overrides every unit brief's "Team shape"
+section, and every reviewer command in a brief runs with `--agent reviewer-shared`.
+
 - **One `agy` team, in one herdr pane, at a time.** Its lead is the Neon orchestrator
   (`agy --model gemini-pro-orchestrator-neon --effort high`). The lead may run several
   lanes at once, but only inside that one pane, through Hydrogen agents at effort `high`
