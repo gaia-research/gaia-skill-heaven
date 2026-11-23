@@ -32775,7 +32775,7 @@ var GaiaService = class {
    */
   async resolveArbor(resolved) {
     const isTestDoubleSource = !(this.#source instanceof HttpGaiaRegistrySource) && !(this.#source instanceof GithubFleetSource) && !(this.#source instanceof LocalDirectoryGaiaRegistrySource);
-    const offlineBundledOnly = isTestDoubleSource && this.#fetchFn === void 0 && (resolved.readPath === "bundled-last-resort" || resolved.readPath === "in-memory");
+    const offlineBundledOnly = isTestDoubleSource && this.#fetchFn === void 0 && resolved.readPath !== "local-tree";
     return resolveArborForIndex(resolved, {
       env: this.#env,
       fetchFn: this.#fetchFn,

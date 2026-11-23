@@ -205,8 +205,7 @@ export class GaiaService {
     const offlineBundledOnly =
       isTestDoubleSource &&
       this.#fetchFn === undefined &&
-      (resolved.readPath === "bundled-last-resort" ||
-        resolved.readPath === "in-memory");
+      resolved.readPath !== "local-tree";
     return resolveArborForIndex(resolved, {
       env: this.#env,
       fetchFn: this.#fetchFn,
