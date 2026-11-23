@@ -4,7 +4,7 @@
 # While docs/evidence/ultra-126/PROOF.md is absent or incomplete, the surfaces must match this list
 # exactly. To change such a line: read it, confirm it does not say the controller (or the campaign, or
 # Ultra) is built, available, released or proven, then update its entry here in the same commit.
-# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 3; PERM lines in docs/RELEASE-ACCEPTANCE.md and skill-ultra.md reviewed after merging D-069).
+# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 3; PERM lines in docs/RELEASE-ACCEPTANCE.md and skill-ultra.md reviewed after merging D-069; runbook lines re-reviewed for D-070).
 README.md	![Skill Heaven's one line of seven rungs measures skill entropy — how much skill variety and volume enters a session. Zero is the human-led floor, Heaven converges narrowly on the gap, Hell explores widely around it, and Ultra picks the entropy for you, gap by gap.](docs/assets/entropy-ladder.svg)
 README.md	- **One line, not a count.** `zero · low · med · high · xhigh · max · ultra` measures *skill entropy* — a rung names a direction, never a number of skills.
 README.md	Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. There is no second engine or sibling repository.
@@ -164,19 +164,21 @@ docs/evidence/ultra-126/PROOF-RUNBOOK.md	`/skill-ultra status` shows the state a
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	`proof-check` folds the trace through `skill-zero --campaign-verify` and `--campaign-explain`,
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	campaign, no hook entry was logged at compaction or resume; in U7's runs with a live campaign the
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	checks the first three itself and refuses `campaign open` and every decision under a
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	decided. The campaign can therefore work anywhere in the repository, including the campaign code,
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	deleted, the campaign is over (`ENDED_WITH_SESSION`) and nothing recovers it. Avoid restarting the
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	env | grep -E '^(TMUX|HERDR_ENV|HERDR_SOCKET_PATH|SKILL_ULTRA_MULTIPLEXED_DECISIONS)='
-docs/evidence/ultra-126/PROOF-RUNBOOK.md	evidence from text the agent merely read. If the agent opens campaign source, its tests or probe
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	evidence of how a decision was made, and only they are checked: the campaign trace (every
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	export PROOF=~/skill-ultra-proof
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	export PROOF=~/skill-ultra-proof
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	git clone --branch integration/skill-ultra-126 https://github.com/gaia-research/gaia-skill-heaven.git "$PROOF/repo"
-docs/evidence/ultra-126/PROOF-RUNBOOK.md	it, keep the campaign's units away from `packages/core/src/campaign`, `packages/skill-summon/src/campaign`,
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	its tests and `docs/evidence/ultra-126/`.
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	ls -d "$PROOF"/tmp/skill-summon-session-*/campaign     # the session root is the folder above campaign/
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	needs. The Console plugin is required: its `SessionStart` hook is what puts the campaign digest
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	newline, a campaign or summon call with no result or two, a result before its call, or a campaign
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	now shipped is D2). In your run the campaign is opened and approved in the conversation, which no
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	old server process is gone (P2: same session id, new server process, campaign re-attached).
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	on you. Never set `SKILL_ULTRA_MULTIPLEXED_DECISIONS`: an entry made under it records
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	operator entry proof-grade); every result of the campaign and summon tools, under either install
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	pause: a resume finds the campaign only with the same `CLAUDE_CONFIG_DIR`, the same `TMPDIR` and
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	permission is not a campaign decision. Your campaign decisions are made only in the elicitation
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	person drives `/skill-ultra` from goal to resumed work. The controller is **provisioned**: wired
@@ -184,7 +186,6 @@ docs/evidence/ultra-126/PROOF-RUNBOOK.md	probe measured. Look at the agent's fir
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	proposed (2026-11-15); the campaign's reconnaissance re-reads every issue, and the charter you
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	result that is not JSON rejects the whole log. So does any campaign result that does not join: a
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	sits under `/var`, which is a symlink. If Claude Code ever shortened a large campaign result in its
-docs/evidence/ultra-126/PROOF-RUNBOOK.md	their tests and `docs/evidence/ultra-126/`.
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	unset SKILL_ULTRA_MULTIPLEXED_DECISIONS
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	with seeded campaigns on Claude Code 2.1.330: the agent's first campaign call after `/compact`
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 1. invoke with a real goal | type the goal (section 4) | the Ultra block prints the campaign goal as provisioned; the agent calls `campaign` with op `open` | agent `open`, UNARMED -> RECON |

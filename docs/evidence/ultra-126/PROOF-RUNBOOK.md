@@ -304,17 +304,19 @@ root down. That is why `env.sh` puts `TMPDIR` under `$PROOF`: on macOS the defau
 sits under `/var`, which is a symlink. If Claude Code ever shortened a large campaign result in its
 log, that result is not JSON and the log is rejected; this is recorded as it is.
 
-**Operator evidence anywhere.** One pass walks every record of every session log and every value
-inside it: every tool result of every tool (matched to a call or not), every text block (parsed as
-JSON where it parses, line by line, and scanned as text otherwise), every hook context. Any
+**Operator evidence, from its real sources (founder ruling D-070).** Only three places can carry
+evidence of how a decision was made, and only they are checked: the campaign trace (every
+operator entry proof-grade); every result of the campaign and summon tools, under either install
+name, including a result whose call is missing from the log, every text block parsed and raw;
+and the output of Skill Heaven's own Console hook, recognised by its command. There, any
 `multiplexed: true`, `optIn: true` or multiplexer refusal, any operator entry that is not a
 proof-grade entry of this trace, any operator record without non-multiplexed MCP-elicitation
 provenance, and operator-looking text that cannot be parsed make the verdict `NOT THE PROOF`. The
-pass runs even when the log is rejected, and a log it cannot read whole is itself `NOT THE PROOF`.
-A cancelled or declined form (an operator record with `accepted: false` and clean provenance)
-changes nothing and is allowed. **A consequence to know before the run:** the pass cannot tell
-evidence from text the agent merely read. If the agent opens campaign source, its tests or probe
-records, or prints an operator log that mentions `multiplexed: true`, the verdict will be
-`NOT THE PROOF`. That is a false alarm in the safe direction, and it is recorded as it is; to avoid
-it, keep the campaign's units away from `packages/core/src/campaign`, `packages/skill-summon/src/campaign`,
-their tests and `docs/evidence/ultra-126/`.
+check runs even when the log is rejected for its join, and a log it cannot read whole is itself
+`NOT THE PROOF`. A cancelled or declined form (an operator record with `accepted: false` and clean
+provenance) changes nothing and is allowed. Everything else in the log (what Read, Grep, Bash or
+any other tool returned, what the agent or you wrote, other plugins' hooks) is content the agent
+saw, not evidence, and is never scanned: no tool outside Skill Heaven can write an operator entry
+into the trace, and the trace is verified, so that text cannot change what the trace says you
+decided. The campaign can therefore work anywhere in the repository, including the campaign code,
+its tests and `docs/evidence/ultra-126/`.
