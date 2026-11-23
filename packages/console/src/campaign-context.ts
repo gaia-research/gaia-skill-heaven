@@ -23,30 +23,43 @@ function owns(uid: number): boolean {
   return process.getuid === undefined || process.getuid() === uid;
 }
 
-async function readConfinedJson<T>(root: string, name: string, limit: number): Promise<T> {
+export type ReadSeam = { beforeOpen?: (attempt: number) => void | Promise<void> };
+
+// session.json is replaced by rename (atomic rewrite), including by the server that is starting as the
+// hook runs on --resume. A dev/ino change between lstat and open is therefore not by itself tampering:
+// retry the whole lstat/open/fstat sequence a few times. Symlinks, wrong owners and non-regular files
+// are refused on every attempt, and a file that keeps changing is refused after the last attempt.
+const MAX_OPEN_ATTEMPTS = 3;
+
+export async function readConfinedJson<T>(root: string, name: string, limit: number, seam?: ReadSeam): Promise<T> {
   const file = path.join(root, name);
-  await assertConfinedPath(root, file, name);
-  const before = await lstat(file);
-  if (!before.isFile() || !owns(before.uid) || before.size > limit) {
-    throw new Error("Not a bounded session metadata file");
-  }
-  const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  try {
-    const actual = await handle.stat();
-    if (!actual.isFile() || !owns(actual.uid) || actual.dev !== before.dev || actual.ino !== before.ino) {
-      throw new Error("Session metadata changed before open");
+  for (let attempt = 1; ; attempt += 1) {
+    await assertConfinedPath(root, file, name);
+    const before = await lstat(file);
+    if (!before.isFile() || !owns(before.uid) || before.size > limit) {
+      throw new Error("Not a bounded session metadata file");
     }
-    const buffer = Buffer.alloc(limit + 1);
-    let count = 0;
-    while (count < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, count, buffer.length - count, count);
-      if (!bytesRead) break;
-      count += bytesRead;
+    await seam?.beforeOpen?.(attempt);
+    const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      const actual = await handle.stat();
+      if (!actual.isFile() || !owns(actual.uid)) throw new Error("Session metadata changed before open");
+      if (actual.dev !== before.dev || actual.ino !== before.ino) {
+        if (attempt < MAX_OPEN_ATTEMPTS) continue;
+        throw new Error("Session metadata changed before open");
+      }
+      const buffer = Buffer.alloc(limit + 1);
+      let count = 0;
+      while (count < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, count, buffer.length - count, count);
+        if (!bytesRead) break;
+        count += bytesRead;
+      }
+      if (count > limit) throw new Error("Session metadata too large");
+      return JSON.parse(buffer.subarray(0, count).toString("utf8")) as T;
+    } finally {
+      await handle.close();
     }
-    if (count > limit) throw new Error("Session metadata too large");
-    return JSON.parse(buffer.subarray(0, count).toString("utf8")) as T;
-  } finally {
-    await handle.close();
   }
 }
 

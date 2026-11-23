@@ -7731,30 +7731,36 @@ var MAX_MANIFEST_BYTES = 1024 * 1024;
 function owns(uid) {
   return process.getuid === void 0 || process.getuid() === uid;
 }
-async function readConfinedJson(root, name, limit) {
+var MAX_OPEN_ATTEMPTS = 3;
+async function readConfinedJson(root, name, limit, seam) {
   const file = path4.join(root, name);
-  await assertConfinedPath(root, file, name);
-  const before = await lstat4(file);
-  if (!before.isFile() || !owns(before.uid) || before.size > limit) {
-    throw new Error("Not a bounded session metadata file");
-  }
-  const handle = await open3(file, constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0) | (constants3.O_NONBLOCK ?? 0));
-  try {
-    const actual = await handle.stat();
-    if (!actual.isFile() || !owns(actual.uid) || actual.dev !== before.dev || actual.ino !== before.ino) {
-      throw new Error("Session metadata changed before open");
+  for (let attempt = 1; ; attempt += 1) {
+    await assertConfinedPath(root, file, name);
+    const before = await lstat4(file);
+    if (!before.isFile() || !owns(before.uid) || before.size > limit) {
+      throw new Error("Not a bounded session metadata file");
     }
-    const buffer = Buffer.alloc(limit + 1);
-    let count = 0;
-    while (count < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, count, buffer.length - count, count);
-      if (!bytesRead) break;
-      count += bytesRead;
+    await seam?.beforeOpen?.(attempt);
+    const handle = await open3(file, constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0) | (constants3.O_NONBLOCK ?? 0));
+    try {
+      const actual = await handle.stat();
+      if (!actual.isFile() || !owns(actual.uid)) throw new Error("Session metadata changed before open");
+      if (actual.dev !== before.dev || actual.ino !== before.ino) {
+        if (attempt < MAX_OPEN_ATTEMPTS) continue;
+        throw new Error("Session metadata changed before open");
+      }
+      const buffer = Buffer.alloc(limit + 1);
+      let count = 0;
+      while (count < buffer.length) {
+        const { bytesRead } = await handle.read(buffer, count, buffer.length - count, count);
+        if (!bytesRead) break;
+        count += bytesRead;
+      }
+      if (count > limit) throw new Error("Session metadata too large");
+      return JSON.parse(buffer.subarray(0, count).toString("utf8"));
+    } finally {
+      await handle.close();
     }
-    if (count > limit) throw new Error("Session metadata too large");
-    return JSON.parse(buffer.subarray(0, count).toString("utf8"));
-  } finally {
-    await handle.close();
   }
 }
 async function matchSession(candidate, tempRoot, id) {
@@ -7837,5 +7843,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
 export {
   CAMPAIGN_CONTEXT_SOURCES,
   campaignContextOutput,
-  findLiveCampaignRoot
+  findLiveCampaignRoot,
+  readConfinedJson
 };

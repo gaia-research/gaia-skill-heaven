@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { CampaignStates, OperatorVerbs, createCampaignOperatorAdapter, createCampaignOperatorEvent } from "../packages/core/src/index.js";
-import { campaignContextOutput } from "../packages/console/src/campaign-context.js";
+import { campaignContextOutput, readConfinedJson } from "../packages/console/src/campaign-context.js";
 import { executeOpen } from "../packages/skill-summon/src/campaign/ops/open.js";
 import { readSessionCampaignDigest } from "../packages/skill-summon/src/campaign/ops/status.js";
 import { CampaignStore } from "../packages/skill-summon/src/campaign/store.js";
@@ -166,4 +166,41 @@ test("terminal campaign produces no stdout", async () => {
   await store.append(createCampaignOperatorEvent(cap, { channel: "operator", op: OperatorVerbs.stop }));
   expect(store.state.state).toBe(CampaignStates.stoppedByUser);
   expect(runHook(tempRoot, "resume")).toBe("");
+});
+
+test("a manifest replaced by rename between lstat and open is read on retry, not treated as tampering", async () => {
+  const { root } = await fixture();
+  const manifest = join(root, "session.json");
+  const replace = () => {
+    const next = `${manifest}.next`;
+    writeFileSync(next, readFileSync(manifest));
+    renameSync(next, manifest); // new inode, as the server's atomic rewrite does
+  };
+  const seen: number[] = [];
+  const read = await readConfinedJson<{ harnessSessionId: string }>(root, "session.json", 1024 * 1024, {
+    beforeOpen: (attempt) => { seen.push(attempt); if (attempt === 1) replace(); },
+  });
+  expect(read.harnessSessionId).toBe(SID);
+  expect(seen).toEqual([1, 2]);
+  // A file that keeps changing is still refused, after three attempts.
+  const attempts: number[] = [];
+  await expect(readConfinedJson(root, "session.json", 1024 * 1024, {
+    beforeOpen: (attempt) => { attempts.push(attempt); replace(); },
+  })).rejects.toThrow(/changed before open/);
+  expect(attempts).toEqual([1, 2, 3]);
+});
+
+test("retrying does not weaken the refusals: symlink, non-regular file and oversize still throw", async () => {
+  const { root } = await fixture();
+  const outside = tempDir();
+  writeFileSync(join(outside, "real.json"), "{}");
+  symlinkSync(join(outside, "real.json"), join(root, "linked.json"));
+  await expect(readConfinedJson(root, "linked.json", 1024)).rejects.toThrow();
+  mkdirSync(join(root, "dir.json"));
+  await expect(readConfinedJson(root, "dir.json", 1024)).rejects.toThrow();
+  await expect(readConfinedJson(root, "session.json", 4)).rejects.toThrow();
+  // A symlink swapped in between lstat and open is refused by O_NOFOLLOW, not retried into a read.
+  await expect(readConfinedJson(root, "session.json", 1024 * 1024, {
+    beforeOpen: () => { rmSync(join(root, "session.json")); symlinkSync(join(outside, "real.json"), join(root, "session.json")); },
+  })).rejects.toThrow();
 });
