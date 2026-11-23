@@ -9,7 +9,9 @@ import {
   AgentOps, CampaignStates, DecisionActions, OPERATOR_ATTRIBUTION, OPERATOR_CHANNEL_MCP_ELICITATION, OperatorVerbs,
   createCampaignOperatorAdapter, createCampaignOperatorEvent,
 } from "../packages/core/src/index.js";
-import { MAX_DIGEST_CHARS, boundDigest, campaignContextOutput, readConfinedJson } from "../packages/console/src/campaign-context.js";
+import {
+  MAX_DIGEST_CHARS, MAX_QUEUE_NOTE_CHARS, QUEUE_NOTE_PREFIX, boundDigest, campaignContextOutput, campaignQueueNote, readConfinedJson,
+} from "../packages/console/src/campaign-context.js";
 import { executeOpen } from "../packages/skill-summon/src/campaign/ops/open.js";
 import { executePropose } from "../packages/skill-summon/src/campaign/ops/propose.js";
 import { executeRecon } from "../packages/skill-summon/src/campaign/ops/recon.js";
@@ -277,6 +279,10 @@ test("the console's disclosed reads, the model-readable digest and the hook coun
   expect(readme).toMatch(/may carry skill ids from unplanned summons/);
   expect(readme).toContain(`cut at ${MAX_DIGEST_CHARS} characters`);
   expect(readme).toContain("both SessionStart hooks disappear");
+  // U7H: the queue note is disclosed wherever the digest is.
+  expect(readme).toMatch(/fixed queue note follows the digest/);
+  expect(readme).toContain("records no decision, changes no charter and grants no permission");
+  expect((entry.notes ?? []).join(" ")).toMatch(/queue note.*op next.*grants nothing/);
   expect(JSON.parse(readFileSync(join(import.meta.dirname, "../plugins/skill-heaven-console/hooks/hooks.json"), "utf8")).hooks.SessionStart).toHaveLength(2);
 });
 
@@ -321,10 +327,96 @@ test("a real digest over the bound is cut by the installed hook and still ends w
   const digest = await readSessionCampaignDigest(session.root);
   expect(digest!.text.length).toBeGreaterThan(MAX_DIGEST_CHARS); // the fixture really exceeds the bound
   const emitted = JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext as string;
-  expect(emitted.length).toBe(MAX_DIGEST_CHARS);
-  expect(emitted.endsWith("[digest truncated]")).toBe(true);
-  expect(emitted.startsWith("[Campaign] state=EXECUTING")).toBe(true);
-  expect(emitted).toBe(boundDigest(digest!.text));
+  // EXECUTING under an approved charter: the bounded digest, a blank line, then the fixed queue note (U7H).
+  const [emittedDigest, emittedNote, ...rest] = emitted.split("\n\n");
+  expect(rest).toEqual([]);
+  expect(emittedDigest.length).toBe(MAX_DIGEST_CHARS);
+  expect(emittedDigest.endsWith("[digest truncated]")).toBe(true);
+  expect(emittedDigest.startsWith("[Campaign] state=EXECUTING")).toBe(true);
+  expect(emittedDigest).toBe(boundDigest(digest!.text));
+  expect(emittedNote).toBe(campaignQueueNote("resume", 1));
+  expect(emitted.length).toBeLessThanOrEqual(MAX_DIGEST_CHARS + 2 + MAX_QUEUE_NOTE_CHARS);
+});
+
+// U7H (D-064): after compact or resume, an EXECUTING campaign under an approved charter gets the queue note.
+test("an executing campaign gets the digest, a blank line and the queue note on compact and resume, and nothing is written", async () => {
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  await executingWithUnplanned(session.root, session, []);
+  const digest = await readSessionCampaignDigest(session.root);
+  expect(digest?.state).toBe(CampaignStates.executing);
+  expect(digest?.approved).toBe(true);
+  for (const source of ["compact", "resume"] as const) {
+    const before = snapshot(tempRoot);
+    await new Promise((resolve) => setTimeout(resolve, 25)); // so a rewrite would show in mtime and ctime
+    const context = JSON.parse(runHook(tempRoot, source)).hookSpecificOutput.additionalContext as string;
+    expect(snapshot(tempRoot)).toEqual(before);
+    expect(context).toBe(`${digest!.text}\n\n${campaignQueueNote(source, digest!.charterRevision)}`);
+    // The facts come first and are byte-identical to the summon tool's digest; the note is a separate paragraph.
+    expect(context.split("\n\n")[0]).toBe(digest!.text);
+    expect(context.split("\n\n")[1]!.startsWith(QUEUE_NOTE_PREFIX)).toBe(true);
+    expect(authorityHits(context)).toEqual([]);
+  }
+  expect(campaignQueueNote("compact", 1)).toContain("was just compacted");
+  expect(campaignQueueNote("resume", 1)).toContain("was just resumed");
+});
+
+test("the queue note names op next and ToolSearch, is bounded, and carries no operator entry or authority phrase", () => {
+  for (const source of ["compact", "resume"] as const) {
+    for (const revision of [1, 7, Number.MAX_SAFE_INTEGER]) {
+      const note = campaignQueueNote(source, revision);
+      expect(note.startsWith(QUEUE_NOTE_PREFIX)).toBe(true);
+      expect(note.length).toBeLessThanOrEqual(MAX_QUEUE_NOTE_CHARS);
+      expect(note).toContain(`charter r${revision},`);
+      expect(note).toContain(`op ${JSON.stringify(AgentOps.next)}`);
+      expect(note).toContain("ToolSearch");
+      expect(note).toContain("records no decision, changes no charter, and grants no permission");
+      expect(authorityHits(note)).toEqual([]);
+      // No operator verb or decision choice appears as a word, so nothing here can read as an operator entry.
+      for (const word of [OperatorVerbs.decide, OperatorVerbs.amend, OperatorVerbs.answer, OperatorVerbs.stop,
+        DecisionActions.approve, DecisionActions.decline]) {
+        expect(note).not.toMatch(new RegExp(`\\b${word}\\b`, "i"));
+      }
+      expect(note.toLowerCase()).not.toContain("ratif");
+      expect(note).not.toContain("\n");
+    }
+  }
+});
+
+test("a live campaign that is not executing under an approved charter gets the digest only, never the note", async () => {
+  // RECON (opened, nothing proposed) and DECISIONS (proposed, awaiting the person): digest only.
+  const recon = await fixture();
+  const reconDigest = await readSessionCampaignDigest(recon.root);
+  expect(reconDigest?.state).toBe(CampaignStates.recon);
+  for (const source of ["compact", "resume"]) {
+    expect(JSON.parse(runHook(recon.tempRoot, source)).hookSpecificOutput.additionalContext).toBe(reconDigest!.text);
+  }
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  expect((await executeOpen(session, {
+    goal: "U7H decisions fixture", workUniverse: ["console"], repositories: ["example/fixture"],
+    acceptanceCommands: ["example-check"], humanOnlyOperations: ["merge"], stopConditions: ["fixture complete"],
+  })).ok).toBe(true);
+  const service = new GaiaService(new InMemoryGaiaRegistrySource({
+    generic: { generatedAt: "2026-09-08T00:00:00Z", skills: [] }, named: { generatedAt: "2026-09-08T00:00:00Z", buckets: {} },
+  }), { sourceUrl: "https://gaiaskilltree.com", now: () => new Date("2026-11-22T00:00:00Z") });
+  const reconned = await executeRecon(service, session, { gaps: ["obra/systematic-debugging"], surface: "any", limit: 1 });
+  if (!reconned.ok) throw new Error(`recon failed: ${reconned.error.message}`);
+  const cardRef = reconned.recon.gaps[0]!.candidates[0]!.cardRef;
+  const proposed = await executePropose(session, {
+    reconId: reconned.recon.reconId, phases: ["execution"], arsenal: [{ cardRef, phase: "execution" }], excludedSkills: [],
+    recoverLimit: 1, reopenLimit: 1, sessionRetention: 24,
+    queue: [{ id: "u-1", skill: "obra/systematic-debugging", reconCitation: cardRef, phase: "execution" }],
+  });
+  if (!proposed.ok) throw new Error(`propose failed: ${proposed.error.message}`);
+  const decisions = await readSessionCampaignDigest(session.root);
+  expect(decisions?.state).toBe(CampaignStates.decisions);
+  expect(decisions?.approved).toBe(false);
+  for (const source of ["compact", "resume"]) {
+    const context = JSON.parse(runHook(tempRoot, source)).hookSpecificOutput.additionalContext as string;
+    expect(context).toBe(decisions!.text);
+    expect(context).not.toContain(QUEUE_NOTE_PREFIX);
+  }
 });
 
 test.skipIf(process.platform === "win32")("a manifest owned by another user is refused on every attempt", async () => {

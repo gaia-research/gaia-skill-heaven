@@ -5,7 +5,7 @@ import { lstat, open, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CampaignStates, type CampaignStateName } from "skill-zero";
+import { AgentOps, CampaignStates, type CampaignStateName } from "skill-zero";
 import { readSessionCampaignDigest } from "../../skill-summon/src/campaign/ops/status.js";
 import { assertConfinedPath, assertDisposableSessionRoot } from "../../skill-summon/src/summon/session.js";
 
@@ -23,6 +23,19 @@ const TRUNCATION_MARKER = " [digest truncated]";
 export function boundDigest(text: string): string {
   return text.length <= MAX_DIGEST_CHARS ? text : text.slice(0, MAX_DIGEST_CHARS - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
 }
+
+// The queue note (U7H, D-064). Agent-channel guidance printed after the factual digest, separated from it
+// by a blank line, only when the verified fold says the campaign is EXECUTING under an approved charter.
+// Fixed template: its only variables are the transition and the charter revision, so it is bounded.
+// It names the op that continues the queue; it records no decision, changes no charter, grants nothing.
+export const QUEUE_NOTE_PREFIX = "[Campaign queue]";
+export function campaignQueueNote(source: "resume" | "compact", charterRevision: number): string {
+  const event = source === "compact" ? "compacted" : "resumed";
+  const next = JSON.stringify(AgentOps.next);
+  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign above is ${CampaignStates.executing} under charter r${charterRevision}, which the person already approved. When you continue this campaign's work, your first campaign call is the campaign tool with op ${next}: it returns the work unit to do now. The status above is current, so no ${AgentOps.status} call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op ${next}. This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+}
+// Upper bound of any note the template can produce (charter revisions are safe integers).
+export const MAX_QUEUE_NOTE_CHARS = campaignQueueNote("compact", Number.MAX_SAFE_INTEGER).length;
 
 type SessionOptions = { env?: NodeJS.ProcessEnv; sessionId?: string; tempRoot?: string };
 
@@ -147,7 +160,12 @@ export async function campaignContextOutput({ source, ...options }: SessionOptio
     // status.json alone is a projection, not evidence of a live campaign.
     const digest = await readSessionCampaignDigest(root);
     if (!digest || !LIVE_STATES.has(digest.state)) return "";
-    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: boundDigest(digest.text) } });
+    const executing = digest.state === CampaignStates.executing && digest.approved === true &&
+      Number.isSafeInteger(digest.charterRevision) && digest.charterRevision > 0;
+    const context = executing
+      ? `${boundDigest(digest.text)}\n\n${campaignQueueNote(source, digest.charterRevision)}`
+      : boundDigest(digest.text);
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } });
   } catch {
     return "";
   }

@@ -9,6 +9,7 @@ All notable changes to the Claude Code Console plugin (`plugins/skill-heaven-con
   - Read-only: locates the current session's disposable root via U0b's `SKILL_SUMMON_SESSION` or `skill-summon-index-v1` checks (no directory scan, no writes, no `~/.claude` access).
   - Emits the L1 `[Campaign]` digest on stdout **only** when this session has a live campaign (`RECON`, `DECISIONS`, `EXECUTING`, `CONVERGENCE`), and emits nothing otherwise.
   - Ultra controller status remains provisioned until U9.
+- Queue note (U7H, D-064): when the campaign is `EXECUTING` under an approved charter, the `resume|compact` hook prints a fixed `[Campaign queue]` note after the digest, separated by a blank line. It says the first campaign call when the agent continues is op `next` (after ToolSearch if the tool is deferred), that the status above is current, and that the note records no decision, changes no charter and grants no permission. Other live states get the digest only.
 
 ## [0.1.1] — 2026-11-04
 

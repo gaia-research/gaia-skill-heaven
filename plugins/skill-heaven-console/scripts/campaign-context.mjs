@@ -7890,6 +7890,13 @@ var TRUNCATION_MARKER = " [digest truncated]";
 function boundDigest(text3) {
   return text3.length <= MAX_DIGEST_CHARS ? text3 : text3.slice(0, MAX_DIGEST_CHARS - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
 }
+var QUEUE_NOTE_PREFIX = "[Campaign queue]";
+function campaignQueueNote(source, charterRevision) {
+  const event2 = source === "compact" ? "compacted" : "resumed";
+  const next = JSON.stringify(AgentOps.next);
+  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event2}. The campaign above is ${CampaignStates.executing} under charter r${charterRevision}, which the person already approved. When you continue this campaign's work, your first campaign call is the campaign tool with op ${next}: it returns the work unit to do now. The status above is current, so no ${AgentOps.status} call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op ${next}. This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+}
+var MAX_QUEUE_NOTE_CHARS = campaignQueueNote("compact", Number.MAX_SAFE_INTEGER).length;
 function owns(uid, expected) {
   if (expected !== void 0) return expected === uid;
   return process.getuid === void 0 || process.getuid() === uid;
@@ -7979,7 +7986,11 @@ async function campaignContextOutput({ source, ...options } = {}) {
     if (!root) return "";
     const digest = await readSessionCampaignDigest(root);
     if (!digest || !LIVE_STATES.has(digest.state)) return "";
-    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: boundDigest(digest.text) } });
+    const executing = digest.state === CampaignStates.executing && digest.approved === true && Number.isSafeInteger(digest.charterRevision) && digest.charterRevision > 0;
+    const context = executing ? `${boundDigest(digest.text)}
+
+${campaignQueueNote(source, digest.charterRevision)}` : boundDigest(digest.text);
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } });
   } catch {
     return "";
   }
@@ -8007,8 +8018,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
 export {
   CAMPAIGN_CONTEXT_SOURCES,
   MAX_DIGEST_CHARS,
+  MAX_QUEUE_NOTE_CHARS,
+  QUEUE_NOTE_PREFIX,
   boundDigest,
   campaignContextOutput,
+  campaignQueueNote,
   findLiveCampaignRoot,
   readConfinedJson
 };
