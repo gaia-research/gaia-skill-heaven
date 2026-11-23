@@ -202,8 +202,9 @@ skips those steps and reports for the orchestrator's review instead.
   `~/skill-heaven-wt/archive.sh <name> <worktree>` and close its tab when done. Ordinary
   work (editing, typecheck, `npm test`, builds) stays in the lane's own session.
 - **A lane starts no other agents.** If the unit is too big for one agent, it says so.
-- **Review (D-073, 2026-11-23): Claude Code `/code-review` at effort `medium`**, run by the
-  orchestrator on the lane's pushed HEAD, because Terra's `openai-codex` pool is fully
+- **Review (D-076, 2026-11-24): Claude Code `/code-review` at effort `medium`, run on Claude
+  Sonnet** (the orchestrator starts a Sonnet agent that runs the skill), on the lane's pushed
+  HEAD. Before D-076 the same review ran on the orchestrator's model (D-073, 2026-11-23), because Terra's `openai-codex` pool is fully
   consumed. Terra is not used for review loops until the founder says so. Before D-073:
   **Terra through `pi-reviewer`, `reviewer-shared` on `openai-codex`** (founder,
   D-056; replaces D-053's `/code-review`). The orchestrator runs it on each lane's

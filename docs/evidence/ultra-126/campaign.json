@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "active: U9 round 13 fixes in progress",
+ "status": "active: U9 round 14 (nits) in progress",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "Phase 1 round 13: /code-review medium at 8758210 found 2 important (a cancelled form and a decline inside an accepted form both read as NOT THE PROOF) and 3 nits; lane told to generate every operator fixture from the product code and prove each legitimate person path passes"
+   "status": "Phase 1 round 14: /code-review medium at aa47673 found no important issue (no false pass, no false fail); 7 nits, 4 of them fail-open against the threat model, sent back as a small round"
   },
   {
    "id": "U10",
@@ -1790,6 +1790,27 @@
    "terra": null,
    "outcome": "sent to the U9 lane as round 12",
    "risk": "a narrower text scan could miss operator-looking text the founder would want flagged; the structured-record checks still apply"
+  },
+  {
+   "id": "D-076",
+   "kind": "roster",
+   "date": "2026-11-24",
+   "team": "Claude Team",
+   "unit": "all lanes",
+   "problem": "U9 had taken 14 review rounds; /code-review forks ran on the orchestrator's model (Opus). The Tree PRs #2490 and #2492 failed the gaia-skill-tree 'Verify branch scope' check (branch prefixes infra/ and review/meta/ do not admit registry, docs/graph or src files).",
+   "options": [
+    "keep /code-review on Opus",
+    "/code-review medium on Sonnet",
+    "re-cut the Tree PRs on allowed prefixes",
+    "label skip-scope-check"
+   ],
+   "selected": "Founder: \"add skip scope . use code review medium on sonnets\". Reviews: /code-review at medium, run by a Claude Sonnet agent the orchestrator starts. Tree PRs #2490 and #2492 labelled skip-scope-check by the orchestrator on the founder's instruction. Orchestrator stopping rule for U9 (stated to the founder, not objected to): after round 14, a review with no important finding (no false pass, no false fail on a legitimate path) is accepted; remaining nits go to a follow-up list.",
+   "reason": "Founder instruction; Sonnet reviews cost less per round.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "applied",
+   "risk": "a Sonnet review may catch less than an Opus one; the founder's proof run on real logs remains the deciding test"
   }
  ],
  "blockers": [],
