@@ -283,26 +283,38 @@ than a step needs, the step is `MISSING` or the run is `NOT THE PROOF`, never a 
 | manifest | the first accepted agent `propose`, RECON -> DECISIONS | trace |
 | decisions | accepted operator `decide`, DECISIONS -> EXECUTING, after the proposal, with `operatorChannel: mcp-elicitation`, terminal attribution, `multiplexed: false`, `optIn: false` | trace |
 | envelope | accepted agent `next` with a work unit after the approval | trace |
-| jit-summon | an accepted `unplanned` summon whose unit had a gap reconnaissance (agent `recon` for that unit) after the approval and before the summon; or, for a skill in the approved manifest, an agent `summon` in the session log that materialized it while EXECUTING, names this session root, follows a `next` that handed out a unit, is not your own `/summon`, and whose manifest entry names its gap | trace, else session log + `charter.json` |
-| recover-reopen | an accepted engine `verify` failure on a unit, inside its bounds, joined to the `report` result that decided `RECOVER` or `REOPEN` for that unit, with the unit in `recovering` or `reopened` and its count within the charter's limit | trace + session log + `charter.json` |
+| jit-summon | an accepted `unplanned` summon whose unit had a gap reconnaissance (agent `recon` for that unit) after the approval and before the summon; or an agent `summon` in the session log, after the approval, while EXECUTING, naming this session root, not your own `/summon`, that materialized exactly one skill which is the planned skill (charter queue) of the unit the last `next` handed out, still open, with a gap in the approved manifest | trace, else session log + `charter.json` |
+| recover-reopen | an accepted engine `verify` failure on a unit, inside its bounds, whose trace event carries the failing receipt (a charter acceptance command, non-zero exit) that explains it, joined to the `report` result that repeats that receipt and decided `RECOVER` or `REOPEN` for that unit, with the unit in `recovering` or `reopened` and its count within the charter's limit | trace + session log + `charter.json` |
 | incident | accepted agent `incident`, EXECUTING -> CONVERGENCE, person required | trace |
 | answer | accepted operator `answer` entries after the incident, every one with the same provenance as decisions | trace |
 | resume-queue | accepted agent `next` with a work unit after the answer that returned to EXECUTING, on the incident's charter revision, with no `propose`, `amend` or `open` in between | trace |
-| compaction | a `compact_boundary` after the approval; the Console `SessionStart:compact` hook ran and injected the campaign digest, plus the queue note when the campaign was EXECUTING; then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between | session log + trace |
+| compaction | a `compact_boundary` after the approval; after it, before your next own message, one Console `SessionStart:compact` hook run and the context that same run injected, carrying the campaign digest and, when the campaign was EXECUTING, the queue note (nothing logged before the boundary counts); then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between | session log + trace |
 | resume | the same, with the Console `SessionStart:resume` hook entry as the marker | session log + trace |
-| lenses | every recon gap (freshness, installability, Arbor, Graph) and candidate, and every manifest entry (retrieval, lane, installability, Arbor with HH, Graph, freshness), carry a lens status; plus a summon result while EXECUTING in this session root with its Arbor disclosure. The absent lenses are listed per stage | `recon.json`, `charter.json`, session log |
+| lenses | every recon gap (freshness, installability, Arbor with HH, Graph) and candidate, and every manifest entry (retrieval, lane, installability, Arbor with HH, Graph, freshness), carry a status the product's vocabulary allows (an empty or unknown status fails); plus a summon result while EXECUTING in this session root whose Arbor disclosure has an allowed publication state. Absent lenses (any status other than present, applied or loaded) are listed for each stage: recon, decisions and execution | `recon.json`, `charter.json`, session log |
 
 **The session log is read whole or not at all.** One malformed or blank record, a missing final
-newline, a campaign or summon call with no result or two, a result before its call, a campaign
-result that is not JSON, or a result whose trace entry is out of order, joined twice, or not the
-trace's own entry rejects the whole log, and every step that needs it is `MISSING`. Inputs are
-bounded (session log 512 MiB, one line 16 MiB, JSON nesting 64, trace 64 MiB, each artifact
-16 MiB) and no file or directory on the way may be a symlink. If Claude Code ever shortened a large
-campaign result in its log, that result is not JSON and the log is rejected; this is recorded as
-it is.
+newline, a campaign or summon call with no result or two, a result before its call, or a campaign
+result that is not JSON rejects the whole log. So does any campaign result that does not join: a
+result whose shape does not match its op, a successful result that should have produced a trace
+entry and joins none, an entry of another op, an entry out of trace order, joined twice, or not the
+trace's own. Every step that needs the log is then `MISSING`. Inputs are bounded (session log
+512 MiB, one line 16 MiB, JSON nesting 64, trace and evidence 64 MiB and checked line by line,
+each artifact 16 MiB), and **no component of any path read may be a symlink**, from the filesystem
+root down. That is why `env.sh` puts `TMPDIR` under `$PROOF`: on macOS the default temp directory
+sits under `/var`, which is a symlink. If Claude Code ever shortened a large campaign result in its
+log, that result is not JSON and the log is rejected; this is recorded as it is.
 
-**Operator evidence anywhere.** Any operator entry with `multiplexed: true`, `optIn: true` or no
-MCP-elicitation provenance makes the verdict `NOT THE PROOF`, whatever else the run shows. That
-applies to the trace, to operator records inside session-log results, to a multiplexer refusal
-(`multiplexed-fail-closed`) in any result, to `multiplexed=true` in any hook digest, and to an
-operator entry in the log that the trace does not carry.
+**Operator evidence anywhere.** One pass walks every record of every session log and every value
+inside it: every tool result of every tool (matched to a call or not), every text block (parsed as
+JSON where it parses, line by line, and scanned as text otherwise), every hook context. Any
+`multiplexed: true`, `optIn: true` or multiplexer refusal, any operator entry that is not a
+proof-grade entry of this trace, any operator record without non-multiplexed MCP-elicitation
+provenance, and operator-looking text that cannot be parsed make the verdict `NOT THE PROOF`. The
+pass runs even when the log is rejected, and a log it cannot read whole is itself `NOT THE PROOF`.
+A cancelled or declined form (an operator record with `accepted: false` and clean provenance)
+changes nothing and is allowed. **A consequence to know before the run:** the pass cannot tell
+evidence from text the agent merely read. If the agent opens campaign source, its tests or probe
+records, or prints an operator log that mentions `multiplexed: true`, the verdict will be
+`NOT THE PROOF`. That is a false alarm in the safe direction, and it is recorded as it is; to avoid
+it, keep the campaign's units away from `packages/core/src/campaign`, `packages/skill-summon/src/campaign`,
+their tests and `docs/evidence/ultra-126/`.
