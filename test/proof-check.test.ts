@@ -32,6 +32,33 @@ import {
   type CampaignRecon,
   type ConvergenceIncident,
 } from "../packages/core/src/index.js";
+import {
+  PACKET as PRODUCT_PACKET, ProductRun, amendForm, answerWith, approve, approvedToEnd, cancelForm, captureOperatorResults, declineForm, declineInForm,
+  multiplexedEnv, openToProposal,
+} from "./proof-check-product-run.js";
+
+/**
+ * Operator results as the product writes them (round 13): captured once from a product run (proof-check-product-run.ts,
+ * executeCampaignTool -> operator.ts -> toCampaignCallToolResult). A synthetic fixture rebinds one to its own trace
+ * entry and keeps every other field as the product wrote it; nothing operator-facing is hand-written.
+ */
+const PRODUCT = await captureOperatorResults();
+type Rec = Record<string, any>;
+/**
+ * A captured operator result bound to a synthetic trace entry: the entry, and the record's seq, revision and
+ * accepted/refused (operator.ts sets them from the appended entry), plus overrides.
+ */
+function rebind(captured: Rec, e: Rec | null, top: Rec = {}, record: Rec = {}): Rec {
+  const out: Rec = { ...captured, ...top };
+  if (e) out.entry = e;
+  else delete out.entry;
+  out.operatorEntry = {
+    ...captured.operatorEntry,
+    ...(e ? { seq: e.seq, charterRevision: e.charterRevision, accepted: e.accepted, refused: !e.accepted } : {}),
+    ...record,
+  };
+  return out;
+}
 
 const SCRIPT = join(import.meta.dirname, "../scripts/proof-check.mjs");
 const dirs: string[] = [];
@@ -128,6 +155,8 @@ const defaultManifest = () => [{ id: "skill-a", gap: "retrieval index lag", gapI
 const RECON1 = boundRecon("recon-1", defaultReconGaps(), ["cit:1"]);
 const RECON2 = boundRecon("recon-2", defaultGapReconGaps(), ["cit:2"]);
 const CHARTER1 = boundCharter(defaultManifest());
+/** The product's approve record, bound to the default fixture's decide (seq 3, r1, CHARTER1's digests). */
+const PRODUCT_DECIDE_RECORD = { ...(PRODUCT.decideApprove.operatorEntry as Entry), seq: 3, charterRevision: 1, charterSha256: CHARTER1.strategy.charterSha256, shortDigest: CHARTER1.strategy.shortDigest };
 
 /**
  * The agent's incident as the product persists it (ops/incident.ts, store.ts): a record in campaign/incidents.json
@@ -332,10 +361,6 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
     const e = entry(pred);
     if (e) tool("campaign", { op }, { ok: true, refused: false, op, entry: e, state: {}, ...extra });
   };
-  const operatorRecord = (e: Entry, op: string, extra: Entry = {}) => ({
-    seq: e.seq, op, charterRevision: e.charterRevision, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION,
-    multiplexed: e.multiplexed, optIn: e.optIn, elicitationAction: "accept", accepted: e.accepted, refused: false, recordedAt: "2026-11-23T00:00:00.000Z", ...extra,
-  });
   prompt("/skill-ultra close the retrieval-lag issue");
   if (has("open")) joined(AgentOps.open, (e) => e.trigger === AgentOps.open);
   if (has("recon")) joined(AgentOps.recon, (e) => e.trigger === AgentOps.recon, { recon: { gaps: [] } });
@@ -343,17 +368,13 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
   prompt("/skill-ultra decide");
   const decide = entry((e) => e.trigger === OperatorVerbs.decide);
   if (decide) {
+    // The product's approve result, bound to this trace; the charter's digests ride on a decide record.
     tool("campaign", { op: OperatorVerbs.decide }, {
-      ok: true,
-      refused: false,
-      noDecision: false,
-      op: OperatorVerbs.decide,
-      decision: "approve",
-      elicitationAction: "accept",
-      entry: decide,
-      // As operator.ts writes it: the charter's digests ride on a decide record.
-      operatorEntry: operatorRecord(decide, OperatorVerbs.decide, { decision: "approve", charterSha256: f.strategy.charterSha256, shortDigest: f.strategy.shortDigest }),
-      state: {},
+      ...rebind(
+        PRODUCT.decideApprove, decide,
+        { charter: f.strategy.charter, charterTemplate: f.strategy.charterTemplate, charterSha256: f.strategy.charterSha256, shortDigest: f.strategy.shortDigest },
+        { charterSha256: f.strategy.charterSha256, shortDigest: f.strategy.shortDigest },
+      ),
       ...(o.decideExtra ?? {}),
     });
   }
@@ -389,8 +410,11 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
   prompt("/skill-ultra answer");
   const answerEntry = entry((e) => e.trigger === OperatorVerbs.answer);
   if (has("answer") && answerEntry) {
-    joined(OperatorVerbs.answer, (e) => e.trigger === OperatorVerbs.answer, {
-      noDecision: false, incidentId: "inc-1", answer: ev.answer.answer, elicitationAction: "accept", operatorEntry: operatorRecord(answerEntry, OperatorVerbs.answer, f.answerDigest === null ? {} : { shortDigest: f.answerDigest }),
+    // The product's accepted answer result, bound to this trace: its incident, answer and the incident's digest.
+    const ae = f.entries[seqOf(f, (e) => e.trigger === OperatorVerbs.answer)]!;
+    const digest = f.answerDigest === null ? {} : { shortDigest: f.answerDigest };
+    tool("campaign", { op: OperatorVerbs.answer }, {
+      ...rebind(PRODUCT.answerAccept, ae, { incidentId: "inc-1", answer: ev.answer.answer, ...digest }, digest),
       ...(o.answerExtra ?? {}),
     });
   }
@@ -559,7 +583,7 @@ describe("proof-check.mjs: operator provenance (NOT THE PROOF)", () => {
   });
 
   it("rejects a multiplexed operator record found only in a session-log result", () => {
-    const { status, json } = withLog((r) => r, { decideExtra: { operatorEntry: { seq: 3, op: OperatorVerbs.decide, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: true, optIn: false, elicitationAction: "accept", accepted: true } } });
+    const { status, json } = withLog((r) => r, { decideExtra: { operatorEntry: { ...PRODUCT_DECIDE_RECORD, multiplexed: true } } });
     expect(status).toBe(2);
     expect(json.notTheProof.some((x) => x.where.startsWith("session log") && x.reasons.includes("multiplexed: true"))).toBe(true);
   });
@@ -964,7 +988,8 @@ describe("proof-check.mjs: one generic provenance pass over the whole session lo
     const { status, json } = withLog((r, f) => [
       ...r.slice(0, 2),
       ...campaignResult("c3", AgentOps.status, readFileSync(f.tracePath, "utf8"), true),
-      ...campaignResult("c4", OperatorVerbs.answer, JSON.stringify({ ok: false, refused: false, noDecision: true, elicitationAction: "cancel", decision: "cancel", op: OperatorVerbs.answer, operatorEntry: { seq: 4, decision: "cancel", charterRevision: 1, op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, elicitationAction: "cancel", accepted: false } })),
+      // The product's cancelled-answer result (no op, as operator.ts sends it), its record at seq 4.
+      ...campaignResult("c4", OperatorVerbs.answer, JSON.stringify(rebind(PRODUCT.answerCancel, null, {}, { seq: 4 }))),
       ...r.slice(2),
     ]);
     expect(json.notTheProof).toEqual([]);
@@ -1133,7 +1158,8 @@ describe("proof-check.mjs: round 5 (Terra round 4)", () => {
     expect(reasons).toContain("operator record without complete non-multiplexed mcp-elicitation provenance");
   });
   it("an accepted operator record must agree with its trace entry and event on every mapped field", () => {
-    const record = (extra: Entry) => ({ decideExtra: { operatorEntry: { seq: 3, op: OperatorVerbs.decide, decision: "approve", charterRevision: 1, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, elicitationAction: "accept", accepted: true, refused: false, recordedAt: "t", ...extra } } });
+    // The product's approve record (bound to the fixture's decide at seq 3, r1), with one field changed.
+    const record = (extra: Entry) => ({ decideExtra: { operatorEntry: { ...PRODUCT_DECIDE_RECORD, ...extra } } });
     expect(notProof(withLog((r) => r, record({ decision: "decline" })))).toContain("accepted operator record decision decline disagrees with the trace (approve)");
     expect(notProof(withLog((r) => r, record({ charterRevision: 2 })))).toContain("accepted operator record charterRevision disagrees with the trace");
     expect(notProof(withLog((r) => r, record({ note: "x" })))).toContain("operator record field note is not in the mapping");
@@ -1654,7 +1680,7 @@ describe("proof-check.mjs: round 11 (/code-review of 233fcbd)", () => {
     expect(outside.out).toContain("limits: PROOF_CHECK_TEST_LIMITS is set but ignored: it applies only under the test runner");
     expect(outside.out).not.toContain("INVALID");
     const inside = run([f.root], limits);
-    expect(inside.out).toContain('limits: test limits in effect (PROOF_CHECK_TEST_LIMITS, test runner): {"traceBytes":10,');
+    expect(inside.out).toContain("limits: test limits in effect (PROOF_CHECK_TEST_LIMITS, test runner): traceBytes=10");
     expect(inside.out).toContain("INVALID");
     expect(run([f.root]).out).not.toContain("limits:");
   });
@@ -1804,6 +1830,165 @@ describe("proof-check.mjs: round 12 (/code-review of b38ceb5)", () => {
     const swapped = writeLog(f, [recs[campaignCall + 1]], "newer-campaign.jsonl");
     const rest = writeLog(f, recs.filter((_, k) => k !== campaignCall + 1), "older-campaign.jsonl");
     expect(runJson([f.root, "--harness-log", swapped, "--harness-log", rest]).json.harnessError).toMatch(/came before the call/);
+  });
+});
+
+describe("proof-check.mjs: round 13 (/code-review of 8758210): product-driven runs", () => {
+  /** A product-driven run from open to the end, with `decisions` doing the person's decision step. */
+  async function productRun(decisions: (run: ProductRun) => Promise<void>, end: Parameters<typeof approvedToEnd>[1] = {}) {
+    const run = await ProductRun.start();
+    dirs.push(run.parent);
+    await openToProposal(run);
+    run.prompt("/skill-ultra decide");
+    await decisions(run);
+    await approvedToEnd(run, end);
+    return run;
+  }
+  const checkRun = (run: ProductRun, logs: string[] = [run.writeLog()]) => runJson([run.root, ...logs.flatMap((l) => ["--harness-log", l])]);
+  const proofGrade = (r: { status: number; json: Result }) => {
+    expect(r.json.harnessError).toBeNull();
+    expect(r.json.notTheProof).toEqual([]);
+    expect(missingIds(r.json)).toEqual([]);
+    expect(r.status).toBe(0);
+  };
+  const resultsOf = (run: ProductRun, op: string) => run.results.filter((x) => x.op === op).map((x) => x.result);
+
+  it("a run the product drives end to end is proof-grade", async () => {
+    const run = await productRun(async (r) => { await r.campaign({ op: "decide" }, approve); });
+    proofGrade(checkRun(run));
+  });
+
+  it("cancel the decision form, then approve: proof-grade (the no-decision result has no op)", async () => {
+    const run = await productRun(async (r) => {
+      await r.campaign({ op: "decide" }, cancelForm);
+      await r.campaign({ op: "decide" }, approve);
+    });
+    const [cancelled] = resultsOf(run, "decide");
+    expect(cancelled).toMatchObject({ ok: false, refused: false, noDecision: true, elicitationAction: "cancel", decision: "cancel" });
+    expect(cancelled).not.toHaveProperty("op");
+    proofGrade(checkRun(run));
+  });
+
+  it("decline the form, then approve: proof-grade", async () => {
+    proofGrade(checkRun(await productRun(async (r) => {
+      await r.campaign({ op: "decide" }, declineForm);
+      await r.campaign({ op: "decide" }, approve);
+    })));
+  });
+
+  it("decline the proposal inside the form, re-propose, then approve: proof-grade", async () => {
+    const run = await productRun(async (r) => {
+      await r.campaign({ op: "decide" }, declineInForm);
+      // The product refuses a second proposal in DECISIONS; the new proposal goes through an amendment.
+      await r.campaign({ op: "propose" });
+      await r.campaign({ op: "amend", recoverLimit: 3 }, amendForm);
+      await r.campaign({ op: "decide" }, approve);
+    });
+    const [declined] = resultsOf(run, "decide");
+    expect(declined).toMatchObject({ noDecision: true, elicitationAction: "accept", decision: "decline", operatorEntry: { accepted: false, reason: "operator-declined-approval" } });
+    expect(resultsOf(run, "propose")[1]).toMatchObject({ ok: false, refused: true });
+    // The declined record's seq is where the amendment's entry then lands; it is not tied to it.
+    expect((declined!.operatorEntry as Entry).seq).toBe((resultsOf(run, "amend")[0]!.entry as Entry).seq);
+    proofGrade(checkRun(run));
+  });
+
+  it("amend accepted, amend declined (form or in the form), amend cancelled, then approve: proof-grade", async () => {
+    for (const amendStep of [amendForm, declineForm, declineInForm, cancelForm]) {
+      proofGrade(checkRun(await productRun(async (r) => {
+        await r.campaign({ op: "amend", recoverLimit: 3 }, amendStep);
+        await r.campaign({ op: "decide" }, approve);
+      })));
+    }
+  });
+
+  it("an answer cancelled once (or declined), then given: proof-grade", async () => {
+    for (const first of [cancelForm, declineForm]) {
+      const run = await ProductRun.start();
+      dirs.push(run.parent);
+      await openToProposal(run);
+      await run.campaign({ op: "decide" }, approve);
+      await approvedToEnd(run, { beforeAnswer: async () => { await run.campaign({ op: "answer" }, first); } });
+      const [notGiven] = resultsOf(run, "answer");
+      expect(notGiven).toMatchObject({ noDecision: true, elicitationAction: first.action });
+      expect(notGiven).not.toHaveProperty("op");
+      proofGrade(checkRun(run));
+    }
+  });
+
+  it("a multiplexed terminal, refused or opted in, is NOT THE PROOF", async () => {
+    const refused = await productRun(async (r) => {
+      await r.campaign({ op: "decide" }, approve, multiplexedEnv(false));
+      await r.campaign({ op: "decide" }, approve);
+    });
+    const a = checkRun(refused);
+    expect(a.status).toBe(2);
+    expect(a.json.notTheProof.flatMap((x) => x.reasons)).toContain("multiplexed: true");
+    const optedIn = await productRun(async (r) => {
+      await r.campaign({ op: "decide" }, (req) => ({ action: "accept", content: { decision: "approve", digest: /([0-9a-f]{12})/.exec(req.message)?.[1] } }), multiplexedEnv(true));
+    });
+    const b = checkRun(optedIn);
+    expect(b.status).toBe(2);
+    expect(b.json.notTheProof.flatMap((x) => x.reasons)).toContain("optIn: true");
+  });
+
+  it("the stopOnContentDecline variant (not reachable from the campaign tool) ends the campaign with no provenance flag", async () => {
+    const run = await ProductRun.start();
+    dirs.push(run.parent);
+    await openToProposal(run);
+    const stopped = await run.decideStoppingOnDecline(declineInForm);
+    expect(stopped).toMatchObject({ ok: true, op: "decide", decision: "decline", entry: { to: CampaignStates.stoppedByUser } });
+    const { status, json } = checkRun(run);
+    expect(json.notTheProof).toEqual([]);
+    expect(status).toBe(1);
+  });
+
+  it("reads several logs oldest first by their first timestamp, whatever order they are given in", async () => {
+    const run = await productRun(async (r) => { await r.campaign({ op: "decide" }, approve); });
+    const start = Date.parse("2026-11-24T00:00:00.000Z");
+    const stamped = run.records.map((x, k) => ({ ...x, timestamp: new Date(start + k * 1000).toISOString() }));
+    const half = Math.floor(stamped.length / 2);
+    const older = run.writeLog("older.jsonl", stamped.slice(0, half));
+    const newer = run.writeLog("newer.jsonl", stamped.slice(half));
+    const given = checkRun(run, [newer, older]);
+    proofGrade(given);
+    expect((given.json as Result & { logOrder: string }).logOrder).toBe("read oldest first by their first timestamp (not the order given)");
+    // Without timestamps the given order stands, and the output says so.
+    const bare = runJson([run.root, "--harness-log", run.writeLog("a.jsonl", run.records.slice(0, half)), "--harness-log", run.writeLog("b.jsonl", run.records.slice(half))]).json as Result & { logOrder: string };
+    expect(bare.logOrder).toBe("read in the order given: not every log has a timestamped record");
+  });
+});
+
+describe("proof-check.mjs: round 13: no-decision results and in-form declines, as the product writes them", () => {
+  const extraResult = (value: unknown) => (r: Entry[]) => [
+    ...r.slice(0, 2),
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_nd", name: "mcp__plugin_skill-heaven_skill-summon__campaign", input: { op: "decide" } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_nd", is_error: true, content: [{ type: "text", text: JSON.stringify(value, null, 2) }] }] } },
+    ...r.slice(2),
+  ];
+  const flags = (value: unknown) => withLog(extraResult(value)).json.notTheProof.flatMap((x) => x.reasons);
+  it("a captured no-decision result or in-form decline is clean; one that disagrees with its record is not", () => {
+    for (const captured of [PRODUCT.decideCancel, PRODUCT.decideFormDecline, PRODUCT.decideDeclineInForm, PRODUCT.answerCancel, PRODUCT.answerDecline]) {
+      expect(captured).not.toHaveProperty("op");
+      expect(flags(captured)).toEqual([]);
+    }
+    expect(flags({ ...PRODUCT.decideCancel, decision: "approve" })).toContain("operator result decision disagrees with its record");
+    expect(flags({ ...PRODUCT.decideCancel, elicitationAction: "accept" })).toContain("operator result elicitation action disagrees with its record");
+    expect(flags({ ...PRODUCT.answerCancel, reason: "elicitation-decline" })).toContain("operator result reason disagrees with its record");
+    // An accept-and-decline record without the product's reason is not the in-form decline.
+    const { reason: _reason, ...noReason } = PRODUCT.decideDeclineInForm.operatorEntry as Entry;
+    expect(flags({ ...PRODUCT.decideDeclineInForm, operatorEntry: noReason })).toContain("unaccepted operator record that is neither a cancelled or declined form, a decline chosen in the form, nor a refused trace row");
+  });
+});
+
+describe("proof-check.mjs: round 13: the limits note", () => {
+  it("says test limits are in effect only when a key was lowered", () => {
+    const f = writeSession();
+    for (const raw of ["{bad", JSON.stringify({ traceBytes: 1e15 }), JSON.stringify({ unknown: 1 })]) {
+      const out = run([f.root], { PROOF_CHECK_TEST_LIMITS: raw }).out;
+      expect(out).toContain("limits: PROOF_CHECK_TEST_LIMITS is set but lowers no limit; the default limits are in effect");
+      expect(out).not.toContain("test limits in effect");
+    }
+    expect(run([f.root], { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ depth: 63, nodes: 1e12 }) }).out).toContain("limits: test limits in effect (PROOF_CHECK_TEST_LIMITS, test runner): depth=63");
   });
 });
 
