@@ -1713,6 +1713,25 @@
    "terra": "answers U9 V2R5 (founder disposition for the tagged site lines)",
    "outcome": "site lines unchanged; disposition recorded",
    "risk": "Copy on the live site describes the controller as working before the proof; Phase 3 owns the follow-up."
+  },
+  {
+   "id": "D-072",
+   "kind": "incident",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "U9",
+   "problem": "Two things in U9's Terra loop. (1) Orchestrator error: from round 6 the first-half slice prompt (V1a5, V1a6) told Terra to read the second half's line range, because a line-range substitution in the prompt rewrite hit the wrong line. The first half of scripts/proof-check.mjs (inputs, provenance pass, join), including the round-6 fixes for V1A4 :773, :759 and :345, was last reviewed in round 5. The record filed as U9-623310e-terra-V1A5.md reviewed the second half. (2) The openai-codex pool reached its usage limit during round 7 (slice V3R6 failed with 'Codex error: The usage limit has been reached').",
+   "options": [
+    "Wait for openai-codex to reset, then re-run every slice with corrected ranges",
+    "Substitute another reviewer"
+   ],
+   "selected": "Wait. No substitute reviewer (standing rule: no quota circumvention or silent harness substitution). The V1a prompt is corrected to lines 1-1104 and points at the last valid review of that range; U9 continues its round-8 fixes meanwhile; all four slices re-run on the next HEAD once Terra answers.",
+   "reason": "Founder rules on review authority (D-056) and quota; the scoping error is the orchestrator's and is recorded so the round-6 V1A5 record is not read as a first-half review.",
+   "authority": "Orchestrator (process); standing founder rules",
+   "reversible": true,
+   "terra": "paused at the openai-codex usage limit",
+   "outcome": "U9 merge waits for a full Terra pass",
+   "risk": "Proof run waits on the quota reset."
   }
  ],
  "blockers": [],
