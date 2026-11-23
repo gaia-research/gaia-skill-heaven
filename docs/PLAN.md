@@ -75,11 +75,11 @@ says to preserve it. This lane finishes it and then stops growing.
 
 ### Carried forward
 
-The improved retrieval index, today a committed snapshot (400 skills in the `v8.29.1` refresh, including 48 unclassified Named Skills; 326 in the initial extraction) ·
-build-time expansion · BM25F ranker with exact-name fast path · explicit refusal
-and `noMatch` below the calibrated floor (current artifact FLOOR = 27.9867;
+The improved retrieval index published by the canon Tree (and pinned on `bench/fixtures/pinned-skill-index.json` for reproducible G1/G2 evaluation) ·
+BM25F ranker with exact-name fast path · explicit refusal
+and `noMatch` below the calibrated admission floor (`ADMISSION_FLOOR = 27.9867` in `packages/core/src/retrieval/floor.ts`;
 historical stages are reconciled in `EVIDENCE.md`) · reproducible evaluation ·
-a committed-snapshot read path (to be replaced: SPEC §3.3, founder ruling 2026-11-22) · freshness and coverage tooling · the negative findings
+canon Tree read order `(a) live HTTP -> (b) local Tree -> (c) persisted tree-cache -> (d) bundled last-resort snapshot`, plus local repository adapters (SPEC §3.3, founder ruling 2026-11-22) · freshness and coverage tooling · the negative findings
 (dense retrieval dropped, round-trip filter rejected, coverage split demotion) ·
 MCP `--source` and `--preview` arguments with text JSON and structuredContent
 (the pinned MCP Skills resource surface remains isolated in Lane X; its

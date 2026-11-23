@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { Bm25fRanker } from "../src/retrieval/bm25f.js";
 import { buildSkillIndex, sha256 } from "../src/retrieval/build-index.js";
 import { decide, type SummonSurface } from "../src/retrieval/decide.js";
+import { ADMISSION_FLOOR } from "../src/retrieval/floor.js";
 import { assertSkillIndex, type SkillIndex } from "../src/retrieval/schema.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -158,17 +159,18 @@ describe("explicit-name resolution (#240)", () => {
   });
 });
 
-describe("explicit-name path against the committed index", () => {
+describe("explicit-name path against the pinned Tree-shaped benchmark fixture", () => {
   const real = JSON.parse(
-    readFileSync(join(here, "..", "..", "..", "plugins", "skill-heaven", "data", "skill-index.json"), "utf8"),
+    readFileSync(join(here, "..", "bench", "fixtures", "pinned-skill-index.json"), "utf8"),
   ) as unknown;
   assertSkillIndex(real);
   const realRanker = new Bm25fRanker(real);
 
-  it("reproduces #240 offline: the named query resolves pbakaus/impeccable although the floor is above its score", () => {
+  it("reproduces #240 offline: the named query resolves pbakaus/impeccable although ADMISSION_FLOOR is above its score", () => {
     const q = "impeccable frontend design skill";
     const d = decide({ index: real, query: q, ranked: realRanker.rank(q), surface: "any" });
-    expect(real.stats.floor).toBeGreaterThan(27);
+    expect(ADMISSION_FLOOR).toBeGreaterThan(27);
+    expect(d.floor).toBe(ADMISSION_FLOOR);
     expect(d.noMatch).toBeNull();
     expect(d.admitted.map((h) => h.doc.id)).toEqual(["pbakaus/impeccable"]);
   });

@@ -226,13 +226,6 @@ Contract obligations for the index artifact, as they now stand:
 - **Staleness is disclosed.** A result says when it could not reach the Tree and how old
   the copy it used is (§7).
 
-**Not yet built.** As of 2026-11-22 the index is still built and committed in this
-repository, the code reads that committed copy for the default source, and there is no
-local-source path. Two units of the Skill Ultra plan
-(`docs/plans/2026-11-15-skill-ultra-campaign-126.md`) bring the code to this section:
-TREE-INDEX moves the build into the Tree, and U10 makes Skill Heaven read what the Tree
-publishes. Until they land, no surface may say that Skill Heaven follows the live Tree.
-
 ### 3.4 Refusal
 
 **INV-6 — Refusal is a first-class result.** When no candidate clears the

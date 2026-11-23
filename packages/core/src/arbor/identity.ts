@@ -137,8 +137,13 @@ export function assertArborIdentityContext(
       throw new ArborIdentityError(`${label}.${key} must be a non-empty string.`);
     }
   }
-  if (typeof record.commit !== "string" || !/^[a-f0-9]{40}$/u.test(record.commit)) {
-    throw new ArborIdentityError(`${label}.commit must be a 40-character commit id.`);
+  if (
+    typeof record.commit !== "string" ||
+    !/^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u.test(record.commit)
+  ) {
+    throw new ArborIdentityError(
+      `${label}.commit must be a 40-character commit id or sha256:<64-hex> source revision.`,
+    );
   }
   if (!record.skills || typeof record.skills !== "object" || Array.isArray(record.skills)) {
     throw new ArborIdentityError(`${label}.skills must be an object.`);

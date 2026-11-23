@@ -310,9 +310,17 @@ function isCanonicalTreeOrigin(source: string): boolean {
   }
 }
 
-export function isExternalUnreviewedSource(source: string): boolean {
+export function isExternalUnreviewedSource(
+  source: string,
+  canonicalTree?: boolean,
+): boolean {
+  if (canonicalTree === false) return true;
+  if (isCanonicalTreeOrigin(source)) return false;
+  if (canonicalTree === true && !/^https?:/iu.test(source.trim())) {
+    return false;
+  }
   // Index storage or Arbor availability says nothing about who curated it.
-  return !isCanonicalTreeOrigin(source);
+  return true;
 }
 
 export function resolveGateCard(params: {
@@ -322,12 +330,16 @@ export function resolveGateCard(params: {
   arbor?: GateArborReport | null;
   approvedManifest?: CampaignManifest | null;
   source: string;
+  canonicalTree?: boolean | undefined;
   payloadUninspectable?: string | undefined;
 }): SummonGateCard {
   const manifestEntry = params.approvedManifest?.entries.find(
     (entry) => entry.id === params.skillId,
   );
-  const externalUnreviewedSource = isExternalUnreviewedSource(params.source);
+  const externalUnreviewedSource = isExternalUnreviewedSource(
+    params.source,
+    params.canonicalTree,
+  );
   return Object.freeze({
     skillId: params.skillId,
     lane: classifyCardLane({

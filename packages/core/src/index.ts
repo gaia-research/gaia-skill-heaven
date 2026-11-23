@@ -209,6 +209,12 @@ export {
   type SummonSurface,
 } from "./retrieval/decide.js";
 export {
+  ADMISSION_FLOOR,
+  ADMISSION_FLOOR_CALIBRATION,
+  resolveAdmissionFloor,
+  type AdmissionFloorMetadata,
+} from "./retrieval/floor.js";
+export {
   ClassicDecisionBackend,
   CompareDecisionBackend,
   JevDecisionBackend,

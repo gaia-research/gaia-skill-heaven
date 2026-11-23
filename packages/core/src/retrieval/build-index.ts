@@ -267,6 +267,7 @@ function toIndexedSkill(
 ): IndexedSkill {
   const fingerprint = expansionFingerprint(skill);
   const links = skill.links ?? {};
+  const invocation = readInvocation(skill.invocation);
   const doc: IndexedSkill = {
     id: skill.id,
     name: skill.name,
@@ -277,7 +278,7 @@ function toIndexedSkill(
     description: skill.description ?? "",
     tags: [...(skill.tags ?? [])],
     links: typeof links.github === "string" ? { github: links.github } : {},
-    invocation: readInvocation(skill.invocation),
+    ...(invocation ? { invocation } : {}),
     installable: isInstallableLink(links),
     suiteComponents: [...(skill.suiteComponents ?? [])],
     registryOnly: skill.installable === false,
@@ -309,8 +310,8 @@ function toIndexedSkill(
   return doc;
 }
 
-function readInvocation(value: string | undefined): "any" | "model" | "human" {
-  return value === "model" || value === "human" ? value : "any";
+function readInvocation(value: string | undefined): "any" | "model" | "human" | undefined {
+  return value === "model" || value === "human" || value === "any" ? value : undefined;
 }
 
 function tokenCount(text: string): number {

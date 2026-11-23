@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "waiting for U10 and U7H (D-064)"
+   "status": "waiting for U7H (D-064)"
   },
   {
    "id": "U10",
@@ -217,7 +217,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "in progress under the Antigravity Team (Argon solo, D-061); draft PR #288, Terra loop on c72b9a2"
+   "status": "integrated 2026-11-23 (0294971 + bundle rebuild ea188db; PR #288; Terra reviewer-shared PASS on all 18 slices; D-065)"
   },
   {
    "id": "TREE-ARBOR",
@@ -247,7 +247,7 @@
   },
   {
    "id": "U7H",
-   "status": "briefed (D-064); starts when the Claude Team is active again (after U10, D-061)"
+   "status": "in progress (Claude Team, Opus lane, D-064)"
   }
  ],
  "probes": [
@@ -1574,6 +1574,25 @@
    "terra": "U7H to be reviewed by Terra reviewer-shared",
    "outcome": "lane U7H briefed (briefs/U7H.md), Opus lane per D-061",
    "risk": "A redesigned hook may still show no effect; the brief allows at most three measured designs and requires the result be recorded as measured either way."
+  },
+  {
+   "id": "D-065",
+   "kind": "acceptance",
+   "date": "2026-11-23",
+   "team": "Antigravity Team",
+   "unit": "U10",
+   "problem": "U10 reports ready: PR #288 at f933276 (code fd9da5f; f933276 adds evidence only). Built by the Antigravity Team (Neon with Hydrogen, then Argon alone after the Hydrogen quota, D-061). The branch predates U7's merge.",
+   "options": [
+    "Accept and merge into integration",
+    "Return to lane"
+   ],
+   "selected": "Accepted and merged with --no-ff (0294971). The first acceptance run on the merged tree failed two tests because U7's committed Console hook bundle includes store.ts, which U10 changed; the orchestrator rebuilt the bundle (ea188db, generated output only) and re-ran acceptance on that commit: green. The Antigravity Team's current task is done; the team is inactive and the Claude Team is active (D-061).",
+   "reason": "Terra reviewer-shared: 18 slices, every record Status PASS and Blocking findings no; each slice's files have an empty diff from the reviewed commit to fd9da5f except the generated plugins/skill-heaven/mcp/skill-summon.mjs (checked by the drift test). Uncovered changed files are deletions of four build scripts and their corpus data (moved to the Tree, TREE-INDEX) and a pinned index fixture. Static: no images, authority regression unchanged; the two privacy-grep hits are the word 'gmail' as a public skill keyword in the pinned index fixture. Acceptance at ea188db: typecheck, 138 files / 3163 tests passed (1 skipped) in unset, fixed and inherit modes, builds, no drift, tools/list summon and campaign.",
+   "authority": "Orchestrator (acceptance of evidence)",
+   "reversible": true,
+   "terra": "reviewer-shared, all 18 slices PASS",
+   "outcome": "integrated",
+   "risk": "U10 reads the Tree index produced by TREE-INDEX (gaia-skill-tree #2490), which the founder has not merged yet."
   }
  ],
  "blockers": [],

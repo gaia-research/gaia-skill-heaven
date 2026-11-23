@@ -210,7 +210,7 @@ export type CampaignCharterArsenalItem = Readonly<{
   skillId: string;
   name: string;
   lane: string;
-  invocation: string;
+  invocation: string | null;
   convergenceOnly: boolean;
   phase: string;
 }>;

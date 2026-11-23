@@ -27,7 +27,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - name: Evaluate retrieval index freshness and reconcile tracking issue
+      - name: Evaluate bundled last-resort snapshot lag against canon Tree and reconcile tracking issue
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

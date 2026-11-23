@@ -540,9 +540,9 @@ function loadIndex(): SkillIndex {
   const here = dirname(fileURLToPath(import.meta.url));
   const repoRoot = resolve(here, "../../..");
   const candidatePaths = [
+    join(here, "fixtures", "pinned-skill-index.json"),
     join(repoRoot, "plugins", "skill-heaven", "data", "skill-index.json"),
     join(here, "../../../plugins/skill-heaven/data/skill-index.json"),
-    join(here, "corpus", "skill-index.json"),
   ];
 
   for (const candidate of candidatePaths) {

@@ -5,15 +5,32 @@ import {
 } from "skill-zero";
 import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 
-import type { GaiaRegistrySource } from "./data/source.js";
+import {
+  resolveArborForIndex,
+  type ResolveArborResult,
+} from "./data/arbor-source.js";
+import {
+  DEFAULT_SKILL_SOURCE,
+  resolveCanonicalTreeBaseUrl,
+} from "./data/configured-source.js";
+import { GithubFleetSource } from "./data/fleet-source.js";
+import {
+  HttpGaiaRegistrySource,
+  InMemoryGaiaRegistrySource,
+  type GaiaRegistrySource,
+} from "./data/source.js";
 import {
   indexFromSnapshot,
+  isCanonicalTreeIndex,
   loadCommittedIndex,
   resolveIndex,
+  resolveLocalSourceIndex,
   sameSource,
   type ResolvedIndex,
 } from "./data/skill-index-source.js";
+import { LocalDirectoryGaiaRegistrySource } from "./data/local-source.js";
 import type { GaiaInstallabilityAdapter } from "./data/installability.js";
+import type { TreeCache } from "./data/tree-cache.js";
 import {
   TREE_CONTRACT_VERSION,
   flattenNamedSkills,
@@ -44,12 +61,18 @@ export type GaiaServiceOptions = {
    * build from whatever this source returns".
    */
   sourceUrl?: string | undefined;
+  legacySource?: boolean | undefined;
   /**
    * Optional Tree installability projection. Never fetched unless supplied.
    * The shared CLI/MCP factory leaves this undefined unless the operator sets
    * SKILL_SUMMON_INSTALLABILITY. Programmatic hosts may explicitly inject it.
    */
   installabilityAdapter?: Pick<GaiaInstallabilityAdapter, "apply"> | undefined;
+  env?: NodeJS.ProcessEnv | undefined;
+  fetchFn?: typeof fetch | undefined;
+  timeoutMs?: number | undefined;
+  localTreePath?: string | undefined;
+  treeCache?: TreeCache | undefined;
 };
 
 type ScoredResult = SearchResultItem & { score: number };
@@ -60,9 +83,15 @@ export class GaiaService {
   readonly #maxDataAgeMs: number;
   readonly #serverVersion: string;
   readonly #sourceUrl: string | undefined;
+  readonly #legacySource: boolean;
   readonly #installabilityAdapter:
     | Pick<GaiaInstallabilityAdapter, "apply">
     | undefined;
+  readonly #env: NodeJS.ProcessEnv | undefined;
+  readonly #fetchFn: typeof fetch | undefined;
+  readonly #timeoutMs: number | undefined;
+  readonly #localTreePath: string | undefined;
+  readonly #treeCache: TreeCache | undefined;
 
   constructor(source: GaiaRegistrySource, options: GaiaServiceOptions = {}) {
     this.#source = source;
@@ -70,32 +99,78 @@ export class GaiaService {
     this.#maxDataAgeMs = options.maxDataAgeMs ?? DEFAULT_MAX_DATA_AGE_MS;
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
+    this.#legacySource = options.legacySource === true;
     this.#installabilityAdapter = options.installabilityAdapter;
+    this.#env = options.env;
+    this.#fetchFn = options.fetchFn;
+    this.#timeoutMs = options.timeoutMs;
+    this.#localTreePath = options.localTreePath;
+    this.#treeCache = options.treeCache;
   }
 
   /**
    * The index summon ranks against (SPEC §2.2, PLAN 1.2).
    *
-   * With no override and a configured source the committed index was built
-   * from, this returns that index and touches no network at all — the point of
-   * the whole exercise. An explicit `override` names a different tree or fleet
-   * and IS resolved over the network; failing to resolve it is an error, never
-   * a quiet fallback to the configured source (SPEC §5.1).
+   * For the default Tree source, follows `(a) live HTTP -> (b) local Tree ->
+   * (c) persisted tree-cache -> (d) bundled last-resort snapshot` (unless an
+   * offline `InMemoryGaiaRegistrySource` test double without `fetchFn` was
+   * injected). An explicit non-default `override` resolves ONLY that source and
+   * fails loudly rather than falling back (SPEC §5.1).
    */
   async skillIndex(override?: string | undefined): Promise<ResolvedIndex> {
     if (override !== undefined) {
-      return this.#decorateInstallability(await resolveIndex({ source: override }));
+      return this.#decorateInstallability(
+        await resolveIndex({
+          source: override,
+          env: this.#env,
+          fetchFn: this.#fetchFn,
+          timeoutMs: this.#timeoutMs,
+          localTreePath: this.#localTreePath,
+          treeCache: this.#treeCache,
+          now: this.#now,
+        }),
+      );
     }
 
-    if (this.#sourceUrl !== undefined) {
-      const committed = await loadCommittedIndex();
-      if (sameSource(this.#sourceUrl, committed.source)) {
+    if (this.#source instanceof LocalDirectoryGaiaRegistrySource && this.#sourceUrl) {
+      return this.#decorateInstallability(
+        await resolveLocalSourceIndex(this.#sourceUrl, this.#now),
+      );
+    }
+
+    const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
+    if (
+      this.#sourceUrl !== undefined &&
+      !this.#legacySource &&
+      (sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE) ||
+        sameSource(this.#sourceUrl, treeBaseUrl))
+    ) {
+      if (
+        this.#source instanceof InMemoryGaiaRegistrySource &&
+        this.#fetchFn === undefined
+      ) {
+        const committed = await loadCommittedIndex();
+        const canonicalBundled = isCanonicalTreeIndex(committed, treeBaseUrl);
         return this.#decorateInstallability({
           index: committed,
           source: committed.source,
           origin: "committed",
-          sourceKind: "tree",
+          sourceKind: canonicalBundled ? "tree" : "unknown",
+          canonicalTree: canonicalBundled,
+          readPath: "bundled-last-resort",
         });
+      }
+      if (this.#source instanceof HttpGaiaRegistrySource) {
+        return this.#decorateInstallability(
+          await resolveIndex({
+            env: this.#env,
+            fetchFn: this.#fetchFn,
+            timeoutMs: this.#timeoutMs,
+            localTreePath: this.#localTreePath,
+            treeCache: this.#treeCache,
+            now: this.#now,
+          }),
+        );
       }
     }
 
@@ -107,6 +182,38 @@ export class GaiaService {
       source: sourceUrl,
       origin: "fetched",
       sourceKind: snapshot.source.kind,
+      canonicalTree:
+        snapshot.source.kind === "tree" &&
+        (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) ||
+          sameSource(sourceUrl, treeBaseUrl)),
+      readPath:
+        this.#source instanceof InMemoryGaiaRegistrySource
+          ? "in-memory"
+          : "explicit-source",
+    });
+  }
+
+  /**
+   * Resolve Arbor publication & identity context following the same
+   * `(a) -> (b) -> (c) -> (d)` order for canonical Tree indexes.
+   */
+  async resolveArbor(resolved: ResolvedIndex): Promise<ResolveArborResult> {
+    const isTestDoubleSource =
+      !(this.#source instanceof HttpGaiaRegistrySource) &&
+      !(this.#source instanceof GithubFleetSource) &&
+      !(this.#source instanceof LocalDirectoryGaiaRegistrySource);
+    const offlineBundledOnly =
+      isTestDoubleSource &&
+      this.#fetchFn === undefined &&
+      resolved.readPath !== "local-tree";
+    return resolveArborForIndex(resolved, {
+      env: this.#env,
+      fetchFn: this.#fetchFn,
+      timeoutMs: this.#timeoutMs,
+      localTreePath: this.#localTreePath,
+      treeCache: this.#treeCache,
+      now: this.#now,
+      offlineBundledOnly,
     });
   }
 
@@ -126,7 +233,12 @@ export class GaiaService {
     try {
       const applied = await this.#installabilityAdapter.apply(unknown, {
         source: resolved.source,
-        sourceKind: resolved.sourceKind ?? "unknown",
+        sourceKind:
+          resolved.sourceKind === "local-tree"
+            ? "tree"
+            : resolved.sourceKind === "local-repo"
+              ? "fleet"
+              : (resolved.sourceKind ?? "unknown"),
       });
       return {
         ...resolved,
