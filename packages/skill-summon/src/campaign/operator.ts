@@ -45,6 +45,7 @@ import {
   type CampaignRefusalError,
 } from "./ops/status.js";
 import {
+  formatVerbatimAcceptanceCommandBlock,
   renderControlStrategy,
   renderIncidentPacket,
   renderUnplannedSummonsSection,
@@ -531,14 +532,16 @@ function hasOperatorAmendmentOverrides(
   return false;
 }
 
-/** The acceptance commands exactly as they will be stored, one JSON string per line. */
+/** The acceptance commands verbatim as they will be stored, with unambiguous boundaries. */
 function acceptanceCommandEcho(charter: CampaignCharter): string {
   const commands = charter.acceptanceCommands ?? [];
   return (
-    `Acceptance commands, exactly as they will be stored (JSON strings, ${commands.length} item(s)):\n` +
+    `Acceptance commands, exactly as they will be stored (${commands.length} item(s)):\n` +
     (commands.length === 0
       ? "  none"
-      : commands.map((c) => `  - ${JSON.stringify(c)}`).join("\n"))
+      : commands
+          .map((c, i) => formatVerbatimAcceptanceCommandBlock(c, i, "  "))
+          .join("\n"))
   );
 }
 

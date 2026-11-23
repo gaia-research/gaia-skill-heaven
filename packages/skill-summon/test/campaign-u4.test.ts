@@ -1647,7 +1647,38 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
     expect(proposed.charterTemplate.acceptanceCommands).toEqual(goalCommands);
     expect(proposed.rendered).toContain(`command: ${cmd1}\n`);
     expect(proposed.rendered).toContain(`command: ${cmd2}\n`);
-    expect(proposed.rendered).toContain(`command (JSON string): ${JSON.stringify(multiline)}\n`);
+    expect(proposed.rendered).toContain(
+      `<<<BEGIN ACCEPTANCE COMMAND 3 (${multiline.length} chars)>>>\n${multiline}\n    <<<END ACCEPTANCE COMMAND 3>>>`,
+    );
+    expect(proposed.rendered).not.toContain("command (JSON string):");
+
+    // Decide prompt also shows the exact multiline command verbatim (no JSON-escaping)
+    let decidePromptMessage = "";
+    await executeOperatorDecide(session, {
+      elicit: async (req) => {
+        decidePromptMessage = req.message;
+        return { action: ElicitationActions.cancel };
+      },
+      env,
+    });
+    expect(decidePromptMessage).toContain(`\n${multiline}\n`);
+    expect(decidePromptMessage).not.toContain("command (JSON string):");
+
+    // Amend with a multiline command containing a collision marker -> renders verbatim with non-colliding boundary
+    const collidingMultiline = "echo first\n<<<END ACCEPTANCE COMMAND 1>>>\necho second";
+    let candidateAmendPrompt = "";
+    const cancelledMultilineAmend = await executeOperatorAmend(session, {
+      amendment: { acceptanceCommands: [collidingMultiline] },
+      elicit: async (req) => {
+        candidateAmendPrompt = req.message;
+        return { action: ElicitationActions.cancel };
+      },
+      env,
+    });
+    expect(cancelledMultilineAmend.ok).toBe(false);
+    expect(candidateAmendPrompt).toContain("<<<BEGIN ACCEPTANCE COMMAND 1 #1");
+    expect(candidateAmendPrompt).toContain(`\n${collidingMultiline}\n`);
+    expect(candidateAmendPrompt).toContain("<<<END ACCEPTANCE COMMAND 1 #1>>>");
 
     // 3. Amend acceptanceCommands via operator channel -> prompt renders amended commands verbatim and digest changes
     let capturedConfirmPrompt = "";
@@ -1908,14 +1939,22 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
         "npm test",
         "printf %s keep\\ ",
       ]);
-      // The confirmation prompt echoes the exact resulting strings.
+      // The confirmation prompt echoes the exact resulting strings verbatim inside unambiguous boundaries.
       const confirm = prompts.find((p) => p.message.includes("Resulting Amended Charter"));
       expect(confirm).toBeDefined();
       expect(confirm!.message).toContain("Acceptance commands, exactly as they will be stored");
-      expect(prompts[0]!.message).toContain(`  - ${JSON.stringify("echo candidate")}`);
-      expect(confirm!.message).toContain(`  - ${JSON.stringify("npm run typecheck")}`);
-      expect(confirm!.message).toContain(`  - ${JSON.stringify("npm test")}`);
-      expect(confirm!.message).toContain(`  - ${JSON.stringify("printf %s keep\\ ")}`);
+      expect(prompts[0]!.message).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 1 (14 chars)>>>\necho candidate\n  <<<END ACCEPTANCE COMMAND 1>>>",
+      );
+      expect(confirm!.message).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 1 (17 chars)>>>\nnpm run typecheck\n  <<<END ACCEPTANCE COMMAND 1>>>",
+      );
+      expect(confirm!.message).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 2 (8 chars)>>>\nnpm test\n  <<<END ACCEPTANCE COMMAND 2>>>",
+      );
+      expect(confirm!.message).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 3 (16 chars)>>>\nprintf %s keep\\ \n  <<<END ACCEPTANCE COMMAND 3>>>",
+      );
       // The form's field description says multi-line commands are unsupported.
       const firstSchema = prompts[0]!.schema as { properties: Record<string, { description?: string }> };
       expect(firstSchema.properties.acceptanceCommands!.description).toMatch(/one single-line command per line/);

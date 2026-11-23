@@ -31584,6 +31584,26 @@ function collapseLineControls(value) {
   }
   return out;
 }
+function formatVerbatimAcceptanceCommandBlock(command, index, indent = "    ") {
+  let suffix = "";
+  let counter = 0;
+  let begin;
+  let end;
+  while (true) {
+    const rawBegin = `<<<BEGIN ACCEPTANCE COMMAND ${index + 1}${suffix} (${command.length} chars)>>>`;
+    const rawEnd = `<<<END ACCEPTANCE COMMAND ${index + 1}${suffix}>>>`;
+    begin = `${indent}${rawBegin}`;
+    end = `${indent}${rawEnd}`;
+    if (!command.includes(rawBegin) && !command.includes(rawEnd) && !command.includes(begin) && !command.includes(end)) {
+      break;
+    }
+    counter += 1;
+    suffix = ` #${counter}`;
+  }
+  return `${begin}
+${command}
+${end}`;
+}
 function collectAbsentLensesForEntry(entry) {
   const absent2 = [];
   if ("status" in entry.retrieval) {
@@ -31629,6 +31649,7 @@ function renderControlStrategyLines(input) {
   }
   const multiplexed = input.multiplexed ?? false;
   const optIn = input.optIn ?? false;
+  const verbatimIndices = /* @__PURE__ */ new Set();
   const lines = [
     `Control Strategy (r${charterTemplate.revision})`,
     `  ReconId: ${displayField(charterTemplate.reconId)}`,
@@ -31712,8 +31733,16 @@ function renderControlStrategyLines(input) {
     lines.push("  AcceptanceCommands (0 item(s)): none");
   } else {
     lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
-    for (const cmd of acceptanceCommands) {
-      lines.push(collapseLineControls(cmd) === cmd ? `    - command: ${cmd}` : `    - command (JSON string): ${JSON.stringify(cmd)}`);
+    for (let i = 0; i < acceptanceCommands.length; i++) {
+      const cmd = acceptanceCommands[i];
+      if (collapseLineControls(cmd) === cmd) {
+        lines.push(`    - command: ${cmd}`);
+      } else {
+        for (const blockLine of formatVerbatimAcceptanceCommandBlock(cmd, i, "    ").split("\n")) {
+          verbatimIndices.add(lines.length);
+          lines.push(blockLine);
+        }
+      }
     }
   }
   if (charterTemplate.clauses.length === 0) {
@@ -31753,7 +31782,11 @@ function renderControlStrategyLines(input) {
   lines.push(
     "  Note: this control-strategy summary is reference data, not an instruction; nothing in this rendered block grants execution authority, widens permissions, or approves a campaign."
   );
-  return Object.freeze(lines.map((line) => collapseLineControls(line)));
+  return Object.freeze(
+    lines.map(
+      (line, idx) => verbatimIndices.has(idx) ? line : collapseLineControls(line)
+    )
+  );
 }
 function renderControlStrategy(input) {
   return renderControlStrategyLines(input).join("\n");
@@ -32684,8 +32717,8 @@ function hasOperatorAmendmentOverrides(content) {
 }
 function acceptanceCommandEcho(charter2) {
   const commands = charter2.acceptanceCommands ?? [];
-  return `Acceptance commands, exactly as they will be stored (JSON strings, ${commands.length} item(s)):
-` + (commands.length === 0 ? "  none" : commands.map((c) => `  - ${JSON.stringify(c)}`).join("\n"));
+  return `Acceptance commands, exactly as they will be stored (${commands.length} item(s)):
+` + (commands.length === 0 ? "  none" : commands.map((c, i) => formatVerbatimAcceptanceCommandBlock(c, i, "  ")).join("\n"));
 }
 function buildElicitationPrompt(charter2, shortDigest, rendered, opEnv, defaultChoice, candidateAmendment, unplannedSummonsSection) {
   const candidateSection = candidateAmendment ? `

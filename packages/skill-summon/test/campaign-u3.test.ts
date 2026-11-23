@@ -1418,8 +1418,12 @@ describe("U3 charter, decisions step, and MCP elicitation operator channel", () 
       expect(promptsSeen).toHaveLength(2);
       expect(promptsSeen[1]).toContain("Resulting Amended Charter (r2, resulting shortDigest:");
       expect(promptsSeen[1]).toContain("Acceptance commands, exactly as they will be stored");
-      expect(promptsSeen[1]).toContain(JSON.stringify("npm run typecheck"));
-      expect(promptsSeen[1]).toContain(JSON.stringify("printf %s verified\\ "));
+      expect(promptsSeen[1]).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 1 (17 chars)>>>\nnpm run typecheck\n  <<<END ACCEPTANCE COMMAND 1>>>",
+      );
+      expect(promptsSeen[1]).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 2 (20 chars)>>>\nprintf %s verified\\ \n  <<<END ACCEPTANCE COMMAND 2>>>",
+      );
       expect(wrongDigestRes.ok).toBe(false);
       expect(wrongDigestRes.refused).toBe(true);
       expect(wrongDigestRes.state.charterRevision).toBe(1);
