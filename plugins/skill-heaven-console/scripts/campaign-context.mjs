@@ -7728,6 +7728,11 @@ var LIVE_STATES = /* @__PURE__ */ new Set([
 var MAX_INDEX_BYTES = 64 * 1024;
 var MAX_INDEX_ROOTS = 16;
 var MAX_MANIFEST_BYTES = 1024 * 1024;
+var MAX_DIGEST_CHARS = 2e3;
+var TRUNCATION_MARKER = " [digest truncated]";
+function boundDigest(text3) {
+  return text3.length <= MAX_DIGEST_CHARS ? text3 : text3.slice(0, MAX_DIGEST_CHARS - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
+}
 function owns(uid) {
   return process.getuid === void 0 || process.getuid() === uid;
 }
@@ -7815,7 +7820,7 @@ async function campaignContextOutput({ source, ...options } = {}) {
     if (!root) return "";
     const digest = await readSessionCampaignDigest(root);
     if (!digest || !LIVE_STATES.has(digest.state)) return "";
-    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: digest.text } });
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: boundDigest(digest.text) } });
   } catch {
     return "";
   }
@@ -7842,6 +7847,8 @@ async function main() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
 export {
   CAMPAIGN_CONTEXT_SOURCES,
+  MAX_DIGEST_CHARS,
+  boundDigest,
   campaignContextOutput,
   findLiveCampaignRoot,
   readConfinedJson

@@ -16,6 +16,13 @@ const LIVE_STATES = new Set<CampaignStateName>([
 const MAX_INDEX_BYTES = 64 * 1024;
 const MAX_INDEX_ROOTS = 16;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
+// The digest can carry skill ids from unplanned summons; bound what is injected into the model context.
+export const MAX_DIGEST_CHARS = 2000;
+const TRUNCATION_MARKER = " [digest truncated]";
+
+export function boundDigest(text: string): string {
+  return text.length <= MAX_DIGEST_CHARS ? text : text.slice(0, MAX_DIGEST_CHARS - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
+}
 
 type SessionOptions = { env?: NodeJS.ProcessEnv; sessionId?: string; tempRoot?: string };
 
@@ -133,7 +140,7 @@ export async function campaignContextOutput({ source, ...options }: SessionOptio
     // status.json alone is a projection, not evidence of a live campaign.
     const digest = await readSessionCampaignDigest(root);
     if (!digest || !LIVE_STATES.has(digest.state)) return "";
-    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: digest.text } });
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: boundDigest(digest.text) } });
   } catch {
     return "";
   }

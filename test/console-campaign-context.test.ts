@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { CampaignStates, OperatorVerbs, createCampaignOperatorAdapter, createCampaignOperatorEvent } from "../packages/core/src/index.js";
-import { campaignContextOutput, readConfinedJson } from "../packages/console/src/campaign-context.js";
+import { MAX_DIGEST_CHARS, boundDigest, campaignContextOutput, readConfinedJson } from "../packages/console/src/campaign-context.js";
 import { executeOpen } from "../packages/skill-summon/src/campaign/ops/open.js";
 import { readSessionCampaignDigest } from "../packages/skill-summon/src/campaign/ops/status.js";
 import { CampaignStore } from "../packages/skill-summon/src/campaign/store.js";
@@ -203,4 +203,17 @@ test("retrying does not weaken the refusals: symlink, non-regular file and overs
   await expect(readConfinedJson(root, "session.json", 1024 * 1024, {
     beforeOpen: () => { rmSync(join(root, "session.json")); symlinkSync(join(outside, "real.json"), join(root, "session.json")); },
   })).rejects.toThrow();
+});
+
+test("the injected digest is bounded and says so when truncated; a normal digest is untouched", async () => {
+  const { tempRoot, root } = await fixture();
+  const digest = await readSessionCampaignDigest(root);
+  expect(digest!.text.length).toBeLessThan(MAX_DIGEST_CHARS);
+  expect(boundDigest(digest!.text)).toBe(digest!.text);
+  const long = `[Campaign] state=EXECUTING \u00b7 unplanned=${"owner/skill-".repeat(400)}`;
+  const bounded = boundDigest(long);
+  expect(bounded.length).toBe(MAX_DIGEST_CHARS);
+  expect(bounded.endsWith("[digest truncated]")).toBe(true);
+  expect(bounded.startsWith("[Campaign] state=EXECUTING")).toBe(true);
+  expect(JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext).toBe(digest!.text);
 });
