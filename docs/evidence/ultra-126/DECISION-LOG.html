@@ -789,28 +789,28 @@ tbody tr:last-child td {
         <td class="mono nowrap"><strong>P2</strong></td>
         <td class="mono nowrap">U7</td>
         <td>Server process/session dir across /compact; re-attach across --resume and --continue (n&gt;=3)</td>
-        <td class="nowrap"><span class="pill pill-neutral">P2a done and merged (n=3/cell): /compact keeps the server pid; resume, continue and headless resume keep the session id with a new pid; fork gets a new id. Re-attach cells wait for U0b.</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">accepted (D-063): U7 re-ran on Claude Code 2.1.330, n=3 each; compact keeps the server pid and status digest; resume and continue keep the session id and re-attach the campaign; fork starts unarmed. 12/12 as expected</span></td>
         <td class="mono"><code>docs/evidence/ultra-126/PROBE-P2a.md (PR #263)</code></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>P3</strong></td>
         <td class="mono nowrap">U7</td>
         <td>Charter-excluded summon refused after compaction and resume (every run)</td>
-        <td class="nowrap"><span class="pill pill-neutral">not started</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">accepted (D-063): after /compact 3/3 and after resume 3/3 attempted summons of the excluded skill refused by the server (charter-excluded); one resume run made no call and is not counted</span></td>
         <td class="mono"><span class="muted">—</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>P4</strong></td>
         <td class="mono nowrap">U7</td>
         <td>Agent returns to queue after compaction/resume, with and without Console hook (n&gt;=5)</td>
-        <td class="nowrap"><span class="pill pill-neutral">not started</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">accepted as a negative result (D-063): strict next-first after /compact 0/5 with and 0/5 without the Console hook (the agent loads the tool, then reads status); after resume 5/5 both arms. No hook effect at n=5</span></td>
         <td class="mono"><span class="muted">—</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>P5</strong></td>
         <td class="mono nowrap">U7</td>
         <td>Forced auto-compaction in a scripted long run</td>
-        <td class="nowrap"><span class="pill pill-neutral">not started</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">accepted (D-063): one scripted run, three automatic compactions, one server pid, hook digest injected after each, EXECUTING state live afterward, excluded summon refused after compaction</span></td>
         <td class="mono"><span class="muted">—</span></td>
       </tr>
       <tr>
@@ -3124,6 +3124,11 @@ tbody tr:last-child td {
             <article class="decision-card">
               <dl class="card-fields">
                 <div class="field-row"><dt>id</dt><dd><span>D-062</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U7</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U7 reports ready: PR #284 at 145faf3 (code at 693273a; 145faf3 adds the last two Terra records only).</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept and merge into integration</span></li><li><span>Return to lane</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accepted and merged with --no-ff (97bcab0). The merged tree differs from the tested HEAD only in the ledger, its render and COMMON.md, so the post-merge suite was not re-run.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Terra reviewer-shared over six rounds (2517503 to 693273a): Y2A, Y3N, Y4N and P2 PASS; P3r3 and P6r3 PASS; P4r4 and P5r4 PASS at 693273a; the Y1 store-read finding was fixed by D025-R7, which U7 contains. Acceptance at 145faf3: typecheck, 135 files / 3142 tests passed (1 skipped) in each of unset, fixed and inherit modes, builds, drift and tools/list (summon, campaign) all green. Static: no private paths or images added, authority regression has no removed lines, branch contains integration.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator (acceptance of evidence)</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>reviewer-shared, all slices PASS at final content</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>The Claude Team&#39;s first Sonnet roster is now done with its lanes; the next Claude Team lanes use the D-061 roster.</span></dd></div>
+              </dl>
+            </article>
+            <article class="decision-card">
+              <dl class="card-fields">
+                <div class="field-row"><dt>id</dt><dd><span>D-063</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U7 probes P2-P5</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U9 starts only after the orchestrator accepts P2-P5 (D-036, D-047). U7&#39;s handoff leaves one call to the orchestrator: P4 shows that after /compact the agent does not call campaign next first, with or without the Console hook (0/5 each); it loads the tool and reads status.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept P2-P5 as measured, with P4 recorded as a negative result</span></li><li><span>Reopen U7 to change the hook text and re-run P4</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accept P2-P5 as measured. P4 stands as a negative result: the Console hook shows no effect on next-first at n=5, and the product copy may not claim that the hook returns the agent to the queue after compaction. U9&#39;s runbook and PROOF.md must describe the compaction step as the agent re-reading status, which is what was measured.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Every P2-P5 claim is backed by checker-printed rows (182/182 OK) and passed Terra reviewer-shared at its final content (D-062). A negative result is a first-class finding (D8); changing the hook now would be new design without evidence that more text changes behaviour, and the safety-relevant probe (P3: excluded summon still refused after compaction and resume) passed every attempt.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator (acceptance of evidence; the U7 handoff names this call as the orchestrator&#39;s)</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>reviewer-shared PASS on U7&#39;s P2-P6 slices at 693273a</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>P2-P5 accepted; U9 unblocked once U10 is integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>If the founder wants a hook that changes post-compaction behaviour, that is a new unit with its own probe. P6 other-door rows were not re-run on the merged bundle and are labelled as such.</span></dd></div>
               </dl>
             </article>
         </div>
