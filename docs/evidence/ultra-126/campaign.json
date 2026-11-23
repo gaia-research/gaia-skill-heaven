@@ -1398,6 +1398,64 @@
    "terra": "not applicable under the Claude Team (D-053)",
    "outcome": "integrated",
    "risk": "F21 (session index vs P3) still awaits the founder. Tree-skill classification now comes from the skill's own source flag and the charter; Arbor claims are consumed per U10, still to build."
+  },
+  {
+   "id": "D-056",
+   "kind": "founder",
+   "date": "2026-11-23",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "A side note to the founder: under D-053 the orchestrator's final /code-review rounds on D025-R2 and D025-R6 were low effort (R6's took about 15 seconds and 3 tool calls) after each medium round had found new important defects, and both lanes were then accepted and merged (D-054, D-055).",
+   "options": [
+    "Keep /code-review",
+    "Medium /code-review of the integration branch",
+    "Terra via pi-reviewer"
+   ],
+   "selected": "Reviews move to Terra through pi-reviewer, agent reviewer-shared (openai-codex/gpt-6.1-terra:high). The orchestrator re-reviews everything D025-R2 and D025-R6 changed since the last Terra read (a19f248), on the integration HEAD, in two-file slices; defects found go to a repair lane before U10 builds on them.",
+   "reason": "Founder's words: \"Well.. ok use the pi-reviewer (terra shared openai-codex) for reviews.\" Orchestrator's own error: switching to low effort to make reviews converge was a cost judgment that thinned the gate exactly where the medium rounds kept finding defects; D-054 and D-055 recorded the low passes as passes without saying how thin they were.",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "reviewer-shared, openai-codex",
+   "outcome": "COMMON.md Claude Team review bullet rewritten; Terra delta slices T1–T11 over the R2/R6 changes queued",
+   "risk": "D-054 and D-055 stand as merges but their review gate is reopened by this decision until the Terra slices report. openai-codex was exhausted on 2026-11-22; if it is capped, the slices wait and the founder is told."
+  },
+  {
+   "id": "D-057",
+   "kind": "founder",
+   "date": "2026-11-23",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "New roster; Antigravity pools open again.",
+   "options": [
+    "Antigravity Team",
+    "Keep Claude Team"
+   ],
+   "selected": "Antigravity Team active: one agy pane, a Neon orchestrator at effort high running lanes through Hydrogen High agents; any agent may run pi-reviewer as long as it is the approved openai-codex reviewer (reviewer-shared). The Claude Team's two running Sonnet lanes (U7, TREE-INDEX) finish and are then decommissioned until further notice; nothing ongoing is stopped. Orchestrator dispatches: D025-R7 (repair the Terra delta-slice findings on the D025-R2/R6 merges, D-056) and TREE-ARBOR to the Neon team; U10 and U9 follow when their inputs land.",
+   "reason": "Founder's words: \"agy lanes are open for sessions moving forward. DO NOT stop any ongoing agents. New roster (temporary of course), agy, /herdr-dispatch -> ONE agy team at a time. Neon Orchestrator + Hydrogen agents only. pi-reviewer rules still apply--ANY agent can run a reviewer as long as it is the approved openai-codex agent. Again, ONE agy pane ONLY, but it can run multiple lanes as long as Neon orchestrator is briefed. Neon High + Hydrogen High setup. Sonnet decommissioned AFTER they are done until further notice.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "reviewer-shared, openai-codex",
+   "outcome": "COMMON.md Teams updated; Antigravity Team section added",
+   "risk": "Terra delta slices T1, T2, T5, T6, T7, T10 found blocking defects in the merged D025-R2/R6 code; T4, T9, T11 were incomplete and are being re-run split (T4a/b, T9a/b, T11a/b). U10 must not start until D025-R7 is merged."
+  },
+  {
+   "id": "D-058",
+   "kind": "acceptance",
+   "date": "2026-11-23",
+   "team": "Antigravity Team",
+   "unit": "TREE-ARBOR",
+   "problem": "TREE-ARBOR reports ready: gaia-skill-tree draft PR #2492 into dev/arbor-ultra-126, HEAD 52c14483205083ec93092cf22240bcdb3a9fcba7.",
+   "options": [
+    "Accept for the founder's review",
+    "Return to lane"
+   ],
+   "selected": "Accepted as ready for the founder's review; not merged (the founder merges dev/arbor-ultra-126 together with #256). 23 conditional human-led claims proposed (support expert-declared, the contract's value), 41 of the 64 candidates not declared with reasons, 2 already covered and untouched. 142 files: Arbor sources, generated projections, the handoff and reviews, and one test change.",
+   "reason": "Terra (reviewer-shared, openai-codex) cleared code/data commit c5e9852bc in three batches (batch 2: 0 blocking, 1 non-blocking warning on hikari9/office-submit's condition, left for the founder); 52c1448 adds only the handoff and reviews. Orchestrator checks: no file under registry/named or registry/nodes; only non-Arbor file changed is tests/test_arbor_committed_store.py, where commit-pinned subjects may carry status immutable-ref instead of baseline-observed and a new applicable-is-true assertion is added (flagged in the handoff for the founder); privacy grep 0; CI green except the accepted branch-scope check (D-050); skip-scope-check not added.",
+   "authority": "Orchestrator (acceptance of evidence); merge is the founder's",
+   "reversible": true,
+   "terra": "reviewer-shared, 3 batches, cleared",
+   "outcome": "ready for the founder",
+   "risk": "For the founder: the test change in tests/test_arbor_committed_store.py, and the hikari9/office-submit warning. Arbor declarations are the founder's to admit."
   }
  ],
  "blockers": [],
