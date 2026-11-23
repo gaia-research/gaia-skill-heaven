@@ -1,4 +1,6 @@
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -136,5 +138,20 @@ describe("session binding is a best-effort step after the committed open (review
     const before = readFileSync(bindingPath, "utf8");
     await CampaignStore.load(session.root);
     expect(readFileSync(bindingPath, "utf8")).toBe(before);
+  });
+
+  it("T4 (F23): binding helpers are private to store.ts and CampaignStore refuses unvalidated roots before any binding write", async () => {
+    const storeModule = (await import("../src/campaign/store.js")) as Record<string, unknown>;
+    expect(storeModule.ensureCampaignSessionBindingBestEffort).toBeUndefined();
+    expect(storeModule.writeCampaignSessionBindingIfPresent).toBeUndefined();
+
+    const unvalidatedDir = await mkdtemp(path.join(tmpdir(), "not-a-session-root-"));
+    tempDirs.push(unvalidatedDir);
+    await expect(CampaignStore.load(unvalidatedDir)).rejects.toThrow(
+      /not a direct child of the OS temp directory|not a disposable session directory|not an existing disposable session directory/u,
+    );
+    expect(
+      existsSync(path.join(unvalidatedDir, CAMPAIGN_DIR_NAME, CAMPAIGN_SESSION_BINDING_FILE)),
+    ).toBe(false);
   });
 });

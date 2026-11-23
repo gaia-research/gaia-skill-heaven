@@ -5393,7 +5393,7 @@ export class SessionManifestUnavailableError extends Error {
  * failure leaves the campaign unbound (replay then refuses and says why), it does
  * not corrupt the store.
  */
-export async function ensureCampaignSessionBindingBestEffort(
+async function ensureCampaignSessionBindingBestEffort(
   sessionRoot: string,
   campaignDir: string,
   seq0Line: PersistedCampaignTraceLine,
@@ -5413,11 +5413,19 @@ export async function ensureCampaignSessionBindingBestEffort(
   }
 }
 
-export async function writeCampaignSessionBindingIfPresent(
+async function writeCampaignSessionBindingIfPresent(
   sessionRoot: string,
   campaignDir: string,
   seq0Line: PersistedCampaignTraceLine,
 ): Promise<void> {
+  await assertCampaignSessionRoot(sessionRoot);
+  const expectedCampaignDir = path.join(sessionRoot, CAMPAIGN_DIR_NAME);
+  if (path.resolve(campaignDir) !== path.resolve(expectedCampaignDir)) {
+    throw new Error(
+      `Campaign directory ${campaignDir} does not match ${expectedCampaignDir}.`,
+    );
+  }
+  await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   const manifestPath = path.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
   await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
   let rawManifest: string;
