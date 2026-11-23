@@ -142,6 +142,19 @@ const summonOutputSchema = z.object({
     stale: z.boolean(),
     indexOrigin: z.enum(["committed", "fetched"]),
     source: z.string(),
+    readPath: z
+      .enum([
+        "live-http",
+        "local-tree",
+        "persisted-cache",
+        "bundled-last-resort",
+        "explicit-source",
+        "in-memory",
+      ])
+      .optional(),
+    canonicalTree: z.boolean().optional(),
+    sourceRevision: z.string().optional(),
+    cachedAt: z.string().optional(),
     installability: z
       .object({
         status: z.enum(["not-configured", "applied", "not-applicable", "unavailable"]),
@@ -551,6 +564,7 @@ export function createSkillSummonMcpServer({
             > | null;
           } | null = null;
           let txSource = "";
+          let txCanonicalTree: boolean | undefined;
           let primarySkillId: string | undefined;
           const requestPathFor = (skillId: string): GateRequestPath =>
             trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId === skillId
@@ -579,6 +593,7 @@ export function createSkillSummonMcpServer({
               arbor: candidate.arbor,
               approvedManifest,
               source: txSource,
+              canonicalTree: txCanonicalTree,
               ...(candidate.payloadUninspectable !== undefined
                 ? { payloadUninspectable: candidate.payloadUninspectable }
                 : {}),
@@ -688,6 +703,7 @@ export function createSkillSummonMcpServer({
             }) => {
               if (!txActive) return { allow: true };
               txSource = ranking.source;
+              txCanonicalTree = ranking.canonicalTree;
 
               const topId = topRanked?.doc?.id ?? topRanked?.skill?.id;
               const topWasFiltered =
@@ -703,6 +719,7 @@ export function createSkillSummonMcpServer({
                     ? txActive.charterStrategy?.manifest ?? null
                     : null,
                   source: txSource,
+                  canonicalTree: txCanonicalTree,
                 });
                 const topExcluded =
                   txActive.store.state.charter?.excludedSkills?.includes(topId) ??

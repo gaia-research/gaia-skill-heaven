@@ -5,7 +5,12 @@ import {
 } from "skill-zero";
 import { SUPPORTED_PROTOCOL_VERSIONS } from "@modelcontextprotocol/sdk/types.js";
 
-import type { GaiaRegistrySource } from "./data/source.js";
+import {
+  resolveArborForIndex,
+  type ResolveArborResult,
+} from "./data/arbor-source.js";
+import { DEFAULT_SKILL_SOURCE } from "./data/configured-source.js";
+import { InMemoryGaiaRegistrySource, type GaiaRegistrySource } from "./data/source.js";
 import {
   indexFromSnapshot,
   loadCommittedIndex,
@@ -16,6 +21,7 @@ import {
 } from "./data/skill-index-source.js";
 import { LocalDirectoryGaiaRegistrySource } from "./data/local-source.js";
 import type { GaiaInstallabilityAdapter } from "./data/installability.js";
+import type { TreeCache } from "./data/tree-cache.js";
 import {
   TREE_CONTRACT_VERSION,
   flattenNamedSkills,
@@ -52,6 +58,11 @@ export type GaiaServiceOptions = {
    * SKILL_SUMMON_INSTALLABILITY. Programmatic hosts may explicitly inject it.
    */
   installabilityAdapter?: Pick<GaiaInstallabilityAdapter, "apply"> | undefined;
+  env?: NodeJS.ProcessEnv | undefined;
+  fetchFn?: typeof fetch | undefined;
+  timeoutMs?: number | undefined;
+  localTreePath?: string | undefined;
+  treeCache?: TreeCache | undefined;
 };
 
 type ScoredResult = SearchResultItem & { score: number };
@@ -65,6 +76,11 @@ export class GaiaService {
   readonly #installabilityAdapter:
     | Pick<GaiaInstallabilityAdapter, "apply">
     | undefined;
+  readonly #env: NodeJS.ProcessEnv | undefined;
+  readonly #fetchFn: typeof fetch | undefined;
+  readonly #timeoutMs: number | undefined;
+  readonly #localTreePath: string | undefined;
+  readonly #treeCache: TreeCache | undefined;
 
   constructor(source: GaiaRegistrySource, options: GaiaServiceOptions = {}) {
     this.#source = source;
@@ -73,37 +89,70 @@ export class GaiaService {
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
     this.#installabilityAdapter = options.installabilityAdapter;
+    this.#env = options.env;
+    this.#fetchFn = options.fetchFn;
+    this.#timeoutMs = options.timeoutMs;
+    this.#localTreePath = options.localTreePath;
+    this.#treeCache = options.treeCache;
   }
 
   /**
    * The index summon ranks against (SPEC §2.2, PLAN 1.2).
    *
-   * With no override and a configured source the committed index was built
-   * from, this returns that index and touches no network at all — the point of
-   * the whole exercise. An explicit `override` names a different tree or fleet
-   * and IS resolved over the network; failing to resolve it is an error, never
-   * a quiet fallback to the configured source (SPEC §5.1).
+   * For the default Tree source, follows `(a) live HTTP -> (b) local Tree ->
+   * (c) persisted tree-cache -> (d) bundled last-resort snapshot` (unless an
+   * offline `InMemoryGaiaRegistrySource` test double without `fetchFn` was
+   * injected). An explicit non-default `override` resolves ONLY that source and
+   * fails loudly rather than falling back (SPEC §5.1).
    */
   async skillIndex(override?: string | undefined): Promise<ResolvedIndex> {
     if (override !== undefined) {
-      return this.#decorateInstallability(await resolveIndex({ source: override }));
+      return this.#decorateInstallability(
+        await resolveIndex({
+          source: override,
+          env: this.#env,
+          fetchFn: this.#fetchFn,
+          timeoutMs: this.#timeoutMs,
+          localTreePath: this.#localTreePath,
+          treeCache: this.#treeCache,
+          now: this.#now,
+        }),
+      );
     }
 
-    if (this.#sourceUrl !== undefined) {
-      const committed = await loadCommittedIndex();
-      if (sameSource(this.#sourceUrl, committed.source)) {
+    if (this.#source instanceof LocalDirectoryGaiaRegistrySource && this.#sourceUrl) {
+      return this.#decorateInstallability(
+        await resolveLocalSourceIndex(this.#sourceUrl, this.#now),
+      );
+    }
+
+    if (
+      this.#sourceUrl !== undefined &&
+      sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE)
+    ) {
+      if (
+        this.#source instanceof InMemoryGaiaRegistrySource &&
+        this.#fetchFn === undefined
+      ) {
+        const committed = await loadCommittedIndex();
         return this.#decorateInstallability({
           index: committed,
           source: committed.source,
           origin: "committed",
           sourceKind: "tree",
+          canonicalTree: true,
+          readPath: "bundled-last-resort",
         });
       }
-    }
-
-    if (this.#source instanceof LocalDirectoryGaiaRegistrySource && this.#sourceUrl) {
       return this.#decorateInstallability(
-        await resolveLocalSourceIndex(this.#sourceUrl),
+        await resolveIndex({
+          env: this.#env,
+          fetchFn: this.#fetchFn,
+          timeoutMs: this.#timeoutMs,
+          localTreePath: this.#localTreePath,
+          treeCache: this.#treeCache,
+          now: this.#now,
+        }),
       );
     }
 
@@ -115,6 +164,34 @@ export class GaiaService {
       source: sourceUrl,
       origin: "fetched",
       sourceKind: snapshot.source.kind,
+      canonicalTree:
+        snapshot.source.kind === "tree" &&
+        sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
+      readPath:
+        this.#source instanceof InMemoryGaiaRegistrySource
+          ? "in-memory"
+          : "explicit-source",
+    });
+  }
+
+  /**
+   * Resolve Arbor publication & identity context following the same
+   * `(a) -> (b) -> (c) -> (d)` order for canonical Tree indexes.
+   */
+  async resolveArbor(resolved: ResolvedIndex): Promise<ResolveArborResult> {
+    const offlineBundledOnly =
+      this.#source instanceof InMemoryGaiaRegistrySource &&
+      this.#fetchFn === undefined &&
+      this.#sourceUrl !== undefined &&
+      sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE);
+    return resolveArborForIndex(resolved, {
+      env: this.#env,
+      fetchFn: this.#fetchFn,
+      timeoutMs: this.#timeoutMs,
+      localTreePath: this.#localTreePath,
+      treeCache: this.#treeCache,
+      now: this.#now,
+      offlineBundledOnly,
     });
   }
 

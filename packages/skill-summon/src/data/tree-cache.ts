@@ -52,6 +52,7 @@ export type TreeCacheOptions = {
   root?: string | undefined;
   /** Override max bytes (defaults to `SKILL_SUMMON_CACHE_MAX_MB` / 16 MiB). */
   maxBytes?: number | undefined;
+  env?: NodeJS.ProcessEnv | undefined;
   now?: (() => Date) | undefined;
 };
 
@@ -81,9 +82,9 @@ export class TreeCache {
   readonly #now: () => Date;
 
   constructor(opts: TreeCacheOptions = {}) {
-    this.root = opts.root ?? payloadCacheRoot();
+    this.root = opts.root ?? opts.env?.SKILL_SUMMON_CACHE_DIR ?? payloadCacheRoot();
     this.cacheDir = path.join(this.root, TREE_CACHE_DIR_NAME);
-    this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes();
+    this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes(opts.env);
     if (!Number.isFinite(this.maxBytes) || this.maxBytes < 0) {
       throw new Error(
         `Tree cache size must be non-negative, got: ${this.maxBytes}`,

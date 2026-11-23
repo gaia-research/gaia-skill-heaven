@@ -1,0 +1,396 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+
+import { buildSkillIndex, sha256 } from "skill-zero";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { isExternalUnreviewedSource, resolveGateCard } from "../src/campaign/gate.js";
+import { createConfiguredService } from "../src/configured-service.js";
+import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
+import { resolveIndex } from "../src/data/skill-index-source.js";
+import { TreeCache } from "../src/data/tree-cache.js";
+import { openSession, type SummonSession } from "../src/summon/session.js";
+import { summon } from "../src/summon/summon.js";
+
+const execFileAsync = promisify(execFile);
+const tempDirs: string[] = [];
+const sessions: SummonSession[] = [];
+
+afterEach(async () => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  await Promise.all(sessions.splice(0).map((s) => s.close()));
+  await Promise.all(
+    tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+  );
+});
+
+async function makeTempDir(prefix = "tree-read-order-"): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+async function openTrackedSession(): Promise<SummonSession> {
+  const s = await openSession();
+  sessions.push(s);
+  return s;
+}
+
+function makeArborRuntimeIndex() {
+  return {
+    schema: "gaia.arbor-runtime-index/v1",
+    runtimeVersion: "gaia.arbor-runtime/v1",
+    subjects: [],
+  };
+}
+
+function makeArborEdgeIndex() {
+  return {
+    schema: "gaia.arbor-edge-index/v1",
+    edgeSetVersion: "gaia.arbor-edge/v1",
+    coverage: { pairsEvaluated: 0, absenceMeaning: "not-evaluated" },
+    edges: [],
+  };
+}
+
+describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
+  it("reads live HTTP skill-index (a), finds a skill absent from bundle, persists to (c), and falls back to persisted-cache when offline", async () => {
+    const cacheRoot = await makeTempDir("tree-cache-root-");
+    const liveIndex = buildSkillIndex({
+      projection: {
+        buckets: {
+          "new-capability": [
+            {
+              id: "tree-live/absent-from-bundle",
+              name: "absent-from-bundle",
+              contributor: "tree-live",
+              description: "A brand-new canon Tree skill absent from the bundled snapshot.",
+              tags: ["live-tree-only"],
+              links: {
+                github: "https://github.com/tree-live/repo/blob/main/SKILL.md",
+              },
+            },
+          ],
+        },
+      },
+      source: DEFAULT_SKILL_SOURCE,
+      sourceDigest: sha256("live-tree"),
+      builderVersion: "skill-index-builder/0.2.0",
+      generatedAt: "2026-11-22T00:00:00.000Z",
+      sourceRevision: `sha256:${"a".repeat(64)}`,
+      sourceWorkflow: "gaia-skill-tree/scripts/generateNamedIndex.py -> registry/named-skills.json",
+    });
+    // Omit floor & floorCalibration as Tree-published gaia.skill-index/v2 does.
+    delete liveIndex.stats.floor;
+    delete liveIndex.stats.floorCalibration;
+
+    const liveFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`) {
+        return new Response(JSON.stringify(liveIndex), { status: 200 });
+      }
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/edges.json`) {
+        return new Response(JSON.stringify(makeArborEdgeIndex()), { status: 200 });
+      }
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/runtime/index.json`) {
+        return new Response(JSON.stringify(makeArborRuntimeIndex()), { status: 200 });
+      }
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/identity.json`) {
+        return new Response("Not Found", { status: 404 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const env = { SKILL_SUMMON_CACHE_DIR: cacheRoot };
+    const svcLive = createConfiguredService({ env, fetchFn: liveFetch, timeoutMs: 500 });
+    const liveOutcome = await summon(svcLive, await openTrackedSession(), {
+      query: "absent-from-bundle",
+      preview: true,
+      surface: "any",
+    });
+
+    expect(liveOutcome.ranking.readPath).toBe("live-http");
+    expect(liveOutcome.ranking.canonicalTree).toBe(true);
+    expect(liveOutcome.previewed).toHaveLength(1);
+    expect(liveOutcome.previewed[0]?.id).toBe("tree-live/absent-from-bundle");
+    expect(liveOutcome.previewed[0]?.retrieval.enriched).toBe(false);
+    expect(liveOutcome.previewed[0]?.retrieval.enrichmentStatus).toBe("unenriched");
+    expect(liveOutcome.previewed[0]?.arbor.join).toBe("no-published-subject");
+    expect(liveOutcome.arbor.identity.commit).toBeNull();
+
+    // Now block network: (c) persisted-cache serves the same live Tree skill offline!
+    const failingFetch: typeof fetch = async () => {
+      throw new Error("ECONNREFUSED offline");
+    };
+    const svcCached = createConfiguredService({ env, fetchFn: failingFetch, timeoutMs: 200 });
+    const cachedOutcome = await summon(svcCached, await openTrackedSession(), {
+      query: "absent-from-bundle",
+      preview: true,
+      surface: "any",
+    });
+    expect(cachedOutcome.ranking.readPath).toBe("persisted-cache");
+    expect(cachedOutcome.ranking.cachedAt).toBeTruthy();
+    expect(cachedOutcome.previewed[0]?.id).toBe("tree-live/absent-from-bundle");
+  });
+
+  it("falls back to /graph/named/index.json on 404 from /graph/arbor/skill-index.json and discloses unenriched ranking", async () => {
+    const cacheRoot = await makeTempDir("tree-named-fallback-");
+    const fetch404ThenNamed: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`) {
+        return new Response("Not Found", { status: 404 });
+      }
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/named/index.json`) {
+        return new Response(
+          JSON.stringify({
+            generatedAt: "2026-11-22",
+            buckets: {
+              grounding: [
+                {
+                  id: "tree-named/live-only",
+                  name: "live-only",
+                  contributor: "tree-named",
+                  genericSkillRef: "grounding",
+                  status: "named",
+                  description: "Discovered via named/index.json fallback.",
+                  tags: ["grounding"],
+                  links: {
+                    github: "https://github.com/tree-named/repo/blob/main/SKILL.md",
+                  },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const resolved = await resolveIndex({
+      env: { SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: fetch404ThenNamed,
+      timeoutMs: 500,
+    });
+    expect(resolved.readPath).toBe("live-http");
+    expect(resolved.canonicalTree).toBe(true);
+    expect(resolved.index.docs[0]?.id).toBe("tree-named/live-only");
+    expect(resolved.index.docs[0]?.invocation).toBeUndefined();
+    expect(resolved.index.docs[0]?.retrieval.expansions).toEqual([]);
+  });
+
+  it("falls through stalled HTTP server and refused connection within timeout to (d) bundled last resort with honest disclosure", async () => {
+    const cacheRoot = await makeTempDir("tree-stalled-");
+    const server = createServer((_req, _res) => {
+      // Intentionally never respond to simulate stalled socket.
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+
+    try {
+      const stalledFetch: typeof fetch = (_input, init) =>
+        fetch(`http://127.0.0.1:${port}/stalled`, { signal: init?.signal });
+
+      const svc = createConfiguredService({
+        env: { SKILL_SUMMON_CACHE_DIR: cacheRoot, SKILL_SUMMON_CACHE_MAX_MB: "0" },
+        fetchFn: stalledFetch,
+        timeoutMs: 120,
+      });
+
+      const started = Date.now();
+      const outcome = await summon(svc, await openTrackedSession(), {
+        query: "systematic-debugging",
+        preview: true,
+        surface: "any",
+      });
+      const elapsed = Date.now() - started;
+
+      expect(elapsed).toBeLessThan(2000);
+      expect(outcome.ranking.readPath).toBe("bundled-last-resort");
+      expect(outcome.ranking.disclosure).toContain("bundled last-resort snapshot");
+      expect(outcome.ranking.disclosure).not.toMatch(/the tree publishes/i);
+    } finally {
+      server.close();
+    }
+
+    // Connection refused error also degrades to bundled-last-resort cleanly.
+    const refusedFetch: typeof fetch = async () => {
+      throw new Error("connect ECONNREFUSED 127.0.0.1:1");
+    };
+    const resolved = await resolveIndex({
+      env: { SKILL_SUMMON_CACHE_DIR: cacheRoot, SKILL_SUMMON_CACHE_MAX_MB: "0" },
+      fetchFn: refusedFetch,
+      timeoutMs: 100,
+    });
+    expect(resolved.readPath).toBe("bundled-last-resort");
+    expect(resolved.canonicalTree).toBe(true);
+  });
+
+  it("uses (b) SKILL_TREE_LOCAL_PATH checkout with registry/named/*.md to achieve content-pinned Arbor joins", async () => {
+    const siblingTreeIndex = path.resolve(
+      import.meta.dirname,
+      "../../../../tree-index",
+    );
+    const localTreeDir = await makeTempDir("local-tree-arbor-");
+    const skillId = "addy-osmani/source-driven-development";
+
+    if (existsSync(siblingTreeIndex)) {
+      const pathsToCopy = [
+        "docs/graph/arbor/skill-index.json",
+        "docs/graph/arbor/edges.json",
+        "docs/graph/arbor/runtime/index.json",
+        `registry/named/${skillId}.md`,
+      ];
+      const runtimeIndexRaw = (
+        await execFileAsync("git", [
+          "-C",
+          siblingTreeIndex,
+          "show",
+          "c16193e04:docs/graph/arbor/runtime/index.json",
+        ])
+      ).stdout;
+      const runtimeIndex = JSON.parse(runtimeIndexRaw) as {
+        subjects: Array<{ id: string; contentSha256: string }>;
+      };
+      for (const subject of runtimeIndex.subjects) {
+        pathsToCopy.push(
+          `docs/graph/arbor/runtime/${subject.id}/${subject.contentSha256}.json`,
+        );
+        pathsToCopy.push(`registry/named/${subject.id}.md`);
+      }
+
+      for (const relPath of [...new Set(pathsToCopy)]) {
+        try {
+          const { stdout } = await execFileAsync(
+            "git",
+            ["-C", siblingTreeIndex, "show", `c16193e04:${relPath}`],
+            { maxBuffer: 25 * 1024 * 1024 },
+          );
+          const full = path.join(localTreeDir, relPath);
+          await mkdir(path.dirname(full), { recursive: true });
+          await writeFile(full, stdout);
+        } catch {
+          // Optional subject file absent at revision.
+        }
+      }
+    } else {
+      const skillMd = "---\nid: addy-osmani/source-driven-development\nname: source-driven-development\nlinks:\n  github: https://github.com/addyosmani/agent-skills/blob/0.6.10/skills/source-driven-development/SKILL.md\n---\n";
+      const contentSha = sha256(skillMd).replace(/^sha256:/, "");
+      const idx = buildSkillIndex({
+        projection: {
+          buckets: {
+            grounding: [
+              {
+                id: skillId,
+                name: "source-driven-development",
+                contributor: "addy-osmani",
+                description: "Grounds every implementation decision in official docs.",
+                links: {
+                  github: "https://github.com/addyosmani/agent-skills/blob/0.6.10/skills/source-driven-development/SKILL.md",
+                },
+              },
+            ],
+          },
+        },
+        source: DEFAULT_SKILL_SOURCE,
+        sourceDigest: sha256("local"),
+        builderVersion: "skill-index-builder/0.2.0",
+        generatedAt: "2026-11-18T00:00:00.000Z",
+        sourceRevision: `sha256:${"b".repeat(64)}`,
+        sourceWorkflow: "gaia-skill-tree/scripts/generateNamedIndex.py -> registry/named-skills.json",
+      });
+      delete idx.stats.floor;
+      delete idx.stats.floorCalibration;
+      await mkdir(path.join(localTreeDir, "docs", "graph", "arbor", "runtime", "addy-osmani", "source-driven-development"), { recursive: true });
+      await mkdir(path.join(localTreeDir, "registry", "named", "addy-osmani"), { recursive: true });
+      await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "skill-index.json"), JSON.stringify(idx));
+      await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "edges.json"), JSON.stringify(makeArborEdgeIndex()));
+      await writeFile(
+        path.join(localTreeDir, "docs", "graph", "arbor", "runtime", "index.json"),
+        JSON.stringify({
+          schema: "gaia.arbor-runtime-index/v1",
+          runtimeVersion: "gaia.arbor-runtime/v1",
+          subjects: [{ id: skillId, contentSha256: contentSha, behavioralSha256: "c".repeat(64), applicable: true }],
+        }),
+      );
+      await writeFile(
+        path.join(localTreeDir, "docs", "graph", "arbor", "runtime", "addy-osmani", "source-driven-development", `${contentSha}.json`),
+        JSON.stringify({
+          schema: "gaia.arbor-runtime/v1",
+          skill: { id: skillId, contentSha256: contentSha },
+          applicability: {
+            applicable: true,
+            identityVersion: "gaia.arbor-behavioral-identity/v1",
+            behavioralSha256: "c".repeat(64),
+            canonical: "behavior-equivalent",
+            instruction: { status: "matched", refKind: "commit", ref: "0.6.10", matchesHead: false },
+          },
+          lenses: {
+            claims: { status: "present", authority: { actor: "test", basis: "source-declared" }, sourceDigest: "d".repeat(64), claims: [{ recordId: "r-1", facet: "model-led", support: "expert-declared", conditions: "always", evidence: "test" }] },
+            interactions: { status: "absent-no-accepted-record", sourceDigest: null },
+            hellHeaven: { status: "absent-no-accepted-record", sourceDigest: null },
+          },
+        }),
+      );
+      await writeFile(path.join(localTreeDir, "registry", "named", "addy-osmani", "source-driven-development.md"), skillMd);
+    }
+
+    const failingFetch: typeof fetch = async () => {
+      throw new Error("Offline: force local Tree");
+    };
+    const svc = createConfiguredService({
+      env: { SKILL_TREE_LOCAL_PATH: localTreeDir },
+      fetchFn: failingFetch,
+      timeoutMs: 100,
+    });
+    const outcome = await summon(svc, await openTrackedSession(), {
+      query: skillId,
+      preview: true,
+      surface: "any",
+    });
+
+    expect(outcome.ranking.readPath).toBe("local-tree");
+    expect(outcome.ranking.canonicalTree).toBe(true);
+    expect(outcome.arbor.corpus.canonical).toBe(true);
+    expect(outcome.arbor.identity.matchesCorpusRevision).toBe(true);
+    expect(outcome.previewed[0]?.id).toBe(skillId);
+    expect(outcome.previewed[0]?.arbor.join).toBe("content-pinned");
+    expect(isExternalUnreviewedSource(localTreeDir, outcome.ranking.canonicalTree)).toBe(false);
+    expect(
+      resolveGateCard({
+        skillId,
+        source: outcome.source,
+        canonicalTree: outcome.ranking.canonicalTree,
+      }).externalUnreviewedSource,
+    ).toBeUndefined();
+  });
+
+  it("refuses fallback on non-default explicit source and marks non-Tree / local-repo sources non-canonical", async () => {
+    const failingFetch: typeof fetch = async () => {
+      throw new Error("Connection refused");
+    };
+    await expect(
+      resolveIndex({
+        source: "https://other-tree.invalid",
+        fetchFn: failingFetch,
+      }),
+    ).rejects.toThrow(/Could not resolve source/);
+
+    expect(isExternalUnreviewedSource("https://other-tree.invalid", true)).toBe(true);
+    expect(isExternalUnreviewedSource("/tmp/my-local-repo", false)).toBe(true);
+    expect(
+      resolveGateCard({
+        skillId: "local/skill",
+        source: "/tmp/my-local-repo",
+        canonicalTree: false,
+      }).externalUnreviewedSource,
+    ).toBe(true);
+  });
+});

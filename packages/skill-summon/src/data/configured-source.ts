@@ -27,8 +27,9 @@ export type SkillSourceResolution = {
 };
 
 export type ResolveSkillSourceOptions = {
-  env?: SourceEnvironment | undefined;
+  env?: (SourceEnvironment & { SKILL_TREE_LOCAL_PATH?: string | undefined; SKILL_TREE_TIMEOUT_MS?: string | undefined; SKILL_SUMMON_CACHE_DIR?: string | undefined; SKILL_SUMMON_CACHE_MAX_MB?: string | undefined }) | undefined;
   fetchFn?: typeof fetch | undefined;
+  timeoutMs?: number | undefined;
   fleetFactory?: ((sourceUrl: string) => GaiaRegistrySource) | undefined;
 };
 

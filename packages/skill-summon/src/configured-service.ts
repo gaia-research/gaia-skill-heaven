@@ -30,6 +30,9 @@ export function createConfiguredService(options: ConfiguredServiceOptions = {}):
   const configured = value && !/^\$\{[^}]+\}$/u.test(value) ? value : undefined;
   return new GaiaService(source, {
     sourceUrl,
+    ...(options.env ? { env: options.env } : {}),
+    ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
+    ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
     ...(configured === undefined ? {} : {
       installabilityAdapter: {
         async apply(index: SkillIndex, context: InstallabilitySourceContext): Promise<InstallabilityAdapterResult> {

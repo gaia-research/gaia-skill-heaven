@@ -171,8 +171,10 @@ export function payloadCacheRoot(): string {
   );
 }
 
-export function payloadCacheMaxBytes(): number {
-  const configured = process.env.SKILL_SUMMON_CACHE_MAX_MB;
+export function payloadCacheMaxBytes(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const configured = env.SKILL_SUMMON_CACHE_MAX_MB;
   if (configured === undefined) return DEFAULT_CACHE_MAX_MB * 1024 ** 2;
   const megabytes = Number(configured);
   if (!Number.isFinite(megabytes) || megabytes < 0) {

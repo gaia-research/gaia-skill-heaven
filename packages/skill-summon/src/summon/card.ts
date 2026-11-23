@@ -134,7 +134,9 @@ export function renderSummonCard(
     ranking.mode === "relevance-only"
       ? skill.origin === "fleet"
         ? "  Ranking: relevance only — flat fleet; no generic map or tree trust ordering"
-        : "  Ranking: relevance only — the tree publishes no behavioural stamps"
+        : ranking.readPath === "bundled-last-resort"
+          ? "  Ranking: relevance only — bundled last-resort snapshot publishes no behavioural stamps"
+          : "  Ranking: relevance only — the tree publishes no behavioural stamps"
       : `  Ranking: trust then relevance — ${displayField(ranking.trustFields.join(", "))}`,
   );
 
@@ -179,8 +181,22 @@ export function renderSummonCard(
     );
   }
 
+  const indexPrefix =
+    ranking.readPath === "bundled-last-resort"
+      ? "bundled last-resort snapshot (NOT live Tree) · built"
+      : ranking.readPath === "persisted-cache"
+        ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) · built`
+        : ranking.readPath === "local-tree"
+          ? "local Tree checkout · built"
+          : ranking.readPath === "live-http"
+            ? "live Tree · built"
+            : "built";
+  const revisionNote = ranking.sourceRevision
+    ? ` · revision ${displayField(ranking.sourceRevision)}`
+    : "";
+
   lines.push(
-    `  Index: built ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}`,
+    `  Index: ${indexPrefix} ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}${revisionNote}`,
     `  Install: ${skill.totalSeconds.toFixed(3)}s · ${skill.cache}/${skill.cacheSource} · ${skill.fileCount} files`,
     `  Path: ${displayField(skill.path)}`,
     `  Inspect: ${displayField(skill.inspectUrl)}`,

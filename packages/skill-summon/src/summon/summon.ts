@@ -33,11 +33,14 @@ import {
 } from "skill-zero";
 
 import type { NamedSkill } from "../domain/types.js";
-import { loadArborIdentityContext } from "../data/arbor-identity-source.js";
-import { loadArborPublication } from "../data/arbor-source.js";
+import { resolveArborForIndex } from "../data/arbor-source.js";
 import { readConfinedFile } from "../data/confined-file.js";
 import { readSkillFrontmatter } from "../data/fleet-source.js";
-import type { ResolvedIndex } from "../data/skill-index-source.js";
+import {
+  sameSource,
+  type ResolvedIndex,
+  type TreeReadPath,
+} from "../data/skill-index-source.js";
 import { starCount } from "../service.js";
 import type { GaiaService } from "../service.js";
 import { trustFields } from "../trust.js";
@@ -219,6 +222,10 @@ export type RankingDisclosure = RankingSummary & {
   /** "committed" needed no network to rank; "fetched" reached the named source. */
   indexOrigin: "committed" | "fetched";
   source: string;
+  readPath?: TreeReadPath | undefined;
+  canonicalTree?: boolean | undefined;
+  sourceRevision?: string | undefined;
+  cachedAt?: string | undefined;
   installability?: {
     status: "not-configured" | "applied" | "not-applicable" | "unavailable";
     projectionIndexPath?: string | undefined;
@@ -387,26 +394,35 @@ export async function summon(
   );
   const disclosures = disclosureById(decision, trimmedQuery);
 
-  // Arbor is consumed AFTER the decision is made, from a committed local cache,
-  // and it feeds nothing back into scoring or ordering: `decision.admitted` is
-  // already fixed above and is never re-sorted, filtered or re-scored below
-  // (SPEC INV-3, §4.2 "Arbor as a retrieval feature"). Reading it cannot fail
-  // the summon — a missing or malformed publication degrades to a disclosed
-  // unknown (SPEC INV-8).
-  const publication = await loadArborPublication();
-  const identity = await loadArborIdentityContext();
+  // Arbor is consumed AFTER the decision is made, and it feeds nothing back
+  // into scoring or ordering: `decision.admitted` is already fixed above and
+  // is never re-sorted, filtered or re-scored below (SPEC INV-3, §4.2).
+  // Reading it cannot fail the summon — a missing or malformed publication
+  // degrades to a disclosed unknown (SPEC INV-8).
+  const { publication, identity } =
+    typeof (service as { resolveArbor?: unknown }).resolveArbor === "function"
+      ? await service.resolveArbor(resolved)
+      : await resolveArborForIndex(resolved);
   // Keep an indexed candidate with no route distinct from an id absent from
   // the index: explicit null is the only value that can match an identity
   // entry recording a canonical source absence.
   const linkById = new Map<string, string | null>(
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null]),
   );
-  const canonicalIdentity = resolved.origin === "committed" &&
+  const isCanonicalCorpus =
+    resolved.canonicalTree ??
+    (resolved.origin === "committed" &&
+      Boolean(resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/")));
+  const canonicalIdentity =
+    isCanonicalCorpus &&
     resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") &&
     resolved.index.sourceRevision !== undefined &&
-    identity.context?.corpusSource === resolved.source &&
+    identity.context !== null &&
+    (identity.context.corpusSource === resolved.index.source ||
+      sameSource(identity.context.corpusSource, resolved.source)) &&
     identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree"
-    ? identity.context : null;
+      ? identity.context
+      : null;
   const knownContentSha256: Record<string, string> = Object.create(null);
   for (const [skillId, sourceUrl] of linkById) {
     const pin = resolveArborIdentity(canonicalIdentity, {
@@ -663,9 +679,24 @@ function disclose(
           ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative."
           : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
 
+  const corpusLabel =
+    resolved.readPath === "bundled-last-resort"
+      ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)"
+      : resolved.readPath === "persisted-cache"
+        ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})`
+        : resolved.readPath === "local-tree"
+          ? "the local canon Tree checkout"
+          : resolved.readPath === "live-http"
+            ? "the live canon Tree"
+            : "the committed retrieval index";
+  const stampNote =
+    resolved.readPath === "bundled-last-resort"
+      ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied."
+      : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
+
   let disclosureText =
-    `Ranked by BM25F over the committed retrieval index; ${floorNote}. ` +
-    "The tree publishes no behavioural stamps, so no trust ordering is applied. " +
+    `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ` +
+    `${stampNote} ` +
     installabilityNote;
 
   if (decisionMode === "jev") {
@@ -692,6 +723,12 @@ function disclose(
     stale: isStale(index),
     indexOrigin: resolved.origin,
     source: resolved.source,
+    ...(resolved.readPath !== undefined ? { readPath: resolved.readPath } : {}),
+    ...(resolved.canonicalTree !== undefined ? { canonicalTree: resolved.canonicalTree } : {}),
+    ...(resolved.index.sourceRevision !== undefined
+      ? { sourceRevision: resolved.index.sourceRevision }
+      : {}),
+    ...(resolved.cachedAt !== undefined ? { cachedAt: resolved.cachedAt } : {}),
     ...(resolved.installability ? { installability: resolved.installability } : {}),
     decision: {
       mode: decisionMode,
@@ -721,7 +758,7 @@ function summonArborDisclosure(
   const base = describeArborPublication(publication);
   const workflow = resolved.index.sourceWorkflow;
   const canonical =
-    resolved.origin === "committed" &&
+    (resolved.canonicalTree ?? resolved.origin === "committed") &&
     typeof workflow === "string" &&
     workflow.startsWith("gaia-skill-tree/");
   const revision = resolved.index.sourceRevision ?? null;

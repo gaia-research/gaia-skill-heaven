@@ -1,25 +1,17 @@
-import { createHash } from "node:crypto";
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
-  assertArborIdentityContext,
   assertSkillIndex,
   buildSkillIndex,
   sha256,
-  unavailableArborPublication,
-  type ArborIdentityContext,
-  type ArborIdentityEntry,
-  type ArborPublication,
   type ProjectionSkill,
   type SkillIndex,
 } from "skill-zero";
 
 import type { GaiaRegistrySnapshot, NamedSkill } from "../domain/types.js";
-import type { ArborIdentityLoad } from "./arbor-identity-source.js";
-import { readArborPublicationDir } from "./arbor-source.js";
 import { readConfinedFile } from "./confined-file.js";
 import {
   MAX_DISCOVERY_DEPTH,
@@ -261,104 +253,7 @@ export async function loadLocalSource(
   };
 }
 
-/**
- * Load a local Tree checkout's Arbor publication and derive canonical content
- * pins from confined `registry/named/<id>.md` bound to the Tree's index revision.
- */
-export async function loadLocalTreeArbor(
-  treeRoot: string,
-  index: SkillIndex,
-  now: () => Date = () => new Date(),
-): Promise<{ publication: ArborPublication; identity: ArborIdentityLoad }> {
-  const arborDir = path.join(treeRoot, "docs", "graph", "arbor");
-  let arborDirStat;
-  try {
-    arborDirStat = await lstat(arborDir);
-  } catch {
-    return {
-      publication: unavailableArborPublication(),
-      identity: { context: null, problem: null, sha256: null },
-    };
-  }
-  if (arborDirStat.isSymbolicLink() || !arborDirStat.isDirectory()) {
-    return {
-      publication: {
-        ...unavailableArborPublication([
-          {
-            where: arborDir,
-            detail: "local Tree docs/graph/arbor is not a regular directory",
-          },
-        ]),
-        state: "unreadable",
-      },
-      identity: { context: null, problem: null, sha256: null },
-    };
-  }
-
-  const publication = await readArborPublicationDir(arborDir);
-  const revision = resolvePinRevision(index);
-  if (!revision || publication.state !== "loaded") {
-    return {
-      publication,
-      identity: { context: null, problem: null, sha256: null },
-    };
-  }
-
-  const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
-  const skills: Record<string, ArborIdentityEntry> = Object.create(null);
-  let resolvedCount = 0;
-  let unresolvedCount = 0;
-
-  for (const subject of publication.subjects) {
-    if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u.test(subject.id)) {
-      unresolvedCount++;
-      continue;
-    }
-    const parts = subject.id.split("/");
-    const canonicalPath = `registry/named/${parts[0]}/${parts[1]}.md`;
-    const filePath = path.join(treeRoot, "registry", "named", parts[0]!, `${parts[1]!}.md`);
-    try {
-      const bytes = await readConfinedFile(treeRoot, filePath);
-      const contentSha256 = createHash("sha256").update(bytes).digest("hex");
-      const doc = docById.get(subject.id);
-      const sourceUrl = doc?.links.github ?? extractNamedMdGithubUrl(bytes.toString("utf8")) ?? null;
-      skills[subject.id] = {
-        contentSha256,
-        sourceUrl,
-        canonicalPath,
-      };
-      resolvedCount++;
-    } catch {
-      unresolvedCount++;
-    }
-  }
-
-  const context: ArborIdentityContext = {
-    schema: "skill-heaven.arbor-identity-context/v1",
-    upstream: "https://github.com/gaia-research/gaia-skill-tree",
-    commit: revision,
-    corpusSource: index.source,
-    derivation: "sha256 of confined local Tree registry/named/<id>.md bytes",
-    routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
-    capturedAt: now().toISOString(),
-    counts: {
-      indexed: index.docs.length,
-      resolved: resolvedCount,
-      unresolved: unresolvedCount,
-    },
-    skills,
-  };
-  assertArborIdentityContext(context, "Local Tree Arbor identity");
-  const digest = createHash("sha256").update(JSON.stringify(context)).digest("hex");
-  return {
-    publication,
-    identity: {
-      context,
-      problem: null,
-      sha256: digest,
-    },
-  };
-}
+export { loadLocalTreeArbor } from "./arbor-source.js";
 
 /** `GaiaRegistrySource` adapter for `resolveSkillSource` / `GaiaService` callers on local paths. */
 export class LocalDirectoryGaiaRegistrySource implements GaiaRegistrySource {
@@ -521,46 +416,6 @@ async function pathExistsOrSymlink(targetPath: string): Promise<boolean> {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ENOENT";
   }
-}
-
-function resolvePinRevision(index: SkillIndex): string | null {
-  if (
-    typeof index.sourceRevision === "string" &&
-    /^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u.test(index.sourceRevision)
-  ) {
-    return index.sourceRevision;
-  }
-  if (/^sha256:[a-f0-9]{64}$/u.test(index.sourceDigest)) {
-    return index.sourceDigest;
-  }
-  if (/^[a-f0-9]{64}$/u.test(index.sourceDigest)) {
-    return `sha256:${index.sourceDigest}`;
-  }
-  return null;
-}
-
-function extractNamedMdGithubUrl(markdown: string): string | null {
-  const lines = markdown.split(/\r?\n/u);
-  if (lines[0]?.trim() !== "---") return null;
-  let inLinks = false;
-  for (let index = 1; index < lines.length; index++) {
-    const line = lines[index] ?? "";
-    if (line.trim() === "---") break;
-    if (/^links:\s*$/u.test(line)) {
-      inLinks = true;
-      continue;
-    }
-    if (inLinks) {
-      const match = /^\s+github:\s*(.+?)\s*$/u.exec(line);
-      if (match?.[1]) {
-        return match[1].replace(/^['"]|['"]$/gu, "").trim() || null;
-      }
-      if (/^[A-Za-z_]/u.test(line)) {
-        inLinks = false;
-      }
-    }
-  }
-  return null;
 }
 
 function toProjectionBuckets(

@@ -23,20 +23,38 @@
 // unknown and leaves retrieval byte-for-byte unchanged (SPEC INV-8).
 
 import { createHash } from "node:crypto";
+import { lstat } from "node:fs/promises";
 import { dirname, join, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  assertArborIdentityContext,
   assertArborRuntimeIndex,
   readArborPublication,
   unavailableArborPublication,
+  type ArborIdentityContext,
+  type ArborIdentityEntry,
   type ArborProblem,
   type ArborPublication,
   type ArborPublicationDocuments,
   type ArborPublicationProvenance,
+  type SkillIndex,
 } from "skill-zero";
 
+import {
+  loadArborIdentityContext,
+  type ArborIdentityLoad,
+} from "./arbor-identity-source.js";
+import { DEFAULT_SKILL_SOURCE } from "./configured-source.js";
 import { readConfinedFile } from "./confined-file.js";
+import {
+  fetchJsonWithTimeout,
+  parseTreeTimeoutMs,
+  sameSource,
+  type ResolvedIndex,
+  type TreeReadPath,
+} from "./skill-index-source.js";
+import { TreeCache } from "./tree-cache.js";
 
 /** Where the cached publication lives relative to the repository root. */
 const ARBOR_RELATIVE_PATH = join("plugins", "skill-heaven", "data", "arbor");
@@ -336,3 +354,371 @@ function normalizeRelative(value: string): string | null {
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+export type ResolveArborResult = {
+  publication: ArborPublication;
+  identity: ArborIdentityLoad;
+  readPath: TreeReadPath;
+};
+
+export type ResolveArborOptions = {
+  env?: NodeJS.ProcessEnv | undefined;
+  fetchFn?: typeof fetch | undefined;
+  timeoutMs?: number | undefined;
+  localTreePath?: string | undefined;
+  treeCache?: TreeCache | undefined;
+  now?: (() => Date) | undefined;
+  offlineBundledOnly?: boolean | undefined;
+};
+
+/**
+ * Load a local Tree checkout's Arbor publication and derive canonical content
+ * pins from confined `registry/named/<id>.md` bound to the Tree's index revision.
+ */
+export async function loadLocalTreeArbor(
+  treeRoot: string,
+  index: SkillIndex,
+  now: () => Date = () => new Date(),
+  corpusSource: string = index.source,
+): Promise<{ publication: ArborPublication; identity: ArborIdentityLoad }> {
+  const arborDir = join(treeRoot, "docs", "graph", "arbor");
+  let arborDirStat;
+  try {
+    arborDirStat = await lstat(arborDir);
+  } catch {
+    return {
+      publication: unavailableArborPublication(),
+      identity: { context: null, problem: null, sha256: null },
+    };
+  }
+  if (arborDirStat.isSymbolicLink() || !arborDirStat.isDirectory()) {
+    return {
+      publication: {
+        ...unavailableArborPublication([
+          {
+            where: arborDir,
+            detail: "local Tree docs/graph/arbor is not a regular directory",
+          },
+        ]),
+        state: "unreadable",
+      },
+      identity: { context: null, problem: null, sha256: null },
+    };
+  }
+
+  const publication = await readArborPublicationDir(arborDir);
+  const revision = resolvePinRevision(index);
+  if (!revision || publication.state !== "loaded") {
+    return {
+      publication,
+      identity: { context: null, problem: null, sha256: null },
+    };
+  }
+
+  const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
+  const skills: Record<string, ArborIdentityEntry> = Object.create(null);
+  let resolvedCount = 0;
+  let unresolvedCount = 0;
+
+  for (const subject of publication.subjects) {
+    if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u.test(subject.id)) {
+      unresolvedCount++;
+      continue;
+    }
+    const parts = subject.id.split("/");
+    const canonicalPath = `registry/named/${parts[0]}/${parts[1]}.md`;
+    const filePath = join(treeRoot, "registry", "named", parts[0]!, `${parts[1]!}.md`);
+    try {
+      const bytes = await readConfinedFile(treeRoot, filePath);
+      const contentSha256 = createHash("sha256").update(bytes).digest("hex");
+      const doc = docById.get(subject.id);
+      const sourceUrl = doc?.links.github ?? extractNamedMdGithubUrl(bytes.toString("utf8")) ?? null;
+      skills[subject.id] = {
+        contentSha256,
+        sourceUrl,
+        canonicalPath,
+      };
+      resolvedCount++;
+    } catch {
+      unresolvedCount++;
+    }
+  }
+
+  const context: ArborIdentityContext = {
+    schema: "skill-heaven.arbor-identity-context/v1",
+    upstream: "https://github.com/gaia-research/gaia-skill-tree",
+    commit: revision,
+    corpusSource,
+    derivation: "sha256 of confined local Tree registry/named/<id>.md bytes",
+    routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
+    capturedAt: now().toISOString(),
+    counts: {
+      indexed: index.docs.length,
+      resolved: resolvedCount,
+      unresolved: unresolvedCount,
+    },
+    skills,
+  };
+  assertArborIdentityContext(context, "Local Tree Arbor identity");
+  const digest = createHash("sha256").update(JSON.stringify(context)).digest("hex");
+  return {
+    publication,
+    identity: {
+      context,
+      problem: null,
+      sha256: digest,
+    },
+  };
+}
+
+/**
+ * Resolve Arbor publication and canonical identity in `(a) live HTTP -> (b) local Tree ->
+ * (c) persisted tree-cache -> (d) bundled last resort` order for the canonical Tree.
+ *
+ * Non-canonical sources (external URLs, GitHub fleets, `local-repo`) receive the
+ * publication without any canonical identity context so joins stay `source-not-canonical`.
+ * Live HTTP / persisted cache reads NEVER borrow the bundled `arbor-identity.json`.
+ */
+export async function resolveArborForIndex(
+  resolved: ResolvedIndex,
+  options: ResolveArborOptions = {},
+): Promise<ResolveArborResult> {
+  if (options.offlineBundledOnly) {
+    return {
+      publication: await loadArborPublication(),
+      identity: await loadArborIdentityContext(),
+      readPath: "bundled-last-resort",
+    };
+  }
+
+  if (resolved.canonicalTree === false || !sameSource(resolved.source, DEFAULT_SKILL_SOURCE)) {
+    if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
+      const local = await loadLocalTreeArbor(
+        resolved.localTreeRoot,
+        resolved.index,
+        options.now,
+        resolved.source,
+      );
+      if (local.publication.state === "loaded") {
+        return { ...local, readPath: "local-tree" };
+      }
+    }
+    return {
+      publication: await loadArborPublication(),
+      identity: { context: null, problem: null, sha256: null },
+      readPath: resolved.readPath ?? "explicit-source",
+    };
+  }
+
+  if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
+    const local = await loadLocalTreeArbor(
+      resolved.localTreeRoot,
+      resolved.index,
+      options.now,
+      resolved.source,
+    );
+    if (local.publication.state === "loaded") {
+      return { ...local, readPath: "local-tree" };
+    }
+  }
+
+  const env = options.env ?? process.env;
+  const fetchFn = options.fetchFn ?? fetch;
+  const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(env);
+  const now = options.now ?? (() => new Date());
+  const cache =
+    options.treeCache ??
+    new TreeCache({
+      env,
+      now,
+    });
+
+  // (a) Live canon Tree Arbor publication (`edges.json`, `runtime/index.json`, subject files, optional `identity.json`).
+  const live = await fetchLiveArborPublication(DEFAULT_SKILL_SOURCE, {
+    fetchFn,
+    timeoutMs,
+    cache,
+  });
+  if (live) {
+    return { ...live, readPath: "live-http" };
+  }
+
+  // (b) Local Tree checkout (`SKILL_TREE_LOCAL_PATH`).
+  const localTreePath = (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
+  if (localTreePath) {
+    try {
+      const local = await loadLocalTreeArbor(
+        localTreePath,
+        resolved.index,
+        now,
+        resolved.source,
+      );
+      if (local.publication.state === "loaded") {
+        return { ...local, readPath: "local-tree" };
+      }
+    } catch {
+      // Fall through cleanly to (c) -> (d).
+    }
+  }
+
+  // (c) Persisted Tree cache.
+  try {
+    const cached = await cache.readArborPublication();
+    if (
+      cached &&
+      sameSource(cached.source, DEFAULT_SKILL_SOURCE) &&
+      cached.publication.state === "loaded"
+    ) {
+      return {
+        publication: cached.publication,
+        identity: cached.identity
+          ? {
+              context: cached.identity,
+              problem: null,
+              sha256: createHash("sha256").update(JSON.stringify(cached.identity)).digest("hex"),
+            }
+          : { context: null, problem: null, sha256: null },
+        readPath: "persisted-cache",
+      };
+    }
+  } catch {
+    // Fall through cleanly to (d).
+  }
+
+  // (d) Bundled last-resort snapshot.
+  return {
+    publication: await loadArborPublication(),
+    identity: await loadArborIdentityContext(),
+    readPath: "bundled-last-resort",
+  };
+}
+
+async function fetchLiveArborPublication(
+  baseUrl: string,
+  options: { fetchFn: typeof fetch; timeoutMs: number; cache: TreeCache },
+): Promise<{ publication: ArborPublication; identity: ArborIdentityLoad } | null> {
+  const { fetchFn, timeoutMs, cache } = options;
+  const arborBase = `${baseUrl}/graph/arbor`;
+  const [edgesRes, runtimeIndexRes] = await Promise.all([
+    fetchJsonWithTimeout(`${arborBase}/edges.json`, fetchFn, timeoutMs),
+    fetchJsonWithTimeout(`${arborBase}/runtime/index.json`, fetchFn, timeoutMs),
+  ]);
+  if (!edgesRes || edgesRes.status !== 200 || !runtimeIndexRes || runtimeIndexRes.status !== 200) {
+    return null;
+  }
+
+  const problems: ArborProblem[] = [];
+  const runtimes: { path: string; document: unknown }[] = [];
+  try {
+    assertArborRuntimeIndex(runtimeIndexRes.json);
+    const subjects = runtimeIndexRes.json.subjects;
+    const concurrency = 8;
+    for (let start = 0; start < subjects.length; start += concurrency) {
+      const batch = subjects.slice(start, start + concurrency);
+      const batchResults = await Promise.all(
+        batch.map(async (subject) => {
+          if (
+            !/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u.test(subject.id) ||
+            !/^[a-f0-9]{64}$/u.test(subject.contentSha256)
+          ) {
+            problems.push({
+              where: subject.id,
+              detail: "subject id or contentSha256 is invalid in runtime/index.json",
+            });
+            return null;
+          }
+          const relativePath = `runtime/${subject.id}/${subject.contentSha256}.json`;
+          const subjectRes = await fetchJsonWithTimeout(
+            `${arborBase}/${relativePath}`,
+            fetchFn,
+            timeoutMs,
+          );
+          if (!subjectRes || subjectRes.status !== 200) {
+            problems.push({
+              where: relativePath,
+              detail: "listed in runtime/index.json but subject aggregate could not be fetched",
+            });
+            return null;
+          }
+          return { path: relativePath, document: subjectRes.json };
+        }),
+      );
+      for (const item of batchResults) {
+        if (item) runtimes.push(item);
+      }
+    }
+  } catch {
+    // Non-conforming runtime index is handled below by readArborPublication.
+  }
+
+  const identityRes = await fetchJsonWithTimeout(`${arborBase}/identity.json`, fetchFn, timeoutMs);
+  let identity: ArborIdentityLoad = { context: null, problem: null, sha256: null };
+  if (identityRes && identityRes.status === 200) {
+    const digest = createHash("sha256").update(identityRes.raw).digest("hex");
+    try {
+      assertArborIdentityContext(identityRes.json, "Live Tree Arbor identity");
+      identity = { context: identityRes.json, problem: null, sha256: digest };
+    } catch (error) {
+      identity = { context: null, problem: describe(error), sha256: digest };
+    }
+  }
+
+  const documents: ArborPublicationDocuments = {
+    provenance: null,
+    runtimeIndex: runtimeIndexRes.json,
+    edgeIndex: edgesRes.json,
+    runtimes,
+  };
+  const publication = readArborPublication(documents);
+  const fullPublication: ArborPublication =
+    problems.length === 0
+      ? publication
+      : { ...publication, problems: [...publication.problems, ...problems] };
+  if (fullPublication.state !== "loaded") return null;
+
+  await cache
+    .writeArborPublication(documents, baseUrl, identity.context)
+    .catch(() => false);
+  return { publication: fullPublication, identity };
+}
+
+function resolvePinRevision(index: SkillIndex): string | null {
+  if (
+    typeof index.sourceRevision === "string" &&
+    /^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u.test(index.sourceRevision)
+  ) {
+    return index.sourceRevision;
+  }
+  if (/^sha256:[a-f0-9]{64}$/u.test(index.sourceDigest)) {
+    return index.sourceDigest;
+  }
+  if (/^[a-f0-9]{64}$/u.test(index.sourceDigest)) {
+    return `sha256:${index.sourceDigest}`;
+  }
+  return null;
+}
+
+function extractNamedMdGithubUrl(markdown: string): string | null {
+  const lines = markdown.split(/\r?\n/u);
+  if (lines[0]?.trim() !== "---") return null;
+  let inLinks = false;
+  for (let index = 1; index < lines.length; index++) {
+    const line = lines[index] ?? "";
+    if (line.trim() === "---") break;
+    if (/^links:\s*$/u.test(line)) {
+      inLinks = true;
+      continue;
+    }
+    if (inLinks) {
+      const match = /^\s+github:\s*(.+?)\s*$/u.exec(line);
+      if (match?.[1]) {
+        return match[1].replace(/^['"]|['"]$/gu, "").trim() || null;
+      }
+      if (/^[A-Za-z_]/u.test(line)) {
+        inLinks = false;
+      }
+    }
+  }
+  return null;
+}
+
