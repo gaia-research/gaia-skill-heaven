@@ -7,9 +7,9 @@
 # does not say the controller (or the campaign, or Ultra) is built, available, released or proven,
 # then update its entry here in the same commit. Known limit: a claim that uses none of these words
 # is not seen by this tier.
-# A trailing <TAB>[founder-reviewed site demo copy] marks site lines that read as controller work;
-# they are founder-reviewed demo copy and are never edited by an agent lane.
-# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 5).
+# A trailing <TAB>[founder-reviewed site demo copy] or <TAB>[founder-reviewed site copy] marks site lines
+# that read as controller work; they are founder-reviewed and are never edited by an agent lane.
+# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 5; HeroInfo.tsx tags added in round 6).
 README.md	![Skill Heaven's one line of seven rungs measures skill entropy — how much skill variety and volume enters a session. Zero is the human-led floor, Heaven converges narrowly on the gap, Hell explores widely around it, and Ultra picks the entropy for you, gap by gap.](docs/assets/entropy-ladder.svg)
 README.md	- **One line, not a count.** `zero · low · med · high · xhigh · max · ultra` measures *skill entropy* — a rung names a direction, never a number of skills.
 README.md	Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. There is no second engine or sibling repository.
@@ -149,7 +149,8 @@ docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 5. work inside the envelope | nothing
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 6. a real gap, a just-in-time summon | nothing | the agent runs `campaign` op `recon` for the unit it is working (a gap), then calls `summon` with that gap's query and a card comes back. A skill outside the manifest is recorded as `unplanned` and shown in the digest and at your next decision prompt | the gap reconnaissance's recorded gap query and candidates, and a summon call with the same query that materialized one of them (session log); for a skill outside the manifest, also the trace's `unplanned` summon for that unit |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 8. a real human decision, a prepared incident | read the packet | `campaign` op `incident`: what was tried, what is ruled out, at least two options with tradeoffs, why it needs you, the questions. The server refuses a packet with no preparation behind it | agent `incident`, EXECUTING -> CONVERGENCE, person required |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 9. you answer a small batch | type `/skill-ultra answer` | a form with the incident's questions; you answer. Several incidents may queue; answer them one form at a time | operator `answer` entries, `multiplexed: false` |
-docs/evidence/ultra-126/PROOF-RUNBOOK.md	| compaction | a `compact_boundary` after the approval; after it, before your next own message, one Console `SessionStart:compact` hook run and the context that same run injected, carrying the campaign digest and, when the campaign was EXECUTING, the queue note (nothing logged before the boundary counts); then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between | session log + trace |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| compaction | a `compact_boundary` after the approval; after it, before your next own message, one Console `SessionStart:compact` hook run and the context that same run injected, carrying exactly one campaign digest that names this campaign's state and charter revision at the boundary and "(approved)", and, when the campaign was EXECUTING, the queue note naming this trace's approval entry (nothing logged before the boundary counts); then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between | session log + trace |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| jit-summon | a reconnaissance for a work unit after the approval recorded a gap with query Q and candidate X; a later agent `summon` call with query Q materialized exactly X, successfully, while EXECUTING, naming this session root, not your own `/summon`, before the unit passed verification; X outside the manifest must also be the trace's `unplanned` summon of X for that unit, the only one between the neighbouring joined campaign calls, with that summon call the only one of X between them. The trace itself does not record which gap triggered a summon, so this step reads the session log; if the agent's summon query is not exactly a recorded gap query, the step is `MISSING` | session log + trace + `charter.json` |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	§8's. Steps 5 to 8 can interleave once the campaign is executing; compaction and resume can come
 packages/claude-zero/README.md	- Hell: `high|xhigh|max`, `high` is the default. `ultra` is the crown rung,
 packages/claude-zero/README.md	`/skill-heaven`, `/skill-hell`, `/skill-ultra`) plus the summon MCP. See
@@ -502,9 +503,9 @@ packages/site/src/variations/VariationHeroA.tsx	{(['zero', 'heaven', 'hell', 'ul
 packages/site/src/variations/VariationHeroB.tsx	<div className="vhb-chip vhb-chip--ultra">ULTRA</div>
 packages/site/src/variations/VariationHeroB.tsx	<div className="vhb-ultra" style={{ opacity: v.oUltra }}>
 packages/site/src/variations/VariationHeroB.tsx	ULTRA
-packages/site/src/variations/hero/HeroInfo.tsx	// "blurry"). ULTRA is the controller: it holds quality high and crisp across
+packages/site/src/variations/hero/HeroInfo.tsx	// "blurry"). ULTRA is the controller: it holds quality high and crisp across	[founder-reviewed site copy]
 packages/site/src/variations/hero/HeroInfo.tsx	// the range instead of blurring. Gold is the Ultra crown colour.
-packages/site/src/variations/hero/HeroInfo.tsx	aria-label="At low entropy quality is high and cost low but a human stays in the loop; climbing, cost and quality both rise while outcomes grow stochastic; Ultra holds quality high and controlled"
+packages/site/src/variations/hero/HeroInfo.tsx	aria-label="At low entropy quality is high and cost low but a human stays in the loop; climbing, cost and quality both rise while outcomes grow stochastic; Ultra holds quality high and controlled"	[founder-reviewed site copy]
 packages/site/src/variations/hero/HeroInfo.tsx	ultra
 packages/site/src/variations/hero/HeroInfo.tsx	{/* ultra: quality held high and crisp — controls the tradeoff */}
 packages/site/src/variations/hero/LucyTunerHUD.tsx	onSelectScene?: (scene: 'zero' | 'heaven' | 'hell' | 'ultra') => void

@@ -40,8 +40,13 @@ const SNAPSHOT_SURFACES = [
 ];
 /** Of those, the ones that carry the provisioned marker today (the skill text does not name the controller). */
 const PHASE3_SURFACES = SNAPSHOT_SURFACES.filter((f) => f !== "plugins/skill-heaven/skills/skill-ultra/SKILL.md");
-/** Site lines that read as controller work: founder-reviewed demo copy, tagged in the allowlist, never edited here. */
+/** Site lines that read as controller work: founder-reviewed, tagged in the allowlist, never edited here. */
 const SITE_DEMO_TAG = "[founder-reviewed site demo copy]";
+const SITE_COPY_TAG = "[founder-reviewed site copy]";
+const SITE_COPY_LINES = [
+  'packages/site/src/variations/hero/HeroInfo.tsx\t// "blurry"). ULTRA is the controller: it holds quality high and crisp across',
+  'packages/site/src/variations/hero/HeroInfo.tsx\taria-label="At low entropy quality is high and cost low but a human stays in the loop; climbing, cost and quality both rise while outcomes grow stochastic; Ultra holds quality high and controlled"',
+];
 const SITE_DEMO_LINES = [
   'packages/site/src/surfaces/Landing.tsx\t<span className="cc-gold">Skill Ultra (the crown)</span> decomposed task into 2 capability gaps…',
   'packages/site/src/surfaces/Landing.tsx\t<span className="cc-gold">Skill Ultra</span> merged dual orchestration (Heaven + Hell) into PR…',
@@ -78,12 +83,14 @@ const ULTRA_SUBJECT = /\b(?:skill\s+)?ultra\b(?!\s+(?:controller|copy|rung|slot|
 const CONTROLLER_PREDICATE = new RegExp(
   `^(?:\\s+(?:\\w+\\s+){0,2}?)?(?:\\s*(?:is|are|was|has\\s+been|have\\s+been|becomes|became|:|·|-|—|=)\\s*)(?:now\\s+|fully\\s+|already\\s+|finally\\s+)?(?:${POSITIVE})\\b` +
     `|^\\s+(?:now\\s+|already\\s+|finally\\s+)?(?:works|ships|runs|launches|launched|went live|has shipped|has launched|operates|drives|decides|chooses)\\b` +
-    `|^\\s+(?:now\\s+)?(?:available|live|running|built|released|shipped|proven|operational|ready|enabled)\\b`,
+    `|^\\s+(?:now\\s+)?(?:available|live|running|built|released|shipped|proven|operational|ready|enabled)\\b` +
+    `|^\\s*(?::\\s*it|\\s+(?:now\\s+)?)\\s*(?:holds|keeps|maintains|guarantees|controls|steers)\\b`,
   "i",
 );
 const ULTRA_PREDICATE = new RegExp(
   `^\\s+(?:is|are|was|has\\s+been)\\s+(?:now\\s+|fully\\s+|already\\s+)?(?:built|proven|released|shipped|operational|working|generally available|in production)\\b` +
-    `|^\\s+(?:now\\s+)?(?:works|ships|has shipped)\\b`,
+    `|^\\s+(?:now\\s+)?(?:works|ships|has shipped|holds|keeps|maintains|guarantees|controls|steers)\\b` +
+    `|^\\s+is\\s+the\\s+controller\\s*:\\s*it\\s+(?:holds|keeps|maintains|guarantees|controls|steers)\\b`,
   "i",
 );
 /** Inside one clause, before or between subject and predicate, these make it a rule, a condition or a negation. */
@@ -197,6 +204,10 @@ describe("Ultra controller copy gate (U9)", () => {
       "The campaign control plane is up and running.",
       "The campaign loop has shipped.",
       "campaign runner · live",
+      // Regression (Terra V2R4): the HeroInfo.tsx wording, founder-reviewed site copy tagged in the allowlist.
+      '// "blurry"). ULTRA is the controller: it holds quality high and crisp across',
+      "climbing, cost and quality both rise while outcomes grow stochastic; Ultra holds quality high and controlled",
+      "The controller keeps quality high.",
     ]) expect(builtClaims(claim), claim).not.toEqual([]);
   });
 
@@ -228,10 +239,11 @@ describe("Ultra controller copy gate (U9)", () => {
     expect(surfaces().length).toBeGreaterThan(20);
   });
 
-  it("tags exactly the site lines that read as controller work as founder-reviewed demo copy", () => {
+  it("tags exactly the site lines that read as controller work as founder-reviewed copy", () => {
     const tagged = allowlistEntries().filter((e) => e.tag !== null);
-    expect(tagged.every((e) => e.tag === SITE_DEMO_TAG)).toBe(true);
-    expect(tagged.map((e) => e.line).sort()).toEqual([...SITE_DEMO_LINES].sort());
+    expect(tagged.filter((e) => e.tag === SITE_DEMO_TAG).map((e) => e.line).sort()).toEqual([...SITE_DEMO_LINES].sort());
+    expect(tagged.filter((e) => e.tag === SITE_COPY_TAG).map((e) => e.line).sort()).toEqual([...SITE_COPY_LINES].sort());
+    expect(tagged.every((e) => e.tag === SITE_DEMO_TAG || e.tag === SITE_COPY_TAG)).toBe(true);
   });
 
   it("the known limit of the best-effort tier, stated so it is not mistaken for coverage", () => {
@@ -240,9 +252,11 @@ describe("Ultra controller copy gate (U9)", () => {
     expect(builtClaims("The orchestrator is fully functional.")).toEqual([]);
   });
 
-  it("no allowlisted controller line is a built claim", () => {
-    const claims = allowlist().flatMap((l) => builtClaims(l.split("\t")[1] ?? "").map((c) => `${l.split("\t")[0]}: ${c}`));
+  it("no untagged allowlisted line is a built claim; the founder-reviewed site copy lines are flagged", () => {
+    const entries = allowlistEntries();
+    const claims = entries.filter((e) => e.tag === null).flatMap((e) => builtClaims(e.line.split("\t")[1] ?? "").map((c) => `${e.line.split("\t")[0]}: ${c}`));
     expect(claims).toEqual([]);
+    for (const l of SITE_COPY_LINES) expect(builtClaims(l.split("\t")[1] ?? ""), l).not.toEqual([]);
   });
 
   describe.runIf(!proofComplete())("while PROOF.md is absent or incomplete", () => {
@@ -270,8 +284,11 @@ describe("Ultra controller copy gate (U9)", () => {
       expect(actual).toEqual(allowed);
     });
 
-    it("no surface says the controller is built, available, released or proven", () => {
-      const offenders = surfaces().flatMap((f) => builtClaims(readFileSync(f, "utf8")).map((c) => `${relative(ROOT, f)}: ${c}`));
+    it("no surface says the controller is built, available, released or proven (founder-reviewed tagged lines excepted)", () => {
+      const tagged = new Set(allowlistEntries().filter((e) => e.tag !== null).map((e) => e.line));
+      const offenders = surfaces().flatMap((f) => readFileSync(f, "utf8").split("\n")
+        .filter((l) => !tagged.has(`${relative(ROOT, f)}\t${l.trim()}`))
+        .flatMap((l) => builtClaims(l).map((c) => `${relative(ROOT, f)}: ${c}`)));
       expect(offenders).toEqual([]);
     });
 
