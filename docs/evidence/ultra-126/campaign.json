@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "RUNNING under the Claude Team (D-052, 2026-11-22): orchestrator plus Sonnet agents in-harness.",
+ "status": "paused by the founder 2026-11-23 for a checkpoint; U9 lane finishing its round-10 fixes, nothing new dispatched",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "Phase 1 in Terra review loop (round 3); runbook PASS"
+   "status": "Phase 1 in review (round 10 fixes in progress, PR #290); reviewer /code-review medium since D-073; runbook passed Terra"
   },
   {
    "id": "U10",
