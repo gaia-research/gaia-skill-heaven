@@ -4,8 +4,17 @@ import { resolve } from "node:path";
 
 import { assertConfinedPath } from "../summon/session.js";
 
+export type ReadConfinedFileOptions = {
+  maxBytes?: number | undefined;
+  requireCurrentOwner?: boolean | undefined;
+};
+
 /** Kernel-enforced no-symlink opening; a check followed by plain open is not safe. */
-export async function readConfinedFile(root: string, target: string): Promise<Buffer> {
+export async function readConfinedFile(
+  root: string,
+  target: string,
+  options: ReadConfinedFileOptions = {},
+): Promise<Buffer> {
   // On macOS /tmp and /var are symlink aliases of /private/tmp and
   // /private/var. Canonicalize only those OS-owned aliases before the
   // confinement check; user-controlled symlink components still fail closed.
@@ -39,8 +48,27 @@ export async function readConfinedFile(root: string, target: string): Promise<Bu
     } else {
       throw new Error("Secure evidence file opening is unavailable on this platform");
     }
-    if (!(await file.stat()).isFile()) throw new Error("Evidence file is not a regular file");
-    return await file.readFile();
+    const fileStat = await file.stat();
+    if (!fileStat.isFile()) throw new Error("Evidence file is not a regular file");
+    if (
+      options.requireCurrentOwner &&
+      typeof process.getuid === "function" &&
+      fileStat.uid !== process.getuid()
+    ) {
+      throw new Error("Refusing file not owned by current user");
+    }
+    if (options.maxBytes !== undefined && fileStat.size > options.maxBytes) {
+      throw new Error(
+        `Confined file exceeds maximum allowed size (${fileStat.size} > ${options.maxBytes})`,
+      );
+    }
+    const content = await file.readFile();
+    if (options.maxBytes !== undefined && content.byteLength > options.maxBytes) {
+      throw new Error(
+        `Confined file exceeds maximum allowed size (${content.byteLength} > ${options.maxBytes})`,
+      );
+    }
+    return content;
   } finally {
     await Promise.all(handles.map((handle) => handle.close()));
   }

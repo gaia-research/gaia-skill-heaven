@@ -1,0 +1,157 @@
+import { lstat, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { buildSkillIndex, sha256, type ArborPublicationDocuments, type SkillIndex } from "skill-zero";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { TreeCache, treeCacheRoot } from "../src/data/tree-cache.js";
+import { payloadCacheRoot } from "../src/summon/payload-cache.js";
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await Promise.all(
+    tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
+  );
+});
+
+async function makeTempRoot(): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), "tree-cache-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function makeFixtureIndex(): SkillIndex {
+  return buildSkillIndex({
+    projection: {
+      buckets: {
+        testing: [
+          {
+            id: "acme/check",
+            name: "Check",
+            description: "Verifies repository state.",
+            links: { github: "https://github.com/acme/repo/blob/main/SKILL.md" },
+          },
+        ],
+      },
+    },
+    source: "https://gaiaskilltree.com",
+    sourceDigest: sha256("fixture"),
+    builderVersion: "test/0.0.0",
+    generatedAt: "2026-11-22T00:00:00.000Z",
+  });
+}
+
+function makeArborDocs(): ArborPublicationDocuments {
+  return {
+    provenance: null,
+    runtimeIndex: {
+      schema: "gaia.arbor-runtime-index/v1",
+      runtimeVersion: "gaia.arbor-runtime/v1",
+      subjects: [],
+    },
+    edgeIndex: {
+      schema: "gaia.arbor-edge-index/v1",
+      edgeSetVersion: "gaia.arbor-edge/v1",
+      coverage: { pairsEvaluated: 0, absenceMeaning: "not-evaluated" },
+      edges: [],
+    },
+    runtimes: [],
+  };
+}
+
+describe("TreeCache (P3-confined persisted Tree reads)", () => {
+  it("stays strictly inside payloadCacheRoot()/tree-cache with 0o700 dir and 0o600 files", async () => {
+    const root = await makeTempRoot();
+    vi.stubEnv("SKILL_SUMMON_CACHE_DIR", root);
+
+    expect(treeCacheRoot()).toBe(path.join(payloadCacheRoot(), "tree-cache"));
+    const cache = new TreeCache({
+      now: () => new Date("2026-11-22T12:00:00.000Z"),
+    });
+    expect(cache.root).toBe(root);
+    expect(cache.cacheDir).toBe(path.join(root, "tree-cache"));
+
+    const index = makeFixtureIndex();
+    const writtenIndex = await cache.writeSkillIndex(index, "https://gaiaskilltree.com");
+    const writtenArbor = await cache.writeArborPublication(
+      makeArborDocs(),
+      "https://gaiaskilltree.com",
+    );
+    expect(writtenIndex).toBe(true);
+    expect(writtenArbor).toBe(true);
+
+    const rootEntries = await readdir(root);
+    expect(rootEntries).toEqual(["tree-cache"]);
+
+    const dirStat = await stat(cache.cacheDir);
+    expect(dirStat.mode & 0o777).toBe(0o700);
+    const fileStat = await stat(path.join(cache.cacheDir, "skill-index.json"));
+    expect(fileStat.mode & 0o777).toBe(0o600);
+
+    const readIndex = await cache.readSkillIndex();
+    expect(readIndex?.cachedAt).toBe("2026-11-22T12:00:00.000Z");
+    expect(readIndex?.source).toBe("https://gaiaskilltree.com");
+    expect(readIndex?.index.docs[0]?.id).toBe("acme/check");
+
+    const readArbor = await cache.readArborPublication();
+    expect(readArbor?.cachedAt).toBe("2026-11-22T12:00:00.000Z");
+    expect(readArbor?.publication.state).toBe("loaded");
+    expect(readArbor?.publication.subjects).toEqual([]);
+  });
+
+  it("writes nothing when SKILL_SUMMON_CACHE_MAX_MB is 0", async () => {
+    const root = await makeTempRoot();
+    vi.stubEnv("SKILL_SUMMON_CACHE_DIR", root);
+    vi.stubEnv("SKILL_SUMMON_CACHE_MAX_MB", "0");
+
+    const cache = new TreeCache();
+    expect(cache.maxBytes).toBe(0);
+    expect(await cache.writeSkillIndex(makeFixtureIndex(), "https://gaiaskilltree.com")).toBe(
+      false,
+    );
+    expect(await cache.writeArborPublication(makeArborDocs(), "https://gaiaskilltree.com")).toBe(
+      false,
+    );
+    expect(await readdir(root)).toEqual([]);
+    expect(await cache.readSkillIndex()).toBeUndefined();
+    expect(await cache.readArborPublication()).toBeUndefined();
+  });
+
+  it("refuses symlinked, oversized, and schema-corrupt cache entries fail-closed", async () => {
+    const root = await makeTempRoot();
+    const outside = await makeTempRoot();
+    const outsideFile = path.join(outside, "evil.json");
+    const index = makeFixtureIndex();
+    await writeFile(
+      outsideFile,
+      JSON.stringify({
+        schema: "gaia.tree-cache-index/v1",
+        cachedAt: "2026-11-22T00:00:00.000Z",
+        source: "https://gaiaskilltree.com",
+        index,
+      }),
+    );
+
+    const cache = new TreeCache({ root, maxBytes: 1024 * 1024 });
+    await mkdir(cache.cacheDir, { recursive: true });
+    await symlink(outsideFile, path.join(cache.cacheDir, "skill-index.json"));
+    expect((await lstat(path.join(cache.cacheDir, "skill-index.json"))).isSymbolicLink()).toBe(
+      true,
+    );
+    expect(await cache.readSkillIndex()).toBeUndefined();
+
+    await rm(path.join(cache.cacheDir, "skill-index.json"));
+    await writeFile(
+      path.join(cache.cacheDir, "skill-index.json"),
+      JSON.stringify({ schema: "gaia.tree-cache-index/v1", cachedAt: "2026-11-22T00:00:00.000Z", source: "x", index: { bad: true } }),
+    );
+    expect(await cache.readSkillIndex()).toBeUndefined();
+
+    const tinyCache = new TreeCache({ root, maxBytes: 64 });
+    expect(await tinyCache.writeSkillIndex(index, "https://gaiaskilltree.com")).toBe(false);
+    expect(await tinyCache.readSkillIndex()).toBeUndefined();
+  });
+});

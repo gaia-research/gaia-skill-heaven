@@ -171,7 +171,7 @@ export function payloadCacheRoot(): string {
   );
 }
 
-function payloadCacheMaxBytes(): number {
+export function payloadCacheMaxBytes(): number {
   const configured = process.env.SKILL_SUMMON_CACHE_MAX_MB;
   if (configured === undefined) return DEFAULT_CACHE_MAX_MB * 1024 ** 2;
   const megabytes = Number(configured);
