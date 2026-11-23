@@ -1,6 +1,6 @@
 ---
 description: "Ultra crown rung reference: caller picks direction and depth."
-allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__skill-summon__campaign
+allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon, mcp__skill-summon__campaign, mcp__plugin_skill-heaven_skill-summon__campaign
 ---
 
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/render-ladder.mjs" ultra --intent-stdin <<'SKILL_HEAVEN_ARGS_EOF'

@@ -1,6 +1,6 @@
 ---
 description: "Summon one skill into context for this session. Nothing is installed."
-allowed-tools: Bash(node:*), mcp__skill-summon__summon
+allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon
 ---
 
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/render-ladder.mjs" summon --intent-stdin --stored-cut-stdin <<'SKILL_HEAVEN_ARGS_EOF'
