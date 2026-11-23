@@ -452,3 +452,19 @@ the machine. `Status: READY FOR REVIEW` (orchestrator's Terra review).
 | H3RR: "the text did not" unqualified; discard statements unlabelled | labelled as inference limited to the tested fixture shape; the D1 discard circumstances and "no D2 discards" labelled as observations with their source (the lane's queue log and discard notes, outside the repo) | wording |
 
 Round-4 verification: section 15.
+
+## 15. Round-4 verification
+
+On code HEAD `5cfc9f9` (the commits after it change only this handoff and PROBE.md wording).
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| targeted: `test/console-campaign-context.test.ts`, `test/authority-regression.test.ts`, `test/u7-probe-records.test.ts`, `test/generated-bundles-drift.test.ts` | 136 passed |
+| `npx vitest run --maxWorkers=2`, `CLAUDE_CODE_SESSION_ID` unset | 138 files passed, 1 skipped (139); 3,177 tests passed, 1 skipped (3,178); exit 0 |
+| `CLAUDE_CODE_SESSION_ID=test-fixed npx vitest run --maxWorkers=2` | 138 files passed, 1 skipped (139); 3,177 tests passed, 1 skipped (3,178); exit 0 |
+| `npm run build:mcp`, `build:status`, `build:console`, `build:profiles` | exit 0; no drift |
+| `node docs/evidence/ultra-126/probes/u7h/check-records.mjs` | 209 rows, 209 OK, 0 MISMATCH; equals the committed `check-records.out.txt` |
+| privacy grep of the diff against the base | prints nothing |
+
+No probe cell was run in round 4. `Status: READY FOR REVIEW` (orchestrator's Terra review).
