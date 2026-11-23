@@ -27,6 +27,7 @@ import {
   type NoMatch,
   type SummonSurface,
 } from "./decide.js";
+import { resolveAdmissionFloor } from "./floor.js";
 import { JevClient, getSharedJevClient, type JevQuestion, type JevResult } from "./jev-client.js";
 import type { SkillIndex } from "./schema.js";
 
@@ -131,8 +132,8 @@ export class JevDecisionBackend implements DecisionBackend {
   }
 
   async decide(options: DecisionOptions): Promise<DecisionResult> {
-    const { index, query, ranked, surface = "any", source } = options;
-    const floor = index.stats.floor;
+    const { index, query, ranked, surface = "any", source, floor: overrideFloor } = options;
+    const floor = resolveAdmissionFloor(index, overrideFloor);
     const filtered: FilterReason[] = [];
     const eligible: ScoredSkill[] = [];
 
@@ -200,8 +201,42 @@ export class JevDecisionBackend implements DecisionBackend {
       };
     }
 
+    // Floor contract for Jev:
+    // - By default (`overrideFloor === undefined`), Jev evaluates the top eligible
+    //   candidates semantically using `minProbability`/`minConfidence` even when
+    //   their lexical BM25F score is below the index's static lexical floor, so
+    //   semantic inference can rescue paraphrases and compare mode can measure
+    //   lexical-vs-semantic disagreements.
+    // - When a caller explicitly supplies `options.floor` (`overrideFloor !== undefined`),
+    //   that caller override strictly gates candidate eligibility before Jev evaluation.
+    const floorGated =
+      overrideFloor !== undefined && overrideFloor !== null
+        ? eligible.filter((hit) => hit.score >= overrideFloor)
+        : eligible;
+    if (floorGated.length === 0) {
+      const miss = noMatchDecision(query, "below_floor", eligible, filtered, floor, source);
+      return {
+        ...miss,
+        backend: "jev",
+        semantic: null,
+      };
+    }
+
+    const fallbackOptions: DecisionOptions =
+      overrideFloor !== undefined && overrideFloor !== null
+        ? {
+            ...options,
+            ranked: ranked.filter(
+              (hit) =>
+                withholdReason(hit.doc, surface) !== null ||
+                hit.matchKind === "exact" ||
+                hit.score >= overrideFloor,
+            ),
+          }
+        : options;
+
     // 2. Prepare bounded evaluation for Jev
-    const candidatesToEvaluate = eligible.slice(0, this.maxCandidates);
+    const candidatesToEvaluate = floorGated.slice(0, this.maxCandidates);
     const candidateIds = candidatesToEvaluate.map((c) => c.doc.id);
     const choices = [...candidateIds, "none"];
 
@@ -236,7 +271,7 @@ export class JevDecisionBackend implements DecisionBackend {
     try {
       evalResult = await this.client.evaluate(state, questions, { live: options.live });
     } catch (err) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -245,7 +280,7 @@ export class JevDecisionBackend implements DecisionBackend {
     }
 
     if (!evalResult.ok) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -260,7 +295,7 @@ export class JevDecisionBackend implements DecisionBackend {
       Object.values(evalResult.answers)[0];
 
     if (!answer) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -291,7 +326,7 @@ export class JevDecisionBackend implements DecisionBackend {
     if (!isNone) {
       chosenHit = candidatesToEvaluate.find((h) => h.doc.id === choice);
       if (!chosenHit) {
-        const classic = decide(options);
+        const classic = decide(fallbackOptions);
         return {
           ...classic,
           backend: "fallback",

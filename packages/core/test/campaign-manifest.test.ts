@@ -330,6 +330,8 @@ describe("campaign-manifest", () => {
       "matchKind",
       "classified",
       "nameMatchesQuery",
+      "enriched",
+      "enrichmentStatus",
     ]);
     expect(MANIFEST_RETRIEVAL_EXACT_KEYS).toEqual([
       "score",
@@ -338,6 +340,8 @@ describe("campaign-manifest", () => {
       "matchedBy",
       "classified",
       "nameMatchesQuery",
+      "enriched",
+      "enrichmentStatus",
     ]);
     expect(MANIFEST_RETRIEVAL_ABSENT_KEYS).toEqual(["status", "reason"]);
     expect(MANIFEST_LANE_LENS_KEYS).toEqual([
@@ -1051,6 +1055,8 @@ describe("campaign-manifest", () => {
       "classified",
       "nameMatchesQuery",
       "matchedBy",
+      "enriched",
+      "enrichmentStatus",
     ] as const) {
       let getterCalls = 0;
       const retrievalWithGetter: Record<string, unknown> = {
@@ -1100,5 +1106,63 @@ describe("campaign-manifest", () => {
       tryBuildCampaignManifest(nonEnumRecon, ["recon:recon-1:gap:0:card:skill/a"]).ok,
     ).toBe(false);
     expect(isValidManifestForRecon(nonEnumRecon, valid)).toBe(false);
+  });
+
+  it("normalizes explicitly undefined enrichment properties on ranked and exact retrieval lenses while rejecting malformed values", () => {
+    const recon = makeRecon();
+    // Gap 0 candidate 0 is exact, Gap 2 candidate 0 is ranked.
+    (recon.gaps[0]!.candidates[0]!.retrieval as Record<string, unknown>) = {
+      score: 1,
+      margin: 0.5,
+      matchKind: "exact",
+      matchedBy: { key: "id", scope: "whole-query" },
+      classified: true,
+      nameMatchesQuery: true,
+      enriched: undefined,
+      enrichmentStatus: undefined,
+    };
+    (recon.gaps[2]!.candidates[0]!.retrieval as Record<string, unknown>) = {
+      score: 0.85,
+      margin: 0.25,
+      matchKind: "ranked",
+      matchedBy: undefined,
+      classified: true,
+      nameMatchesQuery: true,
+      enriched: undefined,
+      enrichmentStatus: undefined,
+    };
+
+    const built = tryBuildCampaignManifest(recon, [
+      "recon:recon-1:gap:0:card:skill/a",
+      "recon:recon-1:gap:2:card:skill/c",
+    ]);
+    expect(built.ok).toBe(true);
+    if (built.ok) {
+      expect("enriched" in built.manifest.entries[0]!.retrieval).toBe(false);
+      expect("enrichmentStatus" in built.manifest.entries[0]!.retrieval).toBe(false);
+      expect("enriched" in built.manifest.entries[1]!.retrieval).toBe(false);
+      expect("enrichmentStatus" in built.manifest.entries[1]!.retrieval).toBe(false);
+      expect(isValidManifestForRecon(recon, built.manifest)).toBe(true);
+    }
+
+    // Malformed non-undefined values must still fail closed for both match kinds.
+    for (const badField of [
+      { enriched: null },
+      { enriched: "true" },
+      { enrichmentStatus: null },
+      { enrichmentStatus: "unknown" },
+    ]) {
+      const badExact = clone(recon);
+      Object.assign(badExact.gaps[0]!.candidates[0]!.retrieval, badField);
+      expect(
+        tryBuildCampaignManifest(badExact, ["recon:recon-1:gap:0:card:skill/a"]).ok,
+      ).toBe(false);
+
+      const badRanked = clone(recon);
+      Object.assign(badRanked.gaps[2]!.candidates[0]!.retrieval, badField);
+      expect(
+        tryBuildCampaignManifest(badRanked, ["recon:recon-1:gap:2:card:skill/c"]).ok,
+      ).toBe(false);
+    }
   });
 });

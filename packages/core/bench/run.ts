@@ -17,6 +17,7 @@ import { Bm25fRanker, marginOf, type ScoredSkill } from "../src/retrieval/bm25f.
 import { isReachable } from "../src/retrieval/build-index.js";
 import { rankBaseline } from "../src/retrieval/baseline.js";
 import { decide } from "../src/retrieval/decide.js";
+import { ADMISSION_FLOOR } from "../src/retrieval/floor.js";
 import {
   mean,
   pairedBootstrap,
@@ -132,7 +133,7 @@ const systems: System[] = [
   {
     id: "bm25f-decide",
     label: "BM25F + the L2 decide layer: surface filter, calibrated floor, band",
-    rank: (query) => decide({ index, query, ranked: bm25f.rank(query) }).admitted,
+    rank: (query) => decide({ index, query, ranked: bm25f.rank(query), floor: ADMISSION_FLOOR }).admitted,
     // A `noMatch` is a refusal. This is the system the product ships.
     refuses: (ranked) => ranked.length === 0,
     reachable: isReachable,
@@ -453,7 +454,7 @@ function printReport(): void {
 
 function loadIndex(): SkillIndex {
   const raw = JSON.parse(
-    readFileSync(join(repoRoot, "plugins", "skill-heaven", "data", "skill-index.json"), "utf8"),
+    readFileSync(join(here, "fixtures", "pinned-skill-index.json"), "utf8"),
   );
   assertSkillIndex(raw);
   return raw;

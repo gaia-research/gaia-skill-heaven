@@ -83,6 +83,10 @@ export type RetrievalDisclosure = {
   classified: boolean;
   /** False means the summoned skill is not the one the query named — the card must say so. */
   nameMatchesQuery: boolean;
+  /** False when the skill was ranked unenriched on its own Tree fields (`expansions.length === 0`). */
+  enriched: boolean;
+  /** Whether retrieval expansions were present, absent (`unenriched`), or `stale`. */
+  enrichmentStatus: "enriched" | "unenriched" | "stale";
 };
 
 export type InstalledSkill = {
@@ -108,7 +112,7 @@ export type InstalledSkill = {
   cacheState: "cold" | "warm";
   /** Back-compatible alias consumed by Heaven renderers. */
   cache: "cold" | "warm";
-  cacheSource: "remote" | "payload" | "session";
+  cacheSource: "remote" | "local" | "payload" | "session";
   inspectUrl: string;
   /** Where this skill came from — `source` can now vary per call (SPEC §5.4). */
   source?: string | undefined;

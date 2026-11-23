@@ -179,7 +179,7 @@ function verdict(): string {
 
 function loadIndex(): SkillIndex {
   const raw = JSON.parse(
-    readFileSync(join(repoRoot, "plugins", "skill-heaven", "data", "skill-index.json"), "utf8"),
+    readFileSync(join(here, "fixtures", "pinned-skill-index.json"), "utf8"),
   );
   assertSkillIndex(raw);
   return raw;

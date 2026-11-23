@@ -1,5 +1,9 @@
 import { GithubFleetSource } from "./fleet-source.js";
 import {
+  LocalDirectoryGaiaRegistrySource,
+  parseLocalSourcePath,
+} from "./local-source.js";
+import {
   HttpGaiaRegistrySource,
   type GaiaRegistrySource,
 } from "./source.js";
@@ -10,20 +14,23 @@ const NAMED_PROJECTION_PATH = "graph/named/index.json";
 
 type SourceEnvironment = {
   SKILL_SOURCE?: string | undefined;
+  GAIASKILLTREE_BASE_URL?: string | undefined;
   TREE_URL?: string | undefined;
   TREE_NAMED_URL?: string | undefined;
 };
 
 export type SkillSourceResolution = {
   source: GaiaRegistrySource;
-  kind: "tree" | "fleet";
+  kind: "tree" | "fleet" | "local";
   sourceUrl: string;
+  localPath?: string | undefined;
   legacy: boolean;
 };
 
 export type ResolveSkillSourceOptions = {
-  env?: SourceEnvironment | undefined;
+  env?: (SourceEnvironment & { SKILL_TREE_LOCAL_PATH?: string | undefined; SKILL_TREE_TIMEOUT_MS?: string | undefined; SKILL_SUMMON_CACHE_DIR?: string | undefined; SKILL_SUMMON_CACHE_MAX_MB?: string | undefined }) | undefined;
   fetchFn?: typeof fetch | undefined;
+  timeoutMs?: number | undefined;
   fleetFactory?: ((sourceUrl: string) => GaiaRegistrySource) | undefined;
 };
 
@@ -34,6 +41,16 @@ export function resolveSkillSource(
   const env = options.env ?? process.env;
   const configuredSource = configuredValue(env.SKILL_SOURCE);
   if (configuredSource) {
+    const localPath = parseLocalSourcePath(configuredSource);
+    if (localPath !== null) {
+      return {
+        source: new LocalDirectoryGaiaRegistrySource(localPath),
+        kind: "local",
+        sourceUrl: localPath,
+        localPath,
+        legacy: false,
+      };
+    }
     if (isGithubRepository(configuredSource)) {
       return {
         source:
@@ -79,7 +96,7 @@ export function resolveSkillSource(
     };
   }
 
-  const rootUrl = DEFAULT_SKILL_SOURCE;
+  const rootUrl = resolveCanonicalTreeBaseUrl(env);
   return {
     source: new HttpGaiaRegistrySource({
       ...treeProjectionUrls(rootUrl),
@@ -90,6 +107,14 @@ export function resolveSkillSource(
     sourceUrl: rootUrl,
     legacy: false,
   };
+}
+
+export function resolveCanonicalTreeBaseUrl(
+  env: SourceEnvironment = process.env,
+): string {
+  const configuredBase = configuredValue(env.GAIASKILLTREE_BASE_URL);
+  if (!configuredBase) return DEFAULT_SKILL_SOURCE;
+  return normalizeTreeRoot(configuredBase);
 }
 
 export function treeProjectionUrls(rootUrl: string): {

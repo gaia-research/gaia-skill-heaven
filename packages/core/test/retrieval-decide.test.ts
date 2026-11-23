@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import { Bm25fRanker, EXACT_MATCH_SCORE, type ScoredSkill } from "../src/retrieval/bm25f.js";
 import { buildSkillIndex, sha256, type NamedProjection } from "../src/retrieval/build-index.js";
 import { BAND, MARGIN, decide } from "../src/retrieval/decide.js";
+import { JevDecisionBackend } from "../src/retrieval/decision.js";
+import { ADMISSION_FLOOR, resolveAdmissionFloor } from "../src/retrieval/floor.js";
+import { JevClient, PINNED_MODEL } from "../src/retrieval/jev-client.js";
 import type { SkillIndex } from "../src/retrieval/schema.js";
 
 function makeIndex(
@@ -138,5 +141,121 @@ describe("decide", () => {
     const decision = decide({ index: uncalibrated, query, ranked: ranker.rank(query) });
     expect(decision.floor).toBeNull();
     expect(decision.admitted.length).toBeGreaterThan(0);
+  });
+
+  it("applies Skill Heaven's calibrated ADMISSION_FLOOR when stats.floor is omitted, and respects precedence", () => {
+    const treeShapeIndex = makeIndex(index.docs as never, undefined as unknown as null);
+    delete treeShapeIndex.stats.floor;
+    delete treeShapeIndex.stats.floorCalibration;
+
+    expect(resolveAdmissionFloor(treeShapeIndex)).toBe(ADMISSION_FLOOR);
+    const decision = decide({ index: treeShapeIndex, query, ranked: ranker.rank(query) });
+    expect(decision.floor).toBe(ADMISSION_FLOOR);
+    expect(decision.noMatch?.reason).toBe("below_floor");
+
+    expect(resolveAdmissionFloor(treeShapeIndex, 10)).toBe(10);
+    expect(resolveAdmissionFloor(treeShapeIndex, null)).toBeNull();
+    const overrideNull = decide({
+      index: treeShapeIndex,
+      query,
+      ranked: ranker.rank(query),
+      floor: null,
+    });
+    expect(overrideNull.floor).toBeNull();
+    expect(overrideNull.admitted.length).toBeGreaterThan(0);
+
+    const syntheticNull = makeIndex(index.docs as never, null);
+    expect(resolveAdmissionFloor(syntheticNull)).toBeNull();
+    expect(resolveAdmissionFloor(syntheticNull, 12)).toBe(12);
+  });
+
+  it("applies the resolved admission floor in JevDecisionBackend before semantic admission", async () => {
+    let calls = 0;
+    const client = new JevClient({
+      live: true,
+      apiKey: "test-key",
+      transport: async () => {
+        calls++;
+        return {
+          status: 200,
+          body: JSON.stringify({
+            model: PINNED_MODEL,
+            answers: {
+              selection: {
+                type: "choice",
+                choice: "someone/profiler",
+                confidence: 0.95,
+                probabilities: { "someone/profiler": 0.95, none: 0.05 },
+              },
+            },
+            usage: { input_tokens: 100, output_tokens: 10 },
+          }),
+        };
+      },
+    });
+    const jev = new JevDecisionBackend({ client });
+    const ranked = ranker.rank(query);
+
+    const highFloorResult = await jev.decide({
+      index,
+      query,
+      ranked,
+      floor: 1_000,
+    });
+    expect(calls).toBe(0);
+    expect(highFloorResult.floor).toBe(1_000);
+    expect(highFloorResult.admitted).toEqual([]);
+    expect(highFloorResult.noMatch?.reason).toBe("below_floor");
+
+    const lowFloorResult = await jev.decide({
+      index,
+      query,
+      ranked,
+      floor: 1,
+    });
+    expect(calls).toBe(1);
+    expect(lowFloorResult.floor).toBe(1);
+    expect(lowFloorResult.admitted[0]?.doc.id).toBe("someone/profiler");
+
+    // Mixed-score fallback regression: with explicit floor 80 and scores 100 and 70,
+    // a Jev failure fallback must not admit the 70-score candidate via the relevance band.
+    const doc = index.docs.find((entry) => entry.id === "someone/profiler") as never;
+    const withheldDoc = index.docs.find((entry) => entry.id === "someone/unreachable") as never;
+    const mixedRanked: ScoredSkill[] = [
+      { doc, score: 100, matchKind: "ranked", matchedTerms: [] },
+      {
+        doc: { ...(doc as object), id: "someone/runner-up", name: "Runner Up" } as never,
+        score: 70,
+        matchKind: "ranked",
+        matchedTerms: [],
+      },
+      {
+        doc: withheldDoc,
+        score: 50,
+        matchKind: "ranked",
+        matchedTerms: [],
+      },
+    ];
+    const failingJev = new JevDecisionBackend({
+      client: new JevClient({
+        live: true,
+        apiKey: "test-key",
+        transport: async () => {
+          throw new Error("Jev offline");
+        },
+      }),
+    });
+    const fallbackMixed = await failingJev.decide({
+      index,
+      query,
+      ranked: mixedRanked,
+      floor: 80,
+    });
+    expect(fallbackMixed.backend).toBe("fallback");
+    expect(fallbackMixed.floor).toBe(80);
+    expect(fallbackMixed.admitted.map((h) => h.doc.id)).toEqual(["someone/profiler"]);
+    expect(fallbackMixed.filtered.find((f) => f.id === "someone/unreachable")?.why).toMatch(
+      /not installable/,
+    );
   });
 });

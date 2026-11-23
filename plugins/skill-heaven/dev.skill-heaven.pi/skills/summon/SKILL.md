@@ -41,10 +41,11 @@ Otherwise:
 
 ## Arguments beyond `query`
 
-- `source` — a website root, or `owner/repo` for a flat GitHub fleet. Use it when
-  the user names where to look. An unresolvable source is an error; it never falls
-  back to the configured tree, so never present results from elsewhere as if they
-  came from the named source.
+- `source` — a website root, `owner/repo` for a flat GitHub fleet, or a local
+  directory path / `file://` URL (for a local Tree checkout or local `SKILL.md`
+  repository). Use it when the user names where to look. An unresolvable source is
+  an error; it never falls back to the configured tree, so never present results
+  from elsewhere as if they came from the named source.
 - `preview: true` — rank and disclose without writing anything to disk. Use it to
   answer "what would you summon?" without materializing.
 - `decision` — optional decision backend: `"classic"` (default deterministic BM25F),

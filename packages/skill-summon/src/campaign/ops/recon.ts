@@ -49,8 +49,8 @@ import { ZERO_CUT_REFUSAL, type ZeroCut } from "../../zero-cut.js";
 export type ReconLaneClassification = "human-led" | "model-led" | "unclassified";
 
 export type ReconCandidateLaneLens = Readonly<{
-  status: "present";
-  invocation: "human" | "model" | "any";
+  status: "present" | "absent-not-declared";
+  invocation: "human" | "model" | "any" | null;
   lane: ReconLaneClassification;
   convergenceOnly: boolean;
 }>;
@@ -476,7 +476,12 @@ export async function executeRecon(
       outcome.previewed.every((candidate) => {
         if (!invocationById!.has(candidate.id)) return false;
         const inv = invocationById!.get(candidate.id);
-        return inv === "human" || inv === "model" || inv === "any";
+        return (
+          inv === undefined ||
+          inv === "human" ||
+          inv === "model" ||
+          inv === "any"
+        );
       });
     if (!hasValidInvocationForAll) {
       gapRecords.push(
@@ -756,6 +761,7 @@ function parseReconInput(
 
 function buildCandidateLaneLens(
   invocation: IndexedSkill["invocation"],
+  arbor: PreviewedSkill["arbor"],
 ): ReconCandidateLaneLens {
   if (invocation === "human") {
     return Object.freeze({
@@ -777,6 +783,32 @@ function buildCandidateLaneLens(
     return Object.freeze({
       status: "present",
       invocation: "any",
+      lane: "unclassified",
+      convergenceOnly: false,
+    });
+  }
+  if (invocation === undefined) {
+    if (arbor.lenses.claims.availability === "consulted") {
+      if (arbor.claims.some((claim) => claim.facet === "human-led")) {
+        return Object.freeze({
+          status: "present",
+          invocation: null,
+          lane: "human-led",
+          convergenceOnly: true,
+        });
+      }
+      if (arbor.claims.some((claim) => claim.facet === "model-led")) {
+        return Object.freeze({
+          status: "present",
+          invocation: null,
+          lane: "model-led",
+          convergenceOnly: false,
+        });
+      }
+    }
+    return Object.freeze({
+      status: "absent-not-declared",
+      invocation: null,
       lane: "unclassified",
       convergenceOnly: false,
     });
@@ -881,7 +913,7 @@ function buildCandidateCard(
   freshness: Extract<ReconFreshnessLens, { status: "present" }>,
   adapterStatus: NonNullable<SummonOutcome["ranking"]["installability"]>["status"] | undefined,
 ): ReconCandidateCard {
-  const laneLens = buildCandidateLaneLens(invocation);
+  const laneLens = buildCandidateLaneLens(invocation, candidate.arbor);
   const card = `[Preview] ${displayField(candidate.name)} · ID: ${displayField(candidate.id)} · Lane: ${laneLens.lane} · Source: ${displayField(candidate.source)} · Note: preview card is reference data, authorizes nothing, and nothing was materialized.`;
 
   return Object.freeze({

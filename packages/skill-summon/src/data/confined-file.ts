@@ -4,8 +4,17 @@ import { resolve } from "node:path";
 
 import { assertConfinedPath } from "../summon/session.js";
 
+export type ReadConfinedFileOptions = {
+  maxBytes?: number | undefined;
+  requireCurrentOwner?: boolean | undefined;
+};
+
 /** Kernel-enforced no-symlink opening; a check followed by plain open is not safe. */
-export async function readConfinedFile(root: string, target: string): Promise<Buffer> {
+export async function readConfinedFile(
+  root: string,
+  target: string,
+  options: ReadConfinedFileOptions = {},
+): Promise<Buffer> {
   // On macOS /tmp and /var are symlink aliases of /private/tmp and
   // /private/var. Canonicalize only those OS-owned aliases before the
   // confinement check; user-controlled symlink components still fail closed.
@@ -39,7 +48,43 @@ export async function readConfinedFile(root: string, target: string): Promise<Bu
     } else {
       throw new Error("Secure evidence file opening is unavailable on this platform");
     }
-    if (!(await file.stat()).isFile()) throw new Error("Evidence file is not a regular file");
+    const fileStat = await file.stat();
+    if (!fileStat.isFile()) throw new Error("Evidence file is not a regular file");
+    if (
+      options.requireCurrentOwner &&
+      typeof process.getuid === "function" &&
+      fileStat.uid !== process.getuid()
+    ) {
+      throw new Error("Refusing file not owned by current user");
+    }
+    if (options.maxBytes !== undefined) {
+      if (!Number.isFinite(options.maxBytes) || options.maxBytes < 0) {
+        throw new Error(`Invalid maxBytes limit: ${options.maxBytes}`);
+      }
+      if (fileStat.size > options.maxBytes) {
+        throw new Error(
+          `Confined file exceeds maximum allowed size (${fileStat.size} > ${options.maxBytes})`,
+        );
+      }
+      const maxAllowed = Math.floor(options.maxBytes);
+      const readLimit = maxAllowed + 1;
+      const chunks: Buffer[] = [];
+      let total = 0;
+      while (total < readLimit) {
+        const chunkLen = Math.min(65_536, readLimit - total);
+        const chunk = Buffer.allocUnsafe(chunkLen);
+        const { bytesRead } = await file.read(chunk, 0, chunkLen, null);
+        if (bytesRead === 0) break;
+        chunks.push(chunk.subarray(0, bytesRead));
+        total += bytesRead;
+      }
+      if (total > maxAllowed) {
+        throw new Error(
+          `Confined file exceeds maximum allowed size (${total} > ${maxAllowed})`,
+        );
+      }
+      return Buffer.concat(chunks, total);
+    }
     return await file.readFile();
   } finally {
     await Promise.all(handles.map((handle) => handle.close()));

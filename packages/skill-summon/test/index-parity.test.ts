@@ -93,7 +93,7 @@ describe("core baseline is the shipped ranker", () => {
 function loadIndex(): SkillIndex {
   const raw = JSON.parse(
     readFileSync(
-      join(import.meta.dirname, "..", "..", "..", "plugins", "skill-heaven", "data", "skill-index.json"),
+      join(import.meta.dirname, "..", "..", "core", "bench", "fixtures", "pinned-skill-index.json"),
       "utf8",
     ),
   );

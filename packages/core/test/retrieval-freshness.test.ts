@@ -268,32 +268,22 @@ describe("evaluateIndexFreshness", () => {
     expect(belowThreshold.comparison.missingIds).toEqual(["acme/extra"]);
   });
 
-  it("confirms the real committed index is fresh against the committed corpus snapshot", () => {
-    const repoRoot = join(import.meta.dirname, "..", "..", "..");
-    const committedIndex = JSON.parse(
-      readFileSync(join(repoRoot, "plugins", "skill-heaven", "data", "skill-index.json"), "utf8"),
-    );
-    assertSkillIndex(committedIndex);
-    const snapshot = JSON.parse(
-      readFileSync(join(import.meta.dirname, "..", "bench", "corpus", "named-projection.json"), "utf8"),
-    ) as NamedProjection & {
-      snapshot: { digest: string; sourceVersion?: string; sourceRevision?: string };
-    };
-
+  it("reports zero drift when an index matches its upstream projection fixture", () => {
+    const matchingIndex = makeIndex();
     const report = evaluateIndexFreshness({
-      index: committedIndex,
+      index: matchingIndex,
       upstream: {
-        projection: snapshot,
-        digest: snapshot.snapshot.digest,
-        version: snapshot.snapshot.sourceVersion,
-        revision: snapshot.snapshot.sourceRevision,
+        projection: baseProjection,
+        digest: matchingIndex.sourceDigest,
+        version: matchingIndex.sourceVersion,
+        revision: matchingIndex.sourceRevision,
       },
-      now: new Date(committedIndex.generatedAt),
+      now: new Date(matchingIndex.generatedAt),
     });
 
     expect(report.status).toBe("fresh");
-    expect(report.committed.docs).toBe(400);
-    expect(report.upstream.docs).toBe(400);
+    expect(report.committed.docs).toBe(matchingIndex.stats.docs);
+    expect(report.upstream.docs).toBe(matchingIndex.stats.docs);
     expect(report.comparison.missingIds).toEqual([]);
     expect(report.comparison.removedIds).toEqual([]);
     expect(report.comparison.staleFingerprintIds).toEqual([]);
@@ -402,6 +392,40 @@ describe("planFreshnessIssueAction (idempotency and duplicate prevention)", () =
       expect(action.title).toContain("v8.31.0");
       expect(action.body).toContain("`stale_age`");
     }
+  });
+
+  it("updates an existing open issue when its body still carries the pre-U10 deleted build-skill-index.ts procedure", () => {
+    const report = evaluateIndexFreshness({
+      index,
+      upstream: { projection: driftedUpstream, version: "v8.30.0", revision: "a".repeat(40) },
+      now: new Date("2026-11-05T00:00:00.000Z"),
+    });
+    const rendered = renderFreshnessIssue(report);
+    const legacyBody = rendered.body.replace(
+      "## Bundled last-resort snapshot refresh procedure",
+      "## Maintainer refresh procedure\n\n```bash\nnpx tsx packages/core/scripts/build-skill-index.ts\n```",
+    );
+
+    const action = planFreshnessIssueAction(report, [
+      { number: 220, title: rendered.title, body: legacyBody, state: "open" },
+    ]);
+    expect(action.kind).toBe("update");
+    if (action.kind === "update") {
+      expect(action.issueNumber).toBe(220);
+      expect(action.body).toContain("## Bundled last-resort snapshot refresh procedure");
+      expect(action.body).not.toContain("build-skill-index.ts");
+    }
+
+    // A body that has only the heading without the full refresh instructions must also be updated.
+    const headingOnlyBody = rendered.body.slice(
+      0,
+      rendered.body.indexOf("## Bundled last-resort snapshot refresh procedure") +
+        "## Bundled last-resort snapshot refresh procedure".length,
+    );
+    const headingOnlyAction = planFreshnessIssueAction(report, [
+      { number: 220, title: rendered.title, body: headingOnlyBody, state: "open" },
+    ]);
+    expect(headingOnlyAction.kind).toBe("update");
   });
 });
 
