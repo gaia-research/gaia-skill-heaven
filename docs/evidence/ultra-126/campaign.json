@@ -1732,6 +1732,25 @@
    "terra": "paused at the openai-codex usage limit",
    "outcome": "U9 merge waits for a full Terra pass",
    "risk": "Proof run waits on the quota reset."
+  },
+  {
+   "id": "D-073",
+   "kind": "founder-ruling",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "campaign",
+   "problem": "Terra (openai-codex, reviewer-shared) reached its usage limit during U9's round 7 (D-072); U9 rounds 6-8 wait for review.",
+   "options": [
+    "Wait for Terra",
+    "Founder-named fallback reviewer"
+   ],
+   "selected": "Founder: \"Terra is out. Fallback is /code-review medium. No need for terra for review loops--its fully consumed.\" Reviews now run as Claude Code /code-review at effort medium, by the orchestrator, on each lane's pushed HEAD. The Terra availability poll is stopped.",
+   "reason": "Founder decision; this is the founder naming the reviewer, not a substitution by the orchestrator.",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "not used from D-073",
+   "outcome": "COMMON.md Claude Team review rule updated",
+   "risk": "A different reviewer may raise or miss different findings than Terra's adversarial slices; earlier Terra records stay as filed."
   }
  ],
  "blockers": [],
