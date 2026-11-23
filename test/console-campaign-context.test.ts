@@ -325,3 +325,40 @@ test.skipIf(process.platform === "win32")("a manifest owned by another user is r
   const ok = await readConfinedJson<{ harnessSessionId: string }>(root, "session.json", 1024 * 1024, { expectedUid: process.getuid?.() });
   expect(ok.harnessSessionId).toBe(SID);
 });
+
+test.skipIf(process.platform === "win32")("the owner is checked after open and again on a retry, not only at the first lstat", async () => {
+  const { root } = await fixture();
+  const real = process.getuid?.() ?? 0;
+  const other = real + 1;
+  const replace = () => {
+    const next = join(root, "session.json.next");
+    writeFileSync(next, readFileSync(join(root, "session.json")));
+    renameSync(next, join(root, "session.json"));
+  };
+  // 1. lstat sees the real owner, the opened file (fstat) reports another owner: refused after open, no read, no retry.
+  const phases1: string[] = [];
+  await expect(readConfinedJson(root, "session.json", 1024 * 1024, {
+    expectedUid: (phase, attempt) => { phases1.push(`${phase}${attempt}`); return phase === "lstat" ? real : other; },
+  })).rejects.toThrow(/changed before open/);
+  expect(phases1).toEqual(["lstat1", "fstat1"]);
+  // 2. The file is replaced between lstat and open (retry), and the retry's fstat sees another owner: still refused.
+  const phases2: string[] = [];
+  await expect(readConfinedJson(root, "session.json", 1024 * 1024, {
+    beforeOpen: (attempt) => { if (attempt === 1) replace(); },
+    expectedUid: (phase, attempt) => { phases2.push(`${phase}${attempt}`); return phase === "fstat" && attempt === 2 ? other : real; },
+  })).rejects.toThrow(/changed before open/);
+  expect(phases2).toEqual(["lstat1", "fstat1", "lstat2", "fstat2"]);
+  // 3. The retry's lstat sees another owner: refused before the second open.
+  const phases3: string[] = [];
+  await expect(readConfinedJson(root, "session.json", 1024 * 1024, {
+    beforeOpen: (attempt) => { if (attempt === 1) replace(); },
+    expectedUid: (phase, attempt) => { phases3.push(`${phase}${attempt}`); return phase === "lstat" && attempt === 2 ? other : real; },
+  })).rejects.toThrow(/Not a bounded session metadata file/);
+  expect(phases3).toEqual(["lstat1", "fstat1", "lstat2"]);
+  // Control: the real owner at every phase, with one replacement, reads on the retry.
+  const ok = await readConfinedJson<{ harnessSessionId: string }>(root, "session.json", 1024 * 1024, {
+    beforeOpen: (attempt) => { if (attempt === 1) replace(); }, expectedUid: () => real,
+  });
+  expect(ok.harnessSessionId).toBe(SID);
+});
+

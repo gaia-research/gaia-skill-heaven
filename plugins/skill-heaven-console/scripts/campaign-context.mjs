@@ -7737,20 +7737,21 @@ function owns(uid, expected) {
   if (expected !== void 0) return expected === uid;
   return process.getuid === void 0 || process.getuid() === uid;
 }
+var expectedFor = (seam, phase2, attempt) => typeof seam?.expectedUid === "function" ? seam.expectedUid(phase2, attempt) : seam?.expectedUid;
 var MAX_OPEN_ATTEMPTS = 3;
 async function readConfinedJson(root, name, limit, seam) {
   const file = path4.join(root, name);
   for (let attempt = 1; ; attempt += 1) {
     await assertConfinedPath(root, file, name);
     const before = await lstat4(file);
-    if (!before.isFile() || !owns(before.uid, seam?.expectedUid) || before.size > limit) {
+    if (!before.isFile() || !owns(before.uid, expectedFor(seam, "lstat", attempt)) || before.size > limit) {
       throw new Error("Not a bounded session metadata file");
     }
     await seam?.beforeOpen?.(attempt);
     const handle = await open3(file, constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0) | (constants3.O_NONBLOCK ?? 0));
     try {
       const actual = await handle.stat();
-      if (!actual.isFile() || !owns(actual.uid, seam?.expectedUid)) throw new Error("Session metadata changed before open");
+      if (!actual.isFile() || !owns(actual.uid, expectedFor(seam, "fstat", attempt))) throw new Error("Session metadata changed before open");
       if (actual.dev !== before.dev || actual.ino !== before.ino) {
         if (attempt < MAX_OPEN_ATTEMPTS) continue;
         throw new Error("Session metadata changed before open");
