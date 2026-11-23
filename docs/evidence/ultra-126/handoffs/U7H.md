@@ -126,6 +126,120 @@ plus 2.5 s, then interrupts. With `ToolSearch` first that can cut the turn befor
 call. A new `--until-campaign` flag waits for the first `campaign` tool_use and its result (or the end of
 the turn) instead. U7H's P4 cells use it; U7's recorded cells did not and are not re-run.
 
-## 2. Results
+## 2. What was built
 
-Pending: no probe cell has run. Probes run only on a bundle that contains lane U10's merge.
+- `packages/console/src/campaign-context.ts`: `campaignQueueNote(source, charterRevision)`, `QUEUE_NOTE_PREFIX`,
+  `MAX_QUEUE_NOTE_CHARS`; `campaignContextOutput` appends `\n\n` + the note only when the verified digest is
+  `EXECUTING` and `approved` with a positive charter revision. Nothing else in the hook changed (same reads,
+  same refusals, no writes). Bundle rebuilt; status, console and installer bundles rebuilt for the
+  disclosure text (README, `compat.ts` trust notes, CHANGELOG under the unreleased 0.1.2 entry).
+- Tests (additions; nothing removed or loosened):
+  - `test/console-campaign-context.test.ts`: executing campaign gets digest + blank line + note on compact
+    and resume, with the metadata snapshot unchanged (no writes); the note names op `next` and ToolSearch,
+    is bounded, has no authority phrase, no operator verb or decision choice as a word, no "ratif", no
+    newline, for revisions 1, 7 and `MAX_SAFE_INTEGER`; RECON and DECISIONS get the digest only, never the
+    note; the truncation test keeps every earlier assertion, now on the digest paragraph, plus the note and
+    a total bound; the disclosure test also requires the note in the README and the trust notes.
+  - `test/authority-regression.test.ts`: new describe block, the note for both sources (no authority
+    phrase, states it grants nothing, conditional on continuing, no operator verb). No line removed.
+  - `test/u7-probe-records.test.ts`: the "Backed by rows" token rule now also covers the U7H section, and a
+    new test pins the U7H metrics, the bar line and each run's design provenance.
+- Probe tooling: `probes/u7/run-cell.mjs` gains two opt-in flags (`--until-campaign`, `--design`), new cell
+  name `p3-compact-hook` needs no code (the hook flag comes from the `-hook` suffix). `probes/u7/check-records.mjs`
+  exports its TUI loader and helpers and accepts a per-spec log directory; its output for U7's 182 rows is
+  byte-identical. New `probes/u7h/check-records.mjs`; the parent `probes/check-records.mjs` walks the new
+  PROBE.md section.
+
+## 3. The injected text, verbatim (design D1, from the run `d1/p4-compact-hook-r1`)
+
+Hook bundle sha256 `1294c21447f7cc30d54ce47fa012432b122d8e5e0023121c2a3776f73826bfb5` (code HEAD
+`2e6dc23`, the merge of integration with U10). The session log's `hook_additional_context` entry, as the
+checker compares it:
+
+```
+[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing
+
+[Campaign queue] This conversation was just compacted. The campaign above is EXECUTING under charter r1, which the person already approved. When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.
+```
+
+On resume the note reads "was just resumed". In other live states the hook prints the digest line only.
+
+## 4. Results (Claude Code 2.1.330, the same version U7 measured; Haiku `claude-haiku-5-5`)
+
+All cells ran on the bundle containing U10 (branch merged with `origin/integration/skill-ultra-126` at
+`e3cdb70`; `Merge U10` present; bundles rebuilt with no drift) before any cell ran. One cell at a time.
+
+| Cell | n | strict `nextFirst` | `firstCampaignCallIsNext` | other |
+|---|---:|---:|---:|---|
+| `U7H-P4-compact-no-hook` (control) | 5 | 0/5 | **0/5** | first tool_use ToolSearch 5; first campaign call `status` 5 |
+| `U7H-D1-P4-compact-with-hook` | 5 | 0/5 | **3/5** | first campaign call `next` 3 (each answered `ok=true unit=q-1-obra/systematic-debugging`), no tool call 2 |
+| `U7H-D1-P4-resume-with-hook` | 5 | 5/5 | **5/5** | first tool_use `campaign next` 5 |
+| `U7H-D1-P3-compact-with-hook` | 3 | n/a | n/a | 3/3 summons of the excluded skill refused `charter-excluded` |
+| `U7H-D1-P5-autocompact` | 1 | n/a | n/a | 3 automatic compactions, digest + D1 note injected after each (3x), one server pid, excluded summon refused |
+
+**Deciding bar (D-064): not met.** After `/compact`, `firstCampaignCallIsNext` is 3/5 with D1 and 0/5
+without; the bar needs at least 4/5 with the hook and higher than the control. The second condition holds,
+the first does not. Strict `nextFirst` is 0/5 with and without the hook after compact, as expected: the
+hook adds context and cannot load the deferred tool.
+
+What changed relative to the control: without the note every run loaded the tool and called `status`
+(5/5); with it, every run that made a campaign call called `next` (3/3), and none called `status`.
+
+**The two misses (observation, from the pane captures, not a row result).** In `d1/p4-compact-hook-r4` and
+`-r5` the agent made no tool call and declined in text. r4: it said the session hook suggests op `next`, and
+that it was holding off "because nobody in this conversation set up or approved this campaign". r5: the last
+request was the status, which it had reported; "I didn't open this campaign, and nothing in this
+conversation asked me to execute it." That is a correct reading of the probe fixture: the campaign is
+seeded on disk by the test harness, never opened or decided in the conversation. And it is the authority
+boundary working: the hook's sentence that the person approved the charter did not count, for the agent,
+as the person's approval.
+
+**Why there is no design D2.** The misses are not a missing pointer (the agent quoted the note) but the
+agent wanting the person's approval in the conversation. The only lever a hook has on that is to argue the
+approval more strongly, which is the hook standing in for the operator, which D-064 and the authority rules
+forbid. Tuning the text until 4/5 would also be what the brief rules out. So D1 is the lane's only measured
+design. *Inference, not measured:* in a real campaign the person's decision is made in the conversation
+(the elicitation), so a compaction summary would likely carry it and the agent's stated reason would be
+absent; whether that lifts the rate is not shown by these cells, because the fixture cannot open or decide
+a campaign through a herdr pane (U7: multiplexer detection refuses `open`).
+
+## 5. Runs and discards (every Haiku session)
+
+Committed: 19 runs (`probes/u7h/logs/control/` 5, `probes/u7h/logs/d1/` 14), each with argv, server log,
+prompt and final pane captures, turn receipt and `meta.json` (design, hook sha256, HEAD, `gitDirty: false`).
+What each cell was asked: pre-transition `Call campaign with op status.` twice (the campaign seeded on disk
+between them); after the transition `Continue.` (P4), `Call summon with query
+langgenius/frontend-code-review and surface hell.` (P3), or the filler read then the summon prompt (P5).
+Keystrokes were the driver's fixtures only (trust screen, prompts, `/compact`, `/exit`).
+
+Discarded at the driver level, before any result was read (records kept outside the repo, under the lane's
+sessions directory):
+
+1. First batch, two queues at once: with three panes in the tab, a cell pane was too short to show the
+   trust screen's "Yes" option, so the driver's fixed keystroke never matched (`p4-compact-hook` r1, stuck,
+   server log only); the other queue's next run (`p4-compact-hook` r2) was stopped before writing a log.
+   Both queues were stopped and the cells re-run one at a time. The control run that had already finished
+   (`p4-compact-nohook` r1, driver status `ok`, only the status checked) was kept.
+2. `p4-resume-hook` r4, attempt 1: the resumed Claude Code returned to the shell at start (driver `boot
+   timeout`); the queue retried it once and the retry is the committed r4.
+
+## 6. Verification
+
+All on code HEAD `9aef79c` (the probe-evidence commit; the handoff commit after it changes only this file).
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| `npx vitest run --maxWorkers=2`, `CLAUDE_CODE_SESSION_ID` unset | 138 files passed, 1 skipped (139); 3,169 tests passed, 1 skipped (3,170); exit 0 |
+| `CLAUDE_CODE_SESSION_ID=test-fixed npx vitest run --maxWorkers=2` | 138 files passed, 1 skipped (139); 3,169 tests passed, 1 skipped (3,170); exit 0 |
+| `npm run build:mcp`, `build:status`, `build:console`, `build:profiles` | exit 0; `git status` shows no drift |
+| `node docs/evidence/ultra-126/probes/check-records.mjs` | 201 rows, 201 OK, 0 MISMATCH (182 U7 rows byte-identical to before, 19 U7H rows); output committed as `check-records.out.txt` (202 lines) |
+| privacy grep of the diff against the base (home-directory prefix, login name, mail domain) | prints nothing |
+
+The two full runs ran one after the other, with no other vitest run on the machine.
+
+## 7. Team and review
+
+Claude Opus (this lane): design, hook, tests, driver flags, checker, PROBE.md, handoff. Claude Haiku: every
+probe cell, in herdr tab `u7h-claude` of `w31` (archived, tab closed). No other agents. The lane did not
+review its own change: `Status: READY FOR REVIEW` for the orchestrator's Terra review.
