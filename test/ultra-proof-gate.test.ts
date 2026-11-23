@@ -40,7 +40,7 @@ const SNAPSHOT_SURFACES = [
 ];
 /** Of those, the ones that carry the provisioned marker today (the skill text does not name the controller). */
 const PHASE3_SURFACES = SNAPSHOT_SURFACES.filter((f) => f !== "plugins/skill-heaven/skills/skill-ultra/SKILL.md");
-/** Site lines that read as controller work: founder-reviewed, tagged in the allowlist, never edited here. */
+/** Site lines that read as controller work: founder-reviewed, tagged in the allowlist, never edited here. Founder ruling D-071: kept as they are until Phase 3, pinned by this test. */
 const SITE_DEMO_TAG = "[founder-reviewed site demo copy]";
 const SITE_COPY_TAG = "[founder-reviewed site copy]";
 const SITE_COPY_LINES = [
