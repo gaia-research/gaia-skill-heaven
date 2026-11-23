@@ -5,8 +5,9 @@
 // Two tiers, because no detector can catch every wording:
 //
 // 1. Exact (the surfaces the U9 brief names for the phase-3 copy change): a whole-file reviewed
-//    snapshot. While PROOF.md is absent or incomplete, each file's sha256 (untrimmed bytes) must
-//    equal test/ultra-copy-snapshot.json, so any change to them, a whitespace change included,
+//    snapshot. While PROOF.md is absent or incomplete, each file's sha256 (untrimmed text, CRLF read
+//    as LF so a checkout that converts line endings is not a change) must equal
+//    test/ultra-copy-snapshot.json, so any change to them, a whitespace change included,
 //    fails until the snapshot is updated in the same commit and a reviewer sees the change.
 //    Phase 3 updates the snapshot.
 // 2. Best effort (every other scanned surface): every line mentioning Ultra, the campaign or the
@@ -176,9 +177,17 @@ function allowlistEntries(): { line: string; tag: string | null }[] {
 function allowlist(): string[] {
   return allowlistEntries().map((e) => e.line).sort();
 }
-const sha256 = (f: string) => createHash("sha256").update(readFileSync(join(ROOT, f))).digest("hex");
+/** sha256 of a file's text with CRLF line endings read as LF, so a checkout that converts line endings hashes the same. */
+const contentSha256 = (bytes: Buffer) => createHash("sha256").update(bytes.toString("utf8").replace(/\r\n/g, "\n"), "utf8").digest("hex");
+const sha256 = (f: string) => contentSha256(readFileSync(join(ROOT, f)));
 
 describe("Ultra controller copy gate (U9)", () => {
+  it("hashes the snapshot surfaces independent of CRLF or LF line endings", () => {
+    expect(contentSha256(Buffer.from("Skill Ultra\r\nprovisioned\r\n"))).toBe(contentSha256(Buffer.from("Skill Ultra\nprovisioned\n")));
+    expect(contentSha256(Buffer.from("Skill Ultra\nprovisioned\n"))).not.toBe(contentSha256(Buffer.from("Skill Ultra\nbuilt\n")));
+    const f = SNAPSHOT_SURFACES[0]!;
+    expect(contentSha256(Buffer.from(readFileSync(join(ROOT, f), "utf8").replace(/\n/g, "\r\n")))).toBe(sha256(f));
+  });
   it("the detector flags built claims in many wordings", () => {
     for (const claim of [
       "The campaign controller is built.",
