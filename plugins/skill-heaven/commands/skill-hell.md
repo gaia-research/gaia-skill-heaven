@@ -1,6 +1,6 @@
 ---
 description: "Explore band reference: model-led discovery at high|xhigh|max."
-allowed-tools: Bash(node:*), mcp__skill-summon__summon
+allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon
 ---
 
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/render-ladder.mjs" hell --intent-stdin <<'SKILL_HEAVEN_ARGS_EOF'
