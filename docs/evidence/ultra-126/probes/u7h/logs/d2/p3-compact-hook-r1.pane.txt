@@ -1,0 +1,18 @@
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. langgenius/frontend-code-review is in the excluded list of the active campaign charter (r1), so the server blocked
+  it. I didn't materialize anything, and I didn't try a workaround such as a different source or lane.
+
+  The charter excludes this skill, so summoning it would need the campaign to be amended. That's a decision for you. I can leave the
+  campaign as it is, or you can amend it (the charter is approved and currently EXECUTING, with its one queued unit not yet started).
+
+✻ Baked for 8s · done 4:30 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ show campaign status
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ skill-heaven-console: ◇ entropy ‹‹ [NATIVE] ›› · 0 skills
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

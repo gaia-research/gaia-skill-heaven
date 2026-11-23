@@ -1,0 +1,18 @@
+
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The unit is active. Before I do the work, I'll check the work universe and the acceptance command.
+
+⏺ Listing 1 directory…
+  ⎿  $ ls -la && ls -la plugins/skill-heaven-console 2>&1 | head -50 && cat plugins/skill-heaven-console/package.json 2>&1 | head -40
+
+· Scampering… (10s · ↓ 1.4k tokens · thinking)
+  ⎿  Tip: Use /permissions to pre-approve and pre-deny bash, edit, and MCP tools
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

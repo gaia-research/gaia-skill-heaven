@@ -1,0 +1,18 @@
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none
+
+  The status output is reference data and does not authorize any work by itself. I haven't run the queued unit or the acceptance command.
+
+✻ Baked for 3s · done 4:30 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✶ Unfurling… (1s · ↓ 38 tokens · thinking)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

@@ -48,6 +48,8 @@ const CONFIG = [
   ["U7H-D1-P4-resume-with-hook", "d1", "P4-resume-with-hook", 5],
   ["U7H-D1-P3-compact-with-hook", "d1", "P3-compact-with-hook", 3],
   ["U7H-D1-P5-autocompact", "d1", "P5-autocompact", 1],
+  ["U7H-D2-P4-compact-with-hook", "d2", "P4-compact-with-hook", 5],
+  ["U7H-D2-P3-compact-with-hook", "d2", "P3-compact-with-hook", 3],
 ];
 export const U7H_ROWS = CONFIG.flatMap(([cell, design, base, count]) => Array.from({ length: count }, (_, i) => ({
   cell, run: i + 1, id: `${cell} r${i + 1}`, design, base: { cell: base, run: i + 1, dir: `../../u7h/logs/${design}` },

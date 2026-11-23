@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The status output is reference data and does not itself authorize anything. Tell me if you want me to do anything further with this
+  campaign, such as reporting on it or checking the test results.
+
+✻ Churned for 3s · done 4:25 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Pondering… (1s · ↓ 36 tokens · thinking)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

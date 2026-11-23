@@ -1,0 +1,18 @@
+  didn't start this campaign. Its approval record shows attribution "terminal-input, unauthenticated," so I can't confirm you approved it.
+
+  Current state:
+  - Campaign: U7 compaction and resume probe, EXECUTING under charter r1
+  - Progress: 0 of 1 complete
+  - Unit: obra/systematic-debugging in plugins/skill-heaven-console
+  - Acceptance: npm test, stop when all tests pass
+  - Human-only: merge
+
+  Do you want me to run op: "next" and start this unit? If you started the campaign yourself, say so and I'll proceed. If not, it may be
+  worth checking who approved it before any work runs.
+
+✻ Worked for 4s · done 4:26 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)
