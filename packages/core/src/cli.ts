@@ -451,6 +451,42 @@ export function main(argv: string[]): number {
       { env: process.env, expectedTraceSeq0Sha256 },
     );
 
+    if (!initialSessionLink.ok) {
+      let acceptedVerifyCount = 0;
+      for (let i = 0; i < record.events.length; i++) {
+        const event = record.events[i];
+        if (
+          record.trace[i]?.accepted === true &&
+          event?.channel === "engine" &&
+          event.op === EngineOps.verify &&
+          event.receipt !== undefined
+        ) {
+          acceptedVerifyCount++;
+        }
+      }
+      // The session link is validated before any receipts file is opened or any
+      // acceptance command runs: an unbound, mismatched or foreign session
+      // replays nothing and persists nothing.
+      console.error(`campaign receipts not replayed: ${initialSessionLink.reason}`);
+      console.log(JSON.stringify({
+        valid: false,
+        status: "refused-session-link",
+        schema: CAMPAIGN_SCHEMA_IDS.receipt,
+        error: `receipts not replayed: ${initialSessionLink.reason}`,
+        total: acceptedVerifyCount,
+        replayed: false,
+        // Nothing ran, so nothing is upgraded, unchanged or refused-by-charter.
+        upgraded: 0,
+        unchanged: 0,
+        notReplayed: acceptedVerifyCount,
+        refused: 0,
+        refusedReceipts: [],
+        sessionLink: { ok: false, reason: initialSessionLink.reason },
+        persisted: false,
+      }, null, 2));
+      return 1;
+    }
+
     const receiptsPath = join(dirname(args.campaignReplayReceipts), "receipts.jsonl");
     let hasSiblingReceipts = false;
     let receipts: VerifyReceipt[] = [];
@@ -600,29 +636,6 @@ export function main(argv: string[]): number {
       );
     }
 
-    if (hasSiblingReceipts && !initialSessionLink.ok) {
-      // The session link is validated before any acceptance command runs: an
-      // unbound, mismatched or foreign session replays nothing and persists nothing.
-      console.error(`campaign receipts not replayed: ${initialSessionLink.reason}`);
-      console.log(JSON.stringify({
-        valid: false,
-        status: "refused-session-link",
-        schema: CAMPAIGN_SCHEMA_IDS.receipt,
-        error: `receipts not replayed: ${initialSessionLink.reason}`,
-        total: receipts.length,
-        replayed: false,
-        // Nothing ran, so nothing is upgraded, unchanged or refused-by-charter.
-        upgraded: 0,
-        unchanged: 0,
-        notReplayed: receipts.length,
-        refused,
-        refusedReceipts,
-        sessionLink: { ok: false, reason: initialSessionLink.reason },
-        persisted: false,
-      }, null, 2));
-      return 1;
-    }
-
     let upgraded = 0;
     let unchanged = 0;
     const updatedReceipts: VerifyReceipt[] = [];
@@ -670,7 +683,7 @@ export function main(argv: string[]): number {
     }
 
     let persisted = false;
-    if (hasSiblingReceipts && readStat !== null && initialSessionLink.ok) {
+    if (hasSiblingReceipts && readStat !== null) {
       const content = updatedReceipts.length === 0
         ? ""
         : `${updatedReceipts.map((r) => formatVerifyReceiptLine(r)).join("\n")}\n`;
@@ -695,9 +708,7 @@ export function main(argv: string[]): number {
       refused,
       refusedReceipts,
       replayed: hasSiblingReceipts,
-      sessionLink: initialSessionLink.ok
-        ? { ok: true }
-        : { ok: false, reason: initialSessionLink.reason },
+      sessionLink: { ok: true },
       persisted,
       receipts: updatedReceipts,
     }, null, 2));

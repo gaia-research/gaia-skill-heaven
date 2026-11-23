@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CampaignStates as S, CampaignDecisions as D, CampaignPhases as P,
   AgentOps as A, OperatorVerbs as O, EngineOps as E, CAMPAIGN_SCHEMA_IDS as IDs,
-  initialCampaignState, stepCampaign, createCampaignEngineAdapter, createCampaignEngineEvent,
+  initialCampaignState, stepCampaign, createAttestedReceipt, createCampaignEngineAdapter, createCampaignEngineEvent,
   createCampaignOperatorAdapter, createCampaignOperatorEvent,
   type CampaignState, type EngineCommand,
 } from "../src/index.js";
@@ -21,14 +21,15 @@ const unmatchedClause = "runtime reason";
 const activeStates = [S.recon, S.decisions, S.executing, S.convergence] as const;
 const terminalStates = [S.completed, S.stoppedByUser, S.stoppedByPolicy, S.blocked, S.failedSafe, S.endedWithSession] as const;
 
+const verifyReceipt = createAttestedReceipt({ unitId: "unit", command: "npm test", output: "", exitCode: 0 });
 function engineCommand(op: EngineCommand["op"], clause: string, passed = false): EngineCommand {
-  return op === E.verify ? { channel: "engine", op, passed, clause } : { channel: "engine", op, clause };
+  return op === E.verify ? { channel: "engine", op, passed, clause, receipt: verifyReceipt } : { channel: "engine", op, clause };
 }
 
 function stateAt(state: string): CampaignState {
   const base = initialCampaignState();
   const recon = { schema: IDs.recon, findings: ["finding"], citations: ["citation"] };
-  const charter = { schema: IDs.charter, revision: 1, goal: "goal", allowedSkills: ["skill"], queue: [{ id: "unit", skill: "skill", reconCitation: "citation" }], recoverLimit: 1, reopenLimit: 1, sessionRetention: 1, clauses: ["some-other-reason"] };
+  const charter = { schema: IDs.charter, revision: 1, goal: "goal", allowedSkills: ["skill"], queue: [{ id: "unit", skill: "skill", reconCitation: "citation" }], recoverLimit: 1, reopenLimit: 1, sessionRetention: 1, clauses: ["some-other-reason"], acceptanceCommands: ["npm test"] };
   return {
     ...base,
     state: state as CampaignState["state"],

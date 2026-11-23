@@ -316,6 +316,13 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
     await expect(executeOperatorAmend(session, {
       env: cleanEnv(),
       elicit: async (req) => {
+        if (req.message.includes("Resulting Amended Charter")) {
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          return {
+            action: ElicitationActions.accept,
+            content: { decision: OperatorDecisionChoices.amend, digest: match?.[1] ?? "" },
+          };
+        }
         expect(req.message).toContain("example/alpha");
         const separateStore = await CampaignStore.load(session.root);
         await separateStore.append({ channel: "agent", op: AgentOps.summon, unplanned: true, skills: ["example/beta"], workUnit });
@@ -393,6 +400,16 @@ describe("F26: checkpoints are AgentOps and never clear unplanned summons", () =
       env: cleanEnv(),
       elicit: async (req) => {
         promptsSeen.push(req);
+        if (req.message.includes("Resulting Amended Charter")) {
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              digest: match?.[1] ?? "",
+            },
+          };
+        }
         return {
           action: ElicitationActions.accept,
           content: {

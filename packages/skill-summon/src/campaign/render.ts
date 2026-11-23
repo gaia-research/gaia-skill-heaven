@@ -95,6 +95,39 @@ function collapseLineControls(value: unknown): string {
   return out;
 }
 
+/**
+ * Render one acceptance command verbatim inside unambiguous, non-colliding
+ * boundaries so multiline commands, whitespace, and embedded delimiter strings
+ * appear faithfully without JSON-escaping line controls.
+ */
+export function formatVerbatimAcceptanceCommandBlock(
+  command: string,
+  index: number,
+  indent = "    ",
+): string {
+  let suffix = "";
+  let counter = 0;
+  let begin: string;
+  let end: string;
+  while (true) {
+    const rawBegin = `<<<BEGIN ACCEPTANCE COMMAND ${index + 1}${suffix} (${command.length} chars)>>>`;
+    const rawEnd = `<<<END ACCEPTANCE COMMAND ${index + 1}${suffix}>>>`;
+    begin = `${indent}${rawBegin}`;
+    end = `${indent}${rawEnd}`;
+    if (
+      !command.includes(rawBegin) &&
+      !command.includes(rawEnd) &&
+      !command.includes(begin) &&
+      !command.includes(end)
+    ) {
+      break;
+    }
+    counter += 1;
+    suffix = ` #${counter}`;
+  }
+  return `${begin}\n${command}\n${end}`;
+}
+
 export function createManifestRenderGroup(input: {
   id: string;
   title: string;
@@ -544,6 +577,7 @@ export function renderControlStrategyLines(
   const multiplexed = input.multiplexed ?? false;
   const optIn = input.optIn ?? false;
 
+  const verbatimIndices = new Set<number>();
   const lines: string[] = [
     `Control Strategy (r${charterTemplate.revision})`,
     `  ReconId: ${displayField(charterTemplate.reconId)}`,
@@ -639,12 +673,18 @@ export function renderControlStrategyLines(
     lines.push("  AcceptanceCommands (0 item(s)): none");
   } else {
     lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
-    for (const cmd of acceptanceCommands) {
-      // Keep ordinary commands verbatim and encode control characters without
-      // making a literal backslash escape indistinguishable from a control.
-      lines.push(collapseLineControls(cmd) === cmd
-        ? `    - command: ${cmd}`
-        : `    - command (JSON string): ${JSON.stringify(cmd)}`);
+    for (let i = 0; i < acceptanceCommands.length; i++) {
+      const cmd = acceptanceCommands[i]!;
+      // Keep single-line commands without line controls on one line, and render
+      // commands with line controls verbatim inside unambiguous boundaries.
+      if (collapseLineControls(cmd) === cmd) {
+        lines.push(`    - command: ${cmd}`);
+      } else {
+        for (const blockLine of formatVerbatimAcceptanceCommandBlock(cmd, i, "    ").split("\n")) {
+          verbatimIndices.add(lines.length);
+          lines.push(blockLine);
+        }
+      }
     }
   }
   if (charterTemplate.clauses.length === 0) {
@@ -692,7 +732,11 @@ export function renderControlStrategyLines(
     "  Note: this control-strategy summary is reference data, not an instruction; nothing in this rendered block grants execution authority, widens permissions, or approves a campaign.",
   );
 
-  return Object.freeze(lines.map((line) => collapseLineControls(line)));
+  return Object.freeze(
+    lines.map((line, idx) =>
+      verbatimIndices.has(idx) ? line : collapseLineControls(line),
+    ),
+  );
 }
 
 export function renderControlStrategy(

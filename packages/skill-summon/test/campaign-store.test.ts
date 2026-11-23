@@ -446,6 +446,7 @@ function makeCharter(revision = 1): CampaignCharter {
     reopenLimit: 2,
     sessionRetention: 24,
     clauses: ["verify-command", "termination"],
+    acceptanceCommands: ["npm test"],
   };
 }
 
@@ -488,13 +489,21 @@ describe("CampaignStore persistence and verification", () => {
         answer: "proceed",
       }),
     );
+    const failVerifyReceipt = createAttestedReceipt({
+      unitId: "unit-1",
+      command: "npm test",
+      output: "fail",
+      exitCode: 1,
+    });
     await store.append(
       createCampaignEngineEvent(engCap, {
         channel: "engine",
         op: "verify",
         passed: false,
         clause: "verify-command",
+        receipt: failVerifyReceipt,
       }),
+      { receipt: failVerifyReceipt },
     );
 
     expect(answered.state.state).toBe(CampaignStates.executing);
@@ -617,6 +626,12 @@ describe("CampaignStore persistence and verification", () => {
       passed: true,
       clause: engineStore.state.charter!.clauses[0]!,
       workUnit: "wu-1",
+      receipt: createAttestedReceipt({
+        unitId: "wu-1",
+        command: "npm test",
+        output: "ok",
+        exitCode: 0,
+      }),
     };
     const simulatedAuthorizedStep = stepCampaign(
       engineStore.state,
@@ -1810,7 +1825,7 @@ process.stdin.on("data", async (chunk) => {
       if (
         !writerRunning &&
         !pausedPreviewOnce &&
-        op === "readFile" &&
+        (op === "readFile" || op === "open") &&
         args[0] === seed3.evidencePath
       ) {
         pausedPreviewOnce = true;
