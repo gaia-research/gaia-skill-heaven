@@ -1774,13 +1774,21 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       expect(prop3.ok).toBe(true);
       const amendedTrailing = await executeOperatorAmend(amendSession, {
         elicit: async (req) => {
-          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          if (req.message.includes("Resulting Amended Charter")) {
+            const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                digest: match?.[1] ?? "",
+              },
+            };
+          }
           return {
             action: ElicitationActions.accept,
             content: {
               decision: OperatorDecisionChoices.amend,
               acceptanceCommands: trailingSpaceCmd,
-              digest: match?.[1] ?? "",
             },
           };
         },
@@ -1803,13 +1811,21 @@ describe("U4 store persistence, next/report/checkpoint ops, and steering wiring"
       expect(dupApproved.ok).toBe(true);
       const amendedDuplicates = await executeOperatorAmend(amendSession, {
         elicit: async (req) => {
-          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+          if (req.message.includes("Resulting Amended Charter")) {
+            const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                digest: match?.[1] ?? "",
+              },
+            };
+          }
           return {
             action: ElicitationActions.accept,
             content: {
               decision: OperatorDecisionChoices.amend,
               acceptanceCommands: `${trailingSpaceCmd}\n${trailingSpaceCmd}`,
-              digest: match?.[1] ?? "",
             },
           };
         },
