@@ -1044,17 +1044,15 @@ async function installSuite(
   let terminalReason: string | undefined;
 
   const rootHasOwnSource = Boolean(suiteSkill.links.github);
-  // A suite root's own payload can carry the human-led flag. On a campaign's
-  // automatic path it is read before any component is installed, so a refusal
-  // leaves nothing behind. The result is reused below; order is otherwise
-  // unchanged (this runs only when the payload check is active).
-  let rootResult: InstallOutcome | undefined;
+  // A suite root's own payload can carry the human-led flag or be uninspectable.
+  // On a campaign's automatic path, inspect the root BEFORE installing any
+  // component, without materializing or recording the root in session.skills.
   if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
-    rootResult = await installSingle(suiteSkill, ctx, viaSuite);
-    if (rootResult.terminal === true) {
+    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx);
+    if (rootPreflight !== null) {
       return {
         ok: false,
-        installed: rootResult.installed,
+        installed: [],
         suites: [
           {
             suiteId: suiteSkill.id,
@@ -1066,8 +1064,8 @@ async function installSuite(
             ok: false,
           },
         ],
-        ...(rootResult.reason ? { reason: rootResult.reason } : {}),
-        terminal: true,
+        ...(rootPreflight.reason ? { reason: rootPreflight.reason } : {}),
+        ...(rootPreflight.terminal === true ? { terminal: true as const } : {}),
       };
     }
   }
@@ -1101,12 +1099,15 @@ async function installSuite(
 
   let rootInstalled = false;
   if (rootHasOwnSource && terminalReason === undefined) {
-    rootResult ??= await installSingle(suiteSkill, ctx, viaSuite);
+    const rootResult = await installSingle(suiteSkill, ctx, viaSuite);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
     } else {
       failed.push(suiteSkill.id);
+      if (rootResult.terminal === true) {
+        terminalReason = rootResult.reason;
+      }
     }
   }
 
@@ -1148,6 +1149,18 @@ function resolveSafely(
 }
 
 /**
+ * Run all pre-materialization checks for one skill without materializing or
+ * recording anything in `session.skills`. Returns `null` when the skill passed
+ * all preflight checks, or an `InstallOutcome` failure/refusal.
+ */
+async function inspectSinglePayload(
+  skill: NamedSkill,
+  ctx: InstallContext,
+): Promise<InstallOutcome | null> {
+  return runSingleSkillFlow(skill, ctx, { materialize: false });
+}
+
+/**
  * Install one payload. A commit-addressed retention hit is copied directly;
  * a miss uses a transient full shallow clone which is discarded in `finally`.
  * The source subpath is always validated before the session records success.
@@ -1157,6 +1170,24 @@ async function installSingle(
   ctx: InstallContext,
   viaSuite?: string,
 ): Promise<InstallOutcome> {
+  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite });
+}
+
+async function runSingleSkillFlow(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  mode: { materialize: false },
+): Promise<InstallOutcome | null>;
+async function runSingleSkillFlow(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  mode: { materialize: true; viaSuite?: string },
+): Promise<InstallOutcome>;
+async function runSingleSkillFlow(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  mode: { materialize: false } | { materialize: true; viaSuite?: string },
+): Promise<InstallOutcome | null> {
   const skillStartedAt = startTiming();
   const doc = ctx.index.docs.find((d) => d.id === skill.id);
   if (doc) {
@@ -1253,6 +1284,9 @@ async function installSingle(
           reason: `Skill '${skill.id}' is already present in this session from an earlier summon; it is not delivered again on the automatic path.`,
         };
       }
+    }
+    if (!mode.materialize) {
+      return null;
     }
     const base: Omit<InstalledSkill, "card"> = {
       ...installedTrust(skill),
@@ -1364,6 +1398,12 @@ async function installSingle(
         reason: `links.github for '${skill.id}' points at a file, not a skill directory (${sourceSkillPath}).`,
       };
     }
+
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
+      if (payloadGate) return payloadGate;
+    }
+
     if (!(await pathExists(path.join(sourceSkillPath, "SKILL.md")))) {
       return {
         ok: false,
@@ -1373,9 +1413,8 @@ async function installSingle(
       };
     }
 
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
-      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
-      if (payloadGate) return payloadGate;
+    if (!mode.materialize) {
+      return null;
     }
 
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
@@ -1431,7 +1470,7 @@ async function installSingle(
       card: renderSummonCard(base, ctx.ranking),
     };
 
-    await ctx.session.recordSkill(installedSkill, { viaSuite });
+    await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
     return { ok: true, installed: [installedSkill], suites: [] };
   } finally {
     if (transientClone) await discardCachedRepo(transientClone);

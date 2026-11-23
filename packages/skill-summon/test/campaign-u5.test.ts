@@ -2949,6 +2949,209 @@ describe("U5 summon gate under a campaign", () => {
       expect(await listInstalledSkillDirs(root)).toEqual(["example__unplanned-skill"]);
       expect(NEXT).not.toBe(FLAGGED);
     });
+
+    it.each([
+      { spelling: "y", refused: true },
+      { spelling: "Y", refused: true },
+      { spelling: "n", refused: false },
+      { spelling: "N", refused: false },
+      { spelling: "no", refused: false },
+      { spelling: "false", refused: false },
+    ])("T1 (F31): handles YAML 1.1 disable-model-invocation '$spelling' on automatic summon (refused=$refused)", async ({ spelling, refused }) => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const target = skills.find((skill) => skill.id === FLAGGED)!;
+      const repo = await createLocalSkillRepo(ns, `yaml-${spelling}`, "unplanned-skill", [
+        "---", "name: unplanned-skill", `disable-model-invocation: ${spelling}`, "---", "# Payload", "",
+      ].join("\n"));
+      docs.named.buckets.testing = skills.map((skill) =>
+        skill === target ? { ...target, links: { github: `file://${repo}` } } : skill,
+      );
+      const server = await connectLiveServer(docs, `yaml-${spelling}`);
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 2, surface: "any" },
+      });
+      if (refused) {
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toMatchObject({
+          error: { code: CampaignGateRefusalCodes.humanLedAutomatic, skillId: FLAGGED },
+        });
+        expect(await listInstalledSkillDirs(root)).toEqual([]);
+        expect(await unplannedEntries(root)).toEqual([]);
+      } else {
+        expect(result.isError).toBeFalsy();
+        expect(result.structuredContent).toMatchObject({
+          summoned: expect.arrayContaining([expect.objectContaining({ id: FLAGGED })]),
+        });
+        expect(await listInstalledSkillDirs(root)).toContain("example__unplanned-skill");
+      }
+    });
+
+    it("T2 finding 1: primary with missing SKILL.md refuses terminally as payloadUninspectable without installing or tracing fallback", async () => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const target = skills.find((skill) => skill.id === FLAGGED)!;
+      const repo = await createLocalSkillRepo(ns, "missing-skill-md", "unplanned-skill");
+      const git = (...args: string[]) => execFileAsync("git", [
+        "-c", "user.name=U5 Test", "-c", "user.email=u5@example.invalid", ...args,
+      ], {
+        cwd: repo,
+        env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+      });
+      await rm(path.join(repo, "SKILL.md"));
+      await writeFile(path.join(repo, "README.md"), "no skill md\n", "utf8");
+      await git("add", "-A");
+      await git("commit", "-q", "-m", "Remove SKILL.md");
+      docs.named.buckets.testing = skills.map((skill) =>
+        skill === target ? { ...target, links: { github: `file://${repo}` } } : skill,
+      );
+      const server = await connectLiveServer(docs, "missing-skill-md");
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 2, surface: "any" },
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: { code: CampaignGateRefusalCodes.payloadUninspectable, skillId: FLAGGED },
+      });
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
+    it("T2 finding 1: primary with dangling-symlinked SKILL.md refuses terminally as payloadUninspectable without installing or tracing fallback", async () => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const target = skills.find((skill) => skill.id === FLAGGED)!;
+      const repo = await createLocalSkillRepo(ns, "dangling-skill-md", "unplanned-skill");
+      const git = (...args: string[]) => execFileAsync("git", [
+        "-c", "user.name=U5 Test", "-c", "user.email=u5@example.invalid", ...args,
+      ], {
+        cwd: repo,
+        env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+      });
+      await rm(path.join(repo, "SKILL.md"));
+      await symlink("does-not-exist.md", path.join(repo, "SKILL.md"));
+      await git("add", "-A");
+      await git("commit", "-q", "-m", "Dangling SKILL.md symlink");
+      docs.named.buckets.testing = skills.map((skill) =>
+        skill === target ? { ...target, links: { github: `file://${repo}` } } : skill,
+      );
+      const server = await connectLiveServer(docs, "dangling-skill-md");
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+
+      const result = await server.client.callTool({
+        name: "summon", arguments: { query: QUERY, limit: 2, surface: "any" },
+      });
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({
+        error: { code: CampaignGateRefusalCodes.payloadUninspectable, skillId: FLAGGED },
+      });
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
+
+    it("T2 finding 2: suite with allowed own root + component causing terminal refusal leaves root unmaterialized and session.skills matching outcome.summoned", async () => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const suiteId = "example/unplanned-suite-skill";
+      const service = makeService(docs);
+      const session = await openSession();
+      closeCallbacks.push(() => rm(session.root, { recursive: true, force: true }));
+
+      const outcome = await runDirectSummon(service, session, {
+        query: "unplanned-suite-token",
+        limit: 1,
+        surface: "any",
+        inspectPayloadInvocation: () => true,
+        canMaterializeSkill: (candidate) => {
+          const id = candidate.doc?.id ?? candidate.skill?.id;
+          if (id === "example/unplanned-skill") {
+            return { allow: false, reason: "Component terminal refusal", terminal: true };
+          }
+          return { allow: true };
+        },
+      });
+
+      expect(outcome.summoned).toEqual([]);
+      expect(session.skills).toEqual([]);
+      expect(await listInstalledSkillDirs(session.root)).toEqual([]);
+      expect(outcome.suites).toEqual([
+        expect.objectContaining({
+          suiteId,
+          ok: false,
+          rootHasOwnSource: true,
+          rootInstalled: false,
+        }),
+      ]);
+    });
+
+    it("T2 finding 3: non-primary / nested suite whose root has uninspectable SKILL.md fails before any component is installed", async () => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const suiteId = "example/unplanned-suite-skill";
+      const suite = skills.find((skill) => skill.id === suiteId)!;
+      const repo = await createLocalSkillRepo(ns, "nested-dangling-suite-root", "unplanned-suite-skill");
+      const git = (...args: string[]) => execFileAsync("git", [
+        "-c", "user.name=U5 Test", "-c", "user.email=u5@example.invalid", ...args,
+      ], {
+        cwd: repo,
+        env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+      });
+      await rm(path.join(repo, "SKILL.md"));
+      await symlink("missing-target.md", path.join(repo, "SKILL.md"));
+      await git("add", "-A");
+      await git("commit", "-q", "-m", "Dangling suite root SKILL.md");
+
+      const parentSuite = {
+        ...suite,
+        id: "example/outer-suite-skill",
+        name: "Outer Suite",
+        description: "Outer suite outer-suite-token",
+        tags: ["outer-suite-token"],
+        links: {},
+        suiteComponents: [suiteId],
+      };
+      docs.named.buckets.testing = [
+        ...skills.map((skill) =>
+          skill === suite ? { ...suite, links: { github: `file://${repo}` } } : skill,
+        ),
+        parentSuite,
+      ];
+
+      const server = await connectLiveServer(docs, "nested-dangling-suite");
+      const init = await server.client.callTool({
+        name: "summon", arguments: { query: "planned-token-alpha", preview: true },
+      });
+      const root = (init.structuredContent as { sessionRoot: string }).sessionRoot;
+      await seedCampaign(root, server.service, { targetState: "EXECUTING" });
+
+      const result = await server.client.callTool({
+        name: "summon",
+        arguments: { query: "outer-suite-token", limit: 1, surface: "any" },
+      });
+      expect(result.isError).toBe(true);
+      expect(await listInstalledSkillDirs(root)).toEqual([]);
+      expect(await unplannedEntries(root)).toEqual([]);
+    });
   });
 
   it.each(MULTIPLEXER_ENV_VARS)("F32: open refuses under %s without writing campaign files", async (muxVar) => {

@@ -222,9 +222,9 @@ type GateArborReport = Readonly<{
 
 /**
  * A skill's own `disable-model-invocation` flag, read as YAML would read a
- * boolean: true or the YAML 1.1 spellings yes/on, any case, quoted or not, with
- * an optional trailing comment. Anything else (false, no, off, empty, prose) is
- * not set. `readSkillFrontmatter` hands back raw strings.
+ * boolean: true or the YAML 1.1 spellings yes/on/y, any case, quoted or not,
+ * with an optional trailing comment. Anything else (false, no, off, n, empty,
+ * prose) is not set. `readSkillFrontmatter` hands back raw strings.
  */
 function isYamlTrue(value: unknown): boolean {
   if (value === true) return true;
@@ -235,7 +235,7 @@ function isYamlTrue(value: unknown): boolean {
     .replace(/^(["'])(.*)\1$/u, "$2")
     .trim()
     .toLowerCase();
-  return bare === "true" || bare === "yes" || bare === "on";
+  return bare === "true" || bare === "yes" || bare === "on" || bare === "y";
 }
 
 export function classifyCardLane(params: {
