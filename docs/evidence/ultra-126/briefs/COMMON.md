@@ -192,8 +192,12 @@ skips those steps and reports for the orchestrator's review instead.
   exercises Skill Heaven itself (the plugin, `/summon`, the MCP server, a door), it does
   not do that inside its own session: it starts a new Claude Haiku session in its own
   herdr pane and drives it there, so the founder can see which model ran. Use
-  `HERDR_WS=w31 ~/skill-heaven-wt/dispatch.sh <lane>-haiku-<n> claude <worktree> <brief-file> -- ~/.local/bin/claude --model haiku`
-  (write the Haiku's brief to a file first; exact argv and the exact thing to report).
+  a new herdr tab in workspace `w31` with a plain shell pane, then
+  `herdr pane send-text <pane> "~/.local/bin/claude --model haiku"` and Enter, as the U7,
+  U7H and U9 drivers did (write the Haiku's brief to a file first; exact argv and the
+  exact thing to report). Do **not** use `dispatch.sh ... claude ... -- ~/.local/bin/claude ...`:
+  `herdr agent start --kind claude` launches the shell's `claude` alias itself, so the
+  binary path arrives as the first prompt (found by U9, 2026-11-23).
   Record what the Haiku was asked and what came back in the handoff. Archive it with
   `~/skill-heaven-wt/archive.sh <name> <worktree>` and close its tab when done. Ordinary
   work (editing, typecheck, `npm test`, builds) stays in the lane's own session.
