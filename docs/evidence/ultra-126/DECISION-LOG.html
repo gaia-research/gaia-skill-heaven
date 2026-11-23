@@ -710,7 +710,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">waiting for U7H (D-064)</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">ready to dispatch (Claude Team, Opus lane for Phase 1)</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>U10</strong></td>
@@ -762,7 +762,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">in progress (Claude Team, Opus lane, D-064)</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">integrated 2026-11-23 (b980eda; PR #289; Terra reviewer-shared PASS; D-067)</span></td>
       </tr>
         </tbody>
       </table>
@@ -816,7 +816,7 @@ tbody tr:last-child td {
         <td class="mono nowrap"><strong>P4</strong></td>
         <td class="mono nowrap">U7</td>
         <td>Agent returns to queue after compaction/resume, with and without Console hook (n&gt;=5)</td>
-        <td class="nowrap"><span class="pill pill-neutral">negative result recorded (D-063); founder requires a working hook (D-064): re-measured by lane U7H</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">re-measured by U7H (D-064, D-066, D-067): after /compact, firstCampaignCallIsNext 4/5 with hook design D2 vs 0/5 no-hook control (D1 3/5); strict nextFirst 0/5 in every compact cell; after resume 5/5 (D1). Bar met by D2</span></td>
         <td class="mono"><span class="muted">—</span></td>
       </tr>
       <tr>
@@ -3157,6 +3157,11 @@ tbody tr:last-child td {
             <article class="decision-card">
               <dl class="card-fields">
                 <div class="field-row"><dt>id</dt><dd><span>D-066</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>founder-ruling</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U7H</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U7H design D1 (a fixed queue note after the digest on resume|compact while EXECUTING under an approved charter) moved firstCampaignCallIsNext after /compact from 0/5 (no-hook control) to 3/5, short of the 4/5 bar set before the runs (orchestrator&#39;s bar, U7H brief). In the two misses the Haiku quoted the note and declined, citing that the campaign was not opened or approved in the conversation (the probe fixture seeds it on disk, because campaign open is refused inside a multiplexer by design). Terra round 1 at 979b592: no blocking defect in the hook&#39;s behaviour or authority; changes required in tests, checker and evidence wording.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>One more design: cite the approval record instead of asserting approval, measured on new cells; if it misses, accept as measured</span></li><li><span>Accept D1 at 3/5 with the bar recorded unmet</span></li><li><span>Lower the bar to 3/5</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Founder: one more design (D2), then stop. D2 states the approval record and remaining queue as facts from the verified fold instead of asserting &quot;the person already approved&quot;; measured on P4 compact n=5 and P3 compact n=3; D1 and control cells kept. If D2 misses, the result is accepted as measured; no D3.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Founder choice from the orchestrator&#39;s options (AskUserQuestion, recommended option).</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Founder</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>round 1 at 979b592: H1 CHANGES REQUIRED (non-blocking), H2 and H3 blocking (checker standalone output, metrics derivation, evidence wording)</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>lane U7H round 2 dispatched</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>D2 adds variable parts to the note; they must be validated and bounded and come only from the verified fold.</span></dd></div>
+              </dl>
+            </article>
+            <article class="decision-card">
+              <dl class="card-fields">
+                <div class="field-row"><dt>id</dt><dd><span>D-067</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U7H</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U7H reports ready: PR #289 at 4918194 (code 5cfc9f9). The Console resume|compact hook adds a queue note (design D2) after the digest when the verified fold says EXECUTING under an approved charter with a valid approval record.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept and merge into integration</span></li><li><span>Return to lane</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accepted and merged with --no-ff (b980eda); the merged tree differs from the tested HEAD only in the ledger, its render and briefs, so the post-merge suite was not re-run.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Measured on Haiku, Claude Code 2.1.330, one cell at a time in herdr: after /compact firstCampaignCallIsNext 0/5 no hook, 3/5 D1, 4/5 D2 (bar: &gt;=4/5 and above control, set before any run); strict nextFirst 0/5 in all compact cells; resume 5/5 (D1); P3 excluded summon refused 3/3 (D1) and 3/3 (D2); P5 one run (D1). D2 meeting the bar does not show it is better than D1 (one run apart at n=5). The D2 cells ran on bundle 41fe6ac2...; the final bundle differs in the read path only (inference backed by a byte-identity test on the D2 fixture shape). Terra reviewer-shared over four rounds: H1R3 PASS and H3R3 PASS at 1de3f21, H2RR PASS at 00bd3c7 (its files unchanged since). Acceptance at 4918194: typecheck, 138 files / 3177 tests passed (1 skipped) in unset, fixed and inherit modes, builds, no drift, tools/list summon and campaign. Static: no private paths or images, authority regression only adds lines.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator (acceptance of evidence; bar set in the U7H brief before any run; D2 per founder D-066)</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>reviewer-shared, all slices PASS at final content</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>Measured with campaigns seeded on disk; a campaign opened and approved in the conversation (the founder&#39;s proof run, U9) was not probed. One D2 run declined, citing the unauthenticated attribution in the approval record.</span></dd></div>
               </dl>
             </article>
         </div>
