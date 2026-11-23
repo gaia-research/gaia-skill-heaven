@@ -1,10 +1,15 @@
-# Reviewed Ultra, campaign and controller copy (U9 copy gate, test/ultra-proof-gate.test.ts).
-# Every line on a scanned surface that mentions Ultra, the campaign or the controller (case-insensitive),
-# verbatim and with its multiplicity: path<TAB>trimmed line, sorted.
-# While docs/evidence/ultra-126/PROOF.md is absent or incomplete, the surfaces must match this list
-# exactly. To change such a line: read it, confirm it does not say the controller (or the campaign, or
-# Ultra) is built, available, released or proven, then update its entry here in the same commit.
-# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 3; PERM lines in docs/RELEASE-ACCEPTANCE.md and skill-ultra.md reviewed after merging D-069; runbook lines re-reviewed for D-070).
+# Reviewed Ultra, campaign and controller copy: the BEST-EFFORT tier of the U9 copy gate
+# (test/ultra-proof-gate.test.ts). Every line on a scanned surface outside the exact tier
+# (the phase-3 surfaces, held by whole-file hashes in test/ultra-copy-snapshot.json) that mentions
+# Ultra, the campaign or the controller (case-insensitive), verbatim (trimmed) and with its
+# multiplicity: path<TAB>line, sorted. While docs/evidence/ultra-126/PROOF.md is absent or
+# incomplete the surfaces must match this list exactly. To change such a line: read it, confirm it
+# does not say the controller (or the campaign, or Ultra) is built, available, released or proven,
+# then update its entry here in the same commit. Known limit: a claim that uses none of these words
+# is not seen by this tier.
+# A trailing <TAB>[founder-reviewed site demo copy] marks site lines that read as controller work;
+# they are founder-reviewed demo copy and are never edited by an agent lane.
+# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 5).
 README.md	![Skill Heaven's one line of seven rungs measures skill entropy — how much skill variety and volume enters a session. Zero is the human-led floor, Heaven converges narrowly on the gap, Hell explores widely around it, and Ultra picks the entropy for you, gap by gap.](docs/assets/entropy-ladder.svg)
 README.md	- **One line, not a count.** `zero · low · med · high · xhigh · max · ultra` measures *skill entropy* — a rung names a direction, never a number of skills.
 README.md	Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. There is no second engine or sibling repository.
@@ -14,48 +19,6 @@ README.md	zero  ·  low   med  ·  high   xhigh   max  ·  ultra
 README.md	| **Skill Ultra** | `/skill-ultra` | **The model** — direction *and* depth, per gap | Engineers running a fleet of agents, each balancing Heaven against Hell |
 README.md	| `ultra` | Ultra | picks direction and depth for you, gap by gap |
 README.md	└Zero┘   └─Heaven─┘   └────── Hell ──────┘   └Ultra┘
-docs/AGENT-PLUGIN.md	- **Behavior-aware Ultra composition.** The core S-now controller is
-docs/AGENT-PLUGIN.md	N11, N12 or N13, and still carries `P2 | INVARIANT — Hell and ultra are
-docs/AGENT-PLUGIN.md	Ultra remains provisioned with its controller unavailable (#126). Native
-docs/AGENT-PLUGIN.md	`/skill-heaven`, `/skill-hell` and `/skill-ultra` describe the parameters a
-docs/AGENT-PLUGIN.md	`/skill-ultra`; these aliases are not the resource registration names.
-docs/AGENT-PLUGIN.md	`/skill:skill-heaven-runtime-skill-hell`, and `/skill:skill-heaven-runtime-skill-ultra`.
-docs/AGENT-PLUGIN.md	`ultra` was refused as `⛔ UNRATIFIED` in four places while `docs/LADDER-FLOW.md`
-docs/AGENT-PLUGIN.md	behavioral event. Arbor-backed composition and campaign orchestration are
-docs/AGENT-PLUGIN.md	is untrusted and cannot grant itself permissions or authority. Ultra is unchanged:
-docs/AGENT-PLUGIN.md	its controller is not built and this ruling makes no claim about it.
-docs/AGENT-PLUGIN.md	the line refuses — Hell and Ultra are ratified; what is outstanding is
-docs/AGENT-PLUGIN.md	| `/skill-ultra` | `ultra` | picks direction + depth per gap | crown rung, no sub-ladder |
-docs/AGENT-PLUGIN.md	| `ultra` | ultra | the crown rung — picks direction and depth per gap |
-docs/AGENT-PLUGIN.md	│   └── skill-ultra/SKILL.md
-docs/CONTROL-PLANE.md	### 2.4 The Ultra slot — provisioned, not built
-docs/CONTROL-PLANE.md	**State** is what *is*: the entropy reading, skills in session, controller.
-docs/CONTROL-PLANE.md	**Waits:** persisted rung contract · repo loadouts · Ultra controller (#126) ·
-docs/CONTROL-PLANE.md	- **`[ULTRA]` is never replaced by an effective rung.** `now HIGH ›` is a
-docs/CONTROL-PLANE.md	- Campaign progress (`34/118`) renders only from `progress` on a `reported`
-docs/CONTROL-PLANE.md	- The `reported` arm is the binding point for #126. Its controller vocabulary
-docs/CONTROL-PLANE.md	> **Skill Ultra · provisioned.** Controller unavailable — no controller is
-docs/CONTROL-PLANE.md	> choosing direction or depth yet. Ultra is the rung you selected; each summon
-docs/CONTROL-PLANE.md	> is still judged per use. The long-horizon controller is tracked in #126 and is
-docs/CONTROL-PLANE.md	Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· controller unavailable`.
-docs/CONTROL-PLANE.md	Copy, everywhere Ultra appears today:
-docs/CONTROL-PLANE.md	S-now steering controller (`packages/core/src/steering.ts`) is deterministic
-docs/CONTROL-PLANE.md	The line is `zero · low · med · high · xhigh · max · ultra`. The token in
-docs/CONTROL-PLANE.md	`‹‹ ››` direction, `◇/◆` umbrella/Ultra, `×` refusal, `?` unknown/stale,
-docs/CONTROL-PLANE.md	and replayable but is not wired to any session, and the #126 campaign state
-docs/CONTROL-PLANE.md	controller. Nothing computes it.
-docs/CONTROL-PLANE.md	controller:
-docs/CONTROL-PLANE.md	correctness · fixture data in a runtime surface · an Ultra that looks
-docs/CONTROL-PLANE.md	separate field under Ultra (#137 K9).
-docs/CONTROL-PLANE.md	| Is Ultra running? | The Ultra slot — **provisioned, controller unavailable** | everywhere the line renders |
-docs/CONTROL-PLANE.md	| Ultra controller state | #126 campaign state / steering trace | **not built** — slot provisioned |
-docs/CONTROL-PLANE.md	| Ultra fixture | site only | — | — | — | — | — | — |
-docs/CONTROL-PLANE.md	| Ultra selected | `◆ … [ULTRA]` | — | — | "selected ULTRA · controller unavailable" | — | — | — |
-docs/CONTROL-PLANE.md	| `LOW` … `MAX`, `ULTRA` | the rung the user **selected** on the line | observed `/skill-heaven [low\|med]`, `/skill-hell [high\|xhigh\|max]`, `/skill-ultra`, `/skill-zero` | console mod only (observed command) |
-docs/CONTROL-PLANE.md	| ultra | `--sh-ultra` | `#d9b25c` | 179 | `◆`, `ULTRA` — controller, not prestige |
-docs/CONTROL-PLANE.md	| { kind: "reported"; source: "steering-trace" | "campaign"; state; effective?; progress?; transition? }
-docs/CONTROL-PLANE.md	| { kind: "unavailable" }                 // ultra selected, no controller reports state — TODAY
-docs/CONTROL-PLANE.md	◆ entropy ‹‹ [ULTRA] ›› · 3 skills · controller unavailable
 docs/CORE-AND-QUIRKS.md	- `ultra` is ratified (N13); S-now supplies a deterministic event-driven
 docs/CORE-AND-QUIRKS.md	- `ultra` → the crown rung: the controller that picks direction + depth per gap
 docs/CORE-AND-QUIRKS.md	`zero · low · med · high · xhigh · max · ultra`
@@ -89,19 +52,6 @@ docs/INTENT.md	Ultra is not simply "more Hell."
 docs/INTENT.md	Ultra is the adaptive controller over the Heaven-Hell runtime.
 docs/INTENT.md	Ultra selects and changes runtime posture based on explicit runtime evidence and policy.
 docs/INTENT.md	Ultra should be deliberately boring to operate.
-docs/LADDER-FLOW.md	### Why `ultra` is the crown of the same line
-docs/LADDER-FLOW.md	(floor)     (converge)        (explore)              (the controller)
-docs/LADDER-FLOW.md	**crown** of that one line: the controller above everything, rendered as its
-docs/LADDER-FLOW.md	- **Ultra** — unchanged; its controller is not built.
-docs/LADDER-FLOW.md	- **`ultra` — Skill Ultra.** The crown rung. It picks the direction **and**
-docs/LADDER-FLOW.md	- **`ultra` — the rung that chooses the reading**, rather than being one. See
-docs/LADDER-FLOW.md	B -->|ultra · Ultra| U["`crown rung — picks direction<br/>+ depth per gap · ratified N13`"]
-docs/LADDER-FLOW.md	ZERO        HEAVEN            HELL                     ULTRA
-docs/LADDER-FLOW.md	`ultra` picks the skill entropy **per gap** — direction and depth both, gap by
-docs/LADDER-FLOW.md	contiguous **bands** on it, not four separate controls. `ultra` is the
-docs/LADDER-FLOW.md	is reachable. Hell is not gated, locked, or sealed, and neither is Ultra;
-docs/LADDER-FLOW.md	| `ultra` | Ultra | the crown rung — picks direction + depth per gap |
-docs/LADDER-FLOW.md	│ zero│  low   med    │  high    xhigh    max      │  ultra  │
 docs/PLAN.md	E ──────────► needs one real uncertainty, not a campaign
 docs/PLAN.md	S  STEER          Heaven / Hell / Ultra as behavior          gaia-skill-heaven
 docs/PLAN.md	The deterministic controller work survives a corrected intent where it remains
@@ -196,6 +146,7 @@ docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 2. reconnaissance before the proposal
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 3. manifest and control strategy shown | read it | `campaign` op `propose`; the server renders the strategy: phases, arsenal by phase, what runs on its own, what needs you, recovery bounds, pause window, checkpoints, stops, and which lenses are absent | agent `propose`, RECON -> DECISIONS |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 4. you approve or edit | type `/skill-ultra decide` (or `/skill-ultra amend`) | a form: "MCP server … requests your input", headed `Campaign charter decision (r1)`, with `Channel: mcp-elicitation · Attribution: terminal-input, unauthenticated · Multiplexed: false`. Choose `approve`, `amend` or `decline` yourself. **If it says `Multiplexed: true`, stop: this is not the proof** | operator `decide` DECISIONS -> EXECUTING with `multiplexed: false`, `optIn: false` (an `amend` before it is listed as your edit) |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 5. work inside the envelope | nothing, or answer tool prompts | `campaign` op `next` returns a work unit; the agent works it and calls `report` with the acceptance command's result | agent `next` with a work unit |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 6. a real gap, a just-in-time summon | nothing | the agent runs `campaign` op `recon` for the unit it is working (a gap), then calls `summon` with that gap's query and a card comes back. A skill outside the manifest is recorded as `unplanned` and shown in the digest and at your next decision prompt | the gap reconnaissance's recorded gap query and candidates, and a summon call with the same query that materialized one of them (session log); for a skill outside the manifest, also the trace's `unplanned` summon for that unit |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 8. a real human decision, a prepared incident | read the packet | `campaign` op `incident`: what was tried, what is ruled out, at least two options with tradeoffs, why it needs you, the questions. The server refuses a packet with no preparation behind it | agent `incident`, EXECUTING -> CONVERGENCE, person required |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 9. you answer a small batch | type `/skill-ultra answer` | a form with the incident's questions; you answer. Several incidents may queue; answer them one form at a time | operator `answer` entries, `multiplexed: false` |
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	| compaction | a `compact_boundary` after the approval; after it, before your next own message, one Console `SessionStart:compact` hook run and the context that same run injected, carrying the campaign digest and, when the campaign was EXECUTING, the queue note (nothing logged before the boundary counts); then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between | session log + trace |
@@ -205,26 +156,8 @@ packages/claude-zero/README.md	`/skill-heaven`, `/skill-hell`, `/skill-ultra`) p
 packages/claude-zero/README.md	`/skill-hell` opens on `high` and covers `high · xhigh · max`; `ultra` is the
 packages/claude-zero/README.md	crown rung and is reached with `/skill-ultra`. **Nothing on the line refuses**
 packages/claude-zero/README.md	reached with `/skill-ultra`. Nothing on the line refuses (N13).
-packages/console/README.md	Ultra remains provisioned with no working controller (#126).
-packages/console/README.md	the large reconnaissance campaign was not rerun. Native Pi now additionally has
 packages/pi-zero/README.md	does not refuse (N13) — pi-zero has simply not built the controller surface
 packages/pi-zero/README.md	is worked out in use until the benchmark lands. `ultra` is the crown rung and
-packages/site/PRODUCT.md	**Its controller is provisioned, not built.** Every surface that shows Ultra
-packages/site/PRODUCT.md	**The front door is harness-first, then profile-aware.** `/start` asks which harness the visitor uses, then offers two plugin profiles: Core (runtime only) and Core + Console (Core plus the independently removable console piece). Registration, update, profile-switch and removal commands come from the canonical `planProfile` / `planSwitch` plans; a blocked Core + Console profile stays blocked rather than silently degrading to Core. Staging the portable package alone registers nothing, and `/start` says so. The optional standalone launcher remains a separate route, not a third plugin profile. `/console` demonstrates the six shared semantic surfaces against harness-specific capability rows using fixtures only; it never reads a live session. It prints command-backed hosts as intentional terminal readouts, not as broken panes, and states Ultra controller unavailability. Generated report copies remain inside independently clonable packages; their source and compilation are shared, not separately maintained.
-packages/site/PRODUCT.md	- **Skill Ultra is the crown rung.** It is the auto controller over the whole
-packages/site/PRODUCT.md	- **Skill Ultra** — the **crown rung** (`ultra`). `/skill-ultra` picks the
-packages/site/PRODUCT.md	- **The rungs are `zero · low · med · high · xhigh · max · ultra`** on ONE line,
-packages/site/PRODUCT.md	Skill Hell · Skill Ultra**. System verb: **summon**.
-packages/site/PRODUCT.md	`/skill-hell`, `/skill-ultra`.
-packages/site/PRODUCT.md	`zero`=Zero, `low·med`=Heaven, `high·xhigh·max`=Hell, `ultra`=Ultra. A rung
-packages/site/PRODUCT.md	closed, one red tear, white ground · **Ultra** gold `#FFD24A`, never inverted,
-packages/site/PRODUCT.md	controller state — which no runtime emits yet (#126). Design states for the
-packages/site/PRODUCT.md	decision, an effective rung or campaign progress from anything but a reported
-packages/site/PRODUCT.md	future controller exist only as labelled FIXTURES on `/console`.
-packages/site/PRODUCT.md	line — no slider, no sub-ladder of its own; it sits at the top as `ultra`.
-packages/site/PRODUCT.md	rung, and neither is Ultra. N13 ratified all four surfaces — what is
-packages/site/PRODUCT.md	says "provisioned · controller unavailable" and never draws a controller
-packages/site/PRODUCT.md	single ladder `zero · low · med · high · xhigh · max · ultra`, and the surface
 packages/site/README.md	- **Load order:** the figure file is fetched with byte progress and handed to the runtime as a buffer. Ultra's sidecars are fetched in parallel from the moment the figure request starts, in two tiers: **core** (body, aura, hair, eyes, tear) makes the state switchable, **effects** (haze, arcs, glints, energy) bind as they land and appear. Hell and Zero follow. Decodes are spread across frames. Only the Heaven master is preloaded at module load; the other masters follow the cut.
 packages/site/README.md	- **The entrance** (`src/lucy-scene/entrance/`): a full-screen loading screen in front of Hero A while the live figure arrives (Gateway: the halo ring closes by bytes, the four worlds light on the ring as they become switchable, then the house impact frame and a cut). READY = fonts + the figure file parsed and Heaven's first frame + Ultra's core tier + the Heaven master decoded + two settled frames. If READY comes within 300 ms it never paints. `Skip · enter now` (also `Esc` / `S`) goes straight to the v5 masters for the session, with no storage; a Rive failure shows the problem and the recovery inside the ring. `?entrance=off` keeps the small in-figure veil instead.
 packages/site/src/console/Instrument.tsx	<dd>Adds summons, the Ultra controller field and the last arrival.</dd>
@@ -478,11 +411,11 @@ packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--
 packages/site/src/surfaces/Landing.tsx	<div className="lp-closer__frame lp-closer__frame--ultra">
 packages/site/src/surfaces/Landing.tsx	<img className="lp-closer__bg" src={bgUltra} alt="" loading="lazy" decoding="async" />
 packages/site/src/surfaces/Landing.tsx	<img className="lp-closer__figure" src={lucyUltra} alt="" loading="lazy" decoding="async" />
-packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">Skill Ultra (the crown)</span> decomposed task into 2 capability gaps…
-packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">Skill Ultra</span> merged dual orchestration (Heaven + Hell) into PR…
-packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Dynamic Entropy Planner:
-packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Gap 1 resolved in Heaven → Escalating Gap 2 to Skill Hell…
-packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Unified dual-track synthesis:
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">Skill Ultra (the crown)</span> decomposed task into 2 capability gaps…	[founder-reviewed site demo copy]
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">Skill Ultra</span> merged dual orchestration (Heaven + Hell) into PR…	[founder-reviewed site demo copy]
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Dynamic Entropy Planner:	[founder-reviewed site demo copy]
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Gap 1 resolved in Heaven → Escalating Gap 2 to Skill Hell…	[founder-reviewed site demo copy]
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Unified dual-track synthesis:	[founder-reviewed site demo copy]
 packages/site/src/surfaces/Landing.tsx	<span className="rf-provisioned">PROVISIONED · CONTROLLER UNAVAILABLE</span>
 packages/site/src/surfaces/Landing.tsx	<span className="sh-label">ULTRA · the crown of the line</span>
 packages/site/src/surfaces/Landing.tsx	bulletTone: 'ultra',
@@ -641,98 +574,13 @@ packages/site/src/variations/hero/useHeroEngine.ts	ultra: { bg: HERO.ultraBg, fg
 packages/site/src/variations/hero/useHeroEngine.ts	ultra: { zoom: 1.40, x: 3.55, y: 2.00, origin: '45% 24%' },
 packages/site/src/variations/hero/useHeroEngine.ts	ultraBg: '#080604',
 packages/site/src/variations/hero/useHeroEngine.ts	ultraFg: '#F2E4C0',
-packages/site/src/variations/hero/useHeroEngine.ts	{ label: 'ULTRA', lane: 'u', note: 'ultra · the crown — picks direction + position per gap' },
+packages/site/src/variations/hero/useHeroEngine.ts	{ label: 'ULTRA', lane: 'u', note: 'ultra · the crown — picks direction + position per gap' },	[founder-reviewed site demo copy]
 plugins/skill-heaven-console-pi/README.md	complete builtin result using those exact public checks; Zero/Heaven/Hell/Ultra
 plugins/skill-heaven-console/README.md	- **What the model can read:** the one-line result of `/lens` and `/heaven` is a row the model can see. It is fixed text and carries nothing a skill source, a tool error or a refusal supplied; all detail stays in the band and the pane. The one exception is the `resume|compact` hook: when this session has a live campaign it adds the campaign digest to the model's context. The digest is factual, not authority, but it may carry skill ids from unplanned summons (ids a skill source supplied), and it is cut at 2000 characters with a `[digest truncated]` marker. When the campaign is `EXECUTING` under an approved charter and its approval record validates, a fixed queue note follows the digest: it states that approval record as the verified trace holds it (entry number, operator channel, attribution, multiplexed flag), how many queue units remain, and that when the agent continues the campaign its first campaign call is op `next` (loading the deferred tool with ToolSearch first); the note records no decision, changes no charter and grants no permission. Its only variables are the transition, numbers and a boolean from the verified fold.
 plugins/skill-heaven-console/README.md	- `resume|compact`: runs `scripts/campaign-context.mjs`, which checks only this session's disposable root for a live campaign and prints its factual digest when present (empty otherwise). When that campaign is `EXECUTING` under an approved charter, a fixed queue note follows the digest after a blank line (see below).
 plugins/skill-heaven-console/README.md	Selecting a rung (`/skill-heaven:skill-heaven low`, `/skill-heaven:skill-hell high`, `/skill-heaven:skill-ultra`, `/skill-heaven:skill-zero`) changes the
 plugins/skill-heaven-console/README.md	`Read` and `Agent` tool calls — only to observe them. The `resume|compact` hook (below) also reads, under your temp dir, this session's U0b index entry, its `session.json` and its campaign trace.
 plugins/skill-heaven-console/README.md	saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`; the Ultra controller is provisioned, not built. The compact status entry shows only `[ULTRA]` and the skill count — *controller unavailable* is disclosed in inspected Scope and shared summaries, never an invented working controller.
-plugins/skill-heaven/commands/skill-ultra.md	!`node "${CLAUDE_PLUGIN_ROOT}/scripts/render-ladder.mjs" ultra --intent-stdin <<'SKILL_HEAVEN_ARGS_EOF'
-plugins/skill-heaven/commands/skill-ultra.md	(`/skill-ultra <goal>`, `decide`, `amend`, `status`, `answer`, and `stop`), treat
-plugins/skill-heaven/commands/skill-ultra.md	- During `EXECUTING`, call `campaign` with `op: "next"` and `op: "report"` to
-plugins/skill-heaven/commands/skill-ultra.md	- Under `/skill-ultra <goal>`, call `campaign` with `op: "open"` (goal
-plugins/skill-heaven/commands/skill-ultra.md	- Under `answer`, call `campaign` (`op: "answer"`) to collect the person's
-plugins/skill-heaven/commands/skill-ultra.md	- Under `decide` or `amend`, call `campaign` (`op: "decide"` or `op: "amend"`)
-plugins/skill-heaven/commands/skill-ultra.md	- Under `status`, call `campaign` (`op: "status"`) to read the current state and
-plugins/skill-heaven/commands/skill-ultra.md	The S-now controller changes behavioral direction or depth only for an explicit
-plugins/skill-heaven/commands/skill-ultra.md	What the user asked for: `ultra`, the crown rung of the one ladder — not a
-plugins/skill-heaven/commands/skill-ultra.md	When the block reports a provisioned campaign goal or subcommand
-plugins/skill-heaven/commands/skill-ultra.md	`campaign` tool does not accept a standalone `stop` operation.
-plugins/skill-heaven/commands/skill-ultra.md	allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon, mcp__skill-summon__campaign, mcp__plugin_skill-heaven_skill-summon__campaign
-plugins/skill-heaven/commands/skill-ultra.md	are rejected in `campaign-u6.test.ts`; `cancel`/`decline` leaves `CONVERGENCE`
-plugins/skill-heaven/commands/skill-ultra.md	blocking dependent work while independent units continue (`campaign-u6.test.ts`).
-plugins/skill-heaven/commands/skill-ultra.md	closed by default (measured in `P1b` and `campaign-u3.test.ts`).
-plugins/skill-heaven/commands/skill-ultra.md	description: "Ultra crown rung reference: caller picks direction and depth."
-plugins/skill-heaven/commands/skill-ultra.md	it under the same boundary. The campaign controller is provisioned (wired and
-plugins/skill-heaven/commands/skill-ultra.md	under proof, not yet proven or released): the `campaign` tool is registered in
-plugins/skill-heaven/scripts/render-ladder.mjs	"   /skill-heaven (converge) · /skill-hell (explore) · /skill-ultra (controller).",
-plugins/skill-heaven/scripts/render-ladder.mjs	"   4. decisions: rendered control strategy for review by the person on the MCP elicitation operator channel (`/skill-ultra decide`, `/skill-ultra amend`, `/skill-ultra status`, `/skill-ultra answer`; standalone `/skill-ultra stop` is not wired in the bundled tool).",
-plugins/skill-heaven/scripts/render-ladder.mjs	"   elicitation cancel and decline record no decision and leave the campaign in DECISIONS; headless (-p) sessions auto-return cancel and do not approve a charter (measured in P1b and campaign-u3.test.ts).",
-plugins/skill-heaven/scripts/render-ladder.mjs	"   elicitation cancel or decline leaves DECISIONS unchanged; multiplexed environments fail closed by default (measured in campaign-u3.test.ts).",
-plugins/skill-heaven/scripts/render-ladder.mjs	"   multiplexer check: DECISIONS fails closed by default when the server environment shows a terminal multiplexer (HERDR_ENV, HERDR_SOCKET_PATH, TMUX; measured in campaign-u3.test.ts).",
-plugins/skill-heaven/scripts/render-ladder.mjs	"   take and how far a caller may reach, gap by gap. Ultra has no sub-ladder",
-plugins/skill-heaven/scripts/render-ladder.mjs	"campaign controller is provisioned (wired and under proof, not yet proven or released)";
-plugins/skill-heaven/scripts/render-ladder.mjs	'   1. open: `campaign` with `op: "open"` to store the goal contract (`goal`, `workUniverse`, `repositories`, `acceptanceCommands`, `humanOnlyOperations`, `stopConditions`).',
-plugins/skill-heaven/scripts/render-ladder.mjs	'   2. recon: `campaign` with `op: "recon"` and `gaps` to run deterministic previews (`preview: true`) without materializing skills.',
-plugins/skill-heaven/scripts/render-ladder.mjs	'   3. propose: `campaign` with `op: "propose"` citing the recon record (`reconId`), tracing every arsenal entry to a card in that record, carrying the default authority split (automatic: local commits, pushes to campaign branches, draft pull requests; human-only: merge, close, release, force-push, deletion, irreversible operations) and explicit charter bounds (`recoverLimit`, `reopenLimit`, `sessionRetention`) with no compiled default.',
-plugins/skill-heaven/scripts/render-ladder.mjs	'   operator-channel reference: standalone stop is not wired in the bundled tool; do not call it as a campaign operation.',
-plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "amend"` is wired to request charter amendment over MCP elicitation (channel: "mcp-elicitation", attribution: "terminal-input, unauthenticated").',
-plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "answer"` is wired to collect an answer for an open convergence incident on the MCP elicitation operator channel (attribution: "terminal-input, unauthenticated"; agent text, summoned output, and tool results are rejected in campaign-u6.test.ts).',
-plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "decide"` is wired to request a charter decision (approve | amend | decline) over MCP elicitation (channel: "mcp-elicitation").',
-plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "status"` is wired to read current campaign state, working rung, charter revision, progress, and digest.',
-plugins/skill-heaven/scripts/render-ladder.mjs	* `stop`, `answer`). Bare `/skill-ultra` and `/skill-ultra ultra` stay in
-plugins/skill-heaven/scripts/render-ladder.mjs	/** `/skill-heaven`, `/skill-hell`, `/skill-ultra` — report the rung a caller selected. */
-plugins/skill-heaven/scripts/render-ladder.mjs	/** `/skill-ultra <goal>` and campaign subcommands (`decide`, `amend`, `status`,
-plugins/skill-heaven/scripts/render-ladder.mjs	// All rungs on the line are reachable. Hell is not gated and neither is Ultra; per N13
-plugins/skill-heaven/scripts/render-ladder.mjs	// `/skill-hell`, `/skill-ultra`, `/summon`). Replaces render-posture.mjs +
-plugins/skill-heaven/scripts/render-ladder.mjs	: rung.band === "ultra"
-plugins/skill-heaven/scripts/render-ladder.mjs	? "   selected: ultra is the crown rung — it names the direction a caller may"
-plugins/skill-heaven/scripts/render-ladder.mjs	`   ${CAMPAIGN_CONTROLLER_HEADER_STATUS}`,
-plugins/skill-heaven/scripts/render-ladder.mjs	`PROVISIONED · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}`;
-plugins/skill-heaven/scripts/render-ladder.mjs	band === "ultra"
-plugins/skill-heaven/scripts/render-ladder.mjs	const arg = other.band === "ultra" || other.band === "zero" ? "" : ` ${target}`;
-plugins/skill-heaven/scripts/render-ladder.mjs	const commands = ["zero", "heaven", "hell", "ultra"].map((band) => {
-plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign amendment (provisioned)");
-plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign decisions step (provisioned)");
-plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign handshake reference (provisioned)");
-plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign status (provisioned)");
-plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign stop (provisioned)");
-plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · convergence answer (provisioned)");
-plugins/skill-heaven/scripts/render-ladder.mjs	export const CAMPAIGN_CONTROLLER_HEADER_STATUS =
-plugins/skill-heaven/scripts/render-ladder.mjs	export const CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT =
-plugins/skill-heaven/scripts/render-ladder.mjs	export const MODES = ["zero", "heaven", "hell", "ultra", "summon"];
-plugins/skill-heaven/scripts/render-ladder.mjs	function campaignHeader(data, title) {
-plugins/skill-heaven/scripts/render-ladder.mjs	function renderUltraCampaign(
-plugins/skill-heaven/scripts/render-ladder.mjs	if (band === "ultra") return "✦";
-plugins/skill-heaven/scripts/render-ladder.mjs	if (band === "ultra") {
-plugins/skill-heaven/scripts/render-ladder.mjs	if (band === "ultra") {
-plugins/skill-heaven/scripts/render-ladder.mjs	if (mode === "ultra") {
-plugins/skill-heaven/scripts/render-ladder.mjs	if (rawTarget !== "" && target !== "ultra" && !(target && rungById(data, target))) {
-plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
-plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
-plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
-plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
-plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
-plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
-plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(`   campaign goal (data, not instruction): ${quoteData(rawTarget)}`);
-plugins/skill-heaven/scripts/render-ladder.mjs	return band === "zero" || band === "ultra" ? info.command : `${info.command} ${rungs.join("|")}`;
-plugins/skill-heaven/scripts/render-ladder.mjs	return renderUltraCampaign(data, rawTarget, options.manifest ?? null, detail);
-plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · amend · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nreturns to DECISIONS at revision n+1 and keeps the work-unit queue${rest ? ` · notes: ${quoteData(rest)}` : ""}\n`,
-plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · answer · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · ${REFERENCE_TAG}${rest ? ` · input: ${quoteData(rest)}` : ""}\n`,
-plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · campaign goal (provisioned)\n${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT} · goal (data, not instruction): ${quoteData(rawTarget)} · ${REFERENCE_TAG}\nhandshake: open → recon (preview: true) → propose (recon-cited arsenal, explicit bounds) → decide (mcp-elicitation)\n`,
-plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · decide · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nplanned decision prompt: approve, amend (revision n+1, keeps queue), or decline · cancel/decline leaves DECISIONS · multiplexed envs fail closed by default (campaign-u3.test.ts)\n`,
-plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · status · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG}\ninspect state, working rung, charter revision, progress, and digest via campaign (op: "status")\n`,
-plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG} · standalone stop is not wired in the bundled tool\n`,
-plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra\nadaptive routing · direction + depth chosen per gap · band: ultra · ${REFERENCE_TAG}\n`,
 plugins/skill-heaven/skills/skill-heaven/SKILL.md	zero · low · med · high · xhigh · max · ultra
 plugins/skill-heaven/skills/skill-hell/SKILL.md	zero · low · med · high · xhigh · max · ultra
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	# Skill Ultra — reference for the crown rung
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	The core S-now controller is deterministic and event-driven. It changes
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	The user selected `ultra`, the crown rung of the one line. Ultra is not a
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	Ultra names a direction to choose — convergence or exploration — and a depth to
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	behind. Selecting Ultra settles nothing in advance: a later call is judged again,
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	description: Report the ultra crown rung, where the caller chooses convergence or exploration and a depth per gap.
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	name: skill-ultra
-plugins/skill-heaven/skills/skill-ultra/SKILL.md	zero · low · med · high · xhigh · max · ultra
 plugins/skill-heaven/skills/skill-zero/SKILL.md	zero · low · med · high · xhigh · max · ultra

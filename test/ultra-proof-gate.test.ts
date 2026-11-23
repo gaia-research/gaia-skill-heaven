@@ -2,12 +2,21 @@
 // which every plan §8 step has its trace entry, no surface may say the campaign controller is
 // built, and the surfaces U9 phase 3 will change keep their "provisioned" copy.
 //
-// Policy, chosen for being auditable rather than clever: an allowlist. Every line on a scanned
-// surface that mentions Ultra, the campaign or the controller (case-insensitive) is listed,
-// verbatim and with its multiplicity, in test/ultra-controller-copy.txt. A new, reworded or
-// duplicated such line fails this test until a reviewer reads it and updates the list; a regex
-// alone can never cover every way of saying "it works". A second net, a clause-scoped claim
-// detector, runs over every listed line too, so a built claim cannot be allowlisted by accident.
+// Two tiers, because no detector can catch every wording:
+//
+// 1. Exact (the surfaces the U9 brief names for the phase-3 copy change): a whole-file reviewed
+//    snapshot. While PROOF.md is absent or incomplete, each file's sha256 (untrimmed bytes) must
+//    equal test/ultra-copy-snapshot.json, so any change to them, a whitespace change included,
+//    fails until the snapshot is updated in the same commit and a reviewer sees the change.
+//    Phase 3 updates the snapshot.
+// 2. Best effort (every other scanned surface): every line mentioning Ultra, the campaign or the
+//    controller is listed verbatim (trimmed) and with its multiplicity in
+//    test/ultra-controller-copy.txt, and a clause-scoped claim detector runs over the surfaces and
+//    the list. Known limit: a claim that mentions none of those words ("The orchestrator is fully
+//    functional") and avoids the detector's patterns passes, and trimming hides whitespace-only
+//    changes. Site lines that read as controller work are tagged in the list as founder-reviewed
+//    site demo copy.
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -16,16 +25,30 @@ import { CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT } from "../plugins/skill-heav
 const ROOT = join(import.meta.dirname, "..");
 const PROOF = join(ROOT, "docs/evidence/ultra-126/PROOF.md");
 const ALLOWLIST = join(ROOT, "test/ultra-controller-copy.txt");
+const SNAPSHOT = join(ROOT, "test/ultra-copy-snapshot.json");
 
-/** The surfaces U9 phase 3 changes (brief U9, plan Appendix A); each keeps a provisioned marker until then. */
-const PHASE3_SURFACES = [
+/** The surfaces U9 phase 3 changes (brief U9, plan Appendix A): whole-file reviewed snapshot. */
+const SNAPSHOT_SURFACES = [
   "docs/CONTROL-PLANE.md",
   "docs/LADDER-FLOW.md",
   "docs/AGENT-PLUGIN.md",
   "packages/console/README.md",
   "packages/site/PRODUCT.md",
+  "plugins/skill-heaven/skills/skill-ultra/SKILL.md",
   "plugins/skill-heaven/commands/skill-ultra.md",
   "plugins/skill-heaven/scripts/render-ladder.mjs",
+];
+/** Of those, the ones that carry the provisioned marker today (the skill text does not name the controller). */
+const PHASE3_SURFACES = SNAPSHOT_SURFACES.filter((f) => f !== "plugins/skill-heaven/skills/skill-ultra/SKILL.md");
+/** Site lines that read as controller work: founder-reviewed demo copy, tagged in the allowlist, never edited here. */
+const SITE_DEMO_TAG = "[founder-reviewed site demo copy]";
+const SITE_DEMO_LINES = [
+  'packages/site/src/surfaces/Landing.tsx\t<span className="cc-gold">Skill Ultra (the crown)</span> decomposed task into 2 capability gaps…',
+  'packages/site/src/surfaces/Landing.tsx\t<span className="cc-gold">Skill Ultra</span> merged dual orchestration (Heaven + Hell) into PR…',
+  'packages/site/src/surfaces/Landing.tsx\t<span className="cc-gold">♛ [ultra controller]</span> Dynamic Entropy Planner:',
+  'packages/site/src/surfaces/Landing.tsx\t<span className="cc-gold">♛ [ultra controller]</span> Gap 1 resolved in Heaven → Escalating Gap 2 to Skill Hell…',
+  'packages/site/src/surfaces/Landing.tsx\t<span className="cc-gold">♛ [ultra controller]</span> Unified dual-track synthesis:',
+  "packages/site/src/variations/hero/useHeroEngine.ts\t{ label: 'ULTRA', lane: 'u', note: 'ultra · the crown — picks direction + position per gap' },",
 ];
 const PROVISIONED_MARKER = /provisioned|not built|controller unavailable|no working controller/i;
 /** A line that mentions Ultra, the campaign or the controller, in any case and inside any word. */
@@ -124,15 +147,24 @@ function surfaces(): string[] {
   ].sort();
 }
 
-/** "path<TAB>trimmed line" for every controller line on every surface, sorted. */
+/** "path<TAB>trimmed line" for every mentioning line on every best-effort surface (the snapshot tier excluded), sorted. */
 function controllerLines(): string[] {
   return surfaces()
+    .filter((f) => !SNAPSHOT_SURFACES.includes(relative(ROOT, f)))
     .flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => MENTION.test(l)).map((l) => `${relative(ROOT, f)}\t${l.trim()}`))
     .sort();
 }
-function allowlist(): string[] {
-  return readFileSync(ALLOWLIST, "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#")).sort();
+/** Allowlist entries, without their tags, sorted; and the tagged ones. */
+function allowlistEntries(): { line: string; tag: string | null }[] {
+  return readFileSync(ALLOWLIST, "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#")).map((l) => {
+    const m = /^(.*)\t(\[[^\]\t]+\])$/.exec(l);
+    return m ? { line: m[1]!, tag: m[2]! } : { line: l, tag: null };
+  });
 }
+function allowlist(): string[] {
+  return allowlistEntries().map((e) => e.line).sort();
+}
+const sha256 = (f: string) => createHash("sha256").update(readFileSync(join(ROOT, f))).digest("hex");
 
 describe("Ultra controller copy gate (U9)", () => {
   it("the detector flags built claims in many wordings", () => {
@@ -192,8 +224,20 @@ describe("Ultra controller copy gate (U9)", () => {
   });
 
   it("names surfaces that exist", () => {
-    for (const f of PHASE3_SURFACES) expect(existsSync(join(ROOT, f)), f).toBe(true);
+    for (const f of SNAPSHOT_SURFACES) expect(existsSync(join(ROOT, f)), f).toBe(true);
     expect(surfaces().length).toBeGreaterThan(20);
+  });
+
+  it("tags exactly the site lines that read as controller work as founder-reviewed demo copy", () => {
+    const tagged = allowlistEntries().filter((e) => e.tag !== null);
+    expect(tagged.every((e) => e.tag === SITE_DEMO_TAG)).toBe(true);
+    expect(tagged.map((e) => e.line).sort()).toEqual([...SITE_DEMO_LINES].sort());
+  });
+
+  it("the known limit of the best-effort tier, stated so it is not mistaken for coverage", () => {
+    // No keyword and no detector pattern: the best-effort tier cannot see this line. Only the snapshot tier would.
+    expect(MENTION.test("The orchestrator is fully functional.")).toBe(false);
+    expect(builtClaims("The orchestrator is fully functional.")).toEqual([]);
   });
 
   it("no allowlisted controller line is a built claim", () => {
@@ -202,7 +246,15 @@ describe("Ultra controller copy gate (U9)", () => {
   });
 
   describe.runIf(!proofComplete())("while PROOF.md is absent or incomplete", () => {
-    it("every Ultra, campaign or controller line on a surface is on the reviewed allowlist, with its multiplicity", () => {
+    it("the phase-3 surfaces match their reviewed whole-file snapshot (exact tier)", () => {
+      const snapshot = JSON.parse(readFileSync(SNAPSHOT, "utf8")) as Record<string, string>;
+      expect(Object.keys(snapshot).sort()).toEqual([...SNAPSHOT_SURFACES].sort());
+      const changed = SNAPSHOT_SURFACES.filter((f) => sha256(f) !== snapshot[f]);
+      // A changed file: review the whole change, then update test/ultra-copy-snapshot.json in the same commit.
+      expect(changed).toEqual([]);
+    });
+
+    it("every Ultra, campaign or controller line on a best-effort surface is on the reviewed allowlist, with its multiplicity", () => {
       const actual = controllerLines();
       const allowed = allowlist();
       // Multiset difference, so a duplicated line is an addition.
