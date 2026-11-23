@@ -684,7 +684,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">paused 2026-11-22 (D-051); work in its worktree, not accepted</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">integrated 2026-11-23 (97bcab0; PR #284; Terra reviewer-shared PASS on every slice at 693273a; D-062)</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>U8</strong></td>
@@ -710,7 +710,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">waiting</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">waiting for U10 (then Claude Team, D-061)</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>U10</strong></td>
@@ -723,7 +723,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">briefed, not started; paused (D-051)</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">in progress under the Antigravity Team (Argon solo, D-061); draft PR #288, Terra loop on c72b9a2</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>TREE-ARBOR</strong></td>
@@ -736,7 +736,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">paused 2026-11-22 (D-051); work in its worktree, not accepted</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">ready for the founder (gaia-skill-tree #2492, D-058); not merged</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>TREE-INDEX</strong></td>
@@ -749,7 +749,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">paused 2026-11-22 (D-051); work in its worktree, not accepted</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">ready for the founder (gaia-skill-tree #2490, D-060); not merged</span></td>
       </tr>
         </tbody>
       </table>
@@ -3119,6 +3119,11 @@ tbody tr:last-child td {
             <article class="decision-card">
               <dl class="card-fields">
                 <div class="field-row"><dt>id</dt><dd><span>D-061</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>roster</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>campaign</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>The Antigravity pane hit its Hydrogen quota mid-U10. The founder switched the pane to Argon and set the next roster.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Keep the Antigravity Team</span></li><li><span>Return to the Claude Team with an unlocked roster after Argon finishes</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Argon (gemini-4-argon, high) alone finishes the current agy task (U10&#39;s Terra loop) in the same pane, and nobody stops it. Then the Claude Team is active again: Sonnet for most lanes, Opus for architectural lanes, Haiku for benchmarking in a herdr pane for the founder&#39;s visibility. Terra reviewer-shared stays the reviewer.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Founder: &quot;I resumed Hydrogen team with Argon who will do the current task solo. once it is done, you are to continue--we are back with Claude team, this time roster is unlocked: Sonnet for most tasks, Opus for more architectural tasks. Haiku will still be our benchmark warrior, herdr dispatched for my visibility. Do not stop any agy lanes until they gracefully finish the \&quot;current\&quot; tasks.&quot;</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Founder</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>n/a</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>recorded in COMMON.md Teams; earlier configurations kept</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>U9 waits for U10 to finish under Argon; no new agy dispatch.</span></dd></div>
+              </dl>
+            </article>
+            <article class="decision-card">
+              <dl class="card-fields">
+                <div class="field-row"><dt>id</dt><dd><span>D-062</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U7</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U7 reports ready: PR #284 at 145faf3 (code at 693273a; 145faf3 adds the last two Terra records only).</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept and merge into integration</span></li><li><span>Return to lane</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accepted and merged with --no-ff (97bcab0). The merged tree differs from the tested HEAD only in the ledger, its render and COMMON.md, so the post-merge suite was not re-run.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Terra reviewer-shared over six rounds (2517503 to 693273a): Y2A, Y3N, Y4N and P2 PASS; P3r3 and P6r3 PASS; P4r4 and P5r4 PASS at 693273a; the Y1 store-read finding was fixed by D025-R7, which U7 contains. Acceptance at 145faf3: typecheck, 135 files / 3142 tests passed (1 skipped) in each of unset, fixed and inherit modes, builds, drift and tools/list (summon, campaign) all green. Static: no private paths or images added, authority regression has no removed lines, branch contains integration.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator (acceptance of evidence)</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>reviewer-shared, all slices PASS at final content</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>The Claude Team&#39;s first Sonnet roster is now done with its lanes; the next Claude Team lanes use the D-061 roster.</span></dd></div>
               </dl>
             </article>
         </div>

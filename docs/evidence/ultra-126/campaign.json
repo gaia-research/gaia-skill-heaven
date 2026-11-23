@@ -166,7 +166,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "paused 2026-11-22 (D-051); work in its worktree, not accepted"
+   "status": "integrated 2026-11-23 (97bcab0; PR #284; Terra reviewer-shared PASS on every slice at 693273a; D-062)"
   },
   {
    "id": "U8",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "waiting"
+   "status": "waiting for U10 (then Claude Team, D-061)"
   },
   {
    "id": "U10",
@@ -217,7 +217,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "briefed, not started; paused (D-051)"
+   "status": "in progress under the Antigravity Team (Argon solo, D-061); draft PR #288, Terra loop on c72b9a2"
   },
   {
    "id": "TREE-ARBOR",
@@ -230,7 +230,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "paused 2026-11-22 (D-051); work in its worktree, not accepted"
+   "status": "ready for the founder (gaia-skill-tree #2492, D-058); not merged"
   },
   {
    "id": "TREE-INDEX",
@@ -243,7 +243,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "paused 2026-11-22 (D-051); work in its worktree, not accepted"
+   "status": "ready for the founder (gaia-skill-tree #2490, D-060); not merged"
   }
  ],
  "probes": [
@@ -1513,6 +1513,25 @@
    "terra": "n/a",
    "outcome": "recorded in COMMON.md Teams; earlier configurations kept",
    "risk": "U9 waits for U10 to finish under Argon; no new agy dispatch."
+  },
+  {
+   "id": "D-062",
+   "kind": "acceptance",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "U7",
+   "problem": "U7 reports ready: PR #284 at 145faf3 (code at 693273a; 145faf3 adds the last two Terra records only).",
+   "options": [
+    "Accept and merge into integration",
+    "Return to lane"
+   ],
+   "selected": "Accepted and merged with --no-ff (97bcab0). The merged tree differs from the tested HEAD only in the ledger, its render and COMMON.md, so the post-merge suite was not re-run.",
+   "reason": "Terra reviewer-shared over six rounds (2517503 to 693273a): Y2A, Y3N, Y4N and P2 PASS; P3r3 and P6r3 PASS; P4r4 and P5r4 PASS at 693273a; the Y1 store-read finding was fixed by D025-R7, which U7 contains. Acceptance at 145faf3: typecheck, 135 files / 3142 tests passed (1 skipped) in each of unset, fixed and inherit modes, builds, drift and tools/list (summon, campaign) all green. Static: no private paths or images added, authority regression has no removed lines, branch contains integration.",
+   "authority": "Orchestrator (acceptance of evidence)",
+   "reversible": true,
+   "terra": "reviewer-shared, all slices PASS at final content",
+   "outcome": "integrated",
+   "risk": "The Claude Team's first Sonnet roster is now done with its lanes; the next Claude Team lanes use the D-061 roster."
   }
  ],
  "blockers": [],
