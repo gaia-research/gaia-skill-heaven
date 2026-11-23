@@ -147,14 +147,14 @@ at any point after your approval, and a usage-cap pause is a good moment for the
 | 3. manifest and control strategy shown | read it | `campaign` op `propose`; the server renders the strategy: phases, arsenal by phase, what runs on its own, what needs you, recovery bounds, pause window, checkpoints, stops, and which lenses are absent | agent `propose`, RECON -> DECISIONS |
 | 4. you approve or edit | type `/skill-ultra decide` (or `/skill-ultra amend`) | a form: "MCP server … requests your input", headed `Campaign charter decision (r1)`, with `Channel: mcp-elicitation · Attribution: terminal-input, unauthenticated · Multiplexed: false`. Choose `approve`, `amend` or `decline` yourself. **If it says `Multiplexed: true`, stop: this is not the proof** | operator `decide` DECISIONS -> EXECUTING with `multiplexed: false`, `optIn: false` (an `amend` before it is listed as your edit) |
 | 5. work inside the envelope | nothing, or answer tool prompts | `campaign` op `next` returns a work unit; the agent works it and calls `report` with the acceptance command's result | agent `next` with a work unit |
-| 6. a real gap, a just-in-time summon | nothing | the agent calls `summon` mid-unit and a card comes back. A skill outside the manifest is recorded as `unplanned` and shown in the digest and at your next decision prompt | an `unplanned` summon entry; a summon of a manifest skill is not written to the trace (U5), so `proof-check` finds it in the session log |
-| 7. a failure, an explained recover or reopen | nothing | a `report` with outcome `fail`; the result names `RECOVER` or `REOPEN` and the bound it counts against | engine `verify` (behavioral-failure) on a unit, staying inside its bounds |
+| 6. a real gap, a just-in-time summon | nothing | the agent calls `summon` mid-unit and a card comes back. A skill outside the manifest is recorded as `unplanned` and shown in the digest and at your next decision prompt | an `unplanned` summon after a gap reconnaissance for its unit; a summon of a manifest skill is not written to the trace (U5), so `proof-check` finds it in the session log and ties it to this session, a unit and its manifest gap |
+| 7. a failure, an explained recover or reopen | nothing | a `report` with outcome `fail`; the result names `RECOVER` or `REOPEN` and the bound it counts against | engine `verify` (behavioral-failure) on a unit, joined to the `report` result that names `RECOVER` or `REOPEN` and its bound |
 | 8. a real human decision, a prepared incident | read the packet | `campaign` op `incident`: what was tried, what is ruled out, at least two options with tradeoffs, why it needs you, the questions. The server refuses a packet with no preparation behind it | agent `incident`, EXECUTING -> CONVERGENCE, person required |
 | 9. you answer a small batch | type `/skill-ultra answer` | a form with the incident's questions; you answer. Several incidents may queue; answer them one form at a time | operator `answer` entries, `multiplexed: false` |
 | 10. the campaign resumes without replanning | nothing, or `Continue.` | the agent calls `next` again on the same charter revision, with no new proposal | agent `next` after the answer, same charter revision |
-| 11. compaction | type `/compact`, then `Continue.` (an automatic compaction counts too) | see "What compaction looks like" below | an accepted campaign entry after the `compact_boundary` in the session log |
-| 12. resume | `/exit`, then resume (section 6), then `Continue.` | the Console hook puts the digest back; the campaign is where you left it | an accepted campaign entry after the `SessionStart:resume` hook entry in the session log |
-| 13. lenses absent at each stage | read them | the strategy render and each summon card say which lenses (Arbor, Graph, HH, installability, freshness) are absent | lens statuses in `recon.json` and the `charter.json` manifest |
+| 11. compaction | type `/compact`, then `Continue.` (an automatic compaction counts too) | see "What compaction looks like" below | after the `compact_boundary`: the Console hook's run, digest and (while EXECUTING) queue note, then an accepted campaign entry |
+| 12. resume | `/exit`, then resume (section 6), then `Continue.` | the Console hook puts the digest back; the campaign is where you left it | the `SessionStart:resume` hook entry with its digest and (while EXECUTING) queue note, then an accepted campaign entry |
+| 13. lenses absent at each stage | read them | the strategy render and each summon card say which lenses (Arbor, Graph, HH, installability, freshness) are absent | a lens status on every recon gap and candidate and every manifest entry, and an Arbor disclosure on a summon while EXECUTING |
 
 `/skill-ultra status` shows the state and digest at any time without changing anything.
 
@@ -226,39 +226,83 @@ never edits a file. Its last line is one of:
 - `NOT THE PROOF (...)`: an operator entry came from a multiplexed terminal, under the opt-in, or
   without terminal provenance, or the trace did not verify. Record it and stop.
 
-Send the orchestrator:
+### What you share is your choice
 
-1. the session root path and the session log path(s) (paths only: the lane reads the files
-   locally; do not paste their contents or any of the conversation);
-2. `$PROOF/proof-check.txt` and `$PROOF/commit.txt`;
-3. the Claude Code version, the model, the permission mode, the terminal app you used, and
+Read this before sending anything. The files the run leaves behind are yours, and some of them are
+private:
+
+- **The session log** (`$PROOF/config/projects/…/*.jsonl`) is Claude Code's full record of the
+  conversation: everything you typed, everything the agent said, tool inputs and outputs, and
+  paths on your machine.
+- **The session root** (`$PROOF/tmp/skill-summon-session-*`) holds the campaign trace, the goal,
+  the reconnaissance and charter, your answers to the incidents as you typed them, and the
+  skills summoned into the session.
+- `proof-check.txt` holds structural values only (sequence numbers, states, ops, counts, file and
+  line numbers, `~`-shortened paths); `proof-check` never prints message text from the log.
+
+You decide what to share, and you may decline any of it. Three ways to do it, from least shared
+to most:
+
+1. **Send only `proof-check.txt`** and the facts in the list below. You ran the check yourself;
+   nobody else reads your files.
+2. **Also let the lane run `proof-check` itself** on the two paths, on this machine. It reads the
+   files locally and records only what `proof-check` prints. Nothing is uploaded or copied
+   elsewhere.
+3. **Share specific excerpts** you choose, if a step needs explaining.
+
+If you would rather not share something, say so. Phase 2 then pauses on that point: `PROOF.md` is
+written only from what you agreed to share, a step whose evidence you kept back is recorded as
+`MISSING` with the reason "not shared", and nothing is filled in from memory or guesswork. You can
+change your mind later.
+
+Whatever you share, **private paths and transcripts are never committed**: no conversation text,
+no session-log contents, no home-directory paths, no account or organization identifiers. `PROOF.md`
+quotes structural values only and writes home paths as `~`.
+
+### What to send
+
+1. `$PROOF/proof-check.txt` and `$PROOF/commit.txt`;
+2. the Claude Code version, the model, the permission mode, the terminal app you used, and
    whether `real config untouched` printed;
-4. each pause and resume, with times, and anything that surprised you.
+3. each pause and resume, with times, and anything that surprised you;
+4. only if you choose option 2: the session root path and the session log path(s). Paths only; do
+   not paste their contents or any of the conversation.
 
-Nothing you send is committed as it is. `PROOF.md` quotes structural values (sequence numbers,
-states, ops, counts), writes home paths as `~`, and never includes the conversation. Keep `$PROOF`
-until `PROOF.md` is merged. Afterwards, `/logout` inside a session started with `env.sh` (so the
-throwaway login is removed), then `rm -rf "$PROOF"`.
+Keep `$PROOF` until `PROOF.md` is merged. Afterwards, `/logout` inside a session started with
+`env.sh` (so the throwaway login is removed), then `rm -rf "$PROOF"`.
 
 ## 8. What `proof-check` decides, exactly
 
+The checker fails closed: when evidence is malformed, ambiguous, duplicated, unjoinable or weaker
+than a step needs, the step is `MISSING` or the run is `NOT THE PROOF`, never a pass.
+
 | Step | Satisfied by | Source |
 |---|---|---|
-| invoke | accepted agent `open`, UNARMED -> RECON, before the reconnaissance | trace |
+| invoke | accepted agent `open`, UNARMED -> RECON, followed by a reconnaissance | trace |
 | recon | the last accepted agent `recon` in RECON before the proposal | trace |
 | manifest | the first accepted agent `propose`, RECON -> DECISIONS | trace |
 | decisions | accepted operator `decide`, DECISIONS -> EXECUTING, after the proposal, with `operatorChannel: mcp-elicitation`, terminal attribution, `multiplexed: false`, `optIn: false` | trace |
 | envelope | accepted agent `next` with a work unit after the approval | trace |
-| jit-summon | accepted agent `summon` (`unplanned`) after the approval; otherwise an agent `summon` call in the session log, after the approval, that materialized a skill while EXECUTING in this session root and was not your own `/summon` | trace, else session log |
-| recover-reopen | accepted engine `verify` failure on a work unit that left the campaign state unchanged (inside its bounds); `RECOVER` or `REOPEN` is read from the report result or `units.json` | trace (+ log, `units.json`) |
+| jit-summon | an accepted `unplanned` summon whose unit had a gap reconnaissance (agent `recon` for that unit) after the approval and before the summon; or, for a skill in the approved manifest, an agent `summon` in the session log that materialized it while EXECUTING, names this session root, follows a `next` that handed out a unit, is not your own `/summon`, and whose manifest entry names its gap | trace, else session log + `charter.json` |
+| recover-reopen | an accepted engine `verify` failure on a unit, inside its bounds, joined to the `report` result that decided `RECOVER` or `REOPEN` for that unit, with the unit in `recovering` or `reopened` and its count within the charter's limit | trace + session log + `charter.json` |
 | incident | accepted agent `incident`, EXECUTING -> CONVERGENCE, person required | trace |
-| answer | accepted operator `answer` after the incident, same provenance rule as decisions | trace |
+| answer | accepted operator `answer` entries after the incident, every one with the same provenance as decisions | trace |
 | resume-queue | accepted agent `next` with a work unit after the answer that returned to EXECUTING, on the incident's charter revision, with no `propose`, `amend` or `open` in between | trace |
-| compaction | a `compact_boundary` in the session log after the approval, followed by a campaign call pinned to an accepted trace entry | session log + trace |
-| resume | a `SessionStart:resume` hook entry after the approval, followed by a campaign call pinned to an accepted trace entry | session log + trace |
-| lenses | lens statuses in `recon.json` (reconnaissance) and the `charter.json` manifest (decisions); summon results in the log add the execution stage | session artifacts |
+| compaction | a `compact_boundary` after the approval; the Console `SessionStart:compact` hook ran and injected the campaign digest, plus the queue note when the campaign was EXECUTING; then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between | session log + trace |
+| resume | the same, with the Console `SessionStart:resume` hook entry as the marker | session log + trace |
+| lenses | every recon gap (freshness, installability, Arbor, Graph) and candidate, and every manifest entry (retrieval, lane, installability, Arbor with HH, Graph, freshness), carry a lens status; plus a summon result while EXECUTING in this session root with its Arbor disclosure. The absent lenses are listed per stage | `recon.json`, `charter.json`, session log |
 
-A campaign call in the session log is pinned to a trace entry by the entry its result returns,
-and that entry must equal the trace's entry at the same sequence number; a log whose results
-disagree with the trace is not used. Any operator entry with `multiplexed: true`, `optIn: true`
-or no MCP-elicitation provenance makes the verdict `NOT THE PROOF`, whatever else the run shows.
+**The session log is read whole or not at all.** One malformed or blank record, a missing final
+newline, a campaign or summon call with no result or two, a result before its call, a campaign
+result that is not JSON, or a result whose trace entry is out of order, joined twice, or not the
+trace's own entry rejects the whole log, and every step that needs it is `MISSING`. Inputs are
+bounded (session log 512 MiB, one line 16 MiB, JSON nesting 64, trace 64 MiB, each artifact
+16 MiB) and no file or directory on the way may be a symlink. If Claude Code ever shortened a large
+campaign result in its log, that result is not JSON and the log is rejected; this is recorded as
+it is.
+
+**Operator evidence anywhere.** Any operator entry with `multiplexed: true`, `optIn: true` or no
+MCP-elicitation provenance makes the verdict `NOT THE PROOF`, whatever else the run shows. That
+applies to the trace, to operator records inside session-log results, to a multiplexer refusal
+(`multiplexed-fail-closed`) in any result, to `multiplexed=true` in any hook digest, and to an
+operator entry in the log that the trace does not carry.
