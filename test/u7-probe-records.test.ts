@@ -35,3 +35,30 @@ test("check-records output prints the values the PROBE.md sections rely on", () 
   for (const cell of ["P2-compact", "P2-resume", "P2-continue", "P2-fork", "P3-compact", "P3-resume"]) expect(line(`${cell} r1`)).toContain("pre-transition status UNARMED->EXECUTING");
   for (const cell of ["U7-isolation", "P2-compact", "P3-compact", "P4-compact-no-hook", "P5-autocompact", "U7-P1-C2-h"]) expect(line(`${cell} r1`)).toMatch(/section Date: 2026-11-2\d \(/);
 });
+
+// The rule for PROBE.md: a fact may sit under "Backed by rows" only if it literally appears in that probe's
+// printed rows. Every backticked token in a "Backed by rows" bullet must occur in one of the probe's output lines.
+test("every backticked token under 'Backed by rows' appears in that probe's printed rows", () => {
+  const doc = readFileSync(join(PROBES, "../PROBE.md"), "utf8").split("\n");
+  const out = readFileSync(join(PROBES, "check-records.out.txt"), "utf8").split("\n").filter((l) => l.startsWith("OK "));
+  const sections: [string, string][] = [
+    ["## Isolation used for the U7 probes", "OK U7-isolation"], ["## P1 re-run on Claude Code", "OK U7-P1-"],
+    ["## P2 —", "OK P2-"], ["## P3 —", "OK P3-"], ["## P4 —", "OK P4-"], ["## P5 —", "OK P5-"], ["## P6 —", "OK P6-"],
+  ];
+  const misses: string[] = [];
+  let checkedSections = 0;
+  for (const [heading, prefix] of sections) {
+    const start = doc.findIndex((l) => l.startsWith(heading));
+    expect(start, heading).toBeGreaterThan(-1);
+    const end = doc.findIndex((l, i) => i > start && l.startsWith("## "));
+    const bullet = doc.slice(start, end === -1 ? undefined : end).find((l) => /Backed by rows/.test(l));
+    expect(bullet, `${heading} has no Backed by rows`).toBeTruthy();
+    checkedSections += 1;
+    const text = out.filter((l) => l.startsWith(prefix)).join("\n");
+    for (const token of [...bullet!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!)) {
+      if (!text.includes(token)) misses.push(`${heading}: \`${token}\``);
+    }
+  }
+  expect(checkedSections).toBe(sections.length);
+  expect(misses).toEqual([]);
+});

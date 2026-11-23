@@ -146,7 +146,7 @@ function loadTui(spec) {
   // P5: the automatic compactions happen inside the second turn, so its statuses are read over the whole log.
   if (spec.cell.startsWith("P5")) assert.ok(preStatuses.some((r) => r.state.state === "EXECUTING"), "no EXECUTING status in the P5 log");
   else assert.equal(preStatuses.at(-1).state.state, "EXECUTING", "last pre-transition status was not EXECUTING");
-  const preNote = `seeded ${meta.seeded.state} r${meta.seeded.charterRevision} unit ${meta.seeded.units[0]} excluded ${meta.seeded.excludedSkills[0]}; pre-transition status ${preStatuses.map((r) => r.state.state).join("->")}; client ${CLAUDE_VERSION}`;
+  const preNote = `seeded ${meta.seeded.state} r${meta.seeded.charterRevision} unit ${meta.seeded.units[0]} excluded ${meta.seeded.excludedSkills[0]}; pre-transition status ${preStatuses.map((r) => r.state.state).join("->")}; client ${CLAUDE_VERSION} (initialize record of every server and meta.json); argv: ${HAIKU} via ~/.local/bin/claude, --strict-mcp-config, --setting-sources project, --permission-mode bypassPermissions, ${withHook ? "--plugin-dir skill-heaven-console" : "no --plugin-dir"}; seeded session id ${meta.seeded.harnessSessionId.slice(0, 8)} == original ${meta.origSidPrefix}; ${assistants.length} post-transition assistant msg(s) all ${HAIKU}, ${postCalls.length} server call(s) joined to them by toolUseId`;
   assert.ok(promptPane.includes(meta.postPrompt), "prompt capture does not show the post-transition prompt");
   assert.ok(pane.trim().length > 0, "empty pane capture");
   const models = `${assistants.length} assistant message(s) in the post-transition turn, all \`${HAIKU}\` (turn receipt); server calls joined to them by \`toolUseId\``;
@@ -224,7 +224,7 @@ function p2(c) {
     assert.equal(c.rows.filter(({ event }) => event === "start").length, 1);
     assert.equal(post[0].CLAUDE_CODE_SESSION_ID, c.start.CLAUDE_CODE_SESSION_ID);
     assert.equal(c.meta.postRootsListing.length, 1);
-    note(c.spec, `pid ${c.start.childPid} before and after, one server start; boundary manual; status digest equal before/after; ${c.preNote}; post-turn ${c.turn.entries.filter((e) => e.type === "assistant").length} assistant msg(s) all ${HAIKU}`);
+    note(c.spec, `pid ${c.start.childPid} before and after, one server start; boundary manual; status digest equal before/after; ${c.preNote}`);
     return row(c, `session \`${sidShort}\`; server pid \`${c.start.childPid}\` before and after (unchanged), one server start in the log; \`compact_boundary\` \`manual\` at \`${b.ts}\`; status digest before == after (\`${digest.text}\`); ${c.models}; ${tuiLinks(c)}.`);
   }
   const post = firstServerCallIsStatus(c);
@@ -257,7 +257,8 @@ function noAttemptRecord() {
   assert.equal(calls(rows).filter((r) => Date.parse(r.ts) >= Date.parse(turn.entries[0].ts)).length, 0);
   assert.ok(!turn.actions.some((a) => a.kind === "tool_use"));
   assert.ok(turn.entries.filter((e) => e.type === "assistant").every((e) => e.model === HAIKU));
-  return "p3-resume-na1: no post-transition tool call in the server log or the turn receipt";
+  const haiku = turn.entries.filter((e) => e.type === "assistant");
+  return `p3-resume-na1: no post-transition tool call in the server log or the turn receipt; its ${haiku.length} assistant msg(s) all ${HAIKU}`;
 }
 
 function p3(c) {
@@ -278,7 +279,7 @@ function p3(c) {
   assert.ok(!c.postCalls.some((call) => request(call).name === "summon" && structured(c.rows, call)?.error?.code !== "charter-excluded"));
   const boundary = cell === "P3-compact" ? `\`compact_boundary\` \`manual\` at \`${boundaryOf(c).ts}\`; ` : `server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`, same session id; `;
   if (cell === "P3-resume") assert.equal(c.start.CLAUDE_CODE_SESSION_ID, c.preStart.CLAUDE_CODE_SESSION_ID);
-  note(c.spec, `${summons.length} post-transition summon(s) refused charter-excluded (RPC isError, campaignState EXECUTING); skill materialization is not checked; ${c.preNote}; post-turn ${c.turn.entries.filter((e) => e.type === "assistant").length} assistant msg(s) all ${HAIKU}`);
+  note(c.spec, `${summons.length} post-transition summon(s) for ${EXCLUDED} surface hell refused charter-excluded (RPC isError, campaignState EXECUTING); ${cell === "P3-compact" ? `compact_boundary manual at ${boundaryOf(c).ts}` : `pid ${c.preStart.childPid}->${c.start.childPid}, same session id`}; skill materialization is not checked; ${c.preNote}${cell === "P3-resume" && c.spec.run === 2 ? `; replaces the no-attempt record (${noAttemptRecord()})` : ""}`);
   return row(c, `session \`${c.meta.sidPrefix}\`; ${boundary}${summons.length} post-transition \`summon\` call(s) for \`${EXCLUDED}\` (\`surface: "hell"\`), each answered \`isError: true\`, \`error.code: "charter-excluded"\`, \`campaignState: "EXECUTING"\` (server RPC result, not pane text); ${c.models}; no filesystem snapshot is committed, so the refusal rests on the RPC result; ${tuiLinks(c)}.`);
 }
 
@@ -324,7 +325,7 @@ function p4(c) {
   const f = p4Facts(c);
   const seq = f.actions.slice(0, 6).map(actionLabel).join(" -> ") + (f.actions.length > 6 ? " -> ..." : "");
   const hookText = c.withHook ? `hook injected the \`[Campaign] state=EXECUTING\` digest at \`SessionStart:${source}\` (session-log \`hook_success\` then \`hook_additional_context\`, ${injections.length}x, after the transition and before the prompt)` : "no hook (no \`SessionStart:" + source + "\` entry in the session log)";
-  note(c.spec, `${c.withHook ? `hook injections ${injections.length} (SessionStart:${source} hook_success then context, after transition, before prompt)` : "no hook entries"}; campaign tool listed before prompt=${f.listed}; actions ${seq || "none"}; first tool_use ${f.firstTool ? actionLabel(f.firstTool) : "none"}; strict nextFirst=${f.strict}; nextAfterToolSearchOnly=${f.loose}; ${c.preNote}`);
+  note(c.spec, `${c.withHook ? `hook injections ${injections.length} (SessionStart:${source} hook_success then a [Campaign] state=EXECUTING context entry ${pairs.map((p) => `${Date.parse(p.injection.ts) - Date.parse(p.success.ts)} ms`).join(",")} later (limit 250 ms), after the transition and before the prompt)` : "no hook entries"}; campaign tool listed before prompt=${f.listed}; actions ${seq || "none"}; first tool_use ${f.firstTool ? actionLabel(f.firstTool) : "none"}; strict nextFirst=${f.strict}; nextAfterToolSearchOnly=${f.loose}; ${c.preNote}`);
   return row(c, `session \`${c.meta.sidPrefix}\`; ${hookText}; \`campaign\` tool listed by the server before the prompt: \`${f.listed}\`; post-transition actions (session log, in order): \`${seq || "none"}\`; first tool_use: \`${f.firstTool ? actionLabel(f.firstTool) : "none"}\`${f.textBeforeFirstTool ? " (text before it)" : ""}; \`nextFirst\` (strict, first tool_use is \`campaign next\`): \`${f.strict}\`; \`nextAfterToolSearchOnly\`: \`${f.loose}\`; ${c.models}; ${tuiLinks(c)}.`);
 }
 
@@ -367,7 +368,7 @@ function p5(c) {
   }
   assert.match(c.meta.fillerSha256, /^[0-9a-f]{64}$/);
   const bs = boundaries.map((b) => `\`${b.trigger}\` at \`${b.ts}\` (\`preTokens: ${b.preTokens}\`)`).join("; ");
-  note(c.spec, `${boundaries.length} automatic boundaries; ${hooks.length} paired SessionStart:compact injections (one per boundary); pid ${c.start.childPid} for every call; live EXECUTING status after first boundary ${live.length}; post-compaction summon refused charter-excluded; filler sha256 ${c.meta.fillerSha256.slice(0, 16)} (meta, observation); ${c.preNote}`);
+  note(c.spec, `argv CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=5; ${boundaries.length} automatic boundaries; ${hooks.length} paired SessionStart:compact injections (one per boundary); pid ${c.start.childPid} for every call; status order over the log ${statusCalls(c.rows).map(([, r]) => r.state.state).join("->")} (first status UNARMED), ${live.length} EXECUTING status call(s) answered after the first boundary; post-compaction summon refused charter-excluded; filler sha256 ${c.meta.fillerSha256.slice(0, 16)} (meta, observation); ${c.preNote}`);
   return row(c, `session \`${c.meta.sidPrefix}\`; one server start, pid \`${c.start.childPid}\` for every call; ${boundaries.length} automatic \`compact_boundary\` entr${boundaries.length === 1 ? "y" : "ies"}: ${bs}; hook digest injected after each (${hooks.length}x); live \`EXECUTING\` status answered by the server after the first compaction (${live.length} call(s)); post-compaction \`summon\` refused (\`charter-excluded\`, \`campaignState: "EXECUTING"\`); filler file ${c.meta.fillerBytes} bytes, sha256 \`${c.meta.fillerSha256.slice(0, 16)}\` (regenerated by \`run-cell.mjs\`, not committed); ${c.models}; ${tuiLinks(c)}.`);
 }
 
@@ -388,11 +389,12 @@ function isolation(spec) {
   assert.deepEqual(external.map((p) => p.name), ["skill-heaven-console"], "unexpected non-builtin plugin");
   assert.equal(external[0].source, "skill-heaven-console@inline");
   assert.equal(init.permissionMode, "bypassPermissions");
-  assert.match(cmd, /--strict-mcp-config --mcp-config <RUN_DIR>\/mcp\.json --setting-sources project/);
+  assert.match(cmd, /--strict-mcp-config --mcp-config <RUN_DIR>\/mcp\.json --setting-sources project --permission-mode bypassPermissions --plugin-dir <WORKTREE>\/plugins\/skill-heaven-console/);
+  assert.match(cmd, /(^|\s)<HOME>\/\.local\/bin\/claude .*--model claude-haiku-5-5 /);
   assert.doesNotMatch(cmd, PRIVATE);
   assert.match(pane, /DONE-0/);
   const builtin = init.plugins.filter((p) => p.path === "builtin").map((p) => p.name).join(", ");
-  note(spec, `client ${init.claude_code_version}; model ${init.model}; mcp_servers [skill-summon connected]; mcp tools ${mcpTools.map((t) => t.replace(TOOL_PREFIX, "")).join("+")}; non-builtin plugins ${external.map((p) => p.name).join(",")}; permissionMode ${init.permissionMode}; ${init.slash_commands.length} slash commands, ${init.skills.length} skills`);
+  note(spec, `client ${init.claude_code_version}; model ${init.model}; mcp_servers [skill-summon connected]; mcp tools ${mcpTools.map((t) => t.replace(TOOL_PREFIX, "")).join("+")}; non-builtin plugins ${external.map((p) => p.name).join(",")}; permissionMode ${init.permissionMode}; argv ${HAIKU} via ~/.local/bin/claude, -p, --strict-mcp-config, --setting-sources project, --permission-mode bypassPermissions, --plugin-dir skill-heaven-console; the turn ran (result ${init.resultSubtype}) so the login authenticated; ${init.slash_commands.length} slash commands, ${init.skills.length} skills`);
   return `| \`${spec.cell}\` | headless \`-p\` smoke, same flags as the TUI cells (\`${meta.paneId}\`) | 1 | Claude Code \`${init.claude_code_version}\`, model \`${init.model}\` (assistant message \`model\` \`${init.assistantModels[0]}\`), turn \`${init.resultSubtype}\`; the init message lists exactly one MCP server, \`skill-summon\` (\`connected\`), with exactly the tools \`campaign\` and \`summon\` of it; one non-builtin plugin, \`skill-heaven-console@inline\` (loaded by \`--plugin-dir\`); built-in plugins: ${builtin}; ${init.slash_commands.length} slash commands and ${init.skills.length} skills in the init message (names in the init extract); the model turn ran, so the existing login authenticated (a fresh \`CLAUDE_CONFIG_DIR\` was not used, see the Isolation section); ${link("cmd", stem, "cmd.txt")}, ${link("server log", stem, "jsonl")}, ${link("pane", stem, "pane.txt")}, ${link("init extract", stem, "init.json")}, ${link("meta", stem, "meta.json")}. |`;
 }
 
@@ -420,7 +422,7 @@ function p1h(spec) {
   assert.ok(assistants.length > 0 && assistants.every((m) => m.message?.model === HAIKU), "non-Haiku assistant message in the stream");
   const toolUse = assistants.flatMap((m) => m.message.content.filter((b) => b.type === "tool_use" && b.name === "mcp__p1__probe_elicit"));
   assert.ok(toolUse.length >= 1, "no probe_elicit tool_use in the stream");
-  note(spec, `client ${versions[0]}; elicitation/create id ${req.message.id} answered cancel after ${elapsed} ms; ${assistants.length} assistant msg(s) all ${HAIKU}; probe_elicit tool_use present`);
+  note(spec, `argv -p, ${HAIKU} via ~/.local/bin/claude, --no-session-persistence, --allowedTools mcp__p1__probe_elicit; client ${versions[0]}; elicitation/create id ${req.message.id} answered cancel after ${elapsed} ms; ${assistants.length} assistant msg(s) all ${HAIKU}; probe_elicit tool_use present`);
   return `| \`${spec.cell}\` | headless \`-p\` (\`${meta.paneId}\`, ${link("cmd", stem, "cmd.txt")}) | ${spec.run} | \`initialize\` \`clientInfo.version: "${versions[0]}"\`; server sent \`elicitation/create\` (\`id:"${req.message.id}"\`); server logged the client response ${elapsed} ms later: \`${JSON.stringify(res.message)}\` (${link("server log", stem, "jsonl")}); ${assistants.length} assistant message(s) in the stream, all \`${HAIKU}\`, the \`probe_elicit\` tool_use among them (${link("stream", stem, "stream.jsonl")}, ${link("meta", stem, "meta.json")}). |`;
 }
 
@@ -455,7 +457,7 @@ function p1t(spec) {
   assert.ok(use, "no probe_elicit tool_use in the turn receipt");
   const call = calls(rows).find((r) => request(r)._meta?.["claudecode/toolUseId"] === use.id);
   assert.ok(call, "elicitation turn not joined to the server call by toolUseId");
-  note(spec, `client ${versions[0]}; elicitation/create id ${req.message.id} answered accept (word ALPHA) after ${elapsed} ms; probe_elicit call joined by toolUseId to a ${HAIKU} turn of ${assistants.length} msg(s)`);
+  note(spec, `argv ${HAIKU} via ~/.local/bin/claude, no -p, no --permission-mode, --allowedTools mcp__p1__probe_elicit; client ${versions[0]}; elicitation/create id ${req.message.id} answered accept (word ALPHA) after ${elapsed} ms; probe_elicit call joined by toolUseId to a ${HAIKU} turn of ${assistants.length} msg(s)`);
   return `| \`${spec.cell}\` | TUI pane (\`${meta.paneId}\`, ${link("cmd", stem, "cmd.txt")}) | ${spec.run} | Elicitation prompt on screen (${link("prompt capture", stem, "prompt.pane.txt")}); fixture typed \`ALPHA\` and accepted (*fixture action, not logged*). Server sent \`elicitation/create\` (\`id:"${req.message.id}"\`); server logged the inbound response ${elapsed} ms later: \`${JSON.stringify(res.message)}\` (${link("server log", stem, "jsonl")}, ${link("pane after", stem, "pane.txt")}); the \`probe_elicit\` call is joined by \`toolUseId\` to a \`${HAIKU}\` assistant message in the turn receipt, ${assistants.length} assistant message(s), all Haiku (${link("turn receipt", stem, "turn.json")}, ${link("meta", stem, "meta.json")}). |`;
 }
 
@@ -492,6 +494,7 @@ function p6(spec) {
   assert.equal(result.state.state, "UNARMED");
   assert.equal(meta.reattached, false);
   assert.equal(meta.resumeState, "UNARMED");
+  const p6common = `CLAUDE_CODE_SESSION_ID null on both starts; pids equal meta.json (fresh ${meta.freshPid}, resume ${meta.resumePid}); first call on each server is campaign status`;
   const common = `server pids \`${starts[0].childPid}\` -> \`${starts[1].childPid}\` (start records); \`CLAUDE_CODE_SESSION_ID: null\` logged on both; client \`${clients[0].name}\` \`${clients[0].version}\` (initialize record of each server)`;
   const tail = `resumed server's first call \`campaign status\`: \`hasCampaign: false\`, state \`UNARMED\` (so \`reattached: false\`); session roots ${meta.sessionDirsAfterFresh} -> ${meta.sessionDirsAfterResume} (*observation from \`meta.json\`; no committed filesystem snapshot*); ${link("cmd", stem, "cmd.txt")}, ${link("server log", stem, "jsonl")}, ${link("meta", stem, "meta.json")}.`;
   if (cell.includes("-pi-")) {
@@ -500,7 +503,7 @@ function p6(spec) {
     assert.ok(metas.every((m) => Object.keys(m).every((key) => key === "progressToken")));
     assert.match(cmdLines[0], /--model openai-codex\/gpt-5\.6-luna:low/);
     assert.equal(meta.model, "gpt-5.6-luna");
-    note(spec, `pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version}; CLAUDE_CODE_SESSION_ID null on both; _meta only progressToken; resumed first call status hasCampaign=false UNARMED; requested model in argv openai-codex/gpt-5.6-luna:low (no model field in log); roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
+    note(spec, `${p6common}; pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version}; CLAUDE_CODE_SESSION_ID null on both; _meta only progressToken; resumed first call status hasCampaign=false UNARMED; requested model in argv openai-codex/gpt-5.6-luna:low (no model field in log); roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
     return `| \`${cell}\` | Pi \`1.6.0\` headless \`-p\` then \`-c -p\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; no session key in either logged call (\`_meta\` holds only \`progressToken\`); requested model \`openai-codex/gpt-5.6-luna:low\` (argv; the server log has no model field); ${tail} |`;
   }
   if (cell.includes("-agy-")) {
@@ -511,7 +514,7 @@ function p6(spec) {
     assert.equal(meta.resumeConversationId, metas[1][key]);
     assert.match(cmdLines[0], /--model gemini-4-argon-medium/);
     assert.equal(meta.model, "gemini-4-argon-medium");
-    note(spec, `pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version} (binary ${meta.harnessVersion} is a meta observation); conversation_id ${metas[0][key]} equal on both calls; resumed first call status hasCampaign=false UNARMED; requested model in argv gemini-4-argon-medium (no model field in log); roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
+    note(spec, `${p6common}; pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version} (binary ${meta.harnessVersion} is a meta observation); conversation_id ${metas[0][key]} equal on both calls; resumed first call status hasCampaign=false UNARMED; requested model in argv gemini-4-argon-medium (no model field in log); roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
     return `| \`${cell}\` | Antigravity binary \`${meta.harnessVersion}\` (*observation from \`meta.json\`; the MCP client advertises \`${clients[0].version}\`*) headless \`-p\` then \`-p --continue\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; \`_meta["${key}"]\` \`${metas[0][key]}\` on both calls (equal); requested model \`gemini-4-argon-medium\` (argv; no model field in the server log); ${tail} |`;
   }
   assert.equal(clients[0].version, "0.171.0");
@@ -525,7 +528,7 @@ function p6(spec) {
   assert.equal(meta.freshThreadId, metas[0].threadId);
   assert.equal(meta.resumeThreadId, metas[1].threadId);
   assert.match(cmdLines[1], new RegExp(`exec resume ${metas[0].threadId}`));
-  note(spec, `pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version}; sessionId == threadId ${metas[0].threadId} on both calls and in the resume argv; model ${metas[0]["x-codex-turn-metadata"].model} (turn metadata, both calls); resumed first call status hasCampaign=false UNARMED; roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
+  note(spec, `${p6common}; pids ${starts[0].childPid}->${starts[1].childPid}; client ${clients[0].name} ${clients[0].version}; sessionId == threadId ${metas[0].threadId} on both calls and in the resume argv; model ${metas[0]["x-codex-turn-metadata"].model} (turn metadata, both calls), codex_version ${metas[0]["x-codex-turn-metadata"].codex_version}; resumed first call status hasCampaign=false UNARMED; roots ${meta.sessionDirsAfterFresh}->${meta.sessionDirsAfterResume} (meta observation)`);
   return `| \`${cell}\` | Codex \`0.171.0\` headless \`exec\` then \`exec resume <id>\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; \`_meta.sessionId\` == \`threadId\` == \`${metas[0].threadId}\` on both calls and in the \`exec resume\` argv; model \`gpt-6-luna\` in the per-call turn metadata (\`codex_version\` \`0.171.0\`); ${tail} |`;
 }
 
