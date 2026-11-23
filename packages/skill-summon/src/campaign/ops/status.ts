@@ -268,7 +268,16 @@ export async function readSafeCampaignStateAndDigest(
 export async function readSessionCampaignDigest(
   sessionRoot: string,
 ): Promise<CampaignDigest | null> {
-  const store = await CampaignStore.load(sessionRoot, { refreshStatus: false });
+  return campaignDigestFromStore(
+    await CampaignStore.load(sessionRoot, { refreshStatus: false }),
+  );
+}
+
+/** The session digest from an already-loaded store, so a caller that needs other
+ * facts from the same verified fold (the Console hook) reads the campaign once. */
+export function campaignDigestFromStore(
+  store: CampaignStore,
+): CampaignDigest | null {
   if (!store.hasTrace && store.state.state === CampaignStates.unarmed) {
     return null;
   }

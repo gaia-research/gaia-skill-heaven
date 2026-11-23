@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
   AgentOps, CampaignStates, OPERATOR_ATTRIBUTION, OPERATOR_CHANNEL_MCP_ELICITATION, OperatorVerbs, type CampaignStateName,
 } from "skill-zero";
-import { readSessionCampaignDigest } from "../../skill-summon/src/campaign/ops/status.js";
+import { campaignDigestFromStore } from "../../skill-summon/src/campaign/ops/status.js";
 import { CampaignStore } from "../../skill-summon/src/campaign/store.js";
 import { assertConfinedPath, assertDisposableSessionRoot } from "../../skill-summon/src/summon/session.js";
 
@@ -77,12 +77,11 @@ export function composeCampaignContext(source: unknown, digest: DigestLike | nul
   return `${bounded}\n\n${campaignQueueNote(source, digest.charterRevision, approval, { completed: progress.completed, total: progress.total })}`;
 }
 
-// The approval record from the verified fold (read-only load, as the digest's): the last accepted operator
-// entry that moved the campaign DECISIONS->EXECUTING by the decide verb, for the fold's current charter
-// revision, carrying the vocabulary's operator channel and attribution. Anything else: null (no note).
-export async function readApprovalRecord(root: string): Promise<ApprovalRecord | null> {
-  const store = await CampaignStore.load(root, { refreshStatus: false });
-  if (store.corrupted) return null;
+// The approval record from a verified fold: the last accepted operator entry that moved the campaign
+// DECISIONS->EXECUTING by the decide verb, for the fold's current charter revision, carrying the vocabulary's
+// operator channel and attribution, in a fold that is itself EXECUTING and approved. Anything else: null.
+export function approvalRecordOf(store: CampaignStore): ApprovalRecord | null {
+  if (store.corrupted || store.state.state !== CampaignStates.executing || store.state.approved !== true) return null;
   const revision = store.state.charterRevision;
   const entry = [...store.trace].reverse().find((e) => e.channel === "operator" && e.accepted &&
     e.trigger === OperatorVerbs.decide && e.from === CampaignStates.decisions && e.to === CampaignStates.executing &&
@@ -93,11 +92,17 @@ export async function readApprovalRecord(root: string): Promise<ApprovalRecord |
   return { seq: entry.seq, charterRevision: entry.charterRevision, multiplexed: entry.multiplexed };
 }
 
-// Test seam: the two reads the output function makes, replaceable to drive a throwing or odd read.
-export type CampaignReaders = {
-  digest?: (root: string) => Promise<DigestLike | null>;
-  approval?: (root: string) => Promise<ApprovalRecord | null>;
-};
+// What the hook needs, from ONE read-only verified load (Terra H1R): the digest (the same function the summon
+// tool's status uses) and the approval record come from the same fold, so a change to the campaign between two
+// reads can never pair one fold's digest with another fold's approval record.
+export type CampaignFacts = Readonly<{ digest: DigestLike | null; approval: ApprovalRecord | null }>;
+export async function readCampaignFacts(root: string): Promise<CampaignFacts> {
+  const store = await CampaignStore.load(root, { refreshStatus: false });
+  return { digest: campaignDigestFromStore(store), approval: approvalRecordOf(store) };
+}
+
+// Test seam: the one read the output function makes, replaceable to drive a throwing or odd read.
+export type CampaignReaders = { facts?: (root: string) => Promise<CampaignFacts> };
 
 type SessionOptions = { env?: NodeJS.ProcessEnv; sessionId?: string; tempRoot?: string };
 
@@ -222,15 +227,8 @@ export async function campaignContextOutput(
     if (!root) return "";
     // Use the same read-only verified fold and factual digest as the summon tool.
     // status.json alone is a projection, not evidence of a live campaign.
-    const digest = await (readers?.digest ?? readSessionCampaignDigest)(root);
+    const { digest, approval } = await (readers?.facts ?? readCampaignFacts)(root);
     if (!digest) return "";
-    // A failed approval read only withholds the note; the digest still stands on its own read.
-    let approval: ApprovalRecord | null = null;
-    try {
-      approval = await (readers?.approval ?? readApprovalRecord)(root);
-    } catch {
-      approval = null;
-    }
     const context = composeCampaignContext(source, digest, approval);
     return context ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) : "";
   } catch {

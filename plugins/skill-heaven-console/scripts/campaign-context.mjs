@@ -7940,8 +7940,7 @@ function buildCampaignDigest(state2, status, latestOperatorEntry, unplannedSummo
     text: text3
   });
 }
-async function readSessionCampaignDigest(sessionRoot) {
-  const store = await CampaignStore.load(sessionRoot, { refreshStatus: false });
+function campaignDigestFromStore(store) {
   if (!store.hasTrace && store.state.state === CampaignStates.unarmed) {
     return null;
   }
@@ -8002,13 +8001,16 @@ function composeCampaignContext(source, digest, approval) {
 
 ${campaignQueueNote(source, digest.charterRevision, approval, { completed: progress.completed, total: progress.total })}`;
 }
-async function readApprovalRecord(root) {
-  const store = await CampaignStore.load(root, { refreshStatus: false });
-  if (store.corrupted) return null;
+function approvalRecordOf(store) {
+  if (store.corrupted || store.state.state !== CampaignStates.executing || store.state.approved !== true) return null;
   const revision = store.state.charterRevision;
   const entry = [...store.trace].reverse().find((e) => e.channel === "operator" && e.accepted && e.trigger === OperatorVerbs.decide && e.from === CampaignStates.decisions && e.to === CampaignStates.executing && e.charterRevision === revision);
   if (!entry || !isCount(entry.seq) || !isRevision(entry.charterRevision) || entry.operatorChannel !== OPERATOR_CHANNEL_MCP_ELICITATION || entry.attribution !== OPERATOR_ATTRIBUTION || typeof entry.multiplexed !== "boolean") return null;
   return { seq: entry.seq, charterRevision: entry.charterRevision, multiplexed: entry.multiplexed };
+}
+async function readCampaignFacts(root) {
+  const store = await CampaignStore.load(root, { refreshStatus: false });
+  return { digest: campaignDigestFromStore(store), approval: approvalRecordOf(store) };
 }
 function owns(uid, expected) {
   if (expected !== void 0) return expected === uid;
@@ -8097,14 +8099,8 @@ async function campaignContextOutput({ source, readers, ...options } = {}) {
   try {
     const root = await findLiveCampaignRoot(options);
     if (!root) return "";
-    const digest = await (readers?.digest ?? readSessionCampaignDigest)(root);
+    const { digest, approval } = await (readers?.facts ?? readCampaignFacts)(root);
     if (!digest) return "";
-    let approval = null;
-    try {
-      approval = await (readers?.approval ?? readApprovalRecord)(root);
-    } catch {
-      approval = null;
-    }
     const context = composeCampaignContext(source, digest, approval);
     return context ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) : "";
   } catch {
@@ -8136,11 +8132,12 @@ export {
   MAX_DIGEST_CHARS,
   MAX_QUEUE_NOTE_CHARS,
   QUEUE_NOTE_PREFIX,
+  approvalRecordOf,
   boundDigest,
   campaignContextOutput,
   campaignQueueNote,
   composeCampaignContext,
   findLiveCampaignRoot,
-  readApprovalRecord,
+  readCampaignFacts,
   readConfinedJson
 };

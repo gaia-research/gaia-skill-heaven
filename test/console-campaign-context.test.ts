@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { HARNESS_PATHS } from "../packages/status/src/compat.js";
 import {
   AgentOps, CampaignStates, DecisionActions, OPERATOR_ATTRIBUTION, OPERATOR_CHANNEL_MCP_ELICITATION, OperatorVerbs,
@@ -11,7 +11,7 @@ import {
 } from "../packages/core/src/index.js";
 import {
   MAX_DIGEST_CHARS, MAX_QUEUE_NOTE_CHARS, QUEUE_NOTE_PREFIX, boundDigest, campaignContextOutput, campaignQueueNote,
-  composeCampaignContext, readApprovalRecord, readConfinedJson, type ApprovalRecord, type CampaignReaders, type DigestLike,
+  approvalRecordOf, composeCampaignContext, readCampaignFacts, readConfinedJson, type ApprovalRecord, type CampaignReaders, type DigestLike,
 } from "../packages/console/src/campaign-context.js";
 import { executeOpen } from "../packages/skill-summon/src/campaign/ops/open.js";
 import { executePropose } from "../packages/skill-summon/src/campaign/ops/propose.js";
@@ -353,7 +353,7 @@ test("an executing campaign gets the digest, a blank line and the queue note on 
   expect(digest?.state).toBe(CampaignStates.executing);
   expect(digest?.approved).toBe(true);
   expect(digest?.progress).toEqual(ONE_OPEN_UNIT);
-  expect(await readApprovalRecord(session.root)).toEqual(approvalOf(approvedBy));
+  expect((await readCampaignFacts(session.root)).approval).toEqual(approvalOf(approvedBy));
   for (const source of ["compact", "resume"] as const) {
     const before = snapshot(tempRoot);
     await new Promise((resolve) => setTimeout(resolve, 25)); // so a rewrite would show in mtime and ctime
@@ -446,7 +446,7 @@ test("the guard: a missing or invalid approval record gives the digest only", ()
   }
 });
 
-test("through the output function: a throwing digest read prints nothing; a throwing or empty approval read withholds only the note", async () => {
+test("through the output function: a throwing or empty read prints nothing; a missing or mismatched approval record withholds only the note", async () => {
   const tempRoot = tempDir();
   const session = await openSession({ tempRoot, harnessSessionId: SID });
   const approvedBy = await executingWithUnplanned(session.root, session, []);
@@ -455,25 +455,81 @@ test("through the output function: a throwing digest read prints nothing; a thro
     campaignContextOutput({ source: "compact", sessionId: SID, tempRoot, env: {}, readers });
   const context = async (readers: CampaignReaders | undefined) =>
     JSON.parse(await out(readers)).hookSpecificOutput.additionalContext as string;
-  // control: the real readers give the note
+  // control: the real read gives the note
   expect(await context(undefined)).toBe(`${digest!.text}\n\n${campaignQueueNote("compact", 1, approvalOf(approvedBy), ONE_OPEN_UNIT)}`);
-  expect(await out({ digest: async () => { throw new Error("digest read failed"); } })).toBe("");
-  expect(await out({ digest: async () => null })).toBe("");
-  expect(await context({ approval: async () => { throw new Error("approval read failed"); } })).toBe(digest!.text);
-  expect(await context({ approval: async () => null })).toBe(digest!.text);
-  expect(await context({ approval: async () => ({ ...approvalOf(approvedBy), charterRevision: 2 }) })).toBe(digest!.text);
+  expect(await out({ facts: async () => { throw new Error("campaign read failed"); } })).toBe("");
+  expect(await out({ facts: async () => ({ digest: null, approval: approvalOf(approvedBy) }) })).toBe("");
+  expect(await context({ facts: async () => ({ digest: digest!, approval: null }) })).toBe(digest!.text);
+  expect(await context({ facts: async () => ({ digest: digest!, approval: { ...approvalOf(approvedBy), charterRevision: 2 } }) })).toBe(digest!.text);
 });
 
-test("the approval record is read only for a campaign the decide verb moved to EXECUTING", async () => {
+test("the approval record is read only from an EXECUTING, approved fold that the decide verb moved there", async () => {
   const recon = await fixture();
-  expect(await readApprovalRecord(recon.root)).toBeNull();
+  expect((await readCampaignFacts(recon.root)).approval).toBeNull();
   const tempRoot = tempDir();
   const session = await openSession({ tempRoot, harnessSessionId: SID });
   const approvedBy = await executingWithUnplanned(session.root, session, ["owner/unplanned-skill"]);
   // Later agent entries do not move the record: it is the approving entry, by sequence.
-  expect(await readApprovalRecord(session.root)).toEqual(approvalOf(approvedBy));
+  expect((await readCampaignFacts(session.root)).approval).toEqual(approvalOf(approvedBy));
   expect(approvedBy.channel).toBe("operator");
   expect(approvedBy.trigger).toBe(OperatorVerbs.decide);
+  // The same trace, once the fold has left EXECUTING, yields no record even though the approving entry is still in it.
+  const store = await CampaignStore.load(session.root);
+  await store.append(createCampaignOperatorEvent(createCampaignOperatorAdapter(), { channel: "operator", op: OperatorVerbs.stop }));
+  expect(store.state.state).toBe(CampaignStates.stoppedByUser);
+  expect(approvalRecordOf(await CampaignStore.load(session.root, { refreshStatus: false }))).toBeNull();
+});
+
+// Terra H1R: the digest and the approval record come from one verified load. A campaign that changes between the
+// hook's read and any later read cannot pair one fold's digest with another fold's approval record.
+test("a state change right after the hook's read: one load, one consistent snapshot, and the next run sees the change", async () => {
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  const approvedBy = await executingWithUnplanned(session.root, session, []);
+  const executingDigest = await readSessionCampaignDigest(session.root);
+  const realLoad = CampaignStore.load.bind(CampaignStore);
+  let loads = 0;
+  const spy = vi.spyOn(CampaignStore, "load").mockImplementation(async (root, options) => {
+    loads += 1;
+    const store = await realLoad(root, options);
+    if (loads === 1) {
+      // The campaign is stopped on disk immediately after the hook's load returns.
+      const writer = await realLoad(root);
+      await writer.append(createCampaignOperatorEvent(createCampaignOperatorAdapter(), { channel: "operator", op: OperatorVerbs.stop }));
+    }
+    return store;
+  });
+  try {
+    const first = await campaignContextOutput({ source: "compact", sessionId: SID, tempRoot, env: {} });
+    // Exactly one hook load (the injected stop uses the unspied original, so it is not counted).
+    expect(loads).toBe(1);
+    expect(JSON.parse(first).hookSpecificOutput.additionalContext)
+      .toBe(`${executingDigest!.text}\n\n${campaignQueueNote("compact", 1, approvalOf(approvedBy), ONE_OPEN_UNIT)}`);
+    loads = 10; // no more injected writes
+    // The next hook run reads the stopped campaign: terminal, so nothing at all, never an EXECUTING note.
+    expect(await campaignContextOutput({ source: "compact", sessionId: SID, tempRoot, env: {} })).toBe("");
+    expect(loads).toBe(11); // again exactly one load for that run
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+// Terra H1R (a): the hook's read path changed after the D2 cells ran (their bundle is d6e6c97's). For the D2
+// fixture shape the current code must inject the text the D2 session logs recorded, byte for byte.
+test("for the D2 fixture shape the current hook injects exactly the text committed in the D2 session log (d2/p4-compact-hook-r2)", async () => {
+  const meta = JSON.parse(readFileSync(join(import.meta.dirname,
+    "../docs/evidence/ultra-126/probes/u7h/logs/d2/p4-compact-hook-r2.meta.json"), "utf8"));
+  const recorded = (meta.hooks as { type: string; content: string[] }[]).find((h) => h.type === "hook_additional_context")!.content.join("\n");
+  expect(meta.design).toBe("d2");
+  expect(meta.seeded.approvalSeq).toBe(3);
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  const approvedBy = await executingWithUnplanned(session.root, session, []);
+  expect(approvedBy.seq).toBe(3); // EXECUTING, charter r1, approval entry 3, progress 0/1: the D2 fixture's shape
+  expect((await readSessionCampaignDigest(session.root))?.progress).toEqual(ONE_OPEN_UNIT);
+  const injected = JSON.parse(runHook(tempRoot, "compact")).hookSpecificOutput.additionalContext as string;
+  expect(injected.split("\n\n")[1]).toBe(recorded.split("\n\n")[1]); // the queue note, byte for byte
+  expect(injected).toBe(recorded); // and the whole injected context
 });
 
 test("a live campaign that is not executing under an approved charter gets the digest only, never the note", async () => {
