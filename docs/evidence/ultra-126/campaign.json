@@ -1693,6 +1693,26 @@
    "terra": "U9 round 4 to be reviewed",
    "outcome": "U9 round 4 dispatched",
    "risk": "Terra may ask for the wider scan again; the written threat model is the answer to check against."
+  },
+  {
+   "id": "D-071",
+   "kind": "founder-ruling",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "U9",
+   "problem": "U9's copy gate found eight site lines that describe the Skill Ultra controller as working before the proof: Landing.tsx 'Skill Ultra (the crown) decomposed task into 2 capability gaps…', 'Skill Ultra merged dual orchestration (Heaven + Hell) into PR…', '♛ [ultra controller] Dynamic Entropy Planner:', '♛ [ultra controller] Gap 1 resolved in Heaven → Escalating Gap 2 to Skill Hell…', '♛ [ultra controller] Unified dual-track synthesis:'; useHeroEngine.ts 'ultra · the crown — picks direction + position per gap'; HeroInfo.tsx code comment 'ULTRA is the controller: it holds quality high and crisp across' and the aria-label ending 'Ultra holds quality high and controlled'. Site copy is founder-reviewed; Terra asked for a recorded founder disposition.",
+   "options": [
+    "Keep as is until Phase 3, pinned by a test",
+    "Qualify them now with founder-approved wording",
+    "Requalify the aria-label only"
+   ],
+   "selected": "Founder: keep all eight as is for now. They stay as marketing and demo copy until Phase 3, pinned by the U9 copy-gate test so they cannot change without review; Phase 3 revisits them against PROOF.md.",
+   "reason": "Founder choice (recommended option).",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "answers U9 V2R5 (founder disposition for the tagged site lines)",
+   "outcome": "site lines unchanged; disposition recorded",
+   "risk": "Copy on the live site describes the controller as working before the proof; Phase 3 owns the follow-up."
   }
  ],
  "blockers": [],
