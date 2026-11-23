@@ -32113,7 +32113,7 @@ function canonicalTreeBase(value) {
   }
 }
 function redactUrlCredentials(value) {
-  return value.replace(/\b(https?:\/\/)([^/\s@]+)@/giu, "$1[REDACTED]@");
+  return value.replace(/\b(https?:\/\/)([^/?#\s]+)@/giu, "$1[REDACTED]@");
 }
 function canonical(value) {
   const trimmed = expandSource(value).trim();

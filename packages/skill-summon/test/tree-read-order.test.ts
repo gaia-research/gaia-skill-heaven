@@ -496,17 +496,18 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
     expect(lowerOffline.readPath).toBe("bundled-last-resort");
 
-    // Credential-bearing URLs must not compare equal to unauthenticated DEFAULT_SKILL_SOURCE or share cache entries,
-    // and resolution errors must redact URL credentials rather than leaking username/password.
+    // Credential-bearing URLs (including userinfo containing `@`) must not compare equal to unauthenticated
+    // DEFAULT_SKILL_SOURCE or share cache entries, and resolution errors must redact URL credentials through
+    // the final `@` in the URL authority in both the requested label and error detail.
     const authUrls: string[] = [];
     let caughtAuthErr: unknown;
     try {
       await resolveIndex({
-        source: "https://user:pass@gaiaskilltree.com",
+        source: "https://user:sec@ret@gaiaskilltree.com",
         env: { SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
         fetchFn: async (input) => {
           authUrls.push(String(input));
-          throw new Error("Auth endpoint https://user:pass@gaiaskilltree.com/ unreachable");
+          throw new Error("Auth endpoint https://user:sec@ret@gaiaskilltree.com/ unreachable");
         },
         timeoutMs: 100,
       });
@@ -517,8 +518,13 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect((caughtAuthErr as Error).message).toContain(
       "Could not resolve source 'https://[REDACTED]@gaiaskilltree.com'",
     );
-    expect((caughtAuthErr as Error).message).not.toContain("user:pass");
-    expect(authUrls[0]).toContain("https://user:pass@gaiaskilltree.com/");
+    expect((caughtAuthErr as Error).message).toContain(
+      "Auth endpoint https://[REDACTED]@gaiaskilltree.com/ unreachable",
+    );
+    expect((caughtAuthErr as Error).message).not.toContain("user:");
+    expect((caughtAuthErr as Error).message).not.toContain("sec@ret");
+    expect((caughtAuthErr as Error).message).not.toContain("ret@");
+    expect(authUrls[0]).toContain("@gaiaskilltree.com/");
 
     const authUpperBase = "https://user:pass@example.test/Tree";
     const authOffline = await resolveIndex({

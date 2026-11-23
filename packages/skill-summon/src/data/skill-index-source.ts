@@ -535,7 +535,7 @@ function canonicalTreeBase(value: string): string {
 }
 
 function redactUrlCredentials(value: string): string {
-  return value.replace(/\b(https?:\/\/)([^/\s@]+)@/giu, "$1[REDACTED]@");
+  return value.replace(/\b(https?:\/\/)([^/?#\s]+)@/giu, "$1[REDACTED]@");
 }
 
 function canonical(value: string): string {
