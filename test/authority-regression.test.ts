@@ -1022,12 +1022,14 @@ describe("U7H (D-064) — the Console hook's queue note is agent guidance, not a
   // agent-channel text: it names the op that continues the queue, states that it grants nothing,
   // keeps the call conditional on the agent continuing the campaign, and carries no operator entry.
   it.each(["compact", "resume"] as const)("the %s note has no authority phrase and states the boundary", (source) => {
-    const note = campaignQueueNote(source, 1);
+    const note = campaignQueueNote(source, 1, { seq: 3, charterRevision: 1, multiplexed: false }, { completed: 0, total: 1 });
     expect(authorityHits(note)).toEqual([]);
     expect(note).toMatch(/records no decision, changes no charter, and grants no permission/);
     expect(note).toMatch(/^\[Campaign queue\] /);
     expect(note, "the call stays conditional on continuing the campaign").toMatch(/When you continue this campaign's work/);
     expect(note).not.toMatch(/\b(decide|amend|answer|approve|decline|stop)\b/i);
     expect(note.toLowerCase()).not.toContain("ratif");
+    // D2 (D-066): the note states the approval record, never a claim that the person approved.
+    expect(note).not.toMatch(/already approved|person approved/i);
   });
 });

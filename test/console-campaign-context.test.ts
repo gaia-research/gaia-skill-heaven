@@ -10,7 +10,8 @@ import {
   createCampaignOperatorAdapter, createCampaignOperatorEvent,
 } from "../packages/core/src/index.js";
 import {
-  MAX_DIGEST_CHARS, MAX_QUEUE_NOTE_CHARS, QUEUE_NOTE_PREFIX, boundDigest, campaignContextOutput, campaignQueueNote, readConfinedJson,
+  MAX_DIGEST_CHARS, MAX_QUEUE_NOTE_CHARS, QUEUE_NOTE_PREFIX, boundDigest, campaignContextOutput, campaignQueueNote,
+  composeCampaignContext, readApprovalRecord, readConfinedJson, type ApprovalRecord, type CampaignReaders, type DigestLike,
 } from "../packages/console/src/campaign-context.js";
 import { executeOpen } from "../packages/skill-summon/src/campaign/ops/open.js";
 import { executePropose } from "../packages/skill-summon/src/campaign/ops/propose.js";
@@ -317,13 +318,17 @@ async function executingWithUnplanned(root: string, session: Awaited<ReturnType<
     const appended = await store.append({ channel: "agent", op: AgentOps.summon, unplanned: true, skills: [id], workUnit });
     expect(appended.entry.accepted).toBe(true);
   }
+  return decided.entry;
 }
+// The approval record the hook must state for a fixture approved by `entry` (charter r1, not multiplexed).
+const approvalOf = (entry: { seq: number }): ApprovalRecord => ({ seq: entry.seq, charterRevision: 1, multiplexed: false });
+const ONE_OPEN_UNIT = { completed: 0, total: 1 };
 
 test("a real digest over the bound is cut by the installed hook and still ends with the marker", async () => {
   const tempRoot = tempDir();
   const session = await openSession({ tempRoot, harnessSessionId: SID });
   const ids = Array.from({ length: 60 }, (_, i) => `owner-${i}/skill-${"x".repeat(40)}-${i}`);
-  await executingWithUnplanned(session.root, session, ids);
+  const approvedBy = await executingWithUnplanned(session.root, session, ids);
   const digest = await readSessionCampaignDigest(session.root);
   expect(digest!.text.length).toBeGreaterThan(MAX_DIGEST_CHARS); // the fixture really exceeds the bound
   const emitted = JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext as string;
@@ -334,43 +339,57 @@ test("a real digest over the bound is cut by the installed hook and still ends w
   expect(emittedDigest.endsWith("[digest truncated]")).toBe(true);
   expect(emittedDigest.startsWith("[Campaign] state=EXECUTING")).toBe(true);
   expect(emittedDigest).toBe(boundDigest(digest!.text));
-  expect(emittedNote).toBe(campaignQueueNote("resume", 1));
+  expect(emittedNote).toBe(campaignQueueNote("resume", 1, approvalOf(approvedBy), ONE_OPEN_UNIT));
   expect(emitted.length).toBeLessThanOrEqual(MAX_DIGEST_CHARS + 2 + MAX_QUEUE_NOTE_CHARS);
 });
 
-// U7H (D-064): after compact or resume, an EXECUTING campaign under an approved charter gets the queue note.
+// U7H (D-064, design D2 per D-066): after compact or resume, an EXECUTING campaign under an approved charter
+// with a valid approval record gets the queue note, which states that record and the queue counts.
 test("an executing campaign gets the digest, a blank line and the queue note on compact and resume, and nothing is written", async () => {
   const tempRoot = tempDir();
   const session = await openSession({ tempRoot, harnessSessionId: SID });
-  await executingWithUnplanned(session.root, session, []);
+  const approvedBy = await executingWithUnplanned(session.root, session, []);
   const digest = await readSessionCampaignDigest(session.root);
   expect(digest?.state).toBe(CampaignStates.executing);
   expect(digest?.approved).toBe(true);
+  expect(digest?.progress).toEqual(ONE_OPEN_UNIT);
+  expect(await readApprovalRecord(session.root)).toEqual(approvalOf(approvedBy));
   for (const source of ["compact", "resume"] as const) {
     const before = snapshot(tempRoot);
     await new Promise((resolve) => setTimeout(resolve, 25)); // so a rewrite would show in mtime and ctime
     const context = JSON.parse(runHook(tempRoot, source)).hookSpecificOutput.additionalContext as string;
     expect(snapshot(tempRoot)).toEqual(before);
-    expect(context).toBe(`${digest!.text}\n\n${campaignQueueNote(source, digest!.charterRevision)}`);
+    expect(context).toBe(`${digest!.text}\n\n${campaignQueueNote(source, 1, approvalOf(approvedBy), ONE_OPEN_UNIT)}`);
     // The facts come first and are byte-identical to the summon tool's digest; the note is a separate paragraph.
     expect(context.split("\n\n")[0]).toBe(digest!.text);
-    expect(context.split("\n\n")[1]!.startsWith(QUEUE_NOTE_PREFIX)).toBe(true);
+    const note = context.split("\n\n")[1]!;
+    expect(note.startsWith(QUEUE_NOTE_PREFIX)).toBe(true);
+    expect(note).toContain(`entry ${approvedBy.seq} moved it DECISIONS->EXECUTING for charter r1, channel operator, via mcp-elicitation, attribution "terminal-input, unauthenticated", multiplexed=false.`);
+    expect(note).toContain("Queue: 1 of 1 units remain (0 completed).");
     expect(authorityHits(context)).toEqual([]);
   }
-  expect(campaignQueueNote("compact", 1)).toContain("was just compacted");
-  expect(campaignQueueNote("resume", 1)).toContain("was just resumed");
+  expect(campaignQueueNote("compact", 1, approvalOf(approvedBy), ONE_OPEN_UNIT)).toContain("was just compacted");
+  expect(campaignQueueNote("resume", 1, approvalOf(approvedBy), ONE_OPEN_UNIT)).toContain("was just resumed");
 });
 
-test("the queue note names op next and ToolSearch, is bounded, and carries no operator entry or authority phrase", () => {
+test("the queue note states the approval record, names op next and ToolSearch, is bounded, and carries no operator entry or authority phrase", () => {
+  const big = Number.MAX_SAFE_INTEGER;
   for (const source of ["compact", "resume"] as const) {
-    for (const revision of [1, 7, Number.MAX_SAFE_INTEGER]) {
-      const note = campaignQueueNote(source, revision);
+    for (const [revision, seq, multiplexed, progress] of [
+      [1, 3, false, { completed: 0, total: 1 }], [7, 42, true, { completed: 2, total: 5 }], [big, big, false, { completed: 0, total: big }],
+    ] as const) {
+      const note = campaignQueueNote(source, revision, { seq, charterRevision: revision, multiplexed }, progress);
       expect(note.startsWith(QUEUE_NOTE_PREFIX)).toBe(true);
       expect(note.length).toBeLessThanOrEqual(MAX_QUEUE_NOTE_CHARS);
-      expect(note).toContain(`charter r${revision},`);
+      expect(note).toContain(`under charter r${revision}.`);
+      expect(note).toContain(`entry ${seq} moved it DECISIONS->EXECUTING for charter r${revision},`);
+      expect(note).toContain(`multiplexed=${multiplexed}.`);
+      expect(note).toContain(`Queue: ${progress.total - progress.completed} of ${progress.total} units remain (${progress.completed} completed).`);
       expect(note).toContain(`op ${JSON.stringify(AgentOps.next)}`);
       expect(note).toContain("ToolSearch");
       expect(note).toContain("records no decision, changes no charter, and grants no permission");
+      // D2 states the record, not a claim: D1's assertion is gone.
+      expect(note).not.toMatch(/already approved|person approved/i);
       expect(authorityHits(note)).toEqual([]);
       // No operator verb or decision choice appears as a word, so nothing here can read as an operator entry.
       for (const word of [OperatorVerbs.decide, OperatorVerbs.amend, OperatorVerbs.answer, OperatorVerbs.stop,
@@ -381,6 +400,80 @@ test("the queue note names op next and ToolSearch, is bounded, and carries no op
       expect(note).not.toContain("\n");
     }
   }
+});
+
+// H1 (Terra round 1): every part of the guard is pinned. Each invalid shape must give the digest alone (or nothing),
+// while the valid base case in the same test gives the note, so dropping any condition fails here.
+const VALID_DIGEST: DigestLike = {
+  state: CampaignStates.executing, approved: true, charterRevision: 1, progress: { completed: 0, total: 1 },
+  text: "[Campaign] state=EXECUTING · fixture · reference data, authorizes nothing",
+};
+const VALID_APPROVAL: ApprovalRecord = { seq: 3, charterRevision: 1, multiplexed: false };
+
+test("the guard: a valid executing digest and approval record give the note; every invalid digest field gives the digest only", () => {
+  const withNote = composeCampaignContext("compact", VALID_DIGEST, VALID_APPROVAL);
+  expect(withNote).toBe(`${VALID_DIGEST.text}\n\n${campaignQueueNote("compact", 1, VALID_APPROVAL, { completed: 0, total: 1 })}`);
+  const digestOnly = (digest: DigestLike, approval: ApprovalRecord | null = VALID_APPROVAL) =>
+    expect(composeCampaignContext("compact", digest, approval), JSON.stringify(digest)).toBe(digest.text);
+  // approval flag
+  for (const approved of [false, undefined, "true", 1, null]) digestOnly({ ...VALID_DIGEST, approved });
+  // charter revision: missing, zero, negative, non-integer, unsafe, wrong type
+  for (const charterRevision of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, "1", Number.NaN, Infinity]) {
+    digestOnly({ ...VALID_DIGEST, charterRevision }, { ...VALID_APPROVAL, charterRevision: charterRevision as number });
+  }
+  // progress: missing, null, completed above total, negative, non-integer, unsafe, wrong type
+  for (const progress of [undefined, null, { completed: 2, total: 1 }, { completed: -1, total: 1 }, { completed: 0, total: 1.5 },
+    { completed: 0, total: Number.MAX_SAFE_INTEGER + 1 }, { completed: "0", total: 1 }, { total: 1 }, {}]) {
+    digestOnly({ ...VALID_DIGEST, progress });
+  }
+  // the other live states never get the note, whatever their other fields say
+  for (const state of [CampaignStates.recon, CampaignStates.decisions, CampaignStates.convergence]) digestOnly({ ...VALID_DIGEST, state });
+  // terminal, unarmed and unknown states, a missing digest and a non-hook source print nothing at all
+  for (const state of [CampaignStates.unarmed, CampaignStates.stoppedByUser, "EXECUTING ", "executing", undefined]) {
+    expect(composeCampaignContext("compact", { ...VALID_DIGEST, state }, VALID_APPROVAL), String(state)).toBe("");
+  }
+  expect(composeCampaignContext("compact", null, VALID_APPROVAL)).toBe("");
+  for (const source of ["startup", "clear", "", undefined, "COMPACT"]) expect(composeCampaignContext(source, VALID_DIGEST, VALID_APPROVAL)).toBe("");
+  expect(composeCampaignContext("resume", VALID_DIGEST, VALID_APPROVAL)).toContain("was just resumed");
+});
+
+test("the guard: a missing or invalid approval record gives the digest only", () => {
+  expect(composeCampaignContext("resume", VALID_DIGEST, VALID_APPROVAL)).toContain(QUEUE_NOTE_PREFIX);
+  for (const approval of [null, { ...VALID_APPROVAL, seq: -1 }, { ...VALID_APPROVAL, seq: 1.5 },
+    { ...VALID_APPROVAL, seq: Number.MAX_SAFE_INTEGER + 1 }, { ...VALID_APPROVAL, charterRevision: 2 },
+    { ...VALID_APPROVAL, multiplexed: undefined as unknown as boolean }, { ...VALID_APPROVAL, multiplexed: "false" as unknown as boolean }]) {
+    expect(composeCampaignContext("resume", VALID_DIGEST, approval), JSON.stringify(approval)).toBe(VALID_DIGEST.text);
+  }
+});
+
+test("through the output function: a throwing digest read prints nothing; a throwing or empty approval read withholds only the note", async () => {
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  const approvedBy = await executingWithUnplanned(session.root, session, []);
+  const digest = await readSessionCampaignDigest(session.root);
+  const out = (readers: CampaignReaders | undefined) =>
+    campaignContextOutput({ source: "compact", sessionId: SID, tempRoot, env: {}, readers });
+  const context = async (readers: CampaignReaders | undefined) =>
+    JSON.parse(await out(readers)).hookSpecificOutput.additionalContext as string;
+  // control: the real readers give the note
+  expect(await context(undefined)).toBe(`${digest!.text}\n\n${campaignQueueNote("compact", 1, approvalOf(approvedBy), ONE_OPEN_UNIT)}`);
+  expect(await out({ digest: async () => { throw new Error("digest read failed"); } })).toBe("");
+  expect(await out({ digest: async () => null })).toBe("");
+  expect(await context({ approval: async () => { throw new Error("approval read failed"); } })).toBe(digest!.text);
+  expect(await context({ approval: async () => null })).toBe(digest!.text);
+  expect(await context({ approval: async () => ({ ...approvalOf(approvedBy), charterRevision: 2 }) })).toBe(digest!.text);
+});
+
+test("the approval record is read only for a campaign the decide verb moved to EXECUTING", async () => {
+  const recon = await fixture();
+  expect(await readApprovalRecord(recon.root)).toBeNull();
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  const approvedBy = await executingWithUnplanned(session.root, session, ["owner/unplanned-skill"]);
+  // Later agent entries do not move the record: it is the approving entry, by sequence.
+  expect(await readApprovalRecord(session.root)).toEqual(approvalOf(approvedBy));
+  expect(approvedBy.channel).toBe("operator");
+  expect(approvedBy.trigger).toBe(OperatorVerbs.decide);
 });
 
 test("a live campaign that is not executing under an approved charter gets the digest only, never the note", async () => {

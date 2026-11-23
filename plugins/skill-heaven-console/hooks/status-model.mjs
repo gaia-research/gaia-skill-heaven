@@ -853,7 +853,7 @@ var HARNESS_PATHS = [
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
-            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest may carry skill ids from unplanned summons and is cut at 2000 characters. When the campaign is executing under an approved charter, a fixed queue note follows it: it names op next as the first campaign call when the agent continues, and grants nothing."
+            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest may carry skill ids from unplanned summons and is cut at 2000 characters. When the campaign is executing under an approved charter, a fixed queue note follows it: it states the approval record from the verified trace and the units remaining, names op next as the first campaign call when the agent continues, and grants nothing."
           ],
           reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
           writes: ["nothing to disk", "session-only $.state"],

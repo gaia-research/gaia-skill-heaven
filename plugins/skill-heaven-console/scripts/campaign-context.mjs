@@ -7971,12 +7971,45 @@ function boundDigest(text3) {
   return text3.length <= MAX_DIGEST_CHARS ? text3 : text3.slice(0, MAX_DIGEST_CHARS - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
 }
 var QUEUE_NOTE_PREFIX = "[Campaign queue]";
-function campaignQueueNote(source, charterRevision) {
-  const event2 = source === "compact" ? "compacted" : "resumed";
+var isCount = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+var isRevision = (value) => isCount(value) && value > 0;
+function formatQueueNote(event2, revision, seq, multiplexed, remaining, total, completed) {
   const next = JSON.stringify(AgentOps.next);
-  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event2}. The campaign above is ${CampaignStates.executing} under charter r${charterRevision}, which the person already approved. When you continue this campaign's work, your first campaign call is the campaign tool with op ${next}: it returns the work unit to do now. The status above is current, so no ${AgentOps.status} call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op ${next}. This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event2}. The campaign above is ${CampaignStates.executing} under charter r${revision}. Its approval record, from the verified campaign trace: entry ${seq} moved it ${CampaignStates.decisions}->${CampaignStates.executing} for charter r${revision}, channel operator, via ${OPERATOR_CHANNEL_MCP_ELICITATION}, attribution ${JSON.stringify(OPERATOR_ATTRIBUTION)}, multiplexed=${multiplexed}. Queue: ${remaining} of ${total} units remain (${completed} completed). When you continue this campaign's work, your first campaign call is the campaign tool with op ${next}: it returns the work unit to do now. The status above is current, so no ${AgentOps.status} call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op ${next}. This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
 }
-var MAX_QUEUE_NOTE_CHARS = campaignQueueNote("compact", Number.MAX_SAFE_INTEGER).length;
+function campaignQueueNote(source, charterRevision, approval, progress) {
+  return formatQueueNote(
+    source === "compact" ? "compacted" : "resumed",
+    charterRevision,
+    approval.seq,
+    approval.multiplexed,
+    progress.total - progress.completed,
+    progress.total,
+    progress.completed
+  );
+}
+var MAX = Number.MAX_SAFE_INTEGER;
+var MAX_QUEUE_NOTE_CHARS = formatQueueNote("compacted", MAX, MAX, false, MAX, MAX, MAX).length;
+function composeCampaignContext(source, digest, approval) {
+  if (source !== "resume" && source !== "compact") return "";
+  if (!digest || typeof digest.text !== "string" || !LIVE_STATES.has(digest.state)) return "";
+  const bounded = boundDigest(digest.text);
+  if (digest.state !== CampaignStates.executing || digest.approved !== true || !isRevision(digest.charterRevision)) return bounded;
+  const progress = digest.progress;
+  if (!progress || !isCount(progress.completed) || !isCount(progress.total) || progress.completed > progress.total) return bounded;
+  if (!approval || !isCount(approval.seq) || approval.charterRevision !== digest.charterRevision || typeof approval.multiplexed !== "boolean") return bounded;
+  return `${bounded}
+
+${campaignQueueNote(source, digest.charterRevision, approval, { completed: progress.completed, total: progress.total })}`;
+}
+async function readApprovalRecord(root) {
+  const store = await CampaignStore.load(root, { refreshStatus: false });
+  if (store.corrupted) return null;
+  const revision = store.state.charterRevision;
+  const entry = [...store.trace].reverse().find((e) => e.channel === "operator" && e.accepted && e.trigger === OperatorVerbs.decide && e.from === CampaignStates.decisions && e.to === CampaignStates.executing && e.charterRevision === revision);
+  if (!entry || !isCount(entry.seq) || !isRevision(entry.charterRevision) || entry.operatorChannel !== OPERATOR_CHANNEL_MCP_ELICITATION || entry.attribution !== OPERATOR_ATTRIBUTION || typeof entry.multiplexed !== "boolean") return null;
+  return { seq: entry.seq, charterRevision: entry.charterRevision, multiplexed: entry.multiplexed };
+}
 function owns(uid, expected) {
   if (expected !== void 0) return expected === uid;
   return process.getuid === void 0 || process.getuid() === uid;
@@ -8059,18 +8092,21 @@ async function findLiveCampaignRoot({
     return null;
   }
 }
-async function campaignContextOutput({ source, ...options } = {}) {
+async function campaignContextOutput({ source, readers, ...options } = {}) {
   if (source !== "resume" && source !== "compact") return "";
   try {
     const root = await findLiveCampaignRoot(options);
     if (!root) return "";
-    const digest = await readSessionCampaignDigest(root);
-    if (!digest || !LIVE_STATES.has(digest.state)) return "";
-    const executing = digest.state === CampaignStates.executing && digest.approved === true && Number.isSafeInteger(digest.charterRevision) && digest.charterRevision > 0;
-    const context = executing ? `${boundDigest(digest.text)}
-
-${campaignQueueNote(source, digest.charterRevision)}` : boundDigest(digest.text);
-    return JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } });
+    const digest = await (readers?.digest ?? readSessionCampaignDigest)(root);
+    if (!digest) return "";
+    let approval = null;
+    try {
+      approval = await (readers?.approval ?? readApprovalRecord)(root);
+    } catch {
+      approval = null;
+    }
+    const context = composeCampaignContext(source, digest, approval);
+    return context ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) : "";
   } catch {
     return "";
   }
@@ -8103,6 +8139,8 @@ export {
   boundDigest,
   campaignContextOutput,
   campaignQueueNote,
+  composeCampaignContext,
   findLiveCampaignRoot,
+  readApprovalRecord,
   readConfinedJson
 };
