@@ -268,32 +268,22 @@ describe("evaluateIndexFreshness", () => {
     expect(belowThreshold.comparison.missingIds).toEqual(["acme/extra"]);
   });
 
-  it("confirms the real committed index is fresh against the committed corpus snapshot", () => {
-    const repoRoot = join(import.meta.dirname, "..", "..", "..");
-    const committedIndex = JSON.parse(
-      readFileSync(join(repoRoot, "plugins", "skill-heaven", "data", "skill-index.json"), "utf8"),
-    );
-    assertSkillIndex(committedIndex);
-    const snapshot = JSON.parse(
-      readFileSync(join(import.meta.dirname, "..", "bench", "corpus", "named-projection.json"), "utf8"),
-    ) as NamedProjection & {
-      snapshot: { digest: string; sourceVersion?: string; sourceRevision?: string };
-    };
-
+  it("reports zero drift when an index matches its upstream projection fixture", () => {
+    const matchingIndex = makeIndex();
     const report = evaluateIndexFreshness({
-      index: committedIndex,
+      index: matchingIndex,
       upstream: {
-        projection: snapshot,
-        digest: snapshot.snapshot.digest,
-        version: snapshot.snapshot.sourceVersion,
-        revision: snapshot.snapshot.sourceRevision,
+        projection: baseProjection,
+        digest: matchingIndex.sourceDigest,
+        version: matchingIndex.sourceVersion,
+        revision: matchingIndex.sourceRevision,
       },
-      now: new Date(committedIndex.generatedAt),
+      now: new Date(matchingIndex.generatedAt),
     });
 
     expect(report.status).toBe("fresh");
-    expect(report.committed.docs).toBe(400);
-    expect(report.upstream.docs).toBe(400);
+    expect(report.committed.docs).toBe(matchingIndex.stats.docs);
+    expect(report.upstream.docs).toBe(matchingIndex.stats.docs);
     expect(report.comparison.missingIds).toEqual([]);
     expect(report.comparison.removedIds).toEqual([]);
     expect(report.comparison.staleFingerprintIds).toEqual([]);

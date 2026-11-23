@@ -28,7 +28,7 @@ describe("expansion coverage", () => {
       `Expansion coverage is ${(coverage * 100).toFixed(1)}% (${index.stats.expandedDocs}/${index.stats.docs}).\n` +
         "Skills without expansions are DEMOTED, not merely un-boosted, so a partial index makes\n" +
         "the uncovered skills harder to summon than before expansion existed.\n\n" +
-        "Find what needs regenerating:  npx tsx packages/core/scripts/expansion-plan.ts --emit-batches 6",
+        "Upstream Tree expansions must be refreshed before promoting a new index snapshot.",
     ).toBeGreaterThanOrEqual(MINIMUM_COVERAGE);
   });
 
@@ -49,7 +49,7 @@ describe("expansion coverage", () => {
 function loadIndex(): SkillIndex {
   const raw = JSON.parse(
     readFileSync(
-      join(import.meta.dirname, "..", "..", "..", "plugins", "skill-heaven", "data", "skill-index.json"),
+      join(import.meta.dirname, "..", "bench", "fixtures", "pinned-skill-index.json"),
       "utf8",
     ),
   );

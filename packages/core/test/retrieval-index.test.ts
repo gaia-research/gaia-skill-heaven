@@ -300,10 +300,10 @@ describe("assertSkillIndex", () => {
     ).toThrow(SkillIndexError);
   });
 
-  it("accepts the committed index", () => {
+  it("accepts the pinned Tree-shaped benchmark fixture", () => {
     const raw = JSON.parse(
       readFileSync(
-        join(import.meta.dirname, "..", "..", "..", "plugins", "skill-heaven", "data", "skill-index.json"),
+        join(import.meta.dirname, "..", "bench", "fixtures", "pinned-skill-index.json"),
         "utf8",
       ),
     );

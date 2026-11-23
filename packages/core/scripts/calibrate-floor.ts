@@ -30,7 +30,7 @@ const repoRoot = join(here, "..", "..", "..");
 const benchDir = join(here, "..", "bench");
 
 const index = JSON.parse(
-  readFileSync(join(repoRoot, "plugins", "skill-heaven", "data", "skill-index.json"), "utf8"),
+  readFileSync(join(benchDir, "fixtures", "pinned-skill-index.json"), "utf8"),
 );
 assertSkillIndex(index);
 const ranker = new Bm25fRanker(index);
@@ -91,10 +91,9 @@ const calibration = {
       `expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it.`,
 };
 
-writeFileSync(join(benchDir, "corpus", "floor.json"), `${JSON.stringify(calibration, null, 2)}\n`);
 console.log(JSON.stringify(calibration, null, 2));
 console.log(
-  "\nRebuild the index to pick this up: npx tsx packages/core/scripts/build-skill-index.ts",
+  "\nUpdate packages/core/src/retrieval/floor.ts if a reviewed recalibration changes ADMISSION_FLOOR.",
 );
 
 function readJsonl<T>(path: string): T[] {
