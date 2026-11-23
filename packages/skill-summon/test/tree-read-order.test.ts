@@ -496,6 +496,31 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
     expect(lowerOffline.readPath).toBe("bundled-last-resort");
 
+    // Credential-bearing URLs must not compare equal to unauthenticated DEFAULT_SKILL_SOURCE or share cache entries.
+    const authUrls: string[] = [];
+    await expect(
+      resolveIndex({
+        source: "https://user:pass@gaiaskilltree.com",
+        env: { SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
+        fetchFn: async (input) => {
+          authUrls.push(String(input));
+          throw new Error("Auth endpoint unreachable");
+        },
+        timeoutMs: 100,
+      }),
+    ).rejects.toThrow(/Could not resolve source 'https:\/\/user:pass@gaiaskilltree\.com'/);
+    expect(authUrls[0]).toContain("https://user:pass@gaiaskilltree.com/");
+
+    const authUpperBase = "https://user:pass@example.test/Tree";
+    const authOffline = await resolveIndex({
+      env: { GAIASKILLTREE_BASE_URL: authUpperBase, SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
+      fetchFn: async () => {
+        throw new Error("Offline");
+      },
+      timeoutMs: 100,
+    });
+    expect(authOffline.readPath).toBe("bundled-last-resort");
+
     // Legacy TREE_URL + TREE_NAMED_URL must preserve TREE_NAMED_URL rather than re-resolving generic URL as SKILL_SOURCE.
     const legacyUrls: string[] = [];
     const legacyFetch: typeof fetch = async (input) => {

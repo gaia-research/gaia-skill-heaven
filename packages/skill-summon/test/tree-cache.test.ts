@@ -249,16 +249,40 @@ describe("TreeCache (P3-confined persisted Tree reads)", () => {
     expect(totalMpBytes).toBeGreaterThan(0);
     expect(totalMpBytes).toBeLessThanOrEqual(tightMax);
 
-    // Crash recovery: spawn a child process that creates `.write.lock` with its PID marker and exits immediately
-    // without releasing it; verify a subsequent TreeCache write evicts the dead marker, takes over the lock, and succeeds.
+    // Crash recovery: spawn a child process that acquires `.write.lock` through `TreeCache.writeSkillIndex`
+    // and terminates via SIGKILL while holding the lock; verify a subsequent TreeCache write evicts the dead
+    // lock holder's marker, takes over the lock, and succeeds.
     const crashRoot = await makeTempRoot();
+    const crashScript = path.join(mpBase, "crash-holder.mts");
+    await writeFile(
+      crashScript,
+      [
+        `import { existsSync } from "node:fs";`,
+        `import path from "node:path";`,
+        `import { TreeCache } from ${JSON.stringify(treeCacheModule)};`,
+        `const root = process.argv[2]!;`,
+        `const payload = JSON.parse(process.argv[3]!);`,
+        `const cache = new TreeCache({ root, maxBytes: 1024 * 1024 });`,
+        `Object.defineProperty(cache, "maxBytes", {`,
+        `  get() {`,
+        `    if (existsSync(path.join(cache.cacheDir, ".write.lock"))) {`,
+        `      process.kill(process.pid, "SIGKILL");`,
+        `    }`,
+        `    return 1024 * 1024;`,
+        `  },`,
+        `});`,
+        `await cache.writeSkillIndex(payload, "https://gaiaskilltree.com");`,
+      ].join("\n"),
+      "utf8",
+    );
+    await expect(
+      execFileAsync(process.execPath, [tsxCli, crashScript, crashRoot, JSON.stringify(index)]),
+    ).rejects.toThrow();
+
     const crashCache = new TreeCache({ root: crashRoot, maxBytes: 1024 * 1024 });
-    const lockDir = path.join(crashCache.cacheDir, ".write.lock");
-    await mkdir(lockDir, { recursive: true, mode: 0o700 });
-    await execFileAsync(process.execPath, [
-      "-e",
-      `require("node:fs").writeFileSync(require("node:path").join(${JSON.stringify(lockDir)}, "pid-" + process.pid + "-00000000-0000-0000-0000-000000000000"), process.pid + "\\n", { mode: 0o600 }); process.exit(0);`,
-    ]);
+    const leftBehindMarkers = await readdir(path.join(crashCache.cacheDir, ".write.lock"));
+    expect(leftBehindMarkers.some((name) => name.startsWith("pid-"))).toBe(true);
+
     expect(await crashCache.writeSkillIndex(index, "https://gaiaskilltree.com")).toBe(true);
     expect((await crashCache.readSkillIndex())?.index.docs[0]?.id).toBe("acme/check");
   });
