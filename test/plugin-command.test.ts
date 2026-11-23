@@ -66,13 +66,31 @@ describe.each(SURFACES)("$file", ({ file, mode }) => {
     // Every surface runs exactly one thing: node, on the one shipped renderer.
     // Everything but /skill-zero also calls the summon MCP tool — /skill-zero is
     // the floor, so it is the one surface that must NOT hold that grant.
+    //
+    // D-068: each pre-approved tool is listed under BOTH install names — the
+    // launcher's (`mcp__skill-summon__*`, claude-zero starts the bundled server)
+    // and the marketplace install's (`mcp__plugin_skill-heaven_skill-summon__*`).
+    // Listing only the first made every marketplace call prompt.
     expect(fm["allowed-tools"]).toBe(
       mode === "zero"
         ? "Bash(node:*)"
         : mode === "ultra"
-          ? "Bash(node:*), mcp__skill-summon__summon, mcp__skill-summon__campaign"
-          : "Bash(node:*), mcp__skill-summon__summon",
+          ? "Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon, mcp__skill-summon__campaign, mcp__plugin_skill-heaven_skill-summon__campaign"
+          : "Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon",
     );
+  });
+
+  it("lists both install names for exactly the tools it pre-approves, and no others (D-068)", () => {
+    const grants = fm["allowed-tools"].split(",").map((t) => t.trim());
+    const mcp = grants.filter((t) => t.startsWith("mcp__")).sort();
+    const tools = mode === "zero" ? [] : mode === "ultra" ? ["summon", "campaign"] : ["summon"];
+    const expected = tools
+      .flatMap((t) => [`mcp__skill-summon__${t}`, `mcp__plugin_skill-heaven_skill-summon__${t}`])
+      .sort();
+    expect(mcp).toEqual(expected);
+    // Nothing else beyond the one Bash(node:*) grant, and no duplicates.
+    expect(grants.filter((t) => !t.startsWith("mcp__"))).toEqual(["Bash(node:*)"]);
+    expect(new Set(grants).size).toBe(grants.length);
   });
 
   it("prices at or under the gate (c) budget, prefixed and unprefixed", () => {
@@ -484,6 +502,7 @@ describe("/skill-ultra campaign subcommands and handshake", () => {
   it("documents the provisioned campaign handshake in skill-ultra.md", () => {
     const flat = commands.get("skill-ultra.md")!.replace(/\s+/g, " ");
     expect(flat).toContain("mcp__skill-summon__campaign");
+    expect(flat).toContain("mcp__plugin_skill-heaven_skill-summon__campaign");
     expect(flat).toContain('op: "open"');
     expect(flat).toContain('op: "recon"');
     expect(flat).toContain('op: "propose"');
