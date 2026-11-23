@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "waiting for U10 (then Claude Team, D-061)"
+   "status": "waiting for U10 and U7H (D-064)"
   },
   {
    "id": "U10",
@@ -244,6 +244,10 @@
    "head": null,
    "terra": "pending",
    "status": "ready for the founder (gaia-skill-tree #2490, D-060); not merged"
+  },
+  {
+   "id": "U7H",
+   "status": "briefed (D-064); starts when the Claude Team is active again (after U10, D-061)"
   }
  ],
  "probes": [
@@ -281,7 +285,7 @@
    "id": "P4",
    "unit": "U7",
    "question": "Agent returns to queue after compaction/resume, with and without Console hook (n>=5)",
-   "status": "accepted as a negative result (D-063): strict next-first after /compact 0/5 with and 0/5 without the Console hook (the agent loads the tool, then reads status); after resume 5/5 both arms. No hook effect at n=5"
+   "status": "negative result recorded (D-063); founder requires a working hook (D-064): re-measured by lane U7H"
   },
   {
    "id": "P5",
@@ -1551,6 +1555,25 @@
    "terra": "reviewer-shared PASS on U7's P2-P6 slices at 693273a",
    "outcome": "P2-P5 accepted; U9 unblocked once U10 is integrated",
    "risk": "If the founder wants a hook that changes post-compaction behaviour, that is a new unit with its own probe. P6 other-door rows were not re-run on the merged bundle and are labelled as such."
+  },
+  {
+   "id": "D-064",
+   "kind": "founder-ruling",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "U7H",
+   "problem": "D-063 accepted P4 as a negative result (after /compact the agent's first call is not campaign next, 0/5 with and without the Console hook) on the orchestrator's own authority, although U7's handoff left the call open and it had not gone to the founder. A side agent raised it.",
+   "options": [
+    "Keep D-063: accept the behaviour and claim nothing for the hook",
+    "Require a hook that returns the agent to its queue after compaction, measured, before U9's proof run"
+   ],
+   "selected": "Founder: \"Hook is needed\". D-063's P4 part is replaced: new lane U7H redesigns what the SessionStart resume|compact hook injects so the agent returns to its queue after compaction, inside the authority invariants, and re-measures P4 (with P3 and P5 re-checked) on Haiku in herdr. U9 waits for U7H. D-063's acceptance of P2, P3 and P5 stands.",
+   "reason": "The founder decides what the product must do; the orchestrator should have brought the open P4 call to the founder before deciding it.",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "U7H to be reviewed by Terra reviewer-shared",
+   "outcome": "lane U7H briefed (briefs/U7H.md), Opus lane per D-061",
+   "risk": "A redesigned hook may still show no effect; the brief allows at most three measured designs and requires the result be recorded as measured either way."
   }
  ],
  "blockers": [],
