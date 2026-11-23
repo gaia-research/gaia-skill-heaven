@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "active: founder resumed 2026-11-23 (same roster, Claude Team D-061, reviews /code-review medium D-073); U9 round 10 at 233fcbd under /code-review",
+ "status": "active: U9 round 11 fixes in progress",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "Phase 1 in review: round 10 fixes pushed at 233fcbd (PR #290); /code-review medium running"
+   "status": "Phase 1 round 11: /code-review medium at 233fcbd found 1 important (symlinked argv[1] exits 0 silently) and 9 nits (5 can fail a valid run); all ten sent back to the U9 Opus lane"
   },
   {
    "id": "U10",
@@ -1791,7 +1791,7 @@
    "blocks": "Final merge of PR #256."
   }
  ],
- "updatedAt": "2026-11-23",
+ "updatedAt": "2026-11-24",
  "quota": {
   "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [
