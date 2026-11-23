@@ -1674,6 +1674,25 @@
    "terra": "reviewer-shared P1 PASS",
    "outcome": "integrated",
    "risk": "Not observed end to end: the Haiku smoke was not run because a throwaway config starts logged out and only the person may log in. The founder's proof run will show whether the prompt is gone after a marketplace install."
+  },
+  {
+   "id": "D-070",
+   "kind": "founder-ruling",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "U9",
+   "problem": "After Terra round 2, the orchestrator told U9 to scan every value of every session-log record for operator evidence. The resulting checker declared NOT THE PROOF for operator-looking text the agent merely read or discussed (38 flags on one real long session). The founder's proof run works on this repository's backlog, so reading campaign code, tests or evidence is likely, and a false NOT THE PROOF would cost the founder a re-run.",
+   "options": [
+    "Scope operator evidence to its real sources: the verified trace, every result of the campaign and summon tools (any install name, matched or not), and Skill Heaven's own hook output; other content is not evidence",
+    "Keep scanning everything and tell the founder to keep campaign units away from those paths"
+   ],
+   "selected": "Founder: scope to real sources, with the threat model written into proof-check.mjs and the handoff so Terra reviews against it. Forged, unmatched or non-proof-grade operator entries in those sources still make the run NOT THE PROOF.",
+   "reason": "No tool outside Skill Heaven can write an operator entry into the trace, and the trace is verified; text elsewhere cannot change the proof's outcome. The over-broad scan came from the orchestrator's round-3 instruction.",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "U9 round 4 to be reviewed",
+   "outcome": "U9 round 4 dispatched",
+   "risk": "Terra may ask for the wider scan again; the written threat model is the answer to check against."
   }
  ],
  "blockers": [],
