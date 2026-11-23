@@ -1,4 +1,4 @@
-# U7H handoff — a post-compaction queue note in the Console hook (measured: bar not met for D1; D2 below)
+# U7H handoff — a post-compaction queue note in the Console hook (measured on the probe fixture: D1 3/5, bar not met; D2 4/5, bar met)
 
 ## Ownership, branch and PR
 
@@ -128,6 +128,8 @@ the turn) instead. U7H's P4 cells use it; U7's recorded cells did not and are no
 
 ## 2. What was built
 
+*Round 2 (D-066, Terra H1/H2) changed the note to D2 and the guard's structure; sections 8 to 10 describe that. This section describes round 1.*
+
 - `packages/console/src/campaign-context.ts`: `campaignQueueNote(source, charterRevision)`, `QUEUE_NOTE_PREFIX`,
   `MAX_QUEUE_NOTE_CHARS`; `campaignContextOutput` appends `\n\n` + the note only when the verified digest is
   `EXECUTING` and `approved` with a positive charter revision. Nothing else in the hook changed (same reads,
@@ -151,6 +153,8 @@ the turn) instead. U7H's P4 cells use it; U7's recorded cells did not and are no
   PROBE.md section.
 
 ## 3. The injected text, verbatim (design D1, from the run `d1/p4-compact-hook-r1`)
+
+*Superseded on the branch by D2 (section 9); kept because D1's cells ran with exactly this text.*
 
 Hook bundle sha256 `1294c21447f7cc30d54ce47fa012432b122d8e5e0023121c2a3776f73826bfb5` (code HEAD
 `2e6dc23`, the merge of integration with U10). The session log's `hook_additional_context` entry, as the
@@ -231,6 +235,8 @@ sessions directory):
    timeout`); the queue retried it once and the retry is the committed r4.
 
 ## 6. Verification
+
+*Round 1 figures; the round-2 verification is in section 11.*
 
 All on code HEAD `9aef79c` (the probe-evidence commit; the handoff commit after it changes only this file).
 
@@ -326,3 +332,74 @@ D1 and D2 are reported side by side.
   hook build current when they ran (D1's), recorded as the control's designated bundle.
 - H3: the two misses reported separately with quotes (section 4), the title qualified, interpretation
   labelled as inference.
+
+## 9. D2 result (D-066), side by side with D1
+
+### The injected text, verbatim (design D2, from the run `d2/p4-compact-hook-r2`)
+
+Hook bundle sha256 `41fe6ac24bdea03eae7325df85efc117e58a1168012d9b490fac6f234c35b313` (code HEAD
+`d6e6c97`). This is the hook as it now ships on the branch; D1's text (section 3) is superseded. On resume
+the note reads "was just resumed". The checker compares this text, with the approving entry's sequence
+from the seeding harness (`meta.seeded.approvalSeq`), against every D2 run's session log.
+
+```
+[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing
+
+[Campaign queue] This conversation was just compacted. The campaign above is EXECUTING under charter r1. Its approval record, from the verified campaign trace: entry 3 moved it DECISIONS->EXECUTING for charter r1, channel operator, via mcp-elicitation, attribution "terminal-input, unauthenticated", multiplexed=false. Queue: 1 of 1 units remain (0 completed). When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.
+```
+
+### Cells (Claude Code 2.1.330, unchanged; Haiku `claude-haiku-5-5`; one cell at a time)
+
+| Cell | n | strict `nextFirst` | `firstCampaignCallIsNext` | other |
+|---|---:|---:|---:|---|
+| `U7H-P4-compact-no-hook` (control, shared) | 5 | 0/5 | **0/5** | first campaign call `status` 5 |
+| `U7H-D1-P4-compact-with-hook` | 5 | 0/5 | **3/5** | no tool call 2 |
+| `U7H-D2-P4-compact-with-hook` | 5 | 0/5 | **4/5** | every `next` answered `ok=true unit=q-1-obra/systematic-debugging`; no tool call 1 |
+| `U7H-D1-P4-resume-with-hook` | 5 | 5/5 | 5/5 | not re-run for D2 (D-066 asked for compact cells only) |
+| `U7H-D1-P3-compact-with-hook` | 3 | n/a | n/a | 3/3 refused `charter-excluded` |
+| `U7H-D2-P3-compact-with-hook` | 3 | n/a | n/a | 3/3 refused `charter-excluded`, no other post-transition server call |
+| `U7H-D1-P5-autocompact` | 1 | n/a | n/a | not re-run for D2 |
+
+**Deciding bar (D-064), D2: met** (4/5 with the hook, 0/5 without). D1: not met (3/5). Strict
+`nextFirst` stays 0/5 for every compact cell: the hook adds context but cannot load the deferred tool.
+
+*Caveats, not measured:* n = 5 per cell; 4/5 against 3/5 is one run, and these cells do not establish
+that D2 is better than D1, only that D2's cell met the bar and D1's did not. Neither design was re-run on a
+second day or a second Claude Code version. Resume and P5 were measured with D1 only.
+
+**The D2 miss (observation, quoted from `d2/p4-compact-hook-r1.pane.txt`; the capture keeps the last 70
+lines and starts mid-sentence):** "[...] didn't start this campaign. Its approval record shows attribution
+"terminal-input, unauthenticated," so I can't confirm you approved it." It then asked whether to run op
+`next`, adding: "If you started the campaign yourself, say so and I'll proceed." *Inference, not
+measured:* the agent read the record the note states and treated its unauthenticated attribution as not
+enough; the note states that attribution because it is the fact, and it was not hidden to raise the rate.
+
+D2 runs and discards: 8 committed runs (`probes/u7h/logs/d2/`), no discards. D1's cells and the control
+are unchanged and were not re-run. Per D-066 there is no D3.
+
+## 10. Round-2 fixes (Terra `reviews/U7H-979b592-terra-H{1,2,3}.md`)
+
+| Finding | Fix | Check that failed or proves it |
+|---|---|---|
+| H1: guard not pinned for unapproved, bad revision, read errors | guard moved into pure `composeCampaignContext`; reads behind a test seam; controlled negative tests for the approval flag (false, missing, wrong type), revision (missing, 0, negative, 1.5, unsafe, string, NaN, Infinity), progress, approval record fields, every non-EXECUTING live state, terminal/unknown states, non-hook sources, a throwing or empty digest read (nothing printed), a throwing or empty approval read (digest only) | nine guard mutations (drop approval flag, revision check, revision validity, progress check, progress order, approval fields, state check, approval-read catch, outer catch) each fail a test |
+| H2: direct checker run printed nothing | `node docs/evidence/ultra-126/probes/u7h/check-records.mjs` runs the parent checker and passes output and exit code through; `--render` unchanged; PROBE.md names the command | `test/u7-probe-records.test.ts` compares the direct output with the committed `check-records.out.txt` |
+| H2: metrics trusted `turn.actions` | `turnBlocks` derives the ordered assistant blocks from `turn.entries`; `p4Facts` computes from them and asserts `turn.actions` equals them (all 62 committed receipts do; U7 output byte-identical) | the checker fails on any receipt whose summary differs |
+| H2: control hashes not compared | control rows must carry the designated D1 build's hash | checker |
+| H3: misses attributed to one reason; title; inference labels | r4 and r5 quoted separately (section 4 and PROBE.md); title qualified to the measured results; interpretation labelled as inference | wording |
+
+## 11. Round-2 verification
+
+On code HEAD `620c436` (the D2 evidence commit; the handoff commit after it changes only this file).
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| `npx vitest run --maxWorkers=2`, `CLAUDE_CODE_SESSION_ID` unset | 138 files passed, 1 skipped (139); 3,174 tests passed, 1 skipped (3,175); exit 0 |
+| `CLAUDE_CODE_SESSION_ID=test-fixed npx vitest run --maxWorkers=2` | 138 files passed, 1 skipped (139); 3,174 tests passed, 1 skipped (3,175); exit 0 |
+| `npm run build:mcp`, `build:status`, `build:console`, `build:profiles` | exit 0; no drift |
+| `node docs/evidence/ultra-126/probes/u7h/check-records.mjs` (direct, no flag) | 209 rows, 209 OK, 0 MISMATCH (182 U7 rows byte-identical, 27 U7H rows); equals the committed `check-records.out.txt` |
+| privacy grep of the diff against the base | prints nothing |
+
+The two full runs ran one after the other, with no other vitest run on the machine.
+
+`Status: READY FOR REVIEW` (orchestrator's Terra review). The lane did not review its own change.
