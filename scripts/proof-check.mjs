@@ -158,6 +158,8 @@ const SIG = Object.freeze({
 const OPERATOR_OPS = /** @type {readonly string[]} */ (V.OPERATOR_VERBS);
 const TERMINAL = /** @type {readonly string[]} */ (V.TERMINAL_STATES);
 const RETRIEVAL_REFUSAL = V.UnitReportOutcomes.retrievalRefusal;
+/** Every op name the vocabulary knows (agent ops, operator verbs, engine ops). */
+const KNOWN_OPS = new Set(/** @type {string[]} */ ([...Object.values(A), ...Object.values(O), ...Object.values(E)]));
 
 /**
  * Input bounds. Under the test runner (VITEST set) tests may lower any of them (never raise) through
@@ -401,6 +403,18 @@ const SUCCESS_FIELDS = Object.freeze({
 });
 
 // ---------- small helpers ----------
+
+/**
+ * Text from the run (a gap query, an acceptance command, skill-zero's explanation or error text) is never printed:
+ * the output shows its sha256 prefix and length instead, so equal texts can still be matched by eye.
+ * @param {unknown} s
+ */
+const textDigest = (s) => {
+  const t = String(s);
+  return `sha256:${createHash("sha256").update(t, "utf8").digest("hex").slice(0, 12)} (${t.length} chars)`;
+};
+/** An op named by a call or a result: printed when it is one of the vocabulary's, else as a digest. @param {unknown} op */
+const opLabel = (op) => (typeof op === "string" && KNOWN_OPS.has(op) ? op : textDigest(op));
 
 const HOME = homedir();
 const shown = (/** @type {string} */ p) => (HOME && (p === HOME || p.startsWith(`${HOME}/`)) ? `~${p.slice(HOME.length)}` : p);
@@ -671,7 +685,7 @@ export function fold(tracePath, io = {}) {
   } catch (error) {
     return { valid: false, error: errText(error) };
   }
-  if (verify.status !== 0) return { valid: false, error: verify.stderr || `--campaign-verify exited ${verify.status}` };
+  if (verify.status !== 0) return { valid: false, error: verify.stderr ? `--campaign-verify exited ${verify.status} (stderr ${textDigest(verify.stderr)}; run it to read it)` : `--campaign-verify exited ${verify.status}` };
   /** @type {any} */
   let summary;
   try {
@@ -679,12 +693,12 @@ export function fold(tracePath, io = {}) {
   } catch {
     return { valid: false, error: "--campaign-verify printed no JSON summary" };
   }
-  if (!explain || explain.status !== 0) return { valid: false, error: explain?.stderr || "--campaign-explain failed" };
+  if (!explain || explain.status !== 0) return { valid: false, error: explain?.stderr ? `--campaign-explain failed (stderr ${textDigest(explain.stderr)})` : "--campaign-explain failed" };
   /** @type {Map<number, string>} */
   const explanations = new Map();
   for (const line of explain.stdout.split("\n")) {
     const m = /^\[(\d+)\] (.*)$/.exec(line);
-    if (m) explanations.set(Number(m[1]), /** @type {string} */ (m[2]));
+    if (m) explanations.set(Number(m[1]), textDigest(m[2]));
   }
   if (!isObj(summary) || summary.valid !== true || summary.traceLength !== entries.length) {
     return { valid: false, error: "--campaign-verify summary does not match the trace" };
@@ -766,13 +780,13 @@ function checkOperatorRecord(r, trace) {
   if (typeof r.op !== "string" || !OPERATOR_OPS.includes(r.op)) out.push("operator record without an operator op");
   if (!Number.isSafeInteger(r.seq)) out.push("operator record without a seq");
   if (typeof r.elicitationAction !== "string" || !(/** @type {string[]} */ (Object.values(V.ElicitationActions))).includes(r.elicitationAction)) out.push("operator record without a valid elicitation action");
-  for (const k of Object.keys(r)) if (!RECORD_FIELDS.has(k)) out.push(`operator record field ${k} is not in the mapping`);
+  for (const k of Object.keys(r)) if (!RECORD_FIELDS.has(k)) out.push(`operator record field ${textDigest(k)} is not in the mapping`);
   if (out.length > 0) return out;
   const t = trace.entries[r.seq];
   const ev = trace.events[r.seq];
   if (r.accepted === true) {
     if (!t || !proofGradeOperator(t) || t.accepted !== true || !isObj(ev)) return ["accepted operator record without a proof-grade accepted trace entry at its seq"];
-    if (ev.op !== r.op || t.trigger !== r.op) out.push(`accepted operator record op ${r.op} disagrees with the trace (${String(ev.op)} / ${t.trigger})`);
+    if (ev.op !== r.op || t.trigger !== r.op) out.push(`accepted operator record op ${r.op} disagrees with the trace (${opLabel(ev.op)} / ${t.trigger})`);
     if (r.charterRevision !== t.charterRevision) out.push("accepted operator record charterRevision disagrees with the trace");
     const decision = r.op === O.decide ? ev.action : r.op === O.amend ? O.amend : undefined;
     if (r.decision !== decision) out.push(`accepted operator record decision ${String(r.decision)} disagrees with the trace (${String(decision)})`);
@@ -1293,14 +1307,14 @@ function joinHarness(h, entries) {
     if (c.tool !== "campaign" || !c.result) continue;
     const at = `${c.file}:${c.line}`;
     if (c.op === null || !Object.hasOwn(ENTRY_TRIGGERS, c.op)) {
-      if (!c.result.isError && c.result.parsed?.ok !== false) throw new Error(`${at}: a campaign call with op ${String(c.op)} succeeded`);
+      if (!c.result.isError && c.result.parsed?.ok !== false) throw new Error(`${at}: a campaign call with op ${opLabel(c.op)} succeeded`);
       continue;
     }
     const triggers = /** @type {readonly string[]} */ (ENTRY_TRIGGERS[c.op]);
     const res = c.result.parsed;
     if (res === null) continue; // an error result that is not JSON: no shape, nothing to join
     checkResultSchema(c, res);
-    if ("op" in res && res.op !== c.op && !(c.op === O.decide && res.op === O.amend)) throw new Error(`${at}: a ${c.op} call returned a ${String(res.op)} result`);
+    if ("op" in res && res.op !== c.op && !(c.op === O.decide && res.op === O.amend)) throw new Error(`${at}: a ${c.op} call returned a ${opLabel(res.op)} result`);
     if ("checkpointEntry" in res) c.extraSeqs.push(pinEntry(c, res.checkpointEntry, [A.checkpoint], "checkpointEntry"));
     if ("entry" in res) {
       c.seq = pinEntry(c, res.entry, triggers, "entry");
@@ -1379,7 +1393,7 @@ function checkResultSchema(c, res) {
   if (typeof res.ok !== "boolean") throw new Error(`${at}: a ${c.op} result has no boolean ok`);
   if (res.ok) {
     if (res.refused !== false) throw new Error(`${at}: a successful ${c.op} result is not marked refused: false`);
-    if (res.op !== c.op && !(c.op === O.decide && res.op === O.amend)) throw new Error(`${at}: a successful ${c.op} result names op ${String(res.op)}`);
+    if (res.op !== c.op && !(c.op === O.decide && res.op === O.amend)) throw new Error(`${at}: a successful ${c.op} result names op ${opLabel(res.op)}`);
     const required = /** @type {readonly string[]} */ (SUCCESS_FIELDS[/** @type {string} */ (c.op)] ?? []);
     const absent = required.filter((k) => !(k in res));
     if (absent.length > 0) throw new Error(`${at}: a successful ${c.op} result lacks ${absent.join(", ")}`);
@@ -1414,7 +1428,7 @@ function lensCoverage(record, keys, allowed, tally, label) {
   if (!isObj(record)) return `${label} is not an object`;
   /** @param {string} name @param {unknown} status */
   const count = (name, status) => {
-    if (typeof status !== "string" || !(allowed[name] ?? []).includes(status)) return `${label} ${name} lens has status ${JSON.stringify(status)}, not one the vocabulary allows`;
+    if (typeof status !== "string" || !(allowed[name] ?? []).includes(status)) return `${label} ${name} lens has status ${typeof status === "string" ? textDigest(status) : String(status)}, not one the vocabulary allows`;
     (tally[name] ??= {})[status] = (tally[name]?.[status] ?? 0) + 1;
     return null;
   };
@@ -1776,8 +1790,8 @@ export function evaluate(ctx) {
           continue;
         }
         const evidence = [
-          `the gap: the reconnaissance for unit ${unit} at seq ${reconEntry.seq} recorded gap ${JSON.stringify(gap.query)} with candidate ${x}`,
-          `the summon: session log ${at}, query ${JSON.stringify(c.query)}, materialized ${x} while EXECUTING in this session root`,
+          `the gap: the reconnaissance for unit ${unit} at seq ${reconEntry.seq} recorded gap ${textDigest(gap.query)} with candidate ${x}`,
+          `the summon: session log ${at}, query ${textDigest(c.query)}, materialized ${x} while EXECUTING in this session root`,
         ];
         // The manifest in force at the summon: charter.json, verified against the trace, and of the revision then in force.
         const revisionAtSummon = entries[before]?.charterRevision;
@@ -1865,7 +1879,7 @@ export function evaluate(ctx) {
         continue;
       }
       return ok("recover-reopen", f, [
-        `why: \`${receipt.command}\` exited ${receipt.exitCode} for unit ${f.workUnit} (receipt in the trace event, repeated in the report result)`,
+        `why: the charter acceptance command ${textDigest(receipt.command)} exited ${receipt.exitCode} for unit ${f.workUnit} (receipt in the trace event, repeated in the report result)`,
         `decision ${decision}: ${want.count} ${n} of ${want.limit} (charter bound); the unit is now ${unit.state}`,
         `from the campaign report result at ${call.result?.file}:${call.result?.line}`,
       ]);
@@ -2133,7 +2147,7 @@ function render(r) {
     if (s.status === "ok") {
       const e = s.entry;
       lines.push(`     seq ${e.seq}: ${e.channel} ${e.trigger}, ${e.from} -> ${e.to}, ${e.decision} (${e.signal})${e.workUnit ? `, unit ${e.workUnit}` : ""}`);
-      if (r.explanations[e.seq]) lines.push(`     explain: ${r.explanations[e.seq]}`);
+      if (r.explanations[e.seq]) lines.push(`     explain: ${r.explanations[e.seq]} (skill-zero --campaign-explain prints it)`);
       for (const ev of s.evidence) lines.push(`     ${ev}`);
     } else {
       lines.push(`     MISSING: ${s.reason}`);

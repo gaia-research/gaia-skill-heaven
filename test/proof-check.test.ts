@@ -5,6 +5,7 @@
 // 2.1.330 writes. Each checker run is a subprocess with HOME and TMPDIR set to
 // disposable directories.
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -123,6 +124,8 @@ const gapLenses = () => ({
  * `charter-sha256:r<revision>:<core sha of charter.json>` (store.ts computeReconCoreSha256 / computeCharterCoreSha256).
  */
 const coreSha = (v: unknown) => campaignSha256Hex(canonicalCampaignJson(v));
+/** How the checker shows text from the run: its sha256 prefix and length, never the text. */
+const digestOf = (t: string) => `sha256:${createHash("sha256").update(t, "utf8").digest("hex").slice(0, 12)} (${t.length} chars)`;
 function boundRecon(reconId: string, gaps: unknown[], base: string[]) {
   const core = coreSha({ schema: CAMPAIGN_SCHEMA_IDS.recon, reconId, gaps, findings: [], citations: base });
   const citations = [...base, `recon-sha256:${reconId}:${core}`];
@@ -486,8 +489,8 @@ describe("proof-check.mjs: a complete run", () => {
     expect(json.notTheProof).toEqual([]);
     expect(step(json, "decisions").seq).toBe(seqOf(f, (e) => e.trigger === OperatorVerbs.decide));
     expect(step(json, "jit-summon").seq).toBe(seqOf(f, (e) => e.trigger === AgentOps.summon));
-    expect(step(json, "jit-summon").evidence.join(" ")).toContain('recorded gap "index diff" with candidate skill-c');
-    expect(step(json, "recover-reopen").evidence.join(" ")).toContain("why: `npm test` exited 1 for unit u1");
+    expect(step(json, "jit-summon").evidence.join(" ")).toContain(`recorded gap ${digestOf("index diff")} with candidate skill-c`);
+    expect(step(json, "recover-reopen").evidence.join(" ")).toContain(`why: the charter acceptance command ${digestOf("npm test")} exited 1 for unit u1`);
     expect(step(json, "recover-reopen").evidence.join(" ")).toContain("decision RECOVER: recoverCount 1 of 2 (charter bound)");
     expect(step(json, "resume-queue").seq).toBe(f.entries.length - 1);
     expect(step(json, "compaction").seq).toBe(seqOf(f, (e) => e.trigger === AgentOps.next && e.workUnit === "u1"));
@@ -506,7 +509,7 @@ describe("proof-check.mjs: a complete run", () => {
     const { status, json } = withLog((r) => r, { summon: "planned" }, { omit: ["unplanned"] });
     expect(missingIds(json)).toEqual([]);
     expect(status).toBe(0);
-    expect(step(json, "jit-summon").evidence.join(" ")).toContain('recorded gap "retrieval index refresh" with candidate skill-a');
+    expect(step(json, "jit-summon").evidence.join(" ")).toContain(`recorded gap ${digestOf("retrieval index refresh")} with candidate skill-a`);
     expect(step(json, "jit-summon").evidence.join(" ")).toContain("is in the approved manifest of r1 (charter.json, verified against the trace), so the summon itself is not a trace entry");
   });
 });
@@ -1043,7 +1046,7 @@ describe("proof-check.mjs: the total join", () => {
       const i = callIndex(r, AgentOps.incident);
       r[i] = { type: "assistant", message: { content: [{ ...r[i]!.message.content[0], input: { op: "frobnicate" } }] } };
       return r;
-    }, /a campaign call with op frobnicate succeeded/);
+    }, /a campaign call with op sha256:[0-9a-f]{12} \(10 chars\) succeeded/);
     rejected((r) => {
       const i = callIndex(r, AgentOps.incident);
       r[i] = { type: "assistant", message: { content: [{ ...r[i]!.message.content[0], input: { op: AgentOps.status } }] } };
@@ -1060,8 +1063,8 @@ describe("proof-check.mjs: step evidence (round 3)", () => {
   });
   it("lenses: a status outside the vocabulary, or an empty one, is MISSING", () => {
     const bad = (status: unknown) => [{ gapIndex: 0, query: "index diff", ...gapLenses(), candidates: [{ id: "skill-c", ...lenses(), lane: { status } }] }];
-    expect(step(withLog((r) => r, {}, { gapReconGaps: bad("absent-made-up") }).json, "lenses").reason).toMatch(/lane lens has status "absent-made-up", not one the vocabulary allows/);
-    expect(step(withLog((r) => r, {}, { gapReconGaps: bad("") }).json, "lenses").reason).toMatch(/lane lens has status "", not one/);
+    expect(step(withLog((r) => r, {}, { gapReconGaps: bad("absent-made-up") }).json, "lenses").reason).toContain(`lane lens has status ${digestOf("absent-made-up")}, not one the vocabulary allows`);
+    expect(step(withLog((r) => r, {}, { gapReconGaps: bad("") }).json, "lenses").reason).toContain(`lane lens has status ${digestOf("")}, not one`);
     const f = writeSession();
     const records = harnessRecords(f, { summon: { result: { summoned: [{ id: "skill-c" }], digest: { state: CampaignStates.executing }, sessionRoot: f.root, arbor: { publicationState: "", note: "n" } } } });
     expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "lenses").reason).toMatch(/no Arbor disclosure with a publication state the vocabulary allows/);
@@ -1162,7 +1165,7 @@ describe("proof-check.mjs: round 5 (Terra round 4)", () => {
     const record = (extra: Entry) => ({ decideExtra: { operatorEntry: { ...PRODUCT_DECIDE_RECORD, ...extra } } });
     expect(notProof(withLog((r) => r, record({ decision: "decline" })))).toContain("accepted operator record decision decline disagrees with the trace (approve)");
     expect(notProof(withLog((r) => r, record({ charterRevision: 2 })))).toContain("accepted operator record charterRevision disagrees with the trace");
-    expect(notProof(withLog((r) => r, record({ note: "x" })))).toContain("operator record field note is not in the mapping");
+    expect(notProof(withLog((r) => r, record({ note: "x" })))).toContain(`operator record field ${digestOf("note")} is not in the mapping`);
     expect(notProof(withLog((r) => r, record({ charterSha256: "0".repeat(64) })))).toContain("accepted operator record charterSha256 disagrees with charter.json");
     expect(notProof(withLog((r) => r, record({ elicitationAction: "decline" })))).toContain("accepted operator record whose form was not accepted");
     expect(notProof(withLog((r) => r, { decideExtra: { decision: "decline" } }))).toContain("operator result decision disagrees with its record");
@@ -2125,6 +2128,48 @@ describe("proof-check.mjs: round 14 (/code-review of aa47673)", () => {
     });
     expect(shifted).toEqual({ valid: false, error: "--campaign-explain did not explain exactly entries 0..n-1" });
     expect(fold(f.tracePath, { run: (flag: string, path: string) => { const r = real(flag, path); return { status: r.status, stdout: r.stdout, stderr: r.stderr }; } }).valid).toBe(true);
+  });
+});
+
+describe("proof-check.mjs: round 15 (/code-review of 112093e): the output carries no text from the run", () => {
+  it("a product run whose goal, gaps, acceptance command, packet, answer and summon query carry a marker: the marker is in no output", async () => {
+    const M = "PRIVATE-MARKER-7f3a";
+    const pr = await ProductRun.start();
+    dirs.push(pr.parent);
+    pr.prompt(`/skill-ultra ${M}`);
+    await pr.campaign({ op: "open", goal: `Close ${M}`, workUniverse: [`packages/${M}`], repositories: ["gaia-research/gaia-skill-heaven"], acceptanceCommands: [`npm test -- ${M}`], humanOnlyOperations: ["merge"], stopConditions: [`${M} boundary`] });
+    const recon = await pr.campaign({ op: "recon", gaps: [`security audit ${M}`, "typescript verify"] });
+    const g = recon.recon as { reconId: string; gaps: { candidates: { cardRef: string }[] }[] };
+    await pr.campaign({ op: "propose", reconId: g.reconId, arsenal: [{ id: "u1", cardRef: g.gaps[0]!.candidates[0]!.cardRef }, { id: "u2", cardRef: g.gaps[1]!.candidates[0]!.cardRef }], recoverLimit: 2, reopenLimit: 1, sessionRetention: 3 });
+    await pr.campaign({ op: "decide" }, approve);
+    pr.prompt("Continue.");
+    await pr.transition("compact");
+    await pr.campaign({ op: "next" });
+    await pr.campaign({ op: "report", unitId: "u1", outcome: "fail", command: `npm test -- ${M}`, exitCode: 1, output: `1 failed ${M}` });
+    await pr.campaign({ op: "recon", gaps: [`index diff ${M}`], workUnit: "u1" });
+    await pr.summonUnplanned(`index diff ${M}`, "ops/index-diff", "u1");
+    await pr.transition("resume");
+    await pr.campaign({ op: "incident", packet: { ...PRODUCT_PACKET, whatWasAttempted: `tried ${M}` } });
+    await pr.campaign({ op: "answer" }, answerWith(`answer ${M}`));
+    await pr.campaign({ op: "next" });
+    const log = pr.writeLog();
+    const text = run([pr.root, "--harness-log", log]);
+    expect(text.status).toBe(0);
+    expect(text.out).toMatch(/^Verdict: every §8 step has its entry \(13 of 13\)$/m);
+    expect(text.out).not.toContain(M);
+    expect(text.out).toContain(`recorded gap ${digestOf(`index diff ${M}`)}`);
+    expect(text.out).toContain(`query ${digestOf(`index diff ${M}`)}`);
+    expect(text.out).toContain(`acceptance command ${digestOf(`npm test -- ${M}`)} exited 1`);
+    expect(text.out).toMatch(/explain: sha256:[0-9a-f]{12} \(\d+ chars\)/);
+    expect(run([pr.root, "--harness-log", log, "--json"]).out).not.toContain(M);
+    // An unknown op a call names is shown as a digest in the rejection.
+    const renamed = pr.records.map((x) => {
+      const c = x.type === "assistant" ? (x.message as { content: Entry[] }).content[0] : undefined;
+      return c?.input?.op === "incident" ? { ...x, message: { content: [{ ...c, input: { op: `op-${M}` } }] } } : x;
+    });
+    const rejected = run([pr.root, "--harness-log", pr.writeLog("renamed.jsonl", renamed), "--json"]);
+    expect(JSON.parse(rejected.out).harnessError).toMatch(/a campaign call with op sha256:[0-9a-f]{12} \(\d+ chars\) succeeded/);
+    expect(rejected.out).not.toContain(M);
   });
 });
 
