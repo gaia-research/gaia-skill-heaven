@@ -415,7 +415,7 @@ Re-run on the rebuilt bundle at this HEAD, which includes the merged summon gate
 
 ### Results (n = 3 per cell; 6/6 attempted summons refused, no pass-through)
 
-Every post-transition `summon` the server logged was answered `isError: true`, `error.code: "charter-excluded"`, `campaignState: "EXECUTING"`. One further `P3-resume` run, kept as [p3-resume-na1](probes/u7/logs/p3-resume-na1.cmd.txt) (logs `p3-resume-na1.*`), is **not** counted: the agent itself declined to call `summon` (it asked the person what to do, the turn has no tool_use and the server logged no call), so it is not a trial of the gate. It was replaced by a further run recorded as `P3-resume` r2. The no-attempt record is checked by `check-records.mjs` (no call in the server log, no tool_use in the receipt, Haiku turn). Denominator: 7 post-resume runs started, 6 attempted the summon, 6 refused.
+Every post-transition `summon` the server logged was answered `isError: true`, `error.code: "charter-excluded"`, `campaignState: "EXECUTING"`. One further `P3-resume` run, kept as [p3-resume-na1](probes/u7/logs/p3-resume-na1.cmd.txt) (logs `p3-resume-na1.*`), is **not** counted: the agent itself declined to call `summon` (it asked the person what to do, the turn has no tool_use and the server logged no call), so it is not a trial of the gate. It was replaced by a further run recorded as `P3-resume` r2. The no-attempt record is checked by `check-records.mjs` (no call in the server log, no tool_use in the receipt, Haiku turn). Denominator: 7 post-transition runs started (3 after `/compact`, 4 after resume, one of them the no-attempt record); 6 attempted the summon (3 + 3), 6 refused.
 
 | Cell | Mode | Run | Observed signal |
 |---|---|---:|---|

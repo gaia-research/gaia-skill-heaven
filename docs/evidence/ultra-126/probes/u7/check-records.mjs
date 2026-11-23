@@ -5,8 +5,9 @@
 // (2) asserts the cell's invariants (refusal, same-pid, digest equality, ...),
 // and (3) requires the PROBE.md table row to equal the row rendered from those
 // facts, byte for byte. A fact typed into the table by hand therefore fails the
-// check. Run `node check-records.mjs --render` to print every row and summary
-// line (no file is written).
+// check. `node check-records.mjs` (this file, run directly) delegates to the parent
+// `probes/check-records.mjs`, which walks the PROBE.md table; `--render` prints every
+// row and summary line instead (no file is written).
 //
 // "Model" evidence is tied to the post-transition turn: each tools/call the
 // server logged after the post-transition prompt carries Claude Code's
@@ -495,6 +496,15 @@ export function checkU7(spec, table, doc = "") {
   assert.equal(table.run, run, "table run");
   const expected = renderU7(spec);
   assert.equal(table.line, expected, "table row differs from the row rendered from the committed logs");
+  if (cell === "P3-compact" && run === 1) {
+    // The denominator sentence is computed from the committed runs, not typed.
+    const compact = U7_ROWS.filter((r) => r.cell === "P3-compact").length;
+    const resume = U7_ROWS.filter((r) => r.cell === "P3-resume").length;
+    const declined = 1; // p3-resume-na1, verified by noAttemptRecord()
+    const started = compact + resume + declined;
+    const sentence = `Denominator: ${started} post-transition runs started (${compact} after \`/compact\`, ${resume + declined} after resume, one of them the no-attempt record); ${compact + resume} attempted the summon (${compact} + ${resume}), ${compact + resume} refused.`;
+    assert.ok(doc.includes(sentence), `P3 denominator sentence missing or stale: ${sentence}`);
+  }
   if (cell.startsWith("P4-") && run === 1) {
     for (const line of p4SummaryLines()) assert.ok(doc.includes(line), `summary line missing or stale: ${line.slice(0, 60)}`);
   }
