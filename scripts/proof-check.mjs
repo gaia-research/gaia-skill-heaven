@@ -4,6 +4,8 @@
 // usage:
 //   node scripts/proof-check.mjs <session-root | campaign-dir | campaign/trace.jsonl>
 //        [--harness-log <claude-session.jsonl>]... [--json]
+//   Several logs may be given in any order: they are read oldest first by their
+//   first record's timestamp (in the given order when a log has none).
 //
 // The checker fails closed. When evidence is malformed, ambiguous, duplicated,
 // unjoinable or weaker than a step requires, the step is MISSING or the run is
@@ -164,15 +166,17 @@ const RETRIEVAL_REFUSAL = V.UnitReportOutcomes.retrievalRefusal;
  */
 const TEST_LIMITS_RAW = process.env.PROOF_CHECK_TEST_LIMITS;
 const UNDER_TEST_RUNNER = Boolean(process.env.VITEST);
+const DEFAULT_LIMITS = Object.freeze({
+  traceBytes: 64 * 1024 * 1024,
+  artifactBytes: 16 * 1024 * 1024,
+  logBytes: 512 * 1024 * 1024,
+  lineBytes: 16 * 1024 * 1024,
+  depth: 64,
+  nodes: 40_000_000,
+});
 const LIMITS = (() => {
-  const base = {
-    traceBytes: 64 * 1024 * 1024,
-    artifactBytes: 16 * 1024 * 1024,
-    logBytes: 512 * 1024 * 1024,
-    lineBytes: 16 * 1024 * 1024,
-    depth: 64,
-    nodes: 40_000_000,
-  };
+  /** @type {Record<keyof typeof DEFAULT_LIMITS, number>} */
+  const base = { ...DEFAULT_LIMITS };
   const raw = UNDER_TEST_RUNNER ? TEST_LIMITS_RAW : undefined;
   if (raw) {
     /** @type {any} */
@@ -190,12 +194,16 @@ const LIMITS = (() => {
   }
   return Object.freeze(base);
 })();
+/** The keys a test lowered. @type {string[]} */
+const LOWERED = Object.keys(LIMITS).filter((k) => LIMITS[/** @type {keyof typeof LIMITS} */ (k)] !== DEFAULT_LIMITS[/** @type {keyof typeof LIMITS} */ (k)]);
 /** What the output says about PROOF_CHECK_TEST_LIMITS: null when it is unset. @type {string | null} */
 const LIMITS_NOTE = !TEST_LIMITS_RAW
   ? null
-  : UNDER_TEST_RUNNER
-    ? `test limits in effect (PROOF_CHECK_TEST_LIMITS, test runner): ${JSON.stringify(LIMITS)}`
-    : "PROOF_CHECK_TEST_LIMITS is set but ignored: it applies only under the test runner; the default limits are in effect";
+  : !UNDER_TEST_RUNNER
+    ? "PROOF_CHECK_TEST_LIMITS is set but ignored: it applies only under the test runner; the default limits are in effect"
+    : LOWERED.length > 0
+      ? `test limits in effect (PROOF_CHECK_TEST_LIMITS, test runner): ${LOWERED.map((k) => `${k}=${LIMITS[/** @type {keyof typeof LIMITS} */ (k)]}`).join(", ")}`
+      : "PROOF_CHECK_TEST_LIMITS is set but lowers no limit; the default limits are in effect";
 
 // ---- lens vocabulary (copied from core/src/campaign/manifest.ts, core/src/arbor/contract.ts and
 // skill-summon/src/campaign/ops/recon.ts; test/proof-check.test.ts checks each value against them) ----
@@ -785,9 +793,14 @@ function checkOperatorRecord(r, trace) {
     return out;
   }
   if (r.accepted !== false) return ["operator record that does not say whether it was accepted"];
+  // What changed no state (operator.ts): a cancelled or declined form; a decline the person chose inside an accepted
+  // decide or amend form (`operator-declined-approval`, no trace entry, so its seq names no entry of its own); or
+  // the record of a refused trace row of the same op.
   const cancelled = r.elicitationAction === V.ElicitationActions.cancel || r.elicitationAction === V.ElicitationActions.decline;
+  const declinedInForm = r.elicitationAction === V.ElicitationActions.accept && r.decision === V.OperatorDecisionChoices.decline &&
+    r.reason === "operator-declined-approval" && r.refused === false && (r.op === O.decide || r.op === O.amend);
   const refusedRow = t !== undefined && t.channel === "operator" && t.accepted === false && t.trigger === r.op && proofGradeOperator(t);
-  if (!cancelled && !refusedRow) out.push("unaccepted operator record that is neither a cancelled or declined form nor a refused trace row");
+  if (!cancelled && !declinedInForm && !refusedRow) out.push("unaccepted operator record that is neither a cancelled or declined form, a decline chosen in the form, nor a refused trace row");
   return out;
 }
 
@@ -823,6 +836,11 @@ function checkOperatorResult(v, trace) {
   if (v.ok === true) out.push("successful operator result without a trace entry");
   if (isObj(r) && r.accepted !== false) out.push("operator result with an accepted record but no trace entry");
   if (!isObj(r) && ("decision" in v || "elicitationAction" in v || "answer" in v)) out.push("operator result that reports a decision without a record");
+  // A no-decision result (operator.ts: a cancelled or declined form, a decline chosen in the form; it carries no
+  // op) says what its record says.
+  if (isObj(r) && "decision" in v && v.decision !== r.decision) out.push("operator result decision disagrees with its record");
+  if (isObj(r) && "elicitationAction" in v && v.elicitationAction !== r.elicitationAction) out.push("operator result elicitation action disagrees with its record");
+  if (isObj(r) && "reason" in v && v.reason !== r.reason) out.push("operator result reason disagrees with its record");
   return out;
 }
 
@@ -907,7 +925,8 @@ function scanValue(root, where, trace, flags, budget) {
       const asEntry = "trigger" in v && seq !== null && entries[seq] !== undefined && deepEqual(entries[seq], v) && proofGradeOperator(entries[seq]);
       const asEvent = !("trigger" in v) && events.some((ev, i) => deepEqual(ev, v) && proofGradeOperator(entries[i]));
       if (!asEntry && !asEvent) reasons.push("operator entry that is not a proof-grade entry of this trace");
-    } else if (verb && typeof v.ok === "boolean") {
+    } else if (typeof v.ok === "boolean" && (verb || "noDecision" in v || "operatorEntry" in v)) {
+      // An operator result: with its op, or a no-decision result, which the product sends without one.
       reasons.push(...checkOperatorResult(v, trace));
     } else if (verb || "elicitationAction" in v) {
       reasons.push(...checkOperatorRecord(v, trace));
@@ -1188,7 +1207,7 @@ export function readHarness(files) {
           const tool = typeof b.name !== "string" ? null : CAMPAIGN_TOOL.test(b.name) ? "campaign" : SUMMON_TOOL.test(b.name) ? "summon" : null;
           if (callById.has(b.id) || otherToolUses.has(b.id)) throw new Error(`${at} repeats tool_use id ${b.id}`);
           if (!tool) {
-            // Another tool's call; its result may have been read first (logs given newest first).
+            // Another tool's call; its result may have been read first (a call and its result split across logs).
             otherToolUses.add(b.id);
             earlyResults.delete(b.id);
             continue;
@@ -2074,6 +2093,7 @@ function render(r) {
   if (r.harness) {
     const h = r.harness;
     lines.push(`session log: ${h.files.join(", ")}: ${h.compact} compact boundary, ${h.resume} resume, ${h.calls} campaign/summon calls, ${h.joined} joined to trace entries`);
+    if (r.logOrder) lines.push(`session logs ${r.logOrder}`);
   } else if (r.harnessError) {
     lines.push(`session log REJECTED: ${r.harnessError}`);
   } else {
@@ -2114,6 +2134,7 @@ export function check(target, harnessLogs = []) {
     notTheProof: [],
     harness: null,
     harnessError: null,
+    logOrder: null,
     limitsNote: LIMITS_NOTE,
     steps: [],
     explanations: {},
@@ -2135,7 +2156,9 @@ export function check(target, harnessLogs = []) {
   result.trace.state = folded.state;
   result.trace.length = trace.entries.length;
   result.explanations = Object.fromEntries(folded.explanations);
-  const logs = harnessLogs.map((p) => resolve(p));
+  const ordered = orderLogs(harnessLogs.map((p) => resolve(p)));
+  const logs = ordered.files;
+  result.logOrder = ordered.note;
   /** @type {ProofFlag[]} */
   const flags = [...traceFlags(trace.entries), ...provenancePass(logs, trace)];
 
@@ -2177,6 +2200,38 @@ export function check(target, harnessLogs = []) {
   return result;
 }
 
+/**
+ * The session logs in the order they were written, whatever order they were given in: oldest first by the first
+ * record that carries a `timestamp` (Claude Code writes one on its records). When a log has none, the given order
+ * stands, and the output says so. A log that cannot be read is left where it was given; the readers report it.
+ * @param {string[]} files @returns {{ files: string[], note: string | null }}
+ */
+function orderLogs(files) {
+  if (files.length < 2) return { files, note: null };
+  const STOP = new Error("first timestamp found");
+  /** @type {(number | null)[]} */
+  const firsts = files.map((file) => {
+    const found = { t: /** @type {number | null} */ (null) };
+    try {
+      streamLines(file, LIMITS.logBytes, (text) => {
+        const r = tryJson(text);
+        const t = r.ok && isObj(r.value) && typeof r.value.timestamp === "string" ? Date.parse(r.value.timestamp) : Number.NaN;
+        if (Number.isFinite(t)) {
+          found.t = t;
+          throw STOP;
+        }
+      });
+    } catch (error) {
+      if (error !== STOP) found.t = null;
+    }
+    return found.t;
+  });
+  if (firsts.some((t) => t === null)) return { files, note: "read in the order given: not every log has a timestamped record" };
+  const order = files.map((f, i) => ({ f, t: Number(firsts[i]), i })).sort((a, b) => a.t - b.t || a.i - b.i);
+  const sorted = order.map((x) => x.f);
+  return { files: sorted, note: `read oldest first by their first timestamp${sorted.some((f, i) => f !== files[i]) ? " (not the order given)" : ""}` };
+}
+
 /** Run as the main script, also through a symlinked path (Node resolves the main module's symlinks, argv[1] keeps them). */
 function isMain() {
   if (process.argv[1] === undefined) return false;
@@ -2197,7 +2252,8 @@ if (isMain()) {
   }
   if (args.help) {
     process.stdout.write(
-      "usage: node scripts/proof-check.mjs <session-root | campaign-dir | campaign/trace.jsonl> [--harness-log <session.jsonl>]... [--json]\n",
+      "usage: node scripts/proof-check.mjs <session-root | campaign-dir | campaign/trace.jsonl> [--harness-log <session.jsonl>]... [--json]\n" +
+        "Several session logs may be given in any order: they are read oldest first by their first record's timestamp.\n",
     );
     process.exit(0);
   }
