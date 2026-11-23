@@ -18935,7 +18935,7 @@ var JevDecisionBackend = class {
     const fallbackOptions = overrideFloor !== void 0 && overrideFloor !== null ? {
       ...options,
       ranked: ranked.filter(
-        (hit) => hit.matchKind === "exact" || hit.score >= overrideFloor
+        (hit) => withholdReason(hit.doc, surface) !== null || hit.matchKind === "exact" || hit.score >= overrideFloor
       )
     } : options;
     const candidatesToEvaluate = floorGated.slice(0, this.maxCandidates);
@@ -31171,7 +31171,9 @@ import {
   open as open5,
   readdir as readdir5,
   rename as rename4,
-  rm as rm7
+  rm as rm7,
+  rmdir,
+  unlink as unlink2
 } from "node:fs/promises";
 import path8 from "node:path";
 
@@ -31363,7 +31365,7 @@ var SKILL_INDEX_CACHE_SCHEMA = "gaia.tree-cache-index/v1";
 var ARBOR_CACHE_SCHEMA = "gaia.tree-cache-arbor/v1";
 var SKILL_INDEX_CACHE_FILE = "skill-index.json";
 var ARBOR_CACHE_FILE = "arbor-publication.json";
-var WRITE_LOCK_FILE = ".write.lock";
+var WRITE_LOCK_DIR = ".write.lock";
 var DARWIN_O_NOFOLLOW_ANY = 536870912;
 var inProcessWriteQueues = /* @__PURE__ */ new Map();
 var TreeCache = class {
@@ -31593,28 +31595,69 @@ var TreeCache = class {
     }
   }
   async #withCrossProcessLock(dirHandle, dirStat, fn) {
-    const lockPath = descriptorChildPath(dirHandle, dirStat, WRITE_LOCK_FILE);
-    const lockFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | noFollowOpenFlag();
-    let lockHandle;
-    for (let attempt = 0; attempt < 200; attempt++) {
-      try {
-        lockHandle = await open5(lockPath, lockFlags, 384);
-        break;
-      } catch (err) {
-        if (err.code !== "EEXIST") throw err;
-        await new Promise((r) => setTimeout(r, 5));
-      }
-    }
-    if (!lockHandle) {
-      return false;
-    }
+    const lockDirPath = descriptorChildPath(dirHandle, dirStat, WRITE_LOCK_DIR);
+    const token = randomUUID4();
+    const markerName = `pid-${process.pid}-${token}`;
+    const stagingName = `.lock-${process.pid}-${token}`;
+    const stagingDirPath = descriptorChildPath(dirHandle, dirStat, stagingName);
+    const createFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | noFollowOpenFlag();
+    await mkdir6(stagingDirPath, { mode: 448 });
     try {
-      return await fn();
+      const mh = await open5(`${stagingDirPath}/${markerName}`, createFlags, 384);
+      try {
+        await mh.writeFile(`${process.pid}
+`, "utf8");
+      } finally {
+        await mh.close();
+      }
+      let acquired = false;
+      for (let attempt = 0; attempt < 200; attempt++) {
+        try {
+          await rename4(stagingDirPath, lockDirPath);
+          acquired = true;
+          break;
+        } catch (err) {
+          const code = err.code;
+          if (code !== "ENOTEMPTY" && code !== "EEXIST" && code !== "EBUSY") {
+            throw err;
+          }
+          await this.#evictDeadLockMarkers(lockDirPath);
+          await new Promise((r) => setTimeout(r, 5));
+        }
+      }
+      if (!acquired) {
+        return false;
+      }
+      try {
+        return await fn();
+      } finally {
+        await unlink2(`${lockDirPath}/${markerName}`).catch(() => {
+        });
+        await rmdir(lockDirPath).catch(() => {
+        });
+      }
     } finally {
-      await lockHandle.close().catch(() => {
+      await unlink2(`${stagingDirPath}/${markerName}`).catch(() => {
       });
-      await rm7(lockPath, { force: true }).catch(() => {
+      await rmdir(stagingDirPath).catch(() => {
       });
+    }
+  }
+  async #evictDeadLockMarkers(lockDirPath) {
+    let entries;
+    try {
+      entries = await readdir5(lockDirPath, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const match = /^pid-(\d+)-[0-9a-f-]+$/iu.exec(entry.name);
+      if (!match) continue;
+      const ownerPid = Number(match[1]);
+      if (!isProcessLive2(ownerPid)) {
+        await unlink2(`${lockDirPath}/${entry.name}`).catch(() => {
+        });
+      }
     }
   }
   async #pruneStaleTempFiles(dirHandle, dirStat) {
@@ -31626,8 +31669,10 @@ var TreeCache = class {
       return;
     }
     for (const entry of entries) {
-      if (!entry.name.startsWith(".tmp-")) continue;
-      const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
+      if (!entry.name.startsWith(".tmp-") && !entry.name.startsWith(".lock-")) {
+        continue;
+      }
+      const pid = Number(/^\.(?:tmp|lock)-(\d+)-/u.exec(entry.name)?.[1]);
       if (!isProcessLive2(pid)) {
         await rm7(descriptorChildPath(dirHandle, dirStat, entry.name), {
           recursive: true,
@@ -31771,8 +31816,8 @@ async function resolveIndex(options = {}) {
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
-    if (!configured.legacy && (sameSource(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(configured.sourceUrl, canonicalTreeBaseUrl))) {
-      return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
+    if (!configured.legacy && (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl))) {
+      return resolveDefaultTreeIndex(options, environment, configured.sourceUrl);
     }
     return loadResolvedSource(configured, configured.sourceUrl);
   }
@@ -31785,10 +31830,10 @@ async function resolveIndex(options = {}) {
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   const expanded = expandSource(requested);
-  if (sameSource(expanded, DEFAULT_SKILL_SOURCE)) {
+  if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
-  if (sameSource(expanded, canonicalTreeBaseUrl)) {
+  if (sameTreeBaseUrl(expanded, canonicalTreeBaseUrl)) {
     return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
@@ -31878,7 +31923,7 @@ async function fetchJsonWithTimeout(url, fetchFn, timeoutMs) {
   }
 }
 function isCanonicalTreeIndex(index, treeBaseUrl = DEFAULT_SKILL_SOURCE) {
-  return (sameSource(index.source, DEFAULT_SKILL_SOURCE) || sameSource(index.source, treeBaseUrl)) && Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"));
+  return (sameTreeBaseUrl(index.source, DEFAULT_SKILL_SOURCE) || sameTreeBaseUrl(index.source, treeBaseUrl)) && Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"));
 }
 async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resolveCanonicalTreeBaseUrl(environment)) {
   const fetchFn = options.fetchFn ?? fetch;
@@ -31963,7 +32008,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
   }
   try {
     const cached4 = await cache.readSkillIndex();
-    if (cached4 && sameSource(cached4.source, treeBaseUrl)) {
+    if (cached4 && sameTreeBaseUrl(cached4.source, treeBaseUrl)) {
       return {
         index: cached4.index,
         source: treeBaseUrl,
@@ -32045,6 +32090,22 @@ function expandSource(value) {
 }
 function sameSource(left, right) {
   return canonical(left) === canonical(right);
+}
+function sameTreeBaseUrl(left, right) {
+  return canonicalTreeBase(left) === canonicalTreeBase(right);
+}
+function canonicalTreeBase(value) {
+  const trimmed = expandSource(value).trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 47) end -= 1;
+  const stripped = trimmed.slice(0, end);
+  try {
+    const parsed = new URL(stripped);
+    const pathname = parsed.pathname.replace(/\/+$/u, "");
+    return `${parsed.protocol.toLocaleLowerCase("en-US")}//${parsed.host.toLocaleLowerCase("en-US")}${pathname}`;
+  } catch {
+    return stripped.toLocaleLowerCase("en-US");
+  }
 }
 function canonical(value) {
   const trimmed = expandSource(value).trim();

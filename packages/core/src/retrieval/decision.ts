@@ -227,7 +227,10 @@ export class JevDecisionBackend implements DecisionBackend {
         ? {
             ...options,
             ranked: ranked.filter(
-              (hit) => hit.matchKind === "exact" || hit.score >= overrideFloor,
+              (hit) =>
+                withholdReason(hit.doc, surface) !== null ||
+                hit.matchKind === "exact" ||
+                hit.score >= overrideFloor,
             ),
           }
         : options;

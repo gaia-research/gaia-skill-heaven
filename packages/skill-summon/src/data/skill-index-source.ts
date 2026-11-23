@@ -168,10 +168,10 @@ export async function resolveIndex(
     }
     if (
       !configured.legacy &&
-      (sameSource(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
-        sameSource(configured.sourceUrl, canonicalTreeBaseUrl))
+      (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
+        sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl))
     ) {
-      return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
+      return resolveDefaultTreeIndex(options, environment, configured.sourceUrl);
     }
     return loadResolvedSource(configured, configured.sourceUrl);
   }
@@ -185,10 +185,10 @@ export async function resolveIndex(
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   const expanded = expandSource(requested);
-  if (sameSource(expanded, DEFAULT_SKILL_SOURCE)) {
+  if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
-  if (sameSource(expanded, canonicalTreeBaseUrl)) {
+  if (sameTreeBaseUrl(expanded, canonicalTreeBaseUrl)) {
     return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
@@ -301,8 +301,8 @@ export function isCanonicalTreeIndex(
   treeBaseUrl: string = DEFAULT_SKILL_SOURCE,
 ): boolean {
   return (
-    (sameSource(index.source, DEFAULT_SKILL_SOURCE) ||
-      sameSource(index.source, treeBaseUrl)) &&
+    (sameTreeBaseUrl(index.source, DEFAULT_SKILL_SOURCE) ||
+      sameTreeBaseUrl(index.source, treeBaseUrl)) &&
     Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"))
   );
 }
@@ -404,7 +404,7 @@ async function resolveDefaultTreeIndex(
   // (c) Persisted Tree cache in `payloadCacheRoot()/tree-cache`.
   try {
     const cached = await cache.readSkillIndex();
-    if (cached && sameSource(cached.source, treeBaseUrl)) {
+    if (cached && sameTreeBaseUrl(cached.source, treeBaseUrl)) {
       return {
         index: cached.index,
         source: treeBaseUrl,
@@ -506,6 +506,24 @@ export function expandSource(value: string): string {
 
 function sameSource(left: string, right: string): boolean {
   return canonical(left) === canonical(right);
+}
+
+export function sameTreeBaseUrl(left: string, right: string): boolean {
+  return canonicalTreeBase(left) === canonicalTreeBase(right);
+}
+
+function canonicalTreeBase(value: string): string {
+  const trimmed = expandSource(value).trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 0x2f) end -= 1;
+  const stripped = trimmed.slice(0, end);
+  try {
+    const parsed = new URL(stripped);
+    const pathname = parsed.pathname.replace(/\/+$/u, "");
+    return `${parsed.protocol.toLocaleLowerCase("en-US")}//${parsed.host.toLocaleLowerCase("en-US")}${pathname}`;
+  } catch {
+    return stripped.toLocaleLowerCase("en-US");
+  }
 }
 
 function canonical(value: string): string {

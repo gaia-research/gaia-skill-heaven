@@ -220,11 +220,18 @@ describe("decide", () => {
     // Mixed-score fallback regression: with explicit floor 80 and scores 100 and 70,
     // a Jev failure fallback must not admit the 70-score candidate via the relevance band.
     const doc = index.docs.find((entry) => entry.id === "someone/profiler") as never;
+    const withheldDoc = index.docs.find((entry) => entry.id === "someone/unreachable") as never;
     const mixedRanked: ScoredSkill[] = [
       { doc, score: 100, matchKind: "ranked", matchedTerms: [] },
       {
         doc: { ...(doc as object), id: "someone/runner-up", name: "Runner Up" } as never,
         score: 70,
+        matchKind: "ranked",
+        matchedTerms: [],
+      },
+      {
+        doc: withheldDoc,
+        score: 50,
         matchKind: "ranked",
         matchedTerms: [],
       },
@@ -247,5 +254,8 @@ describe("decide", () => {
     expect(fallbackMixed.backend).toBe("fallback");
     expect(fallbackMixed.floor).toBe(80);
     expect(fallbackMixed.admitted.map((h) => h.doc.id)).toEqual(["someone/profiler"]);
+    expect(fallbackMixed.filtered.find((f) => f.id === "someone/unreachable")?.why).toMatch(
+      /not installable/,
+    );
   });
 });

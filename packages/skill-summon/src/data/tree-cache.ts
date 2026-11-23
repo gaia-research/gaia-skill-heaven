@@ -8,6 +8,8 @@ import {
   readdir,
   rename,
   rm,
+  rmdir,
+  unlink,
 } from "node:fs/promises";
 import path from "node:path";
 
@@ -32,7 +34,7 @@ const SKILL_INDEX_CACHE_SCHEMA = "gaia.tree-cache-index/v1" as const;
 const ARBOR_CACHE_SCHEMA = "gaia.tree-cache-arbor/v1" as const;
 const SKILL_INDEX_CACHE_FILE = "skill-index.json";
 const ARBOR_CACHE_FILE = "arbor-publication.json";
-const WRITE_LOCK_FILE = ".write.lock";
+const WRITE_LOCK_DIR = ".write.lock";
 const DARWIN_O_NOFOLLOW_ANY = 0x20000000;
 
 const inProcessWriteQueues = new Map<string, Promise<unknown>>();
@@ -350,33 +352,78 @@ export class TreeCache {
     dirStat: { dev: number; ino: number },
     fn: () => Promise<boolean>,
   ): Promise<boolean> {
-    const lockPath = descriptorChildPath(dirHandle, dirStat, WRITE_LOCK_FILE);
-    const lockFlags =
+    const lockDirPath = descriptorChildPath(dirHandle, dirStat, WRITE_LOCK_DIR);
+    const token = randomUUID();
+    const markerName = `pid-${process.pid}-${token}`;
+    const stagingName = `.lock-${process.pid}-${token}`;
+    const stagingDirPath = descriptorChildPath(dirHandle, dirStat, stagingName);
+    const createFlags =
       constants.O_WRONLY |
       constants.O_CREAT |
       constants.O_EXCL |
       noFollowOpenFlag();
-    // Contenders never unlink an existing lock: only the exclusive creator
-    // unlinks its own lock in `finally`. This eliminates both the empty-PID
-    // window and any contender replacement-lock unlink race.
-    let lockHandle: Awaited<ReturnType<typeof open>> | undefined;
-    for (let attempt = 0; attempt < 200; attempt++) {
-      try {
-        lockHandle = await open(lockPath, lockFlags, 0o600);
-        break;
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-        await new Promise((r) => setTimeout(r, 5));
-      }
-    }
-    if (!lockHandle) {
-      return false;
-    }
+
+    // Non-empty directory rename lock:
+    // 1. Create private `stagingDirPath` and populate `pid-<pid>-<token>` inside it FIRST.
+    // 2. `rename(stagingDirPath, lockDirPath)` atomically creates or replaces an EMPTY
+    //    `lockDirPath`, and fails in the kernel with `ENOTEMPTY`/`EEXIST` whenever
+    //    `lockDirPath` contains any marker file.
+    // 3. Stale cleanup only ever unlinks a specific dead `pid-<deadPid>-<deadToken>` file
+    //    and calls `rmdir(lockDirPath)` (never recursive `rm`), so a contender can NEVER
+    //    unlink a live marker or remove a non-empty replacement lock directory.
+    await mkdir(stagingDirPath, { mode: 0o700 });
     try {
-      return await fn();
+      const mh = await open(`${stagingDirPath}/${markerName}`, createFlags, 0o600);
+      try {
+        await mh.writeFile(`${process.pid}\n`, "utf8");
+      } finally {
+        await mh.close();
+      }
+
+      let acquired = false;
+      for (let attempt = 0; attempt < 200; attempt++) {
+        try {
+          await rename(stagingDirPath, lockDirPath);
+          acquired = true;
+          break;
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException).code;
+          if (code !== "ENOTEMPTY" && code !== "EEXIST" && code !== "EBUSY") {
+            throw err;
+          }
+          await this.#evictDeadLockMarkers(lockDirPath);
+          await new Promise((r) => setTimeout(r, 5));
+        }
+      }
+      if (!acquired) {
+        return false;
+      }
+      try {
+        return await fn();
+      } finally {
+        await unlink(`${lockDirPath}/${markerName}`).catch(() => {});
+        await rmdir(lockDirPath).catch(() => {});
+      }
     } finally {
-      await lockHandle.close().catch(() => {});
-      await rm(lockPath, { force: true }).catch(() => {});
+      await unlink(`${stagingDirPath}/${markerName}`).catch(() => {});
+      await rmdir(stagingDirPath).catch(() => {});
+    }
+  }
+
+  async #evictDeadLockMarkers(lockDirPath: string): Promise<void> {
+    let entries;
+    try {
+      entries = await readdir(lockDirPath, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const match = /^pid-(\d+)-[0-9a-f-]+$/iu.exec(entry.name);
+      if (!match) continue;
+      const ownerPid = Number(match[1]);
+      if (!isProcessLive(ownerPid)) {
+        await unlink(`${lockDirPath}/${entry.name}`).catch(() => {});
+      }
     }
   }
 
@@ -392,8 +439,10 @@ export class TreeCache {
       return;
     }
     for (const entry of entries) {
-      if (!entry.name.startsWith(".tmp-")) continue;
-      const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
+      if (!entry.name.startsWith(".tmp-") && !entry.name.startsWith(".lock-")) {
+        continue;
+      }
+      const pid = Number(/^\.(?:tmp|lock)-(\d+)-/u.exec(entry.name)?.[1]);
       if (!isProcessLive(pid)) {
         await rm(descriptorChildPath(dirHandle, dirStat, entry.name), {
           recursive: true,

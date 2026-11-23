@@ -248,5 +248,18 @@ describe("TreeCache (P3-confined persisted Tree reads)", () => {
     }
     expect(totalMpBytes).toBeGreaterThan(0);
     expect(totalMpBytes).toBeLessThanOrEqual(tightMax);
+
+    // Crash recovery: spawn a child process that creates `.write.lock` with its PID marker and exits immediately
+    // without releasing it; verify a subsequent TreeCache write evicts the dead marker, takes over the lock, and succeeds.
+    const crashRoot = await makeTempRoot();
+    const crashCache = new TreeCache({ root: crashRoot, maxBytes: 1024 * 1024 });
+    const lockDir = path.join(crashCache.cacheDir, ".write.lock");
+    await mkdir(lockDir, { recursive: true, mode: 0o700 });
+    await execFileAsync(process.execPath, [
+      "-e",
+      `require("node:fs").writeFileSync(require("node:path").join(${JSON.stringify(lockDir)}, "pid-" + process.pid + "-00000000-0000-0000-0000-000000000000"), process.pid + "\\n", { mode: 0o600 }); process.exit(0);`,
+    ]);
+    expect(await crashCache.writeSkillIndex(index, "https://gaiaskilltree.com")).toBe(true);
+    expect((await crashCache.readSkillIndex())?.index.docs[0]?.id).toBe("acme/check");
   });
 });

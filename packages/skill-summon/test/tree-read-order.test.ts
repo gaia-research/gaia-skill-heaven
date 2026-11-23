@@ -454,6 +454,48 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(explicitDefaultResolved.readPath).toBe("bundled-last-resort");
     expect(explicitDefaultResolved.source).toBe(DEFAULT_SKILL_SOURCE);
 
+    // Configured SKILL_SOURCE=https://gaiaskilltree.com with GAIASKILLTREE_BASE_URL set to another host
+    // must also preserve SKILL_SOURCE rather than redirecting to GAIASKILLTREE_BASE_URL.
+    const configuredDefaultUrls: string[] = [];
+    const configuredDefaultResolved = await resolveIndex({
+      env: {
+        SKILL_SOURCE: DEFAULT_SKILL_SOURCE,
+        GAIASKILLTREE_BASE_URL: customBase,
+        SKILL_SUMMON_CACHE_DIR: cacheRoot,
+      },
+      fetchFn: async (input) => {
+        configuredDefaultUrls.push(String(input));
+        throw new Error("Default Tree offline");
+      },
+      timeoutMs: 100,
+    });
+    expect(configuredDefaultUrls[0]).toBe(`${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`);
+    expect(configuredDefaultResolved.source).toBe(DEFAULT_SKILL_SOURCE);
+
+    // Case-sensitive base paths (`https://example.test/Tree` vs `https://example.test/tree`) must not share cache entries.
+    const caseCacheRoot = await makeTempDir("tree-case-cache-");
+    const upperBase = "https://example.test/Tree";
+    const lowerBase = "https://example.test/tree";
+    const upperIndex = { ...liveIndex, source: upperBase };
+    await resolveIndex({
+      env: { GAIASKILLTREE_BASE_URL: upperBase, SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
+      fetchFn: async (input) => {
+        if (String(input) === `${upperBase}/graph/arbor/skill-index.json`) {
+          return new Response(JSON.stringify(upperIndex), { status: 200 });
+        }
+        return new Response("Not Found", { status: 404 });
+      },
+      timeoutMs: 200,
+    });
+    const lowerOffline = await resolveIndex({
+      env: { GAIASKILLTREE_BASE_URL: lowerBase, SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
+      fetchFn: async () => {
+        throw new Error("Offline");
+      },
+      timeoutMs: 100,
+    });
+    expect(lowerOffline.readPath).toBe("bundled-last-resort");
+
     // Legacy TREE_URL + TREE_NAMED_URL must preserve TREE_NAMED_URL rather than re-resolving generic URL as SKILL_SOURCE.
     const legacyUrls: string[] = [];
     const legacyFetch: typeof fetch = async (input) => {
