@@ -1,46 +1,129 @@
-# Reviewed controller copy (U9 copy gate, test/ultra-proof-gate.test.ts).
-# Every line on a product surface that mentions the controller, verbatim: path<TAB>trimmed line.
+# Reviewed Ultra, campaign and controller copy (U9 copy gate, test/ultra-proof-gate.test.ts).
+# Every line on a scanned surface that mentions Ultra, the campaign or the controller (case-insensitive),
+# verbatim and with its multiplicity: path<TAB>trimmed line, sorted.
 # While docs/evidence/ultra-126/PROOF.md is absent or incomplete, the surfaces must match this list
-# exactly. To change a controller line: read it, confirm it does not say the controller is built,
-# available, released or proven, then update its entry here in the same commit.
-# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 2).
+# exactly. To change such a line: read it, confirm it does not say the controller (or the campaign, or
+# Ultra) is built, available, released or proven, then update its entry here in the same commit.
+# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 3).
+README.md	![Skill Heaven's one line of seven rungs measures skill entropy — how much skill variety and volume enters a session. Zero is the human-led floor, Heaven converges narrowly on the gap, Hell explores widely around it, and Ultra picks the entropy for you, gap by gap.](docs/assets/entropy-ladder.svg)
+README.md	- **One line, not a count.** `zero · low · med · high · xhigh · max · ultra` measures *skill entropy* — a rung names a direction, never a number of skills.
+README.md	Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. There is no second engine or sibling repository.
 README.md	The S-now Ultra controller is deterministic and event-driven: host-runtime behavioral events drive explore/recover, while explicit operator controls manage lifecycle and reopening; absent or malformed events hold. [Controller contract and replay path →](docs/STEERING.md)
+README.md	The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra` once the session is running.
+README.md	zero  ·  low   med  ·  high   xhigh   max  ·  ultra
+README.md	| **Skill Ultra** | `/skill-ultra` | **The model** — direction *and* depth, per gap | Engineers running a fleet of agents, each balancing Heaven against Hell |
+README.md	| `ultra` | Ultra | picks direction and depth for you, gap by gap |
+README.md	└Zero┘   └─Heaven─┘   └────── Hell ──────┘   └Ultra┘
 docs/AGENT-PLUGIN.md	- **Behavior-aware Ultra composition.** The core S-now controller is
+docs/AGENT-PLUGIN.md	N11, N12 or N13, and still carries `P2 | INVARIANT — Hell and ultra are
 docs/AGENT-PLUGIN.md	Ultra remains provisioned with its controller unavailable (#126). Native
+docs/AGENT-PLUGIN.md	`/skill-heaven`, `/skill-hell` and `/skill-ultra` describe the parameters a
+docs/AGENT-PLUGIN.md	`/skill-ultra`; these aliases are not the resource registration names.
+docs/AGENT-PLUGIN.md	`/skill:skill-heaven-runtime-skill-hell`, and `/skill:skill-heaven-runtime-skill-ultra`.
+docs/AGENT-PLUGIN.md	`ultra` was refused as `⛔ UNRATIFIED` in four places while `docs/LADDER-FLOW.md`
+docs/AGENT-PLUGIN.md	behavioral event. Arbor-backed composition and campaign orchestration are
+docs/AGENT-PLUGIN.md	is untrusted and cannot grant itself permissions or authority. Ultra is unchanged:
 docs/AGENT-PLUGIN.md	its controller is not built and this ruling makes no claim about it.
+docs/AGENT-PLUGIN.md	the line refuses — Hell and Ultra are ratified; what is outstanding is
+docs/AGENT-PLUGIN.md	| `/skill-ultra` | `ultra` | picks direction + depth per gap | crown rung, no sub-ladder |
+docs/AGENT-PLUGIN.md	| `ultra` | ultra | the crown rung — picks direction and depth per gap |
+docs/AGENT-PLUGIN.md	│   └── skill-ultra/SKILL.md
+docs/CONTROL-PLANE.md	### 2.4 The Ultra slot — provisioned, not built
 docs/CONTROL-PLANE.md	**State** is what *is*: the entropy reading, skills in session, controller.
 docs/CONTROL-PLANE.md	**Waits:** persisted rung contract · repo loadouts · Ultra controller (#126) ·
+docs/CONTROL-PLANE.md	- **`[ULTRA]` is never replaced by an effective rung.** `now HIGH ›` is a
+docs/CONTROL-PLANE.md	- Campaign progress (`34/118`) renders only from `progress` on a `reported`
 docs/CONTROL-PLANE.md	- The `reported` arm is the binding point for #126. Its controller vocabulary
 docs/CONTROL-PLANE.md	> **Skill Ultra · provisioned.** Controller unavailable — no controller is
+docs/CONTROL-PLANE.md	> choosing direction or depth yet. Ultra is the rung you selected; each summon
 docs/CONTROL-PLANE.md	> is still judged per use. The long-horizon controller is tracked in #126 and is
 docs/CONTROL-PLANE.md	Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· controller unavailable`.
+docs/CONTROL-PLANE.md	Copy, everywhere Ultra appears today:
 docs/CONTROL-PLANE.md	S-now steering controller (`packages/core/src/steering.ts`) is deterministic
+docs/CONTROL-PLANE.md	The line is `zero · low · med · high · xhigh · max · ultra`. The token in
+docs/CONTROL-PLANE.md	`‹‹ ››` direction, `◇/◆` umbrella/Ultra, `×` refusal, `?` unknown/stale,
+docs/CONTROL-PLANE.md	and replayable but is not wired to any session, and the #126 campaign state
 docs/CONTROL-PLANE.md	controller. Nothing computes it.
 docs/CONTROL-PLANE.md	controller:
+docs/CONTROL-PLANE.md	correctness · fixture data in a runtime surface · an Ultra that looks
+docs/CONTROL-PLANE.md	separate field under Ultra (#137 K9).
 docs/CONTROL-PLANE.md	| Is Ultra running? | The Ultra slot — **provisioned, controller unavailable** | everywhere the line renders |
 docs/CONTROL-PLANE.md	| Ultra controller state | #126 campaign state / steering trace | **not built** — slot provisioned |
+docs/CONTROL-PLANE.md	| Ultra fixture | site only | — | — | — | — | — | — |
 docs/CONTROL-PLANE.md	| Ultra selected | `◆ … [ULTRA]` | — | — | "selected ULTRA · controller unavailable" | — | — | — |
+docs/CONTROL-PLANE.md	| `LOW` … `MAX`, `ULTRA` | the rung the user **selected** on the line | observed `/skill-heaven [low\|med]`, `/skill-hell [high\|xhigh\|max]`, `/skill-ultra`, `/skill-zero` | console mod only (observed command) |
 docs/CONTROL-PLANE.md	| ultra | `--sh-ultra` | `#d9b25c` | 179 | `◆`, `ULTRA` — controller, not prestige |
+docs/CONTROL-PLANE.md	| { kind: "reported"; source: "steering-trace" | "campaign"; state; effective?; progress?; transition? }
 docs/CONTROL-PLANE.md	| { kind: "unavailable" }                 // ultra selected, no controller reports state — TODAY
 docs/CONTROL-PLANE.md	◆ entropy ‹‹ [ULTRA] ›› · 3 skills · controller unavailable
+docs/CORE-AND-QUIRKS.md	- `ultra` is ratified (N13); S-now supplies a deterministic event-driven
 docs/CORE-AND-QUIRKS.md	- `ultra` → the crown rung: the controller that picks direction + depth per gap
+docs/CORE-AND-QUIRKS.md	`zero · low · med · high · xhigh · max · ultra`
 docs/CORE-AND-QUIRKS.md	controller, while behavior-aware Arbor composition remains open. The usable
+docs/CORE-AND-QUIRKS.md	routing-eligibility contract. `ultra` is **ratified** (N13) and refuses
+docs/DELIVERY-PLAN.md	`/skill-heaven`, `/skill-hell`, `/skill-ultra`) are on `main`; GitHub Pages is
+docs/DOOR-CONTRACT-MATRIX.md	- `upper-rungs-route-live`: `high`, `xhigh`, `max`, `ultra` exit 2 naming the in-session command; no gate language (N13).
+docs/EVIDENCE.md	### 9. Ultra's provisional thresholds would have walked it to `max`
 docs/EVIDENCE.md	7. **Ultra is specified but not wired into a driver.** The controller and its
+docs/EVIDENCE.md	One rule was added to the Ultra spec that was missing from it: **a `noMatch`
 docs/EVIDENCE.md	and the controller is *more* stable on the same trace (5 rung changes over 80
+docs/EVIDENCE.md	calibration are shipped and tested; `/skill-ultra` carries the procedure for
 docs/EVIDENCE.md	deterministic controller), and one item that is now debt rather than progress —
 docs/EVIDENCE.md	does not contain, so a refused gap holds the rung. Without it the controller
-docs/EVIDENCE.md	| **3 — Ultra** (#111) | Shipped. Controller, calibrated thresholds, stability gate. Superseded intent adds SPEC INV-11: `noMatch` must not drive exploration |
+docs/EVIDENCE.md	| **3 — Ultra** (#111) | Shipped: the historical #111 S-now steering controller (not the #126 campaign controller, which is provisioned, not built), calibrated thresholds, stability gate. Superseded intent adds SPEC INV-11: `noMatch` must not drive exploration |
 docs/EVIDENCE.md	| 3.2 | The controller: EWMA → dead band → dwell → single step, clamped to [low, max] |
+docs/EVIDENCE.md	| 3.4 | Thresholds calibrated from the observed margin distribution, replacing values that would have drifted Ultra to `max` |
+docs/INSTALL-PROFILES.md	| **Core** | The Skill Heaven runtime: the summon engine, Skill Zero, Skill Heaven, Skill Hell and the Skill Ultra surface. | No console package, no persistent HUD, no pane, no console registration. |
+docs/INTENT.md	## 7. Ultra
+docs/INTENT.md	### E. Ultra governs rather than guesses
+docs/INTENT.md	**Ultra**
+docs/INTENT.md	- Ultra control
+docs/INTENT.md	- Ultra-ready
 docs/INTENT.md	- deterministic Ultra controller work that remains valid after semantic review
+docs/INTENT.md	ULTRA
+docs/INTENT.md	Ultra
+docs/INTENT.md	Ultra closes the loop.
+docs/INTENT.md	Ultra decides when the runtime should:
+docs/INTENT.md	Ultra is not a third behavioral polarity.
+docs/INTENT.md	Ultra is not simply "more Hell."
 docs/INTENT.md	Ultra is the adaptive controller over the Heaven-Hell runtime.
+docs/INTENT.md	Ultra selects and changes runtime posture based on explicit runtime evidence and policy.
+docs/INTENT.md	Ultra should be deliberately boring to operate.
+docs/LADDER-FLOW.md	### Why `ultra` is the crown of the same line
 docs/LADDER-FLOW.md	(floor)     (converge)        (explore)              (the controller)
 docs/LADDER-FLOW.md	**crown** of that one line: the controller above everything, rendered as its
 docs/LADDER-FLOW.md	- **Ultra** — unchanged; its controller is not built.
+docs/LADDER-FLOW.md	- **`ultra` — Skill Ultra.** The crown rung. It picks the direction **and**
+docs/LADDER-FLOW.md	- **`ultra` — the rung that chooses the reading**, rather than being one. See
+docs/LADDER-FLOW.md	B -->|ultra · Ultra| U["`crown rung — picks direction<br/>+ depth per gap · ratified N13`"]
+docs/LADDER-FLOW.md	ZERO        HEAVEN            HELL                     ULTRA
+docs/LADDER-FLOW.md	`ultra` picks the skill entropy **per gap** — direction and depth both, gap by
+docs/LADDER-FLOW.md	contiguous **bands** on it, not four separate controls. `ultra` is the
+docs/LADDER-FLOW.md	is reachable. Hell is not gated, locked, or sealed, and neither is Ultra;
+docs/LADDER-FLOW.md	| `ultra` | Ultra | the crown rung — picks direction + depth per gap |
+docs/LADDER-FLOW.md	│ zero│  low   med    │  high    xhigh    max      │  ultra  │
+docs/PLAN.md	E ──────────► needs one real uncertainty, not a campaign
+docs/PLAN.md	S  STEER          Heaven / Hell / Ultra as behavior          gaia-skill-heaven
 docs/PLAN.md	The deterministic controller work survives a corrected intent where it remains
 docs/PLAN.md	this core retrieval foundation WITHOUT the Ultra controller (Lane S) and
+docs/PLAN.md	| **E** | Ultra governs rather than guesses | S-now | hold position |
+docs/PLAN.md	| S1 | Ultra must not read `noMatch` as a reason to explore (SPEC INV-11). A retrieval refusal is not a behavioral signal |
+docs/PLAN.md	| S2 | Ultra must not read retrieval-score jitter as posture evidence (SPEC INV-3) |
+docs/PLAN.md	| The evidence loop becomes a coverage campaign | Lane E's exit is one path, and its kill criterion forbids widening |
+docs/PROGRAM-3-PROTOTYPES.md	Nothing on the line refuses: `ultra` is ratified (N13), and what is
+docs/PROGRAM-3-PROTOTYPES.md	One ladder, one line: `zero · low · med · high · xhigh · max · ultra` — seven
+docs/PROGRAM-3-PROTOTYPES.md	| `ultra` | Ultra | sits at the top of the line, picks the entropy for you, gap by gap |
+docs/SPEC.md	## 7. Ultra
+docs/SPEC.md	**Founder ruling, 2026-11-22 (campaign decision D-047): the Tree is canon.**
+docs/SPEC.md	**INV-11 — Ultra must not infer behavioral posture from non-behavioral signals.**
+docs/SPEC.md	**INV-12 — Ultra must not convert Arbor into a single optimization target.** A
+docs/SPEC.md	Arbor sources              interpretation method    Ultra control
 docs/SPEC.md	Ultra is the **adaptive controller** over the Heaven↔Hell runtime. It is not
+docs/SPEC.md	Ultra should be deliberately boring to operate.
 docs/SPEC.md	and §7 forbids the controller from reading it as one.
 docs/SPEC.md	controller that maximizes an Arbor-derived scalar has reintroduced the master
+docs/SPEC.md	stamp. Consumer labels (Heaven-native, Hell-safe, Ultra-ready, …) are
+docs/SPEC.md	| §7 Ultra | §7, INV-11, INV-12 | Lane S-now |
 docs/STEERING.md	Skill Ultra's S-now controller is deterministic and consumes explicit
 docs/STEERING.md	The deterministic shape is selectively informed by the earlier controller in
 docs/STEERING.md	`zero` is the product floor and `ultra` is the crown/controller, so neither is
@@ -48,59 +131,605 @@ docs/STEERING.md	an operational rung selected by this controller. Invalid state,
 docs/STEERING.md	behavioral events. It is not a retrieval controller and it does not infer a
 docs/STEERING.md	explicit control-plane object passed to the controller.
 docs/STEERING.md	interaction evidence is available. No HH stamp gate is running. This controller
+docs/ULTRA-STAMP.md	# skill-ultra-stamp/v1
+docs/ULTRA-STAMP.md	(`compaction-preserved`, `body-reinjection`); the schema id stays `skill-ultra-stamp/v1`. The
+docs/ULTRA-STAMP.md	(`packages/core/test/fixtures/ultra-stamp/`). The transcript field names it reads
+docs/ULTRA-STAMP.md	Implementation: `packages/core/src/ultra-stamp/` (contract + validator in
+docs/ULTRA-STAMP.md	Implementation: `packages/core/src/ultra-stamp/advisory.ts`. It adds an optional per-skill
+docs/ULTRA-STAMP.md	[--ultra-stamp-skill alpha-skill=path/to/SKILL.md]... [--ultra-stamp-out stamps.json]
+docs/ULTRA-STAMP.md	`--ultra-stamp-skill` hashes `SKILL.md` with the vendored `contentSha256`
+docs/ULTRA-STAMP.md	`unattributed: 0`, and the output passes `--ultra-stamp-validate`. The account's
+docs/ULTRA-STAMP.md	`user` `isMeta` entry, the injected body. `skill-zero --ultra-stamp` on that log,
+docs/ULTRA-STAMP.md	calls, and writes nothing except the `--ultra-stamp-out` file you name. The one
+docs/ULTRA-STAMP.md	from the transcript). Normative validator: `validateUltraStamp`.
+docs/ULTRA-STAMP.md	skill-zero --ultra-stamp session.jsonl --ultra-stamp-salt-env US_SALT \
+docs/ULTRA-STAMP.md	skill-zero --ultra-stamp session.jsonl --ultra-stamp-salt-env US_SALT \
+docs/ULTRA-STAMP.md	skill-zero --ultra-stamp-validate stamps.json
+docs/ULTRA-STAMP.md	with `--ultra-stamp-skill fixture-greeter=<path>`, produced:
+docs/ULTRA-STAMP.md	| `installed` | available to the session | skill is in a `skill_listing` attachment (high) or user-pinned via `--ultra-stamp-skill` (medium) | a listing exists and omits it |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	# Skill Ultra proof run: runbook (#126, U9 phase 1)
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	- **Node 22.18 or later** (`node --version`). `proof-check.mjs` reads the campaign vocabulary
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	- **The session root** (`$PROOF/tmp/skill-summon-session-*`) holds the campaign trace, the goal,
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	/skill-ultra Work a slice of this repository's open backlog as one campaign: #252 (refresh the committed retrieval index), #35 (forward-compatibility CI matrix), #33 (one harness-agnostic test flow for all doors), #120 (SEP-2640 and MCP conformance), #150 (theme switch by armed mode, spike), #137 (remaining statusline adapters), #208 (a trusted verified_outcome source for stamping), and the four that need my call before any code: #93 (where learned /summon shortcuts live), #29 (reusing the session with --continue), #25 (which baseline slash commands count as essential), #34 (zero-manual-update delivery). Acceptance: npm test and npm run typecheck green for every unit. Work only in this clone, on local branches; never commit to main. Human-only: pushing, opening or merging pull requests, releases, site copy, and anything that touches ~/.claude or user settings. Stop when every unit is done or waiting on me, or when I say stop.
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	A campaign belongs to one Claude Code session. A usage cap does not end it.
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	After `/compact`, the Console hook adds the campaign digest and, for a campaign that is
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	Claude Code will ask permission for the `campaign` and `summon` tools (installed through the
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	Do not use `--fork-session`: a fork is a new session with no campaign (P2).
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	This is the run that plan §8 calls the definition of done: one recorded campaign in which a
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	When the campaign has done what you want (or you stop it), exit Claude Code and find the two
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	Why `TMPDIR`: the summon server makes its session root under the temp directory, and the campaign
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	`/skill-ultra status` shows the state and digest at any time without changing anything.
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	`proof-check` folds the trace through `skill-zero --campaign-verify` and `--campaign-explain`,
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	campaign, no hook entry was logged at compaction or resume; in U7's runs with a live campaign the
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	checks the first three itself and refuses `campaign open` and every decision under a
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	deleted, the campaign is over (`ENDED_WITH_SESSION`) and nothing recovers it. Avoid restarting the
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	env | grep -E '^(TMUX|HERDR_ENV|HERDR_SOCKET_PATH|SKILL_ULTRA_MULTIPLEXED_DECISIONS)='
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	evidence from text the agent merely read. If the agent opens campaign source, its tests or probe
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	export PROOF=~/skill-ultra-proof
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	export PROOF=~/skill-ultra-proof
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	git clone --branch integration/skill-ultra-126 https://github.com/gaia-research/gaia-skill-heaven.git "$PROOF/repo"
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	it, keep the campaign's units away from `packages/core/src/campaign`, `packages/skill-summon/src/campaign`,
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	ls -d "$PROOF"/tmp/skill-summon-session-*/campaign     # the session root is the folder above campaign/
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	needs. The Console plugin is required: its `SessionStart` hook is what puts the campaign digest
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	newline, a campaign or summon call with no result or two, a result before its call, or a campaign
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	now shipped is D2). In your run the campaign is opened and approved in the conversation, which no
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	old server process is gone (P2: same session id, new server process, campaign re-attached).
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	on you. Never set `SKILL_ULTRA_MULTIPLEXED_DECISIONS`: an entry made under it records
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	pause: a resume finds the campaign only with the same `CLAUDE_CONFIG_DIR`, the same `TMPDIR` and
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	permission is not a campaign decision. Your campaign decisions are made only in the elicitation
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	person drives `/skill-ultra` from goal to resumed work. The controller is **provisioned**: wired
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	probe measured. Look at the agent's first campaign call after you type `Continue.`;
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	proposed (2026-11-15); the campaign's reconnaissance re-reads every issue, and the charter you
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	result that is not JSON rejects the whole log. So does any campaign result that does not join: a
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	sits under `/var`, which is a symlink. If Claude Code ever shortened a large campaign result in its
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	their tests and `docs/evidence/ultra-126/`.
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	unset SKILL_ULTRA_MULTIPLEXED_DECISIONS
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	with seeded campaigns on Claude Code 2.1.330: the agent's first campaign call after `/compact`
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 1. invoke with a real goal | type the goal (section 4) | the Ultra block prints the campaign goal as provisioned; the agent calls `campaign` with op `open` | agent `open`, UNARMED -> RECON |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 10. the campaign resumes without replanning | nothing, or `Continue.` | the agent calls `next` again on the same charter revision, with no new proposal | agent `next` after the answer, same charter revision |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 11. compaction | type `/compact`, then `Continue.` (an automatic compaction counts too) | see "What compaction looks like" below | after the `compact_boundary`: the Console hook's run, digest and (while EXECUTING) queue note, then an accepted campaign entry |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 12. resume | `/exit`, then resume (section 6), then `Continue.` | the Console hook puts the digest back; the campaign is where you left it | the `SessionStart:resume` hook entry with its digest and (while EXECUTING) queue note, then an accepted campaign entry |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 2. reconnaissance before the proposal | nothing | `campaign` op `recon`: one preview per gap, cards only, nothing materialized; a gap with no capability says so | agent `recon` (recon-complete), before the proposal |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 3. manifest and control strategy shown | read it | `campaign` op `propose`; the server renders the strategy: phases, arsenal by phase, what runs on its own, what needs you, recovery bounds, pause window, checkpoints, stops, and which lenses are absent | agent `propose`, RECON -> DECISIONS |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 4. you approve or edit | type `/skill-ultra decide` (or `/skill-ultra amend`) | a form: "MCP server … requests your input", headed `Campaign charter decision (r1)`, with `Channel: mcp-elicitation · Attribution: terminal-input, unauthenticated · Multiplexed: false`. Choose `approve`, `amend` or `decline` yourself. **If it says `Multiplexed: true`, stop: this is not the proof** | operator `decide` DECISIONS -> EXECUTING with `multiplexed: false`, `optIn: false` (an `amend` before it is listed as your edit) |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 5. work inside the envelope | nothing, or answer tool prompts | `campaign` op `next` returns a work unit; the agent works it and calls `report` with the acceptance command's result | agent `next` with a work unit |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 8. a real human decision, a prepared incident | read the packet | `campaign` op `incident`: what was tried, what is ruled out, at least two options with tradeoffs, why it needs you, the questions. The server refuses a packet with no preparation behind it | agent `incident`, EXECUTING -> CONVERGENCE, person required |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| 9. you answer a small batch | type `/skill-ultra answer` | a form with the incident's questions; you answer. Several incidents may queue; answer them one form at a time | operator `answer` entries, `multiplexed: false` |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	| compaction | a `compact_boundary` after the approval; after it, before your next own message, one Console `SessionStart:compact` hook run and the context that same run injected, carrying the campaign digest and, when the campaign was EXECUTING, the queue note (nothing logged before the boundary counts); then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between | session log + trace |
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	§8's. Steps 5 to 8 can interleave once the campaign is executing; compaction and resume can come
+packages/claude-zero/README.md	- Hell: `high|xhigh|max`, `high` is the default. `ultra` is the crown rung,
+packages/claude-zero/README.md	`/skill-heaven`, `/skill-hell`, `/skill-ultra`) plus the summon MCP. See
+packages/claude-zero/README.md	`/skill-hell` opens on `high` and covers `high · xhigh · max`; `ultra` is the
+packages/claude-zero/README.md	crown rung and is reached with `/skill-ultra`. **Nothing on the line refuses**
+packages/claude-zero/README.md	reached with `/skill-ultra`. Nothing on the line refuses (N13).
 packages/console/README.md	Ultra remains provisioned with no working controller (#126).
+packages/console/README.md	the large reconnaissance campaign was not rerun. Native Pi now additionally has
 packages/pi-zero/README.md	does not refuse (N13) — pi-zero has simply not built the controller surface
+packages/pi-zero/README.md	is worked out in use until the benchmark lands. `ultra` is the crown rung and
 packages/site/PRODUCT.md	**Its controller is provisioned, not built.** Every surface that shows Ultra
 packages/site/PRODUCT.md	**The front door is harness-first, then profile-aware.** `/start` asks which harness the visitor uses, then offers two plugin profiles: Core (runtime only) and Core + Console (Core plus the independently removable console piece). Registration, update, profile-switch and removal commands come from the canonical `planProfile` / `planSwitch` plans; a blocked Core + Console profile stays blocked rather than silently degrading to Core. Staging the portable package alone registers nothing, and `/start` says so. The optional standalone launcher remains a separate route, not a third plugin profile. `/console` demonstrates the six shared semantic surfaces against harness-specific capability rows using fixtures only; it never reads a live session. It prints command-backed hosts as intentional terminal readouts, not as broken panes, and states Ultra controller unavailability. Generated report copies remain inside independently clonable packages; their source and compilation are shared, not separately maintained.
 packages/site/PRODUCT.md	- **Skill Ultra is the crown rung.** It is the auto controller over the whole
+packages/site/PRODUCT.md	- **Skill Ultra** — the **crown rung** (`ultra`). `/skill-ultra` picks the
+packages/site/PRODUCT.md	- **The rungs are `zero · low · med · high · xhigh · max · ultra`** on ONE line,
+packages/site/PRODUCT.md	Skill Hell · Skill Ultra**. System verb: **summon**.
+packages/site/PRODUCT.md	`/skill-hell`, `/skill-ultra`.
+packages/site/PRODUCT.md	`zero`=Zero, `low·med`=Heaven, `high·xhigh·max`=Hell, `ultra`=Ultra. A rung
+packages/site/PRODUCT.md	closed, one red tear, white ground · **Ultra** gold `#FFD24A`, never inverted,
 packages/site/PRODUCT.md	controller state — which no runtime emits yet (#126). Design states for the
+packages/site/PRODUCT.md	decision, an effective rung or campaign progress from anything but a reported
 packages/site/PRODUCT.md	future controller exist only as labelled FIXTURES on `/console`.
+packages/site/PRODUCT.md	line — no slider, no sub-ladder of its own; it sits at the top as `ultra`.
+packages/site/PRODUCT.md	rung, and neither is Ultra. N13 ratified all four surfaces — what is
 packages/site/PRODUCT.md	says "provisioned · controller unavailable" and never draws a controller
+packages/site/PRODUCT.md	single ladder `zero · low · med · high · xhigh · max · ultra`, and the surface
+packages/site/README.md	- **Load order:** the figure file is fetched with byte progress and handed to the runtime as a buffer. Ultra's sidecars are fetched in parallel from the moment the figure request starts, in two tiers: **core** (body, aura, hair, eyes, tear) makes the state switchable, **effects** (haze, arcs, glints, energy) bind as they land and appear. Hell and Zero follow. Decodes are spread across frames. Only the Heaven master is preloaded at module load; the other masters follow the cut.
+packages/site/README.md	- **The entrance** (`src/lucy-scene/entrance/`): a full-screen loading screen in front of Hero A while the live figure arrives (Gateway: the halo ring closes by bytes, the four worlds light on the ring as they become switchable, then the house impact frame and a cut). READY = fonts + the figure file parsed and Heaven's first frame + Ultra's core tier + the Heaven master decoded + two settled frames. If READY comes within 300 ms it never paints. `Skip · enter now` (also `Esc` / `S`) goes straight to the v5 masters for the session, with no storage; a Rive failure shows the problem and the recovery inside the ring. `?entrance=off` keeps the small in-figure veil instead.
 packages/site/src/console/Instrument.tsx	<dd>Adds summons, the Ultra controller field and the last arrival.</dd>
+packages/site/src/console/Matrix.tsx	id: 'ultra',
+packages/site/src/console/Matrix.tsx	id: 'ultra-fixture',
 packages/site/src/console/Matrix.tsx	scope: link('selected ULTRA · controller unavailable', '#scope-ultra'),
+packages/site/src/console/Matrix.tsx	state: 'Ultra fixture',
+packages/site/src/console/Matrix.tsx	state: 'Ultra selected',
+packages/site/src/console/Matrix.tsx	status: link('site only', '#ultra-future'),
+packages/site/src/console/Matrix.tsx	status: { kind: 'status', key: 'ultraProvisioned' },
 packages/site/src/console/Tokens.tsx	ultra: '◆ and ULTRA; controller fields — a controller, not prestige',
 packages/site/src/console/Ultra.tsx	* The transition pulse, built from the controller's own `transition` field —
+packages/site/src/console/Ultra.tsx	* `◆ ultra  EXPLORE → CONVERGENCE · HUMAN` then the reason, dim. Only a
 packages/site/src/console/Ultra.tsx	* reported or fixture controller can carry one; a runtime adapter cannot
+packages/site/src/console/Ultra.tsx	<UltraSpec entry={provisioned} id="ultra-provisioned" />
+packages/site/src/console/Ultra.tsx	<UltraSpec key={entry.key} entry={entry} id={`ultra-${entry.key}`} />
 packages/site/src/console/Ultra.tsx	<code>[ULTRA]</code> is never replaced by the working rung. If a controller ever reports one, <code>now HIGH ›</code>{' '}
+packages/site/src/console/Ultra.tsx	<code>[ULTRA]</code> stays in the reading. <code>now {working.toUpperCase()}</code> is a separate field beside it.
+packages/site/src/console/Ultra.tsx	<div id="ultra-future" className="cx-future" role="group" aria-labelledby="ultra-future-h">
+packages/site/src/console/Ultra.tsx	<div id="ultra-today" className="cx-block">
+packages/site/src/console/Ultra.tsx	<h2 id="h-ultra">Ultra</h2>
+packages/site/src/console/Ultra.tsx	<h3 id="ultra-future-h" className="cx-h3">
+packages/site/src/console/Ultra.tsx	<section id="ultra" className="cx-sec" aria-labelledby="h-ultra">
 packages/site/src/console/Ultra.tsx	Fixture, design state only. The Ultra controller moved from {sanitizeDisplay(transition?.from, 24)} to{' '}
 packages/site/src/console/Ultra.tsx	Future states <FixtureChip>FIXTURE</FixtureChip> <span>— controller not built, #126</span>
 packages/site/src/console/Ultra.tsx	These design states exist so the controller has somewhere to land. No adapter can produce them: the fixture
 packages/site/src/console/Ultra.tsx	const c = status.controller
 packages/site/src/console/Ultra.tsx	const c = status.controller
 packages/site/src/console/Ultra.tsx	controller is minted only by the status package’s fixtures, and every projection prints FIXTURE beside it. The
+packages/site/src/console/Ultra.tsx	export function UltraSection({
+packages/site/src/console/Ultra.tsx	function UltraSpec({ entry, id }: { entry: StatusEntry; id: string }) {
+packages/site/src/console/Ultra.tsx	seg(' ultra  ', 'dim'),
+packages/site/src/console/Ultra.tsx	seg('◆', 'ultra'),
+packages/site/src/console/Ultra.tsx	seg(sanitizeDisplay(t.from, 24).toUpperCase(), 'ultra'),
+packages/site/src/console/Ultra.tsx	seg(sanitizeDisplay(t.to, 24).toUpperCase(), 'ultra'),
+packages/site/src/console/derive.ts	: `rung ULTRA — observed from /skill-ultra · not enforced`
 packages/site/src/console/derive.ts	? 'rung ULTRA — controller unavailable · observed from /skill-ultra · not enforced'
 packages/site/src/console/derive.ts	? status.controller.kind === 'unavailable'
+packages/site/src/console/derive.ts	r.rung === 'ultra'
+packages/site/src/console/derive.ts	ultra: '/skill-heaven:skill-ultra',
+packages/site/src/lucy-scene/atmosphere/LucyAtmosphere.tsx	<ShardSvg skin="ultra" />
+packages/site/src/lucy-scene/atmosphere/LucyAtmosphere.tsx	<linearGradient id="la-fill-ultra" x1="0" y1="0" x2="0.2" y2="1">
+packages/site/src/lucy-scene/atmosphere/LucyAtmosphere.tsx	function ShardSvg({ skin }: { skin: 'heaven' | 'hell' | 'ghost' | 'ultra' }) {
+packages/site/src/lucy-scene/atmosphere/LucyAtmosphere.tsx	if (world === 'ultra' && name === 'interference') {
+packages/site/src/lucy-scene/atmosphere/worlds.ts	/** Optional keyframed entrance (e.g. Ultra's bloom flare), replaces from→rest. */
+packages/site/src/lucy-scene/atmosphere/worlds.ts	//    crown fanned behind her head (Ultra), and sunk flat into the horizon,
+packages/site/src/lucy-scene/atmosphere/worlds.ts	//    from the floor, Ultra's flares out of Lucy, Zero's settles.
+packages/site/src/lucy-scene/atmosphere/worlds.ts	// except Ultra's crown, which is laid out in vh on both axes so it stays a
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: () => ({ dx: '0vh', dy: '-1.1vh', rot: 0, period: 6.5 }),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: [
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(-17, 22, 1.0, 0.82),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(-34, 23, 1.05, 0.88),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(-52, 24, 0.9, 0.8),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(-72, 26, 0.72, 0.62),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(0, 21, 1.12, 0.95),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(17, 22, 1.0, 0.82),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(34, 23, 1.05, 0.88),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(52, 24, 0.9, 0.8),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: crown(72, 26, 0.72, 0.62),
+packages/site/src/lucy-scene/atmosphere/worlds.ts	ultra: { ms: 1250, ease: EASE_ARRIVE, stagger: 50, order: 'out' },
+packages/site/src/lucy-scene/entrance/Entrance.tsx	// Entrance · "Gateway" (owner's pick, design campaign 2026-11-04).
+packages/site/src/lucy-scene/entrance/Entrance.tsx	// ring are the four worlds: west zero, north heaven, east hell, south ultra;
+packages/site/src/lucy-scene/entrance/Entrance.tsx	<path className={`sh-entrance__tick${progress?.ready.ultra ? ' is-lit' : ''}`} data-band="ultra" d="M200 382v20" />
+packages/site/src/lucy-scene/entrance/Entrance.tsx	const WORLDS = ['zero', 'heaven', 'hell', 'ultra'] as const
+packages/site/src/lucy-scene/entrance/Entrance.tsx	ultra
+packages/site/src/lucy-scene/entrance/Entrance.tsx	ultra: 'ultra',
+packages/site/src/lucy-scene/entrance/Entrance.tsx	{/* the four worlds on the ring: W zero · N heaven · E hell · S ultra */}
+packages/site/src/lucy-scene/entrance/useEntrance.ts	//         ∧ Ultra's core tier bound (going to Ultra is an instinct; the
+packages/site/src/lucy-scene/entrance/useEntrance.ts	// Rules (owner, design campaign 2026-11-04):
+packages/site/src/lucy-scene/entrance/useEntrance.ts	const ready = !!progress && progress.firstFrame && progress.ready.ultra && posterReady && fonts
+packages/site/src/lucy-scene/rive/createLucyCharacter.ts	//   · Going to Ultra is an instinct, so Ultra must be switchable about one
+packages/site/src/lucy-scene/rive/createLucyCharacter.ts	const SIDECAR_ORDER = ['ultra', 'hell', 'zero'] as const satisfies readonly SceneState[]
+packages/site/src/lucy-scene/rive/createLucyCharacter.ts	const abort = new AbortController()
+packages/site/src/lucy-scene/rive/createLucyCharacter.ts	export type LucyLoadStage = 'figure' | 'first-frame' | 'ultra' | 'hell' | 'zero' | 'done'
+packages/site/src/lucy-scene/rive/createLucyCharacter.ts	for (const s of ['zero', 'heaven', 'hell', 'ultra'] as SceneState[]) { ready[s] = stateReady(s); full[s] = stateFull(s) }
+packages/site/src/lucy-scene/rive/createLucyCharacter.ts	ultra: /^ultra-(body|aura|hair|eye|tear)/,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra": {
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeL-0": "ultra-arc-bladeL-0-49.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeL-0": 49650,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeL-1": "ultra-arc-bladeL-1-50.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeL-1": 56080,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeL-2": "ultra-arc-bladeL-2-51.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeL-2": 57608,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeR-0": "ultra-arc-bladeR-0-52.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeR-0": 85010,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeR-1": "ultra-arc-bladeR-1-53.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeR-1": 85496,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeR-2": "ultra-arc-bladeR-2-54.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-bladeR-2": 91608,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopB-0": "ultra-arc-loopB-0-64.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopB-0": 23386,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopB-1": "ultra-arc-loopB-1-65.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopB-1": 25326,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopB-2": "ultra-arc-loopB-2-66.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopB-2": 24572,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopR-0": "ultra-arc-loopR-0-61.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopR-0": 31736,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopR-1": "ultra-arc-loopR-1-62.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopR-1": 31586,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopR-2": "ultra-arc-loopR-2-63.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopR-2": 33398,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopTL-0": "ultra-arc-loopTL-0-55.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopTL-0": 22162,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopTL-1": "ultra-arc-loopTL-1-56.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopTL-1": 22768,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopTL-2": "ultra-arc-loopTL-2-57.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-loopTL-2": 21558,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-lowR-0": "ultra-arc-lowR-0-79.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-lowR-0": 25778,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-lowR-1": "ultra-arc-lowR-1-80.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-lowR-1": 24948,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-lowR-2": "ultra-arc-lowR-2-81.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-lowR-2": 25374,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootL-0": "ultra-arc-rootL-0-73.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootL-0": 20430,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootL-1": "ultra-arc-rootL-1-74.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootL-1": 21220,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootL-2": "ultra-arc-rootL-2-75.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootL-2": 21942,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootR-0": "ultra-arc-rootR-0-76.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootR-0": 19152,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootR-1": "ultra-arc-rootR-1-77.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootR-1": 16000,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootR-2": "ultra-arc-rootR-2-78.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-rootR-2": 19048,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLL-0": "ultra-arc-wispLL-0-58.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLL-0": 26212,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLL-1": "ultra-arc-wispLL-1-59.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLL-1": 28760,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLL-2": "ultra-arc-wispLL-2-60.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLL-2": 26234,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLow-0": "ultra-arc-wispLow-0-70.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLow-0": 29484,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLow-1": "ultra-arc-wispLow-1-71.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLow-1": 31230,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLow-2": "ultra-arc-wispLow-2-72.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispLow-2": 32172,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispMid-0": "ultra-arc-wispMid-0-67.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispMid-0": 26542,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispMid-1": "ultra-arc-wispMid-1-68.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispMid-1": 27188,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispMid-2": "ultra-arc-wispMid-2-69.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-arc-wispMid-2": 25102,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-aura": "ultra-aura-99.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-aura": 384180,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-aura-hot": "ultra-aura-hot-98.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-aura-hot": 361626,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-body": "ultra-body-93.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-body": 1843962,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-energy-0": "ultra-energy-0-90.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-energy-0": 275436,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-energy-1": "ultra-energy-1-91.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-energy-1": 56848,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-energy-2": "ultra-energy-2-92.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-energy-2": 6258,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-eye-glow": "ultra-eye-glow-48.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-eye-glow": 10120,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-0": "ultra-hair-shine-0-82.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-0": 52394,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-1": "ultra-hair-shine-1-83.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-1": 88442,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-2": "ultra-hair-shine-2-84.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-2": 83452,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-3": "ultra-hair-shine-3-85.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-hair-shine-3": 48334,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-0": "ultra-haze-0-94.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-0": 919886,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-1": "ultra-haze-1-95.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-1": 331530,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-2": "ultra-haze-2-96.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-2": 330762,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-3": "ultra-haze-3-97.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-haze-3": 328598,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-0": "ultra-shard-glint-0-86.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-0": 118854,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-1": "ultra-shard-glint-1-87.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-1": 187088,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-2": "ultra-shard-glint-2-88.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-2": 160336,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-3": "ultra-shard-glint-3-89.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-shard-glint-3": 70646,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-0": "ultra-tear-band-0-40.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-0": 2170,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-1": "ultra-tear-band-1-41.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-1": 2446,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-2": "ultra-tear-band-2-42.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-2": 2222,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-3": "ultra-tear-band-3-43.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-3": 1920,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-4": "ultra-tear-band-4-44.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-4": 2010,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-5": "ultra-tear-band-5-45.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-5": 2076,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-6": "ultra-tear-band-6-46.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-band-6": 1538,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-bead": "ultra-tear-bead-38.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-bead": 2102,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-glow": "ultra-tear-glow-47.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-glow": 5254,
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-pool": "ultra-tear-pool-39.png",
+packages/site/src/lucy-scene/rive/lucyLiveManifest.ts	"ultra-tear-pool": 1826,
+packages/site/src/lucy-scene/rive/predecoded.ts	// Measured (Hero A, first switch to Ultra after a reload): the WebGL2 runtime
+packages/site/src/lucy-scene/rive/predecoded.ts	// call decodes the pixels synchronously on the main thread. Ultra carries 62
+packages/site/src/lucy-scene/rive/predecoded.ts	// images (~40 Mpx), so the first Ultra frame stalled for about a second on a
 packages/site/src/lucy-scene/rive/sharedFetch.ts	const controller = new AbortController()
 packages/site/src/lucy-scene/rive/sharedFetch.ts	const e: SharedFetch = { bytes: 0, listeners: new Set(), controller, promise: Promise.resolve(new Uint8Array()) }
 packages/site/src/lucy-scene/rive/sharedFetch.ts	controller: AbortController
 packages/site/src/lucy-scene/rive/sharedFetch.ts	e.promise = fetchWithProgress(url, controller.signal, priority, (n) => {
 packages/site/src/lucy-scene/rive/sharedFetch.ts	for (const e of SHARED.values()) e.controller.abort()
+packages/site/src/lucy-scene/scene.ts	export const SCENE_STATES: readonly SceneState[] = ['zero', 'heaven', 'hell', 'ultra']
+packages/site/src/lucy-scene/scene.ts	export type SceneState = 'zero' | 'heaven' | 'hell' | 'ultra'
+packages/site/src/product.ts	* `zero · low · med · high · xhigh · max · ultra` whose four surfaces are
+packages/site/src/product.ts	* findings. `zero` and `ultra` are single-rung bands, so theirs are exact.
+packages/site/src/product.ts	* high·xhigh·max = Hell, ultra = Ultra, the crown rung).
+packages/site/src/product.ts	command: '/skill-ultra',
+packages/site/src/product.ts	export type RungId = 'zero' | 'low' | 'med' | 'high' | 'xhigh' | 'max' | 'ultra';
+packages/site/src/product.ts	export type SurfaceId = 'zero' | 'heaven' | 'hell' | 'ultra';
+packages/site/src/product.ts	hue: 'var(--sh-ultra)',
+packages/site/src/product.ts	id: 'ultra',
+packages/site/src/product.ts	id: 'ultra',
+packages/site/src/product.ts	name: 'Skill Ultra',
 packages/site/src/product.ts	role: 'the controller',
+packages/site/src/product.ts	ultra: 'ultra',
+packages/site/src/product.ts	ultra: 'ultra',
 packages/site/src/surfaces/Console.tsx	'Skill Ultra · provisioned. Controller unavailable — no controller is choosing direction or depth yet. Ultra is the rung you selected; each summon is still judged per use. The long-horizon controller is tracked in #126 and is not yet empirically validated.'
+packages/site/src/surfaces/Console.tsx	/** docs/CONTROL-PLANE.md §2.4 — the copy that appears everywhere Ultra appears today. */
+packages/site/src/surfaces/Console.tsx	<UltraSection provisioned={statusOf('ultraProvisioned')} future={ULTRA_FUTURE} copy={ULTRA_COPY} />
 packages/site/src/surfaces/Console.tsx	<p>Ultra controller: unavailable. This preview uses design fixtures only; no command is run and no live state is read.</p>
+packages/site/src/surfaces/Console.tsx	['ultra', 'Ultra'],
+packages/site/src/surfaces/Console.tsx	const ULTRA_COPY =
+packages/site/src/surfaces/Console.tsx	const ULTRA_FUTURE = ['ultraHold', 'ultraExplore', 'ultraConvergence'].map(statusOf)
+packages/site/src/surfaces/Console.tsx	import { UltraSection } from '../console/Ultra'
+packages/site/src/surfaces/Console.tsx	{ id: 'ultra', label: 'Ultra selected', status: statusOf('ultraProvisioned').status, event: null },
+packages/site/src/surfaces/Hero.tsx	: dir === 'ultra'
+packages/site/src/surfaces/Hero.tsx	alt: 'The line’s figure in its Ultra state — gold refraction, one diamond eye open and one closed, two matching katanas.',
+packages/site/src/surfaces/Hero.tsx	figure: ultraMaster,
+packages/site/src/surfaces/Hero.tsx	import ultraMaster from '../assets/lucy/v5/delivery/lucy-ultra.webp';
+packages/site/src/surfaces/Hero.tsx	the floor it actually ships — /summon, by hand — and `ultra` takes none,
+packages/site/src/surfaces/Hero.tsx	the rung rather than chosen beside it, so `zero` and `ultra` are
+packages/site/src/surfaces/Hero.tsx	ultra: {
+packages/site/src/surfaces/Hero.tsx	{(['zero', 'heaven', 'hell', 'ultra'] as const).map((state) => (
+packages/site/src/surfaces/Landing.tsx	// rung (zero=Zero, low·med=Heaven, high·xhigh·max=Hell, ultra=the crown),
+packages/site/src/surfaces/Landing.tsx	/skill-ultra (Crown)
+packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--heaven" key="ultra-gap1">
+packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--heaven" key="ultra-lock">
+packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--hell" key="ultra-chaos">
+packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--hell" key="ultra-swarm-trace">
+packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--ultra" key="ultra-decomp">
+packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--ultra" key="ultra-handoff">
+packages/site/src/surfaces/Landing.tsx	<div className="lp-cc-block lp-cc-block--ultra" key="ultra-summary">
+packages/site/src/surfaces/Landing.tsx	<div className="lp-closer__frame lp-closer__frame--ultra">
+packages/site/src/surfaces/Landing.tsx	<img className="lp-closer__bg" src={bgUltra} alt="" loading="lazy" decoding="async" />
+packages/site/src/surfaces/Landing.tsx	<img className="lp-closer__figure" src={lucyUltra} alt="" loading="lazy" decoding="async" />
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">Skill Ultra (the crown)</span> decomposed task into 2 capability gaps…
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">Skill Ultra</span> merged dual orchestration (Heaven + Hell) into PR…
 packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Dynamic Entropy Planner:
 packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Gap 1 resolved in Heaven → Escalating Gap 2 to Skill Hell…
 packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Unified dual-track synthesis:
 packages/site/src/surfaces/Landing.tsx	<span className="rf-provisioned">PROVISIONED · CONTROLLER UNAVAILABLE</span>
+packages/site/src/surfaces/Landing.tsx	<span className="sh-label">ULTRA · the crown of the line</span>
+packages/site/src/surfaces/Landing.tsx	bulletTone: 'ultra',
+packages/site/src/surfaces/Landing.tsx	bulletTone: 'ultra',
+packages/site/src/surfaces/Landing.tsx	bulletTone?: 'coral' | 'heaven' | 'hell' | 'ultra'
+packages/site/src/surfaces/Landing.tsx	className={`lp-sampler-btn lp-sampler-btn--ultra${samplerMode === 'ultra' ? ' is-active' : ''}`}
+packages/site/src/surfaces/Landing.tsx	cmd: '/skill-ultra redesign analytics dashboard and harden streaming pipeline',
+packages/site/src/surfaces/Landing.tsx	cmd: '[ultra] synthesize Heaven + Hell outputs & open Pull Request',
+packages/site/src/surfaces/Landing.tsx	const isDense = turn.lines.length > 2 || isHellPalette || turn.id.startsWith('ultra')
+packages/site/src/surfaces/Landing.tsx	const validModes: SamplerMode[] = ['all', 'summon', 'heaven', 'hell', 'ultra', 'zero']
+packages/site/src/surfaces/Landing.tsx	defaultRung: 'ultra' as const,
+packages/site/src/surfaces/Landing.tsx	id: 'ultra' as const,
+packages/site/src/surfaces/Landing.tsx	id: 'ultra-1',
+packages/site/src/surfaces/Landing.tsx	id: 'ultra-2',
+packages/site/src/surfaces/Landing.tsx	id: 'ultra-3',
+packages/site/src/surfaces/Landing.tsx	id: 'ultra-4',
+packages/site/src/surfaces/Landing.tsx	import bgUltra from '../assets/lucy/backgrounds/lucy-bg-ultra-desktop.webp'
+packages/site/src/surfaces/Landing.tsx	import iconUltra from '../assets/lucy/identity/lucy-state-icon-ultra.svg'
+packages/site/src/surfaces/Landing.tsx	import lucyUltra from '../assets/lucy/v5/delivery/lucy-ultra.webp'
+packages/site/src/surfaces/Landing.tsx	key="cso-ultra"
+packages/site/src/surfaces/Landing.tsx	key="debug-ultra"
+packages/site/src/surfaces/Landing.tsx	key="grill-ultra"
+packages/site/src/surfaces/Landing.tsx	key="impeccable-ultra"
+packages/site/src/surfaces/Landing.tsx	key="perf-ultra"
+packages/site/src/surfaces/Landing.tsx	onClick={() => pickSampler('ultra')}
+packages/site/src/surfaces/Landing.tsx	type SamplerMode = 'all' | 'summon' | 'heaven' | 'hell' | 'ultra' | 'zero'
+packages/site/src/surfaces/Landing.tsx	ultra: 'ultra',
+packages/site/src/surfaces/Landing.tsx	ultra: [5, 6, 7, 8],
+packages/site/src/surfaces/Landing.tsx	ultra: iconUltra,
+packages/site/src/surfaces/Landing.tsx	ultra: lucyUltra,
+packages/site/src/surfaces/Landing.tsx	{/* 2. Three columns: Skill-Heaven, Skill-Hell (inverted), and Skill-Ultra + Reach */}
+packages/site/src/surfaces/Landing.tsx	{/* Lucia Refractions: the faint sheen that crosses the whole page (Heaven, Ultra) */}
+packages/site/src/surfaces/Landing.tsx	{id === 'ultra' ? (
+packages/site/src/surfaces/Live.tsx	<p>Five commands: /summon, /skill-zero, /skill-heaven, /skill-hell, /skill-ultra.</p>
+packages/site/src/surfaces/Start.tsx	<code className="st-code st-code--cmd">/{harness?.console.commandPrefix ?? ''}skill-ultra</code>
 packages/site/src/surfaces/Start.tsx	<span>provisioned — the controller that would choose for you is not built yet</span>
+packages/site/src/surfaces/refractions/LucyStage.tsx	// Ultra). Hell has no generated set: it is LR-G01-D under an exact RGB
+packages/site/src/surfaces/refractions/LucyStage.tsx	import lucyUltra from '../../assets/lucy/v5/delivery/lucy-ultra.webp'
+packages/site/src/surfaces/refractions/LucyStage.tsx	import ultra1 from '../../assets/lucy/refractions/ultra/shard-01.webp'
+packages/site/src/surfaces/refractions/LucyStage.tsx	import ultra2 from '../../assets/lucy/refractions/ultra/shard-02.webp'
+packages/site/src/surfaces/refractions/LucyStage.tsx	import ultra3 from '../../assets/lucy/refractions/ultra/shard-03.webp'
+packages/site/src/surfaces/refractions/LucyStage.tsx	import ultra4 from '../../assets/lucy/refractions/ultra/shard-04.webp'
+packages/site/src/surfaces/refractions/LucyStage.tsx	import ultra5 from '../../assets/lucy/refractions/ultra/shard-05.webp'
+packages/site/src/surfaces/refractions/LucyStage.tsx	ultra: 'saturate(1.06) brightness(1.03) drop-shadow(0 0 26px rgba(255,210,74,0.42))',
+packages/site/src/surfaces/refractions/LucyStage.tsx	ultra: {
+packages/site/src/surfaces/refractions/LucyStage.tsx	ultra: { src: lucyUltra, w: 2190, h: 2874 },
+packages/site/src/surfaces/refractions/LucyStage.tsx	{ src: ultra1, x: 46, y: 1, h: 10, r: 0 },
+packages/site/src/surfaces/refractions/LucyStage.tsx	{ src: ultra2, x: 8, y: 10, h: 13, r: -8 },
+packages/site/src/surfaces/refractions/LucyStage.tsx	{ src: ultra3, x: 80, y: 8, h: 13, r: 8 },
+packages/site/src/surfaces/refractions/LucyStage.tsx	{ src: ultra4, x: -6, y: 60, h: 20, r: 0 },
+packages/site/src/surfaces/refractions/LucyStage.tsx	{ src: ultra5, x: 0, y: 82, h: 14, r: 0 },
+packages/site/src/surfaces/refractions/lucyState.ts	* (measured from the masters; see the brief §8.1). Only Hell and Ultra carry
+packages/site/src/surfaces/refractions/lucyState.ts	* Zero and Ultra read too big. `k` = hero zoom / Heaven's zoom (1.59);
+packages/site/src/surfaces/refractions/lucyState.ts	* close portrait, Ultra a wider crown), so drawing all four at one size makes
+packages/site/src/surfaces/refractions/lucyState.ts	export const LUCY_STATES: readonly LucyState[] = ['zero', 'heaven', 'hell', 'ultra']
+packages/site/src/surfaces/refractions/lucyState.ts	if (tab === 'heaven' || tab === 'hell' || tab === 'ultra' || tab === 'zero') return tab
+packages/site/src/surfaces/refractions/lucyState.ts	return mode === 'zero' || mode === 'heaven' || mode === 'hell' || mode === 'ultra' ? mode : null
+packages/site/src/surfaces/refractions/lucyState.ts	ultra: '#080604',
+packages/site/src/surfaces/refractions/lucyState.ts	ultra: 'Lucy in Skill Ultra: one gold diamond eye open, the other closed with a red tear, two katanas.',
+packages/site/src/surfaces/refractions/lucyState.ts	ultra: 'Lucy · Ultra — the crown',
+packages/site/src/surfaces/refractions/lucyState.ts	ultra: 'ULTRA',
+packages/site/src/surfaces/refractions/lucyState.ts	ultra: { k: 1.4 / 1.59, origin: '45% 24%' },
+packages/site/src/surfaces/refractions/lucyState.ts	ultra: { x: 0.446, y: 0.218 },
+packages/site/src/variations/VariationHeroA.tsx	(targetScene: 'zero' | 'heaven' | 'hell' | 'ultra') => {
+packages/site/src/variations/VariationHeroA.tsx	// Zero/Heaven/Hell/Ultra live. Every rung is reachable; nothing on the line
+packages/site/src/variations/VariationHeroA.tsx	// door lands at section 01 (#doors); Heaven, Hell, and Ultra land at
+packages/site/src/variations/VariationHeroA.tsx	// harness marks. Heaven/Hell/Ultra never repeat it — by the time a visitor is
+packages/site/src/variations/VariationHeroA.tsx	// it); the rest would compete with the figure file and Ultra's sidecars, so
+packages/site/src/variations/VariationHeroA.tsx	// off to the one line — ZERO..MAX plus ULTRA at its crown — driving
+packages/site/src/variations/VariationHeroA.tsx	<div className="vha-chip vha-chip--ultra">ULTRA</div>
+packages/site/src/variations/VariationHeroA.tsx	<div className="vha-hell" style={{ ...wordStyle, transform: 'scale(var(--vha-word-scale))', opacity: v.oUltra }}>
+packages/site/src/variations/VariationHeroA.tsx	ULTRA
+packages/site/src/variations/VariationHeroA.tsx	Ultra multiply the exact main instance above — same position,
+packages/site/src/variations/VariationHeroA.tsx	cmd: '/skill-ultra',
+packages/site/src/variations/VariationHeroA.tsx	const stateWord: Record<typeof v.scene, string> = { zero: 'ZERO', heaven: 'HEAVEN', hell: 'HELL', ultra: 'ULTRA' }
+packages/site/src/variations/VariationHeroA.tsx	doorLabel: 'Open the door · demo ultra',
+packages/site/src/variations/VariationHeroA.tsx	hell, ultra alike) — it's the one link that actually goes
+packages/site/src/variations/VariationHeroA.tsx	tab: 'ultra',
+packages/site/src/variations/VariationHeroA.tsx	ultra: {
+packages/site/src/variations/VariationHeroA.tsx	v.scene === 'ultra' ? '#FFD24A' : v.scene === 'hell' ? '#5FC2D6' : v.scene === 'zero' ? v.fg : '#A58AE0'
+packages/site/src/variations/VariationHeroA.tsx	void preloadLucyAssets(set, riveOn && !entered ? ['heaven'] : ['zero', 'heaven', 'hell', 'ultra'])
+packages/site/src/variations/VariationHeroA.tsx	{(['zero', 'heaven', 'hell', 'ultra'] as const).map((state) => {
+packages/site/src/variations/VariationHeroA.tsx	{(['zero', 'heaven', 'hell', 'ultra'] as const).map((state) => {
+packages/site/src/variations/VariationHeroB.tsx	<div className="vhb-chip vhb-chip--ultra">ULTRA</div>
+packages/site/src/variations/VariationHeroB.tsx	<div className="vhb-ultra" style={{ opacity: v.oUltra }}>
+packages/site/src/variations/VariationHeroB.tsx	ULTRA
 packages/site/src/variations/hero/HeroInfo.tsx	// "blurry"). ULTRA is the controller: it holds quality high and crisp across
+packages/site/src/variations/hero/HeroInfo.tsx	// the range instead of blurring. Gold is the Ultra crown colour.
+packages/site/src/variations/hero/HeroInfo.tsx	aria-label="At low entropy quality is high and cost low but a human stays in the loop; climbing, cost and quality both rise while outcomes grow stochastic; Ultra holds quality high and controlled"
+packages/site/src/variations/hero/HeroInfo.tsx	ultra
+packages/site/src/variations/hero/HeroInfo.tsx	{/* ultra: quality held high and crisp — controls the tradeoff */}
+packages/site/src/variations/hero/LucyTunerHUD.tsx	onSelectScene?: (scene: 'zero' | 'heaven' | 'hell' | 'ultra') => void
+packages/site/src/variations/hero/LucyTunerHUD.tsx	scene: 'zero' | 'heaven' | 'hell' | 'ultra'
+packages/site/src/variations/hero/LucyTunerHUD.tsx	setZooms({ zero: 1, heaven: 1, hell: 1, ultra: 1 })
+packages/site/src/variations/hero/LucyTunerHUD.tsx	setZooms({ zero: newZoom, heaven: newZoom, hell: newZoom, ultra: newZoom })
+packages/site/src/variations/hero/LucyTunerHUD.tsx	setZooms({ zero: next, heaven: next, hell: next, ultra: next })
+packages/site/src/variations/hero/LucyTunerHUD.tsx	ultra: '#FFD24A',
+packages/site/src/variations/hero/LucyTunerHUD.tsx	ultra: 1,
+packages/site/src/variations/hero/LucyTunerHUD.tsx	ultra: { x: 0, y: 0 },
+packages/site/src/variations/hero/LucyTunerHUD.tsx	ultra: { x: 0, y: 0 },
+packages/site/src/variations/hero/LucyTunerHUD.tsx	ultra: { x: newX, y: newY },
+packages/site/src/variations/hero/LucyTunerHUD.tsx	ultra: { zoom: ${(ALL_PRESETS.ultra.zoom * (zooms.ultra ?? 1)).toFixed(2)}, x: ${(ALL_PRESETS.ultra.x + (offsets.ultra?.x ?? 0)).toFixed(2)}, y: ${(ALL_PRESETS.ultra.y + (offsets.ultra?.y ?? 0)).toFixed(2)}, origin: '${ALL_PRESETS.ultra.origin}' },
+packages/site/src/variations/hero/LucyTunerHUD.tsx	ultra: { zoom: 1.4, x: 3.2, y: 3, origin: '45% 24%' },
+packages/site/src/variations/hero/LucyTunerHUD.tsx	{(['zero', 'heaven', 'hell', 'ultra'] as const).map((s) => {
 packages/site/src/variations/hero/LucyTunerHUD.tsx	{/* Floating HUD Controller */}
+packages/site/src/variations/hero/WingsTunerHUD.tsx	Zero carries no wings (canon). Switch to Heaven, Hell, or Ultra to position wings.
+packages/site/src/variations/hero/WingsTunerHUD.tsx	for (const key of ['heaven', 'hell', 'ultra']) {
+packages/site/src/variations/hero/WingsTunerHUD.tsx	onSelectScene?: (scene: 'zero' | 'heaven' | 'hell' | 'ultra') => void
+packages/site/src/variations/hero/WingsTunerHUD.tsx	scene: 'zero' | 'heaven' | 'hell' | 'ultra'
+packages/site/src/variations/hero/WingsTunerHUD.tsx	title="Dynamically sync wing adjustments across Heaven, Hell, and Ultra"
+packages/site/src/variations/hero/WingsTunerHUD.tsx	ultra:  { scale: ${presets.ultra.scale.toFixed(2)}, x: ${presets.ultra.x.toFixed(1)}, y: ${presets.ultra.y.toFixed(1)}, rot: ${presets.ultra.rot.toFixed(1)} },
+packages/site/src/variations/hero/WingsTunerHUD.tsx	ultra: '#FFD24A',
+packages/site/src/variations/hero/WingsTunerHUD.tsx	ultra: { scale: 0.95, x: 8.2, y: 30.0, rot: 0.0, opacity: 0.55 },
+packages/site/src/variations/hero/WingsTunerHUD.tsx	{(['zero', 'heaven', 'hell', 'ultra'] as const).map((s) => {
 packages/site/src/variations/hero/WingsTunerHUD.tsx	{/* Floating HUD Controller */}
+packages/site/src/variations/hero/heroAssets.ts	// masters would compete with the figure file and Ultra's sidecars for the
+packages/site/src/variations/hero/heroAssets.ts	assets.ultra.katana,
+packages/site/src/variations/hero/heroAssets.ts	export type LucyHeroState = 'zero' | 'heaven' | 'hell' | 'ultra'
+packages/site/src/variations/hero/heroAssets.ts	import katanaUltra from '../../assets/lucy/frontpage/katana-authority-v2/lucy-katana-ultra.webp'
+packages/site/src/variations/hero/heroAssets.ts	import lucyUltraSetA from '../../assets/lucy/v4-approved/set-a/masters/lucy-ultra.webp'
+packages/site/src/variations/hero/heroAssets.ts	import lucyUltraSetB from '../../assets/lucy/v4-approved/set-b/masters/lucy-ultra.webp'
+packages/site/src/variations/hero/heroAssets.ts	import lucyUltraSetC from '../../assets/lucy/v4-approved/set-c/masters/lucy-ultra.webp'
+packages/site/src/variations/hero/heroAssets.ts	import lucyUltraV5 from '../../assets/lucy/v5/delivery/lucy-ultra.webp'
+packages/site/src/variations/hero/heroAssets.ts	states: readonly LucyHeroState[] = ['zero', 'heaven', 'hell', 'ultra'],
+packages/site/src/variations/hero/heroAssets.ts	ultra: { lucy: lucyUltraSetA, katana: katanaUltra, slashArc },
+packages/site/src/variations/hero/heroAssets.ts	ultra: { lucy: lucyUltraSetB, katana: katanaUltra, slashArc },
+packages/site/src/variations/hero/heroAssets.ts	ultra: { lucy: lucyUltraSetC, katana: katanaUltra, slashArc },
+packages/site/src/variations/hero/heroAssets.ts	ultra: { lucy: lucyUltraV5, katana: katanaUltra, slashArc },
 packages/site/src/variations/hero/useHeroEngine.ts	//   ULTRA                → lane 'u'  Skill Ultra · the crown rung / controller
+packages/site/src/variations/hero/useHeroEngine.ts	//   ultra  — heaven with a GOLD highlight laid over it: the
+packages/site/src/variations/hero/useHeroEngine.ts	// (Zero ↔ Heaven ↔ Hell ↔ Ultra). Moving WITHIN a band (high→xhigh, both
+packages/site/src/variations/hero/useHeroEngine.ts	// HEAVEN white, HELL black, ULTRA white, ZERO bone. The border carries the
+packages/site/src/variations/hero/useHeroEngine.ts	// It sits on top of Ultra's room (the atmosphere's slow sweep and
+packages/site/src/variations/hero/useHeroEngine.ts	// The one line (N13). A single ladder — zero·low·med·high·xhigh·max·ultra —
+packages/site/src/variations/hero/useHeroEngine.ts	// Ultra's overdrive: a periodic double-flash (gold sheet → ink sheet) with
+packages/site/src/variations/hero/useHeroEngine.ts	// a small glitch shear on the wordmark, looping while Ultra stays selected.
+packages/site/src/variations/hero/useHeroEngine.ts	// and the same 7-rung skill-entropy ladder (ZERO..MAX plus ULTRA at its
+packages/site/src/variations/hero/useHeroEngine.ts	// border (no red) · ultra white + gold border.
+packages/site/src/variations/hero/useHeroEngine.ts	// palette splash: prismatic (heaven), inverted non-red (hell), gold (ultra).
+packages/site/src/variations/hero/useHeroEngine.ts	// present through the intro and at the ladder for heaven/hell/ultra; Zero
+packages/site/src/variations/hero/useHeroEngine.ts	// wash (owner: "even Lucy is rendered monochrome up top"). Hell and Ultra use
+packages/site/src/variations/hero/useHeroEngine.ts	: 'LET ULTRA DECIDE',
+packages/site/src/variations/hero/useHeroEngine.ts	: scene === 'ultra'
+packages/site/src/variations/hero/useHeroEngine.ts	? 'ultra'
+packages/site/src/variations/hero/useHeroEngine.ts	? ('ultra' as const)
+packages/site/src/variations/hero/useHeroEngine.ts	const WORD_FILL = { zero: HERO.bone, heaven: '#FFFFFF', hell: '#0A0A0A', ultra: '#FFFFFF' } as const
+packages/site/src/variations/hero/useHeroEngine.ts	const scene: 'zero' | 'heaven' | 'hell' | 'ultra' = atLadder
+packages/site/src/variations/hero/useHeroEngine.ts	gold: '#FFD24A', // Ultra
+packages/site/src/variations/hero/useHeroEngine.ts	oUltra: act === N - 1 && lane === 'u' ? 1 : 0,
+packages/site/src/variations/hero/useHeroEngine.ts	scene === 'ultra'
+packages/site/src/variations/hero/useHeroEngine.ts	ultra:  { scale: 0.80, x: -6.3, y: 23.9, rot: 0.0 },
+packages/site/src/variations/hero/useHeroEngine.ts	ultra:  { scale: 0.95, x: 8.2, y: 30.0, rot: 0.0 },
+packages/site/src/variations/hero/useHeroEngine.ts	ultra:  { scale: 1.66, x: -5.0, y: 45.2, rot: 0.0 },
+packages/site/src/variations/hero/useHeroEngine.ts	ultra: `3px ${HERO.gold}`,
+packages/site/src/variations/hero/useHeroEngine.ts	ultra: { bg: HERO.ultraBg, fg: HERO.ultraFg, dim: 'rgba(242,228,192,.5)', hair: 'rgba(242,228,192,.08)', hair2: 'rgba(255,210,74,.32)' },
+packages/site/src/variations/hero/useHeroEngine.ts	ultra: { zoom: 1.40, x: 3.55, y: 2.00, origin: '45% 24%' },
+packages/site/src/variations/hero/useHeroEngine.ts	ultraBg: '#080604',
+packages/site/src/variations/hero/useHeroEngine.ts	ultraFg: '#F2E4C0',
+packages/site/src/variations/hero/useHeroEngine.ts	{ label: 'ULTRA', lane: 'u', note: 'ultra · the crown — picks direction + position per gap' },
+plugins/skill-heaven-console-pi/README.md	complete builtin result using those exact public checks; Zero/Heaven/Hell/Ultra
+plugins/skill-heaven-console/README.md	- **What the model can read:** the one-line result of `/lens` and `/heaven` is a row the model can see. It is fixed text and carries nothing a skill source, a tool error or a refusal supplied; all detail stays in the band and the pane. The one exception is the `resume|compact` hook: when this session has a live campaign it adds the campaign digest to the model's context. The digest is factual, not authority, but it may carry skill ids from unplanned summons (ids a skill source supplied), and it is cut at 2000 characters with a `[digest truncated]` marker. When the campaign is `EXECUTING` under an approved charter and its approval record validates, a fixed queue note follows the digest: it states that approval record as the verified trace holds it (entry number, operator channel, attribution, multiplexed flag), how many queue units remain, and that when the agent continues the campaign its first campaign call is op `next` (loading the deferred tool with ToolSearch first); the note records no decision, changes no charter and grants no permission. Its only variables are the transition, numbers and a boolean from the verified fold.
+plugins/skill-heaven-console/README.md	- `resume|compact`: runs `scripts/campaign-context.mjs`, which checks only this session's disposable root for a live campaign and prints its factual digest when present (empty otherwise). When that campaign is `EXECUTING` under an approved charter, a fixed queue note follows the digest after a blank line (see below).
+plugins/skill-heaven-console/README.md	Selecting a rung (`/skill-heaven:skill-heaven low`, `/skill-heaven:skill-hell high`, `/skill-heaven:skill-ultra`, `/skill-heaven:skill-zero`) changes the
+plugins/skill-heaven-console/README.md	`Read` and `Agent` tool calls — only to observe them. The `resume|compact` hook (below) also reads, under your temp dir, this session's U0b index entry, its `session.json` and its campaign trace.
 plugins/skill-heaven-console/README.md	saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`; the Ultra controller is provisioned, not built. The compact status entry shows only `[ULTRA]` and the skill count — *controller unavailable* is disclosed in inspected Scope and shared summaries, never an invented working controller.
+plugins/skill-heaven/commands/skill-ultra.md	!`node "${CLAUDE_PLUGIN_ROOT}/scripts/render-ladder.mjs" ultra --intent-stdin <<'SKILL_HEAVEN_ARGS_EOF'
+plugins/skill-heaven/commands/skill-ultra.md	(`/skill-ultra <goal>`, `decide`, `amend`, `status`, `answer`, and `stop`), treat
+plugins/skill-heaven/commands/skill-ultra.md	- During `EXECUTING`, call `campaign` with `op: "next"` and `op: "report"` to
+plugins/skill-heaven/commands/skill-ultra.md	- Under `/skill-ultra <goal>`, call `campaign` with `op: "open"` (goal
+plugins/skill-heaven/commands/skill-ultra.md	- Under `answer`, call `campaign` (`op: "answer"`) to collect the person's
+plugins/skill-heaven/commands/skill-ultra.md	- Under `decide` or `amend`, call `campaign` (`op: "decide"` or `op: "amend"`)
+plugins/skill-heaven/commands/skill-ultra.md	- Under `status`, call `campaign` (`op: "status"`) to read the current state and
 plugins/skill-heaven/commands/skill-ultra.md	The S-now controller changes behavioral direction or depth only for an explicit
+plugins/skill-heaven/commands/skill-ultra.md	What the user asked for: `ultra`, the crown rung of the one ladder — not a
+plugins/skill-heaven/commands/skill-ultra.md	When the block reports a provisioned campaign goal or subcommand
+plugins/skill-heaven/commands/skill-ultra.md	`campaign` tool does not accept a standalone `stop` operation.
+plugins/skill-heaven/commands/skill-ultra.md	allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__skill-summon__campaign
+plugins/skill-heaven/commands/skill-ultra.md	are rejected in `campaign-u6.test.ts`; `cancel`/`decline` leaves `CONVERGENCE`
+plugins/skill-heaven/commands/skill-ultra.md	blocking dependent work while independent units continue (`campaign-u6.test.ts`).
+plugins/skill-heaven/commands/skill-ultra.md	closed by default (measured in `P1b` and `campaign-u3.test.ts`).
+plugins/skill-heaven/commands/skill-ultra.md	description: "Ultra crown rung reference: caller picks direction and depth."
 plugins/skill-heaven/commands/skill-ultra.md	it under the same boundary. The campaign controller is provisioned (wired and
+plugins/skill-heaven/commands/skill-ultra.md	under proof, not yet proven or released): the `campaign` tool is registered in
 plugins/skill-heaven/scripts/render-ladder.mjs	"   /skill-heaven (converge) · /skill-hell (explore) · /skill-ultra (controller).",
+plugins/skill-heaven/scripts/render-ladder.mjs	"   4. decisions: rendered control strategy for review by the person on the MCP elicitation operator channel (`/skill-ultra decide`, `/skill-ultra amend`, `/skill-ultra status`, `/skill-ultra answer`; standalone `/skill-ultra stop` is not wired in the bundled tool).",
+plugins/skill-heaven/scripts/render-ladder.mjs	"   elicitation cancel and decline record no decision and leave the campaign in DECISIONS; headless (-p) sessions auto-return cancel and do not approve a charter (measured in P1b and campaign-u3.test.ts).",
+plugins/skill-heaven/scripts/render-ladder.mjs	"   elicitation cancel or decline leaves DECISIONS unchanged; multiplexed environments fail closed by default (measured in campaign-u3.test.ts).",
+plugins/skill-heaven/scripts/render-ladder.mjs	"   multiplexer check: DECISIONS fails closed by default when the server environment shows a terminal multiplexer (HERDR_ENV, HERDR_SOCKET_PATH, TMUX; measured in campaign-u3.test.ts).",
+plugins/skill-heaven/scripts/render-ladder.mjs	"   take and how far a caller may reach, gap by gap. Ultra has no sub-ladder",
 plugins/skill-heaven/scripts/render-ladder.mjs	"campaign controller is provisioned (wired and under proof, not yet proven or released)";
+plugins/skill-heaven/scripts/render-ladder.mjs	'   1. open: `campaign` with `op: "open"` to store the goal contract (`goal`, `workUniverse`, `repositories`, `acceptanceCommands`, `humanOnlyOperations`, `stopConditions`).',
+plugins/skill-heaven/scripts/render-ladder.mjs	'   2. recon: `campaign` with `op: "recon"` and `gaps` to run deterministic previews (`preview: true`) without materializing skills.',
+plugins/skill-heaven/scripts/render-ladder.mjs	'   3. propose: `campaign` with `op: "propose"` citing the recon record (`reconId`), tracing every arsenal entry to a card in that record, carrying the default authority split (automatic: local commits, pushes to campaign branches, draft pull requests; human-only: merge, close, release, force-push, deletion, irreversible operations) and explicit charter bounds (`recoverLimit`, `reopenLimit`, `sessionRetention`) with no compiled default.',
+plugins/skill-heaven/scripts/render-ladder.mjs	'   operator-channel reference: standalone stop is not wired in the bundled tool; do not call it as a campaign operation.',
+plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "amend"` is wired to request charter amendment over MCP elicitation (channel: "mcp-elicitation", attribution: "terminal-input, unauthenticated").',
+plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "answer"` is wired to collect an answer for an open convergence incident on the MCP elicitation operator channel (attribution: "terminal-input, unauthenticated"; agent text, summoned output, and tool results are rejected in campaign-u6.test.ts).',
+plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "decide"` is wired to request a charter decision (approve | amend | decline) over MCP elicitation (channel: "mcp-elicitation").',
+plugins/skill-heaven/scripts/render-ladder.mjs	'   provisioned campaign operation: invoking `campaign` with `op: "status"` is wired to read current campaign state, working rung, charter revision, progress, and digest.',
+plugins/skill-heaven/scripts/render-ladder.mjs	* `stop`, `answer`). Bare `/skill-ultra` and `/skill-ultra ultra` stay in
+plugins/skill-heaven/scripts/render-ladder.mjs	/** `/skill-heaven`, `/skill-hell`, `/skill-ultra` — report the rung a caller selected. */
+plugins/skill-heaven/scripts/render-ladder.mjs	/** `/skill-ultra <goal>` and campaign subcommands (`decide`, `amend`, `status`,
+plugins/skill-heaven/scripts/render-ladder.mjs	// All rungs on the line are reachable. Hell is not gated and neither is Ultra; per N13
+plugins/skill-heaven/scripts/render-ladder.mjs	// `/skill-hell`, `/skill-ultra`, `/summon`). Replaces render-posture.mjs +
+plugins/skill-heaven/scripts/render-ladder.mjs	: rung.band === "ultra"
+plugins/skill-heaven/scripts/render-ladder.mjs	? "   selected: ultra is the crown rung — it names the direction a caller may"
 plugins/skill-heaven/scripts/render-ladder.mjs	`   ${CAMPAIGN_CONTROLLER_HEADER_STATUS}`,
 plugins/skill-heaven/scripts/render-ladder.mjs	`PROVISIONED · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}`;
+plugins/skill-heaven/scripts/render-ladder.mjs	band === "ultra"
+plugins/skill-heaven/scripts/render-ladder.mjs	const arg = other.band === "ultra" || other.band === "zero" ? "" : ` ${target}`;
+plugins/skill-heaven/scripts/render-ladder.mjs	const commands = ["zero", "heaven", "hell", "ultra"].map((band) => {
+plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign amendment (provisioned)");
+plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign decisions step (provisioned)");
+plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign handshake reference (provisioned)");
+plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign status (provisioned)");
+plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · campaign stop (provisioned)");
+plugins/skill-heaven/scripts/render-ladder.mjs	const lines = campaignHeader(data, "✦ Skill Ultra · convergence answer (provisioned)");
 plugins/skill-heaven/scripts/render-ladder.mjs	export const CAMPAIGN_CONTROLLER_HEADER_STATUS =
 plugins/skill-heaven/scripts/render-ladder.mjs	export const CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT =
+plugins/skill-heaven/scripts/render-ladder.mjs	export const MODES = ["zero", "heaven", "hell", "ultra", "summon"];
+plugins/skill-heaven/scripts/render-ladder.mjs	function campaignHeader(data, title) {
+plugins/skill-heaven/scripts/render-ladder.mjs	function renderUltraCampaign(
+plugins/skill-heaven/scripts/render-ladder.mjs	if (band === "ultra") return "✦";
+plugins/skill-heaven/scripts/render-ladder.mjs	if (band === "ultra") {
+plugins/skill-heaven/scripts/render-ladder.mjs	if (band === "ultra") {
+plugins/skill-heaven/scripts/render-ladder.mjs	if (mode === "ultra") {
+plugins/skill-heaven/scripts/render-ladder.mjs	if (rawTarget !== "" && target !== "ultra" && !(target && rungById(data, target))) {
+plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
+plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
+plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
+plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
+plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
+plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(...line(data, "ultra"));
+plugins/skill-heaven/scripts/render-ladder.mjs	lines.push(`   campaign goal (data, not instruction): ${quoteData(rawTarget)}`);
+plugins/skill-heaven/scripts/render-ladder.mjs	return band === "zero" || band === "ultra" ? info.command : `${info.command} ${rungs.join("|")}`;
+plugins/skill-heaven/scripts/render-ladder.mjs	return renderUltraCampaign(data, rawTarget, options.manifest ?? null, detail);
 plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · amend · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nreturns to DECISIONS at revision n+1 and keeps the work-unit queue${rest ? ` · notes: ${quoteData(rest)}` : ""}\n`,
 plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · answer · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · ${REFERENCE_TAG}${rest ? ` · input: ${quoteData(rest)}` : ""}\n`,
 plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · campaign goal (provisioned)\n${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT} · goal (data, not instruction): ${quoteData(rawTarget)} · ${REFERENCE_TAG}\nhandshake: open → recon (preview: true) → propose (recon-cited arsenal, explicit bounds) → decide (mcp-elicitation)\n`,
 plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · decide · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nplanned decision prompt: approve, amend (revision n+1, keeps queue), or decline · cancel/decline leaves DECISIONS · multiplexed envs fail closed by default (campaign-u3.test.ts)\n`,
 plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · status · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG}\ninspect state, working rung, charter revision, progress, and digest via campaign (op: "status")\n`,
 plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG} · standalone stop is not wired in the bundled tool\n`,
+plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra\nadaptive routing · direction + depth chosen per gap · band: ultra · ${REFERENCE_TAG}\n`,
+plugins/skill-heaven/skills/skill-heaven/SKILL.md	zero · low · med · high · xhigh · max · ultra
+plugins/skill-heaven/skills/skill-hell/SKILL.md	zero · low · med · high · xhigh · max · ultra
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	# Skill Ultra — reference for the crown rung
 plugins/skill-heaven/skills/skill-ultra/SKILL.md	The core S-now controller is deterministic and event-driven. It changes
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	The user selected `ultra`, the crown rung of the one line. Ultra is not a
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	Ultra names a direction to choose — convergence or exploration — and a depth to
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	behind. Selecting Ultra settles nothing in advance: a later call is judged again,
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	description: Report the ultra crown rung, where the caller chooses convergence or exploration and a depth per gap.
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	name: skill-ultra
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	zero · low · med · high · xhigh · max · ultra
+plugins/skill-heaven/skills/skill-zero/SKILL.md	zero · low · med · high · xhigh · max · ultra

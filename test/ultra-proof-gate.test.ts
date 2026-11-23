@@ -2,12 +2,12 @@
 // which every plan §8 step has its trace entry, no surface may say the campaign controller is
 // built, and the surfaces U9 phase 3 will change keep their "provisioned" copy.
 //
-// Policy, chosen for being auditable rather than clever: an allowlist. Every line on a product
-// surface that mentions the controller is listed, verbatim, in test/ultra-controller-copy.txt.
-// A new or reworded controller line fails this test until a reviewer reads it and adds it to the
-// list; a regex alone can never cover every way of saying "it works". A second net, a
-// clause-scoped claim detector, runs over every listed line too, so a built claim cannot be
-// allowlisted by accident.
+// Policy, chosen for being auditable rather than clever: an allowlist. Every line on a scanned
+// surface that mentions Ultra, the campaign or the controller (case-insensitive) is listed,
+// verbatim and with its multiplicity, in test/ultra-controller-copy.txt. A new, reworded or
+// duplicated such line fails this test until a reviewer reads it and updates the list; a regex
+// alone can never cover every way of saying "it works". A second net, a clause-scoped claim
+// detector, runs over every listed line too, so a built claim cannot be allowlisted by accident.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -28,8 +28,8 @@ const PHASE3_SURFACES = [
   "plugins/skill-heaven/scripts/render-ladder.mjs",
 ];
 const PROVISIONED_MARKER = /provisioned|not built|controller unavailable|no working controller/i;
-/** A line that mentions the controller (the word, not AbortController). */
-const MENTION = /(?:^|[^A-Za-z])controller(?:[^A-Za-z]|$)/i;
+/** A line that mentions Ultra, the campaign or the controller, in any case and inside any word. */
+const MENTION = /ultra|campaign|controller/i;
 
 /** A complete record: PROOF.md exists, carries proof-check's complete verdict, and nothing is MISSING. */
 function proofComplete(): boolean {
@@ -43,7 +43,13 @@ function proofComplete(): boolean {
 const POSITIVE =
   "built|available|generally available|live|released|proven|shipped|shipping|working|ready|running|operational|enabled|" +
   "done|complete|completed|launched|in production|production[- ]ready|up and running|supported|on";
-const CONTROLLER_SUBJECT = /\b(?:campaign\s+|ultra(?:'s)?\s+|skill\s+ultra(?:'s)?\s+)?controller\b/gi;
+/**
+ * The controller under any name: controller, orchestrator or autopilot on their own; runner, engine,
+ * planner, manager, loop or control plane after "campaign" or "Ultra" (the summon engine and the
+ * status control plane are other, shipped things); or the campaign or campaign mode itself.
+ */
+const CONTROLLER_SUBJECT =
+  /\b(?:(?:campaign|ultra(?:'s)?|skill\s+ultra(?:'s)?)\s+)?(?:controller|orchestrator|autopilot)\b|\b(?:campaign|ultra(?:'s)?|skill\s+ultra(?:'s)?)\s+(?:runner|engine|planner|manager|loop|control\s+plane)\b|\b(?:the\s+)?campaign(?:\s+mode|\s+feature|s)?\b(?!\s+(?:controller|orchestrator|runner|engine|planner|manager|loop|autopilot|control))/gi;
 const ULTRA_SUBJECT = /\b(?:skill\s+)?ultra\b(?!\s+(?:controller|copy|rung|slot|campaign|stamp))/gi;
 /** After a controller subject: a copula or a status separator, then a positive predicate; or a positive verb. */
 const CONTROLLER_PREDICATE = new RegExp(
@@ -149,6 +155,16 @@ describe("Ultra controller copy gate (U9)", () => {
       "Skill Ultra is generally available.",
       "The controller is not built, but the campaign controller works.",
       "No change was needed; the controller is ready.",
+      "The campaign orchestrator is operational.",
+      "The campaign runner works end to end.",
+      "The Ultra engine is live.",
+      "The campaign planner now decides every gap.",
+      "Campaign mode is generally available.",
+      "The campaign is ready for everyone.",
+      "Ultra's autopilot ships today.",
+      "The campaign control plane is up and running.",
+      "The campaign loop has shipped.",
+      "campaign runner · live",
     ]) expect(builtClaims(claim), claim).not.toEqual([]);
   });
 
@@ -162,6 +178,10 @@ describe("Ultra controller copy gate (U9)", () => {
       "Once U9 lands, the controller is available.",
       "If a controller ever reports one, the slot shows it.",
       "the controller that would choose for you is not built yet",
+      "The campaign orchestrator is not operational yet.",
+      "No campaign runner is live.",
+      "Until the proof run, the campaign is not available.",
+      "The summon engine ships in every door.",
       CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
     ]) expect(builtClaims(fine), fine).toEqual([]);
   });
@@ -182,13 +202,20 @@ describe("Ultra controller copy gate (U9)", () => {
   });
 
   describe.runIf(!proofComplete())("while PROOF.md is absent or incomplete", () => {
-    it("every controller line on a surface is on the reviewed allowlist, and nothing else is", () => {
+    it("every Ultra, campaign or controller line on a surface is on the reviewed allowlist, with its multiplicity", () => {
       const actual = controllerLines();
       const allowed = allowlist();
-      const added = actual.filter((l) => !allowed.includes(l));
-      const removed = allowed.filter((l) => !actual.includes(l));
+      // Multiset difference, so a duplicated line is an addition.
+      const left = [...allowed];
+      const added: string[] = [];
+      for (const l of actual) {
+        const i = left.indexOf(l);
+        if (i >= 0) left.splice(i, 1);
+        else added.push(l);
+      }
       // A reworded line shows up in both lists. Read it; if it claims nothing, update the allowlist.
-      expect({ added, removed }).toEqual({ added: [], removed: [] });
+      expect({ added, removed: left }).toEqual({ added: [], removed: [] });
+      expect(actual).toEqual(allowed);
     });
 
     it("no surface says the controller is built, available, released or proven", () => {
