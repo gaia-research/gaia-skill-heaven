@@ -8008,9 +8008,16 @@ function approvalRecordOf(store) {
   if (!entry || !isCount(entry.seq) || !isRevision(entry.charterRevision) || entry.operatorChannel !== OPERATOR_CHANNEL_MCP_ELICITATION || entry.attribution !== OPERATOR_ATTRIBUTION || typeof entry.multiplexed !== "boolean") return null;
   return { seq: entry.seq, charterRevision: entry.charterRevision, multiplexed: entry.multiplexed };
 }
-async function readCampaignFacts(root) {
+async function readCampaignFacts(root, extractApproval = approvalRecordOf) {
   const store = await CampaignStore.load(root, { refreshStatus: false });
-  return { digest: campaignDigestFromStore(store), approval: approvalRecordOf(store) };
+  const digest = campaignDigestFromStore(store);
+  let approval = null;
+  try {
+    approval = extractApproval(store);
+  } catch {
+    approval = null;
+  }
+  return { digest, approval };
 }
 function owns(uid, expected) {
   if (expected !== void 0) return expected === uid;
@@ -8099,7 +8106,7 @@ async function campaignContextOutput({ source, readers, ...options } = {}) {
   try {
     const root = await findLiveCampaignRoot(options);
     if (!root) return "";
-    const { digest, approval } = await (readers?.facts ?? readCampaignFacts)(root);
+    const { digest, approval } = await (readers?.facts ?? ((r) => readCampaignFacts(r, readers?.approvalOf)))(root);
     if (!digest) return "";
     const context = composeCampaignContext(source, digest, approval);
     return context ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) : "";

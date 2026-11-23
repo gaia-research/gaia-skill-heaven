@@ -463,6 +463,28 @@ test("through the output function: a throwing or empty read prints nothing; a mi
   expect(await context({ facts: async () => ({ digest: digest!, approval: { ...approvalOf(approvedBy), charterRevision: 2 } }) })).toBe(digest!.text);
 });
 
+// Terra H1RR: the store load succeeds but extracting the approval record throws: digest only, no note. This is a
+// different failure from a failed load (above), which prints nothing.
+test("a throwing approval extraction after a successful load gives the digest only, never nothing", async () => {
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  const approvedBy = await executingWithUnplanned(session.root, session, []);
+  const digest = await readSessionCampaignDigest(session.root);
+  let extracted = 0;
+  const out = await campaignContextOutput({ source: "resume", sessionId: SID, tempRoot, env: {}, readers: {
+    approvalOf: (store) => { extracted += 1; expect(store.state.state).toBe(CampaignStates.executing); throw new Error("approval extraction failed"); },
+  } });
+  expect(extracted).toBe(1); // the real load ran and handed its store to the extractor
+  expect(JSON.parse(out).hookSpecificOutput.additionalContext).toBe(digest!.text);
+  // the facts read itself, with the same throwing extractor: digest kept, approval null
+  const facts = await readCampaignFacts(session.root, () => { throw new Error("approval extraction failed"); });
+  expect(facts.digest?.text).toBe(digest!.text);
+  expect(facts.approval).toBeNull();
+  // control: the real extractor on the same store gives the note
+  expect(JSON.parse(await campaignContextOutput({ source: "resume", sessionId: SID, tempRoot, env: {} })).hookSpecificOutput.additionalContext)
+    .toBe(`${digest!.text}\n\n${campaignQueueNote("resume", 1, approvalOf(approvedBy), ONE_OPEN_UNIT)}`);
+});
+
 test("the approval record is read only from an EXECUTING, approved fold that the decide verb moved there", async () => {
   const recon = await fixture();
   expect((await readCampaignFacts(recon.root)).approval).toBeNull();
@@ -515,8 +537,11 @@ test("a state change right after the hook's read: one load, one consistent snaps
 });
 
 // Terra H1R (a): the hook's read path changed after the D2 cells ran (their bundle is d6e6c97's). For the D2
-// fixture shape the current code must inject the text the D2 session logs recorded, byte for byte.
-test("for the D2 fixture shape the current hook injects exactly the text committed in the D2 session log (d2/p4-compact-hook-r2)", async () => {
+// fixture shape the current code must inject, byte for byte, the hook context recorded for that run. What it
+// compares against (Terra H1RR): the `hooks` field of the run's committed meta.json, which is the driver's
+// extract of the `hook_additional_context` entry in Claude Code's session log; the session log itself is not
+// committed.
+test("for the D2 fixture shape the current hook injects exactly the hook context recorded in d2/p4-compact-hook-r2's committed meta.json (the driver's extract of its session log)", async () => {
   const meta = JSON.parse(readFileSync(join(import.meta.dirname,
     "../docs/evidence/ultra-126/probes/u7h/logs/d2/p4-compact-hook-r2.meta.json"), "utf8"));
   const recorded = (meta.hooks as { type: string; content: string[] }[]).find((h) => h.type === "hook_additional_context")!.content.join("\n");

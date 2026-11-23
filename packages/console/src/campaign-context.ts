@@ -96,13 +96,27 @@ export function approvalRecordOf(store: CampaignStore): ApprovalRecord | null {
 // tool's status uses) and the approval record come from the same fold, so a change to the campaign between two
 // reads can never pair one fold's digest with another fold's approval record.
 export type CampaignFacts = Readonly<{ digest: DigestLike | null; approval: ApprovalRecord | null }>;
-export async function readCampaignFacts(root: string): Promise<CampaignFacts> {
+export async function readCampaignFacts(
+  root: string, extractApproval: (store: CampaignStore) => ApprovalRecord | null = approvalRecordOf,
+): Promise<CampaignFacts> {
   const store = await CampaignStore.load(root, { refreshStatus: false });
-  return { digest: campaignDigestFromStore(store), approval: approvalRecordOf(store) };
+  const digest = campaignDigestFromStore(store);
+  // A failure extracting the approval record withholds only the note: the digest stands on the load (Terra H1RR).
+  let approval: ApprovalRecord | null = null;
+  try {
+    approval = extractApproval(store);
+  } catch {
+    approval = null;
+  }
+  return { digest, approval };
 }
 
-// Test seam: the one read the output function makes, replaceable to drive a throwing or odd read.
-export type CampaignReaders = { facts?: (root: string) => Promise<CampaignFacts> };
+// Test seams: `facts` replaces the whole read (load included); `approvalOf` replaces only the approval
+// extraction from a real, successful load.
+export type CampaignReaders = {
+  facts?: (root: string) => Promise<CampaignFacts>;
+  approvalOf?: (store: CampaignStore) => ApprovalRecord | null;
+};
 
 type SessionOptions = { env?: NodeJS.ProcessEnv; sessionId?: string; tempRoot?: string };
 
@@ -227,7 +241,7 @@ export async function campaignContextOutput(
     if (!root) return "";
     // Use the same read-only verified fold and factual digest as the summon tool.
     // status.json alone is a projection, not evidence of a live campaign.
-    const { digest, approval } = await (readers?.facts ?? readCampaignFacts)(root);
+    const { digest, approval } = await (readers?.facts ?? ((r: string) => readCampaignFacts(r, readers?.approvalOf)))(root);
     if (!digest) return "";
     const context = composeCampaignContext(source, digest, approval);
     return context ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) : "";
