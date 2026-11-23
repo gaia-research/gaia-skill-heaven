@@ -5,7 +5,7 @@
 // 2.1.330 writes. Each checker run is a subprocess with HOME and TMPDIR set to
 // disposable directories.
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -37,8 +37,10 @@ const dirs: string[] = [];
 afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
+/** Fixtures live under the real temp path: the checker refuses any symlinked path component (macOS /var is one). */
+const REAL_TMP = realpathSync(tmpdir());
 function tempDir(prefix: string) {
-  const d = mkdtempSync(join(tmpdir(), prefix));
+  const d = mkdtempSync(join(REAL_TMP, prefix));
   dirs.push(d);
   return d;
 }
@@ -105,8 +107,8 @@ const lenses = () => ({
   retrieval: { score: 1, margin: 0.5, matchKind: "ranked" },
   lane: { status: "present", invocation: "model", lane: "model-led", convergenceOnly: false },
   installability: { status: "absent-unknown", state: "unknown" },
-  arbor: { status: "absent-unavailable", hellHeaven: { status: "absent-unavailable" } },
-  graph: { status: "absent-not-published" },
+  arbor: { status: "absent-publication-unavailable", hellHeaven: { status: "absent-not-published" } },
+  graph: { status: "absent-publication-unavailable" },
   freshness: { status: "present" },
 });
 const gapLenses = () => ({
@@ -232,6 +234,7 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
   if (has("fail")) {
     joined(AgentOps.report, (e) => e.trigger === EngineOps.verify, o.report ?? {
       decision: CampaignDecisions.recover,
+      receipt: ev.fail.receipt,
       unit: { id: "u1", state: WorkUnitStates.recovering, recoverCount: 1, reopenCount: 0 },
     });
   }
@@ -306,13 +309,14 @@ describe("proof-check.mjs: a complete run", () => {
     expect(step(json, "decisions").seq).toBe(seqOf(f, (e) => e.trigger === OperatorVerbs.decide));
     expect(step(json, "jit-summon").seq).toBe(seqOf(f, (e) => e.trigger === AgentOps.summon));
     expect(step(json, "jit-summon").evidence.join(" ")).toContain("the gap: reconnaissance for unit u1");
-    expect(step(json, "recover-reopen").evidence.join(" ")).toContain("decision RECOVER: unit u1 recoverCount 1 of 2 (charter bound)");
+    expect(step(json, "recover-reopen").evidence.join(" ")).toContain("why: `npm test` exited 1 for unit u1");
+    expect(step(json, "recover-reopen").evidence.join(" ")).toContain("decision RECOVER: recoverCount 1 of 2 (charter bound)");
     expect(step(json, "resume-queue").seq).toBe(f.entries.length - 1);
     expect(step(json, "compaction").seq).toBe(seqOf(f, (e) => e.trigger === AgentOps.next && e.workUnit === "u1"));
     expect(step(json, "compaction").evidence.join(" ")).toContain("first campaign call after it: op next");
     expect(step(json, "resume").seq).toBe(seqOf(f, (e) => e.trigger === EngineOps.verify));
     expect(step(json, "lenses").evidence.join(" ")).toMatch(/recon stage .*absent: .*arbor absent-unavailable/);
-    expect(step(json, "lenses").evidence.join(" ")).toContain("execution stage (summon at");
+    expect(step(json, "lenses").evidence.join(" ")).toMatch(/execution stage \(summon at [^)]*\): absent: arbor publication unavailable/);
 
     const text = run([f.root, "--harness-log", log]).out;
     expect(text).not.toContain("MISSING");
@@ -324,7 +328,7 @@ describe("proof-check.mjs: a complete run", () => {
     const { status, json } = withLog((r) => r, { summon: "planned" }, { omit: ["unplanned"] });
     expect(missingIds(json)).toEqual([]);
     expect(status).toBe(0);
-    expect(step(json, "jit-summon").evidence.join(" ")).toContain('skill-a (manifest gap "retrieval index lag") for unit u1');
+    expect(step(json, "jit-summon").evidence.join(" ")).toContain('skill-a, the planned skill of unit u1 (charter queue), for the manifest gap "retrieval index lag"');
     expect(step(json, "jit-summon").evidence.join(" ")).toContain("not a trace entry");
   });
 });
@@ -416,7 +420,7 @@ describe("proof-check.mjs: operator provenance (NOT THE PROOF)", () => {
     expect(refusal.status).toBe(2);
     const digest = withLog((r) => r.map((x) => (x.attachment?.type === "hook_additional_context" ? { ...x, attachment: { ...x.attachment, content: [DIGEST.replace("multiplexed=false", "multiplexed=true")] } } : x)));
     expect(digest.status).toBe(2);
-    expect(digest.json.notTheProof[0]!.where).toContain("hook context");
+    expect(digest.json.notTheProof[0]!.reasons).toContain("multiplexed or opt-in operator channel named in the text");
   });
 
   it("rejects operator evidence in a session-log result that the trace does not carry", () => {
@@ -428,7 +432,7 @@ describe("proof-check.mjs: operator provenance (NOT THE PROOF)", () => {
       return r;
     });
     expect(status).toBe(2);
-    expect(json.notTheProof.some((x) => x.reasons.includes("operator entry the trace does not carry"))).toBe(true);
+    expect(json.notTheProof.some((x) => x.reasons.includes("operator entry that is not a proof-grade entry of this trace"))).toBe(true);
   });
 });
 
@@ -522,7 +526,7 @@ describe("proof-check.mjs: step evidence must be as strong as the step", () => {
     const f = writeSession({ omit: ["unplanned"] });
     const records = harnessRecords(f, { summon: { result: { summoned: [{ id: "skill-x" }], digest: { state: CampaignStates.executing }, sessionRoot: f.root } } });
     const { json } = runJson([f.root, "--harness-log", writeLog(f, records)]);
-    expect(step(json, "jit-summon").reason).toMatch(/materialized skill-x, not all in the approved manifest/);
+    expect(step(json, "jit-summon").reason).toMatch(/materialized skill-x, which has no gap in the approved manifest/);
   });
   it("jit-summon: a session-log summon needs a work unit handed out before it", () => {
     const f = writeSession({ omit: ["unplanned", "next1"] });
@@ -536,20 +540,21 @@ describe("proof-check.mjs: step evidence must be as strong as the step", () => {
   });
   it("recover-reopen: the decision must be RECOVER or REOPEN, consistent with its unit and inside the charter bound", () => {
     const reason = (report: Entry) => step(withLog((r) => r, { report }).json, "recover-reopen").reason;
-    expect(reason({ decision: CampaignDecisions.convergence, unit: { id: "u1", state: WorkUnitStates.needsHuman } })).toMatch(/not RECOVER or REOPEN/);
-    expect(reason({ decision: CampaignDecisions.recover, unit: { id: "u1", state: WorkUnitStates.reopened, recoverCount: 1 } })).toMatch(/not u1 in state recovering/);
-    expect(reason({ decision: CampaignDecisions.reopen, unit: { id: "u1", state: WorkUnitStates.reopened, reopenCount: 2 } })).toMatch(/reopenCount=2 outside 1\.\.1/);
-    expect(reason({ unit: { id: "u1" } })).toMatch(/decided undefined/);
+    const receipt = ev.fail.receipt;
+    expect(reason({ receipt, decision: CampaignDecisions.convergence, unit: { id: "u1", state: WorkUnitStates.needsHuman } })).toMatch(/not RECOVER or REOPEN/);
+    expect(reason({ receipt, decision: CampaignDecisions.recover, unit: { id: "u1", state: WorkUnitStates.reopened, recoverCount: 1 } })).toMatch(/not u1 in state recovering/);
+    expect(reason({ receipt, decision: CampaignDecisions.reopen, unit: { id: "u1", state: WorkUnitStates.reopened, reopenCount: 2 } })).toMatch(/reopenCount=2 outside 1\.\.1/);
+    expect(reason({ receipt, unit: { id: "u1" } })).toMatch(/decided undefined/);
   });
 
   it("lenses: every recon gap and candidate, every manifest entry, and an execution disclosure are required", () => {
     const noGraph = { schema: CAMPAIGN_SCHEMA_IDS.recon, gaps: [{ gapIndex: 0, ...gapLenses(), candidates: [{ id: "skill-a", ...lenses(), graph: undefined }] }] };
     expect(step(withLog((r) => r, {}, { recon: noGraph }).json, "lenses").reason).toMatch(/candidate 0 has no graph lens/);
-    const noHH = { schema: CAMPAIGN_SCHEMA_IDS.charter, charter, manifest: { entries: [{ id: "skill-a", gap: "g", ...lenses(), arbor: { status: "absent-unavailable" } }] } };
-    expect(step(withLog((r) => r, {}, { charter: noHH }).json, "lenses").reason).toMatch(/manifest entry 0 arbor lens has no hellHeaven status/);
+    const noHH = { schema: CAMPAIGN_SCHEMA_IDS.charter, charter, manifest: { entries: [{ id: "skill-a", gap: "g", ...lenses(), arbor: { status: "absent-publication-unavailable" } }] } };
+    expect(step(withLog((r) => r, {}, { charter: noHH }).json, "lenses").reason).toMatch(/manifest entry 0 arbor lens has no hellHeaven lens/);
     const f = writeSession();
     const records = harnessRecords(f, { summon: { result: { summoned: [{ id: "skill-c" }], digest: { state: CampaignStates.executing }, sessionRoot: f.root } } });
-    expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "lenses").reason).toMatch(/carries its Arbor lens disclosure/);
+    expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "lenses").reason).toMatch(/has no Arbor disclosure with a publication state the vocabulary allows/);
   });
 
   it("compaction and resume: the Console hook, its digest and (while EXECUTING) the queue note are required", () => {
@@ -564,26 +569,32 @@ describe("proof-check.mjs: step evidence must be as strong as the step", () => {
 });
 
 describe("proof-check.mjs: inputs are bounded and confined", () => {
-  const logRejected = (content: (r: Entry[]) => string, why: RegExp, env: Record<string, string> = {}) => {
+  /**
+   * The strict reader rejects the log (steps that need it go MISSING). When the generic provenance pass cannot
+   * read the log whole either, the run is NOT THE PROOF (exit 2): an unscanned log could hide operator evidence.
+   */
+  const logRejected = (content: (r: Entry[]) => string, why: RegExp, status: 1 | 2, env: Record<string, string> = {}) => {
     const f = writeSession();
-    const { status, json } = runJson([f.root, "--harness-log", writeLog(f, content(harnessRecords(f)))], env);
-    expect(json.harnessError).toMatch(why);
-    expect(status).toBe(1);
+    const r = runJson([f.root, "--harness-log", writeLog(f, content(harnessRecords(f)))], env);
+    expect(r.json.harnessError).toMatch(why);
+    expect(r.status).toBe(status);
+    if (status === 2) expect(r.json.notTheProof.some((x) => x.reasons.some((y) => /scan/.test(y)))).toBe(true);
   };
   const lines = (r: Entry[]) => r.map((x) => JSON.stringify(x));
-  it("rejects a null record, a non-object record, a blank line and a missing final newline", () => {
-    logRejected((r) => `${[...lines(r).slice(0, 3), "null", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/);
-    logRejected((r) => `${[...lines(r).slice(0, 3), "[1,2]", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/);
-    logRejected((r) => `${[...lines(r).slice(0, 3), "", ...lines(r).slice(3)].join("\n")}\n`, /is blank/);
-    logRejected((r) => `${[...lines(r).slice(0, 3), "{not json", ...lines(r).slice(3)].join("\n")}\n`, /is not JSON/);
-    logRejected((r) => lines(r).join("\n"), /has no final newline/);
+  it("rejects a null record, a non-object record, a blank line, a non-JSON line and a missing final newline", () => {
+    logRejected((r) => `${[...lines(r).slice(0, 3), "null", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/, 1);
+    logRejected((r) => `${[...lines(r).slice(0, 3), "[1,2]", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/, 1);
+    logRejected((r) => `${[...lines(r).slice(0, 3), "", ...lines(r).slice(3)].join("\n")}\n`, /is blank/, 1);
+    logRejected((r) => `${[...lines(r).slice(0, 3), "{not json", ...lines(r).slice(3)].join("\n")}\n`, /is not JSON/, 1);
+    logRejected((r) => lines(r).join("\n"), /has no final newline/, 2);
   });
   it("rejects deep nesting, an over-long line and an oversized log", () => {
     let deep: unknown = 1;
     for (let i = 0; i < 80; i++) deep = { d: deep };
-    logRejected((r) => `${[...lines(r), JSON.stringify({ type: "progress", deep })].join("\n")}\n`, /nests deeper than 64/);
-    logRejected((r) => `${lines(r).join("\n")}\n`, /is longer than 300 bytes/, { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ lineBytes: 300 }) });
-    logRejected((r) => `${lines(r).join("\n")}\n`, /is larger than 1000 bytes/, { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ logBytes: 1000 }) });
+    logRejected((r) => `${[...lines(r), JSON.stringify({ type: "progress", deep })].join("\n")}\n`, /nests deeper than 64/, 1);
+    const pad = JSON.stringify({ type: "progress", pad: "x".repeat(9000) });
+    logRejected((r) => `${[...lines(r), pad].join("\n")}\n`, /is longer than 8000 bytes/, 2, { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ lineBytes: 8000 }) });
+    logRejected((r) => `${lines(r).join("\n")}\n`, /is larger than 1000 bytes/, 2, { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ logBytes: 1000 }) });
   });
   it("ignores a test limit that would raise a bound", () => {
     let deep: unknown = 1;
@@ -592,14 +603,48 @@ describe("proof-check.mjs: inputs are bounded and confined", () => {
     const log = writeLog(f, `${[...lines(harnessRecords(f)), JSON.stringify({ type: "progress", deep })].join("\n")}\n`);
     expect(runJson([f.root, "--harness-log", log], { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ depth: 1000 }) }).json.harnessError).toMatch(/nests deeper than 64/);
   });
-  it("rejects a symlinked or non-.jsonl session log", () => {
+  it("treats a symlinked or non-.jsonl session log as unscannable: NOT THE PROOF", () => {
     const f = writeSession();
     const real = writeLog(f, harnessRecords(f));
     const link = join(f.parent, "link.jsonl");
     symlinkSync(real, link);
-    expect(runJson([f.root, "--harness-log", link]).json.harnessError).toMatch(/is a symlink/);
+    const a = runJson([f.root, "--harness-log", link]);
+    expect(a.json.harnessError).toMatch(/is a symlink/);
+    expect(a.status).toBe(2);
     const txt = writeLog(f, harnessRecords(f), "log.txt");
-    expect(runJson([f.root, "--harness-log", txt]).json.harnessError).toMatch(/is not a \.jsonl session log/);
+    const b = runJson([f.root, "--harness-log", txt]);
+    expect(b.json.harnessError).toMatch(/is not a \.jsonl file/);
+    expect(b.status).toBe(2);
+  });
+  it("refuses a symlinked ancestor of the session root and of the session log", () => {
+    const f = writeSession();
+    const alias = join(f.parent, "alias");
+    symlinkSync(f.parent, alias);
+    const r = run([join(alias, "skill-summon-session-fixture")]);
+    expect(r.status).toBe(2);
+    expect(r.err).toMatch(/alias is a symlink/);
+    const log = writeLog(f, harnessRecords(f));
+    const viaAlias = runJson([f.root, "--harness-log", join(alias, "harness-session.jsonl")]);
+    expect(viaAlias.json.harnessError).toMatch(/alias is a symlink/);
+    expect(viaAlias.status).toBe(2);
+    expect(runJson([f.root, "--harness-log", log]).status).toBe(0);
+  });
+  it("bounds the trace and evidence record by record before the fold", () => {
+    const long = run([writeSession().root], { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ lineBytes: 200 }) });
+    expect(long.status).toBe(2);
+    expect(long.out).toMatch(/INVALID: .*trace\.jsonl:1 is longer than 200 bytes/);
+    const g = writeSession();
+    writeFileSync(join(g.campaignDir, "evidence.jsonl"), `${readFileSync(join(g.campaignDir, "evidence.jsonl"), "utf8")}{not json\n`);
+    expect(run([g.root]).out).toMatch(/INVALID: .*evidence\.jsonl:\d+ is not JSON/);
+    const h = writeSession();
+    const tl = readFileSync(h.tracePath, "utf8").trimEnd().split("\n");
+    let deep: unknown = 1;
+    for (let i = 0; i < 80; i++) deep = [deep];
+    const first = JSON.parse(tl[0]!);
+    first.event.deep = deep;
+    tl[0] = JSON.stringify(first);
+    writeFileSync(h.tracePath, `${tl.join("\n")}\n`);
+    expect(run([h.root]).out).toMatch(/INVALID: .*trace\.jsonl:1 nests deeper than 64/);
   });
   it("refuses a symlinked session root, and treats a symlinked trace or an oversized trace as invalid", () => {
     const f = writeSession();
@@ -645,6 +690,197 @@ describe("proof-check.mjs: inputs are bounded and confined", () => {
     expect(r.status).toBe(2);
     expect(r.out).toContain("INVALID: the trace does not verify");
     expect(r.out).not.toContain("§8 steps");
+  });
+});
+
+describe("proof-check.mjs: one generic provenance pass over the whole session log", () => {
+  const notProof = (mutate: (r: Entry[], f: Fixture) => unknown[] | string) => {
+    const r = withLog(mutate);
+    expect(r.status).toBe(2);
+    expect(r.json.verdict).toMatch(/^NOT THE PROOF/);
+    return r.json;
+  };
+  const bashResult = (id: string, content: unknown) => [
+    { type: "assistant", message: { content: [{ type: "tool_use", id, name: "Bash", input: { command: "cat x" } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content }] } },
+  ];
+  const forgedDecide = (f: Fixture) => ({ ...f.entries[seqOf(f, (e) => e.trigger === OperatorVerbs.decide)], multiplexed: true, optIn: true });
+
+  it("finds an operator entry in another tool's result", () => {
+    notProof((r, f) => [...r.slice(0, 2), ...bashResult("b1", [{ type: "text", text: JSON.stringify(forgedDecide(f)) }]), ...r.slice(2)]);
+  });
+  it("finds an operator entry in a later text block of a campaign result", () => {
+    notProof((r, f) => {
+      const i = r.findIndex((x) => x.type === "user" && Array.isArray(x.message.content) && x.message.content[0].content?.[0]?.text?.includes('"op":"incident"'));
+      r[i] = { type: "user", message: { content: [{ ...r[i]!.message.content[0], content: [...r[i]!.message.content[0].content, { type: "text", text: JSON.stringify({ ...forgedDecide(f), multiplexed: false, optIn: false, from: CampaignStates.recon }) }] }] } };
+      return r;
+    });
+  });
+  it("finds operator evidence in a hook context with any prefix", () => {
+    const json = notProof((r) => [...r.slice(0, 2), { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [`[other] ${JSON.stringify({ op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, accepted: true, seq: 1 })}`] } }, ...r.slice(2)]);
+    expect(json.notTheProof.some((x) => x.reasons.includes("accepted operator record that does not match a proof-grade trace entry"))).toBe(true);
+  });
+  it("finds a multiplexed flag in a result that matches no call", () => {
+    notProof((r) => [...r.slice(0, 2), { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_orphan", content: [{ type: "text", text: JSON.stringify({ digest: { multiplexed: true } }) }] }] } }, ...r.slice(2)]);
+  });
+  it("keeps NOT THE PROOF when the log is also rejected for its join", () => {
+    const json = notProof((r, f) => {
+      const out = [...r.slice(0, 2), ...bashResult("b2", JSON.stringify(forgedDecide(f))), ...r.slice(2)];
+      out.splice(out.length - 1, 1); // the last call now has no result: the join rejects the log
+      return out;
+    });
+    expect(json.harnessError).toMatch(/has no result/);
+  });
+  it("walks a very wide value without crashing, within a node budget", () => {
+    const wide = { type: "progress", wide: new Array(300_000).fill(0) };
+    const ok = withLog((r) => [...r, wide]);
+    expect(ok.status).toBe(0);
+    const f = writeSession();
+    const log = writeLog(f, [...harnessRecords(f), wide]);
+    const capped = runJson([f.root, "--harness-log", log], { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ nodes: 1000 }) });
+    expect(capped.status).toBe(2);
+    expect(capped.json.notTheProof[0]!.reasons[0]).toMatch(/could not be scanned whole/);
+  });
+  it("accepts the trace's own operator evidence: a dump of trace.jsonl and a cancelled form record", () => {
+    const { status, json } = withLog((r, f) => [
+      ...r.slice(0, 2),
+      ...bashResult("b3", readFileSync(f.tracePath, "utf8")),
+      ...bashResult("b4", JSON.stringify({ seq: 4, op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, elicitationAction: "cancel", accepted: false })),
+      ...r.slice(2),
+    ]);
+    expect(json.notTheProof).toEqual([]);
+    expect(status).toBe(0);
+  });
+});
+
+describe("proof-check.mjs: the total join", () => {
+  const rejected = (mutate: (r: Entry[]) => unknown[], why: RegExp) => {
+    const { json } = withLog(mutate);
+    expect(json.harnessError).toMatch(why);
+  };
+  const callIndex = (r: Entry[], op: string) => r.findIndex((x) => x.type === "assistant" && x.message.content[0].input?.op === op);
+  const result = (r: Entry[], i: number) => JSON.parse(r[i + 1]!.message.content[0].content[0].text);
+  const setResult = (r: Entry[], i: number, v: unknown) => {
+    r[i + 1] = { type: "user", message: { content: [{ ...r[i + 1]!.message.content[0], content: [{ type: "text", text: JSON.stringify(v) }] }] } };
+  };
+  it("rejects a successful trace-producing result that joins nothing", () => rejected((r) => {
+    const i = callIndex(r, AgentOps.incident);
+    const { entry, ...rest } = result(r, i);
+    void entry;
+    setResult(r, i, rest);
+    return r;
+  }, /a successful incident result joins no trace entry/));
+  it("rejects a result whose entry belongs to another op", () => rejected((r) => {
+    const i = callIndex(r, AgentOps.propose);
+    r[i] = { type: "assistant", message: { content: [{ ...r[i]!.message.content[0], input: { op: AgentOps.recon } }] } };
+    const { op, ...rest } = result(r, i);
+    void op;
+    setResult(r, i, rest);
+    return r;
+  }, /a recon result returned a propose entry/));
+  it("rejects a result whose op differs from the call", () => rejected((r) => {
+    const i = callIndex(r, AgentOps.incident);
+    setResult(r, i, { ...result(r, i), op: AgentOps.report });
+    return r;
+  }, /an? incident call returned a report result/));
+  it("rejects a successful call with an unknown op, and a status result that carries an entry", () => {
+    rejected((r) => {
+      const i = callIndex(r, AgentOps.incident);
+      r[i] = { type: "assistant", message: { content: [{ ...r[i]!.message.content[0], input: { op: "frobnicate" } }] } };
+      return r;
+    }, /a campaign call with op frobnicate succeeded/);
+    rejected((r) => {
+      const i = callIndex(r, AgentOps.incident);
+      r[i] = { type: "assistant", message: { content: [{ ...r[i]!.message.content[0], input: { op: AgentOps.status } }] } };
+      const { op, ...rest } = result(r, i);
+      void op;
+      setResult(r, i, rest);
+      return r;
+    }, /a status result returned a incident entry/);
+  });
+});
+
+describe("proof-check.mjs: step evidence (round 3)", () => {
+  it("recover-reopen: the report must carry the trace's failing receipt (the why)", () => {
+    const reason = step(withLog((r) => r, { report: { decision: CampaignDecisions.recover, unit: { id: "u1", state: WorkUnitStates.recovering, recoverCount: 1 } } }).json, "recover-reopen").reason;
+    expect(reason).toMatch(/does not carry the trace's receipt/);
+  });
+  it("lenses: a status outside the vocabulary, or an empty one, is MISSING", () => {
+    const bad = (status: unknown) => ({ schema: CAMPAIGN_SCHEMA_IDS.recon, gaps: [{ gapIndex: 0, ...gapLenses(), candidates: [{ id: "skill-a", ...lenses(), lane: { status } }] }] });
+    expect(step(withLog((r) => r, {}, { recon: bad("absent-made-up") }).json, "lenses").reason).toMatch(/lane lens has status "absent-made-up", not one the vocabulary allows/);
+    expect(step(withLog((r) => r, {}, { recon: bad("") }).json, "lenses").reason).toMatch(/lane lens has status "", not one/);
+    const f = writeSession();
+    const records = harnessRecords(f, { summon: { result: { summoned: [{ id: "skill-c" }], digest: { state: CampaignStates.executing }, sessionRoot: f.root, arbor: { publicationState: "", note: "n" } } } });
+    expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "lenses").reason).toMatch(/no Arbor disclosure with a publication state the vocabulary allows/);
+  });
+  it("compaction: hook evidence from before the boundary does not count", () => {
+    const { json } = withLog((r) => {
+      const b = r.findIndex((x) => x.subtype === "compact_boundary");
+      const [boundary] = r.splice(b, 1);
+      r.splice(b + 2, 0, boundary!); // the hook run and its context now precede the boundary
+      return r;
+    });
+    expect(step(json, "compaction").reason).toMatch(/hook did not run after the compact_boundary/);
+  });
+  it("compaction: the digest and the queue note must come from the same hook run", () => {
+    const { json } = withLog((r) => {
+      const c = r.findIndex((x) => x.attachment?.type === "hook_additional_context");
+      r[c] = { type: "attachment", attachment: { ...r[c]!.attachment, content: [DIGEST] } };
+      r.splice(c + 1, 0, { type: "attachment", attachment: { type: "hook_success", hookName: "SessionStart:compact" } }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [NOTE("compacted")] } });
+      return r;
+    });
+    expect(step(json, "compaction").reason).toMatch(/injected no queue note although the campaign was EXECUTING/);
+  });
+  it("compaction: a later hook run's context does not belong to an earlier run", () => {
+    const { json } = withLog((r) => {
+      const h = r.findIndex((x) => x.attachment?.type === "hook_success" && x.attachment.hookName === "SessionStart:compact");
+      r.splice(h + 1, 0, { type: "attachment", attachment: { type: "hook_success", hookName: "SessionStart:clear" } });
+      return r; // the compact run now has no context of its own; the digest belongs to the next run
+    });
+    expect(step(json, "compaction").reason).toMatch(/hook run at .* injected no campaign digest/);
+  });
+  it("compaction: a person's prompt closes the hook window; command echoes and the compact summary do not", () => {
+    const ok = withLog((r) => {
+      const b = r.findIndex((x) => x.subtype === "compact_boundary");
+      r.splice(b + 1, 0, { type: "user", isCompactSummary: true, message: { content: "This session is being continued" } }, { type: "user", message: { content: "<local-command-stdout>Compacted</local-command-stdout>" } });
+      return r;
+    });
+    expect(step(ok.json, "compaction").status).toBe("ok");
+    const closed = withLog((r) => {
+      const b = r.findIndex((x) => x.subtype === "compact_boundary");
+      r.splice(b + 1, 0, { type: "user", message: { content: "what happened?" } });
+      return r;
+    });
+    expect(step(closed.json, "compaction").reason).toMatch(/hook did not run/);
+  });
+  it("jit-summon: a manifest summon must be the planned skill of the open unit", () => {
+    const f = writeSession({ omit: ["unplanned"] });
+    const records = harnessRecords(f, { summon: { result: { summoned: [{ id: "skill-b" }], digest: { state: CampaignStates.executing }, sessionRoot: f.root, arbor: { publicationState: "unavailable", note: "n" } } } });
+    expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "jit-summon").reason).toMatch(/skill-b is not the planned skill of the open unit u1/);
+  });
+  it("the chain open < recon < propose < approval must be ordered", async () => {
+    const { evaluate } = await import("../scripts/proof-check.mjs");
+    const f = writeSession();
+    const events = readFileSync(f.tracePath, "utf8").trimEnd().split("\n").map((l) => JSON.parse(l).event);
+    const entries = f.entries.map((e) => ({ ...e }));
+    entries[0]!.seq = 1; // the open now claims to come after the reconnaissance
+    entries[1]!.seq = 0;
+    const steps = evaluate({ trace: { entries: entries as never, events }, harness: null, harnessError: null, campaignDir: f.campaignDir, sessionRoot: f.root });
+    const byId = Object.fromEntries(steps.map((s: { id: string; status: string }) => [s.id, s.status]));
+    expect([byId.invoke, byId.recon, byId.manifest, byId.decisions]).toEqual(["MISSING", "MISSING", "MISSING", "MISSING"]);
+  });
+  it("the lens vocabulary matches the product's sources", async () => {
+    const { LENS_VOCABULARY } = await import("../scripts/proof-check.mjs");
+    const src = ["packages/core/src/campaign/manifest.ts", "packages/core/src/arbor/contract.ts", "packages/core/src/arbor/publication.ts", "packages/skill-summon/src/campaign/ops/recon.ts"]
+      .map((p) => readFileSync(join(import.meta.dirname, "..", p), "utf8")).join("\n");
+    const values = new Set<string>([...Object.values(LENS_VOCABULARY.ENTRY_LENS_STATUS).flat(), ...Object.values(LENS_VOCABULARY.GAP_LENS_STATUS).flat(), ...LENS_VOCABULARY.PUBLICATION_STATES]);
+    const composed = new Set(LENS_VOCABULARY.ARBOR_JOINS.map((j: string) => `absent-${j}`));
+    for (const v of values) {
+      if (composed.has(v)) continue;
+      expect(src.includes(`"${v}"`), v).toBe(true);
+    }
+    for (const j of LENS_VOCABULARY.ARBOR_JOINS) expect(src.includes(`"${j}"`), j).toBe(true);
+    expect(src).toContain("`absent-${arbor.join}`");
   });
 });
 
