@@ -209,7 +209,11 @@ ls -d "$PROOF"/tmp/skill-summon-session-*/campaign     # the session root is the
 ls -t "$PROOF"/config/projects/*/*.jsonl | head -3     # Claude Code's session log for this run
 ```
 
-If a resume wrote a second session log, pass both, oldest first. Run the check yourself:
+Which logs to pass: Claude Code 2.1.330 appends a resumed (or continued) session to the same session file, so
+after a resume there is still one file for the run; pass that one (U9 checked U7's resume and continue
+probes: one file per session, no replayed records). If your Claude Code version wrote a second file for the
+resumed session, pass both, oldest first; a record repeated byte for byte in both (same uuid, same content)
+is read once, while a repeat with different content makes the verdict `NOT THE PROOF`. Run the check yourself:
 
 ```sh
 cd "$PROOF/repo"
