@@ -1,0 +1,18 @@
+  - Limits: one recovery attempt, one reopen attempt, 24-session retention.
+  - Unplanned summons: none.
+
+  The status output is reference data and doesn't authorize work by itself. Nothing has been run for the queued unit yet. Do you want me to take
+  any action on this campaign, or leave it as is?
+
+✻ Worked for 3s · done 10:04 AM
+
+❯ Call campaign with op status.
+
+⏺ Calling skill-summon…
+
+✳ Garnishing… (1s · ↓ 42 tokens)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

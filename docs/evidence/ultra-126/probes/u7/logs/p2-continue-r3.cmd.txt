@@ -1,0 +1,2 @@
+<HOME>/.local/bin/claude --model claude-haiku-5-5 --session-id 7a56552f-2103-4d84-91ea-c2d9726aebf1 --strict-mcp-config --mcp-config <RUN_DIR>/mcp-pre.json --setting-sources project --permission-mode bypassPermissions
+<HOME>/.local/bin/claude --model claude-haiku-5-5 --continue --strict-mcp-config --mcp-config <RUN_DIR>/mcp.json --setting-sources project --permission-mode bypassPermissions

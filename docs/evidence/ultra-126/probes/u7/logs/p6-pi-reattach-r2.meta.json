@@ -1,0 +1,19 @@
+{
+  "cell": "P6-pi-reattach",
+  "run": 2,
+  "door": "pi",
+  "harnessVersion": "1.6.0",
+  "model": "gpt-5.6-luna",
+  "freshPid": 69887,
+  "resumePid": 70302,
+  "freshMeta": {
+    "progressToken": 3
+  },
+  "resumeMeta": {
+    "progressToken": 3
+  },
+  "sessionDirsAfterFresh": 1,
+  "sessionDirsAfterResume": 2,
+  "reattached": false,
+  "resumeState": "UNARMED"
+}

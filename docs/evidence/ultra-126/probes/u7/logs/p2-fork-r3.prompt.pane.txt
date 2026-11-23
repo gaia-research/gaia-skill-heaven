@@ -1,0 +1,18 @@
+  - Limits: recover 1, reopen 1, session retention 24
+  - Steering: rung med, search open
+  - Incidents and unplanned summons: none
+
+  The one unit is still waiting to run. Nothing is blocked. I haven't taken any action on the campaign.
+
+✻ Churned for 4s · done 10:06 AM
+
+❯ Call campaign with op status.
+
+⏺ Calling skill-summon…
+
+✳ Determining… (1s · ↓ 42 tokens)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

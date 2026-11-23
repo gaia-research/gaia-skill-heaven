@@ -1,0 +1,110 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:52:59.600Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    },
+    {
+      "ts": "2026-11-22T01:53:02.597Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:52:57.321Z",
+      "uuid": "101d0afa-ceca-4d34-8aac-e5344b4357a5",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:52:59.517Z",
+      "uuid": "fa6ae37a-28b2-4383-ba43-ea2b5c6ccaa9",
+      "requestId": "req_011ChH8ZLys46ZUjoKMy4tNx",
+      "messageId": "msg_011ChH8ZMPAwErfjaZsjGNrC",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:52:59.600Z",
+      "uuid": "2fd49b29-0b43-4d08-ba00-e578479a7b56",
+      "requestId": "req_011ChH8ZLys46ZUjoKMy4tNx",
+      "messageId": "msg_011ChH8ZMPAwErfjaZsjGNrC",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01BxXqoZh4EBxGPfJn5ydVgY",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:52:59.683Z",
+      "uuid": "cdc1fdfa-44d3-4d99-81ee-39669bcf606c",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01BxXqoZh4EBxGPfJn5ydVgY",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:53:01.685Z",
+      "uuid": "1b6ba3ad-5e80-438c-9231-5ebab90a1ff8",
+      "requestId": "req_011ChH8ZWwPvxhZe7qXUbbnK",
+      "messageId": "msg_011ChH8ZX6aSebRZayzJamyT",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:53:02.597Z",
+      "uuid": "f289b770-2852-4a90-8ed1-29316386b638",
+      "requestId": "req_011ChH8ZWwPvxhZe7qXUbbnK",
+      "messageId": "msg_011ChH8ZX6aSebRZayzJamyT",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign advanced one step. Its only unit, `q-1-obra/systematic-debugging`, is now **active** in the execution phase.\n\nNothing has run yet. No receipt is re"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:53:02.609Z",
+      "uuid": "4d79b2d6-4f35-4354-8b12-f719d0bc4026",
+      "content": ""
+    }
+  ]
+}

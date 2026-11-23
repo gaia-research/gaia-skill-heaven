@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Verification script for Ultra (#126) empirical probe records:
- *   - PROBE.md (P1: 24 rows, P1b: 9 rows)
+ *   - PROBE.md (P1: 24 rows, P1b: 9 rows, U7: 52 rows)
  *   - PROBE-P1d.md (P1d: 9 rows)
  *   - PROBE-P2a.md (P2a: 18 rows)
  *   - PROBE-P6.md (Pi: 21 rows, Antigravity: 25 rows, Codex: 24 rows)
@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkU7, U7_ROWS } from "./u7/check-records.mjs";
 
 const PROBES_DIR = path.dirname(fileURLToPath(import.meta.url));
 const EVIDENCE_DIR = path.dirname(PROBES_DIR);
@@ -27,21 +28,36 @@ function splitMarkdownCols(line) {
 }
 
 function loadMarkdownTableRows() {
-  const files = ["PROBE.md", "PROBE-P1d.md", "PROBE-P2a.md", "PROBE-P6.md"];
+  const passes = [
+    { file: "PROBE.md", filter: (s) => s === "P1" || s === "P1b" },
+    { file: "PROBE-P1d.md", filter: () => true },
+    { file: "PROBE-P2a.md", filter: () => true },
+    { file: "PROBE-P6.md", filter: () => true },
+    { file: "PROBE.md", filter: (s) => s.startsWith("U7-") },
+  ];
   const tableRows = [];
-  for (const file of files) {
+  for (const pass of passes) {
+    const { file, filter } = pass;
     const lines = fs.readFileSync(path.join(EVIDENCE_DIR, file), "utf8").split("\n");
     let section = file === "PROBE-P1d.md" ? "P1d" : file === "PROBE-P2a.md" ? "P2a" : "";
     for (const line of lines) {
       if (file === "PROBE.md") {
         if (line.startsWith("## P1 —")) section = "P1";
         else if (line.startsWith("## P1b:")) section = "P1b";
+        else if (line.startsWith("## Isolation used for the U7 probes")) section = "U7-ISO";
+        else if (line.startsWith("## P1 re-run on Claude Code 2.1.330")) section = "U7-P1";
+        else if (line.startsWith("## P2 — compaction and resume")) section = "U7-P2";
+        else if (line.startsWith("## P3 — charter-excluded summon")) section = "U7-P3";
+        else if (line.startsWith("## P4 — queue resumption")) section = "U7-P4";
+        else if (line.startsWith("## P5 — forced auto-compaction")) section = "U7-P5";
+        else if (line.startsWith("## P6 — additional doors")) section = "U7-P6";
       } else if (file === "PROBE-P6.md") {
         if (line.startsWith("## Door 1: Pi")) section = "Pi";
         else if (line.startsWith("## Door 2: Antigravity")) section = "Antigravity";
         else if (line.startsWith("## Door 3: Codex")) section = "Codex";
       }
-      if (/^\| `(?:C|D|A-|S-)/.test(line)) {
+      if (!filter(section)) continue;
+      if (/^\| `(?:C|D|A-|S-|U7-|P[2-6]-)/.test(line)) {
         const cols = splitMarkdownCols(line);
         const cell = cols[0].replace(/^`|`$/g, "");
         const hasModeCol = file === "PROBE.md" || file === "PROBE-P6.md";
@@ -1473,9 +1489,11 @@ function checkMarkdownRow(spec, tableRow, mismatches) {
   }
 }
 
+const PROBE_DOC = fs.readFileSync(path.join(EVIDENCE_DIR, "PROBE.md"), "utf8");
 const TABLE_ROWS = loadMarkdownTableRows();
-if (TABLE_ROWS.length !== ROWS.length) {
-  console.error(`Table row count mismatch: expected ${ROWS.length}, found ${TABLE_ROWS.length}`);
+const totalRows = ROWS.length + U7_ROWS.length;
+if (TABLE_ROWS.length !== totalRows) {
+  console.error(`Table row count mismatch: expected ${totalRows}, found ${TABLE_ROWS.length}`);
   process.exit(1);
 }
 
@@ -1497,5 +1515,15 @@ for (const [idx, spec] of ROWS.entries()) {
   }
 }
 
-console.log(`Checked ${ROWS.length} rows: ${okCount} OK, ${mismatchCount} MISMATCH`);
+for (const [idx, spec] of U7_ROWS.entries()) {
+  try {
+    console.log(`OK ${spec.id} — ${checkU7(spec, TABLE_ROWS[ROWS.length + idx], PROBE_DOC)}`);
+    okCount += 1;
+  } catch (error) {
+    console.log(`MISMATCH ${spec.id} — ${error.message}`);
+    mismatchCount += 1;
+  }
+}
+
+console.log(`Checked ${totalRows} rows: ${okCount} OK, ${mismatchCount} MISMATCH`);
 process.exit(mismatchCount === 0 ? 0 : 1);

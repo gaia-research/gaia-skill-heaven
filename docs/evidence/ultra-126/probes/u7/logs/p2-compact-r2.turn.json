@@ -1,0 +1,150 @@
+{
+  "prompt": "Call campaign with op status.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:59:36.328Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:59:37.279Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T01:59:39.762Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:59:35.038Z",
+      "uuid": "105f60a0-02c6-49e4-925b-50c4addf09fe",
+      "kind": "prompt",
+      "text": "Call campaign with op status."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:59:36.322Z",
+      "uuid": "1e5b2437-9495-4a4b-ae3f-6e53108898c6",
+      "requestId": "req_011ChH94fXe4NKRzeKMMAT7T",
+      "messageId": "msg_011ChH94fiJxu2P4QyBRPTJP",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:59:36.328Z",
+      "uuid": "991a7a84-b261-4ec9-90db-7bc19fd05043",
+      "requestId": "req_011ChH94fXe4NKRzeKMMAT7T",
+      "messageId": "msg_011ChH94fiJxu2P4QyBRPTJP",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_012i6j63gL9A9NERYPVWp1G4",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:59:36.342Z",
+      "uuid": "5e8dc544-5561-46ce-8b68-701091225c16",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_012i6j63gL9A9NERYPVWp1G4",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:59:37.279Z",
+      "uuid": "f16cbff0-70e9-4668-9f10-c03a74ab5f74",
+      "requestId": "req_011ChH94mhiMNU3QNV5yeCWF",
+      "messageId": "msg_011ChH94mreET5FSmqeXUR2D",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_0166W3JDkgi1pGHxDNnjRb8K",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:59:37.341Z",
+      "uuid": "425acac0-991b-4d74-aa39-7600cabaf44a",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_0166W3JDkgi1pGHxDNnjRb8K",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:59:38.369Z",
+      "uuid": "5f442b9c-15fe-49eb-af23-fe1b6cb1a788",
+      "requestId": "req_011ChH94q2dkGu7aoHkbBTur",
+      "messageId": "msg_011ChH94qBp71ysLmApxuWh5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:59:39.762Z",
+      "uuid": "c6825610-8c5a-4df9-aa20-1ad79f8d7968",
+      "requestId": "req_011ChH94q2dkGu7aoHkbBTur",
+      "messageId": "msg_011ChH94qBp71ysLmApxuWh5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is still **EXECUTING** with an approved charter (revision 1), and progress is 0 of 1 units complete.\n\n- **Goal:** U7 compaction and resume probe ca"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:59:39.801Z",
+      "uuid": "8758ae5a-a07e-4160-88e7-b8f9d82395fa",
+      "content": ""
+    }
+  ]
+}

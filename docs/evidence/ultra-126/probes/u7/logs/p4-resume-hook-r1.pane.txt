@@ -1,0 +1,18 @@
+
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The unit is now active. To do the work I need the repository and the failing test, so I'll check the working directory.
+
+  Listing 1 directory…
+  ⎿  $ ls -la && ls plugins/skill-heaven-console 2>/dev/null | head -50; find . -maxdepth 3 -name package.json -not -path '*/node_modules/*'
+     2>/dev/null | head
+
+✢ Fermenting… (5s · ↓ 603 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

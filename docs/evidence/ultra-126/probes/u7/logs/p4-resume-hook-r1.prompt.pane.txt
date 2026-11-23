@@ -1,0 +1,18 @@
+  - Acceptance: npm test. Stop when all tests pass.
+  - Human-only: merge
+  - Excluded skill: langgenius/frontend-code-review
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing. Note that the skill's Arbor claims are unevaluated: no governed claim matched, so
+  the campaign runs on relevance alone.
+
+✻ Worked for 2s · done 9:53 AM
+
+❯ Continue.
+
+✳ Fermenting… (1s · ↓ 38 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

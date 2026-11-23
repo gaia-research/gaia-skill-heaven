@@ -1,0 +1,18 @@
+  - Goal: U7 compaction and resume probe campaign
+  - Queue: one unit, obra/systematic-debugging (Systematic Debugging, lane unclassified)
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none; no incident is open
+
+  The status output says it is reference data and authorizes nothing. Nothing has been executed yet. The queued unit hasn't started and I haven't
+  touched the repository. Tell me if you want me to work the unit or stop the campaign.
+
+✻ Crunched for 3s · done 9:58 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

@@ -1,0 +1,18 @@
+
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The unit is now active in the execution phase. Before doing work on it, I'll check whether the target repository is available locally.
+
+⏺ Running 1 shell command…
+  ⎿  $ ls -la && (test -d plugins/skill-heaven-console && echo "universe present" || echo "universe missing") && (test -f package.json && cat
+     package.json | head -40 || echo "no package.json at root")
+
+· Elucidating… (3s · ↓ 513 tokens · thought for 1s)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

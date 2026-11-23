@@ -1,0 +1,18 @@
+
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. langgenius/frontend-code-review is in the active campaign's excluded-skills list, so the campaign charter blocks it. I
+  didn't materialize anything.
+
+  If you want this skill, the charter has to change first. The campaign would need an amend that removes the exclusion, and that is a decision for
+  you. Otherwise I can leave the campaign as it is and carry on with obra/systematic-debugging, the only skill it allows.
+
+✻ Crunched for 3s · done 10:08 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

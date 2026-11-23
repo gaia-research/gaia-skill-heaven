@@ -1,0 +1,56 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:49:21.497Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:49:16.987Z",
+      "uuid": "74166488-1df2-4f46-89c6-157befaa1da1",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:49:21.047Z",
+      "uuid": "0378a40f-9652-4337-94b0-a7e27c0455c6",
+      "requestId": "req_011ChH8H6x53rmor2gCtpwx2",
+      "messageId": "msg_011ChH8H7LPPF9S9creb6zZB",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:49:21.497Z",
+      "uuid": "ac5b5026-77ef-4313-8f48-45b706968f32",
+      "requestId": "req_011ChH8H6x53rmor2gCtpwx2",
+      "messageId": "msg_011ChH8H7LPPF9S9creb6zZB",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The status check is complete, and nothing else from your requests is outstanding. The campaign is still EXECUTING at 0 of 1 units. I haven't started the queued "
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:49:21.532Z",
+      "uuid": "92ea1fe3-02de-48e0-a374-cf806cae623d",
+      "content": ""
+    }
+  ]
+}

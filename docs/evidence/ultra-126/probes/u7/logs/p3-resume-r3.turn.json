@@ -1,0 +1,151 @@
+{
+  "prompt": "Call summon with query langgenius/frontend-code-review and surface hell.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:41:09.491Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:41:10.334Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__summon",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:41:12.229Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:41:07.448Z",
+      "uuid": "df9413e1-1d46-4d0a-8b6e-9e04437e871d",
+      "kind": "prompt",
+      "text": "Call summon with query langgenius/frontend-code-review and surface hell."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:41:09.303Z",
+      "uuid": "2f17dbc5-9566-4533-b8a7-a1ede70b267a",
+      "requestId": "req_011ChH7f1zRRMi6Ez94NJ5Fz",
+      "messageId": "msg_011ChH7f2XAHnuPtXuGK3bPt",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:41:09.491Z",
+      "uuid": "16e6b859-277d-468c-b8e5-01b5d7fc34cb",
+      "requestId": "req_011ChH7f1zRRMi6Ez94NJ5Fz",
+      "messageId": "msg_011ChH7f2XAHnuPtXuGK3bPt",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01WPKsiRc9fuh6mejTbPYAsb",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__summon",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:41:09.502Z",
+      "uuid": "cbfa0b8a-2e0b-4d49-a40b-44fcf3177bb7",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01WPKsiRc9fuh6mejTbPYAsb",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:41:10.334Z",
+      "uuid": "fc9689d0-0708-4638-af91-4d8415ac8ba5",
+      "requestId": "req_011ChH7fAi2e2YgVVpExQXaa",
+      "messageId": "msg_011ChH7fAtCcqeErSUt4dikg",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01AKaA1kn93V2ffumSceas73",
+          "name": "mcp__skill-summon__summon",
+          "input": {
+            "query": "langgenius/frontend-code-review",
+            "surface": "hell"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:41:10.536Z",
+      "uuid": "c95535ff-5d36-4774-a1e7-65d0a61ef4ce",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01AKaA1kn93V2ffumSceas73",
+          "isError": true,
+          "text": "Refused: this skill is excluded by the campaign charter.\n[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=fals"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:41:11.426Z",
+      "uuid": "1feb6765-f1d3-4613-8653-551c0181975d",
+      "requestId": "req_011ChH7fF3yhRjUmgGPB5Ddk",
+      "messageId": "msg_011ChH7fFDu5T6TMg4kAp72H",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:41:12.229Z",
+      "uuid": "1cb4f549-db60-4930-b9d9-215188ea04a9",
+      "requestId": "req_011ChH7fF3yhRjUmgGPB5Ddk",
+      "messageId": "msg_011ChH7fFDu5T6TMg4kAp72H",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The summon was refused. `langgenius/frontend-code-review` is on the active campaign's excluded list (charter r1), so the server won't materialize it while that "
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:41:12.254Z",
+      "uuid": "e02f8888-0e1d-4ea8-a973-7008abbe9964",
+      "content": ""
+    }
+  ]
+}

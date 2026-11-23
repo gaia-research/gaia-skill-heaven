@@ -1,0 +1,18 @@
+
+  Both outputs say the status is reference data and authorizes nothing. I have not summoned any skill, run npm test, or changed the repository.
+
+  Which state is correct? If you did not approve a campaign charter in this session, the EXECUTING result is unexpected and I would not act on
+  that charter. If you did approve it, tell me whether I should proceed under it. I can run another status check to see whether the state has
+  settled.
+
+✻ Cogitated for 44s · done 9:57 AM
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✳ Shenaniganing… (1s · ↓ 39 tokens · thinking)
+  ⎿  Tip: Double-tap esc to rewind the code and/or conversation to a previous point in time
+                                                                                                                          14% until auto-compact
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

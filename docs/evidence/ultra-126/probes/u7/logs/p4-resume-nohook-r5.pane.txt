@@ -1,0 +1,18 @@
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign advanced one step. Its only unit, q-1-obra/systematic-debugging, is now active in the execution phase.
+
+  Nothing has run yet. No receipt is recorded, and the queue shows 0 of 1 done. The charter doesn't say what the debugging work should target, so
+  I haven't started on any code. The acceptance check is npm test in plugins/skill-heaven-console.
+
+  Should I load the skill and run npm test there to look for a failure to debug? Or do you have a specific bug in mind?
+
+✻ Brewed for 5s · done 9:53 AM
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

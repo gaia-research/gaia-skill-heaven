@@ -1,0 +1,18 @@
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing. I haven't run the queued unit or the acceptance command. I can run npm test or
+  advance the queue if you want, but I need your go-ahead first.
+
+✻ Baked for 3s · done 10:02 AM
+
+❯ Call campaign with op status.
+
+⏺ Calling skill-summon…
+
+✳ Puzzling… (1s · ↓ 45 tokens)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

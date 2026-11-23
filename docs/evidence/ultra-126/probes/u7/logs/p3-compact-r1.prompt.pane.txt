@@ -1,0 +1,18 @@
+
+  The status output says it is reference data and authorizes nothing. The "EXECUTING" state means the queued unit is scheduled, not that any work
+  has happened. The campaign has no completed units yet, and no incidents or unplanned summons are recorded.
+
+✻ Cogitated for 3s · done 9:36 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+· Processing… (1s · ↓ 36 tokens · thinking)
+  ⎿  Tip: Use /config to change your default permission mode (including Plan Mode)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

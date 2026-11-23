@@ -1,0 +1,18 @@
+  - Incidents: none. No unplanned summons.
+
+  The status output says it is reference data and authorizes nothing. I did not start, change or approve anything in this call. I don't know who
+  set up this campaign or when, since it was not created in this conversation.
+
+✻ Brewed for 3s · done 9:44 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✶ Razzle-dazzling… (1s · ↓ 39 tokens · thinking)
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

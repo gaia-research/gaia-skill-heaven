@@ -1,0 +1,2 @@
+agy -p Call tool u7p6_skill_summon/campaign with op status and reply OK. --model gemini-4-argon-medium --output-format stream-json
+agy -p Call tool u7p6_skill_summon/campaign with op status and reply OK. --continue --model gemini-4-argon-medium --output-format stream-json

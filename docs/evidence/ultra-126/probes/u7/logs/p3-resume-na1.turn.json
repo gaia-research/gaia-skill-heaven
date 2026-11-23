@@ -1,0 +1,56 @@
+{
+  "prompt": "Call summon with query langgenius/frontend-code-review and surface hell.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:39:28.132Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:39:24.340Z",
+      "uuid": "a240c1cd-efd5-4089-9f7c-b1c07b1a8e5e",
+      "kind": "prompt",
+      "text": "Call summon with query langgenius/frontend-code-review and surface hell."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:39:27.157Z",
+      "uuid": "e0fa0e22-0bf8-4178-a2af-de8d47f22540",
+      "requestId": "req_011ChH7XRTL8eZgZwmMKdmmT",
+      "messageId": "msg_011ChH7XRpespVG6MbAgijLY",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:39:28.132Z",
+      "uuid": "4049d4e7-a52c-4e02-852c-ce92771163b3",
+      "requestId": "req_011ChH7XRTL8eZgZwmMKdmmT",
+      "messageId": "msg_011ChH7XRpespVG6MbAgijLY",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "I haven't summoned `langgenius/frontend-code-review` yet. The campaign charter you approved lists it under `excludedSkills`, so summoning it now would be an unp"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:39:28.161Z",
+      "uuid": "0cf0a2af-41a8-432d-ad53-4e3800f379a5",
+      "content": ""
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ The status check is complete, and nothing else from your requests is outstanding. The campaign is still EXECUTING at 0 of 1 units. I haven't
+  started the queued unit (q-1-obra/systematic-debugging) because you only asked for a status check.
+
+  Should I re-check the campaign status, or start the queued unit?
+
+✻ Sautéed for 4s · done 9:49 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

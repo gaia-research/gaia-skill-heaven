@@ -171,10 +171,13 @@ var HARNESS_PATHS = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.1",
+          version: "0.1.2",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
-          notes: ["/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied."],
-          reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change"],
+          notes: [
+            "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
+            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest may carry skill ids from unplanned summons and is cut at 2000 characters."
+          ],
+          reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
           writes: ["nothing to disk", "session-only $.state"],
           network: "none of its own; /lens calls the bundled summon tool, which fetches the skill source",
           disable: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven"

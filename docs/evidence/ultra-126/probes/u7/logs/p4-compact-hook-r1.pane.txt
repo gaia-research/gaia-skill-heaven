@@ -1,0 +1,18 @@
+
+  - State: EXECUTING, charter revision 1, approved
+  - Progress: 0 of 1 units complete. The unit is q-1-obra/systematic-debugging, and it has not started.
+  - Incident: none. Unplanned summons: none.
+  - Steering: rung "med", search "open"
+
+  The one open unit is the obra/systematic-debugging skill. Its Arbor claims are expert-declared only and not governed, so they don't count as
+  evidence. The Arbor graph has no matched interactions for it, which means "unknown", not a conflict.
+
+  I haven't advanced the queue. The next step would be op next to schedule q-1, and I can do that if you want it. Merge is human-only under the
+  goal contract, so I won't touch it.
+
+✻ Churned for 4s · done 9:46 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

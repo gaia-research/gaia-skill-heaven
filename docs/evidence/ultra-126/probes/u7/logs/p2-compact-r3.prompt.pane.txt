@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing. I haven't run the queued unit or any of the acceptance commands. I can't tell from
+  status alone who opened this campaign or when. If you want me to continue it, say so and I'll take the next step, or I can leave it as is.
+
+✻ Churned for 3s · done 10:00 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call campaign with op status.
+
+✶ Computing… (1s · ↓ 116 tokens · thinking)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

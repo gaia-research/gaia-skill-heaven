@@ -6,6 +6,12 @@
         "hooks": [
           { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/session-context.mjs\"" }
         ]
+      },
+      {
+        "matcher": "resume|compact",
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/campaign-context.mjs\"" }
+        ]
       }
     ]
   },

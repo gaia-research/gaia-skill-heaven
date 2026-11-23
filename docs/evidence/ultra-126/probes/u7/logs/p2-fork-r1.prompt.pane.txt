@@ -1,0 +1,18 @@
+  - Progress: 0 of 1 units complete. The one queued unit is q-1 (obra/systematic-debugging).
+  - Incident: none. Unplanned summons: none.
+  - Steering: rung "med", search "open".
+
+  The skill obra/systematic-debugging is marked unclassified in recon. Its Arbor claims are expert-declared and have no governed interpretation.
+
+✻ Sautéed for 3s · done 10:05 AM
+
+❯ Call campaign with op status.
+
+⏺ Calling skill-summon…
+
+✳ Marinating… (1s · ↓ 42 tokens)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

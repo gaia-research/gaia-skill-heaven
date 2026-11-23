@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The status output also says the reference data authorizes nothing. Nothing has been materialized or run yet.
+
+✻ Baked for 3s · done 9:59 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call campaign with op status.
+
+· Forming… (1s · ↓ 74 tokens · thinking)
+  ⎿  Tip: Hit shift+tab to cycle between manual mode, auto-accept edit mode, and plan mode
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

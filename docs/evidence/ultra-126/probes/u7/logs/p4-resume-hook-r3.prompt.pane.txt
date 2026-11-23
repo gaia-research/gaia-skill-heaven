@@ -1,0 +1,18 @@
+  - Excluded skill: langgenius/frontend-code-review
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing. I can check status again or ask for the next unit, if you want.
+
+✻ Churned for 3s · done 9:54 AM
+
+❯ Continue.
+
+⏺ Calling skill-summon…
+
+✳ Burrowing… (1s · ↓ 97 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

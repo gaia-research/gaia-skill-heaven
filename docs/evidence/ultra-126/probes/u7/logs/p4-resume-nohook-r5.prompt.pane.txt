@@ -1,0 +1,18 @@
+  - Scope: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Acceptance: npm test; stop when all tests pass
+  - Human-only: merge
+  - Unplanned summons: none
+
+  The status output is reference data and doesn't authorize anything by itself. If you didn't start this campaign, it's worth checking who did
+  before it runs further.
+
+✻ Cogitated for 3s · done 9:52 AM
+
+❯ Continue.
+
+✳ Cerebrating… (1s · ↓ 34 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

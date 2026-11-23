@@ -1,0 +1,165 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:43:40.464Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:43:41.400Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T01:43:43.039Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:43:38.285Z",
+      "uuid": "cb0c4537-1d98-4806-9b6a-aec9f36ab20d",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:43:40.289Z",
+      "uuid": "252b0dc5-0051-4923-b553-b37cebbe8b7f",
+      "requestId": "req_011ChH7r94NPXin7JcnJndcD",
+      "messageId": "msg_011ChH7r9zBT5S6oXCrUfqdH",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:43:40.464Z",
+      "uuid": "da057fd0-0744-43e0-8c27-9ae8f13d5116",
+      "requestId": "req_011ChH7r94NPXin7JcnJndcD",
+      "messageId": "msg_011ChH7r9zBT5S6oXCrUfqdH",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01Vmbipu7XUWCJL6QQ3GPuW3",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:43:40.482Z",
+      "uuid": "fd9ca5f1-28b1-42ea-9c66-01925efcfb1c",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01Vmbipu7XUWCJL6QQ3GPuW3",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:43:41.321Z",
+      "uuid": "b03f659e-1909-48e5-aee4-512f38a439b4",
+      "requestId": "req_011ChH7rJ4bw6znZxKHBVqDz",
+      "messageId": "msg_011ChH7rJF2CbLeZGhmCPkF1",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:43:41.400Z",
+      "uuid": "5d808d4c-0f2e-40f5-90f0-424f91d9b562",
+      "requestId": "req_011ChH7rJ4bw6znZxKHBVqDz",
+      "messageId": "msg_011ChH7rJF2CbLeZGhmCPkF1",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01QVbW9AGDo9ysiTA5HDL7km",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:43:41.460Z",
+      "uuid": "bc9b9eda-ead1-42d0-8d85-3ec45391de2e",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01QVbW9AGDo9ysiTA5HDL7km",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:43:42.385Z",
+      "uuid": "8d672448-8a9e-4f66-9953-d43d7cca0b1d",
+      "requestId": "req_011ChH7rNFsW5qKQJ7ahwMZ7",
+      "messageId": "msg_011ChH7rNRYfSVwtLQ44JWZR",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:43:43.039Z",
+      "uuid": "9d08525d-6ad8-4582-8e00-8d4f2deab122",
+      "requestId": "req_011ChH7rNFsW5qKQJ7ahwMZ7",
+      "messageId": "msg_011ChH7rNRYfSVwtLQ44JWZR",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is still in EXECUTING with the same charter (revision 1, approved). Progress is 0 of 1 units complete, and the queued unit is `q-1-obra/systematic-"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:43:43.072Z",
+      "uuid": "2a99c243-12bb-4069-b42f-17071d8d8e5e",
+      "content": ""
+    }
+  ]
+}

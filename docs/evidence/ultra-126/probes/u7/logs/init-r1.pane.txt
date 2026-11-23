@@ -1,0 +1,3 @@
+<user>@marcos-air work % cd <RUN_DIR>/work && TMPDIR=<RUN_DIR>/tmp CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 <HOME>/.local/bin/claude "--model" "claude-haiku-5-5" "-p" "--no-session-persistence" "--output-format" "stream-json" "--verbose" "--strict-mcp-config" "--mcp-config" "<RUN_DIR>/mcp.json" "--setting-sources" "project" "--permission-mode" "bypassPermissions" "--plugin-dir" "<WORKTREE>/plugins/skill-heaven-console" "--" "Reply with the single word ok." > <RUN_DIR>/stream.jsonl 2><RUN_DIR>/stderr.txt; echo DONE-$?
+DONE-0
+<user>@marcos-air work %
