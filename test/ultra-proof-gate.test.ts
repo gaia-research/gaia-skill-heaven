@@ -60,17 +60,23 @@ const PROVISIONED_MARKER = /provisioned|not built|controller unavailable|no work
 const MENTION = /ultra|campaign|controller/i;
 
 /** A complete record: PROOF.md exists, carries proof-check's complete verdict, and nothing is MISSING. */
+/**
+ * A complete record: PROOF.md carries proof-check's verdict line in its fixed form, on a line of its own (as
+ * `node scripts/proof-check.mjs` prints it), and nothing in it is MISSING or NOT THE PROOF. A sentence that merely
+ * mentions the verdict does not switch the gate off.
+ */
+function proofCompleteText(text: string): boolean {
+  return /^Verdict: every §8 step has its entry \(13 of 13\)$/m.test(text) && !/\bMISSING\b/.test(text) && !/NOT THE PROOF/.test(text);
+}
 function proofComplete(): boolean {
-  if (!existsSync(PROOF)) return false;
-  const text = readFileSync(PROOF, "utf8");
-  return /every §8 step has its entry \(13 of 13\)/.test(text) && !/\bMISSING\b/.test(text) && !/NOT THE PROOF/.test(text);
+  return existsSync(PROOF) && proofCompleteText(readFileSync(PROOF, "utf8"));
 }
 
 // ---- the second net: a clause-scoped claim detector ----
 
 const POSITIVE =
   "built|available|generally available|live|released|proven|shipped|shipping|working|ready|running|operational|enabled|" +
-  "done|complete|completed|launched|in production|production[- ]ready|up and running|supported|on";
+  "done|complete|completed|launched|in production|production[- ]ready|up and running|supported";
 /**
  * The controller under any name: controller, orchestrator or autopilot on their own; runner, engine,
  * planner, manager, loop or control plane after "campaign" or "Ultra" (the summon engine and the
@@ -227,6 +233,17 @@ describe("Ultra controller copy gate (U9)", () => {
       "The summon engine ships in every door.",
       CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
     ]) expect(builtClaims(fine), fine).toEqual([]);
+  });
+
+  it("the gate switches off only on proof-check's fixed-form verdict line", () => {
+    expect(proofCompleteText("Verdict: every §8 step has its entry (13 of 13)\n")).toBe(true);
+    expect(proofCompleteText("The run met it: every §8 step has its entry (13 of 13).\n")).toBe(false);
+    expect(proofCompleteText("  Verdict: every §8 step has its entry (13 of 13)\n")).toBe(false);
+    expect(proofCompleteText("Verdict: every §8 step has its entry (13 of 13)\n 6 jit-summon: …\n     MISSING: …\n")).toBe(false);
+  });
+
+  it("ordinary copy with 'on' is not a claim", () => {
+    for (const fine of ["The campaign is on hold.", "The campaign is on track for review.", "The campaign is on pause until Monday."]) expect(builtClaims(fine), fine).toEqual([]);
   });
 
   it("negation reaches only its own clause", () => {
