@@ -536,6 +536,19 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
     expect(authOffline.readPath).toBe("bundled-last-resort");
 
+    // An explicit URL carrying a query string or fragment (`https://gaiaskilltree.com?variant=other`)
+    // must not compare equal to DEFAULT_SKILL_SOURCE or silently fall back to the default Tree's cache/bundle.
+    await expect(
+      resolveIndex({
+        source: "https://gaiaskilltree.com?variant=other",
+        env: { SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
+        fetchFn: async () => {
+          throw new Error("Variant endpoint unreachable");
+        },
+        timeoutMs: 100,
+      }),
+    ).rejects.toThrow(/Could not resolve source 'https:\/\/gaiaskilltree\.com\?variant=other'/);
+
     // Legacy TREE_URL + TREE_NAMED_URL must preserve TREE_NAMED_URL rather than re-resolving generic URL as SKILL_SOURCE.
     const legacyUrls: string[] = [];
     const legacyFetch: typeof fetch = async (input) => {

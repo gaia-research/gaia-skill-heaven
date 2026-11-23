@@ -528,7 +528,7 @@ function canonicalTreeBase(value: string): string {
         ? `${parsed.username}:${parsed.password}@`
         : "";
     const pathname = parsed.pathname.replace(/\/+$/u, "");
-    return `${parsed.protocol.toLocaleLowerCase("en-US")}//${auth}${parsed.host.toLocaleLowerCase("en-US")}${pathname}`;
+    return `${parsed.protocol.toLocaleLowerCase("en-US")}//${auth}${parsed.host.toLocaleLowerCase("en-US")}${pathname}${parsed.search}${parsed.hash}`;
   } catch {
     return stripped.toLocaleLowerCase("en-US");
   }
