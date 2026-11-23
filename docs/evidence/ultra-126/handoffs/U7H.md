@@ -415,11 +415,14 @@ The two full runs ran one after the other, with no other vitest run on the machi
 | H3R: full bundle hashes stated, only prefixes printed | every U7H row prints the full sha256 of its bundle | `check-records.out.txt` |
 
 **Bundles.** The D1 cells ran on bundle `1294c214…` (HEAD `2e6dc23`), the D2 cells on `41fe6ac2…` (HEAD
-`d6e6c97`); both full values are printed on the rows. The final committed hook bundle (after H1R) has sha256
-`7ebab23325539a452e3c0b1cfcf3283158f144cd202ed1d2715176f171b72e43` (*observation: `shasum -a 256` of
-`plugins/skill-heaven-console/scripts/campaign-context.mjs` at commit `a9795ea`; no probe row ran on it*).
-*Inference, backed by the byte-identity test above, not by a cell:* the final bundle differs from D2's only
-in the read path, and injects the same text for the same campaign; the D2 results are therefore read as
+`d6e6c97`); both full values are printed on the rows. After H1R the hook bundle had sha256
+`7ebab23325539a452e3c0b1cfcf3283158f144cd202ed1d2715176f171b72e43` (commit `a9795ea`); after the round-4
+fix (section 14) it has `369df5c28ea2eb96465c0d70b4a2f322e0b773f1935644b973a8205a3e972522` (commit
+`5cfc9f9`), the final one (*observations: `shasum -a 256` of
+`plugins/skill-heaven-console/scripts/campaign-context.mjs` at those commits; no probe row ran on either*).
+*Inference, backed by the byte-identity test above (which runs on the final code), limited to the tested
+fixture shape, not by a cell:* the final bundle differs from D2's only in the read path and its error
+handling, and injects the same text for a campaign of that shape; the D2 results are therefore read as
 the final hook's, but were not re-measured on it.
 
 Round-3 verification: section 13.
