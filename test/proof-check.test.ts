@@ -355,7 +355,8 @@ function run(args: string[], env: Record<string, string> = {}) {
   const home = tempDir("proof-check-home-");
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", HOME: home, TMPDIR: home, ...env },
+    // VITEST marks the test runner: only there does the checker honour PROOF_CHECK_TEST_LIMITS.
+    env: { PATH: process.env.PATH ?? "", HOME: home, TMPDIR: home, VITEST: "true", ...env },
   });
   return { status: r.status, out: r.stdout, err: r.stderr };
 }
@@ -1367,7 +1368,7 @@ describe("proof-check.mjs: round 10 (/code-review of 1e89c0c)", () => {
     expect(step(json, "decisions").evidence.join(" ")).toContain(`approvals that are not proof-grade, reported on their own: seq ${f.entries.length - 3}`);
   });
 
-  it("judges exactly the trace bytes skill-zero verified: one read before the verification, one after", async () => {
+  it("judges exactly the trace bytes skill-zero verified: one read before the verification, one after (and the same for evidence.jsonl)", async () => {
     const { fold } = await import("../scripts/proof-check.mjs");
     const f = writeSession();
     const g = writeSession({ omit: ["next2"] });
@@ -1383,7 +1384,7 @@ describe("proof-check.mjs: round 10 (/code-review of 1e89c0c)", () => {
     const r = fold(f.tracePath, { read: swapOnFirstRead });
     expect(r.valid).toBe(true);
     expect(r.valid && r.trace.entries.length).toBe(g.entries.length);
-    expect(reads).toBe(2);
+    expect(reads).toBe(4); // the trace and evidence.jsonl, each once before and once after the verification
     // A trace that changes while skill-zero verifies it is not judged at all.
     const h = writeSession();
     const racing = fold(h.tracePath, {
@@ -1444,6 +1445,175 @@ describe("proof-check.mjs: round 10 (/code-review of 1e89c0c)", () => {
     const { json } = withLog((r) => r.map((x) => (x.attachment?.type === "hook_success" ? { ...x, attachment: { ...x.attachment, command: elsewhere } } : x)));
     expect(step(json, "compaction").status).toBe("MISSING");
     expect(step(json, "resume").status).toBe("MISSING");
+  });
+});
+
+describe("proof-check.mjs: round 11 (/code-review of 233fcbd)", () => {
+  it("runs, prints and exits with the verdict's code when started through a symlinked path", () => {
+    const dir = tempDir("proof-check-link-");
+    const link = join(dir, "proof-check.mjs");
+    symlinkSync(SCRIPT, link);
+    const go = (args: string[]) => {
+      const home = tempDir("proof-check-home-");
+      return spawnSync(process.execPath, [link, ...args], { encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: home, TMPDIR: home } });
+    };
+    const f = writeSession();
+    const done = go([f.root, "--harness-log", writeLog(f, harnessRecords(f))]);
+    expect(done.stdout).toMatch(/^Verdict: every §8 step has its entry \(13 of 13\)$/m);
+    expect(done.status).toBe(0);
+    const partial = go([writeSession().root]);
+    expect(partial.stdout).toContain("MISSING");
+    expect(partial.status).toBe(1);
+  });
+
+  it("bounds a deferred next by a refused call's checkpoint entry, whose own entry is null", () => {
+    const nextU2 = { channel: "agent", op: AgentOps.next, workUnit: "u2" };
+    const f = writeSession({
+      omit: ["gapRecon", "unplanned", "fail", "incident", "answer", "next2"],
+      extra: [nextU2, { channel: "agent", op: AgentOps.checkpoint }, nextU2],
+    });
+    const cp = seqOf(f, (e) => e.trigger === AgentOps.checkpoint);
+    expect(f.entries[cp + 1]).toMatchObject({ trigger: AgentOps.next, workUnit: "u2", accepted: true });
+    // The compaction falls just before the refused call, so the checkpoint entry is the first joined entry after it.
+    const records = harnessRecords(f, { summon: "none", compact: "end" });
+    const call = (id: string, input: Entry, result: Entry) => [
+      { type: "assistant", sessionId: HARNESS_SID, message: { content: [{ type: "tool_use", id, name: "mcp__plugin_skill-heaven_skill-summon__campaign", input }] } },
+      { type: "user", sessionId: HARNESS_SID, message: { content: [{ type: "tool_result", tool_use_id: id, is_error: false, content: [{ type: "text", text: JSON.stringify(result) }] }] } },
+    ];
+    // A next with batches that was refused but wrote its checkpoint (ops/next.ts), then a next that got u2.
+    records.push(
+      ...call("toolu_refused", { op: AgentOps.next, batches: [] }, {
+        ok: false, refused: true, op: AgentOps.next, unit: null, checkpointWritten: true, checkpointEntry: f.entries[cp], state: {},
+        error: { code: "person-required", message: "awaits person answer", retryable: false },
+      }),
+      ...call("toolu_next_u2", { op: AgentOps.next }, { ok: true, refused: false, op: AgentOps.next, unit: { id: "u2", state: "active" }, state: {} }),
+    );
+    const { json } = runJson([f.root, "--harness-log", writeLog(f, records)]);
+    expect(json.harnessError).toBeNull();
+    expect(step(json, "compaction").seq).toBe(cp);
+  });
+
+  it("names the reconnaissance recon.json is, in the recon-stage lens line", () => {
+    const { f, json } = withLog((r) => r);
+    const gap = seqOf(f, (e) => e.trigger === AgentOps.recon && e.workUnit === "u1");
+    expect(step(json, "lenses").evidence.join(" ")).toContain(`recon stage (recon.json, which is the reconnaissance at seq ${gap} for unit u1, 2 gap(s))`);
+  });
+
+  it("does not credit a next to an answer when another incident came between them", () => {
+    const inc = (id: string) => ({ channel: "agent", op: AgentOps.incident, incident: { ...incident, id } });
+    const f = writeSession({
+      omit: ["incident", "answer", "next2"],
+      extra: [inc("inc-0"), { ...ev.answer, incidentId: "inc-0" }, inc("inc-1"), ev.answer, ev.next2],
+    });
+    const { json } = runJson([f.root]);
+    const first = seqOf(f, (e) => e.trigger === AgentOps.incident);
+    expect(step(json, "incident").seq).toBe(first + 2);
+    expect(step(json, "incident").evidence.join(" ")).toContain(`other incidents: seq ${first} (another incident or convergence (seq ${first + 2}) came between the answer at seq ${first + 1} and the next unit)`);
+    expect(step(json, "answer").seq).toBe(first + 3);
+    expect(step(json, "resume-queue").evidence.join(" ")).toContain(`after the answer at seq ${first + 3}`);
+  });
+
+  it("a missing or unusable charter.json is MISSING on the manifest steps, never NOT THE PROOF", () => {
+    const sha = { charterSha256: CHARTER1.strategy.charterSha256, shortDigest: CHARTER1.strategy.shortDigest };
+    const withSha = (r: Entry[], digest: Entry = sha) => r.map((x) => {
+      const t = x.type === "user" && Array.isArray(x.message.content) ? x.message.content[0]?.content?.[0]?.text : undefined;
+      if (typeof t !== "string" || !t.includes('"op":"decide"') || !t.includes("operatorEntry")) return x;
+      const res = JSON.parse(t);
+      res.operatorEntry = { ...res.operatorEntry, ...digest };
+      return { ...x, message: { content: [{ ...x.message.content[0], content: [{ type: "text", text: JSON.stringify(res) }] }] } };
+    });
+    // With a verified charter.json the digests are compared and agree.
+    expect(withLog((r) => withSha(r)).json.notTheProof).toEqual([]);
+    for (const charterFile of ["not a charter", { ...CHARTER1.strategy, charter: { ...CHARTER1.strategy.charter, revision: 9 } }]) {
+      const { status, json } = withLog((r) => withSha(r), {}, { charterFile });
+      expect(json.notTheProof).toEqual([]);
+      expect(step(json, "lenses").status).toBe("MISSING");
+      expect(status).toBe(1);
+    }
+    const f = writeSession();
+    unlinkSync(join(f.campaignDir, "charter.json"));
+    const gone = runJson([f.root, "--harness-log", writeLog(f, withSha(harnessRecords(f)))]);
+    expect(gone.json.notTheProof).toEqual([]);
+    expect(step(gone.json, "lenses").reason).toMatch(/charter\.json is unreadable/);
+    // A verified charter.json whose digest disagrees is still NOT THE PROOF.
+    const wrong = withLog((r) => withSha(r, { ...sha, shortDigest: "b".repeat(12) }));
+    expect(wrong.json.notTheProof.flatMap((x) => x.reasons)).toEqual(["accepted operator record shortDigest disagrees with charter.json"]);
+  });
+
+  it("compares evidence.jsonl's bytes before and after skill-zero, as the trace's", async () => {
+    const { fold } = await import("../scripts/proof-check.mjs");
+    const f = writeSession();
+    const g = writeSession({ omit: ["next2"] });
+    const evidence = join(f.campaignDir, "evidence.jsonl");
+    const changed = fold(f.tracePath, {
+      run: (flag: string) => {
+        if (flag === "--campaign-verify") writeFileSync(evidence, readFileSync(join(g.campaignDir, "evidence.jsonl")));
+        return { status: 0, stdout: JSON.stringify({ valid: true, traceLength: f.entries.length }), stderr: "" };
+      },
+    });
+    expect(changed).toEqual({ valid: false, error: "evidence.jsonl changed while it was being checked" });
+    const h = writeSession();
+    const hEvidence = join(h.campaignDir, "evidence.jsonl");
+    const linked = fold(h.tracePath, {
+      run: (flag: string) => {
+        if (flag === "--campaign-verify") {
+          renameSync(hEvidence, `${hEvidence}.real`);
+          symlinkSync(`${hEvidence}.real`, hEvidence);
+        }
+        return { status: 0, stdout: "{}", stderr: "" };
+      },
+    });
+    expect(linked.valid).toBe(false);
+    expect(!linked.valid && linked.error).toMatch(/symlink/);
+  });
+
+  it("reads pretty-printed JSON with a note around it, and flags an unreadable result once", () => {
+    const addBlock = (r: Entry[], f: Fixture, text: (rec: Entry) => string) => {
+      const i = r.findIndex((x) => x.type === "user" && Array.isArray(x.message.content) && x.message.content[0].content?.[0]?.text?.includes('"op":"decide"'));
+      const res = JSON.parse(r[i]!.message.content[0].content[0].text);
+      r[i] = { ...r[i], message: { content: [{ ...r[i]!.message.content[0], content: [...r[i]!.message.content[0].content, { type: "text", text: text(res.operatorEntry) }] }] } };
+      return r;
+    };
+    const pretty = withLog((r, f) => addBlock(r, f, (rec) => `The form was answered:\n${JSON.stringify(rec, null, 2)}\n\n(recorded; reference only)`));
+    expect(pretty.json.harnessError).toBeNull();
+    expect(pretty.json.notTheProof).toEqual([]);
+    expect(pretty.status).toBe(0);
+    // A truncated pretty-printed record: operator-looking text that cannot be read is one item, not one per line.
+    const cut = withLog((r, f) => addBlock(r, f, (rec) => JSON.stringify({ a: rec, b: rec }, null, 2).slice(0, -40)));
+    expect(cut.json.notTheProof).toHaveLength(1);
+    expect(cut.json.notTheProof[0]!.reasons).toEqual(["operator evidence in text that does not parse, so it cannot be joined to the trace"]);
+    expect(cut.status).toBe(2);
+  });
+
+  it("honours PROOF_CHECK_TEST_LIMITS only under the test runner, and says which limits took effect", () => {
+    const f = writeSession();
+    const limits = { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ traceBytes: 10 }) };
+    const outside = run([f.root], { ...limits, VITEST: "" });
+    expect(outside.out).toContain("limits: PROOF_CHECK_TEST_LIMITS is set but ignored: it applies only under the test runner");
+    expect(outside.out).not.toContain("INVALID");
+    const inside = run([f.root], limits);
+    expect(inside.out).toContain('limits: test limits in effect (PROOF_CHECK_TEST_LIMITS, test runner): {"traceBytes":10,');
+    expect(inside.out).toContain("INVALID");
+    expect(run([f.root]).out).not.toContain("limits:");
+  });
+
+  it("reports a charter.json clause that is not a string as a charter problem, not a crash", () => {
+    const bad = { ...CHARTER1.strategy, charterTemplate: { ...CHARTER1.strategy.charterTemplate, clauses: [...CHARTER1.strategy.charterTemplate.clauses, 7] } };
+    const { status, json } = withLog((r) => r, {}, { charterFile: bad });
+    expect(step(json, "lenses").reason).toMatch(/charter\.json is not a charter strategy: a clause is not a string/);
+    expect(status).toBe(1);
+  });
+
+  it("checks the Node version before it loads the TypeScript vocabulary", async () => {
+    const { nodeStripsTypes } = await import("../scripts/proof-check.mjs");
+    expect(["22.0.0", "22.17.1", "23.5.0", "20.19.0", "x"].map(nodeStripsTypes)).toEqual([false, false, false, false, false]);
+    expect(["22.18.0", "22.23.1", "23.6.0", "24.0.0", "25.1.0"].map(nodeStripsTypes)).toEqual([true, true, true, true, true]);
+    expect(nodeStripsTypes(process.versions.node)).toBe(true);
+    const src = readFileSync(SCRIPT, "utf8");
+    const check = src.indexOf("if (!nodeStripsTypes(process.versions.node)) {");
+    expect(check).toBeGreaterThan(0);
+    expect(check).toBeLessThan(src.indexOf("await import(pathToFileURL(VOCABULARY).href)"));
+    expect(src.slice(check, check + 400)).toContain("Node 22.18 or later");
   });
 });
 

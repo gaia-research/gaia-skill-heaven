@@ -63,7 +63,7 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, parse as parsePath, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -84,6 +84,25 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL_ZERO = join(REPO, "packages", "core", "bin", "skill-zero.mjs");
 const VOCABULARY = join(REPO, "packages", "core", "src", "campaign", "vocabulary.ts");
+
+/**
+ * Whether this Node strips TypeScript types on import without a flag (22.18+ on the 22 line, 23.6+, 24+): the
+ * checker loads the campaign vocabulary from its TypeScript source. The repo's minimum stays Node 22; the checker
+ * says so and stops on an older 22.x rather than failing on the import.
+ * @param {string} version e.g. process.versions.node
+ */
+export function nodeStripsTypes(version) {
+  const [major, minor] = version.split(".").map((x) => Number.parseInt(x, 10));
+  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor)) return false;
+  return (major === 22 && minor >= 18) || (major === 23 && minor >= 6) || major >= 24;
+}
+if (!nodeStripsTypes(process.versions.node)) {
+  process.stderr.write(
+    `proof-check: Node ${process.versions.node} cannot load the campaign vocabulary from its TypeScript source; ` +
+      "run the checker with Node 22.18 or later (or 23.6+, 24+)\n",
+  );
+  process.exit(2);
+}
 
 /** @type {typeof import("../packages/core/src/campaign/vocabulary.js")} */
 let V;
@@ -124,9 +143,12 @@ const TERMINAL = /** @type {readonly string[]} */ (V.TERMINAL_STATES);
 const RETRIEVAL_REFUSAL = V.UnitReportOutcomes.retrievalRefusal;
 
 /**
- * Input bounds. Tests may lower any of them (never raise) through
- * PROOF_CHECK_TEST_LIMITS, a JSON object of the same keys.
+ * Input bounds. Under the test runner (VITEST set) tests may lower any of them (never raise) through
+ * PROOF_CHECK_TEST_LIMITS, a JSON object of the same keys; outside it the variable is ignored, and the output
+ * says so. When lowered limits are in effect the output names them.
  */
+const TEST_LIMITS_RAW = process.env.PROOF_CHECK_TEST_LIMITS;
+const UNDER_TEST_RUNNER = Boolean(process.env.VITEST);
 const LIMITS = (() => {
   const base = {
     traceBytes: 64 * 1024 * 1024,
@@ -136,7 +158,7 @@ const LIMITS = (() => {
     depth: 64,
     nodes: 40_000_000,
   };
-  const raw = process.env.PROOF_CHECK_TEST_LIMITS;
+  const raw = UNDER_TEST_RUNNER ? TEST_LIMITS_RAW : undefined;
   if (raw) {
     /** @type {any} */
     let o = null;
@@ -153,6 +175,12 @@ const LIMITS = (() => {
   }
   return Object.freeze(base);
 })();
+/** What the output says about PROOF_CHECK_TEST_LIMITS: null when it is unset. @type {string | null} */
+const LIMITS_NOTE = !TEST_LIMITS_RAW
+  ? null
+  : UNDER_TEST_RUNNER
+    ? `test limits in effect (PROOF_CHECK_TEST_LIMITS, test runner): ${JSON.stringify(LIMITS)}`
+    : "PROOF_CHECK_TEST_LIMITS is set but ignored: it applies only under the test runner; the default limits are in effect";
 
 // ---- lens vocabulary (copied from core/src/campaign/manifest.ts, core/src/arbor/contract.ts and
 // skill-summon/src/campaign/ops/recon.ts; test/proof-check.test.ts checks each value against them) ----
@@ -491,25 +519,6 @@ function locate(target) {
 // ---------- fold through the U0b CLI ----------
 
 /**
- * Read a JSONL file of the campaign store record by record within the bounds.
- * @param {string} path @param {(o: Record<string, any>, line: number) => void} each
- */
-function readStoreJsonl(path, each) {
-  streamLines(path, LIMITS.traceBytes, (text, line) => {
-    /** @type {unknown} */
-    let o;
-    try {
-      o = JSON.parse(text);
-    } catch {
-      throw new Error(`${basename(path)}:${line} is not JSON`);
-    }
-    if (!isObj(o)) throw new Error(`${basename(path)}:${line} is not a record`);
-    if (depthExceeds(o, LIMITS.depth)) throw new Error(`${basename(path)}:${line} nests deeper than ${LIMITS.depth}`);
-    each(o, line);
-  });
-}
-
-/**
  * Parse a campaign-store JSONL buffer record by record within the bounds (line length, JSON, record, nesting).
  * @param {Buffer} buf @param {string} name @param {(o: Record<string, any>, line: number) => void} each
  */
@@ -558,17 +567,21 @@ export function fold(tracePath, io = {}) {
   const entries = [];
   /** @type {unknown[]} */
   const events = [];
+  const evidencePath = join(dirname(tracePath), "evidence.jsonl");
   let before;
+  let evidenceBefore;
   try {
     // One read of the trace: the entries judged below are parsed from exactly these bytes, which are the bytes
-    // compared after skill-zero has verified the file.
+    // compared after skill-zero has verified the file. evidence.jsonl, which skill-zero reads too, is read and
+    // compared the same way (each read refuses a symlink anywhere on the path).
     before = read(tracePath, LIMITS.traceBytes);
     parseStoreBuffer(before, "trace.jsonl", (o, line) => {
       if (o.seq !== line - 1 || !isObj(o.entry) || o.entry.seq !== line - 1) throw new Error(`trace.jsonl:${line} is out of sequence`);
       entries.push(/** @type {Entry} */ (o.entry));
       events.push(o.event);
     });
-    readStoreJsonl(join(dirname(tracePath), "evidence.jsonl"), () => {});
+    evidenceBefore = read(evidencePath, LIMITS.traceBytes);
+    parseStoreBuffer(evidenceBefore, "evidence.jsonl", () => {});
   } catch (error) {
     return { valid: false, error: errText(error) };
   }
@@ -576,6 +589,7 @@ export function fold(tracePath, io = {}) {
   const explain = verify.status === 0 ? run("--campaign-explain", tracePath) : null;
   try {
     if (!before.equals(read(tracePath, LIMITS.traceBytes))) return { valid: false, error: "the trace changed while it was being checked" };
+    if (!evidenceBefore.equals(read(evidencePath, LIMITS.traceBytes))) return { valid: false, error: "evidence.jsonl changed while it was being checked" };
   } catch (error) {
     return { valid: false, error: errText(error) };
   }
@@ -651,8 +665,9 @@ function traceFlags(entries) {
  *   elicitationAction   "accept"
  *   refused             false
  *   reason              absent (it explains refusals)
- *   charterSha256,      when charterRevision is the revision charter.json holds: its charterSha256 /
- *   shortDigest         shortDigest; for an earlier revision they are bound by charterRevision only
+ *   charterSha256,      when charter.json is verified against the trace and holds charterRevision: its
+ *   shortDigest         charterSha256 / shortDigest; otherwise bound by charterRevision only (an unusable
+ *                       charter.json is MISSING on the manifest steps, not NOT THE PROOF)
  *   recordedAt          not decision-bearing (a clock reading)
  *
  * Any other field fails closed as unmapped. A record that was not accepted must
@@ -684,10 +699,11 @@ function checkOperatorRecord(r, trace) {
     if (r.elicitationAction !== V.ElicitationActions.accept) out.push("accepted operator record whose form was not accepted");
     if (r.refused !== false) out.push("accepted operator record marked refused");
     if ("reason" in r) out.push("accepted operator record with a refusal reason");
+    // Compared only with a charter.json verified against the trace and of the record's revision. A missing,
+    // unreadable or stale charter.json is an artifact problem, reported as MISSING on the steps that use the
+    // manifest, not a provenance disagreement.
     const c = trace.charter;
-    if (("charterSha256" in r || "shortDigest" in r) && !isObj(c)) {
-      out.push(`accepted operator record charterSha256 cannot be checked: ${trace.charterProblem ?? "no charter.json that matches the trace"}`);
-    } else if (isObj(c) && trace.charterRevision === r.charterRevision) {
+    if (isObj(c) && trace.charterRevision === r.charterRevision) {
       if ("charterSha256" in r && r.charterSha256 !== c.charterSha256) out.push("accepted operator record charterSha256 disagrees with charter.json");
       if ("shortDigest" in r && r.shortDigest !== c.shortDigest) out.push("accepted operator record shortDigest disagrees with charter.json");
     }
@@ -757,13 +773,19 @@ function scanValue(root, where, trace, flags, budget) {
     if (typeof v === "string") {
       if (MULTIPLEXED_TEXT.test(v)) flag(["multiplexed or opt-in operator channel named in the text"]);
       if (!OPERATOR_TEXT.test(v) && !/[{[]/.test(v)) continue;
-      // Parse the string whole, or else line by line; text that names an operator entry but does not parse cannot be joined.
+      // Parse the string whole; else every balanced JSON value in it, across lines (pretty-printed JSON with a note
+      // around it); else what is left, line by line. Operator-looking text left over that does not parse cannot be
+      // joined: one flag for the whole string, however many lines it spans.
       const whole = tryJson(v);
       if (whole.ok) {
         stack.push(whole.value);
         continue;
       }
-      for (const piece of v.split("\n")) {
+      const { values, rest } = jsonValuesIn(v);
+      for (const x of values) stack.push(x);
+      if (!OPERATOR_TEXT.test(rest)) continue;
+      let unreadable = false;
+      for (const piece of rest.split("\n")) {
         const p = piece.trim();
         // A JSON value may follow a prefix on the line ("[note] {...}"): try from the first brace too.
         /** @type {{ ok: boolean, value: unknown }} */
@@ -774,8 +796,9 @@ function scanValue(root, where, trace, flags, budget) {
           if (parsed.ok) break;
         }
         if (parsed.ok) stack.push(parsed.value);
-        else if (OPERATOR_TEXT.test(p)) flag(["operator evidence in text that does not parse, so it cannot be joined to the trace"]);
+        else if (OPERATOR_TEXT.test(p)) unreadable = true;
       }
+      if (unreadable) flag(["operator evidence in text that does not parse, so it cannot be joined to the trace"]);
       continue;
     }
     if (Array.isArray(v)) {
@@ -811,6 +834,48 @@ function scanValue(root, where, trace, flags, budget) {
     if (reasons.length > 0) flag(reasons, seq);
     for (const k in v) if (Object.hasOwn(v, k)) stack.push(v[k]);
   }
+}
+/**
+ * The balanced top-level JSON objects and arrays in a string, found in one pass (strings and escapes respected
+ * inside a value), and the text outside the ones that parse. A value that never closes (a truncated result) is
+ * left in the rest, whole.
+ * @param {string} s @returns {{ values: unknown[], rest: string }}
+ */
+function jsonValuesIn(s) {
+  /** @type {unknown[]} */
+  const values = [];
+  /** @type {string[]} */
+  const rest = [];
+  let from = 0;
+  let start = -1;
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    if (depth > 0 && inString) {
+      if (ch === 0x5c) i++;
+      else if (ch === 0x22) inString = false;
+      continue;
+    }
+    if (ch === 0x7b || ch === 0x5b) {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (depth > 0 && ch === 0x22) {
+      inString = true;
+    } else if (depth > 0 && (ch === 0x7d || ch === 0x5d)) {
+      depth--;
+      if (depth === 0) {
+        const t = tryJson(s.slice(start, i + 1));
+        if (t.ok) {
+          values.push(t.value);
+          rest.push(s.slice(from, start));
+          from = i + 1;
+        }
+      }
+    }
+  }
+  rest.push(s.slice(from));
+  return { values, rest: rest.join("\n") };
 }
 /** @param {string} s @returns {{ ok: true, value: unknown } | { ok: false, value: null }} */
 function tryJson(s) {
@@ -1133,10 +1198,12 @@ function joinHarness(h, entries) {
     throw new Error(`${at}: a successful ${c.op} result joins no trace entry`);
   }
   for (const { call: c, unit, optional } of deferred) {
-    let lo = h.calls.reduce((m, x) => (x.pos < c.pos && x.seq !== null ? Math.max(m, x.seq, ...x.extraSeqs) : m), -1);
+    // Every earlier call's entries bound the window, including the checkpoint entry of a call whose own entry is
+    // null (a refused next that still wrote a checkpoint), and so do this call's own checkpoint entries.
+    let lo = lastPinnedBefore(h, c.pos);
     for (const s of c.extraSeqs) lo = Math.max(lo, s);
-    const hiCall = h.calls.find((x) => x.pos > c.pos && x.seq !== null);
-    const hi = hiCall ? /** @type {number} */ (hiCall.seq) : entries.length;
+    const hiCall = firstPinnedAfter(h, c.pos);
+    const hi = hiCall ? firstSeq(hiCall) : entries.length;
     const candidates = entries.filter(
       (e) => e.seq > lo && e.seq < hi && !taken.has(e.seq) && e.trigger === A.next && (unit === null ? e.workUnit === null : e.accepted && e.workUnit === unit),
     );
@@ -1192,10 +1259,14 @@ function checkResultSchema(c, res) {
   if (!refusal && !noDecision) throw new Error(`${at}: a ${c.op} refusal has neither an error code nor a recorded no-decision`);
 }
 
-/** @param {Harness} h @param {number} pos @returns {number} */
-const lastPinnedBefore = (h, pos) => h.calls.reduce((m, c) => (c.pos < pos && c.seq !== null ? Math.max(m, c.seq) : m), -1);
-/** @param {Harness} h @param {number} pos @returns {Call | null} */
-const firstPinnedAfter = (h, pos) => h.calls.find((c) => c.pos > pos && c.seq !== null) ?? null;
+/** Every trace entry a call is joined to: its checkpoint entries (they come first), then its own entry. @param {Call} c @returns {number[]} */
+const pinnedSeqs = (c) => [...c.extraSeqs, ...(c.seq === null ? [] : [c.seq])];
+/** @param {Call} c @returns {number} */
+const firstSeq = (c) => Math.min(...pinnedSeqs(c));
+/** The last trace entry joined to any call before pos. @param {Harness} h @param {number} pos @returns {number} */
+const lastPinnedBefore = (h, pos) => h.calls.reduce((m, c) => (c.pos < pos ? Math.max(m, ...pinnedSeqs(c)) : m), -1);
+/** The first call after pos joined to any trace entry. @param {Harness} h @param {number} pos @returns {Call | null} */
+const firstPinnedAfter = (h, pos) => h.calls.find((c) => c.pos > pos && pinnedSeqs(c).length > 0) ?? null;
 /** @param {Harness} h @param {number} pos @returns {Call | null} */
 const firstCampaignCallAfter = (h, pos) => h.calls.find((c) => c.pos > pos && c.tool === "campaign") ?? null;
 
@@ -1288,6 +1359,9 @@ function verifyCharterJson(strategy, trace, readError) {
   if (!isObj(strategy.charter) || !Number.isSafeInteger(strategy.charter.revision) || !Array.isArray(strategy.charter.clauses) ||
     !isObj(strategy.charterTemplate) || !Array.isArray(strategy.charterTemplate.clauses) || !isObj(strategy.manifest)) {
     return { ok: false, reason: "charter.json is not a charter strategy" };
+  }
+  if (![...strategy.charter.clauses, ...strategy.charterTemplate.clauses].every((c) => typeof c === "string")) {
+    return { ok: false, reason: "charter.json is not a charter strategy: a clause is not a string" };
   }
   const rev = strategy.charter.revision;
   const source = [...trace.entries].reverse().find((e) => e.accepted && (e.trigger === A.propose || e.trigger === O.amend) && e.charterRevision === rev);
@@ -1540,9 +1614,9 @@ export function evaluate(ctx) {
         // x for this unit between them, and this the only call that materialized x between them.
         const lo = lastPinnedBefore(harness, c.pos);
         const hiCall = firstPinnedAfter(harness, c.pos);
-        const hi = hiCall && hiCall.seq !== null ? hiCall.seq : entries.length;
+        const hi = hiCall ? firstSeq(hiCall) : entries.length;
         const inWindow = acc.filter((e) => e.seq > lo && e.seq < hi && e.trigger === A.summon && e.signal === SIG.unplanned && e.skills.includes(x));
-        const sameCalls = harness.calls.filter((k) => k.tool === "summon" && k.pos > (harness.calls.filter((q) => q.seq === lo)[0]?.pos ?? -1) &&
+        const sameCalls = harness.calls.filter((k) => k.tool === "summon" && k.pos > (harness.calls.find((q) => pinnedSeqs(q).includes(lo))?.pos ?? -1) &&
           k.pos < (hiCall?.pos ?? Infinity) && !k.result?.isError && Array.isArray(k.result?.parsed?.summoned) &&
           k.result.parsed.summoned.some((/** @type {any} */ y) => isObj(y) && y.id === x));
         if (inWindow.length !== 1 || sameCalls.length !== 1) {
@@ -1653,9 +1727,14 @@ export function evaluate(ctx) {
       let why = id === null ? "the incident names no id" : answers.length === 0 ? "no proof-grade answer to it" : !back ? "no answer returned the campaign to EXECUTING" : "";
       if (back) {
         resumed = acc.find((e) => e.seq > back.seq && e.trigger === A.next && e.signal === SIG.workReady && e.workUnit !== null) ?? null;
+        // Another incident or convergence between the answer and the next unit: that next resumed from it, not from this answer.
+        const between = resumed ? acc.filter((e) => e.seq > /** @type {Entry} */ (back).seq && e.seq < /** @type {Entry} */ (resumed).seq && e.to === S.convergence) : [];
         const replans = resumed ? entries.filter((e) => e.seq > inc.seq && e.seq < /** @type {Entry} */ (resumed).seq && e.accepted && (e.trigger === A.propose || e.trigger === O.amend || e.trigger === A.open)) : [];
         if (!resumed) why = "no accepted next with a work unit after the answer";
-        else if (replans.length > 0 || resumed.charterRevision !== inc.charterRevision) {
+        else if (between.length > 0) {
+          why = `another incident or convergence (seq ${between.map((e) => e.seq).join(", ")}) came between the answer at seq ${back.seq} and the next unit`;
+          resumed = null;
+        } else if (replans.length > 0 || resumed.charterRevision !== inc.charterRevision) {
           why = `the campaign was replanned between the incident and the next unit (${replans.length > 0 ? `seq ${replans.map((e) => e.seq).join(", ")}` : "charter revision changed"})`;
           resumed = null;
         }
@@ -1709,13 +1788,14 @@ export function evaluate(ctx) {
           continue;
         }
         const cont = firstPinnedAfter(harness, m.pos);
-        if (!cont || cont.seq === null || cont.seq <= before) {
+        const contSeq = cont ? firstSeq(cont) : -1;
+        if (!cont || contSeq <= before) {
           reasons.push(`no joined campaign entry follows the ${name} at ${at}`);
           continue;
         }
-        const contEntry = /** @type {Entry} */ (entries[cont.seq]);
+        const contEntry = /** @type {Entry} */ (entries[contSeq]);
         const stateAt = /** @type {Entry} */ (entries[before]).to;
-        const between = entries.slice(before + 1, cont.seq + 1);
+        const between = entries.slice(before + 1, contSeq + 1);
         if (!contEntry.accepted || between.some((e) => e.trigger === A.open || TERMINAL.includes(e.to)) || (stateAt !== S.executing && stateAt !== S.convergence)) {
           reasons.push(`the campaign did not continue live after the ${name} at ${at}`);
           continue;
@@ -1744,7 +1824,7 @@ export function evaluate(ctx) {
         }
         // Bind what was injected to this campaign at the marker: the digest's state and charter revision, and,
         // when executing, the note's approval entry and revision, against this trace.
-        const binding = bindContext(context, entries, before, cont.seq);
+        const binding = bindContext(context, entries, before, contSeq);
         if (binding !== null) {
           reasons.push(`the SessionStart:${kind} hook run at ${run.file}:${run.line} injected ${binding}`);
           continue;
@@ -1758,12 +1838,12 @@ export function evaluate(ctx) {
         const first = firstCampaignCallAfter(harness, m.pos);
         return out.set(id, {
           status: "ok",
-          seq: cont.seq,
+          seq: contSeq,
           entry: contEntry,
           evidence: [
             `${name} at ${at}${m.trigger ? ` (${m.trigger})` : ""}; last joined trace entry before it: seq ${before} (${stateAt}); session ${sid} (session.json, session binding and open event agree)`,
             `Console SessionStart:${kind} hook run at ${run.file}:${run.line} injected the campaign digest${context.queueNote ? " and the queue note" : ""} at ${context.file}:${context.line}`,
-            `first campaign call after it: op ${first?.op ?? "none"}${first && first.seq !== null ? ` (seq ${first.seq})` : " (not joined)"}`,
+            `first campaign call after it: op ${first?.op ?? "none"}${first && pinnedSeqs(first).length > 0 ? ` (seq ${pinnedSeqs(first).join(", ")})` : " (not joined)"}`,
           ],
         });
       }
@@ -1822,7 +1902,7 @@ export function evaluate(ctx) {
     if (!exec) return missing("lenses", execProblems[0] ?? "no successful summon that materialized a skill while EXECUTING in this session root carries its Arbor lens disclosure");
     const state = exec.result?.parsed.arbor.publicationState;
     return ok("lenses", recon, [
-      `recon stage (recon.json, ${r.gaps.length} gap(s)): ${absentText(reconTally)}`,
+      `recon stage (recon.json, which is the reconnaissance at seq ${lastRecon?.seq}${lastRecon?.workUnit ? ` for unit ${lastRecon.workUnit}` : ""}, ${r.gaps.length} gap(s)): ${absentText(reconTally)}`,
       `decisions stage (charter.json manifest, ${charter.manifest.entries.length} entr${charter.manifest.entries.length === 1 ? "y" : "ies"}, seq ${propose.seq}): ${absentText(manifestTally)}`,
       `execution stage (summon at ${exec.result?.file}:${exec.result?.line}): ${PRESENT.has(state) ? "no lens absent (Arbor publication loaded)" : `absent: arbor publication ${state}`}`,
     ]);
@@ -1843,6 +1923,7 @@ function render(r) {
   const lines = [];
   lines.push("proof-check: Skill Ultra proof run against plan §8 (#126)");
   lines.push(`trace: ${r.trace.path} (read only)`);
+  if (r.limitsNote) lines.push(`limits: ${r.limitsNote}`);
   if (!r.trace.valid) {
     lines.push(`INVALID: the trace does not verify: ${r.trace.error}`);
     lines.push(`Verdict: ${r.verdict}`);
@@ -1892,6 +1973,7 @@ export function check(target, harnessLogs = []) {
     notTheProof: [],
     harness: null,
     harnessError: null,
+    limitsNote: LIMITS_NOTE,
     steps: [],
     explanations: {},
     verdict: "",
@@ -1953,8 +2035,14 @@ export function check(target, harnessLogs = []) {
   return result;
 }
 
+/** Run as the main script, also through a symlinked path (Node resolves the main module's symlinks, argv[1] keeps them). */
 function isMain() {
-  return process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  if (process.argv[1] === undefined) return false;
+  try {
+    return realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
 }
 
 if (isMain()) {
