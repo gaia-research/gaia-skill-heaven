@@ -257,9 +257,9 @@ function renderLaneLens(lane: ManifestLaneLens): string {
     ? "yes (requires human decision at convergence; never model-invoked)"
     : "no";
   if (lane.status !== "present" || lane.lane === "unclassified") {
-    return `  Lens [lane]: absent (${escapeControlText(lane.status)}) — lane ${escapeControlText(lane.lane)} (not published / not measured) · invocation ${escapeControlText(lane.invocation)} · convergence-only: ${convergenceText}`;
+    return `  Lens [lane]: absent (${escapeControlText(lane.status)}) — lane ${escapeControlText(lane.lane)} (not published / not measured) · invocation ${escapeControlText(lane.invocation ?? "absent")} · convergence-only: ${convergenceText}`;
   }
-  return `  Lens [lane]: ${escapeControlText(lane.lane)} · invocation ${escapeControlText(lane.invocation)} · convergence-only: ${convergenceText}`;
+  return `  Lens [lane]: ${escapeControlText(lane.lane)} · invocation ${escapeControlText(lane.invocation ?? "absent")} · convergence-only: ${convergenceText}`;
 }
 
 function renderInstallabilityLens(

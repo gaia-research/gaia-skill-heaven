@@ -64,7 +64,7 @@ export type IndexedSkill = {
   description: string;
   tags: string[];
   links: { github?: string | undefined };
-  invocation: "any" | "model" | "human";
+  invocation?: "any" | "model" | "human" | undefined;
   /**
    * Legacy index hint derived from the source projection. Production summon
    * decisions use `installability` when present; this field is retained for
@@ -120,9 +120,9 @@ export type IndexStats = {
    * The absolute relevance floor (SPEC §4.4). `null` until calibrated against
    * the benchmark's unanswerable set — a guessed floor is worse than none.
    */
-  floor: number | null;
+  floor?: number | null | undefined;
   /** What separation the calibrated floor achieved, or why it could not be set. */
-  floorCalibration: FloorCalibration | null;
+  floorCalibration?: FloorCalibration | null | undefined;
 };
 
 export type FloorCalibration = {
@@ -203,8 +203,12 @@ export function assertSkillIndex(value: unknown): asserts value is SkillIndex {
   }
   const avgFieldLen = asRecord(stats.avgFieldLen, "Skill index stats.avgFieldLen");
   for (const field of INDEX_FIELDS) finiteNonNegative(avgFieldLen[field], `Skill index stats.avgFieldLen.${field}`);
-  if (stats.floor !== null) finiteNonNegative(stats.floor, "Skill index stats.floor");
-  if (stats.floorCalibration !== null) validateFloorCalibration(stats.floorCalibration);
+  if (stats.floor !== undefined && stats.floor !== null) {
+    finiteNonNegative(stats.floor, "Skill index stats.floor");
+  }
+  if (stats.floorCalibration !== undefined && stats.floorCalibration !== null) {
+    validateFloorCalibration(stats.floorCalibration);
+  }
 
   const ids = new Set<string>();
   let awaitingClassification = 0;
@@ -225,7 +229,7 @@ export function assertSkillIndex(value: unknown): asserts value is SkillIndex {
     stringArray(doc.tags, `Indexed skill ${id}.tags`);
     const links = asRecord(doc.links, `Indexed skill ${id}.links`);
     optionalString(links, "github", `Indexed skill ${id}.links`);
-    if (!isInvocation(doc.invocation)) {
+    if (doc.invocation !== undefined && !isInvocation(doc.invocation)) {
       throw new SkillIndexError(`Indexed skill ${id} has an invalid invocation.`);
     }
     requiredBoolean(doc, "installable", `Indexed skill ${id}`);

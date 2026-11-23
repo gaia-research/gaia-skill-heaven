@@ -83,6 +83,10 @@ export type RetrievalDisclosure = {
   classified: boolean;
   /** False means the summoned skill is not the one the query named — the card must say so. */
   nameMatchesQuery: boolean;
+  /** False when the skill was ranked unenriched on its own Tree fields (`expansions.length === 0`). */
+  enriched: boolean;
+  /** Whether retrieval expansions were present, absent (`unenriched`), or `stale`. */
+  enrichmentStatus: "enriched" | "unenriched" | "stale";
 };
 
 export type InstalledSkill = {

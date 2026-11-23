@@ -72,6 +72,8 @@ export const MANIFEST_RETRIEVAL_RANKED_KEYS = Object.freeze([
   "matchKind",
   "classified",
   "nameMatchesQuery",
+  "enriched",
+  "enrichmentStatus",
 ] as const);
 
 export const MANIFEST_RETRIEVAL_EXACT_KEYS = Object.freeze([
@@ -81,6 +83,8 @@ export const MANIFEST_RETRIEVAL_EXACT_KEYS = Object.freeze([
   "matchedBy",
   "classified",
   "nameMatchesQuery",
+  "enriched",
+  "enrichmentStatus",
 ] as const);
 
 export const MANIFEST_RETRIEVAL_ABSENT_KEYS = Object.freeze([
@@ -165,6 +169,8 @@ export type ManifestRetrievalRankedLens = Readonly<{
   matchKind: "ranked";
   classified: boolean;
   nameMatchesQuery: boolean;
+  enriched?: boolean;
+  enrichmentStatus?: "enriched" | "unenriched" | "stale";
 }>;
 
 export type ManifestRetrievalExactLens = Readonly<{
@@ -174,6 +180,8 @@ export type ManifestRetrievalExactLens = Readonly<{
   matchedBy: ManifestRetrievalMatchedBy;
   classified: boolean;
   nameMatchesQuery: boolean;
+  enriched?: boolean;
+  enrichmentStatus?: "enriched" | "unenriched" | "stale";
 }>;
 
 export type ManifestRetrievalAbsentLens = Readonly<{
@@ -187,8 +195,12 @@ export type ManifestRetrievalLens =
   | ManifestRetrievalAbsentLens;
 
 export type ManifestLaneLens = Readonly<{
-  status: "present" | "absent-not-published" | "absent-unknown";
-  invocation: "human" | "model" | "any";
+  status:
+    | "present"
+    | "absent-not-declared"
+    | "absent-not-published"
+    | "absent-unknown";
+  invocation: "human" | "model" | "any" | null;
   lane: "human-led" | "model-led" | "unclassified";
   convergenceOnly: boolean;
 }>;
@@ -337,6 +349,8 @@ export type ReconCandidateRetrievalInput =
       matchedBy?: ManifestRetrievalMatchedBy | undefined;
       classified: boolean;
       nameMatchesQuery: boolean;
+      enriched?: boolean | undefined;
+      enrichmentStatus?: "enriched" | "unenriched" | "stale" | undefined;
     }>;
 
 export type ReconCandidateCardInput = Readonly<{
@@ -419,8 +433,14 @@ const RETRIEVAL_ABSENT_STATUSES = [
   "absent-not-measured",
   "absent-unavailable",
 ] as const;
+const RETRIEVAL_ENRICHMENT_STATUSES = [
+  "enriched",
+  "unenriched",
+  "stale",
+] as const;
 const LANE_STATUSES = [
   "present",
+  "absent-not-declared",
   "absent-not-published",
   "absent-unknown",
 ] as const;
@@ -540,23 +560,35 @@ const retrievalLensCheck: Check = (v) => {
   const mkDesc = Object.getOwnPropertyDescriptor(v, "matchKind");
   if (!mkDesc || !Object.hasOwn(mkDesc, "value")) return false;
   if (mkDesc.value === "ranked") {
-    return closedObject(v, {
-      score: finiteNum,
-      margin: finiteNum,
-      matchKind: (x) => x === "ranked",
-      classified: bool,
-      nameMatchesQuery: bool,
-    });
+    return closedObject(
+      v,
+      {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "ranked",
+        classified: bool,
+        nameMatchesQuery: bool,
+        enriched: bool,
+        enrichmentStatus: member(RETRIEVAL_ENRICHMENT_STATUSES),
+      },
+      ["enriched", "enrichmentStatus"],
+    );
   }
   if (mkDesc.value === "exact") {
-    return closedObject(v, {
-      score: finiteNum,
-      margin: finiteNum,
-      matchKind: (x) => x === "exact",
-      matchedBy: matchedByCheck,
-      classified: bool,
-      nameMatchesQuery: bool,
-    });
+    return closedObject(
+      v,
+      {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "exact",
+        matchedBy: matchedByCheck,
+        classified: bool,
+        nameMatchesQuery: bool,
+        enriched: bool,
+        enrichmentStatus: member(RETRIEVAL_ENRICHMENT_STATUSES),
+      },
+      ["enriched", "enrichmentStatus"],
+    );
   }
   return false;
 };
@@ -565,7 +597,7 @@ const laneLensCheck: Check = (v) => {
   if (
     !closedObject(v, {
       status: member(LANE_STATUSES),
-      invocation: member(LANE_INVOCATIONS),
+      invocation: nullable(member(LANE_INVOCATIONS)),
       lane: member(LANE_CLASSES),
       convergenceOnly: bool,
     })
@@ -573,6 +605,17 @@ const laneLensCheck: Check = (v) => {
     return false;
   }
   const lane = v as ManifestLaneLens;
+  if (lane.status === "absent-not-declared") {
+    return (
+      lane.invocation === null &&
+      lane.lane === "unclassified" &&
+      lane.convergenceOnly === false
+    );
+  }
+  if (lane.invocation === null) {
+    if (lane.status !== "present") return false;
+    if (lane.lane !== "human-led" && lane.lane !== "model-led") return false;
+  }
   const expectedConvergenceOnly =
     lane.lane === "human-led" || lane.invocation === "human";
   return lane.convergenceOnly === expectedConvergenceOnly;
@@ -859,14 +902,20 @@ function normalizeRetrievalLens(
     if (matchedByDesc) {
       // Accept U1 RetrievalDisclosure objects that have `matchedBy: undefined`.
       if (
-        !closedObject(retrieval, {
-          score: finiteNum,
-          margin: finiteNum,
-          matchKind: (x) => x === "ranked",
-          matchedBy: (x) => x === undefined,
-          classified: bool,
-          nameMatchesQuery: bool,
-        })
+        !closedObject(
+          retrieval,
+          {
+            score: finiteNum,
+            margin: finiteNum,
+            matchKind: (x) => x === "ranked",
+            matchedBy: (x) => x === undefined,
+            classified: bool,
+            nameMatchesQuery: bool,
+            enriched: bool,
+            enrichmentStatus: member(RETRIEVAL_ENRICHMENT_STATUSES),
+          },
+          ["enriched", "enrichmentStatus"],
+        )
       ) {
         return null;
       }
@@ -877,6 +926,17 @@ function normalizeRetrievalLens(
         matchKind: "ranked" as const,
         classified: descriptors.classified!.value as boolean,
         nameMatchesQuery: descriptors.nameMatchesQuery!.value as boolean,
+        ...(descriptors.enriched !== undefined
+          ? { enriched: descriptors.enriched.value as boolean }
+          : {}),
+        ...(descriptors.enrichmentStatus !== undefined
+          ? {
+              enrichmentStatus: descriptors.enrichmentStatus.value as
+                | "enriched"
+                | "unenriched"
+                | "stale",
+            }
+          : {}),
       };
     }
     return retrievalLensCheck(retrieval)
@@ -991,7 +1051,7 @@ function validateReconRecord(
           lane: (v) =>
             closedObject(v, {
               status: member(LANE_STATUSES),
-              invocation: member(LANE_INVOCATIONS),
+              invocation: nullable(member(LANE_INVOCATIONS)),
               lane: member(LANE_CLASSES),
               convergenceOnly: bool,
             }),

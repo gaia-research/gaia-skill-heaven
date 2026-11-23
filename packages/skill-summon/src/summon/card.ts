@@ -154,6 +154,15 @@ export function renderSummonCard(
         "  Classification: the tree has not filed this skill under a generic node yet — it is indexed, but its bucket and trust context are missing.",
       );
     }
+    if (skill.retrieval.enrichmentStatus === "unenriched") {
+      lines.push(
+        "  Enrichment: unenriched — ranked on its own Tree fields without retrieval expansions.",
+      );
+    } else if (skill.retrieval.enrichmentStatus === "stale") {
+      lines.push(
+        "  Enrichment: stale — retrieval expansions predate the skill's current Tree text.",
+      );
+    }
   }
 
   // SPEC INV-13: the surface that made the decision says which behavioral

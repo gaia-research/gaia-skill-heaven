@@ -80,6 +80,8 @@ describe("summon result card", () => {
           matchKind: "ranked",
           classified: true,
           nameMatchesQuery: false,
+          enriched: true,
+          enrichmentStatus: "enriched",
         },
       },
       { mode: "relevance-only", trustFields: [], disclosure: "relevance", ...index },
@@ -96,6 +98,8 @@ describe("summon result card", () => {
           matchKind: "exact",
           classified: true,
           nameMatchesQuery: true,
+          enriched: true,
+          enrichmentStatus: "enriched",
         },
       },
       { mode: "relevance-only", trustFields: [], disclosure: "relevance", ...index },
@@ -114,6 +118,8 @@ describe("summon result card", () => {
           matchedBy: { key: "name", scope: "within-query" },
           classified: true,
           nameMatchesQuery: true,
+          enriched: true,
+          enrichmentStatus: "enriched",
         },
       },
       { mode: "relevance-only", trustFields: [], disclosure: "relevance", ...index },
@@ -132,11 +138,49 @@ describe("summon result card", () => {
           matchKind: "ranked",
           classified: false,
           nameMatchesQuery: true,
+          enriched: true,
+          enrichmentStatus: "enriched",
         },
       },
       { mode: "relevance-only", trustFields: [], disclosure: "relevance", ...index },
     );
     expect(card).toContain("Classification: the tree has not filed this skill");
+  });
+
+  it("discloses when a candidate was ranked unenriched on its own Tree fields", () => {
+    const unenrichedCard = renderSummonCard(
+      {
+        ...base,
+        retrieval: {
+          score: 9,
+          margin: 0.5,
+          matchKind: "ranked",
+          classified: true,
+          nameMatchesQuery: true,
+          enriched: false,
+          enrichmentStatus: "unenriched",
+        },
+      },
+      { mode: "relevance-only", trustFields: [], disclosure: "relevance", ...index },
+    );
+    expect(unenrichedCard).toContain("Enrichment: unenriched");
+
+    const staleCard = renderSummonCard(
+      {
+        ...base,
+        retrieval: {
+          score: 9,
+          margin: 0.5,
+          matchKind: "ranked",
+          classified: true,
+          nameMatchesQuery: true,
+          enriched: true,
+          enrichmentStatus: "stale",
+        },
+      },
+      { mode: "relevance-only", trustFields: [], disclosure: "relevance", ...index },
+    );
+    expect(staleCard).toContain("Enrichment: stale");
   });
 
   it("flags a stale index rather than quietly ranking on old data", () => {

@@ -330,6 +330,8 @@ describe("campaign-manifest", () => {
       "matchKind",
       "classified",
       "nameMatchesQuery",
+      "enriched",
+      "enrichmentStatus",
     ]);
     expect(MANIFEST_RETRIEVAL_EXACT_KEYS).toEqual([
       "score",
@@ -338,6 +340,8 @@ describe("campaign-manifest", () => {
       "matchedBy",
       "classified",
       "nameMatchesQuery",
+      "enriched",
+      "enrichmentStatus",
     ]);
     expect(MANIFEST_RETRIEVAL_ABSENT_KEYS).toEqual(["status", "reason"]);
     expect(MANIFEST_LANE_LENS_KEYS).toEqual([

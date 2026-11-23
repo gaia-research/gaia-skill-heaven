@@ -764,21 +764,31 @@ function summonArborDisclosure(
 function disclosureById(decision: Decision, query: string): Map<string, RetrievalDisclosure> {
   const normalizedQuery = normalize(query);
   return new Map(
-    decision.admitted.map((hit) => [
-      hit.doc.id,
-      {
-        score: Math.round(hit.score * 10_000) / 10_000,
-        margin: decision.margin,
-        matchKind: hit.matchKind,
-        ...(hit.matchedBy ? { matchedBy: hit.matchedBy } : {}),
-        classified: hit.doc.classified,
-        nameMatchesQuery:
-          normalize(hit.doc.name) === normalizedQuery ||
-          normalize(hit.doc.id) === normalizedQuery ||
-          normalize(hit.doc.catalogRef ?? "") === normalizedQuery ||
-          normalizedQuery.includes(normalize(hit.doc.name)),
-      },
-    ]),
+    decision.admitted.map((hit) => {
+      const enriched = hit.doc.retrieval.expansions.length > 0;
+      const enrichmentStatus = !enriched
+        ? "unenriched"
+        : hit.doc.retrieval.stale === true
+          ? "stale"
+          : "enriched";
+      return [
+        hit.doc.id,
+        {
+          score: Math.round(hit.score * 10_000) / 10_000,
+          margin: decision.margin,
+          matchKind: hit.matchKind,
+          ...(hit.matchedBy ? { matchedBy: hit.matchedBy } : {}),
+          classified: hit.doc.classified,
+          nameMatchesQuery:
+            normalize(hit.doc.name) === normalizedQuery ||
+            normalize(hit.doc.id) === normalizedQuery ||
+            normalize(hit.doc.catalogRef ?? "") === normalizedQuery ||
+            normalizedQuery.includes(normalize(hit.doc.name)),
+          enriched,
+          enrichmentStatus,
+        },
+      ];
+    }),
   );
 }
 
@@ -862,7 +872,9 @@ function toNamedSkill(doc: IndexedSkill): NamedSkill {
     contributor: doc.contributor,
     ...(doc.genericSkillRef ? { genericSkillRef: doc.genericSkillRef } : {}),
     ...(doc.catalogRef ? { catalogRef: doc.catalogRef } : {}),
-    ...(doc.invocation === "any" ? {} : { invocation: doc.invocation }),
+    ...(doc.invocation === "human" || doc.invocation === "model"
+      ? { invocation: doc.invocation }
+      : {}),
     origin: "tree",
     status: "named",
     ...(doc.level ? { level: doc.level } : {}),

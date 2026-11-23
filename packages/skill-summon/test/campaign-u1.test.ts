@@ -666,8 +666,8 @@ describe("U1 campaign tool (open, recon, status)", () => {
         convergenceOnly: false,
       });
       expect(byId.get("example/unclassified-tester")?.lane).toEqual({
-        status: "present",
-        invocation: "any",
+        status: "absent-not-declared",
+        invocation: null,
         lane: "unclassified",
         convergenceOnly: false,
       });
@@ -1958,7 +1958,7 @@ describe("U1 campaign tool (open, recon, status)", () => {
       }
     });
 
-    it("F13b: refuses retrieved index documents with missing or undefined invocation metadata instead of defaulting to 'any'", async () => {
+    it("F13b / U10: leaves absent/undefined invocation unclassified (absent-not-declared, invocation null) instead of defaulting to 'any' or throwing", async () => {
       for (const variant of ["undefined-prop", "omitted-prop"] as const) {
         const s = await openSession();
         try {
@@ -2009,15 +2009,16 @@ describe("U1 campaign tool (open, recon, status)", () => {
             limit: 5,
           });
           expect(reconRes.ok).toBe(true);
-          if (!reconRes.ok) throw new Error("Expected reconRes to return refused gap");
-          expect(reconRes.recon.gaps[0]).toMatchObject({
-            status: "refused",
-            refused: true,
-            candidates: [],
-            refusal: {
-              kind: "refused",
-              reason: expect.stringContaining("invocation metadata"),
-            },
+          if (!reconRes.ok) throw new Error("Expected reconRes to succeed");
+          expect(reconRes.recon.gaps[0]?.status).toBe("matched");
+          const candidate = reconRes.recon.gaps[0]?.candidates.find(
+            (c) => c.id === "example/human-tester",
+          );
+          expect(candidate?.lane).toEqual({
+            status: "absent-not-declared",
+            invocation: null,
+            lane: "unclassified",
+            convergenceOnly: false,
           });
         } finally {
           await s.close();

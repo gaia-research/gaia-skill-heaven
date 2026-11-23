@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Bm25fRanker, EXACT_MATCH_SCORE, type ScoredSkill } from "../src/retrieval/bm25f.js";
 import { buildSkillIndex, sha256, type NamedProjection } from "../src/retrieval/build-index.js";
 import { BAND, MARGIN, decide } from "../src/retrieval/decide.js";
+import { ADMISSION_FLOOR, resolveAdmissionFloor } from "../src/retrieval/floor.js";
 import type { SkillIndex } from "../src/retrieval/schema.js";
 
 function makeIndex(
@@ -138,5 +139,31 @@ describe("decide", () => {
     const decision = decide({ index: uncalibrated, query, ranked: ranker.rank(query) });
     expect(decision.floor).toBeNull();
     expect(decision.admitted.length).toBeGreaterThan(0);
+  });
+
+  it("applies Skill Heaven's calibrated ADMISSION_FLOOR when stats.floor is omitted, and respects precedence", () => {
+    const treeShapeIndex = makeIndex(index.docs as never, undefined as unknown as null);
+    delete treeShapeIndex.stats.floor;
+    delete treeShapeIndex.stats.floorCalibration;
+
+    expect(resolveAdmissionFloor(treeShapeIndex)).toBe(ADMISSION_FLOOR);
+    const decision = decide({ index: treeShapeIndex, query, ranked: ranker.rank(query) });
+    expect(decision.floor).toBe(ADMISSION_FLOOR);
+    expect(decision.noMatch?.reason).toBe("below_floor");
+
+    expect(resolveAdmissionFloor(treeShapeIndex, 10)).toBe(10);
+    expect(resolveAdmissionFloor(treeShapeIndex, null)).toBeNull();
+    const overrideNull = decide({
+      index: treeShapeIndex,
+      query,
+      ranked: ranker.rank(query),
+      floor: null,
+    });
+    expect(overrideNull.floor).toBeNull();
+    expect(overrideNull.admitted.length).toBeGreaterThan(0);
+
+    const syntheticNull = makeIndex(index.docs as never, null);
+    expect(resolveAdmissionFloor(syntheticNull)).toBeNull();
+    expect(resolveAdmissionFloor(syntheticNull, 12)).toBe(12);
   });
 });

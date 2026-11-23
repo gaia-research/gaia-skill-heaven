@@ -27,6 +27,7 @@ import {
   type NoMatch,
   type SummonSurface,
 } from "./decide.js";
+import { resolveAdmissionFloor } from "./floor.js";
 import { JevClient, getSharedJevClient, type JevQuestion, type JevResult } from "./jev-client.js";
 import type { SkillIndex } from "./schema.js";
 
@@ -131,8 +132,8 @@ export class JevDecisionBackend implements DecisionBackend {
   }
 
   async decide(options: DecisionOptions): Promise<DecisionResult> {
-    const { index, query, ranked, surface = "any", source } = options;
-    const floor = index.stats.floor;
+    const { index, query, ranked, surface = "any", source, floor: overrideFloor } = options;
+    const floor = resolveAdmissionFloor(index, overrideFloor);
     const filtered: FilterReason[] = [];
     const eligible: ScoredSkill[] = [];
 
