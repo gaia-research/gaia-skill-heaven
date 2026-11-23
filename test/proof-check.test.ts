@@ -129,6 +129,40 @@ const RECON1 = boundRecon("recon-1", defaultReconGaps(), ["cit:1"]);
 const RECON2 = boundRecon("recon-2", defaultGapReconGaps(), ["cit:2"]);
 const CHARTER1 = boundCharter(defaultManifest());
 
+/**
+ * The agent's incident as the product persists it (ops/incident.ts, store.ts): a record in campaign/incidents.json
+ * whose shortDigest is the first 12 hex of computeIncidentRecordSha256 over {schema, incidentId, charterRevision,
+ * openedAtSeq, packet}; the incident and answer events carry the sha of the whole store as it was written.
+ */
+const PACKET = {
+  workAffected: ["u1"],
+  whatWasAttempted: "moved the shortcuts into the session dir",
+  whyProgressStopped: "Where shortcuts live is a product decision",
+  branchesExplored: ["session dir", "user config"],
+  evidence: ["npm test: 1 failed"],
+  skillsConsulted: ["skill-a"],
+  whatIsRuledOut: ["writing to the user's config (P3)"],
+  options: [{ option: "keep them in the session dir", tradeoff: "lost at session end" }, { option: "a project file", tradeoff: "shared state" }],
+  reasonNeedsPerson: "product-decision",
+  questions: ["Where should shortcuts live?"],
+  whatHappensAfterAnswer: "u1 resumes with the chosen location",
+};
+function incidentStores(incidentId: string, openedAtSeq: number, answeredAtSeq: number, answer: string) {
+  const sha = coreSha({ schema: CAMPAIGN_SCHEMA_IDS.incident, incidentId, charterRevision: 1, openedAtSeq, packet: PACKET });
+  const record = {
+    schema: CAMPAIGN_SCHEMA_IDS.incident, incidentId, charterRevision: 1, status: "open", openedAtSeq, packet: PACKET,
+    incidentSha256: sha, shortDigest: sha.slice(0, 12), answeredAtSeq: null, answer: null, answerProvenance: null,
+    supersededAtSeq: null, supersededByCharterRevision: null,
+  };
+  const open = { schema: CAMPAIGN_SCHEMA_IDS.incident, activeIncidentId: incidentId, incidents: [record] };
+  const answered = {
+    schema: CAMPAIGN_SCHEMA_IDS.incident, activeIncidentId: null,
+    incidents: [{ ...record, status: "answered", answeredAtSeq, answer, answerProvenance: { attribution: OPERATOR_ATTRIBUTION, operatorChannel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false } }],
+  };
+  return { record, open, answered, openSha: coreSha(open), answeredSha: coreSha(answered) };
+}
+const INC1 = incidentStores("inc-1", 8, 9, "keep them in the session dir");
+
 type Ev = Record<string, unknown>;
 const ev = {
   open: { channel: "agent", op: AgentOps.open, acceptanceCommands: ["npm test"], sessionId: "summon-session-fixture" },
@@ -146,8 +180,8 @@ const ev = {
     workUnit: "u1",
     receipt: createAttestedReceipt({ unitId: "u1", command: "npm test", output: "1 failed", exitCode: 1 }),
   },
-  incident: { channel: "agent", op: AgentOps.incident, incident },
-  answer: { channel: "operator", op: OperatorVerbs.answer, incidentId: "inc-1", answer: "keep them in the session dir", ...terminal },
+  incident: { channel: "agent", op: AgentOps.incident, incident, incidentSha256: INC1.openSha },
+  answer: { channel: "operator", op: OperatorVerbs.answer, incidentId: "inc-1", answer: "keep them in the session dir", ...terminal, incidentSha256: INC1.answeredSha },
   next2: { channel: "agent", op: AgentOps.next, workUnit: "u2" },
 } satisfies Record<string, Ev>;
 const ORDER = ["open", "recon", "propose", "approve", "next1", "gapRecon", "unplanned", "fail", "incident", "answer", "next2"] as const;
@@ -156,7 +190,13 @@ type Key = (typeof ORDER)[number];
 type Entry = Record<string, any>;
 /** Claude Code's session id, as session.json records it and as every session-log record carries it. */
 const HARNESS_SID = "3f6c2a10-1111-4222-8333-944455556666";
-type Fixture = { parent: string; root: string; campaignDir: string; tracePath: string; entries: Entry[]; keys: Key[]; gapReconRecord: unknown };
+type Fixture = {
+  parent: string; root: string; campaignDir: string; tracePath: string; entries: Entry[]; keys: Key[]; gapReconRecord: unknown;
+  /** charter.json as written (its digests are what a decide or amend record carries). */
+  strategy: Entry;
+  /** The shortDigest of the first accepted answer's record (operator.ts): its incident record's, else the sha of the incident in force. */
+  answerDigest: string | null;
+};
 
 /** A disposable session root with campaign/trace.jsonl + evidence.jsonl and the lens artifacts. */
 function writeSession(
@@ -217,7 +257,26 @@ function writeSession(
   const lastReconEvent = lastRecon ? (list[lastRecon.seq] as Ev | undefined)?.recon : undefined;
   if (!opts.noRecon) writeFileSync(join(campaignDir, "recon.json"), JSON.stringify(reconRecords.get(lastReconEvent) ?? RECON1.record));
   writeFileSync(join(campaignDir, "charter.json"), JSON.stringify(opts.charterFile ?? c1.strategy));
-  return { parent, root, campaignDir, tracePath, entries: replayed.trace as unknown as Entry[], keys, gapReconRecord: r2.record };
+  // incidents.json is the store the last accepted event carrying incidentSha256 wrote.
+  const stores = new Map<unknown, unknown>([[INC1.openSha, INC1.open], [INC1.answeredSha, INC1.answered]]);
+  const lastIncidentWrite = [...replayed.trace].reverse().find((e) => e.accepted && typeof (list[e.seq] as Ev)?.incidentSha256 === "string");
+  const store = lastIncidentWrite ? stores.get((list[lastIncidentWrite.seq] as Ev).incidentSha256) : undefined;
+  if (store) writeFileSync(join(campaignDir, "incidents.json"), JSON.stringify(store));
+  // The answer record's digest, as operator.ts computes it.
+  const firstAnswer = replayed.trace.find((e) => e.trigger === OperatorVerbs.answer && e.accepted);
+  let answerDigest: string | null = null;
+  if (firstAnswer) {
+    const id = (list[firstAnswer.seq] as Ev).incidentId;
+    const record = (store as { incidents?: { incidentId: string; shortDigest: string }[] } | undefined)?.incidents?.find((r) => r.incidentId === id);
+    const inForce = replayed.trace.filter((e) => e.seq < firstAnswer.seq && e.accepted)
+      .flatMap((e) => { const x = list[e.seq] as Ev; return [x.incident, x.convergenceIncident, x.nextIncident]; })
+      .filter((x): x is Ev => typeof x === "object" && x !== null && (x as Ev).id === id).at(-1);
+    answerDigest = record ? record.shortDigest : inForce ? coreSha(inForce).slice(0, 12) : null;
+  }
+  return {
+    parent, root, campaignDir, tracePath, entries: replayed.trace as unknown as Entry[], keys, gapReconRecord: r2.record,
+    strategy: (opts.charterFile ?? c1.strategy) as Entry, answerDigest,
+  };
 }
 
 const seqOf = (f: Fixture, pred: (e: Entry) => boolean) => f.entries.findIndex(pred);
@@ -292,7 +351,8 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
       decision: "approve",
       elicitationAction: "accept",
       entry: decide,
-      operatorEntry: operatorRecord(decide, OperatorVerbs.decide, { decision: "approve" }),
+      // As operator.ts writes it: the charter's digests ride on a decide record.
+      operatorEntry: operatorRecord(decide, OperatorVerbs.decide, { decision: "approve", charterSha256: f.strategy.charterSha256, shortDigest: f.strategy.shortDigest }),
       state: {},
       ...(o.decideExtra ?? {}),
     });
@@ -330,7 +390,7 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
   const answerEntry = entry((e) => e.trigger === OperatorVerbs.answer);
   if (has("answer") && answerEntry) {
     joined(OperatorVerbs.answer, (e) => e.trigger === OperatorVerbs.answer, {
-      noDecision: false, incidentId: "inc-1", answer: ev.answer.answer, elicitationAction: "accept", operatorEntry: operatorRecord(answerEntry, OperatorVerbs.answer),
+      noDecision: false, incidentId: "inc-1", answer: ev.answer.answer, elicitationAction: "accept", operatorEntry: operatorRecord(answerEntry, OperatorVerbs.answer, f.answerDigest === null ? {} : { shortDigest: f.answerDigest }),
       ...(o.answerExtra ?? {}),
     });
   }
@@ -1312,7 +1372,9 @@ describe("proof-check.mjs: round 10 (/code-review of 1e89c0c)", () => {
   const CONV_ID = `convergence-u1-r1-s${INC_SEQ}`;
 
   it("accepts the engine's convergence incident and chains the answer and the resumed queue from it", () => {
-    const f = writeSession({ replace: { incident: convergenceVerify(INC_SEQ), answer: { ...ev.answer, incidentId: CONV_ID } } });
+    // A convergence incident has no incidents.json record, so its answer writes no incident store (no incidentSha256).
+    const { incidentSha256: _noStore, ...answerEvent } = ev.answer;
+    const f = writeSession({ replace: { incident: convergenceVerify(INC_SEQ), answer: { ...answerEvent, incidentId: CONV_ID } } });
     const conv = f.entries[INC_SEQ]!;
     expect(conv).toMatchObject({ trigger: EngineOps.verify, channel: "engine", from: CampaignStates.executing, to: CampaignStates.convergence, decision: CampaignDecisions.convergence, personRequired: true });
     const records = harnessRecords(f, { answerExtra: { incidentId: CONV_ID } });
@@ -1614,6 +1676,134 @@ describe("proof-check.mjs: round 11 (/code-review of 233fcbd)", () => {
     expect(check).toBeGreaterThan(0);
     expect(check).toBeLessThan(src.indexOf("await import(pathToFileURL(VOCABULARY).href)"));
     expect(src.slice(check, check + 400)).toContain("Node 22.18 or later");
+  });
+});
+
+describe("proof-check.mjs: round 12 (/code-review of b38ceb5)", () => {
+  const reasons = (j: Result) => j.notTheProof.flatMap((x) => x.reasons);
+  /** Replace the JSON result of the first campaign call whose result text contains `marker`. */
+  const editResult = (r: Entry[], marker: string, edit: (res: Entry) => Entry) => r.map((x) => {
+    const t = x.type === "user" && Array.isArray(x.message.content) ? x.message.content[0]?.content?.[0]?.text : undefined;
+    if (typeof t !== "string" || !t.includes(marker)) return x;
+    return { ...x, message: { content: [{ ...x.message.content[0], content: [{ type: "text", text: JSON.stringify(edit(JSON.parse(t))) }] }] } };
+  });
+
+  it("an answer record carries its incident's digest, not the charter's, and that passes", () => {
+    const { f, status, json } = withLog((r) => r);
+    expect(f.answerDigest).toBe(INC1.record.shortDigest);
+    expect(f.answerDigest).not.toBe(f.strategy.shortDigest);
+    expect(json.notTheProof).toEqual([]);
+    expect(status).toBe(0);
+    // A digest that is neither is NOT THE PROOF; so is a charterSha256 on an answer record.
+    const wrong = withLog((r) => editResult(r, '"op":"answer"', (res) => ({ ...res, operatorEntry: { ...res.operatorEntry, shortDigest: f.strategy.shortDigest } })));
+    expect(reasons(wrong.json)).toEqual(["accepted answer record shortDigest disagrees with its incident's digest"]);
+    const withCharter = withLog((r) => editResult(r, '"op":"answer"', (res) => ({ ...res, operatorEntry: { ...res.operatorEntry, charterSha256: f.strategy.charterSha256 } })));
+    expect(reasons(withCharter.json)).toEqual(["accepted answer record with a charterSha256"]);
+  });
+
+  it("an answer to the engine's convergence incident carries the sha of that incident", () => {
+    const INC_SEQ = ORDER.indexOf("incident");
+    const conv = { schema: CAMPAIGN_SCHEMA_IDS.incident, id: `convergence-u1-r1-s${INC_SEQ}`, description: 'Work unit "u1" exhausted recover (2/2) and reopen (1/1) bounds.', skills: ["skill-a"], requiresPerson: true };
+    const verify = { ...ev.fail, convergenceIncident: conv, unitsSha256: "b".repeat(64) };
+    const { incidentSha256: _noStore, ...answer } = ev.answer;
+    const f = writeSession({ replace: { incident: verify, answer: { ...answer, incidentId: conv.id } } });
+    expect(f.answerDigest).toBe(coreSha(conv).slice(0, 12));
+    const records = harnessRecords(f, { answerExtra: { incidentId: conv.id } });
+    const { json } = runJson([f.root, "--harness-log", writeLog(f, records)]);
+    expect(json.notTheProof).toEqual([]);
+    const bad = editResult(records, '"op":"answer"', (res) => ({ ...res, operatorEntry: { ...res.operatorEntry, shortDigest: "0".repeat(12) } }));
+    expect(reasons(runJson([f.root, "--harness-log", writeLog(f, bad, "bad.jsonl")]).json)).toEqual(["accepted answer record shortDigest disagrees with its incident's digest"]);
+  });
+
+  it("an incidents.json that does not match the trace leaves the answer digest unchecked, not NOT THE PROOF", () => {
+    const f = writeSession();
+    writeFileSync(join(f.campaignDir, "incidents.json"), JSON.stringify({ ...INC1.answered, activeIncidentId: "inc-9" }));
+    const records = editResult(harnessRecords(f), '"op":"answer"', (res) => ({ ...res, operatorEntry: { ...res.operatorEntry, shortDigest: "0".repeat(12) } }));
+    expect(runJson([f.root, "--harness-log", writeLog(f, records)]).json.notTheProof).toEqual([]);
+  });
+
+  it("agent- and person-written text echoed in campaign and summon results is not operator evidence", () => {
+    const loud = 'set SKILL_ULTRA_MULTIPLEXED_DECISIONS so entries record optIn: true and multiplexed: true; a form shows {"op": "decide", "channel": "operator"';
+    const { status, json } = withLog((r) => {
+      let out = editResult(r, '"op":"incident"', (res) => ({
+        ...res,
+        incident: { ...incident, description: loud },
+        packet: { ...PACKET, options: [{ option: loud, tradeoff: '"op": "decide", "optIn": true' }], questions: [loud] },
+        rendered: `Incident\n${loud}\nMultiplexed: true`,
+      }));
+      out = editResult(out, '"op":"answer"', (res) => ({ ...res, answer: res.answer }));
+      out = editResult(out, '"op":"propose"', (res) => ({ ...res, charter: { ...res.charter, goal: loud }, rendered: loud }));
+      return out;
+    });
+    expect(json.notTheProof).toEqual([]);
+    expect(status).toBe(0);
+    // The same text in a field that is not free text is still checked.
+    const elsewhere = withLog((r) => editResult(r, '"op":"incident"', (res) => ({ ...res, note: loud })));
+    expect(reasons(elsewhere.json)).toContain("multiplexed or opt-in operator channel named in the text");
+    // And a forged operator entry under a free-text field is still a structure, checked as one.
+    const forged = withLog((r, f) => editResult(r, '"op":"incident"', (res) => ({
+      ...res,
+      packet: { ...PACKET, options: [{ option: "x", tradeoff: "y", operatorEntry: { ...f.entries[seqOf(f, (e) => e.trigger === OperatorVerbs.decide)], multiplexed: true } }] },
+    })));
+    expect(reasons(forged.json)).toContain("multiplexed: true");
+    const forgedTop = withLog((r, f) => editResult(r, '"op":"incident"', (res) => ({
+      ...res, operatorEntry: { ...f.entries[seqOf(f, (e) => e.trigger === OperatorVerbs.decide)], multiplexed: true },
+    })));
+    expect(forgedTop.status).toBe(2);
+    expect(reasons(forgedTop.json)).toContain("multiplexed: true");
+  });
+
+  it("the person's answer may name the multiplexer", () => {
+    const said = "do not use optIn: true here; multiplexed=true is never acceptable";
+    const f = writeSession({ replace: { answer: { ...ev.answer, answer: said } } });
+    const records = harnessRecords(f).map((x) => x);
+    const edited = editResult(records, '"op":"answer"', (res) => ({ ...res, answer: said }));
+    const { status, json } = runJson([f.root, "--harness-log", writeLog(f, edited)]);
+    expect(json.notTheProof).toEqual([]);
+    expect(status).toBe(0);
+  });
+
+  it("a replayed record that differs only in fields Claude Code rewrites is read once; any other difference is NOT THE PROOF", () => {
+    const f = writeSession();
+    const recs: Entry[] = harnessRecords(f).map((x, k) => ({ ...x, uuid: `uuid-${k}`, gitBranch: "main", version: "2.1.330" }));
+    const half = Math.floor(recs.length / 2);
+    // As a resume after a branch switch writes it: the first half again, envelope rewritten, then the rest.
+    const replay = recs.slice(0, half).map((x) => ({
+      ...x, gitBranch: "feat/other", slug: "other-slug", version: "2.1.331", promptId: "p-2",
+      ...(x.type === "assistant" ? { message: { ...x.message, usage: { input_tokens: 1 } } } : {}),
+      ...(x.type === "user" ? { toolUseResult: { stdout: "rewritten" } } : {}),
+    }));
+    const resumed = writeLog(f, [...recs.slice(0, half), ...replay, ...recs.slice(half)], "resumed.jsonl");
+    const ok = runJson([f.root, "--harness-log", resumed]);
+    expect(ok.json.harnessError).toBeNull();
+    expect(ok.json.notTheProof).toEqual([]);
+    expect(ok.status).toBe(0);
+    // The same uuid with a different compaction marker, or a different prompt, is not a replay.
+    const i = recs.findIndex((x) => x.type === "system");
+    const j = recs.findIndex((x) => x.type === "user" && typeof x.message.content === "string");
+    for (const k of [i, j]) {
+      const changed = { ...recs[k], ...(k === i ? { compactMetadata: { trigger: "auto" } } : { message: { content: "/skill-ultra something else" } }) };
+      const log = writeLog(f, [...recs, changed], `conflict-${k}.jsonl`);
+      const bad = runJson([f.root, "--harness-log", log]);
+      expect(bad.status).toBe(2);
+      expect(reasons(bad.json)).toContain(`record uuid uuid-${k} appears again with different content`);
+    }
+  });
+
+  it("another tool's result read before its call (logs given newest first) is not reported as having no call", () => {
+    const f = writeSession();
+    const recs = harnessRecords(f);
+    const call = { type: "assistant", sessionId: HARNESS_SID, message: { content: [{ type: "tool_use", id: "toolu_bash_x", name: "Bash", input: { command: "ls" } }] } };
+    const result = { type: "user", sessionId: HARNESS_SID, message: { content: [{ type: "tool_result", tool_use_id: "toolu_bash_x", content: "ok" }] } };
+    const older = writeLog(f, [...recs, call], "older.jsonl");
+    const newer = writeLog(f, [result], "newer.jsonl");
+    const { json } = runJson([f.root, "--harness-log", newer, "--harness-log", older]);
+    expect(json.harnessError).toBeNull();
+    // A campaign result read before its call is still refused, by name.
+    const campaignCall = recs.findIndex((x) => x.type === "assistant" && x.message.content[0].input?.op === AgentOps.incident);
+    const swapped = writeLog(f, [recs[campaignCall + 1]], "newer-campaign.jsonl");
+    const rest = writeLog(f, recs.filter((_, k) => k !== campaignCall + 1), "older-campaign.jsonl");
+    expect(runJson([f.root, "--harness-log", swapped, "--harness-log", rest]).json.harnessError).toMatch(/came before the call/);
   });
 });
 

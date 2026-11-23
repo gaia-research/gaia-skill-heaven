@@ -42,10 +42,25 @@
 //       or not its call is in the log (a result whose call is missing cannot be
 //       ruled out, so it counts as a source), every text block, parsed and raw, and
 //       the record's `toolUseResult` copy;
-//   (3) the output of Skill Heaven's own hooks, identified by the hook command
-//       (the Console's scripts/campaign-context.mjs and scripts/session-context.mjs),
-//       not by a text prefix: the hook record's stdout and the context lines that
-//       follow it.
+//   (3) the output of Skill Heaven's own hooks, identified by the full command
+//       plugins/skill-heaven-console/hooks/hooks.json declares, not by a text
+//       prefix: the hook record's stdout and the context it injected.
+// Inside a source that parses, operator evidence is structured (founder ruling
+// D-070, round 12): operator entries and records (`entry`, `operatorEntry`),
+// refusal codes (`error.code`, a record's `reason`), provenance fields
+// (`attribution`, `operatorChannel`, `multiplexed`, `optIn`, `answerProvenance`)
+// and the digest (`digest.text`, `digest.multiplexed`). Every object is checked
+// structurally wherever it sits. The text patterns (multiplexed or opt-in wording,
+// operator-looking text that does not parse) apply to strings outside the
+// free-text fields and to any source or remainder that does not parse. They do
+// not apply to strings under these fields of a parsed result, which the agent or
+// the person wrote (or a third-party skill's text): packet, description,
+// whatWasAttempted, whyProgressStopped, branchesExplored, evidence,
+// whatIsRuledOut, options, option, tradeoff, questions, whatHappensAfterAnswer,
+// humanReason, blockedReason, answer, goal, rendered, renderedGroup,
+// nextRendered, query, findings, message, summoned, previewed, filtered,
+// skipped, suites, noMatch (FREE_TEXT_FIELDS). So the campaign may work on the
+// multiplexer code itself and say so.
 // Everything else (results of Read, Grep, Bash and every other tool, assistant
 // text, the person's text, other plugins' hooks) is content the agent saw, not
 // evidence. It is not scanned and never makes the run NOT THE PROOF. The reason:
@@ -79,7 +94,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** @typedef {{ status: "ok" | "MISSING", seq: number | null, entry: Entry | null, evidence: string[], reason?: string }} StepResult */
 /** @typedef {Record<string, Record<string, number>>} LensTally */
 /** @typedef {{ seq: number | null, where: string, reasons: string[] }} ProofFlag */
-/** @typedef {{ entries: Entry[], events: any[], charter?: any, charterRevision?: number | null, charterProblem?: string | null }} Trace */
+/** @typedef {{ entries: Entry[], events: any[], charter?: any, charterRevision?: number | null, charterProblem?: string | null, incidents?: { ok: true, records: any[] } | { ok: false, reason: string } }} Trace */
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL_ZERO = join(REPO, "packages", "core", "bin", "skill-zero.mjs");
@@ -230,25 +245,50 @@ function hookOutputKey(a) {
   return typeof ac === "string" ? JSON.stringify([ac]) : null;
 }
 /**
- * A record repeated byte for byte (same uuid, same content) across the given logs is one record: a session log
- * read twice, or a resumed log that replays history. A repeat with different content is not merged.
- * @returns {(text: string, value: unknown) => boolean} true when this record was already seen
+ * Fields Claude Code rewrites when it writes a record again under the same uuid (a resumed session replays its
+ * history into the log; the same log may also be passed twice). Seen on this machine's 2.1.x logs: 4,283 repeated
+ * uuids, every difference in one of these (top-level `gitBranch`, `slug`, `version`, `promptId`, `sessionId`, the
+ * `toolUseResult` copy's stdout/stderr, `message.usage`, `attachment.displayPath`). None carries a decision.
+ */
+const REWRITTEN_FIELDS = ["gitBranch", "slug", "version", "promptId", "sessionId", "toolUseResult"];
+/** A record's content without the fields Claude Code rewrites on a replay. @param {Record<string, any>} v */
+function replayKey(v) {
+  /** @type {Record<string, any>} */
+  const o = { ...v };
+  for (const k of REWRITTEN_FIELDS) delete o[k];
+  if (isObj(o.message)) {
+    const { usage: _usage, ...message } = o.message;
+    o.message = message;
+  }
+  if (isObj(o.attachment)) {
+    const { displayPath: _displayPath, ...attachment } = o.attachment;
+    o.attachment = attachment;
+  }
+  return createHash("sha256").update(canonicalJson(o), "utf8").digest("hex");
+}
+/**
+ * Records by uuid across the given logs, in reading order. A record whose uuid was seen before is a replay when it
+ * differs from the first copy only in the rewritten fields: it is read once (the first copy). Any other difference
+ * under the same uuid is a conflict: both copies are kept and the provenance pass makes the run NOT THE PROOF.
+ * @returns {(value: unknown) => "first" | "replay" | "conflict"}
  */
 function makeDedup() {
-  /** @type {Set<string>} */
-  const seen = new Set();
-  return (text, value) => {
-    if (!isObj(value) || typeof value.uuid !== "string" || value.uuid === "") return false;
-    const key = createHash("sha256").update(text, "utf8").digest("hex");
-    if (seen.has(key)) return true;
-    seen.add(key);
-    return false;
+  /** @type {Map<string, string>} */
+  const byUuid = new Map();
+  return (value) => {
+    if (!isObj(value) || typeof value.uuid !== "string" || value.uuid === "") return "first";
+    const key = replayKey(value);
+    const prev = byUuid.get(value.uuid);
+    if (prev === undefined) {
+      byUuid.set(value.uuid, key);
+      return "first";
+    }
+    return prev === key ? "replay" : "conflict";
   };
 }
 
-/** Skill Heaven's own hooks, by the command the hook record carries (plugins/skill-heaven-console/hooks/hooks.json). */
 /**
- * The exact command strings Skill Heaven's Console plugin registers (plugins/skill-heaven-console/hooks/hooks.json),
+ * Skill Heaven's own hooks: the exact command strings Skill Heaven's Console plugin registers (plugins/skill-heaven-console/hooks/hooks.json),
  * which Claude Code logs verbatim (unexpanded `${CLAUDE_PLUGIN_ROOT}`) on each hook record. The log carries no
  * plugin identity, so the full command is the identification; a script of the same name elsewhere does not match.
  */
@@ -284,6 +324,31 @@ const QUEUE_NOTE_PREFIX = "[Campaign queue]";
 /** Text that can only come from a multiplexed or opted-in operator channel. */
 const MULTIPLEXED_TEXT =
   /multiplexed-fail-closed|multiplexed=true|optIn=true|Multiplexed: true|Multiplexed opt-in is active|"multiplexed"\s*:\s*true|"optIn"\s*:\s*true|\bmultiplexed:\s*true|\boptIn:\s*true/;
+/**
+ * Fields of a parsed campaign or summon result whose strings are written by the agent or the person, or are a
+ * third-party skill's text, and are echoed back (skill-summon/src/campaign/ops/*.ts, operator.ts, store.ts,
+ * summon.ts). Their strings are not operator evidence (founder ruling D-070, round 12): the text patterns and the
+ * JSON parse are not applied under them. The operator evidence in a result is structured and is still checked
+ * everywhere: operator entries and records (`entry`, `operatorEntry`), refusal codes (`error.code`, a record's
+ * `reason`), provenance fields (`attribution`, `operatorChannel`, `multiplexed`, `optIn`, `answerProvenance`) and
+ * the digest (`digest.text`, `digest.multiplexed`).
+ *   incident packet: packet, description, whatWasAttempted, whyProgressStopped, branchesExplored, evidence,
+ *     whatIsRuledOut, options, option, tradeoff, questions, whatHappensAfterAnswer, humanReason, blockedReason
+ *   the person's answer: answer
+ *   charter and its renderings: goal, rendered, renderedGroup, nextRendered
+ *   reconnaissance: query, findings
+ *   refusal and gate prose: message (the structured `code` stays checked)
+ *   summon: summoned, previewed, filtered, skipped, suites, noMatch (skill cards and third-party skill text)
+ */
+const FREE_TEXT_FIELDS = new Set([
+  "packet", "description", "whatWasAttempted", "whyProgressStopped", "branchesExplored", "evidence", "whatIsRuledOut",
+  "options", "option", "tradeoff", "questions", "whatHappensAfterAnswer", "humanReason", "blockedReason",
+  "answer",
+  "goal", "rendered", "renderedGroup", "nextRendered",
+  "query", "findings",
+  "message",
+  "summoned", "previewed", "filtered", "skipped", "suites", "noMatch",
+]);
 /** Text that carries an operator entry or record; in text that does not parse, it cannot be joined. */
 const OPERATOR_TEXT = /"channel"\s*:\s*"operator"|"elicitationAction"\s*:|"operatorChannel"\s*:|"attribution"\s*:|"op"\s*:\s*"(?:decide|amend|answer|stop)"/;
 
@@ -665,9 +730,12 @@ function traceFlags(entries) {
  *   elicitationAction   "accept"
  *   refused             false
  *   reason              absent (it explains refusals)
- *   charterSha256,      when charter.json is verified against the trace and holds charterRevision: its
- *   shortDigest         charterSha256 / shortDigest; otherwise bound by charterRevision only (an unusable
- *                       charter.json is MISSING on the manifest steps, not NOT THE PROOF)
+ *   charterSha256,      decide and amend: when charter.json is verified against the trace and holds
+ *   shortDigest         charterRevision, its charterSha256 / shortDigest; otherwise bound by charterRevision
+ *                       only (an unusable charter.json is MISSING on the manifest steps, not NOT THE PROOF).
+ *                       answer: no charterSha256; shortDigest is the incident's (its incidents.json record's
+ *                       digest, else the sha of the incident in force), when incidents.json verifies
+ *                       (operator.ts executeOperatorAnswer)
  *   recordedAt          not decision-bearing (a clock reading)
  *
  * Any other field fails closed as unmapped. A record that was not accepted must
@@ -699,9 +767,16 @@ function checkOperatorRecord(r, trace) {
     if (r.elicitationAction !== V.ElicitationActions.accept) out.push("accepted operator record whose form was not accepted");
     if (r.refused !== false) out.push("accepted operator record marked refused");
     if ("reason" in r) out.push("accepted operator record with a refusal reason");
-    // Compared only with a charter.json verified against the trace and of the record's revision. A missing,
-    // unreadable or stale charter.json is an artifact problem, reported as MISSING on the steps that use the
-    // manifest, not a provenance disagreement.
+    if (r.op === O.answer) {
+      // An answer's shortDigest is its incident's (operator.ts), and it carries no charterSha256.
+      if ("charterSha256" in r) out.push("accepted answer record with a charterSha256");
+      const expected = answerDigestAt(trace, r.seq);
+      if ("shortDigest" in r && expected !== null && r.shortDigest !== expected) out.push("accepted answer record shortDigest disagrees with its incident's digest");
+      return out;
+    }
+    // decide and amend carry the charter's digests: compared only with a charter.json verified against the trace and
+    // of the record's revision. A missing, unreadable or stale charter.json is an artifact problem, reported as
+    // MISSING on the steps that use the manifest, not a provenance disagreement.
     const c = trace.charter;
     if (isObj(c) && trace.charterRevision === r.charterRevision) {
       if ("charterSha256" in r && r.charterSha256 !== c.charterSha256) out.push("accepted operator record charterSha256 disagrees with charter.json");
@@ -762,47 +837,62 @@ function scanValue(root, where, trace, flags, budget) {
   const { entries, events } = trace;
   /** @param {string[]} reasons @param {number | null} seq */
   const flag = (reasons, seq = null) => flags.push({ seq, where, reasons });
-  /** @type {unknown[]} */
-  const stack = [root];
+  /** Values to walk, each with whether it sits under a free-text field of a parsed result. @type {[unknown, boolean][]} */
+  const stack = [[root, false]];
   while (stack.length > 0) {
     if (++budget.nodes > LIMITS.nodes) {
       flag([`more than ${LIMITS.nodes} JSON values; the log could not be scanned whole for operator evidence`]);
       return;
     }
-    const v = stack.pop();
+    const [v, free] = /** @type {[unknown, boolean]} */ (stack.pop());
+    // Text the agent or the person wrote, echoed inside a parsed result, is not operator evidence (D-070): neither
+    // the text patterns nor a parse apply to it. Objects under such a field still get every structural check.
+    if (typeof v === "string" && free) continue;
     if (typeof v === "string") {
-      if (MULTIPLEXED_TEXT.test(v)) flag(["multiplexed or opt-in operator channel named in the text"]);
-      if (!OPERATOR_TEXT.test(v) && !/[{[]/.test(v)) continue;
+      // The text patterns apply to text that is not JSON: a plain string, or what is left of a string once the JSON
+      // in it is parsed. Parsed JSON is walked as values (with the free-text fields above exempt).
+      if (!OPERATOR_TEXT.test(v) && !/[{[]/.test(v)) {
+        if (MULTIPLEXED_TEXT.test(v)) flag(["multiplexed or opt-in operator channel named in the text"]);
+        continue;
+      }
       // Parse the string whole; else every balanced JSON value in it, across lines (pretty-printed JSON with a note
       // around it); else what is left, line by line. Operator-looking text left over that does not parse cannot be
       // joined: one flag for the whole string, however many lines it spans.
       const whole = tryJson(v);
       if (whole.ok) {
-        stack.push(whole.value);
+        stack.push([whole.value, false]);
         continue;
       }
       const { values, rest } = jsonValuesIn(v);
-      for (const x of values) stack.push(x);
-      if (!OPERATOR_TEXT.test(rest)) continue;
+      for (const x of values) stack.push([x, false]);
       let unreadable = false;
+      let unparsedText = false;
       for (const piece of rest.split("\n")) {
         const p = piece.trim();
         // A JSON value may follow a prefix on the line ("[note] {...}"): try from the first brace too.
         /** @type {{ ok: boolean, value: unknown }} */
         let parsed = { ok: false, value: null };
+        let from = 0;
         for (const start of new Set([0, p.indexOf("{"), p.indexOf("[")])) {
           if (start < 0 || !"{[".includes(p.charAt(start))) continue;
           parsed = tryJson(p.slice(start));
+          from = start;
           if (parsed.ok) break;
         }
-        if (parsed.ok) stack.push(parsed.value);
-        else if (OPERATOR_TEXT.test(p)) unreadable = true;
+        if (parsed.ok) {
+          stack.push([parsed.value, false]);
+          if (MULTIPLEXED_TEXT.test(p.slice(0, from))) unparsedText = true; // the prefix is text
+          continue;
+        }
+        if (OPERATOR_TEXT.test(p)) unreadable = true;
+        if (MULTIPLEXED_TEXT.test(p)) unparsedText = true;
       }
+      if (unparsedText) flag(["multiplexed or opt-in operator channel named in the text"]);
       if (unreadable) flag(["operator evidence in text that does not parse, so it cannot be joined to the trace"]);
       continue;
     }
     if (Array.isArray(v)) {
-      for (let i = 0; i < v.length; i++) stack.push(v[i]);
+      for (let i = 0; i < v.length; i++) stack.push([v[i], free]);
       continue;
     }
     if (!isObj(v)) continue;
@@ -832,7 +922,7 @@ function scanValue(root, where, trace, flags, budget) {
       }
     }
     if (reasons.length > 0) flag(reasons, seq);
-    for (const k in v) if (Object.hasOwn(v, k)) stack.push(v[k]);
+    for (const k in v) if (Object.hasOwn(v, k)) stack.push([v[k], free || FREE_TEXT_FIELDS.has(k)]);
   }
 }
 /**
@@ -930,7 +1020,12 @@ export function provenancePass(files, trace) {
   for (const file of files) {
     readAll(shown(file), file, (text) => {
       const r = tryJson(text);
-      if (r.ok && seenFirst(text, r.value)) return;
+      // A replay registers nothing again (its tool_use ids are the first copy's); a conflict is kept and flagged.
+      const copy = r.ok ? seenFirst(r.value) : "first";
+      if (copy === "replay") return;
+      if (copy === "conflict") {
+        flags.push({ seq: null, where: `session log ${shown(file)}`, reasons: [`record uuid ${/** @type {any} */ (r.value).uuid} appears again with different content`] });
+      }
       if (r.ok && isObj(r.value) && r.value.type === "attachment" && isObj(r.value.attachment) && typeof r.value.attachment.command === "string" &&
         OUR_HOOK_COMMAND.test(r.value.attachment.command)) {
         const key = hookOutputKey(r.value.attachment);
@@ -953,7 +1048,8 @@ export function provenancePass(files, trace) {
     readAll(at, file, (text, line) => {
       const where = `session log ${at}:${line}`;
       const r = tryJson(text);
-      if (r.ok && seenSecond(text, r.value)) return;
+      // A replay's sources are scanned too: its rewritten toolUseResult copy may differ from the first copy's.
+      if (r.ok && seenSecond(r.value) === "replay" && !(isObj(r.value) && "toolUseResult" in r.value)) return;
       if (!r.ok || !isObj(r.value)) {
         // Not a record: it cannot be told apart from a source. It fails closed, and its text is scanned too.
         flags.push({ seq: null, where, reasons: ["a line that is not a JSON record cannot be told apart from a source"] });
@@ -1053,7 +1149,7 @@ export function readHarness(files) {
       }
       if (!isObj(raw) || typeof raw.type !== "string") throw new Error(`${at} is not a session-log record`);
       if (depthExceeds(raw, LIMITS.depth)) throw new Error(`${at} nests deeper than ${LIMITS.depth}`);
-      if (seen(text, raw)) return;
+      if (seen(raw) === "replay") return;
       const e = raw;
       pos++;
       /** @type {Where} */
@@ -1092,7 +1188,9 @@ export function readHarness(files) {
           const tool = typeof b.name !== "string" ? null : CAMPAIGN_TOOL.test(b.name) ? "campaign" : SUMMON_TOOL.test(b.name) ? "summon" : null;
           if (callById.has(b.id) || otherToolUses.has(b.id)) throw new Error(`${at} repeats tool_use id ${b.id}`);
           if (!tool) {
+            // Another tool's call; its result may have been read first (logs given newest first).
             otherToolUses.add(b.id);
+            earlyResults.delete(b.id);
             continue;
           }
           if (earlyResults.has(b.id)) throw new Error(`${at}: the result of tool_use ${b.id} came before the call`);
@@ -1372,6 +1470,49 @@ function verifyCharterJson(strategy, trace, readError) {
     return { ok: false, reason: "charter.json's charterSha256 or shortDigest disagrees with its own charter template" };
   }
   return { ok: true, strategy, revision: rev };
+}
+/**
+ * campaign/incidents.json, checked against the trace. The product persists it only on an accepted event that
+ * carries `incidentSha256` (the agent's incident, an answer that updates it), and that sha is of the whole store
+ * (store.ts computeIncidentsStoreSha256), so the file must hash to the last such event's. No such event and no
+ * file: there are no incident records. Each record's `shortDigest` must be the first 12 hex of its own
+ * `incidentSha256`, which must be computeIncidentRecordSha256 of it.
+ * @param {{ value: any, error: string | null }} file @param {Trace} trace
+ * @returns {{ ok: true, records: any[] } | { ok: false, reason: string }}
+ */
+function verifyIncidentsJson(file, trace) {
+  const last = trace.entries.filter((e) => e.accepted && typeof trace.events[e.seq]?.incidentSha256 === "string").at(-1);
+  if (!last) return file.value === null ? { ok: true, records: [] } : { ok: false, reason: "incidents.json exists but no accepted trace event records its sha" };
+  if (!isObj(file.value) || !Array.isArray(file.value.incidents)) return { ok: false, reason: `incidents.json is unreadable (${file.error ?? "no incidents array"})` };
+  const sha = createHash("sha256").update(canonicalJson(file.value), "utf8").digest("hex");
+  if (sha !== trace.events[last.seq].incidentSha256) return { ok: false, reason: `incidents.json does not hash to the incidentSha256 of seq ${last.seq}` };
+  for (const r of file.value.incidents) {
+    if (!isObj(r) || typeof r.incidentId !== "string" || typeof r.shortDigest !== "string") return { ok: false, reason: "incidents.json holds a record without an id or digest" };
+    const own = createHash("sha256").update(canonicalJson({ schema: r.schema, incidentId: r.incidentId, charterRevision: r.charterRevision, openedAtSeq: r.openedAtSeq, packet: r.packet }), "utf8").digest("hex");
+    if (r.incidentSha256 !== own || r.shortDigest !== own.slice(0, 12)) return { ok: false, reason: `incidents.json record ${r.incidentId} does not hash to its own digest` };
+  }
+  return { ok: true, records: file.value.incidents };
+}
+/**
+ * The digest an answer record carries (operator.ts executeOperatorAnswer): the incident record's `shortDigest`
+ * when incidents.json holds a record for the incident answered, else the first 12 hex of the sha of the incident
+ * in force (the agent's packet, the engine's convergence incident, or one an earlier answer promoted).
+ * @param {Trace} trace @param {number} seq the answer's seq @returns {string | null} null when it cannot be told
+ */
+function answerDigestAt(trace, seq) {
+  const id = trace.events[seq]?.incidentId;
+  if (typeof id !== "string") return null;
+  /** @type {unknown} */
+  let inForce = null;
+  for (const e of trace.entries) {
+    if (e.seq >= seq || !e.accepted) continue;
+    const ev = trace.events[e.seq];
+    for (const x of [ev?.incident, ev?.convergenceIncident, ev?.nextIncident]) if (isObj(x) && x.id === id) inForce = x;
+  }
+  if (inForce === null || !trace.incidents?.ok) return null;
+  const record = trace.incidents.records.find((r) => r.incidentId === id);
+  if (record) return record.shortDigest;
+  return createHash("sha256").update(canonicalJson(inForce), "utf8").digest("hex").slice(0, 12);
 }
 /** The charter in force at a seq: the last accepted propose or amend before it, as the trace records it. @param {Trace} trace @param {number} seq @returns {any} */
 function charterAt(trace, seq) {
@@ -1990,6 +2131,7 @@ export function check(target, harnessLogs = []) {
   trace.charter = charterCheck.ok ? charterCheck.strategy : null;
   trace.charterRevision = charterCheck.ok ? charterCheck.revision : null;
   trace.charterProblem = charterCheck.ok ? null : charterCheck.reason;
+  trace.incidents = verifyIncidentsJson(readArtifact(join(campaignDir, "incidents.json")), trace);
   result.trace.state = folded.state;
   result.trace.length = trace.entries.length;
   result.explanations = Object.fromEntries(folded.explanations);
