@@ -145,11 +145,28 @@ changes. Lanes are dispatched only from the active team.
 
 | Team | Members | Status |
 |---|---|---|
-| **Claude Team** | The orchestrator (Claude Opus) plus Claude Sonnet lane agents in the orchestrator's harness; Sonnet starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven | **Active** from 2026-11-22 (D-052) |
+| **Claude Team** | The orchestrator (Claude Opus) plus Claude Sonnet lane agents in the orchestrator's harness; Sonnet starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven | Finishing U7 and TREE-INDEX only, then inactive (D-057) |
 | **Pi Team** | One Pi lead (Sol `xhigh`, `openai-codex`) and its listed workers | Inactive since D-051; rules kept below |
-| **Antigravity Team** | `agy` lanes on Gemini 4 Hydrogen or Neon (Argon solo by ruling D-046) | Inactive: weekly pool capped 2026-11-22 |
+| **Antigravity Team** | One `agy` pane: a Neon orchestrator (`gemini-pro-orchestrator-neon`, effort `high`) running every lane through Hydrogen agents (`gemini-4-hydrogen-high`); the founder set these as agy defaults on 2026-11-23. Earlier configurations: Hydrogen or Neon lanes, several panes (to D-046); Argon solo (D-046) | **Active** from 2026-11-23 (D-057) |
 
-### Claude Team (active, D-052, D-053)
+### Antigravity Team (active from 2026-11-23, D-057)
+
+- **One `agy` team, in one herdr pane, at a time.** Its lead is the Neon orchestrator
+  (`agy --model gemini-pro-orchestrator-neon --effort high`). The lead may run several
+  lanes at once, but only inside that one pane, through Hydrogen agents at effort `high`
+  (`gemini-4-hydrogen-high`). No second `agy` pane, no other model.
+- **The lead orchestrates.** It splits each lane into self-contained tasks with exact
+  acceptance checks, hands them to Hydrogen agents, verifies what comes back, integrates,
+  and writes the handoff. It keeps each lane in its own worktree and branch.
+- **Review: Terra through `pi-reviewer` with `--agent reviewer-shared`**
+  (`openai-codex/gpt-6.1-terra:high`), at most two source files per run (D-035), from a
+  shell. Any agent may run it; the author of a change never reviews it. A run that returns
+  `blocked: incomplete` is not a pass. Loop until Terra clears the lane's exact HEAD.
+- **If a model or effort is not honoured, or the pool is capped, stop and report it.**
+  Never substitute another model.
+
+### Claude Team (inactive after its current lanes, D-052, D-053, D-056, D-057)
+
 
 While the Claude Team is active, this section overrides every unit brief's "Team shape"
 section and any step there that tells the lane to run Terra or `pi-reviewer`: the lane

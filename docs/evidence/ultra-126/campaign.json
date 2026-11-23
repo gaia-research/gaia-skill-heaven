@@ -1418,6 +1418,25 @@
    "terra": "reviewer-shared, openai-codex",
    "outcome": "COMMON.md Claude Team review bullet rewritten; Terra delta slices T1–T11 over the R2/R6 changes queued",
    "risk": "D-054 and D-055 stand as merges but their review gate is reopened by this decision until the Terra slices report. openai-codex was exhausted on 2026-11-22; if it is capped, the slices wait and the founder is told."
+  },
+  {
+   "id": "D-057",
+   "kind": "founder",
+   "date": "2026-11-23",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "New roster; Antigravity pools open again.",
+   "options": [
+    "Antigravity Team",
+    "Keep Claude Team"
+   ],
+   "selected": "Antigravity Team active: one agy pane, a Neon orchestrator at effort high running lanes through Hydrogen High agents; any agent may run pi-reviewer as long as it is the approved openai-codex reviewer (reviewer-shared). The Claude Team's two running Sonnet lanes (U7, TREE-INDEX) finish and are then decommissioned until further notice; nothing ongoing is stopped. Orchestrator dispatches: D025-R7 (repair the Terra delta-slice findings on the D025-R2/R6 merges, D-056) and TREE-ARBOR to the Neon team; U10 and U9 follow when their inputs land.",
+   "reason": "Founder's words: \"agy lanes are open for sessions moving forward. DO NOT stop any ongoing agents. New roster (temporary of course), agy, /herdr-dispatch -> ONE agy team at a time. Neon Orchestrator + Hydrogen agents only. pi-reviewer rules still apply--ANY agent can run a reviewer as long as it is the approved openai-codex agent. Again, ONE agy pane ONLY, but it can run multiple lanes as long as Neon orchestrator is briefed. Neon High + Hydrogen High setup. Sonnet decommissioned AFTER they are done until further notice.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "reviewer-shared, openai-codex",
+   "outcome": "COMMON.md Teams updated; Antigravity Team section added",
+   "risk": "Terra delta slices T1, T2, T5, T6, T7, T10 found blocking defects in the merged D025-R2/R6 code; T4, T9, T11 were incomplete and are being re-run split (T4a/b, T9a/b, T11a/b). U10 must not start until D025-R7 is merged."
   }
  ],
  "blockers": [],
