@@ -28,7 +28,8 @@ file the run writes lives under one folder you can delete afterwards (P3).
   on you. Never set `SKILL_ULTRA_MULTIPLEXED_DECISIONS`: an entry made under it records
   `optIn: true` and is not the proof.
 - **Node 22.18 or later** (`node --version`). `proof-check.mjs` reads the campaign vocabulary
-  straight from the TypeScript source, which needs Node's built-in type stripping.
+  straight from the TypeScript source, which needs Node's built-in type stripping; on an older
+  Node it stops at once with exit 2 and says which version it needs.
 - **The Claude Code binary**, not a shell alias that adds flags. Below it is `~/.local/bin/claude`;
   use whatever `command -v claude` resolves to once aliases are set aside. Note its version
   (`~/.local/bin/claude --version`): every compaction and resume figure below was measured on
@@ -291,7 +292,7 @@ than a step needs, the step is `MISSING` or the run is `NOT THE PROOF`, never a 
 | recover-reopen | an accepted engine `verify` failure on a unit, inside its bounds, whose trace event carries the failing receipt (a charter acceptance command, non-zero exit) that explains it, joined to the `report` result that repeats that receipt and decided `RECOVER` or `REOPEN` for that unit, with the unit in `recovering` or `reopened` and its count within the limit of the charter in force at the failure, as the trace's last accepted `propose` or `amend` before it records it (not `charter.json`) | trace + session log |
 | incident | an accepted, person-required EXECUTING -> CONVERGENCE after the approval: the agent's `incident` packet, or the engine's `verify` that carries a convergence incident when a unit exhausts its recover and reopen bounds. Incidents are walked in order; the first with a proof-grade answer and a resumed queue is reported, the others are listed with what each lacks | trace |
 | answer | accepted operator `answer` entries that name that incident's id, with the same provenance as decisions; answers that are not proof-grade are listed on their own | trace |
-| resume-queue | accepted agent `next` with a work unit after the answer that returned to EXECUTING, on the incident's charter revision, with no `propose`, `amend` or `open` in between | trace |
+| resume-queue | accepted agent `next` with a work unit after the answer that returned to EXECUTING, on the incident's charter revision, with no `propose`, `amend` or `open` since the incident and no other incident or convergence since the answer | trace |
 | compaction | a `compact_boundary` after the approval; after it, before your next own message, one Console `SessionStart:compact` hook run and the context that same run injected, carrying exactly one campaign digest that names this campaign's state and charter revision at the boundary and "(approved)", and, when the campaign was EXECUTING, the queue note naming this trace's approval entry (nothing logged before the boundary counts); then a joined, accepted campaign entry later in the trace than the last joined entry before it, with no `open` or terminal state in between. The boundary, the hook run, its context and that call must all carry this campaign's session id: the one `session.json`, `campaign/session-binding.json` (bound to this trace's first line) and the open event record | session log + trace + session root |
 | resume | the same, with the Console `SessionStart:resume` hook entry as the marker | session log + trace |
 | lenses | every recon gap (freshness, installability, Arbor with HH, Graph) and candidate, and every manifest entry (retrieval, lane, installability, Arbor with HH, Graph, freshness), carry a status the product's vocabulary allows (an empty or unknown status fails); plus a successful summon result that materialized a skill while EXECUTING in this session root and this campaign's harness session, whose Arbor disclosure has an allowed publication state. Absent lenses (any status other than present, applied or loaded) are listed for each stage: recon, decisions and execution. `recon.json` must hash to the `recon-sha256` citation of the trace's last accepted recon, and `charter.json` to the `charter-sha256` clause of the trace's charter of its revision; one that does not is `MISSING` | `recon.json`, `charter.json`, session log |
@@ -308,7 +309,9 @@ root down. That is why `env.sh` puts `TMPDIR` under `$PROOF`: on macOS the defau
 sits under `/var`, which is a symlink. If Claude Code ever shortened a large campaign result in its
 log, that result is not JSON and the log is rejected; this is recorded as it is. The trace is
 read once: the entries judged are parsed from the same bytes `skill-zero --campaign-verify` checks,
-and a trace that changes while the check runs is not judged.
+and a trace or `evidence.jsonl` that changes while the check runs is not judged. If the output has
+a `limits:` line, `PROOF_CHECK_TEST_LIMITS` is set in your shell: it only ever applies under the
+test runner, so unset it and run the check again for a clean record.
 
 **Operator evidence, from its real sources (founder ruling D-070).** Only three places can carry
 evidence of how a decision was made, and only they are checked: the campaign trace (every
