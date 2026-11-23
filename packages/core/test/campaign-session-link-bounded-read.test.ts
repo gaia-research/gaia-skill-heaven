@@ -272,10 +272,12 @@ describe("session-link bounded regular-file reader (U7-Y1)", () => {
       reason: "missing or unconfined session-binding.json",
     });
 
-    // firstLineOnly mode: trace.jsonl grows concurrently to 16 MiB + 1 ending with '\n' at byte 16 MiB -> rejected because totalBytesRead > maxBytes
+    // firstLineOnly mode: trace.jsonl grows concurrently to 16 MiB of valid JSON + spaces + '\n' (16 MiB + 1 bytes total)
+    // so parseCampaignTraceLines would succeed if readRegularConfinedFileSync returned it; only totalBytesRead > maxBytes rejects it
     const f3 = setupBoundSession();
     const originalTrace = readFileSync(f3.tracePath, "utf8");
     const lineWithoutNewline = originalTrace.trimEnd();
+    const lineByteLen = Buffer.byteLength(lineWithoutNewline, "utf8");
     fsHooks.beforeOpenSync = undefined;
     fsHooks.onReadSync = undefined;
     let trackTraceReads = false;
@@ -291,9 +293,12 @@ describe("session-link bounded regular-file reader (U7-Y1)", () => {
       }
       if (!grewTrace) {
         grewTrace = true;
-        truncateSync(f3.tracePath, EXPECTED_MAX_BYTES);
-        // Append '\n' at byte 16 MiB so file is 16 MiB + 1 with newline only at the 16 MiB + 1st byte
-        writeFileSync(f3.tracePath, "\n", { flag: "a" });
+        const paddingAndNewline = Buffer.alloc(
+          EXPECTED_MAX_BYTES - lineByteLen + 1,
+          0x20,
+        );
+        paddingAndNewline[paddingAndNewline.length - 1] = 0x0a;
+        writeFileSync(f3.tracePath, paddingAndNewline, { flag: "a" });
       }
       const n = actual();
       traceBytesRead += n;
