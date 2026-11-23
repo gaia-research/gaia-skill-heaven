@@ -49,6 +49,13 @@ summon tool uses, and injects the factual status digest (bounded, `boundDigest`)
    `firstCampaignCallIsNext` (first `campaign` call of the turn is `next`, any
    `ToolSearch` before it allowed). Add checker rows for the new cells; every claim in
    PROBE.md is printed by a row or labelled an observation (U7's rule).
+   **Which metric decides (set before any run, D-064):** `firstCampaignCallIsNext`.
+   After compaction the `campaign` tool is deferred and a hook can add context but cannot
+   load a tool, so strict `nextFirst` may stay at 0 whatever the hook says; it is
+   reported, not gated. The hook counts as working when, after `compact`,
+   `firstCampaignCallIsNext` is at least 4/5 with the hook **and** higher than the
+   no-hook control on the same version. If you find a hook can in fact make the tool
+   available without `ToolSearch`, report strict `nextFirst` for it too.
 5. **Honest result.** If the new hook still shows no effect, that is the result: record
    it, do not tune prompts until it passes, and report. Iterating the hook design is
    allowed (at most three designs, each measured on its own cells, every run committed or
