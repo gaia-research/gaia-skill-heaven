@@ -52,6 +52,12 @@ function makeTempDir(): string {
   return dir;
 }
 
+function envWithoutClaudeSession(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.CLAUDE_CODE_SESSION_ID;
+  return env;
+}
+
 function makeDisposableSessionCampaignDir(options?: {
   sessionId?: string;
   harnessSessionId?: string;
@@ -313,12 +319,15 @@ describe("campaign CLI flags (--campaign-verify, --campaign-explain)", () => {
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();
 
+    const explainCharter: CampaignCharter = { ...charter, acceptanceCommands: ["npm test"] };
+    const explainFailReceipt = createAttestedReceipt({ unitId: "u1", command: "npm test", output: "fail", exitCode: 1 });
+    const explainPassReceipt = createAttestedReceipt({ unitId: "u1", command: "npm test", output: "ok", exitCode: 0 });
     // Sequence covering RECON, DECISIONS, EXPLORE, CONVERGENCE, HOLD (person-required),
     // CHECKPOINT, RECOVER, CLOSE.
     const { tracePath } = writePersistedTrace(dir, [
       { channel: "agent", op: "open" }, // RECON
       { channel: "agent", op: "recon", recon }, // RECON
-      { channel: "agent", op: "propose", charter }, // DECISIONS
+      { channel: "agent", op: "propose", charter: explainCharter }, // DECISIONS
       createCampaignOperatorEvent(opCap, {
         channel: "operator",
         op: "decide",
@@ -339,12 +348,14 @@ describe("campaign CLI flags (--campaign-verify, --campaign-explain)", () => {
         op: "verify",
         passed: false,
         clause: "verify-command",
+        receipt: explainFailReceipt,
       }), // EXPLORE
       createCampaignEngineEvent(engCap, {
         channel: "engine",
         op: "verify",
         passed: true,
         clause: "verify-command",
+        receipt: explainPassReceipt,
       }), // RECOVER
       createCampaignEngineEvent(engCap, {
         channel: "engine",
@@ -591,6 +602,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
     const replayRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(replayRes.status).toBe(0);
     const parsedStdout = JSON.parse(replayRes.stdout);
@@ -633,7 +645,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
   });
 
   it("returns empty replay summary when trace has 0 E.verify receipts and sibling receipts.jsonl does not exist", () => {
-    const dir = makeTempDir();
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
     const opCap = createCampaignOperatorAdapter();
     const { tracePath } = writePersistedTrace(dir, [
       { channel: "agent", op: "open" },
@@ -646,9 +658,11 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         charterRevision: 1,
       }),
     ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
 
     const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(res.status).toBe(0);
     const out = JSON.parse(res.stdout);
@@ -664,7 +678,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
   });
 
   it("rejects missing sibling receipts.jsonl when verified trace contains E.verify receipts without running any command", () => {
-    const dir = makeTempDir();
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();
     const sentinel = join(dir, "missing-receipts-ran.txt");
@@ -701,10 +715,12 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt,
       }),
     ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
 
     expect(existsSync(join(dir, "receipts.jsonl"))).toBe(false);
     const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(res.status).toBe(2);
     expect(res.stderr).toContain("invalid campaign receipts: missing sibling receipts.jsonl for verified trace with receipts");
@@ -712,7 +728,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
   });
 
   it("rejects mismatched, extra, missing, or unaccepted-event sidecar receipts.jsonl before running any command", () => {
-    const dir = makeTempDir();
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
     const opCap = createCampaignOperatorAdapter();
     const engCap = createCampaignEngineAdapter();
     const sentinel = join(dir, "injected-ran.txt");
@@ -767,6 +783,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt: injectedReceipt,
       }),
     ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
 
     const receiptsPath = join(dir, "receipts.jsonl");
 
@@ -774,6 +791,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     writeFileSync(receiptsPath, `${formatVerifyReceiptLine(injectedReceipt)}\n`, "utf8");
     const rModified = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(rModified.status).toBe(2);
     expect(rModified.stderr).toContain("invalid campaign receipts");
@@ -787,6 +805,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     );
     const rExtra = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(rExtra.status).toBe(2);
     expect(rExtra.stderr).toContain("invalid campaign receipts");
@@ -796,6 +815,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
     writeFileSync(receiptsPath, "", "utf8");
     const rMissing = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(rMissing.status).toBe(2);
     expect(rMissing.stderr).toContain("invalid campaign receipts");
@@ -867,6 +887,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
     const replayRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(replayRes.status).toBe(0);
     expect(existsSync(sentinel)).toBe(false);
@@ -974,6 +995,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
     const replayRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(replayRes.status).toBe(0);
     expect(existsSync(rev2Sentinel)).toBe(false);
@@ -1032,6 +1054,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
     const replayRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(replayRes.status).toBe(0);
     expect(existsSync(marker)).toBe(false);
@@ -1054,7 +1077,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
   it("names the charter in a refusal reason only when an approved charter existed at that seq (review round 2, 6)", () => {
     const engCap = createCampaignEngineAdapter();
-    const dir = makeTempDir();
+    const { campaignDir: dir, sessionId } = makeDisposableSessionCampaignDir();
     const cmd = "printf 'ok\\n'";
     const localCharter: CampaignCharter = { ...charter, acceptanceCommands: [cmd] };
     const receipt = createAttestedReceipt({ unitId: "u1", command: cmd, output: "ok\n", exitCode: 0 });
@@ -1073,8 +1096,10 @@ describe("campaign CLI --campaign-replay-receipts", () => {
         receipt,
       }),
     ]);
+    writeSessionBindingForTrace(dir, tracePath, sessionId);
     const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(res.status).toBe(0);
     const out = JSON.parse(res.stdout);
@@ -1213,6 +1238,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
     const symFileRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", validTrace], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(symFileRes.status).toBe(2);
     expect(symFileRes.stderr).toContain("regular file");
@@ -1248,6 +1274,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
     const hardLinkRes = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", hardLinkTrace], {
       encoding: "utf8",
+      env: envWithoutClaudeSession(),
     });
     expect(hardLinkRes.status).toBe(2);
     expect(hardLinkRes.stderr).toContain("hard-linked");
@@ -1518,6 +1545,110 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       expect(out.sessionLink.reason).toMatch(/recorded no session id/);
       expect(out.sessionLink.reason).not.toMatch(/not an accepted open/);
     }
+
+    // 4. T5: CLAUDE_CODE_SESSION_ID is set, but session.json has no harnessSessionId -> refuses without running command.
+    {
+      const { campaignDir, sessionId } = makeDisposableSessionCampaignDir();
+      const marker = join(campaignDir, "missing-harness-id-marker");
+      const { receipt, events } = buildEvents(`touch '${marker}'`);
+      const { tracePath } = writePersistedTrace(campaignDir, events);
+      writeSessionBindingForTrace(campaignDir, tracePath, sessionId);
+      const original = `${formatVerifyReceiptLine(receipt)}\n`;
+      writeFileSync(join(campaignDir, "receipts.jsonl"), original, "utf8");
+
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+        env: { ...process.env, CLAUDE_CODE_SESSION_ID: "test-fixed" },
+      });
+      expect(res.status).toBe(1);
+      const out = JSON.parse(res.stdout);
+      expect(existsSync(marker)).toBe(false);
+      expect(out).toMatchObject({
+        valid: false,
+        status: "refused-session-link",
+        replayed: false,
+        persisted: false,
+        sessionLink: { ok: false },
+      });
+      expect(out.sessionLink.reason).toMatch(/harnessSessionId/);
+      expect(readFileSync(join(campaignDir, "receipts.jsonl"), "utf8")).toBe(original);
+    }
+
+    // 5. T6 (a): Invalid session link with NO sibling receipts.jsonl and 0 verify events -> exit 1, refused-session-link.
+    {
+      const dir = makeTempDir();
+      const { tracePath } = writePersistedTrace(dir, [
+        { channel: "agent", op: "open" },
+        { channel: "agent", op: "recon", recon },
+        { channel: "agent", op: "propose", charter },
+        createCampaignOperatorEvent(opCap, {
+          channel: "operator",
+          op: "decide",
+          action: "approve",
+          charterRevision: 1,
+        }),
+      ]);
+      const res = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", tracePath], {
+        encoding: "utf8",
+      });
+      expect(res.status).toBe(1);
+      const out = JSON.parse(res.stdout);
+      expect(out).toMatchObject({
+        valid: false,
+        status: "refused-session-link",
+        schema: CAMPAIGN_SCHEMA_IDS.receipt,
+        total: 0,
+        replayed: false,
+        upgraded: 0,
+        unchanged: 0,
+        notReplayed: 0,
+        refused: 0,
+        refusedReceipts: [],
+        persisted: false,
+        sessionLink: { ok: false },
+      });
+      expect(existsSync(join(dir, "receipts.jsonl"))).toBe(false);
+    }
+
+    // 6. T6 (b): Invalid session link with malformed AND mismatched sibling receipts.jsonl -> exit 1, refused-session-link (no throw).
+    {
+      const dirMalformed = makeTempDir();
+      const { tracePath: malformedTrace } = writePersistedTrace(dirMalformed, [
+        { channel: "agent", op: "open" },
+      ]);
+      writeFileSync(join(dirMalformed, "receipts.jsonl"), "not-valid-json\n", "utf8");
+      const rMalformed = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", malformedTrace], {
+        encoding: "utf8",
+      });
+      expect(rMalformed.status).toBe(1);
+      expect(JSON.parse(rMalformed.stdout)).toMatchObject({
+        valid: false,
+        status: "refused-session-link",
+        replayed: false,
+        persisted: false,
+        sessionLink: { ok: false },
+      });
+
+      const dirMismatch = makeTempDir();
+      const { receipt, events } = buildEvents("printf 'ok\\n'");
+      const { tracePath: mismatchTrace } = writePersistedTrace(dirMismatch, events);
+      writeFileSync(
+        join(dirMismatch, "receipts.jsonl"),
+        `${formatVerifyReceiptLine({ ...receipt, unitId: "wrong-unit" })}\n`,
+        "utf8",
+      );
+      const rMismatch = spawnSync(process.execPath, [bin, "--campaign-replay-receipts", mismatchTrace], {
+        encoding: "utf8",
+      });
+      expect(rMismatch.status).toBe(1);
+      expect(JSON.parse(rMismatch.stdout)).toMatchObject({
+        valid: false,
+        status: "refused-session-link",
+        replayed: false,
+        persisted: false,
+        sessionLink: { ok: false },
+      });
+    }
   });
 
   it("fails closed and cleans temp file when campaign directory dev/ino changes before rename (F6c)", () => {
@@ -1566,7 +1697,10 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
       const parsedTrace = parseCampaignTraceLines(readFileSync(tracePath, "utf8"));
       const seq0Sha = parsedTrace.ok ? computeCampaignTraceSeq0Sha256(parsedTrace.lines[0]!) : undefined;
-      const initialLink = validateCampaignSessionLink(tracePath, { expectedTraceSeq0Sha256: seq0Sha });
+      const initialLink = validateCampaignSessionLink(tracePath, {
+        expectedTraceSeq0Sha256: seq0Sha,
+        env: envWithoutClaudeSession(),
+      });
       expect(initialLink.ok).toBe(true);
       if (!initialLink.ok) throw new Error(initialLink.reason);
 
@@ -1608,7 +1742,10 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
       const parsedTrace = parseCampaignTraceLines(readFileSync(tracePath, "utf8"));
       const seq0Sha = parsedTrace.ok ? computeCampaignTraceSeq0Sha256(parsedTrace.lines[0]!) : undefined;
-      const initialLink = validateCampaignSessionLink(tracePath, { expectedTraceSeq0Sha256: seq0Sha });
+      const initialLink = validateCampaignSessionLink(tracePath, {
+        expectedTraceSeq0Sha256: seq0Sha,
+        env: envWithoutClaudeSession(),
+      });
       expect(initialLink.ok).toBe(true);
       if (!initialLink.ok) throw new Error(initialLink.reason);
 
@@ -1649,7 +1786,10 @@ describe("campaign CLI --campaign-replay-receipts", () => {
 
       const parsedTrace = parseCampaignTraceLines(readFileSync(tracePath, "utf8"));
       const seq0Sha = parsedTrace.ok ? computeCampaignTraceSeq0Sha256(parsedTrace.lines[0]!) : undefined;
-      const initialLink = validateCampaignSessionLink(tracePath, { expectedTraceSeq0Sha256: seq0Sha });
+      const initialLink = validateCampaignSessionLink(tracePath, {
+        expectedTraceSeq0Sha256: seq0Sha,
+        env: envWithoutClaudeSession(),
+      });
       expect(initialLink.ok).toBe(true);
       if (!initialLink.ok) throw new Error(initialLink.reason);
 
@@ -1727,7 +1867,7 @@ describe("campaign CLI --campaign-replay-receipts", () => {
       { channel: "agent", op: "open", sessionId: sessionB.sessionId },
     ]);
     writeSessionBindingForTrace(sessionB.campaignDir, traceB, sessionB.sessionId);
-    expect(validateCampaignSessionLink(traceB)).toMatchObject({ ok: true, sessionId: sessionB.sessionId });
+    expect(validateCampaignSessionLink(traceB, { env: envWithoutClaudeSession() })).toMatchObject({ ok: true, sessionId: sessionB.sessionId });
 
     // Transplant sessionA's trace, evidence, and receipts into sessionB (keeping sessionB's binding)
     writeFileSync(traceB, readFileSync(traceA, "utf8"), "utf8");

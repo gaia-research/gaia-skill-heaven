@@ -379,16 +379,21 @@ export function validateCampaignSessionLink(
       }
     } else {
       const envHarnessId = env.CLAUDE_CODE_SESSION_ID?.trim();
-      if (
-        envHarnessId &&
-        manifest.harnessSessionId !== undefined &&
-        manifest.harnessSessionId !== envHarnessId
-      ) {
-        return {
-          ok: false,
-          reason:
-            "session harnessSessionId does not match CLAUDE_CODE_SESSION_ID",
-        };
+      if (envHarnessId) {
+        if (manifest.harnessSessionId === undefined) {
+          return {
+            ok: false,
+            reason:
+              "session manifest has no harnessSessionId while CLAUDE_CODE_SESSION_ID is set",
+          };
+        }
+        if (manifest.harnessSessionId !== envHarnessId) {
+          return {
+            ok: false,
+            reason:
+              "session harnessSessionId does not match CLAUDE_CODE_SESSION_ID",
+          };
+        }
       }
     }
 
