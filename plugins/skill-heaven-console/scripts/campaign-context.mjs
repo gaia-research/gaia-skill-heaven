@@ -3,7 +3,7 @@
 // packages/console/src/campaign-context.ts
 import { createHash as createHash4 } from "node:crypto";
 import { constants as constants3 } from "node:fs";
-import { lstat as lstat4, open as open3, realpath as realpath4 } from "node:fs/promises";
+import { lstat as lstat4, open as open4, realpath as realpath4 } from "node:fs/promises";
 import { tmpdir as tmpdir3 } from "node:os";
 import path4 from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1614,7 +1614,8 @@ function evaluate(state2, event2, authorized, seq) {
           case EngineOps.verify:
             if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) {
               const namedCommands = state2.charter?.acceptanceCommands ?? [];
-              if (event2.receipt !== void 0 && !isCharterNamedVerifyCommand(event2.receipt.command, namedCommands)) {
+              const parsedReceipt = event2.receipt !== void 0 ? parseVerifyReceipt(event2.receipt) : null;
+              if (parsedReceipt === null || !isCharterNamedVerifyCommand(parsedReceipt.command, namedCommands)) {
                 break;
               }
               if (event2.convergenceIncident !== void 0) {
@@ -2423,6 +2424,9 @@ function toControllerStatus(state2, transition) {
 var CAMPAIGN_SESSION_MANIFEST_FILE = "session.json";
 var CAMPAIGN_SESSION_BINDING_FILE = "session-binding.json";
 var CAMPAIGN_SESSION_BINDING_SCHEMA = "skill-heaven/campaign-session-binding/v1";
+var MAX_CAMPAIGN_STORE_FILE_BYTES = 16 * 1024 * 1024;
+var MAX_CAMPAIGN_FILE_READ_RETRIES = 3;
+var READ_CHUNK_BYTES = 64 * 1024;
 function computeCampaignTraceSeq0Sha256(line0) {
   return campaignSha256Hex(
     canonicalCampaignJson({
@@ -2510,7 +2514,17 @@ function displayUnplannedField(value) {
 
 // packages/skill-summon/src/campaign/store.ts
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { appendFile, lstat as lstat3, mkdir as mkdir3, readFile as readFile2, realpath as realpath3, rename as rename2, rm as rm3, writeFile as writeFile2 } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import {
+  appendFile,
+  lstat as lstat3,
+  mkdir as mkdir3,
+  open as open3,
+  realpath as realpath3,
+  rename as rename2,
+  rm as rm3,
+  writeFile as writeFile2
+} from "node:fs/promises";
 import { tmpdir as tmpdir2 } from "node:os";
 import path3 from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -5158,27 +5172,155 @@ function snapshotsEqual(a, b) {
   }
   return metaSnapshotsEqual(a.evidenceStat, b.evidenceStat) && a.evidenceRaw === b.evidenceRaw;
 }
+var CAMPAIGN_FILE_READ_CHUNK_BYTES = 64 * 1024;
+var CampaignFileNonRegularError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CampaignFileNonRegularError";
+  }
+};
+async function readBoundedCampaignFile(sessionRoot, targetPath, label, maxBytes = MAX_CAMPAIGN_STORE_FILE_BYTES) {
+  if (typeof maxBytes !== "number" || !Number.isFinite(maxBytes) || maxBytes < 0) {
+    throw new Error(`Invalid maxBytes bound for ${label}: ${maxBytes}`);
+  }
+  const resolvedTarget = path3.resolve(targetPath);
+  for (let attempt = 0; attempt <= MAX_CAMPAIGN_FILE_READ_RETRIES; attempt++) {
+    try {
+      await assertConfinedPath(sessionRoot, targetPath, label);
+    } catch (error) {
+      if (error instanceof Error && error.message === `${label} traverses a symlink: ${resolvedTarget}`) {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file (symlink refused): ${targetPath}`
+        );
+      }
+      throw error;
+    }
+    let lst;
+    try {
+      lst = await lstat3(targetPath);
+    } catch (error) {
+      if (error.code === "ENOENT" && attempt > 0) {
+        throw new Error(
+          `${label} disappeared concurrently during bounded read retry: ${targetPath}`
+        );
+      }
+      throw error;
+    }
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      throw new CampaignFileNonRegularError(
+        `${label} must be a regular file: ${targetPath}`
+      );
+    }
+    if (!isCurrentProcessUid(lst.uid)) {
+      throw new Error(
+        `${label} has unexpected owner (uid ${lst.uid}): ${targetPath}`
+      );
+    }
+    if (lst.size > maxBytes) {
+      throw new Error(
+        `${label} exceeds maximum allowed size (${lst.size} > ${maxBytes} bytes): ${targetPath}`
+      );
+    }
+    let handle;
+    try {
+      handle = await open3(
+        targetPath,
+        fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0)
+      );
+    } catch (error) {
+      const code = error.code;
+      if (code === "ENOENT") {
+        throw new Error(
+          `${label} disappeared concurrently between lstat and open: ${targetPath}`
+        );
+      }
+      if (code === "ELOOP" || code === "EISDIR" || code === "ENXIO") {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file (symlink or non-regular file refused): ${targetPath}`
+        );
+      }
+      throw error;
+    }
+    let retryNeeded = false;
+    try {
+      const fst = await handle.stat();
+      if (!fst.isFile()) {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file: ${targetPath}`
+        );
+      }
+      if (!isCurrentProcessUid(fst.uid)) {
+        throw new Error(
+          `${label} has unexpected owner (uid ${fst.uid}): ${targetPath}`
+        );
+      }
+      if (fst.dev !== lst.dev || fst.ino !== lst.ino) {
+        if (attempt < MAX_CAMPAIGN_FILE_READ_RETRIES) {
+          retryNeeded = true;
+        } else {
+          throw new Error(
+            `${label} changed inode concurrently across ${MAX_CAMPAIGN_FILE_READ_RETRIES + 1} read attempts: ${targetPath}`
+          );
+        }
+      }
+      if (!retryNeeded) {
+        if (fst.size > maxBytes) {
+          throw new Error(
+            `${label} exceeds maximum allowed size (${fst.size} > ${maxBytes} bytes): ${targetPath}`
+          );
+        }
+        const chunks = [];
+        let totalBytes = 0;
+        const chunkBuf = Buffer.allocUnsafe(CAMPAIGN_FILE_READ_CHUNK_BYTES);
+        while (true) {
+          const toRead = Math.min(chunkBuf.length, maxBytes - totalBytes + 1);
+          const { bytesRead } = await handle.read(chunkBuf, 0, toRead, null);
+          if (bytesRead === 0) {
+            break;
+          }
+          totalBytes += bytesRead;
+          if (totalBytes > maxBytes) {
+            throw new Error(
+              `${label} grew beyond maximum allowed size (${totalBytes} > ${maxBytes} bytes) during read: ${targetPath}`
+            );
+          }
+          chunks.push(Buffer.from(chunkBuf.subarray(0, bytesRead)));
+        }
+        return {
+          raw: Buffer.concat(chunks, totalBytes).toString("utf8"),
+          stat: metaSnapshot(fst)
+        };
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+  throw new Error(
+    `${label} changed inode concurrently across ${MAX_CAMPAIGN_FILE_READ_RETRIES + 1} read attempts: ${targetPath}`
+  );
+}
 async function readOptionalArtifactSnapshot(sessionRoot, targetPath, label) {
-  let stat;
   try {
-    stat = await lstat3(targetPath);
+    const { raw, stat } = await readBoundedCampaignFile(
+      sessionRoot,
+      targetPath,
+      label
+    );
+    return {
+      exists: true,
+      nonRegular: false,
+      stat,
+      raw
+    };
   } catch (error) {
     if (error.code === "ENOENT") {
       return { exists: false };
     }
+    if (error instanceof CampaignFileNonRegularError) {
+      return { exists: true, nonRegular: true };
+    }
     throw error;
   }
-  if (stat.isSymbolicLink() || !stat.isFile()) {
-    return { exists: true, nonRegular: true };
-  }
-  await assertConfinedPath(sessionRoot, targetPath, label);
-  const raw = await readFile2(targetPath, "utf8");
-  return {
-    exists: true,
-    nonRegular: false,
-    stat: metaSnapshot(stat),
-    raw
-  };
 }
 async function readCampaignRawSnapshot(sessionRoot) {
   const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
@@ -5198,11 +5340,13 @@ async function readCampaignRawSnapshot(sessionRoot) {
   const receiptsStagePath = path3.join(campaignDir, CAMPAIGN_RECEIPTS_STAGE_FILE);
   const incidentsStagePath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_STAGE_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
-  await assertConfinedPath(sessionRoot, tracePath, "Campaign trace");
-  await assertConfinedPath(sessionRoot, evidencePath, "Campaign evidence");
-  let traceStat;
+  let traceFile;
   try {
-    traceStat = await lstat3(tracePath);
+    traceFile = await readBoundedCampaignFile(
+      sessionRoot,
+      tracePath,
+      "Campaign trace"
+    );
   } catch (error) {
     if (error.code === "ENOENT") {
       return {
@@ -5221,10 +5365,8 @@ async function readCampaignRawSnapshot(sessionRoot) {
     }
     throw error;
   }
-  if (traceStat.isSymbolicLink() || !traceStat.isFile()) {
-    throw new Error(`Campaign trace must be a regular file: ${tracePath}`);
-  }
-  const traceRaw = await readFile2(tracePath, "utf8");
+  const traceRaw = traceFile.raw;
+  const traceStat = traceFile.stat;
   const goal = await readOptionalArtifactSnapshot(
     sessionRoot,
     goalPath,
@@ -5290,14 +5432,18 @@ async function readCampaignRawSnapshot(sessionRoot) {
     txStagePath,
     "Campaign transaction stage"
   );
-  let evidenceStat;
+  let evidenceFile;
   try {
-    evidenceStat = await lstat3(evidencePath);
+    evidenceFile = await readBoundedCampaignFile(
+      sessionRoot,
+      evidencePath,
+      "Campaign evidence"
+    );
   } catch (error) {
     if (error.code === "ENOENT") {
       return {
         traceExists: true,
-        traceStat: metaSnapshot(traceStat),
+        traceStat,
         traceRaw,
         evidenceExists: false,
         goal,
@@ -5315,39 +5461,38 @@ async function readCampaignRawSnapshot(sessionRoot) {
         txStage
       };
     }
+    if (error instanceof CampaignFileNonRegularError) {
+      return {
+        traceExists: true,
+        traceStat,
+        traceRaw,
+        evidenceExists: true,
+        evidenceNonRegular: true,
+        goal,
+        recon: recon2,
+        charter: charter2,
+        units,
+        receipts,
+        incidents,
+        goalStage,
+        reconStage,
+        charterStage,
+        unitsStage,
+        receiptsStage,
+        incidentsStage,
+        txStage
+      };
+    }
     throw error;
   }
-  if (evidenceStat.isSymbolicLink() || !evidenceStat.isFile()) {
-    return {
-      traceExists: true,
-      traceStat: metaSnapshot(traceStat),
-      traceRaw,
-      evidenceExists: true,
-      evidenceNonRegular: true,
-      goal,
-      recon: recon2,
-      charter: charter2,
-      units,
-      receipts,
-      incidents,
-      goalStage,
-      reconStage,
-      charterStage,
-      unitsStage,
-      receiptsStage,
-      incidentsStage,
-      txStage
-    };
-  }
-  const evidenceRaw = await readFile2(evidencePath, "utf8");
   return {
     traceExists: true,
-    traceStat: metaSnapshot(traceStat),
+    traceStat,
     traceRaw,
     evidenceExists: true,
     evidenceNonRegular: false,
-    evidenceStat: metaSnapshot(evidenceStat),
-    evidenceRaw,
+    evidenceStat: evidenceFile.stat,
+    evidenceRaw: evidenceFile.raw,
     goal,
     recon: recon2,
     charter: charter2,
@@ -5954,21 +6099,21 @@ async function anyCampaignArtifactExists(paths) {
   return false;
 }
 async function syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus) {
-  await assertConfinedPath(sessionRoot, statusPath, "Campaign status");
   const expectedText = `${JSON.stringify(expectedStatus, null, 2)}
 `;
   try {
-    const stat = await lstat3(statusPath);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      throw new Error(`Campaign status must be a regular file: ${statusPath}`);
-    }
-    const existingText = await readFile2(statusPath, "utf8");
+    const { raw: existingText } = await readBoundedCampaignFile(
+      sessionRoot,
+      statusPath,
+      "Campaign status"
+    );
     if (existingText === expectedText) return;
   } catch (error) {
     if (error.code !== "ENOENT") {
       throw error;
     }
   }
+  await assertConfinedPath(sessionRoot, statusPath, "Campaign status");
   await writeFile2(statusPath, expectedText, "utf8");
 }
 async function assertCampaignSessionRoot(sessionRoot) {
@@ -6521,13 +6666,12 @@ function verifyBoundArtifacts(lines, evidenceLines, goalSnap, reconSnap, charter
   };
 }
 async function capturePriorArtifactBytes(sessionRoot, targetPath, label) {
-  await assertConfinedPath(sessionRoot, targetPath, label);
   try {
-    const stat = await lstat3(targetPath);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      throw new Error(`${label} must be a regular file: ${targetPath}`);
-    }
-    const raw = await readFile2(targetPath, "utf8");
+    const { raw } = await readBoundedCampaignFile(
+      sessionRoot,
+      targetPath,
+      label
+    );
     return { existed: true, raw };
   } catch (error) {
     if (error.code === "ENOENT") {
@@ -6565,14 +6709,13 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
   const incidentsPath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
   if (recoveredTrailingEvidenceLine !== void 0) {
-    await assertRegularOrMissingTarget(
-      sessionRoot,
-      evidencePath,
-      "Campaign evidence"
-    );
     let existingCount = 0;
     try {
-      const raw = await readFile2(evidencePath, "utf8");
+      const { raw } = await readBoundedCampaignFile(
+        sessionRoot,
+        evidencePath,
+        "Campaign evidence"
+      );
       const parsed = parseCampaignEvidenceLines(raw);
       if (!parsed.ok) {
         throw new Error(parsed.error);
@@ -6584,6 +6727,11 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
       }
     }
     if (existingCount === recoveredTrailingEvidenceLine.seq) {
+      await assertRegularOrMissingTarget(
+        sessionRoot,
+        evidencePath,
+        "Campaign evidence"
+      );
       await appendFile(
         evidencePath,
         `${formatCampaignEvidenceLine(recoveredTrailingEvidenceLine)}
@@ -7523,15 +7671,11 @@ async function writeAtomicJsonArtifact(sessionRoot, campaignDir, targetPath, tmp
 async function readSessionManifestState(sessionRoot) {
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
   try {
-    await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
-    const stat = await lstat3(manifestPath);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      return {
-        kind: "unavailable",
-        reason: "the session manifest (session.json) is not a regular file"
-      };
-    }
-    const raw = await readFile2(manifestPath, "utf8");
+    const { raw } = await readBoundedCampaignFile(
+      sessionRoot,
+      manifestPath,
+      "Session manifest"
+    );
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -7558,6 +7702,12 @@ async function readSessionManifestState(sessionRoot) {
   } catch (error) {
     if (error.code === "ENOENT") {
       return { kind: "absent" };
+    }
+    if (error instanceof CampaignFileNonRegularError) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a regular file"
+      };
     }
     const detail = error instanceof Error ? error.message : String(error);
     return {
@@ -7589,17 +7739,24 @@ async function ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, 
   }
 }
 async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line) {
+  await assertCampaignSessionRoot(sessionRoot);
+  const expectedCampaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
+  if (path3.resolve(campaignDir) !== path3.resolve(expectedCampaignDir)) {
+    throw new Error(
+      `Campaign directory ${campaignDir} does not match ${expectedCampaignDir}.`
+    );
+  }
+  await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
-  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
   let rawManifest;
   try {
-    const stat = await lstat3(manifestPath);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      return;
-    }
-    rawManifest = await readFile2(manifestPath, "utf8");
+    rawManifest = (await readBoundedCampaignFile(
+      sessionRoot,
+      manifestPath,
+      "Session manifest"
+    )).raw;
   } catch (error) {
-    if (error.code === "ENOENT") {
+    if (error.code === "ENOENT" || error instanceof CampaignFileNonRegularError) {
       return;
     }
     throw error;
@@ -7748,7 +7905,7 @@ async function readConfinedJson(root, name, limit, seam) {
       throw new Error("Not a bounded session metadata file");
     }
     await seam?.beforeOpen?.(attempt);
-    const handle = await open3(file, constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0) | (constants3.O_NONBLOCK ?? 0));
+    const handle = await open4(file, constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0) | (constants3.O_NONBLOCK ?? 0));
     try {
       const actual = await handle.stat();
       if (!actual.isFile() || !owns(actual.uid, expectedFor(seam, "fstat", attempt))) throw new Error("Session metadata changed before open");
