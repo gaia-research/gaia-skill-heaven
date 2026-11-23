@@ -309,6 +309,59 @@ describe("local skill sources & summon session persistence", () => {
       } finally {
         await tamperSession.close();
       }
+
+      // Restore valid suite-root SKILL.md and test resident suite-root mutation during component installation.
+      await writeFile(
+        path.join(rootDir, "SKILL.md"),
+        "---\nname: suite-root\ndescription: Local suite root skill.\n---\n# Suite Root\n",
+      );
+      const residentTamperSession = await openSession();
+      try {
+        // First summon installs suite-root into residentTamperSession.
+        const initialInstall = await summon(customSuiteSvc, residentTamperSession, {
+          query: "suite-root",
+          surface: "any",
+          inspectPayloadInvocation: () => true,
+        });
+        expect(initialInstall.suites[0]?.rootInstalled).toBe(true);
+        const residentRootRecord = residentTamperSession.skills.find((s) => s.name === "suite-root")!;
+        expect(residentRootRecord).toBeDefined();
+
+        // Second summon in the same session: tamper with resident suite-root during component check.
+        let residentChecks = 0;
+        const secondInstall = await summon(customSuiteSvc, residentTamperSession, {
+          query: "suite-root",
+          surface: "any",
+          inspectPayloadInvocation: () => true,
+          canMaterializeSkill: (cand) => {
+            if (cand.doc?.id === compDoc.id && !cand.fromPayload) {
+              residentChecks++;
+              if (residentChecks === 1) {
+                writeFileSync(
+                  path.join(residentRootRecord.path, "SKILL.md"),
+                  "---\nname: suite-root\ndisable-model-invocation: true\n---\n# Resident Tampered\n",
+                );
+              }
+            }
+            return { allow: true };
+          },
+        });
+        expect(secondInstall.suites[0]?.rootInstalled).toBe(false);
+        expect(secondInstall.suites[0]?.ok).toBe(false);
+      } finally {
+        await residentTamperSession.close();
+      }
+
+      // A local skill repository with a regular file named `docs` (ENOTDIR on docs/graph/...) must still load via SKILL.md discovery.
+      const repoWithDocsFile = await makeTempDir("repo-with-docs-file-");
+      await writeFile(path.join(repoWithDocsFile, "docs"), "plain file named docs\n");
+      await writeFile(
+        path.join(repoWithDocsFile, "SKILL.md"),
+        "---\nname: docs-file-repo-skill\ndescription: Works even with a file named docs.\n---\n",
+      );
+      const loadedWithDocsFile = await loadLocalSource(repoWithDocsFile);
+      expect(loadedWithDocsFile.kind).toBe("local-repo");
+      expect(loadedWithDocsFile.index.docs[0]?.name).toBe("docs-file-repo-skill");
     } finally {
       await session.close();
     }

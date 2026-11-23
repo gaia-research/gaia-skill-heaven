@@ -437,6 +437,23 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(resolvedMirror.source).toBe(customBase);
     expect(seenUrls).toContain(`${customBase}/graph/arbor/skill-index.json`);
 
+    // Explicit per-call `source: "https://gaiaskilltree.com"` must resolve against DEFAULT_SKILL_SOURCE,
+    // not redirect to GAIASKILLTREE_BASE_URL, and must not reuse a cache entry written by customBase.
+    const defaultUrls: string[] = [];
+    const defaultOfflineFetch: typeof fetch = async (input) => {
+      defaultUrls.push(String(input));
+      throw new Error("Default Tree offline");
+    };
+    const explicitDefaultResolved = await resolveIndex({
+      source: DEFAULT_SKILL_SOURCE,
+      env: { GAIASKILLTREE_BASE_URL: customBase, SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: defaultOfflineFetch,
+      timeoutMs: 100,
+    });
+    expect(defaultUrls[0]).toBe(`${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`);
+    expect(explicitDefaultResolved.readPath).toBe("bundled-last-resort");
+    expect(explicitDefaultResolved.source).toBe(DEFAULT_SKILL_SOURCE);
+
     // Legacy TREE_URL + TREE_NAMED_URL must preserve TREE_NAMED_URL rather than re-resolving generic URL as SKILL_SOURCE.
     const legacyUrls: string[] = [];
     const legacyFetch: typeof fetch = async (input) => {

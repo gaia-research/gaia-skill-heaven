@@ -216,5 +216,36 @@ describe("decide", () => {
     expect(calls).toBe(1);
     expect(lowFloorResult.floor).toBe(1);
     expect(lowFloorResult.admitted[0]?.doc.id).toBe("someone/profiler");
+
+    // Mixed-score fallback regression: with explicit floor 80 and scores 100 and 70,
+    // a Jev failure fallback must not admit the 70-score candidate via the relevance band.
+    const doc = index.docs.find((entry) => entry.id === "someone/profiler") as never;
+    const mixedRanked: ScoredSkill[] = [
+      { doc, score: 100, matchKind: "ranked", matchedTerms: [] },
+      {
+        doc: { ...(doc as object), id: "someone/runner-up", name: "Runner Up" } as never,
+        score: 70,
+        matchKind: "ranked",
+        matchedTerms: [],
+      },
+    ];
+    const failingJev = new JevDecisionBackend({
+      client: new JevClient({
+        live: true,
+        apiKey: "test-key",
+        transport: async () => {
+          throw new Error("Jev offline");
+        },
+      }),
+    });
+    const fallbackMixed = await failingJev.decide({
+      index,
+      query,
+      ranked: mixedRanked,
+      floor: 80,
+    });
+    expect(fallbackMixed.backend).toBe("fallback");
+    expect(fallbackMixed.floor).toBe(80);
+    expect(fallbackMixed.admitted.map((h) => h.doc.id)).toEqual(["someone/profiler"]);
   });
 });

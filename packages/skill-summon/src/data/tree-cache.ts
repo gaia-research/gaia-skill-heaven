@@ -205,28 +205,23 @@ export class TreeCache {
       const dirHandle = await this.#ensureVerifiedCacheDir();
       try {
         const dirStat = await dirHandle.stat();
-        return await this.#withCrossProcessLock(dirHandle.fd, resolvedCacheDir, async () => {
-          await this.#pruneStaleTempFiles(resolvedCacheDir);
+        return await this.#withCrossProcessLock(dirHandle, dirStat, async () => {
+          await this.#pruneStaleTempFiles(dirHandle, dirStat);
 
-          const otherBytes = await this.#otherEntryBytes(fileName, resolvedCacheDir);
+          const otherBytes = await this.#otherEntryBytes(fileName, dirHandle, dirStat);
           if (otherBytes + content.byteLength > this.maxBytes) {
             return false;
           }
 
-          const targetPath = path.join(resolvedCacheDir, fileName);
           const tmpName = `.tmp-${process.pid}-${randomUUID()}`;
-          const tmpPath = path.join(resolvedCacheDir, tmpName);
+          const openTarget = descriptorChildPath(dirHandle, dirStat, tmpName);
+          const renameTo = descriptorChildPath(dirHandle, dirStat, fileName);
+          const openFlags =
+            constants.O_WRONLY |
+            constants.O_CREAT |
+            constants.O_EXCL |
+            noFollowOpenFlag();
           try {
-            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
-            const openTarget =
-              process.platform === "linux"
-                ? `/proc/self/fd/${dirHandle.fd}/${tmpName}`
-                : tmpPath;
-            const openFlags =
-              constants.O_WRONLY |
-              constants.O_CREAT |
-              constants.O_EXCL |
-              constants.O_NOFOLLOW;
             const handle = await open(openTarget, openFlags, 0o600);
             try {
               const handleStat = await handle.stat();
@@ -237,34 +232,25 @@ export class TreeCache {
                 handleStat.dev !== pathStat.dev ||
                 handleStat.ino !== pathStat.ino
               ) {
-                throw new Error(`Refusing unexpected temp file inode at ${tmpPath}`);
+                throw new Error(`Refusing unexpected temp file inode at ${tmpName}`);
               }
               await handle.chmod(0o600);
               await handle.writeFile(content);
             } finally {
               await handle.close();
             }
-            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
-            const renameFrom =
-              process.platform === "linux"
-                ? `/proc/self/fd/${dirHandle.fd}/${tmpName}`
-                : tmpPath;
-            const renameTo =
-              process.platform === "linux"
-                ? `/proc/self/fd/${dirHandle.fd}/${fileName}`
-                : targetPath;
-            await rename(renameFrom, renameTo);
-            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
+            await rename(openTarget, renameTo);
 
             const totalAfter =
-              (await this.#otherEntryBytes(fileName, resolvedCacheDir)) + content.byteLength;
+              (await this.#otherEntryBytes(fileName, dirHandle, dirStat)) +
+              content.byteLength;
             if (totalAfter > this.maxBytes) {
               await rm(renameTo, { force: true }).catch(() => {});
               return false;
             }
             return true;
           } finally {
-            await rm(tmpPath, { force: true }).catch(() => {});
+            await rm(openTarget, { force: true }).catch(() => {});
           }
         });
       } finally {
@@ -274,41 +260,46 @@ export class TreeCache {
   }
 
   async #ensureVerifiedCacheDir(): Promise<Awaited<ReturnType<typeof open>>> {
-    // Reject symlinks in EVERY ancestor component from / down to cacheDir,
-    // creating missing components under root one level at a time with 0o700.
+    if (process.platform !== "darwin" && process.platform !== "linux") {
+      throw new Error("Secure tree-cache directory traversal is unavailable on this platform");
+    }
+    // Anchor traversal to held directory descriptors (/proc/self/fd/<fd> on Linux,
+    // /.vol/<dev>/<ino> on Darwin) and open every step with kernel no-symlink flags.
     const canonicalRoot = darwinAlias(path.resolve(this.root));
     const rootParts = canonicalRoot.split("/").filter(Boolean);
     if (rootParts.length === 0) {
       throw new Error(`Invalid tree cache root: ${this.root}`);
     }
     const allParts = [...rootParts, TREE_CACHE_DIR_NAME];
+    const dirFlags =
+      constants.O_RDONLY |
+      constants.O_DIRECTORY |
+      noFollowOpenFlag();
     const handles: Array<Awaited<ReturnType<typeof open>>> = [];
     try {
       let currentPath = "";
-      let parentHandle: Awaited<ReturnType<typeof open>> | undefined;
-      if (process.platform === "linux") {
-        parentHandle = await open(
-          "/",
-          constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-        );
-        handles.push(parentHandle);
-      }
+      let parentHandle = await open("/", dirFlags);
+      handles.push(parentHandle);
+      let parentStat = await parentHandle.stat();
 
       for (let i = 0; i < allParts.length; i++) {
         const part = allParts[i]!;
         currentPath += `/${part}`;
         const isManagedTarget = i >= rootParts.length - 1;
-        const stepTarget =
-          process.platform === "linux" && parentHandle
-            ? `/proc/self/fd/${parentHandle.fd}/${part}`
-            : currentPath;
+        const stepTarget = descriptorChildPath(parentHandle, parentStat, part);
 
         let st;
         try {
           st = await lstat(stepTarget);
         } catch (err) {
           if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-          await mkdir(stepTarget, { mode: 0o700 });
+          try {
+            await mkdir(stepTarget, { mode: 0o700 });
+          } catch (mkdirErr) {
+            if ((mkdirErr as NodeJS.ErrnoException).code !== "EEXIST") {
+              throw mkdirErr;
+            }
+          }
           st = await lstat(stepTarget);
         }
         if (st.isSymbolicLink() || !st.isDirectory()) {
@@ -317,10 +308,6 @@ export class TreeCache {
           );
         }
 
-        const dirFlags =
-          constants.O_RDONLY |
-          constants.O_DIRECTORY |
-          constants.O_NOFOLLOW;
         const h = await open(stepTarget, dirFlags);
         handles.push(h);
         const fdStat = await h.stat();
@@ -346,6 +333,7 @@ export class TreeCache {
           await h.chmod(0o700);
         }
         parentHandle = h;
+        parentStat = fdStat;
       }
 
       const finalHandle = handles.pop()!;
@@ -357,64 +345,49 @@ export class TreeCache {
     }
   }
 
-  async #withCrossProcessLock<T>(
-    dirFd: number,
-    resolvedCacheDir: string,
-    fn: () => Promise<T>,
-  ): Promise<T> {
-    const lockPath =
-      process.platform === "linux"
-        ? `/proc/self/fd/${dirFd}/${WRITE_LOCK_FILE}`
-        : path.join(resolvedCacheDir, WRITE_LOCK_FILE);
+  async #withCrossProcessLock(
+    dirHandle: Awaited<ReturnType<typeof open>>,
+    dirStat: { dev: number; ino: number },
+    fn: () => Promise<boolean>,
+  ): Promise<boolean> {
+    const lockPath = descriptorChildPath(dirHandle, dirStat, WRITE_LOCK_FILE);
     const lockFlags =
       constants.O_WRONLY |
       constants.O_CREAT |
       constants.O_EXCL |
-      constants.O_NOFOLLOW;
-    let acquired = false;
-    for (let attempt = 0; attempt < 40; attempt++) {
+      noFollowOpenFlag();
+    // Contenders never unlink an existing lock: only the exclusive creator
+    // unlinks its own lock in `finally`. This eliminates both the empty-PID
+    // window and any contender replacement-lock unlink race.
+    let lockHandle: Awaited<ReturnType<typeof open>> | undefined;
+    for (let attempt = 0; attempt < 200; attempt++) {
       try {
-        const lh = await open(lockPath, lockFlags, 0o600);
-        try {
-          await lh.writeFile(`${process.pid}\n`, "utf8");
-        } finally {
-          await lh.close();
-        }
-        acquired = true;
+        lockHandle = await open(lockPath, lockFlags, 0o600);
         break;
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-        try {
-          const raw = await readConfinedFile(
-            resolvedCacheDir,
-            path.join(resolvedCacheDir, WRITE_LOCK_FILE),
-            { maxBytes: 64, requireCurrentOwner: true },
-          );
-          const ownerPid = Number(raw.toString("utf8").trim());
-          if (!isProcessLive(ownerPid)) {
-            await rm(lockPath, { force: true }).catch(() => {});
-            continue;
-          }
-        } catch {
-          // Wait briefly if lock is mid-write.
-        }
-        await new Promise((r) => setTimeout(r, 10));
+        await new Promise((r) => setTimeout(r, 5));
       }
     }
-    if (!acquired) {
-      throw new Error("Timed out acquiring TreeCache write lock");
+    if (!lockHandle) {
+      return false;
     }
     try {
       return await fn();
     } finally {
+      await lockHandle.close().catch(() => {});
       await rm(lockPath, { force: true }).catch(() => {});
     }
   }
 
-  async #pruneStaleTempFiles(resolvedCacheDir: string = this.cacheDir): Promise<void> {
+  async #pruneStaleTempFiles(
+    dirHandle: Awaited<ReturnType<typeof open>>,
+    dirStat: { dev: number; ino: number },
+  ): Promise<void> {
+    const anchoredDir = descriptorDirPath(dirHandle, dirStat);
     let entries;
     try {
-      entries = await readdir(resolvedCacheDir, { withFileTypes: true });
+      entries = await readdir(anchoredDir, { withFileTypes: true });
     } catch {
       return;
     }
@@ -422,7 +395,7 @@ export class TreeCache {
       if (!entry.name.startsWith(".tmp-")) continue;
       const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
       if (!isProcessLive(pid)) {
-        await rm(path.join(resolvedCacheDir, entry.name), {
+        await rm(descriptorChildPath(dirHandle, dirStat, entry.name), {
           recursive: true,
           force: true,
         }).catch(() => {});
@@ -432,13 +405,14 @@ export class TreeCache {
 
   async #otherEntryBytes(
     replacingFile: string,
-    resolvedCacheDir: string = this.cacheDir,
+    dirHandle: Awaited<ReturnType<typeof open>>,
+    dirStat: { dev: number; ino: number },
   ): Promise<number> {
     let total = 0;
     for (const name of [SKILL_INDEX_CACHE_FILE, ARBOR_CACHE_FILE]) {
       if (name === replacingFile) continue;
       try {
-        const entryStat = await lstat(path.join(resolvedCacheDir, name));
+        const entryStat = await lstat(descriptorChildPath(dirHandle, dirStat, name));
         if (entryStat.isFile()) total += entryStat.size;
       } catch {
         // Absent or unreadable sibling does not reserve capacity.
@@ -452,19 +426,29 @@ export function treeCacheRoot(root?: string): string {
   return path.join(root ?? payloadCacheRoot(), TREE_CACHE_DIR_NAME);
 }
 
-async function assertSameDirectoryInode(
-  dirPath: string,
-  expected: { dev: number; ino: number },
-): Promise<void> {
-  const current = await lstat(dirPath);
-  if (
-    current.isSymbolicLink() ||
-    !current.isDirectory() ||
-    current.dev !== expected.dev ||
-    current.ino !== expected.ino
-  ) {
-    throw new Error(`Tree cache directory was replaced during write: ${dirPath}`);
+function noFollowOpenFlag(): number {
+  return process.platform === "darwin" ? DARWIN_O_NOFOLLOW_ANY : constants.O_NOFOLLOW;
+}
+
+function descriptorDirPath(
+  dirHandle: Awaited<ReturnType<typeof open>>,
+  dirStat: { dev: number; ino: number },
+): string {
+  if (process.platform === "linux") {
+    return `/proc/self/fd/${dirHandle.fd}`;
   }
+  if (process.platform === "darwin") {
+    return `/.vol/${dirStat.dev}/${dirStat.ino}`;
+  }
+  throw new Error("Descriptor-anchored directory path is unavailable on this platform");
+}
+
+function descriptorChildPath(
+  dirHandle: Awaited<ReturnType<typeof open>>,
+  dirStat: { dev: number; ino: number },
+  childName: string,
+): string {
+  return `${descriptorDirPath(dirHandle, dirStat)}/${childName}`;
 }
 
 async function serializeInProcess<T>(

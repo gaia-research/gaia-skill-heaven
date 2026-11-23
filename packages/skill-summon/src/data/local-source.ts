@@ -441,7 +441,8 @@ async function pathExistsOrSymlink(targetPath: string): Promise<boolean> {
     await lstat(targetPath);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ENOENT";
+    const code = (error as NodeJS.ErrnoException).code;
+    return code !== "ENOENT" && code !== "ENOTDIR";
   }
 }
 

@@ -18932,6 +18932,12 @@ var JevDecisionBackend = class {
         semantic: null
       };
     }
+    const fallbackOptions = overrideFloor !== void 0 && overrideFloor !== null ? {
+      ...options,
+      ranked: ranked.filter(
+        (hit) => hit.matchKind === "exact" || hit.score >= overrideFloor
+      )
+    } : options;
     const candidatesToEvaluate = floorGated.slice(0, this.maxCandidates);
     const candidateIds = candidatesToEvaluate.map((c) => c.doc.id);
     const choices = [...candidateIds, "none"];
@@ -18962,7 +18968,7 @@ var JevDecisionBackend = class {
     try {
       evalResult = await this.client.evaluate(state2, questions, { live: options.live });
     } catch (err) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -18970,7 +18976,7 @@ var JevDecisionBackend = class {
       };
     }
     if (!evalResult.ok) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -18979,7 +18985,7 @@ var JevDecisionBackend = class {
     }
     const answer = evalResult.answers.selection ?? evalResult.answers.relevance ?? Object.values(evalResult.answers)[0];
     if (!answer) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -19004,7 +19010,7 @@ var JevDecisionBackend = class {
     if (!isNone) {
       chosenHit = candidatesToEvaluate.find((h) => h.doc.id === choice);
       if (!chosenHit) {
-        const classic = decide(options);
+        const classic = decide(fallbackOptions);
         return {
           ...classic,
           backend: "fallback",
@@ -31002,7 +31008,8 @@ async function pathExistsOrSymlink(targetPath) {
     await lstat5(targetPath);
     return true;
   } catch (error2) {
-    return error2.code !== "ENOENT";
+    const code = error2.code;
+    return code !== "ENOENT" && code !== "ENOTDIR";
   }
 }
 function toProjectionBuckets(buckets) {
@@ -31357,6 +31364,7 @@ var ARBOR_CACHE_SCHEMA = "gaia.tree-cache-arbor/v1";
 var SKILL_INDEX_CACHE_FILE = "skill-index.json";
 var ARBOR_CACHE_FILE = "arbor-publication.json";
 var WRITE_LOCK_FILE = ".write.lock";
+var DARWIN_O_NOFOLLOW_ANY = 536870912;
 var inProcessWriteQueues = /* @__PURE__ */ new Map();
 var TreeCache = class {
   root;
@@ -31475,37 +31483,31 @@ var TreeCache = class {
       const dirHandle = await this.#ensureVerifiedCacheDir();
       try {
         const dirStat = await dirHandle.stat();
-        return await this.#withCrossProcessLock(dirHandle.fd, resolvedCacheDir, async () => {
-          await this.#pruneStaleTempFiles(resolvedCacheDir);
-          const otherBytes = await this.#otherEntryBytes(fileName, resolvedCacheDir);
+        return await this.#withCrossProcessLock(dirHandle, dirStat, async () => {
+          await this.#pruneStaleTempFiles(dirHandle, dirStat);
+          const otherBytes = await this.#otherEntryBytes(fileName, dirHandle, dirStat);
           if (otherBytes + content.byteLength > this.maxBytes) {
             return false;
           }
-          const targetPath = path8.join(resolvedCacheDir, fileName);
           const tmpName = `.tmp-${process.pid}-${randomUUID4()}`;
-          const tmpPath = path8.join(resolvedCacheDir, tmpName);
+          const openTarget = descriptorChildPath(dirHandle, dirStat, tmpName);
+          const renameTo = descriptorChildPath(dirHandle, dirStat, fileName);
+          const openFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | noFollowOpenFlag();
           try {
-            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
-            const openTarget = process.platform === "linux" ? `/proc/self/fd/${dirHandle.fd}/${tmpName}` : tmpPath;
-            const openFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | constants5.O_NOFOLLOW;
             const handle = await open5(openTarget, openFlags, 384);
             try {
               const handleStat = await handle.stat();
               const pathStat = await lstat7(openTarget);
               if (!handleStat.isFile() || pathStat.isSymbolicLink() || handleStat.dev !== pathStat.dev || handleStat.ino !== pathStat.ino) {
-                throw new Error(`Refusing unexpected temp file inode at ${tmpPath}`);
+                throw new Error(`Refusing unexpected temp file inode at ${tmpName}`);
               }
               await handle.chmod(384);
               await handle.writeFile(content);
             } finally {
               await handle.close();
             }
-            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
-            const renameFrom = process.platform === "linux" ? `/proc/self/fd/${dirHandle.fd}/${tmpName}` : tmpPath;
-            const renameTo = process.platform === "linux" ? `/proc/self/fd/${dirHandle.fd}/${fileName}` : targetPath;
-            await rename4(renameFrom, renameTo);
-            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
-            const totalAfter = await this.#otherEntryBytes(fileName, resolvedCacheDir) + content.byteLength;
+            await rename4(openTarget, renameTo);
+            const totalAfter = await this.#otherEntryBytes(fileName, dirHandle, dirStat) + content.byteLength;
             if (totalAfter > this.maxBytes) {
               await rm7(renameTo, { force: true }).catch(() => {
               });
@@ -31513,7 +31515,7 @@ var TreeCache = class {
             }
             return true;
           } finally {
-            await rm7(tmpPath, { force: true }).catch(() => {
+            await rm7(openTarget, { force: true }).catch(() => {
             });
           }
         });
@@ -31523,34 +31525,39 @@ var TreeCache = class {
     });
   }
   async #ensureVerifiedCacheDir() {
+    if (process.platform !== "darwin" && process.platform !== "linux") {
+      throw new Error("Secure tree-cache directory traversal is unavailable on this platform");
+    }
     const canonicalRoot = darwinAlias2(path8.resolve(this.root));
     const rootParts = canonicalRoot.split("/").filter(Boolean);
     if (rootParts.length === 0) {
       throw new Error(`Invalid tree cache root: ${this.root}`);
     }
     const allParts = [...rootParts, TREE_CACHE_DIR_NAME];
+    const dirFlags = constants5.O_RDONLY | constants5.O_DIRECTORY | noFollowOpenFlag();
     const handles = [];
     try {
       let currentPath = "";
-      let parentHandle;
-      if (process.platform === "linux") {
-        parentHandle = await open5(
-          "/",
-          constants5.O_RDONLY | constants5.O_DIRECTORY | constants5.O_NOFOLLOW
-        );
-        handles.push(parentHandle);
-      }
+      let parentHandle = await open5("/", dirFlags);
+      handles.push(parentHandle);
+      let parentStat = await parentHandle.stat();
       for (let i = 0; i < allParts.length; i++) {
         const part = allParts[i];
         currentPath += `/${part}`;
         const isManagedTarget = i >= rootParts.length - 1;
-        const stepTarget = process.platform === "linux" && parentHandle ? `/proc/self/fd/${parentHandle.fd}/${part}` : currentPath;
+        const stepTarget = descriptorChildPath(parentHandle, parentStat, part);
         let st;
         try {
           st = await lstat7(stepTarget);
         } catch (err) {
           if (err.code !== "ENOENT") throw err;
-          await mkdir6(stepTarget, { mode: 448 });
+          try {
+            await mkdir6(stepTarget, { mode: 448 });
+          } catch (mkdirErr) {
+            if (mkdirErr.code !== "EEXIST") {
+              throw mkdirErr;
+            }
+          }
           st = await lstat7(stepTarget);
         }
         if (st.isSymbolicLink() || !st.isDirectory()) {
@@ -31558,7 +31565,6 @@ var TreeCache = class {
             `Tree cache path component is not a regular directory: ${currentPath}`
           );
         }
-        const dirFlags = constants5.O_RDONLY | constants5.O_DIRECTORY | constants5.O_NOFOLLOW;
         const h = await open5(stepTarget, dirFlags);
         handles.push(h);
         const fdStat = await h.stat();
@@ -31576,6 +31582,7 @@ var TreeCache = class {
           await h.chmod(448);
         }
         parentHandle = h;
+        parentStat = fdStat;
       }
       const finalHandle = handles.pop();
       await Promise.all(handles.map((h) => h.close()));
@@ -31585,54 +31592,36 @@ var TreeCache = class {
       throw err;
     }
   }
-  async #withCrossProcessLock(dirFd, resolvedCacheDir, fn) {
-    const lockPath = process.platform === "linux" ? `/proc/self/fd/${dirFd}/${WRITE_LOCK_FILE}` : path8.join(resolvedCacheDir, WRITE_LOCK_FILE);
-    const lockFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | constants5.O_NOFOLLOW;
-    let acquired = false;
-    for (let attempt = 0; attempt < 40; attempt++) {
+  async #withCrossProcessLock(dirHandle, dirStat, fn) {
+    const lockPath = descriptorChildPath(dirHandle, dirStat, WRITE_LOCK_FILE);
+    const lockFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | noFollowOpenFlag();
+    let lockHandle;
+    for (let attempt = 0; attempt < 200; attempt++) {
       try {
-        const lh = await open5(lockPath, lockFlags, 384);
-        try {
-          await lh.writeFile(`${process.pid}
-`, "utf8");
-        } finally {
-          await lh.close();
-        }
-        acquired = true;
+        lockHandle = await open5(lockPath, lockFlags, 384);
         break;
       } catch (err) {
         if (err.code !== "EEXIST") throw err;
-        try {
-          const raw = await readConfinedFile(
-            resolvedCacheDir,
-            path8.join(resolvedCacheDir, WRITE_LOCK_FILE),
-            { maxBytes: 64, requireCurrentOwner: true }
-          );
-          const ownerPid = Number(raw.toString("utf8").trim());
-          if (!isProcessLive2(ownerPid)) {
-            await rm7(lockPath, { force: true }).catch(() => {
-            });
-            continue;
-          }
-        } catch {
-        }
-        await new Promise((r) => setTimeout(r, 10));
+        await new Promise((r) => setTimeout(r, 5));
       }
     }
-    if (!acquired) {
-      throw new Error("Timed out acquiring TreeCache write lock");
+    if (!lockHandle) {
+      return false;
     }
     try {
       return await fn();
     } finally {
+      await lockHandle.close().catch(() => {
+      });
       await rm7(lockPath, { force: true }).catch(() => {
       });
     }
   }
-  async #pruneStaleTempFiles(resolvedCacheDir = this.cacheDir) {
+  async #pruneStaleTempFiles(dirHandle, dirStat) {
+    const anchoredDir = descriptorDirPath(dirHandle, dirStat);
     let entries;
     try {
-      entries = await readdir5(resolvedCacheDir, { withFileTypes: true });
+      entries = await readdir5(anchoredDir, { withFileTypes: true });
     } catch {
       return;
     }
@@ -31640,7 +31629,7 @@ var TreeCache = class {
       if (!entry.name.startsWith(".tmp-")) continue;
       const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
       if (!isProcessLive2(pid)) {
-        await rm7(path8.join(resolvedCacheDir, entry.name), {
+        await rm7(descriptorChildPath(dirHandle, dirStat, entry.name), {
           recursive: true,
           force: true
         }).catch(() => {
@@ -31648,12 +31637,12 @@ var TreeCache = class {
       }
     }
   }
-  async #otherEntryBytes(replacingFile, resolvedCacheDir = this.cacheDir) {
+  async #otherEntryBytes(replacingFile, dirHandle, dirStat) {
     let total = 0;
     for (const name of [SKILL_INDEX_CACHE_FILE, ARBOR_CACHE_FILE]) {
       if (name === replacingFile) continue;
       try {
-        const entryStat = await lstat7(path8.join(resolvedCacheDir, name));
+        const entryStat = await lstat7(descriptorChildPath(dirHandle, dirStat, name));
         if (entryStat.isFile()) total += entryStat.size;
       } catch {
       }
@@ -31661,11 +31650,20 @@ var TreeCache = class {
     return total;
   }
 };
-async function assertSameDirectoryInode(dirPath, expected) {
-  const current = await lstat7(dirPath);
-  if (current.isSymbolicLink() || !current.isDirectory() || current.dev !== expected.dev || current.ino !== expected.ino) {
-    throw new Error(`Tree cache directory was replaced during write: ${dirPath}`);
+function noFollowOpenFlag() {
+  return process.platform === "darwin" ? DARWIN_O_NOFOLLOW_ANY : constants5.O_NOFOLLOW;
+}
+function descriptorDirPath(dirHandle, dirStat) {
+  if (process.platform === "linux") {
+    return `/proc/self/fd/${dirHandle.fd}`;
   }
+  if (process.platform === "darwin") {
+    return `/.vol/${dirStat.dev}/${dirStat.ino}`;
+  }
+  throw new Error("Descriptor-anchored directory path is unavailable on this platform");
+}
+function descriptorChildPath(dirHandle, dirStat, childName) {
+  return `${descriptorDirPath(dirHandle, dirStat)}/${childName}`;
 }
 async function serializeInProcess(key, fn) {
   const prev = inProcessWriteQueues.get(key) ?? Promise.resolve();
@@ -31787,7 +31785,10 @@ async function resolveIndex(options = {}) {
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   const expanded = expandSource(requested);
-  if (sameSource(expanded, DEFAULT_SKILL_SOURCE) || sameSource(expanded, canonicalTreeBaseUrl)) {
+  if (sameSource(expanded, DEFAULT_SKILL_SOURCE)) {
+    return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
+  }
+  if (sameSource(expanded, canonicalTreeBaseUrl)) {
     return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
@@ -31962,7 +31963,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
   }
   try {
     const cached4 = await cache.readSkillIndex();
-    if (cached4 && (sameSource(cached4.source, treeBaseUrl) || sameSource(cached4.source, DEFAULT_SKILL_SOURCE))) {
+    if (cached4 && sameSource(cached4.source, treeBaseUrl)) {
       return {
         index: cached4.index,
         source: treeBaseUrl,
@@ -40698,13 +40699,16 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   const inspectFileUrl = pathToFileURL2(path12.join(localSkillDir, "SKILL.md")).href;
   const resident = [...ctx.session.skills].reverse().find((record4) => record4.id === skill.id && record4.sourceUrl === localUrl);
   if (resident && await isResidentPayload(ctx.session, resident.path)) {
+    const residentSnapshot = await snapshotLocalSkillDirectory(
+      ctx.session.root,
+      resident.path
+    );
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
-      const payloadGate = await checkPayloadInvocation(
-        resident.path,
+      const payloadGate = checkPayloadInvocationFromSnapshot(
+        residentSnapshot,
         skill,
         doc,
         ctx,
-        ctx.session.root,
         true
       );
       if (payloadGate) {
@@ -40716,7 +40720,26 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
         };
       }
     }
-    if (!mode.materialize) return null;
+    if (residentSnapshot.error !== void 0 || residentSnapshot.digest === void 0) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not read resident SKILL.md for '${skill.id}': ${residentSnapshot.error ?? "unreadable"}`
+      };
+    }
+    if (!mode.materialize) {
+      mode.onCommit?.(residentSnapshot.digest);
+      return null;
+    }
+    if (mode.pinnedCommit !== void 0 && residentSnapshot.digest !== mode.pinnedCommit) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Resident skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`
+      };
+    }
     const base2 = {
       ...installedTrust(skill),
       id: skill.id,
@@ -40750,49 +40773,26 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
     };
   }
   const confinedRoot = ctx.localRepoRoot ?? localSkillDir;
-  try {
-    await assertConfinedPath(confinedRoot, localSkillDir, "Local skill directory");
-    const dirStat = await lstat13(localSkillDir);
-    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Local skill path is not a regular directory: ${localSkillDir}`
-      };
-    }
-    await readConfinedFile(confinedRoot, path12.join(localSkillDir, "SKILL.md"));
-  } catch (error2) {
+  const localSnapshot = await snapshotLocalSkillDirectory(confinedRoot, localSkillDir);
+  if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    const payloadGate = checkPayloadInvocationFromSnapshot(
+      localSnapshot,
+      skill,
+      doc,
+      ctx
+    );
+    if (payloadGate) return payloadGate;
+  }
+  if (localSnapshot.error !== void 0 || localSnapshot.digest === void 0) {
     return {
       ok: false,
       installed: [],
       suites: [],
-      reason: `Could not read local SKILL.md for '${skill.id}': ${errorMessage7(error2)}`
+      reason: `Could not read local SKILL.md for '${skill.id}': ${localSnapshot.error ?? "unreadable"}`
     };
   }
-  if (ctx.inspectPayloadInvocation?.(skill.id)) {
-    const payloadGate = await checkPayloadInvocation(
-      localSkillDir,
-      skill,
-      doc,
-      ctx,
-      confinedRoot
-    );
-    if (payloadGate) return payloadGate;
-  }
   if (!mode.materialize) {
-    let dirDigest;
-    try {
-      dirDigest = await computeLocalSkillDirDigest(confinedRoot, localSkillDir);
-    } catch (error2) {
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Could not snapshot local suite root '${skill.id}': ${errorMessage7(error2)}`
-      };
-    }
-    mode.onCommit?.(dirDigest);
+    mode.onCommit?.(localSnapshot.digest);
     return null;
   }
   const safeId = skill.id.replaceAll("/", "__");
@@ -40809,21 +40809,13 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
       reason: `Could not materialize ${localSkillDir}: ${errorMessage7(error2)}`
     };
   }
-  if (mode.pinnedCommit !== void 0) {
-    let materializedDigest;
-    try {
-      materializedDigest = await computeLocalSkillDirDigest(ctx.session.root, destDir);
-    } catch (error2) {
-      await rm8(destDir, { recursive: true, force: true }).catch(() => {
-      });
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Could not verify materialized local suite root '${skill.id}': ${errorMessage7(error2)}`
-      };
-    }
-    if (materializedDigest !== mode.pinnedCommit) {
+  const expectedDigest = mode.pinnedCommit ?? (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : void 0);
+  if (expectedDigest !== void 0) {
+    const materializedSnapshot = await snapshotLocalSkillDirectory(
+      ctx.session.root,
+      destDir
+    );
+    if (materializedSnapshot.error !== void 0 || materializedSnapshot.digest !== expectedDigest) {
       await rm8(destDir, { recursive: true, force: true }).catch(() => {
       });
       return {
@@ -40867,37 +40859,104 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
   return { ok: true, installed: [installedSkill], suites: [] };
 }
-async function computeLocalSkillDirDigest(confinedRoot, skillDir) {
-  const hash = createHash9("sha256");
-  async function walk(currentDir, relPrefix) {
-    const dirStat = await lstat13(currentDir);
+async function snapshotLocalSkillDirectory(confinedRoot, skillDir) {
+  const skillFile = path12.join(skillDir, "SKILL.md");
+  try {
+    await assertConfinedPath(confinedRoot, skillDir, "Local skill directory");
+    const dirStat = await lstat13(skillDir);
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-      throw new Error(`Not a regular directory: ${currentDir}`);
+      return {
+        uninspectable: "SKILL.md could not be read",
+        error: `Local skill path is not a regular directory: ${skillDir}`
+      };
     }
-    const entries = (await readdir7(currentDir, { withFileTypes: true })).sort(
-      (a, b) => a.name.localeCompare(b.name)
-    );
-    for (const entry of entries) {
-      if (entry.name === ".git") continue;
-      const fullPath = path12.join(currentDir, entry.name);
-      const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) {
-        throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
-      }
-      if (entry.isDirectory()) {
-        hash.update(`D:${relPath}\0`, "utf8");
-        await walk(fullPath, relPath);
-      } else if (entry.isFile()) {
-        const bytes = await readConfinedFile(confinedRoot, fullPath);
-        hash.update(`F:${relPath}:${bytes.byteLength}\0`, "utf8");
-        hash.update(bytes);
-      } else {
-        throw new Error(`Refusing non-regular entry in skill directory: ${fullPath}`);
-      }
+    try {
+      await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
+    } catch {
+      return {
+        uninspectable: "SKILL.md resolves outside the skill directory",
+        error: "SKILL.md resolves outside the skill directory"
+      };
     }
+    const skillStat = await lstat13(skillFile);
+    if (!skillStat.isFile()) {
+      return {
+        uninspectable: "SKILL.md is not a regular file",
+        error: "SKILL.md is not a regular file"
+      };
+    }
+  } catch (error2) {
+    return {
+      uninspectable: "SKILL.md could not be read",
+      error: errorMessage7(error2)
+    };
   }
-  await walk(skillDir, "");
-  return hash.digest("hex");
+  const hash = createHash9("sha256");
+  let skillMdText;
+  try {
+    async function walk(currentDir, relPrefix) {
+      const dirStat = await lstat13(currentDir);
+      if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+        throw new Error(`Not a regular directory: ${currentDir}`);
+      }
+      const entries = (await readdir7(currentDir, { withFileTypes: true })).sort(
+        (a, b) => a.name.localeCompare(b.name)
+      );
+      for (const entry of entries) {
+        if (entry.name === ".git") continue;
+        const fullPath = path12.join(currentDir, entry.name);
+        const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        if (entry.isSymbolicLink()) {
+          throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
+        }
+        if (entry.isDirectory()) {
+          hash.update(`D:${relPath}\0`, "utf8");
+          await walk(fullPath, relPath);
+        } else if (entry.isFile()) {
+          const bytes = await readConfinedFile(confinedRoot, fullPath);
+          hash.update(`F:${relPath}:${bytes.byteLength}\0`, "utf8");
+          hash.update(bytes);
+          if (relPath === "SKILL.md") {
+            skillMdText = bytes.toString("utf8");
+          }
+        } else {
+          throw new Error(`Refusing non-regular entry in skill directory: ${fullPath}`);
+        }
+      }
+    }
+    await walk(skillDir, "");
+    if (skillMdText === void 0) {
+      return {
+        uninspectable: "SKILL.md could not be read",
+        error: "SKILL.md could not be read"
+      };
+    }
+    return {
+      digest: hash.digest("hex"),
+      skillMdText
+    };
+  } catch (error2) {
+    return {
+      uninspectable: "SKILL.md could not be read",
+      error: errorMessage7(error2)
+    };
+  }
+}
+function checkPayloadInvocationFromSnapshot(snapshot, skill, doc, ctx, resident) {
+  const uninspectable = snapshot.uninspectable ?? (snapshot.skillMdText === void 0 ? "SKILL.md could not be read" : void 0);
+  const frontmatter = snapshot.skillMdText !== void 0 ? readSkillFrontmatter(snapshot.skillMdText) : {};
+  const outcome = checkMaterializeGate(
+    { ...skill, frontmatter },
+    doc,
+    ctx,
+    true,
+    uninspectable,
+    resident
+  );
+  if (outcome === null && uninspectable !== void 0) {
+    return { ok: false, installed: [], suites: [], reason: uninspectable };
+  }
+  return outcome;
 }
 function installedTrust(skill) {
   const publishedTrust = trustFields(skill);

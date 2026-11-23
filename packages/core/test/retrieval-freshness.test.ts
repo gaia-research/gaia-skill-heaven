@@ -415,6 +415,17 @@ describe("planFreshnessIssueAction (idempotency and duplicate prevention)", () =
       expect(action.body).toContain("## Bundled last-resort snapshot refresh procedure");
       expect(action.body).not.toContain("build-skill-index.ts");
     }
+
+    // A body that has only the heading without the full refresh instructions must also be updated.
+    const headingOnlyBody = rendered.body.slice(
+      0,
+      rendered.body.indexOf("## Bundled last-resort snapshot refresh procedure") +
+        "## Bundled last-resort snapshot refresh procedure".length,
+    );
+    const headingOnlyAction = planFreshnessIssueAction(report, [
+      { number: 220, title: rendered.title, body: headingOnlyBody, state: "open" },
+    ]);
+    expect(headingOnlyAction.kind).toBe("update");
   });
 });
 

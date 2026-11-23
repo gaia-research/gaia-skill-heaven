@@ -222,6 +222,16 @@ export class JevDecisionBackend implements DecisionBackend {
       };
     }
 
+    const fallbackOptions: DecisionOptions =
+      overrideFloor !== undefined && overrideFloor !== null
+        ? {
+            ...options,
+            ranked: ranked.filter(
+              (hit) => hit.matchKind === "exact" || hit.score >= overrideFloor,
+            ),
+          }
+        : options;
+
     // 2. Prepare bounded evaluation for Jev
     const candidatesToEvaluate = floorGated.slice(0, this.maxCandidates);
     const candidateIds = candidatesToEvaluate.map((c) => c.doc.id);
@@ -258,7 +268,7 @@ export class JevDecisionBackend implements DecisionBackend {
     try {
       evalResult = await this.client.evaluate(state, questions, { live: options.live });
     } catch (err) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -267,7 +277,7 @@ export class JevDecisionBackend implements DecisionBackend {
     }
 
     if (!evalResult.ok) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -282,7 +292,7 @@ export class JevDecisionBackend implements DecisionBackend {
       Object.values(evalResult.answers)[0];
 
     if (!answer) {
-      const classic = decide(options);
+      const classic = decide(fallbackOptions);
       return {
         ...classic,
         backend: "fallback",
@@ -313,7 +323,7 @@ export class JevDecisionBackend implements DecisionBackend {
     if (!isNone) {
       chosenHit = candidatesToEvaluate.find((h) => h.doc.id === choice);
       if (!chosenHit) {
-        const classic = decide(options);
+        const classic = decide(fallbackOptions);
         return {
           ...classic,
           backend: "fallback",

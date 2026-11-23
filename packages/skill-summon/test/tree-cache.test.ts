@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import { lstat, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import { buildSkillIndex, sha256, type ArborPublicationDocuments, type SkillIndex } from "skill-zero";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +10,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TreeCache, treeCacheRoot } from "../src/data/tree-cache.js";
 import { readConfinedFile } from "../src/data/confined-file.js";
 import { payloadCacheRoot } from "../src/summon/payload-cache.js";
+
+const execFileAsync = promisify(execFile);
 
 const tempDirs: string[] = [];
 
@@ -201,5 +205,48 @@ describe("TreeCache (P3-confined persisted Tree reads)", () => {
     await expect(
       readConfinedFile(boundedDir, boundedFile, { maxBytes: 15 }),
     ).rejects.toThrow(/exceeds maximum allowed size/);
+
+    // Multi-process race: 4 separate OS processes concurrently initialize a missing root/cacheDir
+    // and race index + Arbor writes under tightMax. None may fail with EEXIST and total bytes on disk must stay <= tightMax.
+    const mpBase = await makeTempRoot();
+    const mpRoot = path.join(mpBase, "uninitialized-mp-root");
+    const tsxCli = path.resolve(import.meta.dirname, "../../../node_modules/tsx/dist/cli.mjs");
+    const treeCacheModule = path.resolve(import.meta.dirname, "../src/data/tree-cache.ts");
+    const workerScript = path.join(mpBase, "worker.mts");
+    await writeFile(
+      workerScript,
+      [
+        `import { TreeCache } from ${JSON.stringify(treeCacheModule)};`,
+        `const root = process.argv[2]!;`,
+        `const maxBytes = Number(process.argv[3]!);`,
+        `const kind = process.argv[4]!;`,
+        `const payload = JSON.parse(process.argv[5]!);`,
+        `const cache = new TreeCache({ root, maxBytes });`,
+        `const ok = kind === "index"`,
+        `  ? await cache.writeSkillIndex(payload, "https://gaiaskilltree.com")`,
+        `  : await cache.writeArborPublication(payload, "https://gaiaskilltree.com");`,
+        `console.log(JSON.stringify({ ok }));`,
+      ].join("\n"),
+      "utf8",
+    );
+    const mpResults = await Promise.all([
+      execFileAsync(process.execPath, [tsxCli, workerScript, mpRoot, String(tightMax), "index", JSON.stringify(index)]),
+      execFileAsync(process.execPath, [tsxCli, workerScript, mpRoot, String(tightMax), "arbor", JSON.stringify(makeArborDocs())]),
+      execFileAsync(process.execPath, [tsxCli, workerScript, mpRoot, String(tightMax), "index", JSON.stringify(index)]),
+      execFileAsync(process.execPath, [tsxCli, workerScript, mpRoot, String(tightMax), "arbor", JSON.stringify(makeArborDocs())]),
+    ]);
+    for (const r of mpResults) {
+      expect(JSON.parse(r.stdout.trim())).toHaveProperty("ok");
+    }
+    const mpCacheDir = path.join(mpRoot, "tree-cache");
+    const mpFiles = await readdir(mpCacheDir);
+    let totalMpBytes = 0;
+    for (const f of mpFiles) {
+      if (f === "skill-index.json" || f === "arbor-publication.json") {
+        totalMpBytes += (await stat(path.join(mpCacheDir, f))).size;
+      }
+    }
+    expect(totalMpBytes).toBeGreaterThan(0);
+    expect(totalMpBytes).toBeLessThanOrEqual(tightMax);
   });
 });

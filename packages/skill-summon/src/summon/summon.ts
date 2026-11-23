@@ -1601,13 +1601,16 @@ async function runLocalRepoSkillFlow(
     .reverse()
     .find((record) => record.id === skill.id && record.sourceUrl === localUrl);
   if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+    const residentSnapshot = await snapshotLocalSkillDirectory(
+      ctx.session.root,
+      resident.path,
+    );
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
-      const payloadGate = await checkPayloadInvocation(
-        resident.path,
+      const payloadGate = checkPayloadInvocationFromSnapshot(
+        residentSnapshot,
         skill,
         doc,
         ctx,
-        ctx.session.root,
         true,
       );
       if (payloadGate) {
@@ -1619,7 +1622,29 @@ async function runLocalRepoSkillFlow(
         };
       }
     }
-    if (!mode.materialize) return null;
+    if (residentSnapshot.error !== undefined || residentSnapshot.digest === undefined) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not read resident SKILL.md for '${skill.id}': ${residentSnapshot.error ?? "unreadable"}`,
+      };
+    }
+    if (!mode.materialize) {
+      mode.onCommit?.(residentSnapshot.digest);
+      return null;
+    }
+    if (
+      mode.pinnedCommit !== undefined &&
+      residentSnapshot.digest !== mode.pinnedCommit
+    ) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Resident skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
+      };
+    }
     const base: Omit<InstalledSkill, "card"> = {
       ...installedTrust(skill),
       id: skill.id,
@@ -1654,51 +1679,27 @@ async function runLocalRepoSkillFlow(
   }
 
   const confinedRoot = ctx.localRepoRoot ?? localSkillDir;
-  try {
-    await assertConfinedPath(confinedRoot, localSkillDir, "Local skill directory");
-    const dirStat = await lstat(localSkillDir);
-    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Local skill path is not a regular directory: ${localSkillDir}`,
-      };
-    }
-    await readConfinedFile(confinedRoot, path.join(localSkillDir, "SKILL.md"));
-  } catch (error) {
+  const localSnapshot = await snapshotLocalSkillDirectory(confinedRoot, localSkillDir);
+  if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    const payloadGate = checkPayloadInvocationFromSnapshot(
+      localSnapshot,
+      skill,
+      doc,
+      ctx,
+    );
+    if (payloadGate) return payloadGate;
+  }
+  if (localSnapshot.error !== undefined || localSnapshot.digest === undefined) {
     return {
       ok: false,
       installed: [],
       suites: [],
-      reason: `Could not read local SKILL.md for '${skill.id}': ${errorMessage(error)}`,
+      reason: `Could not read local SKILL.md for '${skill.id}': ${localSnapshot.error ?? "unreadable"}`,
     };
   }
 
-  if (ctx.inspectPayloadInvocation?.(skill.id)) {
-    const payloadGate = await checkPayloadInvocation(
-      localSkillDir,
-      skill,
-      doc,
-      ctx,
-      confinedRoot,
-    );
-    if (payloadGate) return payloadGate;
-  }
-
   if (!mode.materialize) {
-    let dirDigest: string;
-    try {
-      dirDigest = await computeLocalSkillDirDigest(confinedRoot, localSkillDir);
-    } catch (error) {
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Could not snapshot local suite root '${skill.id}': ${errorMessage(error)}`,
-      };
-    }
-    mode.onCommit?.(dirDigest);
+    mode.onCommit?.(localSnapshot.digest);
     return null;
   }
 
@@ -1717,20 +1718,18 @@ async function runLocalRepoSkillFlow(
     };
   }
 
-  if (mode.pinnedCommit !== undefined) {
-    let materializedDigest: string;
-    try {
-      materializedDigest = await computeLocalSkillDirDigest(ctx.session.root, destDir);
-    } catch (error) {
-      await rm(destDir, { recursive: true, force: true }).catch(() => {});
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Could not verify materialized local suite root '${skill.id}': ${errorMessage(error)}`,
-      };
-    }
-    if (materializedDigest !== mode.pinnedCommit) {
+  const expectedDigest =
+    mode.pinnedCommit ??
+    (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : undefined);
+  if (expectedDigest !== undefined) {
+    const materializedSnapshot = await snapshotLocalSkillDirectory(
+      ctx.session.root,
+      destDir,
+    );
+    if (
+      materializedSnapshot.error !== undefined ||
+      materializedSnapshot.digest !== expectedDigest
+    ) {
       await rm(destDir, { recursive: true, force: true }).catch(() => {});
       return {
         ok: false,
@@ -1775,40 +1774,125 @@ async function runLocalRepoSkillFlow(
   return { ok: true, installed: [installedSkill], suites: [] };
 }
 
-async function computeLocalSkillDirDigest(
+type LocalSkillDirectorySnapshot = {
+  digest?: string | undefined;
+  skillMdText?: string | undefined;
+  uninspectable?: string | undefined;
+  error?: string | undefined;
+};
+
+async function snapshotLocalSkillDirectory(
   confinedRoot: string,
   skillDir: string,
-): Promise<string> {
-  const hash = createHash("sha256");
-  async function walk(currentDir: string, relPrefix: string): Promise<void> {
-    const dirStat = await lstat(currentDir);
+): Promise<LocalSkillDirectorySnapshot> {
+  const skillFile = path.join(skillDir, "SKILL.md");
+  try {
+    await assertConfinedPath(confinedRoot, skillDir, "Local skill directory");
+    const dirStat = await lstat(skillDir);
     if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-      throw new Error(`Not a regular directory: ${currentDir}`);
+      return {
+        uninspectable: "SKILL.md could not be read",
+        error: `Local skill path is not a regular directory: ${skillDir}`,
+      };
     }
-    const entries = (await readdir(currentDir, { withFileTypes: true })).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-    for (const entry of entries) {
-      if (entry.name === ".git") continue;
-      const fullPath = path.join(currentDir, entry.name);
-      const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) {
-        throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
-      }
-      if (entry.isDirectory()) {
-        hash.update(`D:${relPath}\0`, "utf8");
-        await walk(fullPath, relPath);
-      } else if (entry.isFile()) {
-        const bytes = await readConfinedFile(confinedRoot, fullPath);
-        hash.update(`F:${relPath}:${bytes.byteLength}\0`, "utf8");
-        hash.update(bytes);
-      } else {
-        throw new Error(`Refusing non-regular entry in skill directory: ${fullPath}`);
-      }
+    try {
+      await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
+    } catch {
+      return {
+        uninspectable: "SKILL.md resolves outside the skill directory",
+        error: "SKILL.md resolves outside the skill directory",
+      };
     }
+    const skillStat = await lstat(skillFile);
+    if (!skillStat.isFile()) {
+      return {
+        uninspectable: "SKILL.md is not a regular file",
+        error: "SKILL.md is not a regular file",
+      };
+    }
+  } catch (error) {
+    return {
+      uninspectable: "SKILL.md could not be read",
+      error: errorMessage(error),
+    };
   }
-  await walk(skillDir, "");
-  return hash.digest("hex");
+
+  const hash = createHash("sha256");
+  let skillMdText: string | undefined;
+  try {
+    async function walk(currentDir: string, relPrefix: string): Promise<void> {
+      const dirStat = await lstat(currentDir);
+      if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+        throw new Error(`Not a regular directory: ${currentDir}`);
+      }
+      const entries = (await readdir(currentDir, { withFileTypes: true })).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      );
+      for (const entry of entries) {
+        if (entry.name === ".git") continue;
+        const fullPath = path.join(currentDir, entry.name);
+        const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        if (entry.isSymbolicLink()) {
+          throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
+        }
+        if (entry.isDirectory()) {
+          hash.update(`D:${relPath}\0`, "utf8");
+          await walk(fullPath, relPath);
+        } else if (entry.isFile()) {
+          const bytes = await readConfinedFile(confinedRoot, fullPath);
+          hash.update(`F:${relPath}:${bytes.byteLength}\0`, "utf8");
+          hash.update(bytes);
+          if (relPath === "SKILL.md") {
+            skillMdText = bytes.toString("utf8");
+          }
+        } else {
+          throw new Error(`Refusing non-regular entry in skill directory: ${fullPath}`);
+        }
+      }
+    }
+    await walk(skillDir, "");
+    if (skillMdText === undefined) {
+      return {
+        uninspectable: "SKILL.md could not be read",
+        error: "SKILL.md could not be read",
+      };
+    }
+    return {
+      digest: hash.digest("hex"),
+      skillMdText,
+    };
+  } catch (error) {
+    return {
+      uninspectable: "SKILL.md could not be read",
+      error: errorMessage(error),
+    };
+  }
+}
+
+function checkPayloadInvocationFromSnapshot(
+  snapshot: LocalSkillDirectorySnapshot,
+  skill: NamedSkill,
+  doc: IndexedSkill | undefined,
+  ctx: InstallContext,
+  resident?: true,
+): InstallOutcome | null {
+  const uninspectable =
+    snapshot.uninspectable ??
+    (snapshot.skillMdText === undefined ? "SKILL.md could not be read" : undefined);
+  const frontmatter =
+    snapshot.skillMdText !== undefined ? readSkillFrontmatter(snapshot.skillMdText) : {};
+  const outcome = checkMaterializeGate(
+    { ...skill, frontmatter },
+    doc,
+    ctx,
+    true,
+    uninspectable,
+    resident,
+  );
+  if (outcome === null && uninspectable !== undefined) {
+    return { ok: false, installed: [], suites: [], reason: uninspectable };
+  }
+  return outcome;
 }
 
 function installedTrust(

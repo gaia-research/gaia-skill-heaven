@@ -185,10 +185,10 @@ export async function resolveIndex(
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   const expanded = expandSource(requested);
-  if (
-    sameSource(expanded, DEFAULT_SKILL_SOURCE) ||
-    sameSource(expanded, canonicalTreeBaseUrl)
-  ) {
+  if (sameSource(expanded, DEFAULT_SKILL_SOURCE)) {
+    return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
+  }
+  if (sameSource(expanded, canonicalTreeBaseUrl)) {
     return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
@@ -404,11 +404,7 @@ async function resolveDefaultTreeIndex(
   // (c) Persisted Tree cache in `payloadCacheRoot()/tree-cache`.
   try {
     const cached = await cache.readSkillIndex();
-    if (
-      cached &&
-      (sameSource(cached.source, treeBaseUrl) ||
-        sameSource(cached.source, DEFAULT_SKILL_SOURCE))
-    ) {
+    if (cached && sameSource(cached.source, treeBaseUrl)) {
       return {
         index: cached.index,
         source: treeBaseUrl,

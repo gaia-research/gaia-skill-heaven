@@ -412,8 +412,14 @@ export function planFreshnessIssueAction(
 
   const existingFp = extractFreshnessFingerprint(canonical.body);
   const existingBody = canonical.body ?? "";
+  const procedureHeading = "## Bundled last-resort snapshot refresh procedure";
+  const renderedProcedureIndex = rendered.body.indexOf(procedureHeading);
+  const expectedProcedureSection =
+    renderedProcedureIndex >= 0
+      ? rendered.body.slice(renderedProcedureIndex)
+      : procedureHeading;
   const hasCurrentProcedure =
-    existingBody.includes("## Bundled last-resort snapshot refresh procedure") &&
+    existingBody.includes(expectedProcedureSection) &&
     !existingBody.includes("build-skill-index.ts");
   if (
     existingFp === rendered.fingerprint &&
