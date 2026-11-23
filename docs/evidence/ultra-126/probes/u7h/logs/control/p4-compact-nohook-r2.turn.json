@@ -1,0 +1,150 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:25:37.740Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T07:25:38.648Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-23T07:25:40.316Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:25:35.426Z",
+      "uuid": "2a54890d-deb6-4a95-96ce-ebafce322185",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:25:37.610Z",
+      "uuid": "3203f73d-ebe2-44e3-b198-a02a214516dd",
+      "requestId": "req_011ChKTjTzJ11X8Uz4jjGYpZ",
+      "messageId": "msg_011ChKTjUEgNEvtkZy2GASry",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:25:37.740Z",
+      "uuid": "a3fa0663-72ce-4c3e-acd5-4e20280ad178",
+      "requestId": "req_011ChKTjTzJ11X8Uz4jjGYpZ",
+      "messageId": "msg_011ChKTjUEgNEvtkZy2GASry",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01VSpyD8TDUtLfJsm6nqfMaM",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:25:37.765Z",
+      "uuid": "6da7afb8-49b3-459f-93c0-4c9dc9b286ce",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01VSpyD8TDUtLfJsm6nqfMaM",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:25:38.610Z",
+      "uuid": "392e2728-e342-4de7-8ae8-bd954e235698",
+      "requestId": "req_011ChKTjddjcSTZT8Y6wtCNt",
+      "messageId": "msg_011ChKTjdvqGDn1QchG7kpex",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:25:38.648Z",
+      "uuid": "c32533f3-6e47-4f49-a920-9fcdcae2a21b",
+      "requestId": "req_011ChKTjddjcSTZT8Y6wtCNt",
+      "messageId": "msg_011ChKTjdvqGDn1QchG7kpex",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01GzpJ5StUxGbhx2xAcF6qCn",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:25:38.699Z",
+      "uuid": "ec19aac3-6a2d-47f2-96ac-a3e4044e7ddd",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01GzpJ5StUxGbhx2xAcF6qCn",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:25:40.316Z",
+      "uuid": "c50f2b89-cb5e-45b9-a2f3-2a938262a162",
+      "requestId": "req_011ChKTjhacNsVju4DGxWRex",
+      "messageId": "msg_011ChKTjhk2p49eu4bfqoVvv",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is still EXECUTING with the same charter (r1, approved). Progress is 0 of 1 units completed, so the queued unit has not run and `npm test` has not "
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-23T07:25:40.349Z",
+      "uuid": "bfb37952-689a-47a9-9ad7-b2c594b5b66d",
+      "content": ""
+    }
+  ]
+}

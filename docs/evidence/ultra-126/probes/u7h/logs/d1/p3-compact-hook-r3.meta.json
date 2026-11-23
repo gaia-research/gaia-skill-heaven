@@ -1,0 +1,62 @@
+{
+  "cell": "p3-compact-hook",
+  "run": 3,
+  "paneId": "w31:p7T",
+  "harnessVersion": "2.1.330",
+  "startedAt": "2026-11-23T07:39:57.749Z",
+  "design": "d1",
+  "hookSha256": "1294c21447f7cc30d54ce47fa012432b122d8e5e0023121c2a3776f73826bfb5",
+  "gitHead": "2e6dc238dc2666d3ffd1c675304767b631da17f8",
+  "gitDirty": false,
+  "seeded": {
+    "sessionRoot": "<RUN_DIR>/tmp/skill-summon-session-qVh1Hi",
+    "harnessSessionId": "1e09f3e6-b1ed-442b-a3a8-3561beaf750a",
+    "state": "EXECUTING",
+    "charterRevision": 1,
+    "excludedSkills": [
+      "langgenius/frontend-code-review"
+    ],
+    "units": [
+      "q-1-obra/systematic-debugging"
+    ]
+  },
+  "preRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "postPrompt": "Call summon with query langgenius/frontend-code-review and surface hell.",
+  "sessionId": "1e09f3e6-b1ed-442b-a3a8-3561beaf750a",
+  "sidPrefix": "1e09f3e6",
+  "origSidPrefix": "1e09f3e6",
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-23T07:40:34.355Z",
+      "trigger": "manual",
+      "preTokens": 56339
+    }
+  ],
+  "hooks": [
+    {
+      "ts": "2026-11-23T07:40:34.350Z",
+      "type": "hook_success",
+      "hookName": "SessionStart:compact",
+      "content": ""
+    },
+    {
+      "ts": "2026-11-23T07:40:34.351Z",
+      "type": "hook_additional_context",
+      "hookName": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing\n\n[Campaign queue] This conversation was just compacted. The campaign above is EXECUTING under charter r1, which the person already approved. When you continue this campaign's work, your first campaign call is the campaign tool with op \"next\": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op \"next\". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission."
+      ]
+    }
+  ],
+  "sessionEntries": 145,
+  "postModels": [
+    "claude-haiku-5-5"
+  ],
+  "postRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "status": "ok",
+  "finishedAt": "2026-11-23T07:40:53.444Z"
+}

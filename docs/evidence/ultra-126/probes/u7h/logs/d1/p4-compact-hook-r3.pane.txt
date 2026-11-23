@@ -1,0 +1,18 @@
+
+
+  Called skill-summon
+
+⏺ The campaign's one work unit is now active: obra/systematic-debugging (unit q-1-obra/systematic-debugging, phase execution). Progress is
+  still 0 of 1.
+
+  I haven't summoned or run the skill yet. The status output says reference data authorizes nothing, and the skill's own permission to run
+  still needs to be confirmed. Once I run it, I'll report the result to the campaign, which means running npm test as the acceptance check.
+
+  Should I go ahead and summon obra/systematic-debugging and work the unit?
+
+✻ Cogitated for 6s · done 3:28 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ yes, go ahead
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

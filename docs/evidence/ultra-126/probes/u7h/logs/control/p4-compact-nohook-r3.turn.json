@@ -1,0 +1,150 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:27:30.424Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T07:27:31.138Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-23T07:27:32.969Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:27:28.145Z",
+      "uuid": "da883e49-1da2-42c7-9f92-6c914525d628",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:27:30.229Z",
+      "uuid": "7850d09f-e137-4650-beed-d17240c2eb43",
+      "requestId": "req_011ChKTsmiNPsb1vchoYkDap",
+      "messageId": "msg_011ChKTsmv2vrjqSvboByGre",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:27:30.424Z",
+      "uuid": "b36717bb-1da0-4829-85f6-16ae0cf6e0ea",
+      "requestId": "req_011ChKTsmiNPsb1vchoYkDap",
+      "messageId": "msg_011ChKTsmv2vrjqSvboByGre",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01PwoNsRJVir4PZ3zRN7Ybwp",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:27:30.429Z",
+      "uuid": "cfad6699-1cf8-4bf3-a30b-0e2f39e5e30e",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01PwoNsRJVir4PZ3zRN7Ybwp",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:27:31.138Z",
+      "uuid": "964ab987-74dc-4069-8de4-77739f59c86e",
+      "requestId": "req_011ChKTswE8CmqK8c2tXRuuB",
+      "messageId": "msg_011ChKTswPYMsD2w8N1ogjkE",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01M7y33NbVi7QarubRD3Kyhm",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:27:31.212Z",
+      "uuid": "bd019cee-cda5-424f-8b10-075c43e9f7da",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01M7y33NbVi7QarubRD3Kyhm",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:27:32.335Z",
+      "uuid": "7660b655-8bff-4f5e-8318-7e3b96e5ea92",
+      "requestId": "req_011ChKTszaHKqNSrWdmoZyDs",
+      "messageId": "msg_011ChKTszkSnFV7xA2JEc8jB",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:27:32.969Z",
+      "uuid": "2ea8aaca-4c4f-4813-bf6c-e7273c5604a6",
+      "requestId": "req_011ChKTszaHKqNSrWdmoZyDs",
+      "messageId": "msg_011ChKTszkSnFV7xA2JEc8jB",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is still EXECUTING, with no change since my last check.\n\n- **Charter:** r1, approved\n- **Progress:** 0 of 1 units complete\n- **Queued unit:** `obra"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-23T07:27:33.012Z",
+      "uuid": "0d98850f-b197-465e-a10b-c2b49e5d84cb",
+      "content": ""
+    }
+  ]
+}

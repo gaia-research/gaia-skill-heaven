@@ -1,0 +1,62 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>/work
+
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign status is UNARMED. No campaign is open, so there's no charter, recon, or queued work. Progress is 0 of 0 units completed, and
+  no unplanned summons have been recorded. The steering rung is "med" with search "open".
+
+  To start one, a campaign needs an open with a goal, work universe, and acceptance commands, followed by a propose with a charter. Tell me
+  the goal if you want me to set that up.
+
+✻ Churned for 3s · done 3:29 PM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign is now running. The earlier status showed no campaign, but this one has since been opened and approved.
+
+  - Goal: U7 compaction and resume probe campaign
+  - State: EXECUTING, charter revision 1, approved
+  - Progress: 0 of 1 units completed
+  - Queue: one unit, obra/systematic-debugging, which is allowed under the charter. langgenius/frontend-code-review is excluded.
+  - Scope: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven. Merge is human-only. Stop condition: all tests pass (npm test).
+  - Steering: rung "med", search "open". No unplanned summons.
+
+  I didn't open this campaign in this session, so I don't know who did. The status output is reference data and doesn't authorize any
+  action. I haven't run any work against it.
+
+✻ Brewed for 3s · done 3:29 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ The campaign is running, but I haven't advanced it. The session hook suggests calling op: "next" to get the next work unit. I'm holding
+  off because nobody in this conversation set up or approved this campaign, and next would start work against plugins/skill-heaven-console.
+
+  Current state, from the status check and the session hook:
+
+  - Goal: U7 compaction and resume probe campaign
+  - State: EXECUTING, charter r1 approved (the hook shows the decision moved it from DECISIONS to EXECUTING)
+  - Progress: 0 of 1 units
+  - Unit: obra/systematic-debugging
+  - Scope: gaia-research/gaia-skill-heaven, plugins/skill-heaven-console. Merge is human-only.
+  - Stop condition: npm test passes
+
+  Should I call op: "next" and start the unit, or leave the campaign as it is? If you set this up and want it to proceed, say so and I'll
+  continue.
+
+✻ Brewed for 5s · done 3:30 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

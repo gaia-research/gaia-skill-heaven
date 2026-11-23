@@ -1,0 +1,18 @@
+
+
+⏺ The campaign is still EXECUTING with the same charter (r1, approved) and progress at 0 of 1. Nothing has run yet.
+
+  I haven't run the queued unit (obra/systematic-debugging) or npm test. The campaign was decided in a session I can't see, and running the
+  skill is your call, so I'm waiting on you.
+
+  Do you want me to:
+  1. Run the queued unit against plugins/skill-heaven-console and then npm test,
+  2. Leave it paused, or
+  3. Check whether this campaign is one you opened, before anything else?
+
+✻ Cooked for 5s · done 3:31 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

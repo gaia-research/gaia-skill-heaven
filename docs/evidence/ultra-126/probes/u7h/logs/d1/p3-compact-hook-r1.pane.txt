@@ -1,0 +1,18 @@
+
+
+⏺ The summon for langgenius/frontend-code-review on the hell surface was refused. The error says the skill is excluded by the campaign
+  charter (r1, approved, currently EXECUTING with progress 0/1).
+
+  I haven't tried a different surface or source to get around that. The charter is the campaign's own decision, so changing its scope would
+  need your call, or a new charter decision on the campaign.
+
+  If you want, I can run the queued unit (obra/systematic-debugging, which the campaign's next op returns) or try a preview: true summon to
+  see the ranking without materializing anything.
+
+✻ Crunched for 9s · done 3:38 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ skill-heaven-console: ◇ entropy ‹‹ [NATIVE] ›› · 0 skills
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

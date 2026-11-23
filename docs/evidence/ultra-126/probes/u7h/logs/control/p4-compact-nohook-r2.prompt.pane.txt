@@ -1,0 +1,18 @@
+  - Human-only: merge
+  - Unplanned summons: none
+
+  Nothing has run yet. If you want me to act on this campaign, tell me and I'll check its status again.
+
+✻ Brewed for 3s · done 3:25 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✶ Enchanting… (1s · ↓ 40 tokens · thinking)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

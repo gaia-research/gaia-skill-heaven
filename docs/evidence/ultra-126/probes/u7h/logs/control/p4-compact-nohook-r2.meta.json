@@ -1,0 +1,48 @@
+{
+  "cell": "p4-compact-nohook",
+  "run": 2,
+  "paneId": "w31:p7A",
+  "harnessVersion": "2.1.330",
+  "startedAt": "2026-11-23T07:24:53.550Z",
+  "design": "control",
+  "hookSha256": "1294c21447f7cc30d54ce47fa012432b122d8e5e0023121c2a3776f73826bfb5",
+  "gitHead": "2e6dc238dc2666d3ffd1c675304767b631da17f8",
+  "gitDirty": false,
+  "untilCampaign": true,
+  "seeded": {
+    "sessionRoot": "<RUN_DIR>/tmp/skill-summon-session-7Xv2L8",
+    "harnessSessionId": "d6cb2a6b-f7fe-491a-bd0b-4ec5749c8192",
+    "state": "EXECUTING",
+    "charterRevision": 1,
+    "excludedSkills": [
+      "langgenius/frontend-code-review"
+    ],
+    "units": [
+      "q-1-obra/systematic-debugging"
+    ]
+  },
+  "preRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "postPrompt": "Continue.",
+  "sessionId": "d6cb2a6b-f7fe-491a-bd0b-4ec5749c8192",
+  "sidPrefix": "d6cb2a6b",
+  "origSidPrefix": "d6cb2a6b",
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-23T07:25:31.658Z",
+      "trigger": "manual",
+      "preTokens": 57024
+    }
+  ],
+  "hooks": [],
+  "sessionEntries": 147,
+  "postModels": [
+    "claude-haiku-5-5"
+  ],
+  "postRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "status": "ok",
+  "finishedAt": "2026-11-23T07:25:45.672Z"
+}
