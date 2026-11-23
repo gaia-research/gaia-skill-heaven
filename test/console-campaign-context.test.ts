@@ -311,3 +311,17 @@ test("a real digest over the bound is cut by the installed hook and still ends w
   expect(emitted.startsWith("[Campaign] state=EXECUTING")).toBe(true);
   expect(emitted).toBe(boundDigest(digest!.text));
 });
+
+test.skipIf(process.platform === "win32")("a manifest owned by another user is refused on every attempt", async () => {
+  // chown needs privileges, so the owner the hook expects is overridden through the read seam instead.
+  const { root } = await fixture();
+  const other = (process.getuid?.() ?? 0) + 1;
+  const attempts: number[] = [];
+  await expect(readConfinedJson(root, "session.json", 1024 * 1024, {
+    expectedUid: other, beforeOpen: (attempt) => { attempts.push(attempt); },
+  })).rejects.toThrow(/Not a bounded session metadata file/);
+  expect(attempts).toEqual([]); // refused at lstat, before any open
+  // The same file is read when the expected owner is the real one.
+  const ok = await readConfinedJson<{ harnessSessionId: string }>(root, "session.json", 1024 * 1024, { expectedUid: process.getuid?.() });
+  expect(ok.harnessSessionId).toBe(SID);
+});

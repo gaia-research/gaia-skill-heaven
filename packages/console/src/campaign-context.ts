@@ -26,11 +26,13 @@ export function boundDigest(text: string): string {
 
 type SessionOptions = { env?: NodeJS.ProcessEnv; sessionId?: string; tempRoot?: string };
 
-function owns(uid: number): boolean {
+function owns(uid: number, expected?: number): boolean {
+  if (expected !== undefined) return expected === uid;
   return process.getuid === undefined || process.getuid() === uid;
 }
 
-export type ReadSeam = { beforeOpen?: (attempt: number) => void | Promise<void> };
+// Test seam: `beforeOpen` runs between lstat and open; `expectedUid` stands in for the owner the hook requires.
+export type ReadSeam = { beforeOpen?: (attempt: number) => void | Promise<void>; expectedUid?: number };
 
 // session.json is replaced by rename (atomic rewrite), including by the server that is starting as the
 // hook runs on --resume. A dev/ino change between lstat and open is therefore not by itself tampering:
@@ -43,14 +45,14 @@ export async function readConfinedJson<T>(root: string, name: string, limit: num
   for (let attempt = 1; ; attempt += 1) {
     await assertConfinedPath(root, file, name);
     const before = await lstat(file);
-    if (!before.isFile() || !owns(before.uid) || before.size > limit) {
+    if (!before.isFile() || !owns(before.uid, seam?.expectedUid) || before.size > limit) {
       throw new Error("Not a bounded session metadata file");
     }
     await seam?.beforeOpen?.(attempt);
     const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
     try {
       const actual = await handle.stat();
-      if (!actual.isFile() || !owns(actual.uid)) throw new Error("Session metadata changed before open");
+      if (!actual.isFile() || !owns(actual.uid, seam?.expectedUid)) throw new Error("Session metadata changed before open");
       if (actual.dev !== before.dev || actual.ino !== before.ino) {
         if (attempt < MAX_OPEN_ATTEMPTS) continue;
         throw new Error("Session metadata changed before open");
