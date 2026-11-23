@@ -16,6 +16,7 @@
 // assistant message together with that message's `model`. The checker joins the
 // two and requires the model to be Haiku for every assistant message in the turn.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -518,6 +519,14 @@ export function checkU7(spec, table, doc = "") {
     return `first tool_use=${f.firstTool ? actionLabel(f.firstTool) : "none"}, strict nextFirst=${f.strict}`;
   }
   return "automatic compaction, one server pid, refusal after compaction";
+}
+
+// Run directly this module used to exit 0 without checking anything. The table lives in PROBE.md and the
+// parent script walks it, so a direct run delegates to the parent and passes its output and exit code through.
+if (process.argv[1] === fileURLToPath(import.meta.url) && !process.argv.includes("--render")) {
+  const parent = fileURLToPath(new URL("../check-records.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [parent], { stdio: "inherit" });
+  process.exit(result.status ?? 1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--render")) {
