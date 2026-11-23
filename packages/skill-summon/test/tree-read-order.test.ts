@@ -536,8 +536,10 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
     expect(authOffline.readPath).toBe("bundled-last-resort");
 
-    // An explicit URL carrying a query string or fragment (including slash-ending `?/`, `#/`, `?`, `#`)
-    // must not compare equal to DEFAULT_SKILL_SOURCE or silently fall back to the default Tree's cache/bundle.
+    // An explicit or configured URL carrying a query string or fragment (including slash-ending `?/`, `#/`, `?`, `#`)
+    // is rejected outright even when the unqualified base endpoint would return 200 OK.
+    const unqualifiedSuccessFetch: typeof fetch = async () =>
+      new Response(JSON.stringify(liveIndex), { status: 200 });
     for (const variantUrl of [
       "https://gaiaskilltree.com?variant=other",
       "https://gaiaskilltree.com?/",
@@ -547,12 +549,12 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
         resolveIndex({
           source: variantUrl,
           env: { SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
-          fetchFn: async () => {
-            throw new Error("Variant endpoint unreachable");
-          },
+          fetchFn: unqualifiedSuccessFetch,
           timeoutMs: 100,
         }),
-      ).rejects.toThrow(`Could not resolve source '${variantUrl}'`);
+      ).rejects.toThrow(
+        `Could not resolve source '${variantUrl}': source URL must not include query or fragment.`,
+      );
 
       await expect(
         resolveIndex({
@@ -560,12 +562,12 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
             SKILL_SOURCE: variantUrl,
             SKILL_SUMMON_CACHE_DIR: caseCacheRoot,
           },
-          fetchFn: async () => {
-            throw new Error("Variant endpoint unreachable");
-          },
+          fetchFn: unqualifiedSuccessFetch,
           timeoutMs: 100,
         }),
-      ).rejects.toThrow(`Could not resolve source '${variantUrl}'`);
+      ).rejects.toThrow(
+        `Could not resolve source '${variantUrl}': source URL must not include query or fragment.`,
+      );
     }
 
     // Legacy TREE_URL + TREE_NAMED_URL must preserve TREE_NAMED_URL rather than re-resolving generic URL as SKILL_SOURCE.

@@ -156,9 +156,17 @@ export async function resolveIndex(
 ): Promise<ResolvedIndex> {
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
-  const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
 
   if (source === undefined) {
+    const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
+    if (rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)) {
+      assertNoHttpQueryOrFragment(rawConfiguredSource);
+    }
+    const rawConfiguredBase = environment.GAIASKILLTREE_BASE_URL?.trim();
+    if (rawConfiguredBase && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
+      assertNoHttpQueryOrFragment(rawConfiguredBase);
+    }
+    const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
     const configured = resolveSkillSource({
       env: environment,
       ...(fetchFn ? { fetchFn } : {}),
@@ -166,19 +174,14 @@ export async function resolveIndex(
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
-    const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
-    const rawConfiguredCompareUrl =
-      rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)
-        ? rawConfiguredSource
-        : configured.sourceUrl;
     if (
       !configured.legacy &&
-      (sameTreeBaseUrl(rawConfiguredCompareUrl, DEFAULT_SKILL_SOURCE) ||
-        sameTreeBaseUrl(rawConfiguredCompareUrl, canonicalTreeBaseUrl))
+      (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
+        sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl))
     ) {
       return resolveDefaultTreeIndex(options, environment, configured.sourceUrl);
     }
-    return loadResolvedSource(configured, rawConfiguredCompareUrl);
+    return loadResolvedSource(configured, configured.sourceUrl);
   }
 
   const requested = source.trim();
@@ -189,6 +192,8 @@ export async function resolveIndex(
   if (localRequested !== null) {
     return resolveLocalSourceIndex(localRequested, options.now);
   }
+  assertNoHttpQueryOrFragment(requested);
+  const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
   const expanded = expandSource(requested);
   if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
@@ -540,6 +545,17 @@ function canonicalTreeBase(value: string): string {
     let end = trimmed.length;
     while (end > 0 && trimmed.charCodeAt(end - 1) === 0x2f) end -= 1;
     return trimmed.slice(0, end).toLocaleLowerCase("en-US");
+  }
+}
+
+function assertNoHttpQueryOrFragment(rawValue: string): void {
+  const trimmed = expandSource(rawValue).trim();
+  if (!/^https?:\/\//iu.test(trimmed)) return;
+  if (/[?#]/u.test(trimmed)) {
+    const safeLabel = redactUrlCredentials(rawValue.trim());
+    throw new GaiaDataError(
+      `Could not resolve source '${safeLabel}': source URL must not include query or fragment.`,
+    );
   }
 }
 
