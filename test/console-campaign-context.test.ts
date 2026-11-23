@@ -264,3 +264,50 @@ test("the console's disclosed reads, the model-readable digest and the hook coun
   expect(readme).toContain("both SessionStart hooks disappear");
   expect(JSON.parse(readFileSync(join(import.meta.dirname, "../plugins/skill-heaven-console/hooks/hooks.json"), "utf8")).hooks.SessionStart).toHaveLength(2);
 });
+
+// A live EXECUTING campaign with unplanned summons: the digest then lists their skill ids, which is the
+// only way the digest grows. Seeded like probes/u7/seed-campaign.mjs (harness only, never the operator channel).
+async function executingWithUnplanned(root: string, session: Awaited<ReturnType<typeof openSession>>, ids: string[]) {
+  const opened = await executeOpen(session, {
+    goal: "U7 digest bound", workUniverse: ["console"], repositories: ["example/fixture"],
+    acceptanceCommands: ["example-check"], humanOnlyOperations: ["merge"], stopConditions: ["fixture complete"],
+  });
+  expect(opened.ok).toBe(true);
+  const service = new GaiaService(new InMemoryGaiaRegistrySource({
+    generic: { generatedAt: "2026-09-08T00:00:00Z", skills: [] }, named: { generatedAt: "2026-09-08T00:00:00Z", buckets: {} },
+  }), { sourceUrl: "https://gaiaskilltree.com", now: () => new Date("2026-11-22T00:00:00Z") });
+  const recon = await executeRecon(service, session, { gaps: ["obra/systematic-debugging"], surface: "any", limit: 1 });
+  if (!recon.ok) throw new Error(`recon failed: ${recon.error.message}`);
+  const cardRef = recon.recon.gaps[0]!.candidates[0]!.cardRef;
+  const proposed = await executePropose(session, {
+    reconId: recon.recon.reconId, phases: ["execution"], arsenal: [{ cardRef, phase: "execution" }], excludedSkills: [],
+    recoverLimit: 1, reopenLimit: 1, sessionRetention: 24,
+    queue: [{ id: "u-1", skill: "obra/systematic-debugging", reconCitation: cardRef, phase: "execution" }],
+  });
+  if (!proposed.ok) throw new Error(`propose failed: ${proposed.error.message}`);
+  const store = await CampaignStore.load(root, { authorize: (ev) => ev.op === OperatorVerbs.decide });
+  const decided = await store.append(createCampaignOperatorEvent(createCampaignOperatorAdapter(), {
+    channel: "operator", op: OperatorVerbs.decide, action: DecisionActions.approve, charterRevision: store.state.charterRevision,
+    attribution: OPERATOR_ATTRIBUTION, operatorChannel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false,
+  }));
+  expect(decided.entry.accepted && store.state.state === CampaignStates.executing).toBe(true);
+  const workUnit = store.state.queue[0]!.id;
+  for (const id of ids) {
+    const appended = await store.append({ channel: "agent", op: AgentOps.summon, unplanned: true, skills: [id], workUnit });
+    expect(appended.entry.accepted).toBe(true);
+  }
+}
+
+test("a real digest over the bound is cut by the installed hook and still ends with the marker", async () => {
+  const tempRoot = tempDir();
+  const session = await openSession({ tempRoot, harnessSessionId: SID });
+  const ids = Array.from({ length: 60 }, (_, i) => `owner-${i}/skill-${"x".repeat(40)}-${i}`);
+  await executingWithUnplanned(session.root, session, ids);
+  const digest = await readSessionCampaignDigest(session.root);
+  expect(digest!.text.length).toBeGreaterThan(MAX_DIGEST_CHARS); // the fixture really exceeds the bound
+  const emitted = JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext as string;
+  expect(emitted.length).toBe(MAX_DIGEST_CHARS);
+  expect(emitted.endsWith("[digest truncated]")).toBe(true);
+  expect(emitted.startsWith("[Campaign] state=EXECUTING")).toBe(true);
+  expect(emitted).toBe(boundDigest(digest!.text));
+});
