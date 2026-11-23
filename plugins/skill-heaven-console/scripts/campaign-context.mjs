@@ -557,7 +557,9 @@ var MANIFEST_RETRIEVAL_RANKED_KEYS = Object.freeze([
   "margin",
   "matchKind",
   "classified",
-  "nameMatchesQuery"
+  "nameMatchesQuery",
+  "enriched",
+  "enrichmentStatus"
 ]);
 var MANIFEST_RETRIEVAL_EXACT_KEYS = Object.freeze([
   "score",
@@ -565,7 +567,9 @@ var MANIFEST_RETRIEVAL_EXACT_KEYS = Object.freeze([
   "matchKind",
   "matchedBy",
   "classified",
-  "nameMatchesQuery"
+  "nameMatchesQuery",
+  "enriched",
+  "enrichmentStatus"
 ]);
 var MANIFEST_RETRIEVAL_ABSENT_KEYS = Object.freeze([
   "status",
@@ -638,8 +642,14 @@ var RETRIEVAL_ABSENT_STATUSES = [
   "absent-not-measured",
   "absent-unavailable"
 ];
+var RETRIEVAL_ENRICHMENT_STATUSES = [
+  "enriched",
+  "unenriched",
+  "stale"
+];
 var LANE_STATUSES = [
   "present",
+  "absent-not-declared",
   "absent-not-published",
   "absent-unknown"
 ];
@@ -725,36 +735,55 @@ var retrievalLensCheck = (v) => {
   const mkDesc = Object.getOwnPropertyDescriptor(v, "matchKind");
   if (!mkDesc || !Object.hasOwn(mkDesc, "value")) return false;
   if (mkDesc.value === "ranked") {
-    return closedObject(v, {
-      score: finiteNum,
-      margin: finiteNum,
-      matchKind: (x) => x === "ranked",
-      classified: bool,
-      nameMatchesQuery: bool
-    });
+    return closedObject(
+      v,
+      {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "ranked",
+        classified: bool,
+        nameMatchesQuery: bool,
+        enriched: bool,
+        enrichmentStatus: member(RETRIEVAL_ENRICHMENT_STATUSES)
+      },
+      ["enriched", "enrichmentStatus"]
+    );
   }
   if (mkDesc.value === "exact") {
-    return closedObject(v, {
-      score: finiteNum,
-      margin: finiteNum,
-      matchKind: (x) => x === "exact",
-      matchedBy: matchedByCheck,
-      classified: bool,
-      nameMatchesQuery: bool
-    });
+    return closedObject(
+      v,
+      {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "exact",
+        matchedBy: matchedByCheck,
+        classified: bool,
+        nameMatchesQuery: bool,
+        enriched: bool,
+        enrichmentStatus: member(RETRIEVAL_ENRICHMENT_STATUSES)
+      },
+      ["enriched", "enrichmentStatus"]
+    );
   }
   return false;
 };
 var laneLensCheck = (v) => {
   if (!closedObject(v, {
     status: member(LANE_STATUSES),
-    invocation: member(LANE_INVOCATIONS),
+    invocation: nullable(member(LANE_INVOCATIONS)),
     lane: member(LANE_CLASSES),
     convergenceOnly: bool
   })) {
     return false;
   }
   const lane = v;
+  if (lane.status === "absent-not-declared") {
+    return lane.invocation === null && lane.lane === "unclassified" && lane.convergenceOnly === false;
+  }
+  if (lane.invocation === null) {
+    if (lane.status !== "present") return false;
+    if (lane.lane !== "human-led" && lane.lane !== "model-led") return false;
+  }
   const expectedConvergenceOnly = lane.lane === "human-led" || lane.invocation === "human";
   return lane.convergenceOnly === expectedConvergenceOnly;
 };
@@ -980,31 +1009,67 @@ function normalizeRetrievalLens(retrieval) {
   const mkDesc = Object.getOwnPropertyDescriptor(retrieval, "matchKind");
   if (!mkDesc || !Object.hasOwn(mkDesc, "value")) return null;
   if (mkDesc.value === "ranked") {
-    const matchedByDesc = Object.getOwnPropertyDescriptor(retrieval, "matchedBy");
-    if (matchedByDesc) {
-      if (!closedObject(retrieval, {
+    if (!closedObject(
+      retrieval,
+      {
         score: finiteNum,
         margin: finiteNum,
         matchKind: (x) => x === "ranked",
         matchedBy: (x) => x === void 0,
         classified: bool,
-        nameMatchesQuery: bool
-      })) {
-        return null;
-      }
-      const descriptors = Object.getOwnPropertyDescriptors(retrieval);
-      return {
-        score: descriptors.score.value,
-        margin: descriptors.margin.value,
-        matchKind: "ranked",
-        classified: descriptors.classified.value,
-        nameMatchesQuery: descriptors.nameMatchesQuery.value
-      };
+        nameMatchesQuery: bool,
+        enriched: (x) => x === void 0 || bool(x),
+        enrichmentStatus: (x) => x === void 0 || member(RETRIEVAL_ENRICHMENT_STATUSES)(x)
+      },
+      ["matchedBy", "enriched", "enrichmentStatus"]
+    )) {
+      return null;
     }
-    return retrievalLensCheck(retrieval) ? retrieval : null;
+    const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+    const normalized = {
+      score: descriptors.score.value,
+      margin: descriptors.margin.value,
+      matchKind: "ranked",
+      classified: descriptors.classified.value,
+      nameMatchesQuery: descriptors.nameMatchesQuery.value,
+      ...descriptors.enriched?.value !== void 0 ? { enriched: descriptors.enriched.value } : {},
+      ...descriptors.enrichmentStatus?.value !== void 0 ? {
+        enrichmentStatus: descriptors.enrichmentStatus.value
+      } : {}
+    };
+    return retrievalLensCheck(normalized) ? normalized : null;
   }
   if (mkDesc.value === "exact") {
-    return retrievalLensCheck(retrieval) ? retrieval : null;
+    if (!closedObject(
+      retrieval,
+      {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "exact",
+        matchedBy: matchedByCheck,
+        classified: bool,
+        nameMatchesQuery: bool,
+        enriched: (x) => x === void 0 || bool(x),
+        enrichmentStatus: (x) => x === void 0 || member(RETRIEVAL_ENRICHMENT_STATUSES)(x)
+      },
+      ["enriched", "enrichmentStatus"]
+    )) {
+      return null;
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+    const normalized = {
+      score: descriptors.score.value,
+      margin: descriptors.margin.value,
+      matchKind: "exact",
+      matchedBy: descriptors.matchedBy.value,
+      classified: descriptors.classified.value,
+      nameMatchesQuery: descriptors.nameMatchesQuery.value,
+      ...descriptors.enriched?.value !== void 0 ? { enriched: descriptors.enriched.value } : {},
+      ...descriptors.enrichmentStatus?.value !== void 0 ? {
+        enrichmentStatus: descriptors.enrichmentStatus.value
+      } : {}
+    };
+    return retrievalLensCheck(normalized) ? normalized : null;
   }
   return null;
 }
@@ -1091,7 +1156,7 @@ function validateReconRecord(recon2) {
         retrieval: (v) => normalizeRetrievalLens(v) !== null,
         lane: (v) => closedObject(v, {
           status: member(LANE_STATUSES),
-          invocation: member(LANE_INVOCATIONS),
+          invocation: nullable(member(LANE_INVOCATIONS)),
           lane: member(LANE_CLASSES),
           convergenceOnly: bool
         }),
@@ -2436,6 +2501,21 @@ function computeCampaignTraceSeq0Sha256(line0) {
     })
   );
 }
+
+// packages/core/src/retrieval/floor.ts
+var ADMISSION_FLOOR = 27.9867;
+var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
+  floor: ADMISSION_FLOOR,
+  policy: "highest threshold admitting >= 0.9 of the gold set",
+  answerableAdmitted: 0.9082,
+  unanswerableRejected: 0.7,
+  separation: 0.9316,
+  goldSetRevision: "bef70b19e710",
+  unanswerableSetRevision: "0fcf0f3b786d",
+  calibratedAt: "2026-10-30T16:13:11.049Z",
+  meetsG2: false,
+  note: "G2 (>=90% of the unanswerable set refused) is NOT met at a floor that keeps the product usable. The two score distributions overlap: raw BM25F separates them on 93% of pairs, and reaching 90% rejection would cost more than 10% of answerable queries. Recorded as a finding (D8) rather than resolved by moving the threshold. n=20 negatives is also small; expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it."
+});
 
 // packages/core/src/retrieval/jev-client.ts
 var PRICE_PER_INPUT_TOKEN = 0.042 / 1e6;
