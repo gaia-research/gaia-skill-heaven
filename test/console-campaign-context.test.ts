@@ -5,9 +5,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { HARNESS_PATHS } from "../packages/status/src/compat.js";
-import { CampaignStates, OperatorVerbs, createCampaignOperatorAdapter, createCampaignOperatorEvent } from "../packages/core/src/index.js";
+import {
+  AgentOps, CampaignStates, DecisionActions, OPERATOR_ATTRIBUTION, OPERATOR_CHANNEL_MCP_ELICITATION, OperatorVerbs,
+  createCampaignOperatorAdapter, createCampaignOperatorEvent,
+} from "../packages/core/src/index.js";
 import { MAX_DIGEST_CHARS, boundDigest, campaignContextOutput, readConfinedJson } from "../packages/console/src/campaign-context.js";
 import { executeOpen } from "../packages/skill-summon/src/campaign/ops/open.js";
+import { executePropose } from "../packages/skill-summon/src/campaign/ops/propose.js";
+import { executeRecon } from "../packages/skill-summon/src/campaign/ops/recon.js";
+import { InMemoryGaiaRegistrySource } from "../packages/skill-summon/src/data/source.js";
+import { GaiaService } from "../packages/skill-summon/src/service.js";
 import { readSessionCampaignDigest } from "../packages/skill-summon/src/campaign/ops/status.js";
 import { CampaignStore } from "../packages/skill-summon/src/campaign/store.js";
 import { openSession } from "../packages/skill-summon/src/summon/session.js";
@@ -123,7 +130,7 @@ test("the advisory index cannot grant access to a different manifest or an ambig
   expect(runHook(tempRoot, "resume")).toBe("");
 });
 
-test("with two indexed roots for one session the hook describes the newest, the root re-attach would serve", async () => {
+async function twoRoots() {
   const tempRoot = tempDir();
   const open = (session: Awaited<ReturnType<typeof openSession>>) => executeOpen(session, {
     goal: "U7 hook fixture", workUniverse: ["console"], repositories: ["example/fixture"],
@@ -136,14 +143,39 @@ test("with two indexed roots for one session the hook describes the newest, the 
   const newer = await openSession({ tempRoot, harnessSessionId: SID });
   expect(newer.root).not.toBe(older.root);
   const index = readdirSync(tempRoot).find((name) => name.startsWith("skill-summon-index-v1"))!;
-  const entry = JSON.parse(readFileSync(join(tempRoot, index, readdirSync(join(tempRoot, index))[0]!), "utf8"));
-  expect(entry.roots).toEqual([newer.root, older.root]);
+  const entryFile = join(tempRoot, index, readdirSync(join(tempRoot, index))[0]!);
+  const roots = () => JSON.parse(readFileSync(entryFile, "utf8")).roots as string[];
+  const order = (...list: string[]) => writeFileSync(entryFile, JSON.stringify({ version: 1, roots: list }));
+  return { tempRoot, older, newer, open, roots, order };
+}
+
+test("with two indexed roots for one session the hook describes the newest, the root re-attach would serve", async () => {
+  const { tempRoot, older, newer, open, roots } = await twoRoots();
+  expect(roots()).toEqual([newer.root, older.root]);
   // The newest root has no campaign: that is what the server serves, so the hook prints nothing.
   expect(runHook(tempRoot, "resume")).toBe("");
   expect((await open(newer)).ok).toBe(true);
   const digest = await readSessionCampaignDigest(newer.root);
   expect(JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext).toBe(digest!.text);
   expect(JSON.parse(runHook(tempRoot, "compact")).hookSpecificOutput.additionalContext).toBe(digest!.text);
+});
+
+test("the newest root wins whatever order the index lists the roots in", async () => {
+  const { tempRoot, older, newer, open, order } = await twoRoots();
+  // Index lists the OLDER root first, which is the live campaign; the newer root has none.
+  // Picking the first indexed root would print the older digest; the newest-createdAt rule prints nothing.
+  order(older.root, newer.root);
+  expect(runHook(tempRoot, "resume")).toBe("");
+  expect(runHook(tempRoot, "compact")).toBe("");
+  // The older campaign ends (terminal, no digest) and the newer one is live: the newer digest must still win.
+  const store = await CampaignStore.load(older.root);
+  await store.append(createCampaignOperatorEvent(createCampaignOperatorAdapter(), { channel: "operator", op: OperatorVerbs.stop }));
+  expect((await open(newer)).ok).toBe(true);
+  const digest = await readSessionCampaignDigest(newer.root);
+  for (const listed of [[older.root, newer.root], [newer.root, older.root]]) {
+    order(...listed);
+    expect(JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext).toBe(digest!.text);
+  }
 });
 
 test("a projection is not authoritative: forged progress is ignored and corrupt history is silent", async () => {
