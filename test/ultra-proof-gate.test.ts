@@ -59,7 +59,6 @@ const PROVISIONED_MARKER = /provisioned|not built|controller unavailable|no work
 /** A line that mentions Ultra, the campaign or the controller, in any case and inside any word. */
 const MENTION = /ultra|campaign|controller/i;
 
-/** A complete record: PROOF.md exists, carries proof-check's complete verdict, and nothing is MISSING. */
 /**
  * A complete record: PROOF.md carries proof-check's verdict line in its fixed form, on a line of its own (as
  * `node scripts/proof-check.mjs` prints it), and nothing in it is MISSING or NOT THE PROOF. A sentence that merely
