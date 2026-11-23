@@ -15,6 +15,7 @@ import {
   DecisionActions,
   EngineOps,
   OperatorVerbs,
+  createAttestedReceipt,
   createCampaignEngineAdapter,
   createCampaignEngineEvent,
   createCampaignOperatorAdapter,
@@ -64,6 +65,7 @@ function makeCharter(overrides: Partial<CampaignCharter> = {}): CampaignCharter 
     reopenLimit: 1,
     sessionRetention: 3,
     clauses: ["authority-split-enforced"],
+    acceptanceCommands: ["npm test"],
     ...overrides,
   });
   if (!parsed) throw new Error("Failed to construct valid test charter");
@@ -167,6 +169,12 @@ describe("U5 core vocabulary, schema, engine, and explain", () => {
         passed: true,
         clause: "authority-split-enforced",
         workUnit: "wu-1",
+        receipt: createAttestedReceipt({
+          unitId: "wu-1",
+          command: "npm test",
+          output: "ok",
+          exitCode: 0,
+        }),
       }),
     ];
 

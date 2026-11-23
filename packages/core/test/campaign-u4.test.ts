@@ -638,12 +638,19 @@ describe("U4 150-unit deterministic replay", () => {
           // One failure then pass
           const verifying = beginVerifyWorkUnit(unit);
           const failRes = failWorkUnitVerification(verifying, queue.bounds);
+          const failReceipt = createAttestedReceipt({
+            unitId: unit.id,
+            command: "npm test",
+            output: `fail-${unit.id}`,
+            exitCode: 1,
+          });
           events.push(
             engine({
               op: E.verify,
               passed: false,
               clause: "verify-command",
               workUnit: unit.id,
+              receipt: failReceipt,
             }),
           );
           const retried = beginVerifyWorkUnit(activateWorkUnit(failRes.unit));
@@ -721,6 +728,12 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
       passed: false,
       clause: "verify-command",
       workUnit: "unit-a",
+      receipt: createAttestedReceipt({
+        unitId: "unit-a",
+        command: "npm test",
+        output: "fail",
+        exitCode: 1,
+      }),
     });
     const unnamedReceipt = createAttestedReceipt({
       unitId: "unit-a",
@@ -969,6 +982,12 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
       requiresPerson: true,
     };
 
+    const convReceipt = createAttestedReceipt({
+      unitId: "unit-a",
+      command: "npm test",
+      output: "fail",
+      exitCode: 1,
+    });
     const step = stepCampaign(
       executing,
       engine({
@@ -976,6 +995,7 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
         passed: false,
         clause: "verify-command",
         workUnit: "unit-a",
+        receipt: convReceipt,
         convergenceIncident: convIncident,
       }),
     );
@@ -989,12 +1009,13 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
 
     // Refuses invalid convergenceIncident combinations (passed: true, closesUnit: true, or disallowed skill)
     for (const invalid of [
-      engine({ op: E.verify, passed: true, clause: "verify-command", convergenceIncident: convIncident }),
-      engine({ op: E.verify, passed: false, clause: "verify-command", closesUnit: true, convergenceIncident: convIncident }),
+      engine({ op: E.verify, passed: true, clause: "verify-command", receipt: convReceipt, convergenceIncident: convIncident }),
+      engine({ op: E.verify, passed: false, clause: "verify-command", closesUnit: true, receipt: convReceipt, convergenceIncident: convIncident }),
       engine({
         op: E.verify,
         passed: false,
         clause: "verify-command",
+        receipt: convReceipt,
         convergenceIncident: { ...convIncident, skills: ["excluded-skill"] },
       }),
     ]) {
@@ -1002,6 +1023,35 @@ describe("U4 engine steering wiring and retrieval isolation (INV-U3, K4)", () =>
       expect(refused.entry.accepted).toBe(false);
       expect(refused.entry.decision).toBe(D.hold);
       expect(refused.state).toBe(executing);
+    }
+  });
+
+  it("T10: refuses receiptless E.verify for steering pass/fail and convergenceIncident", () => {
+    const charter = makeCharter();
+    const executing = replayCampaign([...setupCampaign(charter)]).final;
+    const convIncident = {
+      schema: IDs.incident,
+      id: "inc-receiptless",
+      description: "Receiptless incident",
+      skills: ["skill-a"],
+      requiresPerson: true,
+    };
+
+    for (const receiptless of [
+      engine({ op: E.verify, passed: false, clause: "verify-command", workUnit: "unit-a" }),
+      engine({ op: E.verify, passed: true, clause: "verify-command", workUnit: "unit-a" }),
+      engine({
+        op: E.verify,
+        passed: false,
+        clause: "verify-command",
+        workUnit: "unit-a",
+        convergenceIncident: convIncident,
+      }),
+    ]) {
+      const step = stepCampaign(executing, receiptless);
+      expect(step.entry.accepted).toBe(false);
+      expect(step.entry.decision).toBe(D.hold);
+      expect(step.state).toBe(executing);
     }
   });
 

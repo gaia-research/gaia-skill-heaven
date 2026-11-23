@@ -15282,7 +15282,8 @@ function evaluate(state2, event2, authorized, seq) {
           case EngineOps.verify:
             if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) {
               const namedCommands = state2.charter?.acceptanceCommands ?? [];
-              if (event2.receipt !== void 0 && !isCharterNamedVerifyCommand(event2.receipt.command, namedCommands)) {
+              const parsedReceipt = event2.receipt !== void 0 ? parseVerifyReceipt(event2.receipt) : null;
+              if (parsedReceipt === null || !isCharterNamedVerifyCommand(parsedReceipt.command, namedCommands)) {
                 break;
               }
               if (event2.convergenceIncident !== void 0) {
@@ -24829,6 +24830,14 @@ async function ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, 
   }
 }
 async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line) {
+  await assertCampaignSessionRoot(sessionRoot);
+  const expectedCampaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
+  if (path3.resolve(campaignDir) !== path3.resolve(expectedCampaignDir)) {
+    throw new Error(
+      `Campaign directory ${campaignDir} does not match ${expectedCampaignDir}.`
+    );
+  }
+  await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
   await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
   let rawManifest;
@@ -33503,132 +33512,132 @@ async function runOperatorDecisionFlow(session, mode, options) {
         "Proposed amendment requires typing the resulting charter short digest shown in the prompt to confirm."
       );
     }
-    if (amended.nextStrategy.charterSha256 !== candidateAmendment.nextStrategy.charterSha256) {
-      const resultingRendered = renderControlStrategy({
-        charterTemplate: amended.nextStrategy.charterTemplate,
-        manifest: amended.nextStrategy.manifest,
-        multiplexed: opEnv.multiplexed,
-        optIn: opEnv.optIn
-      });
-      const confirmPrompt = buildAmendmentConfirmationPrompt(
-        store.state.charter,
-        strategy.shortDigest,
-        opEnv,
-        amended.nextCharter,
-        amended.nextStrategy,
-        resultingRendered,
-        unplannedSection
-      );
-      let confirmResponse;
-      try {
-        confirmResponse = await options.elicit(confirmPrompt);
-      } catch {
-        confirmResponse = { action: ElicitationActions.cancel };
-      }
-      if (confirmResponse.action === ElicitationActions.cancel || confirmResponse.action === ElicitationActions.decline) {
-        const operatorEntry2 = immutableSnapshot({
-          seq: store.trace.length,
-          op: mode,
-          decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
-          charterRevision: store.state.charterRevision,
-          charterSha256: strategy.charterSha256,
-          shortDigest: strategy.shortDigest,
-          attribution: opEnv.attribution,
-          channel: opEnv.channel,
-          multiplexed: opEnv.multiplexed,
-          optIn: opEnv.optIn,
-          elicitationAction: confirmResponse.action,
-          accepted: false,
-          refused: false,
-          reason: `elicitation-${confirmResponse.action}`,
-          recordedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        await store.appendOperatorLog(operatorEntry2);
-        return immutableSnapshot({
-          ok: false,
-          refused: false,
-          noDecision: true,
-          elicitationAction: confirmResponse.action,
-          decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
-          operatorEntry: operatorEntry2,
-          rendered,
-          state: store.state,
-          status: currentStatus,
-          digest: currentDigest
-        });
-      }
-      if (confirmResponse.action !== ElicitationActions.accept) {
-        return simpleRefuse(
-          "invalid-elicitation-action",
-          `Unsupported elicitation action: ${String(confirmResponse.action)}.`
-        );
-      }
-      const confirmContent = isPlainObject6(confirmResponse.content) ? confirmResponse.content : {};
-      const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice ?? OperatorDecisionChoices.amend;
-      if (confirmChoice === OperatorDecisionChoices.decline) {
-        const operatorEntry2 = immutableSnapshot({
-          seq: store.trace.length,
-          op: mode,
-          decision: OperatorDecisionChoices.decline,
-          charterRevision: store.state.charterRevision,
-          charterSha256: strategy.charterSha256,
-          shortDigest: strategy.shortDigest,
-          attribution: opEnv.attribution,
-          channel: opEnv.channel,
-          multiplexed: opEnv.multiplexed,
-          optIn: opEnv.optIn,
-          elicitationAction: ElicitationActions.accept,
-          accepted: false,
-          refused: false,
-          reason: "operator-declined-approval",
-          recordedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        await store.appendOperatorLog(operatorEntry2);
-        return immutableSnapshot({
-          ok: false,
-          refused: false,
-          noDecision: true,
-          elicitationAction: ElicitationActions.accept,
-          decision: OperatorDecisionChoices.decline,
-          operatorEntry: operatorEntry2,
-          rendered,
-          state: store.state,
-          status: currentStatus,
-          digest: currentDigest
-        });
-      }
-      if (confirmChoice !== OperatorDecisionChoices.amend) {
-        return refuseInvalidDigest(
-          "Resulting amended charter requires confirming with decision 'amend' and the presented short digest."
-        );
-      }
-      if (hasOperatorAmendmentOverrides(confirmContent)) {
-        const remerged = mergeOperatorAmendment(mergedAmendment, confirmContent);
-        const reapplied = applyAmendment(
-          strategy,
-          store.state,
-          resolvedReconRaw,
-          remerged
-        );
-        if (!reapplied.ok || reapplied.nextStrategy.charterSha256 !== amended.nextStrategy.charterSha256) {
-          return refuseInvalidDigest(
-            "Resulting amended charter cannot be modified during confirmation; confirm the presented short digest."
-          );
-        }
-      }
-      const rawConfirmDigest = confirmContent.digest ?? confirmContent.amendmentDigest ?? confirmContent.charterDigest ?? confirmContent.shortDigest;
-      const confirmTypedDigest = typeof rawConfirmDigest === "string" ? rawConfirmDigest.trim() : "";
-      const confirmMatchesAmended = confirmTypedDigest.length > 0 && (confirmTypedDigest === amended.nextStrategy.shortDigest || confirmTypedDigest === amended.nextStrategy.charterSha256);
-      if (!confirmMatchesAmended) {
-        return refuseInvalidDigest(
-          "Resulting amended charter requires typing its presented short digest to confirm."
-        );
-      }
-    }
   } else if (opEnv.multiplexed && opEnv.optIn) {
     if (!matchesCurrent && !matchesAmended) {
       return refuseInvalidDigest(
         "The typed charter digest did not match the presented charter short digest."
+      );
+    }
+  }
+  if (candidateAmendment === void 0 || amended.nextStrategy.charterSha256 !== candidateAmendment.nextStrategy.charterSha256) {
+    const resultingRendered = renderControlStrategy({
+      charterTemplate: amended.nextStrategy.charterTemplate,
+      manifest: amended.nextStrategy.manifest,
+      multiplexed: opEnv.multiplexed,
+      optIn: opEnv.optIn
+    });
+    const confirmPrompt = buildAmendmentConfirmationPrompt(
+      store.state.charter,
+      strategy.shortDigest,
+      opEnv,
+      amended.nextCharter,
+      amended.nextStrategy,
+      resultingRendered,
+      unplannedSection
+    );
+    let confirmResponse;
+    try {
+      confirmResponse = await options.elicit(confirmPrompt);
+    } catch {
+      confirmResponse = { action: ElicitationActions.cancel };
+    }
+    if (confirmResponse.action === ElicitationActions.cancel || confirmResponse.action === ElicitationActions.decline) {
+      const operatorEntry2 = immutableSnapshot({
+        seq: store.trace.length,
+        op: mode,
+        decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
+        charterRevision: store.state.charterRevision,
+        charterSha256: strategy.charterSha256,
+        shortDigest: strategy.shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: confirmResponse.action,
+        accepted: false,
+        refused: false,
+        reason: `elicitation-${confirmResponse.action}`,
+        recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      await store.appendOperatorLog(operatorEntry2);
+      return immutableSnapshot({
+        ok: false,
+        refused: false,
+        noDecision: true,
+        elicitationAction: confirmResponse.action,
+        decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
+        operatorEntry: operatorEntry2,
+        rendered,
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest
+      });
+    }
+    if (confirmResponse.action !== ElicitationActions.accept) {
+      return simpleRefuse(
+        "invalid-elicitation-action",
+        `Unsupported elicitation action: ${String(confirmResponse.action)}.`
+      );
+    }
+    const confirmContent = isPlainObject6(confirmResponse.content) ? confirmResponse.content : {};
+    const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice ?? OperatorDecisionChoices.amend;
+    if (confirmChoice === OperatorDecisionChoices.decline) {
+      const operatorEntry2 = immutableSnapshot({
+        seq: store.trace.length,
+        op: mode,
+        decision: OperatorDecisionChoices.decline,
+        charterRevision: store.state.charterRevision,
+        charterSha256: strategy.charterSha256,
+        shortDigest: strategy.shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: ElicitationActions.accept,
+        accepted: false,
+        refused: false,
+        reason: "operator-declined-approval",
+        recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      await store.appendOperatorLog(operatorEntry2);
+      return immutableSnapshot({
+        ok: false,
+        refused: false,
+        noDecision: true,
+        elicitationAction: ElicitationActions.accept,
+        decision: OperatorDecisionChoices.decline,
+        operatorEntry: operatorEntry2,
+        rendered,
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest
+      });
+    }
+    if (confirmChoice !== OperatorDecisionChoices.amend) {
+      return refuseInvalidDigest(
+        "Resulting amended charter requires confirming with decision 'amend' and the presented short digest."
+      );
+    }
+    if (hasOperatorAmendmentOverrides(confirmContent)) {
+      const remerged = mergeOperatorAmendment(mergedAmendment, confirmContent);
+      const reapplied = applyAmendment(
+        strategy,
+        store.state,
+        resolvedReconRaw,
+        remerged
+      );
+      if (!reapplied.ok || reapplied.nextStrategy.charterSha256 !== amended.nextStrategy.charterSha256) {
+        return refuseInvalidDigest(
+          "Resulting amended charter cannot be modified during confirmation; confirm the presented short digest."
+        );
+      }
+    }
+    const rawConfirmDigest = confirmContent.digest ?? confirmContent.amendmentDigest ?? confirmContent.charterDigest ?? confirmContent.shortDigest;
+    const confirmTypedDigest = typeof rawConfirmDigest === "string" ? rawConfirmDigest.trim() : "";
+    const confirmMatchesAmended = confirmTypedDigest.length > 0 && (confirmTypedDigest === amended.nextStrategy.shortDigest || confirmTypedDigest === amended.nextStrategy.charterSha256);
+    if (!confirmMatchesAmended) {
+      return refuseInvalidDigest(
+        "Resulting amended charter requires typing its presented short digest to confirm."
       );
     }
   }
@@ -34274,7 +34283,7 @@ function isYamlTrue(value) {
   if (value === true) return true;
   if (typeof value !== "string") return false;
   const bare = value.replace(/\s+#.*$/u, "").trim().replace(/^(["'])(.*)\1$/u, "$2").trim().toLowerCase();
-  return bare === "true" || bare === "yes" || bare === "on";
+  return bare === "true" || bare === "yes" || bare === "on" || bare === "y";
 }
 function classifyCardLane(params) {
   const { doc, skill, arbor, manifestEntry } = params;
@@ -38570,13 +38579,12 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   let succeededComponents = 0;
   let terminalReason;
   const rootHasOwnSource = Boolean(suiteSkill.links.github);
-  let rootResult;
   if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
-    rootResult = await installSingle(suiteSkill, ctx, viaSuite);
-    if (rootResult.terminal === true) {
+    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx);
+    if (rootPreflight !== null) {
       return {
         ok: false,
-        installed: rootResult.installed,
+        installed: [],
         suites: [
           {
             suiteId: suiteSkill.id,
@@ -38588,8 +38596,8 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
             ok: false
           }
         ],
-        ...rootResult.reason ? { reason: rootResult.reason } : {},
-        terminal: true
+        ...rootPreflight.reason ? { reason: rootPreflight.reason } : {},
+        ...rootPreflight.terminal === true ? { terminal: true } : {}
       };
     }
   }
@@ -38619,12 +38627,15 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   }
   let rootInstalled = false;
   if (rootHasOwnSource && terminalReason === void 0) {
-    rootResult ??= await installSingle(suiteSkill, ctx, viaSuite);
+    const rootResult = await installSingle(suiteSkill, ctx, viaSuite);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
     } else {
       failed.push(suiteSkill.id);
+      if (rootResult.terminal === true) {
+        terminalReason = rootResult.reason;
+      }
     }
   }
   const ok = failed.length === 0;
@@ -38656,7 +38667,13 @@ function resolveSafely(ref, registry2) {
     return void 0;
   }
 }
+async function inspectSinglePayload(skill, ctx) {
+  return runSingleSkillFlow(skill, ctx, { materialize: false });
+}
 async function installSingle(skill, ctx, viaSuite) {
+  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite });
+}
+async function runSingleSkillFlow(skill, ctx, mode) {
   const skillStartedAt = startTiming();
   const doc = ctx.index.docs.find((d) => d.id === skill.id);
   if (doc) {
@@ -38742,6 +38759,9 @@ async function installSingle(skill, ctx, viaSuite) {
           reason: `Skill '${skill.id}' is already present in this session from an earlier summon; it is not delivered again on the automatic path.`
         };
       }
+    }
+    if (!mode.materialize) {
+      return null;
     }
     const base = {
       ...installedTrust(skill),
@@ -38849,6 +38869,10 @@ async function installSingle(skill, ctx, viaSuite) {
         reason: `links.github for '${skill.id}' points at a file, not a skill directory (${sourceSkillPath}).`
       };
     }
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
+      if (payloadGate) return payloadGate;
+    }
     if (!await pathExists3(path10.join(sourceSkillPath, "SKILL.md"))) {
       return {
         ok: false,
@@ -38857,9 +38881,8 @@ async function installSingle(skill, ctx, viaSuite) {
         reason: `no SKILL.md at ${sourceSkillPath}.`
       };
     }
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
-      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
-      if (payloadGate) return payloadGate;
+    if (!mode.materialize) {
+      return null;
     }
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
     const safeId = skill.id.replaceAll("/", "__");
@@ -38909,7 +38932,7 @@ async function installSingle(skill, ctx, viaSuite) {
       ...base,
       card: renderSummonCard(base, ctx.ranking)
     };
-    await ctx.session.recordSkill(installedSkill, { viaSuite });
+    await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
     return { ok: true, installed: [installedSkill], suites: [] };
   } finally {
     if (transientClone) await discardCachedRepo(transientClone);

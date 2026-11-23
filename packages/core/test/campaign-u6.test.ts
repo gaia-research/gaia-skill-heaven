@@ -18,6 +18,7 @@ import {
   buildWorkUnitQueue,
   campaignSha256Hex,
   canonicalCampaignJson,
+  createAttestedReceipt,
   createCampaignEngineAdapter,
   createCampaignEngineEvent,
   createCampaignOperatorAdapter,
@@ -395,6 +396,12 @@ describe("U6 core campaign vocabulary, schema, and convergence transitions", () 
         clause: "verify-command",
         workUnit: "u2",
         unitsSha256: "f".repeat(64),
+        receipt: createAttestedReceipt({
+          unitId: "u2",
+          command: "npm test",
+          output: "fail",
+          exitCode: 1,
+        }),
       }),
       validAnswer,
     ];

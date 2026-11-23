@@ -1,6 +1,6 @@
 import { createRuntimeAdapter, createRuntimeEvent, initialSteeringState, stepSteering } from "../steering.js";
 import type { SteeringState, SteeringStep } from "../steering.js";
-import { canReceiptCloseUnit, isCharterNamedVerifyCommand } from "./receipts.js";
+import { canReceiptCloseUnit, isCharterNamedVerifyCommand, parseVerifyReceipt } from "./receipts.js";
 import { CampaignStates as S, CampaignDecisions as D, CampaignPhases as P, CampaignSignals, AgentOps as A, OperatorVerbs as O, EngineOps as E, DecisionActions, TERMINAL_STATES, CAMPAIGN_SCHEMA_IDS } from "./vocabulary.js";
 import { immutableSnapshot, isValidCharterForRecon, parseCampaignEvent, parseCampaignState, parseCampaignRecord } from "./schema.js";
 import type { CampaignState, CampaignEventDescriptor, CampaignStep, CampaignReplay, CampaignTraceEntry, CampaignTraceRecord, CampaignVerification, CampaignVerificationOptions, CampaignOperatorCommand, EngineCommand, OperatorEventCapability, EngineEventCapability, OperatorCampaignEvent, EngineCampaignEvent, CampaignCharter } from "./types.js";
@@ -228,9 +228,10 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
           case E.verify:
             if (state.approved && (state.state === S.executing || state.state === S.convergence)) {
               const namedCommands = state.charter?.acceptanceCommands ?? [];
+              const parsedReceipt = event.receipt !== undefined ? parseVerifyReceipt(event.receipt) : null;
               if (
-                event.receipt !== undefined &&
-                !isCharterNamedVerifyCommand(event.receipt.command, namedCommands)
+                parsedReceipt === null ||
+                !isCharterNamedVerifyCommand(parsedReceipt.command, namedCommands)
               ) {
                 break;
               }
