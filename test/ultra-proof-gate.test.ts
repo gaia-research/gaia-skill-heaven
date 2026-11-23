@@ -169,7 +169,11 @@ function controllerLines(): string[] {
 }
 /** Allowlist entries, without their tags, sorted; and the tagged ones. */
 function allowlistEntries(): { line: string; tag: string | null }[] {
-  return readFileSync(ALLOWLIST, "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#")).map((l) => {
+  return parseAllowlist(readFileSync(ALLOWLIST, "utf8"));
+}
+/** The allowlist's entries from its text, with CRLF line endings read as LF (a checkout may convert them). */
+function parseAllowlist(text: string): { line: string; tag: string | null }[] {
+  return text.split(/\r?\n/).filter((l) => l !== "" && !l.startsWith("#")).map((l) => {
     const m = /^(.*)\t(\[[^\]\t]+\])$/.exec(l);
     return m ? { line: m[1]!, tag: m[2]! } : { line: l, tag: null };
   });
@@ -182,6 +186,11 @@ const contentSha256 = (bytes: Buffer) => createHash("sha256").update(bytes.toStr
 const sha256 = (f: string) => contentSha256(readFileSync(join(ROOT, f)));
 
 describe("Ultra controller copy gate (U9)", () => {
+  it("reads the allowlist independent of CRLF or LF line endings, tags included", () => {
+    const lf = readFileSync(ALLOWLIST, "utf8");
+    expect(parseAllowlist(lf.replace(/\n/g, "\r\n"))).toEqual(parseAllowlist(lf));
+    expect(parseAllowlist("a.md\tSkill Ultra\t[founder-reviewed site copy]\r\n")).toEqual([{ line: "a.md\tSkill Ultra", tag: "[founder-reviewed site copy]" }]);
+  });
   it("hashes the snapshot surfaces independent of CRLF or LF line endings", () => {
     expect(contentSha256(Buffer.from("Skill Ultra\r\nprovisioned\r\n"))).toBe(contentSha256(Buffer.from("Skill Ultra\nprovisioned\n")));
     expect(contentSha256(Buffer.from("Skill Ultra\nprovisioned\n"))).not.toBe(contentSha256(Buffer.from("Skill Ultra\nbuilt\n")));
