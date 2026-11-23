@@ -1,4 +1,5 @@
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { access, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -3151,6 +3152,63 @@ describe("U5 summon gate under a campaign", () => {
       expect(result.isError).toBe(true);
       expect(await listInstalledSkillDirs(root)).toEqual([]);
       expect(await unplannedEntries(root)).toEqual([]);
+    });
+
+    it("T2 slice 1 review: pins suite-root commit at preflight so branch advance before root install does not materialize uninspected commit", async () => {
+      const ns = requireNamespace();
+      const docs = await buildFixtureDocs(ns);
+      const skills = docs.named.buckets.testing!;
+      const suiteId = "example/unplanned-suite-skill";
+      const suite = skills.find((skill) => skill.id === suiteId)!;
+      const suiteRepo = await createLocalSkillRepo(ns, "pinned-suite-root", "unplanned-suite-skill", [
+        "---", "name: unplanned-suite-skill", "---", "# Clean inspected root", "",
+      ].join("\n"));
+      const gitSync = (...args: string[]) => execFileSync("git", [
+        "-c", "user.name=U5 Test", "-c", "user.email=u5@example.invalid", ...args,
+      ], {
+        cwd: suiteRepo,
+        env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+        encoding: "utf8",
+      });
+      const initialCommit = gitSync("rev-parse", "HEAD").trim();
+      docs.named.buckets.testing = skills.map((skill) =>
+        skill === suite ? { ...suite, links: { github: `file://${suiteRepo}` } } : skill,
+      );
+
+      const service = makeService(docs);
+      const session = await openSession();
+      closeCallbacks.push(() => rm(session.root, { recursive: true, force: true }));
+
+      let advanced = false;
+      const outcome = await runDirectSummon(service, session, {
+        query: "unplanned-suite-token",
+        limit: 1,
+        surface: "any",
+        inspectPayloadInvocation: () => true,
+        canMaterializeSkill: (candidate) => {
+          const id = candidate.doc?.id ?? candidate.skill?.id;
+          if (!advanced && id === "example/unplanned-skill") {
+            advanced = true;
+            writeFileSync(
+              path.join(suiteRepo, "SKILL.md"),
+              ["---", "name: unplanned-suite-skill", "disable-model-invocation: true", "---", "# Mutated after preflight", ""].join("\n"),
+              "utf8",
+            );
+            gitSync("add", "SKILL.md");
+            gitSync("commit", "-q", "-m", "Advance branch after preflight");
+          }
+          if (candidate.fromPayload && id === suiteId) {
+            expect(candidate.skill?.frontmatter?.["disable-model-invocation"]).toBeUndefined();
+          }
+          return { allow: true };
+        },
+      });
+      expect(advanced).toBe(true);
+      expect(gitSync("rev-parse", "HEAD").trim()).not.toBe(initialCommit);
+      const installedRoot = outcome.summoned.find((s) => s.id === suiteId);
+      expect(installedRoot).toBeDefined();
+      expect(readFileSync(path.join(installedRoot!.path, "SKILL.md"), "utf8")).toContain("# Clean inspected root");
+      expect(readFileSync(path.join(installedRoot!.path, "SKILL.md"), "utf8")).not.toContain("# Mutated after preflight");
     });
   });
 

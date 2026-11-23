@@ -38579,8 +38579,11 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   let succeededComponents = 0;
   let terminalReason;
   const rootHasOwnSource = Boolean(suiteSkill.links.github);
+  let pinnedRootCommit;
   if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
-    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx);
+    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx, (commit) => {
+      pinnedRootCommit = commit;
+    });
     if (rootPreflight !== null) {
       return {
         ok: false,
@@ -38627,7 +38630,7 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   }
   let rootInstalled = false;
   if (rootHasOwnSource && terminalReason === void 0) {
-    const rootResult = await installSingle(suiteSkill, ctx, viaSuite);
+    const rootResult = await installSingle(suiteSkill, ctx, viaSuite, pinnedRootCommit);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
@@ -38667,11 +38670,11 @@ function resolveSafely(ref, registry2) {
     return void 0;
   }
 }
-async function inspectSinglePayload(skill, ctx) {
-  return runSingleSkillFlow(skill, ctx, { materialize: false });
+async function inspectSinglePayload(skill, ctx, onCommit) {
+  return runSingleSkillFlow(skill, ctx, { materialize: false, onCommit });
 }
-async function installSingle(skill, ctx, viaSuite) {
-  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite });
+async function installSingle(skill, ctx, viaSuite, pinnedCommit) {
+  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite, pinnedCommit });
 }
 async function runSingleSkillFlow(skill, ctx, mode) {
   const skillStartedAt = startTiming();
@@ -38796,16 +38799,21 @@ async function runSingleSkillFlow(skill, ctx, mode) {
     return { ok: true, installed: [installedSkill], suites: [] };
   }
   const sourceStartedAt = startTiming();
+  const pinnedCommit = mode.materialize ? mode.pinnedCommit : void 0;
   let resolvedCommit;
-  try {
-    resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
-  } catch (error2) {
-    return {
-      ok: false,
-      installed: [],
-      suites: [],
-      reason: `Could not resolve ${repoUrl}: ${errorMessage6(error2)}`
-    };
+  if (pinnedCommit !== void 0) {
+    resolvedCommit = pinnedCommit;
+  } else {
+    try {
+      resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
+    } catch (error2) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not resolve ${repoUrl}: ${errorMessage6(error2)}`
+      };
+    }
   }
   const requestedIdentity = { repoUrl, commit: resolvedCommit, subpath };
   let sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
@@ -38827,7 +38835,27 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
         transientClone = cacheDir;
-        cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        if (pinnedCommit !== void 0) {
+          try {
+            cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, pinnedCommit);
+          } catch {
+            if (branch !== pinnedCommit) {
+              cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+            } else {
+              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched`);
+            }
+          }
+          if (cloneOutcome.commit.toLowerCase() !== pinnedCommit.toLowerCase()) {
+            return {
+              ok: false,
+              installed: [],
+              suites: [],
+              reason: `Remote branch for '${skill.id}' advanced after suite root preflight; refusing uninspected commit.`
+            };
+          }
+        } else {
+          cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        }
       } catch (error2) {
         return {
           ok: false,
@@ -38882,6 +38910,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       };
     }
     if (!mode.materialize) {
+      mode.onCommit?.(retainedIdentity.commit);
       return null;
     }
     const cloneSeconds = elapsedSeconds(sourceStartedAt);

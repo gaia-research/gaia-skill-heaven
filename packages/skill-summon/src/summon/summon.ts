@@ -1046,9 +1046,13 @@ async function installSuite(
   const rootHasOwnSource = Boolean(suiteSkill.links.github);
   // A suite root's own payload can carry the human-led flag or be uninspectable.
   // On a campaign's automatic path, inspect the root BEFORE installing any
-  // component, without materializing or recording the root in session.skills.
+  // component, without materializing or recording the root in session.skills,
+  // and pin the inspected commit so later root installation cannot drift.
+  let pinnedRootCommit: string | undefined;
   if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
-    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx);
+    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx, (commit) => {
+      pinnedRootCommit = commit;
+    });
     if (rootPreflight !== null) {
       return {
         ok: false,
@@ -1099,7 +1103,7 @@ async function installSuite(
 
   let rootInstalled = false;
   if (rootHasOwnSource && terminalReason === undefined) {
-    const rootResult = await installSingle(suiteSkill, ctx, viaSuite);
+    const rootResult = await installSingle(suiteSkill, ctx, viaSuite, pinnedRootCommit);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
@@ -1156,8 +1160,9 @@ function resolveSafely(
 async function inspectSinglePayload(
   skill: NamedSkill,
   ctx: InstallContext,
+  onCommit?: (commit: string) => void,
 ): Promise<InstallOutcome | null> {
-  return runSingleSkillFlow(skill, ctx, { materialize: false });
+  return runSingleSkillFlow(skill, ctx, { materialize: false, onCommit });
 }
 
 /**
@@ -1169,24 +1174,27 @@ async function installSingle(
   skill: NamedSkill,
   ctx: InstallContext,
   viaSuite?: string,
+  pinnedCommit?: string,
 ): Promise<InstallOutcome> {
-  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite });
+  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite, pinnedCommit });
 }
 
 async function runSingleSkillFlow(
   skill: NamedSkill,
   ctx: InstallContext,
-  mode: { materialize: false },
+  mode: { materialize: false; onCommit?: (commit: string) => void },
 ): Promise<InstallOutcome | null>;
 async function runSingleSkillFlow(
   skill: NamedSkill,
   ctx: InstallContext,
-  mode: { materialize: true; viaSuite?: string },
+  mode: { materialize: true; viaSuite?: string; pinnedCommit?: string },
 ): Promise<InstallOutcome>;
 async function runSingleSkillFlow(
   skill: NamedSkill,
   ctx: InstallContext,
-  mode: { materialize: false } | { materialize: true; viaSuite?: string },
+  mode:
+    | { materialize: false; onCommit?: (commit: string) => void }
+    | { materialize: true; viaSuite?: string; pinnedCommit?: string },
 ): Promise<InstallOutcome | null> {
   const skillStartedAt = startTiming();
   const doc = ctx.index.docs.find((d) => d.id === skill.id);
@@ -1322,16 +1330,21 @@ async function runSingleSkillFlow(
   }
 
   const sourceStartedAt = startTiming();
+  const pinnedCommit = mode.materialize ? mode.pinnedCommit : undefined;
   let resolvedCommit: string;
-  try {
-    resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
-  } catch (error) {
-    return {
-      ok: false,
-      installed: [],
-      suites: [],
-      reason: `Could not resolve ${repoUrl}: ${errorMessage(error)}`,
-    };
+  if (pinnedCommit !== undefined) {
+    resolvedCommit = pinnedCommit;
+  } else {
+    try {
+      resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
+    } catch (error) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not resolve ${repoUrl}: ${errorMessage(error)}`,
+      };
+    }
   }
 
   const requestedIdentity = { repoUrl, commit: resolvedCommit, subpath };
@@ -1355,7 +1368,27 @@ async function runSingleSkillFlow(
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
         transientClone = cacheDir;
-        cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        if (pinnedCommit !== undefined) {
+          try {
+            cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, pinnedCommit);
+          } catch {
+            if (branch !== pinnedCommit) {
+              cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+            } else {
+              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched`);
+            }
+          }
+          if (cloneOutcome.commit.toLowerCase() !== pinnedCommit.toLowerCase()) {
+            return {
+              ok: false,
+              installed: [],
+              suites: [],
+              reason: `Remote branch for '${skill.id}' advanced after suite root preflight; refusing uninspected commit.`,
+            };
+          }
+        } else {
+          cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        }
       } catch (error) {
         return {
           ok: false,
@@ -1414,6 +1447,7 @@ async function runSingleSkillFlow(
     }
 
     if (!mode.materialize) {
+      mode.onCommit?.(retainedIdentity.commit);
       return null;
     }
 
