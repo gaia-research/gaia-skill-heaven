@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "active: U9 round 13 fixes in progress",
+ "status": "active: U9 round 14 (nits) in progress",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "Phase 1 round 13: /code-review medium at 8758210 found 2 important (a cancelled form and a decline inside an accepted form both read as NOT THE PROOF) and 3 nits; lane told to generate every operator fixture from the product code and prove each legitimate person path passes"
+   "status": "Phase 1 round 14: /code-review medium at aa47673 found no important issue (no false pass, no false fail); 7 nits, 4 of them fail-open against the threat model, sent back as a small round"
   },
   {
    "id": "U10",
