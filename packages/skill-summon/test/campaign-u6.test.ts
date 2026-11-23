@@ -1524,14 +1524,26 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
 
       // Amend charter during CONVERGENCE -> DECISIONS at r2, superseding inc-1 and resuming u1 with updated bounds
       const amended = await executeOperatorAmend(session, {
-        elicit: async () => ({
-          action: ElicitationActions.accept,
-          content: {
-            decision: OperatorDecisionChoices.amend,
-            recoverLimit: 4,
-            digest: preCharter.shortDigest,
-          },
-        }),
+        elicit: async (req) => {
+          if (req.message.includes("Resulting Amended Charter")) {
+            const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(req.message);
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                digest: match?.[1] ?? "",
+              },
+            };
+          }
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              recoverLimit: 4,
+              digest: preCharter.shortDigest,
+            },
+          };
+        },
         env,
       });
       expect(amended.ok).toBe(true);

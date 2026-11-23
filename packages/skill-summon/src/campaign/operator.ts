@@ -45,6 +45,7 @@ import {
   type CampaignRefusalError,
 } from "./ops/status.js";
 import {
+  formatVerbatimAcceptanceCommandBlock,
   renderControlStrategy,
   renderIncidentPacket,
   renderUnplannedSummonsSection,
@@ -531,14 +532,16 @@ function hasOperatorAmendmentOverrides(
   return false;
 }
 
-/** The acceptance commands exactly as they will be stored, one JSON string per line. */
+/** The acceptance commands verbatim as they will be stored, with unambiguous boundaries. */
 function acceptanceCommandEcho(charter: CampaignCharter): string {
   const commands = charter.acceptanceCommands ?? [];
   return (
-    `Acceptance commands, exactly as they will be stored (JSON strings, ${commands.length} item(s)):\n` +
+    `Acceptance commands, exactly as they will be stored (${commands.length} item(s)):\n` +
     (commands.length === 0
       ? "  none"
-      : commands.map((c) => `  - ${JSON.stringify(c)}`).join("\n"))
+      : commands
+          .map((c, i) => formatVerbatimAcceptanceCommandBlock(c, i, "  "))
+          .join("\n"))
   );
 }
 
@@ -1543,174 +1546,174 @@ async function runOperatorDecisionFlow(
         "Proposed amendment requires typing the resulting charter short digest shown in the prompt to confirm.",
       );
     }
-
-    if (
-      amended.nextStrategy.charterSha256 !==
-      candidateAmendment.nextStrategy.charterSha256
-    ) {
-      // Operator edits produced a materially different resulting charter than the displayed candidate.
-      // Present and confirm the resulting merged charter before applying.
-      const resultingRendered = renderControlStrategy({
-        charterTemplate: amended.nextStrategy.charterTemplate,
-        manifest: amended.nextStrategy.manifest,
-        multiplexed: opEnv.multiplexed,
-        optIn: opEnv.optIn,
-      });
-      const confirmPrompt = buildAmendmentConfirmationPrompt(
-        store.state.charter,
-        strategy.shortDigest,
-        opEnv,
-        amended.nextCharter,
-        amended.nextStrategy,
-        resultingRendered,
-        unplannedSection,
-      );
-
-      let confirmResponse: ElicitationResponse;
-      try {
-        confirmResponse = await options.elicit(confirmPrompt);
-      } catch {
-        confirmResponse = { action: ElicitationActions.cancel };
-      }
-
-      if (
-        confirmResponse.action === ElicitationActions.cancel ||
-        confirmResponse.action === ElicitationActions.decline
-      ) {
-        const operatorEntry: OperatorLogEntry = immutableSnapshot({
-          seq: store.trace.length,
-          op: mode,
-          decision:
-            confirmResponse.action === ElicitationActions.decline
-              ? OperatorDecisionChoices.decline
-              : "cancel",
-          charterRevision: store.state.charterRevision,
-          charterSha256: strategy.charterSha256,
-          shortDigest: strategy.shortDigest,
-          attribution: opEnv.attribution,
-          channel: opEnv.channel,
-          multiplexed: opEnv.multiplexed,
-          optIn: opEnv.optIn,
-          elicitationAction: confirmResponse.action,
-          accepted: false,
-          refused: false,
-          reason: `elicitation-${confirmResponse.action}`,
-          recordedAt: new Date().toISOString(),
-        });
-        await store.appendOperatorLog(operatorEntry);
-        return immutableSnapshot({
-          ok: false,
-          refused: false,
-          noDecision: true,
-          elicitationAction: confirmResponse.action,
-          decision:
-            confirmResponse.action === ElicitationActions.decline
-              ? OperatorDecisionChoices.decline
-              : "cancel",
-          operatorEntry,
-          rendered,
-          state: store.state,
-          status: currentStatus,
-          digest: currentDigest,
-        });
-      }
-
-      if (confirmResponse.action !== ElicitationActions.accept) {
-        return simpleRefuse(
-          "invalid-elicitation-action",
-          `Unsupported elicitation action: ${String(confirmResponse.action)}.`,
-        );
-      }
-
-      const confirmContent = isPlainObject(confirmResponse.content)
-        ? confirmResponse.content
-        : {};
-      const confirmChoice =
-        confirmContent.decision ??
-        confirmContent.action ??
-        confirmContent.choice ??
-        OperatorDecisionChoices.amend;
-
-      if (confirmChoice === OperatorDecisionChoices.decline) {
-        const operatorEntry: OperatorLogEntry = immutableSnapshot({
-          seq: store.trace.length,
-          op: mode,
-          decision: OperatorDecisionChoices.decline,
-          charterRevision: store.state.charterRevision,
-          charterSha256: strategy.charterSha256,
-          shortDigest: strategy.shortDigest,
-          attribution: opEnv.attribution,
-          channel: opEnv.channel,
-          multiplexed: opEnv.multiplexed,
-          optIn: opEnv.optIn,
-          elicitationAction: ElicitationActions.accept,
-          accepted: false,
-          refused: false,
-          reason: "operator-declined-approval",
-          recordedAt: new Date().toISOString(),
-        });
-        await store.appendOperatorLog(operatorEntry);
-        return immutableSnapshot({
-          ok: false,
-          refused: false,
-          noDecision: true,
-          elicitationAction: ElicitationActions.accept,
-          decision: OperatorDecisionChoices.decline,
-          operatorEntry,
-          rendered,
-          state: store.state,
-          status: currentStatus,
-          digest: currentDigest,
-        });
-      }
-
-      if (confirmChoice !== OperatorDecisionChoices.amend) {
-        return refuseInvalidDigest(
-          "Resulting amended charter requires confirming with decision 'amend' and the presented short digest.",
-        );
-      }
-
-      if (hasOperatorAmendmentOverrides(confirmContent)) {
-        const remerged = mergeOperatorAmendment(mergedAmendment, confirmContent);
-        const reapplied = applyAmendment(
-          strategy,
-          store.state,
-          resolvedReconRaw as unknown as CampaignReconRecordInput,
-          remerged,
-        );
-        if (
-          !reapplied.ok ||
-          reapplied.nextStrategy.charterSha256 !==
-            amended.nextStrategy.charterSha256
-        ) {
-          return refuseInvalidDigest(
-            "Resulting amended charter cannot be modified during confirmation; confirm the presented short digest.",
-          );
-        }
-      }
-
-      const rawConfirmDigest =
-        confirmContent.digest ??
-        confirmContent.amendmentDigest ??
-        confirmContent.charterDigest ??
-        confirmContent.shortDigest;
-      const confirmTypedDigest =
-        typeof rawConfirmDigest === "string" ? rawConfirmDigest.trim() : "";
-      const confirmMatchesAmended =
-        confirmTypedDigest.length > 0 &&
-        (confirmTypedDigest === amended.nextStrategy.shortDigest ||
-          confirmTypedDigest === amended.nextStrategy.charterSha256);
-
-      if (!confirmMatchesAmended) {
-        return refuseInvalidDigest(
-          "Resulting amended charter requires typing its presented short digest to confirm.",
-        );
-      }
-    }
   } else if (opEnv.multiplexed && opEnv.optIn) {
     if (!matchesCurrent && !matchesAmended) {
       return refuseInvalidDigest(
         "The typed charter digest did not match the presented charter short digest.",
+      );
+    }
+  }
+
+  if (
+    candidateAmendment === undefined ||
+    amended.nextStrategy.charterSha256 !==
+      candidateAmendment.nextStrategy.charterSha256
+  ) {
+    // Direct-form amendments and operator edits producing a materially different
+    // resulting charter must present and confirm the resulting charter before applying.
+    const resultingRendered = renderControlStrategy({
+      charterTemplate: amended.nextStrategy.charterTemplate,
+      manifest: amended.nextStrategy.manifest,
+      multiplexed: opEnv.multiplexed,
+      optIn: opEnv.optIn,
+    });
+    const confirmPrompt = buildAmendmentConfirmationPrompt(
+      store.state.charter,
+      strategy.shortDigest,
+      opEnv,
+      amended.nextCharter,
+      amended.nextStrategy,
+      resultingRendered,
+      unplannedSection,
+    );
+
+    let confirmResponse: ElicitationResponse;
+    try {
+      confirmResponse = await options.elicit(confirmPrompt);
+    } catch {
+      confirmResponse = { action: ElicitationActions.cancel };
+    }
+
+    if (
+      confirmResponse.action === ElicitationActions.cancel ||
+      confirmResponse.action === ElicitationActions.decline
+    ) {
+      const operatorEntry: OperatorLogEntry = immutableSnapshot({
+        seq: store.trace.length,
+        op: mode,
+        decision:
+          confirmResponse.action === ElicitationActions.decline
+            ? OperatorDecisionChoices.decline
+            : "cancel",
+        charterRevision: store.state.charterRevision,
+        charterSha256: strategy.charterSha256,
+        shortDigest: strategy.shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: confirmResponse.action,
+        accepted: false,
+        refused: false,
+        reason: `elicitation-${confirmResponse.action}`,
+        recordedAt: new Date().toISOString(),
+      });
+      await store.appendOperatorLog(operatorEntry);
+      return immutableSnapshot({
+        ok: false,
+        refused: false,
+        noDecision: true,
+        elicitationAction: confirmResponse.action,
+        decision:
+          confirmResponse.action === ElicitationActions.decline
+            ? OperatorDecisionChoices.decline
+            : "cancel",
+        operatorEntry,
+        rendered,
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest,
+      });
+    }
+
+    if (confirmResponse.action !== ElicitationActions.accept) {
+      return simpleRefuse(
+        "invalid-elicitation-action",
+        `Unsupported elicitation action: ${String(confirmResponse.action)}.`,
+      );
+    }
+
+    const confirmContent = isPlainObject(confirmResponse.content)
+      ? confirmResponse.content
+      : {};
+    const confirmChoice =
+      confirmContent.decision ??
+      confirmContent.action ??
+      confirmContent.choice;
+
+    if (confirmChoice === OperatorDecisionChoices.decline) {
+      const operatorEntry: OperatorLogEntry = immutableSnapshot({
+        seq: store.trace.length,
+        op: mode,
+        decision: OperatorDecisionChoices.decline,
+        charterRevision: store.state.charterRevision,
+        charterSha256: strategy.charterSha256,
+        shortDigest: strategy.shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: ElicitationActions.accept,
+        accepted: false,
+        refused: false,
+        reason: "operator-declined-approval",
+        recordedAt: new Date().toISOString(),
+      });
+      await store.appendOperatorLog(operatorEntry);
+      return immutableSnapshot({
+        ok: false,
+        refused: false,
+        noDecision: true,
+        elicitationAction: ElicitationActions.accept,
+        decision: OperatorDecisionChoices.decline,
+        operatorEntry,
+        rendered,
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest,
+      });
+    }
+
+    if (confirmChoice !== OperatorDecisionChoices.amend) {
+      return refuseInvalidDigest(
+        "Resulting amended charter requires confirming with decision 'amend' and the presented short digest.",
+      );
+    }
+
+    if (hasOperatorAmendmentOverrides(confirmContent)) {
+      const remerged = mergeOperatorAmendment(mergedAmendment, confirmContent);
+      const reapplied = applyAmendment(
+        strategy,
+        store.state,
+        resolvedReconRaw as unknown as CampaignReconRecordInput,
+        remerged,
+      );
+      if (
+        !reapplied.ok ||
+        reapplied.nextStrategy.charterSha256 !==
+          amended.nextStrategy.charterSha256
+      ) {
+        return refuseInvalidDigest(
+          "Resulting amended charter cannot be modified during confirmation; confirm the presented short digest.",
+        );
+      }
+    }
+
+    const rawConfirmDigest =
+      confirmContent.digest ??
+      confirmContent.amendmentDigest ??
+      confirmContent.charterDigest ??
+      confirmContent.shortDigest;
+    const confirmTypedDigest =
+      typeof rawConfirmDigest === "string" ? rawConfirmDigest.trim() : "";
+    const confirmMatchesAmended =
+      confirmTypedDigest.length > 0 &&
+      (confirmTypedDigest === amended.nextStrategy.shortDigest ||
+        confirmTypedDigest === amended.nextStrategy.charterSha256);
+
+    if (!confirmMatchesAmended) {
+      return refuseInvalidDigest(
+        "Resulting amended charter requires typing its presented short digest to confirm.",
       );
     }
   }

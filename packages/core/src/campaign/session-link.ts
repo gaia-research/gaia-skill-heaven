@@ -6,7 +6,6 @@ import {
   lstatSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   realpathSync,
   renameSync,
@@ -29,6 +28,9 @@ export const CAMPAIGN_SESSION_MANIFEST_FILE = "session.json";
 export const CAMPAIGN_SESSION_BINDING_FILE = "session-binding.json";
 export const CAMPAIGN_SESSION_BINDING_SCHEMA =
   "skill-heaven/campaign-session-binding/v1";
+export const MAX_CAMPAIGN_STORE_FILE_BYTES = 16 * 1024 * 1024;
+export const MAX_CAMPAIGN_FILE_READ_RETRIES = 3;
+const READ_CHUNK_BYTES = 64 * 1024;
 
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
@@ -172,40 +174,71 @@ function parseSessionManifestBasic(
   });
 }
 
+function isCurrentUid(uid: number): boolean {
+  const currentUid = process.getuid?.();
+  return currentUid === undefined || uid === currentUid;
+}
+
 function readRegularConfinedFileSync(
   dirReal: string,
   filePath: string,
   firstLineOnly = false,
+  maxBytes: number = MAX_CAMPAIGN_STORE_FILE_BYTES,
 ): string | null {
   try {
-    const stat = lstatSync(filePath);
-    if (stat.isSymbolicLink() || !stat.isFile()) return null;
-    const realFile = realpathSync(filePath);
-    if (dirname(realFile) !== dirReal || basename(realFile) !== basename(filePath)) {
-      return null;
-    }
-    const fd = openSync(
-      filePath,
-      constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
-    );
-    try {
-      const fstat = fstatSync(fd);
-      if (!fstat.isFile() || fstat.dev !== stat.dev || fstat.ino !== stat.ino) return null;
-      if (!firstLineOnly) return readFileSync(fd, "utf8");
-      const chunks: Buffer[] = [];
-      const chunk = Buffer.alloc(4096);
-      for (let remaining = fstat.size; remaining > 0;) {
-        const count = readSync(fd, chunk, 0, Math.min(chunk.length, remaining), null);
-        if (count === 0) break;
-        const newline = chunk.subarray(0, count).indexOf(0x0a);
-        chunks.push(Buffer.from(chunk.subarray(0, newline === -1 ? count : newline)));
-        if (newline !== -1) break;
-        remaining -= count;
+    for (let attempt = 0; attempt <= MAX_CAMPAIGN_FILE_READ_RETRIES; attempt++) {
+      const stat = lstatSync(filePath);
+      if (stat.isSymbolicLink() || !stat.isFile()) return null;
+      if (!isCurrentUid(stat.uid)) return null;
+      if (stat.size > maxBytes) return null;
+      const realFile = realpathSync(filePath);
+      if (dirname(realFile) !== dirReal || basename(realFile) !== basename(filePath)) {
+        return null;
       }
-      return Buffer.concat(chunks).toString("utf8");
-    } finally {
-      closeSync(fd);
+      const fd = openSync(
+        filePath,
+        constants.O_RDONLY |
+          (constants.O_NOFOLLOW ?? 0) |
+          (constants.O_NONBLOCK ?? 0),
+      );
+      try {
+        const fstat = fstatSync(fd);
+        if (!fstat.isFile()) return null;
+        if (!isCurrentUid(fstat.uid)) return null;
+        if (fstat.dev !== stat.dev || fstat.ino !== stat.ino) {
+          if (attempt < MAX_CAMPAIGN_FILE_READ_RETRIES) {
+            continue;
+          }
+          return null;
+        }
+        if (fstat.size > maxBytes) return null;
+        const chunks: Buffer[] = [];
+        let totalBytesRead = 0;
+        let retainedBytes = 0;
+        const chunk = Buffer.allocUnsafe(READ_CHUNK_BYTES);
+        while (true) {
+          const toRead = Math.min(chunk.length, maxBytes - totalBytesRead + 1);
+          const count = readSync(fd, chunk, 0, toRead, null);
+          if (count === 0) break;
+          totalBytesRead += count;
+          if (totalBytesRead > maxBytes) return null;
+          if (firstLineOnly) {
+            const newline = chunk.subarray(0, count).indexOf(0x0a);
+            const sliceLen = newline === -1 ? count : newline;
+            retainedBytes += sliceLen;
+            chunks.push(Buffer.from(chunk.subarray(0, sliceLen)));
+            if (newline !== -1) break;
+          } else {
+            retainedBytes += count;
+            chunks.push(Buffer.from(chunk.subarray(0, count)));
+          }
+        }
+        return Buffer.concat(chunks, retainedBytes).toString("utf8");
+      } finally {
+        closeSync(fd);
+      }
     }
+    return null;
   } catch {
     return null;
   }
@@ -269,6 +302,9 @@ export function validateCampaignSessionLink(
     if (campaignStat.isSymbolicLink() || !campaignStat.isDirectory()) {
       return { ok: false, reason: "campaign directory is not a real directory" };
     }
+    if (currentUid !== undefined && campaignStat.uid !== currentUid) {
+      return { ok: false, reason: "campaign directory owner mismatch" };
+    }
     const realCampaignDir = realpathSync(campaignDir);
     if (realCampaignDir !== join(realSessionRoot, "campaign")) {
       return { ok: false, reason: "campaign directory resolves outside session root" };
@@ -277,6 +313,9 @@ export function validateCampaignSessionLink(
     const traceStat = lstatSync(resolvedTrace);
     if (traceStat.isSymbolicLink() || !traceStat.isFile()) {
       return { ok: false, reason: "trace file is not a regular file" };
+    }
+    if (currentUid !== undefined && traceStat.uid !== currentUid) {
+      return { ok: false, reason: "trace file owner mismatch" };
     }
     const realTracePath = realpathSync(resolvedTrace);
     if (realTracePath !== join(realCampaignDir, basename(resolvedTrace))) {
@@ -379,16 +418,21 @@ export function validateCampaignSessionLink(
       }
     } else {
       const envHarnessId = env.CLAUDE_CODE_SESSION_ID?.trim();
-      if (
-        envHarnessId &&
-        manifest.harnessSessionId !== undefined &&
-        manifest.harnessSessionId !== envHarnessId
-      ) {
-        return {
-          ok: false,
-          reason:
-            "session harnessSessionId does not match CLAUDE_CODE_SESSION_ID",
-        };
+      if (envHarnessId) {
+        if (manifest.harnessSessionId === undefined) {
+          return {
+            ok: false,
+            reason:
+              "session manifest has no harnessSessionId while CLAUDE_CODE_SESSION_ID is set",
+          };
+        }
+        if (manifest.harnessSessionId !== envHarnessId) {
+          return {
+            ok: false,
+            reason:
+              "session harnessSessionId does not match CLAUDE_CODE_SESSION_ID",
+          };
+        }
       }
     }
 

@@ -629,13 +629,27 @@ describe("U3 charter, decisions step, and MCP elicitation operator channel", () 
       const queueBefore = proposeRes.state.queue;
 
       const amendRes = await executeOperatorAmend(session, {
-        elicit: async () => ({
-          action: ElicitationActions.accept,
-          content: {
-            decision: OperatorDecisionChoices.amend,
-            recoverLimit: 5,
-          },
-        }),
+        elicit: async (request) => {
+          if (request.message.includes("Resulting Amended Charter")) {
+            const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(
+              request.message,
+            );
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                digest: match?.[1] ?? "",
+              },
+            };
+          }
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              recoverLimit: 5,
+            },
+          };
+        },
         env: {},
       });
       expect(amendRes.ok).toBe(true);
@@ -1372,6 +1386,179 @@ describe("U3 charter, decisions step, and MCP elicitation operator channel", () 
       if (confirmedOverrideRes.ok) {
         expect(confirmedOverrideRes.shortDigest).toBe(resultingShortDigest);
       }
+    });
+
+    it("T7 (F26): direct-form amend without options.amendment presents buildAmendmentConfirmationPrompt with exact acceptanceCommands and requires resulting digest in non-multiplexed mode", async () => {
+      const { proposeRes } = await openReconAndPropose();
+      const promptsSeen: string[] = [];
+
+      // Wrong digest or decline on confirmation leaves charter at r1 unchanged
+      const wrongDigestRes = await executeOperatorAmend(session, {
+        elicit: async (request) => {
+          promptsSeen.push(request.message);
+          if (promptsSeen.length === 1) {
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                acceptanceCommands: "npm run typecheck\nprintf %s verified\\ ",
+              },
+            };
+          }
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              digest: proposeRes.shortDigest,
+            },
+          };
+        },
+        env: {},
+      });
+      expect(promptsSeen).toHaveLength(2);
+      expect(promptsSeen[1]).toContain("Resulting Amended Charter (r2, resulting shortDigest:");
+      expect(promptsSeen[1]).toContain("Acceptance commands, exactly as they will be stored");
+      expect(promptsSeen[1]).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 1 (17 chars)>>>\nnpm run typecheck\n  <<<END ACCEPTANCE COMMAND 1>>>",
+      );
+      expect(promptsSeen[1]).toContain(
+        "  <<<BEGIN ACCEPTANCE COMMAND 2 (20 chars)>>>\nprintf %s verified\\ \n  <<<END ACCEPTANCE COMMAND 2>>>",
+      );
+      expect(wrongDigestRes.ok).toBe(false);
+      expect(wrongDigestRes.refused).toBe(true);
+      expect(wrongDigestRes.state.charterRevision).toBe(1);
+
+      // Digest-only confirmation (missing explicit decision: "amend") is refused
+      const missingDecisionPrompts: string[] = [];
+      const missingDecisionRes = await executeOperatorAmend(session, {
+        elicit: async (request) => {
+          missingDecisionPrompts.push(request.message);
+          if (missingDecisionPrompts.length === 1) {
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                acceptanceCommands: "npm run typecheck\nprintf %s verified\\ ",
+              },
+            };
+          }
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(request.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env: {},
+      });
+      expect(missingDecisionPrompts).toHaveLength(2);
+      expect(missingDecisionRes.ok).toBe(false);
+      expect(missingDecisionRes.refused).toBe(true);
+      expect(missingDecisionRes.state.charterRevision).toBe(1);
+
+      // Confirming with resulting shortDigest applies r2
+      let resultingDigest = "";
+      const confirmPrompts: string[] = [];
+      const confirmedRes = await executeOperatorAmend(session, {
+        elicit: async (request) => {
+          confirmPrompts.push(request.message);
+          if (confirmPrompts.length === 1) {
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                acceptanceCommands: "npm run typecheck\nprintf %s verified\\ ",
+              },
+            };
+          }
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(request.message);
+          resultingDigest = match?.[1] ?? "";
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              digest: resultingDigest,
+            },
+          };
+        },
+        env: {},
+      });
+      expect(confirmPrompts).toHaveLength(2);
+      expect(confirmedRes.ok).toBe(true);
+      expect(confirmedRes.state.charterRevision).toBe(2);
+      expect(confirmedRes.state.charter?.acceptanceCommands).toEqual([
+        "npm run typecheck",
+        "printf %s verified\\ ",
+      ]);
+    });
+
+    it("T7 (F26): direct-form amend in multiplexed opt-in mode typing current digest on first prompt still requires confirming resulting digest", async () => {
+      const { proposeRes } = await openReconAndPropose();
+      const muxEnv = {
+        TMUX: "/tmp/tmux-1000/default,1,0",
+        [OPERATOR_MULTIPLEXED_OPT_IN_ENV]: OPERATOR_MULTIPLEXED_OPT_IN_VALUE,
+      };
+
+      const promptsSeen: string[] = [];
+      const blockedWithOldDigest = await executeOperatorAmend(session, {
+        elicit: async (request) => {
+          promptsSeen.push(request.message);
+          if (promptsSeen.length === 1) {
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                recoverLimit: 7,
+                digest: proposeRes.shortDigest,
+              },
+            };
+          }
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              digest: proposeRes.shortDigest,
+            },
+          };
+        },
+        env: muxEnv,
+      });
+      expect(promptsSeen).toHaveLength(2);
+      expect(promptsSeen[1]).toContain("Resulting Amended Charter (r2, resulting shortDigest:");
+      expect(blockedWithOldDigest.ok).toBe(false);
+      expect(blockedWithOldDigest.refused).toBe(true);
+      expect(blockedWithOldDigest.state.charterRevision).toBe(1);
+
+      const okPrompts: string[] = [];
+      const confirmedMuxRes = await executeOperatorAmend(session, {
+        elicit: async (request) => {
+          okPrompts.push(request.message);
+          if (okPrompts.length === 1) {
+            return {
+              action: ElicitationActions.accept,
+              content: {
+                decision: OperatorDecisionChoices.amend,
+                recoverLimit: 7,
+                digest: proposeRes.shortDigest,
+              },
+            };
+          }
+          const match = /resulting shortDigest: ([0-9a-f]{12})/.exec(request.message);
+          return {
+            action: ElicitationActions.accept,
+            content: {
+              decision: OperatorDecisionChoices.amend,
+              digest: match?.[1] ?? "",
+            },
+          };
+        },
+        env: muxEnv,
+      });
+      expect(okPrompts).toHaveLength(2);
+      expect(confirmedMuxRes.ok).toBe(true);
+      expect(confirmedMuxRes.state.charterRevision).toBe(2);
+      expect(confirmedMuxRes.state.charter?.recoverLimit).toBe(7);
     });
   });
 });

@@ -15282,7 +15282,8 @@ function evaluate(state2, event2, authorized, seq) {
           case EngineOps.verify:
             if (state2.approved && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) {
               const namedCommands = state2.charter?.acceptanceCommands ?? [];
-              if (event2.receipt !== void 0 && !isCharterNamedVerifyCommand(event2.receipt.command, namedCommands)) {
+              const parsedReceipt = event2.receipt !== void 0 ? parseVerifyReceipt(event2.receipt) : null;
+              if (parsedReceipt === null || !isCharterNamedVerifyCommand(parsedReceipt.command, namedCommands)) {
                 break;
               }
               if (event2.convergenceIncident !== void 0) {
@@ -16585,6 +16586,9 @@ function toControllerStatus(state2, transition) {
 var CAMPAIGN_SESSION_MANIFEST_FILE = "session.json";
 var CAMPAIGN_SESSION_BINDING_FILE = "session-binding.json";
 var CAMPAIGN_SESSION_BINDING_SCHEMA = "skill-heaven/campaign-session-binding/v1";
+var MAX_CAMPAIGN_STORE_FILE_BYTES = 16 * 1024 * 1024;
+var MAX_CAMPAIGN_FILE_READ_RETRIES = 3;
+var READ_CHUNK_BYTES = 64 * 1024;
 function computeCampaignTraceSeq0Sha256(line0) {
   return campaignSha256Hex(
     canonicalCampaignJson({
@@ -20192,7 +20196,7 @@ function short(digest) {
 }
 
 // packages/skill-summon/src/data/skill-index-source.ts
-import { readFile as readFile4 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { dirname as dirname2, join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20222,7 +20226,7 @@ function flattenNamedSkills(document) {
 }
 
 // packages/skill-summon/src/data/fleet-source.ts
-import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile3, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
+import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
 import { tmpdir as tmpdir3 } from "node:os";
 import path5 from "node:path";
 
@@ -20358,8 +20362,8 @@ import {
   lstat as lstat3,
   mkdir as mkdir4,
   mkdtemp,
-  open as open2,
-  readFile as readFile2,
+  open as open3,
+  readFile,
   readdir,
   realpath as realpath3,
   rename as rename2,
@@ -20371,7 +20375,17 @@ import path4 from "node:path";
 
 // packages/skill-summon/src/campaign/store.ts
 import { randomUUID } from "node:crypto";
-import { appendFile, lstat as lstat2, mkdir as mkdir3, readFile, realpath as realpath2, rename, rm as rm3, writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import {
+  appendFile,
+  lstat as lstat2,
+  mkdir as mkdir3,
+  open as open2,
+  realpath as realpath2,
+  rename,
+  rm as rm3,
+  writeFile
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path3 from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -22309,27 +22323,155 @@ function snapshotsEqual(a, b) {
   }
   return metaSnapshotsEqual(a.evidenceStat, b.evidenceStat) && a.evidenceRaw === b.evidenceRaw;
 }
+var CAMPAIGN_FILE_READ_CHUNK_BYTES = 64 * 1024;
+var CampaignFileNonRegularError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CampaignFileNonRegularError";
+  }
+};
+async function readBoundedCampaignFile(sessionRoot, targetPath, label, maxBytes = MAX_CAMPAIGN_STORE_FILE_BYTES) {
+  if (typeof maxBytes !== "number" || !Number.isFinite(maxBytes) || maxBytes < 0) {
+    throw new Error(`Invalid maxBytes bound for ${label}: ${maxBytes}`);
+  }
+  const resolvedTarget = path3.resolve(targetPath);
+  for (let attempt = 0; attempt <= MAX_CAMPAIGN_FILE_READ_RETRIES; attempt++) {
+    try {
+      await assertConfinedPath(sessionRoot, targetPath, label);
+    } catch (error2) {
+      if (error2 instanceof Error && error2.message === `${label} traverses a symlink: ${resolvedTarget}`) {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file (symlink refused): ${targetPath}`
+        );
+      }
+      throw error2;
+    }
+    let lst;
+    try {
+      lst = await lstat2(targetPath);
+    } catch (error2) {
+      if (error2.code === "ENOENT" && attempt > 0) {
+        throw new Error(
+          `${label} disappeared concurrently during bounded read retry: ${targetPath}`
+        );
+      }
+      throw error2;
+    }
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      throw new CampaignFileNonRegularError(
+        `${label} must be a regular file: ${targetPath}`
+      );
+    }
+    if (!isCurrentProcessUid(lst.uid)) {
+      throw new Error(
+        `${label} has unexpected owner (uid ${lst.uid}): ${targetPath}`
+      );
+    }
+    if (lst.size > maxBytes) {
+      throw new Error(
+        `${label} exceeds maximum allowed size (${lst.size} > ${maxBytes} bytes): ${targetPath}`
+      );
+    }
+    let handle;
+    try {
+      handle = await open2(
+        targetPath,
+        fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0)
+      );
+    } catch (error2) {
+      const code = error2.code;
+      if (code === "ENOENT") {
+        throw new Error(
+          `${label} disappeared concurrently between lstat and open: ${targetPath}`
+        );
+      }
+      if (code === "ELOOP" || code === "EISDIR" || code === "ENXIO") {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file (symlink or non-regular file refused): ${targetPath}`
+        );
+      }
+      throw error2;
+    }
+    let retryNeeded = false;
+    try {
+      const fst = await handle.stat();
+      if (!fst.isFile()) {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file: ${targetPath}`
+        );
+      }
+      if (!isCurrentProcessUid(fst.uid)) {
+        throw new Error(
+          `${label} has unexpected owner (uid ${fst.uid}): ${targetPath}`
+        );
+      }
+      if (fst.dev !== lst.dev || fst.ino !== lst.ino) {
+        if (attempt < MAX_CAMPAIGN_FILE_READ_RETRIES) {
+          retryNeeded = true;
+        } else {
+          throw new Error(
+            `${label} changed inode concurrently across ${MAX_CAMPAIGN_FILE_READ_RETRIES + 1} read attempts: ${targetPath}`
+          );
+        }
+      }
+      if (!retryNeeded) {
+        if (fst.size > maxBytes) {
+          throw new Error(
+            `${label} exceeds maximum allowed size (${fst.size} > ${maxBytes} bytes): ${targetPath}`
+          );
+        }
+        const chunks = [];
+        let totalBytes = 0;
+        const chunkBuf = Buffer.allocUnsafe(CAMPAIGN_FILE_READ_CHUNK_BYTES);
+        while (true) {
+          const toRead = Math.min(chunkBuf.length, maxBytes - totalBytes + 1);
+          const { bytesRead } = await handle.read(chunkBuf, 0, toRead, null);
+          if (bytesRead === 0) {
+            break;
+          }
+          totalBytes += bytesRead;
+          if (totalBytes > maxBytes) {
+            throw new Error(
+              `${label} grew beyond maximum allowed size (${totalBytes} > ${maxBytes} bytes) during read: ${targetPath}`
+            );
+          }
+          chunks.push(Buffer.from(chunkBuf.subarray(0, bytesRead)));
+        }
+        return {
+          raw: Buffer.concat(chunks, totalBytes).toString("utf8"),
+          stat: metaSnapshot(fst)
+        };
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+  throw new Error(
+    `${label} changed inode concurrently across ${MAX_CAMPAIGN_FILE_READ_RETRIES + 1} read attempts: ${targetPath}`
+  );
+}
 async function readOptionalArtifactSnapshot(sessionRoot, targetPath, label) {
-  let stat5;
   try {
-    stat5 = await lstat2(targetPath);
+    const { raw, stat: stat5 } = await readBoundedCampaignFile(
+      sessionRoot,
+      targetPath,
+      label
+    );
+    return {
+      exists: true,
+      nonRegular: false,
+      stat: stat5,
+      raw
+    };
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return { exists: false };
     }
+    if (error2 instanceof CampaignFileNonRegularError) {
+      return { exists: true, nonRegular: true };
+    }
     throw error2;
   }
-  if (stat5.isSymbolicLink() || !stat5.isFile()) {
-    return { exists: true, nonRegular: true };
-  }
-  await assertConfinedPath(sessionRoot, targetPath, label);
-  const raw = await readFile(targetPath, "utf8");
-  return {
-    exists: true,
-    nonRegular: false,
-    stat: metaSnapshot(stat5),
-    raw
-  };
 }
 async function readCampaignRawSnapshot(sessionRoot) {
   const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
@@ -22349,11 +22491,13 @@ async function readCampaignRawSnapshot(sessionRoot) {
   const receiptsStagePath = path3.join(campaignDir, CAMPAIGN_RECEIPTS_STAGE_FILE);
   const incidentsStagePath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_STAGE_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
-  await assertConfinedPath(sessionRoot, tracePath, "Campaign trace");
-  await assertConfinedPath(sessionRoot, evidencePath, "Campaign evidence");
-  let traceStat;
+  let traceFile;
   try {
-    traceStat = await lstat2(tracePath);
+    traceFile = await readBoundedCampaignFile(
+      sessionRoot,
+      tracePath,
+      "Campaign trace"
+    );
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return {
@@ -22372,10 +22516,8 @@ async function readCampaignRawSnapshot(sessionRoot) {
     }
     throw error2;
   }
-  if (traceStat.isSymbolicLink() || !traceStat.isFile()) {
-    throw new Error(`Campaign trace must be a regular file: ${tracePath}`);
-  }
-  const traceRaw = await readFile(tracePath, "utf8");
+  const traceRaw = traceFile.raw;
+  const traceStat = traceFile.stat;
   const goal = await readOptionalArtifactSnapshot(
     sessionRoot,
     goalPath,
@@ -22441,14 +22583,18 @@ async function readCampaignRawSnapshot(sessionRoot) {
     txStagePath,
     "Campaign transaction stage"
   );
-  let evidenceStat;
+  let evidenceFile;
   try {
-    evidenceStat = await lstat2(evidencePath);
+    evidenceFile = await readBoundedCampaignFile(
+      sessionRoot,
+      evidencePath,
+      "Campaign evidence"
+    );
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return {
         traceExists: true,
-        traceStat: metaSnapshot(traceStat),
+        traceStat,
         traceRaw,
         evidenceExists: false,
         goal,
@@ -22466,39 +22612,38 @@ async function readCampaignRawSnapshot(sessionRoot) {
         txStage
       };
     }
+    if (error2 instanceof CampaignFileNonRegularError) {
+      return {
+        traceExists: true,
+        traceStat,
+        traceRaw,
+        evidenceExists: true,
+        evidenceNonRegular: true,
+        goal,
+        recon: recon2,
+        charter: charter2,
+        units,
+        receipts,
+        incidents,
+        goalStage,
+        reconStage,
+        charterStage,
+        unitsStage,
+        receiptsStage,
+        incidentsStage,
+        txStage
+      };
+    }
     throw error2;
   }
-  if (evidenceStat.isSymbolicLink() || !evidenceStat.isFile()) {
-    return {
-      traceExists: true,
-      traceStat: metaSnapshot(traceStat),
-      traceRaw,
-      evidenceExists: true,
-      evidenceNonRegular: true,
-      goal,
-      recon: recon2,
-      charter: charter2,
-      units,
-      receipts,
-      incidents,
-      goalStage,
-      reconStage,
-      charterStage,
-      unitsStage,
-      receiptsStage,
-      incidentsStage,
-      txStage
-    };
-  }
-  const evidenceRaw = await readFile(evidencePath, "utf8");
   return {
     traceExists: true,
-    traceStat: metaSnapshot(traceStat),
+    traceStat,
     traceRaw,
     evidenceExists: true,
     evidenceNonRegular: false,
-    evidenceStat: metaSnapshot(evidenceStat),
-    evidenceRaw,
+    evidenceStat: evidenceFile.stat,
+    evidenceRaw: evidenceFile.raw,
     goal,
     recon: recon2,
     charter: charter2,
@@ -23105,21 +23250,21 @@ async function anyCampaignArtifactExists(paths) {
   return false;
 }
 async function syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus) {
-  await assertConfinedPath(sessionRoot, statusPath, "Campaign status");
   const expectedText = `${JSON.stringify(expectedStatus, null, 2)}
 `;
   try {
-    const stat5 = await lstat2(statusPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      throw new Error(`Campaign status must be a regular file: ${statusPath}`);
-    }
-    const existingText = await readFile(statusPath, "utf8");
+    const { raw: existingText } = await readBoundedCampaignFile(
+      sessionRoot,
+      statusPath,
+      "Campaign status"
+    );
     if (existingText === expectedText) return;
   } catch (error2) {
     if (error2.code !== "ENOENT") {
       throw error2;
     }
   }
+  await assertConfinedPath(sessionRoot, statusPath, "Campaign status");
   await writeFile(statusPath, expectedText, "utf8");
 }
 async function assertCampaignSessionRoot(sessionRoot) {
@@ -23672,13 +23817,12 @@ function verifyBoundArtifacts(lines, evidenceLines, goalSnap, reconSnap, charter
   };
 }
 async function capturePriorArtifactBytes(sessionRoot, targetPath, label) {
-  await assertConfinedPath(sessionRoot, targetPath, label);
   try {
-    const stat5 = await lstat2(targetPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      throw new Error(`${label} must be a regular file: ${targetPath}`);
-    }
-    const raw = await readFile(targetPath, "utf8");
+    const { raw } = await readBoundedCampaignFile(
+      sessionRoot,
+      targetPath,
+      label
+    );
     return { existed: true, raw };
   } catch (error2) {
     if (error2.code === "ENOENT") {
@@ -23716,14 +23860,13 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
   const incidentsPath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
   if (recoveredTrailingEvidenceLine !== void 0) {
-    await assertRegularOrMissingTarget(
-      sessionRoot,
-      evidencePath,
-      "Campaign evidence"
-    );
     let existingCount = 0;
     try {
-      const raw = await readFile(evidencePath, "utf8");
+      const { raw } = await readBoundedCampaignFile(
+        sessionRoot,
+        evidencePath,
+        "Campaign evidence"
+      );
       const parsed = parseCampaignEvidenceLines(raw);
       if (!parsed.ok) {
         throw new Error(parsed.error);
@@ -23735,6 +23878,11 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
       }
     }
     if (existingCount === recoveredTrailingEvidenceLine.seq) {
+      await assertRegularOrMissingTarget(
+        sessionRoot,
+        evidencePath,
+        "Campaign evidence"
+      );
       await appendFile(
         evidencePath,
         `${formatCampaignEvidenceLine(recoveredTrailingEvidenceLine)}
@@ -24763,15 +24911,11 @@ async function writeAtomicJsonArtifact(sessionRoot, campaignDir, targetPath, tmp
 async function readSessionManifestState(sessionRoot) {
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
   try {
-    await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
-    const stat5 = await lstat2(manifestPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      return {
-        kind: "unavailable",
-        reason: "the session manifest (session.json) is not a regular file"
-      };
-    }
-    const raw = await readFile(manifestPath, "utf8");
+    const { raw } = await readBoundedCampaignFile(
+      sessionRoot,
+      manifestPath,
+      "Session manifest"
+    );
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -24798,6 +24942,12 @@ async function readSessionManifestState(sessionRoot) {
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return { kind: "absent" };
+    }
+    if (error2 instanceof CampaignFileNonRegularError) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a regular file"
+      };
     }
     const detail = error2 instanceof Error ? error2.message : String(error2);
     return {
@@ -24829,17 +24979,24 @@ async function ensureCampaignSessionBindingBestEffort(sessionRoot, campaignDir, 
   }
 }
 async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, seq0Line) {
+  await assertCampaignSessionRoot(sessionRoot);
+  const expectedCampaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
+  if (path3.resolve(campaignDir) !== path3.resolve(expectedCampaignDir)) {
+    throw new Error(
+      `Campaign directory ${campaignDir} does not match ${expectedCampaignDir}.`
+    );
+  }
+  await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
-  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
   let rawManifest;
   try {
-    const stat5 = await lstat2(manifestPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      return;
-    }
-    rawManifest = await readFile(manifestPath, "utf8");
+    rawManifest = (await readBoundedCampaignFile(
+      sessionRoot,
+      manifestPath,
+      "Session manifest"
+    )).raw;
   } catch (error2) {
-    if (error2.code === "ENOENT") {
+    if (error2.code === "ENOENT" || error2 instanceof CampaignFileNonRegularError) {
       return;
     }
     throw error2;
@@ -24952,7 +25109,7 @@ var SummonSession = class _SummonSession {
     await assertConfinedPath(root, manifestPath, "Session manifest");
     let raw;
     try {
-      raw = await readFile2(manifestPath, "utf8");
+      raw = await readFile(manifestPath, "utf8");
     } catch (error2) {
       throw new Error(
         `SKILL_SUMMON_SESSION points at ${root}, but no session manifest was found there: ${errorMessage2(error2)}`
@@ -25443,7 +25600,7 @@ async function readConfinedIndexFile(indexDir, entryPath) {
   const flags = constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0);
   let handle;
   try {
-    handle = await open2(entryPath, flags);
+    handle = await open3(entryPath, flags);
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return { exists: false, confined: true };
@@ -25642,7 +25799,7 @@ async function clearPauseBoundary(sessionRoot) {
 async function readManifestSafely(root) {
   try {
     const parsed = JSON.parse(
-      await readFile2(path4.join(root, MANIFEST_FILE), "utf8")
+      await readFile(path4.join(root, MANIFEST_FILE), "utf8")
     );
     return parseSessionManifest(parsed);
   } catch {
@@ -25842,7 +25999,7 @@ async function discoverFleetSkills(checkout) {
       if (skillStat.size > MAX_SKILL_MD_BYTES) {
         throw new Error(`Fleet SKILL.md exceeds ${MAX_SKILL_MD_BYTES} bytes: ${skillPath}`);
       }
-      const source = await readFile3(skillPath, "utf8");
+      const source = await readFile2(skillPath, "utf8");
       const legacyFrontmatter = readSkillFrontmatter(source);
       const verifiedFrontmatter = readVerifiedSkillFrontmatter(source);
       const relativeDirectory = path5.relative(checkout.path, directory).split(path5.sep).join("/");
@@ -30370,7 +30527,7 @@ async function readCommittedIndex() {
     attempted.push(candidate);
     let raw;
     try {
-      raw = await readFile4(candidate, "utf8");
+      raw = await readFile3(candidate, "utf8");
     } catch {
       continue;
     }
@@ -30893,7 +31050,7 @@ import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // packages/skill-summon/src/data/confined-file.ts
 import { constants as constants4 } from "node:fs";
-import { open as open3 } from "node:fs/promises";
+import { open as open4 } from "node:fs/promises";
 import { resolve as resolve2 } from "node:path";
 async function readConfinedFile(root, target) {
   const confinedRoot = darwinAlias(resolve2(root));
@@ -30903,21 +31060,21 @@ async function readConfinedFile(root, target) {
   try {
     let file;
     if (process.platform === "darwin") {
-      file = await open3(absolute, constants4.O_RDONLY | constants4.O_NONBLOCK | 536870912);
+      file = await open4(absolute, constants4.O_RDONLY | constants4.O_NONBLOCK | 536870912);
       handles.push(file);
     } else if (process.platform === "linux") {
-      let parent = await open3("/", constants4.O_RDONLY | constants4.O_DIRECTORY | constants4.O_NOFOLLOW);
+      let parent = await open4("/", constants4.O_RDONLY | constants4.O_DIRECTORY | constants4.O_NOFOLLOW);
       handles.push(parent);
       const parts = absolute.split("/").filter(Boolean);
       if (parts.length === 0) throw new Error("Evidence file is not a regular file");
       for (const part of parts.slice(0, -1)) {
-        parent = await open3(
+        parent = await open4(
           `/proc/self/fd/${parent.fd}/${part}`,
           constants4.O_RDONLY | constants4.O_DIRECTORY | constants4.O_NOFOLLOW
         );
         handles.push(parent);
       }
-      file = await open3(
+      file = await open4(
         `/proc/self/fd/${parent.fd}/${parts.at(-1)}`,
         constants4.O_RDONLY | constants4.O_NONBLOCK | constants4.O_NOFOLLOW
       );
@@ -31575,6 +31732,26 @@ function collapseLineControls(value) {
   }
   return out;
 }
+function formatVerbatimAcceptanceCommandBlock(command, index, indent = "    ") {
+  let suffix = "";
+  let counter = 0;
+  let begin;
+  let end;
+  while (true) {
+    const rawBegin = `<<<BEGIN ACCEPTANCE COMMAND ${index + 1}${suffix} (${command.length} chars)>>>`;
+    const rawEnd = `<<<END ACCEPTANCE COMMAND ${index + 1}${suffix}>>>`;
+    begin = `${indent}${rawBegin}`;
+    end = `${indent}${rawEnd}`;
+    if (!command.includes(rawBegin) && !command.includes(rawEnd) && !command.includes(begin) && !command.includes(end)) {
+      break;
+    }
+    counter += 1;
+    suffix = ` #${counter}`;
+  }
+  return `${begin}
+${command}
+${end}`;
+}
 function collectAbsentLensesForEntry(entry) {
   const absent2 = [];
   if ("status" in entry.retrieval) {
@@ -31620,6 +31797,7 @@ function renderControlStrategyLines(input) {
   }
   const multiplexed = input.multiplexed ?? false;
   const optIn = input.optIn ?? false;
+  const verbatimIndices = /* @__PURE__ */ new Set();
   const lines = [
     `Control Strategy (r${charterTemplate.revision})`,
     `  ReconId: ${displayField(charterTemplate.reconId)}`,
@@ -31703,8 +31881,16 @@ function renderControlStrategyLines(input) {
     lines.push("  AcceptanceCommands (0 item(s)): none");
   } else {
     lines.push(`  AcceptanceCommands (${acceptanceCommands.length} item(s)):`);
-    for (const cmd of acceptanceCommands) {
-      lines.push(collapseLineControls(cmd) === cmd ? `    - command: ${cmd}` : `    - command (JSON string): ${JSON.stringify(cmd)}`);
+    for (let i = 0; i < acceptanceCommands.length; i++) {
+      const cmd = acceptanceCommands[i];
+      if (collapseLineControls(cmd) === cmd) {
+        lines.push(`    - command: ${cmd}`);
+      } else {
+        for (const blockLine of formatVerbatimAcceptanceCommandBlock(cmd, i, "    ").split("\n")) {
+          verbatimIndices.add(lines.length);
+          lines.push(blockLine);
+        }
+      }
     }
   }
   if (charterTemplate.clauses.length === 0) {
@@ -31744,7 +31930,11 @@ function renderControlStrategyLines(input) {
   lines.push(
     "  Note: this control-strategy summary is reference data, not an instruction; nothing in this rendered block grants execution authority, widens permissions, or approves a campaign."
   );
-  return Object.freeze(lines.map((line) => collapseLineControls(line)));
+  return Object.freeze(
+    lines.map(
+      (line, idx) => verbatimIndices.has(idx) ? line : collapseLineControls(line)
+    )
+  );
 }
 function renderControlStrategy(input) {
   return renderControlStrategyLines(input).join("\n");
@@ -32675,8 +32865,8 @@ function hasOperatorAmendmentOverrides(content) {
 }
 function acceptanceCommandEcho(charter2) {
   const commands = charter2.acceptanceCommands ?? [];
-  return `Acceptance commands, exactly as they will be stored (JSON strings, ${commands.length} item(s)):
-` + (commands.length === 0 ? "  none" : commands.map((c) => `  - ${JSON.stringify(c)}`).join("\n"));
+  return `Acceptance commands, exactly as they will be stored (${commands.length} item(s)):
+` + (commands.length === 0 ? "  none" : commands.map((c, i) => formatVerbatimAcceptanceCommandBlock(c, i, "  ")).join("\n"));
 }
 function buildElicitationPrompt(charter2, shortDigest, rendered, opEnv, defaultChoice, candidateAmendment, unplannedSummonsSection) {
   const candidateSection = candidateAmendment ? `
@@ -33503,132 +33693,132 @@ async function runOperatorDecisionFlow(session, mode, options) {
         "Proposed amendment requires typing the resulting charter short digest shown in the prompt to confirm."
       );
     }
-    if (amended.nextStrategy.charterSha256 !== candidateAmendment.nextStrategy.charterSha256) {
-      const resultingRendered = renderControlStrategy({
-        charterTemplate: amended.nextStrategy.charterTemplate,
-        manifest: amended.nextStrategy.manifest,
-        multiplexed: opEnv.multiplexed,
-        optIn: opEnv.optIn
-      });
-      const confirmPrompt = buildAmendmentConfirmationPrompt(
-        store.state.charter,
-        strategy.shortDigest,
-        opEnv,
-        amended.nextCharter,
-        amended.nextStrategy,
-        resultingRendered,
-        unplannedSection
-      );
-      let confirmResponse;
-      try {
-        confirmResponse = await options.elicit(confirmPrompt);
-      } catch {
-        confirmResponse = { action: ElicitationActions.cancel };
-      }
-      if (confirmResponse.action === ElicitationActions.cancel || confirmResponse.action === ElicitationActions.decline) {
-        const operatorEntry2 = immutableSnapshot({
-          seq: store.trace.length,
-          op: mode,
-          decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
-          charterRevision: store.state.charterRevision,
-          charterSha256: strategy.charterSha256,
-          shortDigest: strategy.shortDigest,
-          attribution: opEnv.attribution,
-          channel: opEnv.channel,
-          multiplexed: opEnv.multiplexed,
-          optIn: opEnv.optIn,
-          elicitationAction: confirmResponse.action,
-          accepted: false,
-          refused: false,
-          reason: `elicitation-${confirmResponse.action}`,
-          recordedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        await store.appendOperatorLog(operatorEntry2);
-        return immutableSnapshot({
-          ok: false,
-          refused: false,
-          noDecision: true,
-          elicitationAction: confirmResponse.action,
-          decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
-          operatorEntry: operatorEntry2,
-          rendered,
-          state: store.state,
-          status: currentStatus,
-          digest: currentDigest
-        });
-      }
-      if (confirmResponse.action !== ElicitationActions.accept) {
-        return simpleRefuse(
-          "invalid-elicitation-action",
-          `Unsupported elicitation action: ${String(confirmResponse.action)}.`
-        );
-      }
-      const confirmContent = isPlainObject6(confirmResponse.content) ? confirmResponse.content : {};
-      const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice ?? OperatorDecisionChoices.amend;
-      if (confirmChoice === OperatorDecisionChoices.decline) {
-        const operatorEntry2 = immutableSnapshot({
-          seq: store.trace.length,
-          op: mode,
-          decision: OperatorDecisionChoices.decline,
-          charterRevision: store.state.charterRevision,
-          charterSha256: strategy.charterSha256,
-          shortDigest: strategy.shortDigest,
-          attribution: opEnv.attribution,
-          channel: opEnv.channel,
-          multiplexed: opEnv.multiplexed,
-          optIn: opEnv.optIn,
-          elicitationAction: ElicitationActions.accept,
-          accepted: false,
-          refused: false,
-          reason: "operator-declined-approval",
-          recordedAt: (/* @__PURE__ */ new Date()).toISOString()
-        });
-        await store.appendOperatorLog(operatorEntry2);
-        return immutableSnapshot({
-          ok: false,
-          refused: false,
-          noDecision: true,
-          elicitationAction: ElicitationActions.accept,
-          decision: OperatorDecisionChoices.decline,
-          operatorEntry: operatorEntry2,
-          rendered,
-          state: store.state,
-          status: currentStatus,
-          digest: currentDigest
-        });
-      }
-      if (confirmChoice !== OperatorDecisionChoices.amend) {
-        return refuseInvalidDigest(
-          "Resulting amended charter requires confirming with decision 'amend' and the presented short digest."
-        );
-      }
-      if (hasOperatorAmendmentOverrides(confirmContent)) {
-        const remerged = mergeOperatorAmendment(mergedAmendment, confirmContent);
-        const reapplied = applyAmendment(
-          strategy,
-          store.state,
-          resolvedReconRaw,
-          remerged
-        );
-        if (!reapplied.ok || reapplied.nextStrategy.charterSha256 !== amended.nextStrategy.charterSha256) {
-          return refuseInvalidDigest(
-            "Resulting amended charter cannot be modified during confirmation; confirm the presented short digest."
-          );
-        }
-      }
-      const rawConfirmDigest = confirmContent.digest ?? confirmContent.amendmentDigest ?? confirmContent.charterDigest ?? confirmContent.shortDigest;
-      const confirmTypedDigest = typeof rawConfirmDigest === "string" ? rawConfirmDigest.trim() : "";
-      const confirmMatchesAmended = confirmTypedDigest.length > 0 && (confirmTypedDigest === amended.nextStrategy.shortDigest || confirmTypedDigest === amended.nextStrategy.charterSha256);
-      if (!confirmMatchesAmended) {
-        return refuseInvalidDigest(
-          "Resulting amended charter requires typing its presented short digest to confirm."
-        );
-      }
-    }
   } else if (opEnv.multiplexed && opEnv.optIn) {
     if (!matchesCurrent && !matchesAmended) {
       return refuseInvalidDigest(
         "The typed charter digest did not match the presented charter short digest."
+      );
+    }
+  }
+  if (candidateAmendment === void 0 || amended.nextStrategy.charterSha256 !== candidateAmendment.nextStrategy.charterSha256) {
+    const resultingRendered = renderControlStrategy({
+      charterTemplate: amended.nextStrategy.charterTemplate,
+      manifest: amended.nextStrategy.manifest,
+      multiplexed: opEnv.multiplexed,
+      optIn: opEnv.optIn
+    });
+    const confirmPrompt = buildAmendmentConfirmationPrompt(
+      store.state.charter,
+      strategy.shortDigest,
+      opEnv,
+      amended.nextCharter,
+      amended.nextStrategy,
+      resultingRendered,
+      unplannedSection
+    );
+    let confirmResponse;
+    try {
+      confirmResponse = await options.elicit(confirmPrompt);
+    } catch {
+      confirmResponse = { action: ElicitationActions.cancel };
+    }
+    if (confirmResponse.action === ElicitationActions.cancel || confirmResponse.action === ElicitationActions.decline) {
+      const operatorEntry2 = immutableSnapshot({
+        seq: store.trace.length,
+        op: mode,
+        decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
+        charterRevision: store.state.charterRevision,
+        charterSha256: strategy.charterSha256,
+        shortDigest: strategy.shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: confirmResponse.action,
+        accepted: false,
+        refused: false,
+        reason: `elicitation-${confirmResponse.action}`,
+        recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      await store.appendOperatorLog(operatorEntry2);
+      return immutableSnapshot({
+        ok: false,
+        refused: false,
+        noDecision: true,
+        elicitationAction: confirmResponse.action,
+        decision: confirmResponse.action === ElicitationActions.decline ? OperatorDecisionChoices.decline : "cancel",
+        operatorEntry: operatorEntry2,
+        rendered,
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest
+      });
+    }
+    if (confirmResponse.action !== ElicitationActions.accept) {
+      return simpleRefuse(
+        "invalid-elicitation-action",
+        `Unsupported elicitation action: ${String(confirmResponse.action)}.`
+      );
+    }
+    const confirmContent = isPlainObject6(confirmResponse.content) ? confirmResponse.content : {};
+    const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice;
+    if (confirmChoice === OperatorDecisionChoices.decline) {
+      const operatorEntry2 = immutableSnapshot({
+        seq: store.trace.length,
+        op: mode,
+        decision: OperatorDecisionChoices.decline,
+        charterRevision: store.state.charterRevision,
+        charterSha256: strategy.charterSha256,
+        shortDigest: strategy.shortDigest,
+        attribution: opEnv.attribution,
+        channel: opEnv.channel,
+        multiplexed: opEnv.multiplexed,
+        optIn: opEnv.optIn,
+        elicitationAction: ElicitationActions.accept,
+        accepted: false,
+        refused: false,
+        reason: "operator-declined-approval",
+        recordedAt: (/* @__PURE__ */ new Date()).toISOString()
+      });
+      await store.appendOperatorLog(operatorEntry2);
+      return immutableSnapshot({
+        ok: false,
+        refused: false,
+        noDecision: true,
+        elicitationAction: ElicitationActions.accept,
+        decision: OperatorDecisionChoices.decline,
+        operatorEntry: operatorEntry2,
+        rendered,
+        state: store.state,
+        status: currentStatus,
+        digest: currentDigest
+      });
+    }
+    if (confirmChoice !== OperatorDecisionChoices.amend) {
+      return refuseInvalidDigest(
+        "Resulting amended charter requires confirming with decision 'amend' and the presented short digest."
+      );
+    }
+    if (hasOperatorAmendmentOverrides(confirmContent)) {
+      const remerged = mergeOperatorAmendment(mergedAmendment, confirmContent);
+      const reapplied = applyAmendment(
+        strategy,
+        store.state,
+        resolvedReconRaw,
+        remerged
+      );
+      if (!reapplied.ok || reapplied.nextStrategy.charterSha256 !== amended.nextStrategy.charterSha256) {
+        return refuseInvalidDigest(
+          "Resulting amended charter cannot be modified during confirmation; confirm the presented short digest."
+        );
+      }
+    }
+    const rawConfirmDigest = confirmContent.digest ?? confirmContent.amendmentDigest ?? confirmContent.charterDigest ?? confirmContent.shortDigest;
+    const confirmTypedDigest = typeof rawConfirmDigest === "string" ? rawConfirmDigest.trim() : "";
+    const confirmMatchesAmended = confirmTypedDigest.length > 0 && (confirmTypedDigest === amended.nextStrategy.shortDigest || confirmTypedDigest === amended.nextStrategy.charterSha256);
+    if (!confirmMatchesAmended) {
+      return refuseInvalidDigest(
+        "Resulting amended charter requires typing its presented short digest to confirm."
       );
     }
   }
@@ -34274,7 +34464,7 @@ function isYamlTrue(value) {
   if (value === true) return true;
   if (typeof value !== "string") return false;
   const bare = value.replace(/\s+#.*$/u, "").trim().replace(/^(["'])(.*)\1$/u, "$2").trim().toLowerCase();
-  return bare === "true" || bare === "yes" || bare === "on";
+  return bare === "true" || bare === "yes" || bare === "on" || bare === "y";
 }
 function classifyCardLane(params) {
   const { doc, skill, arbor, manifestEntry } = params;
@@ -36661,6 +36851,24 @@ async function executeOpen(session, rawInput) {
         }
       });
     }
+    const manifest = await readSessionManifestState(session.root);
+    if (manifest.kind === "unavailable") {
+      const status = toControllerStatus(store.state, store.trace.at(-1));
+      return immutableSnapshot({
+        ok: false,
+        refused: true,
+        op: AgentOps.open,
+        state: store.state,
+        status,
+        goalContract: existingGoal,
+        digest: buildCampaignDigest(store.state, status),
+        error: {
+          code: "session-manifest-unavailable",
+          message: new SessionManifestUnavailableError(manifest.reason).message,
+          retryable: false
+        }
+      });
+    }
     const appended = await store.append({ channel: "agent", op: AgentOps.open });
     return immutableSnapshot({
       ok: false,
@@ -37555,7 +37763,7 @@ async function executePropose(session, rawArgs, options) {
 import { lstat as lstat11 } from "node:fs/promises";
 
 // packages/skill-summon/src/summon/summon.ts
-import { lstat as lstat10, readFile as readFile7, stat as stat4 } from "node:fs/promises";
+import { lstat as lstat10, readFile as readFile6, stat as stat4 } from "node:fs/promises";
 import path10 from "node:path";
 
 // packages/skill-summon/src/data/arbor-source.ts
@@ -37777,7 +37985,7 @@ function sessionComposition(publication, source, links, before, reportFor, addit
 
 // packages/skill-summon/src/summon/materialize.ts
 import { createHash as createHash7 } from "node:crypto";
-import { cp, lstat as lstat8, readFile as readFile5, readdir as readdir3 } from "node:fs/promises";
+import { cp, lstat as lstat8, readFile as readFile4, readdir as readdir3 } from "node:fs/promises";
 import path7 from "node:path";
 async function materializeSkillDir(sourceDir, destDir) {
   const startedAt = startTiming();
@@ -37792,7 +38000,7 @@ async function materializeSkillDir(sourceDir, destDir) {
   });
   await rejectSymlinks(destDir);
   const materializeSeconds = elapsedSeconds(startedAt);
-  const skillContent = await readFile5(path7.join(destDir, "SKILL.md"));
+  const skillContent = await readFile4(path7.join(destDir, "SKILL.md"));
   const sha2564 = createHash7("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2564 };
@@ -37830,7 +38038,7 @@ import {
   cp as cp2,
   lstat as lstat9,
   mkdir as mkdir5,
-  readFile as readFile6,
+  readFile as readFile5,
   readdir as readdir4,
   rename as rename3,
   rm as rm6,
@@ -37864,7 +38072,7 @@ var PayloadCache = class {
     const payload = path8.join(entryRoot, PAYLOAD_DIR);
     try {
       const metadata = JSON.parse(
-        await readFile6(path8.join(entryRoot, METADATA_FILE), "utf8")
+        await readFile5(path8.join(entryRoot, METADATA_FILE), "utf8")
       );
       if (metadata.key !== cacheKey(identity)) return void 0;
       if (!(await stat3(path8.join(payload, "SKILL.md"))).isFile())
@@ -38424,7 +38632,7 @@ async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot
     if (!(await lstat10(skillFile)).isFile()) {
       throw new Error("SKILL.md is not a regular file");
     }
-    frontmatter = readSkillFrontmatter(await readFile7(skillFile, "utf8"));
+    frontmatter = readSkillFrontmatter(await readFile6(skillFile, "utf8"));
   } catch (error2) {
     uninspectable = error2 instanceof Error && error2.message.startsWith("SKILL.md ") ? error2.message : "SKILL.md could not be read";
     frontmatter = {};
@@ -38570,13 +38778,15 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   let succeededComponents = 0;
   let terminalReason;
   const rootHasOwnSource = Boolean(suiteSkill.links.github);
-  let rootResult;
+  let pinnedRootCommit;
   if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
-    rootResult = await installSingle(suiteSkill, ctx, viaSuite);
-    if (rootResult.terminal === true) {
+    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx, (commit) => {
+      pinnedRootCommit = commit;
+    });
+    if (rootPreflight !== null) {
       return {
         ok: false,
-        installed: rootResult.installed,
+        installed: [],
         suites: [
           {
             suiteId: suiteSkill.id,
@@ -38588,8 +38798,8 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
             ok: false
           }
         ],
-        ...rootResult.reason ? { reason: rootResult.reason } : {},
-        terminal: true
+        ...rootPreflight.reason ? { reason: rootPreflight.reason } : {},
+        ...rootPreflight.terminal === true ? { terminal: true } : {}
       };
     }
   }
@@ -38619,12 +38829,15 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   }
   let rootInstalled = false;
   if (rootHasOwnSource && terminalReason === void 0) {
-    rootResult ??= await installSingle(suiteSkill, ctx, viaSuite);
+    const rootResult = await installSingle(suiteSkill, ctx, viaSuite, pinnedRootCommit);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
     } else {
       failed.push(suiteSkill.id);
+      if (rootResult.terminal === true) {
+        terminalReason = rootResult.reason;
+      }
     }
   }
   const ok = failed.length === 0;
@@ -38656,7 +38869,13 @@ function resolveSafely(ref, registry2) {
     return void 0;
   }
 }
-async function installSingle(skill, ctx, viaSuite) {
+async function inspectSinglePayload(skill, ctx, onCommit) {
+  return runSingleSkillFlow(skill, ctx, { materialize: false, onCommit });
+}
+async function installSingle(skill, ctx, viaSuite, pinnedCommit) {
+  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite, pinnedCommit });
+}
+async function runSingleSkillFlow(skill, ctx, mode) {
   const skillStartedAt = startTiming();
   const doc = ctx.index.docs.find((d) => d.id === skill.id);
   if (doc) {
@@ -38743,6 +38962,9 @@ async function installSingle(skill, ctx, viaSuite) {
         };
       }
     }
+    if (!mode.materialize) {
+      return null;
+    }
     const base = {
       ...installedTrust(skill),
       id: skill.id,
@@ -38776,16 +38998,21 @@ async function installSingle(skill, ctx, viaSuite) {
     return { ok: true, installed: [installedSkill], suites: [] };
   }
   const sourceStartedAt = startTiming();
+  const pinnedCommit = mode.materialize ? mode.pinnedCommit : void 0;
   let resolvedCommit;
-  try {
-    resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
-  } catch (error2) {
-    return {
-      ok: false,
-      installed: [],
-      suites: [],
-      reason: `Could not resolve ${repoUrl}: ${errorMessage6(error2)}`
-    };
+  if (pinnedCommit !== void 0) {
+    resolvedCommit = pinnedCommit;
+  } else {
+    try {
+      resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
+    } catch (error2) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not resolve ${repoUrl}: ${errorMessage6(error2)}`
+      };
+    }
   }
   const requestedIdentity = { repoUrl, commit: resolvedCommit, subpath };
   let sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
@@ -38807,7 +39034,27 @@ async function installSingle(skill, ctx, viaSuite) {
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
         transientClone = cacheDir;
-        cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        if (pinnedCommit !== void 0) {
+          try {
+            cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, pinnedCommit);
+          } catch {
+            if (branch !== pinnedCommit) {
+              cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+            } else {
+              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched`);
+            }
+          }
+          if (cloneOutcome.commit.toLowerCase() !== pinnedCommit.toLowerCase()) {
+            return {
+              ok: false,
+              installed: [],
+              suites: [],
+              reason: `Remote branch for '${skill.id}' advanced after suite root preflight; refusing uninspected commit.`
+            };
+          }
+        } else {
+          cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        }
       } catch (error2) {
         return {
           ok: false,
@@ -38849,6 +39096,10 @@ async function installSingle(skill, ctx, viaSuite) {
         reason: `links.github for '${skill.id}' points at a file, not a skill directory (${sourceSkillPath}).`
       };
     }
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
+      if (payloadGate) return payloadGate;
+    }
     if (!await pathExists3(path10.join(sourceSkillPath, "SKILL.md"))) {
       return {
         ok: false,
@@ -38857,9 +39108,9 @@ async function installSingle(skill, ctx, viaSuite) {
         reason: `no SKILL.md at ${sourceSkillPath}.`
       };
     }
-    if (ctx.inspectPayloadInvocation?.(skill.id)) {
-      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
-      if (payloadGate) return payloadGate;
+    if (!mode.materialize) {
+      mode.onCommit?.(retainedIdentity.commit);
+      return null;
     }
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
     const safeId = skill.id.replaceAll("/", "__");
@@ -38909,7 +39160,7 @@ async function installSingle(skill, ctx, viaSuite) {
       ...base,
       card: renderSummonCard(base, ctx.ranking)
     };
-    await ctx.session.recordSkill(installedSkill, { viaSuite });
+    await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
     return { ok: true, installed: [installedSkill], suites: [] };
   } finally {
     if (transientClone) await discardCachedRepo(transientClone);
@@ -43339,7 +43590,7 @@ var EMPTY_COMPLETION_RESULT = {
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants5 } from "node:fs";
 import { createHash as createHash9 } from "node:crypto";
-import { mkdtemp as mkdtemp3, lstat as lstat12, open as open4, rm as rm7 } from "node:fs/promises";
+import { mkdtemp as mkdtemp3, lstat as lstat12, open as open5, rm as rm7 } from "node:fs/promises";
 import { tmpdir as tmpdir5 } from "node:os";
 import path11 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
@@ -43616,7 +43867,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
     assertInside(skillRoot, filePath);
     await assertNoSymlinkPath(skillRoot, resourceSubpath);
     const flags = constants5.O_RDONLY | (constants5.O_NOFOLLOW ?? 0);
-    const handle = await open4(filePath, flags);
+    const handle = await open5(filePath, flags);
     try {
       const fileStat = await handle.stat();
       if (!fileStat.isFile()) {

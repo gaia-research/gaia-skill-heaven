@@ -4,6 +4,7 @@ import {
   DecisionActions as Actions, CAMPAIGN_SCHEMA_IDS as IDs, CAMPAIGN_STATES, CAMPAIGN_DECISIONS,
   AGENT_OPS, OPERATOR_VERBS, ENGINE_OPS, TERMINAL_STATES,
   initialCampaignState, stepCampaign, replayCampaign, verifyCampaignRecord, verifyCampaignTraceLines, serializeCampaignRecord,
+  createAttestedReceipt,
   createCampaignOperatorAdapter, createCampaignOperatorEvent, createCampaignEngineAdapter, createCampaignEngineEvent,
   parseCampaignCharter, parseCampaignRecon, parseCampaignManifest, parseConvergenceIncident,
   buildCampaignManifest,
@@ -20,18 +21,22 @@ const operator = (command: Omit<CampaignOperatorCommand, "channel"> | Record<str
 const engine = (command: Omit<EngineCommand, "channel"> | Record<string, unknown>) => createCampaignEngineEvent(engineAdapter, { channel: "engine", ...command } as EngineCommand);
 const recon = { schema: IDs.recon, findings: ["A synthetic finding"], citations: ["citation:a"] } as const;
 const charter = (revision = 1): CampaignCharter => ({ schema: IDs.charter, revision, goal: "Synthetic goal", allowedSkills: ["skill-a"], queue: [{ id: "unit-a", skill: "skill-a", reconCitation: "citation:a" }], recoverLimit: 2, reopenLimit: 3, sessionRetention: 4, clauses: ["verify-command", "termination"] });
+const verifyCharter = (revision = 1): CampaignCharter => ({ ...charter(revision), acceptanceCommands: ["npm test"] });
+const verifyReceipt = createAttestedReceipt({ unitId: "unit-a", command: "npm test", output: "", exitCode: 0 });
 const incident = (requiresPerson = true) => ({ schema: IDs.incident, id: "incident-a", description: "A synthetic question", skills: ["skill-a"], requiresPerson });
 const open: AgentCampaignEvent = { channel: "agent", op: A.open };
 const reconEvent: AgentCampaignEvent = { channel: "agent", op: A.recon, recon };
 const proposal: AgentCampaignEvent = { channel: "agent", op: A.propose, charter: charter() };
 const approve = (charterRevision = 1) => operator({ op: O.decide, action: Actions.approve, charterRevision });
 const setup = () => [open, reconEvent, proposal, approve()];
+const verifySetup = () => [open, reconEvent, { channel: "agent", op: A.propose, charter: verifyCharter() } as AgentCampaignEvent, approve()];
 const at = (events: readonly unknown[]) => replayCampaign(events).final;
 const unarmed = initialCampaignState();
 const reconnaissance = at([open]);
 const gathered = at([open, reconEvent]);
 const decisions = at([open, reconEvent, proposal]);
 const executing = at(setup());
+const executingVerify = at(verifySetup());
 const convergence = at([...setup(), { channel: "agent", op: A.incident, incident: incident() }]);
 const autonomousConvergence = at([...setup(), { channel: "agent", op: A.incident, incident: incident(false) }]);
 const terminals = [
@@ -71,8 +76,8 @@ const transitionCases: [string, CampaignState, unknown, string, string][] = [
   ["blocked", executing, engine({ op: E.block, clause: "termination" }), S.blocked, D.stop],
   ["safe failure", executing, engine({ op: E.fail, clause: "termination" }), S.failedSafe, D.stop],
   ["session end", executing, engine({ op: E.sessionEnd, clause: "termination" }), S.endedWithSession, D.stop],
-  ["verification failure", executing, engine({ op: E.verify, passed: false, clause: "verify-command" }), S.executing, D.explore],
-  ["verification pass", executing, engine({ op: E.verify, passed: true, clause: "verify-command" }), S.executing, D.recover],
+  ["verification failure", executingVerify, engine({ op: E.verify, passed: false, clause: "verify-command", receipt: verifyReceipt }), S.executing, D.explore],
+  ["verification pass", executingVerify, engine({ op: E.verify, passed: true, clause: "verify-command", receipt: verifyReceipt }), S.executing, D.recover],
 ];
 describe("campaign transition contract", () => {
   it.each(transitionCases)("%s", (_name, state, event, target, decision) => {
@@ -124,12 +129,12 @@ describe("campaign transition contract", () => {
     expect(stepCampaign(executing, { channel: "agent", op: A.report, passed: true }).state).toBe(executing);
   });
   it("uses steering rather than retrieval and requires an explicit allowed clause", () => {
-    const fail = engine({ op: E.verify, passed: false, clause: "verify-command" });
-    const pass = engine({ op: E.verify, passed: true, clause: "verify-command" });
-    const failed = stepCampaign(executing, fail).state;
+    const fail = engine({ op: E.verify, passed: false, clause: "verify-command", receipt: verifyReceipt });
+    const pass = engine({ op: E.verify, passed: true, clause: "verify-command", receipt: verifyReceipt });
+    const failed = stepCampaign(executingVerify, fail).state;
     expect(failed.steering.rung).toBe("high");
-    expect(stepCampaign(failed, pass).state.steering.rung).toBe(executing.steering.rung);
-    let upper = executing;
+    expect(stepCampaign(failed, pass).state.steering.rung).toBe(executingVerify.steering.rung);
+    let upper = executingVerify;
     for (let i = 0; i < 10; i++) upper = stepCampaign(upper, fail).state;
     expect(upper.steering.rung).toBe("max");
     expect(stepCampaign(upper, fail).state).toBe(upper);
@@ -139,8 +144,8 @@ describe("campaign transition contract", () => {
     expect(lower.steering.rung).toBe("low");
     expect(stepCampaign(lower, pass).state).toBe(lower);
     expect(stepCampaign(lower, pass).entry.decision).toBe(D.hold);
-    expect(stepCampaign(executing, engine({ op: E.verify, passed: false, clause: "unknown" })).state).toBe(executing);
-    for (const input of [{ score: 1 }, { margin: 0.9 }, { noMatch: true }, { type: "behavioral-failure" }]) expect(stepCampaign(executing, input).state).toBe(executing);
+    expect(stepCampaign(executingVerify, engine({ op: E.verify, passed: false, clause: "unknown", receipt: verifyReceipt })).state).toBe(executingVerify);
+    for (const input of [{ score: 1 }, { margin: 0.9 }, { noMatch: true }, { type: "behavioral-failure" }]) expect(stepCampaign(executingVerify, input).state).toBe(executingVerify);
   });
   it.each([E.block, E.fail, E.sessionEnd])("supports pre-charter runtime termination: %s", op => {
     expect(stepCampaign(reconnaissance, engine({ op, clause: "runtime" })).entry.accepted).toBe(true);
@@ -362,7 +367,7 @@ function evidenceFor(record: CampaignTraceRecord) {
   return (event: CampaignEventDescriptor, index: number) => JSON.stringify(canonical(event)) === receipts[index];
 }
 describe("replay and record verification", () => {
-  const inputs = () => [...setup(), undefined, { channel: "agent", op: A.checkpoint }, { channel: "agent", op: A.incident, incident: incident() }, operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), operator({ op: O.amend, charter: charter(2) }), approve(2), engine({ op: E.verify, passed: false, clause: "verify-command" }), engine({ op: E.complete, clause: "termination" }), undefined];
+  const inputs = () => [...verifySetup(), undefined, { channel: "agent", op: A.checkpoint }, { channel: "agent", op: A.incident, incident: incident() }, operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), operator({ op: O.amend, charter: verifyCharter(2) }), approve(2), engine({ op: E.verify, passed: false, clause: "verify-command", receipt: verifyReceipt }), engine({ op: E.complete, clause: "termination" }), undefined];
   it("replays exactly the left fold with a complete event for every trace entry", () => {
     const events = inputs();
     const replay = replayCampaign(events);
@@ -621,9 +626,9 @@ describe("deterministic sequence properties", () => {
   }, 60_000);
   it("runs 1,000 mixed sequences: replay equals fold and audit recomputes", () => {
     const next = seeded(0x321cba);
-    const pool: unknown[] = [open, reconEvent, proposal, approve(), operator({ op: O.decide, action: Actions.decline, charterRevision: 1 }), operator({ op: O.stop }), { channel: "agent", op: A.checkpoint }, operator({ op: O.amend, charter: charter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), { channel: "agent", op: A.incident, incident: incident(false) }, { channel: "agent", op: A.next }, undefined, ...ENGINE_OPS.map(op => engine(op === E.verify ? { op, passed: false, clause: "verify-command" } : { op, clause: "termination" }))];
+    const pool: unknown[] = [open, reconEvent, proposal, approve(), operator({ op: O.decide, action: Actions.decline, charterRevision: 1 }), operator({ op: O.stop }), { channel: "agent", op: A.checkpoint }, operator({ op: O.amend, charter: verifyCharter(2) }), operator({ op: O.answer, incidentId: "incident-a", answer: "Proceed" }), { channel: "agent", op: A.incident, incident: incident(false) }, { channel: "agent", op: A.next }, undefined, ...ENGINE_OPS.map(op => engine(op === E.verify ? { op, passed: false, clause: "verify-command", receipt: verifyReceipt } : { op, clause: "termination" }))];
     for (let run = 0; run < 1000; run++) {
-      const events = [...setup(), ...Array.from({ length: 12 }, () => pool[next() % pool.length])];
+      const events = [...verifySetup(), ...Array.from({ length: 12 }, () => pool[next() % pool.length])];
       const replay = replayCampaign(events);
       const folded = events.reduce<CampaignState>((state, e, i) => stepCampaign(state, e, i).state, initialCampaignState());
       expect(replay.final).toEqual(folded);

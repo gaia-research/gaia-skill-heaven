@@ -1456,6 +1456,44 @@
    "terra": "reviewer-shared, 3 batches, cleared",
    "outcome": "ready for the founder",
    "risk": "For the founder: the test change in tests/test_arbor_committed_store.py, and the hikari9/office-submit warning. Arbor declarations are the founder's to admit."
+  },
+  {
+   "id": "D-059",
+   "kind": "acceptance",
+   "date": "2026-11-23",
+   "team": "Antigravity Team",
+   "unit": "D025-R7",
+   "problem": "Accept repair lane 7 (PR #287), which repairs the Terra delta-slice findings on the D025-R2/R6 merges (D-056) and U7's critical Y1 finding in the store loader.",
+   "options": [
+    "Accept",
+    "Return to lane"
+   ],
+   "selected": "Accepted at fc4c94d (code at 79e54f6 plus evidence-only commits) and merged into integration (--no-ff). Closes the review gate D-056 reopened on D-054 and D-055.",
+   "reason": "Terra reviewer-shared: 11 slices PASS at 7dfde55 covering gate.ts, summon.ts, session-link.ts, cli.ts, operator.ts, engine.ts, store.ts, propose.ts, next.ts, incident.ts and campaign-u5.test.ts; 2 slices PASS at 79e54f6 on store.ts and session-link.ts (bounded fd-verified reader: 16 MiB cap, owner and type checks, up to 3 dev/ino retries, no readFile left in store.ts). Handoff marks every T finding closed with file:line. Acceptance: typecheck OK; vitest 132 files / 3119 passed, 1 skipped, in unset, fixed and inherited modes; builds OK, no drift; tools/list ['summon','campaign']; privacy 0; no images; authority-regression removes no line. Built by the Neon orchestrator through a Hydrogen High agent.",
+   "authority": "Orchestrator",
+   "reversible": true,
+   "terra": "reviewer-shared, 13 slices PASS",
+   "outcome": "integrated",
+   "risk": "U7 must merge integration to pick up the bounded reader before its acceptance. Remaining D-025 work: whole-tree S4 at the final HEAD."
+  },
+  {
+   "id": "D-060",
+   "kind": "acceptance",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "TREE-INDEX",
+   "problem": "TREE-INDEX reports ready: gaia-skill-tree draft PR #2490 into dev/arbor-ultra-126, code at c16193e04, evidence commit 4f7d00ff8.",
+   "options": [
+    "Accept for the founder's review",
+    "Return to lane"
+   ],
+   "selected": "Accepted as ready for the founder's review; not merged (the founder merges dev/arbor-ultra-126 with #256). The Tree now builds gaia.skill-index/v2 as an Arbor projection (docs/graph/arbor/skill-index.json) with a closed contract, its own build_docs step, a CI drift gate (routine trust/date drift warn-only like docs-named-index, structural drift hard), expansions with provenance and fingerprints, and a plan command; no floor fields and no invented invocation value.",
+   "reason": "Byte parity with Skill Heaven's committed index from Tree revision dc07528 (except stats.floor and stats.floorCalibration), digests unchanged across all repair rounds (production 70a899a1…67b861; historical wire shape 17018985…d6f371). Review: orchestrator /code-review round 1 (8 findings, fixed); Terra reviewer-shared X1 PASS at f025a96 (files unchanged since), X2r and X3r PASS at 448bc2b (only a test file changed since), X4rr PASS at c16193e. Local: 204 passed / 2 Linux-only skipped at 448bc2b plus 20 in the final test files; CI green except the accepted branch-scope check (D-050). Built by a Claude Sonnet lane over earlier Antigravity and Pi work.",
+   "authority": "Orchestrator (acceptance of evidence); merge is the founder's",
+   "reversible": true,
+   "terra": "reviewer-shared, all slices PASS",
+   "outcome": "ready for the founder",
+   "risk": "One change beyond the brief: docs-cohesion rarity guard excludes the exact index path (a real skill description contains the word). Lane U10 consumes this branch through a local checkout until the founder merges."
   }
  ],
  "blockers": [],
