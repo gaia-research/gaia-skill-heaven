@@ -212,9 +212,11 @@ ls -t "$PROOF"/config/projects/*/*.jsonl | head -3     # Claude Code's session l
 
 Which logs to pass: Claude Code 2.1.330 appends a resumed (or continued) session to the same session file, so
 after a resume there is still one file for the run; pass that one (U9 checked U7's resume and continue
-probes: one file per session, no replayed records). If your Claude Code version wrote a second file for the
-resumed session, pass both, oldest first; a record repeated byte for byte in both (same uuid, same content)
-is read once, while a repeat with different content makes the verdict `NOT THE PROOF`. Run the check yourself:
+probes: one file per session). If your Claude Code version wrote a second file for the resumed session, pass
+both, oldest first. Claude Code sometimes writes earlier records again under the same uuid (a resume after a
+branch switch replays the history into the log, with the branch, slug, version, prompt id, token usage or a
+tool-output copy rewritten): such a repeat is read once. A repeat under the same uuid that differs in anything
+else makes the verdict `NOT THE PROOF`. Run the check yourself:
 
 ```sh
 cd "$PROOF/repo"
@@ -320,7 +322,7 @@ name, including a result whose call is missing from the log, every text block pa
 and the output of Skill Heaven's own Console hook, recognised by the full command string its `hooks.json` declares (a script of the same name anywhere else is not it). There, any
 `multiplexed: true`, `optIn: true` or multiplexer refusal, any operator entry that is not a
 proof-grade entry of this trace, any operator record without non-multiplexed MCP-elicitation
-provenance, operator-looking text that cannot be parsed, a log line that is not a JSON record, and a tool-use id that appears twice make the verdict `NOT THE PROOF`. The
+provenance, operator-looking text that cannot be parsed, a log line that is not a JSON record, and a tool-use id that appears twice make the verdict `NOT THE PROOF`. A decide or amend record's digests must match `charter.json` (when it verifies); an answer record's digest is its incident's (from `incidents.json` when that verifies against the trace, else the incident in force) and must match. Inside a result that parses, the evidence is structured (operator entries and records, refusal codes, provenance fields, the digest): text the agent or you wrote that a result echoes back (the incident packet, your answer, the charter goal and its rendering, gap queries, skill cards) is not read for operator wording, so it may talk about the multiplexer freely. The
 check runs even when the log is rejected for its join, and a log it cannot read whole is itself
 `NOT THE PROOF`. A cancelled or declined form (an operator record with `accepted: false` and clean
 provenance) changes nothing and is allowed. Everything else in the log (what Read, Grep, Bash or
