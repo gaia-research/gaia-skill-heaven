@@ -764,6 +764,19 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">integrated 2026-11-23 (b980eda; PR #289; Terra reviewer-shared PASS; D-067)</span></td>
       </tr>
+      <tr>
+        <td class="mono nowrap"><strong>PERM</strong></td>
+        <td class="col-scope">—</td>
+        <td class="mono nowrap">—</td>
+        <td class="nowrap">—</td>
+        <td class="nowrap"><span class="muted">—</span></td>
+        <td class="nowrap"><span class="muted">—</span></td>
+        <td class="mono nowrap"><span class="muted">—</span></td>
+        <td class="nowrap"><span class="muted">—</span></td>
+        <td class="nowrap"><span class="muted">—</span></td>
+        <td class="nowrap"><span class="muted">—</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">briefed and dispatched (D-068), Sonnet lane</span></td>
+      </tr>
         </tbody>
       </table>
     </div>
@@ -3162,6 +3175,11 @@ tbody tr:last-child td {
             <article class="decision-card">
               <dl class="card-fields">
                 <div class="field-row"><dt>id</dt><dd><span>D-067</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U7H</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U7H reports ready: PR #289 at 4918194 (code 5cfc9f9). The Console resume|compact hook adds a queue note (design D2) after the digest when the verified fold says EXECUTING under an approved charter with a valid approval record.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept and merge into integration</span></li><li><span>Return to lane</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accepted and merged with --no-ff (b980eda); the merged tree differs from the tested HEAD only in the ledger, its render and briefs, so the post-merge suite was not re-run.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Measured on Haiku, Claude Code 2.1.330, one cell at a time in herdr: after /compact firstCampaignCallIsNext 0/5 no hook, 3/5 D1, 4/5 D2 (bar: &gt;=4/5 and above control, set before any run); strict nextFirst 0/5 in all compact cells; resume 5/5 (D1); P3 excluded summon refused 3/3 (D1) and 3/3 (D2); P5 one run (D1). D2 meeting the bar does not show it is better than D1 (one run apart at n=5). The D2 cells ran on bundle 41fe6ac2...; the final bundle differs in the read path only (inference backed by a byte-identity test on the D2 fixture shape). Terra reviewer-shared over four rounds: H1R3 PASS and H3R3 PASS at 1de3f21, H2RR PASS at 00bd3c7 (its files unchanged since). Acceptance at 4918194: typecheck, 138 files / 3177 tests passed (1 skipped) in unset, fixed and inherit modes, builds, no drift, tools/list summon and campaign. Static: no private paths or images, authority regression only adds lines.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator (acceptance of evidence; bar set in the U7H brief before any run; D2 per founder D-066)</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>reviewer-shared, all slices PASS at final content</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>Measured with campaigns seeded on disk; a campaign opened and approved in the conversation (the founder&#39;s proof run, U9) was not probed. One D2 run declined, citing the unauthenticated attribution in the approval record.</span></dd></div>
+              </dl>
+            </article>
+            <article class="decision-card">
+              <dl class="card-fields">
+                <div class="field-row"><dt>id</dt><dd><span>D-068</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>founder-ruling</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>PERM</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U9 found that plugins/skill-heaven/commands/{summon,skill-heaven,skill-hell,skill-ultra}.md pre-approve mcp__skill-summon__* (the claude-zero launcher&#39;s name), while a marketplace install names the tools mcp__plugin_skill-heaven_skill-summon__*; the pre-approval never matches there and every call prompts, including in the founder&#39;s proof run. Predates the campaign. Correcting it makes the existing pre-approvals take effect for the first time, so the orchestrator asked the founder.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Correct the names before the proof run</span></li><li><span>Leave them; prompts are not campaign decisions</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Founder: &quot;Yep correct them, go ahead.&quot; Lane PERM lists both install names for exactly the tools each command already pre-approves (no new tools), with tests, docs and a Haiku smoke in herdr.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Founder decision.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Founder</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>PERM to be reviewed by Terra reviewer-shared</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>lane PERM dispatched (briefs/PERM.md), Sonnet per D-061</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>None to the authority model: operator decisions go through elicitation, not tool permissions; the set of pre-approved tools is unchanged.</span></dd></div>
               </dl>
             </article>
         </div>

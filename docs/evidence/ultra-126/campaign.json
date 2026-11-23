@@ -248,6 +248,10 @@
   {
    "id": "U7H",
    "status": "integrated 2026-11-23 (b980eda; PR #289; Terra reviewer-shared PASS; D-067)"
+  },
+  {
+   "id": "PERM",
+   "status": "briefed and dispatched (D-068), Sonnet lane"
   }
  ],
  "probes": [
@@ -1632,6 +1636,25 @@
    "terra": "reviewer-shared, all slices PASS at final content",
    "outcome": "integrated",
    "risk": "Measured with campaigns seeded on disk; a campaign opened and approved in the conversation (the founder's proof run, U9) was not probed. One D2 run declined, citing the unauthenticated attribution in the approval record."
+  },
+  {
+   "id": "D-068",
+   "kind": "founder-ruling",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "PERM",
+   "problem": "U9 found that plugins/skill-heaven/commands/{summon,skill-heaven,skill-hell,skill-ultra}.md pre-approve mcp__skill-summon__* (the claude-zero launcher's name), while a marketplace install names the tools mcp__plugin_skill-heaven_skill-summon__*; the pre-approval never matches there and every call prompts, including in the founder's proof run. Predates the campaign. Correcting it makes the existing pre-approvals take effect for the first time, so the orchestrator asked the founder.",
+   "options": [
+    "Correct the names before the proof run",
+    "Leave them; prompts are not campaign decisions"
+   ],
+   "selected": "Founder: \"Yep correct them, go ahead.\" Lane PERM lists both install names for exactly the tools each command already pre-approves (no new tools), with tests, docs and a Haiku smoke in herdr.",
+   "reason": "Founder decision.",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "PERM to be reviewed by Terra reviewer-shared",
+   "outcome": "lane PERM dispatched (briefs/PERM.md), Sonnet per D-061",
+   "risk": "None to the authority model: operator decisions go through elicitation, not tool permissions; the set of pre-approved tools is unchanged."
   }
  ],
  "blockers": [],
