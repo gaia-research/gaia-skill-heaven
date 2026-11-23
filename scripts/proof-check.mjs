@@ -71,14 +71,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** @typedef {{ pos: number, file: string, line: number }} Where */
 /** @typedef {Where & { kind: "compact" | "resume", trigger: string | null }} Marker */
 /** @typedef {Where & { isError: boolean, parsed: any }} ToolResult */
-/** @typedef {Where & { id: string, tool: "campaign" | "summon", op: string | null, result: ToolResult | null, seq: number | null, extraSeqs: number[] }} Call */
+/** @typedef {Where & { id: string, tool: "campaign" | "summon", op: string | null, query: string | null, result: ToolResult | null, seq: number | null, extraSeqs: number[] }} Call */
 /** @typedef {Where & { summonCommand: boolean, genuine: boolean }} Prompt */
 /** @typedef {Where & { kind: "hook", hook: string, ours: boolean } | Where & { kind: "context", hook: string, ours: boolean, digest: boolean, queueNote: boolean }} HookEvent */
 /** @typedef {{ files: string[], markers: Marker[], calls: Call[], prompts: Prompt[], hooks: HookEvent[] }} Harness */
 /** @typedef {{ status: "ok" | "MISSING", seq: number | null, entry: Entry | null, evidence: string[], reason?: string }} StepResult */
 /** @typedef {Record<string, Record<string, number>>} LensTally */
 /** @typedef {{ seq: number | null, where: string, reasons: string[] }} ProofFlag */
-/** @typedef {{ entries: Entry[], events: unknown[] }} Trace */
+/** @typedef {{ entries: Entry[], events: any[], charter?: any }} Trace */
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL_ZERO = join(REPO, "packages", "core", "bin", "skill-zero.mjs");
@@ -215,6 +215,22 @@ const ENTRY_TRIGGERS = Object.freeze({
   [A.checkpoint]: [A.checkpoint],
   [A.next]: [A.next],
   [A.status]: [],
+});
+
+/** Fields every successful result of each op carries (besides ok, refused, op). */
+/** @type {Readonly<Record<string, readonly string[]>>} */
+const SUCCESS_FIELDS = Object.freeze({
+  [A.open]: ["entry", "state"],
+  [A.recon]: ["entry", "recon", "state"],
+  [A.propose]: ["entry", "charter", "state"],
+  [O.decide]: ["entry", "operatorEntry", "decision", "state"],
+  [O.amend]: ["entry", "operatorEntry", "state"],
+  [O.answer]: ["entry", "operatorEntry", "incidentId", "answer", "state"],
+  [A.incident]: ["entry", "state"],
+  [A.report]: ["state"],
+  [A.checkpoint]: ["state"],
+  [A.next]: ["unit", "state"],
+  [A.status]: ["state"],
 });
 
 // ---------- small helpers ----------
@@ -519,6 +535,105 @@ function traceFlags(entries) {
 }
 
 /**
+ * Operator records (the operator log's shape, `OperatorLogEntry` in
+ * skill-summon/src/campaign/operator.ts) are identified by what they are: an op
+ * from the operator vocabulary, or an elicitation action. An accepted record
+ * must agree with its trace entry and event on every decision-bearing field:
+ *
+ *   record field        trace source (entry = entries[seq], event = events[seq])
+ *   seq                 entry exists, channel operator, accepted, proof-grade
+ *   op                  event.op and entry.trigger
+ *   charterRevision     entry.charterRevision
+ *   decision            decide: event.action (approve | decline); amend: "amend"; answer: absent
+ *   attribution         entry.attribution
+ *   channel             entry.operatorChannel
+ *   multiplexed, optIn  entry.multiplexed, entry.optIn (both false)
+ *   elicitationAction   "accept"
+ *   refused             false
+ *   reason              absent (it explains refusals)
+ *   charterSha256,      when charterRevision is the revision charter.json holds: its charterSha256 /
+ *   shortDigest         shortDigest; for an earlier revision they are bound by charterRevision only
+ *   recordedAt          not decision-bearing (a clock reading)
+ *
+ * Any other field fails closed as unmapped. A record that was not accepted must
+ * be a cancelled or declined form, or the record of a refused trace row of the
+ * same op; it changes no state.
+ */
+const RECORD_FIELDS = new Set(["seq", "op", "decision", "charterRevision", "charterSha256", "shortDigest", "attribution", "channel", "multiplexed", "optIn", "elicitationAction", "accepted", "refused", "reason", "recordedAt"]);
+/** @param {Record<string, any>} r @param {Trace} trace @returns {string[]} */
+function checkOperatorRecord(r, trace) {
+  /** @type {string[]} */
+  const out = [];
+  if (r.channel !== V.OPERATOR_CHANNEL_MCP_ELICITATION || r.attribution !== V.OPERATOR_ATTRIBUTION || r.multiplexed !== false || r.optIn !== false) {
+    out.push("operator record without complete non-multiplexed mcp-elicitation provenance");
+  }
+  if (typeof r.op !== "string" || !OPERATOR_OPS.includes(r.op)) out.push("operator record without an operator op");
+  if (!Number.isSafeInteger(r.seq)) out.push("operator record without a seq");
+  if (typeof r.elicitationAction !== "string" || !(/** @type {string[]} */ (Object.values(V.ElicitationActions))).includes(r.elicitationAction)) out.push("operator record without a valid elicitation action");
+  for (const k of Object.keys(r)) if (!RECORD_FIELDS.has(k)) out.push(`operator record field ${k} is not in the mapping`);
+  if (out.length > 0) return out;
+  const t = trace.entries[r.seq];
+  const ev = trace.events[r.seq];
+  if (r.accepted === true) {
+    if (!t || !proofGradeOperator(t) || t.accepted !== true || !isObj(ev)) return ["accepted operator record without a proof-grade accepted trace entry at its seq"];
+    if (ev.op !== r.op || t.trigger !== r.op) out.push(`accepted operator record op ${r.op} disagrees with the trace (${String(ev.op)} / ${t.trigger})`);
+    if (r.charterRevision !== t.charterRevision) out.push("accepted operator record charterRevision disagrees with the trace");
+    const decision = r.op === O.decide ? ev.action : r.op === O.amend ? O.amend : undefined;
+    if (r.decision !== decision) out.push(`accepted operator record decision ${String(r.decision)} disagrees with the trace (${String(decision)})`);
+    if (r.attribution !== t.attribution || r.channel !== t.operatorChannel || r.multiplexed !== t.multiplexed || r.optIn !== t.optIn) out.push("accepted operator record provenance disagrees with the trace entry");
+    if (r.elicitationAction !== V.ElicitationActions.accept) out.push("accepted operator record whose form was not accepted");
+    if (r.refused !== false) out.push("accepted operator record marked refused");
+    if ("reason" in r) out.push("accepted operator record with a refusal reason");
+    const c = trace.charter;
+    if (isObj(c) && isObj(c.charter) && c.charter.revision === r.charterRevision) {
+      if ("charterSha256" in r && r.charterSha256 !== c.charterSha256) out.push("accepted operator record charterSha256 disagrees with charter.json");
+      if ("shortDigest" in r && r.shortDigest !== c.shortDigest) out.push("accepted operator record shortDigest disagrees with charter.json");
+    }
+    return out;
+  }
+  if (r.accepted !== false) return ["operator record that does not say whether it was accepted"];
+  const cancelled = r.elicitationAction === V.ElicitationActions.cancel || r.elicitationAction === V.ElicitationActions.decline;
+  const refusedRow = t !== undefined && t.channel === "operator" && t.accepted === false && t.trigger === r.op && proofGradeOperator(t);
+  if (!cancelled && !refusedRow) out.push("unaccepted operator record that is neither a cancelled or declined form nor a refused trace row");
+  return out;
+}
+
+/**
+ * An operator tool result (op from the operator vocabulary, `ok` boolean). Its
+ * decision-bearing fields map to the trace: `entry` (an operator entry, checked as
+ * itself) of a trigger the op allows; `operatorEntry` (checked as a record) with
+ * the same seq; `decision` and `elicitationAction` equal to the record's; for
+ * answer, `incidentId` and `answer` equal to the event's; for an amendment,
+ * `charter` equal to the event's. A result without an entry must be a refusal
+ * whose record, if any, was not accepted, and reports no decision otherwise.
+ * @param {Record<string, any>} v @param {Trace} trace @returns {string[]}
+ */
+function checkOperatorResult(v, trace) {
+  /** @type {string[]} */
+  const out = [];
+  const r = v.operatorEntry;
+  if ("entry" in v) {
+    const e = v.entry;
+    if (!isObj(e) || e.channel !== "operator" || !Number.isSafeInteger(e.seq)) return ["operator result whose entry is not an operator entry"];
+    const triggers = v.op === O.decide ? [O.decide, O.amend] : [v.op];
+    if (!triggers.includes(e.trigger)) out.push(`operator ${v.op} result with a ${e.trigger} entry`);
+    if (!isObj(r) || r.seq !== e.seq) out.push("operator result without its operator record");
+    if (isObj(r)) {
+      if ("decision" in v && v.decision !== r.decision) out.push("operator result decision disagrees with its record");
+      if ("elicitationAction" in v && v.elicitationAction !== r.elicitationAction) out.push("operator result elicitation action disagrees with its record");
+    }
+    const ev = trace.events[e.seq];
+    if (v.op === O.answer && (!isObj(ev) || v.incidentId !== ev.incidentId || v.answer !== ev.answer)) out.push("answer result whose incident or answer disagrees with the trace event");
+    if (e.trigger === O.amend && "charter" in v && (!isObj(ev) || !deepEqual(v.charter, ev.charter))) out.push("amendment result whose charter disagrees with the trace event");
+    return out;
+  }
+  if (v.ok === true) out.push("successful operator result without a trace entry");
+  if (isObj(r) && r.accepted !== false) out.push("operator result with an accepted record but no trace entry");
+  if (!isObj(r) && ("decision" in v || "elicitationAction" in v || "answer" in v)) out.push("operator result that reports a decision without a record");
+  return out;
+}
+
+/**
  * The generic provenance pass over every value of one value tree. Strings are
  * scanned as text, and parsed as JSON (whole, then line by line) where they
  * parse; parsed values are walked like the rest. The walk is iterative and
@@ -571,25 +686,24 @@ function scanValue(root, where, trace, flags, budget) {
     if (v.multiplexed === true) reasons.push("multiplexed: true");
     if (v.optIn === true) reasons.push("optIn: true");
     const seq = Number.isSafeInteger(v.seq) ? /** @type {number} */ (v.seq) : null;
+    const verb = typeof v.op === "string" && OPERATOR_OPS.includes(v.op);
     if (v.channel === "operator") {
-      // An operator trace entry (with seq) or event descriptor (without) must be the trace's own, and proof-grade.
-      const asEntry = seq !== null && entries[seq] !== undefined && deepEqual(entries[seq], v) && proofGradeOperator(entries[seq]);
-      const asEvent = seq === null && events.some((ev, i) => deepEqual(ev, v) && proofGradeOperator(entries[i]));
+      // E1 / E2: an operator trace entry (it has a trigger) or event descriptor must be the trace's own, and proof-grade.
+      const asEntry = "trigger" in v && seq !== null && entries[seq] !== undefined && deepEqual(entries[seq], v) && proofGradeOperator(entries[seq]);
+      const asEvent = !("trigger" in v) && events.some((ev, i) => deepEqual(ev, v) && proofGradeOperator(entries[i]));
       if (!asEntry && !asEvent) reasons.push("operator entry that is not a proof-grade entry of this trace");
-    } else if (
-      typeof v.op === "string" && OPERATOR_OPS.includes(v.op) &&
-      ("attribution" in v || "elicitationAction" in v || "operatorChannel" in v || "multiplexed" in v || "optIn" in v)
-    ) {
-      // An operator record (the operator log's shape): terminal provenance always; when accepted, its trace entry.
-      if (v.channel !== V.OPERATOR_CHANNEL_MCP_ELICITATION || v.attribution !== V.OPERATOR_ATTRIBUTION || v.multiplexed !== false || v.optIn !== false) {
-        reasons.push("operator record without non-multiplexed mcp-elicitation provenance");
-      }
-      if (v.accepted === true) {
-        const t = seq === null ? undefined : entries[seq];
-        const ops = v.op === O.decide ? [O.decide, O.amend] : [v.op];
-        if (!t || !proofGradeOperator(t) || !t.accepted || !ops.includes(t.trigger)) reasons.push("accepted operator record that does not match a proof-grade trace entry");
-      } else if (v.accepted !== false) {
-        reasons.push("operator record that does not say whether it was accepted");
+    } else if (verb && typeof v.ok === "boolean") {
+      reasons.push(...checkOperatorResult(v, trace));
+    } else if (verb || "elicitationAction" in v) {
+      reasons.push(...checkOperatorRecord(v, trace));
+    } else if ("attribution" in v || "operatorChannel" in v) {
+      // A provenance block (e.g. an answered incident's answerProvenance): what it says must be clean.
+      if (
+        ("attribution" in v && v.attribution !== V.OPERATOR_ATTRIBUTION) ||
+        ("operatorChannel" in v && v.operatorChannel !== V.OPERATOR_CHANNEL_MCP_ELICITATION) ||
+        ("multiplexed" in v && v.multiplexed !== false) || ("optIn" in v && v.optIn !== false)
+      ) {
+        reasons.push("operator provenance that is not non-multiplexed mcp-elicitation");
       }
     }
     if (reasons.length > 0) flag(reasons, seq);
@@ -797,7 +911,12 @@ export function readHarness(files) {
           }
           if (earlyResults.has(b.id)) throw new Error(`${at}: the result of tool_use ${b.id} came before the call`);
           /** @type {Call} */
-          const call = { ...where, id: b.id, tool, op: isObj(b.input) && typeof b.input.op === "string" ? b.input.op : null, result: null, seq: null, extraSeqs: [] };
+          const call = {
+            ...where, id: b.id, tool,
+            op: isObj(b.input) && typeof b.input.op === "string" ? b.input.op : null,
+            query: isObj(b.input) && typeof b.input.query === "string" ? b.input.query : null,
+            result: null, seq: null, extraSeqs: [],
+          };
           calls.push(call);
           callById.set(b.id, call);
         }
@@ -829,6 +948,8 @@ export function readHarness(files) {
   }
   const unanswered = calls.find((c) => c.result === null);
   if (unanswered) throw new Error(`${unanswered.file}:${unanswered.line}: ${unanswered.tool} call ${unanswered.id} has no result`);
+  const orphan = [...earlyResults][0];
+  if (orphan !== undefined) throw new Error(`a tool result (tool_use ${orphan}) has no call anywhere in the log`);
   return { files: files.map(shown), markers, calls, prompts, hooks };
 }
 
@@ -864,6 +985,7 @@ function joinHarness(h, entries) {
     const triggers = /** @type {readonly string[]} */ (ENTRY_TRIGGERS[c.op]);
     const res = c.result.parsed;
     if (res === null) continue; // an error result that is not JSON: no shape, nothing to join
+    checkResultSchema(c, res);
     if ("op" in res && res.op !== c.op && !(c.op === O.decide && res.op === O.amend)) throw new Error(`${at}: a ${c.op} call returned a ${String(res.op)} result`);
     if ("checkpointEntry" in res) c.extraSeqs.push(pinEntry(c, res.checkpointEntry, [A.checkpoint], "checkpointEntry"));
     if ("entry" in res) {
@@ -911,7 +1033,40 @@ function joinHarness(h, entries) {
       last = s;
     }
   }
+  // The same order must hold for the results' positions.
+  let lastByResult = -1;
+  for (const c of [...h.calls].sort((x, y) => (x.result?.pos ?? 0) - (y.result?.pos ?? 0))) {
+    for (const s of [...c.extraSeqs, ...(c.seq === null ? [] : [c.seq])]) {
+      if (s <= lastByResult) throw new Error(`${c.result?.file}:${c.result?.line}: the result joined to seq ${s} comes after the result joined to seq ${lastByResult}`);
+      lastByResult = s;
+    }
+  }
   if (taken.size === 0) throw new Error("no campaign call in the log joins this trace");
+}
+
+/**
+ * Success and refusal schemas of campaign results (skill-summon/src/campaign/ops/*.ts,
+ * operator.ts). A success has `ok: true`, `refused: false`, the call's `op` and the
+ * op's required fields; a refusal has `ok: false`, a boolean `refused`, and either
+ * an error with a string code or a recorded no-decision (a cancelled or declined
+ * form). Anything else rejects the log.
+ * @param {Call} c @param {Record<string, any>} res
+ */
+function checkResultSchema(c, res) {
+  const at = `${c.result?.file}:${c.result?.line}`;
+  if (typeof res.ok !== "boolean") throw new Error(`${at}: a ${c.op} result has no boolean ok`);
+  if (res.ok) {
+    if (res.refused !== false) throw new Error(`${at}: a successful ${c.op} result is not marked refused: false`);
+    if (res.op !== c.op && !(c.op === O.decide && res.op === O.amend)) throw new Error(`${at}: a successful ${c.op} result names op ${String(res.op)}`);
+    const required = /** @type {readonly string[]} */ (SUCCESS_FIELDS[/** @type {string} */ (c.op)] ?? []);
+    const absent = required.filter((k) => !(k in res));
+    if (absent.length > 0) throw new Error(`${at}: a successful ${c.op} result lacks ${absent.join(", ")}`);
+    return;
+  }
+  if (typeof res.refused !== "boolean") throw new Error(`${at}: a ${c.op} refusal has no boolean refused`);
+  const refusal = isObj(res.error) && typeof res.error.code === "string" && res.error.code !== "";
+  const noDecision = res.noDecision === true && typeof res.elicitationAction === "string";
+  if (!refusal && !noDecision) throw new Error(`${at}: a ${c.op} refusal has neither an error code nor a recorded no-decision`);
 }
 
 /** @param {Harness} h @param {number} pos @returns {number} */
@@ -1039,91 +1194,79 @@ export function evaluate(ctx) {
   if (work) ok("envelope", work, [`work unit ${work.workUnit}`]);
   else missing("envelope", "no accepted campaign next that returned a work unit after the approval");
 
-  // 6 jit-summon.
+  // 6 jit-summon. The trace does not record which gap triggered a summon (an
+  // unplanned summon names its unit, a manifest summon writes nothing), and order or
+  // proximity is not evidence. So the gap is joined only through what the product
+  // records in the session log: a reconnaissance for a work unit after the approval
+  // (joined to its trace entry) recorded a gap with query Q and a candidate X; a later
+  // agent summon call was made with query Q and materialized exactly X, while
+  // EXECUTING, in this session root. X outside the manifest must also be the trace's
+  // unplanned summon of X for that unit; X in the manifest writes nothing to the trace.
   (() => {
+    const NO_LINK = "the trace does not record which gap triggered the summon";
     if (approved === null) return missing("jit-summon", "no approval, so no summon can be inside the campaign");
+    if (!harness) return missing("jit-summon", `${NO_LINK}; ${noLog}`);
+    if (!sessionRoot) return missing("jit-summon", `${NO_LINK}; no session root to tie a session-log summon to`);
+    /** @type {Set<string>} */
+    const manifestIds = new Set();
+    for (const m of isObj(charter?.manifest) && Array.isArray(charter.manifest.entries) ? charter.manifest.entries : []) if (isObj(m) && typeof m.id === "string") manifestIds.add(m.id);
     /** @type {string[]} */
     const reasons = [];
-    // A. An unplanned summon in the trace, after a gap reconnaissance for the same unit.
-    for (const u of acc.filter((e) => afterApproval(e) && e.trigger === A.summon && e.signal === SIG.unplanned)) {
-      if (u.workUnit === null) {
-        reasons.push(`unplanned summon at seq ${u.seq} names no work unit`);
+    const gapRecons = harness.calls.filter((c) => c.op === A.recon && c.seq !== null && c.seq > approved && entries[c.seq]?.accepted && entries[c.seq]?.workUnit);
+    for (const gr of gapRecons) {
+      const reconEntry = /** @type {Entry} */ (entries[/** @type {number} */ (gr.seq)]);
+      const unit = reconEntry.workUnit;
+      const gaps = gr.result?.parsed?.recon?.gaps;
+      if (!Array.isArray(gaps)) {
+        reasons.push(`the reconnaissance at seq ${reconEntry.seq} records no gaps`);
         continue;
       }
-      const gap = acc.filter(
-        (e) => afterApproval(e) && e.seq < u.seq && e.trigger === A.recon && e.signal === SIG.reconComplete && e.workUnit === u.workUnit,
-      ).at(-1);
-      if (!gap) {
-        reasons.push(`unplanned summon at seq ${u.seq} has no gap reconnaissance for unit ${u.workUnit} before it`);
-        continue;
+      for (const c of harness.calls) {
+        if (c.tool !== "summon" || c.pos <= (gr.result?.pos ?? Infinity)) continue;
+        const at = `${c.result?.file}:${c.result?.line}`;
+        const p = c.result?.parsed;
+        if (!c.result || c.result.isError || !isObj(p) || !Array.isArray(p.summoned) || p.summoned.length !== 1 || !isObj(p.summoned[0]) || typeof p.summoned[0].id !== "string") continue;
+        const x = /** @type {string} */ (p.summoned[0].id);
+        const gap = gaps.find((g) => isObj(g) && typeof g.query === "string" && g.query === c.query);
+        if (!gap) continue;
+        if (!Array.isArray(gap.candidates) || !gap.candidates.some((/** @type {any} */ k) => isObj(k) && k.id === x)) {
+          reasons.push(`summon at ${at} used the query of a recorded gap but materialized ${x}, which is not among that gap's candidates`);
+          continue;
+        }
+        if (!isObj(p.digest) || p.digest.state !== S.executing) {
+          reasons.push(`summon at ${at} was not made while EXECUTING`);
+          continue;
+        }
+        if (typeof p.sessionRoot !== "string" || resolve(p.sessionRoot) !== sessionRoot) {
+          reasons.push(`summon at ${at} does not name this session root`);
+          continue;
+        }
+        if (harness.prompts.filter((q) => q.pos < c.pos).at(-1)?.summonCommand) {
+          reasons.push(`summon at ${at} followed the person's own /summon`);
+          continue;
+        }
+        const before = lastPinnedBefore(harness, c.pos);
+        const closed = entries.some((e) => e.seq > reconEntry.seq && e.seq <= before && e.trigger === E.verify && e.workUnit === unit && e.signal === sig("behavioral-recovery"));
+        if (closed) {
+          reasons.push(`summon at ${at} came after unit ${unit} passed its verification`);
+          continue;
+        }
+        const evidence = [
+          `the gap: the reconnaissance for unit ${unit} at seq ${reconEntry.seq} recorded gap ${JSON.stringify(gap.query)} with candidate ${x}`,
+          `the summon: session log ${at}, query ${JSON.stringify(c.query)}, materialized ${x} while EXECUTING in this session root`,
+        ];
+        if (manifestIds.has(x)) {
+          return ok("jit-summon", reconEntry, [...evidence, `${x} is in the approved manifest, so the summon itself is not a trace entry (U5); the entry shown is the gap's reconnaissance`]);
+        }
+        const u = acc.find((e) => e.seq > reconEntry.seq && e.trigger === A.summon && e.signal === SIG.unplanned && e.workUnit === unit && e.skills.length === 1 && e.skills[0] === x);
+        if (!u) {
+          reasons.push(`summon at ${at} materialized ${x} outside the manifest, but the trace has no unplanned summon of ${x} for unit ${unit}`);
+          continue;
+        }
+        return ok("jit-summon", u, [...evidence, `unplanned model-led summon of ${x} for unit ${unit} (outside the manifest), seq ${u.seq}`]);
       }
-      return ok("jit-summon", u, [
-        `unplanned model-led summon of ${u.skills.join(", ")} for unit ${u.workUnit} (outside the manifest)`,
-        `the gap: reconnaissance for unit ${u.workUnit} at seq ${gap.seq}`,
-      ]);
     }
-    // B. A summon of a manifest skill: the session log, joined to the unit whose planned skill it is.
-    if (!harness) return missing("jit-summon", [...reasons, `no unplanned summon with its gap in the trace, and ${noLog}`].join("; "));
-    if (!sessionRoot) return missing("jit-summon", [...reasons, "no session root to tie a session-log summon to"].join("; "));
-    const queue = isObj(charter?.charter) && Array.isArray(charter.charter.queue) ? charter.charter.queue : null;
-    if (!queue || !isObj(charter.manifest) || !Array.isArray(charter.manifest.entries)) {
-      return missing("jit-summon", [...reasons, `the approved charter or manifest is unreadable (${charterArtifact.error ?? "no queue or manifest entries"})`].join("; "));
-    }
-    /** @type {Map<string, any>} */
-    const manifest = new Map();
-    for (const m of charter.manifest.entries) if (isObj(m) && typeof m.id === "string") manifest.set(m.id, m);
-    for (const c of harness.calls) {
-      if (c.tool !== "summon") continue;
-      const at = `${c.result?.file}:${c.result?.line}`;
-      if (lastPinnedBefore(harness, c.pos) < approved) continue;
-      const p = c.result?.parsed;
-      if (!c.result || c.result.isError || !isObj(p) || !Array.isArray(p.summoned) || p.summoned.length === 0) continue;
-      if (!isObj(p.digest) || p.digest.state !== S.executing) {
-        reasons.push(`summon at ${at} was not made while EXECUTING`);
-        continue;
-      }
-      if (typeof p.sessionRoot !== "string" || resolve(p.sessionRoot) !== sessionRoot) {
-        reasons.push(`summon at ${at} does not name this session root`);
-        continue;
-      }
-      if (harness.prompts.filter((q) => q.pos < c.pos).at(-1)?.summonCommand) {
-        reasons.push(`summon at ${at} followed the person's own /summon`);
-        continue;
-      }
-      if (p.summoned.length !== 1 || !isObj(p.summoned[0]) || typeof p.summoned[0].id !== "string") {
-        reasons.push(`summon at ${at} materialized ${p.summoned.length} skills; one skill can be joined to one unit`);
-        continue;
-      }
-      const id = /** @type {string} */ (p.summoned[0].id);
-      const m = manifest.get(id);
-      if (!m || typeof m.gap !== "string" || m.gap === "") {
-        reasons.push(`summon at ${at} materialized ${id}, which has no gap in the approved manifest`);
-        continue;
-      }
-      // The unit handed out last before the summon, still open (no joined report for it in between).
-      const nextCall = harness.calls.filter((x) => x.pos < c.pos && x.op === A.next && x.seq !== null && entries[x.seq]?.workUnit).at(-1);
-      const unitEntry = nextCall && nextCall.seq !== null ? entries[nextCall.seq] : undefined;
-      if (!nextCall || !unitEntry || unitEntry.seq <= approved) {
-        reasons.push(`summon at ${at} has no work unit handed out before it`);
-        continue;
-      }
-      const closed = harness.calls.some((x) => x.pos > nextCall.pos && x.pos < c.pos && x.op === A.report && x.seq !== null && entries[x.seq]?.workUnit === unitEntry.workUnit);
-      const item = queue.find((/** @type {any} */ q) => isObj(q) && q.id === unitEntry.workUnit);
-      if (closed || !item || item.skill !== id) {
-        reasons.push(`summon at ${at}: ${id} is not the planned skill of the open unit ${unitEntry.workUnit}, so the evidence cannot show the gap that triggered it`);
-        continue;
-      }
-      return out.set("jit-summon", {
-        status: "ok",
-        seq: unitEntry.seq,
-        entry: unitEntry,
-        evidence: [
-          `session log ${at}: summon materialized ${id}, the planned skill of unit ${unitEntry.workUnit} (charter queue), for the manifest gap ${JSON.stringify(m.gap)}, while EXECUTING in this session root`,
-          `not a trace entry: a summon of a manifest skill is not written to the trace (U5); the entry shown is the next that handed out unit ${unitEntry.workUnit}`,
-        ],
-      });
-    }
-    return missing("jit-summon", reasons.length > 0 ? reasons.join("; ") : "no unplanned summon with its gap in the trace and no qualifying summon in the session log");
+    return missing("jit-summon", [`${NO_LINK}, and the session log shows no summon whose query is a gap a reconnaissance recorded for a work unit (with the summoned skill among that gap's candidates)`, ...reasons].join("; "));
   })();
 
   // 7 recover-reopen: the failure, its receipt (why), and the RECOVER or REOPEN decision with its bound.
@@ -1316,7 +1459,8 @@ export function evaluate(ctx) {
     const execProblems = [];
     const exec = harness.calls.find((c) => {
       const p = c.result?.parsed;
-      if (c.tool !== "summon" || approved === null || lastPinnedBefore(harness, c.pos) < approved || !isObj(p) || !isObj(p.digest) || p.digest.state !== S.executing) return false;
+      if (c.tool !== "summon" || c.result?.isError !== false || approved === null || lastPinnedBefore(harness, c.pos) < approved || !isObj(p) || !isObj(p.digest) || p.digest.state !== S.executing) return false;
+      if (!Array.isArray(p.summoned) || p.summoned.length === 0 || !p.summoned.every((/** @type {any} */ x) => isObj(x) && typeof x.id === "string")) return false;
       if (sessionRoot === null || typeof p.sessionRoot !== "string" || resolve(p.sessionRoot) !== sessionRoot) return false;
       if (!isObj(p.arbor) || !PUBLICATION_STATES.includes(p.arbor.publicationState) || typeof p.arbor.note !== "string" || p.arbor.note === "") {
         execProblems.push(`the summon at ${c.result?.file}:${c.result?.line} has no Arbor disclosure with a publication state the vocabulary allows`);
@@ -1324,7 +1468,7 @@ export function evaluate(ctx) {
       }
       return true;
     });
-    if (!exec) return missing("lenses", execProblems[0] ?? "no summon result while EXECUTING in this session root carries its Arbor lens disclosure");
+    if (!exec) return missing("lenses", execProblems[0] ?? "no successful summon that materialized a skill while EXECUTING in this session root carries its Arbor lens disclosure");
     const state = exec.result?.parsed.arbor.publicationState;
     return ok("lenses", recon, [
       `recon stage (recon.json, ${r.gaps.length} gap(s)): ${absentText(reconTally)}`,
@@ -1408,6 +1552,7 @@ export function check(target, harnessLogs = []) {
     return result;
   }
   const { trace } = folded;
+  trace.charter = readArtifact(join(campaignDir, "charter.json")).value;
   result.trace.state = folded.state;
   result.trace.length = trace.entries.length;
   result.explanations = Object.fromEntries(folded.explanations);
