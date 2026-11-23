@@ -132,6 +132,24 @@ export class ProductRun {
     return result;
   }
 
+  /** Log a result captured earlier from the product as one more campaign call (a test arranging the log). */
+  logCaptured(args: Rec, result: Rec) {
+    const isError = result.ok === false || result.refused === true;
+    this.log(CAMPAIGN_TOOL, args, [{ type: "text", text: JSON.stringify(result, null, 2) }], isError);
+  }
+
+  /** Append an event through the store, exactly as the product op that writes it does. */
+  async append(event: Rec, options?: Rec) {
+    const store = await CampaignStore.load(this.root);
+    return (await store.append(event as never, options as never)) as unknown as Rec;
+  }
+
+  /** The work-unit queue as the store holds it (what next.ts hashes into unitsSha256). */
+  async unitsState(): Promise<Rec | null> {
+    const store = await CampaignStore.load(this.root);
+    return (await store.loadUnitsState()) as unknown as Rec | null;
+  }
+
   /**
    * The stopOnContentDecline variant: tool.ts never sets it, so the campaign tool cannot reach it. Driven through
    * executeOperatorDecide directly and wrapped as toCampaignCallToolResult wraps every result.

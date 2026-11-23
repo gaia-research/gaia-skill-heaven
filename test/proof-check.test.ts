@@ -1992,6 +1992,142 @@ describe("proof-check.mjs: round 13: the limits note", () => {
   });
 });
 
+describe("proof-check.mjs: round 14 (/code-review of aa47673)", () => {
+  const reasons = (j: Result) => j.notTheProof.flatMap((x) => x.reasons);
+  /** Replace the JSON result of the first campaign call whose result text contains `marker`. */
+  const editResult = (r: Entry[], marker: string, edit: (res: Entry) => Entry) => r.map((x) => {
+    const t = x.type === "user" && Array.isArray(x.message.content) ? x.message.content[0]?.content?.[0]?.text : undefined;
+    if (typeof t !== "string" || !t.includes(marker)) return x;
+    return { ...x, message: { content: [{ ...x.message.content[0], content: [{ type: "text", text: JSON.stringify(edit(JSON.parse(t))) }] }] } };
+  });
+
+  it("an unreadable or empty hooks.json stops the check (exit 2) instead of skipping the Console's output", () => {
+    const repo = tempDir("proof-check-repo-");
+    mkdirSync(join(repo, "scripts"));
+    writeFileSync(join(repo, "scripts", "proof-check.mjs"), readFileSync(SCRIPT));
+    symlinkSync(join(import.meta.dirname, "..", "packages"), join(repo, "packages"));
+    mkdirSync(join(repo, "plugins", "skill-heaven-console", "hooks"), { recursive: true });
+    const hooks = join(repo, "plugins", "skill-heaven-console", "hooks", "hooks.json");
+    const f = writeSession();
+    const log = writeLog(f, harnessRecords(f));
+    const go = (args: string[]) => {
+      const home = tempDir("proof-check-home-");
+      return spawnSync(process.execPath, [join(repo, "scripts", "proof-check.mjs"), ...args], { encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: home, TMPDIR: home, VITEST: "true" } });
+    };
+    writeFileSync(hooks, readFileSync(join(import.meta.dirname, "..", "plugins", "skill-heaven-console", "hooks", "hooks.json")));
+    expect(go([f.root, "--harness-log", log]).status).toBe(0);
+    for (const [content, why] of [["{", /cannot read the Console's hooks\.json/], ["{}", /declares no hook command/]] as const) {
+      writeFileSync(hooks, content);
+      const r = go([f.root, "--harness-log", log]);
+      expect(r.status).toBe(2);
+      expect(r.stdout).toBe("");
+      expect(r.stderr).toMatch(why);
+    }
+    unlinkSync(hooks);
+    expect(go([f.root, "--harness-log", log]).stderr).toMatch(/cannot read the Console's hooks\.json/);
+    // Without a session log there is no hook output to recognise, so the check runs.
+    expect(go([f.root]).status).toBe(1);
+  });
+
+  it("an incidents.json that exists but cannot be read is not 'no incidents'", () => {
+    const INC_SEQ = ORDER.indexOf("incident");
+    const conv = { schema: CAMPAIGN_SCHEMA_IDS.incident, id: `convergence-u1-r1-s${INC_SEQ}`, description: 'Work unit "u1" exhausted recover (2/2) and reopen (1/1) bounds.', skills: ["skill-a"], requiresPerson: true };
+    const { incidentSha256: _noStore, ...answer } = ev.answer;
+    const f = writeSession({ replace: { incident: { ...ev.fail, convergenceIncident: conv, unitsSha256: "b".repeat(64) }, answer: { ...answer, incidentId: conv.id } } });
+    const records = harnessRecords(f, { answerExtra: { incidentId: conv.id } });
+    const answerEvidence = () => step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "answer").evidence.join(" ");
+    expect(answerEvidence()).not.toContain("bound by seq only");
+    writeFileSync(join(f.campaignDir, "incidents.json"), "{not json");
+    expect(answerEvidence()).toMatch(/answer record digests are bound by seq only: incidents\.json is unreadable/);
+  });
+
+  it("only a free field's own strings are exempt: nested structure is checked, and a whole JSON record in free text is a record", () => {
+    const { json: nested } = withLog((r) => editResult(r, '"op":"incident"', (res) => ({
+      ...res, packet: { ...PACKET, evidence: [{ digest: { text: "[Campaign] state=EXECUTING · charter=r1 (approved) · multiplexed=true" } }] },
+    })));
+    expect(reasons(nested)).toContain("multiplexed or opt-in operator channel named in the text");
+    const { json: encoded } = withLog((r, f) => editResult(r, '"op":"incident"', (res) => ({
+      ...res,
+      packet: { ...PACKET, options: [JSON.stringify({ ...f.entries[seqOf(f, (e) => e.trigger === OperatorVerbs.decide)], multiplexed: true }), 'a mention: the form shows {"op": "decide", "channel": "operator"'] },
+    })));
+    expect(reasons(encoded)).toEqual(expect.arrayContaining(["multiplexed: true", "operator entry that is not a proof-grade entry of this trace"]));
+    // The mention alone still passes (round 12).
+    const { json: mention, status } = withLog((r) => editResult(r, '"op":"incident"', (res) => ({
+      ...res, packet: { ...PACKET, options: ['a mention: the form shows {"op": "decide", "channel": "operator", "optIn": true'] },
+    })));
+    expect(mention.notTheProof).toEqual([]);
+    expect(status).toBe(0);
+  });
+
+  it("multiplexed or optIn present with any value but false is flagged", () => {
+    for (const [field, value, reason] of [["multiplexed", "true", 'multiplexed: "true"'], ["optIn", null, "optIn: null"], ["multiplexed", 1, "multiplexed: 1"]] as const) {
+      const { json } = withLog((r) => editResult(r, '"op":"next"', (res) => ({ ...res, digest: { state: "EXECUTING", [field]: value } })));
+      expect(reasons(json)).toContain(reason);
+    }
+    expect(withLog((r) => editResult(r, '"op":"next"', (res) => ({ ...res, digest: { state: "EXECUTING", multiplexed: false, optIn: false } }))).json.notTheProof).toEqual([]);
+  });
+
+  it("a next that returned no unit takes only an accepted entry, and never one a later call needs (product-driven)", async () => {
+    // Captured from the product: a next that returned no unit and wrote nothing (every unit dispatched).
+    const probe = await ProductRun.start();
+    dirs.push(probe.parent);
+    await openToProposal(probe);
+    await probe.campaign({ op: "decide" }, approve);
+    await probe.campaign({ op: "next" });
+    await probe.campaign({ op: "next" });
+    const noUnit = await probe.campaign({ op: "next" });
+    expect(noUnit).toMatchObject({ ok: true, unit: null });
+
+    // (a) Two pre-approval regroups each write an accepted null-unit next; an earlier optional call must not take one.
+    const run = await ProductRun.start();
+    dirs.push(run.parent);
+    await openToProposal(run);
+    run.logCaptured({ op: "next" }, noUnit);
+    await run.campaign({ op: "checkpoint", batches: [{ id: "b1", unitIds: ["u1", "u2"] }] });
+    await run.campaign({ op: "checkpoint", batches: [{ id: "b2", unitIds: ["u2", "u1"] }] });
+    await run.campaign({ op: "decide" }, approve);
+    await approvedToEnd(run);
+    expect(runJson([run.root, "--harness-log", run.writeLog()]).json.harnessError).toBeNull();
+
+    // (b) A refused null-unit entry (next.ts's person-required path) belongs to no successful call.
+    const joinedWith = async (insertOptional: boolean) => {
+      const r = await ProductRun.start();
+      dirs.push(r.parent);
+      await openToProposal(r);
+      await r.campaign({ op: "decide" }, approve);
+      await approvedToEnd(r, {
+        beforeAnswer: async () => {
+          const units = await r.unitsState();
+          const appended = await r.append({ channel: "agent", op: AgentOps.next, unitsSha256: campaignSha256Hex(canonicalCampaignJson(units)) }, { unitsState: units });
+          expect(appended.entry).toMatchObject({ trigger: AgentOps.next, workUnit: null, accepted: false });
+          // Right after it, a "no unit" result; then the product's next, which hands out the independent unit u2.
+          if (insertOptional) r.logCaptured({ op: "next" }, noUnit);
+          await r.campaign({ op: "next" });
+        },
+      });
+      const j = runJson([r.root, "--harness-log", r.writeLog()]).json as Result & { harness: { joined: number } };
+      expect(j.harnessError).toBeNull();
+      return j.harness.joined;
+    };
+    expect(await joinedWith(true)).toBe(await joinedWith(false));
+  });
+
+  it("the explanations must be exactly entries 0..n-1", async () => {
+    const { fold } = await import("../scripts/proof-check.mjs");
+    const f = writeSession();
+    const real = (flag: string, path: string) => spawnSync(process.execPath, [join(import.meta.dirname, "..", "packages", "core", "bin", "skill-zero.mjs"), flag, path], { encoding: "utf8" });
+    const shifted = fold(f.tracePath, {
+      run: (flag: string, path: string) => {
+        const r = real(flag, path);
+        const out = flag === "--campaign-explain" ? r.stdout.replace(/^\[(\d+)\]/gm, (_m, n) => `[${Number(n) + 1}]`) : r.stdout;
+        return { status: r.status, stdout: out, stderr: r.stderr };
+      },
+    });
+    expect(shifted).toEqual({ valid: false, error: "--campaign-explain did not explain exactly entries 0..n-1" });
+    expect(fold(f.tracePath, { run: (flag: string, path: string) => { const r = real(flag, path); return { status: r.status, stdout: r.stdout, stderr: r.stderr }; } }).valid).toBe(true);
+  });
+});
+
 describe("proof-check.mjs: read only, no dependencies", () => {
   it("never writes: the session root and log are byte- and metadata-identical after a check", async () => {
     const f = writeSession();

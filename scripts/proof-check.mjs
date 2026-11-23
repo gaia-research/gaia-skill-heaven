@@ -307,7 +307,11 @@ function ourHookCommandSet() {
   if (ourHookCommands) return ourHookCommands;
   /** @type {Set<string>} */
   const out = new Set();
-  const hooks = readArtifact(join(REPO, "plugins", "skill-heaven-console", "hooks", "hooks.json")).value;
+  // The checker's own file, not a run input: read within the default bound, not a test-lowered one.
+  const file = readArtifact(join(REPO, "plugins", "skill-heaven-console", "hooks", "hooks.json"), DEFAULT_LIMITS.artifactBytes);
+  // The checker's own input, like the vocabulary: without it source 3 cannot be told apart, so the check stops.
+  if (file.error !== null) throw new Error(`cannot read the Console's hooks.json, so its hook output cannot be recognised: ${file.error}`);
+  const hooks = file.value;
   /** @type {unknown[]} */
   const stack = [hooks];
   while (stack.length > 0) {
@@ -318,6 +322,7 @@ function ourHookCommandSet() {
       for (const k in v) if (Object.hasOwn(v, k)) stack.push(v[k]);
     }
   }
+  if (out.size === 0) throw new Error("the Console's hooks.json declares no hook command, so its hook output cannot be recognised");
   ourHookCommands = out;
   return out;
 }
@@ -479,9 +484,9 @@ function readBounded(path, maxBytes) {
   }
 }
 /** A bounded JSON artifact, or null with the reason. @param {string} path @returns {{ value: any, error: null } | { value: null, error: string }} */
-function readArtifact(path) {
+function readArtifact(path, maxBytes = LIMITS.artifactBytes) {
   try {
-    const value = JSON.parse(readBounded(path, LIMITS.artifactBytes).toString("utf8"));
+    const value = JSON.parse(readBounded(path, maxBytes).toString("utf8"));
     if (depthExceeds(value, LIMITS.depth)) return { value: null, error: `${basename(path)} nests deeper than ${LIMITS.depth}` };
     return { value, error: null };
   } catch (error) {
@@ -684,7 +689,7 @@ export function fold(tracePath, io = {}) {
   if (!isObj(summary) || summary.valid !== true || summary.traceLength !== entries.length) {
     return { valid: false, error: "--campaign-verify summary does not match the trace" };
   }
-  if (explanations.size !== entries.length) return { valid: false, error: "--campaign-explain did not explain every entry" };
+  if (explanations.size !== entries.length || entries.some((_, i) => !explanations.has(i))) return { valid: false, error: "--campaign-explain did not explain exactly entries 0..n-1" };
   return { valid: true, state: summary.state, trace: { entries, events }, explanations };
 }
 
@@ -863,9 +868,14 @@ function scanValue(root, where, trace, flags, budget) {
       return;
     }
     const [v, free] = /** @type {[unknown, boolean]} */ (stack.pop());
-    // Text the agent or the person wrote, echoed inside a parsed result, is not operator evidence (D-070): neither
-    // the text patterns nor a parse apply to it. Objects under such a field still get every structural check.
-    if (typeof v === "string" && free) continue;
+    // Text the agent or the person wrote, echoed inside a parsed result, is not operator evidence (D-075): the text
+    // patterns do not apply to a free field's own strings. A free string that parses whole as JSON is a structure,
+    // not a mention, and is walked with every check; objects below a free field are never free themselves.
+    if (typeof v === "string" && free) {
+      const whole = tryJson(v);
+      if (whole.ok && (isObj(whole.value) || Array.isArray(whole.value))) stack.push([whole.value, false]);
+      continue;
+    }
     if (typeof v === "string") {
       // The text patterns apply to text that is not JSON: a plain string, or what is left of a string once the JSON
       // in it is parsed. Parsed JSON is walked as values (with the free-text fields above exempt).
@@ -916,8 +926,9 @@ function scanValue(root, where, trace, flags, budget) {
     if (!isObj(v)) continue;
     /** @type {string[]} */
     const reasons = [];
-    if (v.multiplexed === true) reasons.push("multiplexed: true");
-    if (v.optIn === true) reasons.push("optIn: true");
+    // Present with any value but exactly false: true, "true", null or anything else is not a clean channel.
+    if ("multiplexed" in v && v.multiplexed !== false) reasons.push(`multiplexed: ${JSON.stringify(v.multiplexed)}`);
+    if ("optIn" in v && v.optIn !== false) reasons.push(`optIn: ${JSON.stringify(v.optIn)}`);
     const seq = Number.isSafeInteger(v.seq) ? /** @type {number} */ (v.seq) : null;
     const verb = typeof v.op === "string" && OPERATOR_OPS.includes(v.op);
     if (v.channel === "operator") {
@@ -941,7 +952,7 @@ function scanValue(root, where, trace, flags, budget) {
       }
     }
     if (reasons.length > 0) flag(reasons, seq);
-    for (const k in v) if (Object.hasOwn(v, k)) stack.push([v[k], free || FREE_TEXT_FIELDS.has(k)]);
+    for (const k in v) if (Object.hasOwn(v, k)) stack.push([v[k], FREE_TEXT_FIELDS.has(k)]);
   }
 }
 /**
@@ -1314,7 +1325,9 @@ function joinHarness(h, entries) {
     if (c.op === A.report && res.outcome === RETRIEVAL_REFUSAL && !("unit" in res)) continue; // no unit, nothing appended
     throw new Error(`${at}: a successful ${c.op} result joins no trace entry`);
   }
-  for (const { call: c, unit, optional } of deferred) {
+  // Calls that must join go first, in log order; then the optional ones (a next that returned no unit and may have
+  // written nothing), so an optional call never takes an entry a later call needs.
+  for (const { call: c, unit, optional } of [...deferred.filter((d) => !d.optional), ...deferred.filter((d) => d.optional)]) {
     // Every earlier call's entries bound the window, including the checkpoint entry of a call whose own entry is
     // null (a refused next that still wrote a checkpoint), and so do this call's own checkpoint entries.
     let lo = lastPinnedBefore(h, c.pos);
@@ -1322,7 +1335,9 @@ function joinHarness(h, entries) {
     const hiCall = firstPinnedAfter(h, c.pos);
     const hi = hiCall ? firstSeq(hiCall) : entries.length;
     const candidates = entries.filter(
-      (e) => e.seq > lo && e.seq < hi && !taken.has(e.seq) && e.trigger === A.next && (unit === null ? e.workUnit === null : e.accepted && e.workUnit === unit),
+      // A successful next writes only accepted entries (ops/next.ts); its refused person-required entry belongs to a
+      // refusal result, which is never deferred.
+      (e) => e.seq > lo && e.seq < hi && !taken.has(e.seq) && e.trigger === A.next && e.accepted && (unit === null ? e.workUnit === null : e.workUnit === unit),
     );
     if (candidates.length === 0 && optional) continue;
     if (candidates.length === 0) {
@@ -1501,7 +1516,12 @@ function verifyCharterJson(strategy, trace, readError) {
  */
 function verifyIncidentsJson(file, trace) {
   const last = trace.entries.filter((e) => e.accepted && typeof trace.events[e.seq]?.incidentSha256 === "string").at(-1);
-  if (!last) return file.value === null ? { ok: true, records: [] } : { ok: false, reason: "incidents.json exists but no accepted trace event records its sha" };
+  if (!last) {
+    // Only a file that is not there means "no incident records"; one that exists but cannot be read is not that.
+    if (file.value === null && file.error !== null && (/^not found: /.test(file.error) || /\(ENOENT\)$/.test(file.error))) return { ok: true, records: [] };
+    if (file.value === null) return { ok: false, reason: `incidents.json is unreadable (${file.error ?? "null"})` };
+    return { ok: false, reason: "incidents.json exists but no accepted trace event records its sha" };
+  }
   if (!isObj(file.value) || !Array.isArray(file.value.incidents)) return { ok: false, reason: `incidents.json is unreadable (${file.error ?? "no incidents array"})` };
   const sha = createHash("sha256").update(canonicalJson(file.value), "utf8").digest("hex");
   if (sha !== trace.events[last.seq].incidentSha256) return { ok: false, reason: `incidents.json does not hash to the incidentSha256 of seq ${last.seq}` };
@@ -1912,6 +1932,7 @@ export function evaluate(ctx) {
       ok("answer", /** @type {Entry} */ (chosen.answers[0]), [
         `proof-grade answers to incident ${String(chosen.id)}: ${chosen.answers.length} (seq ${chosen.answers.map((e) => e.seq).join(", ")})`,
         ...(chosen.nonProof.length > 0 ? [`answers that are not proof-grade, reported on their own: seq ${chosen.nonProof.map((e) => e.seq).join(", ")}`] : []),
+        ...(trace.incidents && !trace.incidents.ok ? [`answer record digests are bound by seq only: ${trace.incidents.reason}`] : []),
       ]);
     } else {
       missing("answer", chosen.nonProof.length > 0 ? `the answers to incident ${String(chosen.id)} did not come from a non-multiplexed terminal (seq ${chosen.nonProof.map((e) => e.seq).join(", ")})` : `no accepted operator answer names incident ${String(chosen.id)}`);
@@ -2160,6 +2181,8 @@ export function check(target, harnessLogs = []) {
   const logs = ordered.files;
   result.logOrder = ordered.note;
   /** @type {ProofFlag[]} */
+  // Source 3 needs the Console's hook commands: an unreadable hooks.json stops the check (exit 2) before any log is read.
+  if (logs.length > 0) ourHookCommandSet();
   const flags = [...traceFlags(trace.entries), ...provenancePass(logs, trace)];
 
   /** @type {Harness | null} */
