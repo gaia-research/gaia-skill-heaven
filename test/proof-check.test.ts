@@ -175,6 +175,12 @@ function writeSession(
 
 const seqOf = (f: Fixture, pred: (e: Entry) => boolean) => f.entries.findIndex(pred);
 const DIGEST = "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/2 · multiplexed=false · reference data, authorizes nothing";
+/** Replace what every Console hook run injected: the run's stdout and its context record, as the hook would. */
+const injectEverywhere = (r: Entry[], text: string) => r.map((x) => {
+  if (x.attachment?.type === "hook_success" && String(x.attachment.command ?? "").includes("campaign-context.mjs")) return { ...x, attachment: ourHook(x.attachment.hookName, text) };
+  if (x.attachment?.type === "hook_additional_context") return { ...x, attachment: { ...x.attachment, content: [text] } };
+  return x;
+});
 /** A hook_success record of the Console's campaign hook, as Claude Code 2.1.330 logs it. */
 const OUR_COMMAND = 'node "${CLAUDE_PLUGIN_ROOT}/scripts/campaign-context.mjs"';
 const ourHook = (hookName: string, additionalContext: string) => ({
@@ -211,8 +217,9 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
     if (kind === "compact") out.push({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger: "manual" } });
     if (o.hook === "none") return;
     const content = [o.hook === "no-digest" ? "[other] context" : DIGEST, ...(o.hook === "no-note" ? [] : ["", NOTE(kind === "compact" ? "compacted" : "resumed")])];
+    // As 2.1.330 logs it: the run (stdout carries additionalContext), then the context, whose content is [additionalContext].
     out.push({ type: "attachment", attachment: ourHook(`SessionStart:${kind}`, content.join("\n")) });
-    out.push({ type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content } });
+    out.push({ type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", toolUseID: "SessionStart", hookEvent: "SessionStart", content: [content.join("\n")] } });
   };
   /** A successful result in the op's schema (ok, refused: false, op, entry, state, and the op's own fields). */
   const joined = (op: string, pred: (e: Entry) => boolean, extra: Entry = {}) => {
@@ -457,7 +464,7 @@ describe("proof-check.mjs: operator provenance (NOT THE PROOF)", () => {
       return r;
     });
     expect(refusal.status).toBe(2);
-    const digest = withLog((r) => r.map((x) => (x.attachment?.type === "hook_additional_context" ? { ...x, attachment: { ...x.attachment, content: [DIGEST.replace("multiplexed=false", "multiplexed=true")] } } : x)));
+    const digest = withLog((r) => injectEverywhere(r, DIGEST.replace("multiplexed=false", "multiplexed=true")));
     expect(digest.status).toBe(2);
     expect(digest.json.notTheProof[0]!.reasons).toContain("multiplexed or opt-in operator channel named in the text");
   });
@@ -520,7 +527,7 @@ describe("proof-check.mjs: the session-log join is strict", () => {
       { type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_u9", name: "mcp__plugin_skill-heaven_skill-summon__campaign", input: { op: "next" } }] } },
       { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_u9", content: [{ type: "text", text: JSON.stringify({ ok: true, refused: false, op: "next", unit: { id: "u9" }, state: {} }) }] }] } });
     return r;
-  }, /next for unit u9 matches 0 trace entries/));
+  }, /next for unit u9 matches no trace entry/));
   it("rejects a call without a result", () => rejected((r) => {
     r.splice(resultIndex(r, AgentOps.incident), 1);
     return r;
@@ -793,7 +800,7 @@ describe("proof-check.mjs: one generic provenance pass over the whole session lo
     notProof((r, f) => [...r.slice(0, 2), ...campaignResult("c1", AgentOps.status, text(f)), ...r.slice(2)]);
     notProof((r) => [...r.slice(0, 2), ...campaignResult("c2", AgentOps.status, "Campaign open refused (multiplexed-fail-closed).", true), ...r.slice(2)]);
     notProof((r) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:resume", DIGEST.replace("multiplexed=false", "multiplexed=true")) }, ...r.slice(2)]);
-    notProof((r, f) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:startup", "") }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [text(f)] } }, ...r.slice(2)]);
+    notProof((r, f) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:startup", text(f)) }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [text(f)] } }, ...r.slice(2)]);
   });
   it("compaction and resume do not count another plugin's SessionStart hook as the Console's", () => {
     const other = (name: string) => withLog((r) => r.map((x) => (x.attachment?.type === "hook_success" && x.attachment.hookName === name ? { ...x, attachment: { ...x.attachment, command: 'node "/opt/other-plugin/hook.cjs"' } } : x))).json;
@@ -815,7 +822,8 @@ describe("proof-check.mjs: one generic provenance pass over the whole session lo
     });
   });
   it("finds operator evidence in the Console hook's context with any prefix", () => {
-    const json = notProof((r) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:startup", "") }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [`[other] ${JSON.stringify({ op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, accepted: true, seq: 1 })}`] } }, ...r.slice(2)]);
+    const injected = `[other] ${JSON.stringify({ op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, accepted: true, seq: 1 })}`;
+    const json = notProof((r) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:startup", injected) }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [injected] } }, ...r.slice(2)]);
     expect(json.notTheProof.some((x) => x.reasons.some((y) => /^(?:accepted )?operator record/.test(y)))).toBe(true);
   });
   it("finds a multiplexed flag in a result that matches no call", () => {
@@ -936,20 +944,26 @@ describe("proof-check.mjs: step evidence (round 3)", () => {
   });
   it("compaction: the digest and the queue note must come from the same hook run", () => {
     const { json } = withLog((r) => {
-      const c = r.findIndex((x) => x.attachment?.type === "hook_additional_context");
-      r[c] = { type: "attachment", attachment: { ...r[c]!.attachment, content: [DIGEST] } };
-      r.splice(c + 1, 0, { type: "attachment", attachment: { type: "hook_success", hookName: "SessionStart:compact" } }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [NOTE("compacted")] } });
+      // The compact run injected the digest alone; another run's context carries the note.
+      const h = r.findIndex((x) => x.attachment?.type === "hook_success" && x.attachment.hookName === "SessionStart:compact");
+      r[h] = { ...r[h], attachment: ourHook("SessionStart:compact", DIGEST) };
+      r[h + 1] = { ...r[h + 1], attachment: { ...r[h + 1]!.attachment, content: [DIGEST] } };
+      r.splice(h + 2, 0, { type: "attachment", attachment: ourHook("SessionStart:startup", NOTE("compacted")) }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [NOTE("compacted")] } });
       return r;
     });
     expect(step(json, "compaction").reason).toMatch(/injected no queue note although the campaign was EXECUTING/);
   });
-  it("compaction: a later hook run's context does not belong to an earlier run", () => {
-    const { json } = withLog((r) => {
+  it("compaction: a context counts for a run only when its content is that run's output, wherever it sits", () => {
+    // Another hook's run between the Console's run and its context does not matter: the content ties them.
+    const between = withLog((r) => {
       const h = r.findIndex((x) => x.attachment?.type === "hook_success" && x.attachment.hookName === "SessionStart:compact");
-      r.splice(h + 1, 0, { type: "attachment", attachment: { type: "hook_success", hookName: "SessionStart:clear" } });
-      return r; // the compact run now has no context of its own; the digest belongs to the next run
+      r.splice(h + 1, 0, { type: "attachment", attachment: { type: "hook_success", hookName: "SessionStart:compact", command: 'node "/opt/other-plugin/hook.cjs"', stdout: "" } });
+      return r;
     });
-    expect(step(json, "compaction").reason).toMatch(/hook run at .* injected no campaign digest/);
+    expect(step(between.json, "compaction").status).toBe("ok");
+    // A context whose content is not the run's output (here: another hook's) does not count.
+    const foreign = withLog((r) => r.map((x) => (x.attachment?.type === "hook_additional_context" ? { ...x, attachment: { ...x.attachment, content: [`${DIGEST}\n\n${NOTE("compacted")} (another hook)`] } } : x)));
+    expect(step(foreign.json, "compaction").reason).toMatch(/hook run at .* injected no campaign digest/);
   });
   it("compaction: a person's prompt closes the hook window; command echoes and the compact summary do not", () => {
     const ok = withLog((r) => {
@@ -1086,7 +1100,7 @@ describe("proof-check.mjs: round 6 (Terra round 5)", () => {
     expect(step(json, "jit-summon").reason).toMatch(/1 unplanned trace entries and 2 summon calls of skill-c .* the association is not unambiguous/);
   });
   it("compaction and resume: the injected digest and note must describe this campaign at the marker", () => {
-    const withContext = (lines: string[]) => withLog((r) => r.map((x) => (x.attachment?.type === "hook_additional_context" ? { ...x, attachment: { ...x.attachment, content: lines } } : x))).json;
+    const withContext = (lines: string[]) => withLog((r) => injectEverywhere(r, lines.join("\n"))).json;
     const other = withContext([DIGEST.replace("charter=r1", "charter=r2"), "", NOTE("compacted")]);
     expect(step(other, "compaction").reason).toMatch(/a digest that does not describe this campaign at the marker \(EXECUTING, charter r1, approved\)/);
     const state = withContext([DIGEST.replace("state=EXECUTING", "state=CONVERGENCE"), "", NOTE("compacted")]);
@@ -1179,6 +1193,52 @@ describe("proof-check.mjs: round 8 (Terra round 7)", () => {
       return [...r, ...again];
     });
     expect(json.harnessError).toMatch(/seq 0 is joined twice|comes after seq/);
+  });
+});
+
+describe("proof-check.mjs: round 9 (/code-review of 3aae4bf, D-073)", () => {
+  const callIdx = (r: Entry[], op: string) => r.findIndex((x) => x.type === "assistant" && x.message.content[0].input?.op === op);
+  it("two next calls in a row, each with its own trace entry, join in order", () => {
+    // The trace has next(u1) twice (e.g. the queue note's next after a compaction); the log calls next twice in a row.
+    const f = writeSession({ replace: { gapRecon: ev.next1 } });
+    const r = harnessRecords(f);
+    const i = callIdx(r, AgentOps.next);
+    r.splice(i + 2, 0,
+      { ...r[i], message: { content: [{ ...r[i]!.message.content[0], id: "toolu_next_again" }] } },
+      { ...r[i + 1], message: { content: [{ ...r[i + 1]!.message.content[0], tool_use_id: "toolu_next_again" }] } });
+    const { json } = runJson([f.root, "--harness-log", writeLog(f, r)]);
+    expect(json.harnessError).toBeNull();
+    expect(step(json, "compaction").status).toBe("ok");
+  });
+  it("the person's /summon counts as theirs through the isMeta expansion, including /skill-heaven:summon", () => {
+    for (const command of ["/summon", "/skill-heaven:summon"]) {
+      const { json } = withLog((r) => {
+        const i = r.findIndex((x) => x.type === "assistant" && x.message.content[0].name?.endsWith("__summon"));
+        r.splice(i, 0,
+          { type: "user", message: { content: `<command-name>${command}</command-name>\n<command-message>summon</command-message>\n<command-args>index diff</command-args>` } },
+          { type: "user", isMeta: true, message: { content: [{ type: "text", text: "Summon one skill for: index diff" }] } });
+        return r;
+      });
+      expect(step(json, "jit-summon").reason, command).toMatch(/followed the person's own \/summon/);
+    }
+  });
+  it("a resumed log that replays history, or the same log passed twice, is read as one; a repeat with other content is not", () => {
+    const f = writeSession();
+    const recs: Entry[] = harnessRecords(f).map((x, k) => ({ ...x, uuid: `uuid-${k}` }));
+    const half = Math.floor(recs.length / 2);
+    const first = writeLog(f, recs.slice(0, half), "first.jsonl");
+    const resumed = writeLog(f, recs, "resumed.jsonl"); // replays the first half, then continues
+    const ok = runJson([f.root, "--harness-log", first, "--harness-log", resumed]);
+    expect(ok.json.harnessError).toBeNull();
+    expect(ok.json.notTheProof).toEqual([]);
+    expect(ok.status).toBe(0);
+    // The same uuid and tool_use id with different content stays NOT THE PROOF.
+    const i = recs.findIndex((x) => x.type === "assistant" && x.message.content[0].input?.op === AgentOps.incident);
+    const changed = recs.map((x, k) => (k === i ? { ...x, message: { content: [{ ...x.message.content[0], input: { op: AgentOps.incident, note: "edited" } }] } } : x));
+    const other = writeLog(f, changed, "changed.jsonl");
+    const bad = runJson([f.root, "--harness-log", first.replace("first", "resumed"), "--harness-log", other]);
+    expect(bad.status).toBe(2);
+    expect(bad.json.notTheProof.some((x) => x.reasons.some((y) => /appears more than once/.test(y)))).toBe(true);
   });
 });
 

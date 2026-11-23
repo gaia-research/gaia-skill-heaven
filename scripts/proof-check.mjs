@@ -74,7 +74,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** @typedef {Where & { isError: boolean, parsed: any }} ToolResult */
 /** @typedef {Where & { id: string, tool: "campaign" | "summon", op: string | null, query: string | null, result: ToolResult | null, seq: number | null, extraSeqs: number[] }} Call */
 /** @typedef {Where & { summonCommand: boolean, genuine: boolean }} Prompt */
-/** @typedef {Where & { kind: "hook", hook: string, ours: boolean } | Where & { kind: "context", hook: string, ours: boolean, digest: boolean, queueNote: boolean, digestLines: string[], noteLines: string[] }} HookEvent */
+/** @typedef {Where & { kind: "hook", hook: string, ours: boolean, outputKey: string | null } | Where & { kind: "context", hook: string, contentKey: string, digest: boolean, queueNote: boolean, digestLines: string[], noteLines: string[] }} HookEvent */
 /** @typedef {{ files: string[], markers: Marker[], calls: Call[], prompts: Prompt[], hooks: HookEvent[] }} Harness */
 /** @typedef {{ status: "ok" | "MISSING", seq: number | null, entry: Entry | null, evidence: string[], reason?: string }} StepResult */
 /** @typedef {Record<string, Record<string, number>>} LensTally */
@@ -187,10 +187,42 @@ const GAP_LENSES = Object.freeze(["freshness", "installability", "arbor", "graph
 /** Tool names as Claude Code logs them: `mcp__<server>__<tool>`, plugin servers as `mcp__plugin_<plugin>_<server>__<tool>`. */
 const CAMPAIGN_TOOL = /(?:^|_)skill-summon__campaign$/;
 const SUMMON_TOOL = /(?:^|_)skill-summon__summon$/;
+/**
+ * Claude Code 2.1.330 logs a hook run as a `hook_success` attachment (hookName "SessionStart:<source>", a per-run
+ * toolUseID, the command, and stdout carrying hookSpecificOutput.additionalContext) and the context it injected as
+ * a separate `hook_additional_context` attachment whose toolUseID is the literal "SessionStart" and whose content is
+ * [additionalContext]. The only field that ties the two is that content, so a context belongs to a run when its
+ * content equals the run's [additionalContext] (`outputKey`), never by its position in the log.
+ * @param {Record<string, any>} a a hook_success attachment @returns {string | null}
+ */
+function hookOutputKey(a) {
+  if (typeof a.stdout !== "string" || a.stdout === "") return null;
+  const r = tryJson(a.stdout);
+  const ac = r.ok && isObj(r.value) && isObj(r.value.hookSpecificOutput) ? r.value.hookSpecificOutput.additionalContext : undefined;
+  return typeof ac === "string" ? JSON.stringify([ac]) : null;
+}
+/**
+ * A record repeated byte for byte (same uuid, same content) across the given logs is one record: a session log
+ * read twice, or a resumed log that replays history. A repeat with different content is not merged.
+ * @returns {(text: string, value: unknown) => boolean} true when this record was already seen
+ */
+function makeDedup() {
+  /** @type {Set<string>} */
+  const seen = new Set();
+  return (text, value) => {
+    if (!isObj(value) || typeof value.uuid !== "string" || value.uuid === "") return false;
+    const key = createHash("sha256").update(text, "utf8").digest("hex");
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  };
+}
+
 /** Skill Heaven's own hooks, by the command the hook record carries (plugins/skill-heaven-console/hooks/hooks.json). */
 const OUR_HOOK_COMMAND = /\/scripts\/(?:campaign-context|session-context)\.mjs"?\s*$/;
 const isOurTool = (/** @type {unknown} */ name) => typeof name === "string" && (CAMPAIGN_TOOL.test(name) || SUMMON_TOOL.test(name));
-const SUMMON_COMMAND = "<command-name>/summon</command-name>";
+/** A person's summon command as Claude Code logs it: `/summon`, or a plugin-namespaced one such as `/skill-heaven:summon`. */
+const SUMMON_COMMAND = /<command-name>\/?[\w.:-]*summon<\/command-name>/;
 const DIGEST_PREFIX = "[Campaign] state=";
 const QUEUE_NOTE_PREFIX = "[Campaign queue]";
 /** Text that can only come from a multiplexed or opted-in operator channel. */
@@ -761,9 +793,18 @@ export function provenancePass(files, trace) {
     flags.push({ seq: null, where: "session logs", reasons: [`larger than ${LIMITS.logBytes} bytes together; could not be scanned whole for operator evidence`] });
     return flags;
   }
+  /** Our hook runs' injected context, by output key. @type {Set<string>} */
+  const ourOutputs = new Set();
+  const seenFirst = makeDedup();
   for (const file of files) {
     readAll(shown(file), file, (text) => {
       const r = tryJson(text);
+      if (r.ok && seenFirst(text, r.value)) return;
+      if (r.ok && isObj(r.value) && r.value.type === "attachment" && isObj(r.value.attachment) && typeof r.value.attachment.command === "string" &&
+        OUR_HOOK_COMMAND.test(r.value.attachment.command)) {
+        const key = hookOutputKey(r.value.attachment);
+        if (key !== null) ourOutputs.add(key);
+      }
       if (!r.ok || !isObj(r.value) || r.value.type !== "assistant" || !isObj(r.value.message) || !Array.isArray(r.value.message.content)) return;
       for (const b of r.value.message.content) {
         if (!isObj(b) || b.type !== "tool_use" || typeof b.id !== "string") continue;
@@ -775,13 +816,13 @@ export function provenancePass(files, trace) {
   for (const id of ambiguous) {
     flags.push({ seq: null, where: "session log", reasons: [`tool_use id ${id} appears more than once, so its results cannot be attributed to one tool`] });
   }
+  const seenSecond = makeDedup();
   for (const file of files) {
     const at = shown(file);
-    /** Whether hook contexts that follow belong to one of our hook runs. */
-    let ourHookOpen = false;
     readAll(at, file, (text, line) => {
       const where = `session log ${at}:${line}`;
       const r = tryJson(text);
+      if (r.ok && seenSecond(text, r.value)) return;
       if (!r.ok || !isObj(r.value)) {
         // Not a record: it cannot be told apart from a source. It fails closed, and its text is scanned too.
         flags.push({ seq: null, where, reasons: ["a line that is not a JSON record cannot be told apart from a source"] });
@@ -791,11 +832,9 @@ export function provenancePass(files, trace) {
       const e = r.value;
       if (e.type === "attachment" && isObj(e.attachment)) {
         const a = e.attachment;
-        if (typeof a.command === "string") ourHookOpen = OUR_HOOK_COMMAND.test(a.command);
-        else if (typeof a.type === "string" && a.type.startsWith("hook_") && a.type !== "hook_additional_context") ourHookOpen = false;
-        if ((typeof a.command === "string" && OUR_HOOK_COMMAND.test(a.command)) || (a.type === "hook_additional_context" && ourHookOpen)) {
-          scanValue(a, `${where} (Skill Heaven hook output)`, trace, flags, budget);
-        }
+        const ourRun = typeof a.command === "string" && OUR_HOOK_COMMAND.test(a.command);
+        const ourContext = a.type === "hook_additional_context" && ourOutputs.has(JSON.stringify(a.content));
+        if (ourRun || ourContext) scanValue(a, `${where} (Skill Heaven hook output)`, trace, flags, budget);
         return;
       }
       if (e.type !== "user" || !isObj(e.message) || !Array.isArray(e.message.content)) return;
@@ -868,10 +907,9 @@ export function readHarness(files) {
   const hooks = [];
   let pos = 0;
   let budget = LIMITS.logBytes;
+  const seen = makeDedup();
   for (const file of files) {
     const shownFile = shown(file);
-    /** Whether hook contexts that follow belong to one of Skill Heaven's own hook runs. */
-    let ourHookOpen = false;
     budget -= streamLines(file, budget, (text, line) => {
       const at = `${shownFile}:${line}`;
       if (text.trim() === "") throw new Error(`${at} is blank`);
@@ -884,6 +922,7 @@ export function readHarness(files) {
       }
       if (!isObj(raw) || typeof raw.type !== "string") throw new Error(`${at} is not a session-log record`);
       if (depthExceeds(raw, LIMITS.depth)) throw new Error(`${at} nests deeper than ${LIMITS.depth}`);
+      if (seen(text, raw)) return;
       const e = raw;
       pos++;
       /** @type {Where} */
@@ -893,11 +932,9 @@ export function readHarness(files) {
         markers.push({ ...where, kind: "compact", trigger });
       } else if (e.type === "attachment" && isObj(e.attachment)) {
         const a = e.attachment;
-        if (typeof a.command === "string") ourHookOpen = OUR_HOOK_COMMAND.test(a.command);
-        else if (typeof a.type === "string" && a.type.startsWith("hook_") && a.type !== "hook_additional_context") ourHookOpen = false;
         if (a.type === "hook_success" && typeof a.hookName === "string" && a.hookName.startsWith("SessionStart:")) {
           const ours = typeof a.command === "string" && OUR_HOOK_COMMAND.test(a.command);
-          hooks.push({ ...where, kind: "hook", hook: a.hookName, ours });
+          hooks.push({ ...where, kind: "hook", hook: a.hookName, ours, outputKey: hookOutputKey(a) });
           if (ours && a.hookName === "SessionStart:resume") markers.push({ ...where, kind: "resume", trigger: null });
         }
         if (a.type === "hook_additional_context") {
@@ -910,7 +947,7 @@ export function readHarness(files) {
             ...where,
             kind: "context",
             hook: typeof a.hookName === "string" ? a.hookName : "",
-            ours: ourHookOpen,
+            contentKey: JSON.stringify(a.content),
             digest: digestLines.length > 0,
             queueNote: noteLines.length > 0,
             digestLines,
@@ -945,7 +982,7 @@ export function readHarness(files) {
           const text = promptText(c);
           // A person's own message, not a command echo, command output, compact summary or meta record.
           const genuine = e.isMeta !== true && e.isCompactSummary !== true && !/^\s*<(?:command-|local-command-)/.test(text);
-          prompts.push({ ...where, summonCommand: text.includes(SUMMON_COMMAND), genuine });
+          prompts.push({ ...where, summonCommand: SUMMON_COMMAND.test(text), genuine });
           return;
         }
         for (const r of results) {
@@ -1038,9 +1075,11 @@ function joinHarness(h, entries) {
       (e) => e.seq > lo && e.seq < hi && !taken.has(e.seq) && e.trigger === A.next && (unit === null ? e.workUnit === null : e.accepted && e.workUnit === unit),
     );
     if (candidates.length === 0 && optional) continue;
-    if (candidates.length !== 1) {
-      throw new Error(`${c.file}:${c.line}: ${c.op} ${unit === null ? "without a unit" : `for unit ${unit}`} matches ${candidates.length} trace entries between seq ${lo} and ${hi}`);
+    if (candidates.length === 0) {
+      throw new Error(`${c.file}:${c.line}: ${c.op} ${unit === null ? "without a unit" : `for unit ${unit}`} matches no trace entry between seq ${lo} and ${hi}`);
     }
+    // Deferred calls are assigned in log order, each taking the earliest unassigned candidate after every call
+    // before it (assigned or not): two next calls in a row each get their own entry, in order.
     c.seq = /** @type {Entry} */ (candidates[0]).seq;
     taken.add(c.seq);
   }
@@ -1337,7 +1376,10 @@ export function evaluate(ctx) {
           reasons.push(`summon at ${at} (or its gap reconnaissance) does not carry this campaign's harness session id`);
           continue;
         }
-        if (harness.prompts.filter((q) => q.pos < c.pos).at(-1)?.summonCommand) {
+        // Every user record from the last genuine person prompt to the call: a summon command anywhere there
+        // (the command record comes before its isMeta expansion) makes the summon the person's.
+        const lastGenuine = harness.prompts.filter((q) => q.pos < c.pos && q.genuine).at(-1)?.pos ?? 0;
+        if (harness.prompts.some((q) => q.pos >= lastGenuine && q.pos < c.pos && q.summonCommand)) {
           reasons.push(`summon at ${at} followed the person's own /summon`);
           continue;
         }
@@ -1512,8 +1554,10 @@ export function evaluate(ctx) {
           reasons.push(`the Console SessionStart:${kind} hook did not run after the ${name} at ${at}`);
           continue;
         }
-        const nextRun = harness.hooks.find((x) => x.pos > run.pos && x.kind === "hook")?.pos ?? Infinity;
-        const context = harness.hooks.find((x) => x.pos > run.pos && x.pos < Math.min(windowEnd, nextRun) && x.kind === "context" && x.ours && x.hook === "SessionStart");
+        // The context this run injected: matched by content (the run's stdout additionalContext), not by position.
+        const runKey = run.kind === "hook" ? run.outputKey : null;
+        const context = runKey === null ? undefined
+          : harness.hooks.find((x) => x.pos > run.pos && x.pos < windowEnd && x.kind === "context" && x.hook === "SessionStart" && x.contentKey === runKey);
         if (!context || context.kind !== "context" || !context.digest) {
           reasons.push(`the SessionStart:${kind} hook run at ${run.file}:${run.line} injected no campaign digest`);
           continue;
