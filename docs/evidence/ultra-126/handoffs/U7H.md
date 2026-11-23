@@ -224,8 +224,7 @@ between them); after the transition `Continue.` (P4), `Call summon with query
 langgenius/frontend-code-review and surface hell.` (P3), or the filler read then the summon prompt (P5).
 Keystrokes were the driver's fixtures only (trust screen, prompts, `/compact`, `/exit`).
 
-Discarded at the driver level, before any result was read (records kept outside the repo, under the lane's
-sessions directory):
+Discarded at the driver level, before any result was read. *Observation, not printed by any checker row; source: the lane's queue log and discard notes, kept outside the repo under the lane's sessions directory (`queue-*.log`, `discards.txt`, `discarded/`):*
 
 1. First batch, two queues at once: with three panes in the tab, a cell pane was too short to show the
    trust screen's "Yes" option, so the driver's fixed keystroke never matched (`p4-compact-hook` r1, stuck,
@@ -341,7 +340,7 @@ D1 and D2 are reported side by side.
 Hook bundle sha256 `41fe6ac24bdea03eae7325df85efc117e58a1168012d9b490fac6f234c35b313` (code HEAD
 `d6e6c97`); the full value is printed on every D2 row of `probes/check-records.out.txt` (Terra H3R). D2 is
 the note the hook now ships; D1's text (section 3) is superseded. After the D2 cells the read path changed
-(round 3, section 12); the text did not. On resume the note reads "was just resumed". Since round 3 the
+(round 3, section 12). *Inference, backed by the round-3 byte-identity test and limited to the fixture shape it tests (EXECUTING, charter r1, approval entry 3, progress 0/1), not measured by any cell:* the injected text did not change. On resume the note reads "was just resumed". Since round 3 the
 checker builds the expected D2 text from evidence (section 12), not from constants.
 
 ```
@@ -376,7 +375,7 @@ lines and starts mid-sentence):** "[...] didn't start this campaign. Its approva
 measured:* the agent read the record the note states and treated its unauthenticated attribution as not
 enough; the note states that attribution because it is the fact, and it was not hidden to raise the rate.
 
-D2 runs and discards: 8 committed runs (`probes/u7h/logs/d2/`), no discards. D1's cells and the control
+D2 runs: 8 committed runs (`probes/u7h/logs/d2/`; the rows check them). *Observation, not printed by any checker row; source: the lane's D2 queue log (`queue-D2.log`, outside the repo):* every D2 run ended with driver status `ok` on its first attempt, so nothing was discarded. D1's cells and the control
 are unchanged and were not re-run. Per D-066 there is no D3.
 
 ## 10. Round-2 fixes (Terra `reviews/U7H-979b592-terra-H{1,2,3}.md`)
@@ -411,7 +410,7 @@ The two full runs ran one after the other, with no other vitest run on the machi
 | Finding | Fix | Check |
 |---|---|---|
 | H1R: the approval record came from a second `CampaignStore.load`, not reconciled with the digest's fold | `campaignDigestFromStore` (`status.ts`) builds the digest from a loaded store (`readSessionCampaignDigest` unchanged in behaviour); the hook's `readCampaignFacts` loads once and derives the digest and the approval record from that fold; `approvalRecordOf` also requires the fold to be `EXECUTING` and approved | new test: the campaign is stopped on disk right after the hook's load; the hook made exactly one load and injected one consistent EXECUTING snapshot, and the next run prints nothing. It fails on the old two-read path (mutation run). A stopped fold yields no record (fails if the fold-state check is dropped) |
-| H1R (a): the hook changed after the D2 cells ran | no cell re-run (orchestrator) | new test: for the D2 fixture shape (EXECUTING, charter r1, approval entry 3, progress 0/1) the final hook's whole injected context equals, byte for byte, the context recorded in `d2/p4-compact-hook-r2`'s session log |
+| H1R (a): the hook changed after the D2 cells ran | no cell re-run (orchestrator) | new test: for the D2 fixture shape (EXECUTING, charter r1, approval entry 3, progress 0/1) the final hook's whole injected context equals, byte for byte, the hook context recorded in `d2/p4-compact-hook-r2`'s committed `meta.json` (`hooks`: the driver's extract of the session log's `hook_additional_context` entry; the session log itself is not committed). Test name `for the D2 fixture shape the current hook injects exactly the hook context recorded in d2/p4-compact-hook-r2's committed meta.json (the driver's extract of its session log)` |
 | H2R: the D2 note check used `approvalSeq` plus hard-coded revision and progress | the expected D2 note is built from evidence: the entry sequence from the run's seed record (`meta.seeded.approvalSeq`), and the charter revision, the approving transition (`DECISIONS->EXECUTING`, `decide`), the multiplexed flag and the progress from the server's own last pre-compaction `campaign status` answer in the committed server log; seed and server must agree on revision and unit total. The seed step now also persists the whole approving entry (seq, transition, trigger, revision, channel, accepted, operator channel, attribution, multiplexed) and the queue totals, which the checker compares when present | each D2 row prints `D2 note checked against evidence: entry 3 (seed record approvalSeq), charter r1, DECISIONS->EXECUTING (decide), multiplexed=false, progress 0/1 (server's last pre-compaction status answer)`. The committed D2 runs were seeded before the seed change, so for them the entry sequence rests on the seed record's `approvalSeq` alone (the server log does not carry trace sequences); the other values rest on the server's answer. The extended seed output was checked once on a throwaway session (not a cell): `approval` `{seq 3, DECISIONS->EXECUTING, decide, r1, operator, accepted, mcp-elicitation, terminal-input, unauthenticated, multiplexed false}`, `queueTotals` `0/1` |
 | H3R: full bundle hashes stated, only prefixes printed | every U7H row prints the full sha256 of its bundle | `check-records.out.txt` |
 
@@ -440,3 +439,13 @@ On code HEAD `bb75b7d` (the handoff commit after it changes only this file).
 
 No probe cell was run in round 3. The two full runs ran one after the other, with no other vitest run on
 the machine. `Status: READY FOR REVIEW` (orchestrator's Terra review).
+
+## 14. Round 4 (Terra `reviews/U7H-00bd3c7-terra-H{1RR,2RR,3RR}.md`; H2RR passed)
+
+| Finding | Fix | Check |
+|---|---|---|
+| H1RR: an exception while extracting the approval record reached the outer catch and suppressed the digest too | `readCampaignFacts` derives the digest from the load, then extracts the approval record inside its own catch (`approval: null` on error: digest only, no note). A test seam (`readers.approvalOf`) replaces only the extraction, after a real load | new test `a throwing approval extraction after a successful load gives the digest only, never nothing` (the extractor is handed the real EXECUTING store, throws, and the hook prints the digest; the failed-load test, which prints nothing, is separate). Removing the catch fails it (mutation run) |
+| H1RR: the byte-identity test compares against the run's recorded hook context, not the session log | wording: the test name, the handoff and PROBE.md now say it compares against the `hooks` field of `d2/p4-compact-hook-r2`'s committed `meta.json`, the driver's extract of the session log's `hook_additional_context` entry; the session log itself is not committed (only `meta.json` carries the injected note: `turn.json` starts at the prompt, the server log and pane capture do not contain it) | wording |
+| H3RR: "the text did not" unqualified; discard statements unlabelled | labelled as inference limited to the tested fixture shape; the D1 discard circumstances and "no D2 discards" labelled as observations with their source (the lane's queue log and discard notes, outside the repo) | wording |
+
+Round-4 verification: section 15.
