@@ -145,11 +145,15 @@ changes. Lanes are dispatched only from the active team.
 
 | Team | Members | Status |
 |---|---|---|
-| **Claude Team** | The orchestrator (Claude Opus) plus Claude Sonnet lane agents in the orchestrator's harness; Sonnet starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven | Finishing U7 and TREE-INDEX only, then inactive (D-057) |
+| **Claude Team** | The orchestrator (Claude Opus) plus Claude lane agents in the orchestrator's harness: Sonnet for most lanes, Opus for architectural lanes; a lane starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven. Earlier configuration: Sonnet lanes only (D-052, D-053) | Inactive from D-057 until the Antigravity Team's current task ends; then **active** again with the unlocked roster (D-061) |
 | **Pi Team** | One Pi lead (Sol `xhigh`, `openai-codex`) and its listed workers | Inactive since D-051; rules kept below |
-| **Antigravity Team** | One `agy` pane: a Neon orchestrator (`gemini-pro-orchestrator-neon`, effort `high`) running every lane through Hydrogen agents (`gemini-4-hydrogen-high`); the founder set these as agy defaults on 2026-11-23. Earlier configurations: Hydrogen or Neon lanes, several panes (to D-046); Argon solo (D-046) | **Active** from 2026-11-23 (D-057) |
+| **Antigravity Team** | One `agy` pane: a Neon orchestrator (`gemini-pro-orchestrator-neon`, effort `high`) running every lane through Hydrogen agents (`gemini-4-hydrogen-high`); the founder set these as agy defaults on 2026-11-23. Earlier configurations: Hydrogen or Neon lanes, several panes (to D-046); Argon solo (D-046) | Active from 2026-11-23 (D-057); since D-061 Argon (`gemini-4-argon`, effort `high`) alone finishes the current task (U10) in the same pane, then the team is inactive |
 
-### Antigravity Team (active from 2026-11-23, D-057)
+### Antigravity Team (active from 2026-11-23, D-057; Argon solo to the end of U10, D-061)
+
+From D-061 the Hydrogen agents are out: Argon (`gemini-4-argon`, effort `high`) has taken
+over the Neon pane and finishes the current task alone. Nobody stops it; when that task
+ends gracefully the team goes inactive and the Claude Team takes the next lanes.
 
 While this team is active, this section overrides every unit brief's "Team shape"
 section, and every reviewer command in a brief runs with `--agent reviewer-shared`.
@@ -168,15 +172,22 @@ section, and every reviewer command in a brief runs with `--agent reviewer-share
 - **If a model or effort is not honoured, or the pool is capped, stop and report it.**
   Never substitute another model.
 
-### Claude Team (inactive after its current lanes, D-052, D-053, D-056, D-057)
+### Claude Team (D-052, D-053, D-056, D-057; active again with the unlocked roster, D-061)
+
+**Unlocked roster (founder, 2026-11-23, D-061).** When the Antigravity Team's current
+task ends, the Claude Team is active again with these lane models: **Claude Sonnet for
+most lanes; Claude Opus for architectural lanes** (design of a contract, a store, a
+cross-package boundary, or anything where a wrong shape is expensive). Both run in the
+orchestrator's harness. Haiku stays the benchmark model, started in a herdr pane for the
+founder's visibility (below). Everything else in this section still applies.
 
 
 While the Claude Team is active, this section overrides every unit brief's "Team shape"
 section and any step there that tells the lane to run Terra or `pi-reviewer`: the lane
 skips those steps and reports for the orchestrator's review instead.
 
-- **Lanes are Claude Sonnet agents**, started by the orchestrator in its own harness. No
-  Pi, no `agy`, no other model for lane work.
+- **Lanes are Claude Sonnet agents** (Opus for architectural lanes, D-061), started by the
+  orchestrator in its own harness. No Pi, no `agy`, no other model for lane work.
 - **Haiku in a herdr pane, for the founder's visibility.** When a lane benchmarks, or
   exercises Skill Heaven itself (the plugin, `/summon`, the MCP server, a door), it does
   not do that inside its own session: it starts a new Claude Haiku session in its own

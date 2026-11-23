@@ -1494,6 +1494,25 @@
    "terra": "reviewer-shared, all slices PASS",
    "outcome": "ready for the founder",
    "risk": "One change beyond the brief: docs-cohesion rarity guard excludes the exact index path (a real skill description contains the word). Lane U10 consumes this branch through a local checkout until the founder merges."
+  },
+  {
+   "id": "D-061",
+   "kind": "roster",
+   "date": "2026-11-23",
+   "team": "Claude Team",
+   "unit": "campaign",
+   "problem": "The Antigravity pane hit its Hydrogen quota mid-U10. The founder switched the pane to Argon and set the next roster.",
+   "options": [
+    "Keep the Antigravity Team",
+    "Return to the Claude Team with an unlocked roster after Argon finishes"
+   ],
+   "selected": "Argon (gemini-4-argon, high) alone finishes the current agy task (U10's Terra loop) in the same pane, and nobody stops it. Then the Claude Team is active again: Sonnet for most lanes, Opus for architectural lanes, Haiku for benchmarking in a herdr pane for the founder's visibility. Terra reviewer-shared stays the reviewer.",
+   "reason": "Founder: \"I resumed Hydrogen team with Argon who will do the current task solo. once it is done, you are to continue--we are back with Claude team, this time roster is unlocked: Sonnet for most tasks, Opus for more architectural tasks. Haiku will still be our benchmark warrior, herdr dispatched for my visibility. Do not stop any agy lanes until they gracefully finish the \\\"current\\\" tasks.\"",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "n/a",
+   "outcome": "recorded in COMMON.md Teams; earlier configurations kept",
+   "risk": "U9 waits for U10 to finish under Argon; no new agy dispatch."
   }
  ],
  "blockers": [],
@@ -1515,7 +1534,7 @@
    "blocks": "Final merge of PR #256."
   }
  ],
- "updatedAt": "2026-11-22",
+ "updatedAt": "2026-11-23",
  "quota": {
   "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [
