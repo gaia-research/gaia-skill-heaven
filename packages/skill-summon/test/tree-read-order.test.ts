@@ -553,6 +553,19 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
           timeoutMs: 100,
         }),
       ).rejects.toThrow(`Could not resolve source '${variantUrl}'`);
+
+      await expect(
+        resolveIndex({
+          env: {
+            SKILL_SOURCE: variantUrl,
+            SKILL_SUMMON_CACHE_DIR: caseCacheRoot,
+          },
+          fetchFn: async () => {
+            throw new Error("Variant endpoint unreachable");
+          },
+          timeoutMs: 100,
+        }),
+      ).rejects.toThrow(`Could not resolve source '${variantUrl}'`);
     }
 
     // Legacy TREE_URL + TREE_NAMED_URL must preserve TREE_NAMED_URL rather than re-resolving generic URL as SKILL_SOURCE.

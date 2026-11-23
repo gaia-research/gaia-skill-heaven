@@ -166,14 +166,19 @@ export async function resolveIndex(
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
+    const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
+    const rawConfiguredCompareUrl =
+      rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)
+        ? rawConfiguredSource
+        : configured.sourceUrl;
     if (
       !configured.legacy &&
-      (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
-        sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl))
+      (sameTreeBaseUrl(rawConfiguredCompareUrl, DEFAULT_SKILL_SOURCE) ||
+        sameTreeBaseUrl(rawConfiguredCompareUrl, canonicalTreeBaseUrl))
     ) {
       return resolveDefaultTreeIndex(options, environment, configured.sourceUrl);
     }
-    return loadResolvedSource(configured, configured.sourceUrl);
+    return loadResolvedSource(configured, rawConfiguredCompareUrl);
   }
 
   const requested = source.trim();
