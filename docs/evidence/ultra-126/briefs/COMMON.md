@@ -145,9 +145,9 @@ changes. Lanes are dispatched only from the active team.
 
 | Team | Members | Status |
 |---|---|---|
-| **Claude Team** | The orchestrator (Claude Opus) plus Claude lane agents in the orchestrator's harness: Sonnet for most lanes, Opus for architectural lanes; a lane starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven. Earlier configuration: Sonnet lanes only (D-052, D-053) | Inactive from D-057 until the Antigravity Team's current task ends; then **active** again with the unlocked roster (D-061) |
+| **Claude Team** | The orchestrator (Claude Opus) plus Claude lane agents in the orchestrator's harness: Sonnet for most lanes, Opus for architectural lanes; a lane starts Claude Haiku in a herdr pane when benchmarking or exercising Skill Heaven. Earlier configuration: Sonnet lanes only (D-052, D-053) | Inactive D-057 to D-065; **active** again with the unlocked roster since U10's acceptance (D-061, D-065) |
 | **Pi Team** | One Pi lead (Sol `xhigh`, `openai-codex`) and its listed workers | Inactive since D-051; rules kept below |
-| **Antigravity Team** | One `agy` pane: a Neon orchestrator (`gemini-pro-orchestrator-neon`, effort `high`) running every lane through Hydrogen agents (`gemini-4-hydrogen-high`); the founder set these as agy defaults on 2026-11-23. Earlier configurations: Hydrogen or Neon lanes, several panes (to D-046); Argon solo (D-046) | Active from 2026-11-23 (D-057); since D-061 Argon (`gemini-4-argon`, effort `high`) alone finishes the current task (U10) in the same pane, then the team is inactive |
+| **Antigravity Team** | One `agy` pane: a Neon orchestrator (`gemini-pro-orchestrator-neon`, effort `high`) running every lane through Hydrogen agents (`gemini-4-hydrogen-high`); the founder set these as agy defaults on 2026-11-23. Earlier configurations: Hydrogen or Neon lanes, several panes (to D-046); Argon solo (D-046) | Active 2026-11-23 (D-057); Argon (`gemini-4-argon`, effort `high`) finished U10 alone (D-061); **inactive** since U10's acceptance (D-065) |
 
 ### Antigravity Team (active from 2026-11-23, D-057; Argon solo to the end of U10, D-061)
 

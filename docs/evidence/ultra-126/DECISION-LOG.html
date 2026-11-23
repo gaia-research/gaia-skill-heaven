@@ -710,7 +710,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">waiting for U10 and U7H (D-064)</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">waiting for U7H (D-064)</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>U10</strong></td>
@@ -723,7 +723,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="pill pill-neutral">pending</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">in progress under the Antigravity Team (Argon solo, D-061); draft PR #288, Terra loop on c72b9a2</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">integrated 2026-11-23 (0294971 + bundle rebuild ea188db; PR #288; Terra reviewer-shared PASS on all 18 slices; D-065)</span></td>
       </tr>
       <tr>
         <td class="mono nowrap"><strong>TREE-ARBOR</strong></td>
@@ -762,7 +762,7 @@ tbody tr:last-child td {
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
         <td class="nowrap"><span class="muted">—</span></td>
-        <td class="nowrap"><span class="pill pill-neutral">briefed (D-064); starts when the Claude Team is active again (after U10, D-061)</span></td>
+        <td class="nowrap"><span class="pill pill-neutral">in progress (Claude Team, Opus lane, D-064)</span></td>
       </tr>
         </tbody>
       </table>
@@ -3147,6 +3147,11 @@ tbody tr:last-child td {
             <article class="decision-card">
               <dl class="card-fields">
                 <div class="field-row"><dt>id</dt><dd><span>D-064</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>founder-ruling</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Claude Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U7H</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>D-063 accepted P4 as a negative result (after /compact the agent&#39;s first call is not campaign next, 0/5 with and without the Console hook) on the orchestrator&#39;s own authority, although U7&#39;s handoff left the call open and it had not gone to the founder. A side agent raised it.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Keep D-063: accept the behaviour and claim nothing for the hook</span></li><li><span>Require a hook that returns the agent to its queue after compaction, measured, before U9&#39;s proof run</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Founder: &quot;Hook is needed&quot;. D-063&#39;s P4 part is replaced: new lane U7H redesigns what the SessionStart resume|compact hook injects so the agent returns to its queue after compaction, inside the authority invariants, and re-measures P4 (with P3 and P5 re-checked) on Haiku in herdr. U9 waits for U7H. D-063&#39;s acceptance of P2, P3 and P5 stands.</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>The founder decides what the product must do; the orchestrator should have brought the open P4 call to the founder before deciding it.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Founder</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>U7H to be reviewed by Terra reviewer-shared</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>lane U7H briefed (briefs/U7H.md), Opus lane per D-061</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>A redesigned hook may still show no effect; the brief allows at most three measured designs and requires the result be recorded as measured either way.</span></dd></div>
+              </dl>
+            </article>
+            <article class="decision-card">
+              <dl class="card-fields">
+                <div class="field-row"><dt>id</dt><dd><span>D-065</span></dd></div><div class="field-row"><dt>kind</dt><dd><span>acceptance</span></dd></div><div class="field-row"><dt>date</dt><dd><span>2026-11-23</span></dd></div><div class="field-row"><dt>team</dt><dd><span>Antigravity Team</span></dd></div><div class="field-row"><dt>unit</dt><dd><span>U10</span></dd></div><div class="field-row"><dt>problem</dt><dd><span>U10 reports ready: PR #288 at f933276 (code fd9da5f; f933276 adds evidence only). Built by the Antigravity Team (Neon with Hydrogen, then Argon alone after the Hydrogen quota, D-061). The branch predates U7&#39;s merge.</span></dd></div><div class="field-row"><dt>options</dt><dd><ul class="compact-list"><li><span>Accept and merge into integration</span></li><li><span>Return to lane</span></li></ul></dd></div><div class="field-row"><dt>selected</dt><dd><span>Accepted and merged with --no-ff (0294971). The first acceptance run on the merged tree failed two tests because U7&#39;s committed Console hook bundle includes store.ts, which U10 changed; the orchestrator rebuilt the bundle (ea188db, generated output only) and re-ran acceptance on that commit: green. The Antigravity Team&#39;s current task is done; the team is inactive and the Claude Team is active (D-061).</span></dd></div><div class="field-row"><dt>reason</dt><dd><span>Terra reviewer-shared: 18 slices, every record Status PASS and Blocking findings no; each slice&#39;s files have an empty diff from the reviewed commit to fd9da5f except the generated plugins/skill-heaven/mcp/skill-summon.mjs (checked by the drift test). Uncovered changed files are deletions of four build scripts and their corpus data (moved to the Tree, TREE-INDEX) and a pinned index fixture. Static: no images, authority regression unchanged; the two privacy-grep hits are the word &#39;gmail&#39; as a public skill keyword in the pinned index fixture. Acceptance at ea188db: typecheck, 138 files / 3163 tests passed (1 skipped) in unset, fixed and inherit modes, builds, no drift, tools/list summon and campaign.</span></dd></div><div class="field-row"><dt>authority</dt><dd><span>Orchestrator (acceptance of evidence)</span></dd></div><div class="field-row"><dt>reversible</dt><dd><span>true</span></dd></div><div class="field-row"><dt>terra</dt><dd><span>reviewer-shared, all 18 slices PASS</span></dd></div><div class="field-row"><dt>outcome</dt><dd><span>integrated</span></dd></div><div class="field-row"><dt>risk</dt><dd><span>U10 reads the Tree index produced by TREE-INDEX (gaia-skill-tree #2490), which the founder has not merged yet.</span></dd></div>
               </dl>
             </article>
         </div>
