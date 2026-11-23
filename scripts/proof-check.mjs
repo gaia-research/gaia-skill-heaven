@@ -62,13 +62,14 @@
 // 2 invalid input, a trace that does not verify, or NOT THE PROOF.
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, parse as parsePath, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** @typedef {import("../packages/core/src/campaign/types.js").CampaignTraceEntry} Entry */
-/** @typedef {{ pos: number, file: string, line: number }} Where */
+/** @typedef {{ pos: number, file: string, line: number, sid: string | null }} Where */
 /** @typedef {Where & { kind: "compact" | "resume", trigger: string | null }} Marker */
 /** @typedef {Where & { isError: boolean, parsed: any }} ToolResult */
 /** @typedef {Where & { id: string, tool: "campaign" | "summon", op: string | null, query: string | null, result: ToolResult | null, seq: number | null, extraSeqs: number[] }} Call */
@@ -886,7 +887,7 @@ export function readHarness(files) {
       const e = raw;
       pos++;
       /** @type {Where} */
-      const where = { pos, file: shownFile, line };
+      const where = { pos, file: shownFile, line, sid: typeof e.sessionId === "string" ? e.sessionId : null };
       if (e.type === "system" && e.subtype === "compact_boundary") {
         const trigger = isObj(e.compactMetadata) && typeof e.compactMetadata.trigger === "string" ? e.compactMetadata.trigger : null;
         markers.push({ ...where, kind: "compact", trigger });
@@ -1140,6 +1141,42 @@ function absentText(tally) {
 // ---------- the §8 steps ----------
 
 /**
+ * The campaign's identity, through the session (how the Console hook finds the
+ * campaign: the U0b index keyed by the harness session id). From what the product
+ * records: session.json in the session root (`id`, `harnessSessionId`) and
+ * campaign/session-binding.json, whose `sessionId` and `harnessSessionId` must equal
+ * session.json's and whose `traceSeq0Sha256` must be this trace's first line, so the
+ * trace being checked is the one under that session root; the trace's open event
+ * must name the same session `id`. Returns the harness session id, or why not.
+ * @param {string | null} sessionRoot @param {string} campaignDir @param {Trace} trace
+ * @returns {{ ok: true, harnessSessionId: string } | { ok: false, reason: string }}
+ */
+export function campaignIdentity(sessionRoot, campaignDir, trace) {
+  if (!sessionRoot) return { ok: false, reason: "no session root, so the campaign's session cannot be established" };
+  const manifest = readArtifact(join(sessionRoot, "session.json"));
+  const m = manifest.value;
+  if (!isObj(m) || typeof m.id !== "string" || m.id === "") return { ok: false, reason: `session.json names no session id (${manifest.error ?? "no id"})` };
+  if (typeof m.harnessSessionId !== "string" || m.harnessSessionId === "") return { ok: false, reason: "session.json records no harness session id" };
+  const bindingArtifact = readArtifact(join(campaignDir, "session-binding.json"));
+  const b = bindingArtifact.value;
+  if (!isObj(b) || b.schema !== "skill-heaven/campaign-session-binding/v1") return { ok: false, reason: `no campaign session binding (${bindingArtifact.error ?? "wrong schema"})` };
+  if (b.sessionId !== m.id || b.harnessSessionId !== m.harnessSessionId) return { ok: false, reason: "the campaign session binding names another session than session.json" };
+  const line0 = trace.entries.length > 0 ? { seq: 0, event: trace.events[0], entry: trace.entries[0] } : null;
+  if (!line0 || b.traceSeq0Sha256 !== createHash("sha256").update(canonicalJson(line0), "utf8").digest("hex")) {
+    return { ok: false, reason: "the campaign session binding is not bound to this trace" };
+  }
+  const open = trace.events[0];
+  if (!isObj(open) || open.sessionId !== m.id) return { ok: false, reason: "the trace's open event names another session" };
+  return { ok: true, harnessSessionId: m.harnessSessionId };
+}
+/** Key-sorted JSON, as core/src/campaign/trace-format.ts `canonicalCampaignJson` writes it (inputs are depth-bounded). @param {unknown} v @returns {string} */
+function canonicalJson(v) {
+  /** @param {unknown} x @returns {unknown} */
+  const sort = (x) => (Array.isArray(x) ? x.map(sort) : isObj(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, sort(x[k])])) : x);
+  return JSON.stringify(sort(v));
+}
+
+/**
  * Bind an injected Console context to this campaign at the marker. The state at
  * the marker is the last joined entry's `to` and charter revision, and it must be
  * unambiguous (no entry between that one and the continuation changes either).
@@ -1205,6 +1242,7 @@ export function evaluate(ctx) {
   const acc = entries.filter((e) => e.accepted === true);
   const charterArtifact = readArtifact(join(campaignDir, "charter.json"));
   const charter = charterArtifact.value;
+  const identity = campaignIdentity(sessionRoot, campaignDir, trace);
 
   // 1-4: the ordered chain open < recon < propose < approval.
   const open = acc.find((e) => e.trigger === A.open && e.signal === SIG.openRequest && e.from === S.unarmed && e.to === S.recon) ?? null;
@@ -1430,6 +1468,8 @@ export function evaluate(ctx) {
       const name = kind === "compact" ? "compact_boundary" : "SessionStart:resume hook";
       if (!harness) return missing(id, `${kind === "compact" ? "compaction" : "a resume"} is not written to the campaign trace; ${noLog}`);
       if (approved === null) return missing(id, "no approval before it");
+      if (!identity.ok) return missing(id, `the campaign's identity cannot be established: ${identity.reason}`);
+      const sid = identity.harnessSessionId;
       const ms = harness.markers.filter((m) => m.kind === kind);
       if (ms.length === 0) return missing(id, `no ${name} in the session log${kind === "resume" ? " (the Console plugin's SessionStart hook records it)" : ""}`);
       /** @type {string[]} */
@@ -1480,13 +1520,19 @@ export function evaluate(ctx) {
           reasons.push(`the SessionStart:${kind} hook run at ${run.file}:${run.line} injected ${binding}`);
           continue;
         }
+        // Identity: the marker, the hook run, its context and the continuation call all belong to this campaign's session.
+        const off = [["marker", m], ["hook run", run], ["hook context", context], ["continuation call", cont]].filter(([, w]) => /** @type {Where} */ (w).sid !== sid);
+        if (off.length > 0) {
+          reasons.push(`the ${off.map(([n]) => n).join(", ")} after the ${name} at ${at} ${off.length === 1 ? "does" : "do"} not carry this campaign's session id`);
+          continue;
+        }
         const first = firstCampaignCallAfter(harness, m.pos);
         return out.set(id, {
           status: "ok",
           seq: cont.seq,
           entry: contEntry,
           evidence: [
-            `${name} at ${at}${m.trigger ? ` (${m.trigger})` : ""}; last joined trace entry before it: seq ${before} (${stateAt})`,
+            `${name} at ${at}${m.trigger ? ` (${m.trigger})` : ""}; last joined trace entry before it: seq ${before} (${stateAt}); session ${sid} (session.json, session binding and open event agree)`,
             `Console SessionStart:${kind} hook run at ${run.file}:${run.line} injected the campaign digest${context.queueNote ? " and the queue note" : ""} at ${context.file}:${context.line}`,
             `first campaign call after it: op ${first?.op ?? "none"}${first && first.seq !== null ? ` (seq ${first.seq})` : " (not joined)"}`,
           ],

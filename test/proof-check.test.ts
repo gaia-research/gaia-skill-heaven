@@ -22,6 +22,7 @@ import {
   WorkUnitStates,
   campaignSha256Hex,
   canonicalCampaignJson,
+  computeCampaignTraceSeq0Sha256,
   createAttestedReceipt,
   formatCampaignEvidenceLine,
   formatCampaignTraceLine,
@@ -78,7 +79,7 @@ const terminal = {
 
 type Ev = Record<string, unknown>;
 const ev = {
-  open: { channel: "agent", op: AgentOps.open, acceptanceCommands: ["npm test"] },
+  open: { channel: "agent", op: AgentOps.open, acceptanceCommands: ["npm test"], sessionId: "summon-session-fixture" },
   recon: { channel: "agent", op: AgentOps.recon, recon },
   propose: { channel: "agent", op: AgentOps.propose, charter },
   approve: { channel: "operator", op: OperatorVerbs.decide, action: DecisionActions.approve, charterRevision: 1, ...terminal },
@@ -101,6 +102,8 @@ const ORDER = ["open", "recon", "propose", "approve", "next1", "gapRecon", "unpl
 type Key = (typeof ORDER)[number];
 
 type Entry = Record<string, any>;
+/** Claude Code's session id, as session.json records it and as every session-log record carries it. */
+const HARNESS_SID = "3f6c2a10-1111-4222-8333-944455556666";
 type Fixture = { parent: string; root: string; campaignDir: string; tracePath: string; entries: Entry[]; keys: Key[] };
 
 const lenses = () => ({
@@ -120,7 +123,7 @@ const gapLenses = () => ({
 
 /** A disposable session root with campaign/trace.jsonl + evidence.jsonl and the lens artifacts. */
 function writeSession(
-  opts: { omit?: Key[]; replace?: Partial<Record<Key, Ev>>; extra?: Ev[]; recon?: unknown; charter?: unknown; noRecon?: boolean } = {},
+  opts: { omit?: Key[]; replace?: Partial<Record<Key, Ev>>; extra?: Ev[]; recon?: unknown; charter?: unknown; noRecon?: boolean; harnessSessionId?: string; binding?: false } = {},
 ): Fixture {
   const parent = tempDir("proof-check-test-");
   const root = join(parent, "skill-summon-session-fixture");
@@ -145,6 +148,16 @@ function writeSession(
   });
   const tracePath = join(campaignDir, "trace.jsonl");
   writeFileSync(tracePath, `${traceLines.join("\n")}\n`);
+  // The session identity the product records: session.json and the campaign's session binding.
+  writeFileSync(join(root, "session.json"), JSON.stringify({ id: "summon-session-fixture", harnessSessionId: opts.harnessSessionId ?? HARNESS_SID, createdAt: "2026-11-23T00:00:00.000Z", pid: 1, skills: [] }));
+  if (replayed.trace.length > 0 && opts.binding !== false) {
+    writeFileSync(join(campaignDir, "session-binding.json"), JSON.stringify({
+      schema: "skill-heaven/campaign-session-binding/v1",
+      sessionId: "summon-session-fixture",
+      harnessSessionId: opts.harnessSessionId ?? HARNESS_SID,
+      traceSeq0Sha256: computeCampaignTraceSeq0Sha256({ seq: 0, event: replayed.record.events[0]!, entry: replayed.trace[0]! }),
+    }));
+  }
   writeFileSync(join(campaignDir, "evidence.jsonl"), `${evidenceLines.join("\n")}\n`);
   if (!opts.noRecon) {
     writeFileSync(join(campaignDir, "recon.json"), JSON.stringify(opts.recon ?? {
@@ -179,6 +192,7 @@ type LogOpts = {
   report?: Entry;
   decideExtra?: Entry;
   answerExtra?: Entry;
+  sessionId?: string;
 };
 
 /** A Claude Code session log for the fixture: records in log order, ready to mutate before writing. */
@@ -268,7 +282,7 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
   }
   if (has("next2") && acceptedNext("u2")) tool("campaign", { op: AgentOps.next }, { ok: true, refused: false, op: AgentOps.next, unit: { id: "u2", state: "active" }, state: {} });
   if (o.compact === "end") transition("compact");
-  return out;
+  return out.map((r) => ({ ...r, sessionId: o.sessionId ?? HARNESS_SID }));
 }
 function writeLog(f: Fixture, records: unknown[] | string, name = "harness-session.jsonl") {
   const path = join(f.parent, name);
@@ -1083,6 +1097,40 @@ describe("proof-check.mjs: round 6 (Terra round 5)", () => {
     expect(step(note, "compaction").reason).toMatch(/a queue note whose approval record is not this trace's \(entry 3, charter r1\)/);
     const two = withContext([DIGEST, DIGEST, "", NOTE("compacted")]);
     expect(step(two, "compaction").reason).toMatch(/2 campaign digest lines/);
+  });
+});
+
+describe("proof-check.mjs: round 7, campaign identity through the session (Terra round 6)", () => {
+  it("the same digest text from another session does not count; the matching session does", () => {
+    const f = writeSession();
+    const ours = runJson([f.root, "--harness-log", writeLog(f, harnessRecords(f))]).json;
+    expect(step(ours, "compaction").status).toBe("ok");
+    expect(step(ours, "compaction").evidence.join(" ")).toContain(`session ${HARNESS_SID}`);
+    const other = runJson([f.root, "--harness-log", writeLog(f, harnessRecords(f, { sessionId: "9a9a9a9a-0000-4000-8000-000000000000" }), "other.jsonl")]).json;
+    for (const id of ["compaction", "resume"]) expect(step(other, id).reason).toMatch(/do not carry this campaign's session id/);
+  });
+  it("one record of another session (the marker alone) is enough to fail", () => {
+    const { json } = withLog((r) => r.map((x) => (x.subtype === "compact_boundary" ? { ...x, sessionId: "another" } : x)));
+    expect(step(json, "compaction").reason).toMatch(/the marker after the compact_boundary .* does not carry this campaign's session id/);
+    expect(step(json, "resume").status).toBe("ok");
+  });
+  it("the identity must be established from session.json, the session binding and the open event", () => {
+    const reason = (session: Parameters<typeof writeSession>[0], edit?: (f: Fixture) => void) => {
+      const f = writeSession(session);
+      edit?.(f);
+      return step(runJson([f.root, "--harness-log", writeLog(f, harnessRecords(f))]).json, "compaction").reason;
+    };
+    expect(reason({ binding: false })).toMatch(/no campaign session binding/);
+    expect(reason({}, (f) => writeFileSync(join(f.root, "session.json"), JSON.stringify({ id: "summon-session-fixture", createdAt: "x", pid: 1, skills: [] })))).toMatch(/session.json records no harness session id/);
+    expect(reason({}, (f) => {
+      const p = join(f.campaignDir, "session-binding.json");
+      writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, "utf8")), harnessSessionId: "someone-else" }));
+    })).toMatch(/names another session than session.json/);
+    expect(reason({}, (f) => {
+      const p = join(f.campaignDir, "session-binding.json");
+      writeFileSync(p, JSON.stringify({ ...JSON.parse(readFileSync(p, "utf8")), traceSeq0Sha256: "0".repeat(64) }));
+    })).toMatch(/not bound to this trace/);
+    expect(reason({ replace: { open: { ...ev.open, sessionId: "another-summon-session" } } })).toMatch(/open event names another session/);
   });
 });
 
