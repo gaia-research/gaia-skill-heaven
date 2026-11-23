@@ -46,8 +46,6 @@ function tempDir(prefix: string) {
   return d;
 }
 
-const recon: CampaignRecon = { schema: CAMPAIGN_SCHEMA_IDS.recon, findings: ["gap: retrieval index lag"], citations: ["cit:1"] };
-const gapRecon: CampaignRecon = { schema: CAMPAIGN_SCHEMA_IDS.recon, findings: ["gap inside u1: no skill for the index diff"], citations: ["cit:2"] };
 const charter: CampaignCharter = {
   schema: CAMPAIGN_SCHEMA_IDS.charter,
   revision: 1,
@@ -77,14 +75,68 @@ const terminal = {
   optIn: false,
 } as const;
 
+const lenses = () => ({
+  retrieval: { score: 1, margin: 0.5, matchKind: "ranked" },
+  lane: { status: "present", invocation: "model", lane: "model-led", convergenceOnly: false },
+  installability: { status: "absent-unknown", state: "unknown" },
+  arbor: { status: "absent-publication-unavailable", hellHeaven: { status: "absent-not-published" } },
+  graph: { status: "absent-publication-unavailable" },
+  freshness: { status: "present" },
+});
+const gapLenses = () => ({
+  freshness: { status: "present" },
+  installability: { status: "absent-not-configured" },
+  arbor: { status: "absent-unavailable", hellHeaven: { status: "absent-not-published" } },
+  graph: { status: "absent-publication-unavailable" },
+});
+
+/**
+ * Real-shaped artifacts, bound to the trace as the product binds them: a recon event's citations carry
+ * `recon-sha256:<reconId>:<core sha of the recon record>`, and a charter carries
+ * `charter-sha256:r<revision>:<core sha of charter.json>` (store.ts computeReconCoreSha256 / computeCharterCoreSha256).
+ */
+const coreSha = (v: unknown) => campaignSha256Hex(canonicalCampaignJson(v));
+function boundRecon(reconId: string, gaps: unknown[], base: string[]) {
+  const core = coreSha({ schema: CAMPAIGN_SCHEMA_IDS.recon, reconId, gaps, findings: [], citations: base });
+  const citations = [...base, `recon-sha256:${reconId}:${core}`];
+  return {
+    record: { schema: CAMPAIGN_SCHEMA_IDS.recon, reconId, gaps, findings: [], citations },
+    event: { schema: CAMPAIGN_SCHEMA_IDS.recon, findings: [], citations } as CampaignRecon,
+  };
+}
+function boundCharter(manifestEntries: unknown[], base: CampaignCharter = charter) {
+  const template = { clauses: [...base.clauses], charterSha256: "a".repeat(64), shortDigest: "a".repeat(12) };
+  const manifest = { schema: CAMPAIGN_SCHEMA_IDS.manifest, reconId: "recon-1", gaps: [], entries: manifestEntries };
+  const core = coreSha({ schema: CAMPAIGN_SCHEMA_IDS.charter, reconId: "recon-1", charter: base, charterTemplate: template, manifest });
+  const clause = `charter-sha256:r${base.revision}:${core}`;
+  const boundCharterValue: CampaignCharter = { ...base, clauses: [...base.clauses, clause] };
+  return {
+    charter: boundCharterValue,
+    strategy: {
+      schema: CAMPAIGN_SCHEMA_IDS.charter, reconId: "recon-1", charter: boundCharterValue,
+      charterTemplate: { ...template, clauses: [...template.clauses, clause] }, manifest,
+      charterSha256: template.charterSha256, shortDigest: template.shortDigest,
+    },
+  };
+}
+const defaultReconGaps = () => [{ gapIndex: 0, query: "retrieval index lag", status: "matched", ...gapLenses(), candidates: [{ id: "skill-a", ...lenses() }] }];
+const defaultGapReconGaps = () => [
+  { gapIndex: 0, query: "index diff", status: "matched", ...gapLenses(), candidates: [{ id: "skill-c", ...lenses() }] },
+  { gapIndex: 1, query: "retrieval index refresh", status: "matched", ...gapLenses(), candidates: [{ id: "skill-a", ...lenses() }] },
+];
+const defaultManifest = () => [{ id: "skill-a", gap: "retrieval index lag", gapIndex: 0, ...lenses() }, { id: "skill-b", gap: "ci matrix", gapIndex: 1, ...lenses() }];
+const RECON1 = boundRecon("recon-1", defaultReconGaps(), ["cit:1"]);
+const RECON2 = boundRecon("recon-2", defaultGapReconGaps(), ["cit:2"]);
+const CHARTER1 = boundCharter(defaultManifest());
+
 type Ev = Record<string, unknown>;
 const ev = {
   open: { channel: "agent", op: AgentOps.open, acceptanceCommands: ["npm test"], sessionId: "summon-session-fixture" },
-  recon: { channel: "agent", op: AgentOps.recon, recon },
-  propose: { channel: "agent", op: AgentOps.propose, charter },
+  recon: { channel: "agent", op: AgentOps.recon, recon: RECON1.event },
+  propose: { channel: "agent", op: AgentOps.propose, charter: CHARTER1.charter },
   approve: { channel: "operator", op: OperatorVerbs.decide, action: DecisionActions.approve, charterRevision: 1, ...terminal },
   next1: { channel: "agent", op: AgentOps.next, workUnit: "u1" },
-  gapRecon: { channel: "agent", op: AgentOps.recon, recon: gapRecon, workUnit: "u1" },
+  gapRecon: { channel: "agent", op: AgentOps.recon, recon: RECON2.event, workUnit: "u1" },
   unplanned: { channel: "agent", op: AgentOps.summon, unplanned: true, skills: ["skill-c"], workUnit: "u1" },
   fail: {
     channel: "engine",
@@ -104,33 +156,34 @@ type Key = (typeof ORDER)[number];
 type Entry = Record<string, any>;
 /** Claude Code's session id, as session.json records it and as every session-log record carries it. */
 const HARNESS_SID = "3f6c2a10-1111-4222-8333-944455556666";
-type Fixture = { parent: string; root: string; campaignDir: string; tracePath: string; entries: Entry[]; keys: Key[] };
-
-const lenses = () => ({
-  retrieval: { score: 1, margin: 0.5, matchKind: "ranked" },
-  lane: { status: "present", invocation: "model", lane: "model-led", convergenceOnly: false },
-  installability: { status: "absent-unknown", state: "unknown" },
-  arbor: { status: "absent-publication-unavailable", hellHeaven: { status: "absent-not-published" } },
-  graph: { status: "absent-publication-unavailable" },
-  freshness: { status: "present" },
-});
-const gapLenses = () => ({
-  freshness: { status: "present" },
-  installability: { status: "absent-not-configured" },
-  arbor: { status: "absent-unavailable", hellHeaven: { status: "absent-not-published" } },
-  graph: { status: "absent-publication-unavailable" },
-});
+type Fixture = { parent: string; root: string; campaignDir: string; tracePath: string; entries: Entry[]; keys: Key[]; gapReconRecord: unknown };
 
 /** A disposable session root with campaign/trace.jsonl + evidence.jsonl and the lens artifacts. */
 function writeSession(
-  opts: { omit?: Key[]; replace?: Partial<Record<Key, Ev>>; extra?: Ev[]; recon?: unknown; charter?: unknown; noRecon?: boolean; harnessSessionId?: string; binding?: false } = {},
+  opts: {
+    omit?: Key[]; replace?: Partial<Record<Key, Ev>>; extra?: Ev[]; noRecon?: boolean; harnessSessionId?: string; binding?: false;
+    /** Gaps of the gap reconnaissance (its recon record is recon.json when it is the last accepted recon). */
+    gapReconGaps?: unknown[];
+    /** Manifest entries of the proposed charter (bound into charter.json and the trace's charter clause). */
+    manifest?: unknown[];
+    /** A raw charter.json written as is (not bound). */
+    charterFile?: unknown;
+  } = {},
 ): Fixture {
   const parent = tempDir("proof-check-test-");
   const root = join(parent, "skill-summon-session-fixture");
   const campaignDir = join(root, "campaign");
   mkdirSync(campaignDir, { recursive: true });
   const keys = ORDER.filter((k) => !opts.omit?.includes(k));
-  const list: Ev[] = [...keys.map((k) => opts.replace?.[k] ?? ev[k]), ...(opts.extra ?? [])];
+  const r2 = opts.gapReconGaps ? boundRecon("recon-2", opts.gapReconGaps, ["cit:2"]) : RECON2;
+  const c1 = opts.manifest ? boundCharter(opts.manifest) : CHARTER1;
+  const bound: Partial<Record<Key, Ev>> = {
+    ...(opts.gapReconGaps ? { gapRecon: { ...ev.gapRecon, recon: r2.event } } : {}),
+    ...(opts.manifest ? { propose: { ...ev.propose, charter: c1.charter } } : {}),
+  };
+  const list: Ev[] = [...keys.map((k) => opts.replace?.[k] ?? bound[k] ?? ev[k]), ...(opts.extra ?? [])];
+  /** The recon record behind each recon event object in the list. */
+  const reconRecords = new Map<unknown, unknown>([[RECON1.event, RECON1.record], [RECON2.event, RECON2.record], [r2.event, r2.record]]);
   const authorize = (e: { channel: string }) => e.channel === "operator" || e.channel === "engine";
   const replayed = replayCampaign(list, { authorize });
   const traceLines: string[] = [];
@@ -159,18 +212,12 @@ function writeSession(
     }));
   }
   writeFileSync(join(campaignDir, "evidence.jsonl"), `${evidenceLines.join("\n")}\n`);
-  if (!opts.noRecon) {
-    writeFileSync(join(campaignDir, "recon.json"), JSON.stringify(opts.recon ?? {
-      schema: CAMPAIGN_SCHEMA_IDS.recon,
-      gaps: [{ gapIndex: 0, query: "retrieval index lag", status: "matched", ...gapLenses(), candidates: [{ id: "skill-a", ...lenses() }] }],
-    }));
-  }
-  writeFileSync(join(campaignDir, "charter.json"), JSON.stringify(opts.charter ?? {
-    schema: CAMPAIGN_SCHEMA_IDS.charter,
-    charter,
-    manifest: { entries: [{ id: "skill-a", gap: "retrieval index lag", gapIndex: 0, ...lenses() }, { id: "skill-b", gap: "ci matrix", gapIndex: 1, ...lenses() }] },
-  }));
-  return { parent, root, campaignDir, tracePath, entries: replayed.trace as unknown as Entry[], keys };
+  // recon.json is the record of the last accepted recon (the product rewrites it on each reconnaissance).
+  const lastRecon = [...replayed.trace].reverse().find((e) => e.trigger === AgentOps.recon && e.accepted);
+  const lastReconEvent = lastRecon ? (list[lastRecon.seq] as Ev | undefined)?.recon : undefined;
+  if (!opts.noRecon) writeFileSync(join(campaignDir, "recon.json"), JSON.stringify(reconRecords.get(lastReconEvent) ?? RECON1.record));
+  writeFileSync(join(campaignDir, "charter.json"), JSON.stringify(opts.charterFile ?? c1.strategy));
+  return { parent, root, campaignDir, tracePath, entries: replayed.trace as unknown as Entry[], keys, gapReconRecord: r2.record };
 }
 
 const seqOf = (f: Fixture, pred: (e: Entry) => boolean) => f.entries.findIndex(pred);
@@ -257,7 +304,7 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
   if (has("next1") && acceptedNext("u1")) tool("campaign", { op: AgentOps.next }, { ok: true, refused: false, op: AgentOps.next, unit: { id: "u1", state: "active" }, state: {} });
   if (has("gapRecon")) {
     joined(AgentOps.recon, (e) => e.trigger === AgentOps.recon && e.workUnit === "u1", {
-      recon: { gaps: [{ query: "index diff", candidates: [{ id: "skill-c" }] }, { query: "retrieval index refresh", candidates: [{ id: "skill-a" }] }] },
+      recon: f.gapReconRecord,
     });
   }
   const summonResult = (id: string) => ({
@@ -375,7 +422,7 @@ describe("proof-check.mjs: a complete run", () => {
     expect(missingIds(json)).toEqual([]);
     expect(status).toBe(0);
     expect(step(json, "jit-summon").evidence.join(" ")).toContain('recorded gap "retrieval index refresh" with candidate skill-a');
-    expect(step(json, "jit-summon").evidence.join(" ")).toContain("is in the approved manifest, so the summon itself is not a trace entry");
+    expect(step(json, "jit-summon").evidence.join(" ")).toContain("is in the approved manifest of r1 (charter.json, verified against the trace), so the summon itself is not a trace entry");
   });
 });
 
@@ -609,10 +656,10 @@ describe("proof-check.mjs: step evidence must be as strong as the step", () => {
   });
 
   it("lenses: every recon gap and candidate, every manifest entry, and an execution disclosure are required", () => {
-    const noGraph = { schema: CAMPAIGN_SCHEMA_IDS.recon, gaps: [{ gapIndex: 0, ...gapLenses(), candidates: [{ id: "skill-a", ...lenses(), graph: undefined }] }] };
-    expect(step(withLog((r) => r, {}, { recon: noGraph }).json, "lenses").reason).toMatch(/candidate 0 has no graph lens/);
-    const noHH = { schema: CAMPAIGN_SCHEMA_IDS.charter, charter, manifest: { entries: [{ id: "skill-a", gap: "g", ...lenses(), arbor: { status: "absent-publication-unavailable" } }] } };
-    expect(step(withLog((r) => r, {}, { charter: noHH }).json, "lenses").reason).toMatch(/manifest entry 0 arbor lens has no hellHeaven lens/);
+    const noGraph = [{ gapIndex: 0, query: "index diff", ...gapLenses(), candidates: [{ id: "skill-c", ...lenses(), graph: undefined }] }];
+    expect(step(withLog((r) => r, {}, { gapReconGaps: noGraph }).json, "lenses").reason).toMatch(/candidate 0 has no graph lens/);
+    const noHH = [{ id: "skill-a", gap: "g", ...lenses(), arbor: { status: "absent-publication-unavailable" } }];
+    expect(step(withLog((r) => r, {}, { manifest: noHH }).json, "lenses").reason).toMatch(/manifest entry 0 arbor lens has no hellHeaven lens/);
     const f = writeSession();
     const records = harnessRecords(f, { summon: { result: { summoned: [{ id: "skill-c" }], digest: { state: CampaignStates.executing }, sessionRoot: f.root } } });
     expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "lenses").reason).toMatch(/has no Arbor disclosure with a publication state the vocabulary allows/);
@@ -926,9 +973,9 @@ describe("proof-check.mjs: step evidence (round 3)", () => {
     expect(reason).toMatch(/does not carry the trace's receipt/);
   });
   it("lenses: a status outside the vocabulary, or an empty one, is MISSING", () => {
-    const bad = (status: unknown) => ({ schema: CAMPAIGN_SCHEMA_IDS.recon, gaps: [{ gapIndex: 0, ...gapLenses(), candidates: [{ id: "skill-a", ...lenses(), lane: { status } }] }] });
-    expect(step(withLog((r) => r, {}, { recon: bad("absent-made-up") }).json, "lenses").reason).toMatch(/lane lens has status "absent-made-up", not one the vocabulary allows/);
-    expect(step(withLog((r) => r, {}, { recon: bad("") }).json, "lenses").reason).toMatch(/lane lens has status "", not one/);
+    const bad = (status: unknown) => [{ gapIndex: 0, query: "index diff", ...gapLenses(), candidates: [{ id: "skill-c", ...lenses(), lane: { status } }] }];
+    expect(step(withLog((r) => r, {}, { gapReconGaps: bad("absent-made-up") }).json, "lenses").reason).toMatch(/lane lens has status "absent-made-up", not one the vocabulary allows/);
+    expect(step(withLog((r) => r, {}, { gapReconGaps: bad("") }).json, "lenses").reason).toMatch(/lane lens has status "", not one/);
     const f = writeSession();
     const records = harnessRecords(f, { summon: { result: { summoned: [{ id: "skill-c" }], digest: { state: CampaignStates.executing }, sessionRoot: f.root, arbor: { publicationState: "", note: "n" } } } });
     expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "lenses").reason).toMatch(/no Arbor disclosure with a publication state the vocabulary allows/);
@@ -1239,6 +1286,164 @@ describe("proof-check.mjs: round 9 (/code-review of 3aae4bf, D-073)", () => {
     const bad = runJson([f.root, "--harness-log", first.replace("first", "resumed"), "--harness-log", other]);
     expect(bad.status).toBe(2);
     expect(bad.json.notTheProof.some((x) => x.reasons.some((y) => /appears more than once/.test(y)))).toBe(true);
+  });
+});
+
+describe("proof-check.mjs: round 10 (/code-review of 1e89c0c)", () => {
+  /** The engine's verify when a unit exhausts its bounds, as report.ts builds it (skill-summon/src/campaign/ops/report.ts). */
+  const convergenceVerify = (seq: number): Ev => ({
+    channel: "engine",
+    op: EngineOps.verify,
+    passed: false,
+    clause: "verify-command",
+    workUnit: "u1",
+    receipt: createAttestedReceipt({ unitId: "u1", command: "npm test", output: "1 failed", exitCode: 1 }),
+    convergenceIncident: {
+      schema: CAMPAIGN_SCHEMA_IDS.incident,
+      id: `convergence-u1-r1-s${seq}`,
+      description: 'Work unit "u1" exhausted recover (2/2) and reopen (1/1) bounds.',
+      skills: ["skill-a"],
+      requiresPerson: true,
+    },
+    unitsSha256: "b".repeat(64),
+  });
+  const INC_SEQ = ORDER.indexOf("incident");
+  const CONV_ID = `convergence-u1-r1-s${INC_SEQ}`;
+
+  it("accepts the engine's convergence incident and chains the answer and the resumed queue from it", () => {
+    const f = writeSession({ replace: { incident: convergenceVerify(INC_SEQ), answer: { ...ev.answer, incidentId: CONV_ID } } });
+    const conv = f.entries[INC_SEQ]!;
+    expect(conv).toMatchObject({ trigger: EngineOps.verify, channel: "engine", from: CampaignStates.executing, to: CampaignStates.convergence, decision: CampaignDecisions.convergence, personRequired: true });
+    const records = harnessRecords(f, { answerExtra: { incidentId: CONV_ID } });
+    // The report call that produced the convergence, right after the first report's result.
+    const at = records.findIndex((x) => x.type === "assistant" && x.message.content[0].input?.op === AgentOps.report) + 2;
+    records.splice(at, 0,
+      { type: "assistant", sessionId: HARNESS_SID, message: { content: [{ type: "tool_use", id: "toolu_conv", name: "mcp__plugin_skill-heaven_skill-summon__campaign", input: { op: AgentOps.report } }] } },
+      { type: "user", sessionId: HARNESS_SID, message: { content: [{ type: "tool_result", tool_use_id: "toolu_conv", is_error: false, content: [{ type: "text", text: JSON.stringify({
+        ok: true, refused: false, op: AgentOps.report, outcome: "fail", decision: CampaignDecisions.convergence, entry: conv, receipt: convergenceVerify(INC_SEQ).receipt,
+        unit: { id: "u1", state: WorkUnitStates.needsHuman, recoverCount: 2, reopenCount: 1 }, state: {},
+      }) }] }] } },
+    );
+    const { status, json } = runJson([f.root, "--harness-log", writeLog(f, records)]);
+    expect(json.harnessError).toBeNull();
+    expect(missingIds(json)).toEqual([]);
+    expect(step(json, "incident").seq).toBe(INC_SEQ);
+    expect(step(json, "incident").evidence.join(" ")).toContain(`the engine's convergence incident (recover and reopen bounds exhausted), id ${CONV_ID}`);
+    expect(step(json, "answer").seq).toBe(seqOf(f, (e) => e.trigger === OperatorVerbs.answer));
+    expect(step(json, "resume-queue").seq).toBe(f.entries.length - 1);
+    expect(status).toBe(0);
+    // An answer that names another incident is no answer to it.
+    const other = writeSession({ replace: { incident: convergenceVerify(INC_SEQ), answer: { ...ev.answer, incidentId: "inc-1" } } });
+    const j = runJson([other.root]).json;
+    expect(step(j, "incident").status).toBe("ok");
+    expect(step(j, "answer").reason).toMatch(new RegExp(`no accepted operator answer names incident ${CONV_ID}`));
+  });
+
+  it("walks incidents in order and reports the first with a proof-grade answer and a resumed queue", () => {
+    const inc = (id: string) => ({ channel: "agent", op: AgentOps.incident, incident: { ...incident, id } });
+    const f = writeSession({
+      omit: ["incident", "answer", "next2"],
+      extra: [inc("inc-0"), { ...ev.answer, incidentId: "inc-0", optIn: true }, inc("inc-1"), ev.answer, ev.next2],
+    });
+    const { json } = runJson([f.root]);
+    const second = seqOf(f, (e) => e.trigger === AgentOps.incident && e.seq > seqOf(f, (x) => x.trigger === AgentOps.incident));
+    expect(step(json, "incident").seq).toBe(second);
+    expect(step(json, "incident").evidence.join(" ")).toContain(`other incidents: seq ${second - 2} (no proof-grade answer to it)`);
+    expect(step(json, "answer").seq).toBe(second + 1);
+    expect(step(json, "resume-queue").seq).toBe(f.entries.length - 1);
+    expect(json.notTheProof).toEqual([expect.objectContaining({ seq: second - 1, reasons: ["optIn: true"] })]);
+  });
+
+  it("reports an approval that is not proof-grade on its own and takes the proof-grade one", () => {
+    const r2 = boundCharter(defaultManifest(), { ...charter, revision: 2 });
+    const amend = { channel: "operator", op: OperatorVerbs.amend, charter: r2.charter, ...terminal };
+    const f = writeSession({
+      omit: ["approve", "next1", "gapRecon", "unplanned", "fail", "incident", "answer", "next2"],
+      extra: [{ ...ev.approve, optIn: true }, amend, { ...ev.approve, charterRevision: 2 }],
+      charterFile: r2.strategy,
+    });
+    const { json } = runJson([f.root]);
+    expect(step(json, "decisions").seq).toBe(f.entries.length - 1);
+    expect(step(json, "decisions").evidence.join(" ")).toContain(`approvals that are not proof-grade, reported on their own: seq ${f.entries.length - 3}`);
+  });
+
+  it("judges exactly the trace bytes skill-zero verified: one read before the verification, one after", async () => {
+    const { fold } = await import("../scripts/proof-check.mjs");
+    const f = writeSession();
+    const g = writeSession({ omit: ["next2"] });
+    let reads = 0;
+    // The trace is replaced just as it is first read: the entries judged must be those of the bytes read and verified.
+    const swapOnFirstRead = (path: string, max: number) => {
+      if (reads++ === 0) {
+        writeFileSync(f.tracePath, readFileSync(g.tracePath));
+        writeFileSync(join(f.campaignDir, "evidence.jsonl"), readFileSync(join(g.campaignDir, "evidence.jsonl")));
+      }
+      return readFileSync(path).subarray(0, max);
+    };
+    const r = fold(f.tracePath, { read: swapOnFirstRead });
+    expect(r.valid).toBe(true);
+    expect(r.valid && r.trace.entries.length).toBe(g.entries.length);
+    expect(reads).toBe(2);
+    // A trace that changes while skill-zero verifies it is not judged at all.
+    const h = writeSession();
+    const racing = fold(h.tracePath, {
+      run: (flag: string, path: string) => {
+        if (flag === "--campaign-verify") writeFileSync(path, readFileSync(g.tracePath));
+        return { status: 1, stdout: "", stderr: "raced" };
+      },
+    });
+    expect(racing).toEqual({ valid: false, error: "the trace changed while it was being checked" });
+  });
+
+  it("checks charter.json against the trace: an edited charter.json fails closed, and the bounds come from the trace", () => {
+    const edited = { ...CHARTER1.strategy, manifest: { ...CHARTER1.strategy.manifest, entries: [...defaultManifest(), { id: "skill-c", gap: "index diff", gapIndex: 2, ...lenses() }] } };
+    const { json } = withLog((r) => r, {}, { charterFile: edited });
+    expect(step(json, "lenses").reason).toMatch(/charter\.json does not hash to the charter-sha256 clause of r1 in the trace/);
+    // The recover and reopen bounds are the trace's charter's, whatever charter.json says.
+    expect(step(json, "recover-reopen").status).toBe("ok");
+    expect(step(json, "recover-reopen").evidence.join(" ")).toContain("decision RECOVER: recoverCount 1 of 2 (charter bound)");
+    const looser = { ...CHARTER1.strategy, charter: { ...CHARTER1.strategy.charter, recoverLimit: 9 } };
+    expect(step(withLog((r) => r, {}, { charterFile: looser }).json, "lenses").reason).toMatch(/charter\.json's charter r1 is not the charter the trace records for that revision/);
+    // A planned summon cannot lean on an edited manifest.
+    const planned = withLog((r) => r, { summon: "planned" }, { omit: ["unplanned"], charterFile: edited }).json;
+    expect(step(planned, "jit-summon").reason).toMatch(/whether skill-a is in the manifest in force \(r1\) cannot be told: charter\.json does not hash/);
+  });
+
+  it("uses the manifest of the revision in force at the summon, not a later one", () => {
+    const r2 = boundCharter(defaultManifest(), { ...charter, revision: 2 });
+    const amend = { channel: "operator", op: OperatorVerbs.amend, charter: r2.charter, ...terminal };
+    const { json } = withLog((r) => r, { summon: "planned" }, { omit: ["unplanned"], extra: [amend], charterFile: r2.strategy });
+    expect(step(json, "jit-summon").reason).toMatch(/whether skill-a is in the manifest in force \(r1\) cannot be told: charter\.json holds r2/);
+    // The recover bound is the one in force at the failure (r1: 2), not a later revision's (r2: 5).
+    const looser = boundCharter(defaultManifest(), { ...charter, revision: 2, recoverLimit: 5 });
+    const report = { decision: CampaignDecisions.recover, receipt: ev.fail.receipt, unit: { id: "u1", state: WorkUnitStates.recovering, recoverCount: 3, reopenCount: 0 } };
+    const later = withLog((r) => r, { report }, { extra: [{ ...amend, charter: looser.charter }], charterFile: looser.strategy }).json;
+    expect(step(later, "recover-reopen").reason).toMatch(/recoverCount=3 outside 1\.\.2/);
+  });
+
+  it("checks the gap reconnaissance's recon record and recon.json against the trace's recon events", () => {
+    const { json } = withLog((r) => r.map((x) => {
+      const t = x.type === "user" && Array.isArray(x.message.content) ? x.message.content[0]?.content?.[0]?.text : undefined;
+      if (typeof t !== "string" || !t.includes('"reconId":"recon-2"')) return x;
+      const planted = t.replace('"findings":[]', '"findings":["planted"]');
+      return { ...x, message: { content: [{ ...x.message.content[0], content: [{ type: "text", text: planted }] }] } };
+    }));
+    expect(step(json, "jit-summon").reason).toMatch(/does not hash to the recon the trace records/);
+    const f = writeSession();
+    writeFileSync(join(f.campaignDir, "recon.json"), JSON.stringify({ ...RECON2.record, gaps: defaultReconGaps() }));
+    expect(step(runJson([f.root, "--harness-log", writeLog(f, harnessRecords(f))]).json, "lenses").reason).toMatch(/recon\.json does not hash to the recon the trace records/);
+  });
+
+  it("recognises the Console hook by the full command hooks.json declares, not by a file name", async () => {
+    const { ourHookCommandsForTest } = await import("../scripts/proof-check.mjs");
+    const hooksJson = JSON.parse(readFileSync(join(import.meta.dirname, "../plugins/skill-heaven-console/hooks/hooks.json"), "utf8"));
+    const declared = hooksJson.hooks.SessionStart.flatMap((m: { hooks: { command: string }[] }) => m.hooks.map((h) => h.command));
+    expect(ourHookCommandsForTest().sort()).toEqual([...declared].sort());
+    expect(declared).toContain(OUR_COMMAND);
+    const elsewhere = 'node "/opt/other-plugin/scripts/campaign-context.mjs"';
+    const { json } = withLog((r) => r.map((x) => (x.attachment?.type === "hook_success" ? { ...x, attachment: { ...x.attachment, command: elsewhere } } : x)));
+    expect(step(json, "compaction").status).toBe("MISSING");
+    expect(step(json, "resume").status).toBe("MISSING");
   });
 });
 

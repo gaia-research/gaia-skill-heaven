@@ -79,7 +79,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** @typedef {{ status: "ok" | "MISSING", seq: number | null, entry: Entry | null, evidence: string[], reason?: string }} StepResult */
 /** @typedef {Record<string, Record<string, number>>} LensTally */
 /** @typedef {{ seq: number | null, where: string, reasons: string[] }} ProofFlag */
-/** @typedef {{ entries: Entry[], events: any[], charter?: any }} Trace */
+/** @typedef {{ entries: Entry[], events: any[], charter?: any, charterRevision?: number | null, charterProblem?: string | null }} Trace */
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL_ZERO = join(REPO, "packages", "core", "bin", "skill-zero.mjs");
@@ -219,7 +219,35 @@ function makeDedup() {
 }
 
 /** Skill Heaven's own hooks, by the command the hook record carries (plugins/skill-heaven-console/hooks/hooks.json). */
-const OUR_HOOK_COMMAND = /\/scripts\/(?:campaign-context|session-context)\.mjs"?\s*$/;
+/**
+ * The exact command strings Skill Heaven's Console plugin registers (plugins/skill-heaven-console/hooks/hooks.json),
+ * which Claude Code logs verbatim (unexpanded `${CLAUDE_PLUGIN_ROOT}`) on each hook record. The log carries no
+ * plugin identity, so the full command is the identification; a script of the same name elsewhere does not match.
+ */
+/** @type {Set<string> | null} */
+let ourHookCommands = null;
+/** @returns {Set<string>} */
+function ourHookCommandSet() {
+  if (ourHookCommands) return ourHookCommands;
+  /** @type {Set<string>} */
+  const out = new Set();
+  const hooks = readArtifact(join(REPO, "plugins", "skill-heaven-console", "hooks", "hooks.json")).value;
+  /** @type {unknown[]} */
+  const stack = [hooks];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (Array.isArray(v)) for (const x of v) stack.push(x);
+    else if (isObj(v)) {
+      if (v.type === "command" && typeof v.command === "string") out.add(v.command);
+      for (const k in v) if (Object.hasOwn(v, k)) stack.push(v[k]);
+    }
+  }
+  ourHookCommands = out;
+  return out;
+}
+/** For the test that pins the set to hooks.json. */
+export const ourHookCommandsForTest = () => [...ourHookCommandSet()];
+const OUR_HOOK_COMMAND = { test: (/** @type {string} */ command) => ourHookCommandSet().has(command) };
 const isOurTool = (/** @type {unknown} */ name) => typeof name === "string" && (CAMPAIGN_TOOL.test(name) || SUMMON_TOOL.test(name));
 /** A person's summon command as Claude Code logs it: `/summon`, or a plugin-namespaced one such as `/skill-heaven:summon`. */
 const SUMMON_COMMAND = /<command-name>\/?[\w.:-]*summon<\/command-name>/;
@@ -481,6 +509,34 @@ function readStoreJsonl(path, each) {
   });
 }
 
+/**
+ * Parse a campaign-store JSONL buffer record by record within the bounds (line length, JSON, record, nesting).
+ * @param {Buffer} buf @param {string} name @param {(o: Record<string, any>, line: number) => void} each
+ */
+function parseStoreBuffer(buf, name, each) {
+  if (buf.length === 0) return;
+  if (buf[buf.length - 1] !== 0x0a) throw new Error(`${name} has no final newline`);
+  let start = 0;
+  let line = 0;
+  while (start < buf.length) {
+    const end = buf.indexOf(0x0a, start);
+    line++;
+    if (end - start > LIMITS.lineBytes) throw new Error(`${name}:${line} is longer than ${LIMITS.lineBytes} bytes`);
+    const text = buf.subarray(start, end).toString("utf8");
+    start = end + 1;
+    /** @type {unknown} */
+    let o;
+    try {
+      o = JSON.parse(text);
+    } catch {
+      throw new Error(`${name}:${line} is not JSON`);
+    }
+    if (!isObj(o)) throw new Error(`${name}:${line} is not a record`);
+    if (depthExceeds(o, LIMITS.depth)) throw new Error(`${name}:${line} nests deeper than ${LIMITS.depth}`);
+    each(o, line);
+  }
+}
+
 /** @param {string} flag @param {string} tracePath */
 function runSkillZero(flag, tracePath) {
   const r = spawnSync(process.execPath, [SKILL_ZERO, flag, tracePath], { cwd: REPO, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
@@ -488,30 +544,38 @@ function runSkillZero(flag, tracePath) {
 }
 
 /**
+ * Fold the trace: read it once, parse the entries judged from those bytes, verify and explain the file with
+ * skill-zero, and require the file to hold the same bytes afterwards. `io` exists for tests (a read or a run that
+ * races the file); the checker always uses the defaults.
  * @param {string} tracePath
+ * @param {{ read?: (path: string, maxBytes: number) => Buffer, run?: typeof runSkillZero }} [io]
  * @returns {{ valid: false, error: string } | { valid: true, state: string, trace: Trace, explanations: Map<number, string> }}
  */
-function fold(tracePath) {
+export function fold(tracePath, io = {}) {
+  const read = io.read ?? readBounded;
+  const run = io.run ?? runSkillZero;
   /** @type {Entry[]} */
   const entries = [];
   /** @type {unknown[]} */
   const events = [];
   let before;
   try {
-    readStoreJsonl(tracePath, (o, line) => {
+    // One read of the trace: the entries judged below are parsed from exactly these bytes, which are the bytes
+    // compared after skill-zero has verified the file.
+    before = read(tracePath, LIMITS.traceBytes);
+    parseStoreBuffer(before, "trace.jsonl", (o, line) => {
       if (o.seq !== line - 1 || !isObj(o.entry) || o.entry.seq !== line - 1) throw new Error(`trace.jsonl:${line} is out of sequence`);
       entries.push(/** @type {Entry} */ (o.entry));
       events.push(o.event);
     });
     readStoreJsonl(join(dirname(tracePath), "evidence.jsonl"), () => {});
-    before = readBounded(tracePath, LIMITS.traceBytes);
   } catch (error) {
     return { valid: false, error: errText(error) };
   }
-  const verify = runSkillZero("--campaign-verify", tracePath);
-  const explain = verify.status === 0 ? runSkillZero("--campaign-explain", tracePath) : null;
+  const verify = run("--campaign-verify", tracePath);
+  const explain = verify.status === 0 ? run("--campaign-explain", tracePath) : null;
   try {
-    if (!before.equals(readBounded(tracePath, LIMITS.traceBytes))) return { valid: false, error: "the trace changed while it was being checked" };
+    if (!before.equals(read(tracePath, LIMITS.traceBytes))) return { valid: false, error: "the trace changed while it was being checked" };
   } catch (error) {
     return { valid: false, error: errText(error) };
   }
@@ -621,7 +685,9 @@ function checkOperatorRecord(r, trace) {
     if (r.refused !== false) out.push("accepted operator record marked refused");
     if ("reason" in r) out.push("accepted operator record with a refusal reason");
     const c = trace.charter;
-    if (isObj(c) && isObj(c.charter) && c.charter.revision === r.charterRevision) {
+    if (("charterSha256" in r || "shortDigest" in r) && !isObj(c)) {
+      out.push(`accepted operator record charterSha256 cannot be checked: ${trace.charterProblem ?? "no charter.json that matches the trace"}`);
+    } else if (isObj(c) && trace.charterRevision === r.charterRevision) {
       if ("charterSha256" in r && r.charterSha256 !== c.charterSha256) out.push("accepted operator record charterSha256 disagrees with charter.json");
       if ("shortDigest" in r && r.shortDigest !== c.shortDigest) out.push("accepted operator record shortDigest disagrees with charter.json");
     }
@@ -1180,6 +1246,66 @@ function absentText(tally) {
 // ---------- the §8 steps ----------
 
 /**
+ * The campaign's artifacts are bound to the verified trace by the product itself: the trace's charter (propose or
+ * amend event) carries the clause `charter-sha256:r<revision>:<core sha of charter.json>`, and a recon event's
+ * citations carry `recon-sha256:<reconId>:<core sha of the recon record>` (skill-summon/src/campaign/store.ts
+ * computeCharterCoreSha256 / computeReconCoreSha256, with the self clause or citation stripped before hashing).
+ * A charter.json or recon record that does not hash to what the trace names fails closed.
+ * @param {any} record @returns {string}
+ */
+function reconCoreSha(record) {
+  const prefix = `recon-sha256:${record.reconId}:`;
+  return createHash("sha256").update(canonicalJson({
+    schema: record.schema, reconId: record.reconId, gaps: record.gaps, findings: record.findings,
+    citations: record.citations.filter((/** @type {string} */ c) => !c.startsWith(prefix)),
+  }), "utf8").digest("hex");
+}
+/** @param {unknown} record @param {unknown} traceRecon the recon of a trace event @returns {string | null} what is wrong */
+function reconMismatch(record, traceRecon) {
+  if (!isObj(record) || typeof record.reconId !== "string" || !Array.isArray(record.gaps) || !Array.isArray(record.findings) || !Array.isArray(record.citations) ||
+    !record.citations.every((/** @type {unknown} */ c) => typeof c === "string")) return "is not a recon record";
+  if (!isObj(traceRecon) || !Array.isArray(traceRecon.citations)) return "has no recon event in the trace to be checked against";
+  if (!traceRecon.citations.includes(`recon-sha256:${record.reconId}:${reconCoreSha(record)}`)) return "does not hash to the recon the trace records";
+  return null;
+}
+/** @param {any} strategy @returns {string} */
+function charterCoreSha(strategy) {
+  const prefix = `charter-sha256:r${strategy.charter.revision}:`;
+  /** @param {any} x */
+  const strip = (x) => ({ ...x, clauses: x.clauses.filter((/** @type {string} */ c) => !c.startsWith(prefix)) });
+  return createHash("sha256").update(canonicalJson({
+    schema: strategy.schema, reconId: strategy.reconId, charter: strip(strategy.charter), charterTemplate: strip(strategy.charterTemplate), manifest: strategy.manifest,
+  }), "utf8").digest("hex");
+}
+/**
+ * charter.json, checked against the trace: its charter must equal the charter of the accepted propose or amend
+ * event of the same revision, and hash to the `charter-sha256` clause that charter carries.
+ * @param {unknown} strategy @param {Trace} trace @param {string | null} readError
+ * @returns {{ ok: true, strategy: any, revision: number } | { ok: false, reason: string }}
+ */
+function verifyCharterJson(strategy, trace, readError) {
+  if (!isObj(strategy)) return { ok: false, reason: `charter.json is unreadable (${readError ?? "not an object"})` };
+  if (!isObj(strategy.charter) || !Number.isSafeInteger(strategy.charter.revision) || !Array.isArray(strategy.charter.clauses) ||
+    !isObj(strategy.charterTemplate) || !Array.isArray(strategy.charterTemplate.clauses) || !isObj(strategy.manifest)) {
+    return { ok: false, reason: "charter.json is not a charter strategy" };
+  }
+  const rev = strategy.charter.revision;
+  const source = [...trace.entries].reverse().find((e) => e.accepted && (e.trigger === A.propose || e.trigger === O.amend) && e.charterRevision === rev);
+  const traceCharter = source ? trace.events[source.seq]?.charter : undefined;
+  if (!isObj(traceCharter) || !deepEqual(traceCharter, strategy.charter)) return { ok: false, reason: `charter.json's charter r${rev} is not the charter the trace records for that revision` };
+  if (!traceCharter.clauses.includes(`charter-sha256:r${rev}:${charterCoreSha(strategy)}`)) return { ok: false, reason: `charter.json does not hash to the charter-sha256 clause of r${rev} in the trace` };
+  if (strategy.charterSha256 !== strategy.charterTemplate.charterSha256 || strategy.shortDigest !== strategy.charterTemplate.shortDigest) {
+    return { ok: false, reason: "charter.json's charterSha256 or shortDigest disagrees with its own charter template" };
+  }
+  return { ok: true, strategy, revision: rev };
+}
+/** The charter in force at a seq: the last accepted propose or amend before it, as the trace records it. @param {Trace} trace @param {number} seq @returns {any} */
+function charterAt(trace, seq) {
+  const source = trace.entries.filter((e) => e.seq < seq && e.accepted && (e.trigger === A.propose || e.trigger === O.amend)).at(-1);
+  return source ? trace.events[source.seq]?.charter ?? null : null;
+}
+
+/**
  * The campaign's identity, through the session (how the Console hook finds the
  * campaign: the U0b index keyed by the harness session id). From what the product
  * records: session.json in the session root (`id`, `harnessSessionId`) and
@@ -1279,8 +1405,9 @@ export function evaluate(ctx) {
   /** @param {string} id @param {string} reason */
   const missing = (id, reason) => out.set(id, { status: "MISSING", seq: null, entry: null, reason, evidence: [] });
   const acc = entries.filter((e) => e.accepted === true);
-  const charterArtifact = readArtifact(join(campaignDir, "charter.json"));
-  const charter = charterArtifact.value;
+  // charter.json only as verified against the trace (trace.charter is null otherwise; trace.charterProblem says why).
+  const charter = trace.charter ?? null;
+  const charterProblem = trace.charterProblem ?? "charter.json was not checked";
   const identity = campaignIdentity(sessionRoot, campaignDir, trace);
 
   // 1-4: the ordered chain open < recon < propose < approval.
@@ -1307,6 +1434,8 @@ export function evaluate(ctx) {
     ok("decisions", approve, [
       `after the proposal at seq ${propose?.seq}; operator channel ${approve.operatorChannel}, attribution "${approve.attribution}", multiplexed=${approve.multiplexed}, optIn=${approve.optIn}`,
       edits.length > 0 ? `edits before approval: seq ${edits.map((e) => e.seq).join(", ")}` : "approved without an edit",
+      ...(approvals.filter((e) => !proofGradeOperator(e)).length > 0
+        ? [`approvals that are not proof-grade, reported on their own: seq ${approvals.filter((e) => !proofGradeOperator(e)).map((e) => e.seq).join(", ")}`] : []),
     ]);
   } else {
     missing("decisions", approvals.length > 0 ? "no approval after an ordered open, reconnaissance and proposal from a non-multiplexed terminal" : "no accepted operator decide (DECISIONS -> EXECUTING)");
@@ -1344,18 +1473,21 @@ export function evaluate(ctx) {
     for (const gr of gapRecons) {
       const reconEntry = /** @type {Entry} */ (entries[/** @type {number} */ (gr.seq)]);
       const unit = reconEntry.workUnit;
-      const gaps = gr.result?.parsed?.recon?.gaps;
-      if (!Array.isArray(gaps)) {
-        reasons.push(`the reconnaissance at seq ${reconEntry.seq} records no gaps`);
+      // The gaps as the product recorded them: the result's recon record must hash to what the trace's recon event names.
+      const reconRecord = gr.result?.parsed?.recon;
+      const reconProblem = reconMismatch(reconRecord, events[reconEntry.seq]?.recon);
+      if (reconProblem) {
+        reasons.push(`the reconnaissance result at seq ${reconEntry.seq} ${reconProblem}`);
         continue;
       }
+      const gaps = reconRecord.gaps;
       for (const c of harness.calls) {
         if (c.tool !== "summon" || c.pos <= (gr.result?.pos ?? Infinity)) continue;
         const at = `${c.result?.file}:${c.result?.line}`;
         const p = c.result?.parsed;
         if (!c.result || c.result.isError || !isObj(p) || !Array.isArray(p.summoned) || p.summoned.length !== 1 || !isObj(p.summoned[0]) || typeof p.summoned[0].id !== "string") continue;
         const x = /** @type {string} */ (p.summoned[0].id);
-        const gap = gaps.find((g) => isObj(g) && typeof g.query === "string" && g.query === c.query);
+        const gap = gaps.find((/** @type {unknown} */ g) => isObj(g) && typeof g.query === "string" && g.query === c.query);
         if (!gap) continue;
         if (!Array.isArray(gap.candidates) || !gap.candidates.some((/** @type {any} */ k) => isObj(k) && k.id === x)) {
           reasons.push(`summon at ${at} used the query of a recorded gap but materialized ${x}, which is not among that gap's candidates`);
@@ -1393,8 +1525,15 @@ export function evaluate(ctx) {
           `the gap: the reconnaissance for unit ${unit} at seq ${reconEntry.seq} recorded gap ${JSON.stringify(gap.query)} with candidate ${x}`,
           `the summon: session log ${at}, query ${JSON.stringify(c.query)}, materialized ${x} while EXECUTING in this session root`,
         ];
-        if (manifestIds.has(x)) {
-          return ok("jit-summon", reconEntry, [...evidence, `${x} is in the approved manifest, so the summon itself is not a trace entry (U5); the entry shown is the gap's reconnaissance`]);
+        // The manifest in force at the summon: charter.json, verified against the trace, and of the revision then in force.
+        const revisionAtSummon = entries[before]?.charterRevision;
+        const inForce = charter !== null && trace.charterRevision === revisionAtSummon;
+        if (inForce && manifestIds.has(x)) {
+          return ok("jit-summon", reconEntry, [...evidence, `${x} is in the approved manifest of r${revisionAtSummon} (charter.json, verified against the trace), so the summon itself is not a trace entry (U5); the entry shown is the gap's reconnaissance`]);
+        }
+        if (!inForce && !acc.some((e) => e.trigger === A.summon && e.signal === SIG.unplanned && e.skills.includes(x))) {
+          reasons.push(`summon at ${at}: whether ${x} is in the manifest in force (r${String(revisionAtSummon)}) cannot be told: ${charter === null ? charterProblem : `charter.json holds r${trace.charterRevision}`}`);
+          continue;
         }
         // The summon result carries no trace entry (the product records none on it), so the unplanned entry is
         // joined to this call by the neighbouring joined campaign calls: it must be the only unplanned summon of
@@ -1428,13 +1567,15 @@ export function evaluate(ctx) {
     );
     if (failures.length === 0) return missing("recover-reopen", "no accepted verify failure on a work unit that stayed inside its bounds");
     if (!harness) return missing("recover-reopen", `the trace does not say RECOVER or REOPEN; ${noLog}`);
-    const c0 = isObj(charter?.charter) ? charter.charter : null;
-    if (!c0 || !Number.isSafeInteger(c0.recoverLimit) || !Number.isSafeInteger(c0.reopenLimit) || !Array.isArray(c0.acceptanceCommands)) {
-      return missing("recover-reopen", `the charter's limits and acceptance commands are unreadable (${charterArtifact.error ?? "charter.json lacks them"})`);
-    }
     /** @type {string[]} */
     const reasons = [];
     for (const f of failures) {
+      // The limits and acceptance commands in force at the failure, from the trace's own charter (not charter.json).
+      const c0 = charterAt(trace, f.seq);
+      if (!isObj(c0) || !Number.isSafeInteger(c0.recoverLimit) || !Number.isSafeInteger(c0.reopenLimit) || !Array.isArray(c0.acceptanceCommands)) {
+        reasons.push(`the trace records no charter with limits and acceptance commands in force at seq ${f.seq}`);
+        continue;
+      }
       const ev = events[f.seq];
       const receipt = isObj(ev) && isObj(ev.receipt) ? ev.receipt : null;
       if (!receipt || receipt.unitId !== f.workUnit || typeof receipt.command !== "string" || !c0.acceptanceCommands.includes(receipt.command) ||
@@ -1478,34 +1619,69 @@ export function evaluate(ctx) {
     return missing("recover-reopen", reasons.join("; "));
   })();
 
-  // 8 incident.
-  const incident = acc.find(
-    (e) => afterApproval(e) && e.trigger === A.incident && e.signal === SIG.incidentReported && e.to === S.convergence && e.personRequired === true,
-  ) ?? null;
-  if (incident) ok("incident", incident, [`skills named in the packet: ${incident.skills.join(", ") || "none"}`]);
-  else missing("incident", "no accepted convergence incident (EXECUTING -> CONVERGENCE) that needs a person");
-
-  // 9 answer.
-  const answers = incident ? acc.filter((e) => e.seq > incident.seq && e.trigger === O.answer && e.signal === SIG.answer) : [];
-  if (answers.length > 0 && answers.every(proofGradeOperator)) {
-    ok("answer", /** @type {Entry} */ (answers[0]), [`answers in the trace: ${answers.length} (seq ${answers.map((e) => e.seq).join(", ")})`]);
-  } else {
-    missing("answer", answers.length > 0 ? "an answer did not come from a non-multiplexed terminal" : "no accepted operator answer after the incident");
-  }
-
-  // 10 resume-queue.
+  // 8-10 incident, answer, resume-queue. A person-required incident is either the agent's prepared packet
+  // (`incident`, EXECUTING -> CONVERGENCE) or the engine's convergence when a unit exhausts its recover and reopen
+  // bounds (`verify` with a convergence incident, EXECUTING -> CONVERGENCE, decision CONVERGENCE). Answers are
+  // chained to an incident by the incident id their events name; incidents are walked in order, and the first one
+  // with a proof-grade answer back to EXECUTING and a resumed queue on the same charter is the one reported.
   (() => {
-    const back = answers.every(proofGradeOperator) ? answers.find((e) => e.to === S.executing) ?? null : null;
-    if (!back || !incident) return missing("resume-queue", "no proof-grade answer returned the campaign to EXECUTING");
-    const resumed = acc.find((e) => e.seq > back.seq && e.trigger === A.next && e.signal === SIG.workReady && e.workUnit !== null);
-    if (!resumed) return missing("resume-queue", "no accepted campaign next with a work unit after the answer");
-    const replans = entries.filter(
-      (e) => e.seq > incident.seq && e.seq < resumed.seq && e.accepted && (e.trigger === A.propose || e.trigger === O.amend || e.trigger === A.open),
-    );
-    if (replans.length > 0 || resumed.charterRevision !== incident.charterRevision) {
-      return missing("resume-queue", `the campaign was replanned between the incident and the next unit (${replans.length > 0 ? `seq ${replans.map((e) => e.seq).join(", ")}` : "charter revision changed"})`);
+    /** @param {Entry} e @returns {string | null} */
+    const incidentIdOf = (e) => {
+      const ev = events[e.seq];
+      const packet = e.trigger === A.incident ? ev?.incident : ev?.convergenceIncident;
+      return isObj(packet) && typeof packet.id === "string" ? packet.id : null;
+    };
+    const incidents = acc.filter((e) => afterApproval(e) && e.from === S.executing && e.to === S.convergence && e.personRequired === true && (
+      (e.trigger === A.incident && e.channel === "agent" && e.signal === SIG.incidentReported) ||
+      (e.trigger === E.verify && e.channel === "engine" && e.signal === SIG.behavioralFailure && e.decision === D.convergence)
+    ));
+    if (incidents.length === 0) {
+      missing("incident", "no accepted convergence incident (EXECUTING -> CONVERGENCE) that needs a person, from the agent's incident or the engine's exhausted bounds");
+      missing("answer", "no incident to answer");
+      missing("resume-queue", "no incident to resume from");
+      return;
     }
-    return ok("resume-queue", resumed, [`same charter revision r${resumed.charterRevision}; no proposal, amendment or open since the incident`]);
+    /** @type {{ inc: Entry, id: string | null, answers: Entry[], nonProof: Entry[], back: Entry | null, resumed: Entry | null, why: string }[]} */
+    const chains = incidents.map((inc) => {
+      const id = incidentIdOf(inc);
+      const all = id === null ? [] : acc.filter((e) => e.seq > inc.seq && e.trigger === O.answer && e.signal === SIG.answer && events[e.seq]?.incidentId === id);
+      const answers = all.filter(proofGradeOperator);
+      const nonProof = all.filter((e) => !proofGradeOperator(e));
+      const back = answers.find((e) => e.to === S.executing) ?? null;
+      /** @type {Entry | null} */
+      let resumed = null;
+      let why = id === null ? "the incident names no id" : answers.length === 0 ? "no proof-grade answer to it" : !back ? "no answer returned the campaign to EXECUTING" : "";
+      if (back) {
+        resumed = acc.find((e) => e.seq > back.seq && e.trigger === A.next && e.signal === SIG.workReady && e.workUnit !== null) ?? null;
+        const replans = resumed ? entries.filter((e) => e.seq > inc.seq && e.seq < /** @type {Entry} */ (resumed).seq && e.accepted && (e.trigger === A.propose || e.trigger === O.amend || e.trigger === A.open)) : [];
+        if (!resumed) why = "no accepted next with a work unit after the answer";
+        else if (replans.length > 0 || resumed.charterRevision !== inc.charterRevision) {
+          why = `the campaign was replanned between the incident and the next unit (${replans.length > 0 ? `seq ${replans.map((e) => e.seq).join(", ")}` : "charter revision changed"})`;
+          resumed = null;
+        }
+      }
+      return { inc, id, answers, nonProof, back, resumed, why };
+    });
+    const chosen = chains.find((c) => c.resumed !== null) ?? chains.find((c) => c.answers.length > 0) ?? /** @type {typeof chains[number]} */ (chains[0]);
+    const kind = chosen.inc.trigger === A.incident ? "the agent's prepared incident packet" : "the engine's convergence incident (recover and reopen bounds exhausted)";
+    const others = chains.filter((c) => c !== chosen).map((c) => `seq ${c.inc.seq} (${c.why || "complete"})`);
+    ok("incident", chosen.inc, [
+      `${kind}, id ${String(chosen.id)}; skills named: ${chosen.inc.skills.join(", ") || "none"}`,
+      ...(others.length > 0 ? [`other incidents: ${others.join("; ")}`] : []),
+    ]);
+    if (chosen.answers.length > 0) {
+      ok("answer", /** @type {Entry} */ (chosen.answers[0]), [
+        `proof-grade answers to incident ${String(chosen.id)}: ${chosen.answers.length} (seq ${chosen.answers.map((e) => e.seq).join(", ")})`,
+        ...(chosen.nonProof.length > 0 ? [`answers that are not proof-grade, reported on their own: seq ${chosen.nonProof.map((e) => e.seq).join(", ")}`] : []),
+      ]);
+    } else {
+      missing("answer", chosen.nonProof.length > 0 ? `the answers to incident ${String(chosen.id)} did not come from a non-multiplexed terminal (seq ${chosen.nonProof.map((e) => e.seq).join(", ")})` : `no accepted operator answer names incident ${String(chosen.id)}`);
+    }
+    if (chosen.resumed) {
+      ok("resume-queue", chosen.resumed, [`after the answer at seq ${chosen.back?.seq}; same charter revision r${chosen.resumed.charterRevision}; no proposal, amendment or open since the incident`]);
+    } else {
+      missing("resume-queue", chosen.why || "no resumed queue after the answer");
+    }
   })();
 
   // 11, 12 compaction and resume. Required, after the approval and after the marker:
@@ -1603,6 +1779,10 @@ export function evaluate(ctx) {
     if (!isObj(r) || !Array.isArray(r.gaps) || r.gaps.length === 0) {
       return missing("lenses", `recon.json carries no gaps (${reconArtifact.error ?? "no gaps array"})`);
     }
+    // recon.json is the latest reconnaissance record: it must hash to what the trace's last accepted recon event names.
+    const lastRecon = acc.filter((e) => e.trigger === A.recon && e.signal === SIG.reconComplete).at(-1);
+    const reconFileProblem = lastRecon ? reconMismatch(r, events[lastRecon.seq]?.recon) : "has no accepted recon in the trace";
+    if (reconFileProblem) return missing("lenses", `recon.json ${reconFileProblem}`);
     /** @type {LensTally} */
     const reconTally = {};
     for (const [gi, g] of r.gaps.entries()) {
@@ -1615,7 +1795,7 @@ export function evaluate(ctx) {
       }
     }
     if (!isObj(charter?.manifest) || !Array.isArray(charter.manifest.entries) || charter.manifest.entries.length === 0) {
-      return missing("lenses", `the charter.json manifest has no entries (${charterArtifact.error ?? "none"})`);
+      return missing("lenses", charter ? "the charter.json manifest has no entries" : `the manifest cannot be used: ${charterProblem}`);
     }
     /** @type {LensTally} */
     const manifestTally = {};
@@ -1723,7 +1903,11 @@ export function check(target, harnessLogs = []) {
     return result;
   }
   const { trace } = folded;
-  trace.charter = readArtifact(join(campaignDir, "charter.json")).value;
+  const charterFile = readArtifact(join(campaignDir, "charter.json"));
+  const charterCheck = verifyCharterJson(charterFile.value, trace, charterFile.error);
+  trace.charter = charterCheck.ok ? charterCheck.strategy : null;
+  trace.charterRevision = charterCheck.ok ? charterCheck.revision : null;
+  trace.charterProblem = charterCheck.ok ? null : charterCheck.reason;
   result.trace.state = folded.state;
   result.trace.length = trace.entries.length;
   result.explanations = Object.fromEntries(folded.explanations);
