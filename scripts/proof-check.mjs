@@ -73,7 +73,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** @typedef {Where & { isError: boolean, parsed: any }} ToolResult */
 /** @typedef {Where & { id: string, tool: "campaign" | "summon", op: string | null, query: string | null, result: ToolResult | null, seq: number | null, extraSeqs: number[] }} Call */
 /** @typedef {Where & { summonCommand: boolean, genuine: boolean }} Prompt */
-/** @typedef {Where & { kind: "hook", hook: string, ours: boolean } | Where & { kind: "context", hook: string, ours: boolean, digest: boolean, queueNote: boolean }} HookEvent */
+/** @typedef {Where & { kind: "hook", hook: string, ours: boolean } | Where & { kind: "context", hook: string, ours: boolean, digest: boolean, queueNote: boolean, digestLines: string[], noteLines: string[] }} HookEvent */
 /** @typedef {{ files: string[], markers: Marker[], calls: Call[], prompts: Prompt[], hooks: HookEvent[] }} Harness */
 /** @typedef {{ status: "ok" | "MISSING", seq: number | null, entry: Entry | null, evidence: string[], reason?: string }} StepResult */
 /** @typedef {Record<string, Record<string, number>>} LensTally */
@@ -331,9 +331,11 @@ function readArtifact(path) {
  * Stream one JSONL file line by line within the byte and line limits. Each
  * line goes to `onLine` as text; an over-long line goes to `onLong` (or throws).
  * @param {string} path @param {number} budget @param {(text: string, line: number) => void} onLine
- * @param {((line: number) => void) | null} [onLong] @returns {number} bytes read
+ * @param {((line: number) => void) | null} [onLong]
+ * @param {(fd: number, buf: Buffer, off: number, len: number, pos: number) => number} [read] the read call (a test seam)
+ * @returns {number} bytes read
  */
-function streamLines(path, budget, onLine, onLong = null) {
+export function streamLines(path, budget, onLine, onLong = null, read = readSync) {
   if (!path.endsWith(".jsonl")) throw new Error(`${shown(path)} is not a .jsonl file`);
   const { fd, size } = openBounded(path, budget);
   try {
@@ -350,9 +352,10 @@ function streamLines(path, budget, onLine, onLong = null) {
       parts = [];
     };
     for (;;) {
-      const n = readSync(fd, chunk, 0, chunk.length, offset);
+      const n = read(fd, chunk, 0, chunk.length, offset);
       if (n === 0) break;
       offset += n;
+      if (offset > size) throw new Error(`${shown(path)} grew while being read`);
       let start = 0;
       for (let i = 0; i < n; i++) {
         if (chunk[i] !== 0x0a) continue;
@@ -734,6 +737,8 @@ export function provenancePass(files, trace) {
   const budget = { nodes: 0 };
   /** tool_use id -> whether that tool is a source. @type {Map<string, boolean>} */
   const toolOf = new Map();
+  /** tool_use ids that appear more than once: their results cannot be attributed, so they are sources. @type {Set<string>} */
+  const ambiguous = new Set();
   /** @param {string} at @param {string} file @param {(text: string, line: number) => void} each */
   const readAll = (at, file, each) => {
     try {
@@ -759,8 +764,15 @@ export function provenancePass(files, trace) {
     readAll(shown(file), file, (text) => {
       const r = tryJson(text);
       if (!r.ok || !isObj(r.value) || r.value.type !== "assistant" || !isObj(r.value.message) || !Array.isArray(r.value.message.content)) return;
-      for (const b of r.value.message.content) if (isObj(b) && b.type === "tool_use" && typeof b.id === "string") toolOf.set(b.id, isOurTool(b.name));
+      for (const b of r.value.message.content) {
+        if (!isObj(b) || b.type !== "tool_use" || typeof b.id !== "string") continue;
+        if (toolOf.has(b.id)) ambiguous.add(b.id);
+        toolOf.set(b.id, toolOf.get(b.id) === true || isOurTool(b.name));
+      }
     });
+  }
+  for (const id of ambiguous) {
+    flags.push({ seq: null, where: "session log", reasons: [`tool_use id ${id} appears more than once, so its results cannot be attributed to one tool`] });
   }
   for (const file of files) {
     const at = shown(file);
@@ -770,7 +782,8 @@ export function provenancePass(files, trace) {
       const where = `session log ${at}:${line}`;
       const r = tryJson(text);
       if (!r.ok || !isObj(r.value)) {
-        // Not a record: it cannot be told apart from a source, so its text is scanned.
+        // Not a record: it cannot be told apart from a source. It fails closed, and its text is scanned too.
+        flags.push({ seq: null, where, reasons: ["a line that is not a JSON record cannot be told apart from a source"] });
         scanValue(text, where, trace, flags, budget);
         return;
       }
@@ -788,7 +801,7 @@ export function provenancePass(files, trace) {
       let source = false;
       for (const b of e.message.content) {
         if (!isObj(b) || b.type !== "tool_result") continue;
-        const ours = typeof b.tool_use_id !== "string" || !toolOf.has(b.tool_use_id) || toolOf.get(b.tool_use_id) === true;
+        const ours = typeof b.tool_use_id !== "string" || !toolOf.has(b.tool_use_id) || toolOf.get(b.tool_use_id) === true || ambiguous.has(b.tool_use_id);
         if (!ours) continue;
         source = true;
         scanValue(b.content, `${where} (campaign/summon tool result)`, trace, flags, budget);
@@ -890,13 +903,17 @@ export function readHarness(files) {
           /** @type {string[]} */
           const lines = [];
           for (const l of Array.isArray(a.content) ? a.content : [a.content]) if (typeof l === "string") lines.push(...l.split("\n"));
+          const digestLines = lines.filter((l) => l.startsWith(DIGEST_PREFIX));
+          const noteLines = lines.filter((l) => l.startsWith(QUEUE_NOTE_PREFIX));
           hooks.push({
             ...where,
             kind: "context",
             hook: typeof a.hookName === "string" ? a.hookName : "",
             ours: ourHookOpen,
-            digest: lines.some((l) => l.startsWith(DIGEST_PREFIX)),
-            queueNote: lines.some((l) => l.startsWith(QUEUE_NOTE_PREFIX)),
+            digest: digestLines.length > 0,
+            queueNote: noteLines.length > 0,
+            digestLines,
+            noteLines,
           });
         }
       } else if (e.type === "assistant" && isObj(e.message) && Array.isArray(e.message.content)) {
@@ -1122,6 +1139,38 @@ function absentText(tally) {
 
 // ---------- the §8 steps ----------
 
+/**
+ * Bind an injected Console context to this campaign at the marker. The state at
+ * the marker is the last joined entry's `to` and charter revision, and it must be
+ * unambiguous (no entry between that one and the continuation changes either).
+ * The digest line must name that state, that revision and "(approved)"; when the
+ * note is present it must name, as its approval record, this trace's last accepted
+ * decide DECISIONS -> EXECUTING entry for that revision, and that revision. Returns
+ * null when bound, else what was wrong.
+ * @param {HookEvent & { kind: "context" }} context @param {Entry[]} entries @param {number} before @param {number} contSeq
+ * @returns {string | null}
+ */
+function bindContext(context, entries, before, contSeq) {
+  const at = /** @type {Entry} */ (entries[before]);
+  const between = entries.slice(before + 1, contSeq);
+  if (between.some((e) => e.to !== at.to || e.charterRevision !== at.charterRevision)) return "a digest, but the campaign's state at the marker is ambiguous";
+  if (context.digestLines.length !== 1) return `${context.digestLines.length} campaign digest lines`;
+  const d = /^\[Campaign\] state=(\S+) · .*?charter=r(\d+) \((approved|unapproved)\)/.exec(/** @type {string} */ (context.digestLines[0]));
+  if (!d || d[1] !== at.to || Number(d[2]) !== at.charterRevision || d[3] !== "approved") {
+    return `a digest that does not describe this campaign at the marker (${at.to}, charter r${at.charterRevision}, approved)`;
+  }
+  if (context.noteLines.length === 0) return null;
+  if (context.noteLines.length !== 1) return `${context.noteLines.length} queue notes`;
+  const approval = entries.slice(0, before + 1).reverse().find((e) => e.channel === "operator" && e.accepted && e.trigger === O.decide &&
+    e.from === S.decisions && e.to === S.executing && e.charterRevision === at.charterRevision);
+  const n = new RegExp(`under charter r(\\d+)\\. Its approval record, from the verified campaign trace: entry (\\d+) moved it ${S.decisions}->${S.executing} for charter r(\\d+)`)
+    .exec(/** @type {string} */ (context.noteLines[0]));
+  if (!n || !approval || Number(n[1]) !== at.charterRevision || Number(n[2]) !== approval.seq || Number(n[3]) !== at.charterRevision) {
+    return `a queue note whose approval record is not this trace's (entry ${approval?.seq ?? "none"}, charter r${at.charterRevision})`;
+  }
+  return null;
+}
+
 export const STEPS = Object.freeze([
   ["invoke", "the person invokes /skill-ultra with a real goal"],
   ["recon", "reconnaissance precedes the proposal"],
@@ -1258,9 +1307,23 @@ export function evaluate(ctx) {
         if (manifestIds.has(x)) {
           return ok("jit-summon", reconEntry, [...evidence, `${x} is in the approved manifest, so the summon itself is not a trace entry (U5); the entry shown is the gap's reconnaissance`]);
         }
-        const u = acc.find((e) => e.seq > reconEntry.seq && e.trigger === A.summon && e.signal === SIG.unplanned && e.workUnit === unit && e.skills.length === 1 && e.skills[0] === x);
-        if (!u) {
-          reasons.push(`summon at ${at} materialized ${x} outside the manifest, but the trace has no unplanned summon of ${x} for unit ${unit}`);
+        // The summon result carries no trace entry (the product records none on it), so the unplanned entry is
+        // joined to this call by the neighbouring joined campaign calls: it must be the only unplanned summon of
+        // x for this unit between them, and this the only call that materialized x between them.
+        const lo = lastPinnedBefore(harness, c.pos);
+        const hiCall = firstPinnedAfter(harness, c.pos);
+        const hi = hiCall && hiCall.seq !== null ? hiCall.seq : entries.length;
+        const inWindow = acc.filter((e) => e.seq > lo && e.seq < hi && e.trigger === A.summon && e.signal === SIG.unplanned && e.skills.includes(x));
+        const sameCalls = harness.calls.filter((k) => k.tool === "summon" && k.pos > (harness.calls.filter((q) => q.seq === lo)[0]?.pos ?? -1) &&
+          k.pos < (hiCall?.pos ?? Infinity) && !k.result?.isError && Array.isArray(k.result?.parsed?.summoned) &&
+          k.result.parsed.summoned.some((/** @type {any} */ y) => isObj(y) && y.id === x));
+        if (inWindow.length !== 1 || sameCalls.length !== 1) {
+          reasons.push(`summon at ${at} materialized ${x} outside the manifest, but ${inWindow.length} unplanned trace entries and ${sameCalls.length} summon calls of ${x} lie between the joined entries ${lo} and ${hi}; the association is not unambiguous`);
+          continue;
+        }
+        const u = /** @type {Entry} */ (inWindow[0]);
+        if (u.workUnit !== unit || u.skills.length !== 1 || u.seq <= reconEntry.seq) {
+          reasons.push(`summon at ${at}: the unplanned trace entry at seq ${u.seq} is not a summon of ${x} alone for unit ${unit} after the gap reconnaissance`);
           continue;
         }
         return ok("jit-summon", u, [...evidence, `unplanned model-led summon of ${x} for unit ${unit} (outside the manifest), seq ${u.seq}`]);
@@ -1408,6 +1471,13 @@ export function evaluate(ctx) {
         }
         if (stateAt === S.executing && !context.queueNote) {
           reasons.push(`the SessionStart:${kind} hook run at ${run.file}:${run.line} injected no queue note although the campaign was EXECUTING`);
+          continue;
+        }
+        // Bind what was injected to this campaign at the marker: the digest's state and charter revision, and,
+        // when executing, the note's approval entry and revision, against this trace.
+        const binding = bindContext(context, entries, before, cont.seq);
+        if (binding !== null) {
+          reasons.push(`the SessionStart:${kind} hook run at ${run.file}:${run.line} injected ${binding}`);
           continue;
         }
         const first = firstCampaignCallAfter(harness, m.pos);

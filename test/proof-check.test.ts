@@ -168,7 +168,8 @@ const ourHook = (hookName: string, additionalContext: string) => ({
   type: "hook_success", hookName, hookEvent: "SessionStart", command: OUR_COMMAND, exitCode: 0, stderr: "",
   stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }),
 });
-const NOTE = (event: string) => `[Campaign queue] This conversation was just ${event}. Its approval record, from the verified campaign trace: multiplexed=false.`;
+const NOTE = (event: string, seq = 3, revision = 1) =>
+  `[Campaign queue] This conversation was just ${event}. The campaign above is EXECUTING under charter r${revision}. Its approval record, from the verified campaign trace: entry ${seq} moved it DECISIONS->EXECUTING for charter r${revision}, channel operator, via mcp-elicitation, attribution "terminal-input, unauthenticated", multiplexed=false. Queue: 2 of 2 units remain (0 completed).`;
 
 type LogOpts = {
   compact?: false | "end";
@@ -510,11 +511,29 @@ describe("proof-check.mjs: the session-log join is strict", () => {
     r.splice(resultIndex(r, AgentOps.incident), 1);
     return r;
   }, /has no result/));
-  it("rejects a repeated tool_use id", () => rejected((r) => {
-    const i = resultIndex(r, AgentOps.incident) - 1;
-    r.splice(i + 2, 0, r[i]);
-    return r;
-  }, /repeats tool_use id/));
+  it("rejects a repeated tool_use id, and the provenance pass treats it as NOT THE PROOF", () => {
+    const { status, json } = withLog((r) => {
+      const i = resultIndex(r, AgentOps.incident) - 1;
+      r.splice(i + 2, 0, r[i]);
+      return r;
+    });
+    expect(json.harnessError).toMatch(/repeats tool_use id/);
+    expect(status).toBe(2);
+    expect(json.notTheProof.some((x) => x.reasons.some((y) => /appears more than once, so its results cannot be attributed/.test(y)))).toBe(true);
+  });
+  it("a repeated id shared with another tool keeps its results as sources", () => {
+    // A Bash call reusing a campaign call's id must not hide that campaign result from the provenance pass.
+    const { status, json } = withLog((r, f) => {
+      const forged = JSON.stringify({ ...f.entries[seqOf(f, (e) => e.trigger === OperatorVerbs.decide)], multiplexed: true });
+      return [...r.slice(0, 2),
+        { type: "assistant", message: { content: [{ type: "tool_use", id: "dup1", name: "mcp__plugin_skill-heaven_skill-summon__campaign", input: { op: AgentOps.status } }] } },
+        { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "dup1", content: forged }] } },
+        { type: "assistant", message: { content: [{ type: "tool_use", id: "dup1", name: "Bash", input: { command: "true" } }] } },
+        ...r.slice(2)];
+    });
+    expect(status).toBe(2);
+    expect(json.notTheProof.some((x) => x.reasons.includes("multiplexed: true"))).toBe(true);
+  });
   it("rejects a result that comes before its call", () => rejected((r) => {
     const i = resultIndex(r, AgentOps.incident);
     const [call, result] = [r[i - 1], r[i]];
@@ -549,7 +568,7 @@ describe("proof-check.mjs: step evidence must be as strong as the step", () => {
   it("jit-summon: a skill outside the manifest needs the trace's unplanned summon for that unit", () => {
     const f = writeSession({ omit: ["unplanned"] });
     const records = harnessRecords(f, { summon: { result: summonOf("skill-c", { sessionRoot: f.root }) } });
-    expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "jit-summon").reason).toMatch(/the trace has no unplanned summon of skill-c for unit u1/);
+    expect(step(runJson([f.root, "--harness-log", writeLog(f, records)]).json, "jit-summon").reason).toMatch(/0 unplanned trace entries and 1 summon calls of skill-c lie between the joined entries .*; the association is not unambiguous/);
   });
   it("jit-summon: a summon whose query is no recorded gap is MISSING, whatever its order", () => {
     const f = writeSession();
@@ -599,14 +618,15 @@ describe("proof-check.mjs: inputs are bounded and confined", () => {
     const r = runJson([f.root, "--harness-log", writeLog(f, content(harnessRecords(f)))], env);
     expect(r.json.harnessError).toMatch(why);
     expect(r.status).toBe(status);
-    if (status === 2) expect(r.json.notTheProof.some((x) => x.reasons.some((y) => /scan|tell whether/.test(y)))).toBe(true);
+    if (status === 2) expect(r.json.notTheProof.some((x) => x.reasons.some((y) => /scan|tell whether|told apart/.test(y)))).toBe(true);
   };
   const lines = (r: Entry[]) => r.map((x) => JSON.stringify(x));
   it("rejects a null record, a non-object record, a blank line, a non-JSON line and a missing final newline", () => {
-    logRejected((r) => `${[...lines(r).slice(0, 3), "null", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/, 1);
-    logRejected((r) => `${[...lines(r).slice(0, 3), "[1,2]", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/, 1);
-    logRejected((r) => `${[...lines(r).slice(0, 3), "", ...lines(r).slice(3)].join("\n")}\n`, /is blank/, 1);
-    logRejected((r) => `${[...lines(r).slice(0, 3), "{not json", ...lines(r).slice(3)].join("\n")}\n`, /is not JSON/, 1);
+    // The strict reader rejects each; the provenance pass flags each as a line it cannot tell apart from a source.
+    logRejected((r) => `${[...lines(r).slice(0, 3), "null", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/, 2);
+    logRejected((r) => `${[...lines(r).slice(0, 3), "[1,2]", ...lines(r).slice(3)].join("\n")}\n`, /is not a session-log record/, 2);
+    logRejected((r) => `${[...lines(r).slice(0, 3), "", ...lines(r).slice(3)].join("\n")}\n`, /is blank/, 2);
+    logRejected((r) => `${[...lines(r).slice(0, 3), "{not json", ...lines(r).slice(3)].join("\n")}\n`, /is not JSON/, 2);
     logRejected((r) => lines(r).join("\n"), /has no final newline/, 2);
   });
   it("rejects deep nesting, an over-long line and an oversized log", () => {
@@ -1019,6 +1039,50 @@ describe("proof-check.mjs: round 5 (Terra round 4)", () => {
       return r;
     });
     expect(step(empty.json, "lenses").reason).toMatch(/no successful summon that materialized a skill/);
+  });
+});
+
+describe("proof-check.mjs: round 6 (Terra round 5)", () => {
+  it("streamLines stops as soon as a file grows past the size it had when opened", async () => {
+    const { streamLines } = await import("../scripts/proof-check.mjs");
+    const f = writeSession();
+    const path = writeLog(f, [{ type: "progress" }]);
+    const size = readFileSync(path).length;
+    let reads = 0;
+    // A read that keeps returning data, as a file still being written would.
+    const growing = (_fd: number, buf: Buffer, off: number, len: number) => {
+      reads++;
+      if (reads > 50) return 0;
+      const n = Math.min(len, size);
+      buf.fill(0x20, off, off + n);
+      buf[off + n - 1] = 0x0a;
+      return n;
+    };
+    expect(() => streamLines(path, 1 << 30, () => {}, null, growing)).toThrow(/grew while being read/);
+    expect(reads).toBe(2);
+  });
+  it("jit-summon: two summon calls of the same skill between the same joined entries are ambiguous", () => {
+    const { json } = withLog((r) => {
+      const i = r.findIndex((x) => x.type === "assistant" && x.message.content[0].name?.endsWith("__summon"));
+      const call = { type: "assistant", message: { content: [{ ...r[i]!.message.content[0], id: "toolu_again" }] } };
+      const res = { type: "user", message: { content: [{ ...r[i + 1]!.message.content[0], tool_use_id: "toolu_again" }] } };
+      r.splice(i + 2, 0, call, res);
+      return r;
+    });
+    expect(step(json, "jit-summon").reason).toMatch(/1 unplanned trace entries and 2 summon calls of skill-c .* the association is not unambiguous/);
+  });
+  it("compaction and resume: the injected digest and note must describe this campaign at the marker", () => {
+    const withContext = (lines: string[]) => withLog((r) => r.map((x) => (x.attachment?.type === "hook_additional_context" ? { ...x, attachment: { ...x.attachment, content: lines } } : x))).json;
+    const other = withContext([DIGEST.replace("charter=r1", "charter=r2"), "", NOTE("compacted")]);
+    expect(step(other, "compaction").reason).toMatch(/a digest that does not describe this campaign at the marker \(EXECUTING, charter r1, approved\)/);
+    const state = withContext([DIGEST.replace("state=EXECUTING", "state=CONVERGENCE"), "", NOTE("compacted")]);
+    expect(step(state, "compaction").reason).toMatch(/does not describe this campaign/);
+    const unapproved = withContext([DIGEST.replace("(approved)", "(unapproved)"), "", NOTE("compacted")]);
+    expect(step(unapproved, "compaction").reason).toMatch(/does not describe this campaign/);
+    const note = withContext([DIGEST, "", NOTE("compacted", 7)]);
+    expect(step(note, "compaction").reason).toMatch(/a queue note whose approval record is not this trace's \(entry 3, charter r1\)/);
+    const two = withContext([DIGEST, DIGEST, "", NOTE("compacted")]);
+    expect(step(two, "compaction").reason).toMatch(/2 campaign digest lines/);
   });
 });
 
