@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "active: U9 round 15 (privacy output fix), then acceptance and merge",
+ "status": "active: awaiting the founder proof run (PROOF-RUNBOOK.md)",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "Phase 1 round 15 (final): the first Sonnet /code-review (D-076) at 112093e found no false pass or false fail. One important finding: the runbook promised proof-check.txt holds structural values only, but it echoes the gap query and the acceptance command; the lane hashes them. Four nits: no change for the resume session id (11 real resumed 2.1.330 logs keep one session id); three follow-ups for Phase 2. After the fix: orchestrator diff check, acceptance, merge; no further review round."
+   "status": "Phase 1 accepted and merged (D-077, PR #290). Next: the founder proof run per PROOF-RUNBOOK.md, then Phase 2 (PROOF.md, with the follow-ups in handoffs/U9.md) and Phase 3 (copy change)"
   },
   {
    "id": "U10",
@@ -1811,6 +1811,25 @@
    "terra": null,
    "outcome": "applied",
    "risk": "a Sonnet review may catch less than an Opus one; the founder's proof run on real logs remains the deciding test"
+  },
+  {
+   "id": "D-077",
+   "kind": "acceptance",
+   "date": "2026-11-24",
+   "team": "Claude Team",
+   "unit": "U9",
+   "problem": "U9 Phase 1 (proof runbook and scripts/proof-check.mjs) after 15 review rounds: Terra rounds 1-9, /code-review rounds 10-14, and the first Sonnet /code-review (D-076) at 112093e, which found no false pass or false fail and one important privacy finding.",
+   "options": [
+    "accept and merge",
+    "another review round"
+   ],
+   "selected": "Accepted at fd217be under the stopping rule (D-076) and merged with --no-ff (346ae30); the merged tree equals the tested HEAD. Round 15 (privacy output: run text printed as sha256 prefix and length) checked by the orchestrator's own diff read, without a further review round. Acceptance: typecheck, three full runs (unset, fixed, inherit) at 140 files and 3,335 tests passed with 1 skipped, builds with no drift, both tools listed; branch contains integration, no privacy hits, no images, no lines removed from authority-regression. Phase 2 follow-ups recorded in handoffs/U9.md: the copy gate re-verifies a recorded checker output once PROOF.md lands; PROOF.md states exactly what the invoke and envelope steps check.",
+   "reason": "No false pass or false fail remained; the founder's proof run on real logs is the deciding test.",
+   "authority": "orchestrator",
+   "reversible": true,
+   "terra": null,
+   "outcome": "merged; PROOF-RUNBOOK.md handed to the founder",
+   "risk": "invoke and envelope steps check less than their titles; the copy gate is a tripwire until Phase 2"
   }
  ],
  "blockers": [],
