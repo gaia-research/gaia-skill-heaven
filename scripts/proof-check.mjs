@@ -45,8 +45,8 @@
 //   (3) the output of Skill Heaven's own hooks, identified by the full command
 //       plugins/skill-heaven-console/hooks/hooks.json declares, not by a text
 //       prefix: the hook record's stdout and the context it injected.
-// Inside a source that parses, operator evidence is structured (founder ruling
-// D-070, round 12): operator entries and records (`entry`, `operatorEntry`),
+// Inside a source that parses, operator evidence is structured (D-075, the
+// orchestrator's ruling within founder ruling D-070): operator entries and records (`entry`, `operatorEntry`),
 // refusal codes (`error.code`, a record's `reason`), provenance fields
 // (`attribution`, `operatorChannel`, `multiplexed`, `optIn`, `answerProvenance`)
 // and the digest (`digest.text`, `digest.multiplexed`). Every object is checked
@@ -327,7 +327,7 @@ const MULTIPLEXED_TEXT =
 /**
  * Fields of a parsed campaign or summon result whose strings are written by the agent or the person, or are a
  * third-party skill's text, and are echoed back (skill-summon/src/campaign/ops/*.ts, operator.ts, store.ts,
- * summon.ts). Their strings are not operator evidence (founder ruling D-070, round 12): the text patterns and the
+ * summon.ts). Their strings are not operator evidence (D-075, within founder ruling D-070): the text patterns and the
  * JSON parse are not applied under them. The operator evidence in a result is structured and is still checked
  * everywhere: operator entries and records (`entry`, `operatorEntry`), refusal codes (`error.code`, a record's
  * `reason`), provenance fields (`attribution`, `operatorChannel`, `multiplexed`, `optIn`, `answerProvenance`) and

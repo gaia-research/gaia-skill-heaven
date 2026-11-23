@@ -6,7 +6,7 @@
 - **Verdict:** changes required: 2 important, 2 nits
 - **Blocking findings:** yes, all four (1 and 2 turn a normal proof run into NOT THE PROOF)
 - **Round-10 findings:** not re-raised (closed)
-- **Orchestrator ruling on finding 2 (within D-070):** operator evidence is the structured records in the campaign and summon results (`operatorEntry`, refusal codes, provenance fields). The text patterns apply to those and to sources that cannot be parsed, not to known agent- or person-authored free-text fields inside a parsed result. Keep the runbook's claim that the campaign may work on the campaign code.
+- **Orchestrator ruling on finding 2 (D-075, within founder ruling D-070):** operator evidence is the structured records in the campaign and summon results (`operatorEntry`, refusal codes, provenance fields). The text patterns apply to those and to sources that cannot be parsed, not to known agent- or person-authored free-text fields inside a parsed result. Keep the runbook's claim that the campaign may work on the campaign code.
 - **Disposition:** all four fixed in round 12 (lane U9). Each has a test that fails without it (mutation check in the handoff).
 
 ## Findings
