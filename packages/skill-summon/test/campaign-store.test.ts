@@ -1825,7 +1825,7 @@ process.stdin.on("data", async (chunk) => {
       if (
         !writerRunning &&
         !pausedPreviewOnce &&
-        op === "readFile" &&
+        (op === "readFile" || op === "open") &&
         args[0] === seed3.evidencePath
       ) {
         pausedPreviewOnce = true;

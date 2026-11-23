@@ -16586,6 +16586,9 @@ function toControllerStatus(state2, transition) {
 var CAMPAIGN_SESSION_MANIFEST_FILE = "session.json";
 var CAMPAIGN_SESSION_BINDING_FILE = "session-binding.json";
 var CAMPAIGN_SESSION_BINDING_SCHEMA = "skill-heaven/campaign-session-binding/v1";
+var MAX_CAMPAIGN_STORE_FILE_BYTES = 16 * 1024 * 1024;
+var MAX_CAMPAIGN_FILE_READ_RETRIES = 3;
+var READ_CHUNK_BYTES = 64 * 1024;
 function computeCampaignTraceSeq0Sha256(line0) {
   return campaignSha256Hex(
     canonicalCampaignJson({
@@ -20193,7 +20196,7 @@ function short(digest) {
 }
 
 // packages/skill-summon/src/data/skill-index-source.ts
-import { readFile as readFile4 } from "node:fs/promises";
+import { readFile as readFile3 } from "node:fs/promises";
 import { dirname as dirname2, join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20223,7 +20226,7 @@ function flattenNamedSkills(document) {
 }
 
 // packages/skill-summon/src/data/fleet-source.ts
-import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile3, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
+import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
 import { tmpdir as tmpdir3 } from "node:os";
 import path5 from "node:path";
 
@@ -20359,8 +20362,8 @@ import {
   lstat as lstat3,
   mkdir as mkdir4,
   mkdtemp,
-  open as open2,
-  readFile as readFile2,
+  open as open3,
+  readFile,
   readdir,
   realpath as realpath3,
   rename as rename2,
@@ -20372,7 +20375,17 @@ import path4 from "node:path";
 
 // packages/skill-summon/src/campaign/store.ts
 import { randomUUID } from "node:crypto";
-import { appendFile, lstat as lstat2, mkdir as mkdir3, readFile, realpath as realpath2, rename, rm as rm3, writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import {
+  appendFile,
+  lstat as lstat2,
+  mkdir as mkdir3,
+  open as open2,
+  realpath as realpath2,
+  rename,
+  rm as rm3,
+  writeFile
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path3 from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -22310,27 +22323,140 @@ function snapshotsEqual(a, b) {
   }
   return metaSnapshotsEqual(a.evidenceStat, b.evidenceStat) && a.evidenceRaw === b.evidenceRaw;
 }
+var CAMPAIGN_FILE_READ_CHUNK_BYTES = 64 * 1024;
+var CampaignFileNonRegularError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CampaignFileNonRegularError";
+  }
+};
+async function readBoundedCampaignFile(sessionRoot, targetPath, label, maxBytes = MAX_CAMPAIGN_STORE_FILE_BYTES) {
+  if (typeof maxBytes !== "number" || !Number.isFinite(maxBytes) || maxBytes < 0) {
+    throw new Error(`Invalid maxBytes bound for ${label}: ${maxBytes}`);
+  }
+  const resolvedTarget = path3.resolve(targetPath);
+  for (let attempt = 0; attempt <= MAX_CAMPAIGN_FILE_READ_RETRIES; attempt++) {
+    try {
+      await assertConfinedPath(sessionRoot, targetPath, label);
+    } catch (error2) {
+      if (error2 instanceof Error && error2.message === `${label} traverses a symlink: ${resolvedTarget}`) {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file (symlink refused): ${targetPath}`
+        );
+      }
+      throw error2;
+    }
+    const lst = await lstat2(targetPath);
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      throw new CampaignFileNonRegularError(
+        `${label} must be a regular file: ${targetPath}`
+      );
+    }
+    if (!isCurrentProcessUid(lst.uid)) {
+      throw new Error(
+        `${label} has unexpected owner (uid ${lst.uid}): ${targetPath}`
+      );
+    }
+    if (lst.size > maxBytes) {
+      throw new Error(
+        `${label} exceeds maximum allowed size (${lst.size} > ${maxBytes} bytes): ${targetPath}`
+      );
+    }
+    let handle;
+    try {
+      handle = await open2(
+        targetPath,
+        fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
+      );
+    } catch (error2) {
+      const code = error2.code;
+      if (code === "ELOOP" || code === "EISDIR") {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file (symlink or directory refused): ${targetPath}`
+        );
+      }
+      throw error2;
+    }
+    let retryNeeded = false;
+    try {
+      const fst = await handle.stat();
+      if (!fst.isFile()) {
+        throw new CampaignFileNonRegularError(
+          `${label} must be a regular file: ${targetPath}`
+        );
+      }
+      if (!isCurrentProcessUid(fst.uid)) {
+        throw new Error(
+          `${label} has unexpected owner (uid ${fst.uid}): ${targetPath}`
+        );
+      }
+      if (fst.dev !== lst.dev || fst.ino !== lst.ino) {
+        if (attempt < MAX_CAMPAIGN_FILE_READ_RETRIES) {
+          retryNeeded = true;
+        } else {
+          throw new Error(
+            `${label} changed inode concurrently across ${MAX_CAMPAIGN_FILE_READ_RETRIES + 1} read attempts: ${targetPath}`
+          );
+        }
+      }
+      if (!retryNeeded) {
+        if (fst.size > maxBytes) {
+          throw new Error(
+            `${label} exceeds maximum allowed size (${fst.size} > ${maxBytes} bytes): ${targetPath}`
+          );
+        }
+        const chunks = [];
+        let totalBytes = 0;
+        const chunkBuf = Buffer.allocUnsafe(CAMPAIGN_FILE_READ_CHUNK_BYTES);
+        while (true) {
+          const toRead = Math.min(chunkBuf.length, maxBytes - totalBytes + 1);
+          const { bytesRead } = await handle.read(chunkBuf, 0, toRead, null);
+          if (bytesRead === 0) {
+            break;
+          }
+          totalBytes += bytesRead;
+          if (totalBytes > maxBytes) {
+            throw new Error(
+              `${label} grew beyond maximum allowed size (${totalBytes} > ${maxBytes} bytes) during read: ${targetPath}`
+            );
+          }
+          chunks.push(Buffer.from(chunkBuf.subarray(0, bytesRead)));
+        }
+        return {
+          raw: Buffer.concat(chunks, totalBytes).toString("utf8"),
+          stat: metaSnapshot(fst)
+        };
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+  throw new Error(
+    `${label} changed inode concurrently across ${MAX_CAMPAIGN_FILE_READ_RETRIES + 1} read attempts: ${targetPath}`
+  );
+}
 async function readOptionalArtifactSnapshot(sessionRoot, targetPath, label) {
-  let stat5;
   try {
-    stat5 = await lstat2(targetPath);
+    const { raw, stat: stat5 } = await readBoundedCampaignFile(
+      sessionRoot,
+      targetPath,
+      label
+    );
+    return {
+      exists: true,
+      nonRegular: false,
+      stat: stat5,
+      raw
+    };
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return { exists: false };
     }
+    if (error2 instanceof CampaignFileNonRegularError) {
+      return { exists: true, nonRegular: true };
+    }
     throw error2;
   }
-  if (stat5.isSymbolicLink() || !stat5.isFile()) {
-    return { exists: true, nonRegular: true };
-  }
-  await assertConfinedPath(sessionRoot, targetPath, label);
-  const raw = await readFile(targetPath, "utf8");
-  return {
-    exists: true,
-    nonRegular: false,
-    stat: metaSnapshot(stat5),
-    raw
-  };
 }
 async function readCampaignRawSnapshot(sessionRoot) {
   const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
@@ -22350,11 +22476,13 @@ async function readCampaignRawSnapshot(sessionRoot) {
   const receiptsStagePath = path3.join(campaignDir, CAMPAIGN_RECEIPTS_STAGE_FILE);
   const incidentsStagePath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_STAGE_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
-  await assertConfinedPath(sessionRoot, tracePath, "Campaign trace");
-  await assertConfinedPath(sessionRoot, evidencePath, "Campaign evidence");
-  let traceStat;
+  let traceFile;
   try {
-    traceStat = await lstat2(tracePath);
+    traceFile = await readBoundedCampaignFile(
+      sessionRoot,
+      tracePath,
+      "Campaign trace"
+    );
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return {
@@ -22373,10 +22501,8 @@ async function readCampaignRawSnapshot(sessionRoot) {
     }
     throw error2;
   }
-  if (traceStat.isSymbolicLink() || !traceStat.isFile()) {
-    throw new Error(`Campaign trace must be a regular file: ${tracePath}`);
-  }
-  const traceRaw = await readFile(tracePath, "utf8");
+  const traceRaw = traceFile.raw;
+  const traceStat = traceFile.stat;
   const goal = await readOptionalArtifactSnapshot(
     sessionRoot,
     goalPath,
@@ -22442,14 +22568,18 @@ async function readCampaignRawSnapshot(sessionRoot) {
     txStagePath,
     "Campaign transaction stage"
   );
-  let evidenceStat;
+  let evidenceFile;
   try {
-    evidenceStat = await lstat2(evidencePath);
+    evidenceFile = await readBoundedCampaignFile(
+      sessionRoot,
+      evidencePath,
+      "Campaign evidence"
+    );
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return {
         traceExists: true,
-        traceStat: metaSnapshot(traceStat),
+        traceStat,
         traceRaw,
         evidenceExists: false,
         goal,
@@ -22467,39 +22597,38 @@ async function readCampaignRawSnapshot(sessionRoot) {
         txStage
       };
     }
+    if (error2 instanceof CampaignFileNonRegularError) {
+      return {
+        traceExists: true,
+        traceStat,
+        traceRaw,
+        evidenceExists: true,
+        evidenceNonRegular: true,
+        goal,
+        recon: recon2,
+        charter: charter2,
+        units,
+        receipts,
+        incidents,
+        goalStage,
+        reconStage,
+        charterStage,
+        unitsStage,
+        receiptsStage,
+        incidentsStage,
+        txStage
+      };
+    }
     throw error2;
   }
-  if (evidenceStat.isSymbolicLink() || !evidenceStat.isFile()) {
-    return {
-      traceExists: true,
-      traceStat: metaSnapshot(traceStat),
-      traceRaw,
-      evidenceExists: true,
-      evidenceNonRegular: true,
-      goal,
-      recon: recon2,
-      charter: charter2,
-      units,
-      receipts,
-      incidents,
-      goalStage,
-      reconStage,
-      charterStage,
-      unitsStage,
-      receiptsStage,
-      incidentsStage,
-      txStage
-    };
-  }
-  const evidenceRaw = await readFile(evidencePath, "utf8");
   return {
     traceExists: true,
-    traceStat: metaSnapshot(traceStat),
+    traceStat,
     traceRaw,
     evidenceExists: true,
     evidenceNonRegular: false,
-    evidenceStat: metaSnapshot(evidenceStat),
-    evidenceRaw,
+    evidenceStat: evidenceFile.stat,
+    evidenceRaw: evidenceFile.raw,
     goal,
     recon: recon2,
     charter: charter2,
@@ -23106,21 +23235,21 @@ async function anyCampaignArtifactExists(paths) {
   return false;
 }
 async function syncStatusIfNeeded(sessionRoot, statusPath, expectedStatus) {
-  await assertConfinedPath(sessionRoot, statusPath, "Campaign status");
   const expectedText = `${JSON.stringify(expectedStatus, null, 2)}
 `;
   try {
-    const stat5 = await lstat2(statusPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      throw new Error(`Campaign status must be a regular file: ${statusPath}`);
-    }
-    const existingText = await readFile(statusPath, "utf8");
+    const { raw: existingText } = await readBoundedCampaignFile(
+      sessionRoot,
+      statusPath,
+      "Campaign status"
+    );
     if (existingText === expectedText) return;
   } catch (error2) {
     if (error2.code !== "ENOENT") {
       throw error2;
     }
   }
+  await assertConfinedPath(sessionRoot, statusPath, "Campaign status");
   await writeFile(statusPath, expectedText, "utf8");
 }
 async function assertCampaignSessionRoot(sessionRoot) {
@@ -23673,13 +23802,12 @@ function verifyBoundArtifacts(lines, evidenceLines, goalSnap, reconSnap, charter
   };
 }
 async function capturePriorArtifactBytes(sessionRoot, targetPath, label) {
-  await assertConfinedPath(sessionRoot, targetPath, label);
   try {
-    const stat5 = await lstat2(targetPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      throw new Error(`${label} must be a regular file: ${targetPath}`);
-    }
-    const raw = await readFile(targetPath, "utf8");
+    const { raw } = await readBoundedCampaignFile(
+      sessionRoot,
+      targetPath,
+      label
+    );
     return { existed: true, raw };
   } catch (error2) {
     if (error2.code === "ENOENT") {
@@ -23717,14 +23845,13 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
   const incidentsPath = path3.join(campaignDir, CAMPAIGN_INCIDENTS_FILE);
   const txStagePath = path3.join(campaignDir, CAMPAIGN_TX_STAGE_FILE);
   if (recoveredTrailingEvidenceLine !== void 0) {
-    await assertRegularOrMissingTarget(
-      sessionRoot,
-      evidencePath,
-      "Campaign evidence"
-    );
     let existingCount = 0;
     try {
-      const raw = await readFile(evidencePath, "utf8");
+      const { raw } = await readBoundedCampaignFile(
+        sessionRoot,
+        evidencePath,
+        "Campaign evidence"
+      );
       const parsed = parseCampaignEvidenceLines(raw);
       if (!parsed.ok) {
         throw new Error(parsed.error);
@@ -23736,6 +23863,11 @@ async function reconcileStagedArtifacts(sessionRoot, campaignDir, promoteGoalSta
       }
     }
     if (existingCount === recoveredTrailingEvidenceLine.seq) {
+      await assertRegularOrMissingTarget(
+        sessionRoot,
+        evidencePath,
+        "Campaign evidence"
+      );
       await appendFile(
         evidencePath,
         `${formatCampaignEvidenceLine(recoveredTrailingEvidenceLine)}
@@ -24764,15 +24896,11 @@ async function writeAtomicJsonArtifact(sessionRoot, campaignDir, targetPath, tmp
 async function readSessionManifestState(sessionRoot) {
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
   try {
-    await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
-    const stat5 = await lstat2(manifestPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      return {
-        kind: "unavailable",
-        reason: "the session manifest (session.json) is not a regular file"
-      };
-    }
-    const raw = await readFile(manifestPath, "utf8");
+    const { raw } = await readBoundedCampaignFile(
+      sessionRoot,
+      manifestPath,
+      "Session manifest"
+    );
     let parsed;
     try {
       parsed = JSON.parse(raw);
@@ -24799,6 +24927,12 @@ async function readSessionManifestState(sessionRoot) {
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return { kind: "absent" };
+    }
+    if (error2 instanceof CampaignFileNonRegularError) {
+      return {
+        kind: "unavailable",
+        reason: "the session manifest (session.json) is not a regular file"
+      };
     }
     const detail = error2 instanceof Error ? error2.message : String(error2);
     return {
@@ -24839,16 +24973,15 @@ async function writeCampaignSessionBindingIfPresent(sessionRoot, campaignDir, se
   }
   await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   const manifestPath = path3.join(sessionRoot, CAMPAIGN_SESSION_MANIFEST_FILE);
-  await assertConfinedPath(sessionRoot, manifestPath, "Session manifest");
   let rawManifest;
   try {
-    const stat5 = await lstat2(manifestPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
-      return;
-    }
-    rawManifest = await readFile(manifestPath, "utf8");
+    rawManifest = (await readBoundedCampaignFile(
+      sessionRoot,
+      manifestPath,
+      "Session manifest"
+    )).raw;
   } catch (error2) {
-    if (error2.code === "ENOENT") {
+    if (error2.code === "ENOENT" || error2 instanceof CampaignFileNonRegularError) {
       return;
     }
     throw error2;
@@ -24961,7 +25094,7 @@ var SummonSession = class _SummonSession {
     await assertConfinedPath(root, manifestPath, "Session manifest");
     let raw;
     try {
-      raw = await readFile2(manifestPath, "utf8");
+      raw = await readFile(manifestPath, "utf8");
     } catch (error2) {
       throw new Error(
         `SKILL_SUMMON_SESSION points at ${root}, but no session manifest was found there: ${errorMessage2(error2)}`
@@ -25452,7 +25585,7 @@ async function readConfinedIndexFile(indexDir, entryPath) {
   const flags = constants3.O_RDONLY | (constants3.O_NOFOLLOW ?? 0);
   let handle;
   try {
-    handle = await open2(entryPath, flags);
+    handle = await open3(entryPath, flags);
   } catch (error2) {
     if (error2.code === "ENOENT") {
       return { exists: false, confined: true };
@@ -25651,7 +25784,7 @@ async function clearPauseBoundary(sessionRoot) {
 async function readManifestSafely(root) {
   try {
     const parsed = JSON.parse(
-      await readFile2(path4.join(root, MANIFEST_FILE), "utf8")
+      await readFile(path4.join(root, MANIFEST_FILE), "utf8")
     );
     return parseSessionManifest(parsed);
   } catch {
@@ -25851,7 +25984,7 @@ async function discoverFleetSkills(checkout) {
       if (skillStat.size > MAX_SKILL_MD_BYTES) {
         throw new Error(`Fleet SKILL.md exceeds ${MAX_SKILL_MD_BYTES} bytes: ${skillPath}`);
       }
-      const source = await readFile3(skillPath, "utf8");
+      const source = await readFile2(skillPath, "utf8");
       const legacyFrontmatter = readSkillFrontmatter(source);
       const verifiedFrontmatter = readVerifiedSkillFrontmatter(source);
       const relativeDirectory = path5.relative(checkout.path, directory).split(path5.sep).join("/");
@@ -30379,7 +30512,7 @@ async function readCommittedIndex() {
     attempted.push(candidate);
     let raw;
     try {
-      raw = await readFile4(candidate, "utf8");
+      raw = await readFile3(candidate, "utf8");
     } catch {
       continue;
     }
@@ -30902,7 +31035,7 @@ import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // packages/skill-summon/src/data/confined-file.ts
 import { constants as constants4 } from "node:fs";
-import { open as open3 } from "node:fs/promises";
+import { open as open4 } from "node:fs/promises";
 import { resolve as resolve2 } from "node:path";
 async function readConfinedFile(root, target) {
   const confinedRoot = darwinAlias(resolve2(root));
@@ -30912,21 +31045,21 @@ async function readConfinedFile(root, target) {
   try {
     let file;
     if (process.platform === "darwin") {
-      file = await open3(absolute, constants4.O_RDONLY | constants4.O_NONBLOCK | 536870912);
+      file = await open4(absolute, constants4.O_RDONLY | constants4.O_NONBLOCK | 536870912);
       handles.push(file);
     } else if (process.platform === "linux") {
-      let parent = await open3("/", constants4.O_RDONLY | constants4.O_DIRECTORY | constants4.O_NOFOLLOW);
+      let parent = await open4("/", constants4.O_RDONLY | constants4.O_DIRECTORY | constants4.O_NOFOLLOW);
       handles.push(parent);
       const parts = absolute.split("/").filter(Boolean);
       if (parts.length === 0) throw new Error("Evidence file is not a regular file");
       for (const part of parts.slice(0, -1)) {
-        parent = await open3(
+        parent = await open4(
           `/proc/self/fd/${parent.fd}/${part}`,
           constants4.O_RDONLY | constants4.O_DIRECTORY | constants4.O_NOFOLLOW
         );
         handles.push(parent);
       }
-      file = await open3(
+      file = await open4(
         `/proc/self/fd/${parent.fd}/${parts.at(-1)}`,
         constants4.O_RDONLY | constants4.O_NONBLOCK | constants4.O_NOFOLLOW
       );
@@ -37615,7 +37748,7 @@ async function executePropose(session, rawArgs, options) {
 import { lstat as lstat11 } from "node:fs/promises";
 
 // packages/skill-summon/src/summon/summon.ts
-import { lstat as lstat10, readFile as readFile7, stat as stat4 } from "node:fs/promises";
+import { lstat as lstat10, readFile as readFile6, stat as stat4 } from "node:fs/promises";
 import path10 from "node:path";
 
 // packages/skill-summon/src/data/arbor-source.ts
@@ -37837,7 +37970,7 @@ function sessionComposition(publication, source, links, before, reportFor, addit
 
 // packages/skill-summon/src/summon/materialize.ts
 import { createHash as createHash7 } from "node:crypto";
-import { cp, lstat as lstat8, readFile as readFile5, readdir as readdir3 } from "node:fs/promises";
+import { cp, lstat as lstat8, readFile as readFile4, readdir as readdir3 } from "node:fs/promises";
 import path7 from "node:path";
 async function materializeSkillDir(sourceDir, destDir) {
   const startedAt = startTiming();
@@ -37852,7 +37985,7 @@ async function materializeSkillDir(sourceDir, destDir) {
   });
   await rejectSymlinks(destDir);
   const materializeSeconds = elapsedSeconds(startedAt);
-  const skillContent = await readFile5(path7.join(destDir, "SKILL.md"));
+  const skillContent = await readFile4(path7.join(destDir, "SKILL.md"));
   const sha2564 = createHash7("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2564 };
@@ -37890,7 +38023,7 @@ import {
   cp as cp2,
   lstat as lstat9,
   mkdir as mkdir5,
-  readFile as readFile6,
+  readFile as readFile5,
   readdir as readdir4,
   rename as rename3,
   rm as rm6,
@@ -37924,7 +38057,7 @@ var PayloadCache = class {
     const payload = path8.join(entryRoot, PAYLOAD_DIR);
     try {
       const metadata = JSON.parse(
-        await readFile6(path8.join(entryRoot, METADATA_FILE), "utf8")
+        await readFile5(path8.join(entryRoot, METADATA_FILE), "utf8")
       );
       if (metadata.key !== cacheKey(identity)) return void 0;
       if (!(await stat3(path8.join(payload, "SKILL.md"))).isFile())
@@ -38484,7 +38617,7 @@ async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot
     if (!(await lstat10(skillFile)).isFile()) {
       throw new Error("SKILL.md is not a regular file");
     }
-    frontmatter = readSkillFrontmatter(await readFile7(skillFile, "utf8"));
+    frontmatter = readSkillFrontmatter(await readFile6(skillFile, "utf8"));
   } catch (error2) {
     uninspectable = error2 instanceof Error && error2.message.startsWith("SKILL.md ") ? error2.message : "SKILL.md could not be read";
     frontmatter = {};
@@ -43442,7 +43575,7 @@ var EMPTY_COMPLETION_RESULT = {
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants5 } from "node:fs";
 import { createHash as createHash9 } from "node:crypto";
-import { mkdtemp as mkdtemp3, lstat as lstat12, open as open4, rm as rm7 } from "node:fs/promises";
+import { mkdtemp as mkdtemp3, lstat as lstat12, open as open5, rm as rm7 } from "node:fs/promises";
 import { tmpdir as tmpdir5 } from "node:os";
 import path11 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
@@ -43719,7 +43852,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
     assertInside(skillRoot, filePath);
     await assertNoSymlinkPath(skillRoot, resourceSubpath);
     const flags = constants5.O_RDONLY | (constants5.O_NOFOLLOW ?? 0);
-    const handle = await open4(filePath, flags);
+    const handle = await open5(filePath, flags);
     try {
       const fileStat = await handle.stat();
       if (!fileStat.isFile()) {
