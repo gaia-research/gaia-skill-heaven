@@ -1,7 +1,13 @@
 // The copy gate for the Skill Ultra controller (#126, U9). Until PROOF.md records a run in
 // which every plan §8 step has its trace entry, no surface may say the campaign controller is
-// built, available, released or proven, and the surfaces U9 phase 3 will change keep their
-// "provisioned" copy. This test fails the moment a surface claims otherwise without the record.
+// built, and the surfaces U9 phase 3 will change keep their "provisioned" copy.
+//
+// Policy, chosen for being auditable rather than clever: an allowlist. Every line on a product
+// surface that mentions the controller is listed, verbatim, in test/ultra-controller-copy.txt.
+// A new or reworded controller line fails this test until a reviewer reads it and adds it to the
+// list; a regex alone can never cover every way of saying "it works". A second net, a
+// clause-scoped claim detector, runs over every listed line too, so a built claim cannot be
+// allowlisted by accident.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,6 +15,7 @@ import { CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT } from "../plugins/skill-heav
 
 const ROOT = join(import.meta.dirname, "..");
 const PROOF = join(ROOT, "docs/evidence/ultra-126/PROOF.md");
+const ALLOWLIST = join(ROOT, "test/ultra-controller-copy.txt");
 
 /** The surfaces U9 phase 3 changes (brief U9, plan Appendix A); each keeps a provisioned marker until then. */
 const PHASE3_SURFACES = [
@@ -21,34 +28,68 @@ const PHASE3_SURFACES = [
   "plugins/skill-heaven/scripts/render-ladder.mjs",
 ];
 const PROVISIONED_MARKER = /provisioned|not built|controller unavailable|no working controller/i;
+/** A line that mentions the controller (the word, not AbortController). */
+const MENTION = /(?:^|[^A-Za-z])controller(?:[^A-Za-z]|$)/i;
 
-/** A complete record: PROOF.md exists, carries proof-check's complete verdict, and no step is MISSING. */
+/** A complete record: PROOF.md exists, carries proof-check's complete verdict, and nothing is MISSING. */
 function proofComplete(): boolean {
   if (!existsSync(PROOF)) return false;
   const text = readFileSync(PROOF, "utf8");
   return /every §8 step has its entry \(13 of 13\)/.test(text) && !/\bMISSING\b/.test(text) && !/NOT THE PROOF/.test(text);
 }
 
-const CLAIMS = [
-  /\b(?:campaign\s+|ultra\s+)?controller\b[^.\n]{0,40}?\b(?:is|has\s+been|are|was)\s+(?:now\s+|fully\s+)?(?:built|available|live|released|proven|shipped|working|ready|running)\b/gi,
-  /\bcontroller\s+(?:now\s+)?(?:built|available|proven|released|live|shipped|running)\b/gi,
-  /\b(?:skill\s+)?ultra\b[^.\n]{0,30}?\b(?:is|now)\s+(?:now\s+)?(?:built|proven|released|shipped)\b/gi,
-  /\bcampaign\s+controller\b[^.\n]{0,40}?\bproven\b/gi,
-];
-/** A claim with one of these just before it on the same line is a rule or a negation, not a claim. */
-const NEGATION = /\b(?:no|not|never|nor|until|before|once|when|whenever|if|unless|whether|would|will|cannot|yet)\b|n't\b/i;
+// ---- the second net: a clause-scoped claim detector ----
+
+const POSITIVE =
+  "built|available|generally available|live|released|proven|shipped|shipping|working|ready|running|operational|enabled|" +
+  "done|complete|completed|launched|in production|production[- ]ready|up and running|supported|on";
+const CONTROLLER_SUBJECT = /\b(?:campaign\s+|ultra(?:'s)?\s+|skill\s+ultra(?:'s)?\s+)?controller\b/gi;
+const ULTRA_SUBJECT = /\b(?:skill\s+)?ultra\b(?!\s+(?:controller|copy|rung|slot|campaign|stamp))/gi;
+/** After a controller subject: a copula or a status separator, then a positive predicate; or a positive verb. */
+const CONTROLLER_PREDICATE = new RegExp(
+  `^(?:\\s+(?:\\w+\\s+){0,2}?)?(?:\\s*(?:is|are|was|has\\s+been|have\\s+been|becomes|became|:|·|-|—|=)\\s*)(?:now\\s+|fully\\s+|already\\s+|finally\\s+)?(?:${POSITIVE})\\b` +
+    `|^\\s+(?:now\\s+|already\\s+|finally\\s+)?(?:works|ships|runs|launches|launched|went live|has shipped|has launched|operates|drives|decides|chooses)\\b` +
+    `|^\\s+(?:now\\s+)?(?:available|live|running|built|released|shipped|proven|operational|ready|enabled)\\b`,
+  "i",
+);
+const ULTRA_PREDICATE = new RegExp(
+  `^\\s+(?:is|are|was|has\\s+been)\\s+(?:now\\s+|fully\\s+|already\\s+)?(?:built|proven|released|shipped|operational|working|generally available|in production)\\b` +
+    `|^\\s+(?:now\\s+)?(?:works|ships|has shipped)\\b`,
+  "i",
+);
+/** Inside one clause, before or between subject and predicate, these make it a rule, a condition or a negation. */
+const NEGATION = /\b(?:no|not|never|nor|without|until|unless|before|once|when|whenever|if|whether|would|will|may|might|cannot|yet|say|says|said|claim|claims|claiming)\b|n't\b|n’t\b/i;
+const SENTENCE = /[.;!?—–]\s|[.;!?]$|\bbut\b|\bhowever\b|\bwhile\b/i;
+/** A comma segment that opens with one of these is a condition on the segment after it. */
+const SUBORDINATE = /^\s*(?:once|when|whenever|if|unless|until|before|after|as soon as)\b/i;
+
+/** Clauses: sentences split at commas, with a leading conditional segment kept on the clause it governs. */
+function clauses(line: string): string[] {
+  return line.split(SENTENCE).flatMap((sentence) => {
+    const parts = sentence.split(/,\s/);
+    return parts.map((part, i) => (i > 0 && SUBORDINATE.test(parts[i - 1]!) ? `${parts[i - 1]}, ${part}` : part));
+  });
+}
 
 function builtClaims(text: string): string[] {
   const hits: string[] = [];
-  for (const re of CLAIMS) {
-    for (const m of text.matchAll(re)) {
-      const lineStart = text.lastIndexOf("\n", m.index) + 1;
-      const window = text.slice(Math.max(lineStart, m.index - 60), m.index + m[0].length);
-      if (!NEGATION.test(window)) hits.push(m[0]);
+  for (const line of text.split("\n")) {
+    for (const clause of clauses(line)) {
+      for (const [subject, predicate] of [[CONTROLLER_SUBJECT, CONTROLLER_PREDICATE], [ULTRA_SUBJECT, ULTRA_PREDICATE]] as const) {
+        for (const m of clause.matchAll(subject)) {
+          const rest = clause.slice(m.index + m[0].length);
+          const p = predicate.exec(rest);
+          if (!p) continue;
+          const scope = clause.slice(0, m.index + m[0].length + p.index + p[0].length);
+          if (!NEGATION.test(scope)) hits.push(scope.trim());
+        }
+      }
     }
   }
   return hits;
 }
+
+// ---- surfaces ----
 
 function walk(dir: string, keep: (p: string) => boolean): string[] {
   if (!existsSync(dir)) return [];
@@ -74,11 +115,21 @@ function surfaces(): string[] {
     join(ROOT, "plugins/skill-heaven/scripts/render-ladder.mjs"),
     ...readdirSync(join(ROOT, "plugins")).map((p) => join(ROOT, "plugins", p, "README.md")).filter((p) => existsSync(p)),
     join(ROOT, "docs/evidence/ultra-126/PROOF-RUNBOOK.md"),
-  ];
+  ].sort();
+}
+
+/** "path<TAB>trimmed line" for every controller line on every surface, sorted. */
+function controllerLines(): string[] {
+  return surfaces()
+    .flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => MENTION.test(l)).map((l) => `${relative(ROOT, f)}\t${l.trim()}`))
+    .sort();
+}
+function allowlist(): string[] {
+  return readFileSync(ALLOWLIST, "utf8").split("\n").filter((l) => l !== "" && !l.startsWith("#")).sort();
 }
 
 describe("Ultra controller copy gate (U9)", () => {
-  it("the detector flags a built claim and passes provisioned and negated copy", () => {
+  it("the detector flags built claims in many wordings", () => {
     for (const claim of [
       "The campaign controller is built.",
       "Ultra's controller is now available on every door.",
@@ -86,14 +137,38 @@ describe("Ultra controller copy gate (U9)", () => {
       "The campaign controller has been proven end to end.",
       "Skill Ultra is now released.",
       "selected ULTRA · controller running",
+      "The campaign controller works.",
+      "The controller is operational.",
+      "The Ultra controller is live.",
+      "Skill Ultra ships today.",
+      "The campaign controller now runs every gap.",
+      "Controller: live",
+      "the controller is up and running",
+      "The Ultra controller has shipped.",
+      "The controller chooses direction and depth for you.",
+      "Skill Ultra is generally available.",
+      "The controller is not built, but the campaign controller works.",
+      "No change was needed; the controller is ready.",
     ]) expect(builtClaims(claim), claim).not.toEqual([]);
+  });
+
+  it("the detector passes provisioned, negated, conditional and rule copy", () => {
     for (const fine of [
       "Ultra remains provisioned with no working controller (#126).",
-      "Skill Ultra · provisioned. Controller unavailable — no controller is reporting state.",
+      "Skill Ultra · provisioned. Controller unavailable — no controller is choosing direction or depth yet.",
       "its controller is not built.",
       "No surface may say the campaign controller is built before U9.",
+      "The controller isn't built yet.",
+      "Once U9 lands, the controller is available.",
+      "If a controller ever reports one, the slot shows it.",
+      "the controller that would choose for you is not built yet",
       CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
     ]) expect(builtClaims(fine), fine).toEqual([]);
+  });
+
+  it("negation reaches only its own clause", () => {
+    expect(builtClaims("No adapter reports it. The campaign controller works.")).toEqual(["The campaign controller works"]);
+    expect(builtClaims("Nothing is enforced, while the controller is live")).toEqual(["the controller is live"]);
   });
 
   it("names surfaces that exist", () => {
@@ -101,7 +176,21 @@ describe("Ultra controller copy gate (U9)", () => {
     expect(surfaces().length).toBeGreaterThan(20);
   });
 
+  it("no allowlisted controller line is a built claim", () => {
+    const claims = allowlist().flatMap((l) => builtClaims(l.split("\t")[1] ?? "").map((c) => `${l.split("\t")[0]}: ${c}`));
+    expect(claims).toEqual([]);
+  });
+
   describe.runIf(!proofComplete())("while PROOF.md is absent or incomplete", () => {
+    it("every controller line on a surface is on the reviewed allowlist, and nothing else is", () => {
+      const actual = controllerLines();
+      const allowed = allowlist();
+      const added = actual.filter((l) => !allowed.includes(l));
+      const removed = allowed.filter((l) => !actual.includes(l));
+      // A reworded line shows up in both lists. Read it; if it claims nothing, update the allowlist.
+      expect({ added, removed }).toEqual({ added: [], removed: [] });
+    });
+
     it("no surface says the controller is built, available, released or proven", () => {
       const offenders = surfaces().flatMap((f) => builtClaims(readFileSync(f, "utf8")).map((c) => `${relative(ROOT, f)}: ${c}`));
       expect(offenders).toEqual([]);

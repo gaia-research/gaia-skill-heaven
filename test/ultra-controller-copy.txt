@@ -1,0 +1,106 @@
+# Reviewed controller copy (U9 copy gate, test/ultra-proof-gate.test.ts).
+# Every line on a product surface that mentions the controller, verbatim: path<TAB>trimmed line.
+# While docs/evidence/ultra-126/PROOF.md is absent or incomplete, the surfaces must match this list
+# exactly. To change a controller line: read it, confirm it does not say the controller is built,
+# available, released or proven, then update its entry here in the same commit.
+# Reviewed 2026-11-23 against integration/skill-ultra-126 (U9 round 2).
+README.md	The S-now Ultra controller is deterministic and event-driven: host-runtime behavioral events drive explore/recover, while explicit operator controls manage lifecycle and reopening; absent or malformed events hold. [Controller contract and replay path →](docs/STEERING.md)
+docs/AGENT-PLUGIN.md	- **Behavior-aware Ultra composition.** The core S-now controller is
+docs/AGENT-PLUGIN.md	Ultra remains provisioned with its controller unavailable (#126). Native
+docs/AGENT-PLUGIN.md	its controller is not built and this ruling makes no claim about it.
+docs/CONTROL-PLANE.md	**State** is what *is*: the entropy reading, skills in session, controller.
+docs/CONTROL-PLANE.md	**Waits:** persisted rung contract · repo loadouts · Ultra controller (#126) ·
+docs/CONTROL-PLANE.md	- The `reported` arm is the binding point for #126. Its controller vocabulary
+docs/CONTROL-PLANE.md	> **Skill Ultra · provisioned.** Controller unavailable — no controller is
+docs/CONTROL-PLANE.md	> is still judged per use. The long-horizon controller is tracked in #126 and is
+docs/CONTROL-PLANE.md	Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· controller unavailable`.
+docs/CONTROL-PLANE.md	S-now steering controller (`packages/core/src/steering.ts`) is deterministic
+docs/CONTROL-PLANE.md	controller. Nothing computes it.
+docs/CONTROL-PLANE.md	controller:
+docs/CONTROL-PLANE.md	| Is Ultra running? | The Ultra slot — **provisioned, controller unavailable** | everywhere the line renders |
+docs/CONTROL-PLANE.md	| Ultra controller state | #126 campaign state / steering trace | **not built** — slot provisioned |
+docs/CONTROL-PLANE.md	| Ultra selected | `◆ … [ULTRA]` | — | — | "selected ULTRA · controller unavailable" | — | — | — |
+docs/CONTROL-PLANE.md	| ultra | `--sh-ultra` | `#d9b25c` | 179 | `◆`, `ULTRA` — controller, not prestige |
+docs/CONTROL-PLANE.md	| { kind: "unavailable" }                 // ultra selected, no controller reports state — TODAY
+docs/CONTROL-PLANE.md	◆ entropy ‹‹ [ULTRA] ›› · 3 skills · controller unavailable
+docs/CORE-AND-QUIRKS.md	- `ultra` → the crown rung: the controller that picks direction + depth per gap
+docs/CORE-AND-QUIRKS.md	controller, while behavior-aware Arbor composition remains open. The usable
+docs/EVIDENCE.md	7. **Ultra is specified but not wired into a driver.** The controller and its
+docs/EVIDENCE.md	and the controller is *more* stable on the same trace (5 rung changes over 80
+docs/EVIDENCE.md	deterministic controller), and one item that is now debt rather than progress —
+docs/EVIDENCE.md	does not contain, so a refused gap holds the rung. Without it the controller
+docs/EVIDENCE.md	| **3 — Ultra** (#111) | Shipped. Controller, calibrated thresholds, stability gate. Superseded intent adds SPEC INV-11: `noMatch` must not drive exploration |
+docs/EVIDENCE.md	| 3.2 | The controller: EWMA → dead band → dwell → single step, clamped to [low, max] |
+docs/INTENT.md	- deterministic Ultra controller work that remains valid after semantic review
+docs/INTENT.md	Ultra is the adaptive controller over the Heaven-Hell runtime.
+docs/LADDER-FLOW.md	(floor)     (converge)        (explore)              (the controller)
+docs/LADDER-FLOW.md	**crown** of that one line: the controller above everything, rendered as its
+docs/LADDER-FLOW.md	- **Ultra** — unchanged; its controller is not built.
+docs/PLAN.md	The deterministic controller work survives a corrected intent where it remains
+docs/PLAN.md	this core retrieval foundation WITHOUT the Ultra controller (Lane S) and
+docs/SPEC.md	Ultra is the **adaptive controller** over the Heaven↔Hell runtime. It is not
+docs/SPEC.md	and §7 forbids the controller from reading it as one.
+docs/SPEC.md	controller that maximizes an Arbor-derived scalar has reintroduced the master
+docs/STEERING.md	Skill Ultra's S-now controller is deterministic and consumes explicit
+docs/STEERING.md	The deterministic shape is selectively informed by the earlier controller in
+docs/STEERING.md	`zero` is the product floor and `ultra` is the crown/controller, so neither is
+docs/STEERING.md	an operational rung selected by this controller. Invalid state, including extra
+docs/STEERING.md	behavioral events. It is not a retrieval controller and it does not infer a
+docs/STEERING.md	explicit control-plane object passed to the controller.
+docs/STEERING.md	interaction evidence is available. No HH stamp gate is running. This controller
+docs/evidence/ultra-126/PROOF-RUNBOOK.md	person drives `/skill-ultra` from goal to resumed work. The controller is **provisioned**: wired
+packages/console/README.md	Ultra remains provisioned with no working controller (#126).
+packages/pi-zero/README.md	does not refuse (N13) — pi-zero has simply not built the controller surface
+packages/site/PRODUCT.md	**Its controller is provisioned, not built.** Every surface that shows Ultra
+packages/site/PRODUCT.md	**The front door is harness-first, then profile-aware.** `/start` asks which harness the visitor uses, then offers two plugin profiles: Core (runtime only) and Core + Console (Core plus the independently removable console piece). Registration, update, profile-switch and removal commands come from the canonical `planProfile` / `planSwitch` plans; a blocked Core + Console profile stays blocked rather than silently degrading to Core. Staging the portable package alone registers nothing, and `/start` says so. The optional standalone launcher remains a separate route, not a third plugin profile. `/console` demonstrates the six shared semantic surfaces against harness-specific capability rows using fixtures only; it never reads a live session. It prints command-backed hosts as intentional terminal readouts, not as broken panes, and states Ultra controller unavailability. Generated report copies remain inside independently clonable packages; their source and compilation are shared, not separately maintained.
+packages/site/PRODUCT.md	- **Skill Ultra is the crown rung.** It is the auto controller over the whole
+packages/site/PRODUCT.md	controller state — which no runtime emits yet (#126). Design states for the
+packages/site/PRODUCT.md	future controller exist only as labelled FIXTURES on `/console`.
+packages/site/PRODUCT.md	says "provisioned · controller unavailable" and never draws a controller
+packages/site/src/console/Instrument.tsx	<dd>Adds summons, the Ultra controller field and the last arrival.</dd>
+packages/site/src/console/Matrix.tsx	scope: link('selected ULTRA · controller unavailable', '#scope-ultra'),
+packages/site/src/console/Tokens.tsx	ultra: '◆ and ULTRA; controller fields — a controller, not prestige',
+packages/site/src/console/Ultra.tsx	* The transition pulse, built from the controller's own `transition` field —
+packages/site/src/console/Ultra.tsx	* reported or fixture controller can carry one; a runtime adapter cannot
+packages/site/src/console/Ultra.tsx	<code>[ULTRA]</code> is never replaced by the working rung. If a controller ever reports one, <code>now HIGH ›</code>{' '}
+packages/site/src/console/Ultra.tsx	Fixture, design state only. The Ultra controller moved from {sanitizeDisplay(transition?.from, 24)} to{' '}
+packages/site/src/console/Ultra.tsx	Future states <FixtureChip>FIXTURE</FixtureChip> <span>— controller not built, #126</span>
+packages/site/src/console/Ultra.tsx	These design states exist so the controller has somewhere to land. No adapter can produce them: the fixture
+packages/site/src/console/Ultra.tsx	const c = status.controller
+packages/site/src/console/Ultra.tsx	const c = status.controller
+packages/site/src/console/Ultra.tsx	controller is minted only by the status package’s fixtures, and every projection prints FIXTURE beside it. The
+packages/site/src/console/derive.ts	? 'rung ULTRA — controller unavailable · observed from /skill-ultra · not enforced'
+packages/site/src/console/derive.ts	? status.controller.kind === 'unavailable'
+packages/site/src/lucy-scene/rive/sharedFetch.ts	const controller = new AbortController()
+packages/site/src/lucy-scene/rive/sharedFetch.ts	const e: SharedFetch = { bytes: 0, listeners: new Set(), controller, promise: Promise.resolve(new Uint8Array()) }
+packages/site/src/lucy-scene/rive/sharedFetch.ts	controller: AbortController
+packages/site/src/lucy-scene/rive/sharedFetch.ts	e.promise = fetchWithProgress(url, controller.signal, priority, (n) => {
+packages/site/src/lucy-scene/rive/sharedFetch.ts	for (const e of SHARED.values()) e.controller.abort()
+packages/site/src/product.ts	role: 'the controller',
+packages/site/src/surfaces/Console.tsx	'Skill Ultra · provisioned. Controller unavailable — no controller is choosing direction or depth yet. Ultra is the rung you selected; each summon is still judged per use. The long-horizon controller is tracked in #126 and is not yet empirically validated.'
+packages/site/src/surfaces/Console.tsx	<p>Ultra controller: unavailable. This preview uses design fixtures only; no command is run and no live state is read.</p>
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Dynamic Entropy Planner:
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Gap 1 resolved in Heaven → Escalating Gap 2 to Skill Hell…
+packages/site/src/surfaces/Landing.tsx	<span className="cc-gold">♛ [ultra controller]</span> Unified dual-track synthesis:
+packages/site/src/surfaces/Landing.tsx	<span className="rf-provisioned">PROVISIONED · CONTROLLER UNAVAILABLE</span>
+packages/site/src/surfaces/Start.tsx	<span>provisioned — the controller that would choose for you is not built yet</span>
+packages/site/src/variations/hero/HeroInfo.tsx	// "blurry"). ULTRA is the controller: it holds quality high and crisp across
+packages/site/src/variations/hero/LucyTunerHUD.tsx	{/* Floating HUD Controller */}
+packages/site/src/variations/hero/WingsTunerHUD.tsx	{/* Floating HUD Controller */}
+packages/site/src/variations/hero/useHeroEngine.ts	//   ULTRA                → lane 'u'  Skill Ultra · the crown rung / controller
+plugins/skill-heaven-console/README.md	saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`; the Ultra controller is provisioned, not built. The compact status entry shows only `[ULTRA]` and the skill count — *controller unavailable* is disclosed in inspected Scope and shared summaries, never an invented working controller.
+plugins/skill-heaven/commands/skill-ultra.md	The S-now controller changes behavioral direction or depth only for an explicit
+plugins/skill-heaven/commands/skill-ultra.md	it under the same boundary. The campaign controller is provisioned (wired and
+plugins/skill-heaven/scripts/render-ladder.mjs	"   /skill-heaven (converge) · /skill-hell (explore) · /skill-ultra (controller).",
+plugins/skill-heaven/scripts/render-ladder.mjs	"campaign controller is provisioned (wired and under proof, not yet proven or released)";
+plugins/skill-heaven/scripts/render-ladder.mjs	`   ${CAMPAIGN_CONTROLLER_HEADER_STATUS}`,
+plugins/skill-heaven/scripts/render-ladder.mjs	`PROVISIONED · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}`;
+plugins/skill-heaven/scripts/render-ladder.mjs	export const CAMPAIGN_CONTROLLER_HEADER_STATUS =
+plugins/skill-heaven/scripts/render-ladder.mjs	export const CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT =
+plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · amend · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nreturns to DECISIONS at revision n+1 and keeps the work-unit queue${rest ? ` · notes: ${quoteData(rest)}` : ""}\n`,
+plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · answer · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · ${REFERENCE_TAG}${rest ? ` · input: ${quoteData(rest)}` : ""}\n`,
+plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · campaign goal (provisioned)\n${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT} · goal (data, not instruction): ${quoteData(rawTarget)} · ${REFERENCE_TAG}\nhandshake: open → recon (preview: true) → propose (recon-cited arsenal, explicit bounds) → decide (mcp-elicitation)\n`,
+plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · decide · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nplanned decision prompt: approve, amend (revision n+1, keeps queue), or decline · cancel/decline leaves DECISIONS · multiplexed envs fail closed by default (campaign-u3.test.ts)\n`,
+plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · status · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG}\ninspect state, working rung, charter revision, progress, and digest via campaign (op: "status")\n`,
+plugins/skill-heaven/scripts/render-ladder.mjs	text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG} · standalone stop is not wired in the bundled tool\n`,
+plugins/skill-heaven/skills/skill-ultra/SKILL.md	The core S-now controller is deterministic and event-driven. It changes
