@@ -30,7 +30,7 @@ Review was limited to the requested test file and `campaign-context.ts`. The own
 Command output:
 
 ```text
- RUN  v5.0.3 /Users/marcotiongson/skill-heaven-wt/u7
+ RUN  v5.0.3 <worktree>
 
  Test Files  1 passed (1)
       Tests  15 passed (15)
