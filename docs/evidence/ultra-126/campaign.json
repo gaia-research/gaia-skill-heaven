@@ -1398,6 +1398,26 @@
    "terra": "not applicable under the Claude Team (D-053)",
    "outcome": "integrated",
    "risk": "F21 (session index vs P3) still awaits the founder. Tree-skill classification now comes from the skill's own source flag and the charter; Arbor claims are consumed per U10, still to build."
+  },
+  {
+   "id": "D-056",
+   "kind": "founder",
+   "date": "2026-11-23",
+   "team": "founder",
+   "unit": "all lanes",
+   "problem": "A side note to the founder: under D-053 the orchestrator's final /code-review rounds on D025-R2 and D025-R6 were low effort (R6's took about 15 seconds and 3 tool calls) after each medium round had found new important defects, and both lanes were then accepted and merged (D-054, D-055).",
+   "options": [
+    "Keep /code-review",
+    "Medium /code-review of the integration branch",
+    "Terra via pi-reviewer"
+   ],
+   "selected": "Reviews move to Terra through pi-reviewer, agent reviewer-shared (openai-codex/gpt-6.1-terra:high). The orchestrator re-reviews everything D025-R2 and D025-R6 changed since the last Terra read (a19f248), on the integration HEAD, in two-file slices; defects found go to a repair lane before U10 builds on them.",
+   "reason": "Founder's words: \"Well.. ok use the pi-reviewer (terra shared openai-codex) for reviews.\" Orchestrator's own error: switching to low effort to make reviews converge was a cost judgment that thinned the gate exactly where the medium rounds kept finding defects; D-054 and D-055 recorded the low passes as passes without saying how thin they were.",
+   "authority": "Founder",
+   "reversible": true,
+   "terra": "reviewer-shared, openai-codex",
+   "outcome": "COMMON.md Claude Team review bullet rewritten; Terra delta slices T1–T11 over the R2/R6 changes queued",
+   "risk": "D-054 and D-055 stand as merges but their review gate is reopened by this decision until the Terra slices report. openai-codex was exhausted on 2026-11-22; if it is capped, the slices wait and the founder is told."
   }
  ],
  "blockers": [],

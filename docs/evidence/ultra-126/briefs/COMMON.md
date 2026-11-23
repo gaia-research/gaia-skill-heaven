@@ -167,11 +167,12 @@ skips those steps and reports for the orchestrator's review instead.
   `~/skill-heaven-wt/archive.sh <name> <worktree>` and close its tab when done. Ordinary
   work (editing, typecheck, `npm test`, builds) stays in the lane's own session.
 - **A lane starts no other agents.** If the unit is too big for one agent, it says so.
-- **Review: the orchestrator (Opus) reviews, with Claude Code's `/code-review`** (founder,
-  D-053). Lanes do not run `pi-reviewer` while this team is active, and do not review
-  their own change. A lane reports when its HEAD is pushed, tested and handed off; the
-  orchestrator reviews that exact HEAD and sends blocking findings back to the lane.
-  The Terra-only wording in "Independent review gate" applies to the Pi Team.
+- **Review: Terra through `pi-reviewer`, `reviewer-shared` on `openai-codex`** (founder,
+  D-056; replaces D-053's `/code-review`). The orchestrator runs it on each lane's
+  pushed HEAD, in runs of at most two source files (D-035), and sends blocking findings
+  back to the lane. Lanes do not review their own change. A run that returns
+  `blocked: incomplete` is not a pass. The Terra-only wording in "Independent review
+  gate" applies again, with `reviewer-shared` as the agent.
 - **At most two implementation lanes at once** (orchestrator's limit), and never two
   lanes writing the same file at the same time.
 
