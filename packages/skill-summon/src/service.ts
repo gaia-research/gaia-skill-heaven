@@ -9,7 +9,10 @@ import {
   resolveArborForIndex,
   type ResolveArborResult,
 } from "./data/arbor-source.js";
-import { DEFAULT_SKILL_SOURCE } from "./data/configured-source.js";
+import {
+  DEFAULT_SKILL_SOURCE,
+  resolveCanonicalTreeBaseUrl,
+} from "./data/configured-source.js";
 import { GithubFleetSource } from "./data/fleet-source.js";
 import {
   HttpGaiaRegistrySource,
@@ -18,6 +21,7 @@ import {
 } from "./data/source.js";
 import {
   indexFromSnapshot,
+  isCanonicalTreeIndex,
   loadCommittedIndex,
   resolveIndex,
   resolveLocalSourceIndex,
@@ -57,6 +61,7 @@ export type GaiaServiceOptions = {
    * build from whatever this source returns".
    */
   sourceUrl?: string | undefined;
+  legacySource?: boolean | undefined;
   /**
    * Optional Tree installability projection. Never fetched unless supplied.
    * The shared CLI/MCP factory leaves this undefined unless the operator sets
@@ -78,6 +83,7 @@ export class GaiaService {
   readonly #maxDataAgeMs: number;
   readonly #serverVersion: string;
   readonly #sourceUrl: string | undefined;
+  readonly #legacySource: boolean;
   readonly #installabilityAdapter:
     | Pick<GaiaInstallabilityAdapter, "apply">
     | undefined;
@@ -93,6 +99,7 @@ export class GaiaService {
     this.#maxDataAgeMs = options.maxDataAgeMs ?? DEFAULT_MAX_DATA_AGE_MS;
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
+    this.#legacySource = options.legacySource === true;
     this.#installabilityAdapter = options.installabilityAdapter;
     this.#env = options.env;
     this.#fetchFn = options.fetchFn;
@@ -131,34 +138,40 @@ export class GaiaService {
       );
     }
 
+    const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
     if (
       this.#sourceUrl !== undefined &&
-      sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE)
+      !this.#legacySource &&
+      (sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE) ||
+        sameSource(this.#sourceUrl, treeBaseUrl))
     ) {
       if (
         this.#source instanceof InMemoryGaiaRegistrySource &&
         this.#fetchFn === undefined
       ) {
         const committed = await loadCommittedIndex();
+        const canonicalBundled = isCanonicalTreeIndex(committed, treeBaseUrl);
         return this.#decorateInstallability({
           index: committed,
           source: committed.source,
           origin: "committed",
-          sourceKind: "tree",
-          canonicalTree: true,
+          sourceKind: canonicalBundled ? "tree" : "unknown",
+          canonicalTree: canonicalBundled,
           readPath: "bundled-last-resort",
         });
       }
-      return this.#decorateInstallability(
-        await resolveIndex({
-          env: this.#env,
-          fetchFn: this.#fetchFn,
-          timeoutMs: this.#timeoutMs,
-          localTreePath: this.#localTreePath,
-          treeCache: this.#treeCache,
-          now: this.#now,
-        }),
-      );
+      if (this.#source instanceof HttpGaiaRegistrySource) {
+        return this.#decorateInstallability(
+          await resolveIndex({
+            env: this.#env,
+            fetchFn: this.#fetchFn,
+            timeoutMs: this.#timeoutMs,
+            localTreePath: this.#localTreePath,
+            treeCache: this.#treeCache,
+            now: this.#now,
+          }),
+        );
+      }
     }
 
     const snapshot = await this.#source.load();
@@ -171,7 +184,8 @@ export class GaiaService {
       sourceKind: snapshot.source.kind,
       canonicalTree:
         snapshot.source.kind === "tree" &&
-        sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
+        (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) ||
+          sameSource(sourceUrl, treeBaseUrl)),
       readPath:
         this.#source instanceof InMemoryGaiaRegistrySource
           ? "in-memory"
@@ -189,7 +203,10 @@ export class GaiaService {
       !(this.#source instanceof GithubFleetSource) &&
       !(this.#source instanceof LocalDirectoryGaiaRegistrySource);
     const offlineBundledOnly =
-      isTestDoubleSource && this.#fetchFn === undefined;
+      isTestDoubleSource &&
+      this.#fetchFn === undefined &&
+      (resolved.readPath === "bundled-last-resort" ||
+        resolved.readPath === "in-memory");
     return resolveArborForIndex(resolved, {
       env: this.#env,
       fetchFn: this.#fetchFn,

@@ -898,56 +898,88 @@ function normalizeRetrievalLens(
   if (!mkDesc || !Object.hasOwn(mkDesc, "value")) return null;
 
   if (mkDesc.value === "ranked") {
-    const matchedByDesc = Object.getOwnPropertyDescriptor(retrieval, "matchedBy");
-    if (matchedByDesc) {
-      // Accept U1 RetrievalDisclosure objects that have `matchedBy: undefined`.
-      if (
-        !closedObject(
-          retrieval,
-          {
-            score: finiteNum,
-            margin: finiteNum,
-            matchKind: (x) => x === "ranked",
-            matchedBy: (x) => x === undefined,
-            classified: bool,
-            nameMatchesQuery: bool,
-            enriched: bool,
-            enrichmentStatus: member(RETRIEVAL_ENRICHMENT_STATUSES),
-          },
-          ["enriched", "enrichmentStatus"],
-        )
-      ) {
-        return null;
-      }
-      const descriptors = Object.getOwnPropertyDescriptors(retrieval);
-      return {
-        score: descriptors.score!.value as number,
-        margin: descriptors.margin!.value as number,
-        matchKind: "ranked" as const,
-        classified: descriptors.classified!.value as boolean,
-        nameMatchesQuery: descriptors.nameMatchesQuery!.value as boolean,
-        ...(descriptors.enriched !== undefined
-          ? { enriched: descriptors.enriched.value as boolean }
-          : {}),
-        ...(descriptors.enrichmentStatus !== undefined
-          ? {
-              enrichmentStatus: descriptors.enrichmentStatus.value as
-                | "enriched"
-                | "unenriched"
-                | "stale",
-            }
-          : {}),
-      };
+    if (
+      !closedObject(
+        retrieval,
+        {
+          score: finiteNum,
+          margin: finiteNum,
+          matchKind: (x) => x === "ranked",
+          matchedBy: (x) => x === undefined,
+          classified: bool,
+          nameMatchesQuery: bool,
+          enriched: (x) => x === undefined || bool(x),
+          enrichmentStatus: (x) =>
+            x === undefined || member(RETRIEVAL_ENRICHMENT_STATUSES)(x),
+        },
+        ["matchedBy", "enriched", "enrichmentStatus"],
+      )
+    ) {
+      return null;
     }
-    return retrievalLensCheck(retrieval)
-      ? (retrieval as ManifestRetrievalRankedLens)
-      : null;
+    const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+    const normalized: ManifestRetrievalRankedLens = {
+      score: descriptors.score!.value as number,
+      margin: descriptors.margin!.value as number,
+      matchKind: "ranked" as const,
+      classified: descriptors.classified!.value as boolean,
+      nameMatchesQuery: descriptors.nameMatchesQuery!.value as boolean,
+      ...(descriptors.enriched?.value !== undefined
+        ? { enriched: descriptors.enriched.value as boolean }
+        : {}),
+      ...(descriptors.enrichmentStatus?.value !== undefined
+        ? {
+            enrichmentStatus: descriptors.enrichmentStatus.value as
+              | "enriched"
+              | "unenriched"
+              | "stale",
+          }
+        : {}),
+    };
+    return retrievalLensCheck(normalized) ? normalized : null;
   }
 
   if (mkDesc.value === "exact") {
-    return retrievalLensCheck(retrieval)
-      ? (retrieval as ManifestRetrievalExactLens)
-      : null;
+    if (
+      !closedObject(
+        retrieval,
+        {
+          score: finiteNum,
+          margin: finiteNum,
+          matchKind: (x) => x === "exact",
+          matchedBy: matchedByCheck,
+          classified: bool,
+          nameMatchesQuery: bool,
+          enriched: (x) => x === undefined || bool(x),
+          enrichmentStatus: (x) =>
+            x === undefined || member(RETRIEVAL_ENRICHMENT_STATUSES)(x),
+        },
+        ["enriched", "enrichmentStatus"],
+      )
+    ) {
+      return null;
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+    const normalized: ManifestRetrievalExactLens = {
+      score: descriptors.score!.value as number,
+      margin: descriptors.margin!.value as number,
+      matchKind: "exact" as const,
+      matchedBy: descriptors.matchedBy!.value as ManifestRetrievalExactLens["matchedBy"],
+      classified: descriptors.classified!.value as boolean,
+      nameMatchesQuery: descriptors.nameMatchesQuery!.value as boolean,
+      ...(descriptors.enriched?.value !== undefined
+        ? { enriched: descriptors.enriched.value as boolean }
+        : {}),
+      ...(descriptors.enrichmentStatus?.value !== undefined
+        ? {
+            enrichmentStatus: descriptors.enrichmentStatus.value as
+              | "enriched"
+              | "unenriched"
+              | "stale",
+          }
+        : {}),
+    };
+    return retrievalLensCheck(normalized) ? normalized : null;
   }
 
   return null;

@@ -201,8 +201,29 @@ export class JevDecisionBackend implements DecisionBackend {
       };
     }
 
+    // Floor contract for Jev:
+    // - By default (`overrideFloor === undefined`), Jev evaluates the top eligible
+    //   candidates semantically using `minProbability`/`minConfidence` even when
+    //   their lexical BM25F score is below the index's static lexical floor, so
+    //   semantic inference can rescue paraphrases and compare mode can measure
+    //   lexical-vs-semantic disagreements.
+    // - When a caller explicitly supplies `options.floor` (`overrideFloor !== undefined`),
+    //   that caller override strictly gates candidate eligibility before Jev evaluation.
+    const floorGated =
+      overrideFloor !== undefined && overrideFloor !== null
+        ? eligible.filter((hit) => hit.score >= overrideFloor)
+        : eligible;
+    if (floorGated.length === 0) {
+      const miss = noMatchDecision(query, "below_floor", eligible, filtered, floor, source);
+      return {
+        ...miss,
+        backend: "jev",
+        semantic: null,
+      };
+    }
+
     // 2. Prepare bounded evaluation for Jev
-    const candidatesToEvaluate = eligible.slice(0, this.maxCandidates);
+    const candidatesToEvaluate = floorGated.slice(0, this.maxCandidates);
     const candidateIds = candidatesToEvaluate.map((c) => c.doc.id);
     const choices = [...candidateIds, "none"];
 

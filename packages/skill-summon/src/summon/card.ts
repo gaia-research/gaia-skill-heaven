@@ -153,16 +153,22 @@ export function renderSummonCard(
     }
     if (!skill.retrieval.classified) {
       lines.push(
-        "  Classification: the tree has not filed this skill under a generic node yet — it is indexed, but its bucket and trust context are missing.",
+        ranking.readPath === "bundled-last-resort"
+          ? "  Classification: the bundled last-resort snapshot does not file this skill under a generic node — it is indexed, but its bucket and trust context are missing."
+          : "  Classification: the tree has not filed this skill under a generic node yet — it is indexed, but its bucket and trust context are missing.",
       );
     }
     if (skill.retrieval.enrichmentStatus === "unenriched") {
       lines.push(
-        "  Enrichment: unenriched — ranked on its own Tree fields without retrieval expansions.",
+        ranking.readPath === "bundled-last-resort"
+          ? "  Enrichment: unenriched — ranked on its own bundled last-resort snapshot fields without retrieval expansions."
+          : "  Enrichment: unenriched — ranked on its own Tree fields without retrieval expansions.",
       );
     } else if (skill.retrieval.enrichmentStatus === "stale") {
       lines.push(
-        "  Enrichment: stale — retrieval expansions predate the skill's current Tree text.",
+        ranking.readPath === "bundled-last-resort"
+          ? "  Enrichment: stale — retrieval expansions predate the skill's current bundled last-resort snapshot text."
+          : "  Enrichment: stale — retrieval expansions predate the skill's current Tree text.",
       );
     }
   }

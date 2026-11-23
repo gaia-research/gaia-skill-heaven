@@ -14,6 +14,7 @@ const NAMED_PROJECTION_PATH = "graph/named/index.json";
 
 type SourceEnvironment = {
   SKILL_SOURCE?: string | undefined;
+  GAIASKILLTREE_BASE_URL?: string | undefined;
   TREE_URL?: string | undefined;
   TREE_NAMED_URL?: string | undefined;
 };
@@ -95,7 +96,7 @@ export function resolveSkillSource(
     };
   }
 
-  const rootUrl = DEFAULT_SKILL_SOURCE;
+  const rootUrl = resolveCanonicalTreeBaseUrl(env);
   return {
     source: new HttpGaiaRegistrySource({
       ...treeProjectionUrls(rootUrl),
@@ -106,6 +107,14 @@ export function resolveSkillSource(
     sourceUrl: rootUrl,
     legacy: false,
   };
+}
+
+export function resolveCanonicalTreeBaseUrl(
+  env: SourceEnvironment = process.env,
+): string {
+  const configuredBase = configuredValue(env.GAIASKILLTREE_BASE_URL);
+  if (!configuredBase) return DEFAULT_SKILL_SOURCE;
+  return normalizeTreeRoot(configuredBase);
 }
 
 export function treeProjectionUrls(rootUrl: string): {

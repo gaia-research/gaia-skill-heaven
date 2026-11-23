@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { Bm25fRanker, EXACT_MATCH_SCORE, type ScoredSkill } from "../src/retrieval/bm25f.js";
 import { buildSkillIndex, sha256, type NamedProjection } from "../src/retrieval/build-index.js";
 import { BAND, MARGIN, decide } from "../src/retrieval/decide.js";
+import { JevDecisionBackend } from "../src/retrieval/decision.js";
 import { ADMISSION_FLOOR, resolveAdmissionFloor } from "../src/retrieval/floor.js";
+import { JevClient, PINNED_MODEL } from "../src/retrieval/jev-client.js";
 import type { SkillIndex } from "../src/retrieval/schema.js";
 
 function makeIndex(
@@ -165,5 +167,54 @@ describe("decide", () => {
     const syntheticNull = makeIndex(index.docs as never, null);
     expect(resolveAdmissionFloor(syntheticNull)).toBeNull();
     expect(resolveAdmissionFloor(syntheticNull, 12)).toBe(12);
+  });
+
+  it("applies the resolved admission floor in JevDecisionBackend before semantic admission", async () => {
+    let calls = 0;
+    const client = new JevClient({
+      live: true,
+      apiKey: "test-key",
+      transport: async () => {
+        calls++;
+        return {
+          status: 200,
+          body: JSON.stringify({
+            model: PINNED_MODEL,
+            answers: {
+              selection: {
+                type: "choice",
+                choice: "someone/profiler",
+                confidence: 0.95,
+                probabilities: { "someone/profiler": 0.95, none: 0.05 },
+              },
+            },
+            usage: { input_tokens: 100, output_tokens: 10 },
+          }),
+        };
+      },
+    });
+    const jev = new JevDecisionBackend({ client });
+    const ranked = ranker.rank(query);
+
+    const highFloorResult = await jev.decide({
+      index,
+      query,
+      ranked,
+      floor: 1_000,
+    });
+    expect(calls).toBe(0);
+    expect(highFloorResult.floor).toBe(1_000);
+    expect(highFloorResult.admitted).toEqual([]);
+    expect(highFloorResult.noMatch?.reason).toBe("below_floor");
+
+    const lowFloorResult = await jev.decide({
+      index,
+      query,
+      ranked,
+      floor: 1,
+    });
+    expect(calls).toBe(1);
+    expect(lowFloorResult.floor).toBe(1);
+    expect(lowFloorResult.admitted[0]?.doc.id).toBe("someone/profiler");
   });
 });

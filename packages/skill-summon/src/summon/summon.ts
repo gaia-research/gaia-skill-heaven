@@ -1,4 +1,5 @@
-import { lstat, readFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { lstat, readFile, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -1104,7 +1105,9 @@ async function installSuite(
   let succeededComponents = 0;
   let terminalReason: string | undefined;
 
-  const rootHasOwnSource = Boolean(suiteSkill.links.github);
+  const rootHasOwnSource =
+    Boolean(suiteSkill.links.github) ||
+    Boolean(ctx.localSkillPaths?.has(suiteSkill.id));
   // A suite root's own payload can carry the human-led flag or be uninspectable.
   // On a campaign's automatic path, inspect the root BEFORE installing any
   // component, without materializing or recording the root in session.skills,
@@ -1683,7 +1686,21 @@ async function runLocalRepoSkillFlow(
     if (payloadGate) return payloadGate;
   }
 
-  if (!mode.materialize) return null;
+  if (!mode.materialize) {
+    let dirDigest: string;
+    try {
+      dirDigest = await computeLocalSkillDirDigest(confinedRoot, localSkillDir);
+    } catch (error) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not snapshot local suite root '${skill.id}': ${errorMessage(error)}`,
+      };
+    }
+    mode.onCommit?.(dirDigest);
+    return null;
+  }
 
   const safeId = skill.id.replaceAll("/", "__");
   const destDir = path.join(ctx.session.skillsRoot, safeId);
@@ -1698,6 +1715,30 @@ async function runLocalRepoSkillFlow(
       suites: [],
       reason: `Could not materialize ${localSkillDir}: ${errorMessage(error)}`,
     };
+  }
+
+  if (mode.pinnedCommit !== undefined) {
+    let materializedDigest: string;
+    try {
+      materializedDigest = await computeLocalSkillDirDigest(ctx.session.root, destDir);
+    } catch (error) {
+      await rm(destDir, { recursive: true, force: true }).catch(() => {});
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not verify materialized local suite root '${skill.id}': ${errorMessage(error)}`,
+      };
+    }
+    if (materializedDigest !== mode.pinnedCommit) {
+      await rm(destDir, { recursive: true, force: true }).catch(() => {});
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
+      };
+    }
   }
 
   const base: Omit<InstalledSkill, "card"> = {
@@ -1732,6 +1773,42 @@ async function runLocalRepoSkillFlow(
   };
   await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
   return { ok: true, installed: [installedSkill], suites: [] };
+}
+
+async function computeLocalSkillDirDigest(
+  confinedRoot: string,
+  skillDir: string,
+): Promise<string> {
+  const hash = createHash("sha256");
+  async function walk(currentDir: string, relPrefix: string): Promise<void> {
+    const dirStat = await lstat(currentDir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      throw new Error(`Not a regular directory: ${currentDir}`);
+    }
+    const entries = (await readdir(currentDir, { withFileTypes: true })).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    for (const entry of entries) {
+      if (entry.name === ".git") continue;
+      const fullPath = path.join(currentDir, entry.name);
+      const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) {
+        throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
+      }
+      if (entry.isDirectory()) {
+        hash.update(`D:${relPath}\0`, "utf8");
+        await walk(fullPath, relPath);
+      } else if (entry.isFile()) {
+        const bytes = await readConfinedFile(confinedRoot, fullPath);
+        hash.update(`F:${relPath}:${bytes.byteLength}\0`, "utf8");
+        hash.update(bytes);
+      } else {
+        throw new Error(`Refusing non-regular entry in skill directory: ${fullPath}`);
+      }
+    }
+  }
+  await walk(skillDir, "");
+  return hash.digest("hex");
 }
 
 function installedTrust(

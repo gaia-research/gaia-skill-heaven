@@ -393,4 +393,213 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
       }).externalUnreviewedSource,
     ).toBe(true);
   });
+
+  it("honours GAIASKILLTREE_BASE_URL, preserves legacy TREE_URL/TREE_NAMED_URL, times out stalled response bodies, and validates SKILL_INDEX_PATH provenance", async () => {
+    const cacheRoot = await makeTempDir("tree-env-base-");
+    const customBase = "https://mirror.gaiaskilltree.test";
+    const liveIndex = buildSkillIndex({
+      projection: {
+        buckets: {
+          mirror: [
+            {
+              id: "mirror/skill",
+              name: "mirror-skill",
+              contributor: "mirror",
+              description: "Served from GAIASKILLTREE_BASE_URL.",
+              links: { github: "https://github.com/mirror/repo/blob/main/SKILL.md" },
+            },
+          ],
+        },
+      },
+      source: customBase,
+      sourceDigest: sha256("mirror"),
+      builderVersion: "skill-index-builder/0.2.0",
+      generatedAt: "2026-11-22T00:00:00.000Z",
+      sourceWorkflow: "gaia-skill-tree/mirror",
+    });
+
+    const seenUrls: string[] = [];
+    const mirrorFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      seenUrls.push(url);
+      if (url === `${customBase}/graph/arbor/skill-index.json`) {
+        return new Response(JSON.stringify(liveIndex), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const resolvedMirror = await resolveIndex({
+      env: { GAIASKILLTREE_BASE_URL: customBase, SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: mirrorFetch,
+      timeoutMs: 300,
+    });
+    expect(resolvedMirror.readPath).toBe("live-http");
+    expect(resolvedMirror.source).toBe(customBase);
+    expect(seenUrls).toContain(`${customBase}/graph/arbor/skill-index.json`);
+
+    // Legacy TREE_URL + TREE_NAMED_URL must preserve TREE_NAMED_URL rather than re-resolving generic URL as SKILL_SOURCE.
+    const legacyUrls: string[] = [];
+    const legacyFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      legacyUrls.push(url);
+      if (url === "https://legacy.test/custom-generic.json") {
+        return new Response(
+          JSON.stringify({
+            generatedAt: "2026-11-22",
+            skills: [
+              {
+                id: "b",
+                name: "Bucket B",
+                type: "basic",
+                description: "Generic node B.",
+                prerequisites: [],
+                derivatives: [],
+                evidence: [],
+                status: "awakened",
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url === "https://legacy.test/custom-named.json") {
+        return new Response(
+          JSON.stringify({
+            generatedAt: "2026-11-22",
+            buckets: {
+              b: [
+                {
+                  id: "legacy/skill",
+                  name: "legacy-skill",
+                  contributor: "legacy",
+                  genericSkillRef: "b",
+                  status: "named",
+                  description: "Loaded via legacy TREE_NAMED_URL.",
+                  tags: [],
+                  links: { github: "https://github.com/legacy/repo/blob/main/SKILL.md" },
+                  evidence: [],
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+    const resolvedLegacy = await resolveIndex({
+      env: {
+        TREE_URL: "https://legacy.test/custom-generic.json",
+        TREE_NAMED_URL: "https://legacy.test/custom-named.json",
+      },
+      fetchFn: legacyFetch,
+    });
+    expect(resolvedLegacy.index.docs[0]?.id).toBe("legacy/skill");
+    expect(legacyUrls).toEqual([
+      "https://legacy.test/custom-generic.json",
+      "https://legacy.test/custom-named.json",
+    ]);
+
+    // Stalled response body (headers arrive immediately, body never finishes) must time out and fall back.
+    const stalledBodyFetch: typeof fetch = async () =>
+      ({
+        ok: true,
+        status: 200,
+        text: () => new Promise<string>(() => {}),
+      }) as unknown as Response;
+    const stalledStarted = Date.now();
+    const stalledResolved = await resolveIndex({
+      env: { SKILL_SUMMON_CACHE_DIR: cacheRoot, SKILL_SUMMON_CACHE_MAX_MB: "0" },
+      fetchFn: stalledBodyFetch,
+      timeoutMs: 80,
+    });
+    expect(Date.now() - stalledStarted).toBeLessThan(1500);
+    expect(stalledResolved.readPath).toBe("bundled-last-resort");
+  });
+
+  it("attempts live Arbor before local Tree when index came from (b), rejects mismatched local checkout revisions, and refuses intermediate directory symlinks", async () => {
+    const localTreeDir = await makeTempDir("mixed-local-tree-");
+    const idx = buildSkillIndex({
+      projection: {
+        buckets: {
+          grounding: [
+            {
+              id: "acme/local-indexed",
+              name: "local-indexed",
+              contributor: "acme",
+              description: "Indexed locally while Arbor is live.",
+              links: { github: "https://github.com/acme/repo/blob/main/SKILL.md" },
+            },
+          ],
+        },
+      },
+      source: DEFAULT_SKILL_SOURCE,
+      sourceDigest: sha256("local-idx"),
+      builderVersion: "skill-index-builder/0.2.0",
+      generatedAt: "2026-11-22T00:00:00.000Z",
+      sourceRevision: `sha256:${"1".repeat(64)}`,
+      sourceWorkflow: "gaia-skill-tree/test",
+    });
+    await mkdir(path.join(localTreeDir, "docs", "graph", "arbor", "runtime"), { recursive: true });
+    await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "skill-index.json"), JSON.stringify(idx));
+    await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "edges.json"), JSON.stringify(makeArborEdgeIndex()));
+    await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "runtime", "index.json"), JSON.stringify(makeArborRuntimeIndex()));
+
+    let liveArborContacted = false;
+    const mixedFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      // Index HTTP fails, forcing index to (b) local-tree
+      if (url.endsWith("/skill-index.json") || url.endsWith("/named/index.json")) {
+        throw new Error("Index endpoint temporarily unreachable");
+      }
+      // Arbor HTTP succeeds!
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/edges.json`) {
+        liveArborContacted = true;
+        return new Response(JSON.stringify(makeArborEdgeIndex()), { status: 200 });
+      }
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/runtime/index.json`) {
+        return new Response(JSON.stringify(makeArborRuntimeIndex()), { status: 200 });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    const cacheRoot = await makeTempDir("mixed-cache-");
+    const svc = createConfiguredService({
+      env: { SKILL_TREE_LOCAL_PATH: localTreeDir, SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: mixedFetch,
+      timeoutMs: 200,
+    });
+    const resolvedIdx = await svc.skillIndex();
+    expect(resolvedIdx.readPath).toBe("local-tree");
+    const resolvedArbor = await svc.resolveArbor(resolvedIdx);
+    expect(liveArborContacted).toBe(true);
+    expect(resolvedArbor.readPath).toBe("live-http");
+
+    // When live index is at revision A (`222...`) and live Arbor fails, falling back to local Tree at revision B (`111...`),
+    // local identity is bound to revision B (`111...`), so it does NOT falsely match the live index revision A (`222...`).
+    const liveIndexRevA = {
+      ...idx,
+      sourceRevision: `sha256:${"2".repeat(64)}`,
+    };
+    const liveIdxLocalArborFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === `${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`) {
+        return new Response(JSON.stringify(liveIndexRevA), { status: 200 });
+      }
+      throw new Error("Arbor HTTP unreachable");
+    };
+    const svcMismatch = createConfiguredService({
+      env: { SKILL_TREE_LOCAL_PATH: localTreeDir, SKILL_SUMMON_CACHE_DIR: cacheRoot, SKILL_SUMMON_CACHE_MAX_MB: "0" },
+      fetchFn: liveIdxLocalArborFetch,
+      timeoutMs: 200,
+    });
+    const mismatchOutcome = await summon(svcMismatch, await openTrackedSession(), {
+      query: "local-indexed",
+      preview: true,
+      surface: "any",
+    });
+    expect(mismatchOutcome.ranking.readPath).toBe("live-http");
+    expect(mismatchOutcome.arbor.identity.commit).toBe(`sha256:${"1".repeat(64)}`);
+    expect(mismatchOutcome.arbor.identity.matchesCorpusRevision).toBe(false);
+  });
 });

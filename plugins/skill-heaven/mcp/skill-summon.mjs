@@ -14433,41 +14433,67 @@ function normalizeRetrievalLens(retrieval) {
   const mkDesc = Object.getOwnPropertyDescriptor(retrieval, "matchKind");
   if (!mkDesc || !Object.hasOwn(mkDesc, "value")) return null;
   if (mkDesc.value === "ranked") {
-    const matchedByDesc = Object.getOwnPropertyDescriptor(retrieval, "matchedBy");
-    if (matchedByDesc) {
-      if (!closedObject(
-        retrieval,
-        {
-          score: finiteNum,
-          margin: finiteNum,
-          matchKind: (x) => x === "ranked",
-          matchedBy: (x) => x === void 0,
-          classified: bool,
-          nameMatchesQuery: bool,
-          enriched: bool,
-          enrichmentStatus: member(RETRIEVAL_ENRICHMENT_STATUSES)
-        },
-        ["enriched", "enrichmentStatus"]
-      )) {
-        return null;
-      }
-      const descriptors = Object.getOwnPropertyDescriptors(retrieval);
-      return {
-        score: descriptors.score.value,
-        margin: descriptors.margin.value,
-        matchKind: "ranked",
-        classified: descriptors.classified.value,
-        nameMatchesQuery: descriptors.nameMatchesQuery.value,
-        ...descriptors.enriched !== void 0 ? { enriched: descriptors.enriched.value } : {},
-        ...descriptors.enrichmentStatus !== void 0 ? {
-          enrichmentStatus: descriptors.enrichmentStatus.value
-        } : {}
-      };
+    if (!closedObject(
+      retrieval,
+      {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "ranked",
+        matchedBy: (x) => x === void 0,
+        classified: bool,
+        nameMatchesQuery: bool,
+        enriched: (x) => x === void 0 || bool(x),
+        enrichmentStatus: (x) => x === void 0 || member(RETRIEVAL_ENRICHMENT_STATUSES)(x)
+      },
+      ["matchedBy", "enriched", "enrichmentStatus"]
+    )) {
+      return null;
     }
-    return retrievalLensCheck(retrieval) ? retrieval : null;
+    const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+    const normalized = {
+      score: descriptors.score.value,
+      margin: descriptors.margin.value,
+      matchKind: "ranked",
+      classified: descriptors.classified.value,
+      nameMatchesQuery: descriptors.nameMatchesQuery.value,
+      ...descriptors.enriched?.value !== void 0 ? { enriched: descriptors.enriched.value } : {},
+      ...descriptors.enrichmentStatus?.value !== void 0 ? {
+        enrichmentStatus: descriptors.enrichmentStatus.value
+      } : {}
+    };
+    return retrievalLensCheck(normalized) ? normalized : null;
   }
   if (mkDesc.value === "exact") {
-    return retrievalLensCheck(retrieval) ? retrieval : null;
+    if (!closedObject(
+      retrieval,
+      {
+        score: finiteNum,
+        margin: finiteNum,
+        matchKind: (x) => x === "exact",
+        matchedBy: matchedByCheck,
+        classified: bool,
+        nameMatchesQuery: bool,
+        enriched: (x) => x === void 0 || bool(x),
+        enrichmentStatus: (x) => x === void 0 || member(RETRIEVAL_ENRICHMENT_STATUSES)(x)
+      },
+      ["enriched", "enrichmentStatus"]
+    )) {
+      return null;
+    }
+    const descriptors = Object.getOwnPropertyDescriptors(retrieval);
+    const normalized = {
+      score: descriptors.score.value,
+      margin: descriptors.margin.value,
+      matchKind: "exact",
+      matchedBy: descriptors.matchedBy.value,
+      classified: descriptors.classified.value,
+      nameMatchesQuery: descriptors.nameMatchesQuery.value,
+      ...descriptors.enriched?.value !== void 0 ? { enriched: descriptors.enriched.value } : {},
+      ...descriptors.enrichmentStatus?.value !== void 0 ? {
+        enrichmentStatus: descriptors.enrichmentStatus.value
+      } : {}
+    };
+    return retrievalLensCheck(normalized) ? normalized : null;
   }
   return null;
 }
@@ -18897,7 +18923,16 @@ var JevDecisionBackend = class {
         semantic: null
       };
     }
-    const candidatesToEvaluate = eligible.slice(0, this.maxCandidates);
+    const floorGated = overrideFloor !== void 0 && overrideFloor !== null ? eligible.filter((hit) => hit.score >= overrideFloor) : eligible;
+    if (floorGated.length === 0) {
+      const miss = noMatchDecision(query, "below_floor", eligible, filtered, floor, source);
+      return {
+        ...miss,
+        backend: "jev",
+        semantic: null
+      };
+    }
+    const candidatesToEvaluate = floorGated.slice(0, this.maxCandidates);
     const candidateIds = candidatesToEvaluate.map((c) => c.doc.id);
     const choices = [...candidateIds, "none"];
     const state2 = {
@@ -25802,18 +25837,35 @@ async function readConfinedFile(root, target, options = {}) {
     if (options.requireCurrentOwner && typeof process.getuid === "function" && fileStat.uid !== process.getuid()) {
       throw new Error("Refusing file not owned by current user");
     }
-    if (options.maxBytes !== void 0 && fileStat.size > options.maxBytes) {
-      throw new Error(
-        `Confined file exceeds maximum allowed size (${fileStat.size} > ${options.maxBytes})`
-      );
+    if (options.maxBytes !== void 0) {
+      if (!Number.isFinite(options.maxBytes) || options.maxBytes < 0) {
+        throw new Error(`Invalid maxBytes limit: ${options.maxBytes}`);
+      }
+      if (fileStat.size > options.maxBytes) {
+        throw new Error(
+          `Confined file exceeds maximum allowed size (${fileStat.size} > ${options.maxBytes})`
+        );
+      }
+      const maxAllowed = Math.floor(options.maxBytes);
+      const readLimit = maxAllowed + 1;
+      const chunks = [];
+      let total = 0;
+      while (total < readLimit) {
+        const chunkLen = Math.min(65536, readLimit - total);
+        const chunk = Buffer.allocUnsafe(chunkLen);
+        const { bytesRead } = await file.read(chunk, 0, chunkLen, null);
+        if (bytesRead === 0) break;
+        chunks.push(chunk.subarray(0, bytesRead));
+        total += bytesRead;
+      }
+      if (total > maxAllowed) {
+        throw new Error(
+          `Confined file exceeds maximum allowed size (${total} > ${maxAllowed})`
+        );
+      }
+      return Buffer.concat(chunks, total);
     }
-    const content = await file.readFile();
-    if (options.maxBytes !== void 0 && content.byteLength > options.maxBytes) {
-      throw new Error(
-        `Confined file exceeds maximum allowed size (${content.byteLength} > ${options.maxBytes})`
-      );
-    }
-    return content;
+    return await file.readFile();
   } finally {
     await Promise.all(handles.map((handle) => handle.close()));
   }
@@ -30678,6 +30730,8 @@ async function loadLocalSource(rawPath, options = {}) {
       `Local skill source must be a real directory (symlinks are refused): ${resolvedRoot}`
     );
   }
+  await assertNoIntermediateSymlinks(resolvedRoot, ["docs", "graph", "arbor"]);
+  await assertNoIntermediateSymlinks(resolvedRoot, ["docs", "graph", "named"]);
   const treeIndexPath = path6.join(
     resolvedRoot,
     "docs",
@@ -30924,6 +30978,25 @@ async function discoverLocalRepoSkills(repoRoot) {
   }
   return discovered;
 }
+async function assertNoIntermediateSymlinks(root, segments) {
+  let current = root;
+  for (const segment of segments) {
+    current = path6.join(current, segment);
+    let st;
+    try {
+      st = await lstat5(current);
+    } catch (error2) {
+      if (error2.code === "ENOENT") return;
+      throw error2;
+    }
+    if (st.isSymbolicLink()) {
+      throw new GaiaDataError(
+        `Refusing symlink in local skill source: ${current}`
+      );
+    }
+    if (!st.isDirectory()) return;
+  }
+}
 async function pathExistsOrSymlink(targetPath) {
   try {
     await lstat5(targetPath);
@@ -31023,7 +31096,7 @@ function resolveSkillSource(options = {}) {
       legacy: true
     };
   }
-  const rootUrl = DEFAULT_SKILL_SOURCE;
+  const rootUrl = resolveCanonicalTreeBaseUrl(env);
   return {
     source: new HttpGaiaRegistrySource({
       ...treeProjectionUrls(rootUrl),
@@ -31034,6 +31107,11 @@ function resolveSkillSource(options = {}) {
     sourceUrl: rootUrl,
     legacy: false
   };
+}
+function resolveCanonicalTreeBaseUrl(env = process.env) {
+  const configuredBase = configuredValue(env.GAIASKILLTREE_BASE_URL);
+  if (!configuredBase) return DEFAULT_SKILL_SOURCE;
+  return normalizeTreeRoot(configuredBase);
 }
 function treeProjectionUrls(rootUrl) {
   const normalized = normalizeTreeRoot(rootUrl);
@@ -31081,7 +31159,6 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 import { randomUUID as randomUUID4 } from "node:crypto";
 import { constants as constants5 } from "node:fs";
 import {
-  chmod,
   lstat as lstat7,
   mkdir as mkdir6,
   open as open5,
@@ -31279,6 +31356,8 @@ var SKILL_INDEX_CACHE_SCHEMA = "gaia.tree-cache-index/v1";
 var ARBOR_CACHE_SCHEMA = "gaia.tree-cache-arbor/v1";
 var SKILL_INDEX_CACHE_FILE = "skill-index.json";
 var ARBOR_CACHE_FILE = "arbor-publication.json";
+var WRITE_LOCK_FILE = ".write.lock";
+var inProcessWriteQueues = /* @__PURE__ */ new Map();
 var TreeCache = class {
   root;
   cacheDir;
@@ -31391,47 +31470,169 @@ var TreeCache = class {
     if (this.maxBytes === 0 || content.byteLength > this.maxBytes) {
       return false;
     }
-    await this.#ensureCacheDir();
-    await this.#pruneStaleTempFiles();
-    const otherBytes = await this.#otherEntryBytes(fileName);
-    if (otherBytes + content.byteLength > this.maxBytes) {
-      return false;
-    }
-    const targetPath = path8.join(this.cacheDir, fileName);
-    const tmpPath = path8.join(
-      this.cacheDir,
-      `.tmp-${process.pid}-${randomUUID4()}`
-    );
-    try {
-      const handle = await open5(
-        tmpPath,
-        constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL,
-        384
-      );
+    const resolvedCacheDir = darwinAlias2(path8.resolve(this.cacheDir));
+    return await serializeInProcess(resolvedCacheDir, async () => {
+      const dirHandle = await this.#ensureVerifiedCacheDir();
       try {
-        await handle.writeFile(content);
+        const dirStat = await dirHandle.stat();
+        return await this.#withCrossProcessLock(dirHandle.fd, resolvedCacheDir, async () => {
+          await this.#pruneStaleTempFiles(resolvedCacheDir);
+          const otherBytes = await this.#otherEntryBytes(fileName, resolvedCacheDir);
+          if (otherBytes + content.byteLength > this.maxBytes) {
+            return false;
+          }
+          const targetPath = path8.join(resolvedCacheDir, fileName);
+          const tmpName = `.tmp-${process.pid}-${randomUUID4()}`;
+          const tmpPath = path8.join(resolvedCacheDir, tmpName);
+          try {
+            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
+            const openTarget = process.platform === "linux" ? `/proc/self/fd/${dirHandle.fd}/${tmpName}` : tmpPath;
+            const openFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | constants5.O_NOFOLLOW;
+            const handle = await open5(openTarget, openFlags, 384);
+            try {
+              const handleStat = await handle.stat();
+              const pathStat = await lstat7(openTarget);
+              if (!handleStat.isFile() || pathStat.isSymbolicLink() || handleStat.dev !== pathStat.dev || handleStat.ino !== pathStat.ino) {
+                throw new Error(`Refusing unexpected temp file inode at ${tmpPath}`);
+              }
+              await handle.chmod(384);
+              await handle.writeFile(content);
+            } finally {
+              await handle.close();
+            }
+            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
+            const renameFrom = process.platform === "linux" ? `/proc/self/fd/${dirHandle.fd}/${tmpName}` : tmpPath;
+            const renameTo = process.platform === "linux" ? `/proc/self/fd/${dirHandle.fd}/${fileName}` : targetPath;
+            await rename4(renameFrom, renameTo);
+            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
+            const totalAfter = await this.#otherEntryBytes(fileName, resolvedCacheDir) + content.byteLength;
+            if (totalAfter > this.maxBytes) {
+              await rm7(renameTo, { force: true }).catch(() => {
+              });
+              return false;
+            }
+            return true;
+          } finally {
+            await rm7(tmpPath, { force: true }).catch(() => {
+            });
+          }
+        });
       } finally {
-        await handle.close();
+        await dirHandle.close();
       }
-      await chmod(tmpPath, 384);
-      await rename4(tmpPath, targetPath);
-      return true;
+    });
+  }
+  async #ensureVerifiedCacheDir() {
+    const canonicalRoot = darwinAlias2(path8.resolve(this.root));
+    const rootParts = canonicalRoot.split("/").filter(Boolean);
+    if (rootParts.length === 0) {
+      throw new Error(`Invalid tree cache root: ${this.root}`);
+    }
+    const allParts = [...rootParts, TREE_CACHE_DIR_NAME];
+    const handles = [];
+    try {
+      let currentPath = "";
+      let parentHandle;
+      if (process.platform === "linux") {
+        parentHandle = await open5(
+          "/",
+          constants5.O_RDONLY | constants5.O_DIRECTORY | constants5.O_NOFOLLOW
+        );
+        handles.push(parentHandle);
+      }
+      for (let i = 0; i < allParts.length; i++) {
+        const part = allParts[i];
+        currentPath += `/${part}`;
+        const isManagedTarget = i >= rootParts.length - 1;
+        const stepTarget = process.platform === "linux" && parentHandle ? `/proc/self/fd/${parentHandle.fd}/${part}` : currentPath;
+        let st;
+        try {
+          st = await lstat7(stepTarget);
+        } catch (err) {
+          if (err.code !== "ENOENT") throw err;
+          await mkdir6(stepTarget, { mode: 448 });
+          st = await lstat7(stepTarget);
+        }
+        if (st.isSymbolicLink() || !st.isDirectory()) {
+          throw new Error(
+            `Tree cache path component is not a regular directory: ${currentPath}`
+          );
+        }
+        const dirFlags = constants5.O_RDONLY | constants5.O_DIRECTORY | constants5.O_NOFOLLOW;
+        const h = await open5(stepTarget, dirFlags);
+        handles.push(h);
+        const fdStat = await h.stat();
+        if (!fdStat.isDirectory() || fdStat.dev !== st.dev || fdStat.ino !== st.ino) {
+          throw new Error(
+            `Tree cache directory changed during traversal: ${currentPath}`
+          );
+        }
+        if (isManagedTarget && typeof process.getuid === "function" && fdStat.uid !== process.getuid()) {
+          throw new Error(
+            `Tree cache directory is not owned by current user: ${currentPath}`
+          );
+        }
+        if (i === allParts.length - 1) {
+          await h.chmod(448);
+        }
+        parentHandle = h;
+      }
+      const finalHandle = handles.pop();
+      await Promise.all(handles.map((h) => h.close()));
+      return finalHandle;
+    } catch (err) {
+      await Promise.all(handles.map((h) => h.close()));
+      throw err;
+    }
+  }
+  async #withCrossProcessLock(dirFd, resolvedCacheDir, fn) {
+    const lockPath = process.platform === "linux" ? `/proc/self/fd/${dirFd}/${WRITE_LOCK_FILE}` : path8.join(resolvedCacheDir, WRITE_LOCK_FILE);
+    const lockFlags = constants5.O_WRONLY | constants5.O_CREAT | constants5.O_EXCL | constants5.O_NOFOLLOW;
+    let acquired = false;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const lh = await open5(lockPath, lockFlags, 384);
+        try {
+          await lh.writeFile(`${process.pid}
+`, "utf8");
+        } finally {
+          await lh.close();
+        }
+        acquired = true;
+        break;
+      } catch (err) {
+        if (err.code !== "EEXIST") throw err;
+        try {
+          const raw = await readConfinedFile(
+            resolvedCacheDir,
+            path8.join(resolvedCacheDir, WRITE_LOCK_FILE),
+            { maxBytes: 64, requireCurrentOwner: true }
+          );
+          const ownerPid = Number(raw.toString("utf8").trim());
+          if (!isProcessLive2(ownerPid)) {
+            await rm7(lockPath, { force: true }).catch(() => {
+            });
+            continue;
+          }
+        } catch {
+        }
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    }
+    if (!acquired) {
+      throw new Error("Timed out acquiring TreeCache write lock");
+    }
+    try {
+      return await fn();
     } finally {
-      await rm7(tmpPath, { force: true }).catch(() => {
+      await rm7(lockPath, { force: true }).catch(() => {
       });
     }
   }
-  async #ensureCacheDir() {
-    await mkdir6(this.root, { recursive: true, mode: 448 });
-    await assertSafeOwnedDir(this.root);
-    await mkdir6(this.cacheDir, { recursive: true, mode: 448 });
-    await assertSafeOwnedDir(this.cacheDir);
-    await chmod(this.cacheDir, 448);
-  }
-  async #pruneStaleTempFiles() {
+  async #pruneStaleTempFiles(resolvedCacheDir = this.cacheDir) {
     let entries;
     try {
-      entries = await readdir5(this.cacheDir, { withFileTypes: true });
+      entries = await readdir5(resolvedCacheDir, { withFileTypes: true });
     } catch {
       return;
     }
@@ -31439,7 +31640,7 @@ var TreeCache = class {
       if (!entry.name.startsWith(".tmp-")) continue;
       const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
       if (!isProcessLive2(pid)) {
-        await rm7(path8.join(this.cacheDir, entry.name), {
+        await rm7(path8.join(resolvedCacheDir, entry.name), {
           recursive: true,
           force: true
         }).catch(() => {
@@ -31447,12 +31648,12 @@ var TreeCache = class {
       }
     }
   }
-  async #otherEntryBytes(replacingFile) {
+  async #otherEntryBytes(replacingFile, resolvedCacheDir = this.cacheDir) {
     let total = 0;
     for (const name of [SKILL_INDEX_CACHE_FILE, ARBOR_CACHE_FILE]) {
       if (name === replacingFile) continue;
       try {
-        const entryStat = await lstat7(path8.join(this.cacheDir, name));
+        const entryStat = await lstat7(path8.join(resolvedCacheDir, name));
         if (entryStat.isFile()) total += entryStat.size;
       } catch {
       }
@@ -31460,14 +31661,30 @@ var TreeCache = class {
     return total;
   }
 };
-async function assertSafeOwnedDir(dirPath) {
-  const dirStat = await lstat7(dirPath);
-  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-    throw new Error(`Tree cache directory is not a regular directory: ${dirPath}`);
+async function assertSameDirectoryInode(dirPath, expected) {
+  const current = await lstat7(dirPath);
+  if (current.isSymbolicLink() || !current.isDirectory() || current.dev !== expected.dev || current.ino !== expected.ino) {
+    throw new Error(`Tree cache directory was replaced during write: ${dirPath}`);
   }
-  if (typeof process.getuid === "function" && dirStat.uid !== process.getuid()) {
-    throw new Error(`Tree cache directory is not owned by current user: ${dirPath}`);
+}
+async function serializeInProcess(key, fn) {
+  const prev = inProcessWriteQueues.get(key) ?? Promise.resolve();
+  const next = prev.catch(() => {
+  }).then(fn);
+  inProcessWriteQueues.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (inProcessWriteQueues.get(key) === next) {
+      inProcessWriteQueues.delete(key);
+    }
   }
+}
+function darwinAlias2(value) {
+  if (process.platform !== "darwin") return value;
+  if (value === "/tmp" || value.startsWith("/tmp/")) return `/private${value}`;
+  if (value === "/var" || value.startsWith("/var/")) return `/private${value}`;
+  return value;
 }
 function isPlainObject5(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -31547,6 +31764,7 @@ function candidatePaths2() {
 async function resolveIndex(options = {}) {
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
+  const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
   if (source === void 0) {
     const configured = resolveSkillSource({
       env: environment,
@@ -31555,10 +31773,10 @@ async function resolveIndex(options = {}) {
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
-    if (!configured.legacy && sameSource(configured.sourceUrl, DEFAULT_SKILL_SOURCE)) {
-      return resolveDefaultTreeIndex(options, environment);
+    if (!configured.legacy && (sameSource(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(configured.sourceUrl, canonicalTreeBaseUrl))) {
+      return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
     }
-    return fetchIndex(configured.sourceUrl, environment, fetchFn);
+    return loadResolvedSource(configured, configured.sourceUrl);
   }
   const requested = source.trim();
   if (requested.length === 0) {
@@ -31569,8 +31787,8 @@ async function resolveIndex(options = {}) {
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   const expanded = expandSource(requested);
-  if (sameSource(expanded, DEFAULT_SKILL_SOURCE)) {
-    return resolveDefaultTreeIndex(options, environment);
+  if (sameSource(expanded, DEFAULT_SKILL_SOURCE) || sameSource(expanded, canonicalTreeBaseUrl)) {
+    return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
 }
@@ -31629,11 +31847,21 @@ async function fetchJsonWithTimeout(url, fetchFn, timeoutMs) {
   timeoutSignal.addEventListener("abort", onAbort, { once: true });
   let timer;
   try {
-    const response = await Promise.race([
-      fetchFn(url, {
-        headers: { accept: "application/json" },
-        signal: controller.signal
-      }),
+    return await Promise.race([
+      (async () => {
+        const response = await fetchFn(url, {
+          headers: { accept: "application/json" },
+          signal: controller.signal
+        });
+        if (!response) return null;
+        if (response.status === 404) {
+          return { status: 404, raw: "", json: void 0 };
+        }
+        if (!response.ok) return null;
+        const raw = await response.text();
+        const json = JSON.parse(raw);
+        return { status: response.status, raw, json };
+      })(),
       new Promise((_, reject) => {
         timer = setTimeout(() => {
           controller.abort();
@@ -31641,14 +31869,6 @@ async function fetchJsonWithTimeout(url, fetchFn, timeoutMs) {
         }, timeoutMs);
       })
     ]);
-    if (!response) return null;
-    if (response.status === 404) {
-      return { status: 404, raw: "", json: void 0 };
-    }
-    if (!response.ok) return null;
-    const raw = await response.text();
-    const json = JSON.parse(raw);
-    return { status: response.status, raw, json };
   } catch {
     return null;
   } finally {
@@ -31656,7 +31876,10 @@ async function fetchJsonWithTimeout(url, fetchFn, timeoutMs) {
     timeoutSignal.removeEventListener("abort", onAbort);
   }
 }
-async function resolveDefaultTreeIndex(options, environment) {
+function isCanonicalTreeIndex(index, treeBaseUrl = DEFAULT_SKILL_SOURCE) {
+  return (sameSource(index.source, DEFAULT_SKILL_SOURCE) || sameSource(index.source, treeBaseUrl)) && Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"));
+}
+async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resolveCanonicalTreeBaseUrl(environment)) {
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(environment);
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -31665,14 +31888,14 @@ async function resolveDefaultTreeIndex(options, environment) {
     now
   });
   try {
-    const prebuiltUrl = `${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`;
+    const prebuiltUrl = `${treeBaseUrl}/graph/arbor/skill-index.json`;
     const prebuiltRes = await fetchJsonWithTimeout(prebuiltUrl, fetchFn, timeoutMs);
     if (prebuiltRes && prebuiltRes.status === 200) {
       assertSkillIndex(prebuiltRes.json);
-      await cache.writeSkillIndex(prebuiltRes.json, DEFAULT_SKILL_SOURCE).catch(() => false);
+      await cache.writeSkillIndex(prebuiltRes.json, treeBaseUrl).catch(() => false);
       return {
         index: prebuiltRes.json,
-        source: DEFAULT_SKILL_SOURCE,
+        source: treeBaseUrl,
         origin: "fetched",
         sourceKind: "tree",
         canonicalTree: true,
@@ -31680,7 +31903,7 @@ async function resolveDefaultTreeIndex(options, environment) {
       };
     }
     if (prebuiltRes && prebuiltRes.status === 404) {
-      const namedUrl = `${DEFAULT_SKILL_SOURCE}/graph/named/index.json`;
+      const namedUrl = `${treeBaseUrl}/graph/named/index.json`;
       const namedRes = await fetchJsonWithTimeout(namedUrl, fetchFn, timeoutMs);
       if (namedRes && namedRes.status === 200) {
         const validated = namedRegistrySchema.safeParse(namedRes.json);
@@ -31698,17 +31921,17 @@ async function resolveDefaultTreeIndex(options, environment) {
               buckets,
               ...awaitingClassification ? { awaitingClassification } : {}
             },
-            source: DEFAULT_SKILL_SOURCE,
+            source: treeBaseUrl,
             sourceDigest: sha2562(namedRes.raw),
             builderVersion: "live-tree-named",
             generatedAt: validated.data.generatedAt ?? now().toISOString(),
             sourceWorkflow: "gaia-skill-tree/live-named"
           });
           assertSkillIndex(built);
-          await cache.writeSkillIndex(built, DEFAULT_SKILL_SOURCE).catch(() => false);
+          await cache.writeSkillIndex(built, treeBaseUrl).catch(() => false);
           return {
             index: built,
-            source: DEFAULT_SKILL_SOURCE,
+            source: treeBaseUrl,
             origin: "fetched",
             sourceKind: "tree",
             canonicalTree: true,
@@ -31726,7 +31949,7 @@ async function resolveDefaultTreeIndex(options, environment) {
       if (local.kind === "local-tree") {
         return {
           index: local.index,
-          source: DEFAULT_SKILL_SOURCE,
+          source: treeBaseUrl,
           origin: "committed",
           sourceKind: "local-tree",
           canonicalTree: true,
@@ -31739,10 +31962,10 @@ async function resolveDefaultTreeIndex(options, environment) {
   }
   try {
     const cached4 = await cache.readSkillIndex();
-    if (cached4 && sameSource(cached4.source, DEFAULT_SKILL_SOURCE)) {
+    if (cached4 && (sameSource(cached4.source, treeBaseUrl) || sameSource(cached4.source, DEFAULT_SKILL_SOURCE))) {
       return {
         index: cached4.index,
-        source: DEFAULT_SKILL_SOURCE,
+        source: treeBaseUrl,
         origin: "committed",
         sourceKind: "tree",
         canonicalTree: true,
@@ -31753,12 +31976,13 @@ async function resolveDefaultTreeIndex(options, environment) {
   } catch {
   }
   const bundled = await loadCommittedIndex();
+  const canonicalBundled = isCanonicalTreeIndex(bundled, treeBaseUrl);
   return {
     index: bundled,
     source: bundled.source,
     origin: "committed",
-    sourceKind: "tree",
-    canonicalTree: true,
+    sourceKind: canonicalBundled ? "tree" : "unknown",
+    canonicalTree: canonicalBundled,
     readPath: "bundled-last-resort"
   };
 }
@@ -31767,6 +31991,9 @@ async function fetchIndex(sourceUrl, env, fetchFn) {
     env: { ...env, SKILL_SOURCE: sourceUrl },
     ...fetchFn ? { fetchFn } : {}
   });
+  return loadResolvedSource(resolution, sourceUrl);
+}
+async function loadResolvedSource(resolution, requestedLabel) {
   if (resolution.kind === "local" && resolution.localPath) {
     return resolveLocalSourceIndex(resolution.localPath);
   }
@@ -31775,7 +32002,7 @@ async function fetchIndex(sourceUrl, env, fetchFn) {
     snapshot = await resolution.source.load();
   } catch (error2) {
     throw new GaiaDataError(
-      `Could not resolve source '${sourceUrl}': ${error2 instanceof Error ? error2.message : String(error2)}`
+      `Could not resolve source '${requestedLabel}': ${error2 instanceof Error ? error2.message : String(error2)}`
     );
   }
   return {
@@ -32020,18 +32247,20 @@ function normalizeRelative(value) {
 function describe3(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
-async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ new Date(), corpusSource = index.source) {
+async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ new Date(), corpusSource = index.source, options = {}) {
   const arborDir = join5(treeRoot, "docs", "graph", "arbor");
-  let arborDirStat;
-  try {
-    arborDirStat = await lstat8(arborDir);
-  } catch {
+  const traversalCheck = await checkRegularDirectoryChain(treeRoot, [
+    "docs",
+    "graph",
+    "arbor"
+  ]);
+  if (traversalCheck === "missing") {
     return {
       publication: unavailableArborPublication(),
       identity: { context: null, problem: null, sha256: null }
     };
   }
-  if (arborDirStat.isSymbolicLink() || !arborDirStat.isDirectory()) {
+  if (traversalCheck === "invalid") {
     return {
       publication: {
         ...unavailableArborPublication([
@@ -32046,14 +32275,25 @@ async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ n
     };
   }
   const publication = await readArborPublicationDir(arborDir);
-  const revision = resolvePinRevision(index);
-  if (!revision || publication.state !== "loaded") {
+  if (publication.state !== "loaded") {
     return {
       publication,
       identity: { context: null, problem: null, sha256: null }
     };
   }
-  const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
+  const verifiedLocalIndex = await readVerifiedLocalCheckoutIndex(
+    treeRoot,
+    index,
+    options.trustedLocalIndex === true
+  );
+  const revision = verifiedLocalIndex ? resolvePinRevision(verifiedLocalIndex) : null;
+  if (!revision || !verifiedLocalIndex) {
+    return {
+      publication,
+      identity: { context: null, problem: null, sha256: null }
+    };
+  }
+  const docById = new Map(verifiedLocalIndex.docs.map((doc) => [doc.id, doc]));
   const skills = /* @__PURE__ */ Object.create(null);
   let resolvedCount = 0;
   let unresolvedCount = 0;
@@ -32089,7 +32329,7 @@ async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ n
     routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
     capturedAt: now().toISOString(),
     counts: {
-      indexed: index.docs.length,
+      indexed: verifiedLocalIndex.docs.length,
       resolved: resolvedCount,
       unresolved: unresolvedCount
     },
@@ -32114,13 +32354,17 @@ async function resolveArborForIndex(resolved, options = {}) {
       readPath: "bundled-last-resort"
     };
   }
-  if (resolved.canonicalTree === false || !sameSource(resolved.source, DEFAULT_SKILL_SOURCE)) {
+  const env = options.env ?? process.env;
+  const treeBaseUrl = resolveCanonicalTreeBaseUrl(env);
+  const isDefaultCanonicalSource = resolved.canonicalTree !== false && (sameSource(resolved.source, DEFAULT_SKILL_SOURCE) || sameSource(resolved.source, treeBaseUrl));
+  if (!isDefaultCanonicalSource) {
     if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
       const local = await loadLocalTreeArbor(
         resolved.localTreeRoot,
         resolved.index,
         options.now,
-        resolved.source
+        resolved.source,
+        { trustedLocalIndex: true }
       );
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
@@ -32132,18 +32376,6 @@ async function resolveArborForIndex(resolved, options = {}) {
       readPath: resolved.readPath ?? "explicit-source"
     };
   }
-  if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
-    const local = await loadLocalTreeArbor(
-      resolved.localTreeRoot,
-      resolved.index,
-      options.now,
-      resolved.source
-    );
-    if (local.publication.state === "loaded") {
-      return { ...local, readPath: "local-tree" };
-    }
-  }
-  const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(env);
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -32151,7 +32383,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     env,
     now
   });
-  const live = await fetchLiveArborPublication(DEFAULT_SKILL_SOURCE, {
+  const live = await fetchLiveArborPublication(treeBaseUrl, {
     fetchFn,
     timeoutMs,
     cache
@@ -32159,14 +32391,16 @@ async function resolveArborForIndex(resolved, options = {}) {
   if (live) {
     return { ...live, readPath: "live-http" };
   }
-  const localTreePath = (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
+  const localTreePath = resolved.localTreeRoot ?? (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
   if (localTreePath) {
     try {
+      const trustedLocalIndex = resolved.readPath === "local-tree" && resolved.localTreeRoot !== void 0 && resolved.localTreeRoot === localTreePath;
       const local = await loadLocalTreeArbor(
         localTreePath,
         resolved.index,
         now,
-        resolved.source
+        resolved.source,
+        { trustedLocalIndex }
       );
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
@@ -32176,7 +32410,7 @@ async function resolveArborForIndex(resolved, options = {}) {
   }
   try {
     const cached4 = await cache.readArborPublication();
-    if (cached4 && sameSource(cached4.source, DEFAULT_SKILL_SOURCE) && cached4.publication.state === "loaded") {
+    if (cached4 && (sameSource(cached4.source, treeBaseUrl) || sameSource(cached4.source, DEFAULT_SKILL_SOURCE)) && cached4.publication.state === "loaded") {
       return {
         publication: cached4.publication,
         identity: cached4.identity ? {
@@ -32279,6 +32513,46 @@ function resolvePinRevision(index) {
   }
   return null;
 }
+async function checkRegularDirectoryChain(root, segments) {
+  let rootStat;
+  try {
+    rootStat = await lstat8(root);
+  } catch (error2) {
+    return error2.code === "ENOENT" ? "missing" : "invalid";
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return "invalid";
+  let current = root;
+  for (let i = 0; i < segments.length; i++) {
+    current = join5(current, segments[i]);
+    let st;
+    try {
+      st = await lstat8(current);
+    } catch (error2) {
+      if (error2.code === "ENOENT") {
+        return "missing";
+      }
+      return "invalid";
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) {
+      return "invalid";
+    }
+  }
+  return "ok";
+}
+async function readVerifiedLocalCheckoutIndex(treeRoot, fallbackIndex, trustedLocalIndex) {
+  if (trustedLocalIndex) {
+    return fallbackIndex;
+  }
+  const indexPath = join5(treeRoot, "docs", "graph", "arbor", "skill-index.json");
+  try {
+    const raw = await readConfinedFile(treeRoot, indexPath);
+    const parsed = JSON.parse(raw.toString("utf8"));
+    assertSkillIndex(parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 function extractNamedMdGithubUrl(markdown) {
   const lines = markdown.split(/\r?\n/u);
   if (lines[0]?.trim() !== "---") return null;
@@ -32316,6 +32590,7 @@ var GaiaService = class {
   #maxDataAgeMs;
   #serverVersion;
   #sourceUrl;
+  #legacySource;
   #installabilityAdapter;
   #env;
   #fetchFn;
@@ -32328,6 +32603,7 @@ var GaiaService = class {
     this.#maxDataAgeMs = options.maxDataAgeMs ?? DEFAULT_MAX_DATA_AGE_MS;
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
+    this.#legacySource = options.legacySource === true;
     this.#installabilityAdapter = options.installabilityAdapter;
     this.#env = options.env;
     this.#fetchFn = options.fetchFn;
@@ -32363,28 +32639,32 @@ var GaiaService = class {
         await resolveLocalSourceIndex(this.#sourceUrl, this.#now)
       );
     }
-    if (this.#sourceUrl !== void 0 && sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE)) {
+    const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
+    if (this.#sourceUrl !== void 0 && !this.#legacySource && (sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(this.#sourceUrl, treeBaseUrl))) {
       if (this.#source instanceof InMemoryGaiaRegistrySource && this.#fetchFn === void 0) {
         const committed2 = await loadCommittedIndex();
+        const canonicalBundled = isCanonicalTreeIndex(committed2, treeBaseUrl);
         return this.#decorateInstallability({
           index: committed2,
           source: committed2.source,
           origin: "committed",
-          sourceKind: "tree",
-          canonicalTree: true,
+          sourceKind: canonicalBundled ? "tree" : "unknown",
+          canonicalTree: canonicalBundled,
           readPath: "bundled-last-resort"
         });
       }
-      return this.#decorateInstallability(
-        await resolveIndex({
-          env: this.#env,
-          fetchFn: this.#fetchFn,
-          timeoutMs: this.#timeoutMs,
-          localTreePath: this.#localTreePath,
-          treeCache: this.#treeCache,
-          now: this.#now
-        })
-      );
+      if (this.#source instanceof HttpGaiaRegistrySource) {
+        return this.#decorateInstallability(
+          await resolveIndex({
+            env: this.#env,
+            fetchFn: this.#fetchFn,
+            timeoutMs: this.#timeoutMs,
+            localTreePath: this.#localTreePath,
+            treeCache: this.#treeCache,
+            now: this.#now
+          })
+        );
+      }
     }
     const snapshot = await this.#source.load();
     const sourceUrl = this.#sourceUrl ?? snapshot.source.rootUrl ?? snapshot.source.namedUrl;
@@ -32393,7 +32673,7 @@ var GaiaService = class {
       source: sourceUrl,
       origin: "fetched",
       sourceKind: snapshot.source.kind,
-      canonicalTree: snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
+      canonicalTree: snapshot.source.kind === "tree" && (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(sourceUrl, treeBaseUrl)),
       readPath: this.#source instanceof InMemoryGaiaRegistrySource ? "in-memory" : "explicit-source"
     });
   }
@@ -32403,7 +32683,7 @@ var GaiaService = class {
    */
   async resolveArbor(resolved) {
     const isTestDoubleSource = !(this.#source instanceof HttpGaiaRegistrySource) && !(this.#source instanceof GithubFleetSource) && !(this.#source instanceof LocalDirectoryGaiaRegistrySource);
-    const offlineBundledOnly = isTestDoubleSource && this.#fetchFn === void 0;
+    const offlineBundledOnly = isTestDoubleSource && this.#fetchFn === void 0 && (resolved.readPath === "bundled-last-resort" || resolved.readPath === "in-memory");
     return resolveArborForIndex(resolved, {
       env: this.#env,
       fetchFn: this.#fetchFn,
@@ -33070,11 +33350,12 @@ function errorMessage6(error2) {
 
 // packages/skill-summon/src/configured-service.ts
 function createConfiguredService(options = {}) {
-  const { source, sourceUrl } = resolveSkillSource(options);
+  const { source, sourceUrl, legacy } = resolveSkillSource(options);
   const value = (options.env ?? process.env).SKILL_SUMMON_INSTALLABILITY?.trim();
   const configured = value && !/^\$\{[^}]+\}$/u.test(value) ? value : void 0;
   return new GaiaService(source, {
     sourceUrl,
+    legacySource: legacy,
     ...options.env ? { env: options.env } : {},
     ...options.fetchFn ? { fetchFn: options.fetchFn } : {},
     ...options.timeoutMs !== void 0 ? { timeoutMs: options.timeoutMs } : {},
@@ -33270,16 +33551,16 @@ function renderSummonCard(skill, ranking) {
     }
     if (!skill.retrieval.classified) {
       lines.push(
-        "  Classification: the tree has not filed this skill under a generic node yet \u2014 it is indexed, but its bucket and trust context are missing."
+        ranking.readPath === "bundled-last-resort" ? "  Classification: the bundled last-resort snapshot does not file this skill under a generic node \u2014 it is indexed, but its bucket and trust context are missing." : "  Classification: the tree has not filed this skill under a generic node yet \u2014 it is indexed, but its bucket and trust context are missing."
       );
     }
     if (skill.retrieval.enrichmentStatus === "unenriched") {
       lines.push(
-        "  Enrichment: unenriched \u2014 ranked on its own Tree fields without retrieval expansions."
+        ranking.readPath === "bundled-last-resort" ? "  Enrichment: unenriched \u2014 ranked on its own bundled last-resort snapshot fields without retrieval expansions." : "  Enrichment: unenriched \u2014 ranked on its own Tree fields without retrieval expansions."
       );
     } else if (skill.retrieval.enrichmentStatus === "stale") {
       lines.push(
-        "  Enrichment: stale \u2014 retrieval expansions predate the skill's current Tree text."
+        ranking.readPath === "bundled-last-resort" ? "  Enrichment: stale \u2014 retrieval expansions predate the skill's current bundled last-resort snapshot text." : "  Enrichment: stale \u2014 retrieval expansions predate the skill's current Tree text."
       );
     }
   }
@@ -39365,7 +39646,8 @@ async function executePropose(session, rawArgs, options) {
 import { lstat as lstat14 } from "node:fs/promises";
 
 // packages/skill-summon/src/summon/summon.ts
-import { lstat as lstat13, readFile as readFile6, stat as stat4 } from "node:fs/promises";
+import { createHash as createHash9 } from "node:crypto";
+import { lstat as lstat13, readFile as readFile6, readdir as readdir7, rm as rm8, stat as stat4 } from "node:fs/promises";
 import path12 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 
@@ -40016,7 +40298,7 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   const failed = [];
   let succeededComponents = 0;
   let terminalReason;
-  const rootHasOwnSource = Boolean(suiteSkill.links.github);
+  const rootHasOwnSource = Boolean(suiteSkill.links.github) || Boolean(ctx.localSkillPaths?.has(suiteSkill.id));
   let pinnedRootCommit;
   if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
     const rootPreflight = await inspectSinglePayload(suiteSkill, ctx, (commit) => {
@@ -40498,7 +40780,21 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
     );
     if (payloadGate) return payloadGate;
   }
-  if (!mode.materialize) return null;
+  if (!mode.materialize) {
+    let dirDigest;
+    try {
+      dirDigest = await computeLocalSkillDirDigest(confinedRoot, localSkillDir);
+    } catch (error2) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not snapshot local suite root '${skill.id}': ${errorMessage7(error2)}`
+      };
+    }
+    mode.onCommit?.(dirDigest);
+    return null;
+  }
   const safeId = skill.id.replaceAll("/", "__");
   const destDir = path12.join(ctx.session.skillsRoot, safeId);
   let materializeOutcome;
@@ -40512,6 +40808,31 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
       suites: [],
       reason: `Could not materialize ${localSkillDir}: ${errorMessage7(error2)}`
     };
+  }
+  if (mode.pinnedCommit !== void 0) {
+    let materializedDigest;
+    try {
+      materializedDigest = await computeLocalSkillDirDigest(ctx.session.root, destDir);
+    } catch (error2) {
+      await rm8(destDir, { recursive: true, force: true }).catch(() => {
+      });
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not verify materialized local suite root '${skill.id}': ${errorMessage7(error2)}`
+      };
+    }
+    if (materializedDigest !== mode.pinnedCommit) {
+      await rm8(destDir, { recursive: true, force: true }).catch(() => {
+      });
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`
+      };
+    }
   }
   const base = {
     ...installedTrust(skill),
@@ -40545,6 +40866,38 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   };
   await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
   return { ok: true, installed: [installedSkill], suites: [] };
+}
+async function computeLocalSkillDirDigest(confinedRoot, skillDir) {
+  const hash = createHash9("sha256");
+  async function walk(currentDir, relPrefix) {
+    const dirStat = await lstat13(currentDir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      throw new Error(`Not a regular directory: ${currentDir}`);
+    }
+    const entries = (await readdir7(currentDir, { withFileTypes: true })).sort(
+      (a, b) => a.name.localeCompare(b.name)
+    );
+    for (const entry of entries) {
+      if (entry.name === ".git") continue;
+      const fullPath = path12.join(currentDir, entry.name);
+      const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) {
+        throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
+      }
+      if (entry.isDirectory()) {
+        hash.update(`D:${relPath}\0`, "utf8");
+        await walk(fullPath, relPath);
+      } else if (entry.isFile()) {
+        const bytes = await readConfinedFile(confinedRoot, fullPath);
+        hash.update(`F:${relPath}:${bytes.byteLength}\0`, "utf8");
+        hash.update(bytes);
+      } else {
+        throw new Error(`Refusing non-regular entry in skill directory: ${fullPath}`);
+      }
+    }
+  }
+  await walk(skillDir, "");
+  return hash.digest("hex");
 }
 function installedTrust(skill) {
   const publishedTrust = trustFields(skill);
@@ -44995,8 +45348,8 @@ var EMPTY_COMPLETION_RESULT = {
 
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants6 } from "node:fs";
-import { createHash as createHash9 } from "node:crypto";
-import { mkdtemp as mkdtemp3, lstat as lstat15, open as open6, rm as rm8 } from "node:fs/promises";
+import { createHash as createHash10 } from "node:crypto";
+import { mkdtemp as mkdtemp3, lstat as lstat15, open as open6, rm as rm9 } from "node:fs/promises";
 import { tmpdir as tmpdir5 } from "node:os";
 import path13 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
@@ -45136,7 +45489,7 @@ function verifyResourceContent(uri, content, manifest) {
   if (bytes.byteLength > MAX_RESOURCE_BYTES) {
     throw new Error(`Skill resource exceeds ${MAX_RESOURCE_BYTES} bytes: ${uri}`);
   }
-  if (manifest && (bytes.byteLength !== manifest.size || `sha256:${createHash9("sha256").update(bytes).digest("hex")}` !== manifest.digest)) {
+  if (manifest && (bytes.byteLength !== manifest.size || `sha256:${createHash10("sha256").update(bytes).digest("hex")}` !== manifest.digest)) {
     throw new Error(`Skill resource failed manifest verification: ${uri}`);
   }
 }
@@ -45288,7 +45641,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
       await handle.close();
     }
   } finally {
-    await rm8(root, { recursive: true, force: true });
+    await rm9(root, { recursive: true, force: true });
   }
 }
 function safeRelativePath(value, label, allowEmpty = false) {

@@ -32,6 +32,10 @@ const SKILL_INDEX_CACHE_SCHEMA = "gaia.tree-cache-index/v1" as const;
 const ARBOR_CACHE_SCHEMA = "gaia.tree-cache-arbor/v1" as const;
 const SKILL_INDEX_CACHE_FILE = "skill-index.json";
 const ARBOR_CACHE_FILE = "arbor-publication.json";
+const WRITE_LOCK_FILE = ".write.lock";
+const DARWIN_O_NOFOLLOW_ANY = 0x20000000;
+
+const inProcessWriteQueues = new Map<string, Promise<unknown>>();
 
 export type CachedSkillIndex = Readonly<{
   cachedAt: string;
@@ -196,50 +200,221 @@ export class TreeCache {
     if (this.maxBytes === 0 || content.byteLength > this.maxBytes) {
       return false;
     }
-    await this.#ensureCacheDir();
-    await this.#pruneStaleTempFiles();
-
-    const otherBytes = await this.#otherEntryBytes(fileName);
-    if (otherBytes + content.byteLength > this.maxBytes) {
-      return false;
-    }
-
-    const targetPath = path.join(this.cacheDir, fileName);
-    const tmpPath = path.join(
-      this.cacheDir,
-      `.tmp-${process.pid}-${randomUUID()}`,
-    );
-    try {
-      const handle = await open(
-        tmpPath,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
-        0o600,
-      );
+    const resolvedCacheDir = darwinAlias(path.resolve(this.cacheDir));
+    return await serializeInProcess(resolvedCacheDir, async () => {
+      const dirHandle = await this.#ensureVerifiedCacheDir();
       try {
-        await handle.writeFile(content);
+        const dirStat = await dirHandle.stat();
+        return await this.#withCrossProcessLock(dirHandle.fd, resolvedCacheDir, async () => {
+          await this.#pruneStaleTempFiles(resolvedCacheDir);
+
+          const otherBytes = await this.#otherEntryBytes(fileName, resolvedCacheDir);
+          if (otherBytes + content.byteLength > this.maxBytes) {
+            return false;
+          }
+
+          const targetPath = path.join(resolvedCacheDir, fileName);
+          const tmpName = `.tmp-${process.pid}-${randomUUID()}`;
+          const tmpPath = path.join(resolvedCacheDir, tmpName);
+          try {
+            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
+            const openTarget =
+              process.platform === "linux"
+                ? `/proc/self/fd/${dirHandle.fd}/${tmpName}`
+                : tmpPath;
+            const openFlags =
+              constants.O_WRONLY |
+              constants.O_CREAT |
+              constants.O_EXCL |
+              constants.O_NOFOLLOW;
+            const handle = await open(openTarget, openFlags, 0o600);
+            try {
+              const handleStat = await handle.stat();
+              const pathStat = await lstat(openTarget);
+              if (
+                !handleStat.isFile() ||
+                pathStat.isSymbolicLink() ||
+                handleStat.dev !== pathStat.dev ||
+                handleStat.ino !== pathStat.ino
+              ) {
+                throw new Error(`Refusing unexpected temp file inode at ${tmpPath}`);
+              }
+              await handle.chmod(0o600);
+              await handle.writeFile(content);
+            } finally {
+              await handle.close();
+            }
+            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
+            const renameFrom =
+              process.platform === "linux"
+                ? `/proc/self/fd/${dirHandle.fd}/${tmpName}`
+                : tmpPath;
+            const renameTo =
+              process.platform === "linux"
+                ? `/proc/self/fd/${dirHandle.fd}/${fileName}`
+                : targetPath;
+            await rename(renameFrom, renameTo);
+            await assertSameDirectoryInode(resolvedCacheDir, dirStat);
+
+            const totalAfter =
+              (await this.#otherEntryBytes(fileName, resolvedCacheDir)) + content.byteLength;
+            if (totalAfter > this.maxBytes) {
+              await rm(renameTo, { force: true }).catch(() => {});
+              return false;
+            }
+            return true;
+          } finally {
+            await rm(tmpPath, { force: true }).catch(() => {});
+          }
+        });
       } finally {
-        await handle.close();
+        await dirHandle.close();
       }
-      await chmod(tmpPath, 0o600);
-      await rename(tmpPath, targetPath);
-      return true;
-    } finally {
-      await rm(tmpPath, { force: true }).catch(() => {});
+    });
+  }
+
+  async #ensureVerifiedCacheDir(): Promise<Awaited<ReturnType<typeof open>>> {
+    // Reject symlinks in EVERY ancestor component from / down to cacheDir,
+    // creating missing components under root one level at a time with 0o700.
+    const canonicalRoot = darwinAlias(path.resolve(this.root));
+    const rootParts = canonicalRoot.split("/").filter(Boolean);
+    if (rootParts.length === 0) {
+      throw new Error(`Invalid tree cache root: ${this.root}`);
+    }
+    const allParts = [...rootParts, TREE_CACHE_DIR_NAME];
+    const handles: Array<Awaited<ReturnType<typeof open>>> = [];
+    try {
+      let currentPath = "";
+      let parentHandle: Awaited<ReturnType<typeof open>> | undefined;
+      if (process.platform === "linux") {
+        parentHandle = await open(
+          "/",
+          constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+        );
+        handles.push(parentHandle);
+      }
+
+      for (let i = 0; i < allParts.length; i++) {
+        const part = allParts[i]!;
+        currentPath += `/${part}`;
+        const isManagedTarget = i >= rootParts.length - 1;
+        const stepTarget =
+          process.platform === "linux" && parentHandle
+            ? `/proc/self/fd/${parentHandle.fd}/${part}`
+            : currentPath;
+
+        let st;
+        try {
+          st = await lstat(stepTarget);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+          await mkdir(stepTarget, { mode: 0o700 });
+          st = await lstat(stepTarget);
+        }
+        if (st.isSymbolicLink() || !st.isDirectory()) {
+          throw new Error(
+            `Tree cache path component is not a regular directory: ${currentPath}`,
+          );
+        }
+
+        const dirFlags =
+          constants.O_RDONLY |
+          constants.O_DIRECTORY |
+          constants.O_NOFOLLOW;
+        const h = await open(stepTarget, dirFlags);
+        handles.push(h);
+        const fdStat = await h.stat();
+        if (
+          !fdStat.isDirectory() ||
+          fdStat.dev !== st.dev ||
+          fdStat.ino !== st.ino
+        ) {
+          throw new Error(
+            `Tree cache directory changed during traversal: ${currentPath}`,
+          );
+        }
+        if (
+          isManagedTarget &&
+          typeof process.getuid === "function" &&
+          fdStat.uid !== process.getuid()
+        ) {
+          throw new Error(
+            `Tree cache directory is not owned by current user: ${currentPath}`,
+          );
+        }
+        if (i === allParts.length - 1) {
+          await h.chmod(0o700);
+        }
+        parentHandle = h;
+      }
+
+      const finalHandle = handles.pop()!;
+      await Promise.all(handles.map((h) => h.close()));
+      return finalHandle;
+    } catch (err) {
+      await Promise.all(handles.map((h) => h.close()));
+      throw err;
     }
   }
 
-  async #ensureCacheDir(): Promise<void> {
-    await mkdir(this.root, { recursive: true, mode: 0o700 });
-    await assertSafeOwnedDir(this.root);
-    await mkdir(this.cacheDir, { recursive: true, mode: 0o700 });
-    await assertSafeOwnedDir(this.cacheDir);
-    await chmod(this.cacheDir, 0o700);
+  async #withCrossProcessLock<T>(
+    dirFd: number,
+    resolvedCacheDir: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    const lockPath =
+      process.platform === "linux"
+        ? `/proc/self/fd/${dirFd}/${WRITE_LOCK_FILE}`
+        : path.join(resolvedCacheDir, WRITE_LOCK_FILE);
+    const lockFlags =
+      constants.O_WRONLY |
+      constants.O_CREAT |
+      constants.O_EXCL |
+      constants.O_NOFOLLOW;
+    let acquired = false;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const lh = await open(lockPath, lockFlags, 0o600);
+        try {
+          await lh.writeFile(`${process.pid}\n`, "utf8");
+        } finally {
+          await lh.close();
+        }
+        acquired = true;
+        break;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+        try {
+          const raw = await readConfinedFile(
+            resolvedCacheDir,
+            path.join(resolvedCacheDir, WRITE_LOCK_FILE),
+            { maxBytes: 64, requireCurrentOwner: true },
+          );
+          const ownerPid = Number(raw.toString("utf8").trim());
+          if (!isProcessLive(ownerPid)) {
+            await rm(lockPath, { force: true }).catch(() => {});
+            continue;
+          }
+        } catch {
+          // Wait briefly if lock is mid-write.
+        }
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    }
+    if (!acquired) {
+      throw new Error("Timed out acquiring TreeCache write lock");
+    }
+    try {
+      return await fn();
+    } finally {
+      await rm(lockPath, { force: true }).catch(() => {});
+    }
   }
 
-  async #pruneStaleTempFiles(): Promise<void> {
+  async #pruneStaleTempFiles(resolvedCacheDir: string = this.cacheDir): Promise<void> {
     let entries;
     try {
-      entries = await readdir(this.cacheDir, { withFileTypes: true });
+      entries = await readdir(resolvedCacheDir, { withFileTypes: true });
     } catch {
       return;
     }
@@ -247,7 +422,7 @@ export class TreeCache {
       if (!entry.name.startsWith(".tmp-")) continue;
       const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
       if (!isProcessLive(pid)) {
-        await rm(path.join(this.cacheDir, entry.name), {
+        await rm(path.join(resolvedCacheDir, entry.name), {
           recursive: true,
           force: true,
         }).catch(() => {});
@@ -255,12 +430,15 @@ export class TreeCache {
     }
   }
 
-  async #otherEntryBytes(replacingFile: string): Promise<number> {
+  async #otherEntryBytes(
+    replacingFile: string,
+    resolvedCacheDir: string = this.cacheDir,
+  ): Promise<number> {
     let total = 0;
     for (const name of [SKILL_INDEX_CACHE_FILE, ARBOR_CACHE_FILE]) {
       if (name === replacingFile) continue;
       try {
-        const entryStat = await lstat(path.join(this.cacheDir, name));
+        const entryStat = await lstat(path.join(resolvedCacheDir, name));
         if (entryStat.isFile()) total += entryStat.size;
       } catch {
         // Absent or unreadable sibling does not reserve capacity.
@@ -274,14 +452,42 @@ export function treeCacheRoot(root?: string): string {
   return path.join(root ?? payloadCacheRoot(), TREE_CACHE_DIR_NAME);
 }
 
-async function assertSafeOwnedDir(dirPath: string): Promise<void> {
-  const dirStat = await lstat(dirPath);
-  if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
-    throw new Error(`Tree cache directory is not a regular directory: ${dirPath}`);
+async function assertSameDirectoryInode(
+  dirPath: string,
+  expected: { dev: number; ino: number },
+): Promise<void> {
+  const current = await lstat(dirPath);
+  if (
+    current.isSymbolicLink() ||
+    !current.isDirectory() ||
+    current.dev !== expected.dev ||
+    current.ino !== expected.ino
+  ) {
+    throw new Error(`Tree cache directory was replaced during write: ${dirPath}`);
   }
-  if (typeof process.getuid === "function" && dirStat.uid !== process.getuid()) {
-    throw new Error(`Tree cache directory is not owned by current user: ${dirPath}`);
+}
+
+async function serializeInProcess<T>(
+  key: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const prev = inProcessWriteQueues.get(key) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  inProcessWriteQueues.set(key, next);
+  try {
+    return await next;
+  } finally {
+    if (inProcessWriteQueues.get(key) === next) {
+      inProcessWriteQueues.delete(key);
+    }
   }
+}
+
+function darwinAlias(value: string): string {
+  if (process.platform !== "darwin") return value;
+  if (value === "/tmp" || value.startsWith("/tmp/")) return `/private${value}`;
+  if (value === "/var" || value.startsWith("/var/")) return `/private${value}`;
+  return value;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

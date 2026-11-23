@@ -57,18 +57,35 @@ export async function readConfinedFile(
     ) {
       throw new Error("Refusing file not owned by current user");
     }
-    if (options.maxBytes !== undefined && fileStat.size > options.maxBytes) {
-      throw new Error(
-        `Confined file exceeds maximum allowed size (${fileStat.size} > ${options.maxBytes})`,
-      );
+    if (options.maxBytes !== undefined) {
+      if (!Number.isFinite(options.maxBytes) || options.maxBytes < 0) {
+        throw new Error(`Invalid maxBytes limit: ${options.maxBytes}`);
+      }
+      if (fileStat.size > options.maxBytes) {
+        throw new Error(
+          `Confined file exceeds maximum allowed size (${fileStat.size} > ${options.maxBytes})`,
+        );
+      }
+      const maxAllowed = Math.floor(options.maxBytes);
+      const readLimit = maxAllowed + 1;
+      const chunks: Buffer[] = [];
+      let total = 0;
+      while (total < readLimit) {
+        const chunkLen = Math.min(65_536, readLimit - total);
+        const chunk = Buffer.allocUnsafe(chunkLen);
+        const { bytesRead } = await file.read(chunk, 0, chunkLen, null);
+        if (bytesRead === 0) break;
+        chunks.push(chunk.subarray(0, bytesRead));
+        total += bytesRead;
+      }
+      if (total > maxAllowed) {
+        throw new Error(
+          `Confined file exceeds maximum allowed size (${total} > ${maxAllowed})`,
+        );
+      }
+      return Buffer.concat(chunks, total);
     }
-    const content = await file.readFile();
-    if (options.maxBytes !== undefined && content.byteLength > options.maxBytes) {
-      throw new Error(
-        `Confined file exceeds maximum allowed size (${content.byteLength} > ${options.maxBytes})`,
-      );
-    }
-    return content;
+    return await file.readFile();
   } finally {
     await Promise.all(handles.map((handle) => handle.close()));
   }

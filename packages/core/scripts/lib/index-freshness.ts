@@ -26,6 +26,7 @@ export const FRESHNESS_ISSUE_MARKER =
 export const FRESHNESS_FINGERPRINT_PREFIX =
   "<!-- skill-heaven:retrieval-freshness-fingerprint:" as const;
 export const FRESHNESS_ISSUE_TITLE_PREFIX = "[retrieval-freshness]" as const;
+export const FRESHNESS_TEMPLATE_VERSION = "u10-tree-published-v2" as const;
 
 export type FreshnessReason = "stale_age" | "missing_skills" | "removed_skills";
 
@@ -211,6 +212,7 @@ export function evaluateIndexFreshness({
   const stateFingerprint = createHash("sha256")
     .update(
       JSON.stringify({
+        templateVersion: FRESHNESS_TEMPLATE_VERSION,
         status,
         reasons,
         committedVersion,
@@ -409,7 +411,15 @@ export function planFreshnessIssueAction(
   }
 
   const existingFp = extractFreshnessFingerprint(canonical.body);
-  if (existingFp === rendered.fingerprint && canonical.title === rendered.title) {
+  const existingBody = canonical.body ?? "";
+  const hasCurrentProcedure =
+    existingBody.includes("## Bundled last-resort snapshot refresh procedure") &&
+    !existingBody.includes("build-skill-index.ts");
+  if (
+    existingFp === rendered.fingerprint &&
+    canonical.title === rendered.title &&
+    hasCurrentProcedure
+  ) {
     return {
       kind: "noop",
       reason: "issue_already_up_to_date",

@@ -13,7 +13,12 @@ import {
 } from "skill-zero";
 
 import { flattenNamedSkills, type GaiaRegistrySnapshot, type NamedSkill } from "../domain/types.js";
-import { DEFAULT_SKILL_SOURCE, resolveSkillSource } from "./configured-source.js";
+import {
+  DEFAULT_SKILL_SOURCE,
+  resolveCanonicalTreeBaseUrl,
+  resolveSkillSource,
+  type SkillSourceResolution,
+} from "./configured-source.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
 import { namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
@@ -151,6 +156,7 @@ export async function resolveIndex(
 ): Promise<ResolvedIndex> {
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
+  const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
 
   if (source === undefined) {
     const configured = resolveSkillSource({
@@ -160,10 +166,14 @@ export async function resolveIndex(
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
-    if (!configured.legacy && sameSource(configured.sourceUrl, DEFAULT_SKILL_SOURCE)) {
-      return resolveDefaultTreeIndex(options, environment);
+    if (
+      !configured.legacy &&
+      (sameSource(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
+        sameSource(configured.sourceUrl, canonicalTreeBaseUrl))
+    ) {
+      return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
     }
-    return fetchIndex(configured.sourceUrl, environment, fetchFn);
+    return loadResolvedSource(configured, configured.sourceUrl);
   }
 
   const requested = source.trim();
@@ -175,8 +185,11 @@ export async function resolveIndex(
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   const expanded = expandSource(requested);
-  if (sameSource(expanded, DEFAULT_SKILL_SOURCE)) {
-    return resolveDefaultTreeIndex(options, environment);
+  if (
+    sameSource(expanded, DEFAULT_SKILL_SOURCE) ||
+    sameSource(expanded, canonicalTreeBaseUrl)
+  ) {
+    return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
 }
@@ -253,26 +266,28 @@ export async function fetchJsonWithTimeout(
   timeoutSignal.addEventListener("abort", onAbort, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const response = await Promise.race([
-      fetchFn(url, {
-        headers: { accept: "application/json" },
-        signal: controller.signal,
-      }),
-      new Promise<never>((_, reject) => {
+    return await Promise.race([
+      (async () => {
+        const response = await fetchFn(url, {
+          headers: { accept: "application/json" },
+          signal: controller.signal,
+        });
+        if (!response) return null;
+        if (response.status === 404) {
+          return { status: 404, raw: "", json: undefined };
+        }
+        if (!response.ok) return null;
+        const raw = await response.text();
+        const json = JSON.parse(raw) as unknown;
+        return { status: response.status, raw, json };
+      })(),
+      new Promise<null>((_, reject) => {
         timer = setTimeout(() => {
           controller.abort();
           reject(new Error(`Timed out after ${timeoutMs}ms fetching ${url}`));
         }, timeoutMs);
       }),
     ]);
-    if (!response) return null;
-    if (response.status === 404) {
-      return { status: 404, raw: "", json: undefined };
-    }
-    if (!response.ok) return null;
-    const raw = await response.text();
-    const json = JSON.parse(raw) as unknown;
-    return { status: response.status, raw, json };
   } catch {
     return null;
   } finally {
@@ -281,9 +296,21 @@ export async function fetchJsonWithTimeout(
   }
 }
 
+export function isCanonicalTreeIndex(
+  index: SkillIndex,
+  treeBaseUrl: string = DEFAULT_SKILL_SOURCE,
+): boolean {
+  return (
+    (sameSource(index.source, DEFAULT_SKILL_SOURCE) ||
+      sameSource(index.source, treeBaseUrl)) &&
+    Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"))
+  );
+}
+
 async function resolveDefaultTreeIndex(
   options: ResolveIndexOptions,
   environment: NodeJS.ProcessEnv,
+  treeBaseUrl: string = resolveCanonicalTreeBaseUrl(environment),
 ): Promise<ResolvedIndex> {
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(environment);
@@ -297,14 +324,14 @@ async function resolveDefaultTreeIndex(
 
   // (a) Live canon Tree: prefer `/graph/arbor/skill-index.json`, fall back on 404 to `/graph/named/index.json`.
   try {
-    const prebuiltUrl = `${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`;
+    const prebuiltUrl = `${treeBaseUrl}/graph/arbor/skill-index.json`;
     const prebuiltRes = await fetchJsonWithTimeout(prebuiltUrl, fetchFn, timeoutMs);
     if (prebuiltRes && prebuiltRes.status === 200) {
       assertSkillIndex(prebuiltRes.json);
-      await cache.writeSkillIndex(prebuiltRes.json, DEFAULT_SKILL_SOURCE).catch(() => false);
+      await cache.writeSkillIndex(prebuiltRes.json, treeBaseUrl).catch(() => false);
       return {
         index: prebuiltRes.json,
-        source: DEFAULT_SKILL_SOURCE,
+        source: treeBaseUrl,
         origin: "fetched",
         sourceKind: "tree",
         canonicalTree: true,
@@ -312,7 +339,7 @@ async function resolveDefaultTreeIndex(
       };
     }
     if (prebuiltRes && prebuiltRes.status === 404) {
-      const namedUrl = `${DEFAULT_SKILL_SOURCE}/graph/named/index.json`;
+      const namedUrl = `${treeBaseUrl}/graph/named/index.json`;
       const namedRes = await fetchJsonWithTimeout(namedUrl, fetchFn, timeoutMs);
       if (namedRes && namedRes.status === 200) {
         const validated = namedRegistrySchema.safeParse(namedRes.json);
@@ -330,17 +357,17 @@ async function resolveDefaultTreeIndex(
               buckets,
               ...(awaitingClassification ? { awaitingClassification } : {}),
             },
-            source: DEFAULT_SKILL_SOURCE,
+            source: treeBaseUrl,
             sourceDigest: sha256(namedRes.raw),
             builderVersion: "live-tree-named",
             generatedAt: validated.data.generatedAt ?? now().toISOString(),
             sourceWorkflow: "gaia-skill-tree/live-named",
           });
           assertSkillIndex(built);
-          await cache.writeSkillIndex(built, DEFAULT_SKILL_SOURCE).catch(() => false);
+          await cache.writeSkillIndex(built, treeBaseUrl).catch(() => false);
           return {
             index: built,
-            source: DEFAULT_SKILL_SOURCE,
+            source: treeBaseUrl,
             origin: "fetched",
             sourceKind: "tree",
             canonicalTree: true,
@@ -361,7 +388,7 @@ async function resolveDefaultTreeIndex(
       if (local.kind === "local-tree") {
         return {
           index: local.index,
-          source: DEFAULT_SKILL_SOURCE,
+          source: treeBaseUrl,
           origin: "committed",
           sourceKind: "local-tree",
           canonicalTree: true,
@@ -377,10 +404,14 @@ async function resolveDefaultTreeIndex(
   // (c) Persisted Tree cache in `payloadCacheRoot()/tree-cache`.
   try {
     const cached = await cache.readSkillIndex();
-    if (cached && sameSource(cached.source, DEFAULT_SKILL_SOURCE)) {
+    if (
+      cached &&
+      (sameSource(cached.source, treeBaseUrl) ||
+        sameSource(cached.source, DEFAULT_SKILL_SOURCE))
+    ) {
       return {
         index: cached.index,
-        source: DEFAULT_SKILL_SOURCE,
+        source: treeBaseUrl,
         origin: "committed",
         sourceKind: "tree",
         canonicalTree: true,
@@ -394,12 +425,13 @@ async function resolveDefaultTreeIndex(
 
   // (d) Bundled last-resort snapshot (explicitly labeled last-resort, never "the Tree").
   const bundled = await loadCommittedIndex();
+  const canonicalBundled = isCanonicalTreeIndex(bundled, treeBaseUrl);
   return {
     index: bundled,
     source: bundled.source,
     origin: "committed",
-    sourceKind: "tree",
-    canonicalTree: true,
+    sourceKind: canonicalBundled ? "tree" : "unknown",
+    canonicalTree: canonicalBundled,
     readPath: "bundled-last-resort",
   };
 }
@@ -413,6 +445,13 @@ async function fetchIndex(
     env: { ...env, SKILL_SOURCE: sourceUrl },
     ...(fetchFn ? { fetchFn } : {}),
   });
+  return loadResolvedSource(resolution, sourceUrl);
+}
+
+async function loadResolvedSource(
+  resolution: SkillSourceResolution,
+  requestedLabel: string,
+): Promise<ResolvedIndex> {
   if (resolution.kind === "local" && resolution.localPath) {
     return resolveLocalSourceIndex(resolution.localPath);
   }
@@ -424,7 +463,7 @@ async function fetchIndex(
     // Never fall back to the configured source: a caller who named a repo and
     // silently got results from somewhere else has been misled (SPEC §5.1).
     throw new GaiaDataError(
-      `Could not resolve source '${sourceUrl}': ${error instanceof Error ? error.message : String(error)}`,
+      `Could not resolve source '${requestedLabel}': ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 

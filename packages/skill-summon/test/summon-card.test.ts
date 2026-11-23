@@ -145,6 +145,35 @@ describe("summon result card", () => {
       { mode: "relevance-only", trustFields: [], disclosure: "relevance", ...index },
     );
     expect(card).toContain("Classification: the tree has not filed this skill");
+
+    const bundledFallbackCard = renderSummonCard(
+      {
+        ...base,
+        retrieval: {
+          score: 9,
+          margin: 0.5,
+          matchKind: "ranked",
+          classified: false,
+          nameMatchesQuery: true,
+          enriched: false,
+          enrichmentStatus: "unenriched",
+        },
+      },
+      {
+        mode: "relevance-only",
+        trustFields: [],
+        disclosure: "relevance",
+        ...index,
+        readPath: "bundled-last-resort",
+      },
+    );
+    expect(bundledFallbackCard).toContain(
+      "Classification: the bundled last-resort snapshot does not file this skill",
+    );
+    expect(bundledFallbackCard).not.toMatch(/the tree has not filed/i);
+    expect(bundledFallbackCard).toContain(
+      "Enrichment: unenriched — ranked on its own bundled last-resort snapshot fields",
+    );
   });
 
   it("discloses when a candidate was ranked unenriched on its own Tree fields", () => {

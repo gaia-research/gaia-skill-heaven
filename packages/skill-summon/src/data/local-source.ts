@@ -121,6 +121,10 @@ export async function loadLocalSource(
     );
   }
 
+  // Reject any symlink in intermediate Tree graph directories before probing index files.
+  await assertNoIntermediateSymlinks(resolvedRoot, ["docs", "graph", "arbor"]);
+  await assertNoIntermediateSymlinks(resolvedRoot, ["docs", "graph", "named"]);
+
   // 1a. Local Tree checkout: preferred `docs/graph/arbor/skill-index.json`.
   const treeIndexPath = path.join(
     resolvedRoot,
@@ -407,6 +411,29 @@ async function discoverLocalRepoSkills(
     );
   }
   return discovered;
+}
+
+async function assertNoIntermediateSymlinks(
+  root: string,
+  segments: readonly string[],
+): Promise<void> {
+  let current = root;
+  for (const segment of segments) {
+    current = path.join(current, segment);
+    let st;
+    try {
+      st = await lstat(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    if (st.isSymbolicLink()) {
+      throw new GaiaDataError(
+        `Refusing symlink in local skill source: ${current}`,
+      );
+    }
+    if (!st.isDirectory()) return;
+  }
 }
 
 async function pathExistsOrSymlink(targetPath: string): Promise<boolean> {

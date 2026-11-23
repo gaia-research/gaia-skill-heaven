@@ -25,11 +25,12 @@ export type ConfiguredServiceOptions = Omit<ResolveSkillSourceOptions, "env"> & 
 
 /** One constructor for CLI and MCP. Optional evidence never enables network by default. */
 export function createConfiguredService(options: ConfiguredServiceOptions = {}): GaiaService {
-  const { source, sourceUrl } = resolveSkillSource(options);
+  const { source, sourceUrl, legacy } = resolveSkillSource(options);
   const value = (options.env ?? process.env).SKILL_SUMMON_INSTALLABILITY?.trim();
   const configured = value && !/^\$\{[^}]+\}$/u.test(value) ? value : undefined;
   return new GaiaService(source, {
     sourceUrl,
+    legacySource: legacy,
     ...(options.env ? { env: options.env } : {}),
     ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
     ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),

@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import {
   assertArborIdentityContext,
   assertArborRuntimeIndex,
+  assertSkillIndex,
   readArborPublication,
   unavailableArborPublication,
   type ArborIdentityContext,
@@ -45,7 +46,10 @@ import {
   loadArborIdentityContext,
   type ArborIdentityLoad,
 } from "./arbor-identity-source.js";
-import { DEFAULT_SKILL_SOURCE } from "./configured-source.js";
+import {
+  DEFAULT_SKILL_SOURCE,
+  resolveCanonicalTreeBaseUrl,
+} from "./configured-source.js";
 import { readConfinedFile } from "./confined-file.js";
 import {
   fetchJsonWithTimeout,
@@ -380,18 +384,21 @@ export async function loadLocalTreeArbor(
   index: SkillIndex,
   now: () => Date = () => new Date(),
   corpusSource: string = index.source,
+  options: { trustedLocalIndex?: boolean | undefined } = {},
 ): Promise<{ publication: ArborPublication; identity: ArborIdentityLoad }> {
   const arborDir = join(treeRoot, "docs", "graph", "arbor");
-  let arborDirStat;
-  try {
-    arborDirStat = await lstat(arborDir);
-  } catch {
+  const traversalCheck = await checkRegularDirectoryChain(treeRoot, [
+    "docs",
+    "graph",
+    "arbor",
+  ]);
+  if (traversalCheck === "missing") {
     return {
       publication: unavailableArborPublication(),
       identity: { context: null, problem: null, sha256: null },
     };
   }
-  if (arborDirStat.isSymbolicLink() || !arborDirStat.isDirectory()) {
+  if (traversalCheck === "invalid") {
     return {
       publication: {
         ...unavailableArborPublication([
@@ -407,15 +414,27 @@ export async function loadLocalTreeArbor(
   }
 
   const publication = await readArborPublicationDir(arborDir);
-  const revision = resolvePinRevision(index);
-  if (!revision || publication.state !== "loaded") {
+  if (publication.state !== "loaded") {
     return {
       publication,
       identity: { context: null, problem: null, sha256: null },
     };
   }
 
-  const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
+  const verifiedLocalIndex = await readVerifiedLocalCheckoutIndex(
+    treeRoot,
+    index,
+    options.trustedLocalIndex === true,
+  );
+  const revision = verifiedLocalIndex ? resolvePinRevision(verifiedLocalIndex) : null;
+  if (!revision || !verifiedLocalIndex) {
+    return {
+      publication,
+      identity: { context: null, problem: null, sha256: null },
+    };
+  }
+
+  const docById = new Map(verifiedLocalIndex.docs.map((doc) => [doc.id, doc]));
   const skills: Record<string, ArborIdentityEntry> = Object.create(null);
   let resolvedCount = 0;
   let unresolvedCount = 0;
@@ -453,7 +472,7 @@ export async function loadLocalTreeArbor(
     routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
     capturedAt: now().toISOString(),
     counts: {
-      indexed: index.docs.length,
+      indexed: verifiedLocalIndex.docs.length,
       resolved: resolvedCount,
       unresolved: unresolvedCount,
     },
@@ -491,13 +510,21 @@ export async function resolveArborForIndex(
     };
   }
 
-  if (resolved.canonicalTree === false || !sameSource(resolved.source, DEFAULT_SKILL_SOURCE)) {
+  const env = options.env ?? process.env;
+  const treeBaseUrl = resolveCanonicalTreeBaseUrl(env);
+  const isDefaultCanonicalSource =
+    resolved.canonicalTree !== false &&
+    (sameSource(resolved.source, DEFAULT_SKILL_SOURCE) ||
+      sameSource(resolved.source, treeBaseUrl));
+
+  if (!isDefaultCanonicalSource) {
     if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
       const local = await loadLocalTreeArbor(
         resolved.localTreeRoot,
         resolved.index,
         options.now,
         resolved.source,
+        { trustedLocalIndex: true },
       );
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
@@ -510,19 +537,6 @@ export async function resolveArborForIndex(
     };
   }
 
-  if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
-    const local = await loadLocalTreeArbor(
-      resolved.localTreeRoot,
-      resolved.index,
-      options.now,
-      resolved.source,
-    );
-    if (local.publication.state === "loaded") {
-      return { ...local, readPath: "local-tree" };
-    }
-  }
-
-  const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(env);
   const now = options.now ?? (() => new Date());
@@ -534,7 +548,7 @@ export async function resolveArborForIndex(
     });
 
   // (a) Live canon Tree Arbor publication (`edges.json`, `runtime/index.json`, subject files, optional `identity.json`).
-  const live = await fetchLiveArborPublication(DEFAULT_SKILL_SOURCE, {
+  const live = await fetchLiveArborPublication(treeBaseUrl, {
     fetchFn,
     timeoutMs,
     cache,
@@ -544,14 +558,21 @@ export async function resolveArborForIndex(
   }
 
   // (b) Local Tree checkout (`SKILL_TREE_LOCAL_PATH`).
-  const localTreePath = (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
+  const localTreePath =
+    resolved.localTreeRoot ??
+    (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
   if (localTreePath) {
     try {
+      const trustedLocalIndex =
+        resolved.readPath === "local-tree" &&
+        resolved.localTreeRoot !== undefined &&
+        resolved.localTreeRoot === localTreePath;
       const local = await loadLocalTreeArbor(
         localTreePath,
         resolved.index,
         now,
         resolved.source,
+        { trustedLocalIndex },
       );
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
@@ -566,7 +587,8 @@ export async function resolveArborForIndex(
     const cached = await cache.readArborPublication();
     if (
       cached &&
-      sameSource(cached.source, DEFAULT_SKILL_SOURCE) &&
+      (sameSource(cached.source, treeBaseUrl) ||
+        sameSource(cached.source, DEFAULT_SKILL_SOURCE)) &&
       cached.publication.state === "loaded"
     ) {
       return {
@@ -696,6 +718,56 @@ function resolvePinRevision(index: SkillIndex): string | null {
     return `sha256:${index.sourceDigest}`;
   }
   return null;
+}
+
+async function checkRegularDirectoryChain(
+  root: string,
+  segments: readonly string[],
+): Promise<"ok" | "missing" | "invalid"> {
+  let rootStat;
+  try {
+    rootStat = await lstat(root);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "invalid";
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) return "invalid";
+
+  let current = root;
+  for (let i = 0; i < segments.length; i++) {
+    current = join(current, segments[i]!);
+    let st;
+    try {
+      st = await lstat(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        return "missing";
+      }
+      return "invalid";
+    }
+    if (st.isSymbolicLink() || !st.isDirectory()) {
+      return "invalid";
+    }
+  }
+  return "ok";
+}
+
+async function readVerifiedLocalCheckoutIndex(
+  treeRoot: string,
+  fallbackIndex: SkillIndex,
+  trustedLocalIndex: boolean,
+): Promise<SkillIndex | null> {
+  if (trustedLocalIndex) {
+    return fallbackIndex;
+  }
+  const indexPath = join(treeRoot, "docs", "graph", "arbor", "skill-index.json");
+  try {
+    const raw = await readConfinedFile(treeRoot, indexPath);
+    const parsed = JSON.parse(raw.toString("utf8")) as unknown;
+    assertSkillIndex(parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 function extractNamedMdGithubUrl(markdown: string): string | null {

@@ -6,6 +6,7 @@ import { buildSkillIndex, sha256, type ArborPublicationDocuments, type SkillInde
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { TreeCache, treeCacheRoot } from "../src/data/tree-cache.js";
+import { readConfinedFile } from "../src/data/confined-file.js";
 import { payloadCacheRoot } from "../src/summon/payload-cache.js";
 
 const tempDirs: string[] = [];
@@ -153,5 +154,52 @@ describe("TreeCache (P3-confined persisted Tree reads)", () => {
     const tinyCache = new TreeCache({ root, maxBytes: 64 });
     expect(await tinyCache.writeSkillIndex(index, "https://gaiaskilltree.com")).toBe(false);
     expect(await tinyCache.readSkillIndex()).toBeUndefined();
+  });
+
+  it("rejects ancestor symlinks, serializes concurrent capacity checks, and bounds readConfinedFile to maxBytes + 1", async () => {
+    const parent = await makeTempRoot();
+    const targetDir = await makeTempRoot();
+    const symlinkRoot = path.join(parent, "linked-root");
+    await symlink(targetDir, symlinkRoot);
+
+    const index = makeFixtureIndex();
+    const ancestorSymlinkCache = new TreeCache({
+      root: path.join(symlinkRoot, "nested-cache"),
+      maxBytes: 1024 * 1024,
+    });
+    await expect(
+      ancestorSymlinkCache.writeSkillIndex(index, "https://gaiaskilltree.com"),
+    ).rejects.toThrow(/not a regular directory|ELOOP|ENOTDIR/i);
+    expect(await readdir(targetDir)).toEqual([]);
+
+    // Concurrent writers cannot exceed maxBytes together.
+    const capRoot = await makeTempRoot();
+    const probeCache = new TreeCache({ root: capRoot, maxBytes: 1024 * 1024 });
+    await probeCache.writeSkillIndex(index, "https://gaiaskilltree.com");
+    await probeCache.writeArborPublication(makeArborDocs(), "https://gaiaskilltree.com");
+    const indexSize = (await stat(path.join(probeCache.cacheDir, "skill-index.json"))).size;
+    const arborSize = (await stat(path.join(probeCache.cacheDir, "arbor-publication.json"))).size;
+
+    const raceRoot = await makeTempRoot();
+    const tightMax = Math.max(indexSize, arborSize) + 16;
+    expect(tightMax).toBeLessThan(indexSize + arborSize);
+    const writerA = new TreeCache({ root: raceRoot, maxBytes: tightMax });
+    const writerB = new TreeCache({ root: raceRoot, maxBytes: tightMax });
+    const [okIndex, okArbor] = await Promise.all([
+      writerA.writeSkillIndex(index, "https://gaiaskilltree.com"),
+      writerB.writeArborPublication(makeArborDocs(), "https://gaiaskilltree.com"),
+    ]);
+    expect([okIndex, okArbor].filter(Boolean)).toHaveLength(1);
+
+    // Bounded readConfinedFile rejects files exceeding maxBytes without unbounded readFile().
+    const boundedDir = await makeTempRoot();
+    const boundedFile = path.join(boundedDir, "payload.txt");
+    await writeFile(boundedFile, "0123456789abcdef");
+    expect((await readConfinedFile(boundedDir, boundedFile, { maxBytes: 16 })).toString("utf8")).toBe(
+      "0123456789abcdef",
+    );
+    await expect(
+      readConfinedFile(boundedDir, boundedFile, { maxBytes: 15 }),
+    ).rejects.toThrow(/exceeds maximum allowed size/);
   });
 });

@@ -393,6 +393,29 @@ describe("planFreshnessIssueAction (idempotency and duplicate prevention)", () =
       expect(action.body).toContain("`stale_age`");
     }
   });
+
+  it("updates an existing open issue when its body still carries the pre-U10 deleted build-skill-index.ts procedure", () => {
+    const report = evaluateIndexFreshness({
+      index,
+      upstream: { projection: driftedUpstream, version: "v8.30.0", revision: "a".repeat(40) },
+      now: new Date("2026-11-05T00:00:00.000Z"),
+    });
+    const rendered = renderFreshnessIssue(report);
+    const legacyBody = rendered.body.replace(
+      "## Bundled last-resort snapshot refresh procedure",
+      "## Maintainer refresh procedure\n\n```bash\nnpx tsx packages/core/scripts/build-skill-index.ts\n```",
+    );
+
+    const action = planFreshnessIssueAction(report, [
+      { number: 220, title: rendered.title, body: legacyBody, state: "open" },
+    ]);
+    expect(action.kind).toBe("update");
+    if (action.kind === "update") {
+      expect(action.issueNumber).toBe(220);
+      expect(action.body).toContain("## Bundled last-resort snapshot refresh procedure");
+      expect(action.body).not.toContain("build-skill-index.ts");
+    }
+  });
 });
 
 describe("retrieval-freshness workflow contract", () => {

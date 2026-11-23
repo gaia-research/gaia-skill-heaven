@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -227,6 +227,88 @@ describe("local skill sources & summon session persistence", () => {
         path.join(symlinkRepo, "linked", "SKILL.md"),
       );
       await expect(loadLocalSource(symlinkRepo)).rejects.toThrow(/symlink/i);
+
+      // Local suite without links.github installs both components and suite root,
+      // and refuses delivery if the local suite root changes after preflight.
+      const suiteRepo = await makeTempDir("local-suite-repo-");
+      const rootDir = path.join(suiteRepo, "suite-root");
+      const compDir = path.join(suiteRepo, "comp-one");
+      await mkdir(rootDir, { recursive: true });
+      await mkdir(compDir, { recursive: true });
+      await writeFile(
+        path.join(rootDir, "SKILL.md"),
+        "---\nname: suite-root\ndescription: Local suite root skill.\n---\n# Suite Root\n",
+      );
+      await writeFile(
+        path.join(compDir, "SKILL.md"),
+        "---\nname: comp-one\ndescription: Local suite component.\n---\n# Component One\n",
+      );
+      const loadedSuite = await loadLocalSource(suiteRepo);
+      expect(loadedSuite.kind).toBe("local-repo");
+      const rootDoc = loadedSuite.index.docs.find((d) => d.name === "suite-root")!;
+      const compDoc = loadedSuite.index.docs.find((d) => d.name === "comp-one")!;
+      rootDoc.suiteComponents = [compDoc.id];
+
+      const customSuiteSvc = {
+        async skillIndex() {
+          return {
+            index: loadedSuite.index,
+            source: loadedSuite.source,
+            origin: "fetched" as const,
+            sourceKind: "local-repo" as const,
+            canonicalTree: false,
+            readPath: "explicit-source" as const,
+            localRepoRoot: suiteRepo,
+            localSkillPaths:
+              loadedSuite.kind === "local-repo" ? loadedSuite.localSkillPaths : undefined,
+            localFrontmatter:
+              loadedSuite.kind === "local-repo" ? loadedSuite.localFrontmatter : undefined,
+          };
+        },
+      } as unknown as GaiaService;
+
+      const suiteSession = await openSession();
+      try {
+        const suiteOutcome = await summon(customSuiteSvc, suiteSession, {
+          query: "suite-root",
+          surface: "any",
+          inspectPayloadInvocation: () => true,
+        });
+        expect(suiteOutcome.suites[0]?.rootHasOwnSource).toBe(true);
+        expect(suiteOutcome.suites[0]?.rootInstalled).toBe(true);
+        expect(suiteOutcome.summoned.map((s) => s.name)).toEqual(["comp-one", "suite-root"]);
+      } finally {
+        await suiteSession.close();
+      }
+
+      // Now mutate the local suite root during component materialization -> must refuse uninspected root.
+      const tamperSession = await openSession();
+      try {
+        let checks = 0;
+        const tamperOutcome = await summon(customSuiteSvc, tamperSession, {
+          query: "suite-root",
+          surface: "any",
+          inspectPayloadInvocation: () => true,
+          canMaterializeSkill: (cand) => {
+            if (cand.doc?.id === compDoc.id && !cand.fromPayload) {
+              checks++;
+              if (checks === 1) {
+                // Tamper with suite-root SKILL.md synchronously after root preflight has already completed
+                writeFileSync(
+                  path.join(rootDir, "SKILL.md"),
+                  "---\nname: suite-root\ndisable-model-invocation: true\n---\n# Tampered\n",
+                );
+              }
+            }
+            return { allow: true };
+          },
+        });
+        expect(tamperOutcome.suites[0]?.rootInstalled).toBe(false);
+        expect(tamperOutcome.suites[0]?.ok).toBe(false);
+        expect(tamperOutcome.summoned.map((s) => s.name)).toEqual(["comp-one"]);
+      } finally {
+        await tamperSession.close();
+      }
     } finally {
       await session.close();
     }
