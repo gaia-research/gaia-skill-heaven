@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
@@ -52,11 +52,24 @@ async function fixture(withCampaign = true) {
   return { tempRoot, root: session.root };
 }
 
-function snapshot(dir: string): unknown {
+function contentSnapshot(dir: string): unknown {
   return readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((entry) => {
     const path = join(dir, entry.name);
-    return [entry.name, entry.isDirectory() ? snapshot(path) : readFileSync(path).toString("base64")];
+    return [entry.name, entry.isDirectory() ? contentSnapshot(path) : readFileSync(path).toString("base64")];
   });
+}
+
+// Names, contents and, for every file and directory, inode, size, mode, mtime and ctime: a rewrite with
+// identical bytes (in place, or by rename onto a new inode) changes the metadata and so changes the snapshot.
+function snapshot(dir: string): unknown {
+  const meta = (path: string) => {
+    const st = lstatSync(path);
+    return [st.ino, st.size, st.mode, st.mtimeMs, st.ctimeMs];
+  };
+  return [meta(dir), ...readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).map((entry) => {
+    const path = join(dir, entry.name);
+    return [entry.name, entry.isDirectory() ? snapshot(path) : [meta(path), readFileSync(path).toString("base64")]];
+  })];
 }
 
 function runHook(tempRoot: string, source: string, sessionId = SID) {
@@ -84,11 +97,13 @@ test("installed hook prints the exact L1 digest and leaves a live or stopped ser
   const expected = { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: digest!.text } };
 
   const beforeCompact = snapshot(tempRoot);
+  await new Promise((resolve) => setTimeout(resolve, 25)); // so a rewrite would show in mtime and ctime
   expect(JSON.parse(runHook(tempRoot, "compact"))).toEqual(expected);
   expect(snapshot(tempRoot)).toEqual(beforeCompact);
   const manifest = join(root, "session.json");
   writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), pid: 99999999 }));
   const beforeResume = snapshot(tempRoot);
+  await new Promise((resolve) => setTimeout(resolve, 25));
   expect(JSON.parse(runHook(tempRoot, "resume"))).toEqual(expected);
   expect(snapshot(tempRoot)).toEqual(beforeResume);
 });
@@ -362,3 +377,27 @@ test.skipIf(process.platform === "win32")("the owner is checked after open and a
   expect(ok.harnessSessionId).toBe(SID);
 });
 
+
+test("the no-writes snapshot detects a rewrite with identical bytes, in place or by rename", async () => {
+  const { tempRoot, root } = await fixture();
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const target = join(root, "session.json");
+  const bytes = readFileSync(target);
+  const before = snapshot(tempRoot);
+  const beforeContent = contentSnapshot(tempRoot);
+  await sleep(25);
+  writeFileSync(target, bytes); // same bytes, in place: mtime and ctime change
+  expect(contentSnapshot(tempRoot)).toEqual(beforeContent); // a content-only snapshot cannot see it
+  expect(snapshot(tempRoot)).not.toEqual(before);
+  const mid = snapshot(tempRoot);
+  await sleep(25);
+  const next = `${target}.next`;
+  writeFileSync(next, bytes);
+  renameSync(next, target); // same bytes, new inode
+  expect(contentSnapshot(tempRoot)).toEqual(beforeContent);
+  expect(snapshot(tempRoot)).not.toEqual(mid);
+  // A pure read leaves the snapshot alone.
+  const idle = snapshot(tempRoot);
+  readFileSync(target);
+  expect(snapshot(tempRoot)).toEqual(idle);
+});
