@@ -1,4 +1,4 @@
-import { EventEmitter } from "node:events";
+import { execFileSync } from "node:child_process";
 import { constants as fsConstants, truncateSync } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -173,12 +173,63 @@ describe("CampaignStore bounded regular-file reader (U7-Y1)", () => {
     const outsideTarget = path.join(outsideDir, "outside.txt");
     await writeFile(outsideTarget, "{}\n", "utf8");
 
-    // 1. trace.jsonl replaced by directory -> throws
+    // 1. trace.jsonl replaced by symlink & directory -> throws
+    const cTraceSym = await createOpenedCampaignRoot();
+    await rm(cTraceSym.tracePath);
+    await symlink(outsideTarget, cTraceSym.tracePath, "file");
+    await expect(CampaignStore.load(cTraceSym.root)).rejects.toThrow(/symlink|regular file/u);
+    await expect(readSessionCampaignDigest(cTraceSym.root)).rejects.toThrow(/symlink|regular file/u);
+
     const cTraceDir = await createOpenedCampaignRoot();
     await rm(cTraceDir.tracePath);
     await mkdir(cTraceDir.tracePath);
     await expect(CampaignStore.load(cTraceDir.root)).rejects.toThrow(/regular file/u);
     await expect(readSessionCampaignDigest(cTraceDir.root)).rejects.toThrow(/regular file/u);
+
+    // 1b. trace.jsonl swapped for a FIFO between lstat and open -> fails closed without blocking
+    if (process.platform !== "win32") {
+      const cFifo = await createOpenedCampaignRoot();
+      const fifoStaging = path.join(cFifo.campaignDir, ".trace.fifo");
+      execFileSync("mkfifo", [fifoStaging]);
+      let swappedFifo = false;
+      hooks.beforeOpen = async (targetPath) => {
+        if (targetPath === cFifo.tracePath && !swappedFifo) {
+          swappedFifo = true;
+          await rename(fifoStaging, cFifo.tracePath);
+        }
+      };
+      await expect(
+        CampaignStore.load(cFifo.root, { refreshStatus: false }),
+      ).rejects.toThrow(/regular file/u);
+      expect(swappedFifo).toBe(true);
+      hooks.beforeOpen = undefined;
+    }
+
+    // 1c. File disappearing between lstat and open (trace, evidence, optional receipts) -> propagates error, not treated as absent
+    for (const which of ["trace", "evidence", "receipts"] as const) {
+      const cGone = await createOpenedCampaignRoot();
+      if (which === "receipts") {
+        await writeFile(cGone.receiptsPath, "", "utf8");
+      }
+      const target =
+        which === "trace"
+          ? cGone.tracePath
+          : which === "evidence"
+            ? cGone.evidencePath
+            : cGone.receiptsPath;
+      let removedOnce = false;
+      hooks.beforeOpen = async (targetPath) => {
+        if (targetPath === target && !removedOnce) {
+          removedOnce = true;
+          await rm(target);
+        }
+      };
+      await expect(
+        CampaignStore.load(cGone.root, { refreshStatus: false }),
+      ).rejects.toThrow(/disappeared concurrently/u);
+      expect(removedOnce).toBe(true);
+      hooks.beforeOpen = undefined;
+    }
 
     // 2. evidence.jsonl replaced by symlink & directory -> FAILED_SAFE
     const cEvSym = await createOpenedCampaignRoot();
@@ -274,48 +325,54 @@ describe("CampaignStore bounded regular-file reader (U7-Y1)", () => {
       /maximum allowed size|exceeds/iu,
     );
 
-    // 3. File grows past MAX_CAMPAIGN_STORE_FILE_BYTES between fstat and handle.read
+    // 3. File grows past MAX_CAMPAIGN_STORE_FILE_BYTES between fstat and real chunked handle.read
     const cGrow = await createOpenedCampaignRoot();
-    let firstChunk = true;
-    hooks.onHandleRead = async (targetPath, buffer, offset, length, _position, actual) => {
+    let grewOnFirstRead = false;
+    let totalBytesObserved = 0;
+    hooks.onHandleRead = async (targetPath, _buffer, _offset, _length, _position, actual) => {
       if (targetPath === cGrow.tracePath) {
-        const res = await actual();
-        if (firstChunk) {
-          firstChunk = false;
-          // Simulate a huge chunk read exceeding the 16 MiB cumulative cap without allocating 16 MiB
-          return { bytesRead: EXPECTED_MAX_BYTES + 1, buffer };
+        if (!grewOnFirstRead) {
+          grewOnFirstRead = true;
+          truncateSync(cGrow.tracePath, EXPECTED_MAX_BYTES + 1);
         }
+        const res = await actual();
+        totalBytesObserved += res.bytesRead;
         return res;
       }
       return await actual();
     };
     await expect(CampaignStore.load(cGrow.root, { refreshStatus: false })).rejects.toThrow(
-      /maximum allowed size|exceeds|grew/iu,
+      /grew beyond maximum allowed size/u,
     );
+    expect(grewOnFirstRead).toBe(true);
+    expect(totalBytesObserved).toBe(EXPECTED_MAX_BYTES + 1);
     expect(fsConstants.O_RDONLY).toBeDefined();
-    expect(EventEmitter).toBeDefined();
   });
 
-  it("retries up to MAX_CAMPAIGN_FILE_READ_RETRIES (3) on dev/ino mismatch from atomic rename, and fails closed if mismatch persists past 3 retries", async () => {
-    // (a) 3 atomic renames on the first 3 opens of trace.jsonl -> 4th attempt (3rd retry) succeeds
-    const cRetryOk = await createOpenedCampaignRoot();
-    const traceBytes = await readFile(cRetryOk.tracePath, "utf8");
-    let opensRemainingToRename = 3;
-    let renameCounter = 0;
-    hooks.beforeOpen = async (targetPath) => {
-      if (targetPath === cRetryOk.tracePath && opensRemainingToRename > 0) {
-        opensRemainingToRename--;
-        renameCounter++;
-        const tmp = path.join(cRetryOk.campaignDir, `.tmp-trace-rename-${renameCounter}`);
-        await writeFile(tmp, traceBytes, "utf8");
-        await rename(tmp, cRetryOk.tracePath);
-      }
-    };
+  it("retries up to MAX_CAMPAIGN_FILE_READ_RETRIES (1, 2, and 3) on dev/ino mismatch from atomic rename, and fails closed if mismatch persists past 3 retries", async () => {
+    // (a) 1, 2, and 3 atomic renames on trace.jsonl all succeed
+    for (const retries of [1, 2, 3] as const) {
+      const cRetryOk = await createOpenedCampaignRoot();
+      const traceBytes = await readFile(cRetryOk.tracePath, "utf8");
+      let opensRemainingToRename = retries;
+      let renameCounter = 0;
+      hooks.beforeOpen = async (targetPath) => {
+        if (targetPath === cRetryOk.tracePath && opensRemainingToRename > 0) {
+          opensRemainingToRename--;
+          renameCounter++;
+          const tmp = path.join(cRetryOk.campaignDir, `.tmp-trace-rename-${renameCounter}`);
+          await writeFile(tmp, traceBytes, "utf8");
+          await rename(tmp, cRetryOk.tracePath);
+        }
+      };
 
-    const loaded = await CampaignStore.load(cRetryOk.root, { refreshStatus: false });
-    expect(loaded.corrupted).toBe(false);
-    expect(loaded.trace).toHaveLength(1);
-    expect(opensRemainingToRename).toBe(0);
+      const loaded = await CampaignStore.load(cRetryOk.root, { refreshStatus: false });
+      expect(loaded.corrupted).toBe(false);
+      expect(loaded.trace).toHaveLength(1);
+      expect(opensRemainingToRename).toBe(0);
+      expect(renameCounter).toBe(retries);
+      hooks.beforeOpen = undefined;
+    }
 
     // (b) 4 consecutive dev/ino mismatches (initial + 3 retries all mismatch) -> fails closed
     const cRetryFail = await createOpenedCampaignRoot();

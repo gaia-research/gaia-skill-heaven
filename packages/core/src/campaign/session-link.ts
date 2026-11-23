@@ -197,7 +197,9 @@ function readRegularConfinedFileSync(
       }
       const fd = openSync(
         filePath,
-        constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0),
+        constants.O_RDONLY |
+          (constants.O_NOFOLLOW ?? 0) |
+          (constants.O_NONBLOCK ?? 0),
       );
       try {
         const fstat = fstatSync(fd);
@@ -211,26 +213,27 @@ function readRegularConfinedFileSync(
         }
         if (fstat.size > maxBytes) return null;
         const chunks: Buffer[] = [];
-        let totalBytes = 0;
+        let totalBytesRead = 0;
+        let retainedBytes = 0;
         const chunk = Buffer.allocUnsafe(READ_CHUNK_BYTES);
         while (true) {
-          const toRead = Math.min(chunk.length, maxBytes - totalBytes + 1);
+          const toRead = Math.min(chunk.length, maxBytes - totalBytesRead + 1);
           const count = readSync(fd, chunk, 0, toRead, null);
           if (count === 0) break;
+          totalBytesRead += count;
+          if (totalBytesRead > maxBytes) return null;
           if (firstLineOnly) {
             const newline = chunk.subarray(0, count).indexOf(0x0a);
             const sliceLen = newline === -1 ? count : newline;
-            totalBytes += sliceLen;
-            if (totalBytes > maxBytes) return null;
+            retainedBytes += sliceLen;
             chunks.push(Buffer.from(chunk.subarray(0, sliceLen)));
             if (newline !== -1) break;
           } else {
-            totalBytes += count;
-            if (totalBytes > maxBytes) return null;
+            retainedBytes += count;
             chunks.push(Buffer.from(chunk.subarray(0, count)));
           }
         }
-        return Buffer.concat(chunks, totalBytes).toString("utf8");
+        return Buffer.concat(chunks, retainedBytes).toString("utf8");
       } finally {
         closeSync(fd);
       }

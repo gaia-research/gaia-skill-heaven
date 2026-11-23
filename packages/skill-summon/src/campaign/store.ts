@@ -2046,7 +2046,20 @@ async function readBoundedCampaignFile(
       throw error;
     }
 
-    const lst = await lstat(targetPath);
+    let lst;
+    try {
+      lst = await lstat(targetPath);
+    } catch (error) {
+      if (
+        (error as NodeJS.ErrnoException).code === "ENOENT" &&
+        attempt > 0
+      ) {
+        throw new Error(
+          `${label} disappeared concurrently during bounded read retry: ${targetPath}`,
+        );
+      }
+      throw error;
+    }
     if (lst.isSymbolicLink() || !lst.isFile()) {
       throw new CampaignFileNonRegularError(
         `${label} must be a regular file: ${targetPath}`,
@@ -2067,13 +2080,20 @@ async function readBoundedCampaignFile(
     try {
       handle = await open(
         targetPath,
-        fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0),
+        fsConstants.O_RDONLY |
+          (fsConstants.O_NOFOLLOW ?? 0) |
+          (fsConstants.O_NONBLOCK ?? 0),
       );
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
-      if (code === "ELOOP" || code === "EISDIR") {
+      if (code === "ENOENT") {
+        throw new Error(
+          `${label} disappeared concurrently between lstat and open: ${targetPath}`,
+        );
+      }
+      if (code === "ELOOP" || code === "EISDIR" || code === "ENXIO") {
         throw new CampaignFileNonRegularError(
-          `${label} must be a regular file (symlink or directory refused): ${targetPath}`,
+          `${label} must be a regular file (symlink or non-regular file refused): ${targetPath}`,
         );
       }
       throw error;

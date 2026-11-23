@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -196,9 +197,31 @@ describe("session-link bounded regular-file reader (U7-Y1)", () => {
       env: {},
     });
     expect(resDir.ok).toBe(false);
+
+    if (process.platform !== "win32") {
+      const fFifo = setupBoundSession();
+      const fifoStaging = path.join(fFifo.campaignDir, ".binding.fifo");
+      execFileSync("mkfifo", [fifoStaging]);
+      let swapped = false;
+      fsHooks.beforeOpenSync = (targetPath) => {
+        if (targetPath === fFifo.bindingPath && !swapped) {
+          swapped = true;
+          renameSync(fifoStaging, fFifo.bindingPath);
+        }
+      };
+      const resFifo = validateCampaignSessionLink(fFifo.tracePath, {
+        tempRoot: fFifo.tempRoot,
+        env: {},
+      });
+      expect(swapped).toBe(true);
+      expect(resFifo).toEqual({
+        ok: false,
+        reason: "missing or unconfined session-binding.json",
+      });
+    }
   });
 
-  it("refuses oversized session-binding.json (> 16 MiB) without reading and refuses concurrent growth beyond 16 MiB", () => {
+  it("refuses oversized session-binding.json (> 16 MiB) without reading, refuses concurrent growth beyond 16 MiB, and enforces cumulative read cap in firstLineOnly mode", () => {
     const f1 = setupBoundSession();
     truncateSync(f1.bindingPath, EXPECTED_MAX_BYTES + 1);
     let openedOversized = false;
@@ -211,28 +234,81 @@ describe("session-link bounded regular-file reader (U7-Y1)", () => {
       tempRoot: f1.tempRoot,
       env: {},
     });
-    expect(resBig.ok).toBe(false);
+    expect(resBig).toEqual({
+      ok: false,
+      reason: "missing or unconfined session-binding.json",
+    });
     expect(openedOversized).toBe(false);
 
+    // Real concurrent growth on binding.json during chunked readSync (validates abort at 16 MiB + 1 before JSON.parse)
     const f2 = setupBoundSession();
-    let hijackNextRead = false;
+    fsHooks.beforeOpenSync = undefined;
+    let trackBindingReads = false;
+    let grewBinding = false;
+    let bindingBytesRead = 0;
     fsHooks.beforeOpenSync = (targetPath) => {
-      if (targetPath === f2.bindingPath) {
-        hijackNextRead = true;
-      }
+      trackBindingReads = targetPath === f2.bindingPath;
     };
     fsHooks.onReadSync = (_fd, actual) => {
-      if (hijackNextRead) {
-        hijackNextRead = false;
-        return EXPECTED_MAX_BYTES + 1;
+      if (!trackBindingReads) {
+        return actual();
       }
-      return actual();
+      if (!grewBinding) {
+        grewBinding = true;
+        truncateSync(f2.bindingPath, EXPECTED_MAX_BYTES + 1);
+      }
+      const n = actual();
+      bindingBytesRead += n;
+      return n;
     };
     const resGrow = validateCampaignSessionLink(f2.tracePath, {
       tempRoot: f2.tempRoot,
       env: {},
     });
-    expect(resGrow.ok).toBe(false);
+    expect(grewBinding).toBe(true);
+    expect(bindingBytesRead).toBe(EXPECTED_MAX_BYTES + 1);
+    expect(resGrow).toEqual({
+      ok: false,
+      reason: "missing or unconfined session-binding.json",
+    });
+
+    // firstLineOnly mode: trace.jsonl grows concurrently to 16 MiB + 1 ending with '\n' at byte 16 MiB -> rejected because totalBytesRead > maxBytes
+    const f3 = setupBoundSession();
+    const originalTrace = readFileSync(f3.tracePath, "utf8");
+    const lineWithoutNewline = originalTrace.trimEnd();
+    fsHooks.beforeOpenSync = undefined;
+    fsHooks.onReadSync = undefined;
+    let trackTraceReads = false;
+    let grewTrace = false;
+    let traceBytesRead = 0;
+    writeFileSync(f3.tracePath, lineWithoutNewline, "utf8");
+    fsHooks.beforeOpenSync = (targetPath) => {
+      trackTraceReads = targetPath === f3.tracePath;
+    };
+    fsHooks.onReadSync = (_fd, actual) => {
+      if (!trackTraceReads) {
+        return actual();
+      }
+      if (!grewTrace) {
+        grewTrace = true;
+        truncateSync(f3.tracePath, EXPECTED_MAX_BYTES);
+        // Append '\n' at byte 16 MiB so file is 16 MiB + 1 with newline only at the 16 MiB + 1st byte
+        writeFileSync(f3.tracePath, "\n", { flag: "a" });
+      }
+      const n = actual();
+      traceBytesRead += n;
+      return n;
+    };
+    const resTraceGrow = validateCampaignSessionLink(f3.tracePath, {
+      tempRoot: f3.tempRoot,
+      env: {},
+    });
+    expect(grewTrace).toBe(true);
+    expect(traceBytesRead).toBe(EXPECTED_MAX_BYTES + 1);
+    expect(resTraceGrow).toEqual({
+      ok: false,
+      reason: "trace seq 0 is not an accepted open for this session",
+    });
   });
 
   it("refuses wrong uid when process.getuid mismatches during session-binding.json read", () => {
@@ -258,26 +334,30 @@ describe("session-link bounded regular-file reader (U7-Y1)", () => {
     expect(res.ok).toBe(false);
   });
 
-  it("retries up to 3 times on dev/ino mismatch from atomic rename on session-binding.json and fails closed after 3 retries", () => {
-    // (a) 3 atomic renames -> 4th attempt succeeds
-    const fOk = setupBoundSession();
-    let remainingRenames = 3;
-    let counter = 0;
-    fsHooks.beforeOpenSync = (targetPath) => {
-      if (targetPath === fOk.bindingPath && remainingRenames > 0) {
-        remainingRenames--;
-        counter++;
-        const tmp = path.join(fOk.campaignDir, `.tmp-binding-${counter}`);
-        writeFileSync(tmp, fOk.bindingContent, "utf8");
-        renameSync(tmp, fOk.bindingPath);
-      }
-    };
-    const okRes = validateCampaignSessionLink(fOk.tracePath, {
-      tempRoot: fOk.tempRoot,
-      env: {},
-    });
-    expect(okRes.ok).toBe(true);
-    expect(remainingRenames).toBe(0);
+  it("retries up to 3 times (1, 2, and 3) on dev/ino mismatch from atomic rename on session-binding.json and fails closed after 3 retries", () => {
+    // (a) 1, 2, and 3 atomic renames all succeed
+    for (const retries of [1, 2, 3] as const) {
+      const fOk = setupBoundSession();
+      let remainingRenames = retries;
+      let counter = 0;
+      fsHooks.beforeOpenSync = (targetPath) => {
+        if (targetPath === fOk.bindingPath && remainingRenames > 0) {
+          remainingRenames--;
+          counter++;
+          const tmp = path.join(fOk.campaignDir, `.tmp-binding-${counter}`);
+          writeFileSync(tmp, fOk.bindingContent, "utf8");
+          renameSync(tmp, fOk.bindingPath);
+        }
+      };
+      const okRes = validateCampaignSessionLink(fOk.tracePath, {
+        tempRoot: fOk.tempRoot,
+        env: {},
+      });
+      expect(okRes.ok).toBe(true);
+      expect(remainingRenames).toBe(0);
+      expect(counter).toBe(retries);
+      fsHooks.beforeOpenSync = undefined;
+    }
 
     // (b) Continuous atomic renames past 3 retries -> fails closed
     const fFail = setupBoundSession();
