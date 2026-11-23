@@ -120,4 +120,20 @@ describe("open and the session manifest (review round 2, findings 2b and 4)", ()
     expect(result.session).toEqual({ sessionId: manifest.id });
     expect(existsSync(campaignFile(session, CAMPAIGN_SESSION_BINDING_FILE))).toBe(true);
   });
+
+  it("refuses with session-manifest-unavailable without appending when an existing campaign has an unavailable session.json", async () => {
+    const session = await makeSession();
+    const opened = await executeOpen(session, GOAL);
+    expect(opened.ok).toBe(true);
+
+    const tracePath = campaignFile(session, CAMPAIGN_TRACE_FILE);
+    const traceBefore = readFileSync(tracePath, "utf8");
+
+    writeFileSync(path.join(session.root, CAMPAIGN_SESSION_MANIFEST_FILE), "{corrupt", "utf8");
+    const secondOpen = await executeOpen(session, GOAL);
+    expect(secondOpen.ok).toBe(false);
+    if (secondOpen.ok) return;
+    expect(secondOpen.error.code).toBe("session-manifest-unavailable");
+    expect(readFileSync(tracePath, "utf8")).toBe(traceBefore);
+  });
 });

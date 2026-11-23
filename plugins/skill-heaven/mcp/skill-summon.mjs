@@ -33580,7 +33580,7 @@ async function runOperatorDecisionFlow(session, mode, options) {
       );
     }
     const confirmContent = isPlainObject6(confirmResponse.content) ? confirmResponse.content : {};
-    const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice ?? OperatorDecisionChoices.amend;
+    const confirmChoice = confirmContent.decision ?? confirmContent.action ?? confirmContent.choice;
     if (confirmChoice === OperatorDecisionChoices.decline) {
       const operatorEntry2 = immutableSnapshot({
         seq: store.trace.length,
@@ -36666,6 +36666,24 @@ async function executeOpen(session, rawInput) {
         error: {
           code: "campaign-corrupted",
           message: "Campaign trace is in RECON/active state without a committed goal contract (FAILED_SAFE).",
+          retryable: false
+        }
+      });
+    }
+    const manifest = await readSessionManifestState(session.root);
+    if (manifest.kind === "unavailable") {
+      const status = toControllerStatus(store.state, store.trace.at(-1));
+      return immutableSnapshot({
+        ok: false,
+        refused: true,
+        op: AgentOps.open,
+        state: store.state,
+        status,
+        goalContract: existingGoal,
+        digest: buildCampaignDigest(store.state, status),
+        error: {
+          code: "session-manifest-unavailable",
+          message: new SessionManifestUnavailableError(manifest.reason).message,
           retryable: false
         }
       });
