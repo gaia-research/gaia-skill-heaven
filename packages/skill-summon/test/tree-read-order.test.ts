@@ -537,24 +537,30 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(authOffline.readPath).toBe("bundled-last-resort");
 
     // An explicit or configured URL carrying a query string or fragment (including slash-ending `?/`, `#/`, `?`, `#`)
-    // is rejected outright even when the unqualified base endpoint would return 200 OK.
+    // is rejected outright even when the unqualified base endpoint would return 200 OK, and query/fragment contents are redacted from the error.
     const unqualifiedSuccessFetch: typeof fetch = async () =>
       new Response(JSON.stringify(liveIndex), { status: 200 });
     for (const variantUrl of [
-      "https://gaiaskilltree.com?variant=other",
+      "https://gaiaskilltree.com?token=secret-query-val",
       "https://gaiaskilltree.com?/",
-      "https://gaiaskilltree.com#/",
+      "https://gaiaskilltree.com#secret-frag-val",
     ]) {
-      await expect(
-        resolveIndex({
+      let perCallErr: unknown;
+      try {
+        await resolveIndex({
           source: variantUrl,
           env: { SKILL_SUMMON_CACHE_DIR: caseCacheRoot },
           fetchFn: unqualifiedSuccessFetch,
           timeoutMs: 100,
-        }),
-      ).rejects.toThrow(
-        `Could not resolve source '${variantUrl}': source URL must not include query or fragment.`,
+        });
+      } catch (e) {
+        perCallErr = e;
+      }
+      expect(perCallErr).toBeInstanceOf(Error);
+      expect((perCallErr as Error).message).toBe(
+        "Could not resolve source 'https://gaiaskilltree.com': source URL must not include query or fragment.",
       );
+      expect((perCallErr as Error).message).not.toContain("secret");
 
       await expect(
         resolveIndex({
@@ -566,7 +572,21 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
           timeoutMs: 100,
         }),
       ).rejects.toThrow(
-        `Could not resolve source '${variantUrl}': source URL must not include query or fragment.`,
+        "Could not resolve source 'https://gaiaskilltree.com': source URL must not include query or fragment.",
+      );
+
+      await expect(
+        resolveIndex({
+          source: "https://gaiaskilltree.com",
+          env: {
+            GAIASKILLTREE_BASE_URL: variantUrl,
+            SKILL_SUMMON_CACHE_DIR: caseCacheRoot,
+          },
+          fetchFn: unqualifiedSuccessFetch,
+          timeoutMs: 100,
+        }),
+      ).rejects.toThrow(
+        "Could not resolve source 'https://gaiaskilltree.com': source URL must not include query or fragment.",
       );
     }
 

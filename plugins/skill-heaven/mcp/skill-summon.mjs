@@ -31807,14 +31807,14 @@ function candidatePaths2() {
 async function resolveIndex(options = {}) {
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
+  const rawConfiguredBase = environment.GAIASKILLTREE_BASE_URL?.trim();
+  if (rawConfiguredBase && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
+    assertNoHttpQueryOrFragment(rawConfiguredBase);
+  }
   if (source === void 0) {
     const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
     if (rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)) {
       assertNoHttpQueryOrFragment(rawConfiguredSource);
-    }
-    const rawConfiguredBase = environment.GAIASKILLTREE_BASE_URL?.trim();
-    if (rawConfiguredBase && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
-      assertNoHttpQueryOrFragment(rawConfiguredBase);
     }
     const canonicalTreeBaseUrl2 = resolveCanonicalTreeBaseUrl(environment);
     const configured = resolveSkillSource({
@@ -32127,7 +32127,8 @@ function assertNoHttpQueryOrFragment(rawValue) {
   const trimmed = expandSource(rawValue).trim();
   if (!/^https?:\/\//iu.test(trimmed)) return;
   if (/[?#]/u.test(trimmed)) {
-    const safeLabel = redactUrlCredentials(rawValue.trim());
+    const stripped = rawValue.trim().replace(/[?#].*$/su, "");
+    const safeLabel = redactUrlCredentials(stripped);
     throw new GaiaDataError(
       `Could not resolve source '${safeLabel}': source URL must not include query or fragment.`
     );
