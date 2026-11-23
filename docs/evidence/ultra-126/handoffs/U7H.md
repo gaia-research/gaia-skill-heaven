@@ -424,3 +424,19 @@ in the read path, and injects the same text for the same campaign; the D2 result
 the final hook's, but were not re-measured on it.
 
 Round-3 verification: section 13.
+
+## 13. Round-3 verification
+
+On code HEAD `bb75b7d` (the handoff commit after it changes only this file).
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | exit 0 |
+| `npx vitest run --maxWorkers=2`, `CLAUDE_CODE_SESSION_ID` unset | 138 files passed, 1 skipped (139); 3,176 tests passed, 1 skipped (3,177); exit 0 |
+| `CLAUDE_CODE_SESSION_ID=test-fixed npx vitest run --maxWorkers=2` | 138 files passed, 1 skipped (139); 3,176 tests passed, 1 skipped (3,177); exit 0 |
+| `npm run build:mcp`, `build:status`, `build:console`, `build:profiles` | exit 0; no drift |
+| `node docs/evidence/ultra-126/probes/u7h/check-records.mjs` | 209 rows, 209 OK, 0 MISMATCH; equals the committed `check-records.out.txt` |
+| privacy grep of the diff against the base | prints nothing |
+
+No probe cell was run in round 3. The two full runs ran one after the other, with no other vitest run on
+the machine. `Status: READY FOR REVIEW` (orchestrator's Terra review).
