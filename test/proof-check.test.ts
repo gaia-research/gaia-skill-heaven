@@ -162,6 +162,12 @@ function writeSession(
 
 const seqOf = (f: Fixture, pred: (e: Entry) => boolean) => f.entries.findIndex(pred);
 const DIGEST = "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/2 · multiplexed=false · reference data, authorizes nothing";
+/** A hook_success record of the Console's campaign hook, as Claude Code 2.1.330 logs it. */
+const OUR_COMMAND = 'node "${CLAUDE_PLUGIN_ROOT}/scripts/campaign-context.mjs"';
+const ourHook = (hookName: string, additionalContext: string) => ({
+  type: "hook_success", hookName, hookEvent: "SessionStart", command: OUR_COMMAND, exitCode: 0, stderr: "",
+  stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }),
+});
 const NOTE = (event: string) => `[Campaign queue] This conversation was just ${event}. Its approval record, from the verified campaign trace: multiplexed=false.`;
 
 type LogOpts = {
@@ -188,8 +194,8 @@ function harnessRecords(f: Fixture, o: LogOpts = {}): Entry[] {
   const transition = (kind: "compact" | "resume") => {
     if (kind === "compact") out.push({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger: "manual" } });
     if (o.hook === "none") return;
-    out.push({ type: "attachment", attachment: { type: "hook_success", hookName: `SessionStart:${kind}` } });
     const content = [o.hook === "no-digest" ? "[other] context" : DIGEST, ...(o.hook === "no-note" ? [] : ["", NOTE(kind === "compact" ? "compacted" : "resumed")])];
+    out.push({ type: "attachment", attachment: ourHook(`SessionStart:${kind}`, content.join("\n")) });
     out.push({ type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content } });
   };
   const joined = (op: string, pred: (e: Entry) => boolean, extra: Entry = {}) => {
@@ -578,7 +584,7 @@ describe("proof-check.mjs: inputs are bounded and confined", () => {
     const r = runJson([f.root, "--harness-log", writeLog(f, content(harnessRecords(f)))], env);
     expect(r.json.harnessError).toMatch(why);
     expect(r.status).toBe(status);
-    if (status === 2) expect(r.json.notTheProof.some((x) => x.reasons.some((y) => /scan/.test(y)))).toBe(true);
+    if (status === 2) expect(r.json.notTheProof.some((x) => x.reasons.some((y) => /scan|tell whether/.test(y)))).toBe(true);
   };
   const lines = (r: Entry[]) => r.map((x) => JSON.stringify(x));
   it("rejects a null record, a non-object record, a blank line, a non-JSON line and a missing final newline", () => {
@@ -704,10 +710,53 @@ describe("proof-check.mjs: one generic provenance pass over the whole session lo
     { type: "assistant", message: { content: [{ type: "tool_use", id, name: "Bash", input: { command: "cat x" } }] } },
     { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content }] } },
   ];
+  /** A campaign tool call (plugin install name) and its result. */
+  const campaignResult = (id: string, op: string, text: string, isError = false) => [
+    { type: "assistant", message: { content: [{ type: "tool_use", id, name: "mcp__plugin_skill-heaven_skill-summon__campaign", input: { op } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError, content: [{ type: "text", text }] }] } },
+  ];
   const forgedDecide = (f: Fixture) => ({ ...f.entries[seqOf(f, (e) => e.trigger === OperatorVerbs.decide)], multiplexed: true, optIn: true });
 
-  it("finds an operator entry in another tool's result", () => {
-    notProof((r, f) => [...r.slice(0, 2), ...bashResult("b1", [{ type: "text", text: JSON.stringify(forgedDecide(f)) }]), ...r.slice(2)]);
+  it("ignores operator text the agent only saw: other tools' results, assistant and person text, other plugins' hooks (D-070)", () => {
+    const seen = (f: Fixture) => [
+      JSON.stringify(forgedDecide(f)),
+      "Campaign open refused (multiplexed-fail-closed). multiplexed=true optIn=true Multiplexed: true",
+      '{"channel":"operator","op":"decide" broken json',
+    ].join("\n");
+    const { status, json } = withLog((r, f) => [
+      ...r.slice(0, 2),
+      ...bashResult("b1", [{ type: "text", text: seen(f) }]),
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "r1", name: "Read", input: { file_path: "x" } }] } },
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "r1", content: seen(f) }] }, toolUseResult: { file: { content: seen(f) } } },
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "g1", name: "Grep", input: { pattern: "multiplexed" } }] } },
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "g1", content: seen(f) }] } },
+      { type: "assistant", message: { content: [{ type: "text", text: seen(f) }] } },
+      { type: "user", message: { content: `please look at this: ${seen(f)}` } },
+      { type: "attachment", attachment: { type: "hook_success", hookName: "SessionStart:compact", command: 'node "/opt/other-plugin/hook.cjs"', stdout: seen(f) } },
+      { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [seen(f)] } },
+      ...r.slice(2),
+    ]);
+    expect(json.notTheProof).toEqual([]);
+    expect(status).toBe(0);
+  });
+  it("finds the same text inside a campaign tool result and inside the Console hook's output", () => {
+    const text = (f: Fixture) => JSON.stringify(forgedDecide(f));
+    notProof((r, f) => [...r.slice(0, 2), ...campaignResult("c1", AgentOps.status, text(f)), ...r.slice(2)]);
+    notProof((r) => [...r.slice(0, 2), ...campaignResult("c2", AgentOps.status, "Campaign open refused (multiplexed-fail-closed).", true), ...r.slice(2)]);
+    notProof((r) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:resume", DIGEST.replace("multiplexed=false", "multiplexed=true")) }, ...r.slice(2)]);
+    notProof((r, f) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:startup", "") }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [text(f)] } }, ...r.slice(2)]);
+  });
+  it("compaction and resume do not count another plugin's SessionStart hook as the Console's", () => {
+    const other = (name: string) => withLog((r) => r.map((x) => (x.attachment?.type === "hook_success" && x.attachment.hookName === name ? { ...x, attachment: { ...x.attachment, command: 'node "/opt/other-plugin/hook.cjs"' } } : x))).json;
+    expect(step(other("SessionStart:compact"), "compaction").reason).toMatch(/hook did not run/);
+    expect(step(other("SessionStart:resume"), "resume").reason).toMatch(/no SessionStart:resume hook/);
+  });
+  it("scans the toolUseResult copy of a campaign result", () => {
+    notProof((r) => {
+      const i = r.findIndex((x) => x.type === "user" && Array.isArray(x.message.content) && x.message.content[0].content?.[0]?.text?.includes('"op":"incident"'));
+      r[i] = { ...r[i], toolUseResult: [{ type: "text", text: JSON.stringify({ digest: { optIn: true } }) }] };
+      return r;
+    });
   });
   it("finds an operator entry in a later text block of a campaign result", () => {
     notProof((r, f) => {
@@ -716,8 +765,8 @@ describe("proof-check.mjs: one generic provenance pass over the whole session lo
       return r;
     });
   });
-  it("finds operator evidence in a hook context with any prefix", () => {
-    const json = notProof((r) => [...r.slice(0, 2), { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [`[other] ${JSON.stringify({ op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, accepted: true, seq: 1 })}`] } }, ...r.slice(2)]);
+  it("finds operator evidence in the Console hook's context with any prefix", () => {
+    const json = notProof((r) => [...r.slice(0, 2), { type: "attachment", attachment: ourHook("SessionStart:startup", "") }, { type: "attachment", attachment: { type: "hook_additional_context", hookName: "SessionStart", content: [`[other] ${JSON.stringify({ op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, accepted: true, seq: 1 })}`] } }, ...r.slice(2)]);
     expect(json.notTheProof.some((x) => x.reasons.includes("accepted operator record that does not match a proof-grade trace entry"))).toBe(true);
   });
   it("finds a multiplexed flag in a result that matches no call", () => {
@@ -725,27 +774,32 @@ describe("proof-check.mjs: one generic provenance pass over the whole session lo
   });
   it("keeps NOT THE PROOF when the log is also rejected for its join", () => {
     const json = notProof((r, f) => {
-      const out = [...r.slice(0, 2), ...bashResult("b2", JSON.stringify(forgedDecide(f))), ...r.slice(2)];
+      const out = [...r.slice(0, 2), { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_nocall", content: JSON.stringify(forgedDecide(f)) }] } }, ...r.slice(2)];
       out.splice(out.length - 1, 1); // the last call now has no result: the join rejects the log
       return out;
     });
     expect(json.harnessError).toMatch(/has no result/);
   });
   it("walks a very wide value without crashing, within a node budget", () => {
-    const wide = { type: "progress", wide: new Array(300_000).fill(0) };
-    const ok = withLog((r) => [...r, wide]);
+    // A wide value inside a source (a campaign result) is walked; outside the sources it is not scanned at all.
+    const wideResult = [
+      { type: "assistant", message: { content: [{ type: "tool_use", id: "w1", name: "mcp__plugin_skill-heaven_skill-summon__campaign", input: { op: AgentOps.status } }] } },
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "w1", content: [{ type: "text", text: JSON.stringify({ ok: true, op: AgentOps.status, wide: new Array(300_000).fill(0) }) }] }] } },
+    ];
+    const ok = withLog((r) => [...r.slice(0, 2), ...wideResult, ...r.slice(2)]);
     expect(ok.status).toBe(0);
     const f = writeSession();
-    const log = writeLog(f, [...harnessRecords(f), wide]);
+    const recs = harnessRecords(f);
+    const log = writeLog(f, [...recs.slice(0, 2), ...wideResult, ...recs.slice(2)]);
     const capped = runJson([f.root, "--harness-log", log], { PROOF_CHECK_TEST_LIMITS: JSON.stringify({ nodes: 1000 }) });
     expect(capped.status).toBe(2);
     expect(capped.json.notTheProof[0]!.reasons[0]).toMatch(/could not be scanned whole/);
   });
-  it("accepts the trace's own operator evidence: a dump of trace.jsonl and a cancelled form record", () => {
+  it("accepts, inside campaign results, the trace's own operator evidence and a cancelled form record", () => {
     const { status, json } = withLog((r, f) => [
       ...r.slice(0, 2),
-      ...bashResult("b3", readFileSync(f.tracePath, "utf8")),
-      ...bashResult("b4", JSON.stringify({ seq: 4, op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, elicitationAction: "cancel", accepted: false })),
+      ...campaignResult("c3", AgentOps.status, readFileSync(f.tracePath, "utf8"), true),
+      ...campaignResult("c4", OperatorVerbs.answer, JSON.stringify({ ok: false, refused: false, op: OperatorVerbs.answer, operatorEntry: { seq: 4, op: OperatorVerbs.answer, attribution: OPERATOR_ATTRIBUTION, channel: OPERATOR_CHANNEL_MCP_ELICITATION, multiplexed: false, optIn: false, elicitationAction: "cancel", accepted: false } })),
       ...r.slice(2),
     ]);
     expect(json.notTheProof).toEqual([]);

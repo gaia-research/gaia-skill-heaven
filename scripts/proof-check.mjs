@@ -17,21 +17,43 @@
 //   2. Fold. The trace goes through the U0b CLI: `skill-zero --campaign-verify`
 //      (replay against evidence.jsonl) and `--campaign-explain`. A trace that does
 //      not verify is not read further.
-//   3. Provenance, everywhere. One generic pass walks every record of every
-//      session log and every value inside it (every tool result of every tool,
-//      every text block, parsed as JSON where it parses and scanned as text
-//      otherwise, every hook context). An operator entry must equal a proof-grade
-//      trace entry (or trace event); an operator record must carry
-//      non-multiplexed MCP-elicitation provenance and, when accepted, agree with
-//      its trace entry; and any `multiplexed: true`, `optIn: true` or multiplexer
-//      refusal anywhere makes the run NOT THE PROOF. The pass runs whatever happens
-//      to the join, and a log it cannot read whole is itself NOT THE PROOF.
+//   3. Provenance, from its real sources (threat model below). An operator entry
+//      there must equal a proof-grade trace entry (or trace event); an operator
+//      record must carry non-multiplexed MCP-elicitation provenance and, when
+//      accepted, agree with its trace entry; any `multiplexed: true`, `optIn: true`,
+//      multiplexer refusal, or operator text that does not parse makes the run
+//      NOT THE PROOF. The pass runs whatever happens to the join, and a log it
+//      cannot read whole is itself NOT THE PROOF.
 //   4. Join. Every campaign call needs one result whose shape matches its op, and
 //      every trace-producing result joins exactly one trace entry whose op matches
 //      the call, in order. Anything else rejects the log, and every step that needs
 //      it is MISSING.
 //   5. Steps. Each §8 step prints its satisfying trace entry and evidence, or
 //      MISSING with the reason.
+//
+// Threat model (founder ruling D-070). What the proof has to establish is that
+// every operator decision came from a person at a non-multiplexed terminal over
+// MCP elicitation. Operator evidence has exactly three sources, and only these are
+// scanned:
+//   (1) the campaign trace: the verified fold; every operator entry in it must be
+//       proof-grade;
+//   (2) every result of the campaign and summon tools, under any of their names
+//       (`mcp__skill-summon__*`, `mcp__plugin_skill-heaven_skill-summon__*`), whether
+//       or not its call is in the log (a result whose call is missing cannot be
+//       ruled out, so it counts as a source), every text block, parsed and raw, and
+//       the record's `toolUseResult` copy;
+//   (3) the output of Skill Heaven's own hooks, identified by the hook command
+//       (the Console's scripts/campaign-context.mjs and scripts/session-context.mjs),
+//       not by a text prefix: the hook record's stdout and the context lines that
+//       follow it.
+// Everything else (results of Read, Grep, Bash and every other tool, assistant
+// text, the person's text, other plugins' hooks) is content the agent saw, not
+// evidence. It is not scanned and never makes the run NOT THE PROOF. The reason:
+// no tool outside Skill Heaven can write an operator entry into the trace, and the
+// trace is verified by replay against its evidence, so text anywhere else cannot
+// change what the trace says the person decided. A record that cannot be read, or
+// cannot be told apart from a source (a line that is not JSON, or too long), is
+// treated as a source and fails closed.
 //
 // It never writes. No runtime dependencies; state and verb names come from
 // packages/core/src/campaign/vocabulary.ts (Node >= 22.18 strips its types).
@@ -51,7 +73,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** @typedef {Where & { isError: boolean, parsed: any }} ToolResult */
 /** @typedef {Where & { id: string, tool: "campaign" | "summon", op: string | null, result: ToolResult | null, seq: number | null, extraSeqs: number[] }} Call */
 /** @typedef {Where & { summonCommand: boolean, genuine: boolean }} Prompt */
-/** @typedef {Where & { kind: "hook", hook: string } | Where & { kind: "context", hook: string, digest: boolean, queueNote: boolean }} HookEvent */
+/** @typedef {Where & { kind: "hook", hook: string, ours: boolean } | Where & { kind: "context", hook: string, ours: boolean, digest: boolean, queueNote: boolean }} HookEvent */
 /** @typedef {{ files: string[], markers: Marker[], calls: Call[], prompts: Prompt[], hooks: HookEvent[] }} Harness */
 /** @typedef {{ status: "ok" | "MISSING", seq: number | null, entry: Entry | null, evidence: string[], reason?: string }} StepResult */
 /** @typedef {Record<string, Record<string, number>>} LensTally */
@@ -164,6 +186,9 @@ const GAP_LENSES = Object.freeze(["freshness", "installability", "arbor", "graph
 /** Tool names as Claude Code logs them: `mcp__<server>__<tool>`, plugin servers as `mcp__plugin_<plugin>_<server>__<tool>`. */
 const CAMPAIGN_TOOL = /(?:^|_)skill-summon__campaign$/;
 const SUMMON_TOOL = /(?:^|_)skill-summon__summon$/;
+/** Skill Heaven's own hooks, by the command the hook record carries (plugins/skill-heaven-console/hooks/hooks.json). */
+const OUR_HOOK_COMMAND = /\/scripts\/(?:campaign-context|session-context)\.mjs"?\s*$/;
+const isOurTool = (/** @type {unknown} */ name) => typeof name === "string" && (CAMPAIGN_TOOL.test(name) || SUMMON_TOOL.test(name));
 const SUMMON_COMMAND = "<command-name>/summon</command-name>";
 const DIGEST_PREFIX = "[Campaign] state=";
 const QUEUE_NOTE_PREFIX = "[Campaign queue]";
@@ -582,32 +607,80 @@ function tryJson(s) {
 }
 
 /**
- * Walk every record of every session log for operator evidence. Runs on its own,
- * whatever the strict reader and the join decide; a log it cannot read whole is
- * itself a flag. @param {string[]} files @param {Trace} trace @returns {ProofFlag[]}
+ * Walk the operator-evidence sources of every session log (threat model above):
+ * results of the campaign and summon tools (and results whose call is missing),
+ * and Skill Heaven's own hook output. Two passes over the files: the first learns
+ * which tool each tool_use id belongs to, the second scans the sources. Runs on its
+ * own, whatever the strict reader and the join decide; a log it cannot read whole
+ * is itself a flag. @param {string[]} files @param {Trace} trace @returns {ProofFlag[]}
  */
 export function provenancePass(files, trace) {
   /** @type {ProofFlag[]} */
   const flags = [];
   const budget = { nodes: 0 };
-  let bytes = LIMITS.logBytes;
+  /** tool_use id -> whether that tool is a source. @type {Map<string, boolean>} */
+  const toolOf = new Map();
+  /** @param {string} at @param {string} file @param {(text: string, line: number) => void} each */
+  const readAll = (at, file, each) => {
+    try {
+      streamLines(file, LIMITS.logBytes, each, (line) =>
+        flags.push({ seq: null, where: `session log ${at}:${line}`, reasons: ["a line too long to tell whether it carries operator evidence"] }));
+    } catch (error) {
+      flags.push({ seq: null, where: `session log ${at}`, reasons: [`could not be read whole to scan it for operator evidence: ${errText(error)}`] });
+    }
+  };
+  let total = 0;
+  for (const file of files) {
+    try {
+      total += openBoundedSize(file);
+    } catch {
+      // reported by readAll below
+    }
+  }
+  if (total > LIMITS.logBytes) {
+    flags.push({ seq: null, where: "session logs", reasons: [`larger than ${LIMITS.logBytes} bytes together; could not be scanned whole for operator evidence`] });
+    return flags;
+  }
+  for (const file of files) {
+    readAll(shown(file), file, (text) => {
+      const r = tryJson(text);
+      if (!r.ok || !isObj(r.value) || r.value.type !== "assistant" || !isObj(r.value.message) || !Array.isArray(r.value.message.content)) return;
+      for (const b of r.value.message.content) if (isObj(b) && b.type === "tool_use" && typeof b.id === "string") toolOf.set(b.id, isOurTool(b.name));
+    });
+  }
   for (const file of files) {
     const at = shown(file);
-    try {
-      bytes -= streamLines(
-        file,
-        bytes,
-        (text, line) => {
-          const where = `session log ${at}:${line}`;
-          const parsed = tryJson(text);
-          if (parsed.ok) scanValue(parsed.value, where, trace, flags, budget);
-          else scanValue(text, where, trace, flags, budget);
-        },
-        (line) => flags.push({ seq: null, where: `session log ${at}:${line}`, reasons: ["a line too long to scan for operator evidence"] }),
-      );
-    } catch (error) {
-      flags.push({ seq: null, where: `session log ${at}`, reasons: [`could not be scanned whole for operator evidence: ${errText(error)}`] });
-    }
+    /** Whether hook contexts that follow belong to one of our hook runs. */
+    let ourHookOpen = false;
+    readAll(at, file, (text, line) => {
+      const where = `session log ${at}:${line}`;
+      const r = tryJson(text);
+      if (!r.ok || !isObj(r.value)) {
+        // Not a record: it cannot be told apart from a source, so its text is scanned.
+        scanValue(text, where, trace, flags, budget);
+        return;
+      }
+      const e = r.value;
+      if (e.type === "attachment" && isObj(e.attachment)) {
+        const a = e.attachment;
+        if (typeof a.command === "string") ourHookOpen = OUR_HOOK_COMMAND.test(a.command);
+        else if (typeof a.type === "string" && a.type.startsWith("hook_") && a.type !== "hook_additional_context") ourHookOpen = false;
+        if ((typeof a.command === "string" && OUR_HOOK_COMMAND.test(a.command)) || (a.type === "hook_additional_context" && ourHookOpen)) {
+          scanValue(a, `${where} (Skill Heaven hook output)`, trace, flags, budget);
+        }
+        return;
+      }
+      if (e.type !== "user" || !isObj(e.message) || !Array.isArray(e.message.content)) return;
+      let source = false;
+      for (const b of e.message.content) {
+        if (!isObj(b) || b.type !== "tool_result") continue;
+        const ours = typeof b.tool_use_id !== "string" || !toolOf.has(b.tool_use_id) || toolOf.get(b.tool_use_id) === true;
+        if (!ours) continue;
+        source = true;
+        scanValue(b.content, `${where} (campaign/summon tool result)`, trace, flags, budget);
+      }
+      if (source && "toolUseResult" in e) scanValue(e.toolUseResult, `${where} (campaign/summon tool result copy)`, trace, flags, budget);
+    });
   }
   // One flag per place and reason.
   const seen = new Set();
@@ -617,6 +690,12 @@ export function provenancePass(files, trace) {
     seen.add(k);
     return true;
   });
+}
+/** The size of a log file, through the same path checks as reading it. @param {string} path */
+function openBoundedSize(path) {
+  const { fd, size } = openBounded(path, Number.MAX_SAFE_INTEGER);
+  closeSync(fd);
+  return size;
 }
 
 // ---------- harness session log: strict structural read ----------
@@ -663,6 +742,8 @@ export function readHarness(files) {
   let budget = LIMITS.logBytes;
   for (const file of files) {
     const shownFile = shown(file);
+    /** Whether hook contexts that follow belong to one of Skill Heaven's own hook runs. */
+    let ourHookOpen = false;
     budget -= streamLines(file, budget, (text, line) => {
       const at = `${shownFile}:${line}`;
       if (text.trim() === "") throw new Error(`${at} is blank`);
@@ -684,9 +765,12 @@ export function readHarness(files) {
         markers.push({ ...where, kind: "compact", trigger });
       } else if (e.type === "attachment" && isObj(e.attachment)) {
         const a = e.attachment;
+        if (typeof a.command === "string") ourHookOpen = OUR_HOOK_COMMAND.test(a.command);
+        else if (typeof a.type === "string" && a.type.startsWith("hook_") && a.type !== "hook_additional_context") ourHookOpen = false;
         if (a.type === "hook_success" && typeof a.hookName === "string" && a.hookName.startsWith("SessionStart:")) {
-          hooks.push({ ...where, kind: "hook", hook: a.hookName });
-          if (a.hookName === "SessionStart:resume") markers.push({ ...where, kind: "resume", trigger: null });
+          const ours = typeof a.command === "string" && OUR_HOOK_COMMAND.test(a.command);
+          hooks.push({ ...where, kind: "hook", hook: a.hookName, ours });
+          if (ours && a.hookName === "SessionStart:resume") markers.push({ ...where, kind: "resume", trigger: null });
         }
         if (a.type === "hook_additional_context") {
           /** @type {string[]} */
@@ -696,6 +780,7 @@ export function readHarness(files) {
             ...where,
             kind: "context",
             hook: typeof a.hookName === "string" ? a.hookName : "",
+            ours: ourHookOpen,
             digest: lines.some((l) => l.startsWith(DIGEST_PREFIX)),
             queueNote: lines.some((l) => l.startsWith(QUEUE_NOTE_PREFIX)),
           });
@@ -1167,13 +1252,13 @@ export function evaluate(ctx) {
         const windowEnd = Math.min(cont.pos, promptAfter, harness.markers.find((x) => x.pos > m.pos)?.pos ?? Infinity);
         const run = kind === "resume"
           ? harness.hooks.find((x) => x.pos === m.pos && x.kind === "hook")
-          : harness.hooks.find((x) => x.pos > m.pos && x.pos < windowEnd && x.kind === "hook" && x.hook === "SessionStart:compact");
+          : harness.hooks.find((x) => x.pos > m.pos && x.pos < windowEnd && x.kind === "hook" && x.ours && x.hook === "SessionStart:compact");
         if (!run) {
           reasons.push(`the Console SessionStart:${kind} hook did not run after the ${name} at ${at}`);
           continue;
         }
         const nextRun = harness.hooks.find((x) => x.pos > run.pos && x.kind === "hook")?.pos ?? Infinity;
-        const context = harness.hooks.find((x) => x.pos > run.pos && x.pos < Math.min(windowEnd, nextRun) && x.kind === "context" && x.hook === "SessionStart");
+        const context = harness.hooks.find((x) => x.pos > run.pos && x.pos < Math.min(windowEnd, nextRun) && x.kind === "context" && x.ours && x.hook === "SessionStart");
         if (!context || context.kind !== "context" || !context.digest) {
           reasons.push(`the SessionStart:${kind} hook run at ${run.file}:${run.line} injected no campaign digest`);
           continue;
