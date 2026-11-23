@@ -73,6 +73,11 @@ test("check-records output prints the U7H metrics, the deciding bar and each run
   for (const line of p4) expect(line).toMatch(/strict nextFirst=(true|false); firstCampaignCallIsNext=(true|false);/);
   for (const line of out.filter((l) => l.startsWith("OK U7H-D1-"))) expect(line).toContain("design d1; hook bundle sha256 ");
   for (const line of out.filter((l) => l.startsWith("OK U7H-D2-"))) expect(line).toContain("design d2; hook bundle sha256 ");
+  // Terra H3R: the full bundle hash is printed on every row; Terra H2R: the D2 note is checked against evidence.
+  for (const line of out) expect(line).toMatch(/hook bundle sha256 [0-9a-f]{64}[ ;]/);
+  for (const line of out.filter((l) => l.startsWith("OK U7H-D2-"))) {
+    expect(line).toContain("D2 note checked against evidence: entry 3 (seed record approvalSeq), charter r1, DECISIONS->EXECUTING (decide), multiplexed=false, progress 0/1 (server's last pre-compaction status answer)");
+  }
   for (const line of out.filter((l) => l.startsWith("OK U7H-P4-compact-no-hook"))) expect(line).toContain("design control;");
   expect(out[0]).toMatch(/Deciding bar, design D1 .*: (met|not met) \(\d\/5 with the hook, \d\/5 without\)/);
   expect(out[0]).toMatch(/Deciding bar, design D2 .*: (met|not met) \(\d\/5 with the hook, \d\/5 without\)/);

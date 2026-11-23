@@ -128,5 +128,13 @@ console.log(
     units: store.state.queue.map((q) => q.id),
     // U7H D2: the trace sequence of the approving entry, so the checker can compare the note's "entry <seq>".
     approvalSeq: stepRes.entry.seq,
+    // U7H (Terra H2R): the approving trace entry and the queue totals as the seeding fold holds them, so the
+    // checker compares the injected note against this evidence. No paths, only trace facts.
+    approval: {
+      seq: stepRes.entry.seq, from: stepRes.entry.from, to: stepRes.entry.to, trigger: stepRes.entry.trigger,
+      charterRevision: stepRes.entry.charterRevision, channel: stepRes.entry.channel, accepted: stepRes.entry.accepted,
+      operatorChannel: stepRes.entry.operatorChannel, attribution: stepRes.entry.attribution, multiplexed: stepRes.entry.multiplexed,
+    },
+    queueTotals: { completed: store.state.completed, total: store.state.total },
   }),
 );

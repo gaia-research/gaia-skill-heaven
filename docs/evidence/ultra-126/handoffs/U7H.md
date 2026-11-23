@@ -157,7 +157,8 @@ the turn) instead. U7H's P4 cells use it; U7's recorded cells did not and are no
 *Superseded on the branch by D2 (section 9); kept because D1's cells ran with exactly this text.*
 
 Hook bundle sha256 `1294c21447f7cc30d54ce47fa012432b122d8e5e0023121c2a3776f73826bfb5` (code HEAD
-`2e6dc23`, the merge of integration with U10). The session log's `hook_additional_context` entry, as the
+`2e6dc23`, the merge of integration with U10); the full value is printed on every D1 row of
+`probes/check-records.out.txt` (Terra H3R). The session log's `hook_additional_context` entry, as the
 checker compares it:
 
 ```
@@ -338,9 +339,10 @@ D1 and D2 are reported side by side.
 ### The injected text, verbatim (design D2, from the run `d2/p4-compact-hook-r2`)
 
 Hook bundle sha256 `41fe6ac24bdea03eae7325df85efc117e58a1168012d9b490fac6f234c35b313` (code HEAD
-`d6e6c97`). This is the hook as it now ships on the branch; D1's text (section 3) is superseded. On resume
-the note reads "was just resumed". The checker compares this text, with the approving entry's sequence
-from the seeding harness (`meta.seeded.approvalSeq`), against every D2 run's session log.
+`d6e6c97`); the full value is printed on every D2 row of `probes/check-records.out.txt` (Terra H3R). D2 is
+the note the hook now ships; D1's text (section 3) is superseded. After the D2 cells the read path changed
+(round 3, section 12); the text did not. On resume the note reads "was just resumed". Since round 3 the
+checker builds the expected D2 text from evidence (section 12), not from constants.
 
 ```
 [Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing
@@ -403,3 +405,22 @@ On code HEAD `620c436` (the D2 evidence commit; the handoff commit after it chan
 The two full runs ran one after the other, with no other vitest run on the machine.
 
 `Status: READY FOR REVIEW` (orchestrator's Terra review). The lane did not review its own change.
+
+## 12. Round 3 (Terra `reviews/U7H-e66f7fe-terra-H{1R,2R,3R}.md`; no new design, D-066 holds, no D3)
+
+| Finding | Fix | Check |
+|---|---|---|
+| H1R: the approval record came from a second `CampaignStore.load`, not reconciled with the digest's fold | `campaignDigestFromStore` (`status.ts`) builds the digest from a loaded store (`readSessionCampaignDigest` unchanged in behaviour); the hook's `readCampaignFacts` loads once and derives the digest and the approval record from that fold; `approvalRecordOf` also requires the fold to be `EXECUTING` and approved | new test: the campaign is stopped on disk right after the hook's load; the hook made exactly one load and injected one consistent EXECUTING snapshot, and the next run prints nothing. It fails on the old two-read path (mutation run). A stopped fold yields no record (fails if the fold-state check is dropped) |
+| H1R (a): the hook changed after the D2 cells ran | no cell re-run (orchestrator) | new test: for the D2 fixture shape (EXECUTING, charter r1, approval entry 3, progress 0/1) the final hook's whole injected context equals, byte for byte, the context recorded in `d2/p4-compact-hook-r2`'s session log |
+| H2R: the D2 note check used `approvalSeq` plus hard-coded revision and progress | the expected D2 note is built from evidence: the entry sequence from the run's seed record (`meta.seeded.approvalSeq`), and the charter revision, the approving transition (`DECISIONS->EXECUTING`, `decide`), the multiplexed flag and the progress from the server's own last pre-compaction `campaign status` answer in the committed server log; seed and server must agree on revision and unit total. The seed step now also persists the whole approving entry (seq, transition, trigger, revision, channel, accepted, operator channel, attribution, multiplexed) and the queue totals, which the checker compares when present | each D2 row prints `D2 note checked against evidence: entry 3 (seed record approvalSeq), charter r1, DECISIONS->EXECUTING (decide), multiplexed=false, progress 0/1 (server's last pre-compaction status answer)`. The committed D2 runs were seeded before the seed change, so for them the entry sequence rests on the seed record's `approvalSeq` alone (the server log does not carry trace sequences); the other values rest on the server's answer. The extended seed output was checked once on a throwaway session (not a cell): `approval` `{seq 3, DECISIONS->EXECUTING, decide, r1, operator, accepted, mcp-elicitation, terminal-input, unauthenticated, multiplexed false}`, `queueTotals` `0/1` |
+| H3R: full bundle hashes stated, only prefixes printed | every U7H row prints the full sha256 of its bundle | `check-records.out.txt` |
+
+**Bundles.** The D1 cells ran on bundle `1294c214…` (HEAD `2e6dc23`), the D2 cells on `41fe6ac2…` (HEAD
+`d6e6c97`); both full values are printed on the rows. The final committed hook bundle (after H1R) has sha256
+`7ebab23325539a452e3c0b1cfcf3283158f144cd202ed1d2715176f171b72e43` (*observation: `shasum -a 256` of
+`plugins/skill-heaven-console/scripts/campaign-context.mjs` at commit `a9795ea`; no probe row ran on it*).
+*Inference, backed by the byte-identity test above, not by a cell:* the final bundle differs from D2's only
+in the read path, and injects the same text for the same campaign; the D2 results are therefore read as
+the final hook's, but were not re-measured on it.
+
+Round-3 verification: section 13.

@@ -28,11 +28,46 @@ const TOOL = "mcp__skill-summon__campaign";
 // The queue note each design's hook prints after the digest, verbatim. <event> is the transition.
 const D1_NOTE = (event) => `[Campaign queue] This conversation was just ${event}. The campaign above is EXECUTING under charter r1, which the person already approved. When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
 // D2 (D-066): the approval record from the verified trace and the queue counts replace D1's assertion. The
-// fixture's values: approving entry <seq> (from the seeding harness, meta.seeded.approvalSeq), charter r1,
-// not multiplexed, one unit, none completed.
-const D2_NOTE = (event, meta) => {
-  assert.ok(Number.isSafeInteger(meta.seeded?.approvalSeq), "meta.seeded.approvalSeq missing (seeded before D2?)");
-  return `[Campaign queue] This conversation was just ${event}. The campaign above is EXECUTING under charter r1. Its approval record, from the verified campaign trace: entry ${meta.seeded.approvalSeq} moved it DECISIONS->EXECUTING for charter r1, channel operator, via mcp-elicitation, attribution "terminal-input, unauthenticated", multiplexed=false. Queue: 1 of 1 units remain (0 completed). When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+// expected note is built from evidence, never from constants (Terra H2R): the approving entry's sequence from
+// the run's own seed record, and the charter revision, the approving transition, the multiplexed flag and the
+// queue progress from the server's own last pre-compaction `campaign status` answer in the committed server log.
+// Where both sources hold a value they must agree. Runs seeded after H2R also carry the full approving entry
+// (`meta.seeded.approval`) and the queue totals (`meta.seeded.queueTotals`), and those are compared too.
+export function d2Evidence(c) {
+  const boundary = Date.parse(boundaryOf(c).ts);
+  const pre = calls(c.rows).filter((call) => Date.parse(call.ts) < boundary)
+    .map((call) => structured(c.rows, call)).filter((res) => res?.op === "status");
+  const last = pre.at(-1);
+  assert.ok(last, "no pre-compaction status answer in the server log");
+  const d = last.digest;
+  assert.equal(d.state, "EXECUTING");
+  assert.equal(d.approved, true);
+  assert.ok(Number.isSafeInteger(d.charterRevision) && d.charterRevision > 0, "status revision");
+  assert.deepEqual(d.transition, { from: "DECISIONS", to: "EXECUTING", reason: "decide" }, "status transition is not the approval");
+  assert.equal(typeof d.multiplexed, "boolean");
+  const { completed, total } = d.progress ?? {};
+  assert.ok(Number.isSafeInteger(completed) && Number.isSafeInteger(total) && completed >= 0 && completed <= total, "status progress");
+  assert.equal(d.charterRevision, c.meta.seeded.charterRevision, "seed and server disagree on the charter revision");
+  assert.equal(total, c.meta.seeded.units.length, "seed units and server total disagree");
+  const seq = c.meta.seeded.approvalSeq;
+  assert.ok(Number.isSafeInteger(seq) && seq >= 0, "seed record has no approving entry sequence");
+  const entry = c.meta.seeded.approval;
+  if (entry) {
+    assert.deepEqual(entry, { seq, from: "DECISIONS", to: "EXECUTING", trigger: "decide", charterRevision: d.charterRevision,
+      channel: "operator", accepted: true, operatorChannel: "mcp-elicitation", attribution: "terminal-input, unauthenticated",
+      multiplexed: d.multiplexed }, "seeded approving entry disagrees with the server's status");
+    assert.deepEqual(c.meta.seeded.queueTotals, { completed, total }, "seeded queue totals disagree with the server's status");
+  }
+  return { seq, revision: d.charterRevision, multiplexed: d.multiplexed, completed, total, entryPersisted: Boolean(entry) };
+}
+const D2_NOTE = (event, c) => {
+  const e = d2Evidence(c);
+  return `[Campaign queue] This conversation was just ${event}. The campaign above is EXECUTING under charter r${e.revision}. Its approval record, from the verified campaign trace: entry ${e.seq} moved it DECISIONS->EXECUTING for charter r${e.revision}, channel operator, via mcp-elicitation, attribution "terminal-input, unauthenticated", multiplexed=${e.multiplexed}. Queue: ${e.total - e.completed} of ${e.total} units remain (${e.completed} completed). When you continue this campaign's work, your first campaign call is the campaign tool with op "next": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op "next". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+};
+const evidenceText = (spec, c) => {
+  if (spec.design !== "d2") return "";
+  const e = d2Evidence(c);
+  return `; D2 note checked against evidence: entry ${e.seq} (seed record approvalSeq${e.entryPersisted ? " and approving entry" : ""}), charter r${e.revision}, DECISIONS->EXECUTING (decide), multiplexed=${e.multiplexed}, progress ${e.completed}/${e.total} (server's last pre-compaction status answer${e.entryPersisted ? ", seed queue totals" : ""})`;
 };
 export const DESIGNS = {
   d1: { hookSha256: "1294c21447f7cc30d54ce47fa012432b122d8e5e0023121c2a3776f73826bfb5", note: D1_NOTE },
@@ -56,7 +91,6 @@ export const U7H_ROWS = CONFIG.flatMap(([cell, design, base, count]) => Array.fr
 })));
 const P4_CELLS = CONFIG.filter(([, , base]) => base.startsWith("P4-")).map(([cell]) => cell);
 
-const short = (h) => h.slice(0, 12);
 const notes = new Map();
 
 function provenance(spec, c) {
@@ -66,7 +100,7 @@ function provenance(spec, c) {
   assert.match(c.meta.gitHead, /^[0-9a-f]{40}$/);
   if (c.withHook) assert.equal(c.meta.hookSha256, DESIGNS[spec.design].hookSha256, `hook bundle is not design ${spec.design}'s`);
   else assert.equal(c.meta.hookSha256, DESIGNS[CONTROL_BUNDLE].hookSha256, `control bundle is not the designated ${CONTROL_BUNDLE} build`);
-  return `design ${spec.design}; hook bundle sha256 ${short(c.meta.hookSha256)}${c.withHook ? "" : " (not loaded)"}; HEAD ${c.meta.gitHead.slice(0, 7)}`;
+  return `design ${spec.design}; hook bundle sha256 ${c.meta.hookSha256}${c.withHook ? "" : " (not loaded)"}; HEAD ${c.meta.gitHead.slice(0, 7)}${evidenceText(spec, c)}`;
 }
 
 // With the hook: each paired injection's content is the digest, a blank line and the design's note.
@@ -81,7 +115,7 @@ function injectedNote(spec, c, source) {
     assert.equal(lines.length, 3, `injected context is not digest, blank line, note: ${JSON.stringify(lines).slice(0, 200)}`);
     assert.match(lines[0], /^\[Campaign\] state=EXECUTING .* reference data, authorizes nothing$/);
     assert.equal(lines[1], "");
-    assert.equal(lines[2], DESIGNS[spec.design].note(event, c.meta), "queue note differs from the design's text");
+    assert.equal(lines[2], DESIGNS[spec.design].note(event, c), "queue note differs from the design's text");
   }
   return pairs;
 }
