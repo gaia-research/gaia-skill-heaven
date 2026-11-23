@@ -7765,7 +7765,7 @@ async function matchSession(candidate, tempRoot, id) {
     const root = await realpath4(candidate);
     const manifest = await readConfinedJson(root, "session.json", MAX_MANIFEST_BYTES);
     if (manifest?.harnessSessionId !== id || typeof manifest.id !== "string" || !manifest.id || typeof manifest.createdAt !== "string" || typeof manifest.pid !== "number" || !Number.isSafeInteger(manifest.pid) || manifest.pid <= 0 || !Array.isArray(manifest.skills) || manifest.ownerGeneration !== void 0 && (typeof manifest.ownerGeneration !== "string" || !manifest.ownerGeneration.trim())) return null;
-    return root;
+    return { root, createdAt: manifest.createdAt };
   } catch {
     return null;
   }
@@ -7780,7 +7780,7 @@ async function findLiveCampaignRoot({
   if (envId && inputId && envId !== inputId) return null;
   const id = inputId || envId;
   if (!id) return null;
-  if (env.SKILL_SUMMON_SESSION) return matchSession(env.SKILL_SUMMON_SESSION, tempRoot, id);
+  if (env.SKILL_SUMMON_SESSION) return (await matchSession(env.SKILL_SUMMON_SESSION, tempRoot, id))?.root ?? null;
   try {
     const temp = await realpath4(tempRoot);
     const uid = process.getuid?.();
@@ -7791,13 +7791,13 @@ async function findLiveCampaignRoot({
     const entry = await readConfinedJson(index, `${key}.json`, MAX_INDEX_BYTES);
     if (entry?.version !== 1 || !Array.isArray(entry.roots)) return null;
     const candidates = [...new Set(entry.roots.filter((value) => typeof value === "string" && !value.includes("\0") && path4.isAbsolute(value)))].slice(0, MAX_INDEX_ROOTS);
-    const matches = /* @__PURE__ */ new Set();
+    const matches = /* @__PURE__ */ new Map();
     for (const candidate of candidates) {
-      const root = await matchSession(candidate, temp, id);
-      if (root) matches.add(root);
-      if (matches.size > 1) return null;
+      const match = await matchSession(candidate, temp, id);
+      if (match) matches.set(match.root, match.createdAt);
     }
-    return matches.values().next().value ?? null;
+    const newest = [...matches.entries()].sort((l, r) => r[1].localeCompare(l[1]))[0];
+    return newest?.[0] ?? null;
   } catch {
     return null;
   }

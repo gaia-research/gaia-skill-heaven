@@ -115,8 +115,34 @@ test("the advisory index cannot grant access to a different manifest or an ambig
   const twin = join(tempRoot, "skill-summon-session-twin");
   mkdirSync(twin);
   writeFileSync(join(twin, "session.json"), readFileSync(join(root, "session.json")));
+  // A tie on createdAt resolves to the first indexed root, the same tie-break re-attach uses.
   writeFileSync(entry, JSON.stringify({ version: 1, roots: [root, twin] }));
+  expect(runHook(tempRoot, "resume")).not.toBe("");
+  writeFileSync(entry, JSON.stringify({ version: 1, roots: [twin, root] }));
   expect(runHook(tempRoot, "resume")).toBe("");
+});
+
+test("with two indexed roots for one session the hook describes the newest, the root re-attach would serve", async () => {
+  const tempRoot = tempDir();
+  const open = (session: Awaited<ReturnType<typeof openSession>>) => executeOpen(session, {
+    goal: "U7 hook fixture", workUniverse: ["console"], repositories: ["example/fixture"],
+    acceptanceCommands: ["example-check"], humanOnlyOperations: ["merge"], stopConditions: ["fixture complete"],
+  });
+  const older = await openSession({ tempRoot, harnessSessionId: SID });
+  expect((await open(older)).ok).toBe(true);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  // This process is alive, so a second server for the same harness session cannot re-attach and makes a new root.
+  const newer = await openSession({ tempRoot, harnessSessionId: SID });
+  expect(newer.root).not.toBe(older.root);
+  const index = readdirSync(tempRoot).find((name) => name.startsWith("skill-summon-index-v1"))!;
+  const entry = JSON.parse(readFileSync(join(tempRoot, index, readdirSync(join(tempRoot, index))[0]!), "utf8"));
+  expect(entry.roots).toEqual([newer.root, older.root]);
+  // The newest root has no campaign: that is what the server serves, so the hook prints nothing.
+  expect(runHook(tempRoot, "resume")).toBe("");
+  expect((await open(newer)).ok).toBe(true);
+  const digest = await readSessionCampaignDigest(newer.root);
+  expect(JSON.parse(runHook(tempRoot, "resume")).hookSpecificOutput.additionalContext).toBe(digest!.text);
+  expect(JSON.parse(runHook(tempRoot, "compact")).hookSpecificOutput.additionalContext).toBe(digest!.text);
 });
 
 test("a projection is not authoritative: forged progress is ignored and corrupt history is silent", async () => {

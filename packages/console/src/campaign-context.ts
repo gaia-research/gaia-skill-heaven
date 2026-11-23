@@ -50,7 +50,7 @@ async function readConfinedJson<T>(root: string, name: string, limit: number): P
   }
 }
 
-async function matchSession(candidate: string, tempRoot: string, id: string): Promise<string | null> {
+async function matchSession(candidate: string, tempRoot: string, id: string): Promise<{ root: string; createdAt: string } | null> {
   try {
     if (!path.isAbsolute(candidate)) return null;
     await assertDisposableSessionRoot(candidate, tempRoot);
@@ -65,7 +65,7 @@ async function matchSession(candidate: string, tempRoot: string, id: string): Pr
         !Number.isSafeInteger(manifest.pid) || manifest.pid <= 0 || !Array.isArray(manifest.skills) ||
         (manifest.ownerGeneration !== undefined &&
           (typeof manifest.ownerGeneration !== "string" || !manifest.ownerGeneration.trim()))) return null;
-    return root;
+    return { root, createdAt: manifest.createdAt };
   } catch {
     return null;
   }
@@ -73,8 +73,7 @@ async function matchSession(candidate: string, tempRoot: string, id: string): Pr
 
 // The U0b index is advisory. The exact manifest ID and disposable-root checks
 // are mandatory. Unlike re-attach, the hook never claims ownership: the server
-// can still be running (compact), or be starting up (resume). An ambiguous
-// index does not tell the hook which of several roots owns this session.
+// can still be running (compact), or be starting up (resume).
 export async function findLiveCampaignRoot({
   env = process.env, sessionId, tempRoot = tmpdir(),
 }: SessionOptions = {}): Promise<string | null> {
@@ -84,7 +83,7 @@ export async function findLiveCampaignRoot({
   const id = inputId || envId;
   if (!id) return null;
 
-  if (env.SKILL_SUMMON_SESSION) return matchSession(env.SKILL_SUMMON_SESSION, tempRoot, id);
+  if (env.SKILL_SUMMON_SESSION) return (await matchSession(env.SKILL_SUMMON_SESSION, tempRoot, id))?.root ?? null;
   try {
     const temp = await realpath(tempRoot);
     const uid = process.getuid?.();
@@ -97,13 +96,16 @@ export async function findLiveCampaignRoot({
     if (entry?.version !== 1 || !Array.isArray(entry.roots)) return null;
     const candidates = [...new Set(entry.roots.filter((value): value is string =>
       typeof value === "string" && !value.includes("\0") && path.isAbsolute(value)))].slice(0, MAX_INDEX_ROOTS);
-    const matches = new Set<string>();
+    // Same rule as U0b re-attach (findIndexedDeadSession): among the valid matches take the newest
+    // createdAt, so the hook describes the root the server serves. The hook does not require a dead pid:
+    // on compact the server is still running.
+    const matches = new Map<string, string>();
     for (const candidate of candidates) {
-      const root = await matchSession(candidate, temp, id);
-      if (root) matches.add(root);
-      if (matches.size > 1) return null;
+      const match = await matchSession(candidate, temp, id);
+      if (match) matches.set(match.root, match.createdAt);
     }
-    return matches.values().next().value ?? null;
+    const newest = [...matches.entries()].sort((l, r) => r[1].localeCompare(l[1]))[0];
+    return newest?.[0] ?? null;
   } catch {
     return null;
   }
