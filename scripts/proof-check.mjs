@@ -1294,6 +1294,8 @@ export function evaluate(ctx) {
     if (approved === null) return missing("jit-summon", "no approval, so no summon can be inside the campaign");
     if (!harness) return missing("jit-summon", `${NO_LINK}; ${noLog}`);
     if (!sessionRoot) return missing("jit-summon", `${NO_LINK}; no session root to tie a session-log summon to`);
+    if (!identity.ok) return missing("jit-summon", `the campaign's identity cannot be established: ${identity.reason}`);
+    const sid = identity.harnessSessionId;
     /** @type {Set<string>} */
     const manifestIds = new Set();
     for (const m of isObj(charter?.manifest) && Array.isArray(charter.manifest.entries) ? charter.manifest.entries : []) if (isObj(m) && typeof m.id === "string") manifestIds.add(m.id);
@@ -1326,6 +1328,13 @@ export function evaluate(ctx) {
         }
         if (typeof p.sessionRoot !== "string" || resolve(p.sessionRoot) !== sessionRoot) {
           reasons.push(`summon at ${at} does not name this session root`);
+          continue;
+        }
+        // The harness session: the gap reconnaissance, the summon call and its result belong to this campaign's session,
+        // and any session id the result names is that one.
+        const named = ["harnessSessionId", "sessionId"].filter((k) => k in p).map((k) => p[k]);
+        if (gr.sid !== sid || c.sid !== sid || c.result?.sid !== sid || gr.result?.sid !== sid || named.some((v) => v !== sid)) {
+          reasons.push(`summon at ${at} (or its gap reconnaissance) does not carry this campaign's harness session id`);
           continue;
         }
         if (harness.prompts.filter((q) => q.pos < c.pos).at(-1)?.summonCommand) {
@@ -1578,6 +1587,8 @@ export function evaluate(ctx) {
       if (c.tool !== "summon" || c.result?.isError !== false || approved === null || lastPinnedBefore(harness, c.pos) < approved || !isObj(p) || !isObj(p.digest) || p.digest.state !== S.executing) return false;
       if (!Array.isArray(p.summoned) || p.summoned.length === 0 || !p.summoned.every((/** @type {any} */ x) => isObj(x) && typeof x.id === "string")) return false;
       if (sessionRoot === null || typeof p.sessionRoot !== "string" || resolve(p.sessionRoot) !== sessionRoot) return false;
+      if (!identity.ok || c.sid !== identity.harnessSessionId || c.result?.sid !== identity.harnessSessionId) return false;
+      if (["harnessSessionId", "sessionId"].some((k) => k in p && p[k] !== identity.harnessSessionId)) return false;
       if (!isObj(p.arbor) || !PUBLICATION_STATES.includes(p.arbor.publicationState) || typeof p.arbor.note !== "string" || p.arbor.note === "") {
         execProblems.push(`the summon at ${c.result?.file}:${c.result?.line} has no Arbor disclosure with a publication state the vocabulary allows`);
         return false;

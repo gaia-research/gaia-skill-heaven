@@ -1134,6 +1134,54 @@ describe("proof-check.mjs: round 7, campaign identity through the session (Terra
   });
 });
 
+describe("proof-check.mjs: round 8 (Terra round 7)", () => {
+  const summonIndex = (r: Entry[]) => r.findIndex((x) => x.type === "assistant" && x.message.content[0].name?.endsWith("__summon"));
+  it("jit-summon and the execution lens: same root and gap query from another harness session fail", () => {
+    const other = "77777777-0000-4000-8000-000000000000";
+    const callElsewhere = withLog((r) => {
+      const i = summonIndex(r);
+      r[i] = { ...r[i], sessionId: other };
+      r[i + 1] = { ...r[i + 1], sessionId: other };
+      return r;
+    }).json;
+    expect(step(callElsewhere, "jit-summon").reason).toMatch(/does not carry this campaign's harness session id/);
+    expect(step(callElsewhere, "lenses").reason).toMatch(/no successful summon that materialized a skill/);
+    const resultNamesOther = withLog((r) => {
+      const i = summonIndex(r) + 1;
+      const v = JSON.parse(r[i]!.message.content[0].content[0].text);
+      r[i] = { ...r[i], message: { content: [{ ...r[i]!.message.content[0], content: [{ type: "text", text: JSON.stringify({ ...v, harnessSessionId: other }) }] }] } };
+      return r;
+    }).json;
+    expect(step(resultNamesOther, "jit-summon").reason).toMatch(/does not carry this campaign's harness session id/);
+  });
+
+  it("one campaign per session root: the engine refuses a second open, even after a terminal state", () => {
+    // The product enforces it: packages/core/src/campaign/engine.ts accepts open only from UNARMED and nothing
+    // after a terminal state; packages/skill-summon/src/campaign/ops/open.ts refuses open unless the state is UNARMED.
+    const engineFail = { channel: "engine", op: EngineOps.fail, clause: "verify-command" };
+    const list = [ev.open, ev.recon, ev.propose, ev.approve, engineFail, ev.open];
+    const replayed = replayCampaign(list, { authorize: (e: { channel: string }) => e.channel === "operator" || e.channel === "engine" });
+    const last = replayed.trace.at(-1)!;
+    expect(replayed.trace.filter((e) => e.trigger === AgentOps.open && e.accepted).length).toBe(1);
+    expect([last.trigger, last.accepted, last.to]).toEqual([AgentOps.open, false, CampaignStates.failedSafe]);
+    const src = readFileSync(join(import.meta.dirname, "../packages/skill-summon/src/campaign/ops/open.ts"), "utf8");
+    expect(src).toContain("if (store.state.state !== CampaignStates.unarmed) {");
+    expect(src).toContain("Campaign open is refused because a campaign is already active or terminated in this session.");
+  });
+
+  it("a session log carrying a second campaign's open is rejected", () => {
+    const { json } = withLog((r) => {
+      const i = r.findIndex((x) => x.type === "assistant" && x.message.content[0].input?.op === AgentOps.open);
+      const again = [
+        { ...r[i], message: { content: [{ ...r[i]!.message.content[0], id: "toolu_second_open" }] } },
+        { ...r[i + 1], message: { content: [{ ...r[i + 1]!.message.content[0], tool_use_id: "toolu_second_open" }] } },
+      ];
+      return [...r, ...again];
+    });
+    expect(json.harnessError).toMatch(/seq 0 is joined twice|comes after seq/);
+  });
+});
+
 describe("proof-check.mjs: read only, no dependencies", () => {
   it("never writes: the session root and log are byte- and metadata-identical after a check", async () => {
     const f = writeSession();
