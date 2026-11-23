@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "active: U9 round 11 fixes in progress",
+ "status": "active: U9 round 12 fixes in progress",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -199,7 +199,7 @@
    "pr": null,
    "head": null,
    "terra": "pending",
-   "status": "Phase 1 round 11: /code-review medium at 233fcbd found 1 important (symlinked argv[1] exits 0 silently) and 9 nits (5 can fail a valid run); all ten sent back to the U9 Opus lane"
+   "status": "Phase 1 round 12: /code-review medium at b38ceb5 found 2 important (answer shortDigest compared with the charter; free-text echo flagged as operator text) and 2 nits; sent back to the U9 Opus lane"
   },
   {
    "id": "U10",
@@ -1770,6 +1770,26 @@
    "terra": null,
    "outcome": "resumed",
    "risk": "none new"
+  },
+  {
+   "id": "D-075",
+   "kind": "scope",
+   "date": "2026-11-24",
+   "team": "Claude Team",
+   "unit": "U9",
+   "problem": "/code-review at b38ceb5: the provenance pass runs operator and multiplexed text patterns over free text that campaign and summon results echo (incident options, charter goal, the person's answer, gap queries, skill cards). A valid run whose campaign touches the multiplexer or opt-in code would be NOT THE PROOF, contradicting the runbook's claim that the campaign may work on any code.",
+   "options": [
+    "apply the text patterns only to structured provenance fields and to unparseable sources",
+    "drop the runbook claim and keep scanning free text",
+    "ask the founder"
+   ],
+   "selected": "Structured fields and unparseable sources only; free text authored by the agent or the person inside a parsed campaign or summon result is not scanned by the text patterns. Structural checks and fail-closed on unparseable sources stay. The field list goes into the threat-model header, with a test that a forged operatorEntry still fails.",
+   "reason": "Inside D-070 (founder): operator evidence is the structured record in campaign and summon results and the Console hook output. Free text there is not a record the checker would ever accept as a decision, so flagging it adds false failures without closing a forgery path. Not a change to the threat model or to any authority boundary.",
+   "authority": "orchestrator, within D-070",
+   "reversible": true,
+   "terra": null,
+   "outcome": "sent to the U9 lane as round 12",
+   "risk": "a narrower text scan could miss operator-looking text the founder would want flagged; the structured-record checks still apply"
   }
  ],
  "blockers": [],
