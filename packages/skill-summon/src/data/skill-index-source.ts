@@ -518,19 +518,23 @@ export function sameTreeBaseUrl(left: string, right: string): boolean {
 
 function canonicalTreeBase(value: string): string {
   const trimmed = expandSource(value).trim();
-  let end = trimmed.length;
-  while (end > 0 && trimmed.charCodeAt(end - 1) === 0x2f) end -= 1;
-  const stripped = trimmed.slice(0, end);
   try {
-    const parsed = new URL(stripped);
+    const parsed = new URL(trimmed);
     const auth =
       parsed.username || parsed.password
         ? `${parsed.username}:${parsed.password}@`
         : "";
     const pathname = parsed.pathname.replace(/\/+$/u, "");
-    return `${parsed.protocol.toLocaleLowerCase("en-US")}//${auth}${parsed.host.toLocaleLowerCase("en-US")}${pathname}${parsed.search}${parsed.hash}`;
+    const rawSuffixIndex = trimmed.search(/[?#]/u);
+    const queryAndHash =
+      rawSuffixIndex >= 0
+        ? trimmed.slice(rawSuffixIndex)
+        : `${parsed.search}${parsed.hash}`;
+    return `${parsed.protocol.toLocaleLowerCase("en-US")}//${auth}${parsed.host.toLocaleLowerCase("en-US")}${pathname}${queryAndHash}`;
   } catch {
-    return stripped.toLocaleLowerCase("en-US");
+    let end = trimmed.length;
+    while (end > 0 && trimmed.charCodeAt(end - 1) === 0x2f) end -= 1;
+    return trimmed.slice(0, end).toLocaleLowerCase("en-US");
   }
 }
 
