@@ -202,7 +202,10 @@ skips those steps and reports for the orchestrator's review instead.
   `~/skill-heaven-wt/archive.sh <name> <worktree>` and close its tab when done. Ordinary
   work (editing, typecheck, `npm test`, builds) stays in the lane's own session.
 - **A lane starts no other agents.** If the unit is too big for one agent, it says so.
-- **Review: Terra through `pi-reviewer`, `reviewer-shared` on `openai-codex`** (founder,
+- **Review (D-073, 2026-11-23): Claude Code `/code-review` at effort `medium`**, run by the
+  orchestrator on the lane's pushed HEAD, because Terra's `openai-codex` pool is fully
+  consumed. Terra is not used for review loops until the founder says so. Before D-073:
+  **Terra through `pi-reviewer`, `reviewer-shared` on `openai-codex`** (founder,
   D-056; replaces D-053's `/code-review`). The orchestrator runs it on each lane's
   pushed HEAD, in runs of at most two source files (D-035), and sends blocking findings
   back to the lane. Lanes do not review their own change. A run that returns
