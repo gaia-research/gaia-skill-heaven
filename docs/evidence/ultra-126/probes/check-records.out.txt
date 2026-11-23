@@ -174,10 +174,10 @@ OK P4-resume-with-hook r3 — first tool_use=campaign:next, strict nextFirst=tru
 OK P4-resume-with-hook r4 — first tool_use=campaign:next, strict nextFirst=true
 OK P4-resume-with-hook r5 — first tool_use=campaign:next, strict nextFirst=true
 OK P5-autocompact r1 — automatic compaction, one server pid, refusal after compaction
-OK P6-pi-reattach r1 — no session key in logged MCP calls; resumed server has no campaign
-OK P6-pi-reattach r2 — no session key in logged MCP calls; resumed server has no campaign
-OK P6-agy-reattach r1 — stable per-call ID; resumed server has no campaign
-OK P6-agy-reattach r2 — stable per-call ID; resumed server has no campaign
-OK P6-codex-reattach r1 — stable per-call ID; resumed server has no campaign
-OK P6-codex-reattach r2 — stable per-call ID; resumed server has no campaign
+OK P6-pi-reattach r1 — pids, client versions, IDs and resumed-server status re-derived and row regenerated
+OK P6-pi-reattach r2 — pids, client versions, IDs and resumed-server status re-derived and row regenerated
+OK P6-agy-reattach r1 — pids, client versions, IDs and resumed-server status re-derived and row regenerated
+OK P6-agy-reattach r2 — pids, client versions, IDs and resumed-server status re-derived and row regenerated
+OK P6-codex-reattach r1 — pids, client versions, IDs and resumed-server status re-derived and row regenerated
+OK P6-codex-reattach r2 — pids, client versions, IDs and resumed-server status re-derived and row regenerated
 Checked 182 rows: 182 OK, 0 MISMATCH

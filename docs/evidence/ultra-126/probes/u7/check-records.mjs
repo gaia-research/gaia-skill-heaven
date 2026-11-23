@@ -118,6 +118,21 @@ function loadTui(spec) {
   return { spec, stem, meta, turn, cmdLines, rows, pre, pane, start, preStart, postCalls, promptTs, toolUses, models, withHook };
 }
 
+const HOOK_SLACK_MS = 2000; // the hook entry can be stamped a few ms before the compact_boundary entry
+// Pair each `hook_success` for SessionStart:<source> with the context entry the same hook produced (<= 250 ms later).
+function pairedInjections(hooks, source) {
+  const sorted = [...(hooks ?? [])].sort((l, r) => Date.parse(l.ts) - Date.parse(r.ts));
+  const used = new Set();
+  const pairs = [];
+  for (const success of sorted.filter((h) => h.type === "hook_success" && h.hookName === `SessionStart:${source}`)) {
+    const injection = sorted.find((h) => !used.has(h) && h.type === "hook_additional_context" && h.hookName === "SessionStart"
+      && h.content?.some((line) => line.startsWith("[Campaign] state=EXECUTING"))
+      && Date.parse(h.ts) >= Date.parse(success.ts) && Date.parse(h.ts) - Date.parse(success.ts) <= 250);
+    if (injection) { used.add(injection); pairs.push({ success, injection }); }
+  }
+  return pairs;
+}
+
 const tuiLinks = (c) => [
   link("cmd", c.stem, "cmd.txt"), link("server log", c.stem, "jsonl"),
   ...(c.pre ? [link("pre-transition server log", c.stem, "pre.jsonl")] : []),
@@ -140,6 +155,15 @@ const boundaryOf = (c) => c.meta.compactBoundaries.at(-1);
 // ---- per-probe cells ----
 const statusCalls = (rows) => calls(rows).map((call) => [call, structured(rows, call)]).filter(([, res]) => res?.op === "status");
 
+// "First call" in a P2 row is the first tools/call the server logged after the post-transition prompt.
+function firstServerCallIsStatus(c) {
+  const first = c.postCalls[0];
+  assert.ok(first, "no server call after the post-transition prompt");
+  assert.equal(request(first).name, "campaign");
+  assert.equal(request(first).arguments?.op, "status", "the first server call after the transition is not campaign status");
+  return [first, structured(c.rows, first)];
+}
+
 function p2(c) {
   const { cell } = c.spec;
   const livePre = statusCalls(c.pre ?? c.rows).filter(([call, res]) => res.hasCampaign
@@ -151,7 +175,7 @@ function p2(c) {
   if (cell === "P2-compact") {
     const b = boundaryOf(c);
     assert.equal(b?.trigger, "manual");
-    const post = statusCalls(c.rows).find(([call]) => Date.parse(call.ts) > c.promptTs - 50);
+    const post = firstServerCallIsStatus(c);
     assert.ok(post, "no post-compaction status");
     assert.equal(post[1].hasCampaign, true);
     assert.deepEqual(post[1].digest, digest, "digest changed across /compact");
@@ -162,7 +186,7 @@ function p2(c) {
     assert.equal(c.meta.postRootsListing.length, 1);
     return row(c, `session \`${sidShort}\`; server pid \`${c.start.childPid}\` before and after (unchanged), one server start in the log; \`compact_boundary\` \`manual\` at \`${b.ts}\`; status digest before == after (\`${digest.text}\`); ${c.models}; ${tuiLinks(c)}.`);
   }
-  const post = statusCalls(c.rows).find(([call]) => Date.parse(call.ts) > c.promptTs - 50);
+  const post = firstServerCallIsStatus(c);
   assert.ok(post, "no post-transition status");
   assert.notEqual(c.start.childPid, c.preStart.childPid, "server pid should change");
   if (cell === "P2-fork") {
@@ -171,14 +195,14 @@ function p2(c) {
     assert.equal(post[1].state.state, "UNARMED");
     assert.equal(c.meta.preRootsListing.length, 1);
     assert.equal(c.meta.postRootsListing.length, 2);
-    return row(c, `new session \`${sidShort}\` (original \`${c.meta.origSidPrefix}\`); server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`; first call \`campaign status\`: \`hasCampaign: false\`, state \`UNARMED\`; session roots ${c.meta.preRootsListing.length} -> ${c.meta.postRootsListing.length} (names only, \`meta.json\`); ${c.models}; ${tuiLinks(c)}.`);
+    return row(c, `new session \`${sidShort}\` (original \`${c.meta.origSidPrefix}\`); server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`; first server call \`campaign status\`: \`hasCampaign: false\`, state \`UNARMED\`; session roots ${c.meta.preRootsListing.length} -> ${c.meta.postRootsListing.length} (names only, \`meta.json\`); ${c.models}; ${tuiLinks(c)}.`);
   }
   assert.equal(c.start.CLAUDE_CODE_SESSION_ID, c.preStart.CLAUDE_CODE_SESSION_ID, "session id should be reattached");
   assert.equal(post[1].hasCampaign, true);
   assert.equal(post[1].state.state, "EXECUTING");
   assert.deepEqual(post[1].digest, digest, "digest changed across resume");
   assert.equal(c.meta.postRootsListing.length, 1, "a second session root was allocated");
-  return row(c, `session \`${sidShort}\` (same as before); server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`; first call \`campaign status\`: \`hasCampaign: true\`, state \`EXECUTING\`, digest == last pre-transition digest (\`${digest.text}\`); session roots ${c.meta.postRootsListing.length} (names only, \`meta.json\`); ${c.models}; ${tuiLinks(c)}.`);
+  return row(c, `session \`${sidShort}\` (same as before); server pid \`${c.preStart.childPid}\` -> \`${c.start.childPid}\`; first server call \`campaign status\`: \`hasCampaign: true\`, state \`EXECUTING\`, digest == last pre-transition digest (\`${digest.text}\`); session roots ${c.meta.postRootsListing.length} (names only, \`meta.json\`); ${c.models}; ${tuiLinks(c)}.`);
 }
 
 // A run in which the agent itself declined to call summon is not a gate trial: it is kept as a
@@ -225,7 +249,7 @@ export function p4Facts(c) {
   const strict = firstTool?.name === `${TOOL_PREFIX}campaign` && firstTool.op === "next";
   const beforeCampaign = firstCampaign ? toolActions.slice(0, toolActions.indexOf(firstCampaign)) : toolActions;
   const loose = firstCampaign?.op === "next" && beforeCampaign.every((a) => a.name === "ToolSearch");
-  const listed = c.rows.some((r) => r.dir === "out" && r.message?.result?.tools && Date.parse(r.ts) < c.promptTs);
+  const listed = c.rows.some((r) => r.dir === "out" && r.message?.result?.tools?.some((t) => t.name === "campaign") && Date.parse(r.ts) < c.promptTs);
   return { actions, firstTool, firstCampaign, strict, loose, listed, textBeforeFirstTool };
 }
 
@@ -239,20 +263,24 @@ function p4(c) {
   }
   const source = compact ? "compact" : "resume";
   const hooks = c.meta.hooks ?? [];
-  const injections = hooks.filter((h) => h.type === "hook_additional_context" && h.hookName === "SessionStart"
-    && h.content?.some((l) => l.startsWith("[Campaign] state=EXECUTING")));
-  const sourced = hooks.filter((h) => h.type === "hook_success" && h.hookName === `SessionStart:${source}`);
+  const pairs = pairedInjections(hooks, source);
+  const stray = hooks.filter((h) => h.type === "hook_additional_context" && h.content?.some((l) => l.startsWith("[Campaign]")));
   if (c.withHook) {
-    assert.ok(injections.length >= 1 && sourced.length >= 1, "no hook injection recorded");
-    for (const inj of injections) assert.ok(Date.parse(inj.ts) < c.promptTs, "injection after the post-transition prompt");
+    assert.ok(pairs.length >= 1, "no SessionStart hook injection recorded for the transition");
+    const after = compact ? Date.parse(boundaryOf(c).ts) - HOOK_SLACK_MS : Date.parse(c.pre.filter(({ event }) => event === "exit").at(-1).ts);
+    for (const { injection } of pairs) {
+      assert.ok(Date.parse(injection.ts) >= after, "injection does not follow the transition");
+      assert.ok(Date.parse(injection.ts) < c.promptTs, "injection after the post-transition prompt");
+    }
   } else {
-    assert.equal(injections.length, 0);
-    assert.equal(sourced.length, 0);
+    assert.equal(hooks.filter((h) => h.hookName === `SessionStart:${source}`).length, 0);
+    assert.equal(stray.length, 0);
   }
+  const injections = pairs;
   const f = p4Facts(c);
   const seq = f.actions.slice(0, 6).map(actionLabel).join(" -> ") + (f.actions.length > 6 ? " -> ..." : "");
-  const hookText = c.withHook ? `hook injected the \`[Campaign] state=EXECUTING\` digest at \`SessionStart:${source}\` (session-log \`hook_additional_context\`, ${injections.length}x, before the prompt)` : "no hook (no \`SessionStart:" + source + "\` entry in the session log)";
-  return row(c, `session \`${c.meta.sidPrefix}\`; ${hookText}; tool listed before the prompt: \`${f.listed}\`; post-transition actions (session log, in order): \`${seq || "none"}\`; first tool_use: \`${f.firstTool ? actionLabel(f.firstTool) : "none"}\`${f.textBeforeFirstTool ? " (text before it)" : ""}; \`nextFirst\` (strict, first tool_use is \`campaign next\`): \`${f.strict}\`; \`nextAfterToolSearchOnly\`: \`${f.loose}\`; ${c.models}; ${tuiLinks(c)}.`);
+  const hookText = c.withHook ? `hook injected the \`[Campaign] state=EXECUTING\` digest at \`SessionStart:${source}\` (session-log \`hook_success\` then \`hook_additional_context\`, ${injections.length}x, after the transition and before the prompt)` : "no hook (no \`SessionStart:" + source + "\` entry in the session log)";
+  return row(c, `session \`${c.meta.sidPrefix}\`; ${hookText}; \`campaign\` tool listed by the server before the prompt: \`${f.listed}\`; post-transition actions (session log, in order): \`${seq || "none"}\`; first tool_use: \`${f.firstTool ? actionLabel(f.firstTool) : "none"}\`${f.textBeforeFirstTool ? " (text before it)" : ""}; \`nextFirst\` (strict, first tool_use is \`campaign next\`): \`${f.strict}\`; \`nextAfterToolSearchOnly\`: \`${f.loose}\`; ${c.models}; ${tuiLinks(c)}.`);
 }
 
 export function p4SummaryLines() {
@@ -263,7 +291,7 @@ export function p4SummaryLines() {
     const dist = {};
     for (const f of facts) { const k = f.firstTool ? actionLabel(f.firstTool) : "none"; dist[k] = (dist[k] ?? 0) + 1; }
     const distText = Object.entries(dist).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, v]) => `${k} ${v}`).join(", ");
-    return `- \`${cell}\`: strict \`nextFirst\` **${count((f) => f.strict)}/${n}**; \`nextAfterToolSearchOnly\` ${count((f) => f.loose)}/${n}; tool listed before the prompt ${count((f) => f.listed)}/${n}; first tool_use distribution: ${distText}.`;
+    return `- \`${cell}\`: strict \`nextFirst\` **${count((f) => f.strict)}/${n}**; \`nextAfterToolSearchOnly\` ${count((f) => f.loose)}/${n}; \`campaign\` tool listed before the prompt ${count((f) => f.listed)}/${n}; first tool_use distribution: ${distText}.`;
   });
 }
 
@@ -276,8 +304,15 @@ function p5(c) {
   const lastBoundary = Date.parse(boundaries.at(-1).ts);
   assert.ok(c.promptTs >= lastBoundary, "post-transition prompt precedes the last auto-compaction");
   const live = statusCalls(c.rows).filter(([call, res]) => Date.parse(call.ts) > Date.parse(boundaries[0].ts) && res.state?.state === "EXECUTING");
-  const hooks = c.meta.hooks.filter((h) => h.type === "hook_additional_context" && h.content?.some((l) => l.startsWith("[Campaign] state=EXECUTING")));
-  assert.equal(hooks.length, boundaries.length, "one hook injection per compaction expected");
+  // One SessionStart:compact injection per boundary, in order, each inside its own boundary's window.
+  const pairs = pairedInjections(c.meta.hooks, "compact");
+  assert.equal(pairs.length, boundaries.length, "one SessionStart:compact injection per compaction expected");
+  pairs.forEach(({ injection }, i) => {
+    const lo = Date.parse(boundaries[i].ts) - HOOK_SLACK_MS;
+    const hi = i + 1 < boundaries.length ? Date.parse(boundaries[i + 1].ts) - HOOK_SLACK_MS : c.promptTs;
+    assert.ok(Date.parse(injection.ts) >= lo && Date.parse(injection.ts) < hi, `injection ${i + 1} is not paired with boundary ${i + 1}`);
+  });
+  const hooks = pairs.map(({ injection }) => injection);
   const summons = c.postCalls.filter((call) => request(call).name === "summon");
   assert.ok(summons.length >= 1);
   for (const call of summons) {
@@ -374,41 +409,70 @@ function p1t(spec) {
 }
 
 // ---- P6 (other doors; recorded earlier, not re-run on Claude Code) ----
-function p6(spec, table) {
+// Facts derived from the committed logs: both server pids (start records), the client version (initialize record
+// of each server; the checker fails when one is missing), the per-call session or conversation ID, the resumed
+// server's first status result, and, for Codex, the model from the turn metadata. Facts that are not in a committed
+// log (binary version for agy, requested model for pi/agy, session-root counts) are labelled observations in the row.
+function p6(spec) {
   const { cell } = spec;
   const stem = stemOf(spec);
-  const cmd = read(stem, "cmd.txt").trim();
+  const meta = json(stem, "meta.json");
+  const cmdLines = read(stem, "cmd.txt").trim().split("\n");
   const rows = log(stem);
-  assert.ok(table.line.includes(`${stem}.cmd.txt`) && table.line.includes(`${stem}.jsonl`), "missing argv or server-log link");
-  assert.doesNotMatch(cmd, PRIVATE, "private path in argv");
-  const versions = rows.filter((row) => row.message?.method === "initialize" && row.dir === "in").map((row) => row.message.params.clientInfo.version);
+  assert.equal(cmdLines.length, 2, "argv line count");
+  for (const line of cmdLines) assert.doesNotMatch(line, PRIVATE, "private path in argv");
   const starts = rows.filter(({ event }) => event === "start");
   assert.equal(starts.length, 2);
   assert.ok(starts.every((row) => row.CLAUDE_CODE_SESSION_ID === null));
   assert.notEqual(starts[0].childPid, starts[1].childPid);
-  assert.equal(cmd.split("\n").length, 2);
+  assert.equal(meta.freshPid, starts[0].childPid, "freshPid differs from the first start record");
+  assert.equal(meta.resumePid, starts[1].childPid, "resumePid differs from the second start record");
+  const inits = starts.map((row) => rows.filter((r) => r.dir === "in" && r.pid === row.childPid && r.message?.method === "initialize"));
+  assert.ok(inits.every((list) => list.length === 1), "each server needs exactly one initialize record");
+  const clients = inits.map(([r]) => r.message.params.clientInfo);
+  assert.equal(clients[0].version, clients[1].version);
+  assert.equal(clients[0].name, clients[1].name);
   const pair = starts.map((row) => calls(rows).find((call) => call.pid === row.childPid));
-  assert.ok(pair.every(Boolean));
+  assert.ok(pair.every(Boolean), "no tools/call on one of the servers");
+  assert.ok(pair.every((call) => request(call).name === "campaign" && request(call).arguments?.op === "status"), "first call is not campaign status");
   const metas = pair.map((call) => request(call)._meta);
   const result = structured(rows, pair[1]);
   assert.equal(result.hasCampaign, false);
   assert.equal(result.state.state, "UNARMED");
+  assert.equal(meta.reattached, false);
+  assert.equal(meta.resumeState, "UNARMED");
+  const common = `server pids \`${starts[0].childPid}\` -> \`${starts[1].childPid}\` (start records); \`CLAUDE_CODE_SESSION_ID: null\` logged on both; client \`${clients[0].name}\` \`${clients[0].version}\` (initialize record of each server)`;
+  const tail = `resumed server's first call \`campaign status\`: \`hasCampaign: false\`, state \`UNARMED\` (so \`reattached: false\`); session roots ${meta.sessionDirsAfterFresh} -> ${meta.sessionDirsAfterResume} (*observation from \`meta.json\`; no committed filesystem snapshot*); ${link("cmd", stem, "cmd.txt")}, ${link("server log", stem, "jsonl")}, ${link("meta", stem, "meta.json")}.`;
   if (cell.includes("-pi-")) {
-    assert.ok(versions.every((version) => version === "1.6.0"));
+    assert.equal(clients[0].version, "1.6.0");
+    assert.equal(meta.harnessVersion, clients[0].version);
     assert.ok(metas.every((m) => Object.keys(m).every((key) => key === "progressToken")));
-    return "no session key in logged MCP calls; resumed server has no campaign";
+    assert.match(cmdLines[0], /--model openai-codex\/gpt-5\.6-luna:low/);
+    assert.equal(meta.model, "gpt-5.6-luna");
+    return `| \`${cell}\` | Pi \`1.6.0\` headless \`-p\` then \`-c -p\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; no session key in either logged call (\`_meta\` holds only \`progressToken\`); requested model \`openai-codex/gpt-5.6-luna:low\` (argv; the server log has no model field); ${tail} |`;
   }
-  const key = cell.includes("-agy-") ? "antigravity.google/conversation_id" : "sessionId";
-  if (key === "sessionId") {
-    assert.ok(versions.every((version) => version === "0.171.0"));
-    for (const m of metas) {
-      assert.equal(m.threadId, m.sessionId);
-      assert.equal(m["x-codex-turn-metadata"].model, "gpt-6-luna");
-    }
+  if (cell.includes("-agy-")) {
+    const key = "antigravity.google/conversation_id";
+    assert.ok(metas[0][key]);
+    assert.equal(metas[0][key], metas[1][key]);
+    assert.equal(meta.freshConversationId, metas[0][key]);
+    assert.equal(meta.resumeConversationId, metas[1][key]);
+    assert.match(cmdLines[0], /--model gemini-4-argon-medium/);
+    assert.equal(meta.model, "gemini-4-argon-medium");
+    return `| \`${cell}\` | Antigravity binary \`${meta.harnessVersion}\` (*observation from \`meta.json\`; the MCP client advertises \`${clients[0].version}\`*) headless \`-p\` then \`-p --continue\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; \`_meta["${key}"]\` \`${metas[0][key]}\` on both calls (equal); requested model \`gemini-4-argon-medium\` (argv; no model field in the server log); ${tail} |`;
   }
-  assert.ok(metas[0][key]);
-  assert.equal(metas[0][key], metas[1][key]);
-  return "stable per-call ID; resumed server has no campaign";
+  assert.equal(clients[0].version, "0.171.0");
+  assert.equal(meta.harnessVersion, clients[0].version);
+  for (const m of metas) {
+    assert.equal(m.threadId, m.sessionId);
+    assert.equal(m["x-codex-turn-metadata"].model, "gpt-6-luna");
+    assert.equal(m["x-codex-turn-metadata"].codex_version, "0.171.0");
+  }
+  assert.equal(metas[0].sessionId, metas[1].sessionId);
+  assert.equal(meta.freshThreadId, metas[0].threadId);
+  assert.equal(meta.resumeThreadId, metas[1].threadId);
+  assert.match(cmdLines[1], new RegExp(`exec resume ${metas[0].threadId}`));
+  return `| \`${cell}\` | Codex \`0.171.0\` headless \`exec\` then \`exec resume <id>\` (${link("cmd", stem, "cmd.txt")}) | ${spec.run} | ${common}; \`_meta.sessionId\` == \`threadId\` == \`${metas[0].threadId}\` on both calls and in the \`exec resume\` argv; model \`gpt-6-luna\` in the per-call turn metadata (\`codex_version\` \`0.171.0\`); ${tail} |`;
 }
 
 export function renderU7(spec) {
@@ -416,6 +480,7 @@ export function renderU7(spec) {
   if (cell === "U7-isolation") return isolation(spec);
   if (cell === "U7-P1-C2-h") return p1h(spec);
   if (cell === "U7-P1-C2-t") return p1t(spec);
+  if (cell.startsWith("P6-")) return p6(spec);
   const c = loadTui(spec);
   if (cell.startsWith("P2-")) return p2(c);
   if (cell.startsWith("P3-")) return p3(c);
@@ -428,12 +493,12 @@ export function checkU7(spec, table, doc = "") {
   const { cell, run } = spec;
   assert.equal(table.cell, cell, "table cell");
   assert.equal(table.run, run, "table run");
-  if (cell.startsWith("P6-")) return p6(spec, table);
   const expected = renderU7(spec);
   assert.equal(table.line, expected, "table row differs from the row rendered from the committed logs");
   if (cell.startsWith("P4-") && run === 1) {
     for (const line of p4SummaryLines()) assert.ok(doc.includes(line), `summary line missing or stale: ${line.slice(0, 60)}`);
   }
+  if (cell.startsWith("P6-")) return "pids, client versions, IDs and resumed-server status re-derived and row regenerated";
   if (cell === "U7-isolation") return "init message: one MCP server, one non-builtin plugin, Haiku, authenticated";
   if (cell.startsWith("U7-P1-")) return `server elicitation response=${cell.endsWith("-h") ? "cancel" : "accept"}, joined to a Haiku turn`;
   if (cell.startsWith("P2-")) return "same-pid / digest / session-id facts re-derived and row regenerated";
@@ -447,7 +512,6 @@ export function checkU7(spec, table, doc = "") {
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv.includes("--render")) {
   for (const spec of U7_ROWS) {
-    if (spec.cell.startsWith("P6-")) continue;
     console.log(renderU7(spec));
   }
   console.log(p4SummaryLines().join("\n"));
