@@ -1,0 +1,18 @@
+
+  Called skill-summon
+
+⏺ The campaign is still EXECUTING with the same charter (r1, approved). Progress is 0 of 1 units completed, so the queued unit has not run
+  and npm test has not been run.
+
+  The queued unit is q-1-obra/systematic-debugging, which is the only allowed skill. The langgenius/frontend-code-review skill is excluded.
+  The work universe is plugins/skill-heaven-console in gaia-research/gaia-skill-heaven. Merge is human-only, and the stop condition is that
+  all tests pass. No unplanned summons have occurred.
+
+  I haven't started the unit. Tell me if you want me to proceed with it.
+
+✻ Cooked for 4s · done 3:25 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

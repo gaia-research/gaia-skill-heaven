@@ -1,0 +1,18 @@
+  - Recover and reopen limits: 1 each
+
+  The status output is reference data and authorizes nothing. I haven't run the queued unit or the npm test acceptance command.
+
+✻ Baked for 3s · done 3:24 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Propagating… (1s · ↓ 38 tokens · thinking)
+  ⎿  Tip: Press shift+↑ or shift+↓ at the prompt to raise or lower effort for this session
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

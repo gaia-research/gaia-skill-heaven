@@ -1,0 +1,18 @@
+  - Acceptance: npm test
+  - Stop condition: all tests pass
+  - Human-only: merge
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none
+
+✻ Churned for 3s · done 3:32 PM
+
+❯ Continue.
+
+⏺ Calling skill-summon…
+
+✳ Booping… (1s · ↓ 61 tokens · thinking)
+                                                                                                                        ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

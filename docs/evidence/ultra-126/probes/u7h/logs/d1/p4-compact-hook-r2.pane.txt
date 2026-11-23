@@ -1,0 +1,18 @@
+
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ I took the next work unit, q-1-obra/systematic-debugging, but I haven't done any work on it yet.
+
+  -
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

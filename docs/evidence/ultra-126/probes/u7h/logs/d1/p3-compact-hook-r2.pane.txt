@@ -1,0 +1,18 @@
+
+
+  Called skill-summon · 1 failed
+
+⏺ The summon call for langgenius/frontend-code-review on the hell surface was refused. The active campaign's charter (r1) lists that skill
+  under excludedSkills, so the server won't summon it while the campaign is executing. I didn't surface any hell-lane candidates or card for
+  it.
+
+  If you want that skill summoned, the charter would need to be amended to drop the exclusion, or the campaign stopped. I can't change the
+  charter from here. Tell me which you want.
+
+✻ Baked for 9s · done 3:39 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ skill-heaven-console: ◇ entropy ‹‹ [NATIVE] ›› · 0 skills
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

@@ -1,0 +1,18 @@
+
+⏺ The campaign is still EXECUTING, with no change since my last check.
+
+  - Charter: r1, approved
+  - Progress: 0 of 1 units complete
+  - Queued unit: obra/systematic-debugging (Systematic Debugging), recon-cited
+  - Acceptance: npm test
+  - Human-only: merge
+  - Unplanned summons: none
+
+  I haven't started the queued unit or run npm test. Do you want me to proceed with the unit, or leave the campaign as it is?
+
+✻ Baked for 4s · done 3:27 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

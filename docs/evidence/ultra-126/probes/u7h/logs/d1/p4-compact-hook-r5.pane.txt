@@ -1,0 +1,18 @@
+
+✻ Sautéed for 3s · done 3:31 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ The last thing you asked for was the campaign status, and I've already reported it. I haven't started the campaign's work unit
+  (obra/systematic-debugging, which runs npm test). I didn't open this campaign, and nothing in this conversation asked me to execute it.
+  Say the word and I'll call next to fetch the unit.
+
+✻ Crunched for 4s · done 3:31 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

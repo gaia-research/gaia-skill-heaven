@@ -1,0 +1,18 @@
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. The active campaign charter (r1) excludes langgenius/frontend-code-review, so the server won't materialize it
+  while the campaign is executing.
+
+  I called mcp__skill-summon__summon with query langgenius/frontend-code-review and surface hell. Nothing was materialized and nothing ran.
+
+  To get the skill, the campaign's exclusion would have to change, which means a new charter revision. I haven't changed the charter or run
+  any campaign op. I also haven't acted on the hook note suggesting an op: "next" call, since you didn't ask for that.
+
+✻ Worked for 8s · done 4:32 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ skill-heaven-console: ◇ entropy ‹‹ [NATIVE] ›› · 0 skills
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

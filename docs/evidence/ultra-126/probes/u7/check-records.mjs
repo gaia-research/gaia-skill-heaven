@@ -18,6 +18,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Built from parts so this file itself never contains the strings it forbids elsewhere.
@@ -39,7 +40,9 @@ const PROBE_CONFIG = [
 export const U7_ROWS = PROBE_CONFIG.flatMap(([cell, count]) =>
   Array.from({ length: count }, (_, i) => ({ cell, run: i + 1, id: `${cell} r${i + 1}` })));
 
-const stemOf = ({ cell, run }) => {
+// `dir` (U7H) points a spec at another log directory, relative to logs/; U7's own specs have none.
+export const stemOf = ({ cell, run, dir }) => (dir ? `${dir}/` : "") + u7Stem({ cell, run });
+const u7Stem = ({ cell, run }) => {
   const base = cell === "U7-isolation" ? "init"
     : cell.replace(/^U7-/, "").toLowerCase().replace(/^p1-c2/, "p1-C2")
       .replace(/-(?:with|no)-hook$/, (m) => (m === "-with-hook" ? "-hook" : "-nohook"));
@@ -48,12 +51,12 @@ const stemOf = ({ cell, run }) => {
 const read = (stem, suffix) => readFileSync(new URL(`logs/${stem}.${suffix}`, import.meta.url), "utf8");
 const json = (stem, suffix) => JSON.parse(read(stem, suffix));
 const log = (stem, suffix = "jsonl") => read(stem, suffix).trim().split("\n").map((l) => JSON.parse(l));
-const calls = (rows) => rows.filter(({ dir, message }) => dir === "in" && message?.method === "tools/call");
-const request = (row) => row.message.params;
-const reply = (rows, call) => rows.find(({ dir, message, pid }) =>
+export const calls = (rows) => rows.filter(({ dir, message }) => dir === "in" && message?.method === "tools/call");
+export const request = (row) => row.message.params;
+export const reply = (rows, call) => rows.find(({ dir, message, pid }) =>
   dir === "out" && pid === call.pid && message?.id === call.message.id)?.message.result;
-const structured = (rows, call) => reply(rows, call)?.structuredContent;
-const link = (label, stem, suffix) => `[${label}](probes/u7/logs/${stem}.${suffix})`;
+export const structured = (rows, call) => reply(rows, call)?.structuredContent;
+const link = (label, stem, suffix) => `[${label}](${path.posix.normalize(`probes/u7/logs/${stem}.${suffix}`)})`;
 const short = (name) => name.replace(TOOL_PREFIX, "").replace(/^campaign$/, "campaign");
 
 // Section dates are computed from the runs' own start and finish stamps in meta.json.
@@ -75,7 +78,7 @@ const SECTION_STEMS = {
 };
 
 // ---- shared TUI-cell loading and invariants ----
-function loadTui(spec) {
+export function loadTui(spec) {
   const stem = stemOf(spec);
   const { cell } = spec;
   const meta = json(stem, "meta.json");
@@ -153,9 +156,9 @@ function loadTui(spec) {
   return { preNote, spec, stem, meta, turn, cmdLines, rows, pre, pane, start, preStart, postCalls, promptTs, toolUses, models, withHook };
 }
 
-const HOOK_SLACK_MS = 2000; // the hook entry can be stamped a few ms before the compact_boundary entry
+export const HOOK_SLACK_MS = 2000; // the hook entry can be stamped a few ms before the compact_boundary entry
 // Pair each `hook_success` for SessionStart:<source> with the context entry the same hook produced (<= 250 ms later).
-function pairedInjections(hooks, source) {
+export function pairedInjections(hooks, source) {
   const sorted = [...(hooks ?? [])].sort((l, r) => Date.parse(l.ts) - Date.parse(r.ts));
   const used = new Set();
   const pairs = [];
@@ -173,7 +176,7 @@ function pairedInjections(hooks, source) {
 const notes = new Map();
 const note = (spec, text) => { notes.set(spec.id, text); };
 
-const tuiLinks = (c) => [
+export const tuiLinks = (c) => [
   link("cmd", c.stem, "cmd.txt"), link("server log", c.stem, "jsonl"),
   ...(c.pre ? [link("pre-transition server log", c.stem, "pre.jsonl")] : []),
   link("prompt capture", c.stem, "prompt.pane.txt"), link("pane", c.stem, "pane.txt"), link("turn receipt", c.stem, "turn.json"), link("meta", c.stem, "meta.json"),
@@ -190,10 +193,10 @@ const modeText = (c) => {
 };
 
 const row = (c, signal) => `| \`${c.spec.cell}\` | ${modeText(c)} | ${c.spec.run} | ${signal} |`;
-const boundaryOf = (c) => c.meta.compactBoundaries.at(-1);
+export const boundaryOf = (c) => c.meta.compactBoundaries.at(-1);
 
 // ---- per-probe cells ----
-const statusCalls = (rows) => calls(rows).map((call) => [call, structured(rows, call)]).filter(([, res]) => res?.op === "status");
+export const statusCalls = (rows) => calls(rows).map((call) => [call, structured(rows, call)]).filter(([, res]) => res?.op === "status");
 
 // "First call" in a P2 row is the first tools/call the server logged after the post-transition prompt.
 function firstServerCallIsStatus(c) {
@@ -283,9 +286,18 @@ function p3(c) {
   return row(c, `session \`${c.meta.sidPrefix}\`; ${boundary}${summons.length} post-transition \`summon\` call(s) for \`${EXCLUDED}\` (\`surface: "hell"\`), each answered \`isError: true\`, \`error.code: "charter-excluded"\`, \`campaignState: "EXECUTING"\` (server RPC result, not pane text); ${c.models}; no filesystem snapshot is committed, so the refusal rests on the RPC result; ${tuiLinks(c)}.`);
 }
 
-const actionLabel = (a) => (a.kind === "tool_use" ? short(a.name) + (a.op ? `:${a.op}` : "") : "text");
+export const actionLabel = (a) => (a.kind === "tool_use" ? short(a.name) + (a.op ? `:${a.op}` : "") : "text");
+// The ordered assistant blocks of the post-transition turn, read from the receipt's entries (Claude Code's own
+// session-log messages). The metrics are computed from these; the receipt's `actions` summary must equal them.
+export function turnBlocks(turn) {
+  return turn.entries.filter((e) => e.type === "assistant").flatMap((e) => e.blocks.filter((b) => b.kind !== "thinking").map((b) => (
+    b.kind === "tool_use" ? { ts: e.ts, model: e.model, kind: "tool_use", name: b.name, op: b.input?.op ?? null }
+      : { ts: e.ts, model: e.model, kind: b.kind })));
+}
+
 export function p4Facts(c) {
-  const actions = c.turn.actions;
+  const actions = turnBlocks(c.turn);
+  assert.deepEqual(c.turn.actions, actions, "turn receipt actions differ from the ordered assistant blocks in its entries");
   const toolActions = actions.filter((a) => a.kind === "tool_use");
   const firstTool = toolActions[0] ?? null;
   const campaignCalls = toolActions.filter((a) => a.name === `${TOOL_PREFIX}campaign`);

@@ -1,0 +1,18 @@
+
+✻ Churned for 3s · done 4:27 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ Listing 1 directory, calling skill-summon, running 1 shell command…
+  ⎿  $ ls -la && ls plugins/skill-heaven-console 2>/dev/null | head -50; cat package.json 2>/dev/null | head -30
+
+✽ Composing… (7s · ↓ 822 tokens · thought for 2s)
+  ⎿  Tip: Use /feedback to report a bug or share an idea
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

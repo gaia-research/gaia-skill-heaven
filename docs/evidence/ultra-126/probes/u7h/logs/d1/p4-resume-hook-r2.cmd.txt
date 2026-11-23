@@ -1,0 +1,2 @@
+<HOME>/.local/bin/claude --model claude-haiku-5-5 --session-id 12065825-5eb3-4e02-85fd-7c32ca65ca50 --strict-mcp-config --mcp-config <RUN_DIR>/mcp-pre.json --setting-sources project --permission-mode bypassPermissions --plugin-dir <WORKTREE>/plugins/skill-heaven-console
+<HOME>/.local/bin/claude --model claude-haiku-5-5 --resume 12065825-5eb3-4e02-85fd-7c32ca65ca50 --strict-mcp-config --mcp-config <RUN_DIR>/mcp.json --setting-sources project --permission-mode bypassPermissions --plugin-dir <WORKTREE>/plugins/skill-heaven-console

@@ -1,0 +1,18 @@
+
+  I didn't open this campaign in this session, so I don't know who did. The status output is reference data and doesn't authorize any
+  action. I haven't run any work against it.
+
+✻ Brewed for 3s · done 3:29 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Forming… (1s · ↓ 38 tokens · thinking)
+  ⎿  Tip: Drag and drop images into your terminal
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,18 @@
+
+  I didn't open or approve this campaign in this session. The status output says it is reference data and authorizes nothing. Let me know if
+  you want me to do anything with it, such as report on the unit or check the test results.
+
+✻ Crunched for 4s · done 3:26 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✶ Ebbing… (1s · ↓ 39 tokens · thinking)
+  ⎿  Tip: Just want the answer? Run /focus now to hide the steps along the way
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

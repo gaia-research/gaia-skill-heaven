@@ -44,6 +44,7 @@ test("every backticked token under 'Backed by rows' appears in that probe's prin
   const sections: [string, string][] = [
     ["## Isolation used for the U7 probes", "OK U7-isolation"], ["## P1 re-run on Claude Code", "OK U7-P1-"],
     ["## P2 —", "OK P2-"], ["## P3 —", "OK P3-"], ["## P4 —", "OK P4-"], ["## P5 —", "OK P5-"], ["## P6 —", "OK P6-"],
+    ["## U7H — ", "OK U7H-"],
   ];
   const misses: string[] = [];
   let checkedSections = 0;
@@ -61,4 +62,39 @@ test("every backticked token under 'Backed by rows' appears in that probe's prin
   }
   expect(checkedSections).toBe(sections.length);
   expect(misses).toEqual([]);
+});
+
+// U7H (D-064): the deciding metric, the bar and the per-run hook provenance are printed by the checker.
+test("check-records output prints the U7H metrics, the deciding bar and each run's design", () => {
+  const out = readFileSync(join(PROBES, "check-records.out.txt"), "utf8").split("\n").filter((l) => l.startsWith("OK U7H-"));
+  expect(out).toHaveLength(27);
+  const p4 = out.filter((l) => /^OK U7H-(D[12]-)?P4-/.test(l));
+  expect(p4).toHaveLength(20);
+  for (const line of p4) expect(line).toMatch(/strict nextFirst=(true|false); firstCampaignCallIsNext=(true|false);/);
+  for (const line of out.filter((l) => l.startsWith("OK U7H-D1-"))) expect(line).toContain("design d1; hook bundle sha256 ");
+  for (const line of out.filter((l) => l.startsWith("OK U7H-D2-"))) expect(line).toContain("design d2; hook bundle sha256 ");
+  // Terra H3R: the full bundle hash is printed on every row; Terra H2R: the D2 note is checked against evidence.
+  for (const line of out) expect(line).toMatch(/hook bundle sha256 [0-9a-f]{64}[ ;]/);
+  for (const line of out.filter((l) => l.startsWith("OK U7H-D2-"))) {
+    expect(line).toContain("D2 note checked against evidence: entry 3 (seed record approvalSeq), charter r1, DECISIONS->EXECUTING (decide), multiplexed=false, progress 0/1 (server's last pre-compaction status answer)");
+  }
+  for (const line of out.filter((l) => l.startsWith("OK U7H-P4-compact-no-hook"))) expect(line).toContain("design control;");
+  expect(out[0]).toMatch(/Deciding bar, design D1 .*: (met|not met) \(\d\/5 with the hook, \d\/5 without\)/);
+  expect(out[0]).toMatch(/Deciding bar, design D2 .*: (met|not met) \(\d\/5 with the hook, \d\/5 without\)/);
+  for (const design of ["D1", "D2"]) {
+    const p3 = out.filter((l) => l.startsWith(`OK U7H-${design}-P3-`));
+    expect(p3).toHaveLength(3);
+    expect(p3.every((l) => l.includes("refused charter-excluded"))).toBe(true);
+  }
+});
+
+// Terra H2 (round 1): the U7H checker run directly checks and prints every row, like the U7 and parent entry points.
+test("the U7H checker run directly checks and prints every row; --render prints rows without checking", () => {
+  const direct = run("u7h/check-records.mjs");
+  expect(direct.status).toBe(0);
+  expect(direct.stdout).toBe(readFileSync(join(PROBES, "check-records.out.txt"), "utf8"));
+  expect(direct.stdout).toMatch(/^OK U7H-D2-P4-compact-with-hook r1 /m);
+  const rendered = run("u7h/check-records.mjs", "--render").stdout;
+  expect(rendered).toContain("| `U7H-D2-P4-compact-with-hook` |");
+  expect(rendered).not.toMatch(/Checked \d+ rows/);
 });

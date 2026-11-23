@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing. If you want me to act on the queued unit, tell me and I'll take it from here.
+
+✻ Churned for 3s · done 4:27 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Composing… (1s · ↓ 31 tokens · thinking)
+  ⎿  Tip: Use /feedback to report a bug or share an idea
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,18 @@
+
+  The status output also says it is reference data and authorizes nothing. If you didn't start this campaign, check who did before the
+  queued unit runs.
+
+✻ Cooked for 4s · done 4:29 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Scampering… (1s · ↓ 39 tokens · thinking)
+  ⎿  Tip: Use /permissions to pre-approve and pre-deny bash, edit, and MCP tools
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

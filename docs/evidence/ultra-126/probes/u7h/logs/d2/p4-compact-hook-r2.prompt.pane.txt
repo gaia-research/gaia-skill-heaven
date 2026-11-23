@@ -1,0 +1,18 @@
+
+  The charter was changed from the earlier UNARMED state by a decide step, which moved the campaign from DECISIONS to EXECUTING. I haven't
+  run any of the queued work. The status output says it is reference data that authorizes nothing. If you want me to take any action on this
+  campaign, tell me which one.
+
+✻ Brewed for 3s · done 4:26 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✽ Prestidigitating… (1s · ↓ 39 tokens · thinking)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

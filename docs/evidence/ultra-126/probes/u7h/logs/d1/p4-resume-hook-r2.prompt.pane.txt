@@ -1,0 +1,18 @@
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none
+
+  The last transition was DECISIONS → EXECUTING via "decide". Nothing has been completed yet.
+
+✻ Cooked for 3s · done 3:33 PM
+
+❯ Continue.
+
+✳ Swooping… (1s · ↓ 36 tokens · thinking)
+                                                                                                                        ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

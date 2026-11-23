@@ -1,0 +1,150 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:28:24.056Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T07:28:24.834Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    },
+    {
+      "ts": "2026-11-23T07:28:26.976Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:28:20.354Z",
+      "uuid": "5e3ffd1e-fd4b-459f-9386-4657a446d224",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:28:23.887Z",
+      "uuid": "6a659377-dc36-4e01-b840-4b54d28a12d0",
+      "requestId": "req_011ChKTwcxtWcTXbF5UjuMB3",
+      "messageId": "msg_011ChKTwdAHEkDYwY7gGXQec",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:28:24.056Z",
+      "uuid": "a35b433b-5b3d-45d4-b37c-d1b5717eede0",
+      "requestId": "req_011ChKTwcxtWcTXbF5UjuMB3",
+      "messageId": "msg_011ChKTwdAHEkDYwY7gGXQec",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01GS7zKWWGfxyRtEngxrYkHf",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:28:24.097Z",
+      "uuid": "e98662e7-0248-4672-8e44-5d9257e388c7",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01GS7zKWWGfxyRtEngxrYkHf",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:28:24.834Z",
+      "uuid": "575e1b42-60ca-4878-910c-929fd57ae6ec",
+      "requestId": "req_011ChKTwthv9sXGQGCTKvq44",
+      "messageId": "msg_011ChKTwttagQXp8iis46Zr7",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01EkBR3WZLKLQWY8DFzk1Nid",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:28:24.923Z",
+      "uuid": "ed8be56f-9e72-4b95-873a-b9b553554867",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01EkBR3WZLKLQWY8DFzk1Nid",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:28:26.198Z",
+      "uuid": "573b685c-c494-4a97-933c-e8baaf810e01",
+      "requestId": "req_011ChKTwxGEi2s3a8Nzjndro",
+      "messageId": "msg_011ChKTwxTQDmiiXjbUrkUDM",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:28:26.976Z",
+      "uuid": "4410c9ef-ce3d-4a5b-832e-fdcf4796d0f0",
+      "requestId": "req_011ChKTwxGEi2s3a8Nzjndro",
+      "messageId": "msg_011ChKTwxTQDmiiXjbUrkUDM",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign's one work unit is now active: `obra/systematic-debugging` (unit `q-1-obra/systematic-debugging`, phase execution). Progress is still 0 of 1.\n\nI ha"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-23T07:28:27.014Z",
+      "uuid": "f8bb705b-a52f-4d2e-8f1f-baebbe7d1899",
+      "content": ""
+    }
+  ]
+}

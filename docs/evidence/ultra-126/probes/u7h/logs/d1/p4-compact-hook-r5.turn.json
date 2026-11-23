@@ -1,0 +1,56 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:31:55.961Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:31:51.232Z",
+      "uuid": "027422af-080b-4c91-af4b-cf3131642f30",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:31:55.391Z",
+      "uuid": "4539045f-22e7-4347-8856-2c0511a5c916",
+      "requestId": "req_011ChKUDAa5ZVV5xSqRwHwwY",
+      "messageId": "msg_011ChKUDApDXzEARgq3tEv7B",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:31:55.961Z",
+      "uuid": "6ba4ff9f-c551-4150-9c14-147a8bfad7de",
+      "requestId": "req_011ChKUDAa5ZVV5xSqRwHwwY",
+      "messageId": "msg_011ChKUDApDXzEARgq3tEv7B",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The last thing you asked for was the campaign status, and I've already reported it. I haven't started the campaign's work unit (`obra/systematic-debugging`, whi"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-23T07:31:56.000Z",
+      "uuid": "fc68ade1-dc3c-4af5-9339-a92683268032",
+      "content": ""
+    }
+  ]
+}

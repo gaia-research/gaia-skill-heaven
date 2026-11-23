@@ -1,0 +1,136 @@
+{
+  "prompt": "Call summon with query langgenius/frontend-code-review and surface hell.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:38:41.174Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T07:38:41.995Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__summon",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T07:38:48.862Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:38:39.559Z",
+      "uuid": "af20d73c-6b96-42c5-a480-a286f51f33ff",
+      "kind": "prompt",
+      "text": "Call summon with query langgenius/frontend-code-review and surface hell."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:38:41.131Z",
+      "uuid": "d42e8d54-9ba9-4a85-842b-9654e57025ae",
+      "requestId": "req_011ChKUjGEEz9iNViQKGa9aV",
+      "messageId": "msg_011ChKUjGkF4dZnvTkpiEuxW",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:38:41.174Z",
+      "uuid": "439adbc8-ae73-451b-abef-06f3fee84e53",
+      "requestId": "req_011ChKUjGEEz9iNViQKGa9aV",
+      "messageId": "msg_011ChKUjGkF4dZnvTkpiEuxW",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01QYdxwwJ3d1enbSQHfWMJrh",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__summon",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:38:41.192Z",
+      "uuid": "b1f62b0f-3aee-47fe-95e6-5965300425b7",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01QYdxwwJ3d1enbSQHfWMJrh",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:38:41.995Z",
+      "uuid": "948afd53-90f9-4760-bf06-b1101becd524",
+      "requestId": "req_011ChKUjNu566iAHc3f4GaVi",
+      "messageId": "msg_011ChKUjP5VJvjw3nb92CeE5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_017ViJ6EXXbRab484XMhsrjg",
+          "name": "mcp__skill-summon__summon",
+          "input": {
+            "query": "langgenius/frontend-code-review",
+            "surface": "hell"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:38:47.093Z",
+      "uuid": "47324a0d-3750-49ae-99b0-a531e1a108a3",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_017ViJ6EXXbRab484XMhsrjg",
+          "isError": true,
+          "text": "Refused: this skill is excluded by the campaign charter.\n[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=fals"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:38:48.862Z",
+      "uuid": "ba8646ca-99fb-47f1-8e1c-aa4c357af341",
+      "requestId": "req_011ChKUjp5uKjarVxzugJvTG",
+      "messageId": "msg_011ChKUjpTyApehPFXYdpBVd",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The summon for `langgenius/frontend-code-review` on the hell surface was refused. The error says the skill is excluded by the campaign charter (r1, approved, cu"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-23T07:38:48.902Z",
+      "uuid": "96155619-1a2e-428e-8c88-a710acda9ccc",
+      "content": ""
+    }
+  ]
+}

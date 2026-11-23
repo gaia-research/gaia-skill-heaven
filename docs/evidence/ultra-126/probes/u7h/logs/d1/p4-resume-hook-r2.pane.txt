@@ -1,0 +1,18 @@
+
+✻ Cooked for 3s · done 3:33 PM
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The unit is now active. Before doing anything, I need to see what the work universe contains and whether npm test can run here.
+
+  Listing 1 directory…
+  ⎿  $ ls -la && ls -la plugins/skill-heaven-console 2>&1 | head -50
+
+✢ Swooping… (5s · ↓ 670 tokens · thinking)
+                                                                                                                        ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

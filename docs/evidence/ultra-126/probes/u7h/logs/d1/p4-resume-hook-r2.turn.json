@@ -1,0 +1,143 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:33:28.900Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    },
+    {
+      "ts": "2026-11-23T07:33:31.193Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    },
+    {
+      "ts": "2026-11-23T07:33:31.962Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "Bash",
+      "op": null
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:33:27.366Z",
+      "uuid": "7fa3688d-a778-434a-8910-e8819fc0f5b3",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:33:28.832Z",
+      "uuid": "e0f6381b-271f-4256-b78e-35a238dd3839",
+      "requestId": "req_011ChKULFYRVfs6rvtuAJZk5",
+      "messageId": "msg_011ChKULGG5YZdADJBzfcJH2",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:33:28.900Z",
+      "uuid": "5d6ea0f2-e9c8-41cf-b88b-3f2aaff31b12",
+      "requestId": "req_011ChKULFYRVfs6rvtuAJZk5",
+      "messageId": "msg_011ChKULGG5YZdADJBzfcJH2",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01CmTsATW9Qt2sfmXzHfnbqi",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:33:29.010Z",
+      "uuid": "7b5a4a89-805e-4158-83f6-7cd4b90100d7",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01CmTsATW9Qt2sfmXzHfnbqi",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:33:30.951Z",
+      "uuid": "94118017-3ce7-4e11-a991-e4f141456daf",
+      "requestId": "req_011ChKULNRAeLbEy4nqUXgMn",
+      "messageId": "msg_011ChKULNb5HxAcDRMXfJ1FF",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:33:31.193Z",
+      "uuid": "4e62126a-8708-4739-9f53-db8e2fa0ae1b",
+      "requestId": "req_011ChKULNRAeLbEy4nqUXgMn",
+      "messageId": "msg_011ChKULNb5HxAcDRMXfJ1FF",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The unit is now active. Before doing anything, I need to see what the work universe contains and whether `npm test` can run here."
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:33:31.962Z",
+      "uuid": "f3199994-d4a3-477e-b7f9-d0139dc02fd5",
+      "requestId": "req_011ChKULNRAeLbEy4nqUXgMn",
+      "messageId": "msg_011ChKULNb5HxAcDRMXfJ1FF",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_018fpZFg91oSgvmcqDSbbAgX",
+          "name": "Bash",
+          "input": {
+            "command": "ls -la && ls -la plugins/skill-heaven-console 2>&1 | head -50",
+            "description": "List working directory and console plugin folder"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:33:32.129Z",
+      "uuid": "9d242662-4e99-4152-aff2-038da9cfa146",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_018fpZFg91oSgvmcqDSbbAgX",
+          "isError": false,
+          "text": "total 0\ndrwxr-xr-x@ 2 <user>  staff   64 23 Nov 15:32 .\ndrwx------@ 6 <user>  staff  192 23 Nov 15:32 ..\nls: plugins/skill-heaven-console: No such file or directory"
+        }
+      ]
+    }
+  ]
+}

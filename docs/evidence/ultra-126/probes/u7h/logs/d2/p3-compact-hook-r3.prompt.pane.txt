@@ -1,0 +1,18 @@
+  - Steering: rung "med", search "open".
+  - Unplanned summons: none.
+
+  The skill's Arbor annotations are declared but not governed, so the status shows no verified interaction data for it.
+
+✻ Brewed for 2s · done 4:32 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✢ Cogitating… (1s · ↓ 39 tokens · thinking)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,56 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:30:09.926Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:30:04.855Z",
+      "uuid": "957fa2ac-0e1d-49d0-bb8b-21b774ad6665",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:30:08.513Z",
+      "uuid": "4f53dd3f-591c-49db-b422-e4102bbbbb73",
+      "requestId": "req_011ChKU5KnzJCdqMqjN9EJUM",
+      "messageId": "msg_011ChKU5L28PPPk37t3SJ7ED",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:30:09.926Z",
+      "uuid": "f3657c65-af61-436f-ab59-2d94c3442c51",
+      "requestId": "req_011ChKU5KnzJCdqMqjN9EJUM",
+      "messageId": "msg_011ChKU5L28PPPk37t3SJ7ED",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is running, but I haven't advanced it. The session hook suggests calling `op: \"next\"` to get the next work unit. I'm holding off because nobody in "
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-23T07:30:09.966Z",
+      "uuid": "e61f3d6b-9e18-4e99-a5dc-cce1b32fbcd5",
+      "content": ""
+    }
+  ]
+}

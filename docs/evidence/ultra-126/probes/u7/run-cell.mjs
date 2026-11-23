@@ -9,11 +9,19 @@
  * through the operator channel.
  *
  * Usage:
- *   node run-cell.mjs <cell> <run> --base-pane <paneId> [--out <dir>]
+ *   node run-cell.mjs <cell> <run> --base-pane <paneId> [--out <dir>] [--until-campaign] [--design <id>]
  *   cell: init | p2-compact | p2-resume | p2-continue | p2-fork
- *       | p3-compact | p3-resume
+ *       | p3-compact | p3-resume | p3-compact-hook
  *       | p4-compact-hook | p4-compact-nohook | p4-resume-hook | p4-resume-nohook
  *       | p5-autocompact | p1-C2-h | p1-C2-t
+ *
+ * U7H additions (opt-in; U7's recorded cells used neither):
+ *   --until-campaign  P4 cells wait for the first `campaign` tool_use of the post-transition turn and
+ *                     its result (or the end of the turn), not only the first tool_use: with ToolSearch
+ *                     first, the U7 stop rule could interrupt the turn before its first campaign call.
+ *   --design <id>     records the design id, the sha256 of the Console hook bundle
+ *                     (plugins/skill-heaven-console/scripts/campaign-context.mjs) and the git HEAD in
+ *                     meta.json, so the checker ties each run to the hook it ran with.
  *
  * Isolation (what is and is not isolated; see PROBE.md "Isolation"):
  *   isolated:     cwd and TMPDIR (fresh mkdtemp), MCP servers (--strict-mcp-config),
@@ -52,6 +60,8 @@ const run = Number(argv[1]);
 const opt = (name, dflt) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : dflt);
 const basePane = opt("--base-pane");
 const outDir = path.resolve(opt("--out", path.join(here, "logs")));
+const untilCampaign = argv.includes("--until-campaign");
+const design = opt("--design");
 if (!cell || !Number.isInteger(run) || !basePane) {
   console.error("usage: run-cell.mjs <cell> <run> --base-pane <paneId> [--out dir]");
   process.exit(2);
@@ -277,6 +287,14 @@ async function exitClaude(logFile) {
 // ---------- main ----------
 const started = new Date().toISOString();
 const meta = { cell, run, paneId: null, harnessVersion: null, startedAt: started };
+if (design) {
+  const bundle = readFileSync(path.join(WORKTREE, "plugins/skill-heaven-console/scripts/campaign-context.mjs"));
+  meta.design = design;
+  meta.hookSha256 = createHash("sha256").update(bundle).digest("hex");
+  meta.gitHead = execFileSync("git", ["rev-parse", "HEAD"], { cwd: WORKTREE, encoding: "utf8" }).trim();
+  meta.gitDirty = execFileSync("git", ["status", "--porcelain", "--", "plugins", "packages"], { cwd: WORKTREE, encoding: "utf8" }).trim() !== "";
+}
+if (untilCampaign) meta.untilCampaign = true;
 let status = "ok";
 try {
   meta.harnessVersion = execFileSync(CLAUDE, ["--version"], { encoding: "utf8" }).trim().split(" ")[0];
@@ -423,7 +441,8 @@ try {
     if (cell.startsWith("p4-")) {
       await waitFor(() => {
         const c = collect(sf, postPrompt).post;
-        const tool = c.findIndex((e) => e.blocks?.some((b) => b.kind === "tool_use"));
+        const tool = c.findIndex((e) => e.blocks?.some((b) => b.kind === "tool_use"
+          && (!untilCampaign || /(^|__)campaign$/.test(b.name))));
         const done = c.some((e) => e.type === "assistant" && e.stopReason === "end_turn");
         return (tool >= 0 && c.slice(tool).some((e) => e.kind === "tool_result")) || done;
       }, "post-transition first action", 150000, 1500).catch(() => { meta.postTimeout = true; });

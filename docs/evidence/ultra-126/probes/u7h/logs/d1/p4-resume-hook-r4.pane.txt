@@ -1,0 +1,18 @@
+
+
+✻ Brewed for 2s · done 3:36 PM
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign returned its one unit as active. Before I act on it, I'll check whether the work universe exists in this working directory.
+
+⏺ Running 1 shell command…
+
+· Onioning… (3s · ↓ 369 tokens · thought for 2s)
+                                                                                                                        ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt
