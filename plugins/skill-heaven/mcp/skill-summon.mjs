@@ -36430,8 +36430,30 @@ function evaluateSummonGate(input) {
 function isYamlTrue(value) {
   if (value === true) return true;
   if (typeof value !== "string") return false;
-  const bare = value.replace(/\s+#.*$/u, "").trim().replace(/^(["'])(.*)\1$/u, "$2").trim().toLowerCase();
+  const unquoted = stripYamlQuotes(stripYamlComment(value).trim());
+  const bare = unquoted.trim().toLowerCase();
   return bare === "true" || bare === "yes" || bare === "on" || bare === "y";
+}
+function isLineTerminator(char) {
+  return char === "\n" || char === "\r" || char === "\u2028" || char === "\u2029";
+}
+function stripYamlComment(text3) {
+  let lastLineStart = 0;
+  for (let i = 0; i < text3.length; i += 1) {
+    if (isLineTerminator(text3[i])) lastLineStart = i + 1;
+  }
+  for (let i = Math.max(lastLineStart, 1); i < text3.length; i += 1) {
+    if (text3[i] === "#" && /\s/u.test(text3[i - 1])) return text3.slice(0, i);
+  }
+  return text3;
+}
+function stripYamlQuotes(text3) {
+  if (text3.length < 2) return text3;
+  const quote = text3[0];
+  if (quote !== '"' && quote !== "'" || text3[text3.length - 1] !== quote) return text3;
+  const inner = text3.slice(1, -1);
+  for (const char of inner) if (isLineTerminator(char)) return text3;
+  return inner;
 }
 function classifyCardLane(params) {
   const { doc, skill, arbor, manifestEntry } = params;
