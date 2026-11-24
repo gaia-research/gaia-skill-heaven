@@ -1,0 +1,123 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { ADMISSION_FLOOR, Bm25fRanker, decide, type SkillIndex } from "skill-zero";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { resolveIndex } from "../src/data/skill-index-source.js";
+import { TreeCache } from "../src/data/tree-cache.js";
+
+const tempDirs: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function makeTempDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+// One weak lexical overlap ("bake") with the unrelated query, nothing more.
+const projection = {
+  generatedAt: "2026-11-22T00:00:00.000Z",
+  buckets: {
+    release: [
+      {
+        id: "acme/release-notes",
+        name: "release-notes",
+        contributor: "acme",
+        genericSkillRef: "release",
+        status: "named",
+        description: "Drafts release notes from merged pull requests; never bake secrets into the notes.",
+        tags: ["release"],
+        links: { github: "https://github.com/acme/repo/blob/main/release-notes/SKILL.md" },
+      },
+      {
+        id: "acme/code-review",
+        name: "code-review",
+        contributor: "acme",
+        genericSkillRef: "review",
+        status: "named",
+        description: "Reviews a diff for correctness bugs.",
+        tags: ["review"],
+        links: { github: "https://github.com/acme/repo/blob/main/code-review/SKILL.md" },
+      },
+    ],
+  },
+};
+
+const UNRELATED = "bake sourdough bread";
+
+function decideFor(index: SkillIndex, query: string) {
+  return decide({ index, query, ranked: new Bm25fRanker(index).rank(query) });
+}
+
+describe("canonical-Tree indexes built in memory keep the calibrated admission floor", () => {
+  it("the weak overlap is real: with the floor disabled the unrelated query admits the top hit", async () => {
+    const treeCheckout = await makeTempDir("consumer-floor-local-");
+    await mkdir(path.join(treeCheckout, "docs", "graph", "named"), { recursive: true });
+    await writeFile(
+      path.join(treeCheckout, "docs", "graph", "named", "index.json"),
+      JSON.stringify(projection),
+    );
+    const resolved = await resolveIndex({ source: treeCheckout });
+    const ranked = new Bm25fRanker(resolved.index).rank(UNRELATED);
+    expect(ranked.length).toBeGreaterThan(0);
+    const unfloored = decide({ index: resolved.index, query: UNRELATED, ranked, floor: null });
+    expect(unfloored.noMatch).toBeNull();
+  });
+
+  it("SKILL_TREE_LOCAL_PATH / local Tree named fallback: an unrelated query is below_floor", async () => {
+    const treeCheckout = await makeTempDir("consumer-floor-local-");
+    await mkdir(path.join(treeCheckout, "docs", "graph", "named"), { recursive: true });
+    await writeFile(
+      path.join(treeCheckout, "docs", "graph", "named", "index.json"),
+      JSON.stringify(projection),
+    );
+    const resolved = await resolveIndex({ source: treeCheckout });
+    expect(resolved.readPath).toBe("local-tree");
+    expect(resolved.index.builder.version).toBe("local-tree-named");
+    expect(resolved.index.stats.floor).toBeUndefined();
+
+    const decision = decideFor(resolved.index, UNRELATED);
+    expect(decision.floor).toBe(ADMISSION_FLOOR);
+    expect(decision.noMatch?.reason).toBe("below_floor");
+  });
+
+  it("live Tree /graph/named/index.json fallback (skill-index 404): an unrelated query is below_floor", async () => {
+    const cacheRoot = await makeTempDir("consumer-floor-cache-");
+    const fetchFn: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/graph/arbor/skill-index.json")) {
+        return new Response("not found", { status: 404 });
+      }
+      if (url.endsWith("/graph/named/index.json")) {
+        return new Response(JSON.stringify(projection), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    };
+    const resolved = await resolveIndex({
+      env: {},
+      fetchFn,
+      timeoutMs: 1_000,
+      treeCache: new TreeCache({ root: cacheRoot }),
+    });
+    expect(resolved.readPath).toBe("live-http");
+    expect(resolved.index.builder.version).toBe("live-tree-named");
+    expect(resolved.index.stats.floor).toBeUndefined();
+
+    const decision = decideFor(resolved.index, UNRELATED);
+    expect(decision.floor).toBe(ADMISSION_FLOOR);
+    expect(decision.noMatch?.reason).toBe("below_floor");
+
+    // The persisted copy served offline later carries the same floor.
+    const cached = await new TreeCache({ root: cacheRoot }).readSkillIndex();
+    expect(cached?.index.stats.floor).toBeUndefined();
+  });
+});

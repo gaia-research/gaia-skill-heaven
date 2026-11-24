@@ -23,6 +23,7 @@ import {
   slug,
   words,
 } from "./fleet-source.js";
+import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError, type GaiaRegistrySource } from "./source.js";
 
@@ -191,7 +192,7 @@ export async function loadLocalSource(
         `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`,
       );
     }
-    const index = buildSkillIndex({
+    const index = withConsumerAdmissionFloor(buildSkillIndex({
       projection: {
         generatedAt: validated.data.generatedAt,
         buckets: toProjectionBuckets(validated.data.buckets),
@@ -204,7 +205,7 @@ export async function loadLocalSource(
       builderVersion: "local-tree-named",
       generatedAt: validated.data.generatedAt ?? now().toISOString(),
       sourceWorkflow: "gaia-skill-tree/local-named",
-    });
+    }));
     return {
       kind: "local-tree",
       source: resolvedRoot,

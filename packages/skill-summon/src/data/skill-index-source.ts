@@ -19,6 +19,7 @@ import {
   resolveSkillSource,
   type SkillSourceResolution,
 } from "./configured-source.js";
+import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
 import { namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
@@ -361,7 +362,7 @@ async function resolveDefaultTreeIndex(
           const awaitingClassification = validated.data.awaitingClassification?.map(
             toProjectionSkill,
           );
-          const built = buildSkillIndex({
+          const built = withConsumerAdmissionFloor(buildSkillIndex({
             projection: {
               generatedAt: validated.data.generatedAt,
               buckets,
@@ -372,7 +373,7 @@ async function resolveDefaultTreeIndex(
             builderVersion: "live-tree-named",
             generatedAt: validated.data.generatedAt ?? now().toISOString(),
             sourceWorkflow: "gaia-skill-tree/live-named",
-          });
+          }));
           assertSkillIndex(built);
           await cache.writeSkillIndex(built, treeBaseUrl).catch(() => false);
           return {
