@@ -5,7 +5,7 @@ import path from "node:path";
 import { ADMISSION_FLOOR, Bm25fRanker, buildSkillIndex, decide, sha256, type SkillIndex } from "skill-zero";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { resolveIndex } from "../src/data/skill-index-source.js";
+import { indexFromSnapshot, resolveIndex } from "../src/data/skill-index-source.js";
 import { TreeCache } from "../src/data/tree-cache.js";
 
 const tempDirs: string[] = [];
@@ -148,5 +148,34 @@ describe("canonical-Tree indexes built in memory keep the calibrated admission f
     const decision = decideFor(resolved.index, UNRELATED);
     expect(decision.floor).toBe(ADMISSION_FLOOR);
     expect(decision.noMatch?.reason).toBe("below_floor");
+  });
+
+  // Round 2, nit 5: the documented intent (docs/EVIDENCE.md §8, retrieval
+  // schema stats.floor) is that a corpus the floor was not calibrated on runs
+  // floorless and says so; only canonical-Tree indexes take ADMISSION_FLOOR.
+  it("non-canonical sources stay floorless by design: a local SKILL.md repository", async () => {
+    const repo = await makeTempDir("consumer-floor-repo-");
+    await mkdir(path.join(repo, "release-notes"), { recursive: true });
+    await writeFile(
+      path.join(repo, "release-notes", "SKILL.md"),
+      "---\nname: release-notes\ndescription: Drafts release notes; never bake secrets into the notes.\n---\n# Release notes\n",
+    );
+    const resolved = await resolveIndex({ source: repo });
+    expect(resolved.sourceKind).toBe("local-repo");
+    expect(resolved.canonicalTree).toBe(false);
+    expect(resolved.index.stats.floor).toBeNull();
+    expect(decideFor(resolved.index, UNRELATED).floor).toBeNull();
+  });
+
+  it("non-canonical sources stay floorless by design: a fetched (fleet / explicit) snapshot", () => {
+    const index = indexFromSnapshot(
+      {
+        generic: { generatedAt: projection.generatedAt, skills: [] },
+        named: projection,
+        source: { kind: "fleet", rootUrl: "https://github.com/acme/repo", fetchedAt: projection.generatedAt },
+      } as unknown as Parameters<typeof indexFromSnapshot>[0],
+      "https://github.com/acme/repo",
+    );
+    expect(index.stats.floor).toBeNull();
   });
 });
