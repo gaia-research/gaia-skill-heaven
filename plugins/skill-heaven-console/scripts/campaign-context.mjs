@@ -3147,6 +3147,7 @@ function readHarnessSessionId(env = process.env) {
   }
   return void 0;
 }
+var INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
 var commitReattachUnderClaim;
 var SummonSession = class _SummonSession {
   root;

@@ -17866,8 +17866,8 @@ function withBudgetLock(stateDir, fn) {
     } catch (err) {
       if (err && err.code === "EEXIST") {
         try {
-          const stat5 = statSync(lockPath);
-          const ageMs = Date.now() - stat5.mtimeMs;
+          const stat6 = statSync(lockPath);
+          const ageMs = Date.now() - stat6.mtimeMs;
           if (ageMs >= 15e3) {
             let isDead = false;
             let currentOwner = null;
@@ -17909,7 +17909,7 @@ function withBudgetLock(stateDir, fn) {
               if (recoveryFd !== null) {
                 try {
                   const freshStat = statSync(lockPath);
-                  if (freshStat.ino === stat5.ino && Date.now() - freshStat.mtimeMs >= 15e3) {
+                  if (freshStat.ino === stat6.ino && Date.now() - freshStat.mtimeMs >= 15e3) {
                     unlinkSync(lockPath);
                   }
                 } catch {
@@ -19793,15 +19793,15 @@ function describeArborPublication(publication) {
   };
 }
 function consumeArbor(publication, candidate, options = {}) {
-  const join6 = resolveJoin(publication, candidate);
-  const matchedSubject = join6 === "content-pinned" && candidate.contentSha256 !== null ? { id: candidate.skillId, contentSha256: candidate.contentSha256 } : null;
+  const join7 = resolveJoin(publication, candidate);
+  const matchedSubject = join7 === "content-pinned" && candidate.contentSha256 !== null ? { id: candidate.skillId, contentSha256: candidate.contentSha256 } : null;
   const runtime = matchedSubject ? publication.runtimes.get(subjectKey(matchedSubject)) : void 0;
   const lenses = {};
   for (const lens of ARBOR_LENSES) {
     const payloadUnreadable = lens === "claims" && runtime?.lenses.claims.status === "present" && runtime.lenses.claims.profile === null;
     lenses[lens] = reportLens(
       lens,
-      join6,
+      join7,
       runtime?.lenses[lens],
       candidate.identityNote,
       payloadUnreadable,
@@ -19838,7 +19838,7 @@ function consumeArbor(publication, candidate, options = {}) {
     skillId: candidate.skillId,
     contentSha256: candidate.contentSha256,
     canonicalSource: candidate.canonicalSource,
-    join: join6,
+    join: join7,
     matchedSubject,
     applicability: runtime?.applicability ?? null,
     lenses,
@@ -19851,7 +19851,7 @@ function consumeArbor(publication, candidate, options = {}) {
     deliveryContext: candidate.delivery ?? "not-materialized",
     problems,
     note: subjectNote(
-      join6,
+      join7,
       lensesConsulted,
       lensesAbsent,
       lensesUnknown,
@@ -19877,14 +19877,14 @@ function resolveJoin(publication, candidate) {
     subjectKey({ id: candidate.skillId, contentSha256: candidate.contentSha256 })
   ) ? "content-pinned" : "identity-unproven";
 }
-function reportLens(lens, join6, upstream, identityNote, payloadUnreadable = false, applicability) {
-  if (join6 !== "content-pinned" || upstream === void 0) {
+function reportLens(lens, join7, upstream, identityNote, payloadUnreadable = false, applicability) {
+  if (join7 !== "content-pinned" || upstream === void 0) {
     return {
       lens,
       availability: "unknown",
       upstreamStatus: null,
       sourceDigest: null,
-      reason: identityNote && join6 === "identity-unproven" ? `${joinReason(join6)} \u2014 ${identityNote}` : joinReason(join6)
+      reason: identityNote && join7 === "identity-unproven" ? `${joinReason(join7)} \u2014 ${identityNote}` : joinReason(join7)
     };
   }
   if (upstream.status === "present") {
@@ -19943,8 +19943,8 @@ function absentReason(status) {
       return "no record was consulted";
   }
 }
-function joinReason(join6) {
-  switch (join6) {
+function joinReason(join7) {
+  switch (join7) {
     case "publication-unavailable":
       return "no readable Arbor publication is available to this runtime";
     case "source-not-canonical":
@@ -19959,14 +19959,14 @@ function joinReason(join6) {
       return "";
   }
 }
-function subjectNote(join6, consulted, absent2, unknown2, claimCount, edgeCount, delivery, identityNote, applicability) {
+function subjectNote(join7, consulted, absent2, unknown2, claimCount, edgeCount, delivery, identityNote, applicability) {
   const parts = [
     `lenses \u2014 consulted: ${consulted.length > 0 ? consulted.join(", ") : "none"}`,
     `absent: ${absent2.length > 0 ? absent2.join(", ") : "none"}`,
     `unknown: ${unknown2.length > 0 ? unknown2.join(", ") : "none"}`
   ];
-  let note = `${parts.join(" \xB7 ")}. ${joinNote(join6)}`;
-  if (join6 === "identity-unproven" && identityNote) note += ` (${identityNote})`;
+  let note = `${parts.join(" \xB7 ")}. ${joinNote(join7)}`;
+  if (join7 === "identity-unproven" && identityNote) note += ` (${identityNote})`;
   if (applicability && !applicability.applicable) {
     note += ` Upstream marks this runtime inapplicable (canonical: ${applicability.canonical}, instruction: ${applicability.instruction.status}); its claims are not treated as applicable evidence.`;
   }
@@ -19981,8 +19981,8 @@ function subjectNote(join6, consulted, absent2, unknown2, claimCount, edgeCount,
   }
   return note;
 }
-function joinNote(join6) {
-  switch (join6) {
+function joinNote(join7) {
+  switch (join7) {
     case "content-pinned":
       return "Subject identity proven by id and exact content pin.";
     case "identity-unproven":
@@ -20302,6 +20302,10 @@ function interactionLine(interaction) {
 function short(digest) {
   return digest.slice(0, 12);
 }
+
+// packages/skill-summon/src/service.ts
+import { stat as stat4 } from "node:fs/promises";
+import { join as join6 } from "node:path";
 
 // packages/skill-summon/src/data/arbor-source.ts
 import { createHash as createHash7 } from "node:crypto";
@@ -22258,12 +22262,12 @@ async function buildLoadedStore(sessionRoot, statusPath, verified, refreshStatus
     verified.charterStrategy
   );
 }
-function metaSnapshot(stat5) {
+function metaSnapshot(stat6) {
   return {
-    dev: stat5.dev,
-    ino: stat5.ino,
-    size: stat5.size,
-    mtimeMs: stat5.mtimeMs
+    dev: stat6.dev,
+    ino: stat6.ino,
+    size: stat6.size,
+    mtimeMs: stat6.mtimeMs
   };
 }
 function metaSnapshotsEqual(a, b) {
@@ -22428,7 +22432,7 @@ async function readBoundedCampaignFile(sessionRoot, targetPath, label, maxBytes 
 }
 async function readOptionalArtifactSnapshot(sessionRoot, targetPath, label) {
   try {
-    const { raw, stat: stat5 } = await readBoundedCampaignFile(
+    const { raw, stat: stat6 } = await readBoundedCampaignFile(
       sessionRoot,
       targetPath,
       label
@@ -22436,7 +22440,7 @@ async function readOptionalArtifactSnapshot(sessionRoot, targetPath, label) {
     return {
       exists: true,
       nonRegular: false,
-      stat: stat5,
+      stat: stat6,
       raw
     };
   } catch (error2) {
@@ -23279,8 +23283,8 @@ async function assertCampaignSessionRoot(sessionRoot) {
 async function ensureConfinedCampaignDir(sessionRoot, campaignDir) {
   await assertConfinedPath(sessionRoot, campaignDir, "Campaign directory");
   try {
-    const stat5 = await lstat2(campaignDir);
-    if (stat5.isSymbolicLink() || !stat5.isDirectory()) {
+    const stat6 = await lstat2(campaignDir);
+    if (stat6.isSymbolicLink() || !stat6.isDirectory()) {
       throw new Error(`Campaign directory ${campaignDir} must be a real directory.`);
     }
   } catch (error2) {
@@ -23810,8 +23814,8 @@ async function capturePriorArtifactBytes(sessionRoot, targetPath, label) {
 async function assertRegularOrMissingTarget(sessionRoot, targetPath, label) {
   await assertConfinedPath(sessionRoot, targetPath, label);
   try {
-    const stat5 = await lstat2(targetPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
+    const stat6 = await lstat2(targetPath);
+    if (stat6.isSymbolicLink() || !stat6.isFile()) {
       throw new Error(`${label} must be a regular file: ${targetPath}`);
     }
   } catch (error2) {
@@ -25030,6 +25034,61 @@ function readHarnessSessionId(env = process.env) {
   }
   return void 0;
 }
+var INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
+async function sessionRootKey(root) {
+  try {
+    return await realpath3(path3.resolve(root));
+  } catch {
+    return path3.resolve(root);
+  }
+}
+function lastActivityMs(manifest) {
+  let latest = Date.parse(manifest.createdAt);
+  for (const skill of manifest.skills ?? []) {
+    const at = Date.parse(skill.materializedAt);
+    if (Number.isFinite(at) && (!Number.isFinite(latest) || at > latest)) latest = at;
+  }
+  return latest;
+}
+async function indexedReattachRoots(tempRoot, nowMs, indexDirListed) {
+  if (!indexDirListed) return { kind: "ok", roots: /* @__PURE__ */ new Set() };
+  const indexDir = sessionIndexDir(tempRoot);
+  let names;
+  try {
+    await assertConfinedIndexDir(tempRoot, indexDir);
+    names = await readdir(indexDir);
+  } catch {
+    return { kind: "unreadable" };
+  }
+  const roots = /* @__PURE__ */ new Set();
+  for (const name of names) {
+    if (!/^[a-f0-9]{64}\.json$/u.test(name)) continue;
+    const entry = await readConfinedIndexFile(indexDir, path3.join(indexDir, name));
+    if (!entry.exists) continue;
+    if (!entry.confined || entry.roots === void 0) return { kind: "unreadable" };
+    let adopt;
+    for (const candidateRoot of entry.roots) {
+      try {
+        await assertDisposableSessionRoot(candidateRoot, tempRoot);
+      } catch {
+        continue;
+      }
+      const manifest = await readManifestSafely(candidateRoot);
+      if (!manifest?.harnessSessionId) continue;
+      if (`${harnessSessionIndexKey(manifest.harnessSessionId)}.json` !== name) continue;
+      if (!hasProvenDeadPid(manifest.pid)) continue;
+      if (adopt === void 0 || manifest.createdAt.localeCompare(adopt.manifest.createdAt) > 0) {
+        adopt = { root: candidateRoot, manifest };
+      }
+    }
+    if (adopt === void 0) continue;
+    const idleHours = (nowMs - lastActivityMs(adopt.manifest)) / 36e5;
+    if (Number.isFinite(idleHours) && idleHours < INDEXED_SESSION_RETENTION_HOURS) {
+      roots.add(await sessionRootKey(adopt.root));
+    }
+  }
+  return { kind: "ok", roots };
+}
 var commitReattachUnderClaim;
 var SummonSession = class _SummonSession {
   root;
@@ -25748,25 +25807,8 @@ async function findIndexedDeadSession(tempRoot, harnessSessionId) {
   return matches2[0].root;
 }
 async function reattachableSessionRoots(opts = {}) {
-  const env = opts.env ?? process.env;
-  const tempRoot = opts.tempRoot ?? tmpdir2();
-  const roots = /* @__PURE__ */ new Set();
-  const envRoot = env.SKILL_SUMMON_SESSION?.trim();
-  if (envRoot) roots.add(path3.resolve(envRoot));
-  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId(env);
-  if (harnessSessionId) {
-    const indexDir = sessionIndexDir(tempRoot);
-    try {
-      await assertConfinedIndexDir(tempRoot, indexDir);
-      const entryPath = path3.join(indexDir, `${harnessSessionIndexKey(harnessSessionId)}.json`);
-      const existing = await readConfinedIndexFile(indexDir, entryPath);
-      if (existing.confined && existing.roots) {
-        for (const root of existing.roots) roots.add(path3.resolve(root));
-      }
-    } catch {
-    }
-  }
-  return [...roots];
+  const envRoot = (opts.env ?? process.env).SKILL_SUMMON_SESSION?.trim();
+  return envRoot ? [await sessionRootKey(envRoot)] : [];
 }
 async function evaluateRetentionDecision(sessionRoot, manifest, mtimeMs, paused, ttlHours, nowMs, dryRun) {
   if (paused.kind === "preserve") {
@@ -25811,11 +25853,12 @@ async function reapSessions(opts = {}) {
   }
   const root = opts.tempRoot ?? tmpdir2();
   const excluded = new Set(
-    (opts.excludeRoots ?? []).map((item) => path3.resolve(item))
+    await Promise.all((opts.excludeRoots ?? []).map((item) => sessionRootKey(item)))
   );
   const now = (opts.now ?? /* @__PURE__ */ new Date()).getTime();
   const candidates = [];
   const liveProtected = [];
+  const indexedProtected = [];
   let entries;
   try {
     entries = await readdir(root, { withFileTypes: true });
@@ -25824,12 +25867,18 @@ async function reapSessions(opts = {}) {
       `Could not scan session roots in ${root}: ${errorMessage(error2)}`
     );
   }
+  const reattachable = await indexedReattachRoots(
+    root,
+    now,
+    entries.some((entry) => entry.name === sessionIndexDirName())
+  );
   let scanned = 0;
   for (const entry of entries) {
     if (!entry.isDirectory() || !entry.name.startsWith(SESSION_DIR_PREFIX))
       continue;
     const sessionRoot = path3.join(root, entry.name);
-    if (excluded.has(path3.resolve(sessionRoot))) continue;
+    const rootKey = await sessionRootKey(sessionRoot);
+    if (excluded.has(rootKey)) continue;
     scanned++;
     const prelimManifest = await readManifestSafely(sessionRoot);
     if (prelimManifest?.pid !== void 0 && isProcessLive(prelimManifest.pid)) {
@@ -25847,6 +25896,10 @@ async function reapSessions(opts = {}) {
       continue;
     }
     const prelimPaused = await loadPausedCampaignRetention(sessionRoot);
+    if (prelimPaused.kind === "absent" && (reattachable.kind === "unreadable" ? prelimManifest?.harnessSessionId !== void 0 : reattachable.roots.has(rootKey))) {
+      indexedProtected.push(sessionRoot);
+      continue;
+    }
     const prelimDecision = await evaluateRetentionDecision(
       sessionRoot,
       prelimManifest,
@@ -25951,7 +26004,8 @@ async function reapSessions(opts = {}) {
     scanned,
     candidates,
     reclaimedBytes: candidates.reduce((total, item) => total + item.bytes, 0),
-    liveProtected
+    liveProtected,
+    indexedProtected
   };
 }
 async function loadPausedCampaignRetention(sessionRoot, claimBorrow) {
@@ -26029,9 +26083,9 @@ async function resolvePauseBoundaryMs(sessionRoot, expectedPid, expectedOwnerGen
   } catch {
     return { kind: "preserve" };
   }
-  let stat5;
+  let stat6;
   try {
-    stat5 = await lstat3(pausePath);
+    stat6 = await lstat3(pausePath);
   } catch (error2) {
     if (error2.code === "ENOENT") {
       if (!dryRun) {
@@ -26051,7 +26105,7 @@ async function resolvePauseBoundaryMs(sessionRoot, expectedPid, expectedOwnerGen
     }
     return { kind: "preserve" };
   }
-  if (stat5.isSymbolicLink() || !stat5.isFile()) {
+  if (stat6.isSymbolicLink() || !stat6.isFile()) {
     return { kind: "preserve" };
   }
   let raw;
@@ -32439,21 +32493,8 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
   }
   const localTreePath = (options.localTreePath ?? environment.SKILL_TREE_LOCAL_PATH)?.trim();
   if (localTreePath) {
-    try {
-      const local = await loadLocalSource(localTreePath, { now });
-      if (local.kind === "local-tree") {
-        return {
-          index: local.index,
-          source: treeBaseUrl,
-          origin: "committed",
-          sourceKind: "local-tree",
-          canonicalTree: true,
-          readPath: "local-tree",
-          localTreeRoot: local.treeRoot
-        };
-      }
-    } catch {
-    }
+    const local = await readLocalTreeStep(localTreePath, treeBaseUrl, now);
+    if (local) return local;
   }
   try {
     const cached4 = await cache.readSkillIndex();
@@ -32483,6 +32524,23 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
     canonicalTree: canonicalBundled,
     readPath: "bundled-last-resort"
   };
+}
+async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__PURE__ */ new Date()) {
+  try {
+    const local = await loadLocalSource(localTreePath, { now });
+    if (local.kind !== "local-tree") return void 0;
+    return {
+      index: local.index,
+      source: treeBaseUrl,
+      origin: "committed",
+      sourceKind: "local-tree",
+      canonicalTree: true,
+      readPath: "local-tree",
+      localTreeRoot: local.treeRoot
+    };
+  } catch {
+    return void 0;
+  }
 }
 async function fetchIndex(sourceUrl, env, fetchFn) {
   const resolution = resolveSkillSource({
@@ -33145,8 +33203,19 @@ var TREE_READ_PATH_RANK = Object.freeze({
 function readPathRank(resolved) {
   return resolved.readPath === void 0 ? 0 : TREE_READ_PATH_RANK[resolved.readPath] ?? 0;
 }
-function isHeldReadPath(resolved) {
-  return resolved.readPath !== "local-tree";
+async function localTreeIndexMtimeMs(root) {
+  let newest = null;
+  for (const relative2 of [
+    ["docs", "graph", "arbor", "skill-index.json"],
+    ["docs", "graph", "named", "index.json"]
+  ]) {
+    try {
+      const { mtimeMs } = await stat4(join6(root, ...relative2));
+      newest = newest === null ? mtimeMs : Math.max(newest, mtimeMs);
+    } catch {
+    }
+  }
+  return newest;
 }
 var GaiaService = class {
   #source;
@@ -33269,18 +33338,20 @@ var GaiaService = class {
    * served immediately while a single background refresh (index, then its
    * Arbor read) runs, and replaces it only on success.
    */
-  #memoizedTreeIndex(load) {
+  async #memoizedTreeIndex(load) {
     if (this.#treeMemoTtlMs <= 0) return load();
     const nowMs = this.#now().getTime();
     const memo = this.#treeIndexMemo;
     if (memo === void 0) {
       const pending = load();
-      const entry = { at: nowMs, pending };
+      const entry = { at: nowMs, resolvedAt: nowMs, pending };
       this.#treeIndexMemo = entry;
       pending.then(
-        (value) => {
-          if (isHeldReadPath(value)) entry.value = value;
-          else if (this.#treeIndexMemo === entry) this.#treeIndexMemo = void 0;
+        async (value) => {
+          if (value.readPath === "local-tree" && value.localTreeRoot) {
+            entry.localStampMs = await localTreeIndexMtimeMs(value.localTreeRoot);
+          }
+          entry.value = value;
         },
         () => {
           if (this.#treeIndexMemo === entry) this.#treeIndexMemo = void 0;
@@ -33289,35 +33360,73 @@ var GaiaService = class {
       return pending;
     }
     if (memo.value === void 0) return memo.pending;
-    if (nowMs - memo.at >= this.#treeMemoTtlMs && memo.refreshing === void 0) {
-      memo.refreshing = (async () => {
-        try {
-          const fresh = await load();
-          if (readPathRank(fresh) < readPathRank(memo.value)) {
-            throw new Error(
-              `refresh fell back to ${fresh.readPath ?? "an unknown path"}; keeping ${memo.value.readPath ?? "the held copy"}`
+    const held = memo.value;
+    if (held.readPath === "local-tree" && held.localTreeRoot) {
+      const root = held.localTreeRoot;
+      const stamp = await localTreeIndexMtimeMs(root);
+      if (stamp !== memo.localStampMs) {
+        memo.reloading ??= (async () => {
+          try {
+            const fresh = await readLocalTreeStep(
+              root,
+              resolveCanonicalTreeBaseUrl(this.#env ?? process.env),
+              this.#now
             );
+            if (fresh && this.#treeIndexMemo === memo) {
+              this.#holdTreeIndex(await this.#decorateInstallability(fresh), stamp);
+            }
+          } finally {
+            memo.reloading = void 0;
           }
-          if (!isHeldReadPath(fresh)) {
-            if (this.#treeIndexMemo === memo) this.#treeIndexMemo = void 0;
-            return;
-          }
-          const arbor = this.#resolveArborUncached(fresh);
-          await arbor;
-          this.#arborMemo.set(fresh, arbor);
-          this.#treeIndexMemo = {
-            at: this.#now().getTime(),
-            pending: Promise.resolve(fresh),
-            value: fresh
-          };
-        } catch {
-          memo.at = this.#now().getTime();
-        } finally {
-          memo.refreshing = void 0;
-        }
-      })();
+        })();
+        await memo.reloading;
+        const current = this.#treeIndexMemo;
+        if (current?.value !== void 0 && current !== memo) return current.value;
+      }
     }
-    return Promise.resolve(memo.value);
+    if (nowMs - memo.at >= this.#treeMemoTtlMs && memo.refreshing === void 0) {
+      memo.refreshing = this.#refreshHeldTreeIndex(memo, load);
+    }
+    return memo.value;
+  }
+  #holdTreeIndex(value, localStampMs) {
+    const nowMs = this.#now().getTime();
+    this.#treeIndexMemo = {
+      at: nowMs,
+      resolvedAt: nowMs,
+      pending: Promise.resolve(value),
+      value,
+      ...localStampMs === void 0 ? {} : { localStampMs }
+    };
+  }
+  async #refreshHeldTreeIndex(memo, load) {
+    const held = memo.value;
+    try {
+      const fresh = await load();
+      const freshStamp = fresh.readPath === "local-tree" && fresh.localTreeRoot ? await localTreeIndexMtimeMs(fresh.localTreeRoot) : void 0;
+      let accept = readPathRank(fresh) >= readPathRank(held);
+      if (!accept && held.readPath === "live-http" && fresh.readPath === "local-tree" && typeof freshStamp === "number" && freshStamp > memo.resolvedAt) {
+        accept = true;
+      }
+      if (!accept) throw new Error(`refresh fell back to ${fresh.readPath ?? "an unknown path"}`);
+      if (fresh.readPath !== "local-tree") {
+        const arbor = this.#resolveArborUncached(fresh);
+        await arbor;
+        this.#arborMemo.set(fresh, arbor);
+      }
+      if (this.#treeIndexMemo === memo) this.#holdTreeIndex(fresh, freshStamp);
+    } catch {
+      const failedAt = this.#now().getTime();
+      memo.at = failedAt;
+      if (held.readPath === "live-http") {
+        held.heldAfterFailedRefresh = {
+          resolvedAt: new Date(memo.resolvedAt).toISOString(),
+          refreshFailedAt: new Date(failedAt).toISOString()
+        };
+      }
+    } finally {
+      memo.refreshing = void 0;
+    }
   }
   /** Test seam: settles once the background refresh (if any) has finished. */
   async settleTreeRefreshForTest() {
@@ -36345,8 +36454,8 @@ async function runOperatorDecisionFlow(session, mode, options) {
       store.charterPath,
       "Campaign charter strategy"
     );
-    const stat5 = await lstat9(store.charterPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
+    const stat6 = await lstat9(store.charterPath);
+    if (stat6.isSymbolicLink() || !stat6.isFile()) {
       return simpleRefuse(
         "invalid-charter-artifact",
         `Campaign charter strategy must be a regular file: ${store.charterPath}`
@@ -40195,8 +40304,8 @@ async function executePropose(session, rawArgs, options) {
       store.charterPath,
       "Campaign charter strategy"
     );
-    const stat5 = await lstat11(store.charterPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
+    const stat6 = await lstat11(store.charterPath);
+    if (stat6.isSymbolicLink() || !stat6.isFile()) {
       return refuse(
         "invalid-charter-artifact",
         `Campaign charter strategy must be a regular file: ${store.charterPath}`
@@ -40252,8 +40361,8 @@ async function executePropose(session, rawArgs, options) {
       store.charterPath,
       "Campaign charter strategy"
     );
-    const stat5 = await lstat11(store.charterPath);
-    if (stat5.isSymbolicLink() || !stat5.isFile()) {
+    const stat6 = await lstat11(store.charterPath);
+    if (stat6.isSymbolicLink() || !stat6.isFile()) {
       return refuse(
         "invalid-charter-artifact",
         `Campaign charter strategy must be a regular file: ${store.charterPath}`
@@ -40311,7 +40420,7 @@ import { lstat as lstat14 } from "node:fs/promises";
 
 // packages/skill-summon/src/summon/summon.ts
 import { createHash as createHash9 } from "node:crypto";
-import { lstat as lstat13, readFile as readFile6, readdir as readdir7, rm as rm8, stat as stat4 } from "node:fs/promises";
+import { lstat as lstat13, readFile as readFile6, readdir as readdir7, rm as rm8, stat as stat5 } from "node:fs/promises";
 import path12 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 
@@ -40700,7 +40809,7 @@ function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
   const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
-  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? "the live canon Tree" : "the committed retrieval index";
+  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
   let disclosureText = `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ${stampNote} ` + installabilityNote;
   if (decisionMode === "jev") {
@@ -41297,7 +41406,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
     }
     let sourceStat;
     try {
-      sourceStat = await stat4(sourceSkillPath);
+      sourceStat = await stat5(sourceSkillPath);
     } catch {
       return {
         ok: false,
@@ -41670,7 +41779,7 @@ async function isResidentPayload(session, payloadPath) {
 }
 async function pathExists3(target) {
   try {
-    await stat4(target);
+    await stat5(target);
     return true;
   } catch {
     return false;
