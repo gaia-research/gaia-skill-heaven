@@ -71,7 +71,8 @@ try {
   }
   if (-not $Quiet) { Write-Output '[3/4] Extracting plugin archive...' }
   $extract = Join-Path $work 'source'
-  Expand-Archive -Path $archive -DestinationPath $extract
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($archive, $extract)
   $dirs = @(Get-ChildItem -LiteralPath $extract -Directory -Force)
   if ($dirs.Count -ne 1) { throw 'Unexpected source archive layout. Nothing was installed.' }
   $source = $dirs[0].FullName
