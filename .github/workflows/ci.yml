@@ -53,6 +53,15 @@ jobs:
           npm run build:profiles
           git diff --exit-code -- scripts/install-profile.mjs
 
+      # The bundled last-resort index is a pinned copy of the Tree-published
+      # gaia.skill-index/v2 file, no longer rebuilt here (c96a26d). Check what
+      # the runtime relies on instead: the reader's contract, a revision the
+      # reader accepts as a pin, the bundled identity context pinned at that
+      # same revision, and the bundled Arbor publication matching its
+      # provenance digests (its upstream commit is reported, not required).
+      - name: Bundled skill index is consistent
+        run: npx tsx packages/skill-summon/scripts/check-bundled-index.ts
+
       # The plugin is the shipped artifact: validate its manifest with the real
       # Claude Code CLI, not just our own tests. `plugin validate` is a static
       # manifest check — it starts no session and needs no credentials.
