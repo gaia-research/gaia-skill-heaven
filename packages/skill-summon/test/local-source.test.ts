@@ -98,6 +98,8 @@ describe("local skill sources & summon session persistence", () => {
               id: "acme/check",
               name: "check",
               contributor: "acme",
+              genericSkillRef: "grounding",
+              status: "named",
               description: "Verifies grounding.",
               tags: ["grounding"],
               links: { github: "https://github.com/acme/repo/blob/main/SKILL.md" },
