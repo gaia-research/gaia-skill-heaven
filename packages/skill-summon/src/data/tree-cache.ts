@@ -60,6 +60,12 @@ export type TreeCacheOptions = {
   maxBytes?: number | undefined;
   env?: NodeJS.ProcessEnv | undefined;
   now?: (() => Date) | undefined;
+  /**
+   * Test seam: runs after the temp file is written and before the budget is
+   * re-checked and the rename commits it (lets a test grow a sibling entry the
+   * way a writer outside this process's lock could).
+   */
+  beforeCommitForTest?: (() => Promise<void> | void) | undefined;
 };
 
 type SerializedIndexEntry = {
@@ -86,8 +92,10 @@ export class TreeCache {
   readonly cacheDir: string;
   readonly maxBytes: number;
   readonly #now: () => Date;
+  readonly #beforeCommit: (() => Promise<void> | void) | undefined;
 
   constructor(opts: TreeCacheOptions = {}) {
+    this.#beforeCommit = opts.beforeCommitForTest;
     this.root = opts.root ?? opts.env?.SKILL_SUMMON_CACHE_DIR ?? payloadCacheRoot();
     this.cacheDir = path.join(this.root, TREE_CACHE_DIR_NAME);
     this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes(opts.env);
@@ -241,15 +249,19 @@ export class TreeCache {
             } finally {
               await handle.close();
             }
-            await rename(openTarget, renameTo);
-
-            const totalAfter =
+            await this.#beforeCommit?.();
+            // Check the budget again BEFORE the rename: once the new file has
+            // replaced the old one there is nothing to fall back to, so a
+            // post-rename failure would leave no cache entry at all. Until the
+            // rename the previous entry stays in place and the temp file is
+            // removed in `finally`.
+            const totalBefore =
               (await this.#otherEntryBytes(fileName, dirHandle, dirStat)) +
               content.byteLength;
-            if (totalAfter > this.maxBytes) {
-              await rm(renameTo, { force: true }).catch(() => {});
+            if (totalBefore > this.maxBytes) {
               return false;
             }
+            await rename(openTarget, renameTo);
             return true;
           } finally {
             await rm(openTarget, { force: true }).catch(() => {});
