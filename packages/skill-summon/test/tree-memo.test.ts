@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -92,8 +92,9 @@ function makeService(opts: {
   clock: { ms: number };
   ttlMs?: number;
   timeoutMs?: number;
+  env?: Record<string, string>;
 }): GaiaService {
-  const env = { SKILL_SUMMON_CACHE_DIR: opts.cacheRoot };
+  const env = { SKILL_SUMMON_CACHE_DIR: opts.cacheRoot, ...opts.env };
   const { source, sourceUrl } = resolveSkillSource({ env, fetchFn: opts.fetchFn });
   return new GaiaService(source, {
     sourceUrl,
@@ -222,6 +223,98 @@ describe("in-process copy of the default Tree index and Arbor read (/code-review
     });
     await svc.skillIndex();
     await svc.skillIndex();
+    expect(calls.filter((url) => url.endsWith("/skill-index.json"))).toHaveLength(2);
+  });
+
+  it("a refresh that falls back to a worse read path keeps the held live copy (round 2, finding 1)", async () => {
+    const calls: string[] = [];
+    let online = true;
+    const live = countingLiveFetch(calls, () => "Checks the in-process memo.");
+    const flaky: typeof fetch = async (input, init) => {
+      if (!online) {
+        calls.push(String(input));
+        throw new Error("ECONNREFUSED");
+      }
+      return live(input, init);
+    };
+    const clock = { ms: Date.parse("2026-11-24T00:00:00.000Z") };
+    const svc = makeService({
+      fetchFn: flaky,
+      cacheRoot: await makeTempDir("tree-memo-cache-"),
+      clock,
+      ttlMs: 60_000,
+      // No persisted cache: a refresh with the network down can only reach the bundled snapshot.
+      env: { SKILL_SUMMON_CACHE_MAX_MB: "0" },
+    });
+    const first = await svc.skillIndex();
+    expect(first.readPath).toBe("live-http");
+
+    online = false;
+    clock.ms += 61_000;
+    expect(await svc.skillIndex()).toBe(first);
+    await svc.settleTreeRefreshForTest();
+    const afterRefresh = await svc.skillIndex();
+    expect(afterRefresh).toBe(first);
+    expect(afterRefresh.readPath).toBe("live-http");
+
+    // The failed refresh restarted the TTL: no second attempt until it expires again.
+    const attempts = calls.length;
+    clock.ms += 30_000;
+    await svc.skillIndex();
+    await svc.settleTreeRefreshForTest();
+    expect(calls.length).toBe(attempts);
+
+    // Back online and past the TTL again: an equal-or-better read replaces it.
+    online = true;
+    clock.ms += 31_000;
+    await svc.skillIndex();
+    await svc.settleTreeRefreshForTest();
+    const replaced = await svc.skillIndex();
+    expect(replaced).not.toBe(first);
+    expect(replaced.readPath).toBe("live-http");
+  });
+
+  it("an index read from a local Tree checkout is not held (round 2, finding 4)", async () => {
+    const localTree = await makeTempDir("tree-memo-local-");
+    await mkdir(path.join(localTree, "docs", "graph", "named"), { recursive: true });
+    await writeFile(
+      path.join(localTree, "docs", "graph", "named", "index.json"),
+      JSON.stringify({
+        generatedAt: "2026-11-22T00:00:00.000Z",
+        buckets: {
+          review: [
+            {
+              id: "acme/local-check",
+              name: "local-check",
+              contributor: "acme",
+              genericSkillRef: "review",
+              status: "named",
+              description: "A skill read from the local checkout.",
+              tags: [],
+              links: { github: "https://github.com/acme/repo/blob/main/SKILL.md" },
+            },
+          ],
+        },
+      }),
+    );
+    const calls: string[] = [];
+    const offline: typeof fetch = async (input) => {
+      calls.push(String(input));
+      throw new Error("ECONNREFUSED");
+    };
+    const clock = { ms: Date.parse("2026-11-24T00:00:00.000Z") };
+    const svc = makeService({
+      fetchFn: offline,
+      cacheRoot: await makeTempDir("tree-memo-cache-"),
+      clock,
+      ttlMs: 60_000,
+      env: { SKILL_TREE_LOCAL_PATH: localTree },
+    });
+    const first = await svc.skillIndex();
+    expect(first.readPath).toBe("local-tree");
+    const second = await svc.skillIndex();
+    expect(second.readPath).toBe("local-tree");
+    expect(second).not.toBe(first);
     expect(calls.filter((url) => url.endsWith("/skill-index.json"))).toHaveLength(2);
   });
 });

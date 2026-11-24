@@ -61,6 +61,32 @@ export function parseTreeMemoTtlMs(env: NodeJS.ProcessEnv = process.env): number
   return Math.floor(parsed);
 }
 
+/**
+ * How good a default-Tree read is, best first. A background refresh whose
+ * result ranks below the held copy is a failed refresh: `resolveIndex` never
+ * throws for the default Tree (it falls through to the local checkout, the
+ * persisted cache and the bundled snapshot), so a dropped network would
+ * otherwise replace a good live index with a fallback.
+ */
+export const TREE_READ_PATH_RANK: Readonly<Record<string, number>> = Object.freeze({
+  "live-http": 4,
+  "local-tree": 3,
+  "persisted-cache": 2,
+  "bundled-last-resort": 1,
+});
+
+function readPathRank(resolved: ResolvedIndex): number {
+  return resolved.readPath === undefined ? 0 : (TREE_READ_PATH_RANK[resolved.readPath] ?? 0);
+}
+
+/**
+ * A local Tree checkout can change on disk at any moment and reading it is
+ * cheap, so an index read from it is never held in process.
+ */
+function isHeldReadPath(resolved: ResolvedIndex): boolean {
+  return resolved.readPath !== "local-tree";
+}
+
 type TreeIndexMemo = {
   /** When the held value was resolved (or a refresh last failed). */
   at: number;
@@ -99,7 +125,9 @@ export type GaiaServiceOptions = {
    * (defaults to `SKILL_TREE_MEMO_TTL_MS`, else 10 minutes; 0 disables). Within
    * the TTL a summon touches no network; past it the held copy is still served
    * at once and one background refresh replaces it on success, so a dead
-   * network never adds latency after the first resolution.
+   * network never adds latency after the first resolution. A refresh that
+   * falls back to a worse read path than the held copy (TREE_READ_PATH_RANK)
+   * counts as failed. An index read from a local Tree checkout is never held.
    */
   treeMemoTtlMs?: number | undefined;
 };
@@ -266,7 +294,8 @@ export class GaiaService {
       this.#treeIndexMemo = entry;
       pending.then(
         (value) => {
-          entry.value = value;
+          if (isHeldReadPath(value)) entry.value = value;
+          else if (this.#treeIndexMemo === entry) this.#treeIndexMemo = undefined;
         },
         () => {
           if (this.#treeIndexMemo === entry) this.#treeIndexMemo = undefined;
@@ -279,6 +308,16 @@ export class GaiaService {
       memo.refreshing = (async () => {
         try {
           const fresh = await load();
+          if (readPathRank(fresh) < readPathRank(memo.value!)) {
+            throw new Error(
+              `refresh fell back to ${fresh.readPath ?? "an unknown path"}; keeping ${memo.value!.readPath ?? "the held copy"}`,
+            );
+          }
+          if (!isHeldReadPath(fresh)) {
+            // Not held (see isHeldReadPath): drop the copy so the next call reads it directly.
+            if (this.#treeIndexMemo === memo) this.#treeIndexMemo = undefined;
+            return;
+          }
           // Read its Arbor before swapping, so the next summon pays no network.
           const arbor = this.#resolveArborUncached(fresh);
           await arbor;
