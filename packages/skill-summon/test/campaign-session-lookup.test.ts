@@ -114,6 +114,7 @@ import {
 } from "../src/index.js";
 import {
   listSessions,
+  INDEXED_SESSION_RETENTION_HOURS,
   reapSessions,
   resolveSession,
   SummonSession,
@@ -1297,23 +1298,14 @@ describe("O(1) harness-session lookup and startup scaling", () => {
     await expect(access(live.session.root)).resolves.toBeUndefined();
     await expect(access(paused.session.root)).resolves.toBeUndefined();
 
-    // Explicit manual reap: reaps abandoned root and prunes its index entry,
+    // Explicit manual reap: spares the abandoned root, which is the one its
+    // conversation would reattach on resume (INDEXED_SESSION_RETENTION_HOURS),
     // protects live PID, and establishes pause boundary for paused charter.
     const firstReap = await reapSessions({ tempRoot, ttlHours: 4, now: tPause });
-    expect(firstReap.candidates.map((c) => c.root)).toEqual([
-      abandoned.session.root,
-    ]);
+    expect(firstReap.candidates).toEqual([]);
+    expect(firstReap.indexedProtected).toEqual([abandoned.session.root]);
     expect(firstReap.liveProtected).toContain(live.session.root);
-    await expect(access(abandoned.session.root)).rejects.toThrow();
-    await expect(
-      access(
-        path.join(
-          tempRoot,
-          expectedIndexDirName(),
-          `${expectedIndexKey("manual-gc-abandoned")}.json`,
-        ),
-      ),
-    ).rejects.toThrow();
+    await expect(access(abandoned.session.root)).resolves.toBeUndefined();
     await expect(access(live.session.root)).resolves.toBeUndefined();
     await expect(access(paused.session.root)).resolves.toBeUndefined();
 
@@ -1344,6 +1336,24 @@ describe("O(1) harness-session lookup and startup scaling", () => {
           tempRoot,
           expectedIndexDirName(),
           `${expectedIndexKey("manual-gc-paused")}.json`,
+        ),
+      ),
+    ).rejects.toThrow();
+    await expect(access(live.session.root)).resolves.toBeUndefined();
+
+    // Past the indexed window: the abandoned root is reaped and its index entry pruned.
+    const pastIndexedWindow = new Date(
+      Date.parse(oldCreatedAt) + (INDEXED_SESSION_RETENTION_HOURS + 1) * 3_600_000,
+    );
+    const lateReap = await reapSessions({ tempRoot, ttlHours: 4, now: pastIndexedWindow });
+    expect(lateReap.candidates.map((c) => c.root)).toEqual([abandoned.session.root]);
+    await expect(access(abandoned.session.root)).rejects.toThrow();
+    await expect(
+      access(
+        path.join(
+          tempRoot,
+          expectedIndexDirName(),
+          `${expectedIndexKey("manual-gc-abandoned")}.json`,
         ),
       ),
     ).rejects.toThrow();

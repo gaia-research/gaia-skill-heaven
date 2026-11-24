@@ -229,13 +229,39 @@ type GateArborReport = Readonly<{
 function isYamlTrue(value: unknown): boolean {
   if (value === true) return true;
   if (typeof value !== "string") return false;
-  const bare = value
-    .replace(/\s+#.*$/u, "")
-    .trim()
-    .replace(/^(["'])(.*)\1$/u, "$2")
-    .trim()
-    .toLowerCase();
+  const unquoted = stripYamlQuotes(stripYamlComment(value).trim());
+  const bare = unquoted.trim().toLowerCase();
   return bare === "true" || bare === "yes" || bare === "on" || bare === "y";
+}
+
+function isLineTerminator(char: string): boolean {
+  return char === "\n" || char === "\r" || char === "\u2028" || char === "\u2029";
+}
+
+/**
+ * Drops a trailing ` # comment`: the first `#` that follows whitespace on the
+ * last line. One linear pass over the frontmatter string, which is skill-author
+ * input — a backtracking regex here was polynomial on long runs of spaces.
+ */
+function stripYamlComment(text: string): string {
+  let lastLineStart = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (isLineTerminator(text[i]!)) lastLineStart = i + 1;
+  }
+  for (let i = Math.max(lastLineStart, 1); i < text.length; i += 1) {
+    if (text[i] === "#" && /\s/u.test(text[i - 1]!)) return text.slice(0, i);
+  }
+  return text;
+}
+
+/** `"yes"` or `'yes'` → `yes`; a single-line value only, as YAML reads it. */
+function stripYamlQuotes(text: string): string {
+  if (text.length < 2) return text;
+  const quote = text[0];
+  if ((quote !== '"' && quote !== "'") || text[text.length - 1] !== quote) return text;
+  const inner = text.slice(1, -1);
+  for (const char of inner) if (isLineTerminator(char)) return text;
+  return inner;
 }
 
 export function classifyCardLane(params: {

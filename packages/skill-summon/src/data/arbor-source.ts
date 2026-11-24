@@ -547,21 +547,28 @@ export async function resolveArborForIndex(
       now,
     });
 
-  // (a) Live canon Tree Arbor publication (`edges.json`, `runtime/index.json`, subject files, optional `identity.json`).
-  const live = await fetchLiveArborPublication(treeBaseUrl, {
-    fetchFn,
-    timeoutMs,
-    cache,
-  });
-  if (live) {
-    return { ...live, readPath: "live-http" };
-  }
+  // Same read path as the index first (live<->live, local<->local,
+  // cache<->cache, bundled<->bundled), so the corpus and the Arbor publication
+  // describe the same upstream state whenever that path can serve both. The
+  // live Tree is only consulted when the index itself came live: an index that
+  // fell back past (a) means the network already failed this call, and a live
+  // Arbor read would both add a second timeout and pair an offline corpus with
+  // a newer publication the disclosure could not tell apart.
+  const readLive = async (): Promise<ResolveArborResult | null> => {
+    const live = await fetchLiveArborPublication(treeBaseUrl, {
+      fetchFn,
+      timeoutMs,
+      cache,
+    });
+    return live ? { ...live, readPath: "live-http" } : null;
+  };
 
   // (b) Local Tree checkout (`SKILL_TREE_LOCAL_PATH`).
-  const localTreePath =
-    resolved.localTreeRoot ??
-    (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
-  if (localTreePath) {
+  const readLocal = async (): Promise<ResolveArborResult | null> => {
+    const localTreePath =
+      resolved.localTreeRoot ??
+      (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
+    if (!localTreePath) return null;
     try {
       const trustedLocalIndex =
         resolved.readPath === "local-tree" &&
@@ -578,33 +585,50 @@ export async function resolveArborForIndex(
         return { ...local, readPath: "local-tree" };
       }
     } catch {
-      // Fall through cleanly to (c) -> (d).
+      // Fall through cleanly to the next step.
     }
-  }
+    return null;
+  };
 
   // (c) Persisted Tree cache.
-  try {
-    const cached = await cache.readArborPublication();
-    if (
-      cached &&
-      (sameSource(cached.source, treeBaseUrl) ||
-        sameSource(cached.source, DEFAULT_SKILL_SOURCE)) &&
-      cached.publication.state === "loaded"
-    ) {
-      return {
-        publication: cached.publication,
-        identity: cached.identity
-          ? {
-              context: cached.identity,
-              problem: null,
-              sha256: createHash("sha256").update(JSON.stringify(cached.identity)).digest("hex"),
-            }
-          : { context: null, problem: null, sha256: null },
-        readPath: "persisted-cache",
-      };
+  const readCached = async (): Promise<ResolveArborResult | null> => {
+    try {
+      const cached = await cache.readArborPublication();
+      if (
+        cached &&
+        (sameSource(cached.source, treeBaseUrl) ||
+          sameSource(cached.source, DEFAULT_SKILL_SOURCE)) &&
+        cached.publication.state === "loaded"
+      ) {
+        return {
+          publication: cached.publication,
+          identity: cached.identity
+            ? {
+                context: cached.identity,
+                problem: null,
+                sha256: createHash("sha256").update(JSON.stringify(cached.identity)).digest("hex"),
+              }
+            : { context: null, problem: null, sha256: null },
+          readPath: "persisted-cache",
+        };
+      }
+    } catch {
+      // Fall through cleanly to the next step.
     }
-  } catch {
-    // Fall through cleanly to (d).
+    return null;
+  };
+
+  const steps: Array<() => Promise<ResolveArborResult | null>> =
+    resolved.readPath === "local-tree"
+      ? [readLocal, readCached]
+      : resolved.readPath === "persisted-cache"
+        ? [readCached, readLocal]
+        : resolved.readPath === "bundled-last-resort"
+          ? []
+          : [readLive, readLocal, readCached];
+  for (const step of steps) {
+    const result = await step();
+    if (result) return result;
   }
 
   // (d) Bundled last-resort snapshot.

@@ -558,7 +558,9 @@ describe("per-root filesystem ownership claim and coordination", () => {
     const gcPromise = reapSessions({
       tempRoot,
       ttlHours: 4,
-      now: new Date("2026-04-01T10:00:00.000Z"),
+      // Past INDEXED_SESSION_RETENTION_HOURS (7 days): until then reapSessions
+      // spares the root a resumed conversation would reattach.
+      now: new Date("2026-04-09T10:00:00.000Z"),
     });
 
     await gcInRm.promise;
@@ -627,7 +629,9 @@ describe("per-root filesystem ownership claim and coordination", () => {
     const gc2 = await reapSessions({
       tempRoot,
       ttlHours: 4,
-      now: new Date("2026-04-01T10:00:00.000Z"),
+      // Past INDEXED_SESSION_RETENTION_HOURS (7 days): until then reapSessions
+      // spares the root a resumed conversation would reattach.
+      now: new Date("2026-04-09T10:00:00.000Z"),
     });
     expect(gc2.candidates.map((c) => c.root)).toEqual([seeded2.root]);
     gcRunning = false;
@@ -972,7 +976,9 @@ process.stdin.on("data", async (chunk) => {
     const dryCheck = await reapSessions({
       tempRoot,
       ttlHours: 4,
-      now: new Date("2026-04-01T10:00:00.000Z"),
+      // Past INDEXED_SESSION_RETENTION_HOURS (7 days): until then reapSessions
+      // spares the root a resumed conversation would reattach.
+      now: new Date("2026-04-09T10:00:00.000Z"),
       dryRun: true,
     });
     expect(dryCheck.candidates).toHaveLength(1);

@@ -19,6 +19,7 @@ import {
   resolveSkillSource,
   type SkillSourceResolution,
 } from "./configured-source.js";
+import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
 import { namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
@@ -114,6 +115,13 @@ export type ResolvedIndex = {
   readPath?: TreeReadPath | undefined;
   /** Timestamp when a persisted-cache entry was written. */
   cachedAt?: string | undefined;
+  /**
+   * Set on an in-process copy of a live read that is still being served
+   * because refreshing it failed: when it was read, and when the refresh
+   * failed. Disclosed on the card, so a held live copy never passes for a
+   * fresh read.
+   */
+  heldAfterFailedRefresh?: { resolvedAt: string; refreshFailedAt: string } | undefined;
   /** Local Tree checkout root when resolved from a local Tree directory. */
   localTreeRoot?: string | undefined;
   /** Local skill repository root when resolved from a local skill repo. */
@@ -239,6 +247,14 @@ export function indexFromSnapshot(snapshot: GaiaRegistrySnapshot, sourceUrl: str
   const bucketedIds = new Set(Object.values(snapshot.named.buckets).flat().map((skill) => skill.id));
   const bucketed = named.filter((skill) => bucketedIds.has(skill.id));
   const awaitingClassification = named.filter((skill) => !bucketedIds.has(skill.id));
+  // Floorless by design, and disclosed on every card ("no calibrated relevance
+  // floor in this index"): ADMISSION_FLOOR is a raw BM25F threshold calibrated
+  // on the canonical Tree corpus's gold and unanswerable sets, and a raw BM25F
+  // threshold has no fixed scale across corpora (docs/EVIDENCE.md §8; SPEC Q6
+  // is the open scale-free replacement). Applying it to a corpus it was never
+  // calibrated on would be a guessed floor, which the index contract says is
+  // worse than none (retrieval/schema.ts, stats.floor). Only canonical-Tree
+  // indexes take it (withConsumerAdmissionFloor).
   return buildSkillIndex({
     projection: {
       buckets: { fetched: bucketed.map(toProjectionSkill) },
@@ -361,7 +377,7 @@ async function resolveDefaultTreeIndex(
           const awaitingClassification = validated.data.awaitingClassification?.map(
             toProjectionSkill,
           );
-          const built = buildSkillIndex({
+          const built = withConsumerAdmissionFloor(buildSkillIndex({
             projection: {
               generatedAt: validated.data.generatedAt,
               buckets,
@@ -372,7 +388,7 @@ async function resolveDefaultTreeIndex(
             builderVersion: "live-tree-named",
             generatedAt: validated.data.generatedAt ?? now().toISOString(),
             sourceWorkflow: "gaia-skill-tree/live-named",
-          });
+          }));
           assertSkillIndex(built);
           await cache.writeSkillIndex(built, treeBaseUrl).catch(() => false);
           return {
@@ -393,22 +409,9 @@ async function resolveDefaultTreeIndex(
   // (b) Local Tree checkout (`SKILL_TREE_LOCAL_PATH`).
   const localTreePath = (options.localTreePath ?? environment.SKILL_TREE_LOCAL_PATH)?.trim();
   if (localTreePath) {
-    try {
-      const local = await loadLocalSource(localTreePath, { now });
-      if (local.kind === "local-tree") {
-        return {
-          index: local.index,
-          source: treeBaseUrl,
-          origin: "committed",
-          sourceKind: "local-tree",
-          canonicalTree: true,
-          readPath: "local-tree",
-          localTreeRoot: local.treeRoot,
-        };
-      }
-    } catch {
-      // Fall through cleanly to (c) -> (d).
-    }
+    const local = await readLocalTreeStep(localTreePath, treeBaseUrl, now);
+    if (local) return local;
+    // Fall through cleanly to (c) -> (d).
   }
 
   // (c) Persisted Tree cache in `payloadCacheRoot()/tree-cache`.
@@ -416,7 +419,13 @@ async function resolveDefaultTreeIndex(
     const cached = await cache.readSkillIndex();
     if (cached && sameTreeBaseUrl(cached.source, treeBaseUrl)) {
       return {
-        index: cached.index,
+        // The Tree never publishes `floor: null`; on this canonical path a null
+        // can only be an entry our own in-memory build wrote before 058ba72
+        // (live-named / local-named fallbacks), which must not run floorless.
+        index:
+          cached.index.stats.floor === null
+            ? withConsumerAdmissionFloor(cached.index)
+            : cached.index,
         source: treeBaseUrl,
         origin: "committed",
         sourceKind: "tree",
@@ -440,6 +449,32 @@ async function resolveDefaultTreeIndex(
     canonicalTree: canonicalBundled,
     readPath: "bundled-last-resort",
   };
+}
+
+/**
+ * Step (b) of the default Tree read order on its own: the local Tree checkout,
+ * or undefined when it is absent or not a Tree checkout. No network.
+ */
+export async function readLocalTreeStep(
+  localTreePath: string,
+  treeBaseUrl: string,
+  now: () => Date = () => new Date(),
+): Promise<ResolvedIndex | undefined> {
+  try {
+    const local = await loadLocalSource(localTreePath, { now });
+    if (local.kind !== "local-tree") return undefined;
+    return {
+      index: local.index,
+      source: treeBaseUrl,
+      origin: "committed",
+      sourceKind: "local-tree",
+      canonicalTree: true,
+      readPath: "local-tree",
+      localTreeRoot: local.treeRoot,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 async function fetchIndex(

@@ -479,7 +479,9 @@ describe("vitest worker temp-root namespace isolation", () => {
     const reaped = await reapSessions({
       tempRoot: explicitRoot,
       ttlHours: 1,
-      now: new Date("2026-04-01T12:00:00.000Z"),
+      // Past INDEXED_SESSION_RETENTION_HOURS (7 days): until then reapSessions
+      // spares the root a resumed conversation would reattach.
+      now: new Date("2026-04-09T12:00:00.000Z"),
     });
     expect(reaped.candidates.map((c) => c.root)).toEqual([first.session.root]);
     expect(existsSync(first.session.root)).toBe(false);

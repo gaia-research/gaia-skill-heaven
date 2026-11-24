@@ -322,20 +322,28 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
       );
       await writeFile(
         path.join(localTreeDir, "docs", "graph", "arbor", "runtime", "addy-osmani", "source-driven-development", `${contentSha}.json`),
+        // The closed gaia.arbor-runtime/v1 contract (see summon-arbor.test.ts):
+        // `subject`, not `skill`; an unknown field makes the consumer refuse the
+        // document, and the join falls back to identity-unproven.
         JSON.stringify({
           schema: "gaia.arbor-runtime/v1",
-          skill: { id: skillId, contentSha256: contentSha },
+          subject: { id: skillId, contentSha256: contentSha },
+          inputDigest: "d".repeat(64),
           applicability: {
             applicable: true,
             identityVersion: "gaia.arbor-behavioral-identity/v1",
             behavioralSha256: "c".repeat(64),
             canonical: "behavior-equivalent",
-            instruction: { status: "matched", refKind: "commit", ref: "0.6.10", matchesHead: false },
+            instruction: {
+              status: "immutable-ref",
+              refKind: "commit",
+              baselineSha256: "e".repeat(64),
+            },
           },
           lenses: {
-            claims: { status: "present", authority: { actor: "test", basis: "source-declared" }, sourceDigest: "d".repeat(64), claims: [{ recordId: "r-1", facet: "model-led", support: "expert-declared", conditions: "always", evidence: "test" }] },
-            interactions: { status: "absent-no-accepted-record", sourceDigest: null },
-            hellHeaven: { status: "absent-no-accepted-record", sourceDigest: null },
+            claims: { status: "absent-no-accepted-record", sourceDigest: null, profile: null },
+            hellHeaven: { status: "absent-no-accepted-record", sourceDigest: null, result: null },
+            interactions: { status: "absent-no-accepted-record", sourceDigest: null, edges: [] },
           },
         }),
       );
@@ -670,7 +678,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(stalledResolved.readPath).toBe("bundled-last-resort");
   });
 
-  it("attempts live Arbor before local Tree when index came from (b), rejects mismatched local checkout revisions, and refuses intermediate directory symlinks", async () => {
+  it("reads Arbor from the local Tree when the index came from (b), never live; rejects mismatched local checkout revisions", async () => {
     const localTreeDir = await makeTempDir("mixed-local-tree-");
     const idx = buildSkillIndex({
       projection: {
@@ -725,8 +733,11 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     const resolvedIdx = await svc.skillIndex();
     expect(resolvedIdx.readPath).toBe("local-tree");
     const resolvedArbor = await svc.resolveArbor(resolvedIdx);
-    expect(liveArborContacted).toBe(true);
-    expect(resolvedArbor.readPath).toBe("live-http");
+    // Same read path as the index: the local corpus pairs with the local
+    // publication, and the network that already failed this call is not tried
+    // again for Arbor (/code-review round 1 on #256, finding 4).
+    expect(liveArborContacted).toBe(false);
+    expect(resolvedArbor.readPath).toBe("local-tree");
 
     // When live index is at revision A (`222...`) and live Arbor fails, falling back to local Tree at revision B (`111...`),
     // local identity is bound to revision B (`111...`), so it does NOT falsely match the live index revision A (`222...`).
@@ -754,5 +765,10 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(mismatchOutcome.ranking.readPath).toBe("live-http");
     expect(mismatchOutcome.arbor.identity.commit).toBe(`sha256:${"1".repeat(64)}`);
     expect(mismatchOutcome.arbor.identity.matchesCorpusRevision).toBe(false);
+    // Live index, local Arbor: neither carries a provenance commit the revision
+    // check could compare, so the disclosure names the two reads instead.
+    expect(mismatchOutcome.arbor.note).toContain(
+      "The retrieval corpus came from the live canon Tree but the Arbor publication from the local Tree checkout",
+    );
   });
 });

@@ -23,6 +23,7 @@ import {
   slug,
   words,
 } from "./fleet-source.js";
+import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError, type GaiaRegistrySource } from "./source.js";
 
@@ -191,7 +192,7 @@ export async function loadLocalSource(
         `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`,
       );
     }
-    const index = buildSkillIndex({
+    const index = withConsumerAdmissionFloor(buildSkillIndex({
       projection: {
         generatedAt: validated.data.generatedAt,
         buckets: toProjectionBuckets(validated.data.buckets),
@@ -204,7 +205,7 @@ export async function loadLocalSource(
       builderVersion: "local-tree-named",
       generatedAt: validated.data.generatedAt ?? now().toISOString(),
       sourceWorkflow: "gaia-skill-tree/local-named",
-    });
+    }));
     return {
       kind: "local-tree",
       source: resolvedRoot,
@@ -233,6 +234,14 @@ export async function loadLocalSource(
     projectionSkills.push(toProjectionSkill(item.skill));
   }
 
+  // Floorless by design, and disclosed on every card ("no calibrated relevance
+  // floor in this index"): ADMISSION_FLOOR is a raw BM25F threshold calibrated
+  // on the canonical Tree corpus's gold and unanswerable sets, and a raw BM25F
+  // threshold has no fixed scale across corpora (docs/EVIDENCE.md §8; SPEC Q6
+  // is the open scale-free replacement). Applying it to a corpus it was never
+  // calibrated on would be a guessed floor, which the index contract says is
+  // worse than none (retrieval/schema.ts, stats.floor). Only canonical-Tree
+  // indexes take it (withConsumerAdmissionFloor).
   const index = buildSkillIndex({
     projection: { buckets: { local: projectionSkills } },
     source: resolvedRoot,

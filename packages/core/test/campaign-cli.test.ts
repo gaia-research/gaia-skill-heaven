@@ -288,7 +288,7 @@ describe("campaign CLI flags (--campaign-verify, --campaign-explain)", () => {
     ]);
 
     // 1. Tamper with an entry field in trace.jsonl
-    const original = spawnSync("cat", [tracePath], { encoding: "utf8" }).stdout;
+    const original = readFileSync(tracePath, "utf8");
     const tamperedField = original.replace('"goal":"Verify CLI campaign flags"', '"goal":"Tampered"');
     const tamperedPath = join(dir, "tampered.jsonl");
     writeFileSync(tamperedPath, tamperedField, "utf8");

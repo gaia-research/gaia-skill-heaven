@@ -286,4 +286,38 @@ describe("TreeCache (P3-confined persisted Tree reads)", () => {
     expect(await crashCache.writeSkillIndex(index, "https://gaiaskilltree.com")).toBe(true);
     expect((await crashCache.readSkillIndex())?.index.docs[0]?.id).toBe("acme/check");
   });
+
+  it("keeps the previous good entry when the budget is exceeded just before commit", async () => {
+    const root = await makeTempRoot();
+    const index = makeFixtureIndex();
+    const size = Buffer.byteLength(JSON.stringify(index));
+    const budget = size * 3;
+    const first = new TreeCache({
+      root,
+      maxBytes: budget,
+      now: () => new Date("2026-11-22T00:00:00.000Z"),
+    });
+    expect(await first.writeSkillIndex(index, "https://gaiaskilltree.com")).toBe(true);
+
+    // A sibling entry grows between the pre-write check and the commit, the way
+    // a writer outside this process's lock could make it grow.
+    const second = new TreeCache({
+      root,
+      maxBytes: budget,
+      now: () => new Date("2026-11-23T00:00:00.000Z"),
+      beforeCommitForTest: async () => {
+        await writeFile(
+          path.join(first.cacheDir, "arbor-publication.json"),
+          "x".repeat(budget),
+          { mode: 0o600 },
+        );
+      },
+    });
+    expect(await second.writeSkillIndex(index, "https://gaiaskilltree.com")).toBe(false);
+
+    const kept = await first.readSkillIndex();
+    expect(kept?.cachedAt).toBe("2026-11-22T00:00:00.000Z");
+    expect(kept?.index.docs[0]?.id).toBe("acme/check");
+    expect((await readdir(first.cacheDir)).filter((name) => name.startsWith(".tmp-"))).toEqual([]);
+  });
 });
