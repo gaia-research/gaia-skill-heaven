@@ -678,7 +678,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(stalledResolved.readPath).toBe("bundled-last-resort");
   });
 
-  it("attempts live Arbor before local Tree when index came from (b), rejects mismatched local checkout revisions, and refuses intermediate directory symlinks", async () => {
+  it("reads Arbor from the local Tree when the index came from (b), never live; rejects mismatched local checkout revisions", async () => {
     const localTreeDir = await makeTempDir("mixed-local-tree-");
     const idx = buildSkillIndex({
       projection: {
@@ -733,8 +733,11 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     const resolvedIdx = await svc.skillIndex();
     expect(resolvedIdx.readPath).toBe("local-tree");
     const resolvedArbor = await svc.resolveArbor(resolvedIdx);
-    expect(liveArborContacted).toBe(true);
-    expect(resolvedArbor.readPath).toBe("live-http");
+    // Same read path as the index: the local corpus pairs with the local
+    // publication, and the network that already failed this call is not tried
+    // again for Arbor (/code-review round 1 on #256, finding 4).
+    expect(liveArborContacted).toBe(false);
+    expect(resolvedArbor.readPath).toBe("local-tree");
 
     // When live index is at revision A (`222...`) and live Arbor fails, falling back to local Tree at revision B (`111...`),
     // local identity is bound to revision B (`111...`), so it does NOT falsely match the live index revision A (`222...`).
@@ -762,5 +765,10 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(mismatchOutcome.ranking.readPath).toBe("live-http");
     expect(mismatchOutcome.arbor.identity.commit).toBe(`sha256:${"1".repeat(64)}`);
     expect(mismatchOutcome.arbor.identity.matchesCorpusRevision).toBe(false);
+    // Live index, local Arbor: neither carries a provenance commit the revision
+    // check could compare, so the disclosure names the two reads instead.
+    expect(mismatchOutcome.arbor.note).toContain(
+      "The retrieval corpus came from the live canon Tree but the Arbor publication from the local Tree checkout",
+    );
   });
 });

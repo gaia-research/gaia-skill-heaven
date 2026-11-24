@@ -400,7 +400,7 @@ export async function summon(
   // is never re-sorted, filtered or re-scored below (SPEC INV-3, §4.2).
   // Reading it cannot fail the summon — a missing or malformed publication
   // degrades to a disclosed unknown (SPEC INV-8).
-  const { publication, identity } =
+  const { publication, identity, readPath: arborReadPath } =
     typeof (service as { resolveArbor?: unknown }).resolveArbor === "function"
       ? await service.resolveArbor(resolved)
       : await resolveArborForIndex(resolved);
@@ -436,6 +436,7 @@ export async function summon(
     resolved,
     identity,
     Object.keys(knownContentSha256).length,
+    arborReadPath,
   );
   const arborFor = (
     skillId: string,
@@ -740,6 +741,28 @@ function disclose(
   };
 }
 
+const TREE_READ_PATHS: ReadonlySet<TreeReadPath> = new Set<TreeReadPath>([
+  "live-http",
+  "local-tree",
+  "persisted-cache",
+  "bundled-last-resort",
+]);
+
+function readPathLabel(readPath: TreeReadPath): string {
+  switch (readPath) {
+    case "live-http":
+      return "the live canon Tree";
+    case "local-tree":
+      return "the local Tree checkout";
+    case "persisted-cache":
+      return "the persisted Tree cache";
+    case "bundled-last-resort":
+      return "the bundled last-resort snapshot";
+    default:
+      return readPath;
+  }
+}
+
 /**
  * The summon-level Arbor disclosure.
  *
@@ -755,6 +778,7 @@ function summonArborDisclosure(
   resolved: ResolvedIndex,
   identity: { context: ArborIdentityContext | null; problem: string | null; sha256: string | null },
   pinnedSkills: number,
+  arborReadPath?: TreeReadPath | undefined,
 ): SummonArborDisclosure {
   const base = describeArborPublication(publication);
   const workflow = resolved.index.sourceWorkflow;
@@ -777,6 +801,18 @@ function summonArborDisclosure(
     note +=
       ` The retrieval corpus (${revision}) and the Arbor publication (${publicationCommit}) are pinned to different upstream revisions;` +
       " a shared id across the two is not evidence of shared content.";
+  } else if (
+    arborReadPath !== undefined &&
+    resolved.readPath !== undefined &&
+    TREE_READ_PATHS.has(arborReadPath) &&
+    TREE_READ_PATHS.has(resolved.readPath) &&
+    arborReadPath !== resolved.readPath
+  ) {
+    // Live and cached publications carry no provenance commit, so the
+    // revision check above cannot fire for them: say which reads were paired.
+    note +=
+      ` The retrieval corpus came from ${readPathLabel(resolved.readPath)} but the Arbor publication from ${readPathLabel(arborReadPath)},` +
+      " so the two may describe different upstream revisions; a shared id across the two is not evidence of shared content.";
   }
 
   const identityMatches =
