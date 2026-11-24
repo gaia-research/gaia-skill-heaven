@@ -417,7 +417,13 @@ async function resolveDefaultTreeIndex(
     const cached = await cache.readSkillIndex();
     if (cached && sameTreeBaseUrl(cached.source, treeBaseUrl)) {
       return {
-        index: cached.index,
+        // The Tree never publishes `floor: null`; on this canonical path a null
+        // can only be an entry our own in-memory build wrote before 058ba72
+        // (live-named / local-named fallbacks), which must not run floorless.
+        index:
+          cached.index.stats.floor === null
+            ? withConsumerAdmissionFloor(cached.index)
+            : cached.index,
         source: treeBaseUrl,
         origin: "committed",
         sourceKind: "tree",

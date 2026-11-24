@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { ADMISSION_FLOOR, Bm25fRanker, decide, type SkillIndex } from "skill-zero";
+import { ADMISSION_FLOOR, Bm25fRanker, buildSkillIndex, decide, sha256, type SkillIndex } from "skill-zero";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { resolveIndex } from "../src/data/skill-index-source.js";
@@ -119,5 +119,34 @@ describe("canonical-Tree indexes built in memory keep the calibrated admission f
     // The persisted copy served offline later carries the same floor.
     const cached = await new TreeCache({ root: cacheRoot }).readSkillIndex();
     expect(cached?.index.stats.floor).toBeUndefined();
+  });
+
+  it("a persisted-cache entry written before the fix (floor: null) is read with the floor (round 2, nit 6)", async () => {
+    const cacheRoot = await makeTempDir("consumer-floor-cache-");
+    const stale = buildSkillIndex({
+      projection,
+      source: "https://gaiaskilltree.com",
+      sourceDigest: sha256(JSON.stringify(projection)),
+      builderVersion: "live-tree-named",
+      generatedAt: projection.generatedAt,
+      sourceWorkflow: "gaia-skill-tree/live-named",
+    });
+    expect(stale.stats.floor).toBeNull();
+    expect(await new TreeCache({ root: cacheRoot }).writeSkillIndex(stale, "https://gaiaskilltree.com")).toBe(true);
+
+    const offline: typeof fetch = async () => {
+      throw new Error("ECONNREFUSED");
+    };
+    const resolved = await resolveIndex({
+      env: {},
+      fetchFn: offline,
+      timeoutMs: 1_000,
+      treeCache: new TreeCache({ root: cacheRoot }),
+    });
+    expect(resolved.readPath).toBe("persisted-cache");
+    expect(resolved.index.stats.floor).toBeUndefined();
+    const decision = decideFor(resolved.index, UNRELATED);
+    expect(decision.floor).toBe(ADMISSION_FLOOR);
+    expect(decision.noMatch?.reason).toBe("below_floor");
   });
 });
