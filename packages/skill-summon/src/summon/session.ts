@@ -177,7 +177,107 @@ export type ReapSessionOutcome = {
   candidates: ReapedSession[];
   reclaimedBytes: number;
   liveProtected: string[];
+  /**
+   * Dead-PID roots kept because a resumed conversation would reattach them
+   * (see INDEXED_SESSION_RETENTION_HOURS), or because the harness-session
+   * index could not be read and they carry a harness session id.
+   */
+  indexedProtected?: string[] | undefined;
 };
+
+/**
+ * How long the root a resumed conversation would reattach is kept: 7 days
+ * after the session was created or last materialized a skill.
+ *
+ * `findIndexedDeadSession` applies no TTL, so a conversation resumed after the
+ * ordinary 4h session TTL still reattaches the newest proven-dead root its
+ * harness session id indexes. Every reaper — the MCP server's background pass
+ * in any process, and the CLI `sessions` / `gc` commands — spares exactly that
+ * root for this longer window; older roots indexed under the same id are
+ * superseded and follow the ordinary TTL. Past the window the root may be
+ * reaped like any other.
+ */
+export const INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
+
+/**
+ * The comparison key for a session root: its real path, so `/tmp/x` and
+ * `/private/tmp/x` (or any symlinked spelling of the temp dir) name the same
+ * root. Falls back to the resolved path when the root is gone.
+ */
+export async function sessionRootKey(root: string): Promise<string> {
+  try {
+    return await realpath(path.resolve(root));
+  } catch {
+    return path.resolve(root);
+  }
+}
+
+type IndexedReattachProtection =
+  | { kind: "ok"; roots: ReadonlySet<string> }
+  | { kind: "unreadable" };
+
+function lastActivityMs(manifest: SessionManifest): number {
+  let latest = Date.parse(manifest.createdAt);
+  for (const skill of manifest.skills ?? []) {
+    const at = Date.parse(skill.materializedAt);
+    if (Number.isFinite(at) && (!Number.isFinite(latest) || at > latest)) latest = at;
+  }
+  return latest;
+}
+
+/**
+ * For every harness-session index entry, the root `findIndexedDeadSession`
+ * would adopt (the newest proven-dead root whose manifest carries that id),
+ * kept while it is inside INDEXED_SESSION_RETENTION_HOURS. An index that
+ * exists but cannot be read or trusted is "unreadable": the caller then spares
+ * every root carrying a harness session id rather than guess.
+ */
+async function indexedReattachRoots(
+  tempRoot: string,
+  nowMs: number,
+  indexDirListed: boolean,
+): Promise<IndexedReattachProtection> {
+  // The caller's own listing of tempRoot says whether an index exists at all.
+  if (!indexDirListed) return { kind: "ok", roots: new Set() };
+  const indexDir = sessionIndexDir(tempRoot);
+  let names: string[];
+  try {
+    await assertConfinedIndexDir(tempRoot, indexDir);
+    names = await readdir(indexDir);
+  } catch {
+    return { kind: "unreadable" };
+  }
+
+  const roots = new Set<string>();
+  for (const name of names) {
+    if (!/^[a-f0-9]{64}\.json$/u.test(name)) continue;
+    const entry = await readConfinedIndexFile(indexDir, path.join(indexDir, name));
+    if (!entry.exists) continue;
+    if (!entry.confined || entry.roots === undefined) return { kind: "unreadable" };
+
+    let adopt: { root: string; manifest: SessionManifest } | undefined;
+    for (const candidateRoot of entry.roots) {
+      try {
+        await assertDisposableSessionRoot(candidateRoot, tempRoot);
+      } catch {
+        continue;
+      }
+      const manifest = await readManifestSafely(candidateRoot);
+      if (!manifest?.harnessSessionId) continue;
+      if (`${harnessSessionIndexKey(manifest.harnessSessionId)}.json` !== name) continue;
+      if (!hasProvenDeadPid(manifest.pid)) continue;
+      if (adopt === undefined || manifest.createdAt.localeCompare(adopt.manifest.createdAt) > 0) {
+        adopt = { root: candidateRoot, manifest };
+      }
+    }
+    if (adopt === undefined) continue;
+    const idleHours = (nowMs - lastActivityMs(adopt.manifest)) / 3_600_000;
+    if (Number.isFinite(idleHours) && idleHours < INDEXED_SESSION_RETENTION_HOURS) {
+      roots.add(await sessionRootKey(adopt.root));
+    }
+  }
+  return { kind: "ok", roots };
+}
 
 export type SessionSummary = {
   id: string;
@@ -1146,41 +1246,17 @@ async function findIndexedDeadSession(
 }
 
 /**
- * Roots that `resolveSession()` in this process could reattach: the
- * `SKILL_SUMMON_SESSION` root, and every root the harness-session index lists
- * for this process's harness session id. `findIndexedDeadSession` applies no
- * TTL — a conversation resumed hours after its last summon still reattaches —
- * so the background reaper excludes these instead of racing the first
- * `resolveSession()`. Read-only; never throws for an absent or unusable index.
+ * The root this process was told to reuse (`SKILL_SUMMON_SESSION`), keyed with
+ * `sessionRootKey` so any spelling of the temp dir names the same root. The
+ * background reaper excludes it. Resumable roots indexed by harness session id
+ * are protected by `reapSessions` itself (INDEXED_SESSION_RETENTION_HOURS), for
+ * every reaper in every process, so they are not listed here.
  */
 export async function reattachableSessionRoots(
-  opts: {
-    tempRoot?: string | undefined;
-    harnessSessionId?: string | undefined;
-    env?: NodeJS.ProcessEnv | undefined;
-  } = {},
+  opts: { env?: NodeJS.ProcessEnv | undefined } = {},
 ): Promise<string[]> {
-  const env = opts.env ?? process.env;
-  const tempRoot = opts.tempRoot ?? tmpdir();
-  const roots = new Set<string>();
-  const envRoot = env.SKILL_SUMMON_SESSION?.trim();
-  if (envRoot) roots.add(path.resolve(envRoot));
-
-  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId(env);
-  if (harnessSessionId) {
-    const indexDir = sessionIndexDir(tempRoot);
-    try {
-      await assertConfinedIndexDir(tempRoot, indexDir);
-      const entryPath = path.join(indexDir, `${harnessSessionIndexKey(harnessSessionId)}.json`);
-      const existing = await readConfinedIndexFile(indexDir, entryPath);
-      if (existing.confined && existing.roots) {
-        for (const root of existing.roots) roots.add(path.resolve(root));
-      }
-    } catch {
-      // No usable index: nothing indexed to protect.
-    }
-  }
-  return [...roots];
+  const envRoot = (opts.env ?? process.env).SKILL_SUMMON_SESSION?.trim();
+  return envRoot ? [await sessionRootKey(envRoot)] : [];
 }
 
 /** List valid warm roots without creating or mutating a session. */
@@ -1303,11 +1379,12 @@ export async function reapSessions(
 
   const root = opts.tempRoot ?? tmpdir();
   const excluded = new Set(
-    (opts.excludeRoots ?? []).map((item) => path.resolve(item)),
+    await Promise.all((opts.excludeRoots ?? []).map((item) => sessionRootKey(item))),
   );
   const now = (opts.now ?? new Date()).getTime();
   const candidates: ReapedSession[] = [];
   const liveProtected: string[] = [];
+  const indexedProtected: string[] = [];
   let entries;
   try {
     entries = await readdir(root, { withFileTypes: true });
@@ -1316,13 +1393,19 @@ export async function reapSessions(
       `Could not scan session roots in ${root}: ${errorMessage(error)}`,
     );
   }
+  const reattachable = await indexedReattachRoots(
+    root,
+    now,
+    entries.some((entry) => entry.name === sessionIndexDirName()),
+  );
 
   let scanned = 0;
   for (const entry of entries) {
     if (!entry.isDirectory() || !entry.name.startsWith(SESSION_DIR_PREFIX))
       continue;
     const sessionRoot = path.join(root, entry.name);
-    if (excluded.has(path.resolve(sessionRoot))) continue;
+    const rootKey = await sessionRootKey(sessionRoot);
+    if (excluded.has(rootKey)) continue;
     scanned++;
 
     const prelimManifest = await readManifestSafely(sessionRoot);
@@ -1330,7 +1413,6 @@ export async function reapSessions(
       liveProtected.push(sessionRoot);
       continue;
     }
-
     let prelimStat;
     try {
       prelimStat = await lstat(sessionRoot);
@@ -1343,6 +1425,17 @@ export async function reapSessions(
     }
 
     const prelimPaused = await loadPausedCampaignRetention(sessionRoot);
+    // A paused campaign's root follows its charter's own retention, which the
+    // person decided; the indexed window covers every other resumable root.
+    if (
+      prelimPaused.kind === "absent" &&
+      (reattachable.kind === "unreadable"
+        ? prelimManifest?.harnessSessionId !== undefined
+        : reattachable.roots.has(rootKey))
+    ) {
+      indexedProtected.push(sessionRoot);
+      continue;
+    }
     const prelimDecision = await evaluateRetentionDecision(
       sessionRoot,
       prelimManifest,
@@ -1458,6 +1551,7 @@ export async function reapSessions(
     candidates,
     reclaimedBytes: candidates.reduce((total, item) => total + item.bytes, 0),
     liveProtected,
+    indexedProtected,
   };
 }
 

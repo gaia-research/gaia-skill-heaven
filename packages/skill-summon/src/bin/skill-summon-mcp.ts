@@ -15,9 +15,9 @@ async function main(): Promise<void> {
 
   // Expired session roots are reaped off the request path (once now, then
   // hourly); live PIDs and paused campaigns are kept by reapSessions itself.
-  // The roots this process's first resolveSession() could reattach are
-  // excluded, so a conversation resumed long after its last summon keeps its
-  // session whichever runs first.
+  // reapSessions spares the root any resumed conversation would reattach
+  // (INDEXED_SESSION_RETENTION_HOURS); the SKILL_SUMMON_SESSION root this
+  // process was told to reuse is excluded here as well.
   const reaper = startSessionReaper({
     excludeRoots: () => reattachableSessionRoots(),
   });
