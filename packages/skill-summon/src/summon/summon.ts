@@ -576,9 +576,24 @@ export async function summon(
         arbor,
       });
       if (!gateCheck.allow) {
+        // Surface the refusal on the outcome itself: without it a refused
+        // candidate reads as a no-match whose `noMatch` is null. The refused
+        // call is deliberately NOT appended to summon-log.jsonl: that log counts
+        // summon calls (the statusline and status adapters read it), and the
+        // campaign gate's contract is that a refused call leaves no log line.
+        const refused = decision.admitted[0]?.doc ?? topRanked?.doc;
         return {
           ...noMatchOutcome(),
           margin: decision.admitted.length > 0 ? decision.margin : 0,
+          skipped: refused
+            ? [{
+                id: refused.id,
+                name: refused.name,
+                reason: gateCheck.reason
+                  ? `refused by the summon gate: ${gateCheck.reason}`
+                  : "refused by the summon gate",
+              }]
+            : [],
         };
       }
     }
