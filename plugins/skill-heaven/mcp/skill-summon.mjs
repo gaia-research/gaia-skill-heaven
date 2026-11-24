@@ -25747,6 +25747,27 @@ async function findIndexedDeadSession(tempRoot, harnessSessionId) {
   matches2.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   return matches2[0].root;
 }
+async function reattachableSessionRoots(opts = {}) {
+  const env = opts.env ?? process.env;
+  const tempRoot = opts.tempRoot ?? tmpdir2();
+  const roots = /* @__PURE__ */ new Set();
+  const envRoot = env.SKILL_SUMMON_SESSION?.trim();
+  if (envRoot) roots.add(path3.resolve(envRoot));
+  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId(env);
+  if (harnessSessionId) {
+    const indexDir = sessionIndexDir(tempRoot);
+    try {
+      await assertConfinedIndexDir(tempRoot, indexDir);
+      const entryPath = path3.join(indexDir, `${harnessSessionIndexKey(harnessSessionId)}.json`);
+      const existing = await readConfinedIndexFile(indexDir, entryPath);
+      if (existing.confined && existing.roots) {
+        for (const root of existing.roots) roots.add(path3.resolve(root));
+      }
+    } catch {
+    }
+  }
+  return [...roots];
+}
 async function evaluateRetentionDecision(sessionRoot, manifest, mtimeMs, paused, ttlHours, nowMs, dryRun) {
   if (paused.kind === "preserve") {
     return { kind: "preserve", needsPauseWrite: false };
@@ -32438,7 +32459,10 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
     const cached4 = await cache.readSkillIndex();
     if (cached4 && sameTreeBaseUrl(cached4.source, treeBaseUrl)) {
       return {
-        index: cached4.index,
+        // The Tree never publishes `floor: null`; on this canonical path a null
+        // can only be an entry our own in-memory build wrote before 058ba72
+        // (live-named / local-named fallbacks), which must not run floorless.
+        index: cached4.index.stats.floor === null ? withConsumerAdmissionFloor(cached4.index) : cached4.index,
         source: treeBaseUrl,
         origin: "committed",
         sourceKind: "tree",
@@ -33112,6 +33136,18 @@ function parseTreeMemoTtlMs(env = process.env) {
   if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_TREE_MEMO_TTL_MS;
   return Math.floor(parsed);
 }
+var TREE_READ_PATH_RANK = Object.freeze({
+  "live-http": 4,
+  "local-tree": 3,
+  "persisted-cache": 2,
+  "bundled-last-resort": 1
+});
+function readPathRank(resolved) {
+  return resolved.readPath === void 0 ? 0 : TREE_READ_PATH_RANK[resolved.readPath] ?? 0;
+}
+function isHeldReadPath(resolved) {
+  return resolved.readPath !== "local-tree";
+}
 var GaiaService = class {
   #source;
   #now;
@@ -33243,7 +33279,8 @@ var GaiaService = class {
       this.#treeIndexMemo = entry;
       pending.then(
         (value) => {
-          entry.value = value;
+          if (isHeldReadPath(value)) entry.value = value;
+          else if (this.#treeIndexMemo === entry) this.#treeIndexMemo = void 0;
         },
         () => {
           if (this.#treeIndexMemo === entry) this.#treeIndexMemo = void 0;
@@ -33256,6 +33293,15 @@ var GaiaService = class {
       memo.refreshing = (async () => {
         try {
           const fresh = await load();
+          if (readPathRank(fresh) < readPathRank(memo.value)) {
+            throw new Error(
+              `refresh fell back to ${fresh.readPath ?? "an unknown path"}; keeping ${memo.value.readPath ?? "the held copy"}`
+            );
+          }
+          if (!isHeldReadPath(fresh)) {
+            if (this.#treeIndexMemo === memo) this.#treeIndexMemo = void 0;
+            return;
+          }
           const arbor = this.#resolveArborUncached(fresh);
           await arbor;
           this.#arborMemo.set(fresh, arbor);
@@ -40568,7 +40614,7 @@ async function summon(service, session, {
         arbor
       });
       if (!gateCheck.allow) {
-        const refused = decision.admitted[0]?.doc ?? topRanked?.doc;
+        const refused = decision.admitted[0]?.doc;
         return {
           ...noMatchOutcome(),
           margin: decision.admitted.length > 0 ? decision.margin : 0,
@@ -47235,9 +47281,10 @@ function startSessionReaper(opts = {}) {
     if (running) return running;
     running = (async () => {
       try {
+        const excludeRoots = await opts.excludeRoots?.() ?? [];
         await reap({
           ...opts.reapOptions,
-          excludeRoots: opts.excludeRoots?.() ?? []
+          excludeRoots
         });
       } catch (error2) {
         opts.onError?.(error2);
@@ -47273,7 +47320,9 @@ async function main() {
   const service = createConfiguredService();
   const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv() });
   const transport = new StdioServerTransport();
-  const reaper = startSessionReaper();
+  const reaper = startSessionReaper({
+    excludeRoots: () => reattachableSessionRoots()
+  });
   const shutdown = async () => {
     reaper.stop();
     await server.close();
