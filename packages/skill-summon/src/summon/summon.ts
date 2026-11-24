@@ -707,7 +707,9 @@ function disclose(
         : resolved.readPath === "local-tree"
           ? "the local canon Tree checkout"
           : resolved.readPath === "live-http"
-            ? "the live canon Tree"
+            ? resolved.heldAfterFailedRefresh
+              ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)`
+              : "the live canon Tree"
             : "the committed retrieval index";
   const stampNote =
     resolved.readPath === "bundled-last-resort"

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -274,47 +274,133 @@ describe("in-process copy of the default Tree index and Arbor read (/code-review
     expect(replaced.readPath).toBe("live-http");
   });
 
-  it("an index read from a local Tree checkout is not held (round 2, finding 4)", async () => {
+  function namedProjection(description: string) {
+    return JSON.stringify({
+      generatedAt: "2026-11-22T00:00:00.000Z",
+      buckets: {
+        review: [
+          {
+            id: "acme/local-check",
+            name: "local-check",
+            contributor: "acme",
+            genericSkillRef: "review",
+            status: "named",
+            description,
+            tags: [],
+            links: { github: "https://github.com/acme/repo/blob/main/SKILL.md" },
+          },
+        ],
+      },
+    });
+  }
+
+  async function writeLocalTree(root: string, description: string, mtime: Date): Promise<string> {
+    const file = path.join(root, "docs", "graph", "named", "index.json");
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, namedProjection(description));
+    await utimes(file, mtime, mtime);
+    return file;
+  }
+
+  it("a held local-tree read never waits on the dead network and follows the checkout's mtime (round 3, finding 1)", async () => {
     const localTree = await makeTempDir("tree-memo-local-");
-    await mkdir(path.join(localTree, "docs", "graph", "named"), { recursive: true });
-    await writeFile(
-      path.join(localTree, "docs", "graph", "named", "index.json"),
-      JSON.stringify({
-        generatedAt: "2026-11-22T00:00:00.000Z",
-        buckets: {
-          review: [
-            {
-              id: "acme/local-check",
-              name: "local-check",
-              contributor: "acme",
-              genericSkillRef: "review",
-              status: "named",
-              description: "A skill read from the local checkout.",
-              tags: [],
-              links: { github: "https://github.com/acme/repo/blob/main/SKILL.md" },
-            },
-          ],
-        },
-      }),
-    );
+    await writeLocalTree(localTree, "First local generation.", new Date("2026-11-20T00:00:00.000Z"));
     const calls: string[] = [];
-    const offline: typeof fetch = async (input) => {
+    const dead: typeof fetch = async (input, init) => {
       calls.push(String(input));
-      throw new Error("ECONNREFUSED");
+      return await new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      });
     };
     const clock = { ms: Date.parse("2026-11-24T00:00:00.000Z") };
     const svc = makeService({
-      fetchFn: offline,
+      fetchFn: dead,
       cacheRoot: await makeTempDir("tree-memo-cache-"),
       clock,
       ttlMs: 60_000,
+      timeoutMs: 300,
       env: { SKILL_TREE_LOCAL_PATH: localTree },
     });
+
     const first = await svc.skillIndex();
     expect(first.readPath).toBe("local-tree");
-    const second = await svc.skillIndex();
-    expect(second.readPath).toBe("local-tree");
-    expect(second).not.toBe(first);
-    expect(calls.filter((url) => url.endsWith("/skill-index.json"))).toHaveLength(2);
+    const afterFirst = calls.length;
+
+    let started = performance.now();
+    expect(await svc.skillIndex()).toBe(first);
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(calls.length).toBe(afterFirst);
+
+    // The checkout changes: re-read from disk, still no network.
+    await writeLocalTree(localTree, "Second local generation.", new Date("2026-11-21T00:00:00.000Z"));
+    started = performance.now();
+    const reread = await svc.skillIndex();
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(reread).not.toBe(first);
+    expect(reread.readPath).toBe("local-tree");
+    expect(reread.index.docs[0]?.description).toContain("Second local generation");
+    expect(calls.length).toBe(afterFirst);
+
+    // Past the TTL with the network still dead: served at once; the background
+    // refresh falls back to the same local read and the copy stays held.
+    clock.ms += 61_000;
+    started = performance.now();
+    expect((await svc.skillIndex()).readPath).toBe("local-tree");
+    expect(performance.now() - started).toBeLessThan(250);
+    await svc.settleTreeRefreshForTest();
+    started = performance.now();
+    expect((await svc.skillIndex()).readPath).toBe("local-tree");
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
+  it("a held live copy kept after a failed refresh is marked and disclosed; a newer local checkout replaces it (round 3, finding 2)", async () => {
+    const calls: string[] = [];
+    let online = true;
+    const live = countingLiveFetch(calls, () => "Live generation.");
+    const flaky: typeof fetch = async (input, init) => {
+      if (!online) {
+        calls.push(String(input));
+        throw new Error("ECONNREFUSED");
+      }
+      return live(input, init);
+    };
+    const localTree = await makeTempDir("tree-memo-local-");
+    // Older than the live read: the live copy stays, marked.
+    const localFile = await writeLocalTree(localTree, "Local generation.", new Date("2026-11-01T00:00:00.000Z"));
+    const clock = { ms: Date.parse("2026-11-24T00:00:00.000Z") };
+    const svc = makeService({
+      fetchFn: flaky,
+      cacheRoot: await makeTempDir("tree-memo-cache-"),
+      clock,
+      ttlMs: 60_000,
+      env: { SKILL_SUMMON_CACHE_MAX_MB: "0", SKILL_TREE_LOCAL_PATH: localTree },
+    });
+    const first = await svc.skillIndex();
+    expect(first.readPath).toBe("live-http");
+    expect(first.heldAfterFailedRefresh).toBeUndefined();
+
+    online = false;
+    clock.ms += 61_000;
+    await svc.skillIndex();
+    await svc.settleTreeRefreshForTest();
+    const held = await svc.skillIndex();
+    expect(held).toBe(first);
+    expect(held.heldAfterFailedRefresh).toEqual({
+      resolvedAt: "2026-11-24T00:00:00.000Z",
+      refreshFailedAt: "2026-11-24T00:01:01.000Z",
+    });
+    const outcome = await summon(svc, await trackedSession(), { query: "memo-check", preview: true, surface: "any" });
+    expect(outcome.ranking.disclosure).toContain(
+      "an in-process copy of the live canon Tree read at 2026-11-24T00:00:00.000Z (refreshing it failed at 2026-11-24T00:01:01.000Z",
+    );
+
+    // The checkout is now written after the held live copy was read: it wins.
+    await utimes(localFile, new Date("2026-11-24T00:01:30.000Z"), new Date("2026-11-24T00:01:30.000Z"));
+    clock.ms += 61_000;
+    await svc.skillIndex();
+    await svc.settleTreeRefreshForTest();
+    const replaced = await svc.skillIndex();
+    expect(replaced.readPath).toBe("local-tree");
+    expect(replaced.index.docs[0]?.description).toContain("Local generation");
   });
 });

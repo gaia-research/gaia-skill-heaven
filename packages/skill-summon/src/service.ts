@@ -1,3 +1,6 @@
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+
 import {
   normalize,
   scoreMatch,
@@ -23,6 +26,7 @@ import {
   indexFromSnapshot,
   isCanonicalTreeIndex,
   loadCommittedIndex,
+  readLocalTreeStep,
   resolveIndex,
   resolveLocalSourceIndex,
   sameSource,
@@ -80,16 +84,34 @@ function readPathRank(resolved: ResolvedIndex): number {
 }
 
 /**
- * A local Tree checkout can change on disk at any moment and reading it is
- * cheap, so an index read from it is never held in process.
+ * The newest modification time of the files a local Tree checkout is read
+ * from, or null when neither exists. A held local-tree copy is re-read when
+ * this changes: one stat per file, no network.
  */
-function isHeldReadPath(resolved: ResolvedIndex): boolean {
-  return resolved.readPath !== "local-tree";
+async function localTreeIndexMtimeMs(root: string): Promise<number | null> {
+  let newest: number | null = null;
+  for (const relative of [
+    ["docs", "graph", "arbor", "skill-index.json"],
+    ["docs", "graph", "named", "index.json"],
+  ]) {
+    try {
+      const { mtimeMs } = await stat(join(root, ...relative));
+      newest = newest === null ? mtimeMs : Math.max(newest, mtimeMs);
+    } catch {
+      // Absent: the other file (or none) is what the checkout is read from.
+    }
+  }
+  return newest;
 }
 
 type TreeIndexMemo = {
-  /** When the held value was resolved (or a refresh last failed). */
+  /** When the held value was resolved (or a refresh last failed): the TTL clock. */
   at: number;
+  /** When the held value itself was read. */
+  resolvedAt: number;
+  /** For a held local-tree read: localTreeIndexMtimeMs when it was read. */
+  localStampMs?: number | null | undefined;
+  reloading?: Promise<void> | undefined;
   /** The first resolution; later readers await it instead of starting another. */
   pending: Promise<ResolvedIndex>;
   /** Set once resolved: served immediately, even past the TTL, while a refresh runs. */
@@ -127,7 +149,10 @@ export type GaiaServiceOptions = {
    * at once and one background refresh replaces it on success, so a dead
    * network never adds latency after the first resolution. A refresh that
    * falls back to a worse read path than the held copy (TREE_READ_PATH_RANK)
-   * counts as failed. An index read from a local Tree checkout is never held.
+   * counts as failed, and a held live copy is then marked
+   * (`heldAfterFailedRefresh`) — unless the local checkout it fell back to is
+   * newer than that copy, which then replaces it. A held local-tree read is
+   * re-read, from disk only, whenever the checkout's index files change.
    */
   treeMemoTtlMs?: number | undefined;
 };
@@ -284,18 +309,20 @@ export class GaiaService {
    * served immediately while a single background refresh (index, then its
    * Arbor read) runs, and replaces it only on success.
    */
-  #memoizedTreeIndex(load: () => Promise<ResolvedIndex>): Promise<ResolvedIndex> {
+  async #memoizedTreeIndex(load: () => Promise<ResolvedIndex>): Promise<ResolvedIndex> {
     if (this.#treeMemoTtlMs <= 0) return load();
     const nowMs = this.#now().getTime();
     const memo = this.#treeIndexMemo;
     if (memo === undefined) {
       const pending = load();
-      const entry: TreeIndexMemo = { at: nowMs, pending };
+      const entry: TreeIndexMemo = { at: nowMs, resolvedAt: nowMs, pending };
       this.#treeIndexMemo = entry;
       pending.then(
-        (value) => {
-          if (isHeldReadPath(value)) entry.value = value;
-          else if (this.#treeIndexMemo === entry) this.#treeIndexMemo = undefined;
+        async (value) => {
+          if (value.readPath === "local-tree" && value.localTreeRoot) {
+            entry.localStampMs = await localTreeIndexMtimeMs(value.localTreeRoot);
+          }
+          entry.value = value;
         },
         () => {
           if (this.#treeIndexMemo === entry) this.#treeIndexMemo = undefined;
@@ -304,38 +331,96 @@ export class GaiaService {
       return pending;
     }
     if (memo.value === undefined) return memo.pending;
-    if (nowMs - memo.at >= this.#treeMemoTtlMs && memo.refreshing === undefined) {
-      memo.refreshing = (async () => {
-        try {
-          const fresh = await load();
-          if (readPathRank(fresh) < readPathRank(memo.value!)) {
-            throw new Error(
-              `refresh fell back to ${fresh.readPath ?? "an unknown path"}; keeping ${memo.value!.readPath ?? "the held copy"}`,
+
+    // A held local-tree read follows its checkout: re-read it (disk only)
+    // when the checkout's index files changed since it was read.
+    const held = memo.value;
+    if (held.readPath === "local-tree" && held.localTreeRoot) {
+      const root = held.localTreeRoot;
+      const stamp = await localTreeIndexMtimeMs(root);
+      if (stamp !== memo.localStampMs) {
+        memo.reloading ??= (async () => {
+          try {
+            const fresh = await readLocalTreeStep(
+              root,
+              resolveCanonicalTreeBaseUrl(this.#env ?? process.env),
+              this.#now,
             );
+            if (fresh && this.#treeIndexMemo === memo) {
+              this.#holdTreeIndex(await this.#decorateInstallability(fresh), stamp);
+            }
+          } finally {
+            memo.reloading = undefined;
           }
-          if (!isHeldReadPath(fresh)) {
-            // Not held (see isHeldReadPath): drop the copy so the next call reads it directly.
-            if (this.#treeIndexMemo === memo) this.#treeIndexMemo = undefined;
-            return;
-          }
-          // Read its Arbor before swapping, so the next summon pays no network.
-          const arbor = this.#resolveArborUncached(fresh);
-          await arbor;
-          this.#arborMemo.set(fresh, arbor);
-          this.#treeIndexMemo = {
-            at: this.#now().getTime(),
-            pending: Promise.resolve(fresh),
-            value: fresh,
-          };
-        } catch {
-          // Keep serving the held copy; try again after another TTL.
-          memo.at = this.#now().getTime();
-        } finally {
-          memo.refreshing = undefined;
-        }
-      })();
+        })();
+        await memo.reloading;
+        const current = this.#treeIndexMemo;
+        if (current?.value !== undefined && current !== memo) return current.value;
+      }
     }
-    return Promise.resolve(memo.value);
+
+    if (nowMs - memo.at >= this.#treeMemoTtlMs && memo.refreshing === undefined) {
+      memo.refreshing = this.#refreshHeldTreeIndex(memo, load);
+    }
+    return memo.value;
+  }
+
+  #holdTreeIndex(value: ResolvedIndex, localStampMs?: number | null): void {
+    const nowMs = this.#now().getTime();
+    this.#treeIndexMemo = {
+      at: nowMs,
+      resolvedAt: nowMs,
+      pending: Promise.resolve(value),
+      value,
+      ...(localStampMs === undefined ? {} : { localStampMs }),
+    };
+  }
+
+  async #refreshHeldTreeIndex(
+    memo: TreeIndexMemo,
+    load: () => Promise<ResolvedIndex>,
+  ): Promise<void> {
+    const held = memo.value!;
+    try {
+      const fresh = await load();
+      const freshStamp =
+        fresh.readPath === "local-tree" && fresh.localTreeRoot
+          ? await localTreeIndexMtimeMs(fresh.localTreeRoot)
+          : undefined;
+      let accept = readPathRank(fresh) >= readPathRank(held);
+      // A local checkout written after the held live copy was read is the
+      // newer corpus, even though live outranks local as a read path.
+      if (
+        !accept &&
+        held.readPath === "live-http" &&
+        fresh.readPath === "local-tree" &&
+        typeof freshStamp === "number" &&
+        freshStamp > memo.resolvedAt
+      ) {
+        accept = true;
+      }
+      if (!accept) throw new Error(`refresh fell back to ${fresh.readPath ?? "an unknown path"}`);
+      if (fresh.readPath !== "local-tree") {
+        // Read its Arbor before swapping, so the next summon pays no network.
+        const arbor = this.#resolveArborUncached(fresh);
+        await arbor;
+        this.#arborMemo.set(fresh, arbor);
+      }
+      if (this.#treeIndexMemo === memo) this.#holdTreeIndex(fresh, freshStamp);
+    } catch {
+      // Keep serving the held copy; try again after another TTL. A held live
+      // copy says so on the card instead of passing for a fresh read.
+      const failedAt = this.#now().getTime();
+      memo.at = failedAt;
+      if (held.readPath === "live-http") {
+        held.heldAfterFailedRefresh = {
+          resolvedAt: new Date(memo.resolvedAt).toISOString(),
+          refreshFailedAt: new Date(failedAt).toISOString(),
+        };
+      }
+    } finally {
+      memo.refreshing = undefined;
+    }
   }
 
   /** Test seam: settles once the background refresh (if any) has finished. */

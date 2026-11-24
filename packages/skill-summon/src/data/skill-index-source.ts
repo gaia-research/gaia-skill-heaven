@@ -115,6 +115,13 @@ export type ResolvedIndex = {
   readPath?: TreeReadPath | undefined;
   /** Timestamp when a persisted-cache entry was written. */
   cachedAt?: string | undefined;
+  /**
+   * Set on an in-process copy of a live read that is still being served
+   * because refreshing it failed: when it was read, and when the refresh
+   * failed. Disclosed on the card, so a held live copy never passes for a
+   * fresh read.
+   */
+  heldAfterFailedRefresh?: { resolvedAt: string; refreshFailedAt: string } | undefined;
   /** Local Tree checkout root when resolved from a local Tree directory. */
   localTreeRoot?: string | undefined;
   /** Local skill repository root when resolved from a local skill repo. */
@@ -402,22 +409,9 @@ async function resolveDefaultTreeIndex(
   // (b) Local Tree checkout (`SKILL_TREE_LOCAL_PATH`).
   const localTreePath = (options.localTreePath ?? environment.SKILL_TREE_LOCAL_PATH)?.trim();
   if (localTreePath) {
-    try {
-      const local = await loadLocalSource(localTreePath, { now });
-      if (local.kind === "local-tree") {
-        return {
-          index: local.index,
-          source: treeBaseUrl,
-          origin: "committed",
-          sourceKind: "local-tree",
-          canonicalTree: true,
-          readPath: "local-tree",
-          localTreeRoot: local.treeRoot,
-        };
-      }
-    } catch {
-      // Fall through cleanly to (c) -> (d).
-    }
+    const local = await readLocalTreeStep(localTreePath, treeBaseUrl, now);
+    if (local) return local;
+    // Fall through cleanly to (c) -> (d).
   }
 
   // (c) Persisted Tree cache in `payloadCacheRoot()/tree-cache`.
@@ -455,6 +449,32 @@ async function resolveDefaultTreeIndex(
     canonicalTree: canonicalBundled,
     readPath: "bundled-last-resort",
   };
+}
+
+/**
+ * Step (b) of the default Tree read order on its own: the local Tree checkout,
+ * or undefined when it is absent or not a Tree checkout. No network.
+ */
+export async function readLocalTreeStep(
+  localTreePath: string,
+  treeBaseUrl: string,
+  now: () => Date = () => new Date(),
+): Promise<ResolvedIndex | undefined> {
+  try {
+    const local = await loadLocalSource(localTreePath, { now });
+    if (local.kind !== "local-tree") return undefined;
+    return {
+      index: local.index,
+      source: treeBaseUrl,
+      origin: "committed",
+      sourceKind: "local-tree",
+      canonicalTree: true,
+      readPath: "local-tree",
+      localTreeRoot: local.treeRoot,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 async function fetchIndex(
