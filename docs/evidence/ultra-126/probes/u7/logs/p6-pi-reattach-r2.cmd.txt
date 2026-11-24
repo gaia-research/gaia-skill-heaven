@@ -1,0 +1,2 @@
+pi -p --approve --model openai-codex/gpt-5.6-luna:low --session-dir <RUN_DIR>/sessions Call campaign with op status and reply OK.
+pi -p --approve --continue --model openai-codex/gpt-5.6-luna:low --session-dir <RUN_DIR>/sessions Call campaign with op status and reply OK.

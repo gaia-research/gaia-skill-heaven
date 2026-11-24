@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The campaign's reference data says it authorizes nothing. Its only queued skill is obra/systematic-debugging, and it has no published Arbor
+  edges, so the status shows no governed claims.
+
+✻ Brewed for 2s · done 9:47 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✢ Julienning… (1s · ↓ 39 tokens · thinking)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

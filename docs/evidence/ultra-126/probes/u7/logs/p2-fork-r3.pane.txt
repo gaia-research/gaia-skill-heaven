@@ -1,0 +1,18 @@
+
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign status now shows no campaign: UNARMED, charter r0 (unapproved), nothing queued, and no unplanned summons.
+
+  This contradicts the previous status check, which showed the "U7 compaction and resume probe campaign" as EXECUTING with charter r1 approved and
+  one unit queued. I didn't open, change, or close anything in between, so I can't tell from here whether that campaign ended, was reset, or the
+  status read is wrong. If you expect it to be running, check whether it was closed or whether the campaign state was reset.
+
+✻ Churned for 2s · done 10:07 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ check the campaign status again
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

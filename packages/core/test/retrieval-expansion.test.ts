@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Bm25fRanker } from "../src/retrieval/bm25f.js";
-import { allProjectionSkills, type NamedProjection } from "../src/retrieval/build-index.js";
+import { buildSkillIndex, sha256, type NamedProjection } from "../src/retrieval/build-index.js";
 import { assertSkillIndex, type SkillIndex } from "../src/retrieval/schema.js";
 
 // Expansions are INDEX DATA: ranked on, never displayed (SPEC §2.2). These
@@ -14,40 +14,49 @@ import { assertSkillIndex, type SkillIndex } from "../src/retrieval/schema.js";
 const index = loadIndex();
 
 describe("the expansion surface", () => {
-  it("keeps all 48 awaiting skills in the deterministic corpus and retains their expansions", () => {
-    const snapshot = JSON.parse(
-      readFileSync(join(import.meta.dirname, "..", "bench", "corpus", "named-projection.json"), "utf8"),
-    ) as unknown as NamedProjection & {
-      awaitingClassification?: Array<{ id: string }>;
+  it("keeps awaiting-classification skills unbucketed while retaining their expansions", () => {
+    const projection: NamedProjection = {
+      buckets: {
+        testing: [
+          {
+            id: "acme/bucketed",
+            name: "Bucketed",
+            description: "Original contributor description.",
+          },
+        ],
+      },
+      awaitingClassification: [
+        {
+          id: "acme/awaiting",
+          name: "Awaiting",
+          description: "Awaiting generic classification.",
+        },
+      ],
     };
-    const expansions = JSON.parse(
-      readFileSync(join(import.meta.dirname, "..", "bench", "corpus", "expansions.json"), "utf8"),
-    ) as Record<string, { expansions: string[] }>;
-    const all = allProjectionSkills(snapshot);
-    const awaiting = snapshot.awaitingClassification ?? [];
-
-    expect(all).toHaveLength(400);
-    expect(awaiting).toHaveLength(48);
-    expect(awaiting.filter((skill) => expansions[skill.id]?.expansions.length > 0)).toHaveLength(48);
-    expect(index.docs.filter((doc) => !doc.classified)).toHaveLength(48);
-    expect(index.docs.filter((doc) => !doc.classified && doc.retrieval.expansions.length > 0)).toHaveLength(48);
-  });
-
-  it("never rewrites a contributor description", () => {
-    const snapshot = JSON.parse(
-      readFileSync(join(import.meta.dirname, "..", "bench", "corpus", "named-projection.json"), "utf8"),
-    ) as {
-      buckets: Record<string, Array<{ id: string; description?: string }>>;
-      awaitingClassification?: Array<{ id: string; description?: string }>;
-    };
-    const upstream = new Map(
-      [...Object.values(snapshot.buckets).flat(), ...(snapshot.awaitingClassification ?? [])].map(
-        (skill) => [skill.id, skill.description ?? ""],
-      ),
+    const built = buildSkillIndex({
+      projection,
+      source: "https://gaiaskilltree.com",
+      sourceDigest: sha256("fixture"),
+      builderVersion: "test/0.0.0",
+      generatedAt: "2026-11-22T00:00:00.000Z",
+      expansions: {
+        "acme/bucketed": {
+          expansions: ["run regression suite"],
+          expandedBy: "test/0.0.0",
+        },
+        "acme/awaiting": {
+          expansions: ["check pending classification"],
+          expandedBy: "test/0.0.0",
+        },
+      },
+    });
+    expect(built.docs.filter((doc) => !doc.classified)).toHaveLength(1);
+    expect(
+      built.docs.filter((doc) => !doc.classified && doc.retrieval.expansions.length > 0),
+    ).toHaveLength(1);
+    expect(built.docs.find((doc) => doc.id === "acme/bucketed")?.description).toBe(
+      "Original contributor description.",
     );
-    for (const doc of index.docs) {
-      expect(doc.description).toBe(upstream.get(doc.id));
-    }
   });
 
   it("keeps expansions out of every displayed field", () => {
@@ -106,7 +115,7 @@ describe("the expansion surface", () => {
 function loadIndex(): SkillIndex {
   const raw = JSON.parse(
     readFileSync(
-      join(import.meta.dirname, "..", "..", "..", "plugins", "skill-heaven", "data", "skill-index.json"),
+      join(import.meta.dirname, "..", "bench", "fixtures", "pinned-skill-index.json"),
       "utf8",
     ),
   );

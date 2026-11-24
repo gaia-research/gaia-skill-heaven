@@ -1,0 +1,68 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:55:54.411Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:55:53.089Z",
+      "uuid": "80acb1f3-4b04-411f-b83d-81bb06c6fc64",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:55:54.323Z",
+      "uuid": "28e6a689-c459-4b11-b6d6-07791652f043",
+      "requestId": "req_011ChH8nJKzanDiiCQbifhQw",
+      "messageId": "msg_011ChH8nJrk5kEm4fBss7Z2f",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:55:54.411Z",
+      "uuid": "6d6cc940-d78f-4a4e-a48a-8212dd6b4ea0",
+      "requestId": "req_011ChH8nJKzanDiiCQbifhQw",
+      "messageId": "msg_011ChH8nJrk5kEm4fBss7Z2f",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_015acpaXAgHfT2ntyDtkCgDy",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:55:54.498Z",
+      "uuid": "d61bc6da-4e9f-40aa-837e-c74d2a255a97",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_015acpaXAgHfT2ntyDtkCgDy",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    }
+  ]
+}

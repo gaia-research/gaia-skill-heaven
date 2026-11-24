@@ -1,0 +1,18 @@
+
+  I haven't run anything or changed any files. If you didn't start this campaign, it may have been opened from another session, so check
+  before letting it continue. Tell me if you want me to report on the unit or check the status again later.
+
+✻ Cogitated for 4s · done 3:30 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Architecting… (1s · ↓ 36 tokens · thinking)
+  ⎿  Tip: Run claude --continue or claude --resume to resume a session
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

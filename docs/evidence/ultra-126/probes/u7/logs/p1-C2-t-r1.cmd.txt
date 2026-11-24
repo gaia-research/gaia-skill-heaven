@@ -1,0 +1,1 @@
+<HOME>/.local/bin/claude --model claude-haiku-5-5 --strict-mcp-config --mcp-config <RUN_DIR>/mcp.json --setting-sources project --allowedTools mcp__p1__probe_elicit --session-id ba7a4ff8-047d-4d85-b38b-8cdaa46f7733

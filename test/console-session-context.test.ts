@@ -56,13 +56,18 @@ describe("Full (console) SessionStart hook", () => {
 
   test("is the only standard hook, a SessionStart command that stays beside the module", () => {
     expect(Object.keys(hooks.hooks)).toEqual(["SessionStart"]);
-    expect(hooks.hooks.SessionStart).toHaveLength(1);
+    expect(hooks.hooks.SessionStart).toHaveLength(2);
     expect(hooks.hooks.SessionStart[0].matcher).toBe("startup|clear");
     expect(hooks.hooks.SessionStart[0].hooks).toEqual([
       { type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/scripts/session-context.mjs"' },
     ]);
+    expect(hooks.hooks.SessionStart[1].matcher).toBe("resume|compact");
+    expect(hooks.hooks.SessionStart[1].hooks).toEqual([
+      { type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/scripts/campaign-context.mjs"' },
+    ]);
     expect(hooks.modules).toEqual(["./register.tsx"]);
     expect(existsSync(join(CONSOLE, "scripts", "session-context.mjs"))).toBe(true);
+    expect(existsSync(join(CONSOLE, "scripts", "campaign-context.mjs"))).toBe(true);
   });
 
   test("the toggle is a console userConfig, off by default", () => {

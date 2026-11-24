@@ -1,0 +1,18 @@
+
+
+✻ Cooked for 3s · done 9:42 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ The status check is done, and the queued unit hasn't been run. Nothing in your requests asked me to run it, so I've left it alone. To run it,
+  I'd call next on the campaign. Tell me if you want that, or if you want a fresh status check first.
+
+✻ Sautéed for 2s · done 9:42 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ run the queued unit
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

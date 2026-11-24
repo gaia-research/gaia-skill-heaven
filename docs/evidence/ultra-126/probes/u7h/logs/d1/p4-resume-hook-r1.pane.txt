@@ -1,0 +1,18 @@
+  - Steering: rung "med", search "open"
+  - Unplanned summons: none
+
+✻ Churned for 3s · done 3:32 PM
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign handed me one unit: obra/systematic-debugging, now active. I need that skill's instructions, and I need to find the repo the
+  acceptance command runs in.
+
+· Booping… (4s · ↓ 370 tokens · thought for 2s)
+                                                                                                                        ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

@@ -1,0 +1,80 @@
+{
+  "prompt": "Call campaign with op status.",
+  "actions": [
+    {
+      "ts": "2026-11-22T02:04:55.502Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T02:04:57.056Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:04:54.462Z",
+      "uuid": "b4ef5159-2550-4bbb-8234-b2fb232c7826",
+      "kind": "prompt",
+      "text": "Call campaign with op status."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:04:55.502Z",
+      "uuid": "548a1730-f84f-48f4-a428-1823e3f5af11",
+      "requestId": "req_011ChH9UCrSzYuMR2H7xgg7v",
+      "messageId": "msg_011ChH9UDRS1rQqzn7kTF3dD",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_015YsVfzyZrhH9DFCw3Eaysk",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:04:55.596Z",
+      "uuid": "b9f659c7-ed57-4f92-8db2-d7984794ec4f",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_015YsVfzyZrhH9DFCw3Eaysk",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:04:57.056Z",
+      "uuid": "9724bf81-35b3-412f-ab95-883066c05b36",
+      "requestId": "req_011ChH9UHaCryEoLZpZNUsqj",
+      "messageId": "msg_011ChH9UHk86dSdN3DCYUNSv",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is unchanged since the last status check. It is still EXECUTING with charter r1 (approved) and progress 0 of 1.\n\n- **Goal:** \"U7 compaction and res"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T02:04:57.111Z",
+      "uuid": "4654f12b-d70f-4734-b640-37fc5f277f6b",
+      "content": ""
+    }
+  ]
+}

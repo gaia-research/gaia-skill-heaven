@@ -1,5 +1,7 @@
-import { stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { lstat, readFile, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import {
   Bm25fRanker,
@@ -32,9 +34,14 @@ import {
 } from "skill-zero";
 
 import type { NamedSkill } from "../domain/types.js";
-import { loadArborIdentityContext } from "../data/arbor-identity-source.js";
-import { loadArborPublication } from "../data/arbor-source.js";
-import type { ResolvedIndex } from "../data/skill-index-source.js";
+import { resolveArborForIndex } from "../data/arbor-source.js";
+import { readConfinedFile } from "../data/confined-file.js";
+import { readSkillFrontmatter } from "../data/fleet-source.js";
+import {
+  sameSource,
+  type ResolvedIndex,
+  type TreeReadPath,
+} from "../data/skill-index-source.js";
 import { starCount } from "../service.js";
 import type { GaiaService } from "../service.js";
 import { trustFields } from "../trust.js";
@@ -51,7 +58,7 @@ import { PayloadCache } from "./payload-cache.js";
 import { type RankingSummary, type SummonSurface } from "./rank.js";
 import { appendSummonLog } from "./log.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
-import { assertConfinedPath, reapSessions } from "./session.js";
+import { assertConfinedPath } from "./session.js";
 import type { InstalledSkill, RetrievalDisclosure, SummonSession } from "./session.js";
 
 const DEFAULT_LIMIT = 1;
@@ -59,6 +66,44 @@ const DEFAULT_LIMIT = 1;
 // nobody assigned a ceiling, and inventing one would let the engine refuse a
 // depth the product never ruled out. `limit` must still be a positive integer;
 // that is a well-formedness check, not a policy.
+
+export type SummonGateCandidate = {
+  doc: IndexedSkill | undefined;
+  skill: NamedSkill | undefined;
+  arbor: ArborSubjectReport;
+  /** Rechecking the retrieved SKILL.md immediately before delivery. */
+  fromPayload?: true;
+  /** With `fromPayload`: why that SKILL.md could not be read (no paths). */
+  payloadUninspectable?: string;
+  /**
+   * With `fromPayload`: the copy being checked is already in the session (an
+   * earlier summon put it there). The gate may evaluate it but must not record a
+   * refusal or a prompt: nothing is being delivered.
+   */
+  resident?: true;
+};
+
+export type SummonBeforeMaterializeContext = {
+  preview: boolean;
+  noMatch: Decision["noMatch"];
+  topRanked: SummonGateCandidate | undefined;
+  candidates: readonly SummonGateCandidate[];
+  filtered: readonly SummonGateCandidate[];
+  ranking: RankingDisclosure;
+  arbor: SummonArborDisclosure;
+};
+
+export type SummonGateCheckResult =
+  | { allow: true }
+  | {
+      allow: false;
+      reason?: string | undefined;
+      /**
+       * The refusal ends this summon call: no further candidate is materialized.
+       * Used when the primary candidate is refused after its payload was read.
+       */
+      terminal?: boolean | undefined;
+    };
 
 export type SummonOptions = {
   query: string;
@@ -86,6 +131,32 @@ export type SummonOptions = {
   jevClient?: JevClient | undefined;
   /** Opt-in to live Jev System One semantic evaluation. */
   live?: boolean | undefined;
+  /** Serializes gate validation, skill materialization, and trace append cleanly. */
+  withMaterializationLock?:
+    | ((fn: () => Promise<SummonOutcome>) => Promise<SummonOutcome>)
+    | undefined;
+  /** Pre-materialization campaign gate hook evaluated once before install work. */
+  onBeforeMaterialize?:
+    | ((
+        ctx: SummonBeforeMaterializeContext,
+      ) => SummonGateCheckResult | Promise<SummonGateCheckResult>)
+    | undefined;
+  /** Per-skill gate check for suite components and fallback candidates. */
+  canMaterializeSkill?:
+    | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
+    | undefined;
+  /**
+   * Deliver only this candidate: every other ranked candidate is left alone.
+   * Used for the re-run a person's confirmation authorizes, which covers the one
+   * skill they were asked about and nothing else.
+   */
+  onlySkillId?: string | undefined;
+  /** Inspect payload frontmatter only for an active campaign's automatic summons. */
+  inspectPayloadInvocation?: ((skillId: string) => boolean) | undefined;
+  /** Post-materialization hook invoked inside the lock before release. */
+  onAfterMaterialize?:
+    | ((outcome: SummonOutcome) => void | Promise<void>)
+    | undefined;
 };
 
 /** One ranked candidate, disclosed without being installed (SPEC §5.1 `preview`). */
@@ -152,6 +223,10 @@ export type RankingDisclosure = RankingSummary & {
   /** "committed" needed no network to rank; "fetched" reached the named source. */
   indexOrigin: "committed" | "fetched";
   source: string;
+  readPath?: TreeReadPath | undefined;
+  canonicalTree?: boolean | undefined;
+  sourceRevision?: string | undefined;
+  cachedAt?: string | undefined;
   installability?: {
     status: "not-configured" | "applied" | "not-applicable" | "unavailable";
     projectionIndexPath?: string | undefined;
@@ -221,8 +296,14 @@ type InstallContext = {
   disclosures: Map<string, RetrievalDisclosure>;
   surface: SummonSurface;
   index: SkillIndex;
+  localRepoRoot?: string | undefined;
+  localSkillPaths?: ReadonlyMap<string, string> | undefined;
   /** Arbor disclosure for one candidate id. Never affects what is installed. */
   arborFor: (skillId: string, delivery?: ArborDeliveryContext) => ArborSubjectReport;
+  canMaterializeSkill?:
+    | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
+    | undefined;
+  inspectPayloadInvocation?: SummonOptions["inspectPayloadInvocation"];
 };
 
 type InstallOutcome = {
@@ -230,6 +311,8 @@ type InstallOutcome = {
   installed: InstalledSkill[];
   suites: SuiteAttempt[];
   reason?: string;
+  /** A terminal gate refusal: the candidate loop stops here. */
+  terminal?: true;
 };
 
 /**
@@ -256,6 +339,12 @@ export async function summon(
     decision: requestedDecision,
     jevClient,
     live,
+    withMaterializationLock,
+    onBeforeMaterialize,
+    canMaterializeSkill,
+    inspectPayloadInvocation,
+    onlySkillId,
+    onAfterMaterialize,
   }: SummonOptions,
 ): Promise<SummonOutcome> {
   const runStartedAt = startTiming();
@@ -272,7 +361,6 @@ export async function summon(
   // The session root exists before anything else so that a `noMatch` and a
   // `preview` are logged too — the Ultra controller needs the gaps that
   // returned nothing at least as much as the ones that returned a skill.
-  await reapSessions({ excludeRoots: [session.root] });
   await session.ensureRoots();
 
   // Offline-first: the committed index is the read path (SPEC §2.2). Only an
@@ -292,38 +380,50 @@ export async function summon(
     decisionMode === "classic"
       ? createDecisionBackend("classic")
       : createDecisionBackend(decisionMode, { client: jevClient ?? getSharedJevClient(), live });
+  const rankedHits = new Bm25fRanker(resolved.index).rank(trimmedQuery);
   const decision = await backend.decide({
     index: resolved.index,
     query: trimmedQuery,
-    ranked: new Bm25fRanker(resolved.index).rank(trimmedQuery),
+    ranked: rankedHits,
     surface,
     source: resolved.source,
     live,
   });
   const ranking = disclose(resolved, decision, decisionMode);
-  const registry = resolved.index.docs.map(toNamedSkill);
+  const registry = resolved.index.docs.map((doc) =>
+    toNamedSkill(doc, resolved.localFrontmatter?.get(doc.id)),
+  );
   const disclosures = disclosureById(decision, trimmedQuery);
 
-  // Arbor is consumed AFTER the decision is made, from a committed local cache,
-  // and it feeds nothing back into scoring or ordering: `decision.admitted` is
-  // already fixed above and is never re-sorted, filtered or re-scored below
-  // (SPEC INV-3, §4.2 "Arbor as a retrieval feature"). Reading it cannot fail
-  // the summon — a missing or malformed publication degrades to a disclosed
-  // unknown (SPEC INV-8).
-  const publication = await loadArborPublication();
-  const identity = await loadArborIdentityContext();
+  // Arbor is consumed AFTER the decision is made, and it feeds nothing back
+  // into scoring or ordering: `decision.admitted` is already fixed above and
+  // is never re-sorted, filtered or re-scored below (SPEC INV-3, §4.2).
+  // Reading it cannot fail the summon — a missing or malformed publication
+  // degrades to a disclosed unknown (SPEC INV-8).
+  const { publication, identity, readPath: arborReadPath } =
+    typeof (service as { resolveArbor?: unknown }).resolveArbor === "function"
+      ? await service.resolveArbor(resolved)
+      : await resolveArborForIndex(resolved);
   // Keep an indexed candidate with no route distinct from an id absent from
   // the index: explicit null is the only value that can match an identity
   // entry recording a canonical source absence.
   const linkById = new Map<string, string | null>(
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null]),
   );
-  const canonicalIdentity = resolved.origin === "committed" &&
+  const isCanonicalCorpus =
+    resolved.canonicalTree ??
+    (resolved.origin === "committed" &&
+      Boolean(resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/")));
+  const canonicalIdentity =
+    isCanonicalCorpus &&
     resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") &&
     resolved.index.sourceRevision !== undefined &&
-    identity.context?.corpusSource === resolved.source &&
+    identity.context !== null &&
+    (identity.context.corpusSource === resolved.index.source ||
+      sameSource(identity.context.corpusSource, resolved.source)) &&
     identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree"
-    ? identity.context : null;
+      ? identity.context
+      : null;
   const knownContentSha256: Record<string, string> = Object.create(null);
   for (const [skillId, sourceUrl] of linkById) {
     const pin = resolveArborIdentity(canonicalIdentity, {
@@ -336,6 +436,7 @@ export async function summon(
     resolved,
     identity,
     Object.keys(knownContentSha256).length,
+    arborReadPath,
   );
   const arborFor = (
     skillId: string,
@@ -374,30 +475,31 @@ export async function summon(
     bandOptions,
   );
 
-  if (decision.noMatch) {
-    const outcome: SummonOutcome = {
-      query: trimmedQuery,
-      surface,
-      source: resolved.source,
-      summoned: [],
-      previewed: [],
-      noMatch: decision.noMatch,
-      filtered: decision.filtered,
-      margin: 0,
-      composition: compositionFor([]),
-      skipped: [],
-      suites: [],
-      sessionRoot: session.root,
-      ranking,
-      arbor,
-      cards: [],
-      totalSeconds: elapsedSeconds(runStartedAt),
-    };
-    await appendSummonLog(session, outcome);
-    return outcome;
-  }
+  const noMatchOutcome = (): SummonOutcome => ({
+    query: trimmedQuery,
+    surface,
+    source: resolved.source,
+    summoned: [],
+    previewed: [],
+    noMatch: decision.noMatch,
+    filtered: decision.filtered,
+    margin: 0,
+    composition: compositionFor([]),
+    skipped: [],
+    suites: [],
+    sessionRoot: session.root,
+    ranking,
+    arbor,
+    cards: [],
+    totalSeconds: elapsedSeconds(runStartedAt),
+  });
 
   if (preview) {
+    if (decision.noMatch) {
+      const outcome = noMatchOutcome();
+      await appendSummonLog(session, outcome);
+      return outcome;
+    }
     // Rank and disclose, no disk write. A flag rather than a second tool,
     // because agent tool-selection accuracy degrades as the surface grows
     // (SPEC §5.1).
@@ -436,63 +538,146 @@ export async function summon(
     return outcome;
   }
 
-  const candidates = decision.admitted.map((hit) => hit.doc);
-
-  const ctx: InstallContext = {
-    session,
-    registry,
-    payloadCache: new PayloadCache(),
-    ranking,
-    disclosures,
-    surface,
-    index: resolved.index,
-    arborFor,
-  };
-  const summoned: InstalledSkill[] = [];
-  const skipped: SkippedCandidate[] = [];
-  const suites: SuiteAttempt[] = [];
-  let successCount = 0;
-
-  for (const candidate of candidates) {
-    if (successCount >= limit) break;
-
-    const outcome = await installSkill(candidate.id, ctx, new Set());
-    summoned.push(...outcome.installed);
-    suites.push(...outcome.suites);
-
-    if (outcome.ok) {
-      successCount++;
-    } else {
-      skipped.push({
-        id: candidate.id,
-        name: candidate.name,
-        reason: outcome.reason ?? "install failed",
+  const executeMaterializePhase = async (): Promise<SummonOutcome> => {
+    if (onBeforeMaterialize) {
+      const registryById = new Map(registry.map((item) => [item.id, item]));
+      const docById = new Map(resolved.index.docs.map((doc) => [doc.id, doc]));
+      const topDoc = rankedHits[0]?.doc;
+      const topRanked: SummonGateCandidate | undefined = topDoc
+        ? {
+            doc: topDoc,
+            skill: registryById.get(topDoc.id),
+            arbor: arborFor(topDoc.id, "not-materialized"),
+          }
+        : undefined;
+      const candidatesToGate: SummonGateCandidate[] = decision.admitted.map((hit) => ({
+        doc: hit.doc,
+        skill: registryById.get(hit.doc.id),
+        arbor: arborFor(hit.doc.id, "not-materialized"),
+      }));
+      const filteredToGate: SummonGateCandidate[] = [];
+      for (const f of decision.filtered) {
+        const doc = docById.get(f.id);
+        if (doc) {
+          filteredToGate.push({
+            doc,
+            skill: registryById.get(doc.id),
+            arbor: arborFor(doc.id, "not-materialized"),
+          });
+        }
+      }
+      const gateCheck = await onBeforeMaterialize({
+        preview,
+        noMatch: decision.noMatch,
+        topRanked,
+        candidates: candidatesToGate,
+        filtered: filteredToGate,
+        ranking,
+        arbor,
       });
+      if (!gateCheck.allow) {
+        // Surface the refusal on the outcome itself: without it a refused
+        // candidate reads as a no-match whose `noMatch` is null. The refused
+        // call is deliberately NOT appended to summon-log.jsonl: that log counts
+        // summon calls (the statusline and status adapters read it), and the
+        // campaign gate's contract is that a refused call leaves no log line.
+        // Only an admitted candidate can have been refused by the gate: on a
+        // no-match the outcome already says why nothing was offered, and the
+        // top-ranked hit was never a candidate.
+        const refused = decision.admitted[0]?.doc;
+        return {
+          ...noMatchOutcome(),
+          margin: decision.admitted.length > 0 ? decision.margin : 0,
+          skipped: refused
+            ? [{
+                id: refused.id,
+                name: refused.name,
+                reason: gateCheck.reason
+                  ? `refused by the summon gate: ${gateCheck.reason}`
+                  : "refused by the summon gate",
+              }]
+            : [],
+        };
+      }
     }
-  }
 
-  const outcome: SummonOutcome = {
-    query: trimmedQuery,
-    surface,
-    source: resolved.source,
-    summoned,
-    previewed: [],
-    noMatch: null,
-    filtered: decision.filtered,
-    margin: decision.margin,
-    skipped,
-    suites,
-    sessionRoot: session.root,
-    ranking,
-    arbor,
-    composition: compositionFor(summoned.map((skill) => ({
-      role: "materialized", report: skill.arbor ?? arborFor(skill.id, "delivered-unverified"),
-    }))),
-    cards: summoned.map((skill) => skill.card),
-    totalSeconds: elapsedSeconds(runStartedAt),
+    if (decision.noMatch) {
+      const outcome = noMatchOutcome();
+      await appendSummonLog(session, outcome);
+      return outcome;
+    }
+
+    const candidates = decision.admitted.map((hit) => hit.doc);
+
+    const ctx: InstallContext = {
+      session,
+      registry,
+      payloadCache: new PayloadCache(),
+      ranking,
+      disclosures,
+      surface,
+      index: resolved.index,
+      ...(resolved.localRepoRoot ? { localRepoRoot: resolved.localRepoRoot } : {}),
+      ...(resolved.localSkillPaths ? { localSkillPaths: resolved.localSkillPaths } : {}),
+      arborFor,
+      canMaterializeSkill,
+      inspectPayloadInvocation,
+    };
+    const summoned: InstalledSkill[] = [];
+    const skipped: SkippedCandidate[] = [];
+    const suites: SuiteAttempt[] = [];
+    let successCount = 0;
+
+    for (const candidate of candidates) {
+      if (successCount >= limit) break;
+      if (onlySkillId !== undefined && candidate.id !== onlySkillId) continue;
+
+      const outcome = await installSkill(candidate.id, ctx, new Set());
+      summoned.push(...outcome.installed);
+      suites.push(...outcome.suites);
+
+      if (outcome.ok) {
+        successCount++;
+      } else {
+        skipped.push({
+          id: candidate.id,
+          name: candidate.name,
+          reason: outcome.reason ?? "install failed",
+        });
+        if (outcome.terminal === true) break;
+      }
+    }
+
+    const outcome: SummonOutcome = {
+      query: trimmedQuery,
+      surface,
+      source: resolved.source,
+      summoned,
+      previewed: [],
+      noMatch: null,
+      filtered: decision.filtered,
+      margin: decision.margin,
+      skipped,
+      suites,
+      sessionRoot: session.root,
+      ranking,
+      arbor,
+      composition: compositionFor(summoned.map((skill) => ({
+        role: "materialized", report: skill.arbor ?? arborFor(skill.id, "delivered-unverified"),
+      }))),
+      cards: summoned.map((skill) => skill.card),
+      totalSeconds: elapsedSeconds(runStartedAt),
+    };
+    await appendSummonLog(session, outcome);
+    if (onAfterMaterialize) {
+      await onAfterMaterialize(outcome);
+    }
+    return outcome;
   };
-  await appendSummonLog(session, outcome);
-  return outcome;
+
+  return withMaterializationLock
+    ? withMaterializationLock(executeMaterializePhase)
+    : executeMaterializePhase();
 }
 
 function disclose(
@@ -514,9 +699,26 @@ function disclose(
           ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative."
           : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
 
+  const corpusLabel =
+    resolved.readPath === "bundled-last-resort"
+      ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)"
+      : resolved.readPath === "persisted-cache"
+        ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})`
+        : resolved.readPath === "local-tree"
+          ? "the local canon Tree checkout"
+          : resolved.readPath === "live-http"
+            ? resolved.heldAfterFailedRefresh
+              ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)`
+              : "the live canon Tree"
+            : "the committed retrieval index";
+  const stampNote =
+    resolved.readPath === "bundled-last-resort"
+      ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied."
+      : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
+
   let disclosureText =
-    `Ranked by BM25F over the committed retrieval index; ${floorNote}. ` +
-    "The tree publishes no behavioural stamps, so no trust ordering is applied. " +
+    `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ` +
+    `${stampNote} ` +
     installabilityNote;
 
   if (decisionMode === "jev") {
@@ -543,6 +745,12 @@ function disclose(
     stale: isStale(index),
     indexOrigin: resolved.origin,
     source: resolved.source,
+    ...(resolved.readPath !== undefined ? { readPath: resolved.readPath } : {}),
+    ...(resolved.canonicalTree !== undefined ? { canonicalTree: resolved.canonicalTree } : {}),
+    ...(resolved.index.sourceRevision !== undefined
+      ? { sourceRevision: resolved.index.sourceRevision }
+      : {}),
+    ...(resolved.cachedAt !== undefined ? { cachedAt: resolved.cachedAt } : {}),
     ...(resolved.installability ? { installability: resolved.installability } : {}),
     decision: {
       mode: decisionMode,
@@ -551,6 +759,28 @@ function disclose(
       ...(decision.compare !== undefined ? { compare: decision.compare } : {}),
     },
   };
+}
+
+const TREE_READ_PATHS: ReadonlySet<TreeReadPath> = new Set<TreeReadPath>([
+  "live-http",
+  "local-tree",
+  "persisted-cache",
+  "bundled-last-resort",
+]);
+
+function readPathLabel(readPath: TreeReadPath): string {
+  switch (readPath) {
+    case "live-http":
+      return "the live canon Tree";
+    case "local-tree":
+      return "the local Tree checkout";
+    case "persisted-cache":
+      return "the persisted Tree cache";
+    case "bundled-last-resort":
+      return "the bundled last-resort snapshot";
+    default:
+      return readPath;
+  }
 }
 
 /**
@@ -568,11 +798,12 @@ function summonArborDisclosure(
   resolved: ResolvedIndex,
   identity: { context: ArborIdentityContext | null; problem: string | null; sha256: string | null },
   pinnedSkills: number,
+  arborReadPath?: TreeReadPath | undefined,
 ): SummonArborDisclosure {
   const base = describeArborPublication(publication);
   const workflow = resolved.index.sourceWorkflow;
   const canonical =
-    resolved.origin === "committed" &&
+    (resolved.canonicalTree ?? resolved.origin === "committed") &&
     typeof workflow === "string" &&
     workflow.startsWith("gaia-skill-tree/");
   const revision = resolved.index.sourceRevision ?? null;
@@ -590,6 +821,18 @@ function summonArborDisclosure(
     note +=
       ` The retrieval corpus (${revision}) and the Arbor publication (${publicationCommit}) are pinned to different upstream revisions;` +
       " a shared id across the two is not evidence of shared content.";
+  } else if (
+    arborReadPath !== undefined &&
+    resolved.readPath !== undefined &&
+    TREE_READ_PATHS.has(arborReadPath) &&
+    TREE_READ_PATHS.has(resolved.readPath) &&
+    arborReadPath !== resolved.readPath
+  ) {
+    // Live and cached publications carry no provenance commit, so the
+    // revision check above cannot fire for them: say which reads were paired.
+    note +=
+      ` The retrieval corpus came from ${readPathLabel(resolved.readPath)} but the Arbor publication from ${readPathLabel(arborReadPath)},` +
+      " so the two may describe different upstream revisions; a shared id across the two is not evidence of shared content.";
   }
 
   const identityMatches =
@@ -623,26 +866,110 @@ function summonArborDisclosure(
 function disclosureById(decision: Decision, query: string): Map<string, RetrievalDisclosure> {
   const normalizedQuery = normalize(query);
   return new Map(
-    decision.admitted.map((hit) => [
-      hit.doc.id,
-      {
-        score: Math.round(hit.score * 10_000) / 10_000,
-        margin: decision.margin,
-        matchKind: hit.matchKind,
-        ...(hit.matchedBy ? { matchedBy: hit.matchedBy } : {}),
-        classified: hit.doc.classified,
-        nameMatchesQuery:
-          normalize(hit.doc.name) === normalizedQuery ||
-          normalize(hit.doc.id) === normalizedQuery ||
-          normalize(hit.doc.catalogRef ?? "") === normalizedQuery ||
-          normalizedQuery.includes(normalize(hit.doc.name)),
-      },
-    ]),
+    decision.admitted.map((hit) => {
+      const enriched = hit.doc.retrieval.expansions.length > 0;
+      const enrichmentStatus = !enriched
+        ? "unenriched"
+        : hit.doc.retrieval.stale === true
+          ? "stale"
+          : "enriched";
+      return [
+        hit.doc.id,
+        {
+          score: Math.round(hit.score * 10_000) / 10_000,
+          margin: decision.margin,
+          matchKind: hit.matchKind,
+          ...(hit.matchedBy ? { matchedBy: hit.matchedBy } : {}),
+          classified: hit.doc.classified,
+          nameMatchesQuery:
+            normalize(hit.doc.name) === normalizedQuery ||
+            normalize(hit.doc.id) === normalizedQuery ||
+            normalize(hit.doc.catalogRef ?? "") === normalizedQuery ||
+            normalizedQuery.includes(normalize(hit.doc.name)),
+          enriched,
+          enrichmentStatus,
+        },
+      ];
+    }),
   );
 }
 
 /** The index carries everything install needs; nothing else has to be fetched. */
-function toNamedSkill(doc: IndexedSkill): NamedSkill {
+/** Enforces per-skill campaign gate before materializing suite components or fallbacks. */
+function checkMaterializeGate(
+  skill: NamedSkill,
+  doc: IndexedSkill | undefined,
+  ctx: InstallContext,
+  fromPayload?: true,
+  payloadUninspectable?: string,
+  resident?: true,
+): InstallOutcome | null {
+  if (!ctx.canMaterializeSkill) return null;
+  const check = ctx.canMaterializeSkill({
+    doc,
+    skill,
+    arbor: ctx.arborFor(skill.id, "not-materialized"),
+    ...(fromPayload ? { fromPayload } : {}),
+    ...(payloadUninspectable !== undefined ? { payloadUninspectable } : {}),
+    ...(resident ? { resident } : {}),
+  });
+  if (check.allow) return null;
+  return {
+    ok: false,
+    installed: [],
+    suites: [],
+    reason: check.reason ?? `Skill '${skill.id}' refused by campaign gate`,
+    ...(check.terminal === true ? { terminal: true as const } : {}),
+  };
+}
+
+async function checkPayloadInvocation(
+  payloadPath: string,
+  skill: NamedSkill,
+  doc: IndexedSkill | undefined,
+  ctx: InstallContext,
+  confinedRoot = payloadPath,
+  resident?: true,
+): Promise<InstallOutcome | null> {
+  const skillFile = path.join(payloadPath, "SKILL.md");
+  let frontmatter: Record<string, string>;
+  let uninspectable: string | undefined;
+  try {
+    try {
+      await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
+    } catch {
+      throw new Error("SKILL.md resolves outside the skill directory");
+    }
+    if (!(await lstat(skillFile)).isFile()) {
+      throw new Error("SKILL.md is not a regular file");
+    }
+    frontmatter = readSkillFrontmatter(await readFile(skillFile, "utf8"));
+  } catch (error) {
+    uninspectable =
+      error instanceof Error && error.message.startsWith("SKILL.md ")
+        ? error.message
+        : "SKILL.md could not be read";
+    frontmatter = {};
+  }
+  const outcome = checkMaterializeGate(
+    { ...skill, frontmatter },
+    doc,
+    ctx,
+    true,
+    uninspectable,
+    resident,
+  );
+  if (outcome === null && uninspectable !== undefined) {
+    // Fail closed even if the gate did not refuse: nothing unread is delivered.
+    return { ok: false, installed: [], suites: [], reason: uninspectable };
+  }
+  return outcome;
+}
+
+function toNamedSkill(
+  doc: IndexedSkill,
+  frontmatter?: Record<string, unknown> | undefined,
+): NamedSkill {
   return {
     id: doc.id,
     name: doc.name,
@@ -650,11 +977,14 @@ function toNamedSkill(doc: IndexedSkill): NamedSkill {
     contributor: doc.contributor,
     ...(doc.genericSkillRef ? { genericSkillRef: doc.genericSkillRef } : {}),
     ...(doc.catalogRef ? { catalogRef: doc.catalogRef } : {}),
-    ...(doc.invocation === "any" ? {} : { invocation: doc.invocation }),
+    ...(doc.invocation === "human" || doc.invocation === "model"
+      ? { invocation: doc.invocation }
+      : {}),
     origin: "tree",
     status: "named",
     ...(doc.level ? { level: doc.level } : {}),
     description: doc.description,
+    ...(frontmatter ? { frontmatter } : {}),
     tags: doc.tags,
     links: { ...doc.links },
     ...(doc.suiteComponents.length > 0 ? { suiteComponents: doc.suiteComponents } : {}),
@@ -755,6 +1085,9 @@ async function installSkill(
     }
   }
 
+  const gateOutcome = checkMaterializeGate(resolved, doc, ctx);
+  if (gateOutcome) return gateOutcome;
+
   const suiteComponents = resolved.suiteComponents ?? [];
   if (suiteComponents.length > 0) {
     return installSuite(resolved, suiteComponents, ctx, visited, viaSuite);
@@ -826,6 +1159,40 @@ async function installSuite(
   const nestedSuites: SuiteAttempt[] = [];
   const failed: string[] = [];
   let succeededComponents = 0;
+  let terminalReason: string | undefined;
+
+  const rootHasOwnSource =
+    Boolean(suiteSkill.links.github) ||
+    Boolean(ctx.localSkillPaths?.has(suiteSkill.id));
+  // A suite root's own payload can carry the human-led flag or be uninspectable.
+  // On a campaign's automatic path, inspect the root BEFORE installing any
+  // component, without materializing or recording the root in session.skills,
+  // and pin the inspected commit so later root installation cannot drift.
+  let pinnedRootCommit: string | undefined;
+  if (rootHasOwnSource && ctx.inspectPayloadInvocation?.(suiteSkill.id)) {
+    const rootPreflight = await inspectSinglePayload(suiteSkill, ctx, (commit) => {
+      pinnedRootCommit = commit;
+    });
+    if (rootPreflight !== null) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [
+          {
+            suiteId: suiteSkill.id,
+            totalComponents: components.length,
+            succeededComponents: 0,
+            failedComponents: [suiteSkill.id],
+            rootHasOwnSource,
+            rootInstalled: false,
+            ok: false,
+          },
+        ],
+        ...(rootPreflight.reason ? { reason: rootPreflight.reason } : {}),
+        ...(rootPreflight.terminal === true ? { terminal: true as const } : {}),
+      };
+    }
+  }
 
   for (const componentRef of components) {
     const result = await installSkill(
@@ -836,6 +1203,11 @@ async function installSuite(
     );
     installed.push(...result.installed);
     nestedSuites.push(...result.suites);
+    if (result.terminal === true) {
+      terminalReason = result.reason;
+      failed.push(componentRef);
+      break;
+    }
     if (result.ok) {
       succeededComponents++;
     } else {
@@ -849,15 +1221,17 @@ async function installSuite(
     }
   }
 
-  const rootHasOwnSource = Boolean(suiteSkill.links.github);
   let rootInstalled = false;
-  if (rootHasOwnSource) {
-    const rootResult = await installSingle(suiteSkill, ctx, viaSuite);
+  if (rootHasOwnSource && terminalReason === undefined) {
+    const rootResult = await installSingle(suiteSkill, ctx, viaSuite, pinnedRootCommit);
     if (rootResult.ok) {
       rootInstalled = true;
       installed.push(...rootResult.installed);
     } else {
       failed.push(suiteSkill.id);
+      if (rootResult.terminal === true) {
+        terminalReason = rootResult.reason;
+      }
     }
   }
 
@@ -878,6 +1252,7 @@ async function installSuite(
     ok,
     installed,
     suites: [...nestedSuites, suite],
+    ...(terminalReason !== undefined ? { terminal: true as const } : {}),
     ...(ok
       ? {}
       : {
@@ -898,6 +1273,19 @@ function resolveSafely(
 }
 
 /**
+ * Run all pre-materialization checks for one skill without materializing or
+ * recording anything in `session.skills`. Returns `null` when the skill passed
+ * all preflight checks, or an `InstallOutcome` failure/refusal.
+ */
+async function inspectSinglePayload(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  onCommit?: (commit: string) => void,
+): Promise<InstallOutcome | null> {
+  return runSingleSkillFlow(skill, ctx, { materialize: false, onCommit });
+}
+
+/**
  * Install one payload. A commit-addressed retention hit is copied directly;
  * a miss uses a transient full shallow clone which is discarded in `finally`.
  * The source subpath is always validated before the session records success.
@@ -906,7 +1294,28 @@ async function installSingle(
   skill: NamedSkill,
   ctx: InstallContext,
   viaSuite?: string,
+  pinnedCommit?: string,
 ): Promise<InstallOutcome> {
+  return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite, pinnedCommit });
+}
+
+async function runSingleSkillFlow(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  mode: { materialize: false; onCommit?: (commit: string) => void },
+): Promise<InstallOutcome | null>;
+async function runSingleSkillFlow(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  mode: { materialize: true; viaSuite?: string; pinnedCommit?: string },
+): Promise<InstallOutcome>;
+async function runSingleSkillFlow(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  mode:
+    | { materialize: false; onCommit?: (commit: string) => void }
+    | { materialize: true; viaSuite?: string; pinnedCommit?: string },
+): Promise<InstallOutcome | null> {
   const skillStartedAt = startTiming();
   const doc = ctx.index.docs.find((d) => d.id === skill.id);
   if (doc) {
@@ -960,6 +1369,9 @@ async function installSingle(
     }
   }
 
+  const gateOutcome = checkMaterializeGate(skill, doc, ctx);
+  if (gateOutcome) return gateOutcome;
+
   if (skill.installable === false) {
     return {
       ok: false,
@@ -967,6 +1379,11 @@ async function installSingle(
       suites: [],
       reason: `Skill '${skill.id}' is marked registry-only (installable: false).`,
     };
+  }
+
+  const localSkillDir = ctx.localSkillPaths?.get(skill.id);
+  if (localSkillDir !== undefined) {
+    return runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skillStartedAt);
   }
 
   const githubUrl =
@@ -985,6 +1402,25 @@ async function installSingle(
     .reverse()
     .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
   if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(
+        resident.path, skill, doc, ctx, ctx.session.root, true,
+      );
+      if (payloadGate) {
+        // Already in this session from an earlier summon: not re-refused (the
+        // files stay, and nothing is recorded as an automatic summon), and not
+        // delivered again on the automatic path either.
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Skill '${skill.id}' is already present in this session from an earlier summon; it is not delivered again on the automatic path.`,
+        };
+      }
+    }
+    if (!mode.materialize) {
+      return null;
+    }
     const base: Omit<InstalledSkill, "card"> = {
       ...installedTrust(skill),
       id: skill.id,
@@ -1019,16 +1455,21 @@ async function installSingle(
   }
 
   const sourceStartedAt = startTiming();
+  const pinnedCommit = mode.materialize ? mode.pinnedCommit : undefined;
   let resolvedCommit: string;
-  try {
-    resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
-  } catch (error) {
-    return {
-      ok: false,
-      installed: [],
-      suites: [],
-      reason: `Could not resolve ${repoUrl}: ${errorMessage(error)}`,
-    };
+  if (pinnedCommit !== undefined) {
+    resolvedCommit = pinnedCommit;
+  } else {
+    try {
+      resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
+    } catch (error) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not resolve ${repoUrl}: ${errorMessage(error)}`,
+      };
+    }
   }
 
   const requestedIdentity = { repoUrl, commit: resolvedCommit, subpath };
@@ -1052,7 +1493,27 @@ async function installSingle(
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
         transientClone = cacheDir;
-        cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        if (pinnedCommit !== undefined) {
+          try {
+            cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, pinnedCommit);
+          } catch {
+            if (branch !== pinnedCommit) {
+              cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+            } else {
+              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched`);
+            }
+          }
+          if (cloneOutcome.commit.toLowerCase() !== pinnedCommit.toLowerCase()) {
+            return {
+              ok: false,
+              installed: [],
+              suites: [],
+              reason: `Remote branch for '${skill.id}' advanced after suite root preflight; refusing uninspected commit.`,
+            };
+          }
+        } else {
+          cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
+        }
       } catch (error) {
         return {
           ok: false,
@@ -1095,6 +1556,12 @@ async function installSingle(
         reason: `links.github for '${skill.id}' points at a file, not a skill directory (${sourceSkillPath}).`,
       };
     }
+
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
+      if (payloadGate) return payloadGate;
+    }
+
     if (!(await pathExists(path.join(sourceSkillPath, "SKILL.md")))) {
       return {
         ok: false,
@@ -1102,6 +1569,11 @@ async function installSingle(
         suites: [],
         reason: `no SKILL.md at ${sourceSkillPath}.`,
       };
+    }
+
+    if (!mode.materialize) {
+      mode.onCommit?.(retainedIdentity.commit);
+      return null;
     }
 
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
@@ -1157,11 +1629,326 @@ async function installSingle(
       card: renderSummonCard(base, ctx.ranking),
     };
 
-    await ctx.session.recordSkill(installedSkill, { viaSuite });
+    await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
     return { ok: true, installed: [installedSkill], suites: [] };
   } finally {
     if (transientClone) await discardCachedRepo(transientClone);
   }
+}
+
+async function runLocalRepoSkillFlow(
+  skill: NamedSkill,
+  doc: IndexedSkill | undefined,
+  localSkillDir: string,
+  ctx: InstallContext,
+  mode:
+    | { materialize: false; onCommit?: (commit: string) => void }
+    | { materialize: true; viaSuite?: string; pinnedCommit?: string },
+  skillStartedAt: number,
+): Promise<InstallOutcome | null> {
+  const localUrl = pathToFileURL(localSkillDir).href;
+  const repoUrl = ctx.localRepoRoot ? pathToFileURL(ctx.localRepoRoot).href : localUrl;
+  const subpath = ctx.localRepoRoot
+    ? path.relative(ctx.localRepoRoot, localSkillDir).split(path.sep).join("/") || "."
+    : ".";
+  const inspectFileUrl = pathToFileURL(path.join(localSkillDir, "SKILL.md")).href;
+
+  const resident = [...ctx.session.skills]
+    .reverse()
+    .find((record) => record.id === skill.id && record.sourceUrl === localUrl);
+  if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+    const residentSnapshot = await snapshotLocalSkillDirectory(
+      ctx.session.root,
+      resident.path,
+    );
+    if (ctx.inspectPayloadInvocation?.(skill.id)) {
+      const payloadGate = checkPayloadInvocationFromSnapshot(
+        residentSnapshot,
+        skill,
+        doc,
+        ctx,
+        true,
+      );
+      if (payloadGate) {
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Skill '${skill.id}' is already present in this session from an earlier summon; it is not delivered again on the automatic path.`,
+        };
+      }
+    }
+    if (residentSnapshot.error !== undefined || residentSnapshot.digest === undefined) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Could not read resident SKILL.md for '${skill.id}': ${residentSnapshot.error ?? "unreadable"}`,
+      };
+    }
+    if (!mode.materialize) {
+      mode.onCommit?.(residentSnapshot.digest);
+      return null;
+    }
+    if (
+      mode.pinnedCommit !== undefined &&
+      residentSnapshot.digest !== mode.pinnedCommit
+    ) {
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Resident skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
+      };
+    }
+    const base: Omit<InstalledSkill, "card"> = {
+      ...installedTrust(skill),
+      id: skill.id,
+      name: skill.name,
+      contributor: skill.contributor,
+      ...(skill.invocation ? { invocation: skill.invocation } : {}),
+      ...(skill.installability ? { installability: skill.installability } : {}),
+      ...(skill.origin ? { origin: skill.origin } : {}),
+      sourceUrl: localUrl,
+      repoUrl,
+      branch: null,
+      subpath,
+      path: resident.path,
+      fileCount: resident.fileCount,
+      sha256: resident.sha256,
+      cacheState: "warm",
+      cache: "warm",
+      cacheSource: "session",
+      inspectUrl: inspectFileUrl,
+      source: ctx.ranking.source,
+      ...(ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {}),
+      arbor: ctx.arborFor(skill.id, "delivered-unverified"),
+      cloneSeconds: 0,
+      materializeSeconds: 0,
+      totalSeconds: elapsedSeconds(skillStartedAt),
+    };
+    return {
+      ok: true,
+      installed: [{ ...base, card: renderSummonCard(base, ctx.ranking) }],
+      suites: [],
+    };
+  }
+
+  const confinedRoot = ctx.localRepoRoot ?? localSkillDir;
+  const localSnapshot = await snapshotLocalSkillDirectory(confinedRoot, localSkillDir);
+  if (ctx.inspectPayloadInvocation?.(skill.id)) {
+    const payloadGate = checkPayloadInvocationFromSnapshot(
+      localSnapshot,
+      skill,
+      doc,
+      ctx,
+    );
+    if (payloadGate) return payloadGate;
+  }
+  if (localSnapshot.error !== undefined || localSnapshot.digest === undefined) {
+    return {
+      ok: false,
+      installed: [],
+      suites: [],
+      reason: `Could not read local SKILL.md for '${skill.id}': ${localSnapshot.error ?? "unreadable"}`,
+    };
+  }
+
+  if (!mode.materialize) {
+    mode.onCommit?.(localSnapshot.digest);
+    return null;
+  }
+
+  const safeId = skill.id.replaceAll("/", "__");
+  const destDir = path.join(ctx.session.skillsRoot, safeId);
+  let materializeOutcome;
+  try {
+    await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
+    materializeOutcome = await materializeSkillDir(localSkillDir, destDir);
+  } catch (error) {
+    return {
+      ok: false,
+      installed: [],
+      suites: [],
+      reason: `Could not materialize ${localSkillDir}: ${errorMessage(error)}`,
+    };
+  }
+
+  const expectedDigest =
+    mode.pinnedCommit ??
+    (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : undefined);
+  if (expectedDigest !== undefined) {
+    const materializedSnapshot = await snapshotLocalSkillDirectory(
+      ctx.session.root,
+      destDir,
+    );
+    if (
+      materializedSnapshot.error !== undefined ||
+      materializedSnapshot.digest !== expectedDigest
+    ) {
+      await rm(destDir, { recursive: true, force: true }).catch(() => {});
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
+      };
+    }
+  }
+
+  const base: Omit<InstalledSkill, "card"> = {
+    ...installedTrust(skill),
+    id: skill.id,
+    name: skill.name,
+    contributor: skill.contributor,
+    ...(skill.invocation ? { invocation: skill.invocation } : {}),
+    ...(skill.installability ? { installability: skill.installability } : {}),
+    ...(skill.origin ? { origin: skill.origin } : {}),
+    sourceUrl: localUrl,
+    repoUrl,
+    branch: null,
+    subpath,
+    path: materializeOutcome.path,
+    fileCount: materializeOutcome.fileCount,
+    sha256: materializeOutcome.sha256,
+    cacheState: "cold",
+    cache: "cold",
+    cacheSource: "local",
+    inspectUrl: inspectFileUrl,
+    source: ctx.ranking.source,
+    ...(ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {}),
+    arbor: ctx.arborFor(skill.id, "delivered-unverified"),
+    cloneSeconds: 0,
+    materializeSeconds: materializeOutcome.materializeSeconds,
+    totalSeconds: elapsedSeconds(skillStartedAt),
+  };
+  const installedSkill: InstalledSkill = {
+    ...base,
+    card: renderSummonCard(base, ctx.ranking),
+  };
+  await ctx.session.recordSkill(installedSkill, { viaSuite: mode.viaSuite });
+  return { ok: true, installed: [installedSkill], suites: [] };
+}
+
+type LocalSkillDirectorySnapshot = {
+  digest?: string | undefined;
+  skillMdText?: string | undefined;
+  uninspectable?: string | undefined;
+  error?: string | undefined;
+};
+
+async function snapshotLocalSkillDirectory(
+  confinedRoot: string,
+  skillDir: string,
+): Promise<LocalSkillDirectorySnapshot> {
+  const skillFile = path.join(skillDir, "SKILL.md");
+  try {
+    await assertConfinedPath(confinedRoot, skillDir, "Local skill directory");
+    const dirStat = await lstat(skillDir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      return {
+        uninspectable: "SKILL.md could not be read",
+        error: `Local skill path is not a regular directory: ${skillDir}`,
+      };
+    }
+    try {
+      await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
+    } catch {
+      return {
+        uninspectable: "SKILL.md resolves outside the skill directory",
+        error: "SKILL.md resolves outside the skill directory",
+      };
+    }
+    const skillStat = await lstat(skillFile);
+    if (!skillStat.isFile()) {
+      return {
+        uninspectable: "SKILL.md is not a regular file",
+        error: "SKILL.md is not a regular file",
+      };
+    }
+  } catch (error) {
+    return {
+      uninspectable: "SKILL.md could not be read",
+      error: errorMessage(error),
+    };
+  }
+
+  const hash = createHash("sha256");
+  let skillMdText: string | undefined;
+  try {
+    async function walk(currentDir: string, relPrefix: string): Promise<void> {
+      const dirStat = await lstat(currentDir);
+      if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+        throw new Error(`Not a regular directory: ${currentDir}`);
+      }
+      const entries = (await readdir(currentDir, { withFileTypes: true })).sort((a, b) =>
+        a.name.localeCompare(b.name),
+      );
+      for (const entry of entries) {
+        if (entry.name === ".git") continue;
+        const fullPath = path.join(currentDir, entry.name);
+        const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+        if (entry.isSymbolicLink()) {
+          throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
+        }
+        if (entry.isDirectory()) {
+          hash.update(`D:${relPath}\0`, "utf8");
+          await walk(fullPath, relPath);
+        } else if (entry.isFile()) {
+          const bytes = await readConfinedFile(confinedRoot, fullPath);
+          hash.update(`F:${relPath}:${bytes.byteLength}\0`, "utf8");
+          hash.update(bytes);
+          if (relPath === "SKILL.md") {
+            skillMdText = bytes.toString("utf8");
+          }
+        } else {
+          throw new Error(`Refusing non-regular entry in skill directory: ${fullPath}`);
+        }
+      }
+    }
+    await walk(skillDir, "");
+    if (skillMdText === undefined) {
+      return {
+        uninspectable: "SKILL.md could not be read",
+        error: "SKILL.md could not be read",
+      };
+    }
+    return {
+      digest: hash.digest("hex"),
+      skillMdText,
+    };
+  } catch (error) {
+    return {
+      uninspectable: "SKILL.md could not be read",
+      error: errorMessage(error),
+    };
+  }
+}
+
+function checkPayloadInvocationFromSnapshot(
+  snapshot: LocalSkillDirectorySnapshot,
+  skill: NamedSkill,
+  doc: IndexedSkill | undefined,
+  ctx: InstallContext,
+  resident?: true,
+): InstallOutcome | null {
+  const uninspectable =
+    snapshot.uninspectable ??
+    (snapshot.skillMdText === undefined ? "SKILL.md could not be read" : undefined);
+  const frontmatter =
+    snapshot.skillMdText !== undefined ? readSkillFrontmatter(snapshot.skillMdText) : {};
+  const outcome = checkMaterializeGate(
+    { ...skill, frontmatter },
+    doc,
+    ctx,
+    true,
+    uninspectable,
+    resident,
+  );
+  if (outcome === null && uninspectable !== undefined) {
+    return { ok: false, installed: [], suites: [], reason: uninspectable };
+  }
+  return outcome;
 }
 
 function installedTrust(

@@ -1,0 +1,18 @@
+  - Unplanned summons: none.
+
+  Last time the status reported no campaign, so this charter was opened or approved after that check. I did not open it in this session. If you
+  didn't start it, check who did before letting the unit run.
+
+✻ Baked for 3s · done 9:48 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✽ Flummoxing… (1s · ↓ 40 tokens · thinking)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

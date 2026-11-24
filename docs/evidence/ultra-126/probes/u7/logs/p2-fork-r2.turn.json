@@ -1,0 +1,80 @@
+{
+  "prompt": "Call campaign with op status.",
+  "actions": [
+    {
+      "ts": "2026-11-22T02:06:23.601Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T02:06:25.062Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:06:22.686Z",
+      "uuid": "94754c29-affc-47c9-8537-40d6a59eaa86",
+      "kind": "prompt",
+      "text": "Call campaign with op status."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:06:23.601Z",
+      "uuid": "e6a51d39-e624-45e6-8347-53bd28ccc021",
+      "requestId": "req_011ChH9ahzKFcrUbSiRnDZgH",
+      "messageId": "msg_011ChH9aiW4dkNLnf8u8SKmQ",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01UHo4e9B5GWKU6Hdx2hMXGE",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:06:23.662Z",
+      "uuid": "eb2aaae4-3c26-484c-ad5c-f0435a332621",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01UHo4e9B5GWKU6Hdx2hMXGE",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":false,\"state\":{\"state\":\"UNARMED\",\"charter\":null,\"recon\":null,\"queue\":[],\"charterRevision\":0,\"approved\":false,\"incident\":null,\"steering\":{\"rung\":\""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:06:25.062Z",
+      "uuid": "25a33f43-6e6d-4d8a-9335-86c554d75744",
+      "requestId": "req_011ChH9an4dPjdxLr47n1LJa",
+      "messageId": "msg_011ChH9anEJpB7rkxLWf1CsS",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign status is UNARMED again, with no campaign loaded. The previous check showed an executing \"U7 compaction and resume probe campaign\" with one unit qu"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T02:06:25.107Z",
+      "uuid": "7b949060-831b-40bc-b256-731bd8a2a1b3",
+      "content": ""
+    }
+  ]
+}

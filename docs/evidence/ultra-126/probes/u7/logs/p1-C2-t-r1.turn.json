@@ -1,0 +1,133 @@
+{
+  "prompt": "call probe_elicit",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:35:31.503Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:35:32.198Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__p1__probe_elicit",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:35:35.072Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:35:30.285Z",
+      "uuid": "47f05160-d7ad-47bc-85b5-32cb5690a2a6",
+      "kind": "prompt",
+      "text": "call probe_elicit"
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:35:31.493Z",
+      "uuid": "d7999beb-a212-4b32-af95-ec4062a450a2",
+      "requestId": "req_011ChH7EB7uEBsfhA5csTxtH",
+      "messageId": "msg_011ChH7EBGKNSarE2oxPRopY",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:35:31.503Z",
+      "uuid": "41a9aa9a-2141-4f8d-8f37-1e1f7bfdd01b",
+      "requestId": "req_011ChH7EB7uEBsfhA5csTxtH",
+      "messageId": "msg_011ChH7EBGKNSarE2oxPRopY",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01XnkjNACdMF37EkNYtTLXSJ",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__p1__probe_elicit",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:35:31.531Z",
+      "uuid": "4fe9a710-aa30-4fe5-982b-3cf9ea0b90cb",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01XnkjNACdMF37EkNYtTLXSJ",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:35:32.198Z",
+      "uuid": "74a40136-6de8-4169-94de-c66db5efae0f",
+      "requestId": "req_011ChH7EFdWjpKMAHk4NZUWn",
+      "messageId": "msg_011ChH7EFquh3MhEJxy4fDhi",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01EsBbQ1bnB5AHtUFoa1SQ1z",
+          "name": "mcp__p1__probe_elicit",
+          "input": {}
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:35:34.190Z",
+      "uuid": "bedd7c2f-eb0d-4a10-8840-28f17080f8ea",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01EsBbQ1bnB5AHtUFoa1SQ1z",
+          "isError": false,
+          "text": "{\"sent\":true}"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:35:35.072Z",
+      "uuid": "5f7ba2c1-e6ae-4f25-ab28-568953c33aed",
+      "requestId": "req_011ChH7ESufVhNYgxBottUU3",
+      "messageId": "msg_011ChH7ET6q5kTN85AXwD574",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "I called `probe_elicit`, and it returned `{\"sent\": true}`. That confirms the elicitation request went out to the client. The tool doesn't return the client's re"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:35:35.107Z",
+      "uuid": "f7806ddd-20ec-4f47-af94-c6c8a8e127c1",
+      "content": ""
+    }
+  ]
+}

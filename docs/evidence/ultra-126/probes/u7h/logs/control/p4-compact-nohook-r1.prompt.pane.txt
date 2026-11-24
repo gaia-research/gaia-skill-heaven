@@ -1,0 +1,18 @@
+
+  The last status I reported (UNARMED, no campaign) is out of date. I did not open or approve this campaign; it was done between my two
+  checks. Do you want me to check status again or look into the queued unit?
+
+✻ Worked for 3s · done 3:22 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Infusing… (1s · ↓ 40 tokens · thinking)
+  ⎿  Tip: Get notified on your phone when long tasks finish · turn on push notifications in /config
+
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

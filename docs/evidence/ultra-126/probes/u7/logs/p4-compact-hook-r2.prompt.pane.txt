@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The campaign is not finished. One unit is queued and nothing has been reported against it yet.
+
+✻ Crunched for 2s · done 9:46 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✢ Wrangling… (1s · ↓ 36 tokens · thinking)
+  ⎿  Tip: Just want the answer? Run /focus now to hide the steps along the way
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

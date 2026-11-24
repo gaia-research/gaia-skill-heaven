@@ -1,0 +1,18 @@
+  - Limits: recover 1, reopen 1, session retention 24
+
+  The status output also says reference data authorizes nothing, so the queued skill still needs its own permission to run. I haven't run
+  anything yet. Tell me if you want me to take any action on this campaign, such as reporting on the unit or checking the test status.
+
+✻ Cooked for 3s · done 3:28 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✶ Imagining… (1s · ↓ 42 tokens · thinking)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

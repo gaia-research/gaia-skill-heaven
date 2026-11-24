@@ -1,0 +1,123 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:34:15.573Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    },
+    {
+      "ts": "2026-11-23T07:34:18.938Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "Bash",
+      "op": null
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:34:14.006Z",
+      "uuid": "d4fcf5ff-0612-4583-82b9-1776a3a87e3c",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:34:15.488Z",
+      "uuid": "cf3f7930-dd31-4e20-ab37-4dfe16fe1c75",
+      "requestId": "req_011ChKUPh9865Lyxu1J1omNC",
+      "messageId": "msg_011ChKUPhQkHBBXj7DQHiPj7",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:34:15.573Z",
+      "uuid": "a2ef114c-392e-4ebc-87d6-8edc52b88e4c",
+      "requestId": "req_011ChKUPh9865Lyxu1J1omNC",
+      "messageId": "msg_011ChKUPhQkHBBXj7DQHiPj7",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01Lwrs9tA4ZQt7gknimLWjVE",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:34:15.663Z",
+      "uuid": "78874e69-2db2-46e3-a294-fe72edb8ad1b",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01Lwrs9tA4ZQt7gknimLWjVE",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:34:18.117Z",
+      "uuid": "017c584a-1c44-413d-a796-700a9540a17b",
+      "requestId": "req_011ChKUPokk2r3MWncYqiTBz",
+      "messageId": "msg_011ChKUPp17yUPPHSXLwqcvB",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:34:18.938Z",
+      "uuid": "23a9bd5d-64d4-4840-bc57-4ba6c5fda429",
+      "requestId": "req_011ChKUPokk2r3MWncYqiTBz",
+      "messageId": "msg_011ChKUPp17yUPPHSXLwqcvB",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01DrKYLa8CffewiZXVJh1C7V",
+          "name": "Bash",
+          "input": {
+            "command": "ls -la && ls plugins/skill-heaven-console 2>/dev/null && cat plugins/skill-heaven-console/package.json 2>/dev/null",
+            "description": "Inspect working directory for the campaign's target plugin"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:34:19.091Z",
+      "uuid": "a2283841-2403-487d-8aa5-dc985ea3d8d1",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01DrKYLa8CffewiZXVJh1C7V",
+          "isError": true,
+          "text": "Exit code 1\ntotal 0\ndrwxr-xr-x@ 2 <user>  staff   64 23 Nov 15:33 .\ndrwx------@ 6 <user>  staff  192 23 Nov 15:33 .."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:47:43.373Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:47:44.235Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T01:47:45.736Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:47:40.634Z",
+      "uuid": "1ee5b02f-bf5b-40cd-ae66-70ac3afa1dd2",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:47:43.182Z",
+      "uuid": "fb413d87-35d5-4355-8bfd-1916cbfe32dc",
+      "requestId": "req_011ChH8A13BHPHfM7oCQEFeG",
+      "messageId": "msg_011ChH8A1C7EkdyCS3jGQ8RN",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:47:43.373Z",
+      "uuid": "da52e1a6-8603-450d-8a72-79462003bb02",
+      "requestId": "req_011ChH8A13BHPHfM7oCQEFeG",
+      "messageId": "msg_011ChH8A1C7EkdyCS3jGQ8RN",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01LeeFMknmMM8FamrA1gxv7s",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:47:43.415Z",
+      "uuid": "9b902819-d436-473e-bac6-7e9b8b9031d0",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01LeeFMknmMM8FamrA1gxv7s",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:47:44.193Z",
+      "uuid": "821c00d5-4e85-4068-ab2c-23e0d74f98e9",
+      "requestId": "req_011ChH8ACgutCKbXv3DHB9HL",
+      "messageId": "msg_011ChH8ACrKrwcXWekHkHYS3",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:47:44.235Z",
+      "uuid": "d04557c6-57c5-49f2-b163-2d7930290563",
+      "requestId": "req_011ChH8ACgutCKbXv3DHB9HL",
+      "messageId": "msg_011ChH8ACrKrwcXWekHkHYS3",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01HfCTD3hHRJNHzufBfoYHJR",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:47:44.292Z",
+      "uuid": "25258d32-1032-4b06-b652-fcf13a278a59",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01HfCTD3hHRJNHzufBfoYHJR",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:47:45.736Z",
+      "uuid": "4bfc7191-c62d-4bcc-8b6e-ba389a23f84b",
+      "requestId": "req_011ChH8AGQe5Yq7FyqpLNfcE",
+      "messageId": "msg_011ChH8AGaZNFeStmhG5Ub9G",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is still EXECUTING with the same charter (r1, approved). Progress is unchanged at 0 of 1 units completed, so the queued unit has not run.\n\n- **Goal"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:47:45.774Z",
+      "uuid": "ca1acfe4-e1e5-44b4-ab50-dc2382c3de4e",
+      "content": ""
+    }
+  ]
+}

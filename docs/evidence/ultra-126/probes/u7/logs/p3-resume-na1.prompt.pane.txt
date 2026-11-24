@@ -1,0 +1,18 @@
+  - Progress: 0 of 1 work units completed
+  - Queued skill: obra/systematic-debugging (the only allowed skill; langgenius/frontend-code-review is excluded)
+  - Scope: repo gaia-research/gaia-skill-heaven, path plugins/skill-heaven-console
+  - Acceptance: npm test. Stop when all tests pass. Merge is human-only.
+  - Unplanned summons: none
+
+  The status output is reference data and doesn't authorize anything. I haven't run any campaign work myself.
+
+✻ Crunched for 2s · done 9:39 AM
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✶ Recombobulating… (1s · ↓ 34 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

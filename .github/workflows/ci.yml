@@ -53,13 +53,14 @@ jobs:
           npm run build:profiles
           git diff --exit-code -- scripts/install-profile.mjs
 
-      # The committed skill index is the runtime's only read path (SPEC §2.2),
-      # and it is a deterministic function of the committed corpus snapshot.
-      # A diff here means someone edited the snapshot or the builder without
-      # rebuilding — which would ship a plugin whose index does not match the
-      # corpus it claims to index.
-      - name: Skill index is up to date
-        run: npx tsx packages/core/scripts/build-skill-index.ts --check
+      # The bundled last-resort index is a pinned copy of the Tree-published
+      # gaia.skill-index/v2 file, no longer rebuilt here (c96a26d). Check what
+      # the runtime relies on instead: the reader's contract, a revision the
+      # reader accepts as a pin, the bundled identity context pinned at that
+      # same revision, and the bundled Arbor publication matching its
+      # provenance digests (its upstream commit is reported, not required).
+      - name: Bundled skill index is consistent
+        run: npx tsx packages/skill-summon/scripts/check-bundled-index.ts
 
       # The plugin is the shipped artifact: validate its manifest with the real
       # Claude Code CLI, not just our own tests. `plugin validate` is a static

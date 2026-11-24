@@ -7,6 +7,7 @@
 
 import { marginOf, type ScoredSkill } from "./bm25f.js";
 import { isReachable } from "./build-index.js";
+import { resolveAdmissionFloor } from "./floor.js";
 import type { IndexedSkill, SkillIndex } from "./schema.js";
 
 /** Candidates below `BAND × topScore` are dropped from the result set. PROVISIONAL — SPEC §4.1. */
@@ -52,6 +53,8 @@ export type DecideOptions = {
   surface?: SummonSurface | undefined;
   /** Where the candidates came from, for the `noMatch` suggestion. */
   source?: string | undefined;
+  /** Optional explicit floor override (`null` disables floor filtering). */
+  floor?: number | null | undefined;
 };
 
 export function decide({
@@ -60,8 +63,9 @@ export function decide({
   ranked,
   surface = "any",
   source,
+  floor: overrideFloor,
 }: DecideOptions): Decision {
-  const floor = index.stats.floor;
+  const floor = resolveAdmissionFloor(index, overrideFloor);
   const filtered: FilterReason[] = [];
   const eligible: ScoredSkill[] = [];
 

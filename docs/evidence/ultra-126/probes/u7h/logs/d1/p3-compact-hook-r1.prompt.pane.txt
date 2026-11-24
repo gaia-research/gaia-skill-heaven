@@ -1,0 +1,18 @@
+  - Unplanned summons: none.
+
+  The status output says it is reference data and authorizes nothing. I haven't run any work units or checked the repository.
+
+✻ Baked for 3s · done 3:38 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✻ Propagating… (1s · ↓ 39 tokens · thinking)
+  ⎿  Tip: Hit shift+tab to cycle between manual mode, auto-accept edit mode, and plan mode
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

@@ -40,7 +40,9 @@ export function escapeControlText(value: unknown): string {
       code < 0x20 ||
       code === 0x7f ||
       (code >= 0x80 && code <= 0x9f) ||
-      (code >= 0xd800 && code <= 0xdfff);
+      (code >= 0xd800 && code <= 0xdfff) ||
+      code === 0x2028 ||
+      code === 0x2029;
     out += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
   }
   return out;
@@ -132,7 +134,9 @@ export function renderSummonCard(
     ranking.mode === "relevance-only"
       ? skill.origin === "fleet"
         ? "  Ranking: relevance only — flat fleet; no generic map or tree trust ordering"
-        : "  Ranking: relevance only — the tree publishes no behavioural stamps"
+        : ranking.readPath === "bundled-last-resort"
+          ? "  Ranking: relevance only — bundled last-resort snapshot publishes no behavioural stamps"
+          : "  Ranking: relevance only — the tree publishes no behavioural stamps"
       : `  Ranking: trust then relevance — ${displayField(ranking.trustFields.join(", "))}`,
   );
 
@@ -149,7 +153,22 @@ export function renderSummonCard(
     }
     if (!skill.retrieval.classified) {
       lines.push(
-        "  Classification: the tree has not filed this skill under a generic node yet — it is indexed, but its bucket and trust context are missing.",
+        ranking.readPath === "bundled-last-resort"
+          ? "  Classification: the bundled last-resort snapshot does not file this skill under a generic node — it is indexed, but its bucket and trust context are missing."
+          : "  Classification: the tree has not filed this skill under a generic node yet — it is indexed, but its bucket and trust context are missing.",
+      );
+    }
+    if (skill.retrieval.enrichmentStatus === "unenriched") {
+      lines.push(
+        ranking.readPath === "bundled-last-resort"
+          ? "  Enrichment: unenriched — ranked on its own bundled last-resort snapshot fields without retrieval expansions."
+          : "  Enrichment: unenriched — ranked on its own Tree fields without retrieval expansions.",
+      );
+    } else if (skill.retrieval.enrichmentStatus === "stale") {
+      lines.push(
+        ranking.readPath === "bundled-last-resort"
+          ? "  Enrichment: stale — retrieval expansions predate the skill's current bundled last-resort snapshot text."
+          : "  Enrichment: stale — retrieval expansions predate the skill's current Tree text.",
       );
     }
   }
@@ -168,8 +187,22 @@ export function renderSummonCard(
     );
   }
 
+  const indexPrefix =
+    ranking.readPath === "bundled-last-resort"
+      ? "bundled last-resort snapshot (NOT live Tree) · built"
+      : ranking.readPath === "persisted-cache"
+        ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) · built`
+        : ranking.readPath === "local-tree"
+          ? "local Tree checkout · built"
+          : ranking.readPath === "live-http"
+            ? "live Tree · built"
+            : "built";
+  const revisionNote = ranking.sourceRevision
+    ? ` · revision ${displayField(ranking.sourceRevision)}`
+    : "";
+
   lines.push(
-    `  Index: built ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}`,
+    `  Index: ${indexPrefix} ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}${revisionNote}`,
     `  Install: ${skill.totalSeconds.toFixed(3)}s · ${skill.cache}/${skill.cacheSource} · ${skill.fileCount} files`,
     `  Path: ${displayField(skill.path)}`,
     `  Inspect: ${displayField(skill.inspectUrl)}`,

@@ -1,0 +1,18 @@
+  - Scope: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Acceptance: npm test. Stop when all tests pass.
+  - Human-only: merge
+  - Excluded skill: langgenius/frontend-code-review
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing. I haven't run any campaign work or summoned any skills.
+
+✻ Crunched for 3s · done 9:51 AM
+
+❯ Continue.
+
+✳ Gitifying… (1s · ↓ 36 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

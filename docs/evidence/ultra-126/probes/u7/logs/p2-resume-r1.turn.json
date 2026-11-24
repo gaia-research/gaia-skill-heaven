@@ -1,0 +1,80 @@
+{
+  "prompt": "Call campaign with op status.",
+  "actions": [
+    {
+      "ts": "2026-11-22T02:01:10.345Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T02:01:11.434Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:01:09.408Z",
+      "uuid": "38c357d4-e72c-4e4b-8b8f-15d4b440477b",
+      "kind": "prompt",
+      "text": "Call campaign with op status."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:01:10.345Z",
+      "uuid": "4a5c6d0c-13df-4ef8-bf94-bb259c095b27",
+      "requestId": "req_011ChH9BcfwSXpTXzAHgQjsx",
+      "messageId": "msg_011ChH9BdDS8rFoxdndeEFmw",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01MLKHKZGQYNcTWzL3NBh1tt",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T02:01:10.417Z",
+      "uuid": "5fd6e574-9168-4192-907d-7e502e754ffd",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01MLKHKZGQYNcTWzL3NBh1tt",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T02:01:11.434Z",
+      "uuid": "38504195-6f2d-41d2-a722-98346002aed5",
+      "requestId": "req_011ChH9BgthLoJxY9SfYrZnB",
+      "messageId": "msg_011ChH9Bh4s4xhikzRFH16TN",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is unchanged since the last check. It is still EXECUTING with charter revision 1, and progress is 0 of 1 work units complete. The queued unit is `o"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T02:01:11.463Z",
+      "uuid": "319ba38c-4d4c-4846-bf4f-1ba2972d399f",
+      "content": ""
+    }
+  ]
+}

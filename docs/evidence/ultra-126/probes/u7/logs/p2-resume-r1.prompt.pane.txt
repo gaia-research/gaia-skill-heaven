@@ -1,0 +1,18 @@
+  - Human-only operation: merge
+  - Unplanned summons: none
+  - Limits: recover limit 1, reopen limit 1, session retention 24
+
+  The status output is reference data and does not authorize anything. The queued unit has not started, and I haven't run any work or tests.
+
+✻ Worked for 2s · done 10:00 AM
+
+❯ Call campaign with op status.
+
+⏺ Calling skill-summon…
+
+✳ Gesticulating… (1s · ↓ 45 tokens)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

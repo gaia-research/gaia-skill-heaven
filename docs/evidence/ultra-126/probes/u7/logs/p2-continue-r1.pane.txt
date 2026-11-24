@@ -1,0 +1,18 @@
+
+⏺ The campaign is still EXECUTING with no change since the last status check.
+
+  - Goal: "U7 compaction and resume probe campaign"
+  - Progress: 0 of 1 units complete
+  - Queued unit: obra/systematic-debugging, not yet started
+  - Scope: gaia-research/gaia-skill-heaven, work universe plugins/skill-heaven-console
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Unplanned summons: none
+
+✻ Crunched for 2s · done 10:03 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

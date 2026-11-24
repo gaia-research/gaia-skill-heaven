@@ -6,7 +6,7 @@
 
 **Directional Updates (2026-09-06, [issue 116 decision](https://github.com/gaia-research/gaia-skill-heaven/issues/116#issuecomment-5559466527)):**
 - **Decision 1 (Arbor & HH):** HH belongs INSIDE Arbor conceptually. Arbor houses HH node behavior, interaction graph, conditions/provenance/governed interpretation. HH is independent of Trust Magnitude computations, not a separate behavioral authority independent of Arbor. Current `gaia.arbor-profile/v1` is narrower than the intended domain; upstream will own a broader canonical Arbor runtime projection containing/referencing current claims, HH result profiles, and interaction evidence. Internals may be independently versioned. Do not silently add fields to closed v1 or fork ontology in skill-heaven. Continuous score vs discrete stamps and compaction efficacy remain research-open.
-- **Decision 2 (Source-Agnostic Runtime):** Skill Heaven is source-agnostic: Tree snapshot/API, other skill APIs, Git/local sources via adapter boundaries. Gaia catalogue membership is not required. Optional canonical Arbor enrichment requires identity/content/version + conditions match. Missing Gaia installability is UNKNOWN, not unreachable. External ratings are not Arbor or relevance evidence. Normal retrieval remains offline; API discovery/refresh hydrates cache.
+- **Decision 2 (Source-Agnostic Runtime):** Skill Heaven is source-agnostic: Tree snapshot/API, other skill APIs, Git/local sources via adapter boundaries. Gaia catalogue membership is not required. Optional canonical Arbor enrichment requires identity/content/version + conditions match. Missing Gaia installability is UNKNOWN, not unreachable. External ratings are not Arbor or relevance evidence. Normal retrieval remains offline; API discovery/refresh hydrates cache. **Clarified by the founder on 2026-11-22 (SPEC §3.3):** the Tree is canon and the default source follows it; "offline" means a summon persists locally and a locally reachable Tree or repository is used when there is no network. It never meant that a bundled snapshot stands in for the Tree.
 - **Decision 3 (Parity Operator Policy):** Tree's parity operator tool explicitly must NOT run in workflows/CI. Parity PASS != materializable; expected NO_SOURCE refusal passes; comparator FAIL can coexist with successful materialization.
 
 ---
@@ -75,11 +75,11 @@ says to preserve it. This lane finishes it and then stops growing.
 
 ### Carried forward
 
-The improved offline index (400 skills in the `v8.29.1` refresh, including 48 unclassified Named Skills; 326 in the initial extraction) ·
-build-time expansion · BM25F ranker with exact-name fast path · explicit refusal
-and `noMatch` below the calibrated floor (current artifact FLOOR = 27.9867;
+The improved retrieval index published by the canon Tree (and pinned on `bench/fixtures/pinned-skill-index.json` for reproducible G1/G2 evaluation) ·
+BM25F ranker with exact-name fast path · explicit refusal
+and `noMatch` below the calibrated admission floor (`ADMISSION_FLOOR = 27.9867` in `packages/core/src/retrieval/floor.ts`;
 historical stages are reconciled in `EVIDENCE.md`) · reproducible evaluation ·
-offline-by-construction · freshness and coverage tooling · the negative findings
+canon Tree read order `(a) live HTTP -> (b) local Tree -> (c) persisted tree-cache -> (d) bundled last-resort snapshot`, plus local repository adapters (SPEC §3.3, founder ruling 2026-11-22) · freshness and coverage tooling · the negative findings
 (dense retrieval dropped, round-trip filter rejected, coverage split demotion) ·
 MCP `--source` and `--preview` arguments with text JSON and structuredContent
 (the pinned MCP Skills resource surface remains isolated in Lane X; its
@@ -152,23 +152,28 @@ plan exists to avoid.
 
 ## Lane G — The interaction graph
 
-**Owner:** `gaia-skill-tree` · **Entry:** open · **Blocks:** the behavior-aware
+**Owner:** `gaia-skill-tree` · **Entry:** contracts + projection delivered upstream; empirical data open · **Blocks:** the behavior-aware
 half of Lane S
 
-Arbor's four ratified contracts are all per-skill. The interaction graph —
-`stabilizes`, `amplifies`, `conflicts`, `recovers`, `compresses-after`,
-`unlocks`, `duplicates` — is specified in ENDGAME §8 and has **no contract and
-no published projection**. It is the dominant Arbor structure and the thing
-Skill Hell needs to mean more than a longer list.
+The interaction graph — `stabilizes`, `amplifies`, `conflicts`, `recovers`,
+`compresses-after`, `unlocks`, `duplicates` — is specified in ENDGAME §8.
+Upstream (`gaia-skill-tree`, `registry/arbor/README.md` item 5) now ships the
+edge contract chain (`gaia.arbor-edge-declaration/v1`, `gaia.arbor-edge-observation/v1`,
+`gaia.arbor-edge-interpretation/v1`, `gaia.arbor-edge/v1`, and
+`gaia.arbor-edge-index/v1` covering all seven kinds) and publishes
+`docs/graph/arbor/edges.json`. At the pinned Arbor I seed revision, the
+published projection holds **3 `expert-declared` edges** (`duplicates`,
+`unlocks`, `recovers`, `observationSources: []`, `interpretationSource: null`)
+with `pairsEvaluated: 0` and `absenceMeaning: "not-evaluated"`.
 
 ### Work
 
-| # | Item |
-|---|---|
-| G1 | An edge contract, alongside the existing four, rejecting prestige recursively as they do |
-| G2 | Edge provenance on the same declaration → observation → governed interpretation axis. An edge is a claim under conditions, not a fact |
-| G3 | Separation from Yggdrasil fusion enforced structurally, not by convention (SPEC INV-9) |
-| G4 | A published projection consumers can read |
+| # | Item | Status |
+|---|---|---|
+| G1 | An edge contract, alongside the existing four, rejecting prestige recursively as they do | Delivered upstream (`gaia.arbor-edge/v1`, `gaia.arbor-edge-index/v1`) |
+| G2 | Edge provenance on the same declaration → observation → governed interpretation axis. An edge is a claim under conditions, not a fact | Delivered upstream (3 `expert-declared` edges; `pairsEvaluated: 0`) |
+| G3 | Separation from Yggdrasil fusion enforced structurally, not by convention (SPEC INV-9) | Delivered upstream (`arbor.py` rejects structural keys; `structuralOverlap: "not-evaluated"`) |
+| G4 | A published projection consumers can read | Delivered upstream (`docs/graph/arbor/edges.json`, consumed by `packages/core/src/arbor/consume.ts`) |
 
 ### Why it is not in this repository
 
@@ -177,7 +182,9 @@ consumer — the precise mistake this replan corrects. Recorded as SPEC Q1.
 
 ### Degraded state
 
-Until G4 exists, composition is relevance-only and discloses it (SPEC §5.1).
+G1–G4 are delivered as contracts and a projection, but `pairsEvaluated` is still `0`
+(no edge has an observation or governed interpretation yet). Composition remains
+relevance-only and discloses declared edges as unverified hypotheses (SPEC §5.1).
 Acceptable, indefinitely.
 
 ---
@@ -317,7 +324,7 @@ Per INTENT §15, six independent capabilities. Not one metric.
 
 | | Capability | Lane | Degraded state |
 |---|---|---|---|
-| **A** | Reach works — the right capability, or an honest refusal, offline | R | — |
+| **A** | Reach works — the right capability, or an honest refusal, with or without the network (SPEC §3.3) | R | — |
 | **B** | Arbor consumption is honest — no invented fields, unknown ≠ negative | A | consume nothing, disclose it |
 | **C** | Composition is behavior-aware on at least one path | S-later + G | relevance-only, disclosed |
 | **D** | Heaven and Hell mean behavior, not list length | S + G | breadth directions, disclosed. Ruled 2026-09-29: breadth IS the observable of the one entropy quantity, not a shortfall. See [`HEAVEN-HELL-ENTROPY.md`](HEAVEN-HELL-ENTROPY.md) |

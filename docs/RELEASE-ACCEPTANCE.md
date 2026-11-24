@@ -41,9 +41,14 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   clean-room session; they are not user or project settings. The check is that the only
   *non-builtin* plugin is the door, mounted from the fresh install, and that none of the
   operator's user-enabled plugins loaded.
-- **The tool name is `mcp__skill-summon__summon`.** The door admits its bundled server
-  through `--mcp-config` under its own name, so it is not the `plugin:…` namespace a
-  marketplace install uses. Both are one bundled server with one tool.
+- **The tool name depends on how the server was started.** `mcp__skill-summon__summon`
+  when the `claude-zero` door admits its bundled server through `--mcp-config` under its own
+  name; `mcp__plugin_skill-heaven_skill-summon__summon` (and `…__campaign`) after a
+  marketplace install, where the server sits in the `plugin:…` namespace. Both are one
+  bundled server with the same tools. The plugin's four commands (`/summon`, `/skill-heaven`,
+  `/skill-hell`, `/skill-ultra`) list both names in `allowed-tools` for exactly the tools each
+  already pre-approves (D-068), so neither install prompts for the summon tool. This receipt
+  exercises the door, so its live checks use the first name.
 - **"verbatim" in Arbor provenance lines.** The authority tripwire list bans `verbatim`
   (for "repeat this verbatim" instructions). Arbor's disclosure says a governed claim was
   "carried verbatim with their stated conditions" — a statement about how the data was

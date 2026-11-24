@@ -1,0 +1,18 @@
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Steering: rung med, search open
+  - Unplanned summons: none
+
+  If you want me to act on this campaign, such as reporting on the queued unit or checking the npm test results, tell me which. Otherwise I'll
+  leave it alone.
+
+✻ Cogitated for 3s · done 9:40 AM
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✶ Synthesizing… (1s · ↓ 36 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

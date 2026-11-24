@@ -157,9 +157,12 @@ current gap?** It is the front door, not the house.
 
 ### 3.1 What Reach owns
 
-capability retrieval · build-time retrieval expansion · exact and directed
-lookup · ranking · refusal (`noMatch`) · offline operation · index freshness ·
+capability retrieval · exact and directed
+lookup · ranking · refusal (`noMatch`) · local operation when the Tree is reachable locally · index freshness ·
 retrieval explanation · standards-compatible discovery surfaces (§10)
+
+Build-time retrieval expansion and the index artifact itself are the Tree's, under Arbor
+(§3.3, founder ruling 2026-11-22). Reach ranks on what the Tree publishes.
 
 ### 3.2 The ranked-field invariant
 
@@ -184,19 +187,44 @@ intelligence to index time where practical. The corpus is small enough to
 enrich offline; the runtime stays fast, deterministic, inspectable and
 dependency-light.
 
-Contract obligations for the index artifact:
+**Founder ruling, 2026-11-22 (campaign decision D-047): the Tree is canon.**
+An earlier version of this section made a committed index "the only thing a summon
+reads to rank" and called that "offline by construction". That misread the requirement
+and is withdrawn. The requirement, in the founder's terms:
 
-- **Committed and versioned.** One artifact is the only thing a summon reads to
-  rank. It carries a schema identifier and a builder version, so a bad
-  generation run is revertible.
-- **Offline by construction.** A summon never blocks on the network. Refresh is
-  a separate, explicit step.
+- **Skill Heaven is a runtime of the Tree it points at.** When the default source is the
+  canon Tree, a summon follows the canon Tree as it is now. Every Tree change is canon.
+  A change in the Tree changes the data Skill Heaven reads and nothing else: it must
+  never need an edit, a rebuild or a release on this side.
+- **A bundled copy is not the Tree.** A snapshot shipped in the plugin may serve as a
+  cache or as a disclosed last resort. It is never the default read path while the Tree
+  is reachable, and no surface presents it as the Tree.
+- **"Local" means two things, and only these.** Once a skill is summoned, that summon
+  persists locally. And when there is no network but the Tree or the skill's repository
+  is reachable locally, the summon is served from the local copy instead of failing.
+- **Skill facts are the Tree's.** Who may invoke a skill, what it does, how far it is
+  trusted: Skill Heaven reads these from the Tree and Arbor and does not keep its own
+  list, label or classification of skills (§1, INV-U4 of issue #126).
+
+Contract obligations for the index artifact, as they now stand:
+
+- **Versioned and attributable.** Whatever index a summon ranks on carries a schema
+  identifier, a builder version and the Tree revision it was built from, so a bad
+  generation run is revertible and a result can say which Tree it saw.
+- **Built and published by the Tree, owned by Arbor (founder ruling 2026-11-22,
+  D-048).** The retrieval index is data about skills, generated expansions and terms
+  included. The Tree builds it, in its own CI, and publishes it as an Arbor projection.
+  Skill Heaven does not build it, commit it or refresh it: it validates the published
+  artifact against its schema and ranks on it. The ranker and the refusal criterion
+  (§3.4) stay here, because they are how Skill Heaven searches, not facts about skills.
+  A skill the Tree has published without enrichment is still found, ranked on its own
+  fields, and said to be unenriched.
 - **Incrementally refreshable.** Generated content records a fingerprint of the
   source text it was derived from, so a corpus change invalidates only the
   documents it actually touched. Without this, the maintainability result in
   §0 does not hold.
-- **Drift-gated.** CI proves the committed artifact matches what the builder
-  produces from the recorded snapshot.
+- **Staleness is disclosed.** A result says when it could not reach the Tree and how old
+  the copy it used is (§7).
 
 ### 3.4 Refusal
 
@@ -222,8 +250,10 @@ from URL shape.
 Skill Heaven is source-agnostic: Tree snapshot/API, other skill APIs, and Git/local
 sources via adapter boundaries. Gaia catalogue membership is not required. Optional
 canonical Arbor enrichment requires identity/content/version + conditions match.
-Missing Gaia installability is UNKNOWN, not unreachable. Normal retrieval remains
-offline; live API discovery is not a prerequisite for offline guarantees.
+Missing Gaia installability is UNKNOWN, not unreachable. Read with the founder ruling of
+2026-11-22 in §3.3: the default source follows the canon Tree; "offline" means a summon
+persists locally and a locally reachable Tree or repository is used when there is no
+network.
 Tree's install parity operator tool explicitly must NOT run in workflows/CI (it is
 a 40-60m standalone operator tool). Parity PASS != materializable; expected NO_SOURCE
 refusal passes; comparator FAIL can coexist with successful materialization.
@@ -239,8 +269,11 @@ existing G1/G2/G3 instrument or replaced by a measured successor:
   labels remain machine-written.
 - **G2 — does it decline correctly?** A set of queries with no correct answer;
   the gate is the refusal rate.
-- **G3 — does it work offline?** The evaluation harness blocks egress before it
-  does anything else.
+- **G3 — does it work without the network?** The evaluation harness blocks egress before
+  it does anything else, and serves the Tree from a local copy (§3.3: a locally
+  reachable Tree is used when there is no network). The benchmark's corpus is pinned to
+  one Tree revision so runs are comparable; that pin belongs to the benchmark, not to
+  what a person's summon reads.
 
 Current standings, provenance and caveats: `docs/EVIDENCE.md`. Per §0.1 they are
 not restated here.
@@ -332,16 +365,25 @@ graph, or substituted for one another.
 
 ### 5.1 Status and the consumption gap
 
-Arbor's four ratified contracts cover declarations, receipts, interpretations
-and profiles — all **per-skill**. The interaction graph is specified in ENDGAME
-but has **no ratified contract and no published projection**.
+Upstream (`gaia-skill-tree`, `registry/arbor/README.md` item 5) now defines the
+edge contract chain (`gaia.arbor-edge-declaration/v1`,
+`gaia.arbor-edge-observation/v1`, `gaia.arbor-edge-interpretation/v1`,
+`gaia.arbor-edge/v1`, and `gaia.arbor-edge-index/v1`) covering all seven
+relation kinds above, rejecting Yggdrasil structural keys, and publishing
+`docs/graph/arbor/edges.json`. At the pinned Arbor I seed revision, the
+published edge index (`gaia.arbor-edge-index/v1`) carries **3 `expert-declared`
+edges** (`duplicates`, `unlocks`, `recovers`, all `pairApplicable: true`,
+`observationSources: []`, `interpretationSource: null`) and
+`coverage: { pairsEvaluated: 0, absenceMeaning: "not-evaluated" }`.
 
-This is a real gap and it is upstream's to close. This document records it
-rather than working around it, because working around it means inventing an edge
-schema in the wrong repository.
+What remains missing is **empirical interaction evidence** (`pairsEvaluated: 0`):
+a declared edge with no observation or governed interpretation is an unverified
+hypothesis, not an observed interaction.
 
-**Until an edge projection exists, composition (§6.3) degrades to relevance-only
-and discloses it.** That is the honest state, and it is acceptable.
+**Until governed interaction evidence exists, composition (§6.3) degrades to
+relevance-only and discloses it** (including any declared edge hypotheses as
+unverified, without filtering or reordering retrieval results). That is the
+honest state, and it is acceptable.
 
 ---
 
@@ -568,7 +610,7 @@ carrying the question.
 
 | # | Question | Owner |
 |---|---|---|
-| Q1 | What is the contract for Arbor interaction edges, and what projection publishes them? (§5.1) | `gaia-skill-tree` |
+| Q1 | **Answered upstream:** `gaia.arbor-edge-declaration/v1`, `gaia.arbor-edge-observation/v1`, `gaia.arbor-edge-interpretation/v1`, `gaia.arbor-edge/v1`, and `gaia.arbor-edge-index/v1` (`docs/graph/arbor/edges.json`), described in `gaia-skill-tree/registry/arbor/README.md` item 5. (§5.1) | `gaia-skill-tree` |
 | Q2 | Does a continuous score survive, or do the discrete stamps make it redundant? **Already open upstream** — `hh-benchmark/methodology.md` §7. Its tracking issue `gaia-research#62` was closed 2026-09-02; re-tracked at `gaia-research#207` | `gaia-research` |
 | Q2b | **Does the HH Index land inside `gaia.arbor-profile/v1`, or beside it?** Conceptually resolved in the [issue 116 decision](https://github.com/gaia-research/gaia-skill-heaven/issues/116#issuecomment-5559466527) (2026-09-06): HH belongs INSIDE Arbor; upstream will own a broader canonical Arbor runtime projection referencing HH result profiles and interaction evidence. Formal schema proposal in flight (`gaia-research#207`). | `gaia-research` / `gaia-skill-tree` |
 | Q3 | What does the first real evidence-loop path measure? (INTENT §15F) | `gaia-research` |

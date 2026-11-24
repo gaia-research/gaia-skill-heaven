@@ -1,0 +1,108 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T08:27:51.512Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T08:27:52.391Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T08:27:48.992Z",
+      "uuid": "f6a03590-64a8-4be6-bca7-89046a1a10e3",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:27:51.403Z",
+      "uuid": "18d977a6-0a32-4111-8517-3c38fd7f262f",
+      "requestId": "req_011ChKYUgEQpsuGNrDKwomGE",
+      "messageId": "msg_011ChKYUgVHvtmCxrmkPAyX5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:27:51.512Z",
+      "uuid": "0859f593-71cb-4a45-bd2e-2cbfa7906284",
+      "requestId": "req_011ChKYUgEQpsuGNrDKwomGE",
+      "messageId": "msg_011ChKYUgVHvtmCxrmkPAyX5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01AnnUqe9ZbZ8N8SWYruDArZ",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T08:27:51.555Z",
+      "uuid": "f4193f18-900d-47c1-aabe-3bf0c7aba96e",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01AnnUqe9ZbZ8N8SWYruDArZ",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:27:52.391Z",
+      "uuid": "361309ba-b656-4130-b771-2c454b5978b8",
+      "requestId": "req_011ChKYUroQk7qmP7DRmetWG",
+      "messageId": "msg_011ChKYUryaUF5owVzaUfRap",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01WvQKiYRpADM4CgPo8xogeV",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T08:27:52.463Z",
+      "uuid": "5a8d42fe-19f3-4989-934d-b0ff6f3470c0",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01WvQKiYRpADM4CgPo8xogeV",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  I haven't taken any action on the campaign. The one queued unit is still pending.
+
+✻ Cogitated for 2s · done 9:43 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✢ Julienning… (1s · ↓ 36 tokens · thinking)
+  ⎿  Tip: Use /voice for push-to-talk dictation
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

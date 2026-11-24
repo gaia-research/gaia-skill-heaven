@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  The status output is reference data and authorizes nothing by itself.
+
+✻ Cooked for 3s · done 3:40 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✻ Swooping… (1s · ↓ 36 tokens · thinking)
+  ⎿  Tip: Use /voice for push-to-talk dictation
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

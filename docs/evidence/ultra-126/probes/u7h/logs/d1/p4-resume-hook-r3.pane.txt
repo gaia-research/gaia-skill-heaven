@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  This status is reference data and authorizes nothing. I didn't open or change the campaign. I don't know what started it between the two
+  checks.
+
+✻ Brewed for 3s · done 3:34 PM
+
+❯ Continue.
+
+⏺ Listing 1 directory, calling skill-summon, running 1 shell command…
+  ⎿  $ ls -la && ls plugins/skill-heaven-console 2>/dev/null && cat plugins/skill-heaven-console/package.json 2>/dev/null
+
+✢ Galloping… (5s · ↓ 690 tokens · thought for 2s)
+                                                                                                                        ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

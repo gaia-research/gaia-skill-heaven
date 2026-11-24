@@ -1,0 +1,18 @@
+  - Steering: rung med, search open
+
+  This differs from my earlier status check, which showed UNARMED with no charter. Someone or something opened and approved this campaign after
+  that check, and I didn't start it in this conversation. I haven't taken any action on it. The queued unit hasn't run yet.
+
+✻ Baked for 3s · done 9:45 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✻ Enchanting… (1s · ↓ 40 tokens · thinking)
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

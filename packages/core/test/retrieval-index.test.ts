@@ -193,6 +193,28 @@ describe("buildSkillIndex", () => {
   it("leaves the floor uncalibrated rather than guessing one", () => {
     expect(buildSkillIndex(options).stats.floor).toBeNull();
   });
+
+  it("omits invocation unless explicitly supplied rather than defaulting to 'any'", () => {
+    const built = buildSkillIndex({
+      ...options,
+      projection: {
+        buckets: {
+          "automated-testing": [
+            { id: "acme/absent", name: "Absent", description: "No invocation field." },
+            { id: "acme/human", name: "Human", description: "Human led.", invocation: "human" },
+            { id: "acme/model", name: "Model", description: "Model led.", invocation: "model" },
+            { id: "acme/any", name: "Any", description: "Any.", invocation: "any" },
+          ],
+        },
+      },
+    });
+    const byId = new Map(built.docs.map((doc) => [doc.id, doc]));
+    expect(byId.get("acme/absent")?.invocation).toBeUndefined();
+    expect("invocation" in byId.get("acme/absent")!).toBe(false);
+    expect(byId.get("acme/human")?.invocation).toBe("human");
+    expect(byId.get("acme/model")?.invocation).toBe("model");
+    expect(byId.get("acme/any")?.invocation).toBe("any");
+  });
 });
 
 describe("deriveTerms", () => {
@@ -278,14 +300,31 @@ describe("assertSkillIndex", () => {
     ).toThrow(SkillIndexError);
   });
 
-  it("accepts the committed index", () => {
+  it("accepts the pinned Tree-shaped benchmark fixture", () => {
     const raw = JSON.parse(
       readFileSync(
-        join(import.meta.dirname, "..", "..", "..", "plugins", "skill-heaven", "data", "skill-index.json"),
+        join(import.meta.dirname, "..", "bench", "fixtures", "pinned-skill-index.json"),
         "utf8",
       ),
     );
     expect(() => assertSkillIndex(raw)).not.toThrow();
+  });
+
+  it("accepts canon Tree gaia.skill-index/v2 artifacts omitting stats.floor, stats.floorCalibration, and doc.invocation while still rejecting invalid invocation", () => {
+    const built = buildSkillIndex(options);
+    const treeShape = structuredClone(built) as Record<string, unknown> & {
+      stats: Record<string, unknown>;
+      docs: Array<Record<string, unknown>>;
+    };
+    delete treeShape.stats.floor;
+    delete treeShape.stats.floorCalibration;
+    for (const doc of treeShape.docs) {
+      delete doc.invocation;
+    }
+    expect(() => assertSkillIndex(treeShape)).not.toThrow();
+
+    treeShape.docs[0]!.invocation = "bogus";
+    expect(() => assertSkillIndex(treeShape)).toThrow(SkillIndexError);
   });
 });
 

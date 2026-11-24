@@ -1,0 +1,18 @@
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign advanced. Unit q-1-obra/systematic-debugging is now active in the execution phase, and the campaign is EXECUTING with progress 0 of
+  1.
+
+  I haven't done any work on it yet, and I haven't reported a result. Two things stop me from going further:
+
+  - No bug is specified. The unit runs the Systematic Debugging skill, which needs a concrete failure to investigate. The charter goal is only "U7
+    compaction and resume probe campaign", so I don't know what to debug.
+  -
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

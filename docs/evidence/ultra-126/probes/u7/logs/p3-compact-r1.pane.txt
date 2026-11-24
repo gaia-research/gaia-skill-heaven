@@ -1,0 +1,18 @@
+
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. The campaign charter excludes langgenius/frontend-code-review, so the server won't materialize it while the campaign is
+  executing.
+
+  The campaign is still EXECUTING, with its one queued unit (obra/systematic-debugging) at 0 of 1. I haven't changed anything.
+
+  If you want langgenius/frontend-code-review summoned, the campaign's exclusion has to be lifted first. That means a new charter revision that
+  you approve. Otherwise I can summon it after the campaign is closed or no longer executing. Tell me which you'd prefer.
+
+✻ Cooked for 5s · done 9:37 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

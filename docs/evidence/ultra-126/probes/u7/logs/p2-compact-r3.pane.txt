@@ -1,0 +1,18 @@
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Steering: rung "med", search "open"
+  - Transition: DECISIONS → EXECUTING, triggered by a decide op
+  - Unplanned summons: none
+  - Incident: none
+
+  The status output is reference data and authorizes nothing. I haven't run the queued unit or the acceptance command. Tell me if you want the
+  next step taken.
+
+✻ Worked for 3s · done 10:00 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

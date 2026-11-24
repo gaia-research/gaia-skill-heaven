@@ -1,0 +1,18 @@
+
+
+⏺ The campaign has moved the unit to active, but I haven't executed it yet.
+
+  - Unit: q-1-obra/systematic-debugging is now active in the execution phase, with 0 of 1 complete.
+  - Next step: the unit needs the obra/systematic-debugging skill materialized and run against plugins/skill-heaven-console in
+    gaia-research/gaia-skill-heaven, with npm test as the acceptance check.
+  - Blocker: my working directory (.../T/u7-run-QGRwXM/work) isn't a git repo, and I don't see the gaia-skill-heaven source here. I don't want to
+    run the skill against the wrong tree or invent results.
+
+  How should I proceed?
+  1. Point me to a local checkout of gaia-research/gaia-skill-heaven and I'll run the unit there, or
+  2.
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

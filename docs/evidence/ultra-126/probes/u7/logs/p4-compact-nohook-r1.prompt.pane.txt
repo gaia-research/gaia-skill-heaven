@@ -1,0 +1,18 @@
+  finding.
+
+  I haven't started any work on the queued unit. Tell me if you want me to take any action on the campaign.
+
+✻ Cogitated for 3s · done 9:41 AM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+✶ Meandering… (1s · ↓ 39 tokens · thinking)
+  ⎿  Tip: Use Plan Mode to prepare for a complex request before making changes. Press shift+tab twice to enable.
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

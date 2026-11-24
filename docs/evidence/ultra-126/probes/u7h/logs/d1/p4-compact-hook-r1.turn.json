@@ -1,0 +1,150 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T07:24:45.703Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T07:24:46.582Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    },
+    {
+      "ts": "2026-11-23T07:24:49.380Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "Bash",
+      "op": null
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:24:42.488Z",
+      "uuid": "f1cfc06d-57bb-4a5c-953d-5ef89d484601",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:24:45.516Z",
+      "uuid": "9dedf3df-435f-4b86-9f07-8104eba1b93b",
+      "requestId": "req_011ChKTfZW4wJHDr3pYpRYPY",
+      "messageId": "msg_011ChKTfZiyQ1Wsk8Zxqi9XJ",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:24:45.703Z",
+      "uuid": "1dd3f547-198c-4d2c-80d2-076c197075b6",
+      "requestId": "req_011ChKTfZW4wJHDr3pYpRYPY",
+      "messageId": "msg_011ChKTfZiyQ1Wsk8Zxqi9XJ",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01EEtRjgWxGM7USZhUeiRWq1",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:24:45.747Z",
+      "uuid": "bbd7ffd6-a316-4f8c-93b0-4fcb95da7e0e",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01EEtRjgWxGM7USZhUeiRWq1",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:24:46.582Z",
+      "uuid": "1f5ce780-7d4e-4889-ae78-009cc7cf1966",
+      "requestId": "req_011ChKTfoDKu4wnnLDqaE1zc",
+      "messageId": "msg_011ChKTfoPkYLRqRPN3HdmHG",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01AorfAA7TxSZGpvEFd6iLpy",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T07:24:46.668Z",
+      "uuid": "658fb43e-fbd0-423c-b7ef-5bf72f418a59",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01AorfAA7TxSZGpvEFd6iLpy",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:24:48.856Z",
+      "uuid": "8daa2e1e-d148-4c94-833a-42e5c79bc476",
+      "requestId": "req_011ChKTfs51HcG692Zj8xeEg",
+      "messageId": "msg_011ChKTfsFQzjpf52EPmHboQ",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T07:24:49.380Z",
+      "uuid": "8329823c-0db7-4f16-8e02-a5a991c3af13",
+      "requestId": "req_011ChKTfs51HcG692Zj8xeEg",
+      "messageId": "msg_011ChKTfsFQzjpf52EPmHboQ",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01FsQJRat8HdhVamGZCMFGC5",
+          "name": "Bash",
+          "input": {
+            "command": "ls -la && find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' 2>/dev/null | head -20",
+            "description": "List working directory and find package.json files"
+          }
+        }
+      ]
+    }
+  ]
+}

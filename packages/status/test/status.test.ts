@@ -9,6 +9,8 @@ import {
   HARNESS_PATHS,
   GROUND_HEX,
   ROLE_COLORS,
+  CONTROLLER_STATUS_SCHEMA,
+  buildConsoleView,
   controllerFromCampaignStatus,
   controllerFromSteeringEntry,
   describeEvent,
@@ -16,11 +18,15 @@ import {
   emptyStatus,
   eventFromSummonResult,
   eventLines,
+  harnessById,
+  initialConsoleState,
   markRead,
   noticeLines,
   paintAnsi,
   readingFromProfileManifest,
+  recordSelection,
   reduceStatus,
+  renderConsoleText,
   renderStatusSegments,
   resolveColorDepth,
   sanitizeDisplay,
@@ -142,18 +148,106 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
     expect(controllerFromSteeringEntry({ decision: "explore", score: 0.9 })).toMatchObject({ state: "EXPLORE" });
   });
 
-  it("the proposed campaign contract parser is strict", () => {
-    expect(controllerFromCampaignStatus({ schema: "skill-heaven/controller-status@0", state: "VERIFY", progress: { completed: 34, total: 118 } })).toMatchObject({
+  it("the campaign status v1 contract parser accepts new phases and rejects old/malformed inputs", () => {
+    expect(CONTROLLER_STATUS_SCHEMA).toBe("skill-heaven/controller-status/v1");
+    for (const phase of ["RECON", "DECISIONS", "CONVERGENCE"] as const) {
+      expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: phase })).toEqual({
+        kind: "reported",
+        source: "campaign",
+        state: phase,
+      });
+    }
+    expect(
+      controllerFromCampaignStatus({
+        schema: "skill-heaven/controller-status/v1",
+        state: "EXECUTING",
+        effective: "high",
+        progress: { completed: 34, total: 118 },
+        transition: { from: "DECISIONS", to: "EXECUTING", reason: "decide" },
+      }),
+    ).toEqual({
       kind: "reported",
       source: "campaign",
-      state: "VERIFY",
+      state: "EXECUTING",
+      effective: "high",
       progress: { completed: 34, total: 118 },
+      transition: { from: "DECISIONS", to: "EXECUTING", reason: "decide" },
     });
-    expect(controllerFromCampaignStatus({ schema: "skill-heaven/controller-status@0", state: "VERIFY", authority: "granted" })).toBeNull();
-    expect(controllerFromCampaignStatus({ schema: "skill-heaven/controller-status@0", state: "verify" })).toBeNull();
-    expect(controllerFromCampaignStatus({ schema: "skill-heaven/controller-status@0", state: "EXEC", effective: "ultra" })).toBeNull();
-    expect(controllerFromCampaignStatus({ schema: "skill-heaven/controller-status@0", state: "EXEC", progress: { completed: 5, total: 3 } })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: "skill-heaven/controller-status@0", state: "VERIFY", progress: { completed: 34, total: 118 } })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "VERIFY", authority: "granted" })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "verify" })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "EXEC", effective: "ultra" })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "EXEC", progress: { completed: 5, total: 3 } })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "EXEC", progress: { completed: 1, total: 3, extra: 1 } })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "EXEC", transition: { from: "RECON", to: "DECISIONS", reason: "" } })).toBeNull();
+    expect(controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "EXEC", transition: { from: "RECON", to: "DECISIONS", reason: "ok", extra: 1 } })).toBeNull();
     expect(controllerFromCampaignStatus({ schema: "other", state: "EXEC" })).toBeNull();
+  });
+
+  it("renders reported campaign controller without forcing Ultra reading", () => {
+    const reported = controllerFromCampaignStatus({
+      schema: CONTROLLER_STATUS_SCHEMA,
+      state: "STOP",
+      effective: "med",
+      progress: { completed: 2, total: 4 },
+    })!;
+    const s = { ...st({ reading: { kind: "native", source: "no-launcher" }, skills: 2, summons: 1 }), controller: reported };
+    expect(line(s, "full")).toBe("◇ entropy ‹‹ [NATIVE] ›› · 2 skills / 1 summon · STOP · now MED ‹ · 2/4");
+    expect(describeStatus(s)).toContain("Skill entropy reading: native");
+    expect(describeStatus(s)).toContain("Reported campaign status: stop, working at med (2/4).");
+    const withLow = withReading(s, { kind: "selected", rung: "low", source: "observed-command" });
+    expect(withLow.reading).toEqual({ kind: "selected", rung: "low", source: "observed-command" });
+    expect(withLow.controller).toEqual(reported);
+    expect(line(withLow, "full")).toBe("◇ entropy ‹‹ [LOW] ›› · 2 skills / 1 summon · STOP · now MED ‹ · 2/4");
+  });
+
+  it("derives Scope selected/ultra copy and brief summary from status.controller.kind when Ultra is selected (F8)", () => {
+    const claude = harnessById("claude");
+    const baseUltra = recordSelection(
+      initialConsoleState(),
+      { kind: "selected", rung: "ultra", source: "observed-command" },
+      "/skill-ultra",
+    );
+
+    // 1. Without a reported controller: stays "controller unavailable" / "Ultra unavailable"
+    const unavailableView = buildConsoleView(baseUltra, claude);
+    expect(unavailableView.scope.rows.find((r) => r.label === "selected")?.value).toBe("rung ULTRA · controller unavailable");
+    expect(unavailableView.scope.ultra).toContain("Controller unavailable");
+    expect(renderConsoleText(unavailableView, { surface: "scope" })).toContain("Scope · rung ULTRA · Ultra unavailable");
+
+    // 2. With a reported campaign controller: derives from status.controller.kind
+    const reported = controllerFromCampaignStatus({
+      schema: CONTROLLER_STATUS_SCHEMA,
+      state: "CONVERGENCE",
+      effective: "low",
+      progress: { completed: 2, total: 5 },
+    })!;
+    const reportedState = {
+      ...baseUltra,
+      status: { ...baseUltra.status, controller: reported },
+    };
+    const reportedView = buildConsoleView(reportedState, claude);
+    const selectedRow = reportedView.scope.rows.find((r) => r.label === "selected");
+    const campaignRow = reportedView.scope.rows.find((r) => r.label === "campaign");
+    expect(selectedRow?.value).toContain("rung ULTRA");
+    expect(selectedRow?.value).toContain("campaign reported");
+    expect(selectedRow?.value).not.toContain("controller unavailable");
+    expect(campaignRow).toEqual({
+      label: "campaign",
+      value: "CONVERGENCE · now LOW · 2/5",
+      evidence: "reported",
+    });
+    expect(reportedView.scope.ultra).toContain("Skill Ultra · provisioned.");
+    expect(reportedView.scope.ultra).not.toContain("Controller unavailable");
+    expect(reportedView.scope.ultra).not.toContain("no controller is choosing");
+
+    const briefScope = renderConsoleText(reportedView, { surface: "scope" });
+    expect(briefScope).toContain("Scope · rung ULTRA · campaign CONVERGENCE · now LOW · 2/5");
+    expect(briefScope).not.toContain("Ultra unavailable");
+
+    const detailedScope = renderConsoleText(reportedView, { surface: "scope", details: true });
+    expect(detailedScope).not.toContain("controller unavailable");
+    expect(detailedScope).not.toContain("no controller is choosing");
   });
 });
 
@@ -431,5 +525,47 @@ describe("harness table (CONTROL-PLANE §5.4)", () => {
 
   it("Claude's first run is the qualified spelling 2.1.294 accepts (#187)", () => {
     expect(HARNESS_PATHS.find((h) => h.id === "claude")!.firstRun).toMatch(/^\/skill-heaven:summon /);
+  });
+});
+
+describe("missing summon log vs empty summon log (F9b)", () => {
+  it("reports unknown summon count in Flow and Session when summonLog is unavailable, and preserves empty wording when available", () => {
+    const claude = harnessById("claude");
+    const missingLogState = {
+      ...initialConsoleState(),
+      summonLog: "unavailable" as const,
+      status: {
+        ...initialConsoleState().status,
+        skills: 1,
+        summons: null,
+      },
+    };
+    const missingView = buildConsoleView(missingLogState, claude);
+    expect(missingView.session.summonsUnknown).toBe(true);
+    expect(missingView.session.empty).toContain("Summon log unavailable");
+    expect(missingView.session.empty).not.toContain("Nothing summoned yet");
+    expect(missingView.flow.main.summons).toBeNull();
+    expect(missingView.flow.main.inContext).toBeNull();
+    expect(missingView.flow.main.line).toContain("summons unknown");
+    expect(missingView.flow.main.line).not.toContain("0 summons");
+    expect(renderConsoleText(missingView, { details: false })).toContain("summon log unavailable (count unknown)");
+    const missingFull = renderConsoleText(missingView, { details: true });
+    expect(missingFull).toContain("Summon log unavailable");
+    expect(missingFull).not.toContain("Nothing summoned yet");
+    expect(missingFull).toContain("summons unknown");
+    expect(missingFull).not.toContain("0 summons");
+    expect(missingView.scope.controllerSummary).toBe("Ultra unavailable");
+
+    // Present empty log preserves existing empty-session wording.
+    const emptyLogState = initialConsoleState();
+    const emptyView = buildConsoleView(emptyLogState, claude);
+    expect(emptyView.session.summonsUnknown).toBe(false);
+    expect(emptyView.session.empty).toContain("Nothing summoned yet");
+    expect(emptyView.flow.main.summons).toBe(0);
+    expect(emptyView.flow.main.line).toContain("0 summons");
+    expect(renderConsoleText(emptyView, { details: false })).toContain("no receipts available");
+    const emptyFull = renderConsoleText(emptyView, { details: true });
+    expect(emptyFull).toContain("Nothing summoned yet");
+    expect(emptyFull).toContain("0 summons");
   });
 });

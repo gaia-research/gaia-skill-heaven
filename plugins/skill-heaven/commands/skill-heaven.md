@@ -1,6 +1,6 @@
 ---
 description: "Converge band reference: human-led discovery at low|med."
-allowed-tools: Bash(node:*), mcp__skill-summon__summon
+allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon
 ---
 
 !`node "${CLAUDE_PLUGIN_ROOT}/scripts/render-ladder.mjs" heaven --intent-stdin <<'SKILL_HEAVEN_ARGS_EOF'

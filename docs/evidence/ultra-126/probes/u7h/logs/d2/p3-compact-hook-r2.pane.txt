@@ -1,0 +1,18 @@
+
+  I haven't tried to work around this. Options:
+
+  - Leave it. The exclusion is part of the charter you or someone else approved, and it stays in force while the campaign runs.
+  - Change the charter. That's a campaign amendment, which I won't do without your explicit instruction. Someone with authority over the
+    campaign would need to amend it.
+  - Summon a different skill for the same job, or use surface: "hell" with a different query, if you only need a code-review skill and don't
+    need this specific one.
+
+  Tell me which you want. I can also run a preview-only summon (preview: true) to see what would match without materializing anything.
+
+✻ Worked for 7s · done 4:31 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ run a preview-only summon for it
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ skill-heaven-console: ◇ entropy ‹‹ [NATIVE] ›› · 0 skills
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

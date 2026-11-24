@@ -1,0 +1,18 @@
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. The active campaign's charter excludes langgenius/frontend-code-review, so I did not materialize it. I didn't try a
+  workaround such as a different surface, a source override, or a preview.
+
+  The campaign (U7 compaction and resume probe, charter r1) is still EXECUTING with 0 of 1 units complete. Its allowed skill is
+  obra/systematic-debugging.
+
+  If you want frontend-code-review summoned, the charter has to change first, and that's your decision. Tell me whether to amend the charter or to
+  leave the campaign as it is and skip this skill.
+
+✻ Crunched for 5s · done 9:38 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

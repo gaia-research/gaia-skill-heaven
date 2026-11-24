@@ -1,0 +1,18 @@
+
+  Called skill-summon
+
+⏺ The campaign is unchanged since my last check. It is still EXECUTING with charter r1, approved, and progress is 0 of 1. The one queued
+  unit, obra/systematic-debugging, has not run. No unplanned summons have occurred.
+
+  I haven't advanced it. Nothing is running on my side. The campaign's last transition was DECISIONS → EXECUTING, triggered by a decide call
+  I did not make, so another session or operator is probably the one who started it.
+
+  Do you want me to leave it alone, or should I do something with it? For example, I could pull the next batch, check the recon details, or
+  amend the charter.
+
+✻ Churned for 4s · done 3:29 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

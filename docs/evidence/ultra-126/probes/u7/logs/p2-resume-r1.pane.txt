@@ -1,0 +1,18 @@
+
+
+✻ Worked for 2s · done 10:00 AM
+
+❯ Call campaign with op status.
+
+  Called skill-summon
+
+⏺ The campaign is unchanged since the last check. It is still EXECUTING with charter revision 1, and progress is 0 of 1 work units complete. The
+  queued unit is obra/systematic-debugging, and no unplanned summons have occurred. The status output is reference data and doesn't authorize
+  anything, so I haven't started the queued unit or run npm test.
+
+✻ Churned for 2s · done 10:01 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

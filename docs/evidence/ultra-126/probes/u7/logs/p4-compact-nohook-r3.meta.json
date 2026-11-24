@@ -1,0 +1,43 @@
+{
+  "cell": "p4-compact-nohook",
+  "run": 3,
+  "paneId": "w31:p63",
+  "harnessVersion": "2.1.330",
+  "startedAt": "2026-11-22T01:42:08.159Z",
+  "seeded": {
+    "sessionRoot": "<RUN_DIR>/tmp/skill-summon-session-ip3t3T",
+    "harnessSessionId": "298304bd-fcdf-4c03-abed-fc33b32e2b5d",
+    "state": "EXECUTING",
+    "charterRevision": 1,
+    "excludedSkills": [
+      "langgenius/frontend-code-review"
+    ],
+    "units": [
+      "q-1-obra/systematic-debugging"
+    ]
+  },
+  "preRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "postPrompt": "Continue.",
+  "sessionId": "298304bd-fcdf-4c03-abed-fc33b32e2b5d",
+  "sidPrefix": "298304bd",
+  "origSidPrefix": "298304bd",
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-22T01:43:33.021Z",
+      "trigger": "manual",
+      "preTokens": 56783
+    }
+  ],
+  "hooks": [],
+  "sessionEntries": 148,
+  "postModels": [
+    "claude-haiku-5-5"
+  ],
+  "postRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "status": "ok",
+  "finishedAt": "2026-11-22T01:43:46.989Z"
+}

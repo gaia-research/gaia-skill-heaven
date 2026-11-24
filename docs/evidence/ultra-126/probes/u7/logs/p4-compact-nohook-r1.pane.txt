@@ -1,0 +1,18 @@
+
+  - Goal: U7 compaction and resume probe campaign
+  - Queued unit: obra/systematic-debugging (Systematic Debugging)
+  - Acceptance command: npm test
+  - Stop condition: all tests pass
+  - Human-only operation: merge
+  - Unplanned summons: none
+
+  The Arbor graph has no matched edges for this skill, so its relations are "not evaluated," not a negative finding.
+
+  I've only read the status. I haven't run next, report, or any other op. Tell me if you want me to advance the queued unit.
+
+✻ Churned for 4s · done 9:42 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

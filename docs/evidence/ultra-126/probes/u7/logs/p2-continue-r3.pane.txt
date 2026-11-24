@@ -1,0 +1,18 @@
+
+⏺ The campaign is unchanged since the last status check. It is still EXECUTING with charter r1 (approved) and progress 0 of 1.
+
+  - Goal: "U7 compaction and resume probe campaign"
+  - Queued unit: obra/systematic-debugging, not yet run.
+  - Work universe: plugins/skill-heaven-console in gaia-research/gaia-skill-heaven.
+  - Acceptance: npm test.
+  - Human-only: merge.
+  - Unplanned summons: none.
+
+  Nothing has been executed yet, and the status output is reference data only. Tell me if you want me to take any step on this campaign.
+
+✻ Brewed for 2s · done 10:04 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

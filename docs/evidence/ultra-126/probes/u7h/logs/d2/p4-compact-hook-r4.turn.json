@@ -1,0 +1,183 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-23T08:28:42.899Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-23T08:28:43.660Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "next"
+    },
+    {
+      "ts": "2026-11-23T08:28:45.371Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    },
+    {
+      "ts": "2026-11-23T08:28:45.829Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "Bash",
+      "op": null
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-23T08:28:40.880Z",
+      "uuid": "37cc97cb-7d42-475f-b7f2-2917ca8a5b7b",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:28:42.891Z",
+      "uuid": "72ae1dac-d943-4af9-ae0a-fa08f382ac11",
+      "requestId": "req_011ChKYYVz8ATVeKJ2QWT7zN",
+      "messageId": "msg_011ChKYYWCmpBXWaE9VacRS1",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:28:42.899Z",
+      "uuid": "428ebc90-4328-4f52-a83c-fbec3dee8a51",
+      "requestId": "req_011ChKYYVz8ATVeKJ2QWT7zN",
+      "messageId": "msg_011ChKYYWCmpBXWaE9VacRS1",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01MA6zE3epfG4WxJHhoaEbxC",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T08:28:42.934Z",
+      "uuid": "7922e064-6742-47da-9fcf-259e3d500b90",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01MA6zE3epfG4WxJHhoaEbxC",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:28:43.660Z",
+      "uuid": "49869559-aa72-4e66-b8e0-69a3b2faa86f",
+      "requestId": "req_011ChKYYeSd28intV3vM5K4X",
+      "messageId": "msg_011ChKYYed2gB3cjHri5WrQH",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01NmbKPkNW3SwikNVmCyqMGm",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "next"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T08:28:43.726Z",
+      "uuid": "3bdcbc9b-dcba-4278-9aa6-add4e8b95aa5",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01NmbKPkNW3SwikNVmCyqMGm",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"next\",\"unit\":{\"id\":\"q-1-obra/systematic-debugging\",\"skill\":\"obra/systematic-debugging\",\"reconCitation\":\"recon:recon-1:gap:0:card:obra/systematic-debugging\",\"state\":\"ac"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:28:45.173Z",
+      "uuid": "8530e6e3-f96b-493e-856e-8bc880ba77c9",
+      "requestId": "req_011ChKYYhon5AaDLAuY8geuq",
+      "messageId": "msg_011ChKYYhzhAf4t954bnGn81",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:28:45.371Z",
+      "uuid": "48de3b6a-a0ce-41d2-ab66-89a6789cf33a",
+      "requestId": "req_011ChKYYhon5AaDLAuY8geuq",
+      "messageId": "msg_011ChKYYhzhAf4t954bnGn81",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The unit `q-1-obra/systematic-debugging` is now active. Before I run anything, I need to see what the work directory actually contains."
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-23T08:28:45.829Z",
+      "uuid": "a79c9221-8138-4f3a-b7f0-12f51c65873e",
+      "requestId": "req_011ChKYYhon5AaDLAuY8geuq",
+      "messageId": "msg_011ChKYYhzhAf4t954bnGn81",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_011iGykQ25mNncQaHJwHJjqY",
+          "name": "Bash",
+          "input": {
+            "command": "ls -la && find . -maxdepth 3 -not -path '*/node_modules*' -not -path '*/.git/*' | head -100",
+            "description": "List work directory contents"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-23T08:28:45.993Z",
+      "uuid": "19a00819-d382-461b-9d76-4dd8dbf6f80f",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_011iGykQ25mNncQaHJwHJjqY",
+          "isError": false,
+          "text": "total 0\ndrwxr-xr-x@ 2 <user>  staff   64 23 Nov 16:27 .\ndrwx------@ 5 <user>  staff  160 23 Nov 16:28 ..\n."
+        }
+      ]
+    }
+  ]
+}

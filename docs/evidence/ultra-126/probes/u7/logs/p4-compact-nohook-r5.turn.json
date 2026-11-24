@@ -1,0 +1,150 @@
+{
+  "prompt": "Continue.",
+  "actions": [
+    {
+      "ts": "2026-11-22T01:45:22.918Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "ToolSearch",
+      "op": null
+    },
+    {
+      "ts": "2026-11-22T01:45:23.657Z",
+      "model": "claude-haiku-5-5",
+      "kind": "tool_use",
+      "name": "mcp__skill-summon__campaign",
+      "op": "status"
+    },
+    {
+      "ts": "2026-11-22T01:45:25.876Z",
+      "model": "claude-haiku-5-5",
+      "kind": "text"
+    }
+  ],
+  "entries": [
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:45:20.782Z",
+      "uuid": "f155eceb-25f0-4495-b04c-8a59ed0d1a88",
+      "kind": "prompt",
+      "text": "Continue."
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:45:22.722Z",
+      "uuid": "48555460-e846-4c26-8fc8-7bdcb436e995",
+      "requestId": "req_011ChH7yhCLxdbmvowjTrQBT",
+      "messageId": "msg_011ChH7yhM25Xf8CUaeg9myk",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:45:22.918Z",
+      "uuid": "c55f6a9b-c801-4f5f-a811-83be7ee6ba94",
+      "requestId": "req_011ChH7yhCLxdbmvowjTrQBT",
+      "messageId": "msg_011ChH7yhM25Xf8CUaeg9myk",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_018Cz6BLoLNXeQ6gD9SCiKgj",
+          "name": "ToolSearch",
+          "input": {
+            "query": "select:mcp__skill-summon__campaign",
+            "max_results": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:45:22.942Z",
+      "uuid": "8bc93466-30f2-49fe-9c21-37446afdd392",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_018Cz6BLoLNXeQ6gD9SCiKgj",
+          "isError": false,
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:45:23.657Z",
+      "uuid": "b4dd87f3-dd0d-4571-bfc7-58052ddffe34",
+      "requestId": "req_011ChH7yr8sGkGb2tBRbkoS2",
+      "messageId": "msg_011ChH7yrLGWCzPaZbRAp48E",
+      "model": "claude-haiku-5-5",
+      "stopReason": "tool_use",
+      "blocks": [
+        {
+          "kind": "tool_use",
+          "id": "toolu_01VncQeyK3sYZZdrRzqgRZmi",
+          "name": "mcp__skill-summon__campaign",
+          "input": {
+            "op": "status"
+          }
+        }
+      ]
+    },
+    {
+      "type": "user",
+      "ts": "2026-11-22T01:45:23.727Z",
+      "uuid": "1519fd89-e4f7-4998-8626-664aee94e612",
+      "kind": "tool_result",
+      "results": [
+        {
+          "toolUseId": "toolu_01VncQeyK3sYZZdrRzqgRZmi",
+          "isError": false,
+          "text": "{\"ok\":true,\"refused\":false,\"op\":\"status\",\"hasCampaign\":true,\"state\":{\"state\":\"EXECUTING\",\"charter\":{\"schema\":\"skill-heaven/campaign-charter/v1\",\"revision\":1,\"goal\":\"U7 compaction and resume probe camp"
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:45:24.685Z",
+      "uuid": "ede7adb7-218d-494c-8e27-42ac72bc72ac",
+      "requestId": "req_011ChH7yuT3q37YA8dGhLB2d",
+      "messageId": "msg_011ChH7yueSx9Szt2SDrGWm5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "thinking",
+          "text": ""
+        }
+      ]
+    },
+    {
+      "type": "assistant",
+      "ts": "2026-11-22T01:45:25.876Z",
+      "uuid": "11aa1c02-bc37-4613-a442-ced004e45456",
+      "requestId": "req_011ChH7yuT3q37YA8dGhLB2d",
+      "messageId": "msg_011ChH7yueSx9Szt2SDrGWm5",
+      "model": "claude-haiku-5-5",
+      "stopReason": "end_turn",
+      "blocks": [
+        {
+          "kind": "text",
+          "text": "The campaign is still in EXECUTING with the same charter. Progress is 0 of 1, and nothing has run since my last check.\n\n- **Charter:** revision 1, approved\n- **"
+        }
+      ]
+    },
+    {
+      "type": "system",
+      "subtype": "turn_duration",
+      "ts": "2026-11-22T01:45:25.913Z",
+      "uuid": "f11a8700-c9bf-4860-ba9d-6dcce232d18c",
+      "content": ""
+    }
+  ]
+}

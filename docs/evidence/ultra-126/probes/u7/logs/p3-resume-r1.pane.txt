@@ -1,0 +1,18 @@
+
+
+⏺ The summon was refused. langgenius/frontend-code-review is on the active campaign's excluded list (charter revision 1), so the server won't
+  materialize it while that campaign is executing.
+
+  I didn't try to work around it. I can't tell from here whether the exclusion is meant to hold for this summon or only for the campaign's own
+  units. Options:
+
+  1. Leave the exclusion in place, and I'll stop here.
+  2. Amend the charter to remove the exclusion. This changes the campaign, so it needs your decision, not mine.
+  3. Summon the skill outside the campaign's scope, if the exclusion was only meant to cover campaign work. I'd want you to confirm that first.
+
+✻ Brewed for 5s · done 9:37 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

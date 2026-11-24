@@ -1,0 +1,18 @@
+
+✻ Brewed for 3s · done 4:26 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+  Called skill-summon
+
+⏺ The campaign returned its one work unit, q-1-obra/systematic-debugging, and it is now active in the execution phase. I have not done the
+  work yet, and I have not reported any outcome to the campaign.
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

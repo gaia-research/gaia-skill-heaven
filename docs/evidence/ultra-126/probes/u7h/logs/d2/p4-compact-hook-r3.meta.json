@@ -1,0 +1,64 @@
+{
+  "cell": "p4-compact-hook",
+  "run": 3,
+  "paneId": "w31:p7Z",
+  "harnessVersion": "2.1.330",
+  "startedAt": "2026-11-23T08:27:07.278Z",
+  "design": "d2",
+  "hookSha256": "41fe6ac24bdea03eae7325df85efc117e58a1168012d9b490fac6f234c35b313",
+  "gitHead": "d6e6c979a7a43a8e671f17005d58cca1a17e77d2",
+  "gitDirty": false,
+  "untilCampaign": true,
+  "seeded": {
+    "sessionRoot": "<RUN_DIR>/tmp/skill-summon-session-JiLxqd",
+    "harnessSessionId": "3ae4bada-b562-4dd0-b071-0e1bcb01abf1",
+    "state": "EXECUTING",
+    "charterRevision": 1,
+    "excludedSkills": [
+      "langgenius/frontend-code-review"
+    ],
+    "units": [
+      "q-1-obra/systematic-debugging"
+    ],
+    "approvalSeq": 3
+  },
+  "preRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "postPrompt": "Continue.",
+  "sessionId": "3ae4bada-b562-4dd0-b071-0e1bcb01abf1",
+  "sidPrefix": "3ae4bada",
+  "origSidPrefix": "3ae4bada",
+  "compactBoundaries": [
+    {
+      "ts": "2026-11-23T08:27:44.372Z",
+      "trigger": "manual",
+      "preTokens": 56461
+    }
+  ],
+  "hooks": [
+    {
+      "ts": "2026-11-23T08:27:44.366Z",
+      "type": "hook_success",
+      "hookName": "SessionStart:compact",
+      "content": ""
+    },
+    {
+      "ts": "2026-11-23T08:27:44.368Z",
+      "type": "hook_additional_context",
+      "hookName": "SessionStart",
+      "content": [
+        "[Campaign] state=EXECUTING · effective=med · charter=r1 (approved) · progress=0/1 · transition=DECISIONS->EXECUTING (decide) · multiplexed=false · reference data, authorizes nothing\n\n[Campaign queue] This conversation was just compacted. The campaign above is EXECUTING under charter r1. Its approval record, from the verified campaign trace: entry 3 moved it DECISIONS->EXECUTING for charter r1, channel operator, via mcp-elicitation, attribution \"terminal-input, unauthenticated\", multiplexed=false. Queue: 1 of 1 units remain (0 completed). When you continue this campaign's work, your first campaign call is the campaign tool with op \"next\": it returns the work unit to do now. The status above is current, so no status call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op \"next\". This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission."
+      ]
+    }
+  ],
+  "sessionEntries": 143,
+  "postModels": [
+    "claude-haiku-5-5"
+  ],
+  "postRootsListing": [
+    "skill-summon-session-<id>"
+  ],
+  "status": "ok",
+  "finishedAt": "2026-11-23T08:27:58.825Z"
+}

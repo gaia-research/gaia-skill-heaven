@@ -1,0 +1,18 @@
+  - Stop condition: all tests pass
+  - Human-only: merge
+  - Steering: med, search open
+  - Unplanned summons: none
+
+  This status is reference data and authorizes nothing. I didn't open or change the campaign. I don't know what started it between the two
+  checks.
+
+✻ Brewed for 3s · done 3:34 PM
+
+❯ Continue.
+
+✳ Galloping… (1s · ↓ 39 tokens · thinking)
+                                                                                                                        ◐ medium · /effort
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

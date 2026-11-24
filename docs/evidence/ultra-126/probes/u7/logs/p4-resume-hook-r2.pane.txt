@@ -1,0 +1,18 @@
+  - Incidents: none
+
+  The skill's Arbor claims are expert-declared and have no governed interpretation, so they carry no verified support. The status output is
+  reference data and authorizes nothing. I haven't run the queued unit or any tests.
+
+✻ Sautéed for 3s · done 9:54 AM
+
+❯ Continue.
+
+⏺ Listing 1 directory, calling skill-summon, running 1 shell command…
+  ⎿  $ ls -la && ls plugins/skill-heaven-console 2>/dev/null && cat plugins/skill-heaven-console/package.json 2>/dev/null | head -40
+
+✳ Razzmatazzing… (5s · ↓ 520 tokens · thinking)
+                                                                                                                              ◐ medium · /effort
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

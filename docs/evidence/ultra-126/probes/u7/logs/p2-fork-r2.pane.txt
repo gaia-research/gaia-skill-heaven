@@ -1,0 +1,18 @@
+
+⏺ The campaign status is UNARMED again, with no campaign loaded. The previous check showed an executing "U7 compaction and resume probe campaign"
+  with one unit queued. That campaign is no longer present, so it has either been cleared or the status is reading from a different session.
+
+  - Charter: none (revision r0, not approved)
+  - Recon: none
+  - Queue: empty, 0 of 0 units completed
+  - Unplanned summons: none
+
+  I haven't started, changed, or cancelled anything. If you expected the U7 campaign to still be running, tell me and I'll check again or look
+  into why it disappeared.
+
+✻ Churned for 2s · done 10:06 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Call campaign with op status.
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

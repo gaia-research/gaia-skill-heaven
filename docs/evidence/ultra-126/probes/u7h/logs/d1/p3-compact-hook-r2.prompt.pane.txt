@@ -1,0 +1,18 @@
+  - Unplanned summons: none
+
+  I didn't open or decide this campaign in this session, so it was started from somewhere else. The status output says it is reference data
+  and authorizes nothing.
+
+✻ Churned for 3s · done 3:39 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+✶ Pondering… (1s · ↓ 40 tokens · thinking)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

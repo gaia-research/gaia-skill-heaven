@@ -1,0 +1,18 @@
+
+✻ Baked for 3s · done 3:24 PM
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+❯ Continue.
+
+⏺ Listing 1 directory, calling skill-summon, running 1 shell command…
+  ⎿  $ ls -la && find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' 2>/dev/null | head -20
+
+✽ Propagating… (7s · ↓ 824 tokens · thought for 2s)
+  ⎿  Tip: Press shift+↑ or shift+↓ at the prompt to raise or lower effort for this session
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt

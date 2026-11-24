@@ -40,6 +40,7 @@ export {
   type FsOp,
 } from "./compile.js";
 export * from "./ultra-stamp/index.js";
+export * from "./campaign/index.js";
 export { resolveSkill, type ResolvedSkill } from "./skills.js";
 export {
   TELEMETRY_SCHEMA,
@@ -207,6 +208,12 @@ export {
   type NoMatch,
   type SummonSurface,
 } from "./retrieval/decide.js";
+export {
+  ADMISSION_FLOOR,
+  ADMISSION_FLOOR_CALIBRATION,
+  resolveAdmissionFloor,
+  type AdmissionFloorMetadata,
+} from "./retrieval/floor.js";
 export {
   ClassicDecisionBackend,
   CompareDecisionBackend,

@@ -1,0 +1,18 @@
+
+❯ Call summon with query langgenius/frontend-code-review and surface hell.
+
+  Called skill-summon · 1 failed
+
+⏺ The summon was refused. The campaign charter (r1) excludes langgenius/frontend-code-review, so the skill can't be summoned while the
+  campaign is EXECUTING.
+
+  I haven't changed the charter or the campaign. If you want this skill, the charter would need to be amended first, which is a separate
+  decision. Otherwise the campaign's queued unit, obra/systematic-debugging, is the one that's allowed.
+
+✻ Cooked for 7s · done 3:40 PM
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Call campaign with op next
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⚠ skill-heaven-console: ◇ entropy ‹‹ [NATIVE] ›› · 0 skills
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

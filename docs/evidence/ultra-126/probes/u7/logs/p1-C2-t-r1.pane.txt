@@ -1,0 +1,19 @@
+
+ ▐▛███▛█   Claude Code v2.1.330
+▝▜██████▀  Haiku 5.5 · Claude Team
+ ▝▝   ▝▝   <RUN_DIR>/work
+
+
+❯ call probe_elicit
+
+  Called p1
+
+⏺ I called probe_elicit, and it returned {"sent": true}. That confirms the elicitation request went out to the client. The tool doesn't return the
+  client's response, so I can't tell whether a prompt was shown to you or what you answered.
+
+✻ Sautéed for 2s · done 9:35 AM
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

@@ -1,9 +1,9 @@
 // Read-only retrieval index freshness and upstream drift evaluation (#216).
 //
-// Compares the committed retrieval index (`plugins/skill-heaven/data/skill-index.json`)
-// against a canonical upstream Tree named projection (`docs/graph/named/index.json`).
-// Never mutates the index, snapshot, expansions, or floor: expansion generation
-// and floor calibration stay explicitly reviewed steps (SPEC §2.2, §3.3).
+// Compares the bundled last-resort snapshot (`plugins/skill-heaven/data/skill-index.json`)
+// against a canonical upstream Tree named projection (`docs/graph/named/index.json`)
+// so operators can track how far the bundled fallback lags behind the live canon Tree.
+// Never mutates the snapshot: index builds live in `gaia-skill-tree` (SPEC §3.3).
 
 import { createHash } from "node:crypto";
 
@@ -26,6 +26,7 @@ export const FRESHNESS_ISSUE_MARKER =
 export const FRESHNESS_FINGERPRINT_PREFIX =
   "<!-- skill-heaven:retrieval-freshness-fingerprint:" as const;
 export const FRESHNESS_ISSUE_TITLE_PREFIX = "[retrieval-freshness]" as const;
+export const FRESHNESS_TEMPLATE_VERSION = "u10-tree-published-v2" as const;
 
 export type FreshnessReason = "stale_age" | "missing_skills" | "removed_skills";
 
@@ -211,6 +212,7 @@ export function evaluateIndexFreshness({
   const stateFingerprint = createHash("sha256")
     .update(
       JSON.stringify({
+        templateVersion: FRESHNESS_TEMPLATE_VERSION,
         status,
         reasons,
         committedVersion,
@@ -326,19 +328,19 @@ export function renderFreshnessIssue(report: IndexFreshnessReport): {
     `${FRESHNESS_FINGERPRINT_PREFIX}${report.stateFingerprint} -->`,
     "## Summary",
     "",
-    "Read-only weekly retrieval freshness monitor detected that `plugins/skill-heaven/data/skill-index.json` requires a controlled refresh.",
-    "No files were modified or published automatically: expansion generation and floor calibration must stay reviewed (`docs/SPEC.md` §3.3, `docs/EVIDENCE.md`).",
+    "Read-only weekly freshness monitor detected that the bundled last-resort snapshot (`plugins/skill-heaven/data/skill-index.json`) lags behind the canon Tree.",
+    "The runtime follows the live canon Tree first; refreshing the bundled last-resort snapshot is an explicit reviewed copy from the canon Tree's published `docs/graph/arbor/skill-index.json` (`docs/SPEC.md` §3.3).",
     "",
     "## Measured state",
     "",
     "| Surface | Version | Revision | Digest | Docs | Generated |",
     "|---|---|---|---|---:|---|",
-    `| Committed index | \`${report.committed.sourceVersion ?? "—"}\` | \`${report.committed.sourceRevision ?? "—"}\` | \`${report.committed.sourceDigest.slice(0, 19)}\` | ${report.committed.docs} | \`${report.committed.generatedAt}\` |`,
+    `| Bundled snapshot | \`${report.committed.sourceVersion ?? "—"}\` | \`${report.committed.sourceRevision ?? "—"}\` | \`${report.committed.sourceDigest.slice(0, 19)}\` | ${report.committed.docs} | \`${report.committed.generatedAt}\` |`,
     `| Upstream Tree | \`${report.upstream.version ?? "—"}\` | \`${report.upstream.revision ?? "—"}\` | \`${report.upstream.digest.slice(0, 19)}\` | ${report.upstream.docs} (${report.upstream.bucketed} bucketed + ${report.upstream.awaitingClassification} awaiting) | \`${report.upstream.generatedAt ?? "—"}\` |`,
     "",
-    `- **Index age:** ${report.committed.ageDays === null ? "invalid" : `${report.committed.ageDays} days`} (threshold: ${report.thresholds.maxAgeDays} days, \`staleByAge: ${report.committed.staleByAge}\`)`,
-    `- **Missing upstream skills (unsummonable):** ${report.comparison.missingIds.length}`,
-    `- **Removed upstream skills (still ranked):** ${report.comparison.removedIds.length}`,
+    `- **Bundled snapshot age:** ${report.committed.ageDays === null ? "invalid" : `${report.committed.ageDays} days`} (threshold: ${report.thresholds.maxAgeDays} days, \`staleByAge: ${report.committed.staleByAge}\`)`,
+    `- **Missing upstream skills (absent from bundled fallback):** ${report.comparison.missingIds.length}`,
+    `- **Removed upstream skills (still in bundled fallback):** ${report.comparison.removedIds.length}`,
     `- **Stale expansion fingerprints:** ${report.comparison.staleFingerprintIds.length}`,
     `- **Trigger reasons:** ${report.reasons.map((r) => `\`${r}\``).join(", ") || "none"}`,
     "",
@@ -346,7 +348,7 @@ export function renderFreshnessIssue(report: IndexFreshnessReport): {
     "",
     formatList(report.comparison.missingIds),
     "",
-    "### Removed upstream skills (orphaned in index)",
+    "### Removed upstream skills (orphaned in bundled fallback)",
     "",
     formatList(report.comparison.removedIds),
     "",
@@ -354,22 +356,13 @@ export function renderFreshnessIssue(report: IndexFreshnessReport): {
     "",
     formatList(report.comparison.staleFingerprintIds),
     "",
-    "## Controlled refresh procedure",
+    "## Bundled last-resort snapshot refresh procedure",
     "",
     "```bash",
-    "npx tsx packages/core/scripts/snapshot-corpus.ts \\",
-    "  --source-file /path/to/named-generated.json \\",
-    `  --source-revision ${revHint} \\`,
-    `  --source-version ${verHint} \\`,
-    "  --source-workflow 'gaia-skill-tree/scripts/generateNamedIndex.py -> docs/graph/named/index.json'",
-    "npx tsx packages/core/scripts/expansion-plan.ts --emit-batches 6",
-    "# Generate missing/stale expansions into packages/core/bench/corpus/expansions.raw.jsonl",
-    "npx tsx packages/core/scripts/filter-expansions.ts --in packages/core/bench/corpus/expansions.raw.jsonl --rank-cutoff none",
-    "npx tsx packages/core/scripts/build-skill-index.ts",
-    "npx tsx packages/core/scripts/calibrate-floor.ts && npx tsx packages/core/scripts/build-skill-index.ts",
+    `# Copy the Tree-published docs/graph/arbor/skill-index.json & docs/graph/arbor/* at ${revHint}`,
+    `# into plugins/skill-heaven/data/skill-index.json and plugins/skill-heaven/data/arbor/`,
     "npx tsx packages/core/scripts/build-arbor-identity.ts --tree /path/to/gaia-skill-tree",
     "npm run build:mcp",
-    "npx tsx packages/core/bench/run.ts --calibrate",
     "```",
   ].join("\n");
 
@@ -418,7 +411,21 @@ export function planFreshnessIssueAction(
   }
 
   const existingFp = extractFreshnessFingerprint(canonical.body);
-  if (existingFp === rendered.fingerprint && canonical.title === rendered.title) {
+  const existingBody = canonical.body ?? "";
+  const procedureHeading = "## Bundled last-resort snapshot refresh procedure";
+  const renderedProcedureIndex = rendered.body.indexOf(procedureHeading);
+  const expectedProcedureSection =
+    renderedProcedureIndex >= 0
+      ? rendered.body.slice(renderedProcedureIndex)
+      : procedureHeading;
+  const hasCurrentProcedure =
+    existingBody.includes(expectedProcedureSection) &&
+    !existingBody.includes("build-skill-index.ts");
+  if (
+    existingFp === rendered.fingerprint &&
+    canonical.title === rendered.title &&
+    hasCurrentProcedure
+  ) {
     return {
       kind: "noop",
       reason: "issue_already_up_to_date",

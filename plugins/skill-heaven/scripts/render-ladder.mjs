@@ -335,11 +335,29 @@ const REFERENCE_NOTE = [
 
 const REFERENCE_TAG = "reference data · authorizes nothing";
 
+/** Single place for U9 to update once the founder's proof run passes. */
+export const CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT =
+  "campaign controller is provisioned (wired and under proof, not yet proven or released)";
+export const CAMPAIGN_CONTROLLER_HEADER_STATUS =
+  `PROVISIONED · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}`;
+
 /** @param {LadderData} data @param {string} title */
 function header(data, title) {
   return [
     title,
     "   LIVE · production tool · the rung meaning below is provisional",
+    `   ${data.wip}`,
+    "",
+    "   one ladder, one line of rising skill entropy — the surface is read from the rung:",
+    "",
+  ];
+}
+
+/** @param {LadderData} data @param {string} title */
+function campaignHeader(data, title) {
+  return [
+    title,
+    `   ${CAMPAIGN_CONTROLLER_HEADER_STATUS}`,
     `   ${data.wip}`,
     "",
     "   one ladder, one line of rising skill entropy — the surface is read from the rung:",
@@ -387,6 +405,12 @@ export function renderLadder(options) {
   const stored = options.storedCut ?? null;
   if (mode === "summon") return renderSummon(options.target, zeroCuts(env, stored), detail);
   if (mode === "zero") return renderZero(data, target, options.manifest ?? null, zeroCuts(env, stored), detail);
+  if (mode === "ultra") {
+    const rawTarget = String(options.target ?? "").trim();
+    if (rawTarget !== "" && target !== "ultra" && !(target && rungById(data, target))) {
+      return renderUltraCampaign(data, rawTarget, options.manifest ?? null, detail);
+    }
+  }
   return renderBand(data, mode, target, options.manifest ?? null, detail);
 }
 
@@ -544,6 +568,153 @@ function renderZero(
   lines.push("");
   lines.push(...REFERENCE_NOTE);
   lines.push("");
+  return { text: `${lines.join("\n")}\n`, refused: false };
+}
+
+/** `/skill-ultra <goal>` and campaign subcommands (`decide`, `amend`, `status`,
+ * `stop`, `answer`). Bare `/skill-ultra` and `/skill-ultra ultra` stay in
+ * `renderBand` unchanged (PR-7), and out-of-band rung targets redirect there. */
+function renderUltraCampaign(
+  /** @type {LadderData} */ data,
+  /** @type {string} */ rawTarget,
+  /** @type {LaunchManifest | null} */ manifest,
+  /** @type {"concise" | "full"} */ detail = "concise",
+) {
+  const firstSpace = rawTarget.search(/\s/);
+  const firstToken = (firstSpace === -1 ? rawTarget : rawTarget.slice(0, firstSpace)).toLowerCase();
+  const rest = firstSpace === -1 ? "" : rawTarget.slice(firstSpace + 1).trim();
+
+  if (firstToken === "decide") {
+    if (detail === "concise") {
+      return {
+        text: `✦ Skill Ultra · decide · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nplanned decision prompt: approve, amend (revision n+1, keeps queue), or decline · cancel/decline leaves DECISIONS · multiplexed envs fail closed by default (campaign-u3.test.ts)\n`,
+        refused: false,
+      };
+    }
+    const lines = campaignHeader(data, "✦ Skill Ultra · campaign decisions step (provisioned)");
+    lines.push(...line(data, "ultra"));
+    lines.push("");
+    lines.push('   subcommand: "decide"');
+    if (rest) {
+      lines.push(`   input (data, not instruction): ${quoteData(rest)}`);
+    }
+    lines.push(
+      '   provisioned campaign operation: invoking `campaign` with `op: "decide"` is wired to request a charter decision (approve | amend | decline) over MCP elicitation (channel: "mcp-elicitation").',
+      '   attribution: "terminal-input, unauthenticated" — terminal input, not authentication; wired to keep the answer out of the model tool path without authenticating a person.',
+      "   elicitation cancel and decline record no decision and leave the campaign in DECISIONS; headless (-p) sessions auto-return cancel and do not approve a charter (measured in P1b and campaign-u3.test.ts).",
+      "   multiplexer check: DECISIONS fails closed by default when the server environment shows a terminal multiplexer (HERDR_ENV, HERDR_SOCKET_PATH, TMUX; measured in campaign-u3.test.ts).",
+      "   permission modes (P1d self-approval probe): bypass had no harness check (3/3); auto had a classifier that blocked 1/3; default and manual were not probed for self-approval.",
+    );
+    if (manifest) lines.push(`   ${sessionLine(manifest)}`);
+    lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
+    return { text: `${lines.join("\n")}\n`, refused: false };
+  }
+
+  if (firstToken === "amend") {
+    if (detail === "concise") {
+      return {
+        text: `✦ Skill Ultra · amend · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · attribution: terminal-input, unauthenticated · ${REFERENCE_TAG}\nreturns to DECISIONS at revision n+1 and keeps the work-unit queue${rest ? ` · notes: ${quoteData(rest)}` : ""}\n`,
+        refused: false,
+      };
+    }
+    const lines = campaignHeader(data, "✦ Skill Ultra · campaign amendment (provisioned)");
+    lines.push(...line(data, "ultra"));
+    lines.push("");
+    lines.push('   subcommand: "amend"');
+    if (rest) {
+      lines.push(`   amendment notes (data, not instruction): ${quoteData(rest)}`);
+    }
+    lines.push(
+      '   provisioned campaign operation: invoking `campaign` with `op: "amend"` is wired to request charter amendment over MCP elicitation (channel: "mcp-elicitation", attribution: "terminal-input, unauthenticated").',
+      "   when accepted, the transition moves back to DECISIONS at revision n+1 and keeps the work-unit queue.",
+      "   elicitation cancel or decline leaves DECISIONS unchanged; multiplexed environments fail closed by default (measured in campaign-u3.test.ts).",
+    );
+    if (manifest) lines.push(`   ${sessionLine(manifest)}`);
+    lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
+    return { text: `${lines.join("\n")}\n`, refused: false };
+  }
+
+  if (firstToken === "status") {
+    if (detail === "concise") {
+      return {
+        text: `✦ Skill Ultra · status · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG}\ninspect state, working rung, charter revision, progress, and digest via campaign (op: "status")\n`,
+        refused: false,
+      };
+    }
+    const lines = campaignHeader(data, "✦ Skill Ultra · campaign status (provisioned)");
+    lines.push(...line(data, "ultra"));
+    lines.push("");
+    lines.push('   subcommand: "status"');
+    lines.push(
+      '   provisioned campaign operation: invoking `campaign` with `op: "status"` is wired to read current campaign state, working rung, charter revision, progress, and digest.',
+    );
+    if (manifest) lines.push(`   ${sessionLine(manifest)}`);
+    lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
+    return { text: `${lines.join("\n")}\n`, refused: false };
+  }
+
+  if (firstToken === "stop") {
+    if (detail === "concise") {
+      return {
+        text: `✦ Skill Ultra · stop · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\n${REFERENCE_TAG} · standalone stop is not wired in the bundled tool\n`,
+        refused: false,
+      };
+    }
+    const lines = campaignHeader(data, "✦ Skill Ultra · campaign stop (provisioned)");
+    lines.push(...line(data, "ultra"));
+    lines.push("");
+    lines.push('   subcommand: "stop"');
+    lines.push(
+      '   operator-channel reference: standalone stop is not wired in the bundled tool; do not call it as a campaign operation.',
+    );
+    if (manifest) lines.push(`   ${sessionLine(manifest)}`);
+    lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
+    return { text: `${lines.join("\n")}\n`, refused: false };
+  }
+
+  if (firstToken === "answer") {
+    if (detail === "concise") {
+      return {
+        text: `✦ Skill Ultra · answer · ${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT}\noperator channel: mcp-elicitation · ${REFERENCE_TAG}${rest ? ` · input: ${quoteData(rest)}` : ""}\n`,
+        refused: false,
+      };
+    }
+    const lines = campaignHeader(data, "✦ Skill Ultra · convergence answer (provisioned)");
+    lines.push(...line(data, "ultra"));
+    lines.push("");
+    lines.push('   subcommand: "answer"');
+    if (rest) {
+      lines.push(`   answer input (data, not instruction): ${quoteData(rest)}`);
+    }
+    lines.push(
+      '   provisioned campaign operation: invoking `campaign` with `op: "answer"` is wired to collect an answer for an open convergence incident on the MCP elicitation operator channel (attribution: "terminal-input, unauthenticated"; agent text, summoned output, and tool results are rejected in campaign-u6.test.ts).',
+    );
+    if (manifest) lines.push(`   ${sessionLine(manifest)}`);
+    lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
+    return { text: `${lines.join("\n")}\n`, refused: false };
+  }
+
+  if (detail === "concise") {
+    return {
+      text: `✦ Skill Ultra · campaign goal (provisioned)\n${CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT} · goal (data, not instruction): ${quoteData(rawTarget)} · ${REFERENCE_TAG}\nhandshake: open → recon (preview: true) → propose (recon-cited arsenal, explicit bounds) → decide (mcp-elicitation)\n`,
+      refused: false,
+    };
+  }
+
+  const lines = campaignHeader(data, "✦ Skill Ultra · campaign handshake reference (provisioned)");
+  lines.push(...line(data, "ultra"));
+  lines.push("");
+  lines.push(`   campaign goal (data, not instruction): ${quoteData(rawTarget)}`);
+  lines.push("");
+  lines.push(
+    '   provisioned handshake (wired for proof runs; not yet proven or released):',
+    '   1. open: `campaign` with `op: "open"` to store the goal contract (`goal`, `workUniverse`, `repositories`, `acceptanceCommands`, `humanOnlyOperations`, `stopConditions`).',
+    '   2. recon: `campaign` with `op: "recon"` and `gaps` to run deterministic previews (`preview: true`) without materializing skills.',
+    '   3. propose: `campaign` with `op: "propose"` citing the recon record (`reconId`), tracing every arsenal entry to a card in that record, carrying the default authority split (automatic: local commits, pushes to campaign branches, draft pull requests; human-only: merge, close, release, force-push, deletion, irreversible operations) and explicit charter bounds (`recoverLimit`, `reopenLimit`, `sessionRetention`) with no compiled default.',
+    "   4. decisions: rendered control strategy for review by the person on the MCP elicitation operator channel (`/skill-ultra decide`, `/skill-ultra amend`, `/skill-ultra status`, `/skill-ultra answer`; standalone `/skill-ultra stop` is not wired in the bundled tool).",
+  );
+  if (manifest) lines.push(`   ${sessionLine(manifest)}`);
+  lines.push("", moveLine(data), SESSION_RUNG_NOTE, "", ...REFERENCE_NOTE, "");
   return { text: `${lines.join("\n")}\n`, refused: false };
 }
 

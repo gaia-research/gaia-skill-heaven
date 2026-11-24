@@ -154,7 +154,7 @@ function controllerSegments(controller, opts = { progress: true }) {
 function statusLevels(status, mode) {
   if (mode === "off") return [];
   const ultra = isUltra(status);
-  const controller = ultra ? status.controller : { kind: "not-selected" };
+  const controller = ultra || status.controller.kind === "reported" ? status.controller : { kind: "not-selected" };
   const skills = [SEP, seg(skillsText(status.skills, false), "ink")];
   const summons = status.summons === null ? [] : [seg(" / ", "dim"), seg(`${status.summons} ${status.summons === 1 ? "summon" : "summons"}`, "dim")];
   const arrival = status.lastArrival ? [SEP, seg(`+${sanitizeDisplay(status.lastArrival, 32)}`, "ink")] : [];
@@ -312,7 +312,7 @@ function selectionFromCommand(text) {
 function withReading(status, reading) {
   const ultra = reading.kind === "selected" && reading.rung === "ultra";
   const boot = status.boot ?? (status.reading.kind === "selected" || status.reading.kind === "unknown" ? void 0 : status.reading);
-  const controller = ultra ? status.controller.kind === "reported" ? status.controller : { kind: "unavailable" } : { kind: "not-selected" };
+  const controller = ultra ? status.controller.kind === "reported" ? status.controller : { kind: "unavailable" } : status.controller.kind === "reported" && status.controller.source === "campaign" ? status.controller : { kind: "not-selected" };
   return { ...status, reading, controller, ...boot ? { boot } : {} };
 }
 function directionFromSurface(surface) {
@@ -634,10 +634,13 @@ var HARNESS_PATHS = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.1",
+          version: "0.1.2",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
-          notes: ["/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied."],
-          reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change"],
+          notes: [
+            "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
+            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest may carry skill ids from unplanned summons and is cut at 2000 characters. When the campaign is executing under an approved charter, a fixed queue note follows it: it states the approval record from the verified trace and the units remaining, names op next as the first campaign call when the agent continues, and grants nothing."
+          ],
+          reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
           writes: ["nothing to disk", "session-only $.state"],
           network: "none of its own; /lens calls the bundled summon tool, which fetches the skill source",
           disable: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven"
@@ -852,6 +855,7 @@ function initialConsoleState() {
     agentIdsSeen: false,
     selectedFrom: null,
     hostVersion: null,
+    summonLog: "available",
     seq: 0,
     awake: false
   };
@@ -1180,6 +1184,7 @@ function timeLabel(at) {
 }
 var EVIDENCE_LEGEND = "Evidence: observed = this console saw it \xB7 reported = the summon engine said so \xB7 inferred = derived here \xB7 unknown = no source.";
 function sessionView(state, projection2) {
+  const summonsUnknown = state.summonLog === "unavailable" || state.status.summons === null;
   const entries = [...state.entries].reverse().map((entry) => {
     const meta = [
       timeLabel(entry.event.at),
@@ -1190,7 +1195,8 @@ function sessionView(state, projection2) {
   });
   return {
     notConnected: state.status.summonTool === "not-connected",
-    empty: entries.length === 0 ? `Nothing summoned yet. Try ${qualifyCommand("/summon", projection2.commandPrefix)} <need>${projection2.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection2)} <need>`}.` : null,
+    summonsUnknown,
+    empty: entries.length === 0 ? summonsUnknown ? "Summon log unavailable \u2014 summon count unknown." : `Nothing summoned yet. Try ${qualifyCommand("/summon", projection2.commandPrefix)} <need>${projection2.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection2)} <need>`}.` : null,
     entries,
     legend: EVIDENCE_LEGEND
   };
@@ -1222,6 +1228,15 @@ function scopeView(state, harness) {
   const ultra = readingRung(reading) === "ultra";
   const skills = state.status.skills;
   const rungObservable = projection2.observes.rung !== "unavailable";
+  const controller = state.status.controller;
+  const reportedSummary = controller.kind === "reported" ? [
+    sanitizeDisplay(controller.state, 24),
+    controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
+    controller.progress ? `${controller.progress.completed}/${controller.progress.total}` : null
+  ].filter(Boolean).join(" \xB7 ") : null;
+  const controllerSummary = controller.kind === "reported" ? `${controller.source === "campaign" ? "campaign" : "controller"} ${reportedSummary}` : controller.kind === "fixture" ? `fixture ${sanitizeDisplay(controller.state, 24)}` : "Ultra unavailable";
+  const selectedUltraValue = controller.kind === "reported" ? `rung ULTRA \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 ${controller.source === "campaign" ? "campaign reported" : "controller reported"} \xB7 not enforced` : controller.kind === "fixture" ? "rung ULTRA \xB7 fixture controller" : "rung ULTRA \xB7 controller unavailable";
+  const ultraCopy = controller.kind === "reported" ? `Skill Ultra \xB7 provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.` : controller.kind === "fixture" ? "Skill Ultra \xB7 fixture controller state (design state only)." : ULTRA_COPY;
   const rows = [
     {
       label: "can see",
@@ -1240,9 +1255,14 @@ function scopeView(state, harness) {
     },
     {
       label: "selected",
-      value: rung === null ? rungObservable ? "none \u2014 no rung selected in this session" : "unknown \u2014 this host does not let the console see which rung command you typed" : ultra ? "rung ULTRA \xB7 controller unavailable" : `rung ${rung.toUpperCase()} \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 not enforced`,
+      value: rung === null ? rungObservable ? "none \u2014 no rung selected in this session" : "unknown \u2014 this host does not let the console see which rung command you typed" : ultra ? selectedUltraValue : `rung ${rung.toUpperCase()} \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 not enforced`,
       evidence: rung === null ? "unknown" : "observed"
     },
+    ...controller.kind === "reported" ? [{
+      label: controller.source === "campaign" ? "campaign" : "controller",
+      value: reportedSummary,
+      evidence: "reported"
+    }] : [],
     { label: "allowed", value: "/summon by hand: yes \xB7 zero cut: temporary (default)", evidence: "reported" },
     {
       label: "keep small",
@@ -1253,7 +1273,8 @@ function scopeView(state, harness) {
   return {
     rows,
     note: rung !== null && !ultra ? `You selected ${rung.toUpperCase()}. Skill Heaven does not enforce a rung. Heaven only suggests; Hell, once you typed /skill-hell, may summon on its own.` : null,
-    ultra: ultra ? ULTRA_COPY : null,
+    ultra: ultra ? ultraCopy : null,
+    controllerSummary,
     rungControls: [
       { label: sp("/skill-heaven low"), kind: "prefill", text: "/skill-heaven low" },
       { label: sp("/skill-hell high"), kind: "prefill", text: "/skill-hell high" },
@@ -1276,6 +1297,7 @@ function agentLine(state, agent) {
   return `${word} \xB7 ${mine.length === 0 ? "no skills" : `${mine.length} ${mine.length === 1 ? "summon" : "summons"}`}${skills > 0 && skills !== mine.length ? ` (${skills} skills)` : ""}`;
 }
 function flowView(state, projection2) {
+  const summonsUnknown = state.summonLog === "unavailable" || state.status.summons === null;
   const mainSummons = state.entries.filter((e) => e.agent === null && e.event.kind === "summoned");
   const mainInContext = mainSummons.reduce(
     (n, e) => n + (e.event.kind === "summoned" ? e.event.skills.filter((s) => s.stage === "in-context").length : 0),
@@ -1284,10 +1306,10 @@ function flowView(state, projection2) {
   const shown = state.agents.slice(0, FLOW_VISIBLE_LIMIT);
   const more = Math.max(0, state.agents.length - shown.length);
   const readsKnown = projection2.observes.read !== "unavailable";
-  const mainLine = `${mainSummons.length} ${mainSummons.length === 1 ? "summon" : "summons"} \xB7 ${readsKnown ? `${mainInContext} in context` : "reads not observed"}`;
+  const mainLine = summonsUnknown ? `summons unknown \xB7 ${readsKnown ? "in-context count unknown" : "reads not observed"}` : `${mainSummons.length} ${mainSummons.length === 1 ? "summon" : "summons"} \xB7 ${readsKnown ? `${mainInContext} in context` : "reads not observed"}`;
   const noAgents = projection2.observes.agents === "unavailable";
   return {
-    main: { summons: mainSummons.length, inContext: mainInContext, line: mainLine },
+    main: summonsUnknown ? { summons: null, inContext: null, line: mainLine } : { summons: mainSummons.length, inContext: mainInContext, line: mainLine },
     agents: shown.map((agent, i) => ({
       label: sanitizeDisplay(agent.label, 64),
       line: agentLine(state, agent),
@@ -1391,8 +1413,8 @@ function briefConsole(view, which) {
   const summaries = {
     status: view.status.compact,
     lens: `Lens \xB7 ${draft ? "Preview handoff ready \xB7 no result observed" : firstLens}`,
-    session: `Session \xB7 ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : "no receipts available"}`,
-    scope: `Scope \xB7 ${rung} \xB7 Ultra unavailable`,
+    session: `Session \xB7 ${view.session.entries.length ? `${view.session.entries.length} recent receipts` : view.session.summonsUnknown ? "summon log unavailable (count unknown)" : "no receipts available"}`,
+    scope: `Scope \xB7 ${rung} \xB7 ${view.scope.controllerSummary}`,
     flow: `Flow \xB7 ${view.flow.telemetryNote ? "agent ids not observed" : `${view.flow.agents.length + view.flow.more} reported agents`}`,
     trust: "Trust \xB7 read-only projection"
   };
