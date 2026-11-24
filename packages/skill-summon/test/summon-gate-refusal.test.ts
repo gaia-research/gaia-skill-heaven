@@ -88,6 +88,17 @@ describe("a summon refused by the gate before materializing (/code-review round 
     await expect(access(join(active.root, SUMMON_LOG_FILE))).rejects.toThrow();
   });
 
+  it("a gate refusal over a no-match lists no candidate as refused (round 2, nit 3)", async () => {
+    const service = new GaiaService(new InMemoryGaiaRegistrySource(documents));
+    const outcome = await summon(service, await session(), {
+      query: "run the test suite",
+      surface: "any",
+      onBeforeMaterialize: () => ({ allow: false, reason: "charter excludes it" }),
+    });
+    expect(outcome.noMatch?.reason).toBe("all_filtered");
+    expect(outcome.skipped).toEqual([]);
+  });
+
   it("an allowed gate over a no-match adds no refusal", async () => {
     const service = new GaiaService(new InMemoryGaiaRegistrySource(documents));
     const outcome = await summon(service, await session(), {

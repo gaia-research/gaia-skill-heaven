@@ -581,7 +581,10 @@ export async function summon(
         // call is deliberately NOT appended to summon-log.jsonl: that log counts
         // summon calls (the statusline and status adapters read it), and the
         // campaign gate's contract is that a refused call leaves no log line.
-        const refused = decision.admitted[0]?.doc ?? topRanked?.doc;
+        // Only an admitted candidate can have been refused by the gate: on a
+        // no-match the outcome already says why nothing was offered, and the
+        // top-ranked hit was never a candidate.
+        const refused = decision.admitted[0]?.doc;
         return {
           ...noMatchOutcome(),
           margin: decision.admitted.length > 0 ? decision.margin : 0,
