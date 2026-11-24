@@ -49,6 +49,27 @@ import { VERSION } from "./version.js";
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 20;
 const DEFAULT_MAX_DATA_AGE_MS = 72 * 60 * 60 * 1_000;
+/** How long a resolved default-Tree index (and its Arbor read) is reused in process. */
+export const DEFAULT_TREE_MEMO_TTL_MS = 10 * 60 * 1_000;
+
+/** `SKILL_TREE_MEMO_TTL_MS`: a non-negative integer; 0 turns the in-process copy off. */
+export function parseTreeMemoTtlMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.SKILL_TREE_MEMO_TTL_MS?.trim();
+  if (!raw) return DEFAULT_TREE_MEMO_TTL_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_TREE_MEMO_TTL_MS;
+  return Math.floor(parsed);
+}
+
+type TreeIndexMemo = {
+  /** When the held value was resolved (or a refresh last failed). */
+  at: number;
+  /** The first resolution; later readers await it instead of starting another. */
+  pending: Promise<ResolvedIndex>;
+  /** Set once resolved: served immediately, even past the TTL, while a refresh runs. */
+  value?: ResolvedIndex | undefined;
+  refreshing?: Promise<void> | undefined;
+};
 
 export type GaiaServiceOptions = {
   now?: () => Date;
@@ -73,6 +94,14 @@ export type GaiaServiceOptions = {
   timeoutMs?: number | undefined;
   localTreePath?: string | undefined;
   treeCache?: TreeCache | undefined;
+  /**
+   * In-process reuse of the default Tree index and its Arbor publication
+   * (defaults to `SKILL_TREE_MEMO_TTL_MS`, else 10 minutes; 0 disables). Within
+   * the TTL a summon touches no network; past it the held copy is still served
+   * at once and one background refresh replaces it on success, so a dead
+   * network never adds latency after the first resolution.
+   */
+  treeMemoTtlMs?: number | undefined;
 };
 
 type ScoredResult = SearchResultItem & { score: number };
@@ -92,6 +121,9 @@ export class GaiaService {
   readonly #timeoutMs: number | undefined;
   readonly #localTreePath: string | undefined;
   readonly #treeCache: TreeCache | undefined;
+  readonly #treeMemoTtlMs: number;
+  #treeIndexMemo: TreeIndexMemo | undefined;
+  readonly #arborMemo = new WeakMap<ResolvedIndex, Promise<ResolveArborResult>>();
 
   constructor(source: GaiaRegistrySource, options: GaiaServiceOptions = {}) {
     this.#source = source;
@@ -106,6 +138,8 @@ export class GaiaService {
     this.#timeoutMs = options.timeoutMs;
     this.#localTreePath = options.localTreePath;
     this.#treeCache = options.treeCache;
+    this.#treeMemoTtlMs =
+      options.treeMemoTtlMs ?? parseTreeMemoTtlMs(options.env ?? process.env);
   }
 
   /**
@@ -161,15 +195,17 @@ export class GaiaService {
         });
       }
       if (this.#source instanceof HttpGaiaRegistrySource) {
-        return this.#decorateInstallability(
-          await resolveIndex({
-            env: this.#env,
-            fetchFn: this.#fetchFn,
-            timeoutMs: this.#timeoutMs,
-            localTreePath: this.#localTreePath,
-            treeCache: this.#treeCache,
-            now: this.#now,
-          }),
+        return this.#memoizedTreeIndex(async () =>
+          this.#decorateInstallability(
+            await resolveIndex({
+              env: this.#env,
+              fetchFn: this.#fetchFn,
+              timeoutMs: this.#timeoutMs,
+              localTreePath: this.#localTreePath,
+              treeCache: this.#treeCache,
+              now: this.#now,
+            }),
+          ),
         );
       }
     }
@@ -198,6 +234,77 @@ export class GaiaService {
    * `(a) -> (b) -> (c) -> (d)` order for canonical Tree indexes.
    */
   async resolveArbor(resolved: ResolvedIndex): Promise<ResolveArborResult> {
+    // The held default-Tree index object is reused for the TTL, and so is the
+    // Arbor publication read for it: keyed by object identity, it is dropped
+    // with the index it describes.
+    const held = this.#arborMemo.get(resolved);
+    if (held) return held;
+    const pending = this.#resolveArborUncached(resolved);
+    if (this.#isHeldTreeIndex(resolved)) {
+      this.#arborMemo.set(resolved, pending);
+      pending.catch(() => this.#arborMemo.delete(resolved));
+    }
+    return pending;
+  }
+
+  #isHeldTreeIndex(resolved: ResolvedIndex): boolean {
+    return this.#treeIndexMemo?.value === resolved;
+  }
+
+  /**
+   * At most one blocking resolution per process; past the TTL the held copy is
+   * served immediately while a single background refresh (index, then its
+   * Arbor read) runs, and replaces it only on success.
+   */
+  #memoizedTreeIndex(load: () => Promise<ResolvedIndex>): Promise<ResolvedIndex> {
+    if (this.#treeMemoTtlMs <= 0) return load();
+    const nowMs = this.#now().getTime();
+    const memo = this.#treeIndexMemo;
+    if (memo === undefined) {
+      const pending = load();
+      const entry: TreeIndexMemo = { at: nowMs, pending };
+      this.#treeIndexMemo = entry;
+      pending.then(
+        (value) => {
+          entry.value = value;
+        },
+        () => {
+          if (this.#treeIndexMemo === entry) this.#treeIndexMemo = undefined;
+        },
+      );
+      return pending;
+    }
+    if (memo.value === undefined) return memo.pending;
+    if (nowMs - memo.at >= this.#treeMemoTtlMs && memo.refreshing === undefined) {
+      memo.refreshing = (async () => {
+        try {
+          const fresh = await load();
+          // Read its Arbor before swapping, so the next summon pays no network.
+          const arbor = this.#resolveArborUncached(fresh);
+          await arbor;
+          this.#arborMemo.set(fresh, arbor);
+          this.#treeIndexMemo = {
+            at: this.#now().getTime(),
+            pending: Promise.resolve(fresh),
+            value: fresh,
+          };
+        } catch {
+          // Keep serving the held copy; try again after another TTL.
+          memo.at = this.#now().getTime();
+        } finally {
+          memo.refreshing = undefined;
+        }
+      })();
+    }
+    return Promise.resolve(memo.value);
+  }
+
+  /** Test seam: settles once the background refresh (if any) has finished. */
+  async settleTreeRefreshForTest(): Promise<void> {
+    await this.#treeIndexMemo?.refreshing;
+  }
+
+  async #resolveArborUncached(resolved: ResolvedIndex): Promise<ResolveArborResult> {
     const isTestDoubleSource =
       !(this.#source instanceof HttpGaiaRegistrySource) &&
       !(this.#source instanceof GithubFleetSource) &&
