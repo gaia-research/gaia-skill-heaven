@@ -20853,6 +20853,18 @@ async function isCampaignClaimPresentReadOnly(sessionRoot) {
   }
   return "absent";
 }
+async function hasExistingSessionClaimForRealRoot(realSessionRoot, tempRoot) {
+  const rootClaimPath = path.join(realSessionRoot, ROOT_SESSION_CLAIM_FILE);
+  try {
+    await lstat(rootClaimPath);
+    return true;
+  } catch (error2) {
+    if (error2.code !== "ENOENT") {
+      return true;
+    }
+  }
+  return hasExistingExternalSessionClaimForRealRoot(realSessionRoot, tempRoot);
+}
 function isSymlinkOrUnsafeClaimPathError(error2) {
   return error2 instanceof Error && (error2.message.includes("traverses a symlink") || error2.message.includes("traverses a non-directory") || error2.message.includes("resolves outside"));
 }
@@ -25005,6 +25017,7 @@ var SESSION_DIR_PREFIX = "skill-summon-session-";
 var SESSION_INDEX_DIR_PREFIX = "skill-summon-index-v1";
 var MANIFEST_FILE = "session.json";
 var CAMPAIGN_PAUSE_FILE = "pause.json";
+var DEFAULT_SESSION_TTL_HOURS = 4;
 var MAX_INDEX_ENTRY_BYTES = 64 * 1024;
 var MAX_INDEX_ROOTS_PER_ID = 16;
 var HARNESS_SESSION_ID_ENV_VARS = Object.freeze([
@@ -25734,6 +25747,234 @@ async function findIndexedDeadSession(tempRoot, harnessSessionId) {
   matches2.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
   return matches2[0].root;
 }
+async function evaluateRetentionDecision(sessionRoot, manifest, mtimeMs, paused, ttlHours, nowMs, dryRun) {
+  if (paused.kind === "preserve") {
+    return { kind: "preserve", needsPauseWrite: false };
+  }
+  const createdAt = manifest ? Date.parse(manifest.createdAt) : Number.NaN;
+  let startedAt = Number.isFinite(createdAt) ? createdAt : mtimeMs;
+  let effectiveTtlHours = ttlHours;
+  let needsPauseWrite = false;
+  if (paused.kind === "paused") {
+    if (manifest === void 0) {
+      return { kind: "preserve", needsPauseWrite: false };
+    }
+    const pauseBoundary = await resolvePauseBoundaryMs(
+      sessionRoot,
+      manifest.pid,
+      manifest.ownerGeneration,
+      paused.recordSha256,
+      nowMs,
+      dryRun
+    );
+    if (pauseBoundary.kind === "preserve") {
+      return { kind: "preserve", needsPauseWrite: false };
+    }
+    startedAt = pauseBoundary.boundaryMs;
+    effectiveTtlHours = paused.retentionHours;
+    needsPauseWrite = pauseBoundary.needsMutation;
+  }
+  const ageHours = Math.max(0, (nowMs - startedAt) / 36e5);
+  if (ageHours < effectiveTtlHours) {
+    return { kind: "preserve", needsPauseWrite };
+  }
+  return { kind: "reap", ageHours, needsPauseWrite };
+}
+async function reapSessions(opts = {}) {
+  const dryRun = opts.dryRun ?? false;
+  const ttlHours = opts.ttlHours ?? sessionTtlHours();
+  if (!Number.isFinite(ttlHours) || ttlHours < 0) {
+    throw new Error(
+      `Session TTL must be a non-negative number, got: ${ttlHours}`
+    );
+  }
+  const root = opts.tempRoot ?? tmpdir2();
+  const excluded = new Set(
+    (opts.excludeRoots ?? []).map((item) => path3.resolve(item))
+  );
+  const now = (opts.now ?? /* @__PURE__ */ new Date()).getTime();
+  const candidates = [];
+  const liveProtected = [];
+  let entries;
+  try {
+    entries = await readdir(root, { withFileTypes: true });
+  } catch (error2) {
+    throw new Error(
+      `Could not scan session roots in ${root}: ${errorMessage(error2)}`
+    );
+  }
+  let scanned = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith(SESSION_DIR_PREFIX))
+      continue;
+    const sessionRoot = path3.join(root, entry.name);
+    if (excluded.has(path3.resolve(sessionRoot))) continue;
+    scanned++;
+    const prelimManifest = await readManifestSafely(sessionRoot);
+    if (prelimManifest?.pid !== void 0 && isProcessLive(prelimManifest.pid)) {
+      liveProtected.push(sessionRoot);
+      continue;
+    }
+    let prelimStat;
+    try {
+      prelimStat = await lstat3(sessionRoot);
+    } catch (error2) {
+      if (isConcurrentRemoval(error2)) continue;
+      throw error2;
+    }
+    if (prelimStat.isSymbolicLink() || !prelimStat.isDirectory()) {
+      continue;
+    }
+    const prelimPaused = await loadPausedCampaignRetention(sessionRoot);
+    const prelimDecision = await evaluateRetentionDecision(
+      sessionRoot,
+      prelimManifest,
+      prelimStat.mtimeMs,
+      prelimPaused,
+      ttlHours,
+      now,
+      true
+    );
+    if (dryRun) {
+      if (prelimDecision.kind !== "reap") continue;
+      let realSessionRoot;
+      try {
+        realSessionRoot = await realpath3(sessionRoot);
+      } catch (error2) {
+        if (isConcurrentRemoval(error2)) continue;
+        throw error2;
+      }
+      if (await hasExistingSessionClaimForRealRoot(realSessionRoot, root)) {
+        continue;
+      }
+      let bytes = 0;
+      try {
+        bytes = await directorySize(sessionRoot);
+      } catch (error2) {
+        if (isConcurrentRemoval(error2)) continue;
+        throw error2;
+      }
+      candidates.push({
+        root: sessionRoot,
+        ageHours: prelimDecision.ageHours,
+        bytes
+      });
+      continue;
+    }
+    if (!prelimDecision.needsPauseWrite && prelimDecision.kind !== "reap") {
+      continue;
+    }
+    const claimAttempt = await acquireSessionClaim(sessionRoot, root, "gc");
+    if (claimAttempt.status !== "acquired") {
+      continue;
+    }
+    try {
+      let sessionStat;
+      try {
+        sessionStat = await lstat3(sessionRoot);
+      } catch (error2) {
+        if (isConcurrentRemoval(error2)) continue;
+        throw error2;
+      }
+      if (sessionStat.isSymbolicLink() || !sessionStat.isDirectory()) {
+        continue;
+      }
+      const manifest = await readManifestSafely(sessionRoot);
+      if (manifest?.pid !== void 0 && isProcessLive(manifest.pid)) {
+        liveProtected.push(sessionRoot);
+        continue;
+      }
+      const paused = await loadPausedCampaignRetention(
+        sessionRoot,
+        createCampaignStoreClaimBorrow(claimAttempt)
+      );
+      const decision = await evaluateRetentionDecision(
+        sessionRoot,
+        manifest,
+        sessionStat.mtimeMs,
+        paused,
+        ttlHours,
+        now,
+        false
+      );
+      if (decision.kind !== "reap") continue;
+      let bytes = 0;
+      try {
+        bytes = await directorySize(sessionRoot);
+      } catch (error2) {
+        if (isConcurrentRemoval(error2)) continue;
+        throw error2;
+      }
+      try {
+        await quarantineAndRemoveSessionRoot(sessionRoot);
+      } catch (error2) {
+        if (isConcurrentRemoval(error2)) continue;
+        throw error2;
+      }
+      candidates.push({ root: sessionRoot, ageHours: decision.ageHours, bytes });
+      if (manifest?.harnessSessionId !== void 0) {
+        await removeSessionFromIndex(
+          root,
+          manifest.harnessSessionId,
+          sessionRoot
+        ).catch(() => {
+        });
+      }
+    } finally {
+      await claimAttempt.release();
+    }
+  }
+  return {
+    dryRun,
+    ttlHours,
+    scanned,
+    candidates,
+    reclaimedBytes: candidates.reduce((total, item) => total + item.bytes, 0),
+    liveProtected
+  };
+}
+async function loadPausedCampaignRetention(sessionRoot, claimBorrow) {
+  const campaignDir = path3.join(sessionRoot, CAMPAIGN_DIR_NAME);
+  let campaignStat;
+  try {
+    campaignStat = await lstat3(campaignDir);
+  } catch (error2) {
+    if (error2.code === "ENOENT") {
+      return { kind: "absent" };
+    }
+    return { kind: "preserve" };
+  }
+  if (campaignStat.isSymbolicLink() || !campaignStat.isDirectory()) {
+    return { kind: "preserve" };
+  }
+  let store;
+  try {
+    store = await CampaignStore.load(sessionRoot, {
+      refreshStatus: false,
+      ...claimBorrow === void 0 ? {} : { claimBorrow }
+    });
+  } catch {
+    return { kind: "preserve" };
+  }
+  if (!store.hasTrace) {
+    return { kind: "absent" };
+  }
+  if (store.corrupted || !store.recordSha256) {
+    return { kind: "preserve" };
+  }
+  const state2 = store.state;
+  if (state2.approved && state2.charter !== null && (state2.state === CampaignStates.executing || state2.state === CampaignStates.convergence)) {
+    if (!Number.isFinite(state2.charter.sessionRetention) || state2.charter.sessionRetention < 0) {
+      return { kind: "preserve" };
+    }
+    return {
+      kind: "paused",
+      retentionHours: state2.charter.sessionRetention,
+      recordSha256: store.recordSha256
+    };
+  }
+  return { kind: "not_paused" };
+}
 async function quarantineAndRemoveSessionRoot(sessionRoot) {
   const parentDir = path3.dirname(path3.resolve(sessionRoot));
   const quarantinePath = path3.join(
@@ -25759,6 +26000,153 @@ async function clearPauseBoundary(sessionRoot) {
     );
   }
   await rm3(pausePath, { force: true });
+}
+async function resolvePauseBoundaryMs(sessionRoot, expectedPid, expectedOwnerGeneration, expectedRecordSha256, nowMs, dryRun) {
+  const pausePath = path3.join(sessionRoot, CAMPAIGN_DIR_NAME, CAMPAIGN_PAUSE_FILE);
+  try {
+    await assertConfinedPath(sessionRoot, pausePath, "Campaign pause boundary");
+  } catch {
+    return { kind: "preserve" };
+  }
+  let stat5;
+  try {
+    stat5 = await lstat3(pausePath);
+  } catch (error2) {
+    if (error2.code === "ENOENT") {
+      if (!dryRun) {
+        try {
+          await writePauseBoundary(
+            pausePath,
+            expectedPid,
+            expectedOwnerGeneration,
+            expectedRecordSha256,
+            nowMs
+          );
+        } catch {
+          return { kind: "preserve" };
+        }
+      }
+      return { kind: "boundary", boundaryMs: nowMs, needsMutation: true };
+    }
+    return { kind: "preserve" };
+  }
+  if (stat5.isSymbolicLink() || !stat5.isFile()) {
+    return { kind: "preserve" };
+  }
+  let raw;
+  try {
+    raw = await readFile(pausePath, "utf8");
+  } catch {
+    return { kind: "preserve" };
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      if (!dryRun) {
+        try {
+          await writePauseBoundary(
+            pausePath,
+            expectedPid,
+            expectedOwnerGeneration,
+            expectedRecordSha256,
+            nowMs
+          );
+        } catch {
+          return { kind: "preserve" };
+        }
+      }
+      return { kind: "boundary", boundaryMs: nowMs, needsMutation: true };
+    }
+    const obj = parsed;
+    const pausedAtMs = typeof obj.pausedAt === "string" ? Date.parse(obj.pausedAt) : Number.NaN;
+    const objOwnerGen = typeof obj.ownerGeneration === "string" && obj.ownerGeneration.trim().length > 0 ? obj.ownerGeneration : void 0;
+    const hasValidOwnerGenField = obj.ownerGeneration === void 0 || objOwnerGen !== void 0;
+    const ownerGenMatches = hasValidOwnerGenField && objOwnerGen === expectedOwnerGeneration;
+    if (!Number.isFinite(pausedAtMs) || pausedAtMs > nowMs || obj.pid !== expectedPid || obj.recordSha256 !== expectedRecordSha256 || !ownerGenMatches) {
+      if (!dryRun) {
+        try {
+          await writePauseBoundary(
+            pausePath,
+            expectedPid,
+            expectedOwnerGeneration,
+            expectedRecordSha256,
+            nowMs
+          );
+        } catch {
+          return { kind: "preserve" };
+        }
+      }
+      return { kind: "boundary", boundaryMs: nowMs, needsMutation: true };
+    }
+    return { kind: "boundary", boundaryMs: pausedAtMs, needsMutation: false };
+  } catch {
+    if (!dryRun) {
+      try {
+        await writePauseBoundary(
+          pausePath,
+          expectedPid,
+          expectedOwnerGeneration,
+          expectedRecordSha256,
+          nowMs
+        );
+      } catch {
+        return { kind: "preserve" };
+      }
+    }
+    return { kind: "boundary", boundaryMs: nowMs, needsMutation: true };
+  }
+}
+async function writePauseBoundary(pausePath, pid, ownerGeneration, recordSha256, nowMs) {
+  const campaignDir = path3.dirname(pausePath);
+  const tmpPath = path3.join(
+    campaignDir,
+    `.${CAMPAIGN_PAUSE_FILE}.tmp-${process.pid}-${randomUUID2()}`
+  );
+  const payload = {
+    pausedAt: new Date(nowMs).toISOString(),
+    pid,
+    ...ownerGeneration === void 0 ? {} : { ownerGeneration },
+    recordSha256
+  };
+  let renamed = false;
+  try {
+    await writeFile2(tmpPath, `${JSON.stringify(payload, null, 2)}
+`, {
+      encoding: "utf8",
+      mode: 384,
+      flag: "wx"
+    });
+    try {
+      const targetStat = await lstat3(pausePath);
+      if (targetStat.isSymbolicLink() || !targetStat.isFile()) {
+        throw new Error(
+          `Campaign pause boundary must be a regular file: ${pausePath}`
+        );
+      }
+    } catch (error2) {
+      if (error2.code !== "ENOENT") {
+        throw error2;
+      }
+    }
+    await rename2(tmpPath, pausePath);
+    renamed = true;
+  } finally {
+    if (!renamed) {
+      await rm3(tmpPath, { force: true }).catch(() => {
+      });
+    }
+  }
+}
+function sessionTtlHours() {
+  const configured = process.env.SKILL_SUMMON_TTL_HOURS;
+  if (configured === void 0) return DEFAULT_SESSION_TTL_HOURS;
+  const value = Number(configured);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new Error(
+      `SKILL_SUMMON_TTL_HOURS must be a non-negative number, got: ${configured}`
+    );
+  }
+  return value;
 }
 async function readManifestSafely(root) {
   try {
@@ -25798,6 +26186,27 @@ function hasProvenDeadPid(pid) {
   } catch (error2) {
     return error2.code === "ESRCH";
   }
+}
+function isProcessLive(pid) {
+  if (!isValidPid(pid)) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error2) {
+    const code = error2.code;
+    if (code === "ESRCH") return false;
+    return true;
+  }
+}
+async function directorySize(root, isRoot = true) {
+  const target = await lstat3(root);
+  if (!target.isDirectory()) return target.size;
+  let bytes = 0;
+  for (const entry of await readdir(root)) {
+    if (isRoot && entry === ROOT_SESSION_CLAIM_FILE) continue;
+    bytes += await directorySize(path3.join(root, entry), false);
+  }
+  return bytes;
 }
 function isConcurrentRemoval(error2) {
   const code = error2?.code;
@@ -26385,6 +26794,14 @@ import { lstat as lstat5, readdir as readdir3 } from "node:fs/promises";
 import { homedir as homedir2 } from "node:os";
 import path6 from "node:path";
 import { fileURLToPath as fileURLToPath2, pathToFileURL } from "node:url";
+
+// packages/skill-summon/src/data/consumer-floor.ts
+function withConsumerAdmissionFloor(index) {
+  const stats = { ...index.stats };
+  delete stats.floor;
+  delete stats.floorCalibration;
+  return { ...index, stats };
+}
 
 // node_modules/zod/v3/external.js
 var external_exports = {};
@@ -30801,7 +31218,7 @@ async function loadLocalSource(rawPath, options = {}) {
         `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`
       );
     }
-    const index2 = buildSkillIndex({
+    const index2 = withConsumerAdmissionFloor(buildSkillIndex({
       projection: {
         generatedAt: validated.data.generatedAt,
         buckets: toProjectionBuckets(validated.data.buckets),
@@ -30812,7 +31229,7 @@ async function loadLocalSource(rawPath, options = {}) {
       builderVersion: "local-tree-named",
       generatedAt: validated.data.generatedAt ?? now().toISOString(),
       sourceWorkflow: "gaia-skill-tree/local-named"
-    });
+    }));
     return {
       kind: "local-tree",
       source: resolvedRoot,
@@ -31232,7 +31649,7 @@ var PayloadCache = class {
   }
   /** Retain a completed payload atomically. Returns false when it exceeds the cap. */
   async store(identity, sourceDir) {
-    const payloadBytes = await directorySize(sourceDir);
+    const payloadBytes = await directorySize2(sourceDir);
     if (payloadBytes > this.maxBytes || this.maxBytes === 0) return false;
     await mkdir5(this.#entriesRoot, { recursive: true });
     const key = cacheKey(identity);
@@ -31289,7 +31706,7 @@ var PayloadCache = class {
       const entryRoot = path7.join(this.#entriesRoot, entry.name);
       if (entry.name.startsWith(".tmp-")) {
         const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
-        if (!isProcessLive(pid)) {
+        if (!isProcessLive2(pid)) {
           await rm6(entryRoot, { recursive: true, force: true });
         }
         continue;
@@ -31297,7 +31714,7 @@ var PayloadCache = class {
       const entryStat = await lstat6(entryRoot);
       retained.push({
         root: entryRoot,
-        bytes: await directorySize(entryRoot),
+        bytes: await directorySize2(entryRoot),
         accessedAt: entryStat.mtimeMs
       });
     }
@@ -31332,16 +31749,16 @@ function cacheKey(identity) {
     JSON.stringify([identity.repoUrl, identity.commit, identity.subpath])
   ).digest("hex");
 }
-async function directorySize(root) {
+async function directorySize2(root) {
   const target = await lstat6(root);
   if (!target.isDirectory()) return target.size;
   let bytes = 0;
   for (const entry of await readdir4(root)) {
-    bytes += await directorySize(path7.join(root, entry));
+    bytes += await directorySize2(path7.join(root, entry));
   }
   return bytes;
 }
-function isProcessLive(pid) {
+function isProcessLive2(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
@@ -31373,7 +31790,9 @@ var TreeCache = class {
   cacheDir;
   maxBytes;
   #now;
+  #beforeCommit;
   constructor(opts = {}) {
+    this.#beforeCommit = opts.beforeCommitForTest;
     this.root = opts.root ?? opts.env?.SKILL_SUMMON_CACHE_DIR ?? payloadCacheRoot();
     this.cacheDir = path8.join(this.root, TREE_CACHE_DIR_NAME);
     this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes(opts.env);
@@ -31508,13 +31927,12 @@ var TreeCache = class {
             } finally {
               await handle.close();
             }
-            await rename4(openTarget, renameTo);
-            const totalAfter = await this.#otherEntryBytes(fileName, dirHandle, dirStat) + content.byteLength;
-            if (totalAfter > this.maxBytes) {
-              await rm7(renameTo, { force: true }).catch(() => {
-              });
+            await this.#beforeCommit?.();
+            const totalBefore = await this.#otherEntryBytes(fileName, dirHandle, dirStat) + content.byteLength;
+            if (totalBefore > this.maxBytes) {
               return false;
             }
+            await rename4(openTarget, renameTo);
             return true;
           } finally {
             await rm7(openTarget, { force: true }).catch(() => {
@@ -31654,7 +32072,7 @@ var TreeCache = class {
       const match = /^pid-(\d+)-[0-9a-f-]+$/iu.exec(entry.name);
       if (!match) continue;
       const ownerPid = Number(match[1]);
-      if (!isProcessLive2(ownerPid)) {
+      if (!isProcessLive3(ownerPid)) {
         await unlink2(`${lockDirPath}/${entry.name}`).catch(() => {
         });
       }
@@ -31673,7 +32091,7 @@ var TreeCache = class {
         continue;
       }
       const pid = Number(/^\.(?:tmp|lock)-(\d+)-/u.exec(entry.name)?.[1]);
-      if (!isProcessLive2(pid)) {
+      if (!isProcessLive3(pid)) {
         await rm7(descriptorChildPath(dirHandle, dirStat, entry.name), {
           recursive: true,
           force: true
@@ -31745,7 +32163,7 @@ function isValidArborDocuments(value) {
     (entry) => isPlainObject5(entry) && typeof entry.path === "string" && "document" in entry
   );
 }
-function isProcessLive2(pid) {
+function isProcessLive3(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
@@ -31971,7 +32389,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
           const awaitingClassification = validated.data.awaitingClassification?.map(
             toProjectionSkill2
           );
-          const built = buildSkillIndex({
+          const built = withConsumerAdmissionFloor(buildSkillIndex({
             projection: {
               generatedAt: validated.data.generatedAt,
               buckets,
@@ -31982,7 +32400,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
             builderVersion: "live-tree-named",
             generatedAt: validated.data.generatedAt ?? now().toISOString(),
             sourceWorkflow: "gaia-skill-tree/live-named"
-          });
+          }));
           assertSkillIndex(built);
           await cache.writeSkillIndex(built, treeBaseUrl).catch(() => false);
           return {
@@ -32475,16 +32893,17 @@ async function resolveArborForIndex(resolved, options = {}) {
     env,
     now
   });
-  const live = await fetchLiveArborPublication(treeBaseUrl, {
-    fetchFn,
-    timeoutMs,
-    cache
-  });
-  if (live) {
-    return { ...live, readPath: "live-http" };
-  }
-  const localTreePath = resolved.localTreeRoot ?? (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
-  if (localTreePath) {
+  const readLive = async () => {
+    const live = await fetchLiveArborPublication(treeBaseUrl, {
+      fetchFn,
+      timeoutMs,
+      cache
+    });
+    return live ? { ...live, readPath: "live-http" } : null;
+  };
+  const readLocal = async () => {
+    const localTreePath = resolved.localTreeRoot ?? (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
+    if (!localTreePath) return null;
     try {
       const trustedLocalIndex = resolved.readPath === "local-tree" && resolved.localTreeRoot !== void 0 && resolved.localTreeRoot === localTreePath;
       const local = await loadLocalTreeArbor(
@@ -32499,21 +32918,30 @@ async function resolveArborForIndex(resolved, options = {}) {
       }
     } catch {
     }
-  }
-  try {
-    const cached4 = await cache.readArborPublication();
-    if (cached4 && (sameSource(cached4.source, treeBaseUrl) || sameSource(cached4.source, DEFAULT_SKILL_SOURCE)) && cached4.publication.state === "loaded") {
-      return {
-        publication: cached4.publication,
-        identity: cached4.identity ? {
-          context: cached4.identity,
-          problem: null,
-          sha256: createHash7("sha256").update(JSON.stringify(cached4.identity)).digest("hex")
-        } : { context: null, problem: null, sha256: null },
-        readPath: "persisted-cache"
-      };
+    return null;
+  };
+  const readCached = async () => {
+    try {
+      const cached4 = await cache.readArborPublication();
+      if (cached4 && (sameSource(cached4.source, treeBaseUrl) || sameSource(cached4.source, DEFAULT_SKILL_SOURCE)) && cached4.publication.state === "loaded") {
+        return {
+          publication: cached4.publication,
+          identity: cached4.identity ? {
+            context: cached4.identity,
+            problem: null,
+            sha256: createHash7("sha256").update(JSON.stringify(cached4.identity)).digest("hex")
+          } : { context: null, problem: null, sha256: null },
+          readPath: "persisted-cache"
+        };
+      }
+    } catch {
     }
-  } catch {
+    return null;
+  };
+  const steps = resolved.readPath === "local-tree" ? [readLocal, readCached] : resolved.readPath === "persisted-cache" ? [readCached, readLocal] : resolved.readPath === "bundled-last-resort" ? [] : [readLive, readLocal, readCached];
+  for (const step of steps) {
+    const result = await step();
+    if (result) return result;
   }
   return {
     publication: await loadArborPublication(),
@@ -32676,6 +33104,14 @@ var VERSION = "0.1.0";
 var DEFAULT_LIMIT = 5;
 var MAX_LIMIT = 20;
 var DEFAULT_MAX_DATA_AGE_MS = 72 * 60 * 60 * 1e3;
+var DEFAULT_TREE_MEMO_TTL_MS = 10 * 60 * 1e3;
+function parseTreeMemoTtlMs(env = process.env) {
+  const raw = env.SKILL_TREE_MEMO_TTL_MS?.trim();
+  if (!raw) return DEFAULT_TREE_MEMO_TTL_MS;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_TREE_MEMO_TTL_MS;
+  return Math.floor(parsed);
+}
 var GaiaService = class {
   #source;
   #now;
@@ -32689,6 +33125,9 @@ var GaiaService = class {
   #timeoutMs;
   #localTreePath;
   #treeCache;
+  #treeMemoTtlMs;
+  #treeIndexMemo;
+  #arborMemo = /* @__PURE__ */ new WeakMap();
   constructor(source, options = {}) {
     this.#source = source;
     this.#now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -32702,6 +33141,7 @@ var GaiaService = class {
     this.#timeoutMs = options.timeoutMs;
     this.#localTreePath = options.localTreePath;
     this.#treeCache = options.treeCache;
+    this.#treeMemoTtlMs = options.treeMemoTtlMs ?? parseTreeMemoTtlMs(options.env ?? process.env);
   }
   /**
    * The index summon ranks against (SPEC §2.2, PLAN 1.2).
@@ -32746,15 +33186,17 @@ var GaiaService = class {
         });
       }
       if (this.#source instanceof HttpGaiaRegistrySource) {
-        return this.#decorateInstallability(
-          await resolveIndex({
-            env: this.#env,
-            fetchFn: this.#fetchFn,
-            timeoutMs: this.#timeoutMs,
-            localTreePath: this.#localTreePath,
-            treeCache: this.#treeCache,
-            now: this.#now
-          })
+        return this.#memoizedTreeIndex(
+          async () => this.#decorateInstallability(
+            await resolveIndex({
+              env: this.#env,
+              fetchFn: this.#fetchFn,
+              timeoutMs: this.#timeoutMs,
+              localTreePath: this.#localTreePath,
+              treeCache: this.#treeCache,
+              now: this.#now
+            })
+          )
         );
       }
     }
@@ -32774,6 +33216,68 @@ var GaiaService = class {
    * `(a) -> (b) -> (c) -> (d)` order for canonical Tree indexes.
    */
   async resolveArbor(resolved) {
+    const held = this.#arborMemo.get(resolved);
+    if (held) return held;
+    const pending = this.#resolveArborUncached(resolved);
+    if (this.#isHeldTreeIndex(resolved)) {
+      this.#arborMemo.set(resolved, pending);
+      pending.catch(() => this.#arborMemo.delete(resolved));
+    }
+    return pending;
+  }
+  #isHeldTreeIndex(resolved) {
+    return this.#treeIndexMemo?.value === resolved;
+  }
+  /**
+   * At most one blocking resolution per process; past the TTL the held copy is
+   * served immediately while a single background refresh (index, then its
+   * Arbor read) runs, and replaces it only on success.
+   */
+  #memoizedTreeIndex(load) {
+    if (this.#treeMemoTtlMs <= 0) return load();
+    const nowMs = this.#now().getTime();
+    const memo = this.#treeIndexMemo;
+    if (memo === void 0) {
+      const pending = load();
+      const entry = { at: nowMs, pending };
+      this.#treeIndexMemo = entry;
+      pending.then(
+        (value) => {
+          entry.value = value;
+        },
+        () => {
+          if (this.#treeIndexMemo === entry) this.#treeIndexMemo = void 0;
+        }
+      );
+      return pending;
+    }
+    if (memo.value === void 0) return memo.pending;
+    if (nowMs - memo.at >= this.#treeMemoTtlMs && memo.refreshing === void 0) {
+      memo.refreshing = (async () => {
+        try {
+          const fresh = await load();
+          const arbor = this.#resolveArborUncached(fresh);
+          await arbor;
+          this.#arborMemo.set(fresh, arbor);
+          this.#treeIndexMemo = {
+            at: this.#now().getTime(),
+            pending: Promise.resolve(fresh),
+            value: fresh
+          };
+        } catch {
+          memo.at = this.#now().getTime();
+        } finally {
+          memo.refreshing = void 0;
+        }
+      })();
+    }
+    return Promise.resolve(memo.value);
+  }
+  /** Test seam: settles once the background refresh (if any) has finished. */
+  async settleTreeRefreshForTest() {
+    await this.#treeIndexMemo?.refreshing;
+  }
+  async #resolveArborUncached(resolved) {
     const isTestDoubleSource = !(this.#source instanceof HttpGaiaRegistrySource) && !(this.#source instanceof GithubFleetSource) && !(this.#source instanceof LocalDirectoryGaiaRegistrySource);
     const offlineBundledOnly = isTestDoubleSource && this.#fetchFn === void 0 && resolved.readPath !== "local-tree";
     return resolveArborForIndex(resolved, {
@@ -39922,7 +40426,7 @@ async function summon(service, session, {
     (doc) => toNamedSkill(doc, resolved.localFrontmatter?.get(doc.id))
   );
   const disclosures = disclosureById(decision, trimmedQuery);
-  const { publication, identity } = typeof service.resolveArbor === "function" ? await service.resolveArbor(resolved) : await resolveArborForIndex(resolved);
+  const { publication, identity, readPath: arborReadPath } = typeof service.resolveArbor === "function" ? await service.resolveArbor(resolved) : await resolveArborForIndex(resolved);
   const linkById = new Map(
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null])
   );
@@ -39941,7 +40445,8 @@ async function summon(service, session, {
     publication,
     resolved,
     identity,
-    Object.keys(knownContentSha256).length
+    Object.keys(knownContentSha256).length,
+    arborReadPath
   );
   const arborFor = (skillId, delivery = "not-materialized") => {
     const resolution = resolveArborIdentity(canonicalIdentity, {
@@ -40063,9 +40568,15 @@ async function summon(service, session, {
         arbor
       });
       if (!gateCheck.allow) {
+        const refused = decision.admitted[0]?.doc ?? topRanked?.doc;
         return {
           ...noMatchOutcome(),
-          margin: decision.admitted.length > 0 ? decision.margin : 0
+          margin: decision.admitted.length > 0 ? decision.margin : 0,
+          skipped: refused ? [{
+            id: refused.id,
+            name: refused.name,
+            reason: gateCheck.reason ? `refused by the summon gate: ${gateCheck.reason}` : "refused by the summon gate"
+          }] : []
         };
       }
     }
@@ -40182,7 +40693,27 @@ function disclose(resolved, decision, decisionMode) {
     }
   };
 }
-function summonArborDisclosure(publication, resolved, identity, pinnedSkills) {
+var TREE_READ_PATHS = /* @__PURE__ */ new Set([
+  "live-http",
+  "local-tree",
+  "persisted-cache",
+  "bundled-last-resort"
+]);
+function readPathLabel(readPath) {
+  switch (readPath) {
+    case "live-http":
+      return "the live canon Tree";
+    case "local-tree":
+      return "the local Tree checkout";
+    case "persisted-cache":
+      return "the persisted Tree cache";
+    case "bundled-last-resort":
+      return "the bundled last-resort snapshot";
+    default:
+      return readPath;
+  }
+}
+function summonArborDisclosure(publication, resolved, identity, pinnedSkills, arborReadPath) {
   const base = describeArborPublication(publication);
   const workflow = resolved.index.sourceWorkflow;
   const canonical2 = (resolved.canonicalTree ?? resolved.origin === "committed") && typeof workflow === "string" && workflow.startsWith("gaia-skill-tree/");
@@ -40194,6 +40725,8 @@ function summonArborDisclosure(publication, resolved, identity, pinnedSkills) {
     note += " These candidates are outside the canonical corpus that projection describes, so no Arbor record can apply to them.";
   } else if (sameUpstreamRevision === false) {
     note += ` The retrieval corpus (${revision}) and the Arbor publication (${publicationCommit}) are pinned to different upstream revisions; a shared id across the two is not evidence of shared content.`;
+  } else if (arborReadPath !== void 0 && resolved.readPath !== void 0 && TREE_READ_PATHS.has(arborReadPath) && TREE_READ_PATHS.has(resolved.readPath) && arborReadPath !== resolved.readPath) {
+    note += ` The retrieval corpus came from ${readPathLabel(resolved.readPath)} but the Arbor publication from ${readPathLabel(arborReadPath)}, so the two may describe different upstream revisions; a shared id across the two is not evidence of shared content.`;
   }
   const identityMatches = identity.context !== null && revision !== null && identity.context.commit === revision;
   if (canonical2 && !identityMatches) {
@@ -46690,12 +47223,59 @@ function toolError(error2) {
   };
 }
 
+// packages/skill-summon/src/summon/background-reap.ts
+var DEFAULT_SESSION_REAP_INTERVAL_MS = 60 * 60 * 1e3;
+function startSessionReaper(opts = {}) {
+  const reap = opts.reap ?? reapSessions;
+  const intervalMs = opts.intervalMs ?? DEFAULT_SESSION_REAP_INTERVAL_MS;
+  let running;
+  let stopped = false;
+  const pass = () => {
+    if (stopped) return Promise.resolve();
+    if (running) return running;
+    running = (async () => {
+      try {
+        await reap({
+          ...opts.reapOptions,
+          excludeRoots: opts.excludeRoots?.() ?? []
+        });
+      } catch (error2) {
+        opts.onError?.(error2);
+      } finally {
+        running = void 0;
+      }
+    })();
+    return running;
+  };
+  const firstPass = new Promise((resolve3) => {
+    setImmediate(() => {
+      void pass().then(resolve3);
+    });
+  });
+  let timer;
+  if (intervalMs > 0) {
+    timer = setInterval(() => {
+      void pass();
+    }, intervalMs);
+    timer.unref();
+  }
+  return {
+    firstPass,
+    stop() {
+      stopped = true;
+      if (timer !== void 0) clearInterval(timer);
+    }
+  };
+}
+
 // packages/skill-summon/src/bin/skill-summon-mcp.ts
 async function main() {
   const service = createConfiguredService();
   const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv() });
   const transport = new StdioServerTransport();
+  const reaper = startSessionReaper();
   const shutdown = async () => {
+    reaper.stop();
     await server.close();
   };
   process.once("SIGINT", () => void shutdown());
