@@ -22,8 +22,12 @@ export type SessionReaperOptions = {
   reap?: ((opts: ReapSessionOptions) => Promise<ReapSessionOutcome>) | undefined;
   /** Interval between passes after the first; 0 runs the startup pass only. */
   intervalMs?: number | undefined;
-  /** Roots this process is using right now, excluded from every pass. */
-  excludeRoots?: (() => readonly string[]) | undefined;
+  /**
+   * Roots this process is using or could reattach, excluded from every pass.
+   * Computed per pass; if it throws, that pass is skipped rather than run
+   * without its exclusions.
+   */
+  excludeRoots?: (() => readonly string[] | Promise<readonly string[]>) | undefined;
   /** Options passed through to every pass (temp root, TTL, clock). */
   reapOptions?: Omit<ReapSessionOptions, "excludeRoots" | "dryRun"> | undefined;
   /** A failed pass is never fatal; this only observes it. */
@@ -48,9 +52,10 @@ export function startSessionReaper(opts: SessionReaperOptions = {}): SessionReap
     if (running) return running;
     running = (async () => {
       try {
+        const excludeRoots = (await opts.excludeRoots?.()) ?? [];
         await reap({
           ...opts.reapOptions,
-          excludeRoots: opts.excludeRoots?.() ?? [],
+          excludeRoots,
         });
       } catch (error) {
         opts.onError?.(error);

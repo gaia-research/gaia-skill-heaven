@@ -5,7 +5,13 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { startSessionReaper } from "../src/summon/background-reap.js";
-import { openSession, type ReapSessionOptions, type SummonSession } from "../src/summon/session.js";
+import {
+  openSession,
+  reattachableSessionRoots,
+  resolveSession,
+  type ReapSessionOptions,
+  type SummonSession,
+} from "../src/summon/session.js";
 
 const tempDirs: string[] = [];
 const sessions: SummonSession[] = [];
@@ -119,5 +125,94 @@ describe("session reaping off the request path (/code-review round 1 on #256, fi
     release?.();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(calls.length).toBe(seen);
+  });
+
+  describe("a conversation resumed more than 4h after its last summon (round 2, finding 2)", () => {
+    async function deadIndexedSession(tempRoot: string, harnessSessionId: string): Promise<string> {
+      const { session } = await resolveSession({ tempRoot, harnessSessionId });
+      await session.ensureRoots();
+      const manifestPath = path.join(session.root, "session.json");
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as Record<string, unknown>;
+      manifest.pid = DEAD_PID;
+      await writeFile(manifestPath, JSON.stringify(manifest, null, 2), "utf8");
+      return session.root;
+    }
+
+    const fiveHoursLater = () => new Date(Date.now() + 5 * 3_600_000);
+
+    it("keeps the root this process would reattach, and resolveSession reattaches it", async () => {
+      const saved = process.env.SKILL_SUMMON_SESSION;
+      delete process.env.SKILL_SUMMON_SESSION;
+      try {
+        const tempRoot = await makeTempRoot();
+        const harnessSessionId = "resume-after-ttl";
+        const root = await deadIndexedSession(tempRoot, harnessSessionId);
+        // Another conversation's expired root is still reaped.
+        const other = await deadIndexedSession(tempRoot, "some-other-conversation");
+
+        expect(await reattachableSessionRoots({ tempRoot, harnessSessionId, env: {} })).toEqual([root]);
+        const reaper = startSessionReaper({
+          intervalMs: 0,
+          reapOptions: { tempRoot, now: fiveHoursLater() },
+          excludeRoots: () => reattachableSessionRoots({ tempRoot, harnessSessionId, env: {} }),
+        });
+        await reaper.firstPass;
+        reaper.stop();
+
+        expect(await exists(root)).toBe(true);
+        expect(await exists(other)).toBe(false);
+        const resumed = await resolveSession({ tempRoot, harnessSessionId });
+        sessions.push(resumed.session);
+        expect(resumed.created).toBe(false);
+        expect(resumed.session.root).toBe(root);
+      } finally {
+        if (saved === undefined) delete process.env.SKILL_SUMMON_SESSION;
+        else process.env.SKILL_SUMMON_SESSION = saved;
+      }
+    });
+
+    it("without the exclusion the same pass deletes it and the resume starts empty (the race the exclusion closes)", async () => {
+      const saved = process.env.SKILL_SUMMON_SESSION;
+      delete process.env.SKILL_SUMMON_SESSION;
+      try {
+        const tempRoot = await makeTempRoot();
+        const harnessSessionId = "resume-after-ttl";
+        const root = await deadIndexedSession(tempRoot, harnessSessionId);
+        const reaper = startSessionReaper({
+          intervalMs: 0,
+          reapOptions: { tempRoot, now: fiveHoursLater() },
+        });
+        await reaper.firstPass;
+        reaper.stop();
+        expect(await exists(root)).toBe(false);
+        const resumed = await resolveSession({ tempRoot, harnessSessionId });
+        sessions.push(resumed.session);
+        expect(resumed.created).toBe(true);
+      } finally {
+        if (saved === undefined) delete process.env.SKILL_SUMMON_SESSION;
+        else process.env.SKILL_SUMMON_SESSION = saved;
+      }
+    });
+
+    it("also excludes the SKILL_SUMMON_SESSION root, and skips a pass whose exclusions cannot be computed", async () => {
+      expect(
+        await reattachableSessionRoots({ tempRoot: await makeTempRoot(), env: { SKILL_SUMMON_SESSION: "/tmp/skill-summon-session-env" } }),
+      ).toEqual(["/tmp/skill-summon-session-env"]);
+
+      const calls: ReapSessionOptions[] = [];
+      const reaper = startSessionReaper({
+        intervalMs: 0,
+        excludeRoots: () => {
+          throw new Error("index unreadable");
+        },
+        reap: async (opts) => {
+          calls.push(opts);
+          return { dryRun: false, ttlHours: 1, scanned: 0, candidates: [], reclaimedBytes: 0, liveProtected: [] };
+        },
+      });
+      await reaper.firstPass;
+      reaper.stop();
+      expect(calls).toEqual([]);
+    });
   });
 });

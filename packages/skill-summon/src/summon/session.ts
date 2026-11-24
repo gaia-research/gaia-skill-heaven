@@ -1145,6 +1145,44 @@ async function findIndexedDeadSession(
   return matches[0]!.root;
 }
 
+/**
+ * Roots that `resolveSession()` in this process could reattach: the
+ * `SKILL_SUMMON_SESSION` root, and every root the harness-session index lists
+ * for this process's harness session id. `findIndexedDeadSession` applies no
+ * TTL — a conversation resumed hours after its last summon still reattaches —
+ * so the background reaper excludes these instead of racing the first
+ * `resolveSession()`. Read-only; never throws for an absent or unusable index.
+ */
+export async function reattachableSessionRoots(
+  opts: {
+    tempRoot?: string | undefined;
+    harnessSessionId?: string | undefined;
+    env?: NodeJS.ProcessEnv | undefined;
+  } = {},
+): Promise<string[]> {
+  const env = opts.env ?? process.env;
+  const tempRoot = opts.tempRoot ?? tmpdir();
+  const roots = new Set<string>();
+  const envRoot = env.SKILL_SUMMON_SESSION?.trim();
+  if (envRoot) roots.add(path.resolve(envRoot));
+
+  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId(env);
+  if (harnessSessionId) {
+    const indexDir = sessionIndexDir(tempRoot);
+    try {
+      await assertConfinedIndexDir(tempRoot, indexDir);
+      const entryPath = path.join(indexDir, `${harnessSessionIndexKey(harnessSessionId)}.json`);
+      const existing = await readConfinedIndexFile(indexDir, entryPath);
+      if (existing.confined && existing.roots) {
+        for (const root of existing.roots) roots.add(path.resolve(root));
+      }
+    } catch {
+      // No usable index: nothing indexed to protect.
+    }
+  }
+  return [...roots];
+}
+
 /** List valid warm roots without creating or mutating a session. */
 export async function listSessions(
   opts: ListSessionOptions = {},

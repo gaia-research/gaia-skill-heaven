@@ -5,6 +5,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { createConfiguredService } from "../configured-service.js";
 import { createSkillSummonMcpServer } from "../mcp/server.js";
 import { startSessionReaper } from "../summon/background-reap.js";
+import { reattachableSessionRoots } from "../summon/session.js";
 import { zeroCutFromEnv } from "../zero-cut.js";
 
 async function main(): Promise<void> {
@@ -14,7 +15,12 @@ async function main(): Promise<void> {
 
   // Expired session roots are reaped off the request path (once now, then
   // hourly); live PIDs and paused campaigns are kept by reapSessions itself.
-  const reaper = startSessionReaper();
+  // The roots this process's first resolveSession() could reattach are
+  // excluded, so a conversation resumed long after its last summon keeps its
+  // session whichever runs first.
+  const reaper = startSessionReaper({
+    excludeRoots: () => reattachableSessionRoots(),
+  });
 
   const shutdown = async (): Promise<void> => {
     reaper.stop();
