@@ -23,7 +23,7 @@
 //
 // Findings never echo a matched secret value.
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -45,23 +45,26 @@ export const MCP_FILES = {
   "mcp_config.json": "agy",
 };
 
-/** @type {Record<Flavor, { placeholders: RegExp[], hostRefs: boolean, transports: string[], typeRequired: boolean }>} */
+/** @type {Record<Flavor, { placeholders: RegExp[], commandRoots: string[], hostRefs: boolean, transports: string[], typeRequired: boolean }>} */
 const FLAVORS = {
   // Agent Plugins 1.0.0 §9.2: only PLUGIN_ROOT / PLUGIN_DATA expand; all other
   // placeholder-like text MUST remain literal.
-  portable: { placeholders: [/^PLUGIN_ROOT$/, /^PLUGIN_DATA$/], hostRefs: false, transports: ["stdio", "streamable-http", "sse"], typeRequired: true },
+  portable: { placeholders: [/^PLUGIN_ROOT$/, /^PLUGIN_DATA$/], commandRoots: [], hostRefs: false, transports: ["stdio", "streamable-http", "sse"], typeRequired: true },
   // Claude Code plugin .mcp.json: plugin-root/data, userConfig and environment
-  // references are resolved by the host.
+  // references are resolved by the host, including in `command`. The portable
+  // names PLUGIN_ROOT / PLUGIN_DATA are not set by Claude Code and would expand
+  // to nothing, so they are excluded from the env-reference form.
   claude: {
-    placeholders: [/^CLAUDE_PLUGIN_ROOT$/, /^CLAUDE_PLUGIN_DATA$/, /^user_config\.[A-Za-z0-9_]+$/, /^[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?$/],
+    placeholders: [/^CLAUDE_PLUGIN_ROOT$/, /^CLAUDE_PLUGIN_DATA$/, /^user_config\.[A-Za-z0-9_]+$/, /^(?!PLUGIN_(?:ROOT|DATA)(?::-|$))[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?$/],
+    commandRoots: ["${CLAUDE_PLUGIN_ROOT}/"],
     hostRefs: true,
     transports: ["stdio"],
     typeRequired: false,
   },
   // Codex resolves the shim relative to the plugin root; no placeholders probed.
-  codex: { placeholders: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
+  codex: { placeholders: [], commandRoots: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
   // Antigravity expands ${PLUGIN_ROOT} itself (docs/AGENT-PLUGIN.md).
-  agy: { placeholders: [/^PLUGIN_ROOT$/], hostRefs: false, transports: ["stdio"], typeRequired: false },
+  agy: { placeholders: [/^PLUGIN_ROOT$/], commandRoots: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
 };
 
 // Agent Plugins 1.0.0 transports, plus Claude Code's own name for remote HTTP.
@@ -93,6 +96,11 @@ const SECRET_PATTERNS = [
 // A name segment that marks the value as a credential (env keys, header names).
 const SENSITIVE_SEGMENT = /^(?:TOKEN|TOKENS|SECRET|SECRETS|PASSWORD|PASSWD|PASSPHRASE|APIKEY|CREDENTIAL|CREDENTIALS|AUTH|AUTHORIZATION|COOKIE|BEARER|PAT)$/i;
 
+// A final segment that says the value is *about* a credential, not the credential
+// (TOKEN_FILE, AUTH_MODE, SECRET_PATH, AUTH_URL). Credentials inside such a value
+// are still caught by SECRET_PATTERNS (e.g. a URL with user info).
+const NON_SECRET_QUALIFIER = /^(?:FILE|PATH|DIR|URL|URI|ENDPOINT|HOST|PORT|MODE|TYPE|KIND|NAME|ENABLED|DISABLED|SCOPE|SCOPES|HEADER|ENV|VAR)$/i;
+
 /**
  * Split on separators and camelCase boundaries. A bare `KEY` segment counts only
  * as the final segment (API_KEY, X-Api-Key, SERVICE_KEY) and not after PUBLIC,
@@ -103,7 +111,7 @@ export function isSensitiveName(name) {
   const segments = name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").split(/[^A-Za-z0-9]+/).filter(Boolean);
   return segments.some(
     (segment, i) =>
-      SENSITIVE_SEGMENT.test(segment) ||
+      (SENSITIVE_SEGMENT.test(segment) && !NON_SECRET_QUALIFIER.test(segments[segments.length - 1] ?? "")) ||
       (/^key$/i.test(segment) && i === segments.length - 1 && !/^public$/i.test(segments[i - 1] ?? "")),
   );
 }
@@ -193,6 +201,15 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
         const kind = secretKind(value);
         if (kind) fail(path, `embeds a credential (${kind}); reference a host-managed value instead`);
       }
+      for (const field of ["env", "headers"]) {
+        const entries = server[field];
+        if (!isObject(entries)) continue;
+        for (const [key, value] of Object.entries(entries)) {
+          if (isSensitiveName(key) && typeof value === "string" && value.length > 0 && !secretKind(value) && !(rules.hostRefs && isHostRef(value))) {
+            fail(`${at}.${field}.${key}`, `credential-named "${key}" holds a literal value`);
+          }
+        }
+      }
     };
     const type = server.type ?? (rules.typeRequired ? undefined : "stdio");
     if (type === undefined) {
@@ -226,6 +243,7 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
       }
       const kind = secretKind(value);
       if (kind) fail(path, `embeds a credential (${kind}); reference a host-managed value instead`);
+      if (placeholders(value).some((p) => p.includes("${"))) fail(path, "nested placeholders are not expanded; the inner reference would reach the server literally");
       for (const p of placeholders(value)) {
         const supported = expands && rules.placeholders.some((re) => re.test(p));
         if (!supported) {
@@ -249,10 +267,14 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
         // §7.2.1: one executable token, bare name or ./-relative, never expanded.
         if (command === "." || command === "..") fail(`${at}.command`, "must name an executable, not a directory");
         if (/\s/.test(command)) fail(`${at}.command`, "must be a single executable token, not a shell command string");
-        if (placeholders(command).length) fail(`${at}.command`, "must not contain placeholders (command is never expanded)");
-        else if (command.includes("/") || command.includes("\\")) {
-          if (!command.startsWith("./")) fail(`${at}.command`, "must be a bare executable name or a ./-relative path inside the plugin");
-          else if (escapesRoot(command.slice(2))) fail(`${at}.command`, "escapes the plugin root");
+        const commandRoot = ["./", ...rules.commandRoots].find((r) => command.startsWith(r));
+        const rest = commandRoot === undefined ? "" : command.slice(commandRoot.length);
+        if (placeholders(rest).length || (commandRoot === undefined && placeholders(command).length)) {
+          fail(`${at}.command`, rules.commandRoots.length ? `may only start with ${rules.commandRoots.join(" or ")}; no other placeholder is expanded` : "must not contain placeholders (command is never expanded)");
+        } else if (command.includes("/") || command.includes("\\")) {
+          if (commandRoot === undefined) fail(`${at}.command`, "must be a bare executable name or a ./-relative path inside the plugin");
+          else if (escapesRoot(rest)) fail(`${at}.command`, "escapes the plugin root");
+          else if (posix.normalize(`/${rest.replace(/\\/g, "/")}`) === "/") fail(`${at}.command`, "must name an executable, not the plugin root directory");
         }
         const kind = secretKind(command);
         if (kind) fail(`${at}.command`, `embeds a credential (${kind})`);
@@ -292,7 +314,7 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
         }
         if (parsed) {
           const host = parsed.hostname.replace(/\.$/, "").toLowerCase();
-          const loopback = host === "localhost" || /^127\./.test(host) || host === "[::1]" || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host);
+          const loopback = host === "localhost" || /^127(?:\.\d{1,3}){3}$/.test(host) || host === "[::1]" || /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/.test(host);
           if (!["http:", "https:"].includes(parsed.protocol)) fail(`${at}.url`, "must be http or https");
           else if (parsed.protocol === "http:" && !loopback) fail(`${at}.url`, "non-loopback endpoints must use https");
           if ((parsed.username || parsed.password) && !secretKind(url)) fail(`${at}.url`, "must not contain user information");
@@ -380,8 +402,8 @@ export function checkPluginMcp(pluginRoot) {
         const target = posix.normalize(ref.replace(/\\/g, "/"));
         if (!ref.startsWith("./") || escapesRoot(ref.slice(2))) {
           findings.push({ file: rel, path: "mcpServers", message: `declaration path ${JSON.stringify(ref)} must be ./-relative inside the plugin` });
-        } else if (!existsSync(join(pluginRoot, target))) {
-          findings.push({ file: rel, path: "mcpServers", message: `declaration path ${JSON.stringify(ref)} does not exist` });
+        } else if (!existsSync(join(pluginRoot, target)) || !statSync(join(pluginRoot, target)).isFile()) {
+          findings.push({ file: rel, path: "mcpServers", message: `declaration path ${JSON.stringify(ref)} is not a file` });
         } else {
           checkFile(target, flavor);
         }
@@ -400,7 +422,15 @@ export function checkPluginMcp(pluginRoot) {
   return { checked, findings };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** @param {string} path */
+const real = (path) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+};
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);
   if (args.length > 1 || args.some((a) => a.startsWith("-"))) {
     console.error("usage: node scripts/check-mcp-config.mjs [pluginDir]");

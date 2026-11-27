@@ -303,22 +303,6 @@ The MCP ships as a **committed esbuild bundle** at
 the repo keeps **zero runtime dependencies** — the bundle has none by
 construction. CI rebuilds the bundle and fails on `git diff --exit-code`.
 
-**MCP declaration gate (#40).** `npm run check:mcp`
-(`scripts/check-mcp-config.mjs`, run in CI) validates every MCP file the plugin
-ships. Root `mcp.json` is held to the Agent Plugins 1.0.0 MCP schema and the
-specification's §7.2/§9 rules: closed keys, a single-token `command`, `cwd`
-containment, no reserved `PLUGIN_ROOT`/`PLUGIN_DATA` env entries, https-only
-non-loopback URLs, and no placeholder other than `${PLUGIN_ROOT}`/`${PLUGIN_DATA}`.
-Each client shim is held to the stdio subset that client was probed with. All files
-reject embedded credentials: known token shapes, credentials in URLs, and literal
-values under credential-named env keys or headers. Findings never print the
-matched value. Host-managed references in the Claude shim (`${VAR}` and
-`${user_config.*}`, which must be declared in `.claude-plugin/plugin.json`) are
-accepted, so a secret can be wired by reference without entering the package.
-**Not decided:** whether the portable package may ship a remote
-(`streamable-http`/`sse`) server. The gate checks such a declaration against the
-spec and the secret rules, and does not rule on it.
-
 ## One Skill URL
 
 The engine defaults to `SKILL_SOURCE=https://gaiaskilltree.com`. Claude exposes
