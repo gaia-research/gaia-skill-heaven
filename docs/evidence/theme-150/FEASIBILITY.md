@@ -49,7 +49,7 @@ resolve on this build. It does **not** show anything drawn on screen.
 - **Change the theme in a running session?** In the terminal, only by writing the persistent
   `theme` setting (E3). On desktop and mobile, a session-only look is supported (E4). A command
   hook or a skill cannot do it (E9).
-- **Without a restart or a second session?** Yes for E3 and E4. E8 works only at launch, and from the code it reaches only `zero` and `med`/`native` (§4 B).
+- **Without a restart or a second session?** Yes for E3 (terminal, but it persists) and E4 (desktop and mobile only; it draws nothing in the terminal). E8 works only at launch, and from the code it reaches only `zero` and `med`/`native` (§4 B).
 - **Restore reliably?** Not in the terminal (E6). On desktop and mobile, `clear()` restores the
   app's own look, but it also wipes any other plugin's look (E5).
 - **Opt-in without changing user settings unexpectedly?** E3 changes user settings by definition,
@@ -63,20 +63,24 @@ These two routes stay within P3. Each needs its own live probe before anything s
 **A: desktop and mobile look, set mid-session (E4).** Add this to the opt-in `skill-heaven-console`
 mod. The console already reads rung selection in its `prompt.submit` observer, through
 `selectionFromCommand` in `hooks/register.tsx`. Its `command.run` hooks are only for `heaven` and
-`lens`, so the look would hang off the `prompt.submit` observer. Gate it behind a new
+`lens`, so the look would hang off the `prompt.submit` observer. `/clear` does not reach that
+observer: it arrives as a session event with `reason === 'clear'`, so that hook is the second place
+that needs the restore logic. Gate it behind a new
 `userConfig` option, `themed_rungs`, default `off`, so the console's dormant-until-used rule still
 holds. When a rung command is observed, call `$.theme.set` with one look per band. Take the hues from
-the console's existing `ROLE_COLORS` so there is one palette:
+`ROLE_COLORS` in `packages/status/src/tokens.ts`, which reaches the console through the generated
+`hooks/status-model.mjs`, so there is one palette:
 
 | Band | Rung(s) | Hue | Look |
 |---|---|---|---|
 | Zero | `zero` | `#5fc2d6` | no theme set; the app's own look |
 | Heaven | `low · med` | `#6f96d8` | cool, converging |
 | Hell | `high · xhigh · max` | `#e094c8` | warm, exploring |
-| Ultra | `ultra` | `#d9b25c` | gold. Ultra picks a rung on the one line, gap by gap. Recoloring the session to follow that pick is blocked: the Ultra controller is not built, so there is no pick to follow. Gold `#d9b25c` sits very close to the console's `amber` PROVISIONAL marker `#e0b45c`. On desktop and mobile, where A draws, the two would be hard to tell apart, so an Ultra look needs a hue that stays visibly distinct from amber. |
+| Ultra | `ultra` | TBD | Ultra picks a rung on the one line, gap by gap. Recoloring the session to follow that pick is blocked: the Ultra controller is not built, so there is no pick to follow. The existing Ultra token `#d9b25c` cannot be used as is: it sits very close to the `amber` PROVISIONAL marker `#e0b45c`, and both collapse to ansi256 179 / ansi16 33, so on desktop and mobile the two would be hard to tell apart. Pick a hue that stays visibly distinct from amber. |
 
-- **Restore.** Call `$.theme.clear()` only on the person's own `/skill-heaven:skill-zero` or
-  `/clear`, and only while the look this mod set is still the one showing. Never call it at
+- **Restore.** Call `$.theme.clear()` only on the person's own command that
+  `selectionFromCommand` reads as rung `zero` (plain or plugin-qualified `/skill-zero`, with or
+  without arguments) or on `/clear`, and only while the look this mod set is still the one showing. Never call it at
   `session.start` or on reload (E5). Turning the option off stops future sets. **Open probe
   question:** the API names no reader for who set the current look, and a flag the mod keeps for
   itself goes stale once another mod sets a look. The probe must show whether a `theme.set` hook
@@ -97,13 +101,14 @@ not a boot posture" (`packages/claude-zero/src/cli.ts`). **It cannot show Heaven
 a curated launch runs `--setting-sources ''` and mounts only `$SESSION/heaven-set` via
 `--plugin-dir`, so the door plugin that would ship the theme is never loaded
 (`CURATED_DOOR_ABSENCE_NOTE` in `packages/claude-zero/src/launcher.ts`). From the code, B could reach
-only `zero` (product-floor mounts the door) and `med`/`native` (only if the user installed the
+only `zero` (product-floor mounts the door, but only when the door directory is on disk, as in an
+`install.sh` install; a bare `npm i claude-zero` compiles doorless) and `med`/`native` (only if the user installed the
 plugin; that path passes the session `--settings` file too). So B does not deliver what #150 asks
 for, a themed armed Heaven, Hell or Ultra. Before any code, probe these on a pinned version:
 (1) a flag-settings `theme` wins over the user's own `theme` in the TUI; (2) `~/.claude/settings.json`
 stays byte-identical; (3) what `--setting-sources ''` does to the theme the person sees at `zero`;
-(4) what a `custom:<plugin>:<slug>` value does when that plugin is not mounted: fails, falls back,
-or errors.
+(4) what a `custom:<plugin>:<slug>` value does when that plugin is not mounted (curated `low`, or no
+door on disk): fails, falls back, or errors.
 
 ## 5. Risks
 
