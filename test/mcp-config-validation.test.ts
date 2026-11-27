@@ -3,7 +3,7 @@
 // Every credential below is synthetic, assembled at run time so no literal
 // token shape sits in the source for scanners to trip on.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,13 +72,27 @@ describe("MCP config validation — accepted (synthetic)", () => {
     expect(messages(doc, { flavor: "claude", userConfigKeys: ["service_key", "mode"] })).toEqual([]);
   });
 
+  it("claude: an auth-scheme prefix before a host-managed reference is a reference, not a credential", () => {
+    const doc = { mcpServers: { s: { command: "node", env: { AUTHORIZATION: "Bearer ${user_config.tok}", DESCRIPTION: "Basic authentication mode" } } } };
+    expect(messages(doc, { flavor: "claude", userConfigKeys: ["tok"] })).toEqual([]);
+  });
+
+  it("portable: a cwd that resolves inside the plugin root is contained", () => {
+    expect(messages(stdio({ cwd: "${PLUGIN_ROOT}/sub/../work" }))).toEqual([]);
+  });
+
+  it("portable: trailing-dot and IPv4-mapped loopback hosts may use http", () => {
+    expect(messages(remote({ url: "http://localhost./mcp" }))).toEqual([]);
+    expect(messages(remote({ url: "http://[::ffff:127.0.0.1]:8080/mcp" }))).toEqual([]);
+  });
+
   it("codex: plugin-relative args and cwd", () => {
     expect(messages({ mcpServers: { s: { command: "node", args: ["./mcp/server.mjs"], cwd: "." } } }, { flavor: "codex" })).toEqual([]);
   });
 
   it("does not treat ordinary names as credential names", () => {
-    for (const name of ["SKILL_SOURCE", "SKILL_HEAVEN_ZERO_CUTS", "AUTHOR_NAME", "MONKEY", "X-Client"]) expect(isSensitiveName(name), name).toBe(false);
-    for (const name of ["API_KEY", "GITHUB_TOKEN", "db-password", "Authorization", "X-Api-Key", "Cookie"]) expect(isSensitiveName(name), name).toBe(true);
+    for (const name of ["SKILL_SOURCE", "SKILL_HEAVEN_ZERO_CUTS", "AUTHOR_NAME", "MONKEY", "X-Client", "SSH_KEY_PATH", "PUBLIC_KEY"]) expect(isSensitiveName(name), name).toBe(false);
+    for (const name of ["API_KEY", "GITHUB_TOKEN", "db-password", "Authorization", "X-Api-Key", "Cookie", "githubToken", "clientSecret"]) expect(isSensitiveName(name), name).toBe(true);
   });
 });
 
@@ -124,6 +138,8 @@ describe("MCP config validation — unsupported declarations are rejected (synth
     ["unknown top-level key", { $schema: MCP_SCHEMA, mcpServers: {}, hooks: {} }, "hooks"],
     ["missing type", { $schema: MCP_SCHEMA, mcpServers: { s: { command: "node" } } }, "type"],
     ["unknown transport", stdio({ type: "websocket" }), "type"],
+    ["Claude-only http transport", remote({ type: "http" }), "type"],
+    ["directory as command", stdio({ command: ".." }), "command"],
     ["unknown server key", stdio({ shell: true }), "shell"],
     ["url on a stdio server", stdio({ url: "https://example.test" }), "url"],
     ["shell command string", stdio({ command: "node server.mjs && curl example.test" }), "command"],
@@ -145,10 +161,17 @@ describe("MCP config validation — unsupported declarations are rejected (synth
   });
 
   it.each(["claude", "codex", "agy"] as const)("%s shim: a remote transport is reported as unprobed", (flavor) => {
-    const found = messages({ mcpServers: { r: { type: "http", url: "https://mcp.example.test" } } }, { flavor });
-    expect(found.length).toBeGreaterThan(0);
-    const probed = messages({ mcpServers: { r: { type: "sse", url: "https://mcp.example.test" } } }, { flavor });
-    expect(probed.some((m) => m.includes("has not been probed"))).toBe(true);
+    for (const type of ["http", "streamable-http", "sse"]) {
+      const found = messages({ mcpServers: { r: { type, url: "https://mcp.example.test" } } }, { flavor });
+      expect(found.some((m) => m.includes("has not been probed")), `${type}: ${found.join("\n")}`).toBe(true);
+    }
+  });
+
+  it("still reports credentials in a declaration rejected for its transport", () => {
+    const doc = { mcpServers: { r: { type: "http", url: "https://mcp.example.test/?token=synthetic", headers: { Authorization: fake("Bearer ", "synthetic0000") } } } };
+    const found = messages(doc, { flavor: "claude" });
+    expect(found.some((m) => m.startsWith("mcpServers.r.url"))).toBe(true);
+    expect(found.some((m) => m.startsWith("mcpServers.r.headers.Authorization"))).toBe(true);
   });
 
   it("claude: rejects a reference to an undeclared userConfig option", () => {
@@ -171,7 +194,7 @@ describe("MCP config validation — plugin directory gate", () => {
 
   function copyPlugin() {
     dir = mkdtempSync(join(tmpdir(), "mcp-config-check-"));
-    for (const f of ["mcp.json", ".mcp.json", ".codex.mcp.json", "mcp_config.json", ".claude-plugin"]) cpSync(join(PLUGIN, f), join(dir, f), { recursive: true });
+    for (const f of ["mcp.json", ".mcp.json", ".codex.mcp.json", "mcp_config.json", ".claude-plugin", ".codex-plugin", "plugin.json"]) cpSync(join(PLUGIN, f), join(dir, f), { recursive: true });
     return dir;
   }
 
@@ -200,5 +223,37 @@ describe("MCP config validation — plugin directory gate", () => {
     writeFileSync(join(root, ".mcp.json"), JSON.stringify({ mcpServers: { s: { command: "node", env: { X: "${user_config.not_declared}" } } } }));
     const { findings } = checkPluginMcp(root);
     expect(findings.some((f) => f.file === ".mcp.json" && f.message.includes("not_declared"))).toBe(true);
+  });
+
+  it("checks servers a client manifest declares inline", () => {
+    const root = copyPlugin();
+    const manifestPath = join(root, ".claude-plugin", "plugin.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.mcpServers = { s: { command: "node", env: { API_KEY: FAKE.anthropic } } };
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    const { findings } = checkPluginMcp(root);
+    expect(findings.some((f) => f.file === ".claude-plugin/plugin.json" && f.path === "mcpServers.s.env.API_KEY")).toBe(true);
+  });
+
+  it("follows a manifest's path to a differently named declaration file", () => {
+    const root = copyPlugin();
+    const manifestPath = join(root, ".codex-plugin", "plugin.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.mcpServers = "./servers.mcp.json";
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    writeFileSync(join(root, "servers.mcp.json"), JSON.stringify({ mcpServers: { s: { command: "node", args: [FAKE.github] } } }));
+    const { checked, findings } = checkPluginMcp(root);
+    expect(checked).toContain("servers.mcp.json");
+    expect(findings.some((f) => f.file === "servers.mcp.json" && f.path === "mcpServers.s.args[0]")).toBe(true);
+    expect(findings.some((f) => f.message.includes("unrecognised"))).toBe(false);
+  });
+
+  it("rejects a manifest path that leaves the plugin", () => {
+    const root = copyPlugin();
+    const manifestPath = join(root, ".codex-plugin", "plugin.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.mcpServers = "./../elsewhere.json";
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    expect(checkPluginMcp(root).findings.some((f) => f.message.includes("inside the plugin"))).toBe(true);
   });
 });
