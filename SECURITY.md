@@ -39,6 +39,8 @@ Do not commit API keys, tokens, cookies, private keys, credential-bearing enviro
 
 An MCP declaration is capability wiring, not blanket permission. Tool availability must not silently exceed the host/user permissions in force for the session.
 
+**Enforced in CI (#40).** `npm run check:mcp` (`scripts/check-mcp-config.mjs`) validates every MCP declaration the plugin ships, including servers a client manifest declares inline or by path. Root `mcp.json` is checked against the [Agent Plugins 1.0.0](https://agent-plugins.org/specification) MCP schema and the §7.2/§9 rules: closed keys, a single-token `command`, `cwd` containment, no reserved `PLUGIN_ROOT`/`PLUGIN_DATA` env entries, https for non-loopback URLs, and no placeholder other than `${PLUGIN_ROOT}`/`${PLUGIN_DATA}`. Each client shim is held to the stdio subset that client was probed with. Every file is checked for embedded credentials: known token shapes, credentials in URLs, and literal values under credential-named env keys or headers. Findings never print the matched value. The Claude shim's host-managed references (`${VAR}`, and `${user_config.*}` declared in `.claude-plugin/plugin.json`) are accepted. **Not decided:** whether the portable package may ship a remote (`streamable-http`/`sse`) server. The gate checks such a declaration against the spec and the secret rules, and does not rule on it.
+
 ## External and summoned skills
 
 A summoned skill is context, not an executable approval token.
