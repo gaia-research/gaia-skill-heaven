@@ -35,7 +35,7 @@ checked it.
 | E5 | Restoring a look set with `$.theme.set`: the only call is `$.theme.clear()`. It clears **whichever theme is set, from any plugin**. There is one session theme and no stack. The types warn against calling it except when the person asks. | **Partial** | Documented (types) | `$.theme.clear` doc comment |
 | E6 | Restoring a terminal theme after E3 means writing the old value back. That is a second write, and it never happens if the session crashes or is killed. | **Unreliable by construction** | Inference from E3 | — |
 | E7 | Claude Code watches `~/.claude/themes/` and reloads a theme file when it changes, so a running session picks up the edit. | Documented, **excluded** | Documented | [Terminal config → custom theme](https://code.claude.com/docs/en/terminal-config#create-a-custom-theme). Using this means writing to user-global `~/.claude`, which P3 forbids. |
-| E8 | Setting the theme at launch through claude-zero's existing session `--settings` file. `theme` can live in any settings file, so this would not touch `~/.claude`. | **Not verified** | Inference from E2 + `launcher.ts` | Still open: does a flag-settings `theme` win in the TUI? What does `/theme` write during such a session? Does `--setting-sources ''` change which theme you see? |
+| E8 | Setting the theme at launch through claude-zero's existing session `--settings` file. `theme` can live in any settings file, so this would not touch `~/.claude`. | **Not verified** | Inference from E2 + `launcher.ts` | Still open: does a flag-settings `theme` win in the TUI? What does `/theme` write during such a session? Does `--setting-sources ''` change which theme you see? Also, `--level` takes only `zero · low · med`, so B can never show Hell or Ultra. |
 | E9 | A command hook (`hooks.json`) or a skill changing the theme | **Not supported.** No documented hook output or skill field sets the theme. | Documented by absence | Hooks reference, plugin components |
 
 The scratch plugin was a manifest, one theme file and one `command.run` module calling
@@ -49,7 +49,7 @@ resolve on this build. It does **not** show anything drawn on screen.
 - **Change the theme in a running session?** In the terminal, only by writing the persistent
   `theme` setting (E3). On desktop and mobile, a session-only look is supported (E4). A command
   hook or a skill cannot do it (E9).
-- **Without a restart or a second session?** Yes for E3 and E4. E8 works only at launch.
+- **Without a restart or a second session?** Yes for E3 and E4. E8 works only at launch, and only for Zero and Heaven.
 - **Restore reliably?** Not in the terminal (E6). On desktop and mobile, `clear()` restores the
   app's own look, but it also wipes any other plugin's look (E5).
 - **Opt-in without changing user settings unexpectedly?** E3 changes user settings by definition,
@@ -61,7 +61,9 @@ resolve on this build. It does **not** show anything drawn on screen.
 These two routes stay within P3. Each needs its own live probe before anything ships (M0).
 
 **A: desktop and mobile look, set mid-session (E4).** Add this to the opt-in `skill-heaven-console`
-mod, which already sees `/skill-heaven:*` rung commands on `command.run`. Gate it behind a new
+mod. The console already reads rung selection in its `prompt.submit` observer, through
+`selectionFromCommand` in `hooks/register.tsx`. Its `command.run` hooks are only for `heaven` and
+`lens`, so the look would hang off the `prompt.submit` observer. Gate it behind a new
 `userConfig` option, `themed_rungs`, default `off`, so the console's dormant-until-used rule still
 holds. When a rung command is observed, call `$.theme.set` with one look per band. Take the hues from
 the console's existing `ROLE_COLORS` so there is one palette:
@@ -71,11 +73,15 @@ the console's existing `ROLE_COLORS` so there is one palette:
 | Zero | `zero` | `#5fc2d6` | no theme set; the app's own look |
 | Heaven | `low · med` | `#6f96d8` | cool, converging |
 | Hell | `high · xhigh · max` | `#e094c8` | warm, exploring |
-| Ultra | `ultra` | `#d9b25c` | gold. Following Ultra's gap-by-gap pick (Heaven or Hell) is blocked: the Ultra controller is not built, so there is no pick to follow. |
+| Ultra | `ultra` | `#d9b25c` | gold. Ultra picks a rung on the one line, gap by gap. Recoloring the session to follow that pick is blocked: the Ultra controller is not built, so there is no pick to follow. Gold also collides with the console's `amber` PROVISIONAL marker (`#e0b45c`); both are ansi256 179, so a gold look needs a hue that stays distinct from amber. |
 
-- **Restore.** Call `$.theme.clear()` only for the person's own `/skill-heaven:skill-zero` or
-  `/clear`, and only if this mod set the current look. Never call it at `session.start` or on reload
-  (E5). Turning the option off stops future sets.
+- **Restore.** Call `$.theme.clear()` only on the person's own `/skill-heaven:skill-zero` or
+  `/clear`, and only while the look this mod set is still the one showing. Never call it at
+  `session.start` or on reload (E5). Turning the option off stops future sets. **Open probe
+  question:** the API names no reader for who set the current look, and a flag the mod keeps for
+  itself goes stale once another mod sets a look. The probe must show whether a `theme.set` hook
+  sees other plugins' sets. If it does not, A must never call `clear()` and should leave the look
+  in place until the session ends.
 - **Failure.** `isDrawn: false` (terminal or editor) or a thrown error means: show nothing, retry
   nothing, and leave the rung exactly as it was. A look is cosmetic, never a gate. The bracketed rung
   word, and color plus glyph, stay the carriers of meaning.
@@ -85,9 +91,14 @@ the console's existing `ROLE_COLORS` so there is one palette:
 `"theme": "custom:<plugin>:<slug>"` from a plugin-shipped `themes/` file, with the `--level` rung
 picking the slug. Restoring is free: the next launch without the flag uses the user's own
 setting. The theme is fixed for the session, so a mid-session rung change does not recolor.
-Before any code, probe these on a pinned version: (1) a flag-settings `theme` wins in the TUI;
-(2) `~/.claude/settings.json` stays byte-identical; (3) what `--setting-sources ''` does to the
-theme the person sees.
+**B cannot show Hell or Ultra.** `--level` accepts only the boot postures `zero · low · med`.
+`high · xhigh · max · ultra` exit 2 as "a live summon rung, not a boot posture"
+(`packages/claude-zero/src/cli.ts`). So B covers only Zero and Heaven, and it does not deliver what
+#150 asks for, a themed armed Hell or Ultra. Before any code, probe these on a pinned version:
+(1) a flag-settings `theme` wins in the TUI; (2) `~/.claude/settings.json` stays byte-identical;
+(3) what `--setting-sources ''` does to the theme the person sees, tested on `zero` and `low`;
+(4) whether `med`, which aliases to the `native` "claude untouched" posture, carries the session
+settings file at all.
 
 ## 5. Risks
 
@@ -113,6 +124,7 @@ following the Ultra controller before it exists.
 user's setting and cannot be restored safely (E3, E6). That conflicts with P3. The issue's
 "install custom themes during setup and switch into them" shape needs that same write.
 
-If the owner wants to pursue it, split the work into two P4 probes: **A** (desktop/mobile console
-look) and **B** (launch-time terminal theme). Each is GO only after its live probe passes on a
-pinned version.
+If the owner wants to pursue it, **A** (desktop/mobile console look) is the only route that can show
+Hell and Ultra, and only as a P4 probe. **B** (launch-time terminal theme) covers only Zero and
+Heaven, so it is a nice-to-have outside #150's armed-mode goal. Each is GO only after its live probe
+passes on a pinned version.
