@@ -101,7 +101,7 @@ describe("MCP config validation — accepted (synthetic)", () => {
 
   it("does not treat ordinary names as credential names", () => {
     for (const name of ["SKILL_SOURCE", "SKILL_HEAVEN_ZERO_CUTS", "AUTHOR_NAME", "MONKEY", "X-Client", "SSH_KEY_PATH", "PUBLIC_KEY", "AUTH_MODE", "TOKEN_FILE", "SECRET_PATH", "AUTH_URL"]) expect(isSensitiveName(name), name).toBe(false);
-    for (const name of ["API_KEY", "GITHUB_TOKEN", "db-password", "Authorization", "X-Api-Key", "Cookie", "githubToken", "clientSecret", "APIToken", "PASSWORD_VAR", "DB_PASSWORD_HOST"]) expect(isSensitiveName(name), name).toBe(true);
+    for (const name of ["API_KEY", "GITHUB_TOKEN", "db-password", "Authorization", "X-Api-Key", "Cookie", "githubToken", "clientSecret", "APIToken", "PASSWORD_VAR", "DB_PASSWORD_HOST", "DB_PASS", "API_KEYS"]) expect(isSensitiveName(name), name).toBe(true);
   });
 });
 
@@ -204,6 +204,15 @@ describe("MCP config validation — unsupported declarations are rejected (synth
     expect(found.some((m) => m.startsWith("mcpServers.r.headers.X-Api-Key"))).toBe(true);
   });
 
+  it("claude: scans the inline default of a placeholder", () => {
+    const found = messages({ mcpServers: { s: { command: "node", args: [`\${X:-${FAKE.github}}`] } } }, { flavor: "claude" });
+    expect(found.some((m) => m.includes("GitHub token"))).toBe(true);
+  });
+
+  it("claude: a ./ command is rejected (Claude resolves it against the session, not the plugin)", () => {
+    expect(messages({ mcpServers: { s: { command: "./bin/server" } } }, { flavor: "claude" }).some((m) => m.includes("command"))).toBe(true);
+  });
+
   it("shim: an explicit null type is not read as stdio", () => {
     expect(messages({ mcpServers: { a: { type: null, command: "node" } } }, { flavor: "claude" }).some((m) => m.includes("type"))).toBe(true);
   });
@@ -280,6 +289,25 @@ describe("MCP config validation — plugin directory gate", () => {
     expect(checked).toContain("servers.mcp.json");
     expect(findings.some((f) => f.file === "servers.mcp.json" && f.path === "mcpServers.s.args[0]")).toBe(true);
     expect(findings.some((f) => f.message.includes("unrecognised"))).toBe(false);
+  });
+
+  it("scans the file text for a credential hidden by a duplicate key", () => {
+    const root = copyPlugin();
+    const text = `{"mcpServers":{"s":{"command":"node","env":{"API_KEY":"${FAKE.anthropic}","API_KEY":"\${user_config.zero_cuts}"}}}}`;
+    writeFileSync(join(root, ".mcp.json"), text);
+    const { findings } = checkPluginMcp(root);
+    expect(findings.some((f) => f.file === ".mcp.json" && f.message.includes("file text embeds a credential"))).toBe(true);
+    expect(findings.map((f) => f.message).join("\n")).not.toContain(FAKE.anthropic);
+  });
+
+  it("lists a file once even when a manifest points at a well-known file", () => {
+    const root = copyPlugin();
+    const manifestPath = join(root, ".codex-plugin", "plugin.json");
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    manifest.mcpServers = "./mcp_config.json";
+    writeFileSync(manifestPath, JSON.stringify(manifest));
+    const { checked } = checkPluginMcp(root);
+    expect(checked.filter((c) => c === "mcp_config.json")).toHaveLength(1);
   });
 
   it("treats a missing Claude manifest as declaring no userConfig options", () => {

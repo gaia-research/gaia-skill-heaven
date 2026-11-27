@@ -49,7 +49,7 @@ export const MCP_FILES = {
 const FLAVORS = {
   // Agent Plugins 1.0.0 §9.2: only PLUGIN_ROOT / PLUGIN_DATA expand; all other
   // placeholder-like text MUST remain literal.
-  portable: { placeholders: [/^PLUGIN_ROOT$/, /^PLUGIN_DATA$/], commandRoots: [], hostRefs: false, transports: ["stdio", "streamable-http", "sse"], typeRequired: true },
+  portable: { placeholders: [/^PLUGIN_ROOT$/, /^PLUGIN_DATA$/], commandRoots: ["./"], hostRefs: false, transports: ["stdio", "streamable-http", "sse"], typeRequired: true },
   // Claude Code plugin .mcp.json: plugin-root/data, userConfig and environment
   // references are resolved by the host, including in `command`. The portable
   // names PLUGIN_ROOT / PLUGIN_DATA are not set by Claude Code and would expand
@@ -62,7 +62,7 @@ const FLAVORS = {
     typeRequired: false,
   },
   // Codex resolves the shim relative to the plugin root; no placeholders probed.
-  codex: { placeholders: [], commandRoots: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
+  codex: { placeholders: [], commandRoots: ["./"], hostRefs: false, transports: ["stdio"], typeRequired: false },
   // Antigravity expands ${PLUGIN_ROOT} itself (docs/AGENT-PLUGIN.md).
   agy: { placeholders: [/^PLUGIN_ROOT$/], commandRoots: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
 };
@@ -93,7 +93,7 @@ const SECRET_PATTERNS = [
 ];
 
 // A name segment that marks the value as a credential (env keys, header names).
-const SENSITIVE_SEGMENT = /^(?:TOKEN|TOKENS|SECRET|SECRETS|PASSWORD|PASSWD|PASSPHRASE|APIKEY|CREDENTIAL|CREDENTIALS|AUTH|AUTHORIZATION|COOKIE|BEARER|PAT)$/i;
+const SENSITIVE_SEGMENT = /^(?:TOKEN|TOKENS|SECRET|SECRETS|PASSWORD|PASSWORDS|PASSWD|PASS|PWD|PASSPHRASE|APIKEY|APIKEYS|CREDENTIAL|CREDENTIALS|AUTH|AUTHORIZATION|COOKIE|BEARER|PAT)$/i;
 
 // A final segment that says the value is *about* a credential, not the credential
 // (TOKEN_FILE, AUTH_MODE, SECRET_PATH, AUTH_URL). Credentials inside such a value
@@ -111,7 +111,7 @@ export function isSensitiveName(name) {
   return segments.some(
     (segment, i) =>
       (SENSITIVE_SEGMENT.test(segment) && !NON_SECRET_QUALIFIER.test(segments[segments.length - 1] ?? "")) ||
-      (/^key$/i.test(segment) && i === segments.length - 1 && !/^public$/i.test(segments[i - 1] ?? "")),
+      (/^keys?$/i.test(segment) && i === segments.length - 1 && !/^public$/i.test(segments[i - 1] ?? "")),
   );
 }
 
@@ -137,6 +137,19 @@ function placeholders(value) {
  */
 function isHostRef(value) {
   return /^(?:(?:Bearer|Basic|Token)\s+)?\$\{(?:user_config\.[A-Za-z0-9_]+|[A-Za-z_][A-Za-z0-9_]*)\}$/i.test(value.trim());
+}
+
+/**
+ * The literal text a value carries once the placeholders a client resolves are
+ * taken out. An inline default (`${VAR:-text}`) is literal text and stays.
+ * @param {string} value @param {RegExp[]} supported
+ */
+function literalText(value, supported) {
+  return value.replace(/\$\{([^}]*)\}/g, (m, /** @type {string} */ p) => {
+    if (!supported.some((re) => re.test(p))) return m;
+    const at = p.indexOf(":-");
+    return at >= 0 ? p.slice(at + 2) : "";
+  });
 }
 
 /** Every string leaf of a value, with its path. @param {string} path @param {unknown} value @returns {[string, string][]} */
@@ -201,7 +214,7 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
     const rejectTransport = (/** @type {string} */ message) => {
       fail(`${at}.type`, message);
       for (const [path, value] of stringLeaves(at, server)) {
-        const kind = secretKind(value);
+        const kind = secretKind(literalText(value, rules.placeholders));
         if (kind) fail(path, `embeds a credential (${kind}); reference a host-managed value instead`);
       }
       for (const field of ["env", "headers"]) {
@@ -246,7 +259,7 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
       }
       // Placeholders the client resolves are references, not values: scan the
       // text around them (postgres://app:${DB_PASSWORD}@db is a reference).
-      const literal = expands ? value.replace(/\$\{([^}]*)\}/g, (m, p) => (rules.placeholders.some((re) => re.test(p)) ? "" : m)) : value;
+      const literal = expands ? literalText(value, rules.placeholders) : value;
       const kind = secretKind(literal);
       if (kind) fail(path, `embeds a credential (${kind}); reference a host-managed value instead`);
       if (placeholders(value).some((p) => p.includes("${"))) fail(path, "nested placeholders are not expanded; the inner reference would reach the server literally");
@@ -273,14 +286,16 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
         // §7.2.1: one executable token, bare name or ./-relative, never expanded.
         if (command === "." || command === "..") fail(`${at}.command`, "must name an executable, not a directory");
         if (/\s/.test(command)) fail(`${at}.command`, "must be a single executable token, not a shell command string");
-        const commandRoot = ["./", ...rules.commandRoots].find((r) => command.startsWith(r));
+        // Claude Code resolves a ./ command against the session's directory, not
+        // the plugin, so only flavors that root ./ at the plugin list it.
+        const commandRoot = rules.commandRoots.find((r) => command.startsWith(r));
         const rest = commandRoot === undefined ? "" : command.slice(commandRoot.length);
         if (placeholders(rest).length || (commandRoot === undefined && placeholders(command).length)) {
-          fail(`${at}.command`, rules.commandRoots.length ? `may only start with ${rules.commandRoots.join(" or ")}; no other placeholder is expanded` : "must not contain placeholders (command is never expanded)");
+          fail(`${at}.command`, rules.commandRoots.some((r) => r.startsWith("${")) ? `may only start with ${rules.commandRoots.join(" or ")}; no other placeholder is expanded` : "must not contain placeholders (command is never expanded)");
         } else if (/[/\\]$/.test(command)) {
           fail(`${at}.command`, "must name an executable, not a directory");
         } else if (command.includes("/") || command.includes("\\")) {
-          if (commandRoot === undefined) fail(`${at}.command`, "must be a bare executable name or a ./-relative path inside the plugin");
+          if (commandRoot === undefined) fail(`${at}.command`, `must be a bare executable name or start with ${rules.commandRoots.join(" or ") || "nothing else here"}`);
           else if (escapesRoot(rest)) fail(`${at}.command`, "escapes the plugin root");
           else if (posix.normalize(`/${rest.replace(/\\/g, "/")}`) === "/") fail(`${at}.command`, "must name an executable, not the plugin root directory");
         }
@@ -397,9 +412,21 @@ export function checkPluginMcp(pluginRoot) {
     const key = `${flavor}:${rel}`;
     if (seen.has(key)) return;
     seen.add(key);
-    checked.push(rel);
+    if (!checked.includes(rel)) checked.push(rel);
+    if (!real(join(pluginRoot, rel)).startsWith(real(pluginRoot) + sep)) {
+      findings.push({ file: rel, path: "", message: "resolves outside the plugin" });
+      return;
+    }
     const doc = readJson(rel);
-    if (doc !== undefined) findings.push(...validateMcpConfig(doc, { file: rel, flavor, userConfigKeys: flavor === "claude" ? userConfigKeys : null }));
+    if (doc === undefined) return;
+    const own = validateMcpConfig(doc, { file: rel, flavor, userConfigKeys: flavor === "claude" ? userConfigKeys : null });
+    findings.push(...own);
+    // The parsed object hides what JSON.parse drops (an overwritten duplicate
+    // key) and object keys; scan the file text too.
+    if (!own.some((f) => f.message.startsWith("embeds a credential"))) {
+      const kind = secretKind(literalText(readFileSync(join(pluginRoot, rel), "utf8"), FLAVORS[flavor].placeholders));
+      if (kind) findings.push({ file: rel, path: "", message: `file text embeds a credential (${kind})` });
+    }
   };
 
   for (const [name, flavor] of Object.entries(MCP_FILES)) if (existsSync(join(pluginRoot, name))) checkFile(name, flavor);
