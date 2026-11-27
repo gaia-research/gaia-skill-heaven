@@ -1,0 +1,338 @@
+#!/usr/bin/env node
+// Packaging gate for the plugin's MCP declarations (#40).
+//
+//   node scripts/check-mcp-config.mjs [pluginDir]   (default: plugins/skill-heaven)
+//
+// Rejects MCP declarations the package cannot honestly ship: shapes outside the
+// Agent Plugins 1.0.0 MCP schema, placeholders a client would leave literal,
+// paths that escape the plugin root, and embedded credentials. It accepts the
+// host-managed references a client actually resolves (Claude Code's
+// `${user_config.*}` and `${VAR}`), so a secret can be wired by reference
+// without its value entering the repository.
+//
+// Rules are taken from https://agent-plugins.org/specification (v1.0.0, §7.2 MCP
+// servers, §9 placeholder expansion) and its mcp.schema.json, vendored here as
+// code: CI has no network dependency and the repo keeps zero runtime deps.
+//
+// Client shims (.mcp.json, .codex.mcp.json, mcp_config.json) are held to the
+// stdio subset each client has been probed with (plugins/skill-heaven/PROBE.md).
+// A remote transport in a shim is reported as unprobed, not as invalid. Whether
+// the portable package may ship a remote (streamable-http / sse) server at all is
+// not decided; the portable check validates such a declaration against the
+// specification and the secret rules, and goes no further.
+//
+// Findings never echo a matched secret value.
+
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, posix, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
+
+/** @typedef {"portable" | "claude" | "codex" | "agy"} Flavor */
+/** @typedef {{ file: string, path: string, message: string }} Finding */
+
+/**
+ * Each MCP file the plugin ships, the client that reads it, and the placeholders
+ * that client expands in it. Anything else that looks like `${...}` would reach
+ * the server as literal text, so it is rejected.
+ * @type {Record<string, Flavor>}
+ */
+export const MCP_FILES = {
+  "mcp.json": "portable",
+  ".mcp.json": "claude",
+  ".codex.mcp.json": "codex",
+  "mcp_config.json": "agy",
+};
+
+/** @type {Record<Flavor, { placeholders: RegExp[], hostRefs: boolean, transports: string[], typeRequired: boolean }>} */
+const FLAVORS = {
+  // Agent Plugins 1.0.0 §9.2: only PLUGIN_ROOT / PLUGIN_DATA expand; all other
+  // placeholder-like text MUST remain literal.
+  portable: { placeholders: [/^PLUGIN_ROOT$/, /^PLUGIN_DATA$/], hostRefs: false, transports: ["stdio", "streamable-http", "sse"], typeRequired: true },
+  // Claude Code plugin .mcp.json: plugin-root/data, userConfig and environment
+  // references are resolved by the host.
+  claude: {
+    placeholders: [/^CLAUDE_PLUGIN_ROOT$/, /^CLAUDE_PLUGIN_DATA$/, /^user_config\.[A-Za-z0-9_]+$/, /^[A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?$/],
+    hostRefs: true,
+    transports: ["stdio"],
+    typeRequired: false,
+  },
+  // Codex resolves the shim relative to the plugin root; no placeholders probed.
+  codex: { placeholders: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
+  // Antigravity expands ${PLUGIN_ROOT} itself (docs/AGENT-PLUGIN.md).
+  agy: { placeholders: [/^PLUGIN_ROOT$/], hostRefs: false, transports: ["stdio"], typeRequired: false },
+};
+
+const STDIO_KEYS = ["type", "command", "args", "env", "cwd"];
+const REMOTE_KEYS = ["type", "url", "headers"];
+const RESERVED_ENV = ["PLUGIN_ROOT", "PLUGIN_DATA"];
+
+// Credential formats with a distinctive shape. Deliberately specific: a
+// generic entropy test would flag paths and hashes and teach people to ignore it.
+/** @type {[string, RegExp][]} */
+const SECRET_PATTERNS = [
+  ["private key block", /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/],
+  ["Anthropic/OpenAI-style API key", /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/],
+  ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/],
+  ["GitLab token", /\bglpat-[A-Za-z0-9_-]{20,}/],
+  ["AWS access key id", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
+  ["Google API key", /\bAIza[0-9A-Za-z_-]{35}\b/],
+  ["Slack token", /\bxox[abposr]-[A-Za-z0-9-]{10,}/],
+  ["npm token", /\bnpm_[A-Za-z0-9]{36}\b/],
+  ["JSON Web Token", /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/],
+  ["literal Authorization credential", /^\s*(?:Bearer|Basic|Token)\s+\S{8,}/i],
+  ["URL with embedded user credentials", /[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+:[^/\s@]+@/i],
+  ["URL query credential", /[?&](?:access_token|api[_-]?key|apikey|token|secret|password|sig|signature)=[^&#\s$]/i],
+];
+
+// A name segment that marks the value as a credential (env keys, header names).
+const SENSITIVE_SEGMENT = /^(?:TOKEN|TOKENS|SECRET|SECRETS|PASSWORD|PASSWD|PASSPHRASE|APIKEY|KEY|CREDENTIAL|CREDENTIALS|AUTH|AUTHORIZATION|COOKIE|BEARER|PAT)$/i;
+
+/** @param {string} name */
+export function isSensitiveName(name) {
+  return name.split(/[^A-Za-z0-9]+/).some((segment) => SENSITIVE_SEGMENT.test(segment));
+}
+
+/** @param {string} value @returns {string | null} */
+export function secretKind(value) {
+  for (const [kind, pattern] of SECRET_PATTERNS) if (pattern.test(value)) return kind;
+  return null;
+}
+
+/** @param {string} value */
+function placeholders(value) {
+  return [...value.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1] ?? "");
+}
+
+/** A whole-value host-managed reference with no inline default. @param {string} value */
+function isHostRef(value) {
+  return /^\$\{(?:user_config\.[A-Za-z0-9_]+|[A-Za-z_][A-Za-z0-9_]*)\}$/.test(value);
+}
+
+/** @param {unknown} v @returns {v is Record<string, unknown>} */
+function isObject(v) {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** Lexical containment of a `./`- or placeholder-rooted path. @param {string} rest */
+function escapesRoot(rest) {
+  const normal = posix.normalize(`/${rest.replace(/\\/g, "/")}`);
+  return normal === "/.." || normal.startsWith("/../") || rest.replace(/\\/g, "/").split("/").includes("..");
+}
+
+/**
+ * Validate one parsed MCP declaration document.
+ * @param {unknown} doc
+ * @param {{ file?: string, flavor?: Flavor, userConfigKeys?: string[] | null }} [options]
+ * @returns {Finding[]}
+ */
+export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable", userConfigKeys = null } = {}) {
+  /** @type {Finding[]} */
+  const findings = [];
+  const rules = FLAVORS[flavor];
+  /** @param {string} path @param {string} message */
+  const fail = (path, message) => findings.push({ file, path, message });
+
+  if (!rules) {
+    fail("", `unknown MCP file flavor ${JSON.stringify(flavor)}`);
+    return findings;
+  }
+  if (!isObject(doc)) {
+    fail("", "must be a JSON object");
+    return findings;
+  }
+
+  const topKeys = flavor === "portable" ? ["$schema", "mcpServers"] : ["mcpServers"];
+  for (const key of Object.keys(doc)) if (!topKeys.includes(key)) fail(key, `unsupported top-level key (allowed: ${topKeys.join(", ")})`);
+  if (flavor === "portable" && doc.$schema !== MCP_SCHEMA) fail("$schema", `must be ${MCP_SCHEMA}`);
+  if (!isObject(doc.mcpServers)) {
+    fail("mcpServers", "must be an object of server declarations");
+    return findings;
+  }
+
+  for (const [name, server] of Object.entries(doc.mcpServers)) {
+    const at = `mcpServers.${name}`;
+    if (name.length === 0) fail(at, "server name must be non-empty");
+    if (!isObject(server)) {
+      fail(at, "server declaration must be an object");
+      continue;
+    }
+
+    const type = server.type ?? (rules.typeRequired ? undefined : "stdio");
+    if (server.type === undefined && rules.typeRequired) fail(`${at}.type`, 'is required ("stdio", "streamable-http" or "sse")');
+    if (typeof type !== "string" || !["stdio", "streamable-http", "sse"].includes(type)) {
+      if (type !== undefined) fail(`${at}.type`, `unsupported transport ${JSON.stringify(type)}`);
+      continue;
+    }
+    if (!rules.transports.includes(type)) {
+      fail(`${at}.type`, `transport "${type}" has not been probed for the ${flavor} client; only ${rules.transports.join(", ")} is supported here`);
+      continue;
+    }
+
+    const allowed = type === "stdio" ? STDIO_KEYS : REMOTE_KEYS;
+    for (const key of Object.keys(server)) if (!allowed.includes(key)) fail(`${at}.${key}`, `unsupported key for a ${type} server (allowed: ${allowed.join(", ")})`);
+
+    /**
+     * Every string a client may pass to a process or a network peer.
+     * @param {string} path @param {unknown} value @param {{ expands: boolean, sensitiveName?: string }} ctx
+     */
+    const checkString = (path, value, { expands, sensitiveName }) => {
+      if (typeof value !== "string") {
+        fail(path, "must be a string");
+        return;
+      }
+      const kind = secretKind(value);
+      if (kind) fail(path, `embeds a credential (${kind}); reference a host-managed value instead`);
+      for (const p of placeholders(value)) {
+        const supported = expands && rules.placeholders.some((re) => re.test(p));
+        if (!supported) {
+          fail(path, `placeholder \${${p}} is not expanded here by the ${flavor} client and would reach the server literally`);
+        } else if (p.startsWith("user_config.") && userConfigKeys && !userConfigKeys.includes(p.slice("user_config.".length))) {
+          fail(path, `references undeclared userConfig option "${p.slice("user_config.".length)}"`);
+        } else if (p.includes(":-") && sensitiveName) {
+          fail(path, `credential-named "${sensitiveName}" must not carry an inline default`);
+        }
+      }
+      if (sensitiveName && value.length > 0 && !kind && !(rules.hostRefs && isHostRef(value))) {
+        fail(path, `credential-named "${sensitiveName}" holds a literal value; ${rules.hostRefs ? "use a host-managed ${VAR} or ${user_config.*} reference" : "this file has no host-managed reference mechanism, so leave it to the client"}`);
+      }
+    };
+
+    if (type === "stdio") {
+      const { command, args, env, cwd } = server;
+      if (typeof command !== "string" || command.length === 0) {
+        fail(`${at}.command`, "is required and must be a non-empty string");
+      } else {
+        // §7.2.1: one executable token, bare name or ./-relative, never expanded.
+        if (/\s/.test(command)) fail(`${at}.command`, "must be a single executable token, not a shell command string");
+        if (placeholders(command).length) fail(`${at}.command`, "must not contain placeholders (command is never expanded)");
+        else if (command.includes("/") || command.includes("\\")) {
+          if (!command.startsWith("./")) fail(`${at}.command`, "must be a bare executable name or a ./-relative path inside the plugin");
+          else if (escapesRoot(command.slice(2))) fail(`${at}.command`, "escapes the plugin root");
+        }
+        const kind = secretKind(command);
+        if (kind) fail(`${at}.command`, `embeds a credential (${kind})`);
+      }
+      if (args !== undefined) {
+        if (!Array.isArray(args)) fail(`${at}.args`, "must be an array of strings");
+        else args.forEach((arg, i) => checkString(`${at}.args[${i}]`, arg, { expands: true }));
+      }
+      if (env !== undefined) {
+        if (!isObject(env)) fail(`${at}.env`, "must be an object of strings");
+        else
+          for (const [key, value] of Object.entries(env)) {
+            if (RESERVED_ENV.includes(key.toUpperCase())) fail(`${at}.env.${key}`, "is reserved; the client supplies it");
+            checkString(`${at}.env.${key}`, value, { expands: true, sensitiveName: isSensitiveName(key) ? key : undefined });
+          }
+      }
+      if (cwd !== undefined) {
+        checkString(`${at}.cwd`, cwd, { expands: true });
+        if (typeof cwd === "string") {
+          const root = cwd === "." ? "" : (/^(?:\.\/|\$\{(?:CLAUDE_)?PLUGIN_(?:ROOT|DATA)\}(?:\/|$))/.exec(cwd)?.[0] ?? null);
+          if (root === null || (cwd === "." && flavor === "portable")) fail(`${at}.cwd`, "must be ./-relative or rooted at the plugin root/data placeholder");
+          else if (escapesRoot(cwd.slice(root.length))) fail(`${at}.cwd`, "escapes the plugin root");
+        }
+      }
+    } else {
+      const { url, headers } = server;
+      if (typeof url !== "string" || url.length === 0) {
+        fail(`${at}.url`, "is required and must be a non-empty string");
+      } else {
+        checkString(`${at}.url`, url, { expands: false });
+        /** @type {URL | null} */
+        let parsed = null;
+        try {
+          parsed = new URL(url);
+        } catch {
+          fail(`${at}.url`, "must be an absolute URL");
+        }
+        if (parsed) {
+          const loopback = parsed.hostname === "localhost" || /^127\./.test(parsed.hostname) || parsed.hostname === "[::1]";
+          if (!["http:", "https:"].includes(parsed.protocol)) fail(`${at}.url`, "must be http or https");
+          else if (parsed.protocol === "http:" && !loopback) fail(`${at}.url`, "non-loopback endpoints must use https");
+          if ((parsed.username || parsed.password) && !secretKind(url)) fail(`${at}.url`, "must not contain user information");
+          if (parsed.hash) fail(`${at}.url`, "must not contain a fragment");
+        }
+      }
+      if (headers !== undefined) {
+        if (!isObject(headers)) fail(`${at}.headers`, "must be an object of strings");
+        else {
+          /** @type {Set<string>} */
+          const seen = new Set();
+          for (const [key, value] of Object.entries(headers)) {
+            if (seen.has(key.toLowerCase())) fail(`${at}.headers.${key}`, "duplicates a header name (case-insensitive)");
+            seen.add(key.toLowerCase());
+            checkString(`${at}.headers.${key}`, value, { expands: false, sensitiveName: isSensitiveName(key) ? key : undefined });
+          }
+        }
+      }
+    }
+  }
+  return findings;
+}
+
+/**
+ * Validate every MCP declaration a plugin directory ships.
+ * @param {string} pluginRoot
+ * @returns {{ checked: string[], findings: Finding[] }}
+ */
+export function checkPluginMcp(pluginRoot) {
+  /** @type {Finding[]} */
+  const findings = [];
+  /** @type {string[]} */
+  const checked = [];
+
+  // A file that looks like MCP wiring but is not one the package knows how to
+  // ship is an unsupported declaration in itself.
+  for (const name of readdirSync(pluginRoot)) {
+    if (/mcp/i.test(name) && name.endsWith(".json") && !(name in MCP_FILES)) {
+      findings.push({ file: name, path: "", message: "unrecognised MCP declaration file; no client is probed to read it" });
+    }
+  }
+  if (!existsSync(join(pluginRoot, "mcp.json"))) findings.push({ file: "mcp.json", path: "", message: "portable MCP declaration is missing" });
+
+  /** @type {string[] | null} */
+  let userConfigKeys = null;
+  const claudeManifest = join(pluginRoot, ".claude-plugin", "plugin.json");
+  if (existsSync(claudeManifest)) {
+    try {
+      const manifest = JSON.parse(readFileSync(claudeManifest, "utf8"));
+      userConfigKeys = isObject(manifest?.userConfig) ? Object.keys(manifest.userConfig) : [];
+    } catch {
+      findings.push({ file: ".claude-plugin/plugin.json", path: "", message: "does not parse as JSON" });
+    }
+  }
+
+  for (const [name, flavor] of Object.entries(MCP_FILES)) {
+    const path = join(pluginRoot, name);
+    if (!existsSync(path)) continue;
+    checked.push(name);
+    /** @type {unknown} */
+    let doc;
+    try {
+      doc = JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      findings.push({ file: name, path: "", message: "does not parse as JSON" });
+      continue;
+    }
+    findings.push(...validateMcpConfig(doc, { file: name, flavor, userConfigKeys: flavor === "claude" ? userConfigKeys : null }));
+  }
+  return { checked, findings };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  if (args.length > 1 || args.some((a) => a.startsWith("-"))) {
+    console.error("usage: node scripts/check-mcp-config.mjs [pluginDir]");
+    process.exit(2);
+  }
+  const root = resolve(args[0] ?? fileURLToPath(new URL("../plugins/skill-heaven/", import.meta.url)));
+  const { checked, findings } = checkPluginMcp(root);
+  for (const f of findings) console.error(`✗ ${f.file}${f.path ? ` ${f.path}` : ""}: ${f.message}`);
+  if (findings.length) {
+    console.error(`MCP config check failed: ${findings.length} finding(s) in ${root}`);
+    process.exit(1);
+  }
+  console.log(`✓ MCP config check passed: ${checked.join(", ")}`);
+}
