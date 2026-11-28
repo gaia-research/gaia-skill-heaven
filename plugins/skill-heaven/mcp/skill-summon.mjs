@@ -43320,7 +43320,7 @@ var rawCampaignInputSchema = external_exports.object({
         skill: external_exports.string().optional()
       })
     ])
-  ).optional().describe("Recon-cited cardRefs, or gapRefs (native unit: a no-match/refused gap) for op=propose."),
+  ).optional().describe("Recon-cited cardRefs or gapRefs for op=propose."),
   phases: external_exports.array(external_exports.string()).optional().describe("Campaign phases for op=propose."),
   allowedSkills: external_exports.array(external_exports.string()).optional().describe("Allowed skill IDs for op=propose or op=amend."),
   recoverLimit: external_exports.number().int().optional().describe("Max recovery attempts for op=propose or op=amend."),

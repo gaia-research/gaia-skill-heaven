@@ -105,7 +105,7 @@ const rawCampaignInputSchema = z
         ]),
       )
       .optional()
-      .describe("Recon-cited cardRefs, or gapRefs (native unit: a no-match/refused gap) for op=propose."),
+      .describe("Recon-cited cardRefs or gapRefs for op=propose."),
     phases: z
       .array(z.string())
       .optional()

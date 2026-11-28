@@ -1989,7 +1989,7 @@ describe("U6 convergence incident, graph blocking, operator answer, and crash re
         const status = await executeStatus(session);
         expect(status.state.state).toBe(CampaignStates.executing);
 
-        expect(measureCampaignToolStandingDose().standingTokens).toBe(1524);
+        expect(measureCampaignToolStandingDose().standingTokens).toBe(1526);
         const renderedNoHumanLed = renderIncidentPacket({
           incidentId: "incident-r1-s1",
           packet: makeValidPacket() as Record<string, never>,
