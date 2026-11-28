@@ -84,9 +84,13 @@ export async function loadOrInitializeWorkUnitQueue(
   const charterStrategy = await store.loadCharterStrategy();
   const arsenal = charterStrategy?.charterTemplate.arsenal;
   const itemPhases: Record<string, string> = {};
+  for (const native of charterStrategy?.charterTemplate.nativeUnits ?? []) {
+    itemPhases[native.id] = native.phase;
+  }
   if (arsenal) {
     for (let i = 0; i < charter.queue.length; i++) {
       const qItem = charter.queue[i]!;
+      if (qItem.skill === undefined) continue;
       const matched =
         (arsenal[i]?.skillId === qItem.skill ? arsenal[i] : undefined) ??
         arsenal.find((a) => a.skillId === qItem.skill);

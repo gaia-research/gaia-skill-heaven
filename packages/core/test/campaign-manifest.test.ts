@@ -287,6 +287,7 @@ describe("campaign-manifest", () => {
       "reconId",
       "gaps",
       "entries",
+      "nativeEntries",
     ]);
     expect(CAMPAIGN_MANIFEST_GAP_KEYS).toEqual([
       "gapIndex",

@@ -224,7 +224,7 @@ export function buildWorkUnitQueue(
     units.push(
       createWorkUnit({
         id: item.id,
-        skill: item.skill,
+        skill: item.skill ?? null,
         reconCitation: item.reconCitation,
         phase,
         dependsOn,

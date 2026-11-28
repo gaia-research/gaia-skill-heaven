@@ -25,6 +25,21 @@ export const CAMPAIGN_MANIFEST_KEYS = Object.freeze([
   "reconId",
   "gaps",
   "entries",
+  "nativeEntries",
+] as const);
+
+export const CAMPAIGN_MANIFEST_NATIVE_ENTRY_KEYS = Object.freeze([
+  "reconId",
+  "gapIndex",
+  "gap",
+  "gapRef",
+  "gapStatus",
+  "retrieval",
+  "lane",
+  "installability",
+  "arbor",
+  "graph",
+  "freshness",
 ] as const);
 
 export const CAMPAIGN_MANIFEST_GAP_KEYS = Object.freeze([
@@ -309,11 +324,34 @@ export type CampaignManifestEntry = Readonly<{
   freshness: ManifestFreshnessLens;
 }>;
 
+/**
+ * A native work unit: no skill, citing a recon gap that found no capability
+ * (status "no-match" or "refused") instead of a candidate card. Its lens reports
+ * are fixed and all absent: there is no skill to measure. It is a citation of a
+ * gap the agent proposed to work natively and the person decided; the server
+ * never derives one from a recon result (INV-U3, K4). No score or margin.
+ */
+export type CampaignManifestNativeEntry = Readonly<{
+  reconId: string;
+  gapIndex: number;
+  gap: string;
+  gapRef: string;
+  gapStatus: "no-match" | "refused";
+  retrieval: ManifestRetrievalAbsentLens;
+  lane: ManifestLaneLens;
+  installability: ManifestInstallabilityLens;
+  arbor: ManifestArborLens;
+  graph: ManifestGraphLens;
+  freshness: ManifestFreshnessAbsentLens;
+}>;
+
 export type CampaignManifest = Readonly<{
   schema: typeof CAMPAIGN_MANIFEST_SCHEMA;
   reconId: string;
   gaps: readonly CampaignManifestGap[];
   entries: readonly CampaignManifestEntry[];
+  /** Present only when the charter has native work units. */
+  nativeEntries?: readonly CampaignManifestNativeEntry[];
 }>;
 
 type AssertExactKeys<T, Allowed extends readonly string[]> =
@@ -327,6 +365,7 @@ const _exactKeyAssertions: readonly [
   AssertExactKeys<CampaignManifest, typeof CAMPAIGN_MANIFEST_KEYS>,
   AssertExactKeys<CampaignManifestGap, typeof CAMPAIGN_MANIFEST_GAP_KEYS>,
   AssertExactKeys<CampaignManifestEntry, typeof CAMPAIGN_MANIFEST_ENTRY_KEYS>,
+  AssertExactKeys<CampaignManifestNativeEntry, typeof CAMPAIGN_MANIFEST_NATIVE_ENTRY_KEYS>,
   AssertExactKeys<ManifestRetrievalRankedLens, typeof MANIFEST_RETRIEVAL_RANKED_KEYS>,
   AssertExactKeys<ManifestRetrievalExactLens, typeof MANIFEST_RETRIEVAL_EXACT_KEYS>,
   AssertExactKeys<ManifestRetrievalAbsentLens, typeof MANIFEST_RETRIEVAL_ABSENT_KEYS>,
@@ -337,7 +376,7 @@ const _exactKeyAssertions: readonly [
   AssertExactKeys<ManifestGraphLens, typeof MANIFEST_GRAPH_LENS_KEYS>,
   AssertExactKeys<ManifestFreshnessPresentLens, typeof MANIFEST_FRESHNESS_PRESENT_KEYS>,
   AssertExactKeys<ManifestFreshnessAbsentLens, typeof MANIFEST_FRESHNESS_ABSENT_KEYS>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true];
+] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
 void _exactKeyAssertions;
 
 export type ReconCandidateRetrievalInput =
@@ -834,18 +873,151 @@ const manifestEntryCheck: Check = (v) => {
   );
 };
 
-const manifestCheck: Check = (v) => {
+const NATIVE_GAP_REF_RE = /^recon:([^:]+):gap:(\d+)$/;
+
+/** Gap reference a native work unit cites: `recon:<reconId>:gap:<n>`. */
+export function formatGapRef(reconId: string, gapIndex: number): string {
+  return `recon:${reconId}:gap:${gapIndex}`;
+}
+
+/** Parse `recon:<reconId>:gap:<n>`; null for anything else (including card refs). */
+export function parseGapRef(
+  ref: string,
+): { reconId: string; gapIndex: number } | null {
+  const m = NATIVE_GAP_REF_RE.exec(ref);
+  if (!m) return null;
+  const gapIndex = Number(m[2]);
+  if (!Number.isSafeInteger(gapIndex)) return null;
+  return { reconId: m[1]!, gapIndex };
+}
+
+/**
+ * The fixed lens reports of a native work unit. Every lens is absent because
+ * there is no skill; nothing here is read from retrieval, so no score or margin
+ * can enter the charter or its render.
+ */
+export function buildNativeManifestEntry(
+  reconId: string,
+  gap: Readonly<{ gapIndex: number; query: string; status: string }>,
+): CampaignManifestNativeEntry {
+  const reason = "native work unit: no skill is proposed for this gap";
+  return {
+    reconId,
+    gapIndex: gap.gapIndex,
+    gap: gap.query,
+    gapRef: formatGapRef(reconId, gap.gapIndex),
+    gapStatus: gap.status as "no-match" | "refused",
+    retrieval: { status: "absent-not-measured", reason },
+    lane: {
+      status: "absent-not-declared",
+      invocation: null,
+      lane: "unclassified",
+      convergenceOnly: false,
+    },
+    installability: {
+      status: "absent-not-applicable",
+      state: "unknown",
+      reason: null,
+      applicability: "unknown",
+      applicabilityReason: reason,
+      observationDigest: null,
+      observedAt: null,
+    },
+    arbor: {
+      status: "absent-no-published-subject",
+      availability: "absent",
+      join: "no-published-subject",
+      upstreamStatus: null,
+      sourceDigest: null,
+      claims: [],
+      conditionsEvaluated: false,
+      reason,
+      hellHeaven: {
+        status: "absent-not-published",
+        availability: "absent",
+        upstreamStatus: null,
+        reason,
+      },
+    },
+    graph: {
+      status: "absent-no-published-subject",
+      availability: "absent",
+      join: "no-published-subject",
+      upstreamStatus: null,
+      sourceDigest: null,
+      absenceMeaning: EDGE_ABSENCE_MEANING,
+      relations: [],
+      reason,
+    },
+    freshness: {
+      status: "absent-unavailable",
+      indexGeneratedAt: null,
+      indexAgeDays: null,
+      stale: null,
+      indexOrigin: null,
+      source: null,
+      reason,
+    },
+  };
+}
+
+const manifestNativeEntryCheck: Check = (v) => {
   if (
     !closedObject(v, {
-      schema: (x) => x === CAMPAIGN_MANIFEST_SCHEMA,
       reconId: text,
-      gaps: strictArray(manifestGapCheck),
-      entries: strictArray(manifestEntryCheck),
+      gapIndex: nat,
+      gap: text,
+      gapRef: text,
+      gapStatus: member(REFUSAL_KINDS),
+      retrieval: retrievalLensCheck,
+      lane: laneLensCheck,
+      installability: installabilityLensCheck,
+      arbor: arborLensCheck,
+      graph: graphLensCheck,
+      freshness: freshnessLensCheck,
     })
   ) {
     return false;
   }
+  const entry = v as CampaignManifestNativeEntry;
+  // Fixed shape: a native entry is exactly the deterministic builder output.
+  return deepEqual(
+    entry,
+    buildNativeManifestEntry(entry.reconId, {
+      gapIndex: entry.gapIndex,
+      query: entry.gap,
+      status: entry.gapStatus,
+    }),
+  );
+};
+
+const manifestCheck: Check = (v) => {
+  if (
+    !closedObject(
+      v,
+      {
+        schema: (x) => x === CAMPAIGN_MANIFEST_SCHEMA,
+        reconId: text,
+        gaps: strictArray(manifestGapCheck),
+        entries: strictArray(manifestEntryCheck),
+        nativeEntries: strictArray(manifestNativeEntryCheck),
+      },
+      ["nativeEntries"],
+    )
+  ) {
+    return false;
+  }
   const manifest = v as CampaignManifest;
+  if (manifest.nativeEntries !== undefined) {
+    if (manifest.nativeEntries.length === 0) return false;
+    const seen = new Set<number>();
+    for (const n of manifest.nativeEntries) {
+      if (n.reconId !== manifest.reconId || seen.has(n.gapIndex)) return false;
+      seen.add(n.gapIndex);
+      const gap = manifest.gaps[n.gapIndex];
+      if (!gap || gap.status !== n.gapStatus || gap.query !== n.gap) return false;
+    }
+  }
   for (let i = 0; i < manifest.gaps.length; i++) {
     if (manifest.gaps[i]!.gapIndex !== i) return false;
   }
@@ -1250,6 +1422,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
 export function tryBuildCampaignManifest(
   reconInput: CampaignReconRecordInput,
   selectionInput: CampaignManifestSelectionInput,
+  nativeGapIndexes: readonly number[] = [],
 ): { ok: true; manifest: CampaignManifest } | { ok: false; error: string } {
   const validRecon = validateReconRecord(reconInput);
   if (!validRecon.ok) return validRecon;
@@ -1398,11 +1571,33 @@ export function tryBuildCampaignManifest(
     selectedCardRefs: selectedRefsByGap.get(gap.gapIndex)!,
   }));
 
+  const nativeEntries: CampaignManifestNativeEntry[] = [];
+  for (const gapIndex of nativeGapIndexes) {
+    const gap = recon.gaps[gapIndex];
+    if (!gap) {
+      return {
+        ok: false,
+        error: `Native unit cites gap ${gapIndex}, which is not in recon "${recon.reconId}".`,
+      };
+    }
+    if (gap.status === "matched" || !gap.refused) {
+      return {
+        ok: false,
+        error: `Native unit cites gap ${gapIndex} with status "${gap.status}"; only a no-match or refused gap can have a native unit.`,
+      };
+    }
+    if (nativeEntries.some((n) => n.gapIndex === gapIndex)) {
+      return { ok: false, error: `Native unit for gap ${gapIndex} is listed twice.` };
+    }
+    nativeEntries.push(buildNativeManifestEntry(recon.reconId, gap));
+  }
+
   const manifest: CampaignManifest = {
     schema: CAMPAIGN_MANIFEST_SCHEMA,
     reconId: recon.reconId,
     gaps,
     entries,
+    ...(nativeEntries.length > 0 ? { nativeEntries } : {}),
   };
 
   if (!manifestCheck(manifest)) {
@@ -1453,6 +1648,12 @@ export function isValidManifestForRecon(
     ) {
       return false;
     }
+  }
+
+  for (const native of manifest.nativeEntries ?? []) {
+    const rGap = recon.gaps[native.gapIndex];
+    if (!rGap || rGap.status === "matched" || !rGap.refused) return false;
+    if (rGap.query !== native.gap || rGap.status !== native.gapStatus) return false;
   }
 
   for (const entry of manifest.entries) {

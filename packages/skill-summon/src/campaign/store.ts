@@ -215,6 +215,17 @@ export type CampaignCharterArsenalItem = Readonly<{
   phase: string;
 }>;
 
+/** A native work unit: no skill; cites a recon gap that found no capability (no-match or refused). */
+export type CampaignCharterNativeUnit = Readonly<{
+  /** The queue item id this unit became. */
+  id: string;
+  gapIndex: number;
+  gap: string;
+  gapRef: string;
+  gapStatus: "no-match" | "refused";
+  phase: string;
+}>;
+
 export type CampaignCharterAuthoritySplit = Readonly<{
   automatic: readonly string[];
   humanOnly: readonly string[];
@@ -227,6 +238,8 @@ export type CampaignCharterTemplate = Readonly<{
   goal: string;
   phases: readonly string[];
   arsenal: readonly CampaignCharterArsenalItem[];
+  /** Present only when the charter has native work units. */
+  nativeUnits?: readonly CampaignCharterNativeUnit[];
   allowedSkills: readonly string[];
   excludedSkills?: readonly string[];
   queue: readonly CampaignQueueItem[];
@@ -4209,7 +4222,7 @@ function validateUnitsStateAgainstCampaignState(
     const unit = units.units[i]!;
     if (
       unit.id !== qItem.id ||
-      unit.skill !== qItem.skill ||
+      unit.skill !== (qItem.skill ?? null) ||
       unit.reconCitation !== qItem.reconCitation
     ) {
       return {
