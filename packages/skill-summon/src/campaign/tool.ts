@@ -96,7 +96,8 @@ const rawCampaignInputSchema = z
         z.union([
           z.string(),
           z.object({
-            cardRef: z.string(),
+            cardRef: z.string().optional(),
+            gapRef: z.string().optional(),
             phase: z.string().optional(),
             id: z.string().optional(),
             skill: z.string().optional(),
@@ -104,7 +105,7 @@ const rawCampaignInputSchema = z
         ]),
       )
       .optional()
-      .describe("Recon-cited cardRefs or items for op=propose."),
+      .describe("Recon-cited cardRefs, or gapRefs (native unit: a no-match/refused gap) for op=propose."),
     phases: z
       .array(z.string())
       .optional()

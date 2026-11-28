@@ -1692,7 +1692,7 @@ export function evaluate(ctx) {
   if (chain && recon && propose) ok("recon", recon, [`after the open at seq ${open?.seq}; the proposal follows at seq ${propose.seq}`]);
   else missing("recon", "no accepted reconnaissance in RECON between the open and the proposal");
 
-  if (chain && propose) ok("manifest", propose, [`after the reconnaissance at seq ${recon?.seq}; work units proposed: ${propose.skills.length}`]);
+  if (chain && propose) ok("manifest", propose, [`after the reconnaissance at seq ${recon?.seq}; work units proposed: ${Array.isArray(events[propose.seq]?.charter?.queue) ? events[propose.seq].charter.queue.length : propose.skills.length}${Array.isArray(events[propose.seq]?.charter?.queue) ? ` (${events[propose.seq].charter.queue.filter((/** @type {any} */ q) => isObj(q) && q.skill === undefined).length} native, no skill)` : ""}`]);
   else missing("manifest", "no accepted proposal (RECON -> DECISIONS) after an open and a reconnaissance, in that order");
 
   const approvals = acc.filter((e) => e.trigger === O.decide && e.signal === SIG.decision && e.from === S.decisions && e.to === S.executing);
@@ -2069,7 +2069,10 @@ export function evaluate(ctx) {
         if (q) return missing("lenses", q);
       }
     }
-    if (!isObj(charter?.manifest) || !Array.isArray(charter.manifest.entries) || charter.manifest.entries.length === 0) {
+    // A native work unit (no skill) is a manifest entry of its own kind: `nativeEntries`, each citing a recon gap.
+    const nativeEntries = isObj(charter?.manifest) && Array.isArray(charter.manifest.nativeEntries) ? charter.manifest.nativeEntries : [];
+    const entryCount = isObj(charter?.manifest) && Array.isArray(charter.manifest.entries) ? charter.manifest.entries.length : 0;
+    if (!isObj(charter?.manifest) || !Array.isArray(charter.manifest.entries) || entryCount + nativeEntries.length === 0) {
       return missing("lenses", charter ? "the charter.json manifest has no entries" : `the manifest cannot be used: ${charterProblem}`);
     }
     /** @type {LensTally} */
@@ -2077,6 +2080,17 @@ export function evaluate(ctx) {
     for (const [i, m] of charter.manifest.entries.entries()) {
       const p = lensCoverage(m, ENTRY_LENSES, ENTRY_LENS_STATUS, manifestTally, `manifest entry ${i}`);
       if (p) return missing("lenses", p);
+    }
+    for (const [i, m] of nativeEntries.entries()) {
+      const p = lensCoverage(m, ENTRY_LENSES, ENTRY_LENS_STATUS, manifestTally, `manifest native entry ${i}`);
+      if (p) return missing("lenses", p);
+      // It must cite a gap of this reconnaissance that found nothing, never a matched one.
+      // recon.json is the latest reconnaissance; the one the manifest cites may be an earlier record it keeps.
+      const cited = !isObj(m) ? undefined : r.reconId === m.reconId ? r : isObj(r.records) ? r.records[m.reconId] : undefined;
+      const g = isObj(m) && isObj(cited) && Array.isArray(cited.gaps) && Number.isSafeInteger(m.gapIndex) ? cited.gaps[m.gapIndex] : undefined;
+      if (!isObj(m) || !isObj(g) || (g.status !== "no-match" && g.status !== "refused") || m.gapStatus !== g.status || m.gap !== g.query || m.gapRef !== `recon:${m.reconId}:gap:${m.gapIndex}`) {
+        return missing("lenses", `manifest native entry ${i} does not cite a no-match or refused gap of the reconnaissance in recon.json`);
+      }
     }
     if (!harness) return missing("lenses", `the execution stage's disclosure is in summon results; ${noLog}`);
     /** @type {string[]} */
@@ -2098,7 +2112,7 @@ export function evaluate(ctx) {
     const state = exec.result?.parsed.arbor.publicationState;
     return ok("lenses", recon, [
       `recon stage (recon.json, which is the reconnaissance at seq ${lastRecon?.seq}${lastRecon?.workUnit ? ` for unit ${lastRecon.workUnit}` : ""}, ${r.gaps.length} gap(s)): ${absentText(reconTally)}`,
-      `decisions stage (charter.json manifest, ${charter.manifest.entries.length} entr${charter.manifest.entries.length === 1 ? "y" : "ies"}, seq ${propose.seq}): ${absentText(manifestTally)}`,
+      `decisions stage (charter.json manifest, ${entryCount + nativeEntries.length} entr${entryCount + nativeEntries.length === 1 ? "y" : "ies"}${nativeEntries.length > 0 ? `, ${nativeEntries.length} native` : ""}, seq ${propose.seq}): ${absentText(manifestTally)}`,
       `execution stage (summon at ${exec.result?.file}:${exec.result?.line}): ${PRESENT.has(state) ? "no lens absent (Arbor publication loaded)" : `absent: arbor publication ${state}`}`,
     ]);
   })();
