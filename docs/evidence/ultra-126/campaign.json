@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "merged to main 2026-11-24 (#256, D-078); awaiting the founder proof run against main (PROOF-RUNBOOK.md)",
+ "status": "merged to main 2026-11-24 (#256, D-078); U11 native work units in progress (D-079); founder proof run follows U11, possibly deferred until #296",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -1849,6 +1849,26 @@
    "terra": null,
    "outcome": "campaign merged to main; awaiting the founder proof run against main",
    "risk": "the controller is merged before its proof run; site and docs copy stays provisional until PROOF.md lands (the U9 copy gate pins it)"
+  },
+  {
+   "id": "D-079",
+   "kind": "founder",
+   "date": "2026-11-28",
+   "team": "Claude Team",
+   "unit": "U11",
+   "problem": "The founder's first proof-run attempt (built from main, Claude Code 2.1.332) stopped in RECON: reconnaissance returned no-match below the admission floor on all four previewed gaps (closest about 27.0 against 27.9867), and propose refused with empty-arsenal (non-retryable) because every arsenal entry must cite a recon card. A work unit that needs no skill cannot be expressed, so the campaign had no way forward. The agent stopped without bypassing the controller.",
+   "options": [
+    "native work units: an entry may cite a recon gap whose status is no-match or refused, instead of a card",
+    "keep the refusal and require a goal where reconnaissance admits at least one skill",
+    "work the backlog natively with the controller bypassed"
+   ],
+   "selected": "Native work units (U11, Sonnet lane, branch feat/ws6-ultra-native-units, PR against main). Every unit still traces to reconnaissance; the server never creates native units on its own (INV-U3, K4); the strategy shows 'no capability found' for them; a just-in-time summon on a native unit is an unplanned summon. Separately, retrieval reach (whether the calibrated admission floor is too conservative) is filed as #296, outside this campaign. The full proof run may be deferred until reach is settled.",
+   "reason": "Founder: \"Build this one now. File a separate issue possibly in the Reach mechanism for retrieval--it might be too conservative. Not part of our campaign for now, but we do need proof so our full proof might be deferred\" (2026-11-28).",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "U11 dispatched; #296 filed; first proof attempt recorded as stopped at RECON (empty-arsenal)",
+   "risk": "a proof run after U11 may still admit few skills until #296 is settled, so the jit-summon step (6) may stay MISSING"
   }
  ],
  "blockers": [],
