@@ -7,6 +7,7 @@ import {
   campaignSha256Hex,
   canonicalCampaignJson,
   immutableSnapshot,
+  isNativeGapStatus,
   toControllerStatus,
   tryBuildCampaignManifest,
   type CampaignCharter,
@@ -25,10 +26,12 @@ import { inspectOperatorEnvironment } from "../operator.js";
 import { renderControlStrategy } from "../render.js";
 import {
   CampaignStore,
+  checkNativeUnitsAgainstRecon,
   computeCharterCoreSha256,
   formatCharterSha256Clause,
   stripSelfCharterShaClause,
   type CampaignCharterArsenalItem,
+  type CampaignCharterNativeUnit,
   type CampaignCharterAuthoritySplit,
   type CampaignCharterTemplate,
   type PersistedCampaignCharterStrategy,
@@ -56,9 +59,16 @@ export const CHARTER_AUTHORITY_SPLIT_TEMPLATE = Object.freeze({
 });
 
 const CARD_REF_RE = /^recon:([^:]+):gap:(\d+):card:(.+)$/;
+/** A native work unit cites the gap that found nothing: `recon:<reconId>:gap:<n>` (parallel to CARD_REF_RE). */
+const GAP_REF_RE = /^recon:([^:]+):gap:(\d+)$/;
 
+/**
+ * One arsenal/queue entry. Exactly one of `cardRef` (a skill unit, citing a recon candidate card)
+ * and `gapRef` (a native unit, citing a recon gap whose status is no-match or refused) is set.
+ */
 export type CharterArsenalProposalItem = Readonly<{
-  cardRef: string;
+  cardRef?: string;
+  gapRef?: string;
   id?: string;
   skill?: string;
   phase?: string;
@@ -214,23 +224,53 @@ function normalizeArsenalItem(
         message: `Arsenal entry ${index} must not be empty.`,
       };
     }
-    return { ok: true, item: { cardRef: trimmed } };
+    return GAP_REF_RE.test(trimmed)
+      ? { ok: true, item: { gapRef: trimmed } }
+      : { ok: true, item: { cardRef: trimmed } };
   }
   if (!isPlainObject(raw)) {
     return {
       ok: false,
       code: "invalid-arsenal-entry",
-      message: `Arsenal entry ${index} must be a cardRef string or object.`,
+      message: `Arsenal entry ${index} must be a cardRef/gapRef string or object.`,
     };
   }
-  const rawCardRef = raw.cardRef ?? raw.reconCitation;
+  const rawCitation = raw.cardRef ?? raw.reconCitation;
+  const rawGapRef = raw.gapRef;
+  if (rawCitation !== undefined && rawGapRef !== undefined) {
+    return {
+      ok: false,
+      code: "mixed-arsenal-citation",
+      message: `Arsenal entry ${index} cites both a card and a gap; a unit cites a recon card (skill unit) or a no-match/refused gap (native unit), not both.`,
+    };
+  }
+  if (rawGapRef !== undefined && !isNonEmptyString(rawGapRef)) {
+    return {
+      ok: false,
+      code: "missing-recon-citation",
+      message: `Arsenal entry ${index} gapRef must be a non-empty string.`,
+    };
+  }
+  if (
+    rawGapRef === undefined &&
+    isNonEmptyString(rawCitation) &&
+    GAP_REF_RE.test(rawCitation.trim())
+  ) {
+    return {
+      ok: false,
+      code: "gap-citation-in-card-field",
+      message: `Arsenal entry ${index} puts a gap reference in cardRef/reconCitation; a native unit is proposed with gapRef.`,
+    };
+  }
+  const rawCardRef: unknown = rawGapRef ?? rawCitation;
   if (!isNonEmptyString(rawCardRef)) {
     return {
       ok: false,
       code: "missing-recon-citation",
-      message: `Arsenal entry ${index} is missing a recon cardRef / reconCitation.`,
+      message: `Arsenal entry ${index} is missing a recon cardRef / gapRef / reconCitation.`,
     };
   }
+  const citesGap = rawGapRef !== undefined;
   const rawId = raw.id;
   const rawSkill = raw.skill;
   const rawPhase = raw.phase;
@@ -258,7 +298,7 @@ function normalizeArsenalItem(
   return {
     ok: true,
     item: {
-      cardRef: rawCardRef.trim(),
+      ...(citesGap ? { gapRef: rawCardRef.trim() } : { cardRef: rawCardRef.trim() }),
       ...(rawId !== undefined ? { id: rawId.trim() } : {}),
       ...(rawSkill !== undefined ? { skill: rawSkill.trim() } : {}),
       ...(rawPhase !== undefined ? { phase: rawPhase.trim() } : {}),
@@ -355,7 +395,8 @@ export function parseCharterProposalInput(
     return {
       ok: false,
       code: "empty-arsenal",
-      message: "Proposal must include a non-empty arsenal or queue citing recon cards.",
+      message:
+        "Proposal must include a non-empty arsenal or queue; each entry cites a recon card (a skill unit) or a no-match/refused recon gap (a native unit).",
     };
   }
 
@@ -370,7 +411,7 @@ export function parseCharterProposalInput(
   if (inferredReconId === undefined) {
     const citedIds = new Set<string>();
     for (const entry of arsenal) {
-      const match = CARD_REF_RE.exec(entry.cardRef);
+      const match = CARD_REF_RE.exec(entry.cardRef ?? "") ?? GAP_REF_RE.exec(entry.gapRef ?? "");
       if (match) citedIds.add(match[1]!);
     }
     if (citedIds.size === 1) {
@@ -385,7 +426,7 @@ export function parseCharterProposalInput(
       return {
         ok: false,
         code: "missing-recon-citation",
-        message: "Proposal must cite a reconId or valid recon cardRef citations.",
+        message: "Proposal must cite a reconId or valid recon cardRef/gapRef citations.",
       };
     }
   }
@@ -573,6 +614,8 @@ export function buildCharterTemplate(
   const defaultPhase = phases.includes("execution") ? "execution" : phases[0]!;
 
   const selectedCardRefs: string[] = [];
+  const nativeGapIndexes: number[] = [];
+  const nativeUnits: CampaignCharterNativeUnit[] = [];
   const queueItems: CampaignQueueItem[] = [];
   const arsenalItems: CampaignCharterArsenalItem[] = [];
   const selectedSkillIds = new Set<string>();
@@ -580,6 +623,91 @@ export function buildCharterTemplate(
 
   for (let i = 0; i < input.arsenal.length; i++) {
     const item = input.arsenal[i]!;
+    if (item.gapRef !== undefined) {
+      if (item.cardRef !== undefined) {
+        return {
+          ok: false,
+          code: "mixed-arsenal-citation",
+          message: `Arsenal entry ${i} cites both a card and a gap; cite one.`,
+        };
+      }
+      if (item.skill !== undefined) {
+        return {
+          ok: false,
+          code: "native-unit-skill-conflict",
+          message: `Arsenal entry "${item.gapRef}" is a native unit (no skill) but names skill "${item.skill}"; cite a recon card for a skill unit.`,
+        };
+      }
+      const gapMatch = GAP_REF_RE.exec(item.gapRef);
+      if (!gapMatch) {
+        return {
+          ok: false,
+          code: "untraced-arsenal-entry",
+          message: `Arsenal entry "${item.gapRef}" is not a valid recon gapRef citation.`,
+        };
+      }
+      if (gapMatch[1] !== reconId) {
+        return {
+          ok: false,
+          code: "native-gap-wrong-recon",
+          message: `Native unit "${item.gapRef}" cites recon "${gapMatch[1]}" instead of "${reconId}".`,
+        };
+      }
+      const gapIndex = Number(gapMatch[2]);
+      const nativeGap = reconRecord.gaps.find((g) => g.gapIndex === gapIndex);
+      if (!nativeGap || String(nativeGap.gapIndex) !== gapMatch[2]) {
+        return {
+          ok: false,
+          code: "native-gap-unknown",
+          message: `Native unit "${item.gapRef}" cites gap ${gapMatch[2]}, which is not in recon "${reconId}".`,
+        };
+      }
+      if (!isNativeGapStatus(nativeGap.status) || !nativeGap.refused) {
+        return {
+          ok: false,
+          code: "native-gap-matched",
+          message: `Native unit "${item.gapRef}" cites gap ${gapIndex}, which matched; a native unit may cite only a no-match or refused gap (cite a card to use a matched gap's skill).`,
+        };
+      }
+      const nativePhase = item.phase ?? defaultPhase;
+      if (!phases.includes(nativePhase)) {
+        return {
+          ok: false,
+          code: "invalid-proposal-input",
+          message: `Arsenal entry phase "${nativePhase}" is not in charter phases.`,
+        };
+      }
+      if (nativeGapIndexes.includes(gapIndex)) {
+        return {
+          ok: false,
+          code: "duplicate-native-unit",
+          message: `Native unit "${item.gapRef}" repeats gap ${gapIndex}; one gap has one native unit.`,
+        };
+      }
+      let nativeQueueId = item.id ?? `q-${i + 1}-native-gap${gapIndex}`;
+      for (let n = 2; usedQueueIds.has(nativeQueueId); n++) {
+        nativeQueueId = `${item.id ?? `q-${i + 1}-native-gap${gapIndex}`}-${n}`;
+      }
+      usedQueueIds.add(nativeQueueId);
+      nativeGapIndexes.push(gapIndex);
+      queueItems.push({ id: nativeQueueId, reconCitation: item.gapRef });
+      nativeUnits.push({
+        id: nativeQueueId,
+        gapIndex,
+        gap: nativeGap.query,
+        gapRef: item.gapRef,
+        gapStatus: nativeGap.status,
+        phase: nativePhase,
+      });
+      continue;
+    }
+    if (item.cardRef === undefined) {
+      return {
+        ok: false,
+        code: "missing-recon-citation",
+        message: `Arsenal entry ${i} is missing a recon cardRef / gapRef.`,
+      };
+    }
     const match = CARD_REF_RE.exec(item.cardRef);
     if (!match) {
       return {
@@ -683,7 +811,7 @@ export function buildCharterTemplate(
     }
   }
   for (const q of queueItems) {
-    if (!allowedSkills.includes(q.skill)) {
+    if (q.skill !== undefined && !allowedSkills.includes(q.skill)) {
       return {
         ok: false,
         code: "invalid-proposal-input",
@@ -705,7 +833,11 @@ export function buildCharterTemplate(
     }
   }
 
-  const manifestResult = tryBuildCampaignManifest(reconRecord, selectedCardRefs);
+  const manifestResult = tryBuildCampaignManifest(
+    reconRecord,
+    selectedCardRefs,
+    nativeGapIndexes,
+  );
   if (!manifestResult.ok) {
     return {
       ok: false,
@@ -787,6 +919,7 @@ export function buildCharterTemplate(
     goal: baseCharter.goal,
     phases: [...phases],
     arsenal: arsenalItems,
+    ...(nativeUnits.length > 0 ? { nativeUnits } : {}),
     allowedSkills: [...baseCharter.allowedSkills],
     ...(excludedSkills.length > 0 ? { excludedSkills: [...excludedSkills] } : {}),
     queue: [...baseCharter.queue],
@@ -952,6 +1085,19 @@ export async function executePropose(
           : "Campaign charter strategy path failed confinement check.",
       );
     }
+  }
+
+  const nativeProblem = checkNativeUnitsAgainstRecon(
+    {
+      reconId,
+      charter: built.charter,
+      charterTemplate: built.charterTemplate,
+      manifest: built.manifest,
+    },
+    () => reconRecordRaw,
+  );
+  if (nativeProblem !== null) {
+    return refuse("native-unit-recon-mismatch", nativeProblem);
   }
 
   const strategy: PersistedCampaignCharterStrategy = immutableSnapshot({

@@ -81,6 +81,7 @@ export {
   CAMPAIGN_RECEIPTS_FILE,
   CAMPAIGN_INCIDENTS_FILE,
   CampaignStore,
+  checkNativeUnitsAgainstRecon,
   computeCharterCoreSha256,
   computeCharterStrategySha256,
   computeIncidentRecordSha256,

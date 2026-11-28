@@ -563,7 +563,7 @@ export async function executeIncident(
   const allowedSet = new Set(store.state.charter.allowedSkills);
   const affectedSkills = packet.workAffected
     .map((id) => unitsById.get(id)!.skill)
-    .filter((s) => allowedSet.has(s));
+    .filter((s): s is string => s !== null && allowedSet.has(s));
   const consultedAllowedSkills = packet.skillsConsulted.filter((s) =>
     allowedSet.has(s),
   );

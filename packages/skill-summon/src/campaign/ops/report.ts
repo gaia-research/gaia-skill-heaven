@@ -486,7 +486,7 @@ export async function executeReport(
             schema: CAMPAIGN_SCHEMA_IDS.incident,
             id: `convergence-${unitId}-r${store.state.charterRevision}-s${store.trace.length}`,
             description: `Work unit "${unitId}" exhausted recover (${unitResult.unit.recoverCount}/${queue.bounds.recoverLimit}) and reopen (${unitResult.unit.reopenCount}/${queue.bounds.reopenLimit}) bounds.`,
-            skills: [unit.skill],
+            skills: unit.skill === null ? [] : [unit.skill],
             requiresPerson: true,
           }
         : undefined;

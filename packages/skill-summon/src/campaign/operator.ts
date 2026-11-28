@@ -52,6 +52,7 @@ import {
 } from "./render.js";
 import {
   CampaignStore,
+  checkNativeUnitsAgainstRecon,
   computeCharterCoreSha256,
   computeIncidentsStoreSha256,
   findQueuedConvergenceVerifyUnitIds,
@@ -929,7 +930,7 @@ function applyAmendment(
       }
     }
     for (const q of currentState.queue) {
-      if (!deduped.includes(q.skill)) {
+      if (q.skill !== undefined && !deduped.includes(q.skill)) {
         return {
           ok: false,
           code: "invalid-amendment",
@@ -987,6 +988,9 @@ function applyAmendment(
     goal: baseCharter.goal,
     phases: [...currentStrategy.charterTemplate.phases],
     arsenal: [...currentStrategy.charterTemplate.arsenal],
+    ...(currentStrategy.charterTemplate.nativeUnits !== undefined
+      ? { nativeUnits: [...currentStrategy.charterTemplate.nativeUnits] }
+      : {}),
     allowedSkills: [...baseCharter.allowedSkills],
     ...(nextExcludedSkills.length > 0 ? { excludedSkills: [...nextExcludedSkills] } : {}),
     queue: [...baseCharter.queue],
@@ -1045,6 +1049,12 @@ function applyAmendment(
     charterSha256,
     shortDigest,
   });
+
+  // The queue and recon cannot change on amend; re-check native units against the recon record anyway.
+  const nativeProblem = checkNativeUnitsAgainstRecon(nextStrategy, () => reconRecord);
+  if (nativeProblem !== null) {
+    return { ok: false, code: "invalid-amendment", message: nativeProblem };
+  }
 
   return { ok: true, nextCharter, nextStrategy };
 }
@@ -2331,7 +2341,7 @@ export async function executeOperatorAnswer(
       schema: CAMPAIGN_SCHEMA_IDS.incident,
       id: `convergence-${nextUnit.id}-r${store.state.charterRevision}-s${nextSeq}`,
       description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
-      skills: [nextUnit.skill],
+      skills: nextUnit.skill === null ? [] : [nextUnit.skill],
       requiresPerson: true,
     });
   }

@@ -14,7 +14,7 @@ import {
   type WorkUnitQueueState,
 } from "skill-zero";
 
-import { CampaignStore } from "../store.js";
+import { CampaignStore, checkNativeUnitsAgainstRecon } from "../store.js";
 import {
   buildCampaignDigest,
   collectAllUnplannedSummons,
@@ -82,11 +82,27 @@ export async function loadOrInitializeWorkUnitQueue(
     throw new Error("Campaign has no charter.");
   }
   const charterStrategy = await store.loadCharterStrategy();
+  if (charterStrategy) {
+    // Fail closed: native units, skill-less queue items and the recon record they cite must agree.
+    const hasNative =
+      charter.queue.some((q) => q.skill === undefined) ||
+      (charterStrategy.charterTemplate.nativeUnits ?? []).length > 0 ||
+      (charterStrategy.manifest.nativeEntries ?? []).length > 0;
+    const reconRecord = hasNative
+      ? await store.loadReconArtifact(charterStrategy.reconId)
+      : null;
+    const problem = checkNativeUnitsAgainstRecon(charterStrategy, () => reconRecord);
+    if (problem !== null) throw new Error(problem);
+  }
   const arsenal = charterStrategy?.charterTemplate.arsenal;
   const itemPhases: Record<string, string> = {};
+  for (const native of charterStrategy?.charterTemplate.nativeUnits ?? []) {
+    itemPhases[native.id] = native.phase;
+  }
   if (arsenal) {
     for (let i = 0; i < charter.queue.length; i++) {
       const qItem = charter.queue[i]!;
+      if (qItem.skill === undefined) continue;
       const matched =
         (arsenal[i]?.skillId === qItem.skill ? arsenal[i] : undefined) ??
         arsenal.find((a) => a.skillId === qItem.skill);

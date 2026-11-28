@@ -22,6 +22,7 @@ import {
 } from "./vocabulary.js";
 import type { CampaignCharter, CampaignQueueItem, CampaignRecon, CampaignTraceEntry, CampaignTraceRecord, CampaignState, CampaignEventDescriptor, ConvergenceIncident, ControllerStatus } from "./types.js";
 export { CAMPAIGN_SCHEMA_IDS };
+import { parseGapRef } from "./manifest.js";
 export { parseCampaignManifest, isValidManifestForRecon } from "./manifest.js";
 type Rec = Record<string, unknown>;
 type Check = (v: unknown) => boolean;
@@ -54,7 +55,12 @@ const array = (check: Check): Check => v => {
   return true;
 };
 const strings = array(text);
-const queueItem: Check = v => object(v, { id: text, skill: text, reconCitation: text, phase: text, dependsOn: strings }, ["phase", "dependsOn"]);
+const queueItem: Check = v => {
+  if (!object(v, { id: text, skill: text, reconCitation: text, phase: text, dependsOn: strings }, ["skill", "phase", "dependsOn"])) return false;
+  // A native work unit has no skill; it must cite a recon gap, not a card.
+  const q = v as CampaignQueueItem;
+  return q.skill !== undefined || parseGapRef(q.reconCitation) !== null;
+};
 const queue = array(queueItem);
 const schema = (id: string): Check => v => v === id;
 const charter: Check = v => object(v, {
@@ -88,6 +94,17 @@ const incident: Check = v => object(v, {
 });
 const stateName = member(CAMPAIGN_STATES);
 const steering: Check = v => object(v, { rung: member(STEERING_RUNGS), search: member(SEARCH_STATES) });
+const RECON_SHA_CITATION_PREFIX = "recon-sha256:";
+/**
+ * A native unit's gap reference must name the recon record this campaign holds. Whether the gap
+ * exists and found nothing is checked against the recon artifact (manifest validation); the trace
+ * state carries only the recon's citations, whose `recon-sha256:<reconId>:<sha>` entry names it.
+ */
+function nativeCitationMatchesRecon(recon: CampaignRecon, citation: string): boolean {
+  const ref = parseGapRef(citation);
+  if (!ref) return false;
+  return recon.citations.some(c => c.startsWith(`${RECON_SHA_CITATION_PREFIX}${ref.reconId}:`));
+}
 export function isValidCharterForRecon(recon: CampaignRecon | null, value: CampaignCharter, revision: number): boolean {
   if (!recon || !Number.isSafeInteger(revision) || revision < 1) return false;
   if (value.revision !== revision || value.clauses.length === 0 || value.queue.length === 0) return false;
@@ -95,14 +112,16 @@ export function isValidCharterForRecon(recon: CampaignRecon | null, value: Campa
   if (value.excludedSkills !== undefined) {
     if (new Set(value.excludedSkills).size !== value.excludedSkills.length) return false;
     const excluded = new Set(value.excludedSkills);
-    if (value.allowedSkills.some(s => excluded.has(s)) || value.queue.some(q => excluded.has(q.skill))) {
+    if (value.allowedSkills.some(s => excluded.has(s)) || value.queue.some(q => q.skill !== undefined && excluded.has(q.skill))) {
       return false;
     }
   }
   return (
     ids.size === value.queue.length &&
     new Set(value.allowedSkills).size === value.allowedSkills.length &&
-    value.queue.every(q => value.allowedSkills.includes(q.skill) && recon.citations.includes(q.reconCitation))
+    value.queue.every(q => q.skill === undefined
+      ? nativeCitationMatchesRecon(recon, q.reconCitation)
+      : value.allowedSkills.includes(q.skill) && recon.citations.includes(q.reconCitation))
   );
 }
 const queueItemsEqual = (a: CampaignQueueItem, b: CampaignQueueItem): boolean =>

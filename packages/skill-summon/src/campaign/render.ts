@@ -6,6 +6,7 @@ import {
   type CampaignManifest,
   type CampaignManifestEntry,
   type CampaignManifestGap,
+  type CampaignManifestNativeEntry,
   type CampaignState,
   type ConvergenceIncident,
   type ManifestArborLens,
@@ -384,7 +385,7 @@ function renderFreshnessLens(freshness: ManifestFreshnessLens): string {
 }
 
 export function renderManifestEntryLenses(
-  entry: CampaignManifestEntry,
+  entry: Pick<CampaignManifestEntry, "retrieval" | "lane" | "installability" | "arbor" | "graph" | "freshness">,
 ): readonly string[] {
   return Object.freeze([
     renderRetrievalLens(entry.retrieval),
@@ -414,6 +415,25 @@ export function renderManifestEntry(
     ...renderManifestEntryLenses(entry),
   ];
   return Object.freeze(lines);
+}
+
+/**
+ * A native work unit in the manifest: no skill, the gap found no capability, and every lens is
+ * absent with its reason. Reference data only; it grants nothing and carries no score.
+ */
+export function renderManifestNativeEntry(
+  entry: CampaignManifestNativeEntry,
+  index: number,
+): readonly string[] {
+  const statusText =
+    entry.gapStatus === "no-match"
+      ? "no-match · No capability found"
+      : "refused · Retrieval refused (capability not measured / unknown)";
+  return Object.freeze([
+    `Native entry [${index}] no skill (gapRef: ${displayField(entry.gapRef)})`,
+    `  Gap [${entry.gapIndex}]: ${displayField(entry.gap)} · ${statusText}`,
+    ...renderManifestEntryLenses(entry),
+  ]);
 }
 
 export function renderManifestGap(gap: CampaignManifestGap): string {
@@ -460,6 +480,14 @@ export function renderCampaignManifestLines(
     lines.push(`  Entries (${validated.entries.length}):`);
     for (let i = 0; i < validated.entries.length; i++) {
       lines.push(...renderManifestEntry(validated.entries[i]!, i));
+    }
+  }
+
+  const nativeEntries = validated.nativeEntries ?? [];
+  if (nativeEntries.length > 0) {
+    lines.push(`  Native entries (${nativeEntries.length}):`);
+    for (let i = 0; i < nativeEntries.length; i++) {
+      lines.push(...renderManifestNativeEntry(nativeEntries[i]!, i));
     }
   }
 
@@ -515,7 +543,9 @@ export type ControlStrategyRenderInput = Readonly<{
   optIn?: boolean;
 }>;
 
-function collectAbsentLensesForEntry(entry: CampaignManifestEntry): string[] {
+function collectAbsentLensesForEntry(
+  entry: Pick<CampaignManifestEntry, "retrieval" | "lane" | "installability" | "arbor" | "graph" | "freshness">,
+): string[] {
   const absent: string[] = [];
   if ("status" in entry.retrieval) {
     absent.push(`retrieval (${escapeControlText(entry.retrieval.status)}: not measured)`);
@@ -613,6 +643,22 @@ export function renderControlStrategyLines(
     }
   }
 
+  const nativeUnits = charterTemplate.nativeUnits ?? [];
+  if (nativeUnits.length > 0) {
+    lines.push(
+      `  Native units (${nativeUnits.length} item(s)): no skill; the gap found no capability, so the work is done natively. Proposed by the agent, decided by the person; never derived from a retrieval result.`,
+    );
+    for (const unit of nativeUnits) {
+      const statusText =
+        unit.gapStatus === "no-match"
+          ? "no-match · No capability found"
+          : "refused · Retrieval refused (capability not measured / unknown)";
+      lines.push(
+        `    - ${displayField(unit.id)} · no skill · phase ${displayField(unit.phase)} · gap [${unit.gapIndex}] ${displayField(unit.gap)} · ${statusText} · gapRef ${displayField(unit.gapRef)} · lenses absent (every lens: not measured / not applicable)`,
+      );
+    }
+  }
+
   const allowedSkills =
     charterTemplate.allowedSkills ??
     [...new Set(charterTemplate.arsenal.map((item) => item.skillId))];
@@ -632,7 +678,7 @@ export function renderControlStrategyLines(
     lines.push(`  Queue (${queue.length} item(s)):`);
     for (const q of queue) {
       lines.push(
-        `    - ${displayField(q.id)} · skill ${displayField(q.skill)} · reconCitation ${displayField(q.reconCitation)}`,
+        `    - ${displayField(q.id)} · skill ${q.skill === undefined ? "none (native unit)" : displayField(q.skill)} · ${q.skill === undefined ? "gapRef" : "reconCitation"} ${displayField(q.reconCitation)}`,
       );
     }
   }
@@ -706,6 +752,13 @@ export function renderControlStrategyLines(
         `    - ${displayField(entry.id)} (${displayField(entry.cardRef)}): ${absent.join("; ")}`,
       );
     }
+  }
+  for (const native of validatedManifest.nativeEntries ?? []) {
+    const absent = collectAbsentLensesForEntry(native);
+    absentCount += absent.length;
+    lines.push(
+      `    - native unit, no skill (${displayField(native.gapRef)}): ${absent.join("; ")}`,
+    );
   }
   if (absentCount === 0) {
     lines.push("    - (none)");

@@ -15,7 +15,8 @@ export type WorkUnitBounds = Readonly<{
 
 export type WorkUnitRecord = Readonly<{
   id: string;
-  skill: string;
+  /** null on a native work unit (no skill; `reconCitation` is a recon gap reference). */
+  skill: string | null;
   reconCitation: string;
   state: WorkUnitState;
   phase: string | null;
@@ -32,7 +33,7 @@ export type WorkUnitRecord = Readonly<{
 
 export type CreateWorkUnitInput = Readonly<{
   id: string;
-  skill: string;
+  skill?: string | null;
   reconCitation: string;
   phase?: string | null;
   dependsOn?: readonly string[];
@@ -177,8 +178,8 @@ export function createWorkUnit(input: CreateWorkUnitInput): WorkUnitRecord {
   if (!isNonEmptyText(input.id)) {
     throw new Error("Work unit id must be a non-empty string");
   }
-  if (!isNonEmptyText(input.skill)) {
-    throw new Error("Work unit skill must be a non-empty string");
+  if (input.skill !== undefined && input.skill !== null && !isNonEmptyText(input.skill)) {
+    throw new Error("Work unit skill must be a non-empty string or null");
   }
   if (!isNonEmptyText(input.reconCitation)) {
     throw new Error("Work unit reconCitation must be a non-empty string");
@@ -212,7 +213,7 @@ export function createWorkUnit(input: CreateWorkUnitInput): WorkUnitRecord {
 
   return freezeWorkUnit({
     id: input.id,
-    skill: input.skill,
+    skill: input.skill ?? null,
     reconCitation: input.reconCitation,
     state,
     phase,
@@ -502,7 +503,7 @@ export function parseWorkUnitRecord(value: unknown): WorkUnitRecord | null {
     }
 
     if (!isNonEmptyText(value.id)) return null;
-    if (!isNonEmptyText(value.skill)) return null;
+    if (value.skill !== null && !isNonEmptyText(value.skill)) return null;
     if (!isNonEmptyText(value.reconCitation)) return null;
     if (typeof value.state !== "string" || !(WORK_UNIT_STATES as readonly string[]).includes(value.state)) {
       return null;
@@ -528,7 +529,7 @@ export function parseWorkUnitRecord(value: unknown): WorkUnitRecord | null {
 
     return freezeWorkUnit({
       id: value.id,
-      skill: value.skill,
+      skill: value.skill as string | null,
       reconCitation: value.reconCitation,
       state: value.state as WorkUnitState,
       phase: value.phase,

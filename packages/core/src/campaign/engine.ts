@@ -308,7 +308,7 @@ function evaluate(state: CampaignState, event: CampaignEventDescriptor | null, a
     || event?.channel === "operator" && event.op === O.answer;
   const skills = event?.channel === "agent" && event.op === A.incident ? event.incident.skills
     : event?.channel === "agent" && event.op === A.summon ? (event.skills ?? [])
-    : event && "charter" in event ? event.charter.queue.map(q => q.skill)
+    : event && "charter" in event ? event.charter.queue.flatMap(q => q.skill === undefined ? [] : [q.skill])
     : state.state === S.convergence && incidentAction ? state.incident?.skills ?? [] : [];
   const personRequired = event?.channel === "operator" || pendingPerson(state) || pendingPerson(next);
   const provenance =

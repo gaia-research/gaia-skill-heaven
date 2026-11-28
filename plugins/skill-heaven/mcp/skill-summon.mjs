@@ -13931,7 +13931,21 @@ var CAMPAIGN_MANIFEST_KEYS = Object.freeze([
   "schema",
   "reconId",
   "gaps",
-  "entries"
+  "entries",
+  "nativeEntries"
+]);
+var CAMPAIGN_MANIFEST_NATIVE_ENTRY_KEYS = Object.freeze([
+  "reconId",
+  "gapIndex",
+  "gap",
+  "gapRef",
+  "gapStatus",
+  "retrieval",
+  "lane",
+  "installability",
+  "arbor",
+  "graph",
+  "freshness"
 ]);
 var CAMPAIGN_MANIFEST_GAP_KEYS = Object.freeze([
   "gapIndex",
@@ -14382,16 +14396,132 @@ var manifestEntryCheck = (v) => {
   const expectedConvergenceOnly = entry.lane.lane === "human-led" || entry.lane.invocation === "human";
   return entry.lane.convergenceOnly === expectedConvergenceOnly && entry.convergenceOnly === expectedConvergenceOnly;
 };
-var manifestCheck = (v) => {
+var NATIVE_GAP_REF_RE = /^recon:([^:]+):gap:(\d+)$/;
+function isNativeGapStatus(status) {
+  return status === "no-match" || status === "refused";
+}
+function formatGapRef(reconId, gapIndex) {
+  return `recon:${reconId}:gap:${gapIndex}`;
+}
+function parseGapRef(ref) {
+  const m = NATIVE_GAP_REF_RE.exec(ref);
+  if (!m) return null;
+  const gapIndex = Number(m[2]);
+  if (!Number.isSafeInteger(gapIndex)) return null;
+  return { reconId: m[1], gapIndex };
+}
+function buildNativeManifestEntry(reconId, gap) {
+  const reason = "native work unit: no skill is proposed for this gap";
+  return {
+    reconId,
+    gapIndex: gap.gapIndex,
+    gap: gap.query,
+    gapRef: formatGapRef(reconId, gap.gapIndex),
+    gapStatus: gap.status,
+    retrieval: { status: "absent-not-measured", reason },
+    lane: {
+      status: "absent-not-declared",
+      invocation: null,
+      lane: "unclassified",
+      convergenceOnly: false
+    },
+    installability: {
+      status: "absent-not-applicable",
+      state: "unknown",
+      reason: null,
+      applicability: "unknown",
+      applicabilityReason: reason,
+      observationDigest: null,
+      observedAt: null
+    },
+    arbor: {
+      status: "absent-no-published-subject",
+      availability: "absent",
+      join: "no-published-subject",
+      upstreamStatus: null,
+      sourceDigest: null,
+      claims: [],
+      conditionsEvaluated: false,
+      reason,
+      hellHeaven: {
+        status: "absent-not-published",
+        availability: "absent",
+        upstreamStatus: null,
+        reason
+      }
+    },
+    graph: {
+      status: "absent-no-published-subject",
+      availability: "absent",
+      join: "no-published-subject",
+      upstreamStatus: null,
+      sourceDigest: null,
+      absenceMeaning: EDGE_ABSENCE_MEANING,
+      relations: [],
+      reason
+    },
+    freshness: {
+      status: "absent-unavailable",
+      indexGeneratedAt: null,
+      indexAgeDays: null,
+      stale: null,
+      indexOrigin: null,
+      source: null,
+      reason
+    }
+  };
+}
+var manifestNativeEntryCheck = (v) => {
   if (!closedObject(v, {
-    schema: (x) => x === CAMPAIGN_MANIFEST_SCHEMA,
     reconId: text,
-    gaps: strictArray(manifestGapCheck),
-    entries: strictArray(manifestEntryCheck)
+    gapIndex: nat,
+    gap: text,
+    gapRef: text,
+    gapStatus: member(REFUSAL_KINDS),
+    retrieval: retrievalLensCheck,
+    lane: laneLensCheck,
+    installability: installabilityLensCheck,
+    arbor: arborLensCheck,
+    graph: graphLensCheck,
+    freshness: freshnessLensCheck
   })) {
     return false;
   }
+  const entry = v;
+  return deepEqual(
+    entry,
+    buildNativeManifestEntry(entry.reconId, {
+      gapIndex: entry.gapIndex,
+      query: entry.gap,
+      status: entry.gapStatus
+    })
+  );
+};
+var manifestCheck = (v) => {
+  if (!closedObject(
+    v,
+    {
+      schema: (x) => x === CAMPAIGN_MANIFEST_SCHEMA,
+      reconId: text,
+      gaps: strictArray(manifestGapCheck),
+      entries: strictArray(manifestEntryCheck),
+      nativeEntries: strictArray(manifestNativeEntryCheck)
+    },
+    ["nativeEntries"]
+  )) {
+    return false;
+  }
   const manifest = v;
+  if (manifest.nativeEntries !== void 0) {
+    if (manifest.nativeEntries.length === 0) return false;
+    const seen = /* @__PURE__ */ new Set();
+    for (const n of manifest.nativeEntries) {
+      if (n.reconId !== manifest.reconId || seen.has(n.gapIndex)) return false;
+      seen.add(n.gapIndex);
+      const gap = manifest.gaps[n.gapIndex];
+      if (!gap || gap.status !== n.gapStatus || gap.query !== n.gap) return false;
+    }
+  }
   for (let i = 0; i < manifest.gaps.length; i++) {
     if (manifest.gaps[i].gapIndex !== i) return false;
   }
@@ -14718,7 +14848,7 @@ function deepEqual(a, b) {
   }
   return true;
 }
-function tryBuildCampaignManifest(reconInput, selectionInput) {
+function tryBuildCampaignManifest(reconInput, selectionInput, nativeGapIndexes = []) {
   const validRecon = validateReconRecord(reconInput);
   if (!validRecon.ok) return validRecon;
   const recon2 = validRecon.recon;
@@ -14843,11 +14973,38 @@ function tryBuildCampaignManifest(reconInput, selectionInput) {
     } : null,
     selectedCardRefs: selectedRefsByGap.get(gap.gapIndex)
   }));
+  const nativeEntries = [];
+  for (const gapIndex of nativeGapIndexes) {
+    const gap = recon2.gaps[gapIndex];
+    if (!gap) {
+      return {
+        ok: false,
+        error: `Native unit cites gap ${gapIndex}, which is not in recon "${recon2.reconId}".`
+      };
+    }
+    if (!isNativeGapStatus(gap.status) || !gap.refused) {
+      return {
+        ok: false,
+        error: `Native unit cites gap ${gapIndex} with status "${gap.status}"; only a no-match or refused gap can have a native unit.`
+      };
+    }
+    if (nativeEntries.some((n) => n.gapIndex === gapIndex)) {
+      return { ok: false, error: `Native unit for gap ${gapIndex} is listed twice.` };
+    }
+    nativeEntries.push(
+      buildNativeManifestEntry(recon2.reconId, {
+        gapIndex: gap.gapIndex,
+        query: gap.query,
+        status: gap.status
+      })
+    );
+  }
   const manifest = {
     schema: CAMPAIGN_MANIFEST_SCHEMA,
     reconId: recon2.reconId,
     gaps,
-    entries
+    entries,
+    ...nativeEntries.length > 0 ? { nativeEntries } : {}
   };
   if (!manifestCheck(manifest)) {
     return {
@@ -14872,6 +15029,11 @@ function isValidManifestForRecon(reconInput, value) {
     if (mGap.gapIndex !== rGap.gapIndex || mGap.query !== rGap.query || mGap.status !== rGap.status || mGap.refused !== rGap.refused || !deepEqual(mGap.refusal, rGap.refusal)) {
       return false;
     }
+  }
+  for (const native of manifest.nativeEntries ?? []) {
+    const rGap = recon2.gaps[native.gapIndex];
+    if (!rGap || !isNativeGapStatus(rGap.status) || !rGap.refused) return false;
+    if (rGap.query !== native.gap || rGap.status !== native.gapStatus) return false;
   }
   for (const entry of manifest.entries) {
     const rGap = recon2.gaps[entry.gapIndex];
@@ -14942,7 +15104,11 @@ var array2 = (check2) => (v) => {
   return true;
 };
 var strings = array2(text2);
-var queueItem = (v) => object2(v, { id: text2, skill: text2, reconCitation: text2, phase: text2, dependsOn: strings }, ["phase", "dependsOn"]);
+var queueItem = (v) => {
+  if (!object2(v, { id: text2, skill: text2, reconCitation: text2, phase: text2, dependsOn: strings }, ["skill", "phase", "dependsOn"])) return false;
+  const q = v;
+  return q.skill !== void 0 || parseGapRef(q.reconCitation) !== null;
+};
 var queue = array2(queueItem);
 var schema = (id) => (v) => v === id;
 var charter = (v) => object2(v, {
@@ -14989,6 +15155,12 @@ var incident = (v) => object2(v, {
 });
 var stateName = member2(CAMPAIGN_STATES);
 var steering = (v) => object2(v, { rung: member2(STEERING_RUNGS), search: member2(SEARCH_STATES) });
+var RECON_SHA_CITATION_PREFIX = "recon-sha256:";
+function nativeCitationMatchesRecon(recon2, citation) {
+  const ref = parseGapRef(citation);
+  if (!ref) return false;
+  return recon2.citations.some((c) => c.startsWith(`${RECON_SHA_CITATION_PREFIX}${ref.reconId}:`));
+}
 function isValidCharterForRecon(recon2, value, revision) {
   if (!recon2 || !Number.isSafeInteger(revision) || revision < 1) return false;
   if (value.revision !== revision || value.clauses.length === 0 || value.queue.length === 0) return false;
@@ -14996,11 +15168,11 @@ function isValidCharterForRecon(recon2, value, revision) {
   if (value.excludedSkills !== void 0) {
     if (new Set(value.excludedSkills).size !== value.excludedSkills.length) return false;
     const excluded = new Set(value.excludedSkills);
-    if (value.allowedSkills.some((s) => excluded.has(s)) || value.queue.some((q) => excluded.has(q.skill))) {
+    if (value.allowedSkills.some((s) => excluded.has(s)) || value.queue.some((q) => q.skill !== void 0 && excluded.has(q.skill))) {
       return false;
     }
   }
-  return ids.size === value.queue.length && new Set(value.allowedSkills).size === value.allowedSkills.length && value.queue.every((q) => value.allowedSkills.includes(q.skill) && recon2.citations.includes(q.reconCitation));
+  return ids.size === value.queue.length && new Set(value.allowedSkills).size === value.allowedSkills.length && value.queue.every((q) => q.skill === void 0 ? nativeCitationMatchesRecon(recon2, q.reconCitation) : value.allowedSkills.includes(q.skill) && recon2.citations.includes(q.reconCitation));
 }
 var queueItemsEqual = (a, b) => a.id === b.id && a.skill === b.skill && a.reconCitation === b.reconCitation && a.phase === b.phase && (a.dependsOn === b.dependsOn || a.dependsOn !== void 0 && b.dependsOn !== void 0 && a.dependsOn.length === b.dependsOn.length && a.dependsOn.every((dep, idx) => dep === b.dependsOn[idx]));
 var state = (v) => {
@@ -15421,7 +15593,7 @@ function evaluate(state2, event2, authorized, seq) {
   if (accepted && event2?.channel === "agent" && event2.op === AgentOps.propose) clause = "recon.citations";
   if (accepted && event2?.channel === "agent" && (event2.op === AgentOps.incident || event2.op === AgentOps.next)) clause = "allowedSkills";
   const incidentAction = event2?.channel === "agent" && event2.op === AgentOps.next || event2?.channel === "operator" && event2.op === OperatorVerbs.answer;
-  const skills = event2?.channel === "agent" && event2.op === AgentOps.incident ? event2.incident.skills : event2?.channel === "agent" && event2.op === AgentOps.summon ? event2.skills ?? [] : event2 && "charter" in event2 ? event2.charter.queue.map((q) => q.skill) : state2.state === CampaignStates.convergence && incidentAction ? state2.incident?.skills ?? [] : [];
+  const skills = event2?.channel === "agent" && event2.op === AgentOps.incident ? event2.incident.skills : event2?.channel === "agent" && event2.op === AgentOps.summon ? event2.skills ?? [] : event2 && "charter" in event2 ? event2.charter.queue.flatMap((q) => q.skill === void 0 ? [] : [q.skill]) : state2.state === CampaignStates.convergence && incidentAction ? state2.incident?.skills ?? [] : [];
   const personRequired = event2?.channel === "operator" || pendingPerson(state2) || pendingPerson(next);
   const provenance = event2?.channel === "operator" ? {
     ...event2.attribution !== void 0 ? { attribution: event2.attribution } : {},
@@ -15958,8 +16130,8 @@ function createWorkUnit(input) {
   if (!isNonEmptyText2(input.id)) {
     throw new Error("Work unit id must be a non-empty string");
   }
-  if (!isNonEmptyText2(input.skill)) {
-    throw new Error("Work unit skill must be a non-empty string");
+  if (input.skill !== void 0 && input.skill !== null && !isNonEmptyText2(input.skill)) {
+    throw new Error("Work unit skill must be a non-empty string or null");
   }
   if (!isNonEmptyText2(input.reconCitation)) {
     throw new Error("Work unit reconCitation must be a non-empty string");
@@ -15992,7 +16164,7 @@ function createWorkUnit(input) {
   }
   return freezeWorkUnit({
     id: input.id,
-    skill: input.skill,
+    skill: input.skill ?? null,
     reconCitation: input.reconCitation,
     state: state2,
     phase: phase2,
@@ -16209,7 +16381,7 @@ function parseWorkUnitRecord(value) {
       if (!d || !Object.hasOwn(d, "value") || d.enumerable !== true) return null;
     }
     if (!isNonEmptyText2(value.id)) return null;
-    if (!isNonEmptyText2(value.skill)) return null;
+    if (value.skill !== null && !isNonEmptyText2(value.skill)) return null;
     if (!isNonEmptyText2(value.reconCitation)) return null;
     if (typeof value.state !== "string" || !WORK_UNIT_STATES.includes(value.state)) {
       return null;
@@ -16389,7 +16561,7 @@ function buildWorkUnitQueue(charter2, options = {}) {
     units.push(
       createWorkUnit({
         id: item.id,
-        skill: item.skill,
+        skill: item.skill ?? null,
         reconCitation: item.reconCitation,
         phase: phase2,
         dependsOn,
@@ -23559,6 +23731,53 @@ function parseCharterStrategySnapshotForCommitments(snap, expectedCharter, expec
   }
   return { ok: true, charterStrategy: parsed };
 }
+function checkNativeUnitsAgainstRecon(strategy, recordFor) {
+  const nativeQueue = strategy.charter.queue.filter((q) => q.skill === void 0);
+  const nativeUnits = strategy.charterTemplate.nativeUnits ?? [];
+  const nativeEntries = strategy.manifest.nativeEntries ?? [];
+  if (nativeUnits.length !== nativeQueue.length) {
+    return "Campaign charter native units do not match the skill-less queue items";
+  }
+  const unitById = new Map(nativeUnits.map((u) => [u.id, u]));
+  if (unitById.size !== nativeUnits.length) {
+    return "Campaign charter native units repeat an id";
+  }
+  const gapIndexes = /* @__PURE__ */ new Set();
+  for (const q of nativeQueue) {
+    const unit = unitById.get(q.id);
+    const ref = parseGapRef(q.reconCitation);
+    if (!unit || !ref || unit.gapRef !== q.reconCitation || unit.gapIndex !== ref.gapIndex) {
+      return "Campaign charter native units do not match the skill-less queue items";
+    }
+    if (ref.reconId !== strategy.reconId) {
+      return `Campaign native unit "${q.id}" cites a recon record other than the charter's`;
+    }
+    gapIndexes.add(ref.gapIndex);
+  }
+  if (nativeQueue.length === 0) {
+    return nativeEntries.length === 0 ? null : "Campaign manifest native entries have no native queue items";
+  }
+  if (nativeEntries.length !== gapIndexes.size || nativeEntries.some((e) => !gapIndexes.has(e.gapIndex))) {
+    return "Campaign manifest native entries do not match the native queue items";
+  }
+  const record4 = recordFor(strategy.reconId);
+  if (!record4 || !Array.isArray(record4.gaps)) {
+    return "Campaign native units cite a recon record that is missing from recon.json";
+  }
+  for (const unit of nativeUnits) {
+    const gap = record4.gaps[unit.gapIndex];
+    if (!gap || gap.gapIndex !== unit.gapIndex || !isNativeGapStatus(gap.status) || !gap.refused) {
+      return `Campaign native unit "${unit.id}" does not cite a no-match or refused gap of recon "${strategy.reconId}"`;
+    }
+    if (gap.status !== unit.gapStatus || gap.query !== unit.gap) {
+      return `Campaign native unit "${unit.id}" disagrees with its recon gap`;
+    }
+  }
+  if (!isValidManifestForRecon(record4, strategy.manifest)) {
+    return "Campaign manifest does not match the recon record it cites";
+  }
+  return null;
+}
 function verifyBoundArtifacts(lines, evidenceLines, goalSnap, reconSnap, charterSnap, goalStageSnap = { exists: false }, reconStageSnap = { exists: false }, charterStageSnap = { exists: false }) {
   let goalContract = null;
   let promoteGoalStage = false;
@@ -23786,6 +24005,13 @@ function verifyBoundArtifacts(lines, evidenceLines, goalSnap, reconSnap, charter
       error: "Campaign charter strategy exists without a trace charter event"
     };
   }
+  if (charterStrategy !== null) {
+    const nativeProblem = checkNativeUnitsAgainstRecon(
+      charterStrategy,
+      (id) => reconArtifact?.records[id] ?? null
+    );
+    if (nativeProblem !== null) return { ok: false, error: nativeProblem };
+  }
   return {
     ok: true,
     goalContract,
@@ -23962,7 +24188,7 @@ function validateUnitsStateAgainstCampaignState(units, state2) {
   for (let i = 0; i < state2.charter.queue.length; i++) {
     const qItem = state2.charter.queue[i];
     const unit = units.units[i];
-    if (unit.id !== qItem.id || unit.skill !== qItem.skill || unit.reconCitation !== qItem.reconCitation) {
+    if (unit.id !== qItem.id || unit.skill !== (qItem.skill ?? null) || unit.reconCitation !== qItem.reconCitation) {
       return {
         ok: false,
         error: `Campaign work unit at ${i} does not match charter queue`
@@ -34454,6 +34680,18 @@ function renderControlStrategyLines(input) {
       }
     }
   }
+  const nativeUnits = charterTemplate.nativeUnits ?? [];
+  if (nativeUnits.length > 0) {
+    lines.push(
+      `  Native units (${nativeUnits.length} item(s)): no skill; the gap found no capability, so the work is done natively. Proposed by the agent, decided by the person; never derived from a retrieval result.`
+    );
+    for (const unit of nativeUnits) {
+      const statusText = unit.gapStatus === "no-match" ? "no-match \xB7 No capability found" : "refused \xB7 Retrieval refused (capability not measured / unknown)";
+      lines.push(
+        `    - ${displayField(unit.id)} \xB7 no skill \xB7 phase ${displayField(unit.phase)} \xB7 gap [${unit.gapIndex}] ${displayField(unit.gap)} \xB7 ${statusText} \xB7 gapRef ${displayField(unit.gapRef)} \xB7 lenses absent (every lens: not measured / not applicable)`
+      );
+    }
+  }
   const allowedSkills = charterTemplate.allowedSkills ?? [...new Set(charterTemplate.arsenal.map((item) => item.skillId))];
   lines.push(
     `  AllowedSkills: ${allowedSkills.length > 0 ? allowedSkills.map((s) => displayField(s)).join(", ") : "none"}`
@@ -34470,7 +34708,7 @@ function renderControlStrategyLines(input) {
     lines.push(`  Queue (${queue2.length} item(s)):`);
     for (const q of queue2) {
       lines.push(
-        `    - ${displayField(q.id)} \xB7 skill ${displayField(q.skill)} \xB7 reconCitation ${displayField(q.reconCitation)}`
+        `    - ${displayField(q.id)} \xB7 skill ${q.skill === void 0 ? "none (native unit)" : displayField(q.skill)} \xB7 ${q.skill === void 0 ? "gapRef" : "reconCitation"} ${displayField(q.reconCitation)}`
       );
     }
   }
@@ -34537,6 +34775,13 @@ function renderControlStrategyLines(input) {
         `    - ${displayField(entry.id)} (${displayField(entry.cardRef)}): ${absent2.join("; ")}`
       );
     }
+  }
+  for (const native of validatedManifest.nativeEntries ?? []) {
+    const absent2 = collectAbsentLensesForEntry(native);
+    absentCount += absent2.length;
+    lines.push(
+      `    - native unit, no skill (${displayField(native.gapRef)}): ${absent2.join("; ")}`
+    );
   }
   if (absentCount === 0) {
     lines.push("    - (none)");
@@ -35045,11 +35290,21 @@ async function loadOrInitializeWorkUnitQueue(store) {
     throw new Error("Campaign has no charter.");
   }
   const charterStrategy = await store.loadCharterStrategy();
+  if (charterStrategy) {
+    const hasNative = charter2.queue.some((q) => q.skill === void 0) || (charterStrategy.charterTemplate.nativeUnits ?? []).length > 0 || (charterStrategy.manifest.nativeEntries ?? []).length > 0;
+    const reconRecord = hasNative ? await store.loadReconArtifact(charterStrategy.reconId) : null;
+    const problem = checkNativeUnitsAgainstRecon(charterStrategy, () => reconRecord);
+    if (problem !== null) throw new Error(problem);
+  }
   const arsenal = charterStrategy?.charterTemplate.arsenal;
   const itemPhases = {};
+  for (const native of charterStrategy?.charterTemplate.nativeUnits ?? []) {
+    itemPhases[native.id] = native.phase;
+  }
   if (arsenal) {
     for (let i = 0; i < charter2.queue.length; i++) {
       const qItem = charter2.queue[i];
+      if (qItem.skill === void 0) continue;
       const matched = (arsenal[i]?.skillId === qItem.skill ? arsenal[i] : void 0) ?? arsenal.find((a) => a.skillId === qItem.skill);
       if (matched?.phase) {
         itemPhases[qItem.id] = matched.phase;
@@ -35818,7 +36073,7 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
       }
     }
     for (const q of currentState.queue) {
-      if (!deduped.includes(q.skill)) {
+      if (q.skill !== void 0 && !deduped.includes(q.skill)) {
         return {
           ok: false,
           code: "invalid-amendment",
@@ -35868,6 +36123,7 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
     goal: baseCharter.goal,
     phases: [...currentStrategy.charterTemplate.phases],
     arsenal: [...currentStrategy.charterTemplate.arsenal],
+    ...currentStrategy.charterTemplate.nativeUnits !== void 0 ? { nativeUnits: [...currentStrategy.charterTemplate.nativeUnits] } : {},
     allowedSkills: [...baseCharter.allowedSkills],
     ...nextExcludedSkills.length > 0 ? { excludedSkills: [...nextExcludedSkills] } : {},
     queue: [...baseCharter.queue],
@@ -35918,6 +36174,10 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
     charterSha256,
     shortDigest
   });
+  const nativeProblem = checkNativeUnitsAgainstRecon(nextStrategy, () => reconRecord);
+  if (nativeProblem !== null) {
+    return { ok: false, code: "invalid-amendment", message: nativeProblem };
+  }
   return { ok: true, nextCharter, nextStrategy };
 }
 async function runOperatorDecisionFlow(session, mode, options) {
@@ -36911,7 +37171,7 @@ async function executeOperatorAnswer(session, options) {
       schema: CAMPAIGN_SCHEMA_IDS.incident,
       id: `convergence-${nextUnit.id}-r${store.state.charterRevision}-s${nextSeq}`,
       description: `Work unit "${nextUnit.id}" exhausted recover (${nextUnit.recoverCount}/${updatedQueue.bounds.recoverLimit}) and reopen (${nextUnit.reopenCount}/${updatedQueue.bounds.reopenLimit}) bounds.`,
-      skills: [nextUnit.skill],
+      skills: nextUnit.skill === null ? [] : [nextUnit.skill],
       requiresPerson: true
     });
   }
@@ -39066,7 +39326,7 @@ async function executeIncident(session, rawArgs, storeOptions = {}) {
     );
   }
   const allowedSet = new Set(store.state.charter.allowedSkills);
-  const affectedSkills = packet.workAffected.map((id) => unitsById.get(id).skill).filter((s) => allowedSet.has(s));
+  const affectedSkills = packet.workAffected.map((id) => unitsById.get(id).skill).filter((s) => s !== null && allowedSet.has(s));
   const consultedAllowedSkills = packet.skillsConsulted.filter(
     (s) => allowedSet.has(s)
   );
@@ -39671,6 +39931,7 @@ var CHARTER_AUTHORITY_SPLIT_TEMPLATE = Object.freeze({
   ])
 });
 var CARD_REF_RE = /^recon:([^:]+):gap:(\d+):card:(.+)$/;
+var GAP_REF_RE = /^recon:([^:]+):gap:(\d+)$/;
 function isPlainObject10(v) {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
   const proto = Object.getPrototypeOf(v);
@@ -39752,23 +40013,47 @@ function normalizeArsenalItem(raw, index) {
         message: `Arsenal entry ${index} must not be empty.`
       };
     }
-    return { ok: true, item: { cardRef: trimmed } };
+    return GAP_REF_RE.test(trimmed) ? { ok: true, item: { gapRef: trimmed } } : { ok: true, item: { cardRef: trimmed } };
   }
   if (!isPlainObject10(raw)) {
     return {
       ok: false,
       code: "invalid-arsenal-entry",
-      message: `Arsenal entry ${index} must be a cardRef string or object.`
+      message: `Arsenal entry ${index} must be a cardRef/gapRef string or object.`
     };
   }
-  const rawCardRef = raw.cardRef ?? raw.reconCitation;
+  const rawCitation = raw.cardRef ?? raw.reconCitation;
+  const rawGapRef = raw.gapRef;
+  if (rawCitation !== void 0 && rawGapRef !== void 0) {
+    return {
+      ok: false,
+      code: "mixed-arsenal-citation",
+      message: `Arsenal entry ${index} cites both a card and a gap; a unit cites a recon card (skill unit) or a no-match/refused gap (native unit), not both.`
+    };
+  }
+  if (rawGapRef !== void 0 && !isNonEmptyString(rawGapRef)) {
+    return {
+      ok: false,
+      code: "missing-recon-citation",
+      message: `Arsenal entry ${index} gapRef must be a non-empty string.`
+    };
+  }
+  if (rawGapRef === void 0 && isNonEmptyString(rawCitation) && GAP_REF_RE.test(rawCitation.trim())) {
+    return {
+      ok: false,
+      code: "gap-citation-in-card-field",
+      message: `Arsenal entry ${index} puts a gap reference in cardRef/reconCitation; a native unit is proposed with gapRef.`
+    };
+  }
+  const rawCardRef = rawGapRef ?? rawCitation;
   if (!isNonEmptyString(rawCardRef)) {
     return {
       ok: false,
       code: "missing-recon-citation",
-      message: `Arsenal entry ${index} is missing a recon cardRef / reconCitation.`
+      message: `Arsenal entry ${index} is missing a recon cardRef / gapRef / reconCitation.`
     };
   }
+  const citesGap = rawGapRef !== void 0;
   const rawId = raw.id;
   const rawSkill = raw.skill;
   const rawPhase = raw.phase;
@@ -39796,7 +40081,7 @@ function normalizeArsenalItem(raw, index) {
   return {
     ok: true,
     item: {
-      cardRef: rawCardRef.trim(),
+      ...citesGap ? { gapRef: rawCardRef.trim() } : { cardRef: rawCardRef.trim() },
       ...rawId !== void 0 ? { id: rawId.trim() } : {},
       ...rawSkill !== void 0 ? { skill: rawSkill.trim() } : {},
       ...rawPhase !== void 0 ? { phase: rawPhase.trim() } : {}
@@ -39873,7 +40158,7 @@ function parseCharterProposalInput(rawArgs) {
     return {
       ok: false,
       code: "empty-arsenal",
-      message: "Proposal must include a non-empty arsenal or queue citing recon cards."
+      message: "Proposal must include a non-empty arsenal or queue; each entry cites a recon card (a skill unit) or a no-match/refused recon gap (a native unit)."
     };
   }
   const arsenal = [];
@@ -39886,7 +40171,7 @@ function parseCharterProposalInput(rawArgs) {
   if (inferredReconId === void 0) {
     const citedIds = /* @__PURE__ */ new Set();
     for (const entry of arsenal) {
-      const match = CARD_REF_RE.exec(entry.cardRef);
+      const match = CARD_REF_RE.exec(entry.cardRef ?? "") ?? GAP_REF_RE.exec(entry.gapRef ?? "");
       if (match) citedIds.add(match[1]);
     }
     if (citedIds.size === 1) {
@@ -39901,7 +40186,7 @@ function parseCharterProposalInput(rawArgs) {
       return {
         ok: false,
         code: "missing-recon-citation",
-        message: "Proposal must cite a reconId or valid recon cardRef citations."
+        message: "Proposal must cite a reconId or valid recon cardRef/gapRef citations."
       };
     }
   }
@@ -40050,12 +40335,99 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
   const phases = input.phases ?? ["recon", "decisions", "execution", "convergence"];
   const defaultPhase = phases.includes("execution") ? "execution" : phases[0];
   const selectedCardRefs = [];
+  const nativeGapIndexes = [];
+  const nativeUnits = [];
   const queueItems = [];
   const arsenalItems = [];
   const selectedSkillIds = /* @__PURE__ */ new Set();
   const usedQueueIds = /* @__PURE__ */ new Set();
   for (let i = 0; i < input.arsenal.length; i++) {
     const item = input.arsenal[i];
+    if (item.gapRef !== void 0) {
+      if (item.cardRef !== void 0) {
+        return {
+          ok: false,
+          code: "mixed-arsenal-citation",
+          message: `Arsenal entry ${i} cites both a card and a gap; cite one.`
+        };
+      }
+      if (item.skill !== void 0) {
+        return {
+          ok: false,
+          code: "native-unit-skill-conflict",
+          message: `Arsenal entry "${item.gapRef}" is a native unit (no skill) but names skill "${item.skill}"; cite a recon card for a skill unit.`
+        };
+      }
+      const gapMatch = GAP_REF_RE.exec(item.gapRef);
+      if (!gapMatch) {
+        return {
+          ok: false,
+          code: "untraced-arsenal-entry",
+          message: `Arsenal entry "${item.gapRef}" is not a valid recon gapRef citation.`
+        };
+      }
+      if (gapMatch[1] !== reconId) {
+        return {
+          ok: false,
+          code: "native-gap-wrong-recon",
+          message: `Native unit "${item.gapRef}" cites recon "${gapMatch[1]}" instead of "${reconId}".`
+        };
+      }
+      const gapIndex = Number(gapMatch[2]);
+      const nativeGap = reconRecord.gaps.find((g) => g.gapIndex === gapIndex);
+      if (!nativeGap || String(nativeGap.gapIndex) !== gapMatch[2]) {
+        return {
+          ok: false,
+          code: "native-gap-unknown",
+          message: `Native unit "${item.gapRef}" cites gap ${gapMatch[2]}, which is not in recon "${reconId}".`
+        };
+      }
+      if (!isNativeGapStatus(nativeGap.status) || !nativeGap.refused) {
+        return {
+          ok: false,
+          code: "native-gap-matched",
+          message: `Native unit "${item.gapRef}" cites gap ${gapIndex}, which matched; a native unit may cite only a no-match or refused gap (cite a card to use a matched gap's skill).`
+        };
+      }
+      const nativePhase = item.phase ?? defaultPhase;
+      if (!phases.includes(nativePhase)) {
+        return {
+          ok: false,
+          code: "invalid-proposal-input",
+          message: `Arsenal entry phase "${nativePhase}" is not in charter phases.`
+        };
+      }
+      if (nativeGapIndexes.includes(gapIndex)) {
+        return {
+          ok: false,
+          code: "duplicate-native-unit",
+          message: `Native unit "${item.gapRef}" repeats gap ${gapIndex}; one gap has one native unit.`
+        };
+      }
+      let nativeQueueId = item.id ?? `q-${i + 1}-native-gap${gapIndex}`;
+      for (let n = 2; usedQueueIds.has(nativeQueueId); n++) {
+        nativeQueueId = `${item.id ?? `q-${i + 1}-native-gap${gapIndex}`}-${n}`;
+      }
+      usedQueueIds.add(nativeQueueId);
+      nativeGapIndexes.push(gapIndex);
+      queueItems.push({ id: nativeQueueId, reconCitation: item.gapRef });
+      nativeUnits.push({
+        id: nativeQueueId,
+        gapIndex,
+        gap: nativeGap.query,
+        gapRef: item.gapRef,
+        gapStatus: nativeGap.status,
+        phase: nativePhase
+      });
+      continue;
+    }
+    if (item.cardRef === void 0) {
+      return {
+        ok: false,
+        code: "missing-recon-citation",
+        message: `Arsenal entry ${i} is missing a recon cardRef / gapRef.`
+      };
+    }
     const match = CARD_REF_RE.exec(item.cardRef);
     if (!match) {
       return {
@@ -40146,7 +40518,7 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
     }
   }
   for (const q of queueItems) {
-    if (!allowedSkills.includes(q.skill)) {
+    if (q.skill !== void 0 && !allowedSkills.includes(q.skill)) {
       return {
         ok: false,
         code: "invalid-proposal-input",
@@ -40164,7 +40536,11 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
       };
     }
   }
-  const manifestResult = tryBuildCampaignManifest(reconRecord, selectedCardRefs);
+  const manifestResult = tryBuildCampaignManifest(
+    reconRecord,
+    selectedCardRefs,
+    nativeGapIndexes
+  );
   if (!manifestResult.ok) {
     return {
       ok: false,
@@ -40234,6 +40610,7 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
     goal: baseCharter.goal,
     phases: [...phases],
     arsenal: arsenalItems,
+    ...nativeUnits.length > 0 ? { nativeUnits } : {},
     allowedSkills: [...baseCharter.allowedSkills],
     ...excludedSkills.length > 0 ? { excludedSkills: [...excludedSkills] } : {},
     queue: [...baseCharter.queue],
@@ -40375,6 +40752,18 @@ async function executePropose(session, rawArgs, options) {
         error2 instanceof Error ? error2.message : "Campaign charter strategy path failed confinement check."
       );
     }
+  }
+  const nativeProblem = checkNativeUnitsAgainstRecon(
+    {
+      reconId,
+      charter: built.charter,
+      charterTemplate: built.charterTemplate,
+      manifest: built.manifest
+    },
+    () => reconRecordRaw
+  );
+  if (nativeProblem !== null) {
+    return refuse("native-unit-recon-mismatch", nativeProblem);
   }
   const strategy = immutableSnapshot({
     schema: CAMPAIGN_SCHEMA_IDS.charter,
@@ -42808,7 +43197,7 @@ async function executeReport(session, rawArgs) {
       schema: CAMPAIGN_SCHEMA_IDS.incident,
       id: `convergence-${unitId}-r${store.state.charterRevision}-s${store.trace.length}`,
       description: `Work unit "${unitId}" exhausted recover (${unitResult.unit.recoverCount}/${queue2.bounds.recoverLimit}) and reopen (${unitResult.unit.reopenCount}/${queue2.bounds.reopenLimit}) bounds.`,
-      skills: [unit.skill],
+      skills: unit.skill === null ? [] : [unit.skill],
       requiresPerson: true
     } : void 0;
     const unitsSha2562 = campaignSha256Hex(canonicalCampaignJson(updatedQueue2));
@@ -43023,13 +43412,14 @@ var rawCampaignInputSchema = external_exports.object({
     external_exports.union([
       external_exports.string(),
       external_exports.object({
-        cardRef: external_exports.string(),
+        cardRef: external_exports.string().optional(),
+        gapRef: external_exports.string().optional(),
         phase: external_exports.string().optional(),
         id: external_exports.string().optional(),
         skill: external_exports.string().optional()
       })
     ])
-  ).optional().describe("Recon-cited cardRefs or items for op=propose."),
+  ).optional().describe("Recon-cited cardRefs or gapRefs for op=propose."),
   phases: external_exports.array(external_exports.string()).optional().describe("Campaign phases for op=propose."),
   allowedSkills: external_exports.array(external_exports.string()).optional().describe("Allowed skill IDs for op=propose or op=amend."),
   recoverLimit: external_exports.number().int().optional().describe("Max recovery attempts for op=propose or op=amend."),

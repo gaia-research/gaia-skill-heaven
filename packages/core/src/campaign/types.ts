@@ -12,7 +12,8 @@ import type { CampaignChannel, CampaignDecision, CampaignPhase, CampaignSignal, 
 
 export type CampaignQueueItem = Readonly<{
   id: string;
-  skill: string;
+  /** Absent on a native work unit: no skill, `reconCitation` is a gap reference. */
+  skill?: string;
   reconCitation: string;
   phase?: string;
   dependsOn?: readonly string[];

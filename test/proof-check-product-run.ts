@@ -286,3 +286,19 @@ export async function captureOperatorResults() {
   const answerAccept = run.results.filter((r) => r.op === "answer").at(-1)!.result;
   return { decideCancel, decideFormDecline, decideDeclineInForm, amendAccept, decideApprove, answerCancel, answerDecline, answerAccept };
 }
+
+/**
+ * The steps up to the proposal when reconnaissance found no capability for a gap: the proposal cites a recon gap
+ * (a native unit, no skill) instead of a card. `mixed` keeps the first gap matched, so u1 is a skill unit and u2 a
+ * native unit; otherwise every gap is a no-match and both units are native.
+ */
+export async function openToNativeProposal(run: ProductRun, opts: { mixed?: boolean } = {}) {
+  run.prompt("/skill-ultra close the retrieval-lag issue");
+  await run.campaign({ op: "open", goal: "Close the retrieval-lag issue", workUniverse: ["packages/core"], repositories: ["gaia-research/gaia-skill-heaven"], acceptanceCommands: ["npm test"], humanOnlyOperations: ["merge"], stopConditions: ["authority boundary"] });
+  const recon = await run.campaign({ op: "recon", gaps: [opts.mixed ? "security audit" : "zxqv nothing alpha", "zxqv nothing beta"] });
+  const r = recon.recon as { gaps: { status: string; candidates: { cardRef: string }[] }[]; reconId: string };
+  const first = opts.mixed ? { id: "u1", cardRef: r.gaps[0]!.candidates[0]!.cardRef } : { id: "u1", gapRef: `recon:${r.reconId}:gap:0` };
+  const proposal = { op: "propose", reconId: r.reconId, arsenal: [first, { id: "u2", gapRef: `recon:${r.reconId}:gap:1` }], recoverLimit: 2, reopenLimit: 1, sessionRetention: 3 };
+  await run.campaign(proposal);
+  return { proposal, recon: r };
+}
