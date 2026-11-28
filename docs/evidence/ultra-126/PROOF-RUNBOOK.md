@@ -35,8 +35,8 @@ file the run writes lives under one folder you can delete afterwards (P3).
   (`~/.local/bin/claude --version`): every compaction and resume figure below was measured on
   2.1.330, and a different version is a different measurement.
 - **Time.** A run is hours, not minutes. A usage cap may pause it; section 6 covers that.
-- **This branch merged.** `scripts/proof-check.mjs` must be in the integration branch you clone.
-  The orchestrator merges U9 phase 1 before handing you this runbook.
+- **The commit you clone.** PR #256 merged into `main` on 2026-11-24 (D-078), so the
+  run builds from `main`; `scripts/proof-check.mjs` is there. The integration branch is gone.
 
 ## 1. A folder for the whole run
 
@@ -68,11 +68,11 @@ it:
 shasum ~/.claude/settings.json ~/.claude/plugins/installed_plugins.json > "$PROOF/real-config.before" 2>&1
 ```
 
-## 2. Build and install from the integration branch
+## 2. Build and install from `main`
 
 ```sh
 . "$PROOF/env.sh"
-git clone --branch integration/skill-ultra-126 https://github.com/gaia-research/gaia-skill-heaven.git "$PROOF/repo"
+git clone --branch main https://github.com/gaia-research/gaia-skill-heaven.git "$PROOF/repo"
 cd "$PROOF/repo"
 git rev-parse HEAD > "$PROOF/commit.txt"
 npm ci

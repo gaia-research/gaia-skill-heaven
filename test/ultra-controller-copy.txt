@@ -123,7 +123,6 @@ docs/evidence/ultra-126/PROOF-RUNBOOK.md	env | grep -E '^(TMUX|HERDR_ENV|HERDR_S
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	evidence of how a decision was made, and only they are checked: the campaign trace (every
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	export PROOF=~/skill-ultra-proof
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	export PROOF=~/skill-ultra-proof
-docs/evidence/ultra-126/PROOF-RUNBOOK.md	git clone --branch integration/skill-ultra-126 https://github.com/gaia-research/gaia-skill-heaven.git "$PROOF/repo"
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	its tests and `docs/evidence/ultra-126/`.
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	ls -d "$PROOF"/tmp/skill-summon-session-*/campaign     # the session root is the folder above campaign/
 docs/evidence/ultra-126/PROOF-RUNBOOK.md	needs. The Console plugin is required: its `SessionStart` hook is what puts the campaign digest
