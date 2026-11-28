@@ -52,6 +52,7 @@ import {
 } from "./render.js";
 import {
   CampaignStore,
+  checkNativeUnitsAgainstRecon,
   computeCharterCoreSha256,
   computeIncidentsStoreSha256,
   findQueuedConvergenceVerifyUnitIds,
@@ -1048,6 +1049,12 @@ function applyAmendment(
     charterSha256,
     shortDigest,
   });
+
+  // The queue and recon cannot change on amend; re-check native units against the recon record anyway.
+  const nativeProblem = checkNativeUnitsAgainstRecon(nextStrategy, () => reconRecord);
+  if (nativeProblem !== null) {
+    return { ok: false, code: "invalid-amendment", message: nativeProblem };
+  }
 
   return { ok: true, nextCharter, nextStrategy };
 }

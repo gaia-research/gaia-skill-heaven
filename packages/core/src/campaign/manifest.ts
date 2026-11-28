@@ -875,6 +875,11 @@ const manifestEntryCheck: Check = (v) => {
 
 const NATIVE_GAP_REF_RE = /^recon:([^:]+):gap:(\d+)$/;
 
+/** The one predicate for a gap a native work unit may cite: it found no capability (no-match) or was refused. */
+export function isNativeGapStatus(status: unknown): status is "no-match" | "refused" {
+  return status === "no-match" || status === "refused";
+}
+
 /** Gap reference a native work unit cites: `recon:<reconId>:gap:<n>`. */
 export function formatGapRef(reconId: string, gapIndex: number): string {
   return `recon:${reconId}:gap:${gapIndex}`;
@@ -898,7 +903,7 @@ export function parseGapRef(
  */
 export function buildNativeManifestEntry(
   reconId: string,
-  gap: Readonly<{ gapIndex: number; query: string; status: string }>,
+  gap: Readonly<{ gapIndex: number; query: string; status: "no-match" | "refused" }>,
 ): CampaignManifestNativeEntry {
   const reason = "native work unit: no skill is proposed for this gap";
   return {
@@ -906,7 +911,7 @@ export function buildNativeManifestEntry(
     gapIndex: gap.gapIndex,
     gap: gap.query,
     gapRef: formatGapRef(reconId, gap.gapIndex),
-    gapStatus: gap.status as "no-match" | "refused",
+    gapStatus: gap.status,
     retrieval: { status: "absent-not-measured", reason },
     lane: {
       status: "absent-not-declared",
@@ -1580,7 +1585,7 @@ export function tryBuildCampaignManifest(
         error: `Native unit cites gap ${gapIndex}, which is not in recon "${recon.reconId}".`,
       };
     }
-    if (gap.status === "matched" || !gap.refused) {
+    if (!isNativeGapStatus(gap.status) || !gap.refused) {
       return {
         ok: false,
         error: `Native unit cites gap ${gapIndex} with status "${gap.status}"; only a no-match or refused gap can have a native unit.`,
@@ -1589,7 +1594,13 @@ export function tryBuildCampaignManifest(
     if (nativeEntries.some((n) => n.gapIndex === gapIndex)) {
       return { ok: false, error: `Native unit for gap ${gapIndex} is listed twice.` };
     }
-    nativeEntries.push(buildNativeManifestEntry(recon.reconId, gap));
+    nativeEntries.push(
+      buildNativeManifestEntry(recon.reconId, {
+        gapIndex: gap.gapIndex,
+        query: gap.query,
+        status: gap.status,
+      }),
+    );
   }
 
   const manifest: CampaignManifest = {
@@ -1652,7 +1663,7 @@ export function isValidManifestForRecon(
 
   for (const native of manifest.nativeEntries ?? []) {
     const rGap = recon.gaps[native.gapIndex];
-    if (!rGap || rGap.status === "matched" || !rGap.refused) return false;
+    if (!rGap || !isNativeGapStatus(rGap.status) || !rGap.refused) return false;
     if (rGap.query !== native.gap || rGap.status !== native.gapStatus) return false;
   }
 

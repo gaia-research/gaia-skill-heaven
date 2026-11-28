@@ -230,6 +230,8 @@ const GAP_LENS_STATUS = Object.freeze({
   hellHeaven: [...ARBOR_LENS_STATUS, "absent-not-published"],
   graph: ["present", "absent-no-matched-edges", "absent-no-edges-published", "absent-publication-unavailable", "absent-publication-unreadable"],
 });
+/** The gaps a native work unit may cite (copied from core/src/campaign/manifest.ts isNativeGapStatus). */
+const isNativeGap = (/** @type {unknown} */ status) => status === "no-match" || status === "refused";
 const PUBLICATION_STATES = ["loaded", "unavailable", "unreadable"];
 const PRESENT = new Set(["present", "applied", "loaded"]);
 /** For the vocabulary drift test only. */
@@ -1692,7 +1694,17 @@ export function evaluate(ctx) {
   if (chain && recon && propose) ok("recon", recon, [`after the open at seq ${open?.seq}; the proposal follows at seq ${propose.seq}`]);
   else missing("recon", "no accepted reconnaissance in RECON between the open and the proposal");
 
-  if (chain && propose) ok("manifest", propose, [`after the reconnaissance at seq ${recon?.seq}; work units proposed: ${Array.isArray(events[propose.seq]?.charter?.queue) ? events[propose.seq].charter.queue.length : propose.skills.length}${Array.isArray(events[propose.seq]?.charter?.queue) ? ` (${events[propose.seq].charter.queue.filter((/** @type {any} */ q) => isObj(q) && q.skill === undefined).length} native, no skill)` : ""}`]);
+  // The proposed charter: the accepted propose entry's own event (looked up by the entry's position, which
+  // is its event's), else the verified charter.json; native units are the queue items that name no skill.
+  /** @type {any[] | null} */
+  const proposedQueue = (() => {
+    if (!propose) return null;
+    const ev = events[entries.indexOf(propose)];
+    if (isObj(ev) && isObj(ev.charter) && Array.isArray(ev.charter.queue)) return ev.charter.queue;
+    return isObj(trace.charter) && isObj(trace.charter.charter) && Array.isArray(trace.charter.charter.queue) ? trace.charter.charter.queue : null;
+  })();
+  const unitsText = proposedQueue ? `${proposedQueue.length} (${proposedQueue.filter((q) => isObj(q) && q.skill === undefined).length} native, no skill)` : "not countable here";
+  if (chain && propose) ok("manifest", propose, [`after the reconnaissance at seq ${recon?.seq}; work units proposed: ${unitsText}`]);
   else missing("manifest", "no accepted proposal (RECON -> DECISIONS) after an open and a reconnaissance, in that order");
 
   const approvals = acc.filter((e) => e.trigger === O.decide && e.signal === SIG.decision && e.from === S.decisions && e.to === S.executing);
@@ -2081,16 +2093,28 @@ export function evaluate(ctx) {
       const p = lensCoverage(m, ENTRY_LENSES, ENTRY_LENS_STATUS, manifestTally, `manifest entry ${i}`);
       if (p) return missing("lenses", p);
     }
+    // Native units are checked against the hash-verified recon records, not the trace (a no-match is never a trace fact).
+    /** The record a native unit cites: recon.json itself or a record it keeps, pinned by a recon-sha256 citation of an accepted recon event. */
+    const citedRecord = (/** @type {string} */ id) => {
+      const rec = r.reconId === id ? r : isObj(r.records) ? r.records[id] : undefined;
+      if (!isObj(rec) || !Array.isArray(rec.gaps) || !Array.isArray(rec.citations) || !Array.isArray(rec.findings)) return null;
+      const pin = `recon-sha256:${id}:${reconCoreSha(rec)}`;
+      return acc.some((e) => e.trigger === A.recon && e.signal === SIG.reconComplete && Array.isArray(events[entries.indexOf(e)]?.recon?.citations) && events[entries.indexOf(e)].recon.citations.includes(pin)) ? rec : null;
+    };
+    const nativeQueue = isObj(charter?.charter) && Array.isArray(charter.charter.queue) ? charter.charter.queue.filter((/** @type {any} */ q) => isObj(q) && q.skill === undefined) : [];
+    if (nativeQueue.length !== nativeEntries.length) return missing("lenses", "the charter's native work units and the manifest's native entries do not match");
     for (const [i, m] of nativeEntries.entries()) {
       const p = lensCoverage(m, ENTRY_LENSES, ENTRY_LENS_STATUS, manifestTally, `manifest native entry ${i}`);
       if (p) return missing("lenses", p);
-      // It must cite a gap of this reconnaissance that found nothing, never a matched one.
-      // recon.json is the latest reconnaissance; the one the manifest cites may be an earlier record it keeps.
-      const cited = !isObj(m) ? undefined : r.reconId === m.reconId ? r : isObj(r.records) ? r.records[m.reconId] : undefined;
-      const g = isObj(m) && isObj(cited) && Array.isArray(cited.gaps) && Number.isSafeInteger(m.gapIndex) ? cited.gaps[m.gapIndex] : undefined;
-      if (!isObj(m) || !isObj(g) || (g.status !== "no-match" && g.status !== "refused") || m.gapStatus !== g.status || m.gap !== g.query || m.gapRef !== `recon:${m.reconId}:gap:${m.gapIndex}`) {
-        return missing("lenses", `manifest native entry ${i} does not cite a no-match or refused gap of the reconnaissance in recon.json`);
+      // It must cite a gap of a pinned reconnaissance record that found nothing, never a matched one.
+      const cited = isObj(m) ? citedRecord(m.reconId) : null;
+      const g = isObj(m) && cited && Number.isSafeInteger(m.gapIndex) ? cited.gaps[m.gapIndex] : undefined;
+      if (!isObj(m) || !isObj(g) || !isNativeGap(g.status) || g.refused !== true || m.gapStatus !== g.status || m.gap !== g.query || m.gapRef !== `recon:${m.reconId}:gap:${m.gapIndex}` || !nativeQueue.some((/** @type {any} */ q) => q.reconCitation === m.gapRef)) {
+        return missing("lenses", `manifest native entry ${i} does not cite a no-match or refused gap of a reconnaissance record pinned by the trace`);
       }
+    }
+    for (const [qi, q] of nativeQueue.entries()) {
+      if (!nativeEntries.some((/** @type {any} */ m) => isObj(m) && m.gapRef === q.reconCitation)) return missing("lenses", `native work unit ${qi} cites a gap the manifest has no native entry for`);
     }
     if (!harness) return missing("lenses", `the execution stage's disclosure is in summon results; ${noLog}`);
     /** @type {string[]} */

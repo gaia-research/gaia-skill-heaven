@@ -45,6 +45,9 @@ import {
   parseCampaignEvent,
   parseCampaignEvidenceLines,
   parseCampaignManifest,
+  isNativeGapStatus,
+  isValidManifestForRecon,
+  parseGapRef,
   parseCampaignTraceLines,
   parseVerifyReceipt,
   parseVerifyReceiptLines,
@@ -57,6 +60,7 @@ import {
   type CampaignCharter,
   type CampaignEvent,
   type CampaignManifest,
+  type CampaignReconRecordInput,
   type CampaignOperatorCommand,
   type CampaignQueueItem,
   type CampaignRecon,
@@ -3704,6 +3708,72 @@ function parseCharterStrategySnapshotForCommitments(
   return { ok: true, charterStrategy: parsed };
 }
 
+/**
+ * Native work units (no skill) cite a recon gap that found nothing. The trace carries only the citation
+ * (INV-U3: no no-match outcome lives in trace citations or findings), so the gap's status can be checked only
+ * against the hash-verified recon.json record the charter cites. This is that check, used wherever a
+ * charter strategy meets its recon artifact (every store load, propose, amend, checkpoint reload).
+ * Fails closed: a missing, unverifiable or mismatched record is an error. Returns null when consistent.
+ */
+export function checkNativeUnitsAgainstRecon(
+  strategy: Readonly<{
+    reconId: string;
+    charter: CampaignCharter;
+    charterTemplate: CampaignCharterTemplate;
+    manifest: CampaignManifest;
+  }>,
+  recordFor: (reconId: string) => unknown,
+): string | null {
+  const nativeQueue = strategy.charter.queue.filter((q) => q.skill === undefined);
+  const nativeUnits = strategy.charterTemplate.nativeUnits ?? [];
+  const nativeEntries = strategy.manifest.nativeEntries ?? [];
+  // Both directions: every skill-less queue item has exactly one native unit and the reverse.
+  if (nativeUnits.length !== nativeQueue.length) {
+    return "Campaign charter native units do not match the skill-less queue items";
+  }
+  const unitById = new Map(nativeUnits.map((u) => [u.id, u]));
+  if (unitById.size !== nativeUnits.length) {
+    return "Campaign charter native units repeat an id";
+  }
+  const gapIndexes = new Set<number>();
+  for (const q of nativeQueue) {
+    const unit = unitById.get(q.id);
+    const ref = parseGapRef(q.reconCitation);
+    if (!unit || !ref || unit.gapRef !== q.reconCitation || unit.gapIndex !== ref.gapIndex) {
+      return "Campaign charter native units do not match the skill-less queue items";
+    }
+    if (ref.reconId !== strategy.reconId) {
+      return `Campaign native unit "${q.id}" cites a recon record other than the charter's`;
+    }
+    gapIndexes.add(ref.gapIndex);
+  }
+  if (nativeQueue.length === 0) {
+    return nativeEntries.length === 0
+      ? null
+      : "Campaign manifest native entries have no native queue items";
+  }
+  if (nativeEntries.length !== gapIndexes.size || nativeEntries.some((e) => !gapIndexes.has(e.gapIndex))) {
+    return "Campaign manifest native entries do not match the native queue items";
+  }
+  const record = recordFor(strategy.reconId) as CampaignReconRecordInput | null | undefined;
+  if (!record || !Array.isArray(record.gaps)) {
+    return "Campaign native units cite a recon record that is missing from recon.json";
+  }
+  for (const unit of nativeUnits) {
+    const gap = record.gaps[unit.gapIndex];
+    if (!gap || gap.gapIndex !== unit.gapIndex || !isNativeGapStatus(gap.status) || !gap.refused) {
+      return `Campaign native unit "${unit.id}" does not cite a no-match or refused gap of recon "${strategy.reconId}"`;
+    }
+    if (gap.status !== unit.gapStatus || gap.query !== unit.gap) {
+      return `Campaign native unit "${unit.id}" disagrees with its recon gap`;
+    }
+  }
+  if (!isValidManifestForRecon(record, strategy.manifest)) {
+    return "Campaign manifest does not match the recon record it cites";
+  }
+  return null;
+}
+
 function verifyBoundArtifacts(
   lines: readonly PersistedCampaignTraceLine[],
   evidenceLines: readonly PersistedCampaignEvidenceLine[] | undefined,
@@ -4010,6 +4080,13 @@ function verifyBoundArtifacts(
       ok: false,
       error: "Campaign charter strategy exists without a trace charter event",
     };
+  }
+
+  if (charterStrategy !== null) {
+    const nativeProblem = checkNativeUnitsAgainstRecon(charterStrategy, (id) =>
+      reconArtifact?.records[id] ?? null,
+    );
+    if (nativeProblem !== null) return { ok: false, error: nativeProblem };
   }
 
   return {

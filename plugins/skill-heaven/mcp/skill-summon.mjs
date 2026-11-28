@@ -14397,6 +14397,9 @@ var manifestEntryCheck = (v) => {
   return entry.lane.convergenceOnly === expectedConvergenceOnly && entry.convergenceOnly === expectedConvergenceOnly;
 };
 var NATIVE_GAP_REF_RE = /^recon:([^:]+):gap:(\d+)$/;
+function isNativeGapStatus(status) {
+  return status === "no-match" || status === "refused";
+}
 function formatGapRef(reconId, gapIndex) {
   return `recon:${reconId}:gap:${gapIndex}`;
 }
@@ -14979,7 +14982,7 @@ function tryBuildCampaignManifest(reconInput, selectionInput, nativeGapIndexes =
         error: `Native unit cites gap ${gapIndex}, which is not in recon "${recon2.reconId}".`
       };
     }
-    if (gap.status === "matched" || !gap.refused) {
+    if (!isNativeGapStatus(gap.status) || !gap.refused) {
       return {
         ok: false,
         error: `Native unit cites gap ${gapIndex} with status "${gap.status}"; only a no-match or refused gap can have a native unit.`
@@ -14988,7 +14991,13 @@ function tryBuildCampaignManifest(reconInput, selectionInput, nativeGapIndexes =
     if (nativeEntries.some((n) => n.gapIndex === gapIndex)) {
       return { ok: false, error: `Native unit for gap ${gapIndex} is listed twice.` };
     }
-    nativeEntries.push(buildNativeManifestEntry(recon2.reconId, gap));
+    nativeEntries.push(
+      buildNativeManifestEntry(recon2.reconId, {
+        gapIndex: gap.gapIndex,
+        query: gap.query,
+        status: gap.status
+      })
+    );
   }
   const manifest = {
     schema: CAMPAIGN_MANIFEST_SCHEMA,
@@ -15023,7 +15032,7 @@ function isValidManifestForRecon(reconInput, value) {
   }
   for (const native of manifest.nativeEntries ?? []) {
     const rGap = recon2.gaps[native.gapIndex];
-    if (!rGap || rGap.status === "matched" || !rGap.refused) return false;
+    if (!rGap || !isNativeGapStatus(rGap.status) || !rGap.refused) return false;
     if (rGap.query !== native.gap || rGap.status !== native.gapStatus) return false;
   }
   for (const entry of manifest.entries) {
@@ -23722,6 +23731,53 @@ function parseCharterStrategySnapshotForCommitments(snap, expectedCharter, expec
   }
   return { ok: true, charterStrategy: parsed };
 }
+function checkNativeUnitsAgainstRecon(strategy, recordFor) {
+  const nativeQueue = strategy.charter.queue.filter((q) => q.skill === void 0);
+  const nativeUnits = strategy.charterTemplate.nativeUnits ?? [];
+  const nativeEntries = strategy.manifest.nativeEntries ?? [];
+  if (nativeUnits.length !== nativeQueue.length) {
+    return "Campaign charter native units do not match the skill-less queue items";
+  }
+  const unitById = new Map(nativeUnits.map((u) => [u.id, u]));
+  if (unitById.size !== nativeUnits.length) {
+    return "Campaign charter native units repeat an id";
+  }
+  const gapIndexes = /* @__PURE__ */ new Set();
+  for (const q of nativeQueue) {
+    const unit = unitById.get(q.id);
+    const ref = parseGapRef(q.reconCitation);
+    if (!unit || !ref || unit.gapRef !== q.reconCitation || unit.gapIndex !== ref.gapIndex) {
+      return "Campaign charter native units do not match the skill-less queue items";
+    }
+    if (ref.reconId !== strategy.reconId) {
+      return `Campaign native unit "${q.id}" cites a recon record other than the charter's`;
+    }
+    gapIndexes.add(ref.gapIndex);
+  }
+  if (nativeQueue.length === 0) {
+    return nativeEntries.length === 0 ? null : "Campaign manifest native entries have no native queue items";
+  }
+  if (nativeEntries.length !== gapIndexes.size || nativeEntries.some((e) => !gapIndexes.has(e.gapIndex))) {
+    return "Campaign manifest native entries do not match the native queue items";
+  }
+  const record4 = recordFor(strategy.reconId);
+  if (!record4 || !Array.isArray(record4.gaps)) {
+    return "Campaign native units cite a recon record that is missing from recon.json";
+  }
+  for (const unit of nativeUnits) {
+    const gap = record4.gaps[unit.gapIndex];
+    if (!gap || gap.gapIndex !== unit.gapIndex || !isNativeGapStatus(gap.status) || !gap.refused) {
+      return `Campaign native unit "${unit.id}" does not cite a no-match or refused gap of recon "${strategy.reconId}"`;
+    }
+    if (gap.status !== unit.gapStatus || gap.query !== unit.gap) {
+      return `Campaign native unit "${unit.id}" disagrees with its recon gap`;
+    }
+  }
+  if (!isValidManifestForRecon(record4, strategy.manifest)) {
+    return "Campaign manifest does not match the recon record it cites";
+  }
+  return null;
+}
 function verifyBoundArtifacts(lines, evidenceLines, goalSnap, reconSnap, charterSnap, goalStageSnap = { exists: false }, reconStageSnap = { exists: false }, charterStageSnap = { exists: false }) {
   let goalContract = null;
   let promoteGoalStage = false;
@@ -23948,6 +24004,13 @@ function verifyBoundArtifacts(lines, evidenceLines, goalSnap, reconSnap, charter
       ok: false,
       error: "Campaign charter strategy exists without a trace charter event"
     };
+  }
+  if (charterStrategy !== null) {
+    const nativeProblem = checkNativeUnitsAgainstRecon(
+      charterStrategy,
+      (id) => reconArtifact?.records[id] ?? null
+    );
+    if (nativeProblem !== null) return { ok: false, error: nativeProblem };
   }
   return {
     ok: true,
@@ -35227,6 +35290,12 @@ async function loadOrInitializeWorkUnitQueue(store) {
     throw new Error("Campaign has no charter.");
   }
   const charterStrategy = await store.loadCharterStrategy();
+  if (charterStrategy) {
+    const hasNative = charter2.queue.some((q) => q.skill === void 0) || (charterStrategy.charterTemplate.nativeUnits ?? []).length > 0 || (charterStrategy.manifest.nativeEntries ?? []).length > 0;
+    const reconRecord = hasNative ? await store.loadReconArtifact(charterStrategy.reconId) : null;
+    const problem = checkNativeUnitsAgainstRecon(charterStrategy, () => reconRecord);
+    if (problem !== null) throw new Error(problem);
+  }
   const arsenal = charterStrategy?.charterTemplate.arsenal;
   const itemPhases = {};
   for (const native of charterStrategy?.charterTemplate.nativeUnits ?? []) {
@@ -36105,6 +36174,10 @@ function applyAmendment(currentStrategy, currentState, reconRecord, amendment) {
     charterSha256,
     shortDigest
   });
+  const nativeProblem = checkNativeUnitsAgainstRecon(nextStrategy, () => reconRecord);
+  if (nativeProblem !== null) {
+    return { ok: false, code: "invalid-amendment", message: nativeProblem };
+  }
   return { ok: true, nextCharter, nextStrategy };
 }
 async function runOperatorDecisionFlow(session, mode, options) {
@@ -39965,6 +40038,13 @@ function normalizeArsenalItem(raw, index) {
       message: `Arsenal entry ${index} gapRef must be a non-empty string.`
     };
   }
+  if (rawGapRef === void 0 && isNonEmptyString(rawCitation) && GAP_REF_RE.test(rawCitation.trim())) {
+    return {
+      ok: false,
+      code: "gap-citation-in-card-field",
+      message: `Arsenal entry ${index} puts a gap reference in cardRef/reconCitation; a native unit is proposed with gapRef.`
+    };
+  }
   const rawCardRef = rawGapRef ?? rawCitation;
   if (!isNonEmptyString(rawCardRef)) {
     return {
@@ -39973,7 +40053,7 @@ function normalizeArsenalItem(raw, index) {
       message: `Arsenal entry ${index} is missing a recon cardRef / gapRef / reconCitation.`
     };
   }
-  const citesGap = rawGapRef !== void 0 || GAP_REF_RE.test(rawCardRef.trim());
+  const citesGap = rawGapRef !== void 0;
   const rawId = raw.id;
   const rawSkill = raw.skill;
   const rawPhase = raw.phase;
@@ -40302,7 +40382,7 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
           message: `Native unit "${item.gapRef}" cites gap ${gapMatch[2]}, which is not in recon "${reconId}".`
         };
       }
-      if (nativeGap.status === "matched" || !nativeGap.refused) {
+      if (!isNativeGapStatus(nativeGap.status) || !nativeGap.refused) {
         return {
           ok: false,
           code: "native-gap-matched",
@@ -40317,12 +40397,19 @@ function buildCharterTemplate(reconRecord, input, fallbackGoal, fallbackStops, f
           message: `Arsenal entry phase "${nativePhase}" is not in charter phases.`
         };
       }
+      if (nativeGapIndexes.includes(gapIndex)) {
+        return {
+          ok: false,
+          code: "duplicate-native-unit",
+          message: `Native unit "${item.gapRef}" repeats gap ${gapIndex}; one gap has one native unit.`
+        };
+      }
       let nativeQueueId = item.id ?? `q-${i + 1}-native-gap${gapIndex}`;
-      if (usedQueueIds.has(nativeQueueId)) {
-        nativeQueueId = `${nativeQueueId}-${i + 1}`;
+      for (let n = 2; usedQueueIds.has(nativeQueueId); n++) {
+        nativeQueueId = `${item.id ?? `q-${i + 1}-native-gap${gapIndex}`}-${n}`;
       }
       usedQueueIds.add(nativeQueueId);
-      if (!nativeGapIndexes.includes(gapIndex)) nativeGapIndexes.push(gapIndex);
+      nativeGapIndexes.push(gapIndex);
       queueItems.push({ id: nativeQueueId, reconCitation: item.gapRef });
       nativeUnits.push({
         id: nativeQueueId,
@@ -40665,6 +40752,18 @@ async function executePropose(session, rawArgs, options) {
         error2 instanceof Error ? error2.message : "Campaign charter strategy path failed confinement check."
       );
     }
+  }
+  const nativeProblem = checkNativeUnitsAgainstRecon(
+    {
+      reconId,
+      charter: built.charter,
+      charterTemplate: built.charterTemplate,
+      manifest: built.manifest
+    },
+    () => reconRecordRaw
+  );
+  if (nativeProblem !== null) {
+    return refuse("native-unit-recon-mismatch", nativeProblem);
   }
   const strategy = immutableSnapshot({
     schema: CAMPAIGN_SCHEMA_IDS.charter,

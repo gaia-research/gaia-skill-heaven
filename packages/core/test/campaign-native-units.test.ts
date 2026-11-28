@@ -13,7 +13,7 @@ import {
   type CampaignRecon,
 } from "../src/index.js";
 
-const gap = { gapIndex: 1, query: "nothing to find", status: "no-match" };
+const gap = { gapIndex: 1, query: "nothing to find", status: "no-match" } as const;
 const manifest = (nativeEntries: unknown[]) => ({
   schema: CAMPAIGN_SCHEMA_IDS.manifest,
   reconId: "r1",
@@ -63,7 +63,7 @@ describe("native work units (core)", () => {
     expect(parseCampaignManifest(manifest([{ ...e, retrieval: { score: 1, margin: 0.2, matchKind: "ranked", classified: true, nameMatchesQuery: true } }]))).toBeNull();
     expect(parseCampaignManifest(manifest([e, e]))).toBeNull();
     expect(parseCampaignManifest(manifest([]))).toBeNull();
-    expect(parseCampaignManifest(manifest([buildNativeManifestEntry("r1", { gapIndex: 0, query: "q0", status: "matched" })]))).toBeNull();
+    expect(parseCampaignManifest(manifest([{ ...buildNativeManifestEntry("r1", { gapIndex: 0, query: "q0", status: "no-match" }), gapStatus: "matched" }]))).toBeNull();
   });
 
   it("a skill-less queue item must cite a gap reference of the recon the campaign holds", () => {

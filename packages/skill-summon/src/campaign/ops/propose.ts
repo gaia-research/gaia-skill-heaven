@@ -7,6 +7,7 @@ import {
   campaignSha256Hex,
   canonicalCampaignJson,
   immutableSnapshot,
+  isNativeGapStatus,
   toControllerStatus,
   tryBuildCampaignManifest,
   type CampaignCharter,
@@ -25,6 +26,7 @@ import { inspectOperatorEnvironment } from "../operator.js";
 import { renderControlStrategy } from "../render.js";
 import {
   CampaignStore,
+  checkNativeUnitsAgainstRecon,
   computeCharterCoreSha256,
   formatCharterSha256Clause,
   stripSelfCharterShaClause,
@@ -249,6 +251,17 @@ function normalizeArsenalItem(
       message: `Arsenal entry ${index} gapRef must be a non-empty string.`,
     };
   }
+  if (
+    rawGapRef === undefined &&
+    isNonEmptyString(rawCitation) &&
+    GAP_REF_RE.test(rawCitation.trim())
+  ) {
+    return {
+      ok: false,
+      code: "gap-citation-in-card-field",
+      message: `Arsenal entry ${index} puts a gap reference in cardRef/reconCitation; a native unit is proposed with gapRef.`,
+    };
+  }
   const rawCardRef: unknown = rawGapRef ?? rawCitation;
   if (!isNonEmptyString(rawCardRef)) {
     return {
@@ -257,7 +270,7 @@ function normalizeArsenalItem(
       message: `Arsenal entry ${index} is missing a recon cardRef / gapRef / reconCitation.`,
     };
   }
-  const citesGap = rawGapRef !== undefined || GAP_REF_RE.test(rawCardRef.trim());
+  const citesGap = rawGapRef !== undefined;
   const rawId = raw.id;
   const rawSkill = raw.skill;
   const rawPhase = raw.phase;
@@ -649,7 +662,7 @@ export function buildCharterTemplate(
           message: `Native unit "${item.gapRef}" cites gap ${gapMatch[2]}, which is not in recon "${reconId}".`,
         };
       }
-      if (nativeGap.status === "matched" || !nativeGap.refused) {
+      if (!isNativeGapStatus(nativeGap.status) || !nativeGap.refused) {
         return {
           ok: false,
           code: "native-gap-matched",
@@ -664,12 +677,19 @@ export function buildCharterTemplate(
           message: `Arsenal entry phase "${nativePhase}" is not in charter phases.`,
         };
       }
+      if (nativeGapIndexes.includes(gapIndex)) {
+        return {
+          ok: false,
+          code: "duplicate-native-unit",
+          message: `Native unit "${item.gapRef}" repeats gap ${gapIndex}; one gap has one native unit.`,
+        };
+      }
       let nativeQueueId = item.id ?? `q-${i + 1}-native-gap${gapIndex}`;
-      if (usedQueueIds.has(nativeQueueId)) {
-        nativeQueueId = `${nativeQueueId}-${i + 1}`;
+      for (let n = 2; usedQueueIds.has(nativeQueueId); n++) {
+        nativeQueueId = `${item.id ?? `q-${i + 1}-native-gap${gapIndex}`}-${n}`;
       }
       usedQueueIds.add(nativeQueueId);
-      if (!nativeGapIndexes.includes(gapIndex)) nativeGapIndexes.push(gapIndex);
+      nativeGapIndexes.push(gapIndex);
       queueItems.push({ id: nativeQueueId, reconCitation: item.gapRef });
       nativeUnits.push({
         id: nativeQueueId,
@@ -1065,6 +1085,19 @@ export async function executePropose(
           : "Campaign charter strategy path failed confinement check.",
       );
     }
+  }
+
+  const nativeProblem = checkNativeUnitsAgainstRecon(
+    {
+      reconId,
+      charter: built.charter,
+      charterTemplate: built.charterTemplate,
+      manifest: built.manifest,
+    },
+    () => reconRecordRaw,
+  );
+  if (nativeProblem !== null) {
+    return refuse("native-unit-recon-mismatch", nativeProblem);
   }
 
   const strategy: PersistedCampaignCharterStrategy = immutableSnapshot({
