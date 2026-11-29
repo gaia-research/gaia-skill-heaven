@@ -20,6 +20,13 @@ export const UltraStates = Object.freeze({
 export type UltraStateName = (typeof UltraStates)[keyof typeof UltraStates];
 export const ULTRA_MODES = ["explore", "converge", "hold"] as const;
 export type UltraMode = (typeof ULTRA_MODES)[number];
+/** The direction in words, for a person: "mode" is reserved for the band read from the rung. */
+export const ULTRA_DIRECTION_WORDS: Readonly<Record<UltraMode, string>> = Object.freeze({
+  converge: "converging",
+  explore: "exploring",
+  hold: "on hold",
+});
+export const ultraDirectionWord = (mode: UltraMode): string => ULTRA_DIRECTION_WORDS[mode];
 export const ULTRA_LIVE_STATES: readonly UltraStateName[] = [UltraStates.planning, UltraStates.running];
 
 export type UltraSkill = Readonly<{ id: string; when: string; why: string; humanLed: boolean }>;
@@ -421,10 +428,10 @@ function applyStep(s0: UltraState, step: UltraStepInput): UltraApply {
     notes.push(`amended: ${oneLine(a.note)}`);
   }
 
-  // 4. Mode, then stop.
+  // 4. Direction (the internal field is still `mode`), then stop.
   if (step.mode) {
     s = { ...s, mode: step.mode, autoConverge: false };
-    notes.push(`mode ${step.mode}`);
+    notes.push(`direction ${ultraDirectionWord(step.mode)}`);
   }
   if (nonEmpty(step.stop)) {
     return { ok: true, state: { ...s, state: UltraStates.stopped, mode: null, last: `stopped: ${oneLine(step.stop)}` } };
@@ -510,7 +517,7 @@ export function ultraDigest(s: UltraState): string {
   const rung = s.plan?.phases[phase - 1]?.rung;
   const at = rung ? ` at ${rung}` : "";
   const asks = s.questions.length ? ` · ${s.questions.length} question${s.questions.length === 1 ? "" : "s"} for you` : "";
-  return `Ultra · ${s.mode} · phase ${phase}/${phases}${at} · unit ${Math.max(unitNo, 1)}/${total}${asks} · ${s.last}`;
+  return `Ultra · ${s.mode ? ultraDirectionWord(s.mode) : "running"} · phase ${phase}/${phases}${at} · unit ${Math.max(unitNo, 1)}/${total}${asks} · ${s.last}`;
 }
 
 /** Controller status for the Console and statusline (skill-heaven/controller-status/v1). */

@@ -97,7 +97,7 @@ agent work.
   - Converge (Heaven): the agent asks the person a few questions at a time, in the harness's own
     question dialog.
   - Explore (Hell): the agent roams and summons on its own.
-  - The current mode is always shown.
+  - The current direction is always shown.
 - **Session-only** (FD-5 stands). The campaign lives and ends with the session; a resume brings it
   back.
 
@@ -178,8 +178,8 @@ PLANNING ──approve──► RUNNING ──► DONE
   - returns the plan text for the agent to print whole.
 - **`approve`** (the person, through the server's form): once. **`widen`** works the same way,
   and is rare. Choosing between skills happens in the plan text and the native question dialog.
-- **`step`** (agent): one call to report the last unit's outcome, change mode or amend inside the
-  envelope, and get the next unit. It returns a one-line digest (`Ultra · explore · phase 2/4 ·
+- **`step`** (agent): one call to report the last unit's outcome, change direction or amend inside the
+  envelope, and get the next unit. It returns a one-line digest (`Ultra · exploring · phase 2/4 ·
   unit 7/31 · t3dotgg/sol-loop summoned`).
 - **`status`** (anyone): read-only.
 
@@ -223,7 +223,7 @@ digest back after compaction.
 2. One approval. No hashes on screen.
 3. Each phase summons the skills the plan named, from the Tree, when that phase starts. The goal
    is prompted in the person's own words; no query-length coaching.
-4. The mode is visible throughout. Explore summons on its own; converge asks a few questions at a
+4. The direction is visible throughout. Explore summons on its own; converge asks a few questions at a
    time in the native dialog.
 5. A change in plain words mid-run: the agent amends and keeps going; only a widening asks.
 6. A failing unit recovers or reopens with a one-line reason.
