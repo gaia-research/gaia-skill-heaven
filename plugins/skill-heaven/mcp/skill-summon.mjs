@@ -30926,27 +30926,29 @@ async function executeCampaignTool(context, rawArgs) {
       const input = parsePlanInput(args);
       if (!input.ok) return respond(op, state, "", {}, input.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
-      if (state.state === UltraStates.planning && state.approval) {
-        const kept = [.../* @__PURE__ */ new Set([...state.approvedAcceptance, ...state.plan?.acceptanceCommands ?? []])];
-        const dropped = kept.filter((c) => !input.acceptanceCommands.includes(c));
-        if (dropped.length) return respond(op, state, "", {}, `a redraft keeps every check already approved; add back: ${dropped.map((c) => `\`${c}\``).join(", ")}.`);
-      }
       return await withUltraLock(root, async () => {
+        const now = await loadUltra(root);
+        if (now.state.state === UltraStates.running) return respond(op, now.state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
+        if (now.state.state === UltraStates.planning && now.state.approval) {
+          const kept = [.../* @__PURE__ */ new Set([...now.state.approvedAcceptance, ...now.state.plan?.acceptanceCommands ?? []])];
+          const dropped = kept.filter((c) => !input.acceptanceCommands.includes(c));
+          if (dropped.length) return respond(op, now.state, "", {}, `a redraft keeps every check already approved; add back: ${dropped.map((c) => `\`${c}\``).join(", ")}.`);
+        }
         const known = /* @__PURE__ */ new Map();
-        for (const p of loaded.state.plan?.phases ?? []) {
+        for (const p of now.state.plan?.phases ?? []) {
           for (const k of p.skills) known.set(k.id, { id: k.id, name: k.id, lane: k.humanLed ? "human-led" : "model-led", about: k.why });
         }
         const queries = input.phases.flatMap((p, i) => p.queries.map((query) => ({ phase: i + 1, query })));
         const { results, notes } = await reconnoitre(context.service, session, queries);
         const unpicked = input.phases.map((p, i) => p.skills === null ? i + 1 : 0).filter(Boolean);
         if (unpicked.length) {
-          return respond(op, loaded.state, `Reconnaissance found (ranked; nothing recorded yet):
+          return respond(op, now.state, `Reconnaissance found (ranked; nothing recorded yet):
 ${reconLines(results)}
 
 Pick each phase's skills from these with your own judgement and the person's preferences, then call plan again with skills for every phase ([] picks none). Recommend one pick and name the close alternatives in plain words.`, { recon: results, unpicked });
         }
         const built = buildPlan(input, results, notes, known);
-        if (!built.ok) return respond(op, loaded.state, `Reconnaissance found:
+        if (!built.ok) return respond(op, now.state, `Reconnaissance found:
 ${reconLines(results)}`, { recon: results }, built.error);
         const event = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
         const appended = await appendUltraUnlocked(root, event);
