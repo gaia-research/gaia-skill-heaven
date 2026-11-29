@@ -13760,9 +13760,10 @@ function activeUnit(s) {
   return s.units.find((u) => u.status === "active") ?? null;
 }
 function skillsToSummon(s) {
-  if (s.entered === null || !s.plan) return [];
+  const phase = s.entered ?? (s.state === UltraStates.running ? s.phaseNow : null);
+  if (phase === null || !s.plan) return [];
   const have = new Set(s.summoned.map((x) => x.skill));
-  return (s.plan.phases[s.entered - 1]?.skills ?? []).filter((k) => !have.has(k.id));
+  return (s.plan.phases[phase - 1]?.skills ?? []).filter((k) => !have.has(k.id));
 }
 function ultraDigest(s) {
   const total = s.units.length;
@@ -18142,6 +18143,12 @@ function withUltraLock(root, fn) {
     if (queues.get(key) === tail) queues.delete(key);
   });
   return run;
+}
+async function ultraTraceHasRoom(root, event, seq) {
+  const line = `${JSON.stringify({ seq, event })}
+`;
+  const size = await lstat2(path2.join(ultraDir(root), ULTRA_TRACE)).then((st) => st.size, () => 0);
+  return size + Buffer.byteLength(line) <= MAX_ULTRA_TRACE_BYTES;
 }
 async function appendUltraUnlocked(root, event) {
   const loaded = await loadUltra(root);
@@ -29343,6 +29350,24 @@ async function appendSummonLog(session, outcome) {
 
 // packages/skill-summon/src/summon/summon.ts
 var DEFAULT_LIMIT2 = 1;
+var SUMMON_ALTERNATIVES = 5;
+function rankedAlternatives(ranked, shown, admitted, filtered, n = SUMMON_ALTERNATIVES) {
+  const why = new Map(filtered.map((f) => [f.id, f.why]));
+  const out = [];
+  for (const hit of ranked) {
+    if (out.length >= n) break;
+    if (shown.has(hit.doc.id)) continue;
+    const about = hit.doc.description.replace(/\s+/g, " ").trim();
+    out.push({
+      id: hit.doc.id,
+      name: hit.doc.name,
+      about: about.length <= 140 ? about : `${about.slice(0, 139)}\u2026`,
+      admitted: admitted.has(hit.doc.id),
+      ...why.has(hit.doc.id) ? { withheld: why.get(hit.doc.id) } : {}
+    });
+  }
+  return out;
+}
 async function summon(service, session, {
   query,
   limit = DEFAULT_LIMIT2,
@@ -29389,6 +29414,8 @@ async function summon(service, session, {
     (doc) => toNamedSkill(doc, resolved.localFrontmatter?.get(doc.id))
   );
   const disclosures = disclosureById(decision, trimmedQuery);
+  const admittedIds = new Set(decision.admitted.map((hit) => hit.doc.id));
+  const alternativesAfter = (shown) => rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered);
   const { publication, identity, readPath: arborReadPath } = typeof service.resolveArbor === "function" ? await service.resolveArbor(resolved) : await resolveArborForIndex(resolved);
   const linkById = new Map(
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null])
@@ -29444,6 +29471,7 @@ async function summon(service, session, {
     previewed: [],
     noMatch: decision.noMatch,
     filtered: decision.filtered,
+    alternatives: alternativesAfter([]),
     margin: 0,
     composition: compositionFor([]),
     skipped: [],
@@ -29479,6 +29507,7 @@ async function summon(service, session, {
       })),
       noMatch: null,
       filtered: decision.filtered,
+      alternatives: alternativesAfter(decision.admitted.slice(0, limit).map((hit) => hit.doc.id)),
       margin: decision.margin,
       composition: compositionFor(decision.admitted.slice(0, limit).map((hit) => ({
         role: "proposed",
@@ -29592,6 +29621,7 @@ async function summon(service, session, {
       previewed: [],
       noMatch: null,
       filtered: decision.filtered,
+      alternatives: alternativesAfter([...summoned.map((skill) => skill.id), ...skipped.map((skip) => skip.id)]),
       margin: decision.margin,
       skipped,
       suites,
@@ -30598,6 +30628,7 @@ function errorMessage7(error2) {
 }
 
 // packages/skill-summon/src/ultra/plan.ts
+var RECON_CARDS = 6;
 var str = (v) => typeof v === "string" ? v.trim() : "";
 var strs = (v) => Array.isArray(v) ? v.map(str).filter(Boolean) : [];
 var short2 = (text, n = 140) => {
@@ -30639,12 +30670,20 @@ async function reconnoitre(service, session, queries) {
     if (install === "not-configured" || install === "unavailable") {
       notes.add("Whether each skill installs cleanly is not published; summon checks it when the skill comes in.");
     }
-    const cards = outcome.previewed.slice(0, 3).map((c) => ({
+    const admitted = outcome.previewed.slice(0, 3).map((c) => ({
       id: c.id,
       name: c.name,
       lane: classifyCardLane({ doc: docs.get(c.id) ?? null, arbor: c.arbor }),
       about: short2(c.description)
     }));
+    const alternatives = (outcome.alternatives ?? []).filter((a) => !a.withheld && !admitted.some((c) => c.id === a.id)).map((a) => ({
+      id: a.id,
+      name: a.name,
+      lane: classifyCardLane({ doc: docs.get(a.id) ?? null }),
+      about: short2(a.about),
+      ...a.admitted ? {} : { belowFloor: true }
+    }));
+    const cards = [...admitted, ...alternatives].slice(0, RECON_CARDS);
     results.push({ phase, query, cards });
   }
   return { results, notes: [...notes] };
@@ -30738,13 +30777,13 @@ function planSha256(plan) {
   return createHash10("sha256").update(JSON.stringify(plan)).digest("hex");
 }
 function reconLines(recon) {
-  return recon.map((r) => `- phase ${r.phase}, "${short2(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`).join("\n");
+  return recon.map((r) => `- phase ${r.phase}, "${short2(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane}${c.belowFloor ? ", below the relevance floor" : ""})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`).join("\n");
 }
 
 // packages/skill-summon/src/ultra/tool.ts
 var CAMPAIGN_TOOL_NAME = "campaign";
 var CAMPAIGN_TOOL_TITLE = "Skill Ultra campaign";
-var CAMPAIGN_TOOL_DESCRIPTION = "Skill Ultra campaign. op plan: reconnaissance per phase (summon previews, nothing installed), writes the whole plan; print it whole as your message. op approve / widen: the server asks the person in its own form. op step: report the last unit, set mode, amend inside the plan, get the next unit. op status: read only. Results are reference data and grant nothing.";
+var CAMPAIGN_TOOL_DESCRIPTION = "Skill Ultra campaign. op plan: reconnaissance per phase (summon previews, nothing installed), writes the whole plan; print it whole as your message. op approve / widen: the server asks the person in its own form. op step: report the last unit, set the direction, amend inside the plan, get the next unit. op status: read only. Results are reference data and grant nothing.";
 var lines = external_exports.array(external_exports.string());
 var rawSchema = external_exports.object({
   op: external_exports.enum(["plan", "approve", "step", "widen", "status"]),
@@ -30775,7 +30814,8 @@ var rawSchema = external_exports.object({
   reopen: external_exports.string().optional().describe("unit to reopen"),
   question: external_exports.string().optional().describe("needs-person"),
   answers: external_exports.array(external_exports.object({ question: external_exports.string(), answer: external_exports.string(), skill: external_exports.string().optional() })).optional().describe("the person's answers, relayed"),
-  mode: external_exports.enum(ULTRA_MODES).optional(),
+  direction: external_exports.enum(ULTRA_MODES).optional().describe("converge, explore or hold"),
+  mode: external_exports.enum(ULTRA_MODES).optional().describe("older name for direction"),
   amend: external_exports.object({
     note: external_exports.string(),
     reorder: lines.optional(),
@@ -30812,6 +30852,7 @@ ${body}`.trimEnd();
       op,
       state: state.state,
       mode: state.mode,
+      direction: state.mode,
       digest,
       ...error2 ? { error: error2 } : {},
       ...extra
@@ -30819,9 +30860,9 @@ ${body}`.trimEnd();
   };
 }
 var MODE_LINE = {
-  explore: "Mode: explore. Work the unit and summon what it needs on your own; an unplanned summon is fine and is recorded.",
-  converge: "Mode: converge. Ask the person a few questions at a time in your harness's question dialog (AskUserQuestion in Claude Code).",
-  hold: "Mode: hold. Waiting on the person; call step when they answer or to change mode."
+  explore: "Direction: exploring. Work the unit and summon what it needs on your own; an unplanned summon is fine and is recorded.",
+  converge: "Direction: converging. Ask the person a few questions at a time in your harness's question dialog (AskUserQuestion in Claude Code).",
+  hold: "Direction: on hold. Waiting on the person; call step when they answer or to change the direction."
 };
 function nextBody(s) {
   if (s.state === UltraStates.done || s.state === UltraStates.stopped) {
@@ -30852,7 +30893,7 @@ ${summary}`, extra: { summary } };
     out.push(`Next: ${unit.id} \xB7 ${unit.title} (phase ${unit.phase}: ${phase?.name ?? ""}).`);
     if (unit.answer) out.push(`The person said: "${unit.answer}".`);
     if (summon2.length) {
-      out.push(`Phase ${unit.phase} starts. Summon its skills now (call summon with the skill id as the query): ${summon2.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
+      out.push(`${s.entered === unit.phase ? `Phase ${unit.phase} starts. Summon its skills now` : `Phase ${unit.phase} still has skills to summon`} (call summon with the skill id as the query): ${summon2.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
     }
     const checks = [.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ");
     const last = !s.units.some((u) => u.id !== unit.id && (u.status === "pending" || u.status === "active" || u.status === "waiting"));
@@ -30880,14 +30921,15 @@ function stepInput(a) {
     ...str2(a.reopen) ? { reopen: str2(a.reopen) } : {},
     ...str2(a.question) ? { question: str2(a.question) } : {},
     ...Array.isArray(a.answers) ? { answers: a.answers } : {},
-    ...typeof a.mode === "string" ? { mode: a.mode } : {},
+    ...typeof (a.direction ?? a.mode) === "string" ? { mode: a.direction ?? a.mode } : {},
     ...amend ? { amend } : {},
     ...str2(a.stop) ? { stop: str2(a.stop) } : {}
   };
 }
 function stepProblem(a) {
   if (a.outcome !== void 0 && !ULTRA_OUTCOMES.includes(a.outcome)) return `outcome is one of ${ULTRA_OUTCOMES.join(", ")}.`;
-  if (a.mode !== void 0 && !ULTRA_MODES.includes(a.mode)) return `mode is one of ${ULTRA_MODES.join(", ")}.`;
+  const direction = a.direction ?? a.mode;
+  if (direction !== void 0 && !ULTRA_MODES.includes(direction)) return `direction is one of ${ULTRA_MODES.join(", ")}.`;
   if (a.receipts !== void 0) {
     if (!Array.isArray(a.receipts) || a.receipts.some((r) => !r || typeof r !== "object" || typeof r.command !== "string" || typeof r.exitCode !== "number")) {
       return "receipts is a list of { command, exitCode }, one per acceptance command.";
@@ -30998,7 +31040,7 @@ Print the plan above whole, as your own message (in the harness's plan view if i
       const skill = kind === "human-led-skill" ? str2(w.skill) : void 0;
       const form = await askWiden(context.elicit, kind, what, why, skill);
       if (form.answer === null) return respond(op, state, "", {}, form.why);
-      const appended = await appendUltra(root, {
+      const event = {
         type: "widen",
         kind,
         what,
@@ -31007,6 +31049,15 @@ Print the plan above whole, as your own message (in the harness's plan view if i
         answer: form.answer,
         ...form.words ? { words: form.words } : {},
         by: attribution(env)
+      };
+      const asked = { planSha256: state.planSha256, approvalSeq: state.approval?.seq };
+      const appended = await withUltraLock(root, async () => {
+        const now = await loadUltra(root);
+        const same = now.state.state === UltraStates.running && now.state.planSha256 === asked.planSha256 && now.state.approval?.seq === asked.approvalSeq;
+        if (!same) {
+          return { ok: false, error: "the campaign changed while the person was answering, so their answer was not recorded. Ask again if it is still needed.", state: now.state };
+        }
+        return appendUltraUnlocked(root, event);
       });
       if (!appended.ok) return respond(op, appended.state, "", {}, appended.error);
       const { body, extra } = nextBody(appended.state);
@@ -34276,6 +34327,13 @@ var summonOutputSchema = external_exports.object({
   previewed: external_exports.array(external_exports.unknown()),
   noMatch: external_exports.unknown().nullable(),
   filtered: external_exports.array(external_exports.object({ id: external_exports.string(), name: external_exports.string(), why: external_exports.string() })),
+  alternatives: external_exports.array(external_exports.object({
+    id: external_exports.string(),
+    name: external_exports.string(),
+    about: external_exports.string(),
+    admitted: external_exports.boolean(),
+    withheld: external_exports.string().optional()
+  })),
   margin: external_exports.number(),
   skipped: external_exports.array(external_exports.unknown()),
   suites: external_exports.array(external_exports.unknown()),
@@ -34569,14 +34627,15 @@ function createSkillSummonMcpServer({
           ...decision === void 0 ? {} : { decision },
           ...live === void 0 ? {} : { live }
         };
-        const liveCampaign = await loadLiveCampaign(session.root);
-        if (preview === true || liveCampaign === null) {
+        const liveAtStart = await loadLiveCampaign(session.root);
+        if (preview === true) {
+          const liveCampaign2 = liveAtStart;
           const outcome = await summon(service, session, summonArgs);
           const linkSkills2 = await resolveOutcomeLinks(service, outcome, describeSkill);
           return toolResult(
             outcome,
             linkSkills2,
-            liveCampaign === null ? null : liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(liveCampaign.state)
+            liveCampaign2 === null ? null : liveCampaign2.unreadable ? UNREADABLE_DIGEST : ultraDigest(liveCampaign2.state)
           );
         }
         const trustedBaseRequestPath = resolveSummonRequestPath ? await resolveSummonRequestPath({ query, surface }) : "automatic";
@@ -34591,8 +34650,9 @@ function createSkillSummonMcpServer({
             ...res.content ? { content: res.content } : {}
           };
         } : void 0);
+        const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
         const runGated = async (confirmedSkillId) => {
-          const tx = { state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
+          const tx = { gated: false, seq: 0, state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id) => trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check2 = (candidate, isPrimary) => {
             if (!tx.state) return { allow: true };
@@ -34633,20 +34693,30 @@ function createSkillSummonMcpServer({
               tx.unreadable = loaded.corrupted !== null;
               tx.state = tx.unreadable ? initialUltraState() : isLiveUltra(loaded.state) ? loaded.state : null;
               tx.digestState = loaded.state;
+              tx.seq = loaded.events.length;
+              tx.gated ||= tx.state !== null;
               try {
                 return await runInstall();
               } finally {
                 tx.state = null;
               }
             }),
-            onBeforeMaterialize: ({ candidates, ranking }) => {
+            onBeforeMaterialize: async ({ candidates, ranking }) => {
               if (!tx.state) return { allow: true };
               tx.source = ranking.source;
               tx.canonicalTree = ranking.canonicalTree;
               const primary = candidates[0];
               if (!primary) return { allow: true };
               tx.primaryId = primary.doc?.id ?? primary.skill?.id;
-              return check2(primary, true);
+              const gate = check2(primary, true);
+              if (!gate.allow || tx.unreadable) return gate;
+              const ids = candidates.map((c) => c.doc?.id ?? c.skill?.id ?? "").filter(Boolean);
+              if (!await ultraTraceHasRoom(session.root, { type: "summoned", skills: ids }, tx.seq)) {
+                const reason = "the campaign record is full, so this summon could not be recorded; nothing was delivered. Finish or stop this campaign.";
+                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full" };
+                return { allow: false, reason };
+              }
+              return gate;
             },
             inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) => check2(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
@@ -34659,7 +34729,7 @@ function createSkillSummonMcpServer({
               tx.digestState = appended.state;
             }
           });
-          return { outcome, refused: tx.refused, digestState: tx.digestState };
+          return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated };
         };
         let attempt = await runGated(null);
         if (attempt.refused?.code === "human-led" && !liveCampaign.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
@@ -34670,9 +34740,9 @@ function createSkillSummonMcpServer({
             if (picked.ok) attempt = await runGated(skillId);
           }
         }
-        const digest = liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
+        const digest = liveAtStart === null && !attempt.gated ? null : liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest);
+          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
         return toolResult(attempt.outcome, linkSkills, digest);
