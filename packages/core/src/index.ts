@@ -41,6 +41,7 @@ export {
 } from "./compile.js";
 export * from "./ultra-stamp/index.js";
 export * from "./campaign/index.js";
+export * from "./ultra/index.js";
 export { resolveSkill, type ResolvedSkill } from "./skills.js";
 export {
   TELEMETRY_SCHEMA,
