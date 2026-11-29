@@ -220,6 +220,11 @@ function stepProblem(a: Args): string | null {
     }
   }
   if (a.amend !== undefined && (!a.amend || typeof a.amend !== "object" || typeof (a.amend as Args).note !== "string")) return "amend needs a note.";
+  // Refused at intake, never in the fold: a recorded log must always replay.
+  if (a.outcome === undefined) {
+    const orphan = str(a.reopen) ? "reopen" : a.then !== undefined ? "then" : Array.isArray(a.receipts) && a.receipts.length ? "receipts" : str(a.question) ? "question" : "";
+    if (orphan) return `${orphan} goes with an outcome: reopen with outcome fail, then "reopen" and reopen (the unit); receipts with pass; question with needs-person.`;
+  }
   return null;
 }
 
