@@ -2649,6 +2649,9 @@ function computeCampaignTraceSeq0Sha256(line0) {
 
 // packages/core/src/retrieval/floor.ts
 var ADMISSION_FLOOR = 27.9867;
+var ADMISSION_COVERAGE = 0.41;
+var COVERAGE_MIN_SCORE = 10;
+var COVERAGE_MIN_INFORMATIVE_MATCHES = 2;
 var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   floor: ADMISSION_FLOOR,
   policy: "highest threshold admitting >= 0.9 of the gold set",
@@ -2659,7 +2662,36 @@ var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   unanswerableSetRevision: "0fcf0f3b786d",
   calibratedAt: "2026-10-30T16:13:11.049Z",
   meetsG2: false,
-  note: "G2 (>=90% of the unanswerable set refused) is NOT met at a floor that keeps the product usable. The two score distributions overlap: raw BM25F separates them on 93% of pairs, and reaching 90% rejection would cost more than 10% of answerable queries. Recorded as a finding (D8) rather than resolved by moving the threshold. n=20 negatives is also small; expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it."
+  note: "G2 (>=90% of the unanswerable set refused) is NOT met at a floor that keeps the product usable. The two score distributions overlap: raw BM25F separates them on 93% of pairs, and reaching 90% rejection would cost more than 10% of answerable queries. Recorded as a finding (D8) rather than resolved by moving the threshold. n=20 negatives is also small; expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it.",
+  coverage: Object.freeze({
+    coverage: ADMISSION_COVERAGE,
+    minScore: COVERAGE_MIN_SCORE,
+    minInformativeMatches: COVERAGE_MIN_INFORMATIVE_MATCHES,
+    policy: "lowest coverage threshold whose short-band (<=10 words) unanswerable admission does not exceed the raw floor's long-band (>10 words) unanswerable admission",
+    method: "admit when score >= ADMISSION_FLOOR, or when score / queryCeiling(query) >= coverage, score >= minScore and the hit matched >= minInformativeMatches query terms with idf >= 1; queryCeiling = sum over query terms of idf(t) * (k1 + 1), unknown terms at maximal idf. Swept 0.20..1.00 in 0.01 steps by `bench/run.ts --calibrate` (bench/coverage-calibration.ts; ledger results/runs/2026-11-29), plus a 4-fold check: fit on 3/4 of the short negatives, count admissions on the held-out quarter",
+    calibratedAt: "2026-11-29T05:15:48.806Z",
+    index: "bench/fixtures/pinned-skill-index.json (gaia.skill-index/v2, 400 docs, generated 2026-10-30)",
+    sets: Object.freeze({
+      gold: "bef70b19e710",
+      goldShort: "ff2b4bed93b6",
+      unanswerable: "0fcf0f3b786d",
+      unanswerableShort: "9ee59ecf6370"
+    }),
+    results: Object.freeze({
+      longBandUnanswerableAdmittedAtFloor: 0.2105,
+      shortGoldAdmitted: 0.8913,
+      shortUnanswerableAdmitted: 0.2083,
+      allGoldAdmitted: 0.8681,
+      allUnanswerableAdmitted: 0.2093
+    }),
+    heldOut: Object.freeze({
+      folds: 4,
+      thresholds: Object.freeze([0.44, 0.41, 0.52, 0.44]),
+      shortGoldAdmitted: 0.8478,
+      shortUnanswerableAdmitted: 0.2083
+    }),
+    note: "The raw floor was calibrated on long requests (gold median 27 words, none <= 10). The coverage test leaves every query > 10 words in both historical sets admitted or refused exactly as before; on the short band it moves gold admission from 15/46 to 41/46 and unanswerable admission from 2/24 to 5/24 (in-sample), the rate the floor already allows on long queries (4/19). Held out 4-fold: 39/46 gold and 5/24 unanswerable admitted. Caveats: the short sets are short forms of the long sets (not independent of the long-band target), were written by the B1 lane rather than drawn from real sessions, and are small (46 + 24): one item moves a rate by about 0.04. Re-run when real session queries exist. On the 483-doc live index cached 2026-11-24 the same threshold admits 41/46 short gold and 5/24 short unanswerable."
+  })
 });
 
 // packages/core/src/retrieval/jev-client.ts

@@ -427,7 +427,9 @@ export function createSkillSummonMcpServer({
         query: z
           .string()
           .min(1)
-          .describe("Task or capability to summon a matching skill for."),
+          .describe(
+            "What the skill should do. A plain request or a short label both work; on noMatch, try another form or an exact owner/name.",
+          ),
         limit: z
           .number()
           .int()
