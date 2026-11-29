@@ -263,12 +263,13 @@ founder's own session. Their verdict closes #126.
 The gate for the merge is the automated scenario (§6) passing on the B7 build, plus review.
 
 **Phase C: the polish session → the finished product**
-- the Console and statusline show the mode;
+- the Console and statusline show the direction (converging or exploring); the command copy says "direction", not "mode", which the lexicon keeps for the band read from the rung (D-087);
+- the plan states each part's direction and, for explore, the rung it pre-authorizes (`high · xhigh · max`), since approval pre-authorizes that reach for the campaign (FD-1, D-087);
 - site and command copy say what is now true;
 - `CONTROL-PLANE.md` and `STEERING.md` are rewritten to match;
 - #208 and F21;
 - the founder's supervised run (§6), which closes #126;
-- the lexicon delta lands.
+- the lexicon delta lands: gaia-research#336 (N14 rewritten, `ultra` and `/skill-ultra` notes, `decisions` dropped), merged on the founder's word.
 
 Done means the product works end to end, not as a prototype.
 

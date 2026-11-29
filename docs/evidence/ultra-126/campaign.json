@@ -2002,6 +2002,13 @@
    "terra": null,
    "outcome": "Scenario §6 items 1 to 8 all PASS across D-085 and D-086. Fixes on #300 and merged into feat/ultra-b-int. Test cost as shown in the harness status line: about $0.99 (run 1) and $4.65 (runs 2 and 3, including the placebo load and compaction); not measured with skill-cost.",
    "risk": "Bare-slash behaviour is per harness and stays as designed."
+  },
+  {
+   "id": "D-087",
+   "kind": "founder",
+   "date": "2026-11-30",
+   "summary": "Phase A. #299 and #300 folded into the reshape branch (f12c885, via feat/ultra-b-int; both show merged). Reconciliation table written (RECONCILIATION.md: kept 25, kept (record) 18, superseded 47, retired 14). Founder rulings: FD-1 kept, approving the plan pre-authorizes exploring for the kinds of skills and explore rungs (high/xhigh/max) it states, that campaign only; FD-7 kept, N14 rewritten for the reshape; the flagged judgement calls stand. Lexicon delta approved and carried by gaia-research#336 (draft): N14 rewritten, ultra and /skill-ultra notes describe the controller, decisions term dropped, converge/explore reworded, mode unchanged; check-lexicon clean. Copy says direction (converging/exploring), not mode. Phase C adds: plan states each part's direction and explore rung. Lexicon lands with Phase C.",
+   "source": "founder message 2026-11-30; gaia-research#336 fd302b7"
   }
  ],
  "blockers": [],
@@ -2015,7 +2022,7 @@
    "blocks": "Nothing in flight. #256 merged without it (D-078); still open as a statement to settle in the plan or a follow-up change."
   }
  ],
- "updatedAt": "2026-11-29",
+ "updatedAt": "2026-11-30",
  "quota": {
   "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [
