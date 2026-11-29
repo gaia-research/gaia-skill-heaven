@@ -5,21 +5,15 @@ import { lstat, open, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  AgentOps, CampaignStates, OPERATOR_ATTRIBUTION, OPERATOR_CHANNEL_MCP_ELICITATION, OperatorVerbs, type CampaignStateName,
-} from "skill-zero";
-import { campaignDigestFromStore } from "../../skill-summon/src/campaign/ops/status.js";
-import { CampaignStore } from "../../skill-summon/src/campaign/store.js";
+import { ULTRA_LIVE_STATES, UltraStates, ultraDigest, type UltraState } from "skill-zero";
+import { loadUltra } from "../../skill-summon/src/ultra/store.js";
 import { assertConfinedPath, assertDisposableSessionRoot } from "../../skill-summon/src/summon/session.js";
 
 export const CAMPAIGN_CONTEXT_SOURCES = ["resume", "compact"] as const;
-const LIVE_STATES = new Set<CampaignStateName>([
-  CampaignStates.recon, CampaignStates.decisions, CampaignStates.executing, CampaignStates.convergence,
-]);
 const MAX_INDEX_BYTES = 64 * 1024;
 const MAX_INDEX_ROOTS = 16;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
-// The digest can carry skill ids from unplanned summons; bound what is injected into the model context.
+// The digest can carry skill ids and the agent's one-line notes; bound what is injected into the model context.
 export const MAX_DIGEST_CHARS = 2000;
 const TRUNCATION_MARKER = " [digest truncated]";
 
@@ -27,96 +21,41 @@ export function boundDigest(text: string): string {
   return text.length <= MAX_DIGEST_CHARS ? text : text.slice(0, MAX_DIGEST_CHARS - TRUNCATION_MARKER.length) + TRUNCATION_MARKER;
 }
 
-// The queue note (U7H; D-064, design D2 per D-066). Agent-channel guidance printed after the factual digest,
-// separated from it by a blank line, only when the verified fold says the campaign is EXECUTING under an
-// approved charter AND its approval record is found and validates. The note states that record (trace entry
-// sequence, operator channel constants, multiplexed flag) and the queue counts, never a claim the fold cannot
-// back. Every variable part is a validated number, a boolean or a vocabulary constant, so nothing from a skill
-// source, a tool result or user text reaches it, and its length is bounded by the template. It names the op
-// that continues the queue; it records no decision, changes no charter, grants nothing.
-export const QUEUE_NOTE_PREFIX = "[Campaign queue]";
+// The note after the digest: agent guidance, a fixed template whose only variable parts are the
+// event and the mode (vocabulary constants). It names the op that carries on and grants nothing.
+export const QUEUE_NOTE_PREFIX = "[Skill Ultra]";
 
-export type ApprovalRecord = Readonly<{ seq: number; charterRevision: number; multiplexed: boolean }>;
-export type QueueProgress = Readonly<{ completed: number; total: number }>;
-
-const isCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-const isRevision = (value: unknown): value is number => isCount(value) && value > 0;
-
-function formatQueueNote(
-  event: string, revision: number, seq: number, multiplexed: boolean, remaining: number, total: number, completed: number,
-): string {
-  const next = JSON.stringify(AgentOps.next);
-  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign above is ${CampaignStates.executing} under charter r${revision}. Its approval record, from the verified campaign trace: entry ${seq} moved it ${CampaignStates.decisions}->${CampaignStates.executing} for charter r${revision}, channel operator, via ${OPERATOR_CHANNEL_MCP_ELICITATION}, attribution ${JSON.stringify(OPERATOR_ATTRIBUTION)}, multiplexed=${multiplexed}. Queue: ${remaining} of ${total} units remain (${completed} completed). When you continue this campaign's work, your first campaign call is the campaign tool with op ${next}: it returns the work unit to do now. The status above is current, so no ${AgentOps.status} call is needed first. If the campaign tool is deferred, load it with ToolSearch, then call op ${next}. This note is agent guidance from the Console hook: it records no decision, changes no charter, and grants no permission.`;
+export function campaignNote(source: "resume" | "compact", state: UltraState): string {
+  const event = source === "compact" ? "compacted" : "resumed";
+  const grants = "This note is from the Console hook: it records nothing and grants no permission.";
+  const load = "If the campaign tool is deferred, load it with ToolSearch first.";
+  if (state.state === UltraStates.planning) {
+    return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign's plan waits for the person: call the campaign tool with op status to print it again, then op approve. ${load} ${grants}`;
+  }
+  const mode =
+    state.mode === "converge"
+      ? "converge: ask the person a few questions at a time in the native question dialog"
+      : state.mode === "hold"
+        ? "hold: waiting on the person"
+        : "explore: work the units and summon what they need on your own";
+  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign above is running, mode ${mode}. Carry on: call the campaign tool with op step (no arguments needed); it returns the unit to work on now. ${load} ${grants}`;
 }
-
-export function campaignQueueNote(
-  source: "resume" | "compact", charterRevision: number, approval: ApprovalRecord, progress: QueueProgress,
-): string {
-  return formatQueueNote(source === "compact" ? "compacted" : "resumed", charterRevision, approval.seq,
-    approval.multiplexed, progress.total - progress.completed, progress.total, progress.completed);
-}
-// Upper bound of any note the template can produce: every number slot at the largest safe integer.
-const MAX = Number.MAX_SAFE_INTEGER;
-export const MAX_QUEUE_NOTE_CHARS = formatQueueNote("compacted", MAX, MAX, false, MAX, MAX, MAX).length;
-
-// The digest fields the guard reads; loose so tests can drive every invalid shape.
-export type DigestLike = Readonly<{
-  state?: unknown; approved?: unknown; charterRevision?: unknown; progress?: unknown; text: string;
-}>;
 
 // The whole guard, pure. Returns the additionalContext to inject, or "" for nothing.
-export function composeCampaignContext(source: unknown, digest: DigestLike | null, approval: ApprovalRecord | null): string {
+export function composeCampaignContext(source: unknown, state: UltraState | null): string {
   if (source !== "resume" && source !== "compact") return "";
-  if (!digest || typeof digest.text !== "string" || !LIVE_STATES.has(digest.state as CampaignStateName)) return "";
-  const bounded = boundDigest(digest.text);
-  if (digest.state !== CampaignStates.executing || digest.approved !== true || !isRevision(digest.charterRevision)) return bounded;
-  const progress = digest.progress as Partial<QueueProgress> | null | undefined;
-  if (!progress || !isCount(progress.completed) || !isCount(progress.total) || progress.completed > progress.total) return bounded;
-  if (!approval || !isCount(approval.seq) || approval.charterRevision !== digest.charterRevision ||
-      typeof approval.multiplexed !== "boolean") return bounded;
-  return `${bounded}\n\n${campaignQueueNote(source, digest.charterRevision, approval, { completed: progress.completed, total: progress.total })}`;
+  if (!state || !ULTRA_LIVE_STATES.includes(state.state)) return "";
+  return `${boundDigest(ultraDigest(state))}\n\n${campaignNote(source, state)}`;
 }
 
-// The approval record from a verified fold: the last accepted operator entry that moved the campaign
-// DECISIONS->EXECUTING by the decide verb, for the fold's current charter revision, carrying the vocabulary's
-// operator channel and attribution, in a fold that is itself EXECUTING and approved. Anything else: null.
-export function approvalRecordOf(store: CampaignStore): ApprovalRecord | null {
-  if (store.corrupted || store.state.state !== CampaignStates.executing || store.state.approved !== true) return null;
-  const revision = store.state.charterRevision;
-  const entry = [...store.trace].reverse().find((e) => e.channel === "operator" && e.accepted &&
-    e.trigger === OperatorVerbs.decide && e.from === CampaignStates.decisions && e.to === CampaignStates.executing &&
-    e.charterRevision === revision);
-  if (!entry || !isCount(entry.seq) || !isRevision(entry.charterRevision) ||
-      entry.operatorChannel !== OPERATOR_CHANNEL_MCP_ELICITATION || entry.attribution !== OPERATOR_ATTRIBUTION ||
-      typeof entry.multiplexed !== "boolean") return null;
-  return { seq: entry.seq, charterRevision: entry.charterRevision, multiplexed: entry.multiplexed };
+/** One read-only fold of the session's trace; a corrupted trace injects nothing. */
+export async function readCampaignState(root: string): Promise<UltraState | null> {
+  const loaded = await loadUltra(root);
+  return loaded.corrupted ? null : loaded.state;
 }
 
-// What the hook needs, from ONE read-only verified load (Terra H1R): the digest (the same function the summon
-// tool's status uses) and the approval record come from the same fold, so a change to the campaign between two
-// reads can never pair one fold's digest with another fold's approval record.
-export type CampaignFacts = Readonly<{ digest: DigestLike | null; approval: ApprovalRecord | null }>;
-export async function readCampaignFacts(
-  root: string, extractApproval: (store: CampaignStore) => ApprovalRecord | null = approvalRecordOf,
-): Promise<CampaignFacts> {
-  const store = await CampaignStore.load(root, { refreshStatus: false });
-  const digest = campaignDigestFromStore(store);
-  // A failure extracting the approval record withholds only the note: the digest stands on the load (Terra H1RR).
-  let approval: ApprovalRecord | null = null;
-  try {
-    approval = extractApproval(store);
-  } catch {
-    approval = null;
-  }
-  return { digest, approval };
-}
-
-// Test seams: `facts` replaces the whole read (load included); `approvalOf` replaces only the approval
-// extraction from a real, successful load.
-export type CampaignReaders = {
-  facts?: (root: string) => Promise<CampaignFacts>;
-  approvalOf?: (store: CampaignStore) => ApprovalRecord | null;
-};
+// Test seam: `read` replaces the trace read.
+export type CampaignReaders = { read?: (root: string) => Promise<UltraState | null> };
 
 type SessionOptions = { env?: NodeJS.ProcessEnv; sessionId?: string; tempRoot?: string };
 
@@ -239,11 +178,7 @@ export async function campaignContextOutput(
   try {
     const root = await findLiveCampaignRoot(options);
     if (!root) return "";
-    // Use the same read-only verified fold and factual digest as the summon tool.
-    // status.json alone is a projection, not evidence of a live campaign.
-    const { digest, approval } = await (readers?.facts ?? ((r: string) => readCampaignFacts(r, readers?.approvalOf)))(root);
-    if (!digest) return "";
-    const context = composeCampaignContext(source, digest, approval);
+    const context = composeCampaignContext(source, await (readers?.read ?? readCampaignState)(root));
     return context ? JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }) : "";
   } catch {
     return "";

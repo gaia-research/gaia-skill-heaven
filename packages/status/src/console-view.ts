@@ -405,6 +405,7 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
     controller.kind === "reported"
       ? [
           sanitizeDisplay(controller.state, 24),
+          controller.mode ?? null,
           controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
           controller.progress
             ? `${controller.progress.completed}/${controller.progress.total}`
