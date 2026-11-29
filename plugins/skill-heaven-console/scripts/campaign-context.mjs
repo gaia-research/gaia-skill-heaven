@@ -29,6 +29,12 @@ var UltraStates = Object.freeze({
   done: "DONE",
   stopped: "STOPPED"
 });
+var ULTRA_DIRECTION_WORDS = Object.freeze({
+  converge: "converging",
+  explore: "exploring",
+  hold: "on hold"
+});
+var ultraDirectionWord = (mode) => ULTRA_DIRECTION_WORDS[mode];
 var ULTRA_LIVE_STATES = [UltraStates.planning, UltraStates.running];
 var ULTRA_PHASE_RUNGS = ["low", "med", "high", "xhigh", "max"];
 var rungDirection = (rung) => rung === "low" || rung === "med" ? "converge" : "explore";
@@ -308,7 +314,7 @@ function applyStep(s0, step) {
   }
   if (step.mode) {
     s = { ...s, mode: step.mode, autoConverge: false };
-    notes.push(`mode ${step.mode}`);
+    notes.push(`direction ${ultraDirectionWord(step.mode)}`);
   }
   if (nonEmpty(step.stop)) {
     return { ok: true, state: { ...s, state: UltraStates.stopped, mode: null, last: `stopped: ${oneLine(step.stop)}` } };
@@ -377,7 +383,7 @@ function ultraDigest(s) {
   const rung = s.plan?.phases[phase - 1]?.rung;
   const at = rung ? ` at ${rung}` : "";
   const asks = s.questions.length ? ` \xB7 ${s.questions.length} question${s.questions.length === 1 ? "" : "s"} for you` : "";
-  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
+  return `Ultra \xB7 ${s.mode ? ultraDirectionWord(s.mode) : "running"} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
 }
 
 // packages/core/src/steering.ts
@@ -1591,8 +1597,8 @@ function campaignNote(source, state) {
   if (state.state === UltraStates.planning) {
     return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign's plan waits for the person: call the campaign tool with op status to print it again, then op approve. ${load} ${grants}`;
   }
-  const mode = state.mode === "converge" ? "converge: ask the person a few questions at a time in the native question dialog" : state.mode === "hold" ? "hold: waiting on the person" : "explore: work the units and summon what they need on your own";
-  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign above is running, mode ${mode}. Carry on: call the campaign tool with op step (no arguments needed); it returns the unit to work on now. ${load} ${grants}`;
+  const direction = state.mode === "converge" ? "converging: ask the person a few questions at a time in the native question dialog" : state.mode === "hold" ? "on hold: waiting on the person" : "exploring: work the units and summon what they need on your own";
+  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign above is running, direction ${direction}. Carry on: call the campaign tool with op step (no arguments needed); it returns the unit to work on now. ${load} ${grants}`;
 }
 function composeCampaignContext(source, state) {
   if (source !== "resume" && source !== "compact") return "";

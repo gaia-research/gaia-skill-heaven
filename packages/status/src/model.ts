@@ -158,7 +158,8 @@ export type Controller =
       state: ControllerState;
       /** A working rung chosen under Ultra. Never replaces `[ULTRA]` (K9). */
       effective?: Exclude<Rung, "zero" | "ultra">;
-      /** Skill Ultra campaign mode: converge (Heaven, asks) or explore (Hell, roams), or hold. */
+      /** Skill Ultra campaign direction: converge (Heaven, asks) or explore (Hell, roams), or hold.
+       * The wire key stays "mode"; to a person it is always the direction, in words (see directionWord). */
       mode?: "explore" | "converge" | "hold";
       progress?: { completed: number; total: number };
       transition?: { from: ControllerState; to: ControllerState; reason: string };
@@ -222,3 +223,12 @@ export function emptyStatus(): SkillHeavenStatus {
     summonTool: "unknown",
   };
 }
+
+/** A campaign's direction, in words, for a person. "Mode" is the band read from the rung, not this. */
+export type CampaignDirection = "explore" | "converge" | "hold";
+export const DIRECTION_WORDS: Readonly<Record<CampaignDirection, string>> = Object.freeze({
+  converge: "converging",
+  explore: "exploring",
+  hold: "on hold",
+});
+export const directionWord = (direction: CampaignDirection): string => DIRECTION_WORDS[direction];

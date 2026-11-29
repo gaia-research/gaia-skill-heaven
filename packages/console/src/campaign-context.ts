@@ -22,7 +22,7 @@ export function boundDigest(text: string): string {
 }
 
 // The note after the digest: agent guidance, a fixed template whose only variable parts are the
-// event and the mode (vocabulary constants). It names the op that carries on and grants nothing.
+// event and the direction (vocabulary constants). It names the op that carries on and grants nothing.
 export const QUEUE_NOTE_PREFIX = "[Skill Ultra]";
 
 export function campaignNote(source: "resume" | "compact", state: UltraState): string {
@@ -32,13 +32,13 @@ export function campaignNote(source: "resume" | "compact", state: UltraState): s
   if (state.state === UltraStates.planning) {
     return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign's plan waits for the person: call the campaign tool with op status to print it again, then op approve. ${load} ${grants}`;
   }
-  const mode =
+  const direction =
     state.mode === "converge"
-      ? "converge: ask the person a few questions at a time in the native question dialog"
+      ? "converging: ask the person a few questions at a time in the native question dialog"
       : state.mode === "hold"
-        ? "hold: waiting on the person"
-        : "explore: work the units and summon what they need on your own";
-  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign above is running, mode ${mode}. Carry on: call the campaign tool with op step (no arguments needed); it returns the unit to work on now. ${load} ${grants}`;
+        ? "on hold: waiting on the person"
+        : "exploring: work the units and summon what they need on your own";
+  return `${QUEUE_NOTE_PREFIX} This conversation was just ${event}. The campaign above is running, direction ${direction}. Carry on: call the campaign tool with op step (no arguments needed); it returns the unit to work on now. ${load} ${grants}`;
 }
 
 // The whole guard, pure. Returns the additionalContext to inject, or "" for nothing.

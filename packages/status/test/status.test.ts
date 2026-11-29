@@ -184,14 +184,19 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
     expect(controllerFromCampaignStatus({ schema: "other", state: "EXEC" })).toBeNull();
   });
 
-  it("a Skill Ultra campaign reports its mode: converge reads as Heaven, explore as Hell", () => {
+  it("a Skill Ultra campaign reports its direction, in words: converging reads as Heaven, exploring as Hell", () => {
     const running = (mode: string) => controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "RUNNING", mode, progress: { completed: 1, total: 3 } });
     expect(running("explore")).toEqual({ kind: "reported", source: "campaign", state: "RUNNING", mode: "explore", progress: { completed: 1, total: 3 } });
     expect(running("sideways")).toBeNull();
     const s = { ...st({ reading: { kind: "native", source: "no-launcher" }, skills: 1, summons: 1 }), controller: running("converge")! };
-    expect(line(s, "full")).toContain("RUNNING · converge ‹ · 1/3");
-    expect(line({ ...s, controller: running("explore")! }, "full")).toContain("RUNNING · explore › · 1/3");
-    expect(describeStatus(s)).toContain("Reported campaign status: running, converge (1/3).");
+    expect(line(s, "full")).toContain("RUNNING · converging ‹ · 1/3");
+    expect(line({ ...s, controller: running("explore")! }, "full")).toContain("RUNNING · exploring › · 1/3");
+    expect(describeStatus(s)).toContain("Reported campaign status: running, converging (1/3).");
+    // The compact line keeps the direction; it never says "mode" for it.
+    expect(line(s, "compact")).toContain("converging ‹");
+    expect(line({ ...s, controller: running("explore")! }, "compact")).toContain("exploring ›");
+    expect(line({ ...s, controller: running("hold")! }, "compact")).toContain("on hold");
+    expect(line(s, "compact")).not.toMatch(/\bmode\b/);
   });
 
   it("renders reported campaign controller without forcing Ultra reading", () => {

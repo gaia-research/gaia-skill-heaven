@@ -32,6 +32,12 @@ function emptyStatus() {
     summonTool: "unknown"
   };
 }
+var DIRECTION_WORDS = Object.freeze({
+  converge: "converging",
+  explore: "exploring",
+  hold: "on hold"
+});
+var directionWord = (direction) => DIRECTION_WORDS[direction];
 
 // packages/status/src/sanitize.ts
 var ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
@@ -129,6 +135,12 @@ function headSegments(status, withWord) {
   out.push(seg(" ", "dim"), ...readingSegments(status));
   return out;
 }
+function directionSegments(controller) {
+  const direction = controller.kind === "reported" ? controller.mode : void 0;
+  if (!direction) return [];
+  if (direction === "hold") return [SEP, seg(directionWord(direction), "dim")];
+  return direction === "converge" ? [SEP, seg(`${directionWord(direction)} \u2039`, "heaven")] : [SEP, seg(`${directionWord(direction)} \u203A`, "hell")];
+}
 function controllerSegments(controller, opts = { progress: true }) {
   switch (controller.kind) {
     case "not-selected":
@@ -138,10 +150,7 @@ function controllerSegments(controller, opts = { progress: true }) {
     case "reported":
     case "fixture": {
       const out = [SEP, seg(sanitizeDisplay(controller.state, 24).toUpperCase(), "ultra")];
-      const mode = controller.kind === "reported" ? controller.mode : void 0;
-      if (mode) {
-        out.push(SEP, mode === "hold" ? seg("hold", "dim") : seg(mode === "converge" ? "converge \u2039" : "explore \u203A", mode === "converge" ? "heaven" : "hell"));
-      }
+      out.push(...directionSegments(controller));
       if (controller.effective) {
         const band = RUNG_BAND[controller.effective];
         const role = band === "heaven" ? "heaven" : "hell";
@@ -167,9 +176,10 @@ function statusLevels(status, mode) {
     [...headSegments(status, true), ...skills, ...controllerSegments(controller)],
     [...headSegments(status, true), ...skills, ...controllerSegments(controller, { progress: false })]
   ];
+  const direction = directionSegments(controller);
   const compact = [
-    [...headSegments(status, true), ...skills],
-    [...headSegments(status, false), SEP, seg(skillsText(status.skills, true), "ink")],
+    [...headSegments(status, true), ...skills, ...direction],
+    [...headSegments(status, false), SEP, seg(skillsText(status.skills, true), "ink"), ...direction],
     [...headSegments(status, false)]
   ];
   const bare = [];
@@ -296,13 +306,13 @@ function describeStatus(status) {
   if (isUltra(status)) {
     if (c.kind === "unavailable") parts.push("Ultra controller: unavailable; nothing is choosing for you yet.");
     else if (c.kind === "reported" || c.kind === "fixture") {
-      const mode = c.kind === "reported" && c.mode ? `, ${c.mode}` : "";
+      const mode = c.kind === "reported" && c.mode ? `, ${directionWord(c.mode)}` : "";
       parts.push(`Ultra controller: ${sanitizeDisplay(c.state, 24).toLowerCase()}${mode}${c.effective ? `, working at ${c.effective}` : ""}.`);
     }
   } else if (c.kind === "reported") {
     const label = c.source === "campaign" ? "Reported campaign status" : "Reported controller";
     const progress = c.progress ? ` (${c.progress.completed}/${c.progress.total})` : "";
-    parts.push(`${label}: ${sanitizeDisplay(c.state, 24).toLowerCase()}${c.mode ? `, ${c.mode}` : ""}${c.effective ? `, working at ${c.effective}` : ""}${progress}.`);
+    parts.push(`${label}: ${sanitizeDisplay(c.state, 24).toLowerCase()}${c.mode ? `, ${directionWord(c.mode)}` : ""}${c.effective ? `, working at ${c.effective}` : ""}${progress}.`);
   }
   if (status.fixture || status.controller.kind === "fixture") parts.unshift("Fixture, design state only.");
   return parts.join(" ");
@@ -862,7 +872,7 @@ var HARNESS_PATHS = [
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
-            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest shows the mode (explore, converge or hold) and may carry skill ids and the agent's one-line notes; it is cut at 2000 characters. A fixed note follows it: it names the mode and op step (or, before approval, op approve) as the next campaign call, and grants nothing."
+            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest shows the direction (exploring, converging or on hold) and may carry skill ids and the agent's one-line notes; it is cut at 2000 characters. A fixed note follows it: it names the direction and op step (or, before approval, op approve) as the next campaign call, and grants nothing."
           ],
           reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
           writes: ["nothing to disk", "session-only $.state"],
@@ -1490,7 +1500,7 @@ function scopeView(state, harness) {
   const controller = state.status.controller;
   const reportedSummary = controller.kind === "reported" ? [
     sanitizeDisplay(controller.state, 24),
-    controller.mode ?? null,
+    controller.mode ? directionWord(controller.mode) : null,
     controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
     controller.progress ? `${controller.progress.completed}/${controller.progress.total}` : null
   ].filter(Boolean).join(" \xB7 ") : null;
@@ -1834,6 +1844,7 @@ export {
   CONTROLLER_STATUS_SCHEMA,
   DEFAULT_FIELD_LIMIT,
   DEFAULT_PLAN_PATHS,
+  DIRECTION_WORDS,
   EVIDENCE_LEGEND,
   FLOW_VISIBLE_LIMIT,
   GROUND_HEX,
@@ -1866,6 +1877,8 @@ export {
   describeReading,
   describeStatus,
   directionFromSurface,
+  directionSegments,
+  directionWord,
   dropAgentCall,
   emptyStatus,
   entryById,
