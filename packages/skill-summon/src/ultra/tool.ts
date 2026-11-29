@@ -28,7 +28,7 @@ import type { SummonSession } from "../summon/session.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
 import { askApproval, askWiden, attribution, type ElicitationClient } from "./operator.js";
 import { buildPlan, parsePlanInput, planSha256, reconLines, reconnoitre, type ReconCard } from "./plan.js";
-import { appendUltra, appendUltraUnlocked, loadUltra, readUltraPlanText, withUltraLock } from "./store.js";
+import { appendUltra, appendUltraUnlocked, loadUltra, withUltraLock } from "./store.js";
 
 export const CAMPAIGN_TOOL_NAME = "campaign" as const;
 export const CAMPAIGN_TOOL_TITLE = "Skill Ultra campaign" as const;
@@ -61,7 +61,7 @@ const rawSchema = z
     sessionRetention: z.number().int().optional().describe("hours"),
     unit: z.string().optional(),
     outcome: z.enum(ULTRA_OUTCOMES).optional(),
-    receipt: z.object({ command: z.string(), exitCode: z.number().int() }).optional().describe("pass: an acceptance command as written"),
+    receipts: z.array(z.object({ command: z.string(), exitCode: z.number().int() })).optional().describe("pass: one per acceptance command, as written"),
     reason: z.string().optional().describe("one line"),
     then: z.enum(["recover", "reopen"]).optional().describe("fail: what happens next"),
     reopen: z.string().optional().describe("unit to reopen"),
@@ -141,7 +141,7 @@ const MODE_LINE = {
 
 /** What the agent does next, in plain words, plus the same facts as data. */
 export function nextBody(s: UltraState): { body: string; extra: Record<string, unknown> } {
-  if (s.state === UltraStates.done || s.state === UltraStates.stopped || s.state === UltraStates.ended) {
+  if (s.state === UltraStates.done || s.state === UltraStates.stopped) {
     const summary = ultraSummary(s);
     return { body: `The campaign has ended. Give the person this summary:\n\n${summary}`, extra: { summary } };
   }
@@ -172,9 +172,7 @@ export function nextBody(s: UltraState): { body: string; extra: Record<string, u
       out.push(`Phase ${unit.phase} starts. Summon its skills now (call summon with the skill id as the query): ${summon.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
     }
     out.push(
-      s.plan.acceptanceCommands.length
-        ? `Close it with step outcome pass and a receipt from one of: ${s.plan.acceptanceCommands.map((c) => `\`${c}\``).join(", ")}. Otherwise fail (reason, then recover or reopen) or needs-person (question).`
-        : "Close it with step outcome pass, fail (reason, then recover or reopen) or needs-person (question).",
+      `Close it with step outcome pass and receipts for every check, run as written: ${[...new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ")}. Otherwise fail (reason, then recover or reopen) or needs-person (question).`,
     );
   }
   return {
@@ -192,7 +190,7 @@ function stepInput(a: Args): UltraStepInput {
   return {
     ...(str(a.unit) ? { unit: str(a.unit) } : {}),
     ...(typeof a.outcome === "string" ? { outcome: a.outcome as UltraStepInput["outcome"] } : {}),
-    ...(a.receipt && typeof a.receipt === "object" ? { receipt: a.receipt as UltraStepInput["receipt"] } : {}),
+    ...(Array.isArray(a.receipts) ? { receipts: a.receipts as UltraStepInput["receipts"] } : {}),
     ...(str(a.reason) ? { reason: str(a.reason) } : {}),
     ...(a.then === "recover" || a.then === "reopen" ? { then: a.then } : {}),
     ...(str(a.reopen) ? { reopen: str(a.reopen) } : {}),
@@ -207,9 +205,10 @@ function stepInput(a: Args): UltraStepInput {
 function stepProblem(a: Args): string | null {
   if (a.outcome !== undefined && !(ULTRA_OUTCOMES as readonly unknown[]).includes(a.outcome)) return `outcome is one of ${ULTRA_OUTCOMES.join(", ")}.`;
   if (a.mode !== undefined && !(ULTRA_MODES as readonly unknown[]).includes(a.mode)) return `mode is one of ${ULTRA_MODES.join(", ")}.`;
-  if (a.receipt !== undefined) {
-    const r = a.receipt as Args;
-    if (!r || typeof r !== "object" || typeof r.command !== "string" || typeof r.exitCode !== "number") return "receipt is { command, exitCode }.";
+  if (a.receipts !== undefined) {
+    if (!Array.isArray(a.receipts) || a.receipts.some((r) => !r || typeof r !== "object" || typeof r.command !== "string" || typeof r.exitCode !== "number")) {
+      return "receipts is a list of { command, exitCode }, one per acceptance command.";
+    }
   }
   if (a.answers !== undefined) {
     if (!Array.isArray(a.answers) || a.answers.some((x) => !x || typeof x !== "object" || typeof x.question !== "string" || typeof x.answer !== "string")) {
@@ -234,7 +233,8 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
 
     if (op === "status") {
       const { body, extra } = nextBody(state);
-      const planText = state.state === UltraStates.planning ? await readUltraPlanText(root) : null;
+      // Rendered from the trace, the only source of truth; plan.md is a projection.
+      const planText = state.state === UltraStates.planning && state.plan ? renderUltraPlan(state.plan) : null;
       return respond(op, state, [planText, body].filter(Boolean).join("\n\n"), extra);
     }
 
@@ -243,9 +243,6 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
       const input = parsePlanInput(args);
       if (!input.ok) return respond(op, state, "", {}, input.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
-      if (state.state !== UltraStates.none && state.state !== UltraStates.planning) {
-        return respond(op, state, "", {}, "this session's campaign has ended; a new campaign starts in a new session.");
-      }
       return await withUltraLock(root, async () => {
         const known = new Map<string, ReconCard>();
         for (const p of loaded.state.plan?.phases ?? []) {
@@ -289,14 +286,15 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
       }
       if (kind === "human-led-skill" && !str(w.skill)) return respond(op, state, "", {}, "a human-led-skill widening names the skill.");
       if (state.state !== UltraStates.running) return respond(op, state, "", {}, "widening applies to a running campaign.");
-      const form = await askWiden(context.elicit, kind, what, why);
+      const skill = kind === "human-led-skill" ? str(w.skill) : undefined;
+      const form = await askWiden(context.elicit, kind, what, why, skill);
       if (form.answer === null) return respond(op, state, "", {}, form.why);
       const appended = await appendUltra(root, {
         type: "widen",
         kind,
         what,
         why,
-        ...(str(w.skill) ? { skill: str(w.skill) } : {}),
+        ...(skill ? { skill } : {}),
         answer: form.answer,
         ...(form.words ? { words: form.words } : {}),
         by: attribution(env),

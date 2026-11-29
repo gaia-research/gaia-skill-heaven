@@ -76,7 +76,6 @@ export {
   ULTRA_TRACE,
   appendUltra,
   loadUltra,
-  readUltraPlanText,
   withUltraLock,
   type UltraAppend,
   type UltraLoad,

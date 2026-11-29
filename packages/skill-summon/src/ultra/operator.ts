@@ -71,10 +71,19 @@ const WIDEN_LABEL: Readonly<Record<UltraWidenKind, string>> = {
   scope: "Work beyond the goal",
 };
 
-export function askWiden(elicit: ElicitationClient | undefined, kind: UltraWidenKind, what: string, why: string) {
+/**
+ * The form names exactly what would be allowed: for a human-led skill, the
+ * skill id that is recorded and the situation it is for (INV-U6).
+ */
+export function widenMessage(kind: UltraWidenKind, what: string, why: string, skill?: string): string {
+  const head = kind === "human-led-skill" && skill ? `${WIDEN_LABEL[kind]}: ${skill}\nFor: ${what}` : `${WIDEN_LABEL[kind]}: ${what}`;
+  return `Widen the approved plan?\n\n${head}\nWhy: ${why}`;
+}
+
+export function askWiden(elicit: ElicitationClient | undefined, kind: UltraWidenKind, what: string, why: string, skill?: string) {
   return ask(
     elicit,
-    `Widen the approved plan?\n\n${WIDEN_LABEL[kind]}: ${what}\nWhy: ${why}`,
+    widenMessage(kind, what, why, skill),
     "Allow this?",
     { Allow: "allow", "Don't allow": "deny", "Change the plan": "change", Stop: "stop" } as const,
     "Anything to add? (with Change the plan)",

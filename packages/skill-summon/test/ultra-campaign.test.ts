@@ -1,4 +1,4 @@
-import { access, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -132,7 +132,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(live.description).toBe(CAMPAIGN_TOOL_DESCRIPTION);
     expect(JSON.stringify(live.inputSchema)).toBe(JSON.stringify(getCampaignToolInputJsonSchema()));
     expect(dose.standingTokens).toBe(tokenize(liveJson, "chars4"));
-    expect(dose.standingTokens).toBe(935);
+    expect(dose.standingTokens).toBe(943);
     expect(dose.standingTokens).toBeLessThanOrEqual(1526);
   });
 
@@ -232,17 +232,17 @@ describe("Skill Ultra campaign tool", () => {
     expect(text(amended).split("\n")[0]).toBe("Ultra · explore · phase 1/1 · unit 1/3 · amended: split the CLI work");
     const refused = await call({ op: "step", outcome: "pass" });
     expect(refused.isError).toBe(true);
-    expect(text(refused)).toMatch(/^Ultra · explore[^\n]*\n\nNot recorded: A pass needs a receipt/);
+    expect(text(refused)).toMatch(/^Ultra · explore[^\n]*\n\nNot recorded: A pass needs a receipt for every check/);
     const asked = await call({ op: "step", outcome: "needs-person", question: "Keep the old flag?" });
     expect(text(asked)).toContain("Waiting on the person: q1");
-    await call({ op: "step", outcome: "pass", receipt: { command: "npm test", exitCode: 0 } });
-    const converge = await call({ op: "step", outcome: "pass", receipt: { command: "npm test", exitCode: 0 } });
+    await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] });
+    const converge = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] });
     expect(converge.structuredContent!.mode).toBe("converge");
     expect(text(converge)).toContain("Ask the person now, together, in the question dialog");
     expect(text(converge)).toContain("AskUserQuestion");
     const answered = await call({ op: "step", answers: [{ question: "q1", answer: "yes, keep it" }] });
     expect(text(answered)).toContain('The person said: "yes, keep it"');
-    const done = await call({ op: "step", outcome: "pass", receipt: { command: "npm test", exitCode: 0 } });
+    const done = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] });
     expect(done.structuredContent!.state).toBe(UltraStates.done);
     expect(text(done)).toContain("Give the person this summary");
     const loaded = await loadUltra(session.root);
@@ -251,7 +251,14 @@ describe("Skill Ultra campaign tool", () => {
 
   it("widen asks the person in the server's form; only Allow widens", async () => {
     let answer = "Don't allow";
-    const { call } = await connect({ elicit: async (req) => (req.message.startsWith("Start") ? { action: "accept", content: { answer: "Approve" } } : { action: "accept", content: { answer } }) });
+    const shown: string[] = [];
+    const { call } = await connect({
+      elicit: async (req) => {
+        if (req.message.startsWith("Start")) return { action: "accept", content: { answer: "Approve" } };
+        shown.push(req.message);
+        return { action: "accept", content: { answer } };
+      },
+    });
     const planned = await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });
     expect(planned.isError).not.toBe(true);
     await call({ op: "approve" });
@@ -261,7 +268,11 @@ describe("Skill Ultra campaign tool", () => {
     expect((await loadUltra(session.root)).state.humanLedAllowed).toEqual([]);
     answer = "Allow";
     await call(widen);
-    expect((await loadUltra(session.root)).state.humanLedAllowed).toEqual(["example/human-tester"]);
+    const allowed = (await loadUltra(session.root)).state.humanLedAllowed;
+    expect(allowed).toEqual(["example/human-tester"]);
+    // The form named exactly the skill that was recorded, and the situation it is for (INV-U6).
+    expect(shown.at(-1)).toBe("Widen the approved plan?\n\nA human-led skill: example/human-tester\nFor: a release sign-off\nWhy: the person asked for one");
+    for (const id of allowed) expect(shown.at(-1)).toContain(id);
   });
 
   it("while a campaign runs, a human-led skill the plan does not name is not summoned automatically", async () => {
@@ -276,6 +287,51 @@ describe("Skill Ultra campaign tool", () => {
     expect(String((sc.error as Record<string, unknown>).message)).toMatch(/does not name it/);
     expect(String(sc.digest)).toMatch(/^Ultra · explore/);
     expect((await loadUltra(session.root)).state.summoned).toEqual([]);
+  });
+
+  it("a trace that cannot be read fails closed: human-led summons are refused, not let through", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"] }] });
+    await call({ op: "approve" });
+    await writeFile(path.join(session.root, "campaign", "trace.jsonl"), "{broken\n");
+    const r = await call({ query: "example/human-tester", surface: "any" }, "summon");
+    expect(r.isError).toBe(true);
+    const sc = r.structuredContent as Record<string, unknown>;
+    expect(sc.error).toMatchObject({ code: "human-led", skillId: "example/human-tester" });
+    expect(String((sc.error as Record<string, unknown>).message)).toMatch(/cannot be read/);
+    expect(sc.digest).toBe("Ultra · the campaign record cannot be read");
+  });
+
+  it("a plan without acceptance commands is refused", async () => {
+    const { call } = await connect();
+    const r = await call({ ...PLAN_ARGS, acceptanceCommands: [] });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/acceptanceCommands/);
+    await expect(access(path.join(session.root, "campaign"))).rejects.toThrow();
+  });
+
+  it("an event in the trace is recorded even if a projection cannot be written", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call(PLAN_ARGS);
+    // A directory where status.json goes makes every projection write of it fail.
+    await rm(path.join(session.root, "campaign", "status.json"));
+    await mkdir(path.join(session.root, "campaign", "status.json"));
+    const r = await call({ op: "approve" });
+    expect(r.isError).not.toBe(true);
+    expect((await loadUltra(session.root)).state.state).toBe(UltraStates.running);
+    expect((await readdir(path.join(session.root, "campaign"))).filter((n) => n.includes(".tmp-"))).toEqual([]);
+  });
+
+  it("after DONE a new campaign can start in the same session", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], units: ["Only one"] }] });
+    await call({ op: "approve" });
+    const done = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] });
+    expect(done.structuredContent!.state).toBe(UltraStates.done);
+    const again = await call({ ...PLAN_ARGS, goal: "A second goal" });
+    expect(again.isError).not.toBe(true);
+    expect(text(again).split("\n")[0]).toBe("Ultra · planning · plan ready, waiting for your approval");
+    expect(text(await call({ op: "approve" })).split("\n")[0]).toMatch(/^Ultra · explore/);
   });
 
   it("zero cuts all refuses plan before any reconnaissance", async () => {

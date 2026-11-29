@@ -120,6 +120,9 @@ export function parsePlanInput(args: Raw):
   const reopenLimit = bound("reopenLimit");
   const sessionRetention = bound("sessionRetention");
   for (const b of [recoverLimit, reopenLimit, sessionRetention]) if (typeof b === "string") return { ok: false, error: b };
+  if (strs(args.acceptanceCommands).length === 0) {
+    return { ok: false, error: "plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened)." };
+  }
   return {
     ok: true, goal, strategy, alternatives: str(args.alternatives), phases,
     automatic: strs(args.automatic), humanOnly: strs(args.humanOnly), acceptanceCommands: strs(args.acceptanceCommands),
@@ -160,8 +163,8 @@ export function buildPlan(
     } else {
       for (const r of mine) if (r.cards[0]) add(r.cards[0].id, "", "");
     }
-    const unmatched = mine.filter((r) => r.cards.length === 0).map((r) => (r.problem ? `${r.query} (reconnaissance failed: ${r.problem})` : r.query));
-    phases.push({ name: p.name, why: p.why, queries: p.queries, skills, units: p.units, unmatched });
+    // No-match outcomes stay out of the plan event (INV-U3/K4); plan.md says in prose when a phase has no skill.
+    phases.push({ name: p.name, why: p.why, queries: p.queries, skills, units: p.units });
   }
   return {
     ok: true,

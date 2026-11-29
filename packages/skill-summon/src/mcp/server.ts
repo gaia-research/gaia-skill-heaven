@@ -1,4 +1,5 @@
 import {
+  initialUltraState,
   ultraDigest,
   UltraStates,
   type UltraState,
@@ -476,7 +477,11 @@ export function createSkillSummonMcpServer({
         if (preview === true || liveCampaign === null) {
           const outcome = await summon(service, session, summonArgs);
           const linkSkills = await resolveOutcomeLinks(service, outcome, describeSkill);
-          return toolResult(outcome, linkSkills, liveCampaign === null ? null : ultraDigest(liveCampaign));
+          return toolResult(
+            outcome,
+            linkSkills,
+            liveCampaign === null ? null : liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(liveCampaign.state),
+          );
         }
 
         // A live Skill Ultra campaign: the human-led gate (INV-U6) runs before
@@ -514,7 +519,8 @@ export function createSkillSummonMcpServer({
             refused: Refusal | null;
             primaryId: string | undefined;
             digestState: UltraState;
-          } = { state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign };
+            unreadable: boolean;
+          } = { state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id: string): GateRequestPath =>
             trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check = (candidate: SummonGateCandidate, isPrimary: boolean): SummonGateCheckResult => {
@@ -530,13 +536,19 @@ export function createSkillSummonMcpServer({
               canonicalTree: tx.canonicalTree,
               ...(candidate.payloadUninspectable !== undefined ? { payloadUninspectable: candidate.payloadUninspectable } : {}),
             });
-            const decision = evaluateUltraGate({
+            let decision = evaluateUltraGate({
               card,
               requestPath: pathFor(skillId),
               humanLedAllowed: tx.state.humanLedAllowed,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
             });
             if (decision.allowed) return { allow: true };
+            if (decision.code === "human-led" && tx.unreadable) {
+              decision = {
+                ...decision,
+                reason: `${skillId} is human-led, and this session's campaign record cannot be read, so nothing can clear it. The person can end the session and start a new campaign.`,
+              };
+            }
             // A copy already in the session is evaluated but never reported: nothing is delivered.
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
               tx.refused = { skillId, reason: decision.reason, code: decision.code };
@@ -548,8 +560,10 @@ export function createSkillSummonMcpServer({
             ...(confirmedSkillId === null ? {} : { onlySkillId: confirmedSkillId }),
             withMaterializationLock: (runInstall) =>
               withUltraLock(session.root, async () => {
+                // Fail closed: a trace that cannot be read gates as a campaign that cleared nothing.
                 const loaded = await loadUltra(session.root);
-                tx.state = loaded.corrupted || !isLiveUltra(loaded.state) ? null : loaded.state;
+                tx.unreadable = loaded.corrupted !== null;
+                tx.state = tx.unreadable ? initialUltraState() : isLiveUltra(loaded.state) ? loaded.state : null;
                 tx.digestState = loaded.state;
                 try {
                   return await runInstall();
@@ -570,7 +584,7 @@ export function createSkillSummonMcpServer({
             canMaterializeSkill: (candidate) =>
               check(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {
-              if (!tx.state || installed.summoned.length === 0) return;
+              if (!tx.state || tx.unreadable || installed.summoned.length === 0) return;
               const appended = await appendUltraUnlocked(session.root, {
                 type: "summoned",
                 skills: [...new Set(installed.summoned.map((skill) => skill.id))],
@@ -586,6 +600,7 @@ export function createSkillSummonMcpServer({
         // only through the server's own form, on an explicit summon (surface any).
         if (
           attempt.refused?.code === "human-led" &&
+          !liveCampaign.unreadable &&
           attempt.outcome.summoned.length === 0 &&
           surface === "any" &&
           !resolveSummonRequestPath &&
@@ -598,7 +613,7 @@ export function createSkillSummonMcpServer({
             if (picked.ok) attempt = await runGated(skillId);
           }
         }
-        const digest = ultraDigest(attempt.digestState);
+        const digest = liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
           return gateRefusalResult(attempt.refused, digest);
         }
@@ -644,13 +659,20 @@ async function resolveOutcomeLinks(
   }
 }
 
+const UNREADABLE_DIGEST = "Ultra · the campaign record cannot be read";
+
 const isLiveUltra = (state: UltraState) =>
   state.state === UltraStates.planning || state.state === UltraStates.running;
 
-/** The session's Skill Ultra campaign when it is live (planning or running), else null. */
-async function loadLiveCampaign(sessionRoot: string): Promise<UltraState | null> {
+/**
+ * The session's Skill Ultra campaign when it is live (planning or running), else
+ * null. A campaign record that cannot be read counts as live and unreadable, so
+ * the human-led gate fails closed instead of switching off.
+ */
+async function loadLiveCampaign(sessionRoot: string): Promise<{ state: UltraState; unreadable: boolean } | null> {
   const loaded = await loadUltra(sessionRoot);
-  return !loaded.corrupted && isLiveUltra(loaded.state) ? loaded.state : null;
+  if (loaded.corrupted !== null) return { state: loaded.state, unreadable: true };
+  return isLiveUltra(loaded.state) ? { state: loaded.state, unreadable: false } : null;
 }
 
 function gateRefusalResult(

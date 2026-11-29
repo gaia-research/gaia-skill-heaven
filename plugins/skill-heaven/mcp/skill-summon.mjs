@@ -13420,8 +13420,7 @@ var UltraStates = Object.freeze({
   planning: "PLANNING",
   running: "RUNNING",
   done: "DONE",
-  stopped: "STOPPED",
-  ended: "ENDED_WITH_SESSION"
+  stopped: "STOPPED"
 });
 var ULTRA_MODES = ["explore", "converge", "hold"];
 var ULTRA_LIVE_STATES = [UltraStates.planning, UltraStates.running];
@@ -13434,6 +13433,8 @@ function initialUltraState() {
     autoConverge: false,
     plan: null,
     planSha256: null,
+    approvedAcceptance: [],
+    unitSeq: 0,
     changeRequest: null,
     units: [],
     earlier: [],
@@ -13450,7 +13451,7 @@ function initialUltraState() {
     seq: 0
   };
 }
-var isTerminal = (s) => s === UltraStates.done || s === UltraStates.stopped || s === UltraStates.ended;
+var isTerminal = (s) => s === UltraStates.done || s === UltraStates.stopped;
 var fail = (error2) => ({ ok: false, error: error2 });
 var oneLine = (text) => text.replace(/\s+/g, " ").trim();
 var nonEmpty = (v) => typeof v === "string" && v.trim().length > 0;
@@ -13458,6 +13459,9 @@ function ultraPlanProblem(plan) {
   if (!nonEmpty(plan.goal)) return "The plan needs a goal.";
   if (!nonEmpty(plan.strategy)) return "The plan needs a strategy: how the campaign runs and the loop it repeats.";
   if (plan.phases.length === 0) return "The plan needs at least one phase.";
+  if (plan.acceptanceCommands.length === 0 || plan.acceptanceCommands.some((c) => !nonEmpty(c))) {
+    return "The plan needs acceptanceCommands: the checks that close work (INV-U15).";
+  }
   for (const [i, phase] of plan.phases.entries()) {
     if (!nonEmpty(phase.name)) return `Phase ${i + 1} needs a name.`;
     if (phase.units.length === 0) return `Phase ${i + 1} needs at least one unit of work.`;
@@ -13484,11 +13488,10 @@ function applyUltraEvent(state, event) {
 }
 function applyInner(s, e) {
   const base = { ...s, entered: null };
-  if (e.type === "end") {
-    if (isTerminal(s.state) || s.state === UltraStates.none) return fail("There is no live campaign to end.");
-    return { ok: true, state: { ...base, state: UltraStates.ended, mode: null, last: "ended with the session" } };
+  if (isTerminal(s.state)) {
+    if (e.type !== "plan") return fail(`The campaign has already ended (${s.state}). A new plan starts a new campaign.`);
+    return applyInner({ ...initialUltraState(), seq: s.seq, unitSeq: s.unitSeq, questionSeq: s.questionSeq }, e);
   }
-  if (isTerminal(s.state)) return fail(`The campaign has already ended (${s.state}).`);
   switch (e.type) {
     case "plan": {
       if (s.state === UltraStates.running) return fail("The campaign is running. A change inside the plan goes through step (amend); anything wider goes through widen.");
@@ -13506,7 +13509,8 @@ function applyInner(s, e) {
           plan: e.plan,
           planSha256: e.planSha256,
           changeRequest: null,
-          units: unitsFromPlan(e.plan, earlier.length),
+          units: unitsFromPlan(e.plan, s.unitSeq),
+          unitSeq: s.unitSeq + e.plan.phases.reduce((n, p) => n + p.units.length, 0),
           earlier,
           questions: [],
           phaseNow: null,
@@ -13528,6 +13532,7 @@ function applyInner(s, e) {
         mode: "explore",
         autoConverge: false,
         changeRequest: null,
+        approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [.../* @__PURE__ */ new Set([...s.humanLedAllowed, ...humanLed])],
         approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver },
         last: "approved"
@@ -13614,21 +13619,24 @@ function applyStep(s0, step) {
     const reason = nonEmpty(step.reason) ? oneLine(step.reason) : "";
     if (step.outcome === "pass") {
       if (unit.status !== "active") return fail(`Unit ${unit.id} is not in progress (${unit.status}).`);
-      if (plan.acceptanceCommands.length > 0) {
-        const r = step.receipt;
-        if (!r || !plan.acceptanceCommands.includes(r.command)) {
-          return fail(`A pass needs a receipt from one of the plan's checks, run as written: ${plan.acceptanceCommands.map((c) => `\`${c}\``).join(", ")}.`);
-        }
-        if (r.exitCode !== 0) return fail(`\`${r.command}\` exited ${r.exitCode}; that is a fail, not a pass.`);
+      const required2 = [.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...plan.acceptanceCommands])];
+      const receipts = step.receipts ?? [];
+      const missing = required2.filter((c) => !receipts.some((r) => r.command === c));
+      if (missing.length) {
+        return fail(`A pass needs a receipt for every check, run as written; missing: ${missing.map((c) => `\`${c}\``).join(", ")}.`);
       }
+      const red = receipts.find((r) => required2.includes(r.command) && r.exitCode !== 0);
+      if (red) return fail(`\`${red.command}\` exited ${red.exitCode}; that is a fail, not a pass.`);
       s = { ...s, units: setUnit(s.units, unit.id, { status: "done" }) };
       notes.push(`${unit.id} passed`);
     } else if (step.outcome === "needs-person") {
+      if (unit.status !== "active" && unit.status !== "pending") return fail(`Unit ${unit.id} is ${unit.status}; only a unit in progress or waiting to start can need the person.`);
       const text = nonEmpty(step.question) ? step.question : reason;
       if (!text) return fail("needs-person needs the question for the person.");
       s = ask({ ...s, units: setUnit(s.units, unit.id, { status: "waiting" }) }, unit.id, `${unit.title}: ${text}`);
       notes.push(`${unit.id} has a question for you`);
     } else if (step.outcome === "skip") {
+      if (unit.status !== "active" && unit.status !== "pending") return fail(`Unit ${unit.id} is ${unit.status}; it cannot be dropped.`);
       if (!unit.answer) return fail("Only the person can drop a unit: skip a unit only after they answered a question about it.");
       s = { ...s, units: setUnit(s.units, unit.id, { status: "skipped", note: reason || unit.answer }) };
       notes.push(`${unit.id} skipped`);
@@ -13677,7 +13685,7 @@ function applyStep(s0, step) {
       const ph = a.addUnits.phase;
       if (!Number.isSafeInteger(ph) || ph < 1 || ph > p.phases.length) return fail(`addUnits.phase must be 1 to ${p.phases.length}.`);
       if (a.addUnits.units.length === 0 || a.addUnits.units.some((t) => !nonEmpty(t))) return fail("addUnits needs unit titles.");
-      const start = s.earlier.length + units.length;
+      const start = s.unitSeq;
       const added = a.addUnits.units.map((t, i) => ({ id: `u${start + i + 1}`, phase: ph, title: oneLine(t), status: "pending", recovers: 0, reopens: 0 }));
       const lastOfPhase = units.map((u) => u.phase <= ph).lastIndexOf(true);
       units = [...units.slice(0, lastOfPhase + 1), ...added, ...units.slice(lastOfPhase + 1)];
@@ -13687,7 +13695,7 @@ function applyStep(s0, step) {
       if (a.addAcceptance.some((c) => !nonEmpty(c))) return fail("addAcceptance needs commands.");
       p = { ...p, acceptanceCommands: [.../* @__PURE__ */ new Set([...p.acceptanceCommands, ...a.addAcceptance])] };
     }
-    s = { ...s, plan: p, units, amendments: [...s.amendments, oneLine(a.note)] };
+    s = { ...s, plan: p, units, unitSeq: s.unitSeq + (a.addUnits?.units.length ?? 0), amendments: [...s.amendments, oneLine(a.note)] };
     notes.push(`amended: ${oneLine(a.note)}`);
   }
   if (step.mode) {
@@ -13755,8 +13763,6 @@ function ultraDigest(s) {
       return `Ultra \xB7 done \xB7 ${closed}/${total} units`;
     case UltraStates.stopped:
       return `Ultra \xB7 stopped \xB7 ${closed}/${total} units closed \xB7 ${s.last}`;
-    case UltraStates.ended:
-      return `Ultra \xB7 ended with the session \xB7 ${closed}/${total} units closed`;
   }
   const active = activeUnit(s);
   const phases = s.plan?.phases.length ?? 0;
@@ -13789,7 +13795,7 @@ function renderUltraPlan(plan) {
         lines2.push(`- \`${k.id}\`: when ${oneLine(k.when)}. ${oneLine(k.why)}${led}`);
       }
     }
-    for (const q of ph.unmatched) lines2.push(`- Nothing in the Tree matched "${oneLine(q)}"; this part runs without a summoned skill.`);
+    if (!ph.skills.length) lines2.push("", "No skill was found for this phase; it runs without a summoned skill.");
     lines2.push("", "Work:", ...ph.units.map((u, n) => `${n + 1}. ${oneLine(u)}`));
   });
   if (nonEmpty(plan.alternatives)) lines2.push("", "## Alternatives", plan.alternatives.trim());
@@ -17577,7 +17583,7 @@ import {
   mkdir as mkdir3,
   mkdtemp,
   open as open3,
-  readFile as readFile2,
+  readFile,
   readdir,
   realpath as realpath2,
   rename as rename2,
@@ -17590,7 +17596,7 @@ import path3 from "node:path";
 // packages/skill-summon/src/ultra/store.ts
 import { createHash as createHash3, randomUUID } from "node:crypto";
 import { constants as constants3 } from "node:fs";
-import { lstat as lstat2, mkdir as mkdir2, open as open2, readFile, rename, rm as rm2 } from "node:fs/promises";
+import { lstat as lstat2, mkdir as mkdir2, open as open2, rename, rm as rm2 } from "node:fs/promises";
 import path2 from "node:path";
 
 // packages/skill-summon/src/summon/session-ownership.ts
@@ -18082,7 +18088,7 @@ async function appendUltraUnlocked(root, event) {
   } finally {
     await handle.close();
   }
-  await writeProjections(root, applied.state);
+  await writeProjections(root, applied.state).catch(() => void 0);
   return { ok: true, state: applied.state };
 }
 function appendUltra(root, event) {
@@ -18090,22 +18096,23 @@ function appendUltra(root, event) {
 }
 async function writeAtomic(dir, name, content) {
   const tmp = path2.join(dir, `.${name}.tmp-${process.pid}-${randomUUID()}`);
-  const handle = await open2(tmp, constants3.O_WRONLY | constants3.O_CREAT | constants3.O_EXCL | (constants3.O_NOFOLLOW ?? 0), 384);
   try {
-    await handle.writeFile(content);
-  } finally {
-    await handle.close();
-  }
-  try {
-    const target = await lstat2(path2.join(dir, name));
-    if (target.isSymbolicLink() || !target.isFile()) throw new Error(`${name} must be a regular file.`);
-  } catch (error2) {
-    if (error2.code !== "ENOENT") {
-      await rm2(tmp, { force: true });
-      throw error2;
+    const handle = await open2(tmp, constants3.O_WRONLY | constants3.O_CREAT | constants3.O_EXCL | (constants3.O_NOFOLLOW ?? 0), 384);
+    try {
+      await handle.writeFile(content);
+    } finally {
+      await handle.close();
     }
+    try {
+      const target = await lstat2(path2.join(dir, name));
+      if (target.isSymbolicLink() || !target.isFile()) throw new Error(`${name} must be a regular file.`);
+    } catch (error2) {
+      if (error2.code !== "ENOENT") throw error2;
+    }
+    await rename(tmp, path2.join(dir, name));
+  } finally {
+    await rm2(tmp, { force: true });
   }
-  await rename(tmp, path2.join(dir, name));
 }
 async function writeProjections(root, state) {
   const dir = ultraDir(root);
@@ -18116,17 +18123,6 @@ async function writeProjections(root, state) {
   }
   await writeAtomic(dir, ULTRA_STATUS, `${JSON.stringify(ultraControllerStatus(state))}
 `);
-}
-async function readUltraPlanText(root) {
-  try {
-    const file = path2.join(ultraDir(root), ULTRA_PLAN_MD);
-    await assertConfinedPath(root, file, "Campaign plan");
-    const st = await lstat2(file);
-    if (st.isSymbolicLink() || !st.isFile()) return null;
-    return await readFile(file, "utf8");
-  } catch {
-    return null;
-  }
 }
 
 // packages/skill-summon/src/summon/session.ts
@@ -18258,7 +18254,7 @@ var SummonSession = class _SummonSession {
     await assertConfinedPath(root, manifestPath, "Session manifest");
     let raw;
     try {
-      raw = await readFile2(manifestPath, "utf8");
+      raw = await readFile(manifestPath, "utf8");
     } catch (error2) {
       throw new Error(
         `SKILL_SUMMON_SESSION points at ${root}, but no session manifest was found there: ${errorMessage(error2)}`
@@ -19205,7 +19201,7 @@ async function resolvePauseBoundaryMs(sessionRoot, expectedPid, expectedOwnerGen
   }
   let raw;
   try {
-    raw = await readFile2(pausePath, "utf8");
+    raw = await readFile(pausePath, "utf8");
   } catch {
     return { kind: "preserve" };
   }
@@ -19321,7 +19317,7 @@ function sessionTtlHours() {
 async function readManifestSafely(root) {
   try {
     const parsed = JSON.parse(
-      await readFile2(path3.join(root, MANIFEST_FILE), "utf8")
+      await readFile(path3.join(root, MANIFEST_FILE), "utf8")
     );
     return parseSessionManifest(parsed);
   } catch {
@@ -19521,7 +19517,7 @@ function describe2(error2) {
 }
 
 // packages/skill-summon/src/data/fleet-source.ts
-import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile3, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
+import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
 import { tmpdir as tmpdir2 } from "node:os";
 import path5 from "node:path";
 
@@ -19806,7 +19802,7 @@ async function discoverFleetSkills(checkout) {
       if (skillStat.size > MAX_SKILL_MD_BYTES) {
         throw new Error(`Fleet SKILL.md exceeds ${MAX_SKILL_MD_BYTES} bytes: ${skillPath}`);
       }
-      const source = await readFile3(skillPath, "utf8");
+      const source = await readFile2(skillPath, "utf8");
       const legacyFrontmatter = readSkillFrontmatter(source);
       const verifiedFrontmatter = readVerifiedSkillFrontmatter(source);
       const relativeDirectory = path5.relative(checkout.path, directory).split(path5.sep).join("/");
@@ -24745,7 +24741,7 @@ function isGithubRepository(value) {
 }
 
 // packages/skill-summon/src/data/skill-index-source.ts
-import { readFile as readFile5 } from "node:fs/promises";
+import { readFile as readFile4 } from "node:fs/promises";
 import { dirname as dirname3, join as join4 } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
@@ -24770,7 +24766,7 @@ import {
   cp,
   lstat as lstat6,
   mkdir as mkdir5,
-  readFile as readFile4,
+  readFile as readFile3,
   readdir as readdir4,
   rename as rename3,
   rm as rm6,
@@ -24804,7 +24800,7 @@ var PayloadCache = class {
     const payload = path7.join(entryRoot, PAYLOAD_DIR);
     try {
       const metadata = JSON.parse(
-        await readFile4(path7.join(entryRoot, METADATA_FILE), "utf8")
+        await readFile3(path7.join(entryRoot, METADATA_FILE), "utf8")
       );
       if (metadata.key !== cacheKey(identity)) return void 0;
       if (!(await stat3(path7.join(payload, "SKILL.md"))).isFile())
@@ -25357,7 +25353,7 @@ async function readCommittedIndex() {
     attempted.push(candidate);
     let raw;
     try {
-      raw = await readFile5(candidate, "utf8");
+      raw = await readFile4(candidate, "utf8");
     } catch {
       continue;
     }
@@ -27407,13 +27403,18 @@ var WIDEN_LABEL = {
   "human-led-skill": "A human-led skill",
   scope: "Work beyond the goal"
 };
-function askWiden(elicit, kind, what, why) {
+function widenMessage(kind, what, why, skill) {
+  const head = kind === "human-led-skill" && skill ? `${WIDEN_LABEL[kind]}: ${skill}
+For: ${what}` : `${WIDEN_LABEL[kind]}: ${what}`;
+  return `Widen the approved plan?
+
+${head}
+Why: ${why}`;
+}
+function askWiden(elicit, kind, what, why, skill) {
   return ask2(
     elicit,
-    `Widen the approved plan?
-
-${WIDEN_LABEL[kind]}: ${what}
-Why: ${why}`,
+    widenMessage(kind, what, why, skill),
     "Allow this?",
     { Allow: "allow", "Don't allow": "deny", "Change the plan": "change", Stop: "stop" },
     "Anything to add? (with Change the plan)"
@@ -28976,7 +28977,7 @@ import { createHash as createHash10 } from "node:crypto";
 
 // packages/skill-summon/src/summon/summon.ts
 import { createHash as createHash9 } from "node:crypto";
-import { lstat as lstat10, readFile as readFile7, readdir as readdir7, rm as rm8, stat as stat5 } from "node:fs/promises";
+import { lstat as lstat10, readFile as readFile6, readdir as readdir7, rm as rm8, stat as stat5 } from "node:fs/promises";
 import path12 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 
@@ -29168,7 +29169,7 @@ function sessionComposition(publication, source, links, before, reportFor, addit
 
 // packages/skill-summon/src/summon/materialize.ts
 import { createHash as createHash8 } from "node:crypto";
-import { cp as cp2, lstat as lstat9, readFile as readFile6, readdir as readdir6 } from "node:fs/promises";
+import { cp as cp2, lstat as lstat9, readFile as readFile5, readdir as readdir6 } from "node:fs/promises";
 import path10 from "node:path";
 async function materializeSkillDir(sourceDir, destDir) {
   const startedAt = startTiming();
@@ -29183,7 +29184,7 @@ async function materializeSkillDir(sourceDir, destDir) {
   });
   await rejectSymlinks(destDir);
   const materializeSeconds = elapsedSeconds(startedAt);
-  const skillContent = await readFile6(path10.join(destDir, "SKILL.md"));
+  const skillContent = await readFile5(path10.join(destDir, "SKILL.md"));
   const sha2563 = createHash8("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2563 };
@@ -29678,7 +29679,7 @@ async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot
     if (!(await lstat10(skillFile)).isFile()) {
       throw new Error("SKILL.md is not a regular file");
     }
-    frontmatter = readSkillFrontmatter(await readFile7(skillFile, "utf8"));
+    frontmatter = readSkillFrontmatter(await readFile6(skillFile, "utf8"));
   } catch (error2) {
     uninspectable = error2 instanceof Error && error2.message.startsWith("SKILL.md ") ? error2.message : "SKILL.md could not be read";
     frontmatter = {};
@@ -30590,6 +30591,9 @@ function parsePlanInput(args) {
   const reopenLimit = bound("reopenLimit");
   const sessionRetention = bound("sessionRetention");
   for (const b of [recoverLimit, reopenLimit, sessionRetention]) if (typeof b === "string") return { ok: false, error: b };
+  if (strs(args.acceptanceCommands).length === 0) {
+    return { ok: false, error: "plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened)." };
+  }
   return {
     ok: true,
     goal,
@@ -30627,8 +30631,7 @@ function buildPlan(input, recon, notes, known) {
     } else {
       for (const r of mine) if (r.cards[0]) add(r.cards[0].id, "", "");
     }
-    const unmatched = mine.filter((r) => r.cards.length === 0).map((r) => r.problem ? `${r.query} (reconnaissance failed: ${r.problem})` : r.query);
-    phases.push({ name: p.name, why: p.why, queries: p.queries, skills, units: p.units, unmatched });
+    phases.push({ name: p.name, why: p.why, queries: p.queries, skills, units: p.units });
   }
   return {
     ok: true,
@@ -30681,7 +30684,7 @@ var rawSchema = external_exports.object({
   sessionRetention: external_exports.number().int().optional().describe("hours"),
   unit: external_exports.string().optional(),
   outcome: external_exports.enum(ULTRA_OUTCOMES).optional(),
-  receipt: external_exports.object({ command: external_exports.string(), exitCode: external_exports.number().int() }).optional().describe("pass: an acceptance command as written"),
+  receipts: external_exports.array(external_exports.object({ command: external_exports.string(), exitCode: external_exports.number().int() })).optional().describe("pass: one per acceptance command, as written"),
   reason: external_exports.string().optional().describe("one line"),
   then: external_exports.enum(["recover", "reopen"]).optional().describe("fail: what happens next"),
   reopen: external_exports.string().optional().describe("unit to reopen"),
@@ -30736,7 +30739,7 @@ var MODE_LINE = {
   hold: "Mode: hold. Waiting on the person; call step when they answer or to change mode."
 };
 function nextBody(s) {
-  if (s.state === UltraStates.done || s.state === UltraStates.stopped || s.state === UltraStates.ended) {
+  if (s.state === UltraStates.done || s.state === UltraStates.stopped) {
     const summary = ultraSummary(s);
     return { body: `The campaign has ended. Give the person this summary:
 
@@ -30767,7 +30770,7 @@ ${summary}`, extra: { summary } };
       out.push(`Phase ${unit.phase} starts. Summon its skills now (call summon with the skill id as the query): ${summon2.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
     }
     out.push(
-      s.plan.acceptanceCommands.length ? `Close it with step outcome pass and a receipt from one of: ${s.plan.acceptanceCommands.map((c) => `\`${c}\``).join(", ")}. Otherwise fail (reason, then recover or reopen) or needs-person (question).` : "Close it with step outcome pass, fail (reason, then recover or reopen) or needs-person (question)."
+      `Close it with step outcome pass and receipts for every check, run as written: ${[.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ")}. Otherwise fail (reason, then recover or reopen) or needs-person (question).`
     );
   }
   return {
@@ -30784,7 +30787,7 @@ function stepInput(a) {
   return {
     ...str2(a.unit) ? { unit: str2(a.unit) } : {},
     ...typeof a.outcome === "string" ? { outcome: a.outcome } : {},
-    ...a.receipt && typeof a.receipt === "object" ? { receipt: a.receipt } : {},
+    ...Array.isArray(a.receipts) ? { receipts: a.receipts } : {},
     ...str2(a.reason) ? { reason: str2(a.reason) } : {},
     ...a.then === "recover" || a.then === "reopen" ? { then: a.then } : {},
     ...str2(a.reopen) ? { reopen: str2(a.reopen) } : {},
@@ -30798,9 +30801,10 @@ function stepInput(a) {
 function stepProblem(a) {
   if (a.outcome !== void 0 && !ULTRA_OUTCOMES.includes(a.outcome)) return `outcome is one of ${ULTRA_OUTCOMES.join(", ")}.`;
   if (a.mode !== void 0 && !ULTRA_MODES.includes(a.mode)) return `mode is one of ${ULTRA_MODES.join(", ")}.`;
-  if (a.receipt !== void 0) {
-    const r = a.receipt;
-    if (!r || typeof r !== "object" || typeof r.command !== "string" || typeof r.exitCode !== "number") return "receipt is { command, exitCode }.";
+  if (a.receipts !== void 0) {
+    if (!Array.isArray(a.receipts) || a.receipts.some((r) => !r || typeof r !== "object" || typeof r.command !== "string" || typeof r.exitCode !== "number")) {
+      return "receipts is a list of { command, exitCode }, one per acceptance command.";
+    }
   }
   if (a.answers !== void 0) {
     if (!Array.isArray(a.answers) || a.answers.some((x) => !x || typeof x !== "object" || typeof x.question !== "string" || typeof x.answer !== "string")) {
@@ -30823,7 +30827,7 @@ async function executeCampaignTool(context, rawArgs) {
     if (loaded.corrupted) return respond(op, state, "", {}, `the campaign record cannot be read (${loaded.corrupted}).`);
     if (op === "status") {
       const { body, extra } = nextBody(state);
-      const planText = state.state === UltraStates.planning ? await readUltraPlanText(root) : null;
+      const planText = state.state === UltraStates.planning && state.plan ? renderUltraPlan(state.plan) : null;
       return respond(op, state, [planText, body].filter(Boolean).join("\n\n"), extra);
     }
     if (op === "plan") {
@@ -30831,9 +30835,6 @@ async function executeCampaignTool(context, rawArgs) {
       const input = parsePlanInput(args);
       if (!input.ok) return respond(op, state, "", {}, input.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
-      if (state.state !== UltraStates.none && state.state !== UltraStates.planning) {
-        return respond(op, state, "", {}, "this session's campaign has ended; a new campaign starts in a new session.");
-      }
       return await withUltraLock(root, async () => {
         const known = /* @__PURE__ */ new Map();
         for (const p of loaded.state.plan?.phases ?? []) {
@@ -30881,14 +30882,15 @@ Print the plan above whole, as your own message (in the harness's plan view if i
       }
       if (kind === "human-led-skill" && !str2(w.skill)) return respond(op, state, "", {}, "a human-led-skill widening names the skill.");
       if (state.state !== UltraStates.running) return respond(op, state, "", {}, "widening applies to a running campaign.");
-      const form = await askWiden(context.elicit, kind, what, why);
+      const skill = kind === "human-led-skill" ? str2(w.skill) : void 0;
+      const form = await askWiden(context.elicit, kind, what, why, skill);
       if (form.answer === null) return respond(op, state, "", {}, form.why);
       const appended = await appendUltra(root, {
         type: "widen",
         kind,
         what,
         why,
-        ...str2(w.skill) ? { skill: str2(w.skill) } : {},
+        ...skill ? { skill } : {},
         answer: form.answer,
         ...form.words ? { words: form.words } : {},
         by: attribution(env)
@@ -34456,7 +34458,11 @@ function createSkillSummonMcpServer({
         if (preview === true || liveCampaign === null) {
           const outcome = await summon(service, session, summonArgs);
           const linkSkills2 = await resolveOutcomeLinks(service, outcome, describeSkill);
-          return toolResult(outcome, linkSkills2, liveCampaign === null ? null : ultraDigest(liveCampaign));
+          return toolResult(
+            outcome,
+            linkSkills2,
+            liveCampaign === null ? null : liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(liveCampaign.state)
+          );
         }
         const trustedBaseRequestPath = resolveSummonRequestPath ? await resolveSummonRequestPath({ query, surface }) : "automatic";
         const effectiveElicit = configuredElicit ?? (server.server.getClientCapabilities()?.elicitation !== void 0 ? async (request) => {
@@ -34471,7 +34477,7 @@ function createSkillSummonMcpServer({
           };
         } : void 0);
         const runGated = async (confirmedSkillId) => {
-          const tx = { state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign };
+          const tx = { state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id) => trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check2 = (candidate, isPrimary) => {
             if (!tx.state) return { allow: true };
@@ -34486,13 +34492,19 @@ function createSkillSummonMcpServer({
               canonicalTree: tx.canonicalTree,
               ...candidate.payloadUninspectable !== void 0 ? { payloadUninspectable: candidate.payloadUninspectable } : {}
             });
-            const decision2 = evaluateUltraGate({
+            let decision2 = evaluateUltraGate({
               card,
               requestPath: pathFor(skillId),
               humanLedAllowed: tx.state.humanLedAllowed,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id))
             });
             if (decision2.allowed) return { allow: true };
+            if (decision2.code === "human-led" && tx.unreadable) {
+              decision2 = {
+                ...decision2,
+                reason: `${skillId} is human-led, and this session's campaign record cannot be read, so nothing can clear it. The person can end the session and start a new campaign.`
+              };
+            }
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
               tx.refused = { skillId, reason: decision2.reason, code: decision2.code };
             }
@@ -34503,7 +34515,8 @@ function createSkillSummonMcpServer({
             ...confirmedSkillId === null ? {} : { onlySkillId: confirmedSkillId },
             withMaterializationLock: (runInstall) => withUltraLock(session.root, async () => {
               const loaded = await loadUltra(session.root);
-              tx.state = loaded.corrupted || !isLiveUltra(loaded.state) ? null : loaded.state;
+              tx.unreadable = loaded.corrupted !== null;
+              tx.state = tx.unreadable ? initialUltraState() : isLiveUltra(loaded.state) ? loaded.state : null;
               tx.digestState = loaded.state;
               try {
                 return await runInstall();
@@ -34523,7 +34536,7 @@ function createSkillSummonMcpServer({
             inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) => check2(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {
-              if (!tx.state || installed.summoned.length === 0) return;
+              if (!tx.state || tx.unreadable || installed.summoned.length === 0) return;
               const appended = await appendUltraUnlocked(session.root, {
                 type: "summoned",
                 skills: [...new Set(installed.summoned.map((skill) => skill.id))]
@@ -34534,7 +34547,7 @@ function createSkillSummonMcpServer({
           return { outcome, refused: tx.refused, digestState: tx.digestState };
         };
         let attempt = await runGated(null);
-        if (attempt.refused?.code === "human-led" && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
+        if (attempt.refused?.code === "human-led" && !liveCampaign.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
           const skillId = attempt.refused.skillId;
           const form = await askPick(effectiveElicit, skillId);
           if (form.answer === "yes") {
@@ -34542,7 +34555,7 @@ function createSkillSummonMcpServer({
             if (picked.ok) attempt = await runGated(skillId);
           }
         }
-        const digest = ultraDigest(attempt.digestState);
+        const digest = liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
           return gateRefusalResult(attempt.refused, digest);
         }
@@ -34577,10 +34590,12 @@ async function resolveOutcomeLinks(service, outcome, describeSkill) {
     return [];
   }
 }
+var UNREADABLE_DIGEST = "Ultra \xB7 the campaign record cannot be read";
 var isLiveUltra = (state) => state.state === UltraStates.planning || state.state === UltraStates.running;
 async function loadLiveCampaign(sessionRoot) {
   const loaded = await loadUltra(sessionRoot);
-  return !loaded.corrupted && isLiveUltra(loaded.state) ? loaded.state : null;
+  if (loaded.corrupted !== null) return { state: loaded.state, unreadable: true };
+  return isLiveUltra(loaded.state) ? { state: loaded.state, unreadable: false } : null;
 }
 function gateRefusalResult(refusal, digest) {
   return {

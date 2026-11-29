@@ -30,7 +30,6 @@ function plan(over: Partial<UltraPlan> = {}): UltraPlan {
         queries: ["plan the work"],
         skills: [{ id: "obra/writing-plans", when: "the phase starts", why: "Writes the plan", humanLed: false }],
         units: ["Write the plan"],
-        unmatched: [],
       },
       {
         name: "Resolve",
@@ -41,7 +40,6 @@ function plan(over: Partial<UltraPlan> = {}): UltraPlan {
           { id: "garrytan/ship", when: "a release is ready", why: "Ships", humanLed: true },
         ],
         units: ["Fix issue 1", "Fix issue 2"],
-        unmatched: [],
       },
     ],
     automatic: ["local commits"],
@@ -67,7 +65,7 @@ const approved = (p = plan()): UltraEvent[] => [
   { type: "approve", answer: "approve", planSha256: "sha-1", by: person },
 ];
 const step = (s: UltraStepInput): UltraEvent => ({ type: "step", step: s, relayed: person });
-const pass: UltraStepInput = { outcome: "pass", receipt: { command: "npm test", exitCode: 0 } };
+const pass: UltraStepInput = { outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] };
 
 function refuse(state: UltraState, event: UltraEvent): string {
   const r = applyUltraEvent(state, event);
@@ -117,15 +115,31 @@ describe("Skill Ultra controller: states", () => {
     expect(summary).toMatch(/Waits on you:\n- nothing/);
   });
 
-  it("a stop the person asked for ends STOPPED; nothing applies after the end", () => {
+  it("a stop the person asked for ends STOPPED; only a new plan applies after the end", () => {
     const s = run([...approved(), step({ stop: "the person said enough" })]);
     expect(s.state).toBe(UltraStates.stopped);
     expect(refuse(s, step(pass))).toMatch(/already ended/);
   });
 
-  it("the session end is a state of its own", () => {
-    const s = run([...approved(), { type: "end", reason: "session" }]);
-    expect(s.state).toBe(UltraStates.ended);
+  it("after DONE or STOPPED a new plan starts a fresh campaign in the same session, with fresh approval", () => {
+    const done = [...approved(), step(pass), step(pass), step(pass)];
+    const s = run([...done, ...planned(plan({ goal: "Second goal" }))]);
+    expect(s.state).toBe(UltraStates.planning);
+    expect(s.plan?.goal).toBe("Second goal");
+    expect(s.humanLedAllowed).toEqual([]);
+    expect(s.summoned).toEqual([]);
+    expect(s.units.map((u) => u.id)).toEqual(["u4", "u5", "u6"]);
+    expect(refuse(s, step(pass))).toMatch(/not approved/);
+    const again = run([...done, ...approved(plan({ goal: "Second goal" }))]);
+    expect(again.state).toBe(UltraStates.running);
+  });
+
+  it("unit ids never repeat inside a session, across a redraft or added units", () => {
+    const changed: UltraEvent[] = [...planned(), { type: "approve", answer: "change", words: "x", planSha256: "sha-1", by: person }];
+    const s = run([...changed, { type: "plan", plan: plan(), planSha256: "sha-1" }, { type: "approve", answer: "approve", planSha256: "sha-1", by: person }, step({ amend: { note: "more", addUnits: { phase: 1, units: ["Extra"] } } })]);
+    const ids = s.units.map((u) => u.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(["u4", "u7", "u5", "u6"]);
   });
 
   it("is a pure fold: the same events give the same state", () => {
@@ -135,16 +149,25 @@ describe("Skill Ultra controller: states", () => {
 });
 
 describe("Skill Ultra controller: verification closes work (INV-U15)", () => {
-  it("a pass needs a receipt from a plan check, exactly as written, exiting 0", () => {
+  it("a pass needs a receipt for every check, exactly as written, exiting 0", () => {
     const s = run(approved());
-    expect(refuse(s, step({ outcome: "pass" }))).toMatch(/npm test/);
-    expect(refuse(s, step({ outcome: "pass", receipt: { command: "npm test -- -t x", exitCode: 0 } }))).toMatch(/as written/);
-    expect(refuse(s, step({ outcome: "pass", receipt: { command: "npm test", exitCode: 1 } }))).toMatch(/fail, not a pass/);
+    expect(refuse(s, step({ outcome: "pass" }))).toMatch(/missing: `npm test`/);
+    expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "npm test -- -t x", exitCode: 0 }] }))).toMatch(/as written/);
+    expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 1 }] }))).toMatch(/fail, not a pass/);
   });
 
-  it("an amendment can add a check but never removes one", () => {
-    const s = run([...approved(), step({ amend: { note: "also typecheck", addAcceptance: ["npm run typecheck"] } })]);
-    expect(s.plan?.acceptanceCommands).toEqual(["npm test", "npm run typecheck"]);
+  it("an added check is an extra check, never a substitute for an approved one", () => {
+    const s = run([...approved(), step({ amend: { note: "cheap check", addAcceptance: ["true"] } })]);
+    expect(s.plan?.acceptanceCommands).toEqual(["npm test", "true"]);
+    expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "true", exitCode: 0 }] }))).toMatch(/missing: `npm test`/);
+    expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] }))).toMatch(/missing: `true`/);
+    const passed = run([...approved(), step({ amend: { note: "cheap check", addAcceptance: ["true"] } }), step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }, { command: "true", exitCode: 0 }] })]);
+    expect(passed.units[0]?.status).toBe("done");
+    expect(passed.approvedAcceptance).toEqual(["npm test"]);
+  });
+
+  it("a plan without acceptance commands is refused", () => {
+    expect(refuse(initialUltraState(), { type: "plan", plan: plan({ acceptanceCommands: [] }), planSha256: "x" })).toMatch(/acceptanceCommands/);
   });
 });
 
@@ -222,6 +245,12 @@ describe("Skill Ultra controller: the person is asked, never parked (R5)", () =>
   it("an answer that picks a human-led skill clears it (INV-U6)", () => {
     const s = run([...approved(), step({ outcome: "needs-person", question: "Use the release skill?" }), step({ answers: [{ question: "q1", answer: "yes", skill: "x/release" }] })]);
     expect(s.humanLedAllowed).toContain("x/release");
+  });
+
+  it("needs-person and skip apply only to a unit in progress or waiting to start", () => {
+    const s = run([...approved(), step(pass)]);
+    expect(refuse(s, step({ unit: "u1", outcome: "needs-person", question: "Redo?" }))).toMatch(/u1 is done/);
+    expect(refuse(s, step({ unit: "u1", outcome: "skip", reason: "no" }))).toMatch(/u1 is done/);
   });
 
   it("an answer to no open question is refused", () => {
@@ -331,6 +360,12 @@ describe("Skill Ultra plan text (R1)", () => {
       expect(text).toContain(part);
     }
     expect(text).not.toMatch(/[0-9a-f]{40}|sha256|score|ratif/i);
+  });
+
+  it("a phase with no skill says so in prose only; no query or no-match outcome is in the plan event (INV-U3)", () => {
+    const p = plan({ phases: [{ ...plan().phases[0]!, queries: ["secret-ish query text"], skills: [] }] });
+    expect(renderUltraPlan(p)).toContain("No skill was found for this phase; it runs without a summoned skill.");
+    expect(Object.keys(p.phases[0]!).sort()).toEqual(["name", "queries", "skills", "units", "why"]);
   });
 
   it("refuses a plan without units or with bad bounds", () => {

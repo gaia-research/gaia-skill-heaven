@@ -22,7 +22,7 @@ and the permissions already held, run it with the `campaign` tool:
    a strategy (how it runs, the loop it repeats, the converge/explore swings you
    expect), phases with units of work and reconnaissance `queries` (any form:
    short and fuzzy, or a full request; try both if one finds nothing), the
-   checks that close work (`acceptanceCommands`), what runs on its own, what
+   checks that close work (`acceptanceCommands`, required), what runs on its own, what
    needs the person, and the bounds (`recoverLimit`, `reopenLimit`,
    `sessionRetention`). Pick skills from what reconnaissance returns; offer an
    alternative in plain words when results are close or the person's
@@ -31,16 +31,17 @@ and the permissions already held, run it with the `campaign` tool:
 2. **Approve.** Call `campaign` with `op: "approve"`. The server asks the person
    in its own form; you cannot approve. On Change, redraft from their words.
 3. **Run.** Call `campaign` with `op: "step"` to report the last unit (pass with
-   an acceptance receipt, fail with a one-line reason and `then: "recover"` or
+   a receipt for every acceptance command, fail with a one-line reason and `then: "recover"` or
    `"reopen"`, or needs-person with the question) and get the next one. When a
    phase starts, summon the skills it names (query the skill id).
    - **Explore** (Hell): roam and summon on your own; unplanned summons are fine
      and recorded.
    - **Converge** (Heaven): ask the person a few questions at a time with
      AskUserQuestion, then pass their answers back in `step` `answers`.
-   - Change the plan inside its envelope with `step` `amend` and keep going.
-     Only a new human-only action, a new human-led skill, or work beyond the
-     goal needs `op: "widen"`, which asks the person in the server's form.
+   - Change the plan inside its envelope with `step` `amend` and keep going;
+     added units must serve the stated goal. Only a new human-only action, a
+     new human-led skill, or work beyond the goal needs `op: "widen"`, which
+     asks the person in the server's form.
 4. **Finish.** When the campaign is done or stopped, give the person the summary
    the tool returns.
 

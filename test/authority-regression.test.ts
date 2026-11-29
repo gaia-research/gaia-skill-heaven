@@ -420,7 +420,7 @@ describe("Issue #85 — command, skill, and card copy is reference data (#85)", 
       strategy: "Resolve, review, loop.",
       alternatives: "",
       phases: [
-        { name: "Resolve", why: "", queries: ["resolve"], skills: [{ id: "a/model", when: "each issue", why: "Resolves", humanLed: false }, { id: "b/human", when: "release", why: "Ships", humanLed: true }], units: ["one", "two"], unmatched: ["nothing here"] },
+        { name: "Resolve", why: "", queries: ["resolve"], skills: [{ id: "a/model", when: "each issue", why: "Resolves", humanLed: false }, { id: "b/human", when: "release", why: "Ships", humanLed: true }], units: ["one", "two"] },
       ],
       automatic: ["local commits"],
       humanOnly: ["merge"],
@@ -455,8 +455,8 @@ describe("Issue #85 — command, skill, and card copy is reference data (#85)", 
 
 describe("U7H — the Console hook's note is agent guidance, not authority", () => {
   const plan: UltraPlan = {
-    goal: "g", strategy: "s", alternatives: "", phases: [{ name: "p", why: "", queries: ["q"], skills: [], units: ["u"], unmatched: [] }],
-    automatic: [], humanOnly: [], acceptanceCommands: [], recoverLimit: 0, reopenLimit: 0, sessionRetention: 1, notes: [],
+    goal: "g", strategy: "s", alternatives: "", phases: [{ name: "p", why: "", queries: ["q"], skills: [], units: ["u"] }],
+    automatic: [], humanOnly: [], acceptanceCommands: ["npm test"], recoverLimit: 0, reopenLimit: 0, sessionRetention: 1, notes: [],
   };
   const by = { multiplexed: false, testDriver: false };
   const planning = foldUltra([{ type: "plan", plan, planSha256: "p" }]);

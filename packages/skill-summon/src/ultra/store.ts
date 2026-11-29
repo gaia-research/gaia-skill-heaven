@@ -5,7 +5,7 @@
 // session root (P3); reads refuse symlinks, foreign owners and oversize files.
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -147,7 +147,9 @@ export async function appendUltraUnlocked(root: string, event: UltraEvent): Prom
   } finally {
     await handle.close();
   }
-  await writeProjections(root, applied.state);
+  // The event is recorded once it is in the trace. The projections are rebuilt
+  // from the trace on the next write, so a failure here never un-records it.
+  await writeProjections(root, applied.state).catch(() => undefined);
   return { ok: true, state: applied.state };
 }
 
@@ -157,22 +159,23 @@ export function appendUltra(root: string, event: UltraEvent): Promise<UltraAppen
 
 async function writeAtomic(dir: string, name: string, content: string): Promise<void> {
   const tmp = path.join(dir, `.${name}.tmp-${process.pid}-${randomUUID()}`);
-  const handle = await open(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
   try {
-    await handle.writeFile(content);
-  } finally {
-    await handle.close();
-  }
-  try {
-    const target = await lstat(path.join(dir, name));
-    if (target.isSymbolicLink() || !target.isFile()) throw new Error(`${name} must be a regular file.`);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-      await rm(tmp, { force: true });
-      throw error;
+    const handle = await open(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
+    try {
+      await handle.writeFile(content);
+    } finally {
+      await handle.close();
     }
+    try {
+      const target = await lstat(path.join(dir, name));
+      if (target.isSymbolicLink() || !target.isFile()) throw new Error(`${name} must be a regular file.`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    await rename(tmp, path.join(dir, name));
+  } finally {
+    await rm(tmp, { force: true });
   }
-  await rename(tmp, path.join(dir, name));
 }
 
 async function writeProjections(root: string, state: UltraState): Promise<void> {
@@ -182,17 +185,4 @@ async function writeProjections(root: string, state: UltraState): Promise<void> 
     await writeAtomic(dir, ULTRA_PLAN_JSON, `${JSON.stringify(ultraPlanJson(state.plan), null, 2)}\n`);
   }
   await writeAtomic(dir, ULTRA_STATUS, `${JSON.stringify(ultraControllerStatus(state))}\n`);
-}
-
-/** plan.md as written, for status and the agent to print. */
-export async function readUltraPlanText(root: string): Promise<string | null> {
-  try {
-    const file = path.join(ultraDir(root), ULTRA_PLAN_MD);
-    await assertConfinedPath(root, file, "Campaign plan");
-    const st = await lstat(file);
-    if (st.isSymbolicLink() || !st.isFile()) return null;
-    return await readFile(file, "utf8");
-  } catch {
-    return null;
-  }
 }

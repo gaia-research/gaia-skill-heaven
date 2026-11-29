@@ -30,8 +30,8 @@ afterEach(() => {
 
 const PLAN: UltraPlan = {
   goal: "Hook fixture", strategy: "One loop.", alternatives: "",
-  phases: [{ name: "Work", why: "", queries: ["work"], skills: [], units: ["one", "two"], unmatched: [] }],
-  automatic: [], humanOnly: [], acceptanceCommands: [], recoverLimit: 1, reopenLimit: 1, sessionRetention: 4, notes: [],
+  phases: [{ name: "Work", why: "", queries: ["work"], skills: [], units: ["one", "two"] }],
+  automatic: [], humanOnly: [], acceptanceCommands: ["npm test"], recoverLimit: 1, reopenLimit: 1, sessionRetention: 4, notes: [],
 };
 const BY = { multiplexed: false, testDriver: true };
 const PLANNED: UltraEvent[] = [{ type: "plan", plan: PLAN, planSha256: "p" }];

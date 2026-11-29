@@ -3,8 +3,10 @@
 // always give the same state. The server shell persists accepted events in the
 // session directory and recomputes the state from them on every call.
 //
-// States: PLANNING → (approve) RUNNING{explore|converge|hold} → DONE | STOPPED |
-// ENDED_WITH_SESSION. A change inside the approved plan never leaves RUNNING.
+// States: PLANNING → (approve) RUNNING{explore|converge|hold} → DONE | STOPPED.
+// A change inside the approved plan never leaves RUNNING. The campaign lives and
+// ends with the session; a resume re-attaches the session and its trace. After
+// DONE or STOPPED a new plan starts a fresh campaign in the same session.
 // Retrieval scores never reach this module (INV-U3): events carry skill ids and
 // plain words only.
 
@@ -14,7 +16,6 @@ export const UltraStates = Object.freeze({
   running: "RUNNING",
   done: "DONE",
   stopped: "STOPPED",
-  ended: "ENDED_WITH_SESSION",
 } as const);
 export type UltraStateName = (typeof UltraStates)[keyof typeof UltraStates];
 export const ULTRA_MODES = ["explore", "converge", "hold"] as const;
@@ -28,8 +29,6 @@ export type UltraPhase = Readonly<{
   queries: readonly string[];
   skills: readonly UltraSkill[];
   units: readonly string[];
-  /** Queries reconnaissance found nothing for; the phase runs without a summoned skill for them. */
-  unmatched: readonly string[];
 }>;
 export type UltraPlan = Readonly<{
   goal: string;
@@ -88,8 +87,7 @@ export type UltraEvent =
     }>
   | Readonly<{ type: "step"; step: UltraStepInput; relayed: UltraAttribution }>
   | Readonly<{ type: "summoned"; skills: readonly string[] }>
-  | Readonly<{ type: "pick"; skill: string; by: UltraAttribution }>
-  | Readonly<{ type: "end"; reason: "session" }>;
+  | Readonly<{ type: "pick"; skill: string; by: UltraAttribution }>;
 
 export const ULTRA_WIDEN_KINDS = ["human-only", "human-led-skill", "scope"] as const;
 export type UltraWidenKind = (typeof ULTRA_WIDEN_KINDS)[number];
@@ -98,7 +96,8 @@ export const ULTRA_OUTCOMES = ["pass", "fail", "needs-person", "skip"] as const;
 export type UltraStepInput = Readonly<{
   unit?: string;
   outcome?: (typeof ULTRA_OUTCOMES)[number];
-  receipt?: Readonly<{ command: string; exitCode: number }>;
+  /** pass: one receipt per acceptance command, run as written. */
+  receipts?: readonly Readonly<{ command: string; exitCode: number }>[];
   reason?: string;
   then?: "recover" | "reopen";
   reopen?: string;
@@ -123,6 +122,10 @@ export type UltraState = Readonly<{
   autoConverge: boolean;
   plan: UltraPlan | null;
   planSha256: string | null;
+  /** The acceptance commands the person approved; never weakened, only added to. */
+  approvedAcceptance: readonly string[];
+  /** Next unit number, so ids never repeat inside a session. */
+  unitSeq: number;
   /** The person's words when they asked for a change to the plan. */
   changeRequest: string | null;
   units: readonly UltraUnit[];
@@ -148,13 +151,13 @@ export type UltraApply = Readonly<{ ok: true; state: UltraState }> | Readonly<{ 
 
 export function initialUltraState(): UltraState {
   return {
-    state: UltraStates.none, mode: null, autoConverge: false, plan: null, planSha256: null, changeRequest: null,
+    state: UltraStates.none, mode: null, autoConverge: false, plan: null, planSha256: null, approvedAcceptance: [], unitSeq: 0, changeRequest: null,
     units: [], earlier: [], questions: [], questionSeq: 0, humanLedAllowed: [], summoned: [], amendments: [],
     widenings: [], entered: null, phaseNow: null, last: "no campaign", approval: null, seq: 0,
   };
 }
 
-const isTerminal = (s: UltraStateName) => s === UltraStates.done || s === UltraStates.stopped || s === UltraStates.ended;
+const isTerminal = (s: UltraStateName) => s === UltraStates.done || s === UltraStates.stopped;
 const fail = (error: string): UltraApply => ({ ok: false, error });
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
@@ -164,6 +167,9 @@ export function ultraPlanProblem(plan: UltraPlan): string | null {
   if (!nonEmpty(plan.goal)) return "The plan needs a goal.";
   if (!nonEmpty(plan.strategy)) return "The plan needs a strategy: how the campaign runs and the loop it repeats.";
   if (plan.phases.length === 0) return "The plan needs at least one phase.";
+  if (plan.acceptanceCommands.length === 0 || plan.acceptanceCommands.some((c) => !nonEmpty(c))) {
+    return "The plan needs acceptanceCommands: the checks that close work (INV-U15).";
+  }
   for (const [i, phase] of plan.phases.entries()) {
     if (!nonEmpty(phase.name)) return `Phase ${i + 1} needs a name.`;
     if (phase.units.length === 0) return `Phase ${i + 1} needs at least one unit of work.`;
@@ -194,11 +200,11 @@ export function applyUltraEvent(state: UltraState, event: UltraEvent): UltraAppl
 
 function applyInner(s: UltraState, e: UltraEvent): UltraApply {
   const base = { ...s, entered: null };
-  if (e.type === "end") {
-    if (isTerminal(s.state) || s.state === UltraStates.none) return fail("There is no live campaign to end.");
-    return { ok: true, state: { ...base, state: UltraStates.ended, mode: null, last: "ended with the session" } };
+  if (isTerminal(s.state)) {
+    if (e.type !== "plan") return fail(`The campaign has already ended (${s.state}). A new plan starts a new campaign.`);
+    // A fresh campaign in the same session: nothing carries over but the sequence numbers.
+    return applyInner({ ...initialUltraState(), seq: s.seq, unitSeq: s.unitSeq, questionSeq: s.questionSeq }, e);
   }
-  if (isTerminal(s.state)) return fail(`The campaign has already ended (${s.state}).`);
   switch (e.type) {
     case "plan": {
       if (s.state === UltraStates.running) return fail("The campaign is running. A change inside the plan goes through step (amend); anything wider goes through widen.");
@@ -210,7 +216,8 @@ function applyInner(s: UltraState, e: UltraEvent): UltraApply {
         ok: true,
         state: {
           ...base, state: UltraStates.planning, mode: null, autoConverge: false, plan: e.plan, planSha256: e.planSha256,
-          changeRequest: null, units: unitsFromPlan(e.plan, earlier.length), earlier, questions: [], phaseNow: null,
+          changeRequest: null, units: unitsFromPlan(e.plan, s.unitSeq), unitSeq: s.unitSeq + e.plan.phases.reduce((n, p) => n + p.units.length, 0),
+          earlier, questions: [], phaseNow: null,
           last: "plan ready, waiting for your approval",
         },
       };
@@ -225,6 +232,7 @@ function applyInner(s: UltraState, e: UltraEvent): UltraApply {
       const humanLed = s.plan.phases.flatMap((p) => p.skills.filter((k) => k.humanLed).map((k) => k.id));
       const started: UltraState = {
         ...base, state: UltraStates.running, mode: "explore", autoConverge: false, changeRequest: null,
+        approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [...new Set([...s.humanLedAllowed, ...humanLed])],
         approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver }, last: "approved",
       };
@@ -319,21 +327,25 @@ function applyStep(s0: UltraState, step: UltraStepInput): UltraApply {
     const reason = nonEmpty(step.reason) ? oneLine(step.reason) : "";
     if (step.outcome === "pass") {
       if (unit.status !== "active") return fail(`Unit ${unit.id} is not in progress (${unit.status}).`);
-      if (plan.acceptanceCommands.length > 0) {
-        const r = step.receipt;
-        if (!r || !plan.acceptanceCommands.includes(r.command)) {
-          return fail(`A pass needs a receipt from one of the plan's checks, run as written: ${plan.acceptanceCommands.map((c) => `\`${c}\``).join(", ")}.`);
-        }
-        if (r.exitCode !== 0) return fail(`\`${r.command}\` exited ${r.exitCode}; that is a fail, not a pass.`);
+      // Every approved check, and every check added since, must pass as written (INV-U15).
+      const required = [...new Set([...s.approvedAcceptance, ...plan.acceptanceCommands])];
+      const receipts = step.receipts ?? [];
+      const missing = required.filter((c) => !receipts.some((r) => r.command === c));
+      if (missing.length) {
+        return fail(`A pass needs a receipt for every check, run as written; missing: ${missing.map((c) => `\`${c}\``).join(", ")}.`);
       }
+      const red = receipts.find((r) => required.includes(r.command) && r.exitCode !== 0);
+      if (red) return fail(`\`${red.command}\` exited ${red.exitCode}; that is a fail, not a pass.`);
       s = { ...s, units: setUnit(s.units, unit.id, { status: "done" }) };
       notes.push(`${unit.id} passed`);
     } else if (step.outcome === "needs-person") {
+      if (unit.status !== "active" && unit.status !== "pending") return fail(`Unit ${unit.id} is ${unit.status}; only a unit in progress or waiting to start can need the person.`);
       const text = nonEmpty(step.question) ? step.question : reason;
       if (!text) return fail("needs-person needs the question for the person.");
       s = ask({ ...s, units: setUnit(s.units, unit.id, { status: "waiting" }) }, unit.id, `${unit.title}: ${text}`);
       notes.push(`${unit.id} has a question for you`);
     } else if (step.outcome === "skip") {
+      if (unit.status !== "active" && unit.status !== "pending") return fail(`Unit ${unit.id} is ${unit.status}; it cannot be dropped.`);
       if (!unit.answer) return fail("Only the person can drop a unit: skip a unit only after they answered a question about it.");
       s = { ...s, units: setUnit(s.units, unit.id, { status: "skipped", note: reason || unit.answer }) };
       notes.push(`${unit.id} skipped`);
@@ -384,7 +396,7 @@ function applyStep(s0: UltraState, step: UltraStepInput): UltraApply {
       const ph = a.addUnits.phase;
       if (!Number.isSafeInteger(ph) || ph < 1 || ph > p.phases.length) return fail(`addUnits.phase must be 1 to ${p.phases.length}.`);
       if (a.addUnits.units.length === 0 || a.addUnits.units.some((t) => !nonEmpty(t))) return fail("addUnits needs unit titles.");
-      const start = s.earlier.length + units.length;
+      const start = s.unitSeq;
       const added = a.addUnits.units.map((t, i) => ({ id: `u${start + i + 1}`, phase: ph, title: oneLine(t), status: "pending" as const, recovers: 0, reopens: 0 }));
       const lastOfPhase = units.map((u) => u.phase <= ph).lastIndexOf(true);
       units = [...units.slice(0, lastOfPhase + 1), ...added, ...units.slice(lastOfPhase + 1)];
@@ -394,7 +406,7 @@ function applyStep(s0: UltraState, step: UltraStepInput): UltraApply {
       if (a.addAcceptance.some((c) => !nonEmpty(c))) return fail("addAcceptance needs commands.");
       p = { ...p, acceptanceCommands: [...new Set([...p.acceptanceCommands, ...a.addAcceptance])] };
     }
-    s = { ...s, plan: p, units, amendments: [...s.amendments, oneLine(a.note)] };
+    s = { ...s, plan: p, units, unitSeq: s.unitSeq + (a.addUnits?.units.length ?? 0), amendments: [...s.amendments, oneLine(a.note)] };
     notes.push(`amended: ${oneLine(a.note)}`);
   }
 
@@ -474,8 +486,6 @@ export function ultraDigest(s: UltraState): string {
       return `Ultra · done · ${closed}/${total} units`;
     case UltraStates.stopped:
       return `Ultra · stopped · ${closed}/${total} units closed · ${s.last}`;
-    case UltraStates.ended:
-      return `Ultra · ended with the session · ${closed}/${total} units closed`;
   }
   const active = activeUnit(s);
   const phases = s.plan?.phases.length ?? 0;
@@ -518,7 +528,7 @@ export function renderUltraPlan(plan: UltraPlan): string {
         lines.push(`- \`${k.id}\`: when ${oneLine(k.when)}. ${oneLine(k.why)}${led}`);
       }
     }
-    for (const q of ph.unmatched) lines.push(`- Nothing in the Tree matched "${oneLine(q)}"; this part runs without a summoned skill.`);
+    if (!ph.skills.length) lines.push("", "No skill was found for this phase; it runs without a summoned skill.");
     lines.push("", "Work:", ...ph.units.map((u, n) => `${n + 1}. ${oneLine(u)}`));
   });
   if (nonEmpty(plan.alternatives)) lines.push("", "## Alternatives", plan.alternatives.trim());

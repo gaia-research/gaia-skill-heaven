@@ -27,8 +27,7 @@ var UltraStates = Object.freeze({
   planning: "PLANNING",
   running: "RUNNING",
   done: "DONE",
-  stopped: "STOPPED",
-  ended: "ENDED_WITH_SESSION"
+  stopped: "STOPPED"
 });
 var ULTRA_LIVE_STATES = [UltraStates.planning, UltraStates.running];
 function initialUltraState() {
@@ -38,6 +37,8 @@ function initialUltraState() {
     autoConverge: false,
     plan: null,
     planSha256: null,
+    approvedAcceptance: [],
+    unitSeq: 0,
     changeRequest: null,
     units: [],
     earlier: [],
@@ -54,7 +55,7 @@ function initialUltraState() {
     seq: 0
   };
 }
-var isTerminal = (s) => s === UltraStates.done || s === UltraStates.stopped || s === UltraStates.ended;
+var isTerminal = (s) => s === UltraStates.done || s === UltraStates.stopped;
 var fail = (error) => ({ ok: false, error });
 var oneLine = (text) => text.replace(/\s+/g, " ").trim();
 var nonEmpty = (v) => typeof v === "string" && v.trim().length > 0;
@@ -62,6 +63,9 @@ function ultraPlanProblem(plan) {
   if (!nonEmpty(plan.goal)) return "The plan needs a goal.";
   if (!nonEmpty(plan.strategy)) return "The plan needs a strategy: how the campaign runs and the loop it repeats.";
   if (plan.phases.length === 0) return "The plan needs at least one phase.";
+  if (plan.acceptanceCommands.length === 0 || plan.acceptanceCommands.some((c) => !nonEmpty(c))) {
+    return "The plan needs acceptanceCommands: the checks that close work (INV-U15).";
+  }
   for (const [i, phase] of plan.phases.entries()) {
     if (!nonEmpty(phase.name)) return `Phase ${i + 1} needs a name.`;
     if (phase.units.length === 0) return `Phase ${i + 1} needs at least one unit of work.`;
@@ -88,11 +92,10 @@ function applyUltraEvent(state, event) {
 }
 function applyInner(s, e) {
   const base = { ...s, entered: null };
-  if (e.type === "end") {
-    if (isTerminal(s.state) || s.state === UltraStates.none) return fail("There is no live campaign to end.");
-    return { ok: true, state: { ...base, state: UltraStates.ended, mode: null, last: "ended with the session" } };
+  if (isTerminal(s.state)) {
+    if (e.type !== "plan") return fail(`The campaign has already ended (${s.state}). A new plan starts a new campaign.`);
+    return applyInner({ ...initialUltraState(), seq: s.seq, unitSeq: s.unitSeq, questionSeq: s.questionSeq }, e);
   }
-  if (isTerminal(s.state)) return fail(`The campaign has already ended (${s.state}).`);
   switch (e.type) {
     case "plan": {
       if (s.state === UltraStates.running) return fail("The campaign is running. A change inside the plan goes through step (amend); anything wider goes through widen.");
@@ -110,7 +113,8 @@ function applyInner(s, e) {
           plan: e.plan,
           planSha256: e.planSha256,
           changeRequest: null,
-          units: unitsFromPlan(e.plan, earlier.length),
+          units: unitsFromPlan(e.plan, s.unitSeq),
+          unitSeq: s.unitSeq + e.plan.phases.reduce((n, p) => n + p.units.length, 0),
           earlier,
           questions: [],
           phaseNow: null,
@@ -132,6 +136,7 @@ function applyInner(s, e) {
         mode: "explore",
         autoConverge: false,
         changeRequest: null,
+        approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [.../* @__PURE__ */ new Set([...s.humanLedAllowed, ...humanLed])],
         approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver },
         last: "approved"
@@ -218,21 +223,24 @@ function applyStep(s0, step) {
     const reason = nonEmpty(step.reason) ? oneLine(step.reason) : "";
     if (step.outcome === "pass") {
       if (unit.status !== "active") return fail(`Unit ${unit.id} is not in progress (${unit.status}).`);
-      if (plan.acceptanceCommands.length > 0) {
-        const r = step.receipt;
-        if (!r || !plan.acceptanceCommands.includes(r.command)) {
-          return fail(`A pass needs a receipt from one of the plan's checks, run as written: ${plan.acceptanceCommands.map((c) => `\`${c}\``).join(", ")}.`);
-        }
-        if (r.exitCode !== 0) return fail(`\`${r.command}\` exited ${r.exitCode}; that is a fail, not a pass.`);
+      const required = [.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...plan.acceptanceCommands])];
+      const receipts = step.receipts ?? [];
+      const missing = required.filter((c) => !receipts.some((r) => r.command === c));
+      if (missing.length) {
+        return fail(`A pass needs a receipt for every check, run as written; missing: ${missing.map((c) => `\`${c}\``).join(", ")}.`);
       }
+      const red = receipts.find((r) => required.includes(r.command) && r.exitCode !== 0);
+      if (red) return fail(`\`${red.command}\` exited ${red.exitCode}; that is a fail, not a pass.`);
       s = { ...s, units: setUnit(s.units, unit.id, { status: "done" }) };
       notes.push(`${unit.id} passed`);
     } else if (step.outcome === "needs-person") {
+      if (unit.status !== "active" && unit.status !== "pending") return fail(`Unit ${unit.id} is ${unit.status}; only a unit in progress or waiting to start can need the person.`);
       const text = nonEmpty(step.question) ? step.question : reason;
       if (!text) return fail("needs-person needs the question for the person.");
       s = ask({ ...s, units: setUnit(s.units, unit.id, { status: "waiting" }) }, unit.id, `${unit.title}: ${text}`);
       notes.push(`${unit.id} has a question for you`);
     } else if (step.outcome === "skip") {
+      if (unit.status !== "active" && unit.status !== "pending") return fail(`Unit ${unit.id} is ${unit.status}; it cannot be dropped.`);
       if (!unit.answer) return fail("Only the person can drop a unit: skip a unit only after they answered a question about it.");
       s = { ...s, units: setUnit(s.units, unit.id, { status: "skipped", note: reason || unit.answer }) };
       notes.push(`${unit.id} skipped`);
@@ -281,7 +289,7 @@ function applyStep(s0, step) {
       const ph = a.addUnits.phase;
       if (!Number.isSafeInteger(ph) || ph < 1 || ph > p.phases.length) return fail(`addUnits.phase must be 1 to ${p.phases.length}.`);
       if (a.addUnits.units.length === 0 || a.addUnits.units.some((t) => !nonEmpty(t))) return fail("addUnits needs unit titles.");
-      const start = s.earlier.length + units.length;
+      const start = s.unitSeq;
       const added = a.addUnits.units.map((t, i) => ({ id: `u${start + i + 1}`, phase: ph, title: oneLine(t), status: "pending", recovers: 0, reopens: 0 }));
       const lastOfPhase = units.map((u) => u.phase <= ph).lastIndexOf(true);
       units = [...units.slice(0, lastOfPhase + 1), ...added, ...units.slice(lastOfPhase + 1)];
@@ -291,7 +299,7 @@ function applyStep(s0, step) {
       if (a.addAcceptance.some((c) => !nonEmpty(c))) return fail("addAcceptance needs commands.");
       p = { ...p, acceptanceCommands: [.../* @__PURE__ */ new Set([...p.acceptanceCommands, ...a.addAcceptance])] };
     }
-    s = { ...s, plan: p, units, amendments: [...s.amendments, oneLine(a.note)] };
+    s = { ...s, plan: p, units, unitSeq: s.unitSeq + (a.addUnits?.units.length ?? 0), amendments: [...s.amendments, oneLine(a.note)] };
     notes.push(`amended: ${oneLine(a.note)}`);
   }
   if (step.mode) {
@@ -354,8 +362,6 @@ function ultraDigest(s) {
       return `Ultra \xB7 done \xB7 ${closed}/${total} units`;
     case UltraStates.stopped:
       return `Ultra \xB7 stopped \xB7 ${closed}/${total} units closed \xB7 ${s.last}`;
-    case UltraStates.ended:
-      return `Ultra \xB7 ended with the session \xB7 ${closed}/${total} units closed`;
   }
   const active = activeUnit(s);
   const phases = s.plan?.phases.length ?? 0;
@@ -404,7 +410,7 @@ var PRICE_PER_INPUT_TOKEN = 0.042 / 1e6;
 // packages/skill-summon/src/ultra/store.ts
 import { createHash as createHash2, randomUUID } from "node:crypto";
 import { constants as constants2 } from "node:fs";
-import { lstat as lstat2, mkdir as mkdir2, open as open2, readFile, rename, rm as rm2 } from "node:fs/promises";
+import { lstat as lstat2, mkdir as mkdir2, open as open2, rename, rm as rm2 } from "node:fs/promises";
 import path2 from "node:path";
 
 // packages/skill-summon/src/summon/session-ownership.ts
@@ -828,7 +834,7 @@ import {
   mkdir as mkdir3,
   mkdtemp,
   open as open3,
-  readFile as readFile2,
+  readFile,
   readdir,
   realpath as realpath2,
   rename as rename2,
@@ -910,7 +916,7 @@ var SummonSession = class _SummonSession {
     await assertConfinedPath(root, manifestPath, "Session manifest");
     let raw;
     try {
-      raw = await readFile2(manifestPath, "utf8");
+      raw = await readFile(manifestPath, "utf8");
     } catch (error) {
       throw new Error(
         `SKILL_SUMMON_SESSION points at ${root}, but no session manifest was found there: ${errorMessage(error)}`
