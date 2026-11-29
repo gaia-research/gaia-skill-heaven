@@ -173,7 +173,7 @@ One mechanic — **`/summon`**, one skill into context, one session, nothing ins
 
 > **Status.** The Claude Code door (`claude-zero`) and all five in-session commands are live and verified from a clean install; the other launchers are prototypes with narrower evidence. GitHub fleets route invocation safety from `SKILL.md` metadata and route candidates by relevance. Heaven/Hell stamps are not built, so routing is relevance-only; nothing here is stamp-gated.
 
-The S-now Ultra controller is deterministic and event-driven: host-runtime behavioral events drive explore/recover, while explicit operator controls manage lifecycle and reopening; absent or malformed events hold. [Controller contract and replay path →](docs/STEERING.md)
+Skill Ultra runs one campaign: planned once, approved once by the person in the server's own form, then worked unit by unit. Each phase's rung sets its direction, converging or exploring, and every step is recorded so the campaign replays and resumes. [How the campaign runs →](docs/STEERING.md)
 
 ---
 
