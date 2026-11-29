@@ -119,6 +119,37 @@ describe("statusline bin (IO path)", () => {
     expect(stdout).toBe("◇ entropy ‹‹ [NATIVE] ›› · 2 skills · 4.8k standing (excl. bundled/plugin) · 23% ctx");
   });
 
+  describe("a running Skill Ultra campaign shows its direction, in words", () => {
+    const withCampaign = (status: unknown | string): string => {
+      const root = summonRoot({ session: TWO_SKILLS });
+      mkdirSync(join(root, "campaign"));
+      writeFileSync(join(root, "campaign", "status.json"), typeof status === "string" ? status : JSON.stringify(status));
+      return root;
+    };
+    const campaign = (state: string, mode?: string) => ({ schema: "skill-heaven/controller-status/v1", state, ...(mode ? { mode } : {}), progress: { completed: 1, total: 3 } });
+
+    it("compact: exploring, converging and on hold, never the word mode", () => {
+      const line = (mode: string) => run({ SKILL_SUMMON_SESSION: withCampaign(campaign("RUNNING", mode)) }).stdout;
+      expect(line("explore")).toBe("◇ entropy ‹‹ [NATIVE] ›› · 2 skills · exploring › · 4.8k standing (excl. bundled/plugin) · 23% ctx");
+      expect(line("converge")).toContain("· 2 skills · converging ‹ ·");
+      expect(line("hold")).toContain("· 2 skills · on hold ·");
+      expect(line("explore")).not.toMatch(/\bmode\b/);
+    });
+
+    it("full: the direction sits with the campaign state and progress", () => {
+      const { stdout } = run({ SKILL_SUMMON_SESSION: withCampaign(campaign("RUNNING", "explore")), SKILL_HEAVEN_STATUS: "full" });
+      expect(stdout).toContain("RUNNING · exploring › · 1/3");
+    });
+
+    it("a campaign that is not running, or a status that does not parse, shows nothing", () => {
+      const plain = "◇ entropy ‹‹ [NATIVE] ›› · 2 skills · 4.8k standing (excl. bundled/plugin) · 23% ctx";
+      expect(run({ SKILL_SUMMON_SESSION: withCampaign(campaign("PLANNING")) }).stdout).toBe(plain);
+      expect(run({ SKILL_SUMMON_SESSION: withCampaign(campaign("DONE")) }).stdout).toBe(plain);
+      expect(run({ SKILL_SUMMON_SESSION: withCampaign("{ not json") }).stdout).toBe(plain);
+      expect(run({ SKILL_SUMMON_SESSION: withCampaign({ ...campaign("RUNNING", "sideways") }) }).stdout).toBe(plain);
+    });
+  });
+
   it("SKILL_HEAVEN_STATUS=off prints nothing at all", () => {
     const { status, stdout } = run({ SKILL_HEAVEN_STATUS: "off" });
     expect(status).toBe(0);
