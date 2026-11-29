@@ -137,6 +137,11 @@ export async function appendUltraUnlocked(root: string, event: UltraEvent): Prom
   const dirStat = await lstat(dir);
   if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) throw new Error("Campaign directory must be a real directory.");
   const line = `${JSON.stringify({ seq: loaded.events.length, event })}\n`;
+  // Never write what the next load could not read back.
+  const size = await lstat(path.join(dir, ULTRA_TRACE)).then((st) => st.size, () => 0);
+  if (size + Buffer.byteLength(line) > MAX_ULTRA_TRACE_BYTES) {
+    return { ok: false, error: "the campaign record would grow past the size it can be read back at; nothing was recorded. Finish or stop this campaign.", state: loaded.state };
+  }
   const handle = await open(
     path.join(dir, ULTRA_TRACE),
     constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0),

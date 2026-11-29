@@ -5,7 +5,7 @@
 // the plan and its event carry ids, lanes and plain words only (INV-U3).
 import { createHash } from "node:crypto";
 
-import type { UltraPhase, UltraPlan, UltraSkill } from "skill-zero";
+import { ULTRA_PHASE_RUNGS, type UltraPhase, type UltraPlan, type UltraRung, type UltraSkill } from "skill-zero";
 
 import type { ResolvedIndex } from "../data/skill-index-source.js";
 import type { GaiaService } from "../service.js";
@@ -88,7 +88,7 @@ export function parsePlanInput(args: Raw):
       goal: string;
       strategy: string;
       alternatives: string;
-      phases: { name: string; why: string; queries: string[]; skills: (string | Raw)[] | null; units: string[] }[];
+      phases: { name: string; why: string; rung: UltraRung; queries: string[]; skills: (string | Raw)[] | null; units: string[] }[];
       automatic: string[];
       humanOnly: string[];
       acceptanceCommands: string[];
@@ -109,8 +109,12 @@ export function parsePlanInput(args: Raw):
     if (!name) return { ok: false, error: `Phase ${i + 1} needs a name.` };
     const queries = strs(p.queries);
     if (queries.length === 0) return { ok: false, error: `Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).` };
+    const rung = str(p.rung) as UltraRung;
+    if (!ULTRA_PHASE_RUNGS.includes(rung)) {
+      return { ok: false, error: `Phase ${i + 1} needs a rung: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.` };
+    }
     const units = strs(p.units);
-    phases.push({ name, why: str(p.why), queries, skills: Array.isArray(p.skills) ? (p.skills as (string | Raw)[]) : null, units: units.length ? units : [name] });
+    phases.push({ name, why: str(p.why), rung, queries, skills: Array.isArray(p.skills) ? (p.skills as (string | Raw)[]) : null, units: units.length ? units : [name] });
   }
   const bound = (key: string): number | string => {
     const v = args[key];
@@ -145,7 +149,6 @@ export function buildPlan(
   for (const r of recon) for (const c of r.cards) seen.set(c.id, c);
   const phases: UltraPhase[] = [];
   for (const [i, p] of input.phases.entries()) {
-    const mine = recon.filter((r) => r.phase === i + 1);
     const skills: UltraSkill[] = [];
     const add = (id: string, when: string, why: string) => {
       const card = seen.get(id);
@@ -160,11 +163,9 @@ export function buildPlan(
         }
         add(id, typeof s === "string" ? "" : str(s.when), typeof s === "string" ? "" : str(s.why));
       }
-    } else {
-      for (const r of mine) if (r.cards[0]) add(r.cards[0].id, "", "");
     }
     // No-match outcomes stay out of the plan event (INV-U3/K4); plan.md says in prose when a phase has no skill.
-    phases.push({ name: p.name, why: p.why, queries: p.queries, skills, units: p.units });
+    phases.push({ name: p.name, why: p.why, rung: p.rung, queries: p.queries, skills, units: p.units });
   }
   return {
     ok: true,

@@ -30,6 +30,8 @@ var UltraStates = Object.freeze({
   stopped: "STOPPED"
 });
 var ULTRA_LIVE_STATES = [UltraStates.planning, UltraStates.running];
+var ULTRA_PHASE_RUNGS = ["low", "med", "high", "xhigh", "max"];
+var rungDirection = (rung) => rung === "low" || rung === "med" ? "converge" : "explore";
 function initialUltraState() {
   return {
     state: UltraStates.none,
@@ -70,6 +72,7 @@ function ultraPlanProblem(plan) {
     if (!nonEmpty(phase.name)) return `Phase ${i + 1} needs a name.`;
     if (phase.units.length === 0) return `Phase ${i + 1} needs at least one unit of work.`;
     if (phase.units.some((u) => !nonEmpty(u))) return `Phase ${i + 1} has an empty unit.`;
+    if (phase.rung !== void 0 && !ULTRA_PHASE_RUNGS.includes(phase.rung)) return `Phase ${i + 1} has an unknown rung.`;
   }
   for (const [name, n] of [["recoverLimit", plan.recoverLimit], ["reopenLimit", plan.reopenLimit], ["sessionRetention", plan.sessionRetention]]) {
     if (!Number.isSafeInteger(n) || n < 0) return `${name} must be a whole number, 0 or more.`;
@@ -138,7 +141,7 @@ function applyInner(s, e) {
         changeRequest: null,
         approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [.../* @__PURE__ */ new Set([...s.humanLedAllowed, ...humanLed])],
-        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver },
+        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver, retention: s.plan.sessionRetention },
         last: "approved"
       };
       return { ok: true, state: advance(started, null) };
@@ -327,11 +330,14 @@ function advance(s, note) {
   const open5 = units.some((u) => u.status === "pending" || u.status === "active");
   let mode = s.mode;
   let autoConverge = s.autoConverge;
+  const rung = entered !== null ? s.plan?.phases[entered - 1]?.rung : void 0;
+  if (rung && mode !== "hold") mode = rungDirection(rung);
   if (s.questions.length > 0 && !open5) {
     mode = "converge";
     autoConverge = true;
   } else if (s.questions.length === 0 && autoConverge) {
-    mode = "explore";
+    const at = phaseNow !== null ? s.plan?.phases[phaseNow - 1]?.rung : void 0;
+    mode = at ? rungDirection(at) : "explore";
     autoConverge = false;
   }
   if (!open5 && s.questions.length === 0 && !units.some((u) => u.status === "waiting")) {
@@ -368,8 +374,10 @@ function ultraDigest(s) {
   const phases = s.plan?.phases.length ?? 0;
   const phase = active?.phase ?? currentPhase(s);
   const unitNo = closed + (active ? 1 : 0);
+  const rung = s.plan?.phases[phase - 1]?.rung;
+  const at = rung ? ` at ${rung}` : "";
   const asks = s.questions.length ? ` \xB7 ${s.questions.length} question${s.questions.length === 1 ? "" : "s"} for you` : "";
-  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
+  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
 }
 
 // packages/core/src/steering.ts

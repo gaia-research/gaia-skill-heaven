@@ -60,7 +60,7 @@ const PLAN_ARGS = {
   goal: "Get the test suite green",
   strategy: "Run, fix, review; loop until every check passes.",
   phases: [
-    { name: "Test", queries: ["automated testing"], units: ["Fix the parser test", "Fix the CLI test"] },
+    { name: "Test", rung: "high", queries: ["automated testing"], skills: ["example/human-tester"] as (string | { id: string })[], units: ["Fix the parser test", "Fix the CLI test"] },
   ],
   acceptanceCommands: ["npm test"],
   humanOnly: ["merge"],
@@ -132,7 +132,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(live.description).toBe(CAMPAIGN_TOOL_DESCRIPTION);
     expect(JSON.stringify(live.inputSchema)).toBe(JSON.stringify(getCampaignToolInputJsonSchema()));
     expect(dose.standingTokens).toBe(tokenize(liveJson, "chars4"));
-    expect(dose.standingTokens).toBe(947);
+    expect(dose.standingTokens).toBe(984);
     expect(dose.standingTokens).toBeLessThanOrEqual(1526);
   });
 
@@ -154,7 +154,19 @@ describe("Skill Ultra campaign tool", () => {
     expect(await readFile(path.join(dir, "plan.md"), "utf8")).toContain("# Skill Ultra plan");
     const planJson = JSON.parse(await readFile(path.join(dir, "plan.json"), "utf8"));
     expect(Object.keys(planJson).sort()).toEqual(["acceptanceCommands", "automatic", "goal", "humanOnly", "phases", "recoverLimit", "reopenLimit", "sessionRetention"]);
+    expect(planJson.phases[0]).toMatchObject({ rung: "high", direction: "explore" });
+    expect(body).toContain("Rung: high · explore.");
     await expect(access(path.join(session.root, "skills", "example"))).rejects.toThrow();
+  });
+
+  it("each phase states its rung; a plan without one is refused at intake and nothing is recorded", async () => {
+    const { call } = await connect();
+    const { rung: _rung, ...noRung } = PLAN_ARGS.phases[0]!;
+    const r = await call({ ...PLAN_ARGS, phases: [noRung] });
+    expect(text(r)).toMatch(/Phase 1 needs a rung: low or med to converge/);
+    expect(text(r).split("\n")[0]).toBe("Ultra · no campaign");
+    const bad = await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0]!, rung: "ultra" }] });
+    expect(bad.isError === true || /needs a rung|Invalid/i.test(text(bad))).toBe(true);
   });
 
   it("a chosen skill must come from reconnaissance; a human-led pick is marked so in the plan", async () => {
@@ -179,16 +191,46 @@ describe("Skill Ultra campaign tool", () => {
     expect((await loadUltra(session.root)).events.length).toBe(before);
   });
 
-  it("an empty skills list picks none: the agent's judgement beats the top card, and approve summons nothing", async () => {
+  it("the ranking never picks: without skills nothing is recorded, and an empty list picks none so approve summons nothing", async () => {
     const { call } = await connect({ elicit: approveWith("Approve") });
-    const defaulted = await call(PLAN_ARGS);
-    expect((await loadUltra(session.root)).state.plan!.phases[0]!.skills.length).toBeGreaterThan(0);
-    expect(text(defaulted)).toContain("call plan again with each phase's skills first ([] picks none)");
+    const { skills: _unpicked, ...firstLook } = PLAN_ARGS.phases[0]!;
+    const looked = await call({ ...PLAN_ARGS, phases: [firstLook] });
+    expect(text(looked)).toContain("nothing recorded yet");
+    expect(text(looked)).toContain("example/human-tester");
+    expect((await loadUltra(session.root)).events.length).toBe(0);
     const none = await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], skills: [] }] });
     expect(none.isError).not.toBe(true);
     expect((await loadUltra(session.root)).state.plan!.phases[0]!.skills).toEqual([]);
     const started = await call({ op: "approve" });
     expect(text(started)).not.toContain("Summon its skills now");
+  });
+
+  it("a pass with a red receipt, or adding a check without its receipt, is refused at intake", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call(PLAN_ARGS);
+    await call({ op: "approve" });
+    const before = (await loadUltra(session.root)).events.length;
+    const red = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm run lint", exitCode: 1 }] });
+    expect(text(red)).toMatch(/exited 1; that is a fail/);
+    const unrun = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }], amend: { note: "add lint", addAcceptance: ["npm run lint"] } });
+    expect(text(unrun)).toMatch(/needs its receipt too; missing: `npm run lint`/);
+    expect((await loadUltra(session.root)).events.length).toBe(before);
+  });
+
+  it("a redraft after approval keeps every approved check; dropping one is refused at intake", async () => {
+    const { call } = await connect({
+      elicit: async (req) => ({ action: "accept", content: { answer: req.message.startsWith("Start") ? "Approve" : "Change the plan" } }),
+    });
+    await call(PLAN_ARGS);
+    await call({ op: "approve" });
+    await call({ op: "widen", widen: { kind: "scope", what: "the docs too", why: "the person asked" } });
+    expect((await loadUltra(session.root)).state.state).toBe("PLANNING");
+    const before = (await loadUltra(session.root)).events.length;
+    const weaker = await call({ ...PLAN_ARGS, acceptanceCommands: ["npm run lint"] });
+    expect(text(weaker)).toMatch(/keeps every check already approved; add back: `npm test`/);
+    expect((await loadUltra(session.root)).events.length).toBe(before);
+    const kept = await call({ ...PLAN_ARGS, acceptanceCommands: ["npm test", "npm run lint"] });
+    expect(kept.isError).not.toBe(true);
   });
 
   it("approve asks the person through the server's own form: plain words, no hashes; Approve starts it", async () => {
@@ -208,7 +250,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(seen[0]!.message).toMatch(/^Start this plan\?/);
     expect(seen[0]!.message).not.toMatch(/[0-9a-f]{12,}|channel|attribution|ratif/i);
     expect(JSON.stringify(seen[0]!.schema)).toContain('"enum":["Approve","Change","Stop"]');
-    expect(text(r).split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 · unit 1\/2 · approved$/);
+    expect(text(r).split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 at high · unit 1\/2 · approved$/);
     expect(text(r)).toContain("Next: u1 · Fix the parser test");
     // herdr/tmux is recorded, not refused; a test driver's answer is labelled as such.
     const loaded = await loadUltra(session.root);
@@ -252,7 +294,7 @@ describe("Skill Ultra campaign tool", () => {
     await call(PLAN_ARGS);
     await call({ op: "approve" });
     const amended = await call({ op: "step", amend: { note: "split the CLI work", addUnits: { phase: 1, units: ["Fix the help text"] } } });
-    expect(text(amended).split("\n")[0]).toBe("Ultra · explore · phase 1/1 · unit 1/3 · amended: split the CLI work");
+    expect(text(amended).split("\n")[0]).toBe("Ultra · explore · phase 1/1 at high · unit 1/3 · amended: split the CLI work");
     const refused = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 1 }] });
     expect(refused.isError).toBe(true);
     expect(text(refused)).toMatch(/^Ultra · explore[^\n]*\n\nNot recorded: `npm test` exited 1; that is a fail, not a pass/);
@@ -300,7 +342,7 @@ describe("Skill Ultra campaign tool", () => {
 
   it("while a campaign runs, a human-led skill the plan does not name is not summoned automatically", async () => {
     const { call } = await connect({ elicit: approveWith("Approve") });
-    await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"] }] });
+    await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });
     await call({ op: "approve" });
     expect((await loadUltra(session.root)).state.humanLedAllowed).toEqual([]);
     const r = await call({ query: "example/human-tester", surface: "any" }, "summon");
@@ -314,7 +356,7 @@ describe("Skill Ultra campaign tool", () => {
 
   it("a trace that cannot be read fails closed: human-led summons are refused, not let through", async () => {
     const { call } = await connect({ elicit: approveWith("Approve") });
-    await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"] }] });
+    await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], queries: ["example/model-tester"], skills: ["example/model-tester"] }] });
     await call({ op: "approve" });
     await writeFile(path.join(session.root, "campaign", "trace.jsonl"), "{broken\n");
     const r = await call({ query: "example/human-tester", surface: "any" }, "summon");
@@ -405,7 +447,7 @@ describe("Skill Ultra resume", () => {
       expect(resumed.created).toBe(false);
       expect(resumed.session.root).toBe(first.session.root);
       const r = await executeCampaignTool({ ...ctx, getSession: async () => resumed.session }, { op: "step" });
-      expect((r.content[0] as { text: string }).text.split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 · unit 1\/2/);
+      expect((r.content[0] as { text: string }).text.split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 at high · unit 1\/2/);
       await resumed.session.close();
     } finally {
       await rm(first.session.root, { recursive: true, force: true });

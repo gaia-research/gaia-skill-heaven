@@ -13424,6 +13424,8 @@ var UltraStates = Object.freeze({
 });
 var ULTRA_MODES = ["explore", "converge", "hold"];
 var ULTRA_LIVE_STATES = [UltraStates.planning, UltraStates.running];
+var ULTRA_PHASE_RUNGS = ["low", "med", "high", "xhigh", "max"];
+var rungDirection = (rung) => rung === "low" || rung === "med" ? "converge" : "explore";
 var ULTRA_WIDEN_KINDS = ["human-only", "human-led-skill", "scope"];
 var ULTRA_OUTCOMES = ["pass", "fail", "needs-person", "skip"];
 function initialUltraState() {
@@ -13466,6 +13468,7 @@ function ultraPlanProblem(plan) {
     if (!nonEmpty(phase.name)) return `Phase ${i + 1} needs a name.`;
     if (phase.units.length === 0) return `Phase ${i + 1} needs at least one unit of work.`;
     if (phase.units.some((u) => !nonEmpty(u))) return `Phase ${i + 1} has an empty unit.`;
+    if (phase.rung !== void 0 && !ULTRA_PHASE_RUNGS.includes(phase.rung)) return `Phase ${i + 1} has an unknown rung.`;
   }
   for (const [name, n] of [["recoverLimit", plan.recoverLimit], ["reopenLimit", plan.reopenLimit], ["sessionRetention", plan.sessionRetention]]) {
     if (!Number.isSafeInteger(n) || n < 0) return `${name} must be a whole number, 0 or more.`;
@@ -13534,7 +13537,7 @@ function applyInner(s, e) {
         changeRequest: null,
         approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [.../* @__PURE__ */ new Set([...s.humanLedAllowed, ...humanLed])],
-        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver },
+        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver, retention: s.plan.sessionRetention },
         last: "approved"
       };
       return { ok: true, state: advance(started, null) };
@@ -13723,11 +13726,14 @@ function advance(s, note) {
   const open7 = units.some((u) => u.status === "pending" || u.status === "active");
   let mode = s.mode;
   let autoConverge = s.autoConverge;
+  const rung = entered !== null ? s.plan?.phases[entered - 1]?.rung : void 0;
+  if (rung && mode !== "hold") mode = rungDirection(rung);
   if (s.questions.length > 0 && !open7) {
     mode = "converge";
     autoConverge = true;
   } else if (s.questions.length === 0 && autoConverge) {
-    mode = "explore";
+    const at = phaseNow !== null ? s.plan?.phases[phaseNow - 1]?.rung : void 0;
+    mode = at ? rungDirection(at) : "explore";
     autoConverge = false;
   }
   if (!open7 && s.questions.length === 0 && !units.some((u) => u.status === "waiting")) {
@@ -13769,8 +13775,10 @@ function ultraDigest(s) {
   const phases = s.plan?.phases.length ?? 0;
   const phase = active?.phase ?? currentPhase(s);
   const unitNo = closed + (active ? 1 : 0);
+  const rung = s.plan?.phases[phase - 1]?.rung;
+  const at = rung ? ` at ${rung}` : "";
   const asks = s.questions.length ? ` \xB7 ${s.questions.length} question${s.questions.length === 1 ? "" : "s"} for you` : "";
-  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
+  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
 }
 function ultraControllerStatus(s) {
   const total = s.units.length;
@@ -13788,6 +13796,9 @@ function renderUltraPlan(plan) {
   lines2.push("## Phases");
   plan.phases.forEach((ph, i) => {
     lines2.push("", `### ${i + 1}. ${oneLine(ph.name)}`);
+    if (ph.rung) {
+      lines2.push(rungDirection(ph.rung) === "explore" ? `Rung: ${ph.rung} \xB7 explore. I summon what this phase needs on my own, up to ${ph.rung}; approving this plan allows that for this phase.` : `Rung: ${ph.rung} \xB7 converge. I keep to the skills named here and ask you a few questions at a time.`);
+    }
     if (nonEmpty(ph.why)) lines2.push(oneLine(ph.why));
     if (ph.skills.length) {
       lines2.push("", "Skills:");
@@ -13816,7 +13827,7 @@ function renderUltraPlan(plan) {
 function ultraPlanJson(plan) {
   return {
     goal: plan.goal,
-    phases: plan.phases.map((p) => ({ name: p.name, skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
+    phases: plan.phases.map((p) => ({ name: p.name, ...p.rung ? { rung: p.rung, direction: rungDirection(p.rung) } : {}, skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
     automatic: plan.automatic,
     humanOnly: plan.humanOnly,
     acceptanceCommands: plan.acceptanceCommands,
@@ -18138,6 +18149,10 @@ async function appendUltraUnlocked(root, event) {
   if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) throw new Error("Campaign directory must be a real directory.");
   const line = `${JSON.stringify({ seq: loaded.events.length, event })}
 `;
+  const size = await lstat2(path2.join(dir, ULTRA_TRACE)).then((st) => st.size, () => 0);
+  if (size + Buffer.byteLength(line) > MAX_ULTRA_TRACE_BYTES) {
+    return { ok: false, error: "the campaign record would grow past the size it can be read back at; nothing was recorded. Finish or stop this campaign.", state: loaded.state };
+  }
   const handle = await open2(
     path2.join(dir, ULTRA_TRACE),
     constants3.O_WRONLY | constants3.O_APPEND | constants3.O_CREAT | (constants3.O_NOFOLLOW ?? 0),
@@ -19191,11 +19206,13 @@ async function loadPausedCampaignRetention(sessionRoot, _claimBorrow) {
   const loaded = await loadUltra(sessionRoot);
   if (!loaded.exists) return { kind: "absent" };
   if (loaded.corrupted || !loaded.recordSha256) return { kind: "preserve" };
-  const { state, plan } = loaded.state;
-  if (state === UltraStates.running && plan !== null) {
+  const { state, plan, approval } = loaded.state;
+  const approved = state === UltraStates.running || state === UltraStates.planning && approval !== null;
+  if (approved && plan !== null) {
     return {
       kind: "paused",
-      retentionHours: plan.sessionRetention,
+      // While a change is redrafted, the retention the person approved holds until a new plan is approved.
+      retentionHours: state === UltraStates.planning ? Math.max(approval?.retention ?? 0, plan.sessionRetention) : plan.sessionRetention,
       recordSha256: loaded.recordSha256
     };
   }
@@ -30640,8 +30657,12 @@ function parsePlanInput(args) {
     if (!name) return { ok: false, error: `Phase ${i + 1} needs a name.` };
     const queries = strs(p.queries);
     if (queries.length === 0) return { ok: false, error: `Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).` };
+    const rung = str(p.rung);
+    if (!ULTRA_PHASE_RUNGS.includes(rung)) {
+      return { ok: false, error: `Phase ${i + 1} needs a rung: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.` };
+    }
     const units = strs(p.units);
-    phases.push({ name, why: str(p.why), queries, skills: Array.isArray(p.skills) ? p.skills : null, units: units.length ? units : [name] });
+    phases.push({ name, why: str(p.why), rung, queries, skills: Array.isArray(p.skills) ? p.skills : null, units: units.length ? units : [name] });
   }
   const bound = (key) => {
     const v = args[key];
@@ -30673,7 +30694,6 @@ function buildPlan(input, recon, notes, known) {
   for (const r of recon) for (const c of r.cards) seen.set(c.id, c);
   const phases = [];
   for (const [i, p] of input.phases.entries()) {
-    const mine = recon.filter((r) => r.phase === i + 1);
     const skills = [];
     const add = (id, when, why) => {
       const card = seen.get(id);
@@ -30688,10 +30708,8 @@ function buildPlan(input, recon, notes, known) {
         }
         add(id, typeof s === "string" ? "" : str(s.when), typeof s === "string" ? "" : str(s.why));
       }
-    } else {
-      for (const r of mine) if (r.cards[0]) add(r.cards[0].id, "", "");
     }
-    phases.push({ name: p.name, why: p.why, queries: p.queries, skills, units: p.units });
+    phases.push({ name: p.name, why: p.why, rung: p.rung, queries: p.queries, skills, units: p.units });
   }
   return {
     ok: true,
@@ -30731,8 +30749,9 @@ var rawSchema = external_exports.object({
     external_exports.object({
       name: external_exports.string(),
       why: external_exports.string().optional(),
+      rung: external_exports.enum(["low", "med", "high", "xhigh", "max"]).optional().describe("low/med converge, high/xhigh/max explore"),
       queries: lines.describe("reconnaissance queries, any form"),
-      skills: external_exports.array(external_exports.union([external_exports.string(), external_exports.object({ id: external_exports.string(), when: external_exports.string().optional(), why: external_exports.string().optional() })])).optional().describe("picked from reconnaissance; [] picks none; omitted: first card per query"),
+      skills: external_exports.array(external_exports.union([external_exports.string(), external_exports.object({ id: external_exports.string(), when: external_exports.string().optional(), why: external_exports.string().optional() })])).optional().describe("your picks from reconnaissance; [] picks none; omit on the first call to see the ranked cards"),
       units: lines.optional()
     })
   ).optional(),
@@ -30874,6 +30893,14 @@ function stepProblem(a) {
     }
   }
   if (a.amend !== void 0 && (!a.amend || typeof a.amend !== "object" || typeof a.amend.note !== "string")) return "amend needs a note.";
+  if (a.outcome === "pass") {
+    const receipts = Array.isArray(a.receipts) ? a.receipts : [];
+    const red = receipts.find((r) => r.exitCode !== 0);
+    if (red) return `\`${red.command}\` exited ${red.exitCode}; that is a fail, not a pass. Report outcome fail with a one-line reason.`;
+    const added = a.amend && typeof a.amend === "object" && Array.isArray(a.amend.addAcceptance) ? a.amend.addAcceptance.filter((c) => typeof c === "string") : [];
+    const unrun = added.filter((c) => !receipts.some((r) => r.command === c));
+    if (unrun.length) return `a pass that adds a check needs its receipt too; missing: ${unrun.map((c) => `\`${c}\``).join(", ")}.`;
+  }
   if (a.outcome === void 0) {
     const orphan = str2(a.reopen) ? "reopen" : a.then !== void 0 ? "then" : Array.isArray(a.receipts) && a.receipts.length ? "receipts" : str2(a.question) ? "question" : "";
     if (orphan) return `${orphan} goes with an outcome: reopen with outcome fail, then "reopen" and reopen (the unit); receipts with pass; question with needs-person.`;
@@ -30902,14 +30929,28 @@ async function executeCampaignTool(context, rawArgs) {
       if (!input.ok) return respond(op, state, "", {}, input.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
       return await withUltraLock(root, async () => {
+        const now = await loadUltra(root);
+        if (now.state.state === UltraStates.running) return respond(op, now.state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
+        if (now.state.state === UltraStates.planning && now.state.approval) {
+          const kept = [.../* @__PURE__ */ new Set([...now.state.approvedAcceptance, ...now.state.plan?.acceptanceCommands ?? []])];
+          const dropped = kept.filter((c) => !input.acceptanceCommands.includes(c));
+          if (dropped.length) return respond(op, now.state, "", {}, `a redraft keeps every check already approved; add back: ${dropped.map((c) => `\`${c}\``).join(", ")}.`);
+        }
         const known = /* @__PURE__ */ new Map();
-        for (const p of loaded.state.plan?.phases ?? []) {
+        for (const p of now.state.plan?.phases ?? []) {
           for (const k of p.skills) known.set(k.id, { id: k.id, name: k.id, lane: k.humanLed ? "human-led" : "model-led", about: k.why });
         }
         const queries = input.phases.flatMap((p, i) => p.queries.map((query) => ({ phase: i + 1, query })));
         const { results, notes } = await reconnoitre(context.service, session, queries);
+        const unpicked = input.phases.map((p, i) => p.skills === null ? i + 1 : 0).filter(Boolean);
+        if (unpicked.length) {
+          return respond(op, now.state, `Reconnaissance found (ranked; nothing recorded yet):
+${reconLines(results)}
+
+Pick each phase's skills from these with your own judgement and the person's preferences, then call plan again with skills for every phase ([] picks none). Recommend one pick and name the close alternatives in plain words.`, { recon: results, unpicked });
+        }
         const built = buildPlan(input, results, notes, known);
-        if (!built.ok) return respond(op, loaded.state, `Reconnaissance found:
+        if (!built.ok) return respond(op, now.state, `Reconnaissance found:
 ${reconLines(results)}`, { recon: results }, built.error);
         const event = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
         const appended = await appendUltraUnlocked(root, event);
@@ -30919,7 +30960,7 @@ ${reconLines(results)}`, { recon: results }, built.error);
 Reconnaissance found:
 ${reconLines(results)}
 
-Print the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. If your pick differs from the skills above (including none), call plan again with each phase's skills first ([] picks none). Then call campaign with op approve: the server asks the person in its own form.`;
+Print the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. Then call campaign with op approve: the server asks the person in its own form.`;
         return respond(op, appended.state, body, { recon: results });
       });
     }

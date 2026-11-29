@@ -1581,11 +1581,15 @@ async function loadPausedCampaignRetention(
   const loaded = await loadUltra(sessionRoot);
   if (!loaded.exists) return { kind: "absent" };
   if (loaded.corrupted || !loaded.recordSha256) return { kind: "preserve" };
-  const { state, plan } = loaded.state;
-  if (state === UltraStates.running && plan !== null) {
+  const { state, plan, approval } = loaded.state;
+  // An approved campaign keeps its approved retention while it runs and while a
+  // requested change is being redrafted (PLANNING after approval).
+  const approved = state === UltraStates.running || (state === UltraStates.planning && approval !== null);
+  if (approved && plan !== null) {
     return {
       kind: "paused",
-      retentionHours: plan.sessionRetention,
+      // While a change is redrafted, the retention the person approved holds until a new plan is approved.
+      retentionHours: state === UltraStates.planning ? Math.max(approval?.retention ?? 0, plan.sessionRetention) : plan.sessionRetention,
       recordSha256: loaded.recordSha256,
     };
   }
