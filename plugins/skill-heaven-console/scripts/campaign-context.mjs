@@ -2649,6 +2649,8 @@ function computeCampaignTraceSeq0Sha256(line0) {
 
 // packages/core/src/retrieval/floor.ts
 var ADMISSION_FLOOR = 27.9867;
+var ADMISSION_COVERAGE = 0.41;
+var COVERAGE_MIN_SCORE = 10;
 var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   floor: ADMISSION_FLOOR,
   policy: "highest threshold admitting >= 0.9 of the gold set",
@@ -2659,7 +2661,29 @@ var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   unanswerableSetRevision: "0fcf0f3b786d",
   calibratedAt: "2026-10-30T16:13:11.049Z",
   meetsG2: false,
-  note: "G2 (>=90% of the unanswerable set refused) is NOT met at a floor that keeps the product usable. The two score distributions overlap: raw BM25F separates them on 93% of pairs, and reaching 90% rejection would cost more than 10% of answerable queries. Recorded as a finding (D8) rather than resolved by moving the threshold. n=20 negatives is also small; expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it."
+  note: "G2 (>=90% of the unanswerable set refused) is NOT met at a floor that keeps the product usable. The two score distributions overlap: raw BM25F separates them on 93% of pairs, and reaching 90% rejection would cost more than 10% of answerable queries. Recorded as a finding (D8) rather than resolved by moving the threshold. n=20 negatives is also small; expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it.",
+  coverage: Object.freeze({
+    coverage: ADMISSION_COVERAGE,
+    minScore: COVERAGE_MIN_SCORE,
+    policy: "lowest coverage threshold whose short-band (<=10 words) unanswerable admission does not exceed the raw floor's long-band (>10 words) unanswerable admission",
+    method: "admit when score >= ADMISSION_FLOOR, or when score / queryCeiling(query) >= coverage and score >= minScore; queryCeiling = sum over query terms of idf(t) * (k1 + 1), unknown terms at maximal idf. Swept 0.20..1.00 in 0.01 steps by `bench/run.ts --calibrate` (ledger results/runs/2026-11-29)",
+    calibratedAt: "2026-11-29T04:42:45.536Z",
+    index: "bench/fixtures/pinned-skill-index.json (gaia.skill-index/v2, 400 docs, generated 2026-10-30)",
+    sets: Object.freeze({
+      gold: "bef70b19e710",
+      goldShort: "9176aceb878b",
+      unanswerable: "0fcf0f3b786d",
+      unanswerableShort: "2e492f4a0f89"
+    }),
+    results: Object.freeze({
+      longBandUnanswerableAdmittedAtFloor: 0.2105,
+      shortGoldAdmitted: 0.8913,
+      shortUnanswerableAdmitted: 0.2083,
+      allGoldAdmitted: 0.8681,
+      allUnanswerableAdmitted: 0.2093
+    }),
+    note: "The raw floor was calibrated on long requests (gold median 27 words, none <= 10). The coverage test leaves every query > 10 words in both historical sets admitted or refused exactly as before; on the short band it moves gold admission from 15/46 to 41/46 and unanswerable admission from 2/24 to 5/24, the same rate the floor already allows on long queries (4/19). The short sets were written by the B1 lane, not drawn from real sessions, and are small (46 + 23): the threshold is one parameter, re-run it when they grow. On the 483-doc live index cached 2026-11-24 the same threshold admits 41/46 short gold and 5/24 short unanswerable."
+  })
 });
 
 // packages/core/src/retrieval/jev-client.ts

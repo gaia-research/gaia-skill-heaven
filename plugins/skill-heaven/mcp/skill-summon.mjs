@@ -17618,14 +17618,33 @@ var Bm25fRanker = class {
     if (named.length > 0) return named;
     return this.#rankFuzzy(query);
   }
+  /**
+   * The most `query` could score against any document: every query term at
+   * BM25 saturation, `Σ idf(t) · (k1 + 1)`. A term the corpus has never seen
+   * keeps its (maximal) idf, so words nothing in the index knows count against
+   * coverage instead of vanishing — a typo or an out-of-corpus topic is not
+   * treated as fully answered. Function words carry little idf, so they move
+   * the ceiling (and the score) very little.
+   */
+  queryCeiling(query) {
+    const { k1 } = this.#params;
+    return tokenizeText(query).reduce((total, term) => total + this.#idf(term) * (k1 + 1), 0);
+  }
   #rankFuzzy(query) {
     const terms = tokenizeText(query);
     if (terms.length === 0) return [];
+    const ceiling = this.queryCeiling(query);
     const scored = [];
     for (const document of this.#documents) {
       const { score, matchedTerms } = this.#score(document, terms);
       if (score > 0) {
-        scored.push({ doc: document.doc, score, matchKind: "ranked", matchedTerms });
+        scored.push({
+          doc: document.doc,
+          score,
+          matchKind: "ranked",
+          matchedTerms,
+          coverage: ceiling > 0 ? score / ceiling : 0
+        });
       }
     }
     scored.sort((left, right) => right.score - left.score || compareIds(left.doc, right.doc));
@@ -17777,6 +17796,8 @@ function compareIds(left, right) {
 
 // packages/core/src/retrieval/floor.ts
 var ADMISSION_FLOOR = 27.9867;
+var ADMISSION_COVERAGE = 0.41;
+var COVERAGE_MIN_SCORE = 10;
 var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   floor: ADMISSION_FLOOR,
   policy: "highest threshold admitting >= 0.9 of the gold set",
@@ -17787,8 +17808,39 @@ var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   unanswerableSetRevision: "0fcf0f3b786d",
   calibratedAt: "2026-10-30T16:13:11.049Z",
   meetsG2: false,
-  note: "G2 (>=90% of the unanswerable set refused) is NOT met at a floor that keeps the product usable. The two score distributions overlap: raw BM25F separates them on 93% of pairs, and reaching 90% rejection would cost more than 10% of answerable queries. Recorded as a finding (D8) rather than resolved by moving the threshold. n=20 negatives is also small; expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it."
+  note: "G2 (>=90% of the unanswerable set refused) is NOT met at a floor that keeps the product usable. The two score distributions overlap: raw BM25F separates them on 93% of pairs, and reaching 90% rejection would cost more than 10% of answerable queries. Recorded as a finding (D8) rather than resolved by moving the threshold. n=20 negatives is also small; expansion (PLAN 1.7) should lift answerable scores without lifting unanswerable ones, and this is re-run after it.",
+  coverage: Object.freeze({
+    coverage: ADMISSION_COVERAGE,
+    minScore: COVERAGE_MIN_SCORE,
+    policy: "lowest coverage threshold whose short-band (<=10 words) unanswerable admission does not exceed the raw floor's long-band (>10 words) unanswerable admission",
+    method: "admit when score >= ADMISSION_FLOOR, or when score / queryCeiling(query) >= coverage and score >= minScore; queryCeiling = sum over query terms of idf(t) * (k1 + 1), unknown terms at maximal idf. Swept 0.20..1.00 in 0.01 steps by `bench/run.ts --calibrate` (ledger results/runs/2026-11-29)",
+    calibratedAt: "2026-11-29T04:42:45.536Z",
+    index: "bench/fixtures/pinned-skill-index.json (gaia.skill-index/v2, 400 docs, generated 2026-10-30)",
+    sets: Object.freeze({
+      gold: "bef70b19e710",
+      goldShort: "9176aceb878b",
+      unanswerable: "0fcf0f3b786d",
+      unanswerableShort: "2e492f4a0f89"
+    }),
+    results: Object.freeze({
+      longBandUnanswerableAdmittedAtFloor: 0.2105,
+      shortGoldAdmitted: 0.8913,
+      shortUnanswerableAdmitted: 0.2083,
+      allGoldAdmitted: 0.8681,
+      allUnanswerableAdmitted: 0.2093
+    }),
+    note: "The raw floor was calibrated on long requests (gold median 27 words, none <= 10). The coverage test leaves every query > 10 words in both historical sets admitted or refused exactly as before; on the short band it moves gold admission from 15/46 to 41/46 and unanswerable admission from 2/24 to 5/24, the same rate the floor already allows on long queries (4/19). The short sets were written by the B1 lane, not drawn from real sessions, and are small (46 + 23): the threshold is one parameter, re-run it when they grow. On the 483-doc live index cached 2026-11-24 the same threshold admits 41/46 short gold and 5/24 short unanswerable."
+  })
 });
+function clearsAdmission(hit, floor, coverage) {
+  if (floor === null || hit.score >= floor) return true;
+  if (coverage === null || hit.coverage === void 0) return false;
+  return hit.coverage >= coverage && hit.score >= COVERAGE_MIN_SCORE;
+}
+function resolveAdmissionCoverage(floor, overrideCoverage) {
+  if (overrideCoverage !== void 0) return overrideCoverage;
+  return floor === ADMISSION_FLOOR ? ADMISSION_COVERAGE : null;
+}
 function resolveAdmissionFloor(index, overrideFloor) {
   if (overrideFloor !== void 0) return overrideFloor;
   if (index.stats.floor !== void 0) return index.stats.floor;
@@ -17804,9 +17856,11 @@ function decide({
   ranked,
   surface = "any",
   source,
-  floor: overrideFloor
+  floor: overrideFloor,
+  coverage: overrideCoverage
 }) {
   const floor = resolveAdmissionFloor(index, overrideFloor);
+  const coverage = resolveAdmissionCoverage(floor, overrideCoverage);
   const filtered = [];
   const eligible = [];
   for (const hit of ranked) {
@@ -17842,7 +17896,7 @@ function decide({
       floor
     };
   }
-  if (floor !== null && top.score < floor) {
+  if (!clearsAdmission(top, floor, coverage)) {
     return noMatchDecision(query, "below_floor", eligible, filtered, floor, source);
   }
   const admitted = eligible.filter((hit) => hit.score >= top.score * BAND);
@@ -17909,7 +17963,7 @@ function suggestionFor(reason, source) {
     case "no_candidates":
       return `No skill in ${where} shares any term with that query. Try naming the repo explicitly: summon(query, source: "owner/repo").`;
     case "below_floor":
-      return `Nothing in ${where} scored above the calibrated relevance floor. The closest candidates are listed with their scores; none of them is a match. Try naming the repo explicitly: summon(query, source: "owner/repo").`;
+      return `Nothing in ${where} cleared the calibrated relevance floor or covered enough of the query. The closest candidates are listed with their scores; none of them is a match. Rephrase once in a different form (a full sentence if this was a short label, a short label or exact owner/name if this was a sentence), or name the repo: summon(query, source: "owner/repo").`;
     case "all_filtered":
       return `Every candidate in ${where} was withheld \u2014 see \`filtered\` for why. Most commonly the skill publishes no installable SKILL.md link.`;
   }
@@ -41196,7 +41250,7 @@ async function summon(service, session, {
 }
 function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
-  const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
+  const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.floor === ADMISSION_FLOOR ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(ADMISSION_COVERAGE * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
   const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
@@ -47237,7 +47291,9 @@ function createSkillSummonMcpServer({
       title: "Summon a skill",
       description: "Materialize the best-matching skill from the configured Skill Tree or flat GitHub fleet. The agent supplies the capability query and optional surface: Heaven admits human-led and unspecified skills, Hell admits model-led and unspecified skills, and `any` admits both lanes; Hell is the default when surface is omitted, and `any` is what an explicit /summon request passes. These are lane filters, not authorization \u2014 whether to call, and what to do with what comes back, is decided under the caller's request and existing permissions; a standing permission exists only if the user's own /skill-hell command gave it. Without it (by default, and under /skill-heaven), a call the user did not ask for uses preview:true and materializes nothing. Source commits and subpaths are validated, payloads are commit-addressed, and real agent configuration is never modified.",
       inputSchema: external_exports.object({
-        query: external_exports.string().min(1).describe("Task or capability to summon a matching skill for."),
+        query: external_exports.string().min(1).describe(
+          "What the skill should do. A plain request or a short label both work; on noMatch, try another form or an exact owner/name."
+        ),
         limit: external_exports.number().int().min(1).optional().describe(
           "How many skills to summon for this gap. No upper cap \u2014 the caller decides the depth."
         ),
