@@ -305,3 +305,11 @@ Done means the product works end to end, not as a prototype.
 
 Items 3 to 5 are Phase C work.
 
+**Nonblocking review items for Phase C** (pi-reviewer on #298, D-089):
+- a summon whose `summoned` event cannot be appended (trace near its size limit) is still delivered;
+- reconnaissance still uses the summon admission floor; summon should show BM25F's ranked
+  alternatives for the agent to pick from (item 4);
+- races that need parallel calls in one session: a summon racing the first plan call, and an old
+  widen form answered after a new campaign is approved;
+- after the first summon of a multi-skill phase, `status` no longer lists the remaining skills.
+

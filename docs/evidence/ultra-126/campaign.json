@@ -2016,6 +2016,13 @@
    "date": "2026-11-30",
    "summary": "Founder rulings after Phase A. F21: keep the session index; the exception is now stated under P3 in the reshape plan (awaitingFounder F21 closed). B1: ambiguous starts (e.g. 'skill-ultra fix') are grilled first by default with a grilling or planning skill, and the Heaven rung low reaches first for grilling and planning skills, which also covers one-word queries; summon shows BM25F's ranked alternatives and the agent recommends one pick plus alternatives using its judgement and the person's preferences; search re-tuning yes, kept small; mcp-client as a near miss is acceptable (context sent); Tree data issues are the Tree's. FD-1 follow-up built in #303 (each phase states its rung). Merge of #298 to main ordered on condition of a pi-reviewer approval; none was on record (#299/#300 were accepted on Sonnet /code-review per D-076 and the e2e runs), so pi-reviewer (Terra high) was started on the whole reshape diff in a visible herdr pane. The Sonnet test pane was exited and closed; its transcripts are kept outside git for a later skill-cost analysis.",
    "source": "founder message 2026-11-30"
+  },
+  {
+   "id": "D-089",
+   "kind": "acceptance",
+   "date": "2026-11-30",
+   "summary": "Founder order: merge #298 to main if pi-reviewer approved. None was on record, so pi-reviewer (Terra high, read-only, visible herdr pane) reviewed the whole reshape diff against main, five rounds. Fixed: the ranking never picks (no plan recorded until every phase names its skills); approved checks survive a redraft (checked under the append lock); a red receipt or an added check without its receipt is refused at intake; the trace refuses appends it could not read back; after an automatic converge the direction returns to the phase's rung; an approved campaign awaiting a redraft keeps its approved retention, never shortened by the draft. Dismissed by the orchestrator's judgement (founder authorized): test-driver and relayed answers (labelled by design); five nonblocking items moved to Phase C (plan §9). Round 5: APPROVE, one nit. #303 folded (7cf86c9). Full suite 2,190 passed, 1 skipped; one timing test (tree-memo) flakes under load and passes alone.",
+   "source": "founder message 2026-11-30; pi-reviewer reports kept outside git"
   }
  ],
  "blockers": [],
