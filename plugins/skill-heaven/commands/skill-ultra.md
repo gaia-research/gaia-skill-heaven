@@ -24,14 +24,15 @@ and the permissions already held, run it with the `campaign` tool:
    short and fuzzy, or a full request; try both if one finds nothing), the
    checks that close work (`acceptanceCommands`, required), what runs on its own, what
    needs the person, and the bounds (`recoverLimit`, `reopenLimit`,
-   `sessionRetention`). Pick skills from what reconnaissance returns; offer an
+   `sessionRetention`). Pick skills from what reconnaissance returns, and call
+   plan again with your picks per phase (`skills`, `[]` for none); offer an
    alternative in plain words when results are close or the person's
    preferences rule out the best fit, and say which you recommend. Print the
    returned plan whole, as your own message.
 2. **Approve.** Call `campaign` with `op: "approve"`. The server asks the person
    in its own form; you cannot approve. On Change, redraft from their words.
 3. **Run.** Call `campaign` with `op: "step"` to report the last unit (pass with
-   a receipt for every acceptance command, fail with a one-line reason and `then: "recover"` or
+   a receipt for every acceptance command on the last unit, fail with a one-line reason and `then: "recover"` or
    `"reopen"`, or needs-person with the question) and get the next one. When a
    phase starts, summon the skills it names (query the skill id).
    - **Explore** (Hell): roam and summon on your own; unplanned summons are fine

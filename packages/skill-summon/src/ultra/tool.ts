@@ -48,7 +48,7 @@ const rawSchema = z
           name: z.string(),
           why: z.string().optional(),
           queries: lines.describe("reconnaissance queries, any form"),
-          skills: z.array(z.union([z.string(), z.object({ id: z.string(), when: z.string().optional(), why: z.string().optional() })])).optional().describe("picked from reconnaissance; default first card per query"),
+          skills: z.array(z.union([z.string(), z.object({ id: z.string(), when: z.string().optional(), why: z.string().optional() })])).optional().describe("picked from reconnaissance; [] picks none; omitted: first card per query"),
           units: lines.optional(),
         }),
       )
@@ -171,8 +171,12 @@ export function nextBody(s: UltraState): { body: string; extra: Record<string, u
     if (summon.length) {
       out.push(`Phase ${unit.phase} starts. Summon its skills now (call summon with the skill id as the query): ${summon.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
     }
+    const checks = [...new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ");
+    const last = !s.units.some((u) => u.id !== unit.id && (u.status === "pending" || u.status === "active" || u.status === "waiting"));
     out.push(
-      `Close it with step outcome pass and receipts for every check, run as written: ${[...new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ")}. Otherwise fail (reason, then recover or reopen) or needs-person (question).`,
+      last
+        ? `This is the last open unit: close it with step outcome pass and receipts for every check, run as written: ${checks}. Otherwise fail (reason, then recover or reopen) or needs-person (question).`
+        : `Close it with step outcome pass when its work is done (receipts are needed only on the last unit: ${checks}). Otherwise fail (reason, then recover or reopen) or needs-person (question).`,
     );
   }
   return {
@@ -255,7 +259,7 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
         const event: UltraEvent = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
         const appended = await appendUltraUnlocked(root, event);
         if (!appended.ok) return respond(op, appended.state, "", {}, appended.error);
-        const body = `${renderUltraPlan(built.plan)}\n---\nReconnaissance found:\n${reconLines(results)}\n\nPrint the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. Then call campaign with op approve: the server asks the person in its own form.`;
+        const body = `${renderUltraPlan(built.plan)}\n---\nReconnaissance found:\n${reconLines(results)}\n\nPrint the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. If your pick differs from the skills above (including none), call plan again with each phase's skills first ([] picks none). Then call campaign with op approve: the server asks the person in its own form.`;
         return respond(op, appended.state, body, { recon: results });
       });
     }

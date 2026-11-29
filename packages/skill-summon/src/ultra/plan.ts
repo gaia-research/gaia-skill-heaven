@@ -88,7 +88,7 @@ export function parsePlanInput(args: Raw):
       goal: string;
       strategy: string;
       alternatives: string;
-      phases: { name: string; why: string; queries: string[]; skills: (string | Raw)[]; units: string[] }[];
+      phases: { name: string; why: string; queries: string[]; skills: (string | Raw)[] | null; units: string[] }[];
       automatic: string[];
       humanOnly: string[];
       acceptanceCommands: string[];
@@ -110,7 +110,7 @@ export function parsePlanInput(args: Raw):
     const queries = strs(p.queries);
     if (queries.length === 0) return { ok: false, error: `Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).` };
     const units = strs(p.units);
-    phases.push({ name, why: str(p.why), queries, skills: Array.isArray(p.skills) ? (p.skills as (string | Raw)[]) : [], units: units.length ? units : [name] });
+    phases.push({ name, why: str(p.why), queries, skills: Array.isArray(p.skills) ? (p.skills as (string | Raw)[]) : null, units: units.length ? units : [name] });
   }
   const bound = (key: string): number | string => {
     const v = args[key];
@@ -132,8 +132,8 @@ export function parsePlanInput(args: Raw):
 
 /**
  * Build the plan from the input and reconnaissance. A phase's skills are the
- * ones the agent chose from what reconnaissance returned, or by default the
- * first card of each of its queries.
+ * ones the agent chose from what reconnaissance returned (an empty list means
+ * it chose none), or, when it gave no list, the first card of each query.
  */
 export function buildPlan(
   input: Extract<ReturnType<typeof parsePlanInput>, { ok: true }>,
@@ -152,7 +152,7 @@ export function buildPlan(
       if (!card || skills.some((k) => k.id === id)) return;
       skills.push({ id, when: when || p.name, why: why || card.about, humanLed: card.lane === "human-led" });
     };
-    if (p.skills.length) {
+    if (p.skills) {
       for (const s of p.skills) {
         const id = typeof s === "string" ? s.trim() : str(s.id);
         if (!seen.has(id)) {

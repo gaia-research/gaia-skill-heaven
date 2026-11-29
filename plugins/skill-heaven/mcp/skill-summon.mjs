@@ -13621,9 +13621,10 @@ function applyStep(s0, step) {
       if (unit.status !== "active") return fail(`Unit ${unit.id} is not in progress (${unit.status}).`);
       const required2 = [.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...plan.acceptanceCommands])];
       const receipts = step.receipts ?? [];
-      const missing = required2.filter((c) => !receipts.some((r) => r.command === c));
+      const closesWork = !s.units.some((u) => u.id !== unit.id && (u.status === "pending" || u.status === "active" || u.status === "waiting"));
+      const missing = closesWork ? required2.filter((c) => !receipts.some((r) => r.command === c)) : [];
       if (missing.length) {
-        return fail(`A pass needs a receipt for every check, run as written; missing: ${missing.map((c) => `\`${c}\``).join(", ")}.`);
+        return fail(`The last unit's pass closes the work, so it needs a receipt for every check, run as written; missing: ${missing.map((c) => `\`${c}\``).join(", ")}.`);
       }
       const red = receipts.find((r) => required2.includes(r.command) && r.exitCode !== 0);
       if (red) return fail(`\`${red.command}\` exited ${red.exitCode}; that is a fail, not a pass.`);
@@ -30640,7 +30641,7 @@ function parsePlanInput(args) {
     const queries = strs(p.queries);
     if (queries.length === 0) return { ok: false, error: `Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).` };
     const units = strs(p.units);
-    phases.push({ name, why: str(p.why), queries, skills: Array.isArray(p.skills) ? p.skills : [], units: units.length ? units : [name] });
+    phases.push({ name, why: str(p.why), queries, skills: Array.isArray(p.skills) ? p.skills : null, units: units.length ? units : [name] });
   }
   const bound = (key) => {
     const v = args[key];
@@ -30679,7 +30680,7 @@ function buildPlan(input, recon, notes, known) {
       if (!card || skills.some((k) => k.id === id)) return;
       skills.push({ id, when: when || p.name, why: why || card.about, humanLed: card.lane === "human-led" });
     };
-    if (p.skills.length) {
+    if (p.skills) {
       for (const s of p.skills) {
         const id = typeof s === "string" ? s.trim() : str(s.id);
         if (!seen.has(id)) {
@@ -30731,7 +30732,7 @@ var rawSchema = external_exports.object({
       name: external_exports.string(),
       why: external_exports.string().optional(),
       queries: lines.describe("reconnaissance queries, any form"),
-      skills: external_exports.array(external_exports.union([external_exports.string(), external_exports.object({ id: external_exports.string(), when: external_exports.string().optional(), why: external_exports.string().optional() })])).optional().describe("picked from reconnaissance; default first card per query"),
+      skills: external_exports.array(external_exports.union([external_exports.string(), external_exports.object({ id: external_exports.string(), when: external_exports.string().optional(), why: external_exports.string().optional() })])).optional().describe("picked from reconnaissance; [] picks none; omitted: first card per query"),
       units: lines.optional()
     })
   ).optional(),
@@ -30828,8 +30829,10 @@ ${summary}`, extra: { summary } };
     if (summon2.length) {
       out.push(`Phase ${unit.phase} starts. Summon its skills now (call summon with the skill id as the query): ${summon2.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
     }
+    const checks = [.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ");
+    const last = !s.units.some((u) => u.id !== unit.id && (u.status === "pending" || u.status === "active" || u.status === "waiting"));
     out.push(
-      `Close it with step outcome pass and receipts for every check, run as written: ${[.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ")}. Otherwise fail (reason, then recover or reopen) or needs-person (question).`
+      last ? `This is the last open unit: close it with step outcome pass and receipts for every check, run as written: ${checks}. Otherwise fail (reason, then recover or reopen) or needs-person (question).` : `Close it with step outcome pass when its work is done (receipts are needed only on the last unit: ${checks}). Otherwise fail (reason, then recover or reopen) or needs-person (question).`
     );
   }
   return {
@@ -30912,7 +30915,7 @@ ${reconLines(results)}`, { recon: results }, built.error);
 Reconnaissance found:
 ${reconLines(results)}
 
-Print the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. Then call campaign with op approve: the server asks the person in its own form.`;
+Print the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. If your pick differs from the skills above (including none), call plan again with each phase's skills first ([] picks none). Then call campaign with op approve: the server asks the person in its own form.`;
         return respond(op, appended.state, body, { recon: results });
       });
     }
