@@ -86,7 +86,7 @@ export async function reconnoitre(
       .map((a) => ({
         id: a.id,
         name: a.name,
-        lane: classifyCardLane({ doc: docs.get(a.id) ?? null }),
+        lane: classifyCardLane({ doc: docs.get(a.id) ?? null, arbor: a.arbor }),
         about: short(a.about),
         ...(a.admitted ? {} : { notAdmitted: true }),
       }));

@@ -123,6 +123,7 @@ const summonOutputSchema = z.object({
     about: z.string(),
     admitted: z.boolean(),
     withheld: z.string().optional(),
+    arbor: z.unknown().optional(),
   })),
   margin: z.number(),
   skipped: z.array(z.unknown()),

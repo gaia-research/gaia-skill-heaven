@@ -29416,7 +29416,7 @@ async function summon(service, session, {
   );
   const disclosures = disclosureById(decision, trimmedQuery);
   const admittedIds = new Set(decision.admitted.map((hit) => hit.doc.id));
-  const alternativesAfter = (shown) => rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered);
+  const alternativesAfter = (shown) => rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered).map((alt) => preview ? { ...alt, arbor: arborFor(alt.id) } : alt);
   const { publication, identity, readPath: arborReadPath } = typeof service.resolveArbor === "function" ? await service.resolveArbor(resolved) : await resolveArborForIndex(resolved);
   const linkById = new Map(
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null])
@@ -29564,6 +29564,8 @@ async function summon(service, session, {
         const refused = decision.admitted[0]?.doc;
         return {
           ...noMatchOutcome(),
+          // The refused candidate was tried: it is in skipped, not offered again.
+          alternatives: alternativesAfter(refused ? [refused.id] : []),
           margin: decision.admitted.length > 0 ? decision.margin : 0,
           skipped: refused ? [{
             id: refused.id,
@@ -30680,7 +30682,7 @@ async function reconnoitre(service, session, queries) {
     const alternatives = (outcome.alternatives ?? []).filter((a) => !a.withheld && !admitted.some((c) => c.id === a.id)).map((a) => ({
       id: a.id,
       name: a.name,
-      lane: classifyCardLane({ doc: docs.get(a.id) ?? null }),
+      lane: classifyCardLane({ doc: docs.get(a.id) ?? null, arbor: a.arbor }),
       about: short2(a.about),
       ...a.admitted ? {} : { notAdmitted: true }
     }));
@@ -34333,7 +34335,8 @@ var summonOutputSchema = external_exports.object({
     name: external_exports.string(),
     about: external_exports.string(),
     admitted: external_exports.boolean(),
-    withheld: external_exports.string().optional()
+    withheld: external_exports.string().optional(),
+    arbor: external_exports.unknown().optional()
   })),
   margin: external_exports.number(),
   skipped: external_exports.array(external_exports.unknown()),

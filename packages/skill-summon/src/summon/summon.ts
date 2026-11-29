@@ -174,6 +174,8 @@ export type RankedAlternative = {
   admitted: boolean;
   /** Set when the requested surface withholds it. */
   withheld?: string | undefined;
+  /** On a preview only: the same Arbor report a previewed card carries, so lanes are read alike. */
+  arbor?: ArborSubjectReport | undefined;
 };
 
 /** How many ranked alternatives a summon shows. */
@@ -445,8 +447,11 @@ export async function summon(
   );
   const disclosures = disclosureById(decision, trimmedQuery);
   const admittedIds = new Set(decision.admitted.map((hit) => hit.doc.id));
+  // Called only after arborFor below is defined. A preview attaches each alternative's Arbor
+  // report, as previewed cards have, so reconnaissance classifies lanes from the same evidence.
   const alternativesAfter = (shown: Iterable<string>) =>
-    rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered);
+    rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered).map((alt) =>
+      preview ? { ...alt, arbor: arborFor(alt.id) } : alt);
 
   // Arbor is consumed AFTER the decision is made, and it feeds nothing back
   // into scoring or ordering: `decision.admitted` is already fixed above and
@@ -642,6 +647,8 @@ export async function summon(
         const refused = decision.admitted[0]?.doc;
         return {
           ...noMatchOutcome(),
+          // The refused candidate was tried: it is in skipped, not offered again.
+          alternatives: alternativesAfter(refused ? [refused.id] : []),
           margin: decision.admitted.length > 0 ? decision.margin : 0,
           skipped: refused
             ? [{
