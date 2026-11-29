@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "reshape drafted 2026-11-29 (D-083) after proof run 2 (D-082, INCOMPLETE 6 of 13); awaiting founder rulings R6, R7, R9 and the variant rule",
+ "status": "reshape ruled 2026-11-29 (D-083, D-084); Phase B (smallest controller) starting",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -1945,6 +1945,25 @@
    "terra": null,
    "outcome": "Draft plan opened for the founder's review; nothing built.",
    "risk": "R6 changes D-010 (multiplexer refusal). Kept: an answer made by an agent or a test driver is labelled as such and never counted as the person's."
+  },
+  {
+   "id": "D-084",
+   "kind": "founder",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "plan",
+   "problem": "The five open calls in the reshape plan (§8): rewrite or carve (R9), retire proof-check (R7), allow herdr (R6), the floor and query form (R8), and how variants work.",
+   "options": [
+    "the planner's recommendations",
+    "the founder's own answers"
+   ],
+   "selected": "R9: whichever is faster, so write the controller fresh. R7: retire proof-check; the full supervised run happens in the polish session, and until then automated tests with the cswap test account are authorized only in a visible herdr split pane, with an agent of the orchestrator's choice. R6: allow herdr; the founder's own session comes at the end of the polish run. R8: fix the floor, and let the Ultra agent call summon with the query form that works best, fuzzy or long; testing tunes both retrieval settings and the agent's instructions; done when the person never needs to know whether to query short or long. Variants: not suite-only and not a selector; origin skills by default; the agent offers an alternative in plain words in the plan and in native questions when queries come back near-tied or a preference (for example no gstack) conflicts with the best fit, and recommends its own pick; no added tooling.",
+   "reason": "Founder rulings, 2026-11-29.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Plan §2, §4, §5, §6, §7 and §8 updated; Phase B may start.",
+   "risk": "R8 changes the admission floor, a retrieval policy the founder has now directed; tuning must keep INV-U3 (scores never become campaign events)."
   }
  ],
  "blockers": [],

@@ -1,12 +1,11 @@
 # Skill Ultra reshape: a skill-first campaign controller (#126)
 
-**Status:** DRAFT for the founder, 2026-11-29. Nothing here is built. The rulings in §4 marked
-*to confirm* are the founder's to make.
+**Status:** RULED, 2026-11-29. The founder answered every open call (§8, D-084). Phase B may start.
 **Tracks:** [#126](https://github.com/gaia-research/skill-heaven/issues/126).
 **Builds on:** `2026-11-15-skill-ultra-campaign-126.md` (the execution plan). This document replaces
 that plan's design (§2, §5), its unit list (§7) and its definition of done (§8). It keeps the
 founder decisions and invariants listed in §3. The ledger of record stays
-`docs/evidence/ultra-126/campaign.json` (D-081 to D-083 record this reshape).
+`docs/evidence/ultra-126/campaign.json` (D-081 to D-084 record this reshape).
 
 ---
 
@@ -80,8 +79,16 @@ agent work.
   For a 100-issue goal, the plan is an abstract pattern (resolve → review → loop), not 100 small
   plans. It names real skills, for example `obra/superpowers` to plan and execute and `t3dotgg/sol-loop`
   for reviews. Skills carry engineering practice a general agent can miss.
-- **Variations are part of approval.** When the Tree has more than one fitting suite, the plan
-  offers variants (for example `obra/superpowers` or `garrytan/gstack`). The person picks one.
+- **Alternatives are offered in plain words, not through a selector** (founder ruling,
+  2026-11-29, D-084). By default the agent reaches for the origin skills. It offers an alternative
+  in two cases:
+  - its queries come back with near-ties;
+  - the person has preferences (for example "no gstack"), but a skill they excluded is clearly
+    the best fit for part of the work.
+
+  The agent says so naturally, in the plan and in its native questions, and recommends its own
+  pick. Suites are one source of candidates, not the unit of choice. No variant tooling is
+  built; the harness's own plan and question dialog carry it.
 - **Judgement stays with the agent.** When a suite's workflow doesn't fit an issue, the agent uses
   only the part that does, and composes its own mix on the fly.
 - **Automatic by default.** The agent drafts amendments from what the person says and from what it
@@ -137,14 +144,14 @@ earlier), the 2026-11-15 rulings (FD-0 to FD-10) and #126's invariants. The resh
 | # | Today | After the reshape | Ruling |
 |---|---|---|---|
 | R1 | A JSON charter rendered as a 13-section block inside a tool result, which the harness truncates | **One plan in plain language** (`plan.md` in the session directory), printed whole by the agent as its own message, with a short machine part (`plan.json`: phases, skills per phase, what runs on its own, what needs the person, bounds) | founder direction |
-| R2 | An elicitation form full of hashes, channel and attribution text | **One plain approval:** "Start this plan with variant B? Approve · Change · Stop". The digest is recorded in the trace and never shown | founder direction |
-| R3 | Each amendment returns the campaign to DECISIONS and waits for a new `decide` | **Agent-drafted amendments.** A change inside the approved plan (reorder, swap a skill within the chosen suite, tighten) is applied and noted without stopping. Only a widening asks: a new human-only action, a new human-led skill, or scope beyond the goal | founder direction |
+| R2 | An elicitation form full of hashes, channel and attribution text | **One plain approval:** "Start this plan? Approve · Change · Stop". The digest is recorded in the trace and never shown | founder direction |
+| R3 | Each amendment returns the campaign to DECISIONS and waits for a new `decide` | **Agent-drafted amendments.** A change inside the approved plan (reorder, swap a skill for the same job, tighten) is applied and noted without stopping. Only a widening asks: a new human-only action, a new human-led skill, or scope beyond the goal | founder direction |
 | R4 | Mode is a state name in a digest (`effective=med`) | **Converge or explore is visible at every step**, in the agent's status line and every campaign result. Converge asks through the harness's native question dialog; explore summons on its own | founder direction |
 | R5 | A unit reported `needs-human` is parked silently | **A unit that needs the person becomes a converge question**, batched with others, asked at once | founder direction |
-| R6 | The server refuses decisions under herdr or tmux (D-010) | **herdr is allowed.** The environment is recorded, not refused. Rule kept: an answer made by an agent or a test driver is labelled as such, and never counted as the person's | *to confirm* (founder said "use herdr") |
-| R7 | The 13-step `proof-check` gate | **The founder's acceptance run (§6) is the gate.** The trace stays as evidence; `proof-check.mjs` and its fixtures are retired | *to confirm* |
-| R8 | Reconnaissance sends issue-title labels | **Reconnaissance asks per phase, in natural requests** ("plan and execute a multi-step implementation with review checkpoints") and returns **suite cards** when a suite's hub matches. The floor stays as it is unless #296 decides otherwise | phrasing: ours; floor: *founder* (#296) |
-| R9 | 20,481 lines of campaign source | **A new, smallest controller** written to this spec. It reuses what is proven (session re-attach, summon preview, the fold-over-trace engine pattern, the human-led gate) and deletes the rest in the same series (`git rm`, history kept) | *to confirm* |
+| R6 | The server refuses decisions under herdr or tmux (D-010) | **herdr is allowed.** The environment is recorded, not refused. Rule kept: an answer made by an agent or a test driver is labelled as such, and never counted as the person's | founder, D-084 |
+| R7 | The 13-step `proof-check` gate | **Retired.** `proof-check.mjs` and its fixtures go. Until the polish session, automated tests are the check (§6); the founder's own supervised run closes the polish session | founder, D-084 |
+| R8 | Reconnaissance sends issue-title labels against a floor calibrated on long requests | **Retrieval and the agent adapt, the person doesn't.** Fix the floor so short and long queries are both judged fairly. The Ultra agent calls `summon` with whatever query form fits (short and fuzzy, or a full request), and may try both. Tuning covers both sides: retrieval settings and the Ultra agent's instructions. Done when the person prompts the way they want and never needs to know whether to query short or long | founder, D-084 |
+| R9 | 20,481 lines of campaign source | **A new, smallest controller** written to this spec (the faster route). It reuses what is proven (session re-attach, summon preview, the fold-over-trace engine pattern, the human-led gate) and deletes the rest in the same series (`git rm`, history kept) | founder, D-084 ("whichever is faster") |
 
 **Approval paths.** Approval keeps design rule 3 of the old plan: the agent has no tool that
 approves. The one approval and any widening come through the server's own form, which only the
@@ -166,14 +173,14 @@ PLANNING ──approve──► RUNNING ──► DONE
 
 **Operations**
 - **`plan`** (agent):
-  - runs reconnaissance per phase and per suite;
-  - writes `plan.md` and `plan.json` with the variants;
+  - runs reconnaissance per phase, in whatever query form fits;
+  - writes `plan.md` and `plan.json`; any alternative is a sentence in `plan.md`, not a field;
   - returns the plan text for the agent to print whole.
-- **`approve`** (the person, through the server's form): once, picking a variant. **`widen`** works
-  the same way, and is rare.
+- **`approve`** (the person, through the server's form): once. **`widen`** works the same way,
+  and is rare. Choosing between skills happens in the plan text and the native question dialog.
 - **`step`** (agent): one call to report the last unit's outcome, change mode or amend inside the
   envelope, and get the next unit. It returns a one-line digest (`Ultra · explore · phase 2/4 ·
-  unit 7/31 · gstack/review summoned`).
+  unit 7/31 · t3dotgg/sol-loop summoned`).
 - **`status`** (anyone): read-only.
 
 **Kept from today:** the fold over an append-only trace (pure engine), session-only life with
@@ -193,41 +200,48 @@ digest back after compaction.
 - tests that cover behaviour rather than restating evidence;
 - standing dose not above 1,526.
 
-## 6. Acceptance (the finish gate for the merge)
+## 6. Checks before the merge, and the run that closes the product
 
-The founder runs it in **herdr**, in a Claude Code session on the **separate test account
-switched in with cswap** (approved for testing, 2026-11-29). The test session loads the build for that session
-only (`--plugin-dir`), in its own folder, so nothing shared is installed or changed.
+**Until the polish session: automated tests only** (founder, D-084).
+- The orchestrator's agent of choice drives the scenario below in a **visible herdr split pane**,
+  in a Claude Code session on the **separate test account switched in with cswap**. Running it
+  any other way is not authorized.
+- The session loads the build for that session only (`--plugin-dir`), in its own folder. Nothing
+  shared is installed or changed; cswap accounts share plugins, settings and memory with the main
+  account.
+- Answers the driver types are marked `test-driver`, and never counted as the founder's.
+- The scenario runs on every controller PR before review.
+
+**The scenario**
 
 1. `/skill-ultra <real goal>`. Within the first turn, the whole plan is on screen and readable:
    - the strategy and the loop it repeats;
    - phases, with the skills for each phase, when they come in and why;
-   - at least two variants when the Tree has two fitting suites;
+   - an alternative in plain words, when there are near-ties or a preference conflicts with the
+     best fit;
    - what runs on its own, and what needs the person.
-2. The founder approves once and picks a variant. No hashes on screen.
-3. Each phase summons the skills the plan named, from the Tree, when that phase starts.
+2. One approval. No hashes on screen.
+3. Each phase summons the skills the plan named, from the Tree, when that phase starts. The goal
+   is prompted in the person's own words; no query-length coaching.
 4. The mode is visible throughout. Explore summons on its own; converge asks a few questions at a
    time in the native dialog.
-5. The founder changes something in plain words mid-run. The agent amends and keeps going; only
-   a widening asks.
+5. A change in plain words mid-run: the agent amends and keeps going; only a widening asks.
 6. A failing unit recovers or reopens with a one-line reason.
 7. `/compact`, and later `/exit` and resume: the campaign carries on by itself.
 8. It ends DONE or STOPPED, with a summary: what got done, what waits on the person, which skills
    were used and where.
-9. **The founder's verdict is the gate.** The trace is kept as evidence; no transcript or private
-   path is committed.
 
-**Automated end-to-end test** (orchestrator, during the build):
-- the same scenario in a herdr pane on the same account;
-- answers marked `test-driver`, never counted as the founder's;
-- run on every controller PR before review.
+The trace is kept as evidence; no transcript or private path is committed.
+
+**The founder's supervised run** comes at the end of the polish session (Phase C), in the
+founder's own session. Their verdict closes #126.
 
 ## 7. Phases to the finish line
 
 **Phase A: reconcile**
-- This plan approved, and ledger D-081 to D-083 recorded.
+- This plan ruled, and ledger D-081 to D-084 recorded.
 - A reconciliation table: every 2026-11-15 ruling and campaign decision (FD-0 to FD-10, D-001 to
-  D-083) marked kept, superseded or retired, with the reason.
+  D-084) marked kept, superseded or retired, with the reason.
 - A lexicon delta prepared for `gaia-research`, for the founder to merge:
   - the `ultra` and `/skill-ultra` entries stop saying "heuristics not built" only when Phase C
     lands;
@@ -238,33 +252,35 @@ only (`--plugin-dir`), in its own folder, so nothing shared is installed or chan
 
 | Unit | What | Depends on |
 |---|---|---|
-| B1 | Reach for Ultra: natural-request phrasing per phase, suite cards from `suiteComponents` | — |
+| B1 | Reach that adapts: fix the floor so short and long queries are judged fairly (#296), and tune it with the Ultra agent's query instructions until query form stops mattering to the person | — |
 | B2 | Engine and store: states, trace, resume (re-uses the proven re-attach) | — |
-| B3 | `plan`: reconnaissance per phase and suite → `plan.md`, `plan.json`, variants; printed whole | B1, B2 |
+| B3 | `plan`: reconnaissance per phase → `plan.md`, `plan.json`; alternatives in plain words; printed whole | B1, B2 |
 | B4 | `approve` and `widen`: one plain form; herdr allowed and recorded (R6) | B2 |
 | B5 | `step`: run loop, modes, converge questions, recover and reopen, digest line | B2, B4 |
-| B6 | The test harness: herdr + the cswap test account + `--plugin-dir` + own folder; the automated scenario | B3–B5 |
+| B6 | The test harness: visible herdr split pane + the cswap test account + `--plugin-dir` + own folder; the automated scenario | B3–B5 |
 | B7 | Remove the old campaign code, checker, fixtures and evidence-only tests; update the command text | B5, B6 |
 
-The gate for the merge is the founder's acceptance run (§6) on the B7 build.
+The gate for the merge is the automated scenario (§6) passing on the B7 build, plus review.
 
 **Phase C: the polish session → the finished product**
 - the Console and statusline show the mode;
 - site and command copy say what is now true;
 - `CONTROL-PLANE.md` and `STEERING.md` are rewritten to match;
-- #296 floor decisions, #208, F21;
+- #208 and F21;
+- the founder's supervised run (§6), which closes #126;
 - the lexicon delta lands.
 
 Done means the product works end to end, not as a prototype.
 
-## 8. Open for the founder
+## 8. Founder rulings (2026-11-29, D-084)
 
-1. **R9:** write the smallest controller fresh and delete the old one (recommended), or carve the
-   old one down.
-2. **R7:** retire `proof-check` and the 13-step gate in favour of the acceptance run (recommended).
-3. **R6:** allow herdr and record it (recommended). The rule that agent or test-driver answers are
-   never counted as the person's stays.
-4. **R8 / #296:** ship phrasing and suite cards first, and leave the floor as it is (recommended),
-   or decide the floor now.
-5. **Variants:** offered only when the Tree has two or more fitting suites, with the agent's
-   recommended one first (recommended).
+1. **R9:** "whichever is faster", so write the controller fresh and delete the old one.
+2. **R7:** retire `proof-check`. The full supervised run happens in the polish session. Until then,
+   automated tests with the cswap test account are authorized **only in a visible herdr split
+   pane**, with an agent of the orchestrator's choice.
+3. **R6:** allow herdr. The founder's own session happens at the end of the polish run.
+4. **R8:** retrieval today is built around a single summon. Fix the floor, and let the agent
+   running Ultra call `summon` with the query form that works best, fuzzy or long. Testing tunes
+   both sides. Done when the person uses Ultra without knowing whether to query short or long:
+   the agent and the tool adapt.
+5. **Alternatives, not suite variants:** see §2. No variant tooling; use what the harness has.
