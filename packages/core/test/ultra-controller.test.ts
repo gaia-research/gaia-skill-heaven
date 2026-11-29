@@ -178,6 +178,14 @@ describe("Skill Ultra controller: verification closes work (INV-U15)", () => {
     expect(run([...approved(), step({ outcome: "pass" }), step({ outcome: "pass" }), step(pass)]).state).toBe(UltraStates.done);
   });
 
+  it("a field that needs an outcome is refused without one, never dropped silently", () => {
+    const s = run([...approved(), step({ outcome: "pass" })]);
+    expect(refuse(s, step({ reopen: "u1", reason: "re-check it" }))).toMatch(/reopen goes with an outcome/);
+    expect(refuse(s, step({ receipts: [{ command: "npm test", exitCode: 0 }] }))).toMatch(/receipts goes with an outcome/);
+    const reopened = run([...approved(), step({ outcome: "pass" }), step({ outcome: "fail", then: "reopen", reopen: "u1", reason: "re-check it" })]);
+    expect(reopened.units[0]?.status).not.toBe("done");
+  });
+
   it("a plan without acceptance commands is refused", () => {
     expect(refuse(initialUltraState(), { type: "plan", plan: plan({ acceptanceCommands: [] }), planSha256: "x" })).toMatch(/acceptanceCommands/);
   });
