@@ -19,7 +19,7 @@ import type {
   SkillReceipt,
   SummonEvent,
 } from "./model.js";
-import { readingRung } from "./model.js";
+import { directionWord, readingRung } from "./model.js";
 import { sanitizeDisplay } from "./sanitize.js";
 import {
   eventLines,
@@ -405,7 +405,7 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
     controller.kind === "reported"
       ? [
           sanitizeDisplay(controller.state, 24),
-          controller.mode ?? null,
+          controller.mode ? directionWord(controller.mode) : null,
           controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
           controller.progress
             ? `${controller.progress.completed}/${controller.progress.total}`

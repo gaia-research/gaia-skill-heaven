@@ -24,6 +24,7 @@ import {
   statusLevels,
   toPlain,
   type ColorDepth,
+  type Controller,
   type Segment,
   type SkillHeavenStatus,
   type StatusMode,
@@ -74,6 +75,8 @@ export interface SummonSessionFacts {
   summons: number | null;
   /** the most recent materialized skill's name */
   lastArrival: string | null;
+  /** a running Skill Ultra campaign's reported status (its direction shows as a word); absent = none */
+  controller?: Controller | null;
 }
 
 export interface StatuslineOptions {
@@ -184,7 +187,7 @@ export function renderStatusline(
     skills: session?.skills ?? null,
     summons: session?.summons ?? null,
     lastArrival: session?.lastArrival ?? null,
-    controller: { kind: "not-selected" },
+    controller: session?.controller ?? { kind: "not-selected" },
     summonTool: "unknown",
   };
   const columns = options.columns !== undefined && options.columns > 0 ? options.columns : undefined;

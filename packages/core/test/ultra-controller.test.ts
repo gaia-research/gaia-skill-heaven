@@ -12,6 +12,7 @@ import {
   ultraPlanProblem,
   ultraControllerStatus,
   ultraDigest,
+  ultraDirectionWord,
   ultraSummary,
   UltraStates,
   type UltraEvent,
@@ -86,7 +87,7 @@ describe("Skill Ultra controller: states", () => {
     expect(s.state).toBe(UltraStates.running);
     expect(s.mode).toBe("explore");
     expect(s.units.find((u) => u.status === "active")?.id).toBe("u1");
-    expect(ultraDigest(s)).toBe("Ultra · explore · phase 1/2 · unit 1/3 · approved");
+    expect(ultraDigest(s)).toBe("Ultra · exploring · phase 1/2 · unit 1/3 · approved");
   });
 
   it("a step before approval is refused, and approval binds the plan it was shown", () => {
@@ -233,7 +234,7 @@ describe("Skill Ultra controller: the person is asked, never parked (R5)", () =>
     expect(s.state).toBe(UltraStates.running);
   });
 
-  it("relayed answers put units back first, carrying the answer, and the mode returns to explore", () => {
+  it("relayed answers put units back first, carrying the answer, and the direction returns to exploring", () => {
     const s = run([
       ...approved(),
       step({ outcome: "needs-person", question: "Which branch?" }),
@@ -312,11 +313,21 @@ describe("Skill Ultra controller: recover and reopen are explicit and bounded (I
   });
 });
 
-describe("Skill Ultra controller: modes, widening and skills", () => {
-  it("hold waits: no unit starts until the mode changes", () => {
+describe("Skill Ultra controller: direction, widening and skills", () => {
+  it("says direction in words to a person, never mode, and keeps the internal field", () => {
+    const s = run([...approved(), step({ mode: "converge" })]);
+    expect(s.mode).toBe("converge");
+    expect(s.last).toMatch(/direction converging/);
+    expect(ultraDigest(s)).toMatch(/^Ultra · converging · phase/);
+    expect(ultraDigest(s)).not.toMatch(/\bmode\b/);
+    expect(ultraDirectionWord("explore")).toBe("exploring");
+    expect(ultraDirectionWord("hold")).toBe("on hold");
+  });
+
+  it("hold waits: no unit starts until the direction changes", () => {
     const s = run([...approved(), step({ mode: "hold" }), step(pass)]);
     expect(s.units.some((u) => u.status === "active")).toBe(false);
-    expect(ultraDigest(s)).toContain("Ultra · hold");
+    expect(ultraDigest(s)).toContain("Ultra · on hold");
     expect(run([...approved(), step({ mode: "hold" }), step(pass), step({ mode: "explore" })]).units.find((u) => u.status === "active")?.id).toBe("u2");
   });
 
@@ -354,10 +365,10 @@ describe("Skill Ultra controller: modes, widening and skills", () => {
       { skill: "obra/writing-plans", unit: "u1", phase: 1, planned: true },
       { skill: "x/extra", unit: "u1", phase: 1, planned: false },
     ]);
-    expect(ultraDigest(s)).toBe("Ultra · explore · phase 1/2 · unit 1/3 · obra/writing-plans, x/extra summoned");
+    expect(ultraDigest(s)).toBe("Ultra · exploring · phase 1/2 · unit 1/3 · obra/writing-plans, x/extra summoned");
   });
 
-  it("controller status carries the mode for the Console and statusline", () => {
+  it("controller status carries the direction for the Console and statusline", () => {
     expect(ultraControllerStatus(run([...approved(), step({ mode: "converge" })]))).toEqual({
       schema: "skill-heaven/controller-status/v1",
       state: "RUNNING",
@@ -413,10 +424,10 @@ describe("phase rungs (FD-1, D-087)", () => {
   it("entering a phase takes its rung's direction, and the digest shows the rung", () => {
     const first = run(approved(ruled()));
     expect(first.mode).toBe("explore");
-    expect(ultraDigest(first)).toMatch(/^Ultra · explore · phase 1\/2 at high · unit 1\/3/);
+    expect(ultraDigest(first)).toMatch(/^Ultra · exploring · phase 1\/2 at high · unit 1\/3/);
     const second = run([...approved(ruled()), step(pass)]);
     expect(second.mode).toBe("converge");
-    expect(ultraDigest(second)).toMatch(/^Ultra · converge · phase 2\/2 at med · unit 2\/3/);
+    expect(ultraDigest(second)).toMatch(/^Ultra · converging · phase 2\/2 at med · unit 2\/3/);
   });
 
   it("after an automatic converge ends, the direction goes back to the phase's rung", () => {
@@ -430,7 +441,7 @@ describe("phase rungs (FD-1, D-087)", () => {
   it("a log recorded before rungs still replays, with no rung shown", () => {
     const old = run([...approved(), step(pass)]);
     expect(old.mode).toBe("explore");
-    expect(ultraDigest(old)).toMatch(/^Ultra · explore · phase 2\/2 · unit 2\/3/);
+    expect(ultraDigest(old)).toMatch(/^Ultra · exploring · phase 2\/2 · unit 2\/3/);
   });
 
   it("plan.md and plan.json show each phase's rung and the direction read from it", () => {

@@ -89,7 +89,7 @@ test("installed hook emits nothing without a campaign, on other sources, or for 
   expect(await campaignContextOutput({ ...live, source: "resume", sessionId: SID, env: { CLAUDE_CODE_SESSION_ID: "other" } })).toBe("");
 });
 
-test("a running campaign gets its digest with the mode and the step note on compact and resume; nothing is written", async () => {
+test("a running campaign gets its digest with the direction and the step note on compact and resume; nothing is written", async () => {
   const { tempRoot, root } = await fixture(RUNNING);
   const state = (await loadUltra(root)).state;
   for (const source of ["compact", "resume"] as const) {
@@ -100,17 +100,17 @@ test("a running campaign gets its digest with the mode and the step note on comp
     const [digest, note, ...rest] = injected.split("\n\n");
     expect(rest).toEqual([]);
     expect(digest).toBe(ultraDigest(state));
-    expect(digest).toMatch(/^Ultra · explore · phase 1\/1 · unit 1\/2/);
+    expect(digest).toMatch(/^Ultra · exploring · phase 1\/1 · unit 1\/2/);
     expect(note).toBe(campaignNote(source, state));
     expect(note).toContain("op step");
-    expect(note).toContain("mode explore");
+    expect(note).toContain("direction exploring");
     expect(authorityHits(injected)).toEqual([]);
   }
 });
 
-test("the note follows the mode, and a planning campaign is pointed at approval", async () => {
+test("the note follows the direction, and a planning campaign is pointed at approval", async () => {
   const converge = await fixture([...RUNNING, { type: "step", step: { mode: "converge" }, relayed: BY }]);
-  expect(context(runHook(converge.tempRoot, "compact"))).toMatch(/Ultra · converge[\s\S]*mode converge: ask the person a few questions at a time/);
+  expect(context(runHook(converge.tempRoot, "compact"))).toMatch(/Ultra · converging[\s\S]*direction converging: ask the person a few questions at a time/);
   const planning = await fixture();
   const injected = context(runHook(planning.tempRoot, "resume"));
   expect(injected).toMatch(/^Ultra · planning · plan ready, waiting for your approval\n\n\[Skill Ultra\]/);
@@ -174,7 +174,7 @@ test("the console's disclosed reads and notes match what the hook does", () => {
   const entry = claude.console.trust.find((e) => e.id === "skill-heaven-console")!;
   const reads = entry.reads.join(" ");
   for (const word of ["session.json", "U0b index", "campaign trace", "resume|compact"]) expect(reads).toContain(word);
-  expect((entry.notes ?? []).join(" ")).toMatch(/digest shows the mode.*2000 characters.*op step.*grants nothing/);
+  expect((entry.notes ?? []).join(" ")).toMatch(/digest shows the direction.*2000 characters.*op step.*grants nothing/);
   const readme = readFileSync(join(import.meta.dirname, "../plugins/skill-heaven-console/README.md"), "utf8");
   expect(readme).toMatch(/the campaign digest to the model's context/);
   expect(readme).toContain(`cut at ${MAX_DIGEST_CHARS} characters`);

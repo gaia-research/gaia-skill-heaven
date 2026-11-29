@@ -13423,6 +13423,12 @@ var UltraStates = Object.freeze({
   stopped: "STOPPED"
 });
 var ULTRA_MODES = ["explore", "converge", "hold"];
+var ULTRA_DIRECTION_WORDS = Object.freeze({
+  converge: "converging",
+  explore: "exploring",
+  hold: "on hold"
+});
+var ultraDirectionWord = (mode) => ULTRA_DIRECTION_WORDS[mode];
 var ULTRA_LIVE_STATES = [UltraStates.planning, UltraStates.running];
 var ULTRA_PHASE_RUNGS = ["low", "med", "high", "xhigh", "max"];
 var rungDirection = (rung) => rung === "low" || rung === "med" ? "converge" : "explore";
@@ -13704,7 +13710,7 @@ function applyStep(s0, step) {
   }
   if (step.mode) {
     s = { ...s, mode: step.mode, autoConverge: false };
-    notes.push(`mode ${step.mode}`);
+    notes.push(`direction ${ultraDirectionWord(step.mode)}`);
   }
   if (nonEmpty(step.stop)) {
     return { ok: true, state: { ...s, state: UltraStates.stopped, mode: null, last: `stopped: ${oneLine(step.stop)}` } };
@@ -13778,7 +13784,7 @@ function ultraDigest(s) {
   const rung = s.plan?.phases[phase - 1]?.rung;
   const at = rung ? ` at ${rung}` : "";
   const asks = s.questions.length ? ` \xB7 ${s.questions.length} question${s.questions.length === 1 ? "" : "s"} for you` : "";
-  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
+  return `Ultra \xB7 ${s.mode ? ultraDirectionWord(s.mode) : "running"} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
 }
 function ultraControllerStatus(s) {
   const total = s.units.length;

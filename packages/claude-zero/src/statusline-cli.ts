@@ -8,7 +8,14 @@
 
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { resolveColorDepth, skillsFromSessionManifest, type ColorDepth, type StatusMode } from "@gaia-skill-heaven/status";
+import {
+  controllerFromCampaignStatus,
+  resolveColorDepth,
+  skillsFromSessionManifest,
+  type ColorDepth,
+  type Controller,
+  type StatusMode,
+} from "@gaia-skill-heaven/status";
 import {
   isHellSessionManifest,
   isProfileManifest,
@@ -23,6 +30,9 @@ const SUMMON_SESSION_ENV = "SKILL_SUMMON_SESSION";
 const STATUS_MODE_ENV = "SKILL_HEAVEN_STATUS";
 const HELL_MANIFEST_FILE = "session.json";
 const SUMMON_LOG_FILE = "summon-log.jsonl";
+/** The campaign projection the Skill Ultra controller writes (campaign/status.json), read-only. */
+const CAMPAIGN_STATUS_FILE = join("campaign", "status.json");
+const CAMPAIGN_STATUS_CAP_BYTES = 16 * 1024;
 /** The summon log is only counted up to this size. Beyond it the count is
  * unknown (rendered `? summons`), never a partial count presented as exact. */
 const SUMMON_LOG_CAP_BYTES = 1024 * 1024;
@@ -91,7 +101,22 @@ function loadSummonSession(root: string | undefined): SummonSessionFacts {
   if (typeof log === "object") summons = countSummons(log.text);
   else if (log === "missing" && skills === 0) summons = 0;
 
-  return { skills, summons, lastArrival };
+  return { skills, summons, lastArrival, controller: loadCampaign(root) };
+}
+
+// A running campaign's reported status, so the line can say its direction. Only a RUNNING campaign
+// shows: planning, done and stopped add nothing the person needs on every prompt. Anything missing,
+// unreadable, over the cap or malformed is no campaign, never an error.
+function loadCampaign(root: string | undefined): Controller | null {
+  if (!root) return null;
+  const file = readFileOrReason(join(root, CAMPAIGN_STATUS_FILE), CAMPAIGN_STATUS_CAP_BYTES);
+  if (typeof file !== "object") return null;
+  try {
+    const controller = controllerFromCampaignStatus(JSON.parse(file.text));
+    return controller && controller.kind === "reported" && controller.state === "RUNNING" ? controller : null;
+  } catch {
+    return null;
+  }
 }
 
 function countSummons(text: string): number | null {
