@@ -149,21 +149,33 @@ describe("Skill Ultra controller: states", () => {
 });
 
 describe("Skill Ultra controller: verification closes work (INV-U15)", () => {
-  it("a pass needs a receipt for every check, exactly as written, exiting 0", () => {
-    const s = run(approved());
+  const one = () => plan({ phases: [plan().phases[0]!] });
+
+  it("the pass that closes the work needs a receipt for every check, exactly as written, exiting 0", () => {
+    const s = run(approved(one()));
     expect(refuse(s, step({ outcome: "pass" }))).toMatch(/missing: `npm test`/);
     expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "npm test -- -t x", exitCode: 0 }] }))).toMatch(/as written/);
     expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 1 }] }))).toMatch(/fail, not a pass/);
   });
 
   it("an added check is an extra check, never a substitute for an approved one", () => {
-    const s = run([...approved(), step({ amend: { note: "cheap check", addAcceptance: ["true"] } })]);
+    const s = run([...approved(one()), step({ amend: { note: "cheap check", addAcceptance: ["true"] } })]);
     expect(s.plan?.acceptanceCommands).toEqual(["npm test", "true"]);
     expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "true", exitCode: 0 }] }))).toMatch(/missing: `npm test`/);
     expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] }))).toMatch(/missing: `true`/);
-    const passed = run([...approved(), step({ amend: { note: "cheap check", addAcceptance: ["true"] } }), step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }, { command: "true", exitCode: 0 }] })]);
+    const passed = run([...approved(one()), step({ amend: { note: "cheap check", addAcceptance: ["true"] } }), step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }, { command: "true", exitCode: 0 }] })]);
     expect(passed.units[0]?.status).toBe("done");
     expect(passed.approvedAcceptance).toEqual(["npm test"]);
+  });
+
+  it("earlier units pass on their own work; a red receipt still fails; only the last open unit needs every receipt", () => {
+    const s = run(approved());
+    expect(applyUltraEvent(s, step({ outcome: "pass" })).ok).toBe(true);
+    expect(refuse(s, step({ outcome: "pass", receipts: [{ command: "npm test", exitCode: 2 }] }))).toMatch(/fail, not a pass/);
+    const last = run([...approved(), step({ outcome: "pass" }), step({ outcome: "pass" })]);
+    expect(last.units.filter((u) => u.status !== "done").length).toBe(1);
+    expect(refuse(last, step({ outcome: "pass" }))).toMatch(/last unit's pass closes the work[^]*missing: `npm test`/);
+    expect(run([...approved(), step({ outcome: "pass" }), step({ outcome: "pass" }), step(pass)]).state).toBe(UltraStates.done);
   });
 
   it("a plan without acceptance commands is refused", () => {

@@ -132,7 +132,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(live.description).toBe(CAMPAIGN_TOOL_DESCRIPTION);
     expect(JSON.stringify(live.inputSchema)).toBe(JSON.stringify(getCampaignToolInputJsonSchema()));
     expect(dose.standingTokens).toBe(tokenize(liveJson, "chars4"));
-    expect(dose.standingTokens).toBe(943);
+    expect(dose.standingTokens).toBe(947);
     expect(dose.standingTokens).toBeLessThanOrEqual(1526);
   });
 
@@ -166,6 +166,18 @@ describe("Skill Ultra campaign tool", () => {
     const picked = await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], skills: [{ id: "example/human-tester", when: "a release review", why: "a person signs off" }] }] });
     expect(picked.isError).not.toBe(true);
     expect(text(picked)).toContain("- `example/human-tester`: when a release review. a person signs off Human-led");
+  });
+
+  it("an empty skills list picks none: the agent's judgement beats the top card, and approve summons nothing", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    const defaulted = await call(PLAN_ARGS);
+    expect((await loadUltra(session.root)).state.plan!.phases[0]!.skills.length).toBeGreaterThan(0);
+    expect(text(defaulted)).toContain("call plan again with each phase's skills first ([] picks none)");
+    const none = await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], skills: [] }] });
+    expect(none.isError).not.toBe(true);
+    expect((await loadUltra(session.root)).state.plan!.phases[0]!.skills).toEqual([]);
+    const started = await call({ op: "approve" });
+    expect(text(started)).not.toContain("Summon its skills now");
   });
 
   it("approve asks the person through the server's own form: plain words, no hashes; Approve starts it", async () => {
@@ -230,9 +242,9 @@ describe("Skill Ultra campaign tool", () => {
     await call({ op: "approve" });
     const amended = await call({ op: "step", amend: { note: "split the CLI work", addUnits: { phase: 1, units: ["Fix the help text"] } } });
     expect(text(amended).split("\n")[0]).toBe("Ultra · explore · phase 1/1 · unit 1/3 · amended: split the CLI work");
-    const refused = await call({ op: "step", outcome: "pass" });
+    const refused = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 1 }] });
     expect(refused.isError).toBe(true);
-    expect(text(refused)).toMatch(/^Ultra · explore[^\n]*\n\nNot recorded: A pass needs a receipt for every check/);
+    expect(text(refused)).toMatch(/^Ultra · explore[^\n]*\n\nNot recorded: `npm test` exited 1; that is a fail, not a pass/);
     const asked = await call({ op: "step", outcome: "needs-person", question: "Keep the old flag?" });
     expect(text(asked)).toContain("Waiting on the person: q1");
     await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] });

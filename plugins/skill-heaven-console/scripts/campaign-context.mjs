@@ -225,9 +225,10 @@ function applyStep(s0, step) {
       if (unit.status !== "active") return fail(`Unit ${unit.id} is not in progress (${unit.status}).`);
       const required = [.../* @__PURE__ */ new Set([...s.approvedAcceptance, ...plan.acceptanceCommands])];
       const receipts = step.receipts ?? [];
-      const missing = required.filter((c) => !receipts.some((r) => r.command === c));
+      const closesWork = !s.units.some((u) => u.id !== unit.id && (u.status === "pending" || u.status === "active" || u.status === "waiting"));
+      const missing = closesWork ? required.filter((c) => !receipts.some((r) => r.command === c)) : [];
       if (missing.length) {
-        return fail(`A pass needs a receipt for every check, run as written; missing: ${missing.map((c) => `\`${c}\``).join(", ")}.`);
+        return fail(`The last unit's pass closes the work, so it needs a receipt for every check, run as written; missing: ${missing.map((c) => `\`${c}\``).join(", ")}.`);
       }
       const red = receipts.find((r) => required.includes(r.command) && r.exitCode !== 0);
       if (red) return fail(`\`${red.command}\` exited ${red.exitCode}; that is a fail, not a pass.`);
