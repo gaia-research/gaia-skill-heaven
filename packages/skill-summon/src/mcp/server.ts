@@ -1,32 +1,18 @@
-import { lstat } from "node:fs/promises";
-import path from "node:path";
 import {
-  AgentOps,
-  CampaignGateDecisions,
-  CampaignGateRefusalCodes,
-  CampaignStates,
-  ElicitationActions,
-  toControllerStatus,
-  type CampaignStateName,
-  type CampaignTraceEntry,
+  ultraDigest,
+  UltraStates,
+  type UltraState,
   type SummonSurface,
 } from "skill-zero";
-import { CAMPAIGN_DIR_NAME, CampaignStore } from "../campaign/store.js";
 import {
-  inspectOperatorEnvironment,
-  type ElicitationClient,
-} from "../campaign/operator.js";
-import { buildCampaignDigest, type CampaignDigest } from "../campaign/ops/status.js";
-import {
-  evaluateSummonGate,
-  resolveActiveWorkUnit,
+  evaluateUltraGate,
   resolveGateCard,
-  type GateCardLane,
   type GateRequestPath,
-  type SummonGateDecision,
-} from "../campaign/gate.js";
+} from "../ultra/gate.js";
+import { askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
+import { appendUltra, appendUltraUnlocked, loadUltra, withUltraLock } from "../ultra/store.js";
+import { registerCampaignTool } from "../ultra/tool.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
-import { registerCampaignTool } from "../campaign/tool.js";
 import type { CallToolResult, ContentBlock } from "@modelcontextprotocol/sdk/types.js";
 import {
   ErrorCode,
@@ -486,24 +472,20 @@ export function createSkillSummonMcpServer({
           ...(live === undefined ? {} : { live }),
         };
 
-        if (preview === true) {
-          const preStore = await loadExistingCampaignStore(session.root);
-          const hasPreCampaign = storeHasCampaign(preStore);
+        const liveCampaign = await loadLiveCampaign(session.root);
+        if (preview === true || liveCampaign === null) {
           const outcome = await summon(service, session, summonArgs);
           const linkSkills = await resolveOutcomeLinks(service, outcome, describeSkill);
-          return toolResult(
-            outcome,
-            linkSkills,
-            hasPreCampaign ? digestFromStore(preStore) : null,
-          );
+          return toolResult(outcome, linkSkills, liveCampaign === null ? null : ultraDigest(liveCampaign));
         }
 
-        // Trusted base request path comes only from out-of-band host provenance
-        // or interactive user elicitation confirmation — never from caller-supplied `surface`.
+        // A live Skill Ultra campaign: the human-led gate (INV-U6) runs before
+        // anything is materialized, and each delivered skill is recorded. The
+        // trusted request path comes only from out-of-band host provenance or
+        // the person's own answer in the server's form, never from `surface`.
         const trustedBaseRequestPath: GateRequestPath = resolveSummonRequestPath
           ? await resolveSummonRequestPath({ query, surface })
           : "automatic";
-
         const effectiveElicit: ElicitationClient | undefined =
           configuredElicit ??
           (server.server.getClientCapabilities()?.elicitation !== undefined
@@ -518,370 +500,110 @@ export function createSkillSummonMcpServer({
                 });
                 return {
                   action: res.action,
-                  ...(res.content
-                    ? { content: res.content as Record<string, unknown> }
-                    : {}),
+                  ...(res.content ? { content: res.content as Record<string, unknown> } : {}),
                 };
               }
             : undefined);
 
-        type GateRefusalState = {
-          decision: Extract<SummonGateDecision, { allowed: false }>;
-          skillId: string;
-          /**
-           * True when a person-confirmation prompt would be offered for this
-           * refusal (whether or not a client can show it). Only such a refusal
-           * can be mislabelled by a multiplexer that closes the prompt.
-           */
-          promptEligible: boolean;
-        };
-        type PendingPersonElicitation = {
-          skillId: string;
-          lane: GateCardLane;
-          campaignState: CampaignStateName;
-          automaticDecision: Extract<SummonGateDecision, { allowed: false }>;
-        };
-
-        const runLockedSummon = async (confirmedPersonSkillId: string | null) => {
-          const unplannedSkillIds = new Set<string>();
-          const refusals: {
-            primary: GateRefusalState | null;
-            fallback: GateRefusalState | null;
-          } = { primary: null, fallback: null };
-          let pendingElicitation: PendingPersonElicitation | null = null;
-          let txDigest: CampaignDigest | null = null;
-          let txCampaignState: CampaignStateName = CampaignStates.unarmed;
-          let txHasCampaign = false;
-
-          let txActive: {
-            store: CampaignStore;
-            charterStrategy: Awaited<ReturnType<CampaignStore["loadCharterStrategy"]>>;
-            unitsState: Awaited<ReturnType<CampaignStore["loadUnitsState"]>>;
-            unitInProgress: ReturnType<typeof resolveActiveWorkUnit>;
-            gateUnit: { id: string; state: ReturnType<typeof resolveActiveWorkUnit> extends infer U ? U extends { state: infer S } ? S : never : never } | null;
-            appendHeld: NonNullable<
-              Parameters<Parameters<typeof CampaignStore.withExclusiveGateTransaction>[1]>[0]["appendHeld"]
-            > | null;
-          } | null = null;
-          let txSource = "";
-          let txCanonicalTree: boolean | undefined;
-          let primarySkillId: string | undefined;
-          const requestPathFor = (skillId: string): GateRequestPath =>
-            trustedBaseRequestPath === "person-requested" || confirmedPersonSkillId === skillId
-              ? "person-requested"
-              : "automatic";
-
-          const evaluateLockedCandidate = (
-            candidate: SummonGateCandidate,
-            isPrimary: boolean,
-          ): SummonGateCheckResult => {
-            // A copy that is already in the session is evaluated but never
-            // recorded: no refusal, no prompt, no terminal stop.
-            const dry = candidate.resident === true;
-            if (!txActive) return { allow: true };
+        type Refusal = { skillId: string; reason: string; code: string };
+        const runGated = async (confirmedSkillId: string | null) => {
+          const tx: {
+            state: UltraState | null;
+            source: string;
+            canonicalTree: boolean | undefined;
+            refused: Refusal | null;
+            primaryId: string | undefined;
+            digestState: UltraState;
+          } = { state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign };
+          const pathFor = (id: string): GateRequestPath =>
+            trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
+          const check = (candidate: SummonGateCandidate, isPrimary: boolean): SummonGateCheckResult => {
+            if (!tx.state) return { allow: true };
             const skillId = candidate.doc?.id ?? candidate.skill?.id;
             if (!skillId) return { allow: true };
-
-            // One approved manifest for the card and for the gate.
-            const approvedManifest = txActive.store.state.approved
-              ? txActive.charterStrategy?.manifest ?? null
-              : null;
             const card = resolveGateCard({
               skillId,
               doc: candidate.doc ?? null,
               skill: candidate.skill ?? null,
               arbor: candidate.arbor,
-              approvedManifest,
-              source: txSource,
-              canonicalTree: txCanonicalTree,
-              ...(candidate.payloadUninspectable !== undefined
-                ? { payloadUninspectable: candidate.payloadUninspectable }
-                : {}),
+              source: tx.source,
+              canonicalTree: tx.canonicalTree,
+              ...(candidate.payloadUninspectable !== undefined ? { payloadUninspectable: candidate.payloadUninspectable } : {}),
             });
-            const gateDecision = evaluateSummonGate({
-              hasCampaign: true,
-              campaignState: txActive.store.state,
-              unit: txActive.gateUnit,
+            const decision = evaluateUltraGate({
               card,
-              requestPath: requestPathFor(skillId),
-              manifest: approvedManifest,
+              requestPath: pathFor(skillId),
+              humanLedAllowed: tx.state.humanLedAllowed,
+              plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
             });
-            const isCharterExcluded =
-              txActive.store.state.charter?.excludedSkills?.includes(skillId) ??
-              false;
-            if (dry && gateDecision.decision === CampaignGateDecisions.refuse) {
-              return { allow: false, reason: gateDecision.reason };
+            if (decision.allowed) return { allow: true };
+            // A copy already in the session is evaluated but never reported: nothing is delivered.
+            if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
+              tx.refused = { skillId, reason: decision.reason, code: decision.code };
             }
-            if (gateDecision.decision === CampaignGateDecisions.refuse) {
-              // Refused after its payload was read: nothing else is delivered in this call.
-              const refused: SummonGateCheckResult = {
-                allow: false,
-                reason: gateDecision.reason,
-                ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}),
-              };
-              const promptEligible =
-                isPrimary &&
-                !isCharterExcluded &&
-                confirmedPersonSkillId === null &&
-                !resolveSummonRequestPath &&
-                surface === "any" &&
-                gateDecision.code !== CampaignGateRefusalCodes.charterExcluded;
-              if (promptEligible && effectiveElicit !== undefined) {
-                pendingElicitation = {
-                  skillId,
-                  lane: card.lane,
-                  campaignState: txActive.store.state.state,
-                  automaticDecision: gateDecision,
-                };
-                return refused;
-              }
-              if (isPrimary) {
-                refusals.primary = { decision: gateDecision, skillId, promptEligible };
-              } else {
-                refusals.fallback ??= { decision: gateDecision, skillId, promptEligible: false };
-              }
-              return refused;
-            }
-            if (gateDecision.unplanned) {
-              unplannedSkillIds.add(skillId);
-            }
-            return { allow: true };
+            return { allow: false, reason: decision.reason, ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}) };
           };
-
           const outcome = await summon(service, session, {
             ...summonArgs,
-            ...(confirmedPersonSkillId === null ? {} : { onlySkillId: confirmedPersonSkillId }),
+            ...(confirmedSkillId === null ? {} : { onlySkillId: confirmedSkillId }),
             withMaterializationLock: (runInstall) =>
-              CampaignStore.withExclusiveGateTransaction(
-                session.root,
-                async ({ store, appendHeld }) => {
-                  const hasCampaign = storeHasCampaign(store);
-                  txHasCampaign = hasCampaign;
-                  if (!hasCampaign) {
-                    txActive = null;
-                    txDigest = null;
-                    txCampaignState = CampaignStates.unarmed;
-                    return runInstall();
-                  }
-
-                  const charterStrategy = !store.corrupted
-                    ? await store.loadCharterStrategy()
-                    : null;
-                  const unitsState = !store.corrupted
-                    ? await store.loadUnitsState()
-                    : null;
-                  const unitInProgress = unitsState
-                    ? resolveActiveWorkUnit(unitsState, store.trace)
-                    : null;
-                  const gateUnit = unitInProgress
-                    ? { id: unitInProgress.id, state: unitInProgress.state }
-                    : null;
-
-                  txCampaignState = store.state.state;
-                  txDigest = digestFromStore(store);
-                  txActive = {
-                    store,
-                    charterStrategy,
-                    unitsState,
-                    unitInProgress,
-                    gateUnit,
-                    appendHeld,
-                  };
-                  try {
-                    return await runInstall();
-                  } finally {
-                    txActive = null;
-                  }
-                },
-              ),
-            onBeforeMaterialize: ({
-              topRanked,
-              noMatch,
-              candidates,
-              filtered,
-              ranking,
-            }) => {
-              if (!txActive) return { allow: true };
-              txSource = ranking.source;
-              txCanonicalTree = ranking.canonicalTree;
-
-              const topId = topRanked?.doc?.id ?? topRanked?.skill?.id;
-              const topWasFiltered =
-                topId !== undefined &&
-                filtered.some((item) => (item.doc?.id ?? item.skill?.id) === topId);
-              if (topRanked && topWasFiltered) {
-                const topCard = resolveGateCard({
-                  skillId: topId,
-                  doc: topRanked.doc ?? null,
-                  skill: topRanked.skill ?? null,
-                  arbor: topRanked.arbor,
-                  approvedManifest: txActive.store.state.approved
-                    ? txActive.charterStrategy?.manifest ?? null
-                    : null,
-                  source: txSource,
-                  canonicalTree: txCanonicalTree,
-                });
-                const topExcluded =
-                  txActive.store.state.charter?.excludedSkills?.includes(topId) ??
-                  false;
-                if (
-                  (requestPathFor(topId) === "automatic" &&
-                    (topCard.lane === "human-led" ||
-                      topCard.externalUnreviewedSource === true)) ||
-                  topExcluded
-                ) {
-                  return evaluateLockedCandidate(topRanked, true);
+              withUltraLock(session.root, async () => {
+                const loaded = await loadUltra(session.root);
+                tx.state = loaded.corrupted || !isLiveUltra(loaded.state) ? null : loaded.state;
+                tx.digestState = loaded.state;
+                try {
+                  return await runInstall();
+                } finally {
+                  tx.state = null;
                 }
-              }
-
-              const primary =
-                candidates[0] ??
-                (noMatch?.reason === "all_filtered" ? filtered[0] : undefined);
+              }),
+            onBeforeMaterialize: ({ candidates, ranking }) => {
+              if (!tx.state) return { allow: true };
+              tx.source = ranking.source;
+              tx.canonicalTree = ranking.canonicalTree;
+              const primary = candidates[0];
               if (!primary) return { allow: true };
-              primarySkillId = primary.doc?.id ?? primary.skill?.id;
-              return evaluateLockedCandidate(primary, true);
+              tx.primaryId = primary.doc?.id ?? primary.skill?.id;
+              return check(primary, true);
             },
-            inspectPayloadInvocation: (skillId) =>
-              txActive !== null && requestPathFor(skillId) === "automatic",
+            inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) =>
-              evaluateLockedCandidate(
-                candidate,
-                candidate.fromPayload === true &&
-                  (candidate.doc?.id ?? candidate.skill?.id) === primarySkillId,
-              ),
-            onAfterMaterialize: async (installedOutcome) => {
-              if (!txActive || txActive.store.corrupted || !txActive.appendHeld) {
-                return;
-              }
-              const materializedUnplanned = [
-                ...new Set(
-                  installedOutcome.summoned
-                    .map((installed) => installed.id)
-                    .filter((id) => unplannedSkillIds.has(id)),
-                ),
-              ];
-              if (materializedUnplanned.length === 0) {
-                txDigest = digestFromStore(txActive.store);
-                return;
-              }
-              let latestAppended: Awaited<ReturnType<NonNullable<typeof txActive.appendHeld>>> | null =
-                null;
-              for (const skillId of materializedUnplanned) {
-                latestAppended = await txActive.appendHeld({
-                  channel: "agent",
-                  op: AgentOps.summon,
-                  unplanned: true,
-                  skills: [skillId],
-                  ...(txActive.unitInProgress
-                    ? { workUnit: txActive.unitInProgress.id }
-                    : {}),
-                });
-              }
-              if (latestAppended) {
-                txDigest = buildCampaignDigest(
-                  latestAppended.state,
-                  latestAppended.status,
-                  latestAcceptedOperatorEntry(txActive.store.trace),
-                );
-              }
+              check(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
+            onAfterMaterialize: async (installed) => {
+              if (!tx.state || installed.summoned.length === 0) return;
+              const appended = await appendUltraUnlocked(session.root, {
+                type: "summoned",
+                skills: [...new Set(installed.summoned.map((skill) => skill.id))],
+              });
+              tx.digestState = appended.state;
             },
           });
-
-          return {
-            outcome,
-            refusals,
-            pendingElicitation: pendingElicitation as PendingPersonElicitation | null,
-            txDigest,
-            txCampaignState,
-            txHasCampaign,
-          };
+          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState };
         };
 
-        let attempt = await runLockedSummon(null);
-        if (attempt.pendingElicitation !== null && effectiveElicit !== undefined) {
-          const pending = attempt.pendingElicitation;
-          const opEnv = inspectOperatorEnvironment();
-          let confirmed = false;
-          // No prompt when the multiplexer closes it, or when this call already
-          // delivered something: the refusal is still recorded below.
-          if (
-            attempt.outcome.summoned.length === 0 &&
-            (!opEnv.multiplexed || opEnv.optIn)
-          ) {
-            try {
-              const response = await effectiveElicit({
-                message:
-                  `Explicit person confirmation required to summon "${pending.skillId}" ` +
-                  `(lane=${pending.lane}, state=${pending.campaignState}). ` +
-                  `Enter "${pending.skillId}" to confirm.`,
-                requestedSchema: {
-                  type: "object",
-                  properties: {
-                    confirmSkillId: {
-                      type: "string",
-                      title: "Skill ID",
-                      description: `Enter "${pending.skillId}" to confirm explicit person-requested summon.`,
-                    },
-                  },
-                  required: ["confirmSkillId"],
-                },
-              });
-              confirmed =
-                response.action === ElicitationActions.accept &&
-                response.content?.confirmSkillId === pending.skillId;
-            } catch {
-              confirmed = false;
-            }
-          }
-          if (confirmed) {
-            attempt = await runLockedSummon(pending.skillId);
-          } else {
-            attempt.refusals.primary = {
-              decision: pending.automaticDecision,
-              skillId: pending.skillId,
-              promptEligible: true,
-            };
+        let attempt = await runGated(null);
+        // The person can still pick a human-led skill the plan does not name:
+        // only through the server's own form, on an explicit summon (surface any).
+        if (
+          attempt.refused?.code === "human-led" &&
+          attempt.outcome.summoned.length === 0 &&
+          surface === "any" &&
+          !resolveSummonRequestPath &&
+          effectiveElicit !== undefined
+        ) {
+          const skillId = attempt.refused.skillId;
+          const form = await askPick(effectiveElicit, skillId);
+          if (form.answer === "yes") {
+            const picked = await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() });
+            if (picked.ok) attempt = await runGated(skillId);
           }
         }
-
-        if (!attempt.txHasCampaign || attempt.txDigest === null) {
-          const linkSkills = await resolveOutcomeLinks(
-            service,
-            attempt.outcome,
-            describeSkill,
-          );
-          return toolResult(attempt.outcome, linkSkills);
+        const digest = ultraDigest(attempt.digestState);
+        if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
+          return gateRefusalResult(attempt.refused, digest);
         }
-
-        const activeRefusal =
-          attempt.refusals.primary ??
-          (attempt.outcome.summoned.length === 0 ? attempt.refusals.fallback : null);
-        if (activeRefusal !== null) {
-          const opEnv = inspectOperatorEnvironment();
-          const decisionToReturn =
-            activeRefusal.promptEligible && opEnv.multiplexed && !opEnv.optIn
-              ? {
-                  ...activeRefusal.decision,
-                  reason:
-                    `${activeRefusal.decision.reason} A terminal multiplexer ` +
-                    `(${opEnv.detectedMultiplexerVars.join(", ")}) is active in the server environment; ` +
-                    `this campaign cannot be decided or stopped in this environment.`,
-                }
-              : activeRefusal.decision;
-          return gateRefusalResult(
-            decisionToReturn,
-            attempt.txDigest,
-            activeRefusal.skillId,
-            attempt.txCampaignState,
-          );
-        }
-
-        const linkSkills = await resolveOutcomeLinks(
-          service,
-          attempt.outcome,
-          describeSkill,
-        );
-        return toolResult(attempt.outcome, linkSkills, attempt.txDigest);
+        const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
+        return toolResult(attempt.outcome, linkSkills, digest);
       } catch (error) {
         return toolError(error);
       }
@@ -922,87 +644,26 @@ async function resolveOutcomeLinks(
   }
 }
 
-async function loadExistingCampaignStore(
-  sessionRoot: string,
-): Promise<CampaignStore | null> {
-  try {
-    await lstat(path.join(sessionRoot, CAMPAIGN_DIR_NAME));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      return null;
-    }
-    throw error;
-  }
-  return CampaignStore.load(sessionRoot, { refreshStatus: false });
-}
+const isLiveUltra = (state: UltraState) =>
+  state.state === UltraStates.planning || state.state === UltraStates.running;
 
-/**
- * Matches `readSessionCampaignDigest` (`ops/status.ts`): false only before any
- * campaign is opened in the session directory. Remains true across terminal
- * states (`COMPLETED`, `STOPPED_*`, `BLOCKED`, `FAILED_SAFE`, `ENDED_WITH_SESSION`)
- * so Rules 2-5 end the automatic-summon grant via `notExecuting`, preserve
- * charter exclusions across the session, and fail closed on corruption rather
- * than falling open to Rule 1 passthrough.
- */
-function storeHasCampaign(store: CampaignStore | null): store is CampaignStore {
-  return (
-    store !== null &&
-    (store.hasTrace || store.state.state !== CampaignStates.unarmed)
-  );
-}
-
-function latestAcceptedOperatorEntry(
-  trace: readonly CampaignTraceEntry[],
-): CampaignTraceEntry | undefined {
-  for (let i = trace.length - 1; i >= 0; i--) {
-    const entry = trace[i];
-    if (entry && entry.channel === "operator" && entry.accepted) {
-      return entry;
-    }
-  }
-  return undefined;
-}
-
-function digestFromStore(store: CampaignStore): CampaignDigest {
-  const lastEntry = store.trace.at(-1);
-  const status = toControllerStatus(
-    store.state,
-    lastEntry && lastEntry.to === store.state.state ? lastEntry : undefined,
-  );
-  return buildCampaignDigest(
-    store.state,
-    status,
-    latestAcceptedOperatorEntry(store.trace),
-  );
+/** The session's Skill Ultra campaign when it is live (planning or running), else null. */
+async function loadLiveCampaign(sessionRoot: string): Promise<UltraState | null> {
+  const loaded = await loadUltra(sessionRoot);
+  return !loaded.corrupted && isLiveUltra(loaded.state) ? loaded.state : null;
 }
 
 function gateRefusalResult(
-  decision: Extract<SummonGateDecision, { allowed: false }>,
-  digest: CampaignDigest,
-  skillId: string,
-  campaignState: CampaignStateName,
+  refusal: { skillId: string; reason: string; code: string },
+  digest: string,
 ): CallToolResult {
   return {
     content: [
-      { type: "text", text: decision.reason },
-      { type: "text", text: digest.text },
+      { type: "text", text: refusal.reason },
+      { type: "text", text: digest },
     ],
     structuredContent: {
-      error: {
-        name: "CampaignGateRefusal",
-        code: decision.code,
-        message: decision.reason,
-        skillId,
-        campaignState,
-        retryable: false,
-      },
-      gate: {
-        decision: decision.decision,
-        code: decision.code,
-        reason: decision.reason,
-        skillId,
-        campaignState,
-      },
+      error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
       digest,
     },
     isError: true,
@@ -1012,12 +673,12 @@ function gateRefusalResult(
 function toolResult(
   value: SummonOutcome,
   linkSkills: readonly NamedSkill[] = [],
-  digest: CampaignDigest | null = null,
+  digest: string | null = null,
 ): CallToolResult {
   const payload = digest === null ? value : { ...value, digest };
   const content: ContentBlock[] = [
     { type: "text", text: JSON.stringify(payload, null, 2) },
-    ...(digest === null ? [] : [{ type: "text" as const, text: digest.text }]),
+    ...(digest === null ? [] : [{ type: "text" as const, text: digest }]),
     ...resourceLinks(value, linkSkills),
   ];
   return {
