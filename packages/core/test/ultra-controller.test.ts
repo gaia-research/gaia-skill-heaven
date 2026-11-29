@@ -414,6 +414,14 @@ describe("phase rungs (FD-1, D-087)", () => {
     expect(ultraDigest(second)).toMatch(/^Ultra · converge · phase 2\/2 at med · unit 2\/3/);
   });
 
+  it("after an automatic converge ends, the direction goes back to the phase's rung", () => {
+    const one = plan({ phases: [{ ...plan().phases[0]!, rung: "med", units: ["Only unit"] }] });
+    const asked = run([...approved(one), step({ outcome: "needs-person", question: "which file?" })]);
+    expect(asked.mode).toBe("converge");
+    const answered = run([...approved(one), step({ outcome: "needs-person", question: "which file?" }), step({ answers: [{ question: asked.questions[0]!.id, answer: "a.md" }] })]);
+    expect(answered.mode).toBe("converge");
+  });
+
   it("a log recorded before rungs still replays, with no rung shown", () => {
     const old = run([...approved(), step(pass)]);
     expect(old.mode).toBe("explore");

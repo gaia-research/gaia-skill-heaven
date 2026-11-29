@@ -149,7 +149,6 @@ export function buildPlan(
   for (const r of recon) for (const c of r.cards) seen.set(c.id, c);
   const phases: UltraPhase[] = [];
   for (const [i, p] of input.phases.entries()) {
-    const mine = recon.filter((r) => r.phase === i + 1);
     const skills: UltraSkill[] = [];
     const add = (id: string, when: string, why: string) => {
       const card = seen.get(id);
@@ -164,8 +163,6 @@ export function buildPlan(
         }
         add(id, typeof s === "string" ? "" : str(s.when), typeof s === "string" ? "" : str(s.why));
       }
-    } else {
-      for (const r of mine) if (r.cards[0]) add(r.cards[0].id, "", "");
     }
     // No-match outcomes stay out of the plan event (INV-U3/K4); plan.md says in prose when a phase has no skill.
     phases.push({ name: p.name, why: p.why, rung: p.rung, queries: p.queries, skills, units: p.units });

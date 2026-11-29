@@ -49,7 +49,7 @@ const rawSchema = z
           why: z.string().optional(),
           rung: z.enum(["low", "med", "high", "xhigh", "max"]).optional().describe("low/med converge, high/xhigh/max explore"),
           queries: lines.describe("reconnaissance queries, any form"),
-          skills: z.array(z.union([z.string(), z.object({ id: z.string(), when: z.string().optional(), why: z.string().optional() })])).optional().describe("picked from reconnaissance; [] picks none; omitted: first card per query"),
+          skills: z.array(z.union([z.string(), z.object({ id: z.string(), when: z.string().optional(), why: z.string().optional() })])).optional().describe("your picks from reconnaissance; [] picks none; omit on the first call to see the ranked cards"),
           units: lines.optional(),
         }),
       )
@@ -222,6 +222,14 @@ function stepProblem(a: Args): string | null {
   }
   if (a.amend !== undefined && (!a.amend || typeof a.amend !== "object" || typeof (a.amend as Args).note !== "string")) return "amend needs a note.";
   // Refused at intake, never in the fold: a recorded log must always replay.
+  if (a.outcome === "pass") {
+    const receipts = Array.isArray(a.receipts) ? (a.receipts as { command: string; exitCode: number }[]) : [];
+    const red = receipts.find((r) => r.exitCode !== 0);
+    if (red) return `\`${red.command}\` exited ${red.exitCode}; that is a fail, not a pass. Report outcome fail with a one-line reason.`;
+    const added = a.amend && typeof a.amend === "object" && Array.isArray((a.amend as Args).addAcceptance) ? ((a.amend as Args).addAcceptance as unknown[]).filter((c): c is string => typeof c === "string") : [];
+    const unrun = added.filter((c) => !receipts.some((r) => r.command === c));
+    if (unrun.length) return `a pass that adds a check needs its receipt too; missing: ${unrun.map((c) => `\`${c}\``).join(", ")}.`;
+  }
   if (a.outcome === undefined) {
     const orphan = str(a.reopen) ? "reopen" : a.then !== undefined ? "then" : Array.isArray(a.receipts) && a.receipts.length ? "receipts" : str(a.question) ? "question" : "";
     if (orphan) return `${orphan} goes with an outcome: reopen with outcome fail, then "reopen" and reopen (the unit); receipts with pass; question with needs-person.`;
@@ -253,6 +261,12 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
       const input = parsePlanInput(args);
       if (!input.ok) return respond(op, state, "", {}, input.error);
       if (state.state === UltraStates.running) return respond(op, state, "", {}, "the campaign is running. Change it inside the plan with step amend; ask to widen with op widen.");
+      // Approved checks are never dropped by a redraft (INV-U15). Refused at intake, so recorded logs still replay.
+      if (state.state === UltraStates.planning && state.approval) {
+        const kept = [...new Set([...state.approvedAcceptance, ...(state.plan?.acceptanceCommands ?? [])])];
+        const dropped = kept.filter((c) => !input.acceptanceCommands.includes(c));
+        if (dropped.length) return respond(op, state, "", {}, `a redraft keeps every check already approved; add back: ${dropped.map((c) => `\`${c}\``).join(", ")}.`);
+      }
       return await withUltraLock(root, async () => {
         const known = new Map<string, ReconCard>();
         for (const p of loaded.state.plan?.phases ?? []) {
@@ -260,12 +274,18 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
         }
         const queries = input.phases.flatMap((p, i) => p.queries.map((query) => ({ phase: i + 1, query })));
         const { results, notes } = await reconnoitre(context.service, session, queries);
+        // The agent picks, not the ranking (INV-U3, D-088): until every phase names its skills
+        // ([] for none), nothing is recorded and the agent gets the ranked cards to choose from.
+        const unpicked = input.phases.map((p, i) => (p.skills === null ? i + 1 : 0)).filter(Boolean);
+        if (unpicked.length) {
+          return respond(op, loaded.state, `Reconnaissance found (ranked; nothing recorded yet):\n${reconLines(results)}\n\nPick each phase's skills from these with your own judgement and the person's preferences, then call plan again with skills for every phase ([] picks none). Recommend one pick and name the close alternatives in plain words.`, { recon: results, unpicked });
+        }
         const built = buildPlan(input, results, notes, known);
         if (!built.ok) return respond(op, loaded.state, `Reconnaissance found:\n${reconLines(results)}`, { recon: results }, built.error);
         const event: UltraEvent = { type: "plan", plan: built.plan, planSha256: planSha256(built.plan) };
         const appended = await appendUltraUnlocked(root, event);
         if (!appended.ok) return respond(op, appended.state, "", {}, appended.error);
-        const body = `${renderUltraPlan(built.plan)}\n---\nReconnaissance found:\n${reconLines(results)}\n\nPrint the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. If your pick differs from the skills above (including none), call plan again with each phase's skills first ([] picks none). Then call campaign with op approve: the server asks the person in its own form.`;
+        const body = `${renderUltraPlan(built.plan)}\n---\nReconnaissance found:\n${reconLines(results)}\n\nPrint the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. Then call campaign with op approve: the server asks the person in its own form.`;
         return respond(op, appended.state, body, { recon: results });
       });
     }

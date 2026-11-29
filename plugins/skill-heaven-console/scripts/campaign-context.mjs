@@ -336,7 +336,8 @@ function advance(s, note) {
     mode = "converge";
     autoConverge = true;
   } else if (s.questions.length === 0 && autoConverge) {
-    mode = "explore";
+    const at = phaseNow !== null ? s.plan?.phases[phaseNow - 1]?.rung : void 0;
+    mode = at ? rungDirection(at) : "explore";
     autoConverge = false;
   }
   if (!open5 && s.questions.length === 0 && !units.some((u) => u.status === "waiting")) {

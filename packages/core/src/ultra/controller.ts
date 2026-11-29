@@ -455,7 +455,9 @@ function advance(s: UltraState, note: string | null): UltraState {
     mode = "converge";
     autoConverge = true;
   } else if (s.questions.length === 0 && autoConverge) {
-    mode = "explore";
+    // Back to the current phase's direction, read from its rung (explore when it has none).
+    const at = phaseNow !== null ? s.plan?.phases[phaseNow - 1]?.rung : undefined;
+    mode = at ? rungDirection(at) : "explore";
     autoConverge = false;
   }
   if (!open && s.questions.length === 0 && !units.some((u) => u.status === "waiting")) {
