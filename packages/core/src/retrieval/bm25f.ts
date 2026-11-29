@@ -86,7 +86,24 @@ export type ScoredSkill = {
   matchedBy?: { key: "id" | "catalogRef" | "name"; scope: "whole-query" | "within-query" };
   /** Query terms that hit at least one field of this document. */
   matchedTerms: string[];
+  /**
+   * Set only on `ranked` hits: `score / queryCeiling(query)`, the share of the
+   * most this query could score against any document (#296). A length-fair
+   * reading of the same score — a five-word label and a thirty-word request
+   * are each measured against their own ceiling. Never used for ordering.
+   */
+  coverage?: number;
+  /**
+   * Set only on `ranked` hits: how many distinct matched query terms are
+   * informative (idf >= INFORMATIVE_IDF, i.e. not in most of the corpus). The
+   * coverage admission path needs at least two, so one rare word, or one word
+   * plus a function word, cannot be admitted on coverage alone (#299 review).
+   */
+  informativeMatches?: number;
 };
+
+/** A matched term at or above this idf is informative (df at most ~37% of the corpus). */
+export const INFORMATIVE_IDF = 1;
 
 type FieldPosting = { field: IndexField; frequency: number };
 
@@ -153,15 +170,36 @@ export class Bm25fRanker {
     return this.#rankFuzzy(query);
   }
 
+  /**
+   * The most `query` could score against any document: every query term at
+   * BM25 saturation, `Σ idf(t) · (k1 + 1)`. A term the corpus has never seen
+   * keeps its (maximal) idf, so words nothing in the index knows count against
+   * coverage instead of vanishing — a typo or an out-of-corpus topic is not
+   * treated as fully answered. Function words carry little idf, so they move
+   * the ceiling (and the score) very little.
+   */
+  queryCeiling(query: string): number {
+    const { k1 } = this.#params;
+    return tokenizeText(query).reduce((total, term) => total + this.#idf(term) * (k1 + 1), 0);
+  }
+
   #rankFuzzy(query: string): ScoredSkill[] {
     const terms = tokenizeText(query);
     if (terms.length === 0) return [];
+    const ceiling = this.queryCeiling(query);
 
     const scored: ScoredSkill[] = [];
     for (const document of this.#documents) {
       const { score, matchedTerms } = this.#score(document, terms);
       if (score > 0) {
-        scored.push({ doc: document.doc, score, matchKind: "ranked", matchedTerms });
+        scored.push({
+          doc: document.doc,
+          score,
+          matchKind: "ranked",
+          matchedTerms,
+          coverage: ceiling > 0 ? score / ceiling : 0,
+          informativeMatches: matchedTerms.filter((term) => this.#idf(term) >= INFORMATIVE_IDF).length,
+        });
       }
     }
     scored.sort((left, right) => right.score - left.score || compareIds(left.doc, right.doc));

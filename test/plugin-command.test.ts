@@ -489,36 +489,25 @@ describe("/skill-ultra campaign subcommands and handshake", () => {
     expect(bare).not.toContain("campaign goal");
 
     const goal = runUltra("ship U3 cleanly");
-    expect(goal).toContain("campaign goal (provisioned)");
+    expect(goal).toContain("✦ Skill Ultra · campaign goal");
     expect(goal).toContain('"ship U3 cleanly"');
 
-    expect(runUltra("decide")).toContain("✦ Skill Ultra · decide");
-    expect(runUltra("amend tighten bounds")).toContain('notes: "tighten bounds"');
     expect(runUltra("status")).toContain("✦ Skill Ultra · status");
     expect(runUltra("stop")).toContain("✦ Skill Ultra · stop");
-    expect(runUltra("answer keep going")).toContain('input: "keep going"');
+    expect(runUltra("stop that is enough")).toContain('"that is enough"');
   });
 
-  it("documents the provisioned campaign handshake in skill-ultra.md", () => {
+  it("documents the campaign flow in skill-ultra.md: plan, one approval, step; converge asks, explore roams", () => {
     const flat = commands.get("skill-ultra.md")!.replace(/\s+/g, " ");
     expect(flat).toContain("mcp__skill-summon__campaign");
     expect(flat).toContain("mcp__plugin_skill-heaven_skill-summon__campaign");
-    expect(flat).toContain('op: "open"');
-    expect(flat).toContain('op: "recon"');
-    expect(flat).toContain('op: "propose"');
-    expect(flat).toContain('op: "decide"');
-    expect(flat).toContain('op: "amend"');
-    expect(flat).toContain('op: "incident"');
-    expect(flat).toContain('op: "answer"');
-    expect(flat).toContain('op: "status"');
-    expect(flat).toContain("provisioned");
+    for (const op of ["plan", "approve", "step", "widen", "status"]) expect(flat).toContain(`op: "${op}"`);
+    expect(flat).toContain("Print the returned plan whole");
+    expect(flat).toContain("you cannot approve");
+    expect(flat).toMatch(/Converge\*\* \(Heaven\): ask the person a few questions at a time with AskUserQuestion/);
+    expect(flat).toMatch(/Explore\*\* \(Hell\): roam and summon on your own/);
+    expect(flat).toContain("Never weaken an acceptance command");
     expect(flat).toContain(CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT);
-    expect(flat).not.toContain("LIVE");
-    expect(flat).not.toContain("production tool");
-    expect(flat).not.toContain("wired in U6");
-    const statementIdx = flat.indexOf(CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT);
-    const firstOpIdx = flat.indexOf('op: "open"');
-    expect(statementIdx).toBeGreaterThan(-1);
-    expect(firstOpIdx).toBeGreaterThan(statementIdx);
+    expect(flat).not.toMatch(/LIVE|production tool|charter|incident|op: "(open|recon|propose|decide|amend|answer|next|report)"|ratif/);
   });
 });

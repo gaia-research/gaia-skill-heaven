@@ -1,0 +1,26 @@
+// Short-form unanswerable queries (<= 10 words), added 2026-11-29 for #126 R8 / #296.
+// Each is a short label for an existing unanswerable.jsonl entry (`of` = its 1-based line), or one of the
+// reach-audit gaps judged weak/absent in the corpus (`source`). `distance` copies the long entry's.
+{"query":"zero-downtime column migration on a huge table","of":1,"distance":"near"}
+{"query":"rotate a leaked secret everywhere","of":2,"distance":"near"}
+{"query":"build a browser extension","of":3,"distance":"far"}
+{"query":"evaluate RAG answers against a golden set","of":4,"distance":"near"}
+{"query":"Terraform multi-region VPC","of":5,"distance":"mid"}
+{"query":"denoise and normalize interview audio","of":6,"distance":"mid"}
+{"query":"carbon footprint of GPU training","of":7,"distance":"far"}
+{"query":"Okta SSO for enterprise customers","of":8,"distance":"far"}
+{"query":"serve a fine-tuned model with autoscaling","of":9,"distance":"near"}
+{"query":"reconcile payment webhooks to catch double billing","of":10,"distance":"mid"}
+{"query":"migrate a COBOL batch job","of":11,"distance":"far"}
+{"query":"alert when a cron job silently stops","of":12,"distance":"mid"}
+{"query":"design a loyalty points program","of":13,"distance":"far"}
+{"query":"Android startup freeze on old phones","of":14,"distance":"mid"}
+{"query":"tune platformer jump feel","of":15,"distance":"mid"}
+{"query":"split a big PR into stacked commits","of":16,"distance":"near"}
+{"query":"debug Kubernetes pod OOMKilled","of":17,"distance":"near"}
+{"query":"translate the app UI with plural forms","of":18,"distance":"mid"}
+{"query":"load test the checkout API at 5000 users","of":19,"distance":"near"}
+{"query":"migrate off Python 2","of":20,"distance":"near"}
+{"query":"MCP server protocol conformance testing","source":"reach-audit-2026-11-29","distance":"near","why":"the corpus builds MCP servers (mcp-builder) and uses MCP clients; nothing is a protocol conformance suite"}
+{"query":"harness-agnostic cross-tool test flow","source":"reach-audit-2026-11-29","distance":"mid","why":"no skill runs one test flow across several agent CLIs"}
+{"query":"regenerate and refresh a committed search retrieval index","source":"reach-audit-2026-11-29","distance":"mid","why":"repo-specific maintenance chore; no skill covers rebuilding a committed retrieval index"}

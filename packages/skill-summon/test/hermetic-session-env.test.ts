@@ -15,8 +15,8 @@ import {
 } from "../../../test/hermetic-session-env.js";
 import {
   MULTIPLEXER_ENV_VARS,
-  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
-} from "../../core/src/campaign/vocabulary.js";
+  TEST_DRIVER_ENV,
+} from "../src/ultra/operator.js";
 import {
   HARNESS_SESSION_ID_ENV_VARS,
   openSession,
@@ -35,7 +35,7 @@ const repoRoot = path.resolve(
 const TARGET_SUITES = [
   "packages/skill-summon/test/mcp-link-enrichment.test.ts",
   "packages/skill-summon/test/summon-session.test.ts",
-  "packages/skill-summon/test/campaign-session-reattach.test.ts",
+  "packages/skill-summon/test/ultra-campaign.test.ts",
 ] as const;
 
 const CHILD_TIMEOUT_MS = 18_000;
@@ -468,7 +468,7 @@ async function runBoundedVitest(
 describe("hermetic session environment setup", () => {
   it("scrubs every multiplexer variable and the opt-in, taken from the campaign vocabulary", () => {
     expect([...HERMETIC_MULTIPLEXER_ENV_VARS].sort()).toEqual(
-      [...MULTIPLEXER_ENV_VARS, OPERATOR_MULTIPLEXED_OPT_IN_ENV].sort(),
+      [...MULTIPLEXER_ENV_VARS, TEST_DRIVER_ENV].sort(),
     );
     // Not a hand-kept copy: the list is built from the vocabulary exports.
     const source = readFileSync(
@@ -476,7 +476,7 @@ describe("hermetic session environment setup", () => {
       "utf8",
     );
     expect(source).toMatch(/\.\.\.MULTIPLEXER_ENV_VARS/u);
-    expect(source).toMatch(/OPERATOR_MULTIPLEXED_OPT_IN_ENV,\s*\]/u);
+    expect(source).toMatch(/TEST_DRIVER_ENV,\s*\]/u);
     expect(source).not.toMatch(/"HERDR_SOCKET_PATH"/u);
 
     const saved = Object.fromEntries(

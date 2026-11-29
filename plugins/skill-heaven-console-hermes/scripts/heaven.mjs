@@ -134,6 +134,10 @@ function controllerSegments(controller, opts = { progress: true }) {
     case "reported":
     case "fixture": {
       const out = [SEP, seg(sanitizeDisplay(controller.state, 24).toUpperCase(), "ultra")];
+      const mode = controller.kind === "reported" ? controller.mode : void 0;
+      if (mode) {
+        out.push(SEP, mode === "hold" ? seg("hold", "dim") : seg(mode === "converge" ? "converge \u2039" : "explore \u203A", mode === "converge" ? "heaven" : "hell"));
+      }
       if (controller.effective) {
         const band = RUNG_BAND[controller.effective];
         const role = band === "heaven" ? "heaven" : "hell";
@@ -554,10 +558,14 @@ function eventsFromLedger(manifest, logLines) {
 var CONTROLLER_STATUS_SCHEMA = "skill-heaven/controller-status/v1";
 function controllerFromCampaignStatus(value2) {
   if (!isRec(value2) || value2.schema !== CONTROLLER_STATUS_SCHEMA) return null;
-  const allowed = /* @__PURE__ */ new Set(["schema", "state", "effective", "progress", "transition"]);
+  const allowed = /* @__PURE__ */ new Set(["schema", "state", "mode", "effective", "progress", "transition"]);
   if (Object.keys(value2).some((k) => !allowed.has(k))) return null;
   if (typeof value2.state !== "string" || !/^[A-Z][A-Z0-9 ·_-]{0,31}$/.test(value2.state)) return null;
   const out = { kind: "reported", source: "campaign", state: value2.state };
+  if (value2.mode !== void 0) {
+    if (value2.mode !== "explore" && value2.mode !== "converge" && value2.mode !== "hold") return null;
+    out.mode = value2.mode;
+  }
   if (value2.effective !== void 0) {
     if (!isRung(value2.effective) || value2.effective === "zero" || value2.effective === "ultra") return null;
     out.effective = value2.effective;
@@ -741,7 +749,7 @@ var HARNESS_PATHS = [
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
-            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest may carry skill ids from unplanned summons and is cut at 2000 characters. When the campaign is executing under an approved charter, a fixed queue note follows it: it states the approval record from the verified trace and the units remaining, names op next as the first campaign call when the agent continues, and grants nothing."
+            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest shows the mode (explore, converge or hold) and may carry skill ids and the agent's one-line notes; it is cut at 2000 characters. A fixed note follows it: it names the mode and op step (or, before approval, op approve) as the next campaign call, and grants nothing."
           ],
           reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls \u2014 to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
           writes: ["nothing to disk", "session-only $.state"],
@@ -1331,6 +1339,7 @@ function scopeView(state, harness) {
   const controller = state.status.controller;
   const reportedSummary = controller.kind === "reported" ? [
     sanitizeDisplay(controller.state, 24),
+    controller.mode ?? null,
     controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
     controller.progress ? `${controller.progress.completed}/${controller.progress.total}` : null
   ].filter(Boolean).join(" \xB7 ") : null;

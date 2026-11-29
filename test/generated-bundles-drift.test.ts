@@ -25,5 +25,5 @@ test("the console bundles, including the campaign-context hook, are fresh (build
 test("the installer bundle carries the resume|compact hook disclosure", () => {
   const bundle = readFileSync(join(REPO, "scripts/install-profile.mjs"), "utf8");
   expect(bundle).toContain("the resume|compact hook");
-  expect(bundle).toMatch(/digest may carry skill ids from unplanned summons/);
+  expect(bundle).toMatch(/digest shows the mode \(explore, converge or hold\) and may carry skill ids/);
 });
