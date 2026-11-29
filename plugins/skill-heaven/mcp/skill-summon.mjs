@@ -30682,7 +30682,7 @@ async function reconnoitre(service, session, queries) {
       name: a.name,
       lane: classifyCardLane({ doc: docs.get(a.id) ?? null }),
       about: short2(a.about),
-      ...a.admitted ? {} : { belowFloor: true }
+      ...a.admitted ? {} : { notAdmitted: true }
     }));
     const cards = [...admitted, ...alternatives].slice(0, RECON_CARDS);
     results.push({ phase, query, cards });
@@ -30778,7 +30778,7 @@ function planSha256(plan) {
   return createHash10("sha256").update(JSON.stringify(plan)).digest("hex");
 }
 function reconLines(recon) {
-  return recon.map((r) => `- phase ${r.phase}, "${short2(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane}${c.belowFloor ? ", below the relevance floor" : ""})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`).join("\n");
+  return recon.map((r) => `- phase ${r.phase}, "${short2(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane}${c.notAdmitted ? ", not admitted" : ""})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`).join("\n");
 }
 
 // packages/skill-summon/src/ultra/tool.ts
@@ -34723,12 +34723,16 @@ function createSkillSummonMcpServer({
             canMaterializeSkill: (candidate) => check2(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {
               if (!tx.state || tx.unreadable || installed.summoned.length === 0) return;
-              const appended = await appendUltraUnlocked(session.root, {
-                type: "summoned",
-                skills: [...new Set(installed.summoned.map((skill) => skill.id))]
-              });
-              tx.digestState = appended.state;
-              if (!appended.ok) tx.unrecorded = appended.error;
+              try {
+                const appended = await appendUltraUnlocked(session.root, {
+                  type: "summoned",
+                  skills: [...new Set(installed.summoned.map((skill) => skill.id))]
+                });
+                tx.digestState = appended.state;
+                if (!appended.ok) tx.unrecorded = appended.error;
+              } catch (error2) {
+                tx.unrecorded = error2 instanceof Error ? error2.message : String(error2);
+              }
             }
           });
           return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded };

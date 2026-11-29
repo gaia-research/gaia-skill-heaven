@@ -170,7 +170,7 @@ export type RankedAlternative = {
   id: string;
   name: string;
   about: string;
-  /** False when the candidate sits below the relevance floor: summon would not deliver it unasked. */
+  /** False when summon's decision did not admit it (the floor, the score band, or an ambiguous name): it would not be delivered unasked. */
   admitted: boolean;
   /** Set when the requested surface withholds it. */
   withheld?: string | undefined;

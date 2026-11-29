@@ -35,7 +35,7 @@ and the permissions already held, run it with the `campaign` tool:
    needs the person, and the bounds (`recoverLimit`, `reopenLimit`,
    `sessionRetention`). Pick skills from what reconnaissance returns, and call
    plan again with your picks per phase (`skills`, `[]` for none). The cards
-   come ranked; ones marked below the relevance floor are still yours to pick
+   come ranked; ones marked not admitted are still yours to pick
    if they fit. Use your own judgement and the person's preferences, not the
    order alone: recommend one pick and name the close alternatives in plain
    words. Print the

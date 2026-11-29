@@ -619,13 +619,18 @@ export function createSkillSummonMcpServer({
               check(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
             onAfterMaterialize: async (installed) => {
               if (!tx.state || tx.unreadable || installed.summoned.length === 0) return;
-              const appended = await appendUltraUnlocked(session.root, {
-                type: "summoned",
-                skills: [...new Set(installed.summoned.map((skill) => skill.id))],
-              });
-              tx.digestState = appended.state;
-              // Delivered but not recorded: say so in the reply instead of dropping it silently.
-              if (!appended.ok) tx.unrecorded = appended.error;
+              // Delivered but not recorded: say so in the reply instead of dropping it silently,
+              // whether the append is refused or throws (pi-reviewer on #304).
+              try {
+                const appended = await appendUltraUnlocked(session.root, {
+                  type: "summoned",
+                  skills: [...new Set(installed.summoned.map((skill) => skill.id))],
+                });
+                tx.digestState = appended.state;
+                if (!appended.ok) tx.unrecorded = appended.error;
+              } catch (error) {
+                tx.unrecorded = error instanceof Error ? error.message : String(error);
+              }
             },
           });
           return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded };

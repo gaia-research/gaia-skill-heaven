@@ -24,13 +24,13 @@ describe("ranked alternatives (#126 Phase C, D-088 item 4)", () => {
     expect(Object.keys(out[0] ?? {})).not.toContain("score");
   });
 
-  it("reconnaissance lines say when a card sits below the relevance floor", () => {
+  it("reconnaissance lines say when summon did not admit a card", () => {
     const text = reconLines([
       { phase: 1, query: "plan", cards: [
         { id: "a/one", name: "one", lane: "model-led", about: "" },
-        { id: "b/two", name: "two", lane: "human-led", about: "", belowFloor: true },
+        { id: "b/two", name: "two", lane: "human-led", about: "", notAdmitted: true },
       ] },
     ]);
-    expect(text).toBe('- phase 1, "plan": a/one (model-led), b/two (human-led, below the relevance floor)');
+    expect(text).toBe('- phase 1, "plan": a/one (model-led), b/two (human-led, not admitted)');
   });
 });

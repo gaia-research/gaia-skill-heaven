@@ -31,7 +31,8 @@ Everything the tool returns is a card, not a grant:
   If nothing could be summoned, report what the tool reported and stop.
 
 The result also lists `alternatives`: the next ranked candidates, in order,
-none of them delivered (`admitted: false` means below the relevance floor).
+none of them delivered (`admitted: false` means summon would not deliver it
+unasked).
 Read them with your own judgement and what you know of the user's preferences.
 If one fits better than what came back, say so: recommend one pick and name the
 close alternatives in plain words. The user chooses whether to summon it.
