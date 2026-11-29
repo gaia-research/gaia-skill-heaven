@@ -901,7 +901,7 @@ tbody tr:last-child td {
     </section>
     <section class="panel" id="awaiting-founder">
       <h2>Awaiting founder</h2>
-      <ul class="status-list"><li><dl class="nested-dl"><div class="kv-row"><dt>id</dt><dd><span>F21</span></dd></div><div class="kv-row"><dt>date</dt><dd><span>2026-11-22</span></dd></div><div class="kv-row"><dt>decision</dt><dd><span>D-040</span></dd></div><div class="kv-row"><dt>question</dt><dd><span>The harness-session index (packages/skill-summon/src/summon/session.ts, added in U0b) keeps locator hints in a private directory under the temp root, outside any session directory. The plan says nothing is written outside the session&#39;s disposable directory and that P3 holds without exception. Keep the index and narrow the plan&#39;s statement, or replace the index?</span></dd></div><div class="kv-row"><dt>recommendation</dt><dd><span>Keep the index and state the exception: it lives in the temp root in an owner-only directory, holds only paths to session directories, is never trusted on its own (re-attach still applies the disposable-root and session-id checks to the directory it points at), and losing it loses no data. Replacing it means scanning the temp root for session directories on start, which U0b removed after review.</span></dd></div><div class="kv-row"><dt>blocks</dt><dd><span>Nothing in flight. #256 merged without it (D-078); still open as a statement to settle in the plan or a follow-up change.</span></dd></div></dl></li></ul>
+      <p class="empty-state">None</p>
     </section>
   </div>
     
@@ -1210,6 +1210,15 @@ tbody tr:last-child td {
         </div>
         <p class="card-summary">Phase A. #299 and #300 folded into the reshape branch (f12c885, via feat/ultra-b-int; both show merged). Reconciliation table written (RECONCILIATION.md: kept 25, kept (record) 18, superseded 47, retired 14). Founder rulings: FD-1 kept, approving the plan pre-authorizes exploring for the kinds of skills and explore rungs (high/xhigh/max) it states, that campaign only; FD-7 kept, N14 rewritten for the reshape; the flagged judgement calls stand. Lexicon delta approved and carried by gaia-research#336 (draft): N14 rewritten, ultra and /skill-ultra notes describe the controller, decisions term dropped, converge/explore reworded, mode unchanged; check-lexicon clean. Copy says direction (converging/exploring), not mode. Phase C adds: plan states each part&#39;s direction and explore rung. Lexicon lands with Phase C.</p>
         <p class="card-source"><span class="field-label">Source:</span> <code>founder message 2026-11-30; gaia-research#336 fd302b7</code></p>
+        
+      </article>
+      <article class="decision-card founder-card">
+        <div class="card-head">
+          <span class="pill pill-founder">D-088</span>
+          <span class="muted mono">2026-11-30</span>
+        </div>
+        <p class="card-summary">Founder rulings after Phase A. F21: keep the session index; the exception is now stated under P3 in the reshape plan (awaitingFounder F21 closed). B1: ambiguous starts (e.g. &#39;skill-ultra fix&#39;) are grilled first by default with a grilling or planning skill, and the Heaven rung low reaches first for grilling and planning skills, which also covers one-word queries; summon shows BM25F&#39;s ranked alternatives and the agent recommends one pick plus alternatives using its judgement and the person&#39;s preferences; search re-tuning yes, kept small; mcp-client as a near miss is acceptable (context sent); Tree data issues are the Tree&#39;s. FD-1 follow-up built in #303 (each phase states its rung). Merge of #298 to main ordered on condition of a pi-reviewer approval; none was on record (#299/#300 were accepted on Sonnet /code-review per D-076 and the e2e runs), so pi-reviewer (Terra high) was started on the whole reshape diff in a visible herdr pane. The Sonnet test pane was exited and closed; its transcripts are kept outside git for a later skill-cost analysis.</p>
+        <p class="card-source"><span class="field-label">Source:</span> <code>founder message 2026-11-30</code></p>
         
       </article>
     </div>

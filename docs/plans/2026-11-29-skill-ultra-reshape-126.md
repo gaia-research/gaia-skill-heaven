@@ -135,7 +135,7 @@ earlier), the 2026-11-15 rulings (FD-0 to FD-10) and #126's invariants. The resh
 - **The Tree owns skill facts** (2026-11-22). Suites, skills and their facts come from the Tree
   index (`suiteComponents` included). Skill Heaven keeps no list of skills or suites, so the
   plan's suggestions are retrieval results, never a curated table.
-- **P3.** Never mutate the person's `~/.claude`, settings or skills.
+- **P3.** Never mutate the person's `~/.claude`, settings or skills. One stated exception to "nothing outside the session directory" (F21, founder 2026-11-30, D-088): the session index in an owner-only folder under the temp root. It holds only paths to session directories, is never trusted on its own (re-attach still checks the disposable root and the session id), and losing it loses no data.
 - **Two-number doses.** The approved standing dose is 1,526 chars4 tokens (D-081). A smaller
   controller must not raise it.
 
@@ -285,3 +285,23 @@ Done means the product works end to end, not as a prototype.
    both sides. Done when the person uses Ultra without knowing whether to query short or long:
    the agent and the tool adapt.
 5. **Alternatives, not suite variants:** see §2. No variant tooling; use what the harness has.
+
+## 9. Founder rulings (2026-11-30, D-087, D-088)
+
+1. **FD-1:** approving the plan covers exploring at the rung each phase states; each phase shows its rung (#303).
+2. **F21:** keep the session index, with the exception stated under P3.
+3. **Ambiguous starts are grilled first.** A clear start (`skill-ultra review`) just works. A vague
+   one (`skill-ultra fix`) needs a lot of asking before any plan. By default the agent grills the
+   person, using a grilling or planning skill found by reconnaissance. The same default holds at
+   the Heaven rung `low`: `/skill-heaven` reaches first for grilling and planning skills. This also
+   covers one-word queries.
+4. **Alternatives in summon results:** BM25F already ranks, so `summon` shows the ranked
+   alternatives. The agent reads the ranking, uses its own judgement and the person's preferences,
+   and recommends one pick plus alternatives. Scores still never steer the campaign on their own.
+5. **Search re-tuning:** yes, kept small. No new machinery.
+6. **mcp-client as a near miss** is acceptable; the founder asked for more context.
+7. **Tree data issues** (for example ruvnet/github-workflow-automation) are the Tree's, being fixed
+   there; Skill Heaven ignores them.
+
+Items 3 to 5 are Phase C work.
+
