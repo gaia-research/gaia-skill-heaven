@@ -5,7 +5,11 @@ import {
   foldUltra,
   initialUltraState,
   renderUltraPlan,
+  rungDirection,
   skillsToSummon,
+  ULTRA_PHASE_RUNGS,
+  ultraPlanJson,
+  ultraPlanProblem,
   ultraControllerStatus,
   ultraDigest,
   ultraSummary,
@@ -391,3 +395,44 @@ describe("Skill Ultra plan text (R1)", () => {
     expect(refuse(initialUltraState(), { type: "plan", plan: plan({ recoverLimit: -1 }), planSha256: "x" })).toMatch(/recoverLimit/);
   });
 });
+
+describe("phase rungs (FD-1, D-087)", () => {
+  const ruled = () =>
+    plan({
+      phases: [
+        { ...plan().phases[0]!, rung: "high" },
+        { ...plan().phases[1]!, rung: "med" },
+      ],
+    });
+
+  it("entering a phase takes its rung's direction, and the digest shows the rung", () => {
+    const first = run(approved(ruled()));
+    expect(first.mode).toBe("explore");
+    expect(ultraDigest(first)).toMatch(/^Ultra · explore · phase 1\/2 at high · unit 1\/3/);
+    const second = run([...approved(ruled()), step(pass)]);
+    expect(second.mode).toBe("converge");
+    expect(ultraDigest(second)).toMatch(/^Ultra · converge · phase 2\/2 at med · unit 2\/3/);
+  });
+
+  it("a log recorded before rungs still replays, with no rung shown", () => {
+    const old = run([...approved(), step(pass)]);
+    expect(old.mode).toBe("explore");
+    expect(ultraDigest(old)).toMatch(/^Ultra · explore · phase 2\/2 · unit 2\/3/);
+  });
+
+  it("plan.md and plan.json show each phase's rung and the direction read from it", () => {
+    const md = renderUltraPlan(ruled());
+    expect(md).toContain("Rung: high · explore.");
+    expect(md).toContain("Rung: med · converge.");
+    expect(ultraPlanJson(ruled()).phases.map((p) => [p.rung, p.direction])).toEqual([["high", "explore"], ["med", "converge"]]);
+  });
+
+  it("rungDirection reads low and med as converge, high, xhigh and max as explore", () => {
+    expect(ULTRA_PHASE_RUNGS.map(rungDirection)).toEqual(["converge", "converge", "explore", "explore", "explore"]);
+  });
+
+  it("an unknown rung is a plan problem", () => {
+    expect(ultraPlanProblem(plan({ phases: [{ ...plan().phases[0]!, rung: "ultra" as never }] }))).toMatch(/unknown rung/);
+  });
+});
+

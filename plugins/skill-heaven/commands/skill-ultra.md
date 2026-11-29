@@ -20,7 +20,9 @@ and the permissions already held, run it with the `campaign` tool:
 
 1. **Plan.** Call `campaign` with `op: "plan"`: the goal in the person's words,
    a strategy (how it runs, the loop it repeats, the converge/explore swings you
-   expect), phases with units of work and reconnaissance `queries` (any form:
+   expect), phases with units of work, a `rung` each (`low`/`med` converge,
+   `high`/`xhigh`/`max` explore; the person's approval covers exploring up to it),
+   and reconnaissance `queries` (any form:
    short and fuzzy, or a full request; try both if one finds nothing), the
    checks that close work (`acceptanceCommands`, required), what runs on its own, what
    needs the person, and the bounds (`recoverLimit`, `reopenLimit`,
@@ -34,7 +36,8 @@ and the permissions already held, run it with the `campaign` tool:
 3. **Run.** Call `campaign` with `op: "step"` to report the last unit (pass with
    a receipt for every acceptance command on the last unit, fail with a one-line reason and `then: "recover"` or
    `"reopen"`, or needs-person with the question) and get the next one. When a
-   phase starts, summon the skills it names (query the skill id).
+   phase starts, summon the skills it names (query the skill id); the campaign
+   takes that phase's direction from its rung.
    - **Explore** (Hell): roam and summon on your own; unplanned summons are fine
      and recorded.
    - **Converge** (Heaven): ask the person a few questions at a time with

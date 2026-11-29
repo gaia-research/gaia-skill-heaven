@@ -23,9 +23,16 @@ export type UltraMode = (typeof ULTRA_MODES)[number];
 export const ULTRA_LIVE_STATES: readonly UltraStateName[] = [UltraStates.planning, UltraStates.running];
 
 export type UltraSkill = Readonly<{ id: string; when: string; why: string; humanLed: boolean }>;
+/** The rungs a phase can run at. `ultra` is the campaign itself, so a phase names one below it. */
+export const ULTRA_PHASE_RUNGS = ["low", "med", "high", "xhigh", "max"] as const;
+export type UltraRung = (typeof ULTRA_PHASE_RUNGS)[number];
+/** The direction is read from the rung (lexicon `mode`, N13-2): `low · med` converge, `high · xhigh · max` explore. */
+export const rungDirection = (rung: UltraRung): "converge" | "explore" => (rung === "low" || rung === "med" ? "converge" : "explore");
 export type UltraPhase = Readonly<{
   name: string;
   why: string;
+  /** The rung this phase runs at; approving the plan pre-authorizes exploring at it (FD-1, D-087). Absent in logs recorded before D-087. */
+  rung?: UltraRung;
   queries: readonly string[];
   skills: readonly UltraSkill[];
   units: readonly string[];
@@ -174,6 +181,7 @@ export function ultraPlanProblem(plan: UltraPlan): string | null {
     if (!nonEmpty(phase.name)) return `Phase ${i + 1} needs a name.`;
     if (phase.units.length === 0) return `Phase ${i + 1} needs at least one unit of work.`;
     if (phase.units.some((u) => !nonEmpty(u))) return `Phase ${i + 1} has an empty unit.`;
+    if (phase.rung !== undefined && !ULTRA_PHASE_RUNGS.includes(phase.rung)) return `Phase ${i + 1} has an unknown rung.`;
   }
   for (const [name, n] of [["recoverLimit", plan.recoverLimit], ["reopenLimit", plan.reopenLimit], ["sessionRetention", plan.sessionRetention]] as const) {
     if (!Number.isSafeInteger(n) || n < 0) return `${name} must be a whole number, 0 or more.`;
@@ -440,6 +448,9 @@ function advance(s: UltraState, note: string | null): UltraState {
   const open = units.some((u) => u.status === "pending" || u.status === "active");
   let mode = s.mode;
   let autoConverge = s.autoConverge;
+  // Entering a phase takes its rung's direction; the agent can still change it with step mode.
+  const rung = entered !== null ? s.plan?.phases[entered - 1]?.rung : undefined;
+  if (rung && mode !== "hold") mode = rungDirection(rung);
   if (s.questions.length > 0 && !open) {
     mode = "converge";
     autoConverge = true;
@@ -494,8 +505,10 @@ export function ultraDigest(s: UltraState): string {
   const phases = s.plan?.phases.length ?? 0;
   const phase = active?.phase ?? currentPhase(s);
   const unitNo = closed + (active ? 1 : 0);
+  const rung = s.plan?.phases[phase - 1]?.rung;
+  const at = rung ? ` at ${rung}` : "";
   const asks = s.questions.length ? ` · ${s.questions.length} question${s.questions.length === 1 ? "" : "s"} for you` : "";
-  return `Ultra · ${s.mode} · phase ${phase}/${phases} · unit ${Math.max(unitNo, 1)}/${total}${asks} · ${s.last}`;
+  return `Ultra · ${s.mode} · phase ${phase}/${phases}${at} · unit ${Math.max(unitNo, 1)}/${total}${asks} · ${s.last}`;
 }
 
 /** Controller status for the Console and statusline (skill-heaven/controller-status/v1). */
@@ -523,6 +536,11 @@ export function renderUltraPlan(plan: UltraPlan): string {
   lines.push("## Phases");
   plan.phases.forEach((ph, i) => {
     lines.push("", `### ${i + 1}. ${oneLine(ph.name)}`);
+    if (ph.rung) {
+      lines.push(rungDirection(ph.rung) === "explore"
+        ? `Rung: ${ph.rung} · explore. I summon what this phase needs on my own, up to ${ph.rung}; approving this plan allows that for this phase.`
+        : `Rung: ${ph.rung} · converge. I keep to the skills named here and ask you a few questions at a time.`);
+    }
     if (nonEmpty(ph.why)) lines.push(oneLine(ph.why));
     if (ph.skills.length) {
       lines.push("", "Skills:");
@@ -552,7 +570,7 @@ export function renderUltraPlan(plan: UltraPlan): string {
 export function ultraPlanJson(plan: UltraPlan) {
   return {
     goal: plan.goal,
-    phases: plan.phases.map((p) => ({ name: p.name, skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
+    phases: plan.phases.map((p) => ({ name: p.name, ...(p.rung ? { rung: p.rung, direction: rungDirection(p.rung) } : {}), skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
     automatic: plan.automatic,
     humanOnly: plan.humanOnly,
     acceptanceCommands: plan.acceptanceCommands,

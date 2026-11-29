@@ -60,7 +60,7 @@ const PLAN_ARGS = {
   goal: "Get the test suite green",
   strategy: "Run, fix, review; loop until every check passes.",
   phases: [
-    { name: "Test", queries: ["automated testing"], units: ["Fix the parser test", "Fix the CLI test"] },
+    { name: "Test", rung: "high", queries: ["automated testing"], units: ["Fix the parser test", "Fix the CLI test"] },
   ],
   acceptanceCommands: ["npm test"],
   humanOnly: ["merge"],
@@ -132,7 +132,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(live.description).toBe(CAMPAIGN_TOOL_DESCRIPTION);
     expect(JSON.stringify(live.inputSchema)).toBe(JSON.stringify(getCampaignToolInputJsonSchema()));
     expect(dose.standingTokens).toBe(tokenize(liveJson, "chars4"));
-    expect(dose.standingTokens).toBe(947);
+    expect(dose.standingTokens).toBe(978);
     expect(dose.standingTokens).toBeLessThanOrEqual(1526);
   });
 
@@ -154,7 +154,19 @@ describe("Skill Ultra campaign tool", () => {
     expect(await readFile(path.join(dir, "plan.md"), "utf8")).toContain("# Skill Ultra plan");
     const planJson = JSON.parse(await readFile(path.join(dir, "plan.json"), "utf8"));
     expect(Object.keys(planJson).sort()).toEqual(["acceptanceCommands", "automatic", "goal", "humanOnly", "phases", "recoverLimit", "reopenLimit", "sessionRetention"]);
+    expect(planJson.phases[0]).toMatchObject({ rung: "high", direction: "explore" });
+    expect(body).toContain("Rung: high · explore.");
     await expect(access(path.join(session.root, "skills", "example"))).rejects.toThrow();
+  });
+
+  it("each phase states its rung; a plan without one is refused at intake and nothing is recorded", async () => {
+    const { call } = await connect();
+    const { rung: _rung, ...noRung } = PLAN_ARGS.phases[0]!;
+    const r = await call({ ...PLAN_ARGS, phases: [noRung] });
+    expect(text(r)).toMatch(/Phase 1 needs a rung: low or med to converge/);
+    expect(text(r).split("\n")[0]).toBe("Ultra · no campaign");
+    const bad = await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0]!, rung: "ultra" }] });
+    expect(bad.isError === true || /needs a rung|Invalid/i.test(text(bad))).toBe(true);
   });
 
   it("a chosen skill must come from reconnaissance; a human-led pick is marked so in the plan", async () => {
@@ -208,7 +220,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(seen[0]!.message).toMatch(/^Start this plan\?/);
     expect(seen[0]!.message).not.toMatch(/[0-9a-f]{12,}|channel|attribution|ratif/i);
     expect(JSON.stringify(seen[0]!.schema)).toContain('"enum":["Approve","Change","Stop"]');
-    expect(text(r).split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 · unit 1\/2 · approved$/);
+    expect(text(r).split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 at high · unit 1\/2 · approved$/);
     expect(text(r)).toContain("Next: u1 · Fix the parser test");
     // herdr/tmux is recorded, not refused; a test driver's answer is labelled as such.
     const loaded = await loadUltra(session.root);
@@ -252,7 +264,7 @@ describe("Skill Ultra campaign tool", () => {
     await call(PLAN_ARGS);
     await call({ op: "approve" });
     const amended = await call({ op: "step", amend: { note: "split the CLI work", addUnits: { phase: 1, units: ["Fix the help text"] } } });
-    expect(text(amended).split("\n")[0]).toBe("Ultra · explore · phase 1/1 · unit 1/3 · amended: split the CLI work");
+    expect(text(amended).split("\n")[0]).toBe("Ultra · explore · phase 1/1 at high · unit 1/3 · amended: split the CLI work");
     const refused = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 1 }] });
     expect(refused.isError).toBe(true);
     expect(text(refused)).toMatch(/^Ultra · explore[^\n]*\n\nNot recorded: `npm test` exited 1; that is a fail, not a pass/);
@@ -405,7 +417,7 @@ describe("Skill Ultra resume", () => {
       expect(resumed.created).toBe(false);
       expect(resumed.session.root).toBe(first.session.root);
       const r = await executeCampaignTool({ ...ctx, getSession: async () => resumed.session }, { op: "step" });
-      expect((r.content[0] as { text: string }).text.split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 · unit 1\/2/);
+      expect((r.content[0] as { text: string }).text.split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 at high · unit 1\/2/);
       await resumed.session.close();
     } finally {
       await rm(first.session.root, { recursive: true, force: true });

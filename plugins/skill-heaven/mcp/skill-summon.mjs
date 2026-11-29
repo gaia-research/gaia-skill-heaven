@@ -13424,6 +13424,8 @@ var UltraStates = Object.freeze({
 });
 var ULTRA_MODES = ["explore", "converge", "hold"];
 var ULTRA_LIVE_STATES = [UltraStates.planning, UltraStates.running];
+var ULTRA_PHASE_RUNGS = ["low", "med", "high", "xhigh", "max"];
+var rungDirection = (rung) => rung === "low" || rung === "med" ? "converge" : "explore";
 var ULTRA_WIDEN_KINDS = ["human-only", "human-led-skill", "scope"];
 var ULTRA_OUTCOMES = ["pass", "fail", "needs-person", "skip"];
 function initialUltraState() {
@@ -13466,6 +13468,7 @@ function ultraPlanProblem(plan) {
     if (!nonEmpty(phase.name)) return `Phase ${i + 1} needs a name.`;
     if (phase.units.length === 0) return `Phase ${i + 1} needs at least one unit of work.`;
     if (phase.units.some((u) => !nonEmpty(u))) return `Phase ${i + 1} has an empty unit.`;
+    if (phase.rung !== void 0 && !ULTRA_PHASE_RUNGS.includes(phase.rung)) return `Phase ${i + 1} has an unknown rung.`;
   }
   for (const [name, n] of [["recoverLimit", plan.recoverLimit], ["reopenLimit", plan.reopenLimit], ["sessionRetention", plan.sessionRetention]]) {
     if (!Number.isSafeInteger(n) || n < 0) return `${name} must be a whole number, 0 or more.`;
@@ -13723,6 +13726,8 @@ function advance(s, note) {
   const open7 = units.some((u) => u.status === "pending" || u.status === "active");
   let mode = s.mode;
   let autoConverge = s.autoConverge;
+  const rung = entered !== null ? s.plan?.phases[entered - 1]?.rung : void 0;
+  if (rung && mode !== "hold") mode = rungDirection(rung);
   if (s.questions.length > 0 && !open7) {
     mode = "converge";
     autoConverge = true;
@@ -13769,8 +13774,10 @@ function ultraDigest(s) {
   const phases = s.plan?.phases.length ?? 0;
   const phase = active?.phase ?? currentPhase(s);
   const unitNo = closed + (active ? 1 : 0);
+  const rung = s.plan?.phases[phase - 1]?.rung;
+  const at = rung ? ` at ${rung}` : "";
   const asks = s.questions.length ? ` \xB7 ${s.questions.length} question${s.questions.length === 1 ? "" : "s"} for you` : "";
-  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
+  return `Ultra \xB7 ${s.mode} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
 }
 function ultraControllerStatus(s) {
   const total = s.units.length;
@@ -13788,6 +13795,9 @@ function renderUltraPlan(plan) {
   lines2.push("## Phases");
   plan.phases.forEach((ph, i) => {
     lines2.push("", `### ${i + 1}. ${oneLine(ph.name)}`);
+    if (ph.rung) {
+      lines2.push(rungDirection(ph.rung) === "explore" ? `Rung: ${ph.rung} \xB7 explore. I summon what this phase needs on my own, up to ${ph.rung}; approving this plan allows that for this phase.` : `Rung: ${ph.rung} \xB7 converge. I keep to the skills named here and ask you a few questions at a time.`);
+    }
     if (nonEmpty(ph.why)) lines2.push(oneLine(ph.why));
     if (ph.skills.length) {
       lines2.push("", "Skills:");
@@ -13816,7 +13826,7 @@ function renderUltraPlan(plan) {
 function ultraPlanJson(plan) {
   return {
     goal: plan.goal,
-    phases: plan.phases.map((p) => ({ name: p.name, skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
+    phases: plan.phases.map((p) => ({ name: p.name, ...p.rung ? { rung: p.rung, direction: rungDirection(p.rung) } : {}, skills: p.skills.map((k) => ({ id: k.id, when: k.when, humanLed: k.humanLed })), units: p.units })),
     automatic: plan.automatic,
     humanOnly: plan.humanOnly,
     acceptanceCommands: plan.acceptanceCommands,
@@ -30640,8 +30650,12 @@ function parsePlanInput(args) {
     if (!name) return { ok: false, error: `Phase ${i + 1} needs a name.` };
     const queries = strs(p.queries);
     if (queries.length === 0) return { ok: false, error: `Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).` };
+    const rung = str(p.rung);
+    if (!ULTRA_PHASE_RUNGS.includes(rung)) {
+      return { ok: false, error: `Phase ${i + 1} needs a rung: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.` };
+    }
     const units = strs(p.units);
-    phases.push({ name, why: str(p.why), queries, skills: Array.isArray(p.skills) ? p.skills : null, units: units.length ? units : [name] });
+    phases.push({ name, why: str(p.why), rung, queries, skills: Array.isArray(p.skills) ? p.skills : null, units: units.length ? units : [name] });
   }
   const bound = (key) => {
     const v = args[key];
@@ -30691,7 +30705,7 @@ function buildPlan(input, recon, notes, known) {
     } else {
       for (const r of mine) if (r.cards[0]) add(r.cards[0].id, "", "");
     }
-    phases.push({ name: p.name, why: p.why, queries: p.queries, skills, units: p.units });
+    phases.push({ name: p.name, why: p.why, rung: p.rung, queries: p.queries, skills, units: p.units });
   }
   return {
     ok: true,
@@ -30731,6 +30745,7 @@ var rawSchema = external_exports.object({
     external_exports.object({
       name: external_exports.string(),
       why: external_exports.string().optional(),
+      rung: external_exports.enum(["low", "med", "high", "xhigh", "max"]).optional().describe("low/med converge, high/xhigh/max explore"),
       queries: lines.describe("reconnaissance queries, any form"),
       skills: external_exports.array(external_exports.union([external_exports.string(), external_exports.object({ id: external_exports.string(), when: external_exports.string().optional(), why: external_exports.string().optional() })])).optional().describe("picked from reconnaissance; [] picks none; omitted: first card per query"),
       units: lines.optional()

@@ -47,6 +47,7 @@ const rawSchema = z
         z.object({
           name: z.string(),
           why: z.string().optional(),
+          rung: z.enum(["low", "med", "high", "xhigh", "max"]).optional().describe("low/med converge, high/xhigh/max explore"),
           queries: lines.describe("reconnaissance queries, any form"),
           skills: z.array(z.union([z.string(), z.object({ id: z.string(), when: z.string().optional(), why: z.string().optional() })])).optional().describe("picked from reconnaissance; [] picks none; omitted: first card per query"),
           units: lines.optional(),
