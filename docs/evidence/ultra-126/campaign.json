@@ -1964,6 +1964,25 @@
    "terra": null,
    "outcome": "Plan §2, §4, §5, §6, §7 and §8 updated; Phase B may start.",
    "risk": "R8 changes the admission floor, a retrieval policy the founder has now directed; tuning must keep INV-U3 (scores never become campaign events)."
+  },
+  {
+   "id": "D-085",
+   "kind": "orchestrator",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "B6",
+   "problem": "Accept B1 (#299) and B-core (#300) after review, and run the first automated end-to-end of the new controller (plan §6) before the polish session.",
+   "options": [
+    "accept on unit tests and review alone",
+    "accept after one automated end-to-end run in a visible herdr split pane on the separate test account"
+   ],
+   "selected": "Accept both after one automated run. A Sonnet agent on the combined build (feat/ultra-b-int) ran a docs link-cleanup goal in a throwaway clone with no remote; the orchestrator answered the server forms and questions as the test driver (labelled testDriver, never counted as the founder's). Result: DONE, 7/7 units. Scenario §6: 1 whole plan printed (three phases, queries, units, checks, bounds, alternatives) PASS; 2 one approval through the server's form PASS; 3 skills per phase: reconnaissance ran six queries and found only a near miss, which the agent rejected in plain words PASS; 4 visible mode: explore, then converge with grouped native questions PASS; 5 a plain-words scope change became a widen form naming the change, no signature, no deadlock PASS; 6 recover/reopen not exercised; 7 /compact and /exit+resume not exercised; 8 DONE summary PASS.",
+   "reason": "Two defects surfaced and are fixed on #300 (55fc252): the plan defaulted a phase to the top reconnaissance card the agent had rejected, and the server then told it to summon that card; and every unit's pass demanded receipts for all acceptance commands, forcing the final test to be written before a read-only audit could close. Also observed, not fixed: a bare /skill-ultra resolves to the hidden reference skill on Claude Code 2.1.294 and later (already recorded in packages/status compat); the namespaced /skill-heaven:skill-ultra works.",
+   "authority": "orchestrator",
+   "reversible": true,
+   "terra": null,
+   "outcome": "B1 and B-core accepted; fixes merged into feat/ultra-b-int (c667ad0), Ultra tests 55/55 and bundles fresh. §6 items 6 and 7 and the bare slash entry move to the polish session (Phase C). Test run cost $0.99 as shown in the harness status line, not measured with skill-cost.",
+   "risk": "Receipts are now required only on the pass that closes the last open unit; a red receipt still fails any unit. A skipped final unit can close without receipts, recorded in the summary."
   }
  ],
  "blockers": [],
