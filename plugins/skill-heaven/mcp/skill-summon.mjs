@@ -19206,8 +19206,9 @@ async function loadPausedCampaignRetention(sessionRoot, _claimBorrow) {
   const loaded = await loadUltra(sessionRoot);
   if (!loaded.exists) return { kind: "absent" };
   if (loaded.corrupted || !loaded.recordSha256) return { kind: "preserve" };
-  const { state, plan } = loaded.state;
-  if (state === UltraStates.running && plan !== null) {
+  const { state, plan, approval } = loaded.state;
+  const approved = state === UltraStates.running || state === UltraStates.planning && approval !== null;
+  if (approved && plan !== null) {
     return {
       kind: "paused",
       retentionHours: plan.sessionRetention,
