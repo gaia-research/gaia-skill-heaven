@@ -120,6 +120,17 @@ export function withUltraLock<T>(root: string, fn: () => Promise<T>): Promise<T>
   return run;
 }
 
+/**
+ * Whether the trace has room for this event at its next sequence number. Read under
+ * withUltraLock before work that must be recorded, so nothing is delivered that the
+ * record cannot hold (pi-reviewer on #298).
+ */
+export async function ultraTraceHasRoom(root: string, event: UltraEvent, seq: number): Promise<boolean> {
+  const line = `${JSON.stringify({ seq, event })}\n`;
+  const size = await lstat(path.join(ultraDir(root), ULTRA_TRACE)).then((st) => st.size, () => 0);
+  return size + Buffer.byteLength(line) <= MAX_ULTRA_TRACE_BYTES;
+}
+
 export type UltraAppend = Readonly<{ ok: true; state: UltraState }> | Readonly<{ ok: false; error: string; state: UltraState }>;
 
 /**

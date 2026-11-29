@@ -482,11 +482,16 @@ export function activeUnit(s: UltraState): UltraUnit | null {
   return s.units.find((u) => u.status === "active") ?? null;
 }
 
-/** The skills of the phase just entered that are not in the session yet (bodies just in time, INV-U2). */
+/**
+ * The current phase's skills that are not in the session yet (bodies just in time, INV-U2).
+ * Read from the phase and the summon log, not only the phase-entry event, so status keeps
+ * listing the rest after the first summon of a multi-skill phase (pi-reviewer on #298).
+ */
 export function skillsToSummon(s: UltraState): UltraSkill[] {
-  if (s.entered === null || !s.plan) return [];
+  const phase = s.entered ?? (s.state === UltraStates.running ? s.phaseNow : null);
+  if (phase === null || !s.plan) return [];
   const have = new Set(s.summoned.map((x) => x.skill));
-  return (s.plan.phases[s.entered - 1]?.skills ?? []).filter((k) => !have.has(k.id));
+  return (s.plan.phases[phase - 1]?.skills ?? []).filter((k) => !have.has(k.id));
 }
 
 /** The one-line digest every campaign result carries. */

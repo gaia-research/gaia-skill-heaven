@@ -340,7 +340,12 @@ describe("Skill Ultra controller: modes, widening and skills", () => {
     const mid = run([...approved(), step(pass)]);
     expect(mid.entered).toBe(2);
     expect(skillsToSummon(mid).map((k) => k.id)).toEqual(["t3dotgg/sol-loop", "garrytan/ship"]);
-    expect(skillsToSummon(run([...approved(), step(pass), step(pass)]))).toEqual([]);
+    // Still in phase 2 with nothing summoned: the rest stay listed (status after the first summon too).
+    expect(skillsToSummon(run([...approved(), step(pass), step(pass)])).map((k) => k.id)).toEqual(["t3dotgg/sol-loop", "garrytan/ship"]);
+    const one = run([...approved(), step(pass), { type: "summoned", skills: ["t3dotgg/sol-loop"] }, step(pass)]);
+    expect(one.entered).toBeNull();
+    expect(skillsToSummon(one).map((k) => k.id)).toEqual(["garrytan/ship"]);
+    expect(skillsToSummon(run([...approved(), step(pass), { type: "summoned", skills: ["t3dotgg/sol-loop", "garrytan/ship"] }]))).toEqual([]);
   });
 
   it("summons are recorded as planned or unplanned against the unit in progress", () => {

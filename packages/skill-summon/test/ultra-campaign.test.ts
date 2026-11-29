@@ -132,7 +132,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(live.description).toBe(CAMPAIGN_TOOL_DESCRIPTION);
     expect(JSON.stringify(live.inputSchema)).toBe(JSON.stringify(getCampaignToolInputJsonSchema()));
     expect(dose.standingTokens).toBe(tokenize(liveJson, "chars4"));
-    expect(dose.standingTokens).toBe(984);
+    expect(dose.standingTokens).toBe(1023);
     expect(dose.standingTokens).toBeLessThanOrEqual(1526);
   });
 
@@ -215,6 +215,19 @@ describe("Skill Ultra campaign tool", () => {
     const unrun = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }], amend: { note: "add lint", addAcceptance: ["npm run lint"] } });
     expect(text(unrun)).toMatch(/needs its receipt too; missing: `npm run lint`/);
     expect((await loadUltra(session.root)).events.length).toBe(before);
+  });
+
+  it("step takes a direction in words; the older mode name still works", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call(PLAN_ARGS);
+    await call({ op: "approve" });
+    const conv = await call({ op: "step", direction: "converge" });
+    expect(text(conv)).toContain("Direction: converging.");
+    expect((conv.structuredContent as { direction?: string }).direction).toBe("converge");
+    const held = await call({ op: "step", mode: "hold" });
+    expect(text(held)).toContain("Direction: on hold.");
+    const bad = await call({ op: "step", direction: "sideways" });
+    expect(bad.isError).toBe(true);
   });
 
   it("a redraft after approval keeps every approved check; dropping one is refused at intake", async () => {
