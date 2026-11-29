@@ -141,7 +141,7 @@ function applyInner(s, e) {
         changeRequest: null,
         approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [.../* @__PURE__ */ new Set([...s.humanLedAllowed, ...humanLed])],
-        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver },
+        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver, retention: s.plan.sessionRetention },
         last: "approved"
       };
       return { ok: true, state: advance(started, null) };

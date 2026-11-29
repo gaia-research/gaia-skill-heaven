@@ -1588,7 +1588,8 @@ async function loadPausedCampaignRetention(
   if (approved && plan !== null) {
     return {
       kind: "paused",
-      retentionHours: plan.sessionRetention,
+      // While a change is redrafted, the retention the person approved holds until a new plan is approved.
+      retentionHours: state === UltraStates.planning ? Math.max(approval?.retention ?? 0, plan.sessionRetention) : plan.sessionRetention,
       recordSha256: loaded.recordSha256,
     };
   }

@@ -150,7 +150,7 @@ export type UltraState = Readonly<{
   /** Phase of the unit most recently in progress. */
   phaseNow: number | null;
   last: string;
-  approval: (UltraAttribution & Readonly<{ seq: number }>) | null;
+  approval: (UltraAttribution & Readonly<{ seq: number; retention?: number }>) | null;
   seq: number;
 }>;
 
@@ -242,7 +242,7 @@ function applyInner(s: UltraState, e: UltraEvent): UltraApply {
         ...base, state: UltraStates.running, mode: "explore", autoConverge: false, changeRequest: null,
         approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [...new Set([...s.humanLedAllowed, ...humanLed])],
-        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver }, last: "approved",
+        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver, retention: s.plan.sessionRetention }, last: "approved",
       };
       return { ok: true, state: advance(started, null) };
     }

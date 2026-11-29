@@ -61,6 +61,17 @@ describe("an approved campaign awaiting a redraft keeps its approved retention",
     expect(await exists(path.join(root, "campaign", "trace.jsonl"))).toBe(true);
   });
 
+  it("a redraft with a shorter retention does not shorten the approved one", async () => {
+    const root = await deadSessionWith([
+      { type: "plan", plan, planSha256: "p1" },
+      { type: "approve", answer: "approve", planSha256: "p1", by },
+      { type: "widen", kind: "scope", what: "more docs", why: "asked", answer: "change", words: "add the docs", by },
+      { type: "plan", plan: { ...plan, sessionRetention: 0 }, planSha256: "p2" },
+    ]);
+    const outcome = await reapSessions({ tempRoot: tempDirs[0]!, ttlHours: 4, now: new Date(Date.now() + 5 * 3_600_000) });
+    expect(outcome.candidates.map((c) => c.root)).not.toContain(root);
+  });
+
   it("a first plan never approved is still reaped at the ordinary TTL", async () => {
     const root = await deadSessionWith([{ type: "plan", plan, planSha256: "p1" }]);
     const outcome = await reapSessions({ tempRoot: tempDirs[0]!, ttlHours: 4, now: new Date(Date.now() + 5 * 3_600_000) });

@@ -13537,7 +13537,7 @@ function applyInner(s, e) {
         changeRequest: null,
         approvedAcceptance: s.plan.acceptanceCommands,
         humanLedAllowed: [.../* @__PURE__ */ new Set([...s.humanLedAllowed, ...humanLed])],
-        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver },
+        approval: { seq: s.seq, multiplexed: e.by.multiplexed, testDriver: e.by.testDriver, retention: s.plan.sessionRetention },
         last: "approved"
       };
       return { ok: true, state: advance(started, null) };
@@ -19211,7 +19211,8 @@ async function loadPausedCampaignRetention(sessionRoot, _claimBorrow) {
   if (approved && plan !== null) {
     return {
       kind: "paused",
-      retentionHours: plan.sessionRetention,
+      // While a change is redrafted, the retention the person approved holds until a new plan is approved.
+      retentionHours: state === UltraStates.planning ? Math.max(approval?.retention ?? 0, plan.sessionRetention) : plan.sessionRetention,
       recordSha256: loaded.recordSha256
     };
   }
