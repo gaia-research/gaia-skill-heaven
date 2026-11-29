@@ -633,7 +633,7 @@ export function createSkillSummonMcpServer({
               }
             },
           });
-          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded };
+          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable };
         };
 
         let attempt = await runGated(null);
@@ -641,7 +641,7 @@ export function createSkillSummonMcpServer({
         // only through the server's own form, on an explicit summon (surface any).
         if (
           attempt.refused?.code === "human-led" &&
-          !liveCampaign.unreadable &&
+          !attempt.unreadable &&
           attempt.outcome.summoned.length === 0 &&
           surface === "any" &&
           !resolveSummonRequestPath &&
@@ -657,7 +657,7 @@ export function createSkillSummonMcpServer({
         // No campaign at either read: the reply is a plain summon, with no digest.
         const digest = liveAtStart === null && !attempt.gated
           ? null
-          : liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
+          : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
           return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
         }

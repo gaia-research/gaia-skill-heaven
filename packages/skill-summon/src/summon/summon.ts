@@ -179,7 +179,10 @@ export type RankedAlternative = {
 /** How many ranked alternatives a summon shows. */
 export const SUMMON_ALTERNATIVES = 5;
 
-/** The ranked candidates after the ones already delivered or previewed, in BM25F order. */
+/**
+ * The ranked candidates after the ones this call delivered, previewed or tried, in BM25F order.
+ * A candidate that failed to install is reported in `skipped` with its reason, not offered again.
+ */
 export function rankedAlternatives(
   ranked: readonly { doc: { id: string; name: string; description: string } }[],
   shown: ReadonlySet<string>,
@@ -313,7 +316,7 @@ export type SummonOutcome = {
   noMatch: Decision["noMatch"];
   /** Every candidate withheld, with the current scoped reason. */
   filtered: Decision["filtered"];
-  /** The next ranked candidates, for the agent to recommend from (never delivered by this call). */
+  /** The next ranked candidates not delivered, previewed or tried by this call, for the agent to recommend from. */
   alternatives: RankedAlternative[];
   /** `(top − next) / top` — a retrieval diagnostic, never behavioral transition authority. */
   margin: number;

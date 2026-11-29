@@ -34735,10 +34735,10 @@ function createSkillSummonMcpServer({
               }
             }
           });
-          return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded };
+          return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable };
         };
         let attempt = await runGated(null);
-        if (attempt.refused?.code === "human-led" && !liveCampaign.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
+        if (attempt.refused?.code === "human-led" && !attempt.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
           const skillId = attempt.refused.skillId;
           const form = await askPick(effectiveElicit, skillId);
           if (form.answer === "yes") {
@@ -34746,7 +34746,7 @@ function createSkillSummonMcpServer({
             if (picked.ok) attempt = await runGated(skillId);
           }
         }
-        const digest = liveAtStart === null && !attempt.gated ? null : liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
+        const digest = liveAtStart === null && !attempt.gated ? null : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
           return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
         }
