@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "merged to main 2026-11-24 (#256, D-078); U11 native work units accepted (D-080, PR #297); founder proof run follows #297, possibly deferred until #296",
+ "status": "reshape drafted 2026-11-29 (D-083) after proof run 2 (D-082, INCOMPLETE 6 of 13); awaiting founder rulings R6, R7, R9 and the variant rule",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -1888,6 +1888,63 @@
    "terra": null,
    "outcome": "PR #297 accepted; stays draft until the founder marks it ready and merges",
    "risk": "skill-zero --campaign-verify alone does not check native gap status (by design); proof-check and the store do"
+  },
+  {
+   "id": "D-081",
+   "kind": "founder",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "U11",
+   "problem": "U11 (#297) raised the standing dose of the campaign tool from 1,524 to 1,526 chars4 tokens (two tokens for the native-unit wording in the tool description).",
+   "options": [
+    "accept the new standing dose",
+    "trim the description back to 1,524"
+   ],
+   "selected": "Accepted. The founder: \"Standing cost is fine, very small change.\"",
+   "reason": "Two tokens per session for the native-unit path is negligible against what it unblocks.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Standing dose 1,526 chars4 tokens is the approved figure; a later controller must not raise it.",
+   "risk": "none"
+  },
+  {
+   "id": "D-082",
+   "kind": "record",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "U9",
+   "problem": "Founder proof run 2, built from main at 4bcb144 in a plain terminal and a fresh throwaway folder. proof-check: INCOMPLETE (6 of 13 §8 steps MISSING); real config untouched. Trace: 1 of 5 units done; four reported needs-human and parked (no incident reached the person); a second reconnaissance, then two amendments that left the campaign in DECISIONS, so Continue could not resume. No skill summoned: reconnaissance found nothing above the floor on any gap.",
+   "options": [
+    "repair the controller in place and rerun the proof",
+    "reshape the controller around the founder's product direction"
+   ],
+   "selected": "Reshape (D-083). The founder's verdict on the run: mostly bad UX and very manual; the agent does not finish, any amend or continue fails; the approval signature is not human-friendly; Heaven (ask) and Hell (explore) cannot be told apart; the plan cannot be read whole; and no skill was summoned. A reach audit (Opus, read-only) found retrieval sound but asked the wrong way: 5–10 word gap labels against a floor calibrated on requests with a median of 27 words; the right skill ranked first and was refused on 2 of 5 gaps; reworded as natural requests, all five clear the floor.",
+   "reason": "The run measured the product, not only the steps: the steps that passed were mechanical, and the ones that failed are the product.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Recorded. proof-check output and the founder's notes are the evidence; no transcript or session-log content is committed. GOAL-208 is settled: #208 was reopened and stayed in the run's goal.",
+   "risk": "none"
+  },
+  {
+   "id": "D-083",
+   "kind": "founder",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "plan",
+   "problem": "How to reach a finished Skill Ultra after proof run 2.",
+   "options": [
+    "keep the 2026-11-15 design and repair it",
+    "reshape: skill-first plan, automatic amendments, visible converge and explore, the smallest controller"
+   ],
+   "selected": "Reshape, per the founder's direction: a one-time skill-first plan in natural language naming the skills to summon, when, and the campaign's loop and governance; strategy variants by suite at approval (for example obra/superpowers or garrytan/gstack); the agent keeps judgement to use part of a workflow and compose its own; Ultra is the embodiment of agent skills in a long-running session. Finish line: the product solidified with the lexicon reconciled (standing orders kept); the smallest controller with no bloat merges to main; a polish session then delivers the finished product end to end. Proof runs move to herdr; cswap may switch test sessions to a separate approved account. Plan: docs/plans/2026-11-29-skill-ultra-reshape-126.md (draft; R6, R7, R9 and the variant rule await the founder).",
+   "reason": "Founder direction, 2026-11-29.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Draft plan opened for the founder's review; nothing built.",
+   "risk": "R6 changes D-010 (multiplexer refusal). Kept: an answer made by an agent or a test driver is labelled as such and never counted as the person's."
   }
  ],
  "blockers": [],
@@ -1899,17 +1956,9 @@
    "question": "The harness-session index (packages/skill-summon/src/summon/session.ts, added in U0b) keeps locator hints in a private directory under the temp root, outside any session directory. The plan says nothing is written outside the session's disposable directory and that P3 holds without exception. Keep the index and narrow the plan's statement, or replace the index?",
    "recommendation": "Keep the index and state the exception: it lives in the temp root in an owner-only directory, holds only paths to session directories, is never trusted on its own (re-attach still applies the disposable-root and session-id checks to the directory it points at), and losing it loses no data. Replacing it means scanning the temp root for session directories on start, which U0b removed after review.",
    "blocks": "Nothing in flight. #256 merged without it (D-078); still open as a statement to settle in the plan or a follow-up change."
-  },
-  {
-   "id": "GOAL-208",
-   "date": "2026-11-28",
-   "decision": "D-078",
-   "question": "The proof-run goal in PROOF-RUNBOOK.md §4 names #208 (a trusted verified_outcome source for stamping), which was closed as completed on 2026-11-15. The other ten issues are open. Keep #208 in the goal (the run should find it done), drop it, or swap in another open issue?",
-   "recommendation": "Drop it or swap it before the run: a closed issue in the slice tests nothing about the controller. The goal text is pinned by the U9 copy gate, so the change rides one small PR.",
-   "blocks": "The founder proof run (only if it should change)."
   }
  ],
- "updatedAt": "2026-11-28",
+ "updatedAt": "2026-11-29",
  "quota": {
   "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [
