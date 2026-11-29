@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { buildSkillIndex, sha256 } from "skill-zero";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { isExternalUnreviewedSource, resolveGateCard } from "../src/campaign/gate.js";
+import { isExternalUnreviewedSource, resolveGateCard } from "../src/ultra/gate.js";
 import { createConfiguredService } from "../src/configured-service.js";
 import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { resolveIndex } from "../src/data/skill-index-source.js";
