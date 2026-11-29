@@ -660,7 +660,7 @@ export function createSkillSummonMcpServer({
           ? null
           : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
+          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives);
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
         const result = toolResult(attempt.outcome, linkSkills, digest);
@@ -730,15 +730,22 @@ async function loadLiveCampaign(sessionRoot: string): Promise<{ state: UltraStat
 function gateRefusalResult(
   refusal: { skillId: string; reason: string; code: string },
   digest: string,
+  alternatives: SummonOutcome["alternatives"] = [],
 ): CallToolResult {
+  // The ranked alternatives survive a refusal, so the agent can still recommend from them (pi-reviewer on #304).
+  const listed = alternatives.map(({ arbor: _arbor, ...alt }) => alt);
   return {
     content: [
       { type: "text", text: refusal.reason },
       { type: "text", text: digest },
+      ...(listed.length
+        ? [{ type: "text" as const, text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.admitted ? "" : " (not admitted)"}`).join(", ")}` }]
+        : []),
     ],
     structuredContent: {
       error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
       digest,
+      alternatives: listed,
     },
     isError: true,
   };

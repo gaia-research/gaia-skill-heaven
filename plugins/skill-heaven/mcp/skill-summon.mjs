@@ -34751,7 +34751,7 @@ function createSkillSummonMcpServer({
         }
         const digest = liveAtStart === null && !attempt.gated ? null : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
+          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives);
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
         const result = toolResult(attempt.outcome, linkSkills, digest);
@@ -34798,15 +34798,18 @@ async function loadLiveCampaign(sessionRoot) {
   if (loaded.corrupted !== null) return { state: loaded.state, unreadable: true };
   return isLiveUltra(loaded.state) ? { state: loaded.state, unreadable: false } : null;
 }
-function gateRefusalResult(refusal, digest) {
+function gateRefusalResult(refusal, digest, alternatives = []) {
+  const listed = alternatives.map(({ arbor: _arbor, ...alt }) => alt);
   return {
     content: [
       { type: "text", text: refusal.reason },
-      { type: "text", text: digest }
+      { type: "text", text: digest },
+      ...listed.length ? [{ type: "text", text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.admitted ? "" : " (not admitted)"}`).join(", ")}` }] : []
     ],
     structuredContent: {
       error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
-      digest
+      digest,
+      alternatives: listed
     },
     isError: true
   };
