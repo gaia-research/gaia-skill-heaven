@@ -13613,12 +13613,6 @@ function applyStep(s0, step) {
     notes.push(`answer to ${q.id} noted`);
   }
   if (answered.length) s = { ...s, units: moveBefore(s.units, answered) };
-  if (!step.outcome) {
-    const orphan = step.reopen ? "reopen" : step.then ? "then" : step.receipts?.length ? "receipts" : step.question ? "question" : "";
-    if (orphan) {
-      return fail(`${orphan} goes with an outcome: reopen with outcome fail, then "reopen" and reopen (the unit); receipts with pass; question with needs-person.`);
-    }
-  }
   if (step.outcome) {
     const unit = step.unit ? s.units.find((u) => u.id === step.unit) : s.units.find((u) => u.status === "active");
     if (!unit) return fail(step.unit ? `There is no unit ${step.unit}.` : "No unit is in progress to report on.");
@@ -30821,6 +30815,10 @@ function stepProblem(a) {
     }
   }
   if (a.amend !== void 0 && (!a.amend || typeof a.amend !== "object" || typeof a.amend.note !== "string")) return "amend needs a note.";
+  if (a.outcome === void 0) {
+    const orphan = str2(a.reopen) ? "reopen" : a.then !== void 0 ? "then" : Array.isArray(a.receipts) && a.receipts.length ? "receipts" : str2(a.question) ? "question" : "";
+    if (orphan) return `${orphan} goes with an outcome: reopen with outcome fail, then "reopen" and reopen (the unit); receipts with pass; question with needs-person.`;
+  }
   return null;
 }
 async function executeCampaignTool(context, rawArgs) {

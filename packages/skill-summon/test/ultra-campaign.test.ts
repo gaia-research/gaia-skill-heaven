@@ -168,6 +168,17 @@ describe("Skill Ultra campaign tool", () => {
     expect(text(picked)).toContain("- `example/human-tester`: when a release review. a person signs off Human-led");
   });
 
+  it("a step field that needs an outcome is refused at intake, and nothing is recorded", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call(PLAN_ARGS);
+    await call({ op: "approve" });
+    const before = (await loadUltra(session.root)).events.length;
+    const r = await call({ op: "step", reopen: "u1", reason: "re-check it" });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/reopen goes with an outcome/);
+    expect((await loadUltra(session.root)).events.length).toBe(before);
+  });
+
   it("an empty skills list picks none: the agent's judgement beats the top card, and approve summons nothing", async () => {
     const { call } = await connect({ elicit: approveWith("Approve") });
     const defaulted = await call(PLAN_ARGS);
