@@ -34804,7 +34804,7 @@ function gateRefusalResult(refusal, digest, alternatives = []) {
     content: [
       { type: "text", text: refusal.reason },
       { type: "text", text: digest },
-      ...listed.length ? [{ type: "text", text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.admitted ? "" : " (not admitted)"}`).join(", ")}` }] : []
+      ...listed.length ? [{ type: "text", text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.withheld ? ` (withheld: ${a.withheld})` : a.admitted ? "" : " (not admitted)"}`).join(", ")}` }] : []
     ],
     structuredContent: {
       error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },

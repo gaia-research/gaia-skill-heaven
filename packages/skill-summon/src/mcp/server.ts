@@ -739,7 +739,7 @@ function gateRefusalResult(
       { type: "text", text: refusal.reason },
       { type: "text", text: digest },
       ...(listed.length
-        ? [{ type: "text" as const, text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.admitted ? "" : " (not admitted)"}`).join(", ")}` }]
+        ? [{ type: "text" as const, text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.withheld ? ` (withheld: ${a.withheld})` : a.admitted ? "" : " (not admitted)"}`).join(", ")}` }]
         : []),
     ],
     structuredContent: {
