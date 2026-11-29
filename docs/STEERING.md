@@ -131,9 +131,15 @@ as yours. Running under herdr or tmux is recorded, not refused.
 
 - Heaven/Hell stamps. Routing falls back to relevance ranking.
 - Skill entropy is not measured today; no surface presents it as measured.
-- Phase C, in progress: ranked alternatives in `summon` results, asking about an
-  ambiguous start before any plan, the console and statusline showing direction
-  and the approved rung everywhere, and site and command copy to match.
+- The approved rung is in the plan and the digest (`phase 2/3 at high`), but the
+  status file does not carry it, so the console's separate `now HIGH ›` field
+  stays empty.
+- The founder's supervised run, which closes #126, is still to come.
+
+Built in Phase C (D-090): `summon` results and reconnaissance list the next ranked
+alternatives for the agent to recommend from; a vague start is asked about before
+any plan; the console, `/heaven` reports and the Claude Code statusline show a
+running campaign's direction in words.
 
 The old campaign machinery (charters, incident packets, the decisions step,
 `proof-check`) was retired in the reshape. What was kept, replaced or retired, with

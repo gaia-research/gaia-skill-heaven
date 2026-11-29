@@ -128,7 +128,7 @@ Pi's five user-facing command
 aliases are `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and
 `/skill-ultra`; these aliases are not the resource registration names.
 
-Ultra remains provisioned with its controller unavailable (#126). Native
+Ultra runs one campaign per goal; the founder's supervised run is still to come (#126). Native
 Windows runtime acceptance remains unverified (#94). The Gaia Ecosystem
 Desktop Mod is separately owned and is not installed by either profile.
 

@@ -97,7 +97,7 @@ describe("hostile text is sanitized before any host can paint it", () => {
   }
 });
 
-describe("Ultra stays provisioned", () => {
+describe("Ultra with no campaign running", () => {
   it("never shows a controller decision, progress or an effective rung from runtime state", () => {
     for (const h of HOSTS) {
       const state = consoleFixtures(h.console.observes).ultra!.state;
@@ -106,7 +106,7 @@ describe("Ultra stays provisioned", () => {
       const instrument = `${view.status.plain}\n${scope}`;
       expect(instrument).not.toMatch(/EXPLORE|RECOVER|REOPEN|CHECKPOINT|CONVERGENCE|HOLD|\bnow (LOW|MED|HIGH)|\d+\/\d+ /);
       expect(state.status.controller.kind).not.toBe("fixture");
-      if (h.console.observes.rung !== "unavailable") expect(scope).toContain("provisioned");
+      if (h.console.observes.rung !== "unavailable") expect(scope).toContain("no campaign running");
     }
   });
 });

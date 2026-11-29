@@ -35,7 +35,7 @@ every one of them can be turned off without changing what Skill Heaven does.
 | What can Skill Heaven see / what is active / what is allowed? | Scope | console › Scope |
 | Which agent summoned it? | Flow | console › Flow |
 | What code am I trusting by installing the console? | Trust | console › Trust |
-| Is Ultra running, and exploring or converging? | The Ultra slot: state, direction, progress — or *controller unavailable* when nothing reports | everywhere the line renders |
+| Is Ultra running, and exploring or converging? | The Ultra slot: state, direction, progress — or *no campaign running* when nothing reports | everywhere the line renders |
 
 ## 2. The model: state, event, evidence — never collapsed
 
@@ -130,8 +130,8 @@ controller:
   reader (`packages/console`) and the command-backed `/heaven` reports (Codex,
   Hermes, Grok, Antigravity) read it and turn it into a `reported` controller
   with `source: "campaign"`; the parser is strict, and anything malformed becomes
-  `null`. The Claude console mod and the launcher statusline do not read it yet:
-  the slot there stays `not-selected` or `unavailable`.
+  `null`. The Claude Code statusline reads it too and shows the direction while a
+  campaign runs; the Claude console mod does not read it yet.
 - The state is `PLANNING`, `RUNNING`, `DONE` or `STOPPED`. While running, the
   direction shows beside it: `explore ›` (exploring, Hell's side) or `converge ‹`
   (converging, Heaven's side), or `hold` when waiting on the person. The status
@@ -140,8 +140,8 @@ controller:
   Nothing else computes it.
 - **`[ULTRA]` is never replaced by an effective rung.** `now HIGH ›` is a
   separate field under Ultra (#137 K9). The controller does not report one yet:
-  it reads each phase's rung from the plan, not from the status file. Showing the
-  approved rung is Phase C, in progress.
+  it reads each phase's rung from the plan, not from the status file; the digest
+  shows it (`phase 2/3 at high`).
 - **Fixtures cannot leak.** `fixture` is produced only by
   `packages/status/src/fixtures.ts`; no adapter can construct it, and every
   projection prints `FIXTURE` beside it. A test asserts both.
@@ -150,11 +150,10 @@ controller:
 - After a compaction or a resume, the console plugin's hook puts the campaign
   digest back into context, only for a session with a live campaign.
 
-When no campaign reports, the shipped Ultra copy still reads *Skill Ultra ·
-provisioned. Controller unavailable*. That wording predates the reshape; updating
-it, the site and the command copy is Phase C, in progress.
+When no campaign reports, the Ultra copy reads *Skill Ultra · no campaign
+running* (Phase C replaced the older "controller unavailable" wording).
 
-Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· controller unavailable`
+Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· no campaign running`
 or the reported fields below.
 
 ### 2.5 Evidence classes — every field says how it is known
@@ -177,7 +176,7 @@ composition decision, which nothing does today — so no surface draws it.
 ◇ entropy ‹‹ [NATIVE] ›› · 0 skills                         compact
 ◇ entropy ‹‹ [HIGH] ›› · 9 skills / 5 summons · +browser-security   full
 ◇ ‹‹ [HIGH] ›› · 9                                         narrowest
-◆ entropy ‹‹ [ULTRA] ›› · 3 skills · controller unavailable
+◆ entropy ‹‹ [ULTRA] ›› · 3 skills · no campaign running
 ◆ entropy ‹‹ [ULTRA] ›› · 3 skills · RUNNING · explore › · 4/12
 ```
 
@@ -403,7 +402,7 @@ It is the hand-off for builders and the review surface for owners.
 | degraded (no agent ids, no read events) | unchanged | "read not observed" | inferred marks | — | "host did not report agent ids" | — | — |
 | error (tool errored) | unchanged | `! failed` | row with sanitized error | — | — | — | — |
 | offline | reading unaffected | `? unavailable` + the engine's reason (offline is one cause of unavailable) | — | "source unreachable" | — | — | copy still works offline |
-| Ultra selected, no campaign reported | `◆ … [ULTRA]` | — | — | "selected ULTRA · controller unavailable" | — | — | — |
+| Ultra selected, no campaign reported | `◆ … [ULTRA]` | — | — | "selected ULTRA · no campaign running" | — | — | — |
 | Ultra selected, campaign reported | `◆ … [ULTRA] · RUNNING · explore › · 4/12` | — | — | "selected ULTRA · campaign reported · not enforced" | — | — | — |
 | Ultra fixture | site only | — | — | — | — | — | — |
 
@@ -423,13 +422,13 @@ It is the hand-off for builders and the review surface for owners.
 | terminal status for the launcher | claude-zero `statusLine` command | built, deterministic |
 | persisted rung across projections | runtime rung state | **needs core contract** (rung commands are stateless by design, #91) |
 | repo loadouts / pins / exclusions | `.skill-heaven/scope.json` read by the engine | **do not build yet** — needs a core contract that cannot become a hidden authority boundary (#166) |
-| Ultra controller state | `campaign/status.json` written by the controller (`docs/STEERING.md`) | **built** — read by the console reader and the command-backed `/heaven` reports; the Claude mod and launcher statusline do not read it yet |
+| Ultra controller state | `campaign/status.json` written by the controller (`docs/STEERING.md`) | **built** — read by the console reader and the command-backed `/heaven` reports; and the Claude Code statusline (direction while running); the Claude console mod does not read it yet |
 | Arbor-informed composition | canonical Arbor edges | **not built** — never drawn |
 
 ## 8. What waits
 
 Persisted rung contract · repo loadouts · the approved rung shown in every
-projection and the Ultra copy refresh (Phase C, in progress) · the founder's
+projection · the founder's
 supervised Ultra run (closes #126) · Arbor-informed composition · Cursor opt-in
 status adapter · new persistent Grok/Agy status APIs if they become available ·
 separate desktop Mod release acceptance (NEEDS DESKTOP PROBE: requires a

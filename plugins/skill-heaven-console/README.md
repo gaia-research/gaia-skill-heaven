@@ -22,7 +22,7 @@ Skill Heaven works exactly the same without it.
 
 Selecting a rung (`/skill-heaven:skill-heaven low`, `/skill-heaven:skill-hell high`, `/skill-heaven:skill-ultra`, `/skill-heaven:skill-zero`) changes the
 bracketed reading in the status entry. That reading is a preference you expressed and the console
-saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`; the Ultra controller is provisioned, not built. The compact status entry shows only `[ULTRA]` and the skill count — *controller unavailable* is disclosed in inspected Scope and shared summaries, never an invented working controller.
+saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`; a running campaign shows its direction and progress. The compact status entry shows only `[ULTRA]` and the skill count when no campaign runs — *no campaign running* is disclosed in inspected Scope and shared summaries, never an invented working controller.
 
 ## Install
 

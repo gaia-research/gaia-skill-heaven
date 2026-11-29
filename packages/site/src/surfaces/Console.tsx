@@ -29,7 +29,7 @@ const BANNER_TEXT =
 
 /** docs/CONTROL-PLANE.md §2.4 — the copy that appears everywhere Ultra appears today. */
 const ULTRA_COPY =
-  'Skill Ultra · provisioned. Controller unavailable — no controller is choosing direction or depth yet. Ultra is the rung you selected; each summon is still judged per use. The long-horizon controller is tracked in #126 and is not yet empirically validated.'
+  'Skill Ultra · no campaign running. Ultra is the rung you selected; each summon is still judged per use. /skill-ultra <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.'
 
 const STATUSES: StatusEntry[] = Object.entries(STATUS_FIXTURES).map(([key, v]) => ({ key, label: v.label, status: v.status }))
 const EVENTS: EventEntry[] = Object.entries(EVENT_FIXTURES).map(([key, v]) => ({ key, label: v.label, event: v.event }))

@@ -60,10 +60,10 @@ describe("/console is a labelled fixture prototype", () => {
     expect(banner).not.toMatch(/<button|onClick|localStorage|sessionStorage/);
   });
 
-  it("states today's Ultra truth with the exact provisioned copy", () => {
-    expect(consoleSrc).toContain("Skill Ultra · provisioned.");
-    expect(consoleSrc).toContain("Controller unavailable");
-    expect(consoleSrc).toContain("The long-horizon controller is tracked in #126 and is not yet empirically validated.");
+  it("states today's Ultra truth: no campaign running until a goal starts one", () => {
+    expect(consoleSrc).toContain("Skill Ultra · no campaign running.");
+    expect(consoleSrc).toContain("approved once by you");
+    expect(consoleSrc).toContain("The founder's supervised run (#126) is still to come.");
   });
 
   it("uses real tablist semantics", () => {

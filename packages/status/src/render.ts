@@ -99,7 +99,7 @@ export function controllerSegments(controller: Controller, opts: { progress: boo
     case "not-selected":
       return [];
     case "unavailable":
-      return [SEP, seg("controller unavailable", "dim")];
+      return [SEP, seg("no campaign running", "dim")];
     case "reported":
     case "fixture": {
       const out: Segment[] = [SEP, seg(sanitizeDisplay(controller.state, 24).toUpperCase(), "ultra")];

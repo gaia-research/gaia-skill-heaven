@@ -263,7 +263,7 @@ describe('status entry', () => {
 })
 
 describe('rung selection', () => {
-  test('/skill-ultra reads as [ULTRA] with the controller unavailable, and the prompt goes on unchanged', async ($, on) => {
+  test('/skill-ultra reads as [ULTRA] with no campaign running, and the prompt goes on unchanged', async ($, on) => {
     const w = world(on, () => summonResult())
     await $.session.start(START)
     const out = await $.prompt.submit({ text: '/skill-ultra', wait: false, origin: { kind: 'composer' } })
@@ -272,11 +272,11 @@ describe('rung selection', () => {
     expect(w.last()).toContain('[ULTRA]')
     expect(w.last()).not.toContain('[HIGH]')
     // compact keeps the reading and the count; the controller wording is for full mode, Scope and the pane
-    expect(w.last()).not.toContain('controller unavailable')
+    expect(w.last()).not.toContain('no campaign running')
     for (const surface of SURFACES) {
       await $.command.run(heaven('inspect scope'))
       const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'Pane', requestId: 'skill-heaven', props: PANE })
-      expect(await ui.find({ type: 'Text', text: /controller unavailable/ })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: /no campaign running/ })).toBeDefined()
       expect(await ui.find({ type: 'Text', text: /provisioned/ })).toBeDefined()
       await ui.unmount()
     }

@@ -1984,7 +1984,7 @@ export default function Landing() {
 
                 <p className="lp-dir-card__blurb">{s.blurb}</p>
                 {id === 'ultra' ? (
-                  <span className="rf-provisioned">PROVISIONED · CONTROLLER UNAVAILABLE</span>
+                  <span className="rf-provisioned">PROVISIONED · SUPERVISED RUN TO COME</span>
                 ) : null}
 
                 {s.stamp && (
