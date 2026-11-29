@@ -18144,12 +18144,13 @@ function withUltraLock(root, fn) {
   });
   return run;
 }
-async function ultraTraceHasRoom(root, event, seq) {
+async function ultraTraceHasRoom(root, event, seq, headroom = 0) {
   const line = `${JSON.stringify({ seq, event })}
 `;
   const size = await lstat2(path2.join(ultraDir(root), ULTRA_TRACE)).then((st) => st.size, () => 0);
-  return size + Buffer.byteLength(line) <= MAX_ULTRA_TRACE_BYTES;
+  return size + Buffer.byteLength(line) + headroom <= MAX_ULTRA_TRACE_BYTES;
 }
+var ULTRA_SUMMON_HEADROOM = 64 * 1024;
 async function appendUltraUnlocked(root, event) {
   const loaded = await loadUltra(root);
   if (loaded.corrupted) return { ok: false, error: `The campaign cannot continue: ${loaded.corrupted}`, state: loaded.state };
@@ -34652,7 +34653,7 @@ function createSkillSummonMcpServer({
         } : void 0);
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
         const runGated = async (confirmedSkillId) => {
-          const tx = { gated: false, seq: 0, state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
+          const tx = { gated: false, seq: 0, unrecorded: null, state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id) => trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check2 = (candidate, isPrimary) => {
             if (!tx.state) return { allow: true };
@@ -34710,8 +34711,8 @@ function createSkillSummonMcpServer({
               tx.primaryId = primary.doc?.id ?? primary.skill?.id;
               const gate = check2(primary, true);
               if (!gate.allow || tx.unreadable) return gate;
-              const ids = candidates.map((c) => c.doc?.id ?? c.skill?.id ?? "").filter(Boolean);
-              if (!await ultraTraceHasRoom(session.root, { type: "summoned", skills: ids }, tx.seq)) {
+              const deliverable = confirmedSkillId !== null ? [confirmedSkillId] : candidates.slice(0, limit ?? DEFAULT_LIMIT2).map((c) => c.doc?.id ?? c.skill?.id ?? "").filter(Boolean);
+              if (!await ultraTraceHasRoom(session.root, { type: "summoned", skills: deliverable }, tx.seq, ULTRA_SUMMON_HEADROOM)) {
                 const reason = "the campaign record is full, so this summon could not be recorded; nothing was delivered. Finish or stop this campaign.";
                 tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full" };
                 return { allow: false, reason };
@@ -34727,9 +34728,10 @@ function createSkillSummonMcpServer({
                 skills: [...new Set(installed.summoned.map((skill) => skill.id))]
               });
               tx.digestState = appended.state;
+              if (!appended.ok) tx.unrecorded = appended.error;
             }
           });
-          return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated };
+          return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded };
         };
         let attempt = await runGated(null);
         if (attempt.refused?.code === "human-led" && !liveCampaign.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
@@ -34745,7 +34747,14 @@ function createSkillSummonMcpServer({
           return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
-        return toolResult(attempt.outcome, linkSkills, digest);
+        const result = toolResult(attempt.outcome, linkSkills, digest);
+        if (attempt.unrecorded !== null) {
+          result.content = [
+            { type: "text", text: `Delivered, but the campaign record could not log it: ${attempt.unrecorded}` },
+            ...result.content
+          ];
+        }
+        return result;
       } catch (error2) {
         return toolError(error2);
       }

@@ -125,11 +125,14 @@ export function withUltraLock<T>(root: string, fn: () => Promise<T>): Promise<T>
  * withUltraLock before work that must be recorded, so nothing is delivered that the
  * record cannot hold (pi-reviewer on #298).
  */
-export async function ultraTraceHasRoom(root: string, event: UltraEvent, seq: number): Promise<boolean> {
+export async function ultraTraceHasRoom(root: string, event: UltraEvent, seq: number, headroom = 0): Promise<boolean> {
   const line = `${JSON.stringify({ seq, event })}\n`;
   const size = await lstat(path.join(ultraDir(root), ULTRA_TRACE)).then((st) => st.size, () => 0);
-  return size + Buffer.byteLength(line) <= MAX_ULTRA_TRACE_BYTES;
+  return size + Buffer.byteLength(line) + headroom <= MAX_ULTRA_TRACE_BYTES;
 }
+
+/** Room kept for skill ids a suite adds beyond the candidates a summon can deliver. */
+export const ULTRA_SUMMON_HEADROOM = 64 * 1024;
 
 export type UltraAppend = Readonly<{ ok: true; state: UltraState }> | Readonly<{ ok: false; error: string; state: UltraState }>;
 

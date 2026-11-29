@@ -61,7 +61,7 @@ import { elapsedSeconds, startTiming } from "./timing.js";
 import { assertConfinedPath } from "./session.js";
 import type { InstalledSkill, RetrievalDisclosure, SummonSession } from "./session.js";
 
-const DEFAULT_LIMIT = 1;
+export const DEFAULT_LIMIT = 1;
 // There is NO upper cap. How many skills a gap warrants is the agent's call —
 // nobody assigned a ceiling, and inventing one would let the engine refuse a
 // depth the product never ruled out. `limit` must still be a positive integer;

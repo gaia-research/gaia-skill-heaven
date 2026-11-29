@@ -329,7 +329,7 @@ export function scopeRows(status: SkillHeavenStatus, event: SummonEvent | null):
     selected =
       r.rung === 'ultra'
         ? status.controller.kind === 'unavailable'
-          ? 'rung ULTRA — no campaign running · observed from /skill-ultra · not enforced'
+          ? 'rung ULTRA — no campaign reported · observed from /skill-ultra · not enforced'
           : `rung ULTRA — observed from /skill-ultra · not enforced`
         : `rung ${readingToken(r)} — observed from ${commandForRung(r.rung)} · not enforced`
   } else {

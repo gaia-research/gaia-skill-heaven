@@ -11,7 +11,7 @@ import {
   type GateRequestPath,
 } from "../ultra/gate.js";
 import { askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
-import { appendUltra, appendUltraUnlocked, loadUltra, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
+import { appendUltra, appendUltraUnlocked, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
 import { registerCampaignTool } from "../ultra/tool.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
 import type { CallToolResult, ContentBlock } from "@modelcontextprotocol/sdk/types.js";
@@ -29,6 +29,7 @@ import type { GaiaService } from "../service.js";
 import type { NamedSkill } from "../domain/types.js";
 import { resolveSession, type SummonSession } from "../summon/session.js";
 import {
+  DEFAULT_LIMIT,
   summon,
   type SummonGateCandidate,
   type SummonGateCheckResult,
@@ -536,7 +537,8 @@ export function createSkillSummonMcpServer({
             unreadable: boolean;
             gated: boolean;
             seq: number;
-          } = { gated: false, seq: 0, state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
+            unrecorded: string | null;
+          } = { gated: false, seq: 0, unrecorded: null, state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id: string): GateRequestPath =>
             trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check = (candidate: SummonGateCandidate, isPrimary: boolean): SummonGateCheckResult => {
@@ -599,8 +601,13 @@ export function createSkillSummonMcpServer({
               const gate = check(primary, true);
               if (!gate.allow || tx.unreadable) return gate;
               // Every delivered skill is recorded: refuse before delivery when the record has no room.
-              const ids = candidates.map((c) => c.doc?.id ?? c.skill?.id ?? "").filter(Boolean);
-              if (!(await ultraTraceHasRoom(session.root, { type: "summoned", skills: ids }, tx.seq))) {
+              // Size what this call can deliver (its limit, or the one confirmed pick), plus headroom
+              // for the components a suite may add (pi-reviewer on #304).
+              const deliverable = confirmedSkillId !== null ? [confirmedSkillId] : candidates
+                .slice(0, limit ?? DEFAULT_LIMIT)
+                .map((c) => c.doc?.id ?? c.skill?.id ?? "")
+                .filter(Boolean);
+              if (!(await ultraTraceHasRoom(session.root, { type: "summoned", skills: deliverable }, tx.seq, ULTRA_SUMMON_HEADROOM))) {
                 const reason = "the campaign record is full, so this summon could not be recorded; nothing was delivered. Finish or stop this campaign.";
                 tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full" };
                 return { allow: false, reason };
@@ -617,9 +624,11 @@ export function createSkillSummonMcpServer({
                 skills: [...new Set(installed.summoned.map((skill) => skill.id))],
               });
               tx.digestState = appended.state;
+              // Delivered but not recorded: say so in the reply instead of dropping it silently.
+              if (!appended.ok) tx.unrecorded = appended.error;
             },
           });
-          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated };
+          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded };
         };
 
         let attempt = await runGated(null);
@@ -648,7 +657,14 @@ export function createSkillSummonMcpServer({
           return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
-        return toolResult(attempt.outcome, linkSkills, digest);
+        const result = toolResult(attempt.outcome, linkSkills, digest);
+        if (attempt.unrecorded !== null) {
+          result.content = [
+            { type: "text", text: `Delivered, but the campaign record could not log it: ${attempt.unrecorded}` },
+            ...result.content,
+          ];
+        }
+        return result;
       } catch (error) {
         return toolError(error);
       }

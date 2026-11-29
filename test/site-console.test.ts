@@ -60,8 +60,8 @@ describe("/console is a labelled fixture prototype", () => {
     expect(banner).not.toMatch(/<button|onClick|localStorage|sessionStorage/);
   });
 
-  it("states today's Ultra truth: no campaign running until a goal starts one", () => {
-    expect(consoleSrc).toContain("Skill Ultra · no campaign running.");
+  it("states today's Ultra truth: no campaign reported until a goal starts one", () => {
+    expect(consoleSrc).toContain("Skill Ultra · no campaign reported.");
     expect(consoleSrc).toContain("approved once by you");
     expect(consoleSrc).toContain("The founder's supervised run (#126) is still to come.");
   });

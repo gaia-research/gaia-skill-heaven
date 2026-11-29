@@ -35,7 +35,7 @@ every one of them can be turned off without changing what Skill Heaven does.
 | What can Skill Heaven see / what is active / what is allowed? | Scope | console › Scope |
 | Which agent summoned it? | Flow | console › Flow |
 | What code am I trusting by installing the console? | Trust | console › Trust |
-| Is Ultra running, and exploring or converging? | The Ultra slot: state, direction, progress — or *no campaign running* when nothing reports | everywhere the line renders |
+| Is Ultra running, and exploring or converging? | The Ultra slot: state, direction, progress — or *no campaign reported* when nothing reports | everywhere the line renders |
 
 ## 2. The model: state, event, evidence — never collapsed
 
@@ -153,7 +153,7 @@ controller:
 When no campaign reports, the Ultra copy reads *Skill Ultra · no campaign
 running* (Phase C replaced the older "controller unavailable" wording).
 
-Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· no campaign running`
+Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· no campaign reported`
 or the reported fields below.
 
 ### 2.5 Evidence classes — every field says how it is known
@@ -176,7 +176,7 @@ composition decision, which nothing does today — so no surface draws it.
 ◇ entropy ‹‹ [NATIVE] ›› · 0 skills                         compact
 ◇ entropy ‹‹ [HIGH] ›› · 9 skills / 5 summons · +browser-security   full
 ◇ ‹‹ [HIGH] ›› · 9                                         narrowest
-◆ entropy ‹‹ [ULTRA] ›› · 3 skills · no campaign running
+◆ entropy ‹‹ [ULTRA] ›› · 3 skills · no campaign reported
 ◆ entropy ‹‹ [ULTRA] ›› · 3 skills · RUNNING · explore › · 4/12
 ```
 
@@ -402,7 +402,7 @@ It is the hand-off for builders and the review surface for owners.
 | degraded (no agent ids, no read events) | unchanged | "read not observed" | inferred marks | — | "host did not report agent ids" | — | — |
 | error (tool errored) | unchanged | `! failed` | row with sanitized error | — | — | — | — |
 | offline | reading unaffected | `? unavailable` + the engine's reason (offline is one cause of unavailable) | — | "source unreachable" | — | — | copy still works offline |
-| Ultra selected, no campaign reported | `◆ … [ULTRA]` | — | — | "selected ULTRA · no campaign running" | — | — | — |
+| Ultra selected, no campaign reported | `◆ … [ULTRA]` | — | — | "selected ULTRA · no campaign reported" | — | — | — |
 | Ultra selected, campaign reported | `◆ … [ULTRA] · RUNNING · explore › · 4/12` | — | — | "selected ULTRA · campaign reported · not enforced" | — | — | — |
 | Ultra fixture | site only | — | — | — | — | — | — |
 

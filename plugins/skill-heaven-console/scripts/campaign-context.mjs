@@ -872,6 +872,7 @@ async function loadUltra(root) {
     return { ...empty, exists: true, events, corrupted: `the campaign trace is unreadable (${error instanceof Error ? error.message : String(error)})`, recordSha256 };
   }
 }
+var ULTRA_SUMMON_HEADROOM = 64 * 1024;
 
 // packages/skill-summon/src/summon/session.ts
 import { createHash as createHash3, randomUUID as randomUUID2 } from "node:crypto";

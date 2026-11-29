@@ -155,7 +155,7 @@ function rows(staleDays: number | null): Row[] {
       status: { kind: 'status', key: 'ultraProvisioned' },
       lens: none,
       session: none,
-      scope: link('selected ULTRA · no campaign running', '#scope-ultra'),
+      scope: link('selected ULTRA · no campaign reported', '#scope-ultra'),
       flow: none,
       trust: none,
       start: none,
