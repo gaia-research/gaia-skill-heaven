@@ -92,6 +92,11 @@ export function controllerSegments(controller: Controller, opts: { progress: boo
     case "reported":
     case "fixture": {
       const out: Segment[] = [SEP, seg(sanitizeDisplay(controller.state, 24).toUpperCase(), "ultra")];
+      const mode = controller.kind === "reported" ? controller.mode : undefined;
+      if (mode) {
+        // Converge is Heaven's direction, explore is Hell's; hold waits on the person.
+        out.push(SEP, mode === "hold" ? seg("hold", "dim") : seg(mode === "converge" ? "converge ‹" : "explore ›", mode === "converge" ? "heaven" : "hell"));
+      }
       if (controller.effective) {
         const band = RUNG_BAND[controller.effective];
         const role: Role = band === "heaven" ? "heaven" : "hell";
@@ -289,12 +294,13 @@ export function describeStatus(status: SkillHeavenStatus): string {
   if (isUltra(status)) {
     if (c.kind === "unavailable") parts.push("Ultra controller: unavailable; nothing is choosing for you yet.");
     else if (c.kind === "reported" || c.kind === "fixture") {
-      parts.push(`Ultra controller: ${sanitizeDisplay(c.state, 24).toLowerCase()}${c.effective ? `, working at ${c.effective}` : ""}.`);
+      const mode = c.kind === "reported" && c.mode ? `, ${c.mode}` : "";
+      parts.push(`Ultra controller: ${sanitizeDisplay(c.state, 24).toLowerCase()}${mode}${c.effective ? `, working at ${c.effective}` : ""}.`);
     }
   } else if (c.kind === "reported") {
     const label = c.source === "campaign" ? "Reported campaign status" : "Reported controller";
     const progress = c.progress ? ` (${c.progress.completed}/${c.progress.total})` : "";
-    parts.push(`${label}: ${sanitizeDisplay(c.state, 24).toLowerCase()}${c.effective ? `, working at ${c.effective}` : ""}${progress}.`);
+    parts.push(`${label}: ${sanitizeDisplay(c.state, 24).toLowerCase()}${c.mode ? `, ${c.mode}` : ""}${c.effective ? `, working at ${c.effective}` : ""}${progress}.`);
   }
   if (status.fixture || status.controller.kind === "fixture") parts.unshift("Fixture, design state only.");
   return parts.join(" ");

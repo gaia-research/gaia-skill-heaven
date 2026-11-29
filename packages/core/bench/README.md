@@ -20,6 +20,9 @@ evidence. `results/runs/2026-10-03/` records the R4 `v8.4.1` measurement
 (`gaia.skill-index/v2`, 354 docs). `results/runs/2026-10-30/` is the measurement
 of the current index the runtime ships today: `gaia.skill-index/v2` (`v8.29.1`,
 400 docs, recalibrated floor `27.9867`), as recorded in its ledger.
+`results/runs/2026-11-29/` adds the length-band report and the coverage sweep
+(#296) on the same index; its per-query files were byte-identical to
+2026-10-30 and are not repeated, so it keeps only `ledger.json`.
 Measurements across different corpus snapshots must not be compared as if the
 corpus were the same.
 
@@ -40,6 +43,9 @@ The HH Index is a separate behavioral-evidence artifact; the internal
 | `adjudication/adjudication.v1.jsonl` | Human adjudication of a subset of `gold.jsonl` / `unanswerable.jsonl`, keyed by case id. **Read-only, never feeds retrieval** |
 | `adjudication/provenance.json` | The overlay's pins, verdict vocabulary, counts and claim limits |
 | `unanswerable.jsonl` | 20 plausible gaps nothing in the corpus covers — these calibrate `FLOOR` and gate G2 |
+| `gold-short.jsonl` | 46 short (<= 10 words) answerable labels, most a short form of a `gold.jsonl` entry (#296). Feed the length-band report and the coverage calibration only |
+| `unanswerable-short.jsonl` | 23 short unanswerable labels, the same split. Calibrate `ADMISSION_COVERAGE` (`--calibrate`, policy in `src/retrieval/floor.ts`) |
+| `coverage-calibration.ts` | The coverage fit and its 4-fold held-out check, shared by `run.ts --calibrate` and the tests |
 | `corpus/named-projection.json` | The committed corpus snapshot everything reads. A controlled refresh uses `scripts/snapshot-corpus.ts --source-file ... --source-revision ...`; the default URL path is the only networked step |
 | `run.ts` | The runner: MRR, recall@5, refusal rates, paired bootstrap, floor sweep |
 | `corpus/floor.json` | The calibrated absolute floor and what separation it achieved (`scripts/calibrate-floor.ts`) |

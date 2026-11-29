@@ -15,10 +15,10 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { CampaignStates } from "skill-zero";
+import { UltraStates } from "skill-zero";
 import type { ArborSubjectReport, InstallabilityAssessment } from "skill-zero";
 
-import { CAMPAIGN_DIR_NAME, CampaignStore } from "../campaign/store.js";
+import { loadUltra, ULTRA_DIR as CAMPAIGN_DIR_NAME, ultraDir } from "../ultra/store.js";
 import type { SkillInvocation, TrustFields } from "../domain/types.js";
 import {
   acquireRootLocalClaimForRealRoot,
@@ -419,7 +419,7 @@ export class SummonSession {
   }
 
   async #commitReattachUnderClaim(
-    claimBorrow: CampaignStoreClaimBorrow,
+    _claimBorrow: CampaignStoreClaimBorrow,
   ): Promise<void> {
     const pausePath = path.join(this.root, CAMPAIGN_DIR_NAME, CAMPAIGN_PAUSE_FILE);
     await assertConfinedPath(this.root, pausePath, "Campaign pause boundary");
@@ -436,7 +436,7 @@ export class SummonSession {
       }
     }
 
-    await CampaignStore.load(this.root, { claimBorrow });
+    await assertConfinedPath(this.root, ultraDir(this.root), "Campaign directory");
 
     const previousManifest = this.#manifest;
     const nextManifest: SessionManifest = {
@@ -889,7 +889,7 @@ export async function resolveSession(
     }
     const existing = await SummonSession.loadAt(existingRoot, tempRoot);
     if (harnessSessionId === undefined) {
-      await CampaignStore.load(existingRoot);
+      await assertConfinedPath(existingRoot, ultraDir(existingRoot), "Campaign directory");
       return {
         session: existing,
         created: false,
@@ -1563,7 +1563,7 @@ type PausedCampaignRetention =
 
 async function loadPausedCampaignRetention(
   sessionRoot: string,
-  claimBorrow?: CampaignStoreClaimBorrow,
+  _claimBorrow?: CampaignStoreClaimBorrow,
 ): Promise<PausedCampaignRetention> {
   const campaignDir = path.join(sessionRoot, CAMPAIGN_DIR_NAME);
   let campaignStat;
@@ -1578,40 +1578,19 @@ async function loadPausedCampaignRetention(
   if (campaignStat.isSymbolicLink() || !campaignStat.isDirectory()) {
     return { kind: "preserve" };
   }
-
-  let store: CampaignStore;
-  try {
-    store = await CampaignStore.load(sessionRoot, {
-      refreshStatus: false,
-      ...(claimBorrow === undefined ? {} : { claimBorrow }),
-    });
-  } catch {
-    return { kind: "preserve" };
-  }
-
-  if (!store.hasTrace) {
-    return { kind: "absent" };
-  }
-  if (store.corrupted || !store.recordSha256) {
-    return { kind: "preserve" };
-  }
-  const state = store.state;
-  if (
-    state.approved &&
-    state.charter !== null &&
-    (state.state === CampaignStates.executing ||
-      state.state === CampaignStates.convergence)
-  ) {
-    if (
-      !Number.isFinite(state.charter.sessionRetention) ||
-      state.charter.sessionRetention < 0
-    ) {
-      return { kind: "preserve" };
-    }
+  const loaded = await loadUltra(sessionRoot);
+  if (!loaded.exists) return { kind: "absent" };
+  if (loaded.corrupted || !loaded.recordSha256) return { kind: "preserve" };
+  const { state, plan, approval } = loaded.state;
+  // An approved campaign keeps its approved retention while it runs and while a
+  // requested change is being redrafted (PLANNING after approval).
+  const approved = state === UltraStates.running || (state === UltraStates.planning && approval !== null);
+  if (approved && plan !== null) {
     return {
       kind: "paused",
-      retentionHours: state.charter.sessionRetention,
-      recordSha256: store.recordSha256,
+      // While a change is redrafted, the retention the person approved holds until a new plan is approved.
+      retentionHours: state === UltraStates.planning ? Math.max(approval?.retention ?? 0, plan.sessionRetention) : plan.sessionRetention,
+      recordSha256: loaded.recordSha256,
     };
   }
   return { kind: "not_paused" };

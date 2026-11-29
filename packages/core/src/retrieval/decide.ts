@@ -7,7 +7,7 @@
 
 import { marginOf, type ScoredSkill } from "./bm25f.js";
 import { isReachable } from "./build-index.js";
-import { resolveAdmissionFloor } from "./floor.js";
+import { clearsAdmission, resolveAdmissionCoverage, resolveAdmissionFloor } from "./floor.js";
 import type { IndexedSkill, SkillIndex } from "./schema.js";
 
 /** Candidates below `BAND × topScore` are dropped from the result set. PROVISIONAL — SPEC §4.1. */
@@ -44,6 +44,8 @@ export type Decision = {
   /** Everything withheld, with a reason. 98 of 274 skills are uninstallable and today they vanish silently. */
   filtered: FilterReason[];
   floor: number | null;
+  /** The coverage threshold that was in force (`null`: raw floor only). Set by `decide`; other backends may omit it. */
+  coverage?: number | null;
 };
 
 export type DecideOptions = {
@@ -55,17 +57,21 @@ export type DecideOptions = {
   source?: string | undefined;
   /** Optional explicit floor override (`null` disables floor filtering). */
   floor?: number | null | undefined;
+  /** Optional coverage-test override (`null` leaves the raw floor alone). See `ADMISSION_COVERAGE`. */
+  coverage?: number | null | undefined;
 };
 
-export function decide({
-  index,
-  query,
-  ranked,
-  surface = "any",
-  source,
-  floor: overrideFloor,
-}: DecideOptions): Decision {
-  const floor = resolveAdmissionFloor(index, overrideFloor);
+export function decide(options: DecideOptions): Decision {
+  const floor = resolveAdmissionFloor(options.index, options.floor);
+  const coverage = resolveAdmissionCoverage(floor, options.coverage);
+  return { ...decideWith(options, floor, coverage), coverage };
+}
+
+function decideWith(
+  { index, query, ranked, surface = "any", source }: DecideOptions,
+  floor: number | null,
+  coverage: number | null,
+): Decision {
   const filtered: FilterReason[] = [];
   const eligible: ScoredSkill[] = [];
 
@@ -112,7 +118,9 @@ export function decide({
     };
   }
 
-  if (floor !== null && top.score < floor) {
+  // #296: the raw floor, or the length-fair coverage test for a query too
+  // short to reach a raw score calibrated on long requests.
+  if (!clearsAdmission(top, floor, coverage)) {
     return noMatchDecision(query, "below_floor", eligible, filtered, floor, source);
   }
 
@@ -199,7 +207,7 @@ function suggestionFor(reason: NoMatch["reason"], source: string | undefined): s
     case "no_candidates":
       return `No skill in ${where} shares any term with that query. Try naming the repo explicitly: summon(query, source: "owner/repo").`;
     case "below_floor":
-      return `Nothing in ${where} scored above the calibrated relevance floor. The closest candidates are listed with their scores; none of them is a match. Try naming the repo explicitly: summon(query, source: "owner/repo").`;
+      return `Nothing in ${where} cleared the calibrated relevance floor or covered enough of the query. The closest candidates are listed with their scores; none of them is a match. Rephrase once in a different form (a full sentence if this was a short label, a short label or exact owner/name if this was a sentence), or name the repo: summon(query, source: "owner/repo").`;
     case "all_filtered":
       return `Every candidate in ${where} was withheld — see \`filtered\` for why. Most commonly the skill publishes no installable SKILL.md link.`;
   }

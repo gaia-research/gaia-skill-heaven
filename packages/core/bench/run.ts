@@ -17,7 +17,7 @@ import { Bm25fRanker, marginOf, type ScoredSkill } from "../src/retrieval/bm25f.
 import { isReachable } from "../src/retrieval/build-index.js";
 import { rankBaseline } from "../src/retrieval/baseline.js";
 import { decide } from "../src/retrieval/decide.js";
-import { ADMISSION_FLOOR } from "../src/retrieval/floor.js";
+import { ADMISSION_COVERAGE, ADMISSION_FLOOR, clearsAdmission } from "../src/retrieval/floor.js";
 import {
   mean,
   pairedBootstrap,
@@ -28,6 +28,7 @@ import {
 import { assertSkillIndex, type IndexedSkill, type SkillIndex } from "../src/retrieval/schema.js";
 import { INDEX_BUILDER_VERSION } from "../src/retrieval/version.js";
 import { loadAdjudication, scoreAdjudicated } from "./adjudication.js";
+import { admits as coverageAdmits, calibrateCoverage, COVERAGE_GRID, coverageRow, type CoverageRow } from "./coverage-calibration.js";
 
 globalThis.fetch = (() => {
   throw new Error(
@@ -80,6 +81,16 @@ const goldBytes = readFileSync(join(here, "gold.jsonl"));
 const unanswerableBytes = readFileSync(join(here, "unanswerable.jsonl"));
 const gold = readJsonl<GoldEntry>(goldBytes);
 const unanswerable = readJsonl<UnanswerableEntry>(unanswerableBytes);
+// #296: short-form sets (<= 10 words). Kept in their own files because the R3
+// adjudication overlay pins the bytes of gold.jsonl and unanswerable.jsonl.
+// They feed the length-band report and the coverage calibration only; the
+// MRR/refusal numbers above stay over the historical sets, comparable run to run.
+const goldShort = readJsonl<GoldEntry & { alsoCorrect?: string[] }>(readFileSync(join(here, "gold-short.jsonl")));
+const unanswerableShort = readJsonl<UnanswerableEntry>(readFileSync(join(here, "unanswerable-short.jsonl")));
+const allGold = [...gold, ...goldShort].filter((entry) => entry.query.trim().length > 0);
+const allUnanswerable = [...unanswerable, ...unanswerableShort];
+type LengthBand = "<=10" | "11-20" | "21-30" | ">30";
+const LENGTH_BANDS: LengthBand[] = ["<=10", "11-20", "21-30", ">30"];
 // The R3 overlay binds to the committed sets and throws if either has moved under
 // it. It adds metrics; it never changes a label, a score, or a policy.
 const adjudication = loadAdjudication(gold, unanswerable, { goldBytes, unanswerableBytes });
@@ -216,6 +227,8 @@ const ledger = {
   systems: runs.map(({ perQuery: _perQuery, ...summary }) => summary),
   comparisons,
   floorSweep: argFlag("--calibrate") ? sweepFloor() : undefined,
+  coverageSweep: argFlag("--calibrate") ? sweepCoverage() : undefined,
+  lengthBands: lengthBands(),
 };
 
 writeFileSync(join(resultsDir, "ledger.json"), `${JSON.stringify(ledger, null, 2)}\n`);
@@ -392,6 +405,97 @@ function sweepFloor() {
   };
 }
 
+// ---- #296: length bands and the coverage calibration ---------------------
+
+
+function wordCount(query: string): number {
+  return query.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function bandOf(query: string): LengthBand {
+  const words = wordCount(query);
+  return words <= 10 ? "<=10" : words <= 20 ? "11-20" : words <= 30 ? "21-30" : ">30";
+}
+
+/** Everything both admission tests read, from the product path: decide's own eligibility filter, no floor. */
+function topEligible(query: string) {
+  const top = decide({ index, query, ranked: bm25f.rank(query), floor: null }).admitted[0];
+  return top
+    ? { exact: top.matchKind === "exact", score: top.score, coverage: top.coverage ?? 0, informativeMatches: top.informativeMatches ?? 0, id: top.doc.id }
+    : { exact: false, score: 0, coverage: 0, informativeMatches: 0, id: null };
+}
+
+
+/**
+ * Admission by query-length band, for the historical and short sets together,
+ * under two policies: the raw floor alone (what shipped before #296), and
+ * the raw floor or the coverage test (what ships now). Product path: the same
+ * eligibility filter `decide` applies, so these are the rates a person sees.
+ */
+function lengthBands() {
+  const goldRows = allGold.map((entry) => ({
+    band: bandOf(entry.query),
+    ...topEligible(entry.query),
+    correct: new Set([entry.skillId, ...((entry as { alsoCorrect?: string[] }).alsoCorrect ?? [])]),
+  }));
+  const negRows = allUnanswerable.map((entry) => ({ band: bandOf(entry.query), ...topEligible(entry.query) }));
+  const policies = {
+    rawFloor: (row: { exact: boolean; score: number; coverage: number; informativeMatches: number }) =>
+      row.exact || clearsAdmission(row, ADMISSION_FLOOR, null),
+    floorOrCoverage: (row: { exact: boolean; score: number; coverage: number; informativeMatches: number }) =>
+      row.exact || clearsAdmission(row, ADMISSION_FLOOR, ADMISSION_COVERAGE),
+  };
+  const out: Record<string, unknown> = {};
+  for (const [name, admits] of Object.entries(policies)) {
+    out[name] = Object.fromEntries(
+      LENGTH_BANDS.map((band) => {
+        const g = goldRows.filter((row) => row.band === band);
+        const n = negRows.filter((row) => row.band === band);
+        const admittedGold = g.filter(admits);
+        return [
+          band,
+          {
+            gold: { n: g.length, admitted: admittedGold.length, admittedCorrectTop: admittedGold.filter((row) => row.id !== null && row.correct.has(row.id)).length },
+            unanswerable: { n: n.length, admitted: n.filter(admits).length },
+          },
+        ];
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * The coverage threshold (ADMISSION_COVERAGE): policy and k-fold held-out
+ * check live in `coverage-calibration.ts`, shared with the tests. The sweep
+ * points are reported alongside so the curve can be read.
+ */
+function sweepCoverage() {
+  const rows = (entries: ReadonlyArray<{ query: string }>) => entries.map((entry) => coverageRow(index, bm25f, entry.query));
+  const goldRows = rows(allGold);
+  const negRows = rows(allUnanswerable);
+  const rate = (xs: CoverageRow[], threshold: number) => round4(xs.filter((row) => coverageAdmits(row, threshold)).length / (xs.length || 1));
+  const points = COVERAGE_GRID.map((threshold) => ({
+    coverage: threshold,
+    shortGoldAdmitted: rate(goldRows.filter((row) => row.short), threshold),
+    shortUnanswerableAdmitted: rate(negRows.filter((row) => row.short), threshold),
+    allGoldAdmitted: rate(goldRows, threshold),
+    allUnanswerableAdmitted: rate(negRows, threshold),
+  }));
+  const calibration = calibrateCoverage(index, { gold: allGold, unanswerable: allUnanswerable });
+  return {
+    policy:
+      "lowest coverage threshold whose short-band (<=10 words) unanswerable admission does not exceed the raw floor's long-band (>10 words) unanswerable admission",
+    longBandUnanswerableAdmittedAtFloor: calibration.target,
+    sets: { gold: allGold.length, goldShort: goldShort.length, unanswerable: allUnanswerable.length, unanswerableShort: unanswerableShort.length },
+    points,
+    recommended: points.find((point) => point.coverage === calibration.recommended) ?? null,
+    inSample: calibration.inSample,
+    heldOut: calibration.heldOut,
+    shipped: ADMISSION_COVERAGE,
+  };
+}
+
 function printReport(): void {
   console.log(`\ngold ${gold.length} queries · unanswerable ${unanswerable.length} · index ${index.stats.docs} docs @ ${index.generatedAt}\n`);
   console.log(
@@ -448,6 +552,24 @@ function printReport(): void {
         ? `\nfloor sweep — recommended FLOOR ${recommended.floor} · admits ${(recommended.answerableAdmitted * 100).toFixed(0)}% of gold · rejects ${(recommended.unanswerableRejected * 100).toFixed(0)}% of unanswerable`
         : `\nfloor sweep — ${ledger.floorSweep.note}`,
     );
+  }
+  if (ledger.coverageSweep) {
+    const recommended = ledger.coverageSweep.recommended;
+    console.log(
+      recommended
+        ? `\ncoverage sweep — recommended COVERAGE ${recommended.coverage} (shipped ${ADMISSION_COVERAGE}) · short gold admitted ${(recommended.shortGoldAdmitted * 100).toFixed(0)}% · short unanswerable admitted ${(recommended.shortUnanswerableAdmitted * 100).toFixed(0)}% (long-band target ${(ledger.coverageSweep.longBandUnanswerableAdmittedAtFloor * 100).toFixed(0)}%)`
+        : "\ncoverage sweep — no threshold meets the parity policy",
+    );
+    const held = ledger.coverageSweep.heldOut;
+    console.log(
+      `coverage held-out (${held.folds}-fold, thresholds ${held.thresholds.join("/")}) · short gold admitted ${(held.shortGoldAdmitted * 100).toFixed(0)}% · short unanswerable admitted ${(held.shortUnanswerableAdmitted * 100).toFixed(0)}%`,
+    );
+  }
+  console.log("\nadmission by query length (gold admitted/n [correct top] · unanswerable admitted/n)");
+  for (const [policy, bands] of Object.entries(ledger.lengthBands)) {
+    const cells = Object.entries(bands as Record<string, { gold: { n: number; admitted: number; admittedCorrectTop: number }; unanswerable: { n: number; admitted: number } }>)
+      .map(([band, row]) => `${band}: ${row.gold.admitted}/${row.gold.n} [${row.gold.admittedCorrectTop}] · ${row.unanswerable.admitted}/${row.unanswerable.n}`);
+    console.log(`  ${pad(policy)} ${cells.join("   ")}`);
   }
   console.log(`\nledger  ${join(resultsDir, "ledger.json")}`);
 }

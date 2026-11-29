@@ -29,6 +29,14 @@ is a card, not a grant: judge each candidate for relevance and safety before
 suggesting it. Today this band changes the breadth of relevance-ranked results;
 canonical behavioral evidence and Heaven stamp-gated routing are not running.
 
+Write each `query` yourself, from the gap; the user never has to pick a query
+form. Lead with a plain request in the task's own words (what needs doing, and
+where), a sentence or two. If it comes back `noMatch`, ask again in another
+form: a short label of the core capability, the field's usual name for it (for
+example "architecture decision record" rather than "design memo"), or an exact
+`owner/name` from an earlier card. A few tries per gap is fine, and so is a
+final `noMatch`: it is an honest answer, not a reason to keep rewording.
+
 The cut overrides this too: with `zero_cuts = all` the summon server refuses
 every route, preview included, and you stop.
 

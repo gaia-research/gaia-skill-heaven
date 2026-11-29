@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "merged to main 2026-11-24 (#256, D-078); U11 native work units accepted (D-080, PR #297); founder proof run follows #297, possibly deferred until #296",
+ "status": "reshape ruled 2026-11-29 (D-083, D-084); Phase B (smallest controller) starting",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -1888,28 +1888,146 @@
    "terra": null,
    "outcome": "PR #297 accepted; stays draft until the founder marks it ready and merges",
    "risk": "skill-zero --campaign-verify alone does not check native gap status (by design); proof-check and the store do"
+  },
+  {
+   "id": "D-081",
+   "kind": "founder",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "U11",
+   "problem": "U11 (#297) raised the standing dose of the campaign tool from 1,524 to 1,526 chars4 tokens (two tokens for the native-unit wording in the tool description).",
+   "options": [
+    "accept the new standing dose",
+    "trim the description back to 1,524"
+   ],
+   "selected": "Accepted. The founder: \"Standing cost is fine, very small change.\"",
+   "reason": "Two tokens per session for the native-unit path is negligible against what it unblocks.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Standing dose 1,526 chars4 tokens is the approved figure; a later controller must not raise it.",
+   "risk": "none"
+  },
+  {
+   "id": "D-082",
+   "kind": "record",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "U9",
+   "problem": "Founder proof run 2, built from main at 4bcb144 in a plain terminal and a fresh throwaway folder. proof-check: INCOMPLETE (6 of 13 §8 steps MISSING); real config untouched. Trace: 1 of 5 units done; four reported needs-human and parked (no incident reached the person); a second reconnaissance, then two amendments that left the campaign in DECISIONS, so Continue could not resume. No skill summoned: reconnaissance found nothing above the floor on any gap.",
+   "options": [
+    "repair the controller in place and rerun the proof",
+    "reshape the controller around the founder's product direction"
+   ],
+   "selected": "Reshape (D-083). The founder's verdict on the run: mostly bad UX and very manual; the agent does not finish, any amend or continue fails; the approval signature is not human-friendly; Heaven (ask) and Hell (explore) cannot be told apart; the plan cannot be read whole; and no skill was summoned. A reach audit (Opus, read-only) found retrieval sound but asked the wrong way: 5–10 word gap labels against a floor calibrated on requests with a median of 27 words; the right skill ranked first and was refused on 2 of 5 gaps; reworded as natural requests, all five clear the floor.",
+   "reason": "The run measured the product, not only the steps: the steps that passed were mechanical, and the ones that failed are the product.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Recorded. proof-check output and the founder's notes are the evidence; no transcript or session-log content is committed. GOAL-208 is settled: #208 was reopened and stayed in the run's goal.",
+   "risk": "none"
+  },
+  {
+   "id": "D-083",
+   "kind": "founder",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "plan",
+   "problem": "How to reach a finished Skill Ultra after proof run 2.",
+   "options": [
+    "keep the 2026-11-15 design and repair it",
+    "reshape: skill-first plan, automatic amendments, visible converge and explore, the smallest controller"
+   ],
+   "selected": "Reshape, per the founder's direction: a one-time skill-first plan in natural language naming the skills to summon, when, and the campaign's loop and governance; strategy variants by suite at approval (for example obra/superpowers or garrytan/gstack); the agent keeps judgement to use part of a workflow and compose its own; Ultra is the embodiment of agent skills in a long-running session. Finish line: the product solidified with the lexicon reconciled (standing orders kept); the smallest controller with no bloat merges to main; a polish session then delivers the finished product end to end. Proof runs move to herdr; cswap may switch test sessions to a separate approved account. Plan: docs/plans/2026-11-29-skill-ultra-reshape-126.md (draft; R6, R7, R9 and the variant rule await the founder).",
+   "reason": "Founder direction, 2026-11-29.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Draft plan opened for the founder's review; nothing built.",
+   "risk": "R6 changes D-010 (multiplexer refusal). Kept: an answer made by an agent or a test driver is labelled as such and never counted as the person's."
+  },
+  {
+   "id": "D-084",
+   "kind": "founder",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "plan",
+   "problem": "The five open calls in the reshape plan (§8): rewrite or carve (R9), retire proof-check (R7), allow herdr (R6), the floor and query form (R8), and how variants work.",
+   "options": [
+    "the planner's recommendations",
+    "the founder's own answers"
+   ],
+   "selected": "R9: whichever is faster, so write the controller fresh. R7: retire proof-check; the full supervised run happens in the polish session, and until then automated tests with the cswap test account are authorized only in a visible herdr split pane, with an agent of the orchestrator's choice. R6: allow herdr; the founder's own session comes at the end of the polish run. R8: fix the floor, and let the Ultra agent call summon with the query form that works best, fuzzy or long; testing tunes both retrieval settings and the agent's instructions; done when the person never needs to know whether to query short or long. Variants: not suite-only and not a selector; origin skills by default; the agent offers an alternative in plain words in the plan and in native questions when queries come back near-tied or a preference (for example no gstack) conflicts with the best fit, and recommends its own pick; no added tooling.",
+   "reason": "Founder rulings, 2026-11-29.",
+   "authority": "founder",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Plan §2, §4, §5, §6, §7 and §8 updated; Phase B may start.",
+   "risk": "R8 changes the admission floor, a retrieval policy the founder has now directed; tuning must keep INV-U3 (scores never become campaign events)."
+  },
+  {
+   "id": "D-085",
+   "kind": "orchestrator",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "B6",
+   "problem": "Accept B1 (#299) and B-core (#300) after review, and run the first automated end-to-end of the new controller (plan §6) before the polish session.",
+   "options": [
+    "accept on unit tests and review alone",
+    "accept after one automated end-to-end run in a visible herdr split pane on the separate test account"
+   ],
+   "selected": "Accept both after one automated run. A Sonnet agent on the combined build (feat/ultra-b-int) ran a docs link-cleanup goal in a throwaway clone with no remote; the orchestrator answered the server forms and questions as the test driver (labelled testDriver, never counted as the founder's). Result: DONE, 7/7 units. Scenario §6: 1 whole plan printed (three phases, queries, units, checks, bounds, alternatives) PASS; 2 one approval through the server's form PASS; 3 skills per phase: reconnaissance ran six queries and found only a near miss, which the agent rejected in plain words PASS; 4 visible mode: explore, then converge with grouped native questions PASS; 5 a plain-words scope change became a widen form naming the change, no signature, no deadlock PASS; 6 recover/reopen not exercised; 7 /compact and /exit+resume not exercised; 8 DONE summary PASS.",
+   "reason": "Two defects surfaced and are fixed on #300 (55fc252): the plan defaulted a phase to the top reconnaissance card the agent had rejected, and the server then told it to summon that card; and every unit's pass demanded receipts for all acceptance commands, forcing the final test to be written before a read-only audit could close. Also observed, not fixed: a bare /skill-ultra resolves to the hidden reference skill on Claude Code 2.1.294 and later (already recorded in packages/status compat); the namespaced /skill-heaven:skill-ultra works.",
+   "authority": "orchestrator",
+   "reversible": true,
+   "terra": null,
+   "outcome": "B1 and B-core accepted; fixes merged into feat/ultra-b-int (c667ad0), Ultra tests 55/55 and bundles fresh. §6 items 6 and 7 and the bare slash entry move to the polish session (Phase C). Test run cost $0.99 as shown in the harness status line, not measured with skill-cost.",
+   "risk": "Receipts are now required only on the pass that closes the last open unit; a red receipt still fails any unit. A skipped final unit can close without receipts, recorded in the summary."
+  },
+  {
+   "id": "D-086",
+   "kind": "orchestrator",
+   "date": "2026-11-29",
+   "team": "Claude Team",
+   "unit": "B6",
+   "problem": "Founder: the remaining scenario checks must really pass, especially /compact, tested with a placebo context over 200k (plan §6 items 6 and 7).",
+   "options": [
+    "defer items 6 and 7 to the polish session",
+    "run them now on the separate test account in the visible herdr pane"
+   ],
+   "selected": "Run them now. Same sandbox and test driver as D-085 (Sonnet, combined build feat/ultra-b-int). Run 2: a deliberate fail with then recover on u1, then a reopen of u1 before the last unit, DONE 4/4: item 6 PASS. Mid-run the agent read about 230k tokens of unrelated filler (peak context 234k); the test account then hit its 5-hour limit, waited and continued on its own at the reset, and the campaign resumed where it stopped. Run 3, a new campaign in the same session (context about 556k after a resume): /compact mid-run (u6 next), then a bare 'continue' passed u6 with its receipt and kept the test driver's pause rule; then /exit, resume and 'continue' passed u7 and reached DONE 3/3: item 7 PASS. The session was also exited and resumed twice to load fixes, and the stored campaign log replayed each time.",
+   "reason": "One more defect surfaced and is fixed on #300: a step carrying reopen without outcome returned ok and did nothing (02cc910). The first fix put the refusal in the fold and so made the logged event unreplayable, which blocked the next campaign; the follow-up fix (706b09c) moves it to the tool's intake check so the recorded log always replays (lesson: never tighten the fold; refuse at intake). Founder ruling the same day: a bare /skill-ultra resolving to the hidden reference skill is the intended design; the namespaced entry by Tab completion is fine, and other harnesses may differ as long as Ultra can be invoked.",
+   "authority": "orchestrator",
+   "reversible": true,
+   "terra": null,
+   "outcome": "Scenario §6 items 1 to 8 all PASS across D-085 and D-086. Fixes on #300 and merged into feat/ultra-b-int. Test cost as shown in the harness status line: about $0.99 (run 1) and $4.65 (runs 2 and 3, including the placebo load and compaction); not measured with skill-cost.",
+   "risk": "Bare-slash behaviour is per harness and stays as designed."
+  },
+  {
+   "id": "D-087",
+   "kind": "founder",
+   "date": "2026-11-30",
+   "summary": "Phase A. #299 and #300 folded into the reshape branch (f12c885, via feat/ultra-b-int; both show merged). Reconciliation table written (RECONCILIATION.md: kept 25, kept (record) 18, superseded 47, retired 14). Founder rulings: FD-1 kept, approving the plan pre-authorizes exploring for the kinds of skills and explore rungs (high/xhigh/max) it states, that campaign only; FD-7 kept, N14 rewritten for the reshape; the flagged judgement calls stand. Lexicon delta approved and carried by gaia-research#336 (draft): N14 rewritten, ultra and /skill-ultra notes describe the controller, decisions term dropped, converge/explore reworded, mode unchanged; check-lexicon clean. Copy says direction (converging/exploring), not mode. Phase C adds: plan states each part's direction and explore rung. Lexicon lands with Phase C.",
+   "source": "founder message 2026-11-30; gaia-research#336 fd302b7"
+  },
+  {
+   "id": "D-088",
+   "kind": "founder",
+   "date": "2026-11-30",
+   "summary": "Founder rulings after Phase A. F21: keep the session index; the exception is now stated under P3 in the reshape plan (awaitingFounder F21 closed). B1: ambiguous starts (e.g. 'skill-ultra fix') are grilled first by default with a grilling or planning skill, and the Heaven rung low reaches first for grilling and planning skills, which also covers one-word queries; summon shows BM25F's ranked alternatives and the agent recommends one pick plus alternatives using its judgement and the person's preferences; search re-tuning yes, kept small; mcp-client as a near miss is acceptable (context sent); Tree data issues are the Tree's. FD-1 follow-up built in #303 (each phase states its rung). Merge of #298 to main ordered on condition of a pi-reviewer approval; none was on record (#299/#300 were accepted on Sonnet /code-review per D-076 and the e2e runs), so pi-reviewer (Terra high) was started on the whole reshape diff in a visible herdr pane. The Sonnet test pane was exited and closed; its transcripts are kept outside git for a later skill-cost analysis.",
+   "source": "founder message 2026-11-30"
+  },
+  {
+   "id": "D-089",
+   "kind": "acceptance",
+   "date": "2026-11-30",
+   "summary": "Founder order: merge #298 to main if pi-reviewer approved. None was on record, so pi-reviewer (Terra high, read-only, visible herdr pane) reviewed the whole reshape diff against main, five rounds. Fixed: the ranking never picks (no plan recorded until every phase names its skills); approved checks survive a redraft (checked under the append lock); a red receipt or an added check without its receipt is refused at intake; the trace refuses appends it could not read back; after an automatic converge the direction returns to the phase's rung; an approved campaign awaiting a redraft keeps its approved retention, never shortened by the draft. Dismissed by the orchestrator's judgement (founder authorized): test-driver and relayed answers (labelled by design); five nonblocking items moved to Phase C (plan §9). Round 5: APPROVE, one nit. #303 folded (7cf86c9). Full suite 2,190 passed, 1 skipped; one timing test (tree-memo) flakes under load and passes alone.",
+   "source": "founder message 2026-11-30; pi-reviewer reports kept outside git"
   }
  ],
  "blockers": [],
- "awaitingFounder": [
-  {
-   "id": "F21",
-   "date": "2026-11-22",
-   "decision": "D-040",
-   "question": "The harness-session index (packages/skill-summon/src/summon/session.ts, added in U0b) keeps locator hints in a private directory under the temp root, outside any session directory. The plan says nothing is written outside the session's disposable directory and that P3 holds without exception. Keep the index and narrow the plan's statement, or replace the index?",
-   "recommendation": "Keep the index and state the exception: it lives in the temp root in an owner-only directory, holds only paths to session directories, is never trusted on its own (re-attach still applies the disposable-root and session-id checks to the directory it points at), and losing it loses no data. Replacing it means scanning the temp root for session directories on start, which U0b removed after review.",
-   "blocks": "Nothing in flight. #256 merged without it (D-078); still open as a statement to settle in the plan or a follow-up change."
-  },
-  {
-   "id": "GOAL-208",
-   "date": "2026-11-28",
-   "decision": "D-078",
-   "question": "The proof-run goal in PROOF-RUNBOOK.md §4 names #208 (a trusted verified_outcome source for stamping), which was closed as completed on 2026-11-15. The other ten issues are open. Keep #208 in the goal (the run should find it done), drop it, or swap in another open issue?",
-   "recommendation": "Drop it or swap it before the run: a closed issue in the slice tests nothing about the controller. The goal text is pinned by the U9 copy gate, so the change rides one small PR.",
-   "blocks": "The founder proof run (only if it should change)."
-  }
- ],
- "updatedAt": "2026-11-28",
+ "awaitingFounder": [],
+ "updatedAt": "2026-11-30",
  "quota": {
   "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [

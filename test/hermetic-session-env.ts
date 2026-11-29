@@ -14,8 +14,8 @@ import path from "node:path";
 
 import {
   MULTIPLEXER_ENV_VARS,
-  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
-} from "../packages/core/src/campaign/vocabulary.js";
+  TEST_DRIVER_ENV,
+} from "../packages/skill-summon/src/ultra/operator.js";
 
 /**
  * Inherited session variables that must never leak from a caller's host
@@ -30,13 +30,13 @@ export const HERMETIC_SESSION_ENV_VARS = Object.freeze([
 ] as const);
 
 /**
- * The multiplexer variables the campaign operator checks, plus its opt-in, taken
- * from the vocabulary so a variable added there is scrubbed here too. The core
- * vocabulary module has no imports, so this stays safe before vi.mock() hoists.
+ * The multiplexer variables the campaign records, plus the test-driver label,
+ * taken from the operator module so a variable added there is scrubbed here too.
+ * That module has only type imports, so this stays safe before vi.mock() hoists.
  */
 export const HERMETIC_MULTIPLEXER_ENV_VARS = Object.freeze([
   ...MULTIPLEXER_ENV_VARS,
-  OPERATOR_MULTIPLEXED_OPT_IN_ENV,
+  TEST_DRIVER_ENV,
 ] as const);
 
 export const HERMETIC_TEMP_ENV_VARS = Object.freeze([

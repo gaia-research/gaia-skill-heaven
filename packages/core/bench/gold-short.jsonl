@@ -1,0 +1,51 @@
+// Short-form answerable queries (<= 10 words), added 2026-11-29 for #126 R8 / #296.
+// Each is a short label for an existing gold.jsonl entry (same target id, `of` = its 1-based gold line)
+// or one of the synthetic gap labels from the 2026-11-29 reach audit (`of` absent). Written by the B1
+// lane, not drawn from real sessions; the same provenance caveat as gold.jsonl applies.
+// `alsoCorrect` lists other ids a reasonable reader would accept; scoring uses skillId and alsoCorrect.
+{"query":"GitHub Actions CI forward-compatibility matrix for Node versions","skillId":"ruvnet/github-workflow-automation","alsoCorrect":["addy-osmani/ci-cd-and-automation"],"source":"reach-audit-2026-11-29"}
+{"query":"design decision memo for CLI session reuse and update delivery","skillId":"addy-osmani/documentation-and-adrs","source":"reach-audit-2026-11-29"}
+{"query":"set up a CI pipeline in GitHub Actions","skillId":"ruvnet/github-workflow-automation","alsoCorrect":["addy-osmani/ci-cd-and-automation"],"source":"reach-audit-2026-11-29"}
+{"query":"write an architecture decision record","skillId":"addy-osmani/documentation-and-adrs","source":"reach-audit-2026-11-29"}
+{"query":"idiomatic pytest fixtures, async tests and mocking","skillId":"0xdarkmatter/pytest-patterns","of":1}
+{"query":"extract design tokens from an existing website","skillId":"Manavarya09/design-extract","of":2}
+{"query":"enforce codebase conventions in code review","skillId":"addy-osmani/code-review-and-quality","of":4}
+{"query":"simplify an overgrown function","skillId":"addy-osmani/code-simplification","of":5}
+{"query":"find and fix what makes the site slow","skillId":"addy-osmani/performance-optimization","alsoCorrect":["garrytan/benchmark"],"of":6}
+{"query":"break a big feature into shippable tasks","skillId":"addy-osmani/planning-and-task-breakdown","alsoCorrect":["obra/writing-plans","mattpocock/to-tickets"],"of":7}
+{"query":"spec before code","skillId":"addy-osmani/spec-driven-development","of":8}
+{"query":"apply Anthropic brand colors and fonts to a deck","skillId":"anthropics/brand-guidelines","of":9}
+{"query":"summarize a screen recording video","skillId":"bradautomates/watch","of":10}
+{"query":"self-healing low-level browser control","skillId":"browser-use/browser-harness","of":11}
+{"query":"get several models to answer then merge them","skillId":"disler/agent-fusion","alsoCorrect":["ruvnet/hive-mind"],"of":13}
+{"query":"set up Firecrawl API key","skillId":"firecrawl/firecrawl-build-onboarding","alsoCorrect":["firecrawl/firecrawl-skills"],"of":16}
+{"query":"benchmark page performance before and after a release","skillId":"garrytan/benchmark","of":20}
+{"query":"post-deploy canary monitoring","skillId":"garrytan/canary","of":21}
+{"query":"confirm before destructive commands","skillId":"garrytan/careful","of":22}
+{"query":"restore context after a break","skillId":"garrytan/context-restore","of":23}
+{"query":"generate several design variants to compare","skillId":"garrytan/design-shotgun","of":25}
+{"query":"freeze merges after an incident","skillId":"garrytan/freeze","of":26}
+{"query":"root-cause a bug before fixing it","skillId":"garrytan/investigate","alsoCorrect":["obra/systematic-debugging","mattpocock/diagnose"],"of":29}
+{"query":"pressure-test my startup idea","skillId":"garrytan/office-hours","of":31}
+{"query":"QA my web app and fix the bugs","skillId":"garrytan/qa","of":35}
+{"query":"ship this branch: test, bump version, changelog, PR","skillId":"garrytan/ship","of":38}
+{"query":"verify the feature actually works","skillId":"gsd-build/verify-work","alsoCorrect":["obra/verification-before-completion"],"of":42}
+{"query":"inspect a Hugging Face dataset without downloading","skillId":"huggingface/huggingface-datasets","of":43}
+{"query":"cache similar LLM calls","skillId":"huggingface/semantic-cache","of":44}
+{"query":"virtual screening of molecules","skillId":"k-dense-ai/deepchem","of":47}
+{"query":"simulate a quantum circuit","skillId":"k-dense-ai/qiskit","of":48}
+{"query":"single-cell RNA-seq clustering","skillId":"k-dense-ai/scanpy","of":49}
+{"query":"graph neural network for link prediction","skillId":"k-dense-ai/torch-geometric","of":50}
+{"query":"upgrade Laravel to the latest major version","skillId":"laravel/upgrade-laravel-v13","of":52}
+{"query":"grill me on my plan","skillId":"mattpocock/grill-me","of":56}
+{"query":"deepen shallow modules","skillId":"mattpocock/improve-codebase-architecture","of":58}
+{"query":"turn this conversation into a PRD","skillId":"mattpocock/to-spec","of":64}
+{"query":"what's trending on this topic over the last 30 days","skillId":"mvanhorn/last30days","of":71}
+{"query":"accessibility and UI polish audit","skillId":"nextlevelbuilder/ui-ux-pro-max","alsoCorrect":["pbakaus/impeccable"],"of":72}
+{"query":"run independent tasks in parallel agents","skillId":"obra/dispatching-parallel-agents","of":73}
+{"query":"isolate work in a git worktree","skillId":"obra/using-git-worktrees","of":77}
+{"query":"few-shot prompting with examples","skillId":"openai/few-shot-learning","of":80}
+{"query":"make my UI look less AI-generated","skillId":"pbakaus/impeccable","of":82}
+{"query":"render a Remotion video","skillId":"remotion-dev/remotion-render","of":84}
+{"query":"agents that learn across sessions","skillId":"ruvnet/reasoningbank","alsoCorrect":["ruvnet/swarm-advanced"],"of":93}
+{"query":"build a knowledge graph of my codebase","skillId":"safishamsi/graphify","of":99}
