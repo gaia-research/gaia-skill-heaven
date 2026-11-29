@@ -17577,6 +17577,7 @@ var DEFAULT_BM25F_PARAMS = {
 };
 var EXACT_MATCH_SCORE = 1e6;
 var NAMED_MAX_DF = 3;
+var INFORMATIVE_IDF = 1;
 var Bm25fRanker = class {
   #params;
   #documents;
@@ -17643,7 +17644,8 @@ var Bm25fRanker = class {
           score,
           matchKind: "ranked",
           matchedTerms,
-          coverage: ceiling > 0 ? score / ceiling : 0
+          coverage: ceiling > 0 ? score / ceiling : 0,
+          informativeMatches: matchedTerms.filter((term) => this.#idf(term) >= INFORMATIVE_IDF).length
         });
       }
     }
@@ -17798,6 +17800,7 @@ function compareIds(left, right) {
 var ADMISSION_FLOOR = 27.9867;
 var ADMISSION_COVERAGE = 0.41;
 var COVERAGE_MIN_SCORE = 10;
+var COVERAGE_MIN_INFORMATIVE_MATCHES = 2;
 var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   floor: ADMISSION_FLOOR,
   policy: "highest threshold admitting >= 0.9 of the gold set",
@@ -17812,15 +17815,16 @@ var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   coverage: Object.freeze({
     coverage: ADMISSION_COVERAGE,
     minScore: COVERAGE_MIN_SCORE,
+    minInformativeMatches: COVERAGE_MIN_INFORMATIVE_MATCHES,
     policy: "lowest coverage threshold whose short-band (<=10 words) unanswerable admission does not exceed the raw floor's long-band (>10 words) unanswerable admission",
-    method: "admit when score >= ADMISSION_FLOOR, or when score / queryCeiling(query) >= coverage and score >= minScore; queryCeiling = sum over query terms of idf(t) * (k1 + 1), unknown terms at maximal idf. Swept 0.20..1.00 in 0.01 steps by `bench/run.ts --calibrate` (ledger results/runs/2026-11-29)",
-    calibratedAt: "2026-11-29T04:42:45.536Z",
+    method: "admit when score >= ADMISSION_FLOOR, or when score / queryCeiling(query) >= coverage, score >= minScore and the hit matched >= minInformativeMatches query terms with idf >= 1; queryCeiling = sum over query terms of idf(t) * (k1 + 1), unknown terms at maximal idf. Swept 0.20..1.00 in 0.01 steps by `bench/run.ts --calibrate` (bench/coverage-calibration.ts; ledger results/runs/2026-11-29), plus a 4-fold check: fit on 3/4 of the short negatives, count admissions on the held-out quarter",
+    calibratedAt: "2026-11-29T05:15:48.806Z",
     index: "bench/fixtures/pinned-skill-index.json (gaia.skill-index/v2, 400 docs, generated 2026-10-30)",
     sets: Object.freeze({
       gold: "bef70b19e710",
-      goldShort: "9176aceb878b",
+      goldShort: "ff2b4bed93b6",
       unanswerable: "0fcf0f3b786d",
-      unanswerableShort: "2e492f4a0f89"
+      unanswerableShort: "9ee59ecf6370"
     }),
     results: Object.freeze({
       longBandUnanswerableAdmittedAtFloor: 0.2105,
@@ -17829,13 +17833,19 @@ var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
       allGoldAdmitted: 0.8681,
       allUnanswerableAdmitted: 0.2093
     }),
-    note: "The raw floor was calibrated on long requests (gold median 27 words, none <= 10). The coverage test leaves every query > 10 words in both historical sets admitted or refused exactly as before; on the short band it moves gold admission from 15/46 to 41/46 and unanswerable admission from 2/24 to 5/24, the same rate the floor already allows on long queries (4/19). The short sets were written by the B1 lane, not drawn from real sessions, and are small (46 + 23): the threshold is one parameter, re-run it when they grow. On the 483-doc live index cached 2026-11-24 the same threshold admits 41/46 short gold and 5/24 short unanswerable."
+    heldOut: Object.freeze({
+      folds: 4,
+      thresholds: Object.freeze([0.44, 0.41, 0.52, 0.44]),
+      shortGoldAdmitted: 0.8478,
+      shortUnanswerableAdmitted: 0.2083
+    }),
+    note: "The raw floor was calibrated on long requests (gold median 27 words, none <= 10). The coverage test leaves every query > 10 words in both historical sets admitted or refused exactly as before; on the short band it moves gold admission from 15/46 to 41/46 and unanswerable admission from 2/24 to 5/24 (in-sample), the rate the floor already allows on long queries (4/19). Held out 4-fold: 39/46 gold and 5/24 unanswerable admitted. Caveats: the short sets are short forms of the long sets (not independent of the long-band target), were written by the B1 lane rather than drawn from real sessions, and are small (46 + 24): one item moves a rate by about 0.04. Re-run when real session queries exist. On the 483-doc live index cached 2026-11-24 the same threshold admits 41/46 short gold and 5/24 short unanswerable."
   })
 });
 function clearsAdmission(hit, floor, coverage) {
   if (floor === null || hit.score >= floor) return true;
   if (coverage === null || hit.coverage === void 0) return false;
-  return hit.coverage >= coverage && hit.score >= COVERAGE_MIN_SCORE;
+  return hit.coverage >= coverage && hit.score >= COVERAGE_MIN_SCORE && (hit.informativeMatches ?? 0) >= COVERAGE_MIN_INFORMATIVE_MATCHES;
 }
 function resolveAdmissionCoverage(floor, overrideCoverage) {
   if (overrideCoverage !== void 0) return overrideCoverage;
@@ -17850,17 +17860,12 @@ function resolveAdmissionFloor(index, overrideFloor) {
 // packages/core/src/retrieval/decide.ts
 var BAND = 0.6;
 var MARGIN = 0.15;
-function decide({
-  index,
-  query,
-  ranked,
-  surface = "any",
-  source,
-  floor: overrideFloor,
-  coverage: overrideCoverage
-}) {
-  const floor = resolveAdmissionFloor(index, overrideFloor);
-  const coverage = resolveAdmissionCoverage(floor, overrideCoverage);
+function decide(options) {
+  const floor = resolveAdmissionFloor(options.index, options.floor);
+  const coverage = resolveAdmissionCoverage(floor, options.coverage);
+  return { ...decideWith(options, floor, coverage), coverage };
+}
+function decideWith({ index, query, ranked, surface = "any", source }, floor, coverage) {
   const filtered = [];
   const eligible = [];
   for (const hit of ranked) {
@@ -41250,7 +41255,7 @@ async function summon(service, session, {
 }
 function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
-  const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.floor === ADMISSION_FLOOR ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(ADMISSION_COVERAGE * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
+  const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.coverage !== null && decision.coverage !== void 0 ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(decision.coverage * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
   const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
