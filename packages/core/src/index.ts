@@ -209,8 +209,12 @@ export {
   type SummonSurface,
 } from "./retrieval/decide.js";
 export {
+  ADMISSION_COVERAGE,
   ADMISSION_FLOOR,
   ADMISSION_FLOOR_CALIBRATION,
+  COVERAGE_MIN_SCORE,
+  clearsAdmission,
+  resolveAdmissionCoverage,
   resolveAdmissionFloor,
   type AdmissionFloorMetadata,
 } from "./retrieval/floor.js";

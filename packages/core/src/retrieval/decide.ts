@@ -7,7 +7,7 @@
 
 import { marginOf, type ScoredSkill } from "./bm25f.js";
 import { isReachable } from "./build-index.js";
-import { resolveAdmissionFloor } from "./floor.js";
+import { clearsAdmission, resolveAdmissionCoverage, resolveAdmissionFloor } from "./floor.js";
 import type { IndexedSkill, SkillIndex } from "./schema.js";
 
 /** Candidates below `BAND × topScore` are dropped from the result set. PROVISIONAL — SPEC §4.1. */
@@ -55,6 +55,8 @@ export type DecideOptions = {
   source?: string | undefined;
   /** Optional explicit floor override (`null` disables floor filtering). */
   floor?: number | null | undefined;
+  /** Optional coverage-test override (`null` leaves the raw floor alone). See `ADMISSION_COVERAGE`. */
+  coverage?: number | null | undefined;
 };
 
 export function decide({
@@ -64,8 +66,10 @@ export function decide({
   surface = "any",
   source,
   floor: overrideFloor,
+  coverage: overrideCoverage,
 }: DecideOptions): Decision {
   const floor = resolveAdmissionFloor(index, overrideFloor);
+  const coverage = resolveAdmissionCoverage(floor, overrideCoverage);
   const filtered: FilterReason[] = [];
   const eligible: ScoredSkill[] = [];
 
@@ -112,7 +116,9 @@ export function decide({
     };
   }
 
-  if (floor !== null && top.score < floor) {
+  // #296: the raw floor, or the length-fair coverage test for a query too
+  // short to reach a raw score calibrated on long requests.
+  if (!clearsAdmission(top, floor, coverage)) {
     return noMatchDecision(query, "below_floor", eligible, filtered, floor, source);
   }
 
@@ -199,7 +205,7 @@ function suggestionFor(reason: NoMatch["reason"], source: string | undefined): s
     case "no_candidates":
       return `No skill in ${where} shares any term with that query. Try naming the repo explicitly: summon(query, source: "owner/repo").`;
     case "below_floor":
-      return `Nothing in ${where} scored above the calibrated relevance floor. The closest candidates are listed with their scores; none of them is a match. Try naming the repo explicitly: summon(query, source: "owner/repo").`;
+      return `Nothing in ${where} cleared the calibrated relevance floor or covered enough of the query. The closest candidates are listed with their scores; none of them is a match. Rephrase once in a different form (a full sentence if this was a short label, a short label or exact owner/name if this was a sentence), or name the repo: summon(query, source: "owner/repo").`;
     case "all_filtered":
       return `Every candidate in ${where} was withheld — see \`filtered\` for why. Most commonly the skill publishes no installable SKILL.md link.`;
   }
