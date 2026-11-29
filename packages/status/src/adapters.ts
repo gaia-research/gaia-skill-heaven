@@ -429,17 +429,21 @@ export function controllerFromSteeringEntry(entry: unknown): Controller | null {
 
 /**
  * Consumer contract for #126 campaign state:
- * `{ schema: "skill-heaven/controller-status/v1", state, effective?, progress?, transition? }`.
+ * `{ schema: "skill-heaven/controller-status/v1", state, mode?, effective?, progress?, transition? }`.
  * Strict: unknown keys or malformed fields → `null`.
  */
 export const CONTROLLER_STATUS_SCHEMA = "skill-heaven/controller-status/v1" as const;
 
 export function controllerFromCampaignStatus(value: unknown): Controller | null {
   if (!isRec(value) || value.schema !== CONTROLLER_STATUS_SCHEMA) return null;
-  const allowed = new Set(["schema", "state", "effective", "progress", "transition"]);
+  const allowed = new Set(["schema", "state", "mode", "effective", "progress", "transition"]);
   if (Object.keys(value).some((k) => !allowed.has(k))) return null;
   if (typeof value.state !== "string" || !/^[A-Z][A-Z0-9 ·_-]{0,31}$/.test(value.state)) return null;
   const out: Extract<Controller, { kind: "reported" }> = { kind: "reported", source: "campaign", state: value.state };
+  if (value.mode !== undefined) {
+    if (value.mode !== "explore" && value.mode !== "converge" && value.mode !== "hold") return null;
+    out.mode = value.mode;
+  }
   if (value.effective !== undefined) {
     if (!isRung(value.effective) || value.effective === "zero" || value.effective === "ultra") return null;
     out.effective = value.effective;

@@ -158,6 +158,8 @@ export type Controller =
       state: ControllerState;
       /** A working rung chosen under Ultra. Never replaces `[ULTRA]` (K9). */
       effective?: Exclude<Rung, "zero" | "ultra">;
+      /** Skill Ultra campaign mode: converge (Heaven, asks) or explore (Hell, roams), or hold. */
+      mode?: "explore" | "converge" | "hold";
       progress?: { completed: number; total: number };
       transition?: { from: ControllerState; to: ControllerState; reason: string };
     }

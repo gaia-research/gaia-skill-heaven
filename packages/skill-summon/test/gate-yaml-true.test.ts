@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyCardLane } from "../src/campaign/gate.js";
+import { classifyCardLane } from "../src/ultra/gate.js";
 
 // The regex reading `isYamlTrue` replaced (CodeQL js/polynomial-redos on PR #256).
 // Kept here only as the oracle the linear reading must agree with.
