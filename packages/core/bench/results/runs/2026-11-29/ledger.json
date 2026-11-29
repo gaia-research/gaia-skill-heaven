@@ -1,6 +1,6 @@
 {
   "schema": "gaia.bench-ledger/v1",
-  "ranAt": "2026-11-29T04:42:45.536Z",
+  "ranAt": "2026-11-29T05:15:48.806Z",
   "index": {
     "schema": "gaia.skill-index/v2",
     "generatedAt": "2026-10-30T16:08:17.792Z",
@@ -2217,37 +2217,37 @@
     "points": [
       {
         "coverage": 0.2,
-        "shortGoldAdmitted": 0.9565,
-        "shortUnanswerableAdmitted": 0.6667,
-        "allGoldAdmitted": 0.9375,
-        "allUnanswerableAdmitted": 0.6512
-      },
-      {
-        "coverage": 0.21,
-        "shortGoldAdmitted": 0.9565,
-        "shortUnanswerableAdmitted": 0.6667,
+        "shortGoldAdmitted": 0.913,
+        "shortUnanswerableAdmitted": 0.625,
         "allGoldAdmitted": 0.9236,
         "allUnanswerableAdmitted": 0.6279
       },
       {
-        "coverage": 0.22,
-        "shortGoldAdmitted": 0.9565,
-        "shortUnanswerableAdmitted": 0.6667,
-        "allGoldAdmitted": 0.9236,
+        "coverage": 0.21,
+        "shortGoldAdmitted": 0.913,
+        "shortUnanswerableAdmitted": 0.625,
+        "allGoldAdmitted": 0.9097,
         "allUnanswerableAdmitted": 0.6047
       },
       {
-        "coverage": 0.23,
-        "shortGoldAdmitted": 0.9565,
+        "coverage": 0.22,
+        "shortGoldAdmitted": 0.913,
         "shortUnanswerableAdmitted": 0.625,
-        "allGoldAdmitted": 0.9167,
+        "allGoldAdmitted": 0.9097,
+        "allUnanswerableAdmitted": 0.5814
+      },
+      {
+        "coverage": 0.23,
+        "shortGoldAdmitted": 0.913,
+        "shortUnanswerableAdmitted": 0.625,
+        "allGoldAdmitted": 0.9028,
         "allUnanswerableAdmitted": 0.5349
       },
       {
         "coverage": 0.24,
-        "shortGoldAdmitted": 0.9348,
+        "shortGoldAdmitted": 0.913,
         "shortUnanswerableAdmitted": 0.625,
-        "allGoldAdmitted": 0.9097,
+        "allGoldAdmitted": 0.9028,
         "allUnanswerableAdmitted": 0.5116
       },
       {
@@ -2789,6 +2789,24 @@
       "shortUnanswerableAdmitted": 0.2083,
       "allGoldAdmitted": 0.8681,
       "allUnanswerableAdmitted": 0.2093
+    },
+    "inSample": {
+      "shortGoldAdmitted": 0.8913,
+      "shortUnanswerableAdmitted": 0.2083,
+      "allGoldAdmitted": 0.8681,
+      "allUnanswerableAdmitted": 0.2093
+    },
+    "heldOut": {
+      "folds": 4,
+      "thresholds": [
+        0.44,
+        0.41,
+        0.52,
+        0.44
+      ],
+      "shortGoldAdmitted": 0.8478,
+      "shortUnanswerableAdmitted": 0.2083,
+      "note": "Held out from the threshold fit only. The short sets are short forms of the long sets, so they are not independent of the long-band target, and they are small; neither number stands in for real session queries."
     },
     "shipped": 0.41
   },

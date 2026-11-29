@@ -45,6 +45,7 @@ The HH Index is a separate behavioral-evidence artifact; the internal
 | `unanswerable.jsonl` | 20 plausible gaps nothing in the corpus covers — these calibrate `FLOOR` and gate G2 |
 | `gold-short.jsonl` | 46 short (<= 10 words) answerable labels, most a short form of a `gold.jsonl` entry (#296). Feed the length-band report and the coverage calibration only |
 | `unanswerable-short.jsonl` | 23 short unanswerable labels, the same split. Calibrate `ADMISSION_COVERAGE` (`--calibrate`, policy in `src/retrieval/floor.ts`) |
+| `coverage-calibration.ts` | The coverage fit and its 4-fold held-out check, shared by `run.ts --calibrate` and the tests |
 | `corpus/named-projection.json` | The committed corpus snapshot everything reads. A controlled refresh uses `scripts/snapshot-corpus.ts --source-file ... --source-revision ...`; the default URL path is the only networked step |
 | `run.ts` | The runner: MRR, recall@5, refusal rates, paired bootstrap, floor sweep |
 | `corpus/floor.json` | The calibrated absolute floor and what separation it achieved (`scripts/calibrate-floor.ts`) |

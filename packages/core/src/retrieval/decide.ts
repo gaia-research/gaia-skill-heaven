@@ -44,6 +44,8 @@ export type Decision = {
   /** Everything withheld, with a reason. 98 of 274 skills are uninstallable and today they vanish silently. */
   filtered: FilterReason[];
   floor: number | null;
+  /** The coverage threshold that was in force (`null`: raw floor only). Set by `decide`; other backends may omit it. */
+  coverage?: number | null;
 };
 
 export type DecideOptions = {
@@ -59,17 +61,17 @@ export type DecideOptions = {
   coverage?: number | null | undefined;
 };
 
-export function decide({
-  index,
-  query,
-  ranked,
-  surface = "any",
-  source,
-  floor: overrideFloor,
-  coverage: overrideCoverage,
-}: DecideOptions): Decision {
-  const floor = resolveAdmissionFloor(index, overrideFloor);
-  const coverage = resolveAdmissionCoverage(floor, overrideCoverage);
+export function decide(options: DecideOptions): Decision {
+  const floor = resolveAdmissionFloor(options.index, options.floor);
+  const coverage = resolveAdmissionCoverage(floor, options.coverage);
+  return { ...decideWith(options, floor, coverage), coverage };
+}
+
+function decideWith(
+  { index, query, ranked, surface = "any", source }: DecideOptions,
+  floor: number | null,
+  coverage: number | null,
+): Decision {
   const filtered: FilterReason[] = [];
   const eligible: ScoredSkill[] = [];
 

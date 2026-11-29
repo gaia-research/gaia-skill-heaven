@@ -27,9 +27,20 @@ export const ADMISSION_COVERAGE = 0.41;
  * Coverage alone never admits a hit scoring below this. A one- or two-word
  * query that matches only a common word can have high coverage and say almost
  * nothing; this guard keeps it out. It is a sanity guard, not a calibrated
- * value: it binds on no query in the 2026-11-29 measurement sets.
+ * value: it binds on no query in the 2026-11-29 measurement sets (the
+ * informative-match guard below is the one that does the work).
  */
 export const COVERAGE_MIN_SCORE = 10;
+
+/**
+ * Coverage alone never admits a hit that matched fewer than this many
+ * informative query terms (`ScoredSkill.informativeMatches`). A one- or
+ * two-word query has a tiny ceiling, so a single rare-word match ("kubernetes")
+ * reaches high coverage while saying almost nothing about fit. Such queries
+ * still resolve by exact name or `owner/name` through their own path; a fuzzy
+ * one needs a phrase or the raw floor.
+ */
+export const COVERAGE_MIN_INFORMATIVE_MATCHES = 2;
 
 export type AdmissionCoverageMetadata = {
   readonly coverage: number;
@@ -44,13 +55,24 @@ export type AdmissionCoverageMetadata = {
     readonly unanswerable: string;
     readonly unanswerableShort: string;
   };
-  /** Product path (decide's eligibility filter), n in parentheses in `note`. */
+  readonly minInformativeMatches: number;
+  /**
+   * IN-SAMPLE: measured on the same short sets the threshold was fitted on.
+   * Product path (decide's eligibility filter); n in `note`.
+   */
   readonly results: {
     readonly longBandUnanswerableAdmittedAtFloor: number;
     readonly shortGoldAdmitted: number;
     readonly shortUnanswerableAdmitted: number;
     readonly allGoldAdmitted: number;
     readonly allUnanswerableAdmitted: number;
+  };
+  /** Held out from the fit: 4-fold over the short sets, pooled. */
+  readonly heldOut: {
+    readonly folds: number;
+    readonly thresholds: readonly number[];
+    readonly shortGoldAdmitted: number;
+    readonly shortUnanswerableAdmitted: number;
   };
   readonly note: string;
 };
@@ -83,20 +105,23 @@ export const ADMISSION_FLOOR_CALIBRATION: AdmissionFloorMetadata = Object.freeze
   coverage: Object.freeze({
     coverage: ADMISSION_COVERAGE,
     minScore: COVERAGE_MIN_SCORE,
+    minInformativeMatches: COVERAGE_MIN_INFORMATIVE_MATCHES,
     policy:
       "lowest coverage threshold whose short-band (<=10 words) unanswerable admission does not exceed " +
       "the raw floor's long-band (>10 words) unanswerable admission",
     method:
-      "admit when score >= ADMISSION_FLOOR, or when score / queryCeiling(query) >= coverage and score >= minScore; " +
+      "admit when score >= ADMISSION_FLOOR, or when score / queryCeiling(query) >= coverage, score >= minScore and " +
+      "the hit matched >= minInformativeMatches query terms with idf >= 1; " +
       "queryCeiling = sum over query terms of idf(t) * (k1 + 1), unknown terms at maximal idf. " +
-      "Swept 0.20..1.00 in 0.01 steps by `bench/run.ts --calibrate` (ledger results/runs/2026-11-29)",
-    calibratedAt: "2026-11-29T04:42:45.536Z",
+      "Swept 0.20..1.00 in 0.01 steps by `bench/run.ts --calibrate` (bench/coverage-calibration.ts; ledger results/runs/2026-11-29), " +
+      "plus a 4-fold check: fit on 3/4 of the short negatives, count admissions on the held-out quarter",
+    calibratedAt: "2026-11-29T05:15:48.806Z",
     index: "bench/fixtures/pinned-skill-index.json (gaia.skill-index/v2, 400 docs, generated 2026-10-30)",
     sets: Object.freeze({
       gold: "bef70b19e710",
-      goldShort: "9176aceb878b",
+      goldShort: "ff2b4bed93b6",
       unanswerable: "0fcf0f3b786d",
-      unanswerableShort: "2e492f4a0f89",
+      unanswerableShort: "9ee59ecf6370",
     }),
     results: Object.freeze({
       longBandUnanswerableAdmittedAtFloor: 0.2105,
@@ -105,12 +130,20 @@ export const ADMISSION_FLOOR_CALIBRATION: AdmissionFloorMetadata = Object.freeze
       allGoldAdmitted: 0.8681,
       allUnanswerableAdmitted: 0.2093,
     }),
+    heldOut: Object.freeze({
+      folds: 4,
+      thresholds: Object.freeze([0.44, 0.41, 0.52, 0.44]),
+      shortGoldAdmitted: 0.8478,
+      shortUnanswerableAdmitted: 0.2083,
+    }),
     note:
       "The raw floor was calibrated on long requests (gold median 27 words, none <= 10). The coverage test leaves " +
       "every query > 10 words in both historical sets admitted or refused exactly as before; on the short band it " +
-      "moves gold admission from 15/46 to 41/46 and unanswerable admission from 2/24 to 5/24, the same rate the " +
-      "floor already allows on long queries (4/19). The short sets were written by the B1 lane, not drawn from " +
-      "real sessions, and are small (46 + 23): the threshold is one parameter, re-run it when they grow. " +
+      "moves gold admission from 15/46 to 41/46 and unanswerable admission from 2/24 to 5/24 (in-sample), the rate " +
+      "the floor already allows on long queries (4/19). Held out 4-fold: 39/46 gold and 5/24 unanswerable admitted. " +
+      "Caveats: the short sets are short forms of the long sets (not independent of the long-band target), were " +
+      "written by the B1 lane rather than drawn from real sessions, and are small (46 + 24): one item moves a rate by " +
+      "about 0.04. Re-run when real session queries exist. " +
       "On the 483-doc live index cached 2026-11-24 the same threshold admits 41/46 short gold and 5/24 short unanswerable.",
   }),
 });
@@ -122,13 +155,17 @@ export const ADMISSION_FLOOR_CALIBRATION: AdmissionFloorMetadata = Object.freeze
  * leaves the raw floor alone.
  */
 export function clearsAdmission(
-  hit: { score: number; coverage?: number | undefined },
+  hit: { score: number; coverage?: number | undefined; informativeMatches?: number | undefined },
   floor: number | null,
   coverage: number | null,
 ): boolean {
   if (floor === null || hit.score >= floor) return true;
   if (coverage === null || hit.coverage === undefined) return false;
-  return hit.coverage >= coverage && hit.score >= COVERAGE_MIN_SCORE;
+  return (
+    hit.coverage >= coverage &&
+    hit.score >= COVERAGE_MIN_SCORE &&
+    (hit.informativeMatches ?? 0) >= COVERAGE_MIN_INFORMATIVE_MATCHES
+  );
 }
 
 /**

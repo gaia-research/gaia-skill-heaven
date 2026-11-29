@@ -93,7 +93,17 @@ export type ScoredSkill = {
    * are each measured against their own ceiling. Never used for ordering.
    */
   coverage?: number;
+  /**
+   * Set only on `ranked` hits: how many distinct matched query terms are
+   * informative (idf >= INFORMATIVE_IDF, i.e. not in most of the corpus). The
+   * coverage admission path needs at least two, so one rare word, or one word
+   * plus a function word, cannot be admitted on coverage alone (#299 review).
+   */
+  informativeMatches?: number;
 };
+
+/** A matched term at or above this idf is informative (df at most ~37% of the corpus). */
+export const INFORMATIVE_IDF = 1;
 
 type FieldPosting = { field: IndexField; frequency: number };
 
@@ -188,6 +198,7 @@ export class Bm25fRanker {
           matchKind: "ranked",
           matchedTerms,
           coverage: ceiling > 0 ? score / ceiling : 0,
+          informativeMatches: matchedTerms.filter((term) => this.#idf(term) >= INFORMATIVE_IDF).length,
         });
       }
     }

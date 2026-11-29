@@ -28,6 +28,7 @@ import {
 import { assertSkillIndex, type IndexedSkill, type SkillIndex } from "../src/retrieval/schema.js";
 import { INDEX_BUILDER_VERSION } from "../src/retrieval/version.js";
 import { loadAdjudication, scoreAdjudicated } from "./adjudication.js";
+import { admits as coverageAdmits, calibrateCoverage, COVERAGE_GRID, coverageRow, type CoverageRow } from "./coverage-calibration.js";
 
 globalThis.fetch = (() => {
   throw new Error(
@@ -420,15 +421,15 @@ function bandOf(query: string): LengthBand {
 function topEligible(query: string) {
   const top = decide({ index, query, ranked: bm25f.rank(query), floor: null }).admitted[0];
   return top
-    ? { exact: top.matchKind === "exact", score: top.score, coverage: top.coverage ?? 0, id: top.doc.id }
-    : { exact: false, score: 0, coverage: 0, id: null };
+    ? { exact: top.matchKind === "exact", score: top.score, coverage: top.coverage ?? 0, informativeMatches: top.informativeMatches ?? 0, id: top.doc.id }
+    : { exact: false, score: 0, coverage: 0, informativeMatches: 0, id: null };
 }
 
 
 /**
  * Admission by query-length band, for the historical and short sets together,
- * under three policies: the raw floor alone (what shipped before #296), the
- * raw floor or the coverage test (what ships now). Product path: the same
+ * under two policies: the raw floor alone (what shipped before #296), and
+ * the raw floor or the coverage test (what ships now). Product path: the same
  * eligibility filter `decide` applies, so these are the rates a person sees.
  */
 function lengthBands() {
@@ -439,9 +440,9 @@ function lengthBands() {
   }));
   const negRows = allUnanswerable.map((entry) => ({ band: bandOf(entry.query), ...topEligible(entry.query) }));
   const policies = {
-    rawFloor: (row: { exact: boolean; score: number; coverage: number }) =>
+    rawFloor: (row: { exact: boolean; score: number; coverage: number; informativeMatches: number }) =>
       row.exact || clearsAdmission(row, ADMISSION_FLOOR, null),
-    floorOrCoverage: (row: { exact: boolean; score: number; coverage: number }) =>
+    floorOrCoverage: (row: { exact: boolean; score: number; coverage: number; informativeMatches: number }) =>
       row.exact || clearsAdmission(row, ADMISSION_FLOOR, ADMISSION_COVERAGE),
   };
   const out: Record<string, unknown> = {};
@@ -465,44 +466,32 @@ function lengthBands() {
 }
 
 /**
- * The coverage threshold (ADMISSION_COVERAGE). Policy: the lowest threshold at
- * which the short band (<= 10 words) admits no larger a share of the
- * unanswerable set than the raw floor already admits on the long band
- * (> 10 words). Equal false-admission across lengths is what "judged fairly"
- * means here; recall is then whatever that buys, reported rather than chased.
+ * The coverage threshold (ADMISSION_COVERAGE): policy and k-fold held-out
+ * check live in `coverage-calibration.ts`, shared with the tests. The sweep
+ * points are reported alongside so the curve can be read.
  */
 function sweepCoverage() {
-  const rowsOf = (entries: ReadonlyArray<{ query: string }>) =>
-    entries.filter((entry) => entry.query.trim()).map((entry) => ({ short: wordCount(entry.query) <= 10, ...topEligible(entry.query) }));
-  const goldRows = rowsOf(allGold);
-  const negRows = rowsOf(allUnanswerable);
-  const longNeg = negRows.filter((row) => !row.short);
-  const shortNeg = negRows.filter((row) => row.short);
-  const shortGold = goldRows.filter((row) => row.short);
-  const rawAdmits = (row: { exact: boolean; score: number; coverage: number }) =>
-    row.exact || clearsAdmission(row, ADMISSION_FLOOR, null);
-  const target = longNeg.filter(rawAdmits).length / (longNeg.length || 1);
-  const points = [];
-  for (let step = 20; step <= 100; step++) {
-    const threshold = step / 100;
-    const admits = (row: { exact: boolean; score: number; coverage: number }) =>
-      row.exact || clearsAdmission(row, ADMISSION_FLOOR, threshold);
-    points.push({
-      coverage: threshold,
-      shortGoldAdmitted: round4(shortGold.filter(admits).length / (shortGold.length || 1)),
-      shortUnanswerableAdmitted: round4(shortNeg.filter(admits).length / (shortNeg.length || 1)),
-      allGoldAdmitted: round4(goldRows.filter(admits).length / (goldRows.length || 1)),
-      allUnanswerableAdmitted: round4(negRows.filter(admits).length / (negRows.length || 1)),
-    });
-  }
-  const recommended = points.find((point) => point.shortUnanswerableAdmitted <= target) ?? null;
+  const rows = (entries: ReadonlyArray<{ query: string }>) => entries.map((entry) => coverageRow(index, bm25f, entry.query));
+  const goldRows = rows(allGold);
+  const negRows = rows(allUnanswerable);
+  const rate = (xs: CoverageRow[], threshold: number) => round4(xs.filter((row) => coverageAdmits(row, threshold)).length / (xs.length || 1));
+  const points = COVERAGE_GRID.map((threshold) => ({
+    coverage: threshold,
+    shortGoldAdmitted: rate(goldRows.filter((row) => row.short), threshold),
+    shortUnanswerableAdmitted: rate(negRows.filter((row) => row.short), threshold),
+    allGoldAdmitted: rate(goldRows, threshold),
+    allUnanswerableAdmitted: rate(negRows, threshold),
+  }));
+  const calibration = calibrateCoverage(index, { gold: allGold, unanswerable: allUnanswerable });
   return {
     policy:
       "lowest coverage threshold whose short-band (<=10 words) unanswerable admission does not exceed the raw floor's long-band (>10 words) unanswerable admission",
-    longBandUnanswerableAdmittedAtFloor: round4(target),
+    longBandUnanswerableAdmittedAtFloor: calibration.target,
     sets: { gold: allGold.length, goldShort: goldShort.length, unanswerable: allUnanswerable.length, unanswerableShort: unanswerableShort.length },
     points,
-    recommended,
+    recommended: points.find((point) => point.coverage === calibration.recommended) ?? null,
+    inSample: calibration.inSample,
+    heldOut: calibration.heldOut,
     shipped: ADMISSION_COVERAGE,
   };
 }
@@ -570,6 +559,10 @@ function printReport(): void {
       recommended
         ? `\ncoverage sweep — recommended COVERAGE ${recommended.coverage} (shipped ${ADMISSION_COVERAGE}) · short gold admitted ${(recommended.shortGoldAdmitted * 100).toFixed(0)}% · short unanswerable admitted ${(recommended.shortUnanswerableAdmitted * 100).toFixed(0)}% (long-band target ${(ledger.coverageSweep.longBandUnanswerableAdmittedAtFloor * 100).toFixed(0)}%)`
         : "\ncoverage sweep — no threshold meets the parity policy",
+    );
+    const held = ledger.coverageSweep.heldOut;
+    console.log(
+      `coverage held-out (${held.folds}-fold, thresholds ${held.thresholds.join("/")}) · short gold admitted ${(held.shortGoldAdmitted * 100).toFixed(0)}% · short unanswerable admitted ${(held.shortUnanswerableAdmitted * 100).toFixed(0)}%`,
     );
   }
   console.log("\nadmission by query length (gold admitted/n [correct top] · unanswerable admitted/n)");
