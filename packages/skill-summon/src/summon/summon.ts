@@ -159,6 +159,51 @@ export type SummonOptions = {
     | undefined;
 };
 
+/**
+ * One ranked candidate that was not delivered or previewed (#126 Phase C, D-088
+ * item 4). BM25F's order, shown so the agent can recommend a pick plus
+ * alternatives from its own judgement and the person's preferences. Nothing is
+ * materialized and no score is disclosed: the order is the whole signal, and it
+ * never steers anything on its own.
+ */
+export type RankedAlternative = {
+  id: string;
+  name: string;
+  about: string;
+  /** False when the candidate sits below the relevance floor: summon would not deliver it unasked. */
+  admitted: boolean;
+  /** Set when the requested surface withholds it. */
+  withheld?: string | undefined;
+};
+
+/** How many ranked alternatives a summon shows. */
+export const SUMMON_ALTERNATIVES = 5;
+
+/** The ranked candidates after the ones already delivered or previewed, in BM25F order. */
+export function rankedAlternatives(
+  ranked: readonly { doc: { id: string; name: string; description: string } }[],
+  shown: ReadonlySet<string>,
+  admitted: ReadonlySet<string>,
+  filtered: readonly { id: string; why: string }[],
+  n = SUMMON_ALTERNATIVES,
+): RankedAlternative[] {
+  const why = new Map(filtered.map((f) => [f.id, f.why]));
+  const out: RankedAlternative[] = [];
+  for (const hit of ranked) {
+    if (out.length >= n) break;
+    if (shown.has(hit.doc.id)) continue;
+    const about = hit.doc.description.replace(/\s+/g, " ").trim();
+    out.push({
+      id: hit.doc.id,
+      name: hit.doc.name,
+      about: about.length <= 140 ? about : `${about.slice(0, 139)}…`,
+      admitted: admitted.has(hit.doc.id),
+      ...(why.has(hit.doc.id) ? { withheld: why.get(hit.doc.id) } : {}),
+    });
+  }
+  return out;
+}
+
 /** One ranked candidate, disclosed without being installed (SPEC §5.1 `preview`). */
 export type PreviewedSkill = {
   id: string;
@@ -268,6 +313,8 @@ export type SummonOutcome = {
   noMatch: Decision["noMatch"];
   /** Every candidate withheld, with the current scoped reason. */
   filtered: Decision["filtered"];
+  /** The next ranked candidates, for the agent to recommend from (never delivered by this call). */
+  alternatives: RankedAlternative[];
   /** `(top − next) / top` — a retrieval diagnostic, never behavioral transition authority. */
   margin: number;
   skipped: SkippedCandidate[];
@@ -394,6 +441,9 @@ export async function summon(
     toNamedSkill(doc, resolved.localFrontmatter?.get(doc.id)),
   );
   const disclosures = disclosureById(decision, trimmedQuery);
+  const admittedIds = new Set(decision.admitted.map((hit) => hit.doc.id));
+  const alternativesAfter = (shown: Iterable<string>) =>
+    rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered);
 
   // Arbor is consumed AFTER the decision is made, and it feeds nothing back
   // into scoring or ordering: `decision.admitted` is already fixed above and
@@ -483,6 +533,7 @@ export async function summon(
     previewed: [],
     noMatch: decision.noMatch,
     filtered: decision.filtered,
+    alternatives: alternativesAfter([]),
     margin: 0,
     composition: compositionFor([]),
     skipped: [],
@@ -522,6 +573,7 @@ export async function summon(
       })),
       noMatch: null,
       filtered: decision.filtered,
+      alternatives: alternativesAfter(decision.admitted.slice(0, limit).map((hit) => hit.doc.id)),
       margin: decision.margin,
       composition: compositionFor(decision.admitted.slice(0, limit).map((hit) => ({
         role: "proposed", report: arborFor(hit.doc.id),
@@ -656,6 +708,7 @@ export async function summon(
       previewed: [],
       noMatch: null,
       filtered: decision.filtered,
+      alternatives: alternativesAfter([...summoned.map((skill) => skill.id), ...skipped.map((skip) => skip.id)]),
       margin: decision.margin,
       skipped,
       suites,

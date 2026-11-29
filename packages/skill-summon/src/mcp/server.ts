@@ -11,7 +11,7 @@ import {
   type GateRequestPath,
 } from "../ultra/gate.js";
 import { askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
-import { appendUltra, appendUltraUnlocked, loadUltra, withUltraLock } from "../ultra/store.js";
+import { appendUltra, appendUltraUnlocked, loadUltra, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
 import { registerCampaignTool } from "../ultra/tool.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
 import type { CallToolResult, ContentBlock } from "@modelcontextprotocol/sdk/types.js";
@@ -116,6 +116,13 @@ const summonOutputSchema = z.object({
   previewed: z.array(z.unknown()),
   noMatch: z.unknown().nullable(),
   filtered: z.array(z.object({ id: z.string(), name: z.string(), why: z.string() })),
+  alternatives: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    about: z.string(),
+    admitted: z.boolean(),
+    withheld: z.string().optional(),
+  })),
   margin: z.number(),
   skipped: z.array(z.unknown()),
   suites: z.array(z.unknown()),
@@ -475,8 +482,12 @@ export function createSkillSummonMcpServer({
           ...(live === undefined ? {} : { live }),
         };
 
-        const liveCampaign = await loadLiveCampaign(session.root);
-        if (preview === true || liveCampaign === null) {
+        const liveAtStart = await loadLiveCampaign(session.root);
+        // A preview materializes nothing, so it never needs the gate. Every other summon
+        // takes the gated path, which re-reads the campaign under the append lock: a
+        // campaign recorded after this first read still gates it (pi-reviewer on #298).
+        if (preview === true) {
+          const liveCampaign = liveAtStart;
           const outcome = await summon(service, session, summonArgs);
           const linkSkills = await resolveOutcomeLinks(service, outcome, describeSkill);
           return toolResult(
@@ -512,6 +523,7 @@ export function createSkillSummonMcpServer({
               }
             : undefined);
 
+        const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
         type Refusal = { skillId: string; reason: string; code: string };
         const runGated = async (confirmedSkillId: string | null) => {
           const tx: {
@@ -522,7 +534,9 @@ export function createSkillSummonMcpServer({
             primaryId: string | undefined;
             digestState: UltraState;
             unreadable: boolean;
-          } = { state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
+            gated: boolean;
+            seq: number;
+          } = { gated: false, seq: 0, state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id: string): GateRequestPath =>
             trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check = (candidate: SummonGateCandidate, isPrimary: boolean): SummonGateCheckResult => {
@@ -567,20 +581,31 @@ export function createSkillSummonMcpServer({
                 tx.unreadable = loaded.corrupted !== null;
                 tx.state = tx.unreadable ? initialUltraState() : isLiveUltra(loaded.state) ? loaded.state : null;
                 tx.digestState = loaded.state;
+                tx.seq = loaded.events.length;
+                tx.gated ||= tx.state !== null;
                 try {
                   return await runInstall();
                 } finally {
                   tx.state = null;
                 }
               }),
-            onBeforeMaterialize: ({ candidates, ranking }) => {
+            onBeforeMaterialize: async ({ candidates, ranking }) => {
               if (!tx.state) return { allow: true };
               tx.source = ranking.source;
               tx.canonicalTree = ranking.canonicalTree;
               const primary = candidates[0];
               if (!primary) return { allow: true };
               tx.primaryId = primary.doc?.id ?? primary.skill?.id;
-              return check(primary, true);
+              const gate = check(primary, true);
+              if (!gate.allow || tx.unreadable) return gate;
+              // Every delivered skill is recorded: refuse before delivery when the record has no room.
+              const ids = candidates.map((c) => c.doc?.id ?? c.skill?.id ?? "").filter(Boolean);
+              if (!(await ultraTraceHasRoom(session.root, { type: "summoned", skills: ids }, tx.seq))) {
+                const reason = "the campaign record is full, so this summon could not be recorded; nothing was delivered. Finish or stop this campaign.";
+                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full" };
+                return { allow: false, reason };
+              }
+              return gate;
             },
             inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) =>
@@ -594,7 +619,7 @@ export function createSkillSummonMcpServer({
               tx.digestState = appended.state;
             },
           });
-          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState };
+          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated };
         };
 
         let attempt = await runGated(null);
@@ -615,9 +640,12 @@ export function createSkillSummonMcpServer({
             if (picked.ok) attempt = await runGated(skillId);
           }
         }
-        const digest = liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
+        // No campaign at either read: the reply is a plain summon, with no digest.
+        const digest = liveAtStart === null && !attempt.gated
+          ? null
+          : liveCampaign.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest);
+          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState));
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
         return toolResult(attempt.outcome, linkSkills, digest);
