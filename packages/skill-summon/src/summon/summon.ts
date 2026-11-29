@@ -4,6 +4,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
+  ADMISSION_COVERAGE,
+  ADMISSION_FLOOR,
   Bm25fRanker,
   consumeArbor,
   createDecisionBackend,
@@ -689,7 +691,9 @@ function disclose(
   const floorNote =
     decision.floor === null
       ? "no calibrated relevance floor in this index — summon cannot yet decline on relevance"
-      : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
+      : decision.floor === ADMISSION_FLOOR
+        ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(ADMISSION_COVERAGE * 100)}% of what the query could score are refused, not returned`
+        : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote =
     resolved.installability?.status === "applied"
       ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.`
