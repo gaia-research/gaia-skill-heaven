@@ -106,16 +106,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  CAMPAIGN_SCHEMA_IDS,
-  CampaignStates,
-  createCampaignOperatorAdapter,
-  createCampaignOperatorEvent,
-  type CampaignCharter,
-  type CampaignRecon,
-} from "skill-zero";
+import { UltraStates, type UltraPlan } from "skill-zero";
 
-import { CampaignStore } from "../src/campaign/store.js";
+import { appendUltra, loadUltra } from "../src/ultra/store.js";
 import {
   openSession,
   reapSessions,
@@ -125,8 +118,6 @@ import {
 import {
   acquireRootLocalClaimForRealRoot,
   acquireSessionClaimForRealRoot,
-  type CampaignStoreClaimBorrow,
-  createCampaignStoreClaimBorrow,
   SESSION_CLAIM_DIR_PREFIX,
   sessionClaimDir,
   sessionClaimKey,
@@ -213,17 +204,19 @@ function expectedIndexKey(harnessSessionId: string): string {
     .digest("hex");
 }
 
-function makeCharter(sessionRetention: number): CampaignCharter {
+function makePlan(sessionRetention: number): UltraPlan {
   return {
-    schema: CAMPAIGN_SCHEMA_IDS.charter,
-    revision: 1,
     goal: "Ownership concurrency verification",
-    allowedSkills: ["skill-alpha"],
-    queue: [{ id: "u1", skill: "skill-alpha", reconCitation: "citation:own" }],
+    strategy: "One unit.",
+    alternatives: "",
+    phases: [{ name: "Verify", why: "", queries: ["verify"], skills: [], units: ["u1"], unmatched: [] }],
+    automatic: [],
+    humanOnly: [],
+    acceptanceCommands: [],
     recoverLimit: 1,
     reopenLimit: 1,
     sessionRetention,
-    clauses: ["verify-command", "termination"],
+    notes: [],
   };
 }
 
@@ -231,28 +224,14 @@ async function seedPausedCampaign(
   sessionRoot: string,
   sessionRetention: number,
 ): Promise<void> {
-  const opCap = createCampaignOperatorAdapter();
-  const store = await CampaignStore.load(sessionRoot);
-  const recon: CampaignRecon = {
-    schema: CAMPAIGN_SCHEMA_IDS.recon,
-    findings: ["Ownership verification recon"],
-    citations: ["citation:own"],
-  };
-  await store.append({ channel: "agent", op: "open" });
-  await store.append({ channel: "agent", op: "recon", recon });
-  await store.append({
-    channel: "agent",
-    op: "propose",
-    charter: makeCharter(sessionRetention),
-  });
-  await store.append(
-    createCampaignOperatorEvent(opCap, {
-      channel: "operator",
-      op: "decide",
-      action: "approve",
-      charterRevision: 1,
-    }),
-  );
+  const by = { multiplexed: false, testDriver: true };
+  for (const event of [
+    { type: "plan", plan: makePlan(sessionRetention), planSha256: "p1" },
+    { type: "approve", answer: "approve", planSha256: "p1", by },
+  ] as const) {
+    const r = await appendUltra(sessionRoot, event);
+    if (!r.ok) throw new Error(r.error);
+  }
 }
 
 async function seedDeadIndexedSession(
@@ -315,7 +294,7 @@ async function seedExpiredPauseBoundary(
   const manifest = JSON.parse(
     await readFile(path.join(sessionRoot, "session.json"), "utf8"),
   ) as { pid: number; ownerGeneration?: string };
-  const store = await CampaignStore.load(sessionRoot, { refreshStatus: false });
+  const store = await loadUltra(sessionRoot);
   if (!store.recordSha256) {
     throw new Error("Expected verified campaign recordSha256 before seeding pause.json");
   }
@@ -479,9 +458,9 @@ describe("per-root filesystem ownership claim and coordination", () => {
     expect(winnerResult.session.pid).toBe(process.pid);
     expect(await readdir(claimDir)).toEqual([]);
 
-    const reloadedStore = await CampaignStore.load(seeded.root);
-    expect(reloadedStore.corrupted).toBe(false);
-    expect(reloadedStore.state.state).toBe(CampaignStates.executing);
+    const reloadedStore = await loadUltra(seeded.root);
+    expect(reloadedStore.corrupted).toBeNull();
+    expect(reloadedStore.state.state).toBe(UltraStates.running);
   });
 
   it("rejects double adoption via post-claim re-read even when winner commits and releases claim before contender acquires claim", async () => {
@@ -696,8 +675,8 @@ describe("per-root filesystem ownership claim and coordination", () => {
     await expect(
       access(path.join(seeded.root, "campaign", "pause.json")),
     ).rejects.toThrow();
-    const store = await CampaignStore.load(seeded.root);
-    expect(store.state.state).toBe(CampaignStates.executing);
+    const store = await loadUltra(seeded.root);
+    expect(store.state.state).toBe(UltraStates.running);
   });
 
   it("enforces filesystem claim across actual Node child processes (hold, concurrent race, and crash-left fail-safe)", async () => {
@@ -1939,414 +1918,4 @@ process.stdin.on("data", async (chunk) => {
     );
   });
 
-  it("coordinates CampaignStore.append() exclusion bidirectionally with GC (dry-run and real), adoption, and explicit close() without deadlocks", async () => {
-    const tempRoot = await makeTempRoot();
-    const harnessId = "store-vs-session-ops-id";
-    const seeded = await seedDeadIndexedSession(tempRoot, harnessId, {
-      createdAt: "2026-04-01T00:00:00.000Z",
-      withCampaignRetention: 24,
-    });
-    // Seed an already-expired matching pause boundary (dead PID + ownerGeneration + verified record)
-    // so baseline GC IS genuinely eligible to reap when no append claim is held.
-    await seedExpiredPauseBoundary(seeded.root, "2026-04-01T00:00:00.000Z");
-    await rm(sessionClaimDir(tempRoot), { recursive: true, force: true });
-
-    const futureNow = new Date("2099-01-01T00:00:00.000Z");
-    const baselineTree = await snapshotDirTree(tempRoot);
-    const baselineDry = await runDryGcRecordingWrites(tempRoot, futureNow);
-    expect(baselineDry.outcome.candidates.map((c) => c.root)).toEqual([seeded.root]);
-    expect(baselineDry.mutatingOps).toEqual([]);
-    expect(await snapshotDirTree(tempRoot)).toEqual(baselineTree);
-    await expect(access(sessionClaimDir(tempRoot))).rejects.toThrow();
-
-    // 1. Store append acquires claim and pauses BEFORE trace mutation -> dry/real GC exclude
-    // specifically because of the claim (not retention or torn trace), adoption creates fresh,
-    // and close() refuses as busy.
-    const store1 = await CampaignStore.load(seeded.root);
-    const session1 = await SummonSession.loadAt(seeded.root, tempRoot);
-    const tracePath = store1.tracePath;
-    const traceBeforeAppend = await readFile(store1.tracePath, "utf8");
-    const evidenceBeforeAppend = await readFile(store1.evidencePath, "utf8");
-    const statusBeforeAppend = await readFile(store1.statusPath, "utf8");
-    const pauseBeforeAppend = await readFile(
-      path.join(seeded.root, "campaign", "pause.json"),
-      "utf8",
-    );
-    const appendPaused = deferred();
-    const releaseAppend = deferred();
-    let pausedAppend = false;
-
-    hookState.beforeOp = async (op, args) => {
-      if (!pausedAppend && op === "appendFile" && args[0] === tracePath) {
-        pausedAppend = true;
-        appendPaused.resolve();
-        await releaseAppend.promise;
-      }
-    };
-
-    const appendPromise = store1.append({ channel: "agent", op: "status" });
-    await appendPaused.promise;
-
-    // Confirm trace/evidence/status/pause are still byte-for-byte unmutated at the pause point.
-    expect(await readFile(store1.tracePath, "utf8")).toBe(traceBeforeAppend);
-    expect(await readFile(store1.evidencePath, "utf8")).toBe(evidenceBeforeAppend);
-    expect(await readFile(store1.statusPath, "utf8")).toBe(statusBeforeAppend);
-    expect(
-      await readFile(path.join(seeded.root, "campaign", "pause.json"), "utf8"),
-    ).toBe(pauseBeforeAppend);
-
-    const pausedTree = await snapshotDirTree(seeded.root);
-    const dryWhileAppending = await runDryGcRecordingWrites(tempRoot, futureNow);
-    expect(dryWhileAppending.outcome.candidates).toEqual([]);
-    expect(dryWhileAppending.mutatingOps).toEqual([]);
-    expect(await snapshotDirTree(seeded.root)).toEqual(pausedTree);
-    await expect(access(sessionClaimDir(tempRoot))).rejects.toThrow();
-
-    const realWhileAppending = await reapSessions({
-      tempRoot,
-      ttlHours: 0,
-      now: futureNow,
-      dryRun: false,
-    });
-    expect(realWhileAppending.candidates).toEqual([]);
-    await expect(access(seeded.root)).resolves.toBeUndefined();
-    expect(await snapshotDirTree(seeded.root)).toEqual(pausedTree);
-
-    const adoptWhileAppending = await resolveSession({
-      tempRoot,
-      harnessSessionId: harnessId,
-    });
-    expect(adoptWhileAppending.created).toBe(true);
-    expect(adoptWhileAppending.session.root).not.toBe(seeded.root);
-
-    await expect(session1.close()).rejects.toThrow(/ownership claim is busy/u);
-    await expect(access(seeded.root)).resolves.toBeUndefined();
-
-    releaseAppend.resolve();
-    const appendRes = await appendPromise;
-    hookState.beforeOp = undefined;
-    expect(appendRes.entry.seq).toBe(4);
-
-    // 2. Reattach holding external claim during commit -> CampaignStore.append() sees busy BEFORE touching disk.
-    const manifestPath = path.join(seeded.root, "session.json");
-    const storeDuringReattach = await CampaignStore.load(seeded.root);
-    const traceBeforeReattach = await readFile(storeDuringReattach.tracePath, "utf8");
-    const evidenceBeforeReattach = await readFile(storeDuringReattach.evidencePath, "utf8");
-    const statusBeforeReattach = await readFile(storeDuringReattach.statusPath, "utf8");
-
-    const reattachInCommit = deferred();
-    const releaseReattach = deferred();
-    let pausedReattach = false;
-    hookState.beforeOp = async (op, args) => {
-      if (!pausedReattach && op === "rename" && args[1] === manifestPath) {
-        pausedReattach = true;
-        reattachInCommit.resolve();
-        await releaseReattach.promise;
-      }
-    };
-
-    const reattachPromise = resolveSession({ tempRoot, harnessSessionId: harnessId });
-    await reattachInCommit.promise;
-
-    await expect(
-      storeDuringReattach.append({ channel: "agent", op: "status" }),
-    ).rejects.toThrow(/ownership claim is busy/u);
-    expect(await readFile(storeDuringReattach.tracePath, "utf8")).toBe(traceBeforeReattach);
-    expect(await readFile(storeDuringReattach.evidencePath, "utf8")).toBe(evidenceBeforeReattach);
-    expect(await readFile(storeDuringReattach.statusPath, "utf8")).toBe(statusBeforeReattach);
-
-    releaseReattach.resolve();
-    const reattached = await reattachPromise;
-    hookState.beforeOp = undefined;
-    expect(reattached.created).toBe(false);
-    expect(reattached.session.root).toBe(seeded.root);
-
-    // 3. Real GC holding root+external claim before quarantine -> CampaignStore.append() sees busy BEFORE touching disk.
-    const manifestDead = JSON.parse(
-      await readFile(manifestPath, "utf8"),
-    ) as Record<string, unknown>;
-    manifestDead.pid = DEAD_PID;
-    await writeFile(manifestPath, JSON.stringify(manifestDead, null, 2), "utf8");
-
-    // Anchor pause.json at tPause, then expire the 24h pause window at tExpired.
-    const tPause = new Date("2099-01-01T00:00:00.000Z");
-    const tExpired = new Date(tPause.getTime() + 24 * 3_600_000);
-    expect(
-      (await reapSessions({ tempRoot, ttlHours: 0, now: tPause })).candidates,
-    ).toEqual([]);
-
-    const storeBeforeGc = await CampaignStore.load(seeded.root);
-    const gcBeforeQuarantine = deferred();
-    const releaseGcQuarantine = deferred();
-    let pausedGc = false;
-    hookState.beforeOp = async (op, args) => {
-      if (!pausedGc && op === "rename" && args[0] === seeded.root) {
-        pausedGc = true;
-        gcBeforeQuarantine.resolve();
-        await releaseGcQuarantine.promise;
-      }
-    };
-
-    const gcPromise = reapSessions({
-      tempRoot,
-      ttlHours: 0,
-      now: tExpired,
-    });
-    await gcBeforeQuarantine.promise;
-
-    await expect(
-      storeBeforeGc.append({ channel: "agent", op: "status" }),
-    ).rejects.toThrow(/ownership claim is busy/u);
-    await expect(CampaignStore.load(seeded.root)).rejects.toThrow(
-      /ownership claim is busy/u,
-    );
-
-    releaseGcQuarantine.resolve();
-    const gcOutcome = await gcPromise;
-    hookState.beforeOp = undefined;
-    expect(gcOutcome.candidates.map((c) => c.root)).toEqual([seeded.root]);
-    await expect(access(seeded.root)).rejects.toThrow();
-  });
-
-  it("enforces CampaignStoreClaimBorrow lifetime, root-binding, and physical confinement while allowing adoption and real GC without self-refusal", async () => {
-    const tempRoot = await makeTempRoot();
-    const { open, realpath, rename } = await import("node:fs/promises");
-
-    // 1. Seed two dead roots with paused campaigns (one with stale status.json so reattach writes status).
-    const seededA = await seedDeadIndexedSession(tempRoot, "borrow-root-a", {
-      withCampaignRetention: 24,
-    });
-    const seededB = await seedDeadIndexedSession(tempRoot, "borrow-root-b", {
-      withCampaignRetention: 24,
-    });
-    const realA = await realpath(seededA.root);
-
-    // Forged borrow token rejected.
-    await expect(
-      CampaignStore.load(seededA.root, {
-        claimBorrow: {} as CampaignStoreClaimBorrow,
-      }),
-    ).rejects.toThrow(/invalid ownership claim borrow/u);
-
-    // Valid claim borrow works ONLY for matching root and while unreleased & active on disk.
-    const claimA = await acquireRootLocalClaimForRealRoot(realA, "campaign");
-    expect(claimA.status).toBe("acquired");
-    if (claimA.status !== "acquired") return;
-    const borrowA = createCampaignStoreClaimBorrow(claimA);
-
-    // Wrong root rejected.
-    await expect(
-      CampaignStore.load(seededB.root, { claimBorrow: borrowA }),
-    ).rejects.toThrow(/does not match session root/u);
-
-    // Matching root succeeds without self-refusal even while claimA is held.
-    const loadedWithBorrow = await CampaignStore.load(seededA.root, {
-      claimBorrow: borrowA,
-    });
-    expect(loadedWithBorrow.corrupted).toBe(false);
-    expect(loadedWithBorrow.state.state).toBe(CampaignStates.executing);
-
-    // External non-borrowing load on seededA.root still refuses as busy while claimA is held.
-    await expect(CampaignStore.load(seededA.root)).rejects.toThrow(
-      /ownership claim is busy/u,
-    );
-
-    // Physical replacement case 1: DIFFERENT regular inode replacement while original token is still live.
-    // Pin the old inode with an open handle across both rejection and release so POSIX cannot reuse
-    // the inode number, and verify replacement inode/dev/type/bytes remain untouched both after stale
-    // borrow rejection and after releasing the ORIGINAL claim before fixture cleanup removes it.
-    const replacementPayload = JSON.stringify({
-      version: 1,
-      pid: process.pid,
-      purpose: "forged",
-    });
-    const pinnedOldHandle = await open(claimA.claimPath, "r");
-    try {
-      const oldStat = await pinnedOldHandle.stat();
-      const replacementTmp = path.join(realA, ".claim-inode-replacement.tmp");
-      await writeFile(replacementTmp, replacementPayload, "utf8");
-      const newStat = await lstat(replacementTmp);
-      expect(newStat.isSymbolicLink()).toBe(false);
-      expect(newStat.isFile()).toBe(true);
-      expect(newStat.ino).not.toBe(oldStat.ino);
-      await rename(replacementTmp, claimA.claimPath);
-
-      await expect(
-        CampaignStore.load(seededA.root, { claimBorrow: borrowA }),
-      ).rejects.toThrow(/no longer active on disk/u);
-      const afterRejectStat = await lstat(claimA.claimPath);
-      expect(afterRejectStat.isSymbolicLink()).toBe(false);
-      expect(afterRejectStat.isFile()).toBe(true);
-      expect(afterRejectStat.dev).toBe(newStat.dev);
-      expect(afterRejectStat.ino).toBe(newStat.ino);
-      expect(afterRejectStat.ino).not.toBe(oldStat.ino);
-      expect(await readFile(claimA.claimPath, "utf8")).toBe(replacementPayload);
-
-      await claimA.release();
-      const afterReleaseStat = await lstat(claimA.claimPath);
-      expect(afterReleaseStat.isSymbolicLink()).toBe(false);
-      expect(afterReleaseStat.isFile()).toBe(true);
-      expect(afterReleaseStat.dev).toBe(newStat.dev);
-      expect(afterReleaseStat.ino).toBe(newStat.ino);
-      expect(afterReleaseStat.ino).not.toBe(oldStat.ino);
-      expect(await readFile(claimA.claimPath, "utf8")).toBe(replacementPayload);
-
-      await expect(
-        CampaignStore.load(seededA.root, { claimBorrow: borrowA }),
-      ).rejects.toThrow(/no longer active/u);
-      expect(() => createCampaignStoreClaimBorrow(claimA)).toThrow(
-        /invalid or released/u,
-      );
-    } finally {
-      await pinnedOldHandle.close();
-    }
-    await rm(claimA.claimPath);
-
-    // Physical replacement case 2: acquire a fresh live claim/token, replace with symlink pointing
-    // outside, and verify rejection, symlink identity/target, and outside sentinel across both load
-    // and release of that fresh claim.
-    const claimSymlink = await acquireRootLocalClaimForRealRoot(realA, "campaign");
-    expect(claimSymlink.status).toBe("acquired");
-    if (claimSymlink.status !== "acquired") return;
-    const borrowSymlink = createCampaignStoreClaimBorrow(claimSymlink);
-    expect(
-      (await CampaignStore.load(seededA.root, { claimBorrow: borrowSymlink }))
-        .corrupted,
-    ).toBe(false);
-
-    const outsideDir = await makeTempRoot();
-    const outsideSentinel = path.join(outsideDir, "outside-claim-sentinel.json");
-    const sentinelPayload = JSON.stringify({ sentinel: "must-remain-intact" });
-    await writeFile(outsideSentinel, sentinelPayload, "utf8");
-    await rm(claimSymlink.claimPath);
-    await symlink(outsideSentinel, claimSymlink.claimPath, "file");
-    const symlinkBeforeStat = await lstat(claimSymlink.claimPath);
-    expect(symlinkBeforeStat.isSymbolicLink()).toBe(true);
-
-    await expect(
-      CampaignStore.load(seededA.root, { claimBorrow: borrowSymlink }),
-    ).rejects.toThrow(/no longer active on disk/u);
-    const symlinkAfterRejectStat = await lstat(claimSymlink.claimPath);
-    expect(symlinkAfterRejectStat.isSymbolicLink()).toBe(true);
-    expect(symlinkAfterRejectStat.dev).toBe(symlinkBeforeStat.dev);
-    expect(symlinkAfterRejectStat.ino).toBe(symlinkBeforeStat.ino);
-    expect(await readlink(claimSymlink.claimPath)).toBe(outsideSentinel);
-    expect(await readFile(outsideSentinel, "utf8")).toBe(sentinelPayload);
-
-    // Release invalidates borrow permanently without deleting/replacing the symlink or mutating its target.
-    await claimSymlink.release();
-    const symlinkAfterReleaseStat = await lstat(claimSymlink.claimPath);
-    expect(symlinkAfterReleaseStat.isSymbolicLink()).toBe(true);
-    expect(symlinkAfterReleaseStat.dev).toBe(symlinkBeforeStat.dev);
-    expect(symlinkAfterReleaseStat.ino).toBe(symlinkBeforeStat.ino);
-    expect(await readlink(claimSymlink.claimPath)).toBe(outsideSentinel);
-    expect(await readFile(outsideSentinel, "utf8")).toBe(sentinelPayload);
-    await rm(claimSymlink.claimPath);
-    await expect(
-      CampaignStore.load(seededA.root, { claimBorrow: borrowSymlink }),
-    ).rejects.toThrow(/no longer active/u);
-    expect(() => createCampaignStoreClaimBorrow(claimSymlink)).toThrow(
-      /invalid or released/u,
-    );
-
-    // Physical unlinked case: deleting the physical claim file while a fresh token is live also invalidates borrow.
-    const claimUnlink = await acquireRootLocalClaimForRealRoot(realA, "campaign");
-    expect(claimUnlink.status).toBe("acquired");
-    if (claimUnlink.status !== "acquired") return;
-    const borrowUnlink = createCampaignStoreClaimBorrow(claimUnlink);
-    expect(
-      (await CampaignStore.load(seededA.root, { claimBorrow: borrowUnlink }))
-        .corrupted,
-    ).toBe(false);
-    await rm(claimUnlink.claimPath);
-    await expect(
-      CampaignStore.load(seededA.root, { claimBorrow: borrowUnlink }),
-    ).rejects.toThrow(/no longer active on disk/u);
-    await claimUnlink.release();
-    await expect(
-      CampaignStore.load(seededA.root, { claimBorrow: borrowUnlink }),
-    ).rejects.toThrow(/no longer active/u);
-
-    // 2. Real adoption (reattach) with stale status.json borrows its own claim cleanly,
-    // refreshes status.json, and excludes external CampaignStore.load() during commit.
-    const statusPathA = path.join(seededA.root, "campaign", "status.json");
-    await writeFile(
-      statusPathA,
-      JSON.stringify({ schema: CAMPAIGN_SCHEMA_IDS.status, state: CampaignStates.unarmed }),
-      "utf8",
-    );
-    const manifestPathA = path.join(seededA.root, "session.json");
-    const hitCommit = deferred();
-    const releaseCommit = deferred();
-    let pausedCommit = false;
-    hookState.beforeOp = async (op, args) => {
-      if (!pausedCommit && op === "rename" && args[1] === manifestPathA) {
-        pausedCommit = true;
-        hitCommit.resolve();
-        await releaseCommit.promise;
-      }
-    };
-
-    const reattachPromise = resolveSession({
-      tempRoot,
-      harnessSessionId: "borrow-root-a",
-    });
-    await hitCommit.promise;
-    // During adoption commit, external CampaignStore.load() sees busy.
-    await expect(CampaignStore.load(seededA.root)).rejects.toThrow(
-      /ownership claim is busy/u,
-    );
-    releaseCommit.resolve();
-    const adoptedA = await reattachPromise;
-    hookState.beforeOp = undefined;
-    expect(adoptedA.created).toBe(false);
-    expect(JSON.parse(await readFile(statusPathA, "utf8"))).toMatchObject({
-      schema: CAMPAIGN_SCHEMA_IDS.status,
-      state: CampaignStates.executing,
-    });
-
-    // 3. Dry-run GC stays completely write-free (all mutating APIs zero + tree/bytes unchanged,
-    // and no external claimsDir) while racing store append on an otherwise-reapable expired root.
-    await seedExpiredPauseBoundary(seededB.root, "2026-04-01T00:00:00.000Z");
-    await rm(sessionClaimDir(tempRoot), { recursive: true, force: true });
-    const dryNow = new Date("2099-01-01T00:00:00.000Z");
-
-    const baselineDryTree = await snapshotDirTree(tempRoot);
-    const baselineDryB = await runDryGcRecordingWrites(tempRoot, dryNow);
-    expect(baselineDryB.outcome.candidates.map((c) => c.root)).toContain(
-      seededB.root,
-    );
-    expect(baselineDryB.mutatingOps).toEqual([]);
-    expect(await snapshotDirTree(tempRoot)).toEqual(baselineDryTree);
-    await expect(access(sessionClaimDir(tempRoot))).rejects.toThrow();
-
-    const dryStore = await CampaignStore.load(seededB.root);
-    const dryTraceBefore = await readFile(dryStore.tracePath, "utf8");
-    const appendPaused = deferred();
-    const releaseAppend = deferred();
-    let pausedOnce = false;
-    hookState.beforeOp = async (op, args) => {
-      if (!pausedOnce && op === "appendFile" && args[0] === dryStore.tracePath) {
-        pausedOnce = true;
-        appendPaused.resolve();
-        await releaseAppend.promise;
-      }
-    };
-    const appendPromise = dryStore.append({ channel: "agent", op: "status" });
-    await appendPaused.promise;
-    expect(await readFile(dryStore.tracePath, "utf8")).toBe(dryTraceBefore);
-
-    const pausedTreeB = await snapshotDirTree(tempRoot);
-    const dryOutcome = await runDryGcRecordingWrites(tempRoot, dryNow);
-    expect(dryOutcome.outcome.candidates.map((c) => c.root)).not.toContain(
-      seededB.root,
-    );
-    expect(dryOutcome.mutatingOps).toEqual([]);
-    expect(await snapshotDirTree(tempRoot)).toEqual(pausedTreeB);
-    await expect(access(sessionClaimDir(tempRoot))).rejects.toThrow();
-
-    releaseAppend.resolve();
-    await appendPromise;
-    hookState.beforeOp = undefined;
-  });
 });
