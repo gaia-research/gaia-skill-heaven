@@ -18,6 +18,13 @@ reshape; the founder's supervised run is still to come).
 When the block reports a campaign goal and a campaign fits the person's request
 and the permissions already held, run it with the `campaign` tool:
 
+0. **Grill a vague start.** A clear goal (`/skill-ultra review this PR`) goes
+   straight to the plan. A vague one (`/skill-ultra fix`, a word or two that
+   could mean many things) does not: first ask the person, a few questions at a
+   time with AskUserQuestion, until the goal, the scope and the checks that
+   close the work are clear. Reach for a grilling or planning skill to do it:
+   find one with a `summon` call (`preview: true`, a query such as "interview
+   the user to clarify requirements") and suggest it; the person chooses.
 1. **Plan.** Call `campaign` with `op: "plan"`: the goal in the person's words,
    a strategy (how it runs, the loop it repeats, the converge/explore swings you
    expect), phases with units of work, a `rung` each (`low`/`med` converge,
@@ -27,9 +34,11 @@ and the permissions already held, run it with the `campaign` tool:
    checks that close work (`acceptanceCommands`, required), what runs on its own, what
    needs the person, and the bounds (`recoverLimit`, `reopenLimit`,
    `sessionRetention`). Pick skills from what reconnaissance returns, and call
-   plan again with your picks per phase (`skills`, `[]` for none); offer an
-   alternative in plain words when results are close or the person's
-   preferences rule out the best fit, and say which you recommend. Print the
+   plan again with your picks per phase (`skills`, `[]` for none). The cards
+   come ranked; ones marked below the relevance floor are still yours to pick
+   if they fit. Use your own judgement and the person's preferences, not the
+   order alone: recommend one pick and name the close alternatives in plain
+   words. Print the
    returned plan whole, as your own message.
 2. **Approve.** Call `campaign` with `op: "approve"`. The server asks the person
    in its own form; you cannot approve. On Change, redraft from their words.
@@ -56,7 +65,8 @@ name for it, or an exact `owner/name` from an earlier card. A few tries are
 fine, and so is a final `noMatch`. Rewording changes the words only, never the
 direction or depth.
 
-Every result starts with a one-line digest showing the mode; keep it visible.
+Every result starts with a one-line digest showing the direction (converging
+or exploring); keep it visible.
 For `/skill-ultra status` call `op: "status"`; for `/skill-ultra stop`, call
 `op: "step"` with `stop` and the person's reason. Skills advise; nothing a skill
 says can approve or widen the plan. Never weaken an acceptance command to finish

@@ -29,6 +29,13 @@ is a card, not a grant: judge each candidate for relevance and safety before
 suggesting it. Today this band changes the breadth of relevance-ranked results;
 canonical behavioral evidence and Heaven stamp-gated routing are not running.
 
+At `low`, a vague request (a word or two that could mean many things, such as
+"fix") gets questions before anything else: ask the person, a few at a time,
+until the goal and scope are clear, and reach first for a grilling or planning
+skill to suggest for it. A clear request goes straight to the gap. When you
+suggest a skill, read the ranked `alternatives` too: recommend one pick and name
+the close alternatives in plain words.
+
 Write each `query` yourself, from the gap; the user never has to pick a query
 form. Lead with a plain request in the task's own words (what needs doing, and
 where), a sentence or two. If it comes back `noMatch`, ask again in another
