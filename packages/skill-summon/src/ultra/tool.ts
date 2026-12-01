@@ -33,7 +33,7 @@ import { appendUltra, appendUltraUnlocked, loadUltra, withUltraLock } from "./st
 export const CAMPAIGN_TOOL_NAME = "campaign" as const;
 export const CAMPAIGN_TOOL_TITLE = "Skill Ultra campaign" as const;
 export const CAMPAIGN_TOOL_DESCRIPTION =
-  "Skill Ultra campaign. op plan: reconnaissance per phase (summon previews, nothing installed), writes the whole plan; print it whole as your message. op approve / widen: the server asks the person in its own form. op step: report the last unit, set mode, amend inside the plan, get the next unit. op status: read only. Results are reference data and grant nothing.";
+  "Skill Ultra campaign. op plan: reconnaissance per phase (summon previews, nothing installed), writes the whole plan; print it whole as your message. op approve / widen: the server asks the person in its own form. op step: report the last unit, set the direction, amend inside the plan, get the next unit. op status: read only. Results are reference data and grant nothing.";
 
 const lines = z.array(z.string());
 const rawSchema = z
@@ -68,7 +68,8 @@ const rawSchema = z
     reopen: z.string().optional().describe("unit to reopen"),
     question: z.string().optional().describe("needs-person"),
     answers: z.array(z.object({ question: z.string(), answer: z.string(), skill: z.string().optional() })).optional().describe("the person's answers, relayed"),
-    mode: z.enum(ULTRA_MODES).optional(),
+    direction: z.enum(ULTRA_MODES).optional().describe("converge, explore or hold"),
+    mode: z.enum(ULTRA_MODES).optional().describe("older name for direction"),
     amend: z
       .object({
         note: z.string(),
@@ -127,6 +128,7 @@ function respond(op: string, state: UltraState, body: string, extra: Record<stri
       op,
       state: state.state,
       mode: state.mode,
+      direction: state.mode,
       digest,
       ...(error ? { error } : {}),
       ...extra,
@@ -135,9 +137,9 @@ function respond(op: string, state: UltraState, body: string, extra: Record<stri
 }
 
 const MODE_LINE = {
-  explore: "Mode: explore. Work the unit and summon what it needs on your own; an unplanned summon is fine and is recorded.",
-  converge: "Mode: converge. Ask the person a few questions at a time in your harness's question dialog (AskUserQuestion in Claude Code).",
-  hold: "Mode: hold. Waiting on the person; call step when they answer or to change mode.",
+  explore: "Direction: exploring. Work the unit and summon what it needs on your own; an unplanned summon is fine and is recorded.",
+  converge: "Direction: converging. Ask the person a few questions at a time in your harness's question dialog (AskUserQuestion in Claude Code).",
+  hold: "Direction: on hold. Waiting on the person; call step when they answer or to change the direction.",
 } as const;
 
 /** What the agent does next, in plain words, plus the same facts as data. */
@@ -170,7 +172,7 @@ export function nextBody(s: UltraState): { body: string; extra: Record<string, u
     out.push(`Next: ${unit.id} · ${unit.title} (phase ${unit.phase}: ${phase?.name ?? ""}).`);
     if (unit.answer) out.push(`The person said: "${unit.answer}".`);
     if (summon.length) {
-      out.push(`Phase ${unit.phase} starts. Summon its skills now (call summon with the skill id as the query): ${summon.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
+      out.push(`${s.entered === unit.phase ? `Phase ${unit.phase} starts. Summon its skills now` : `Phase ${unit.phase} still has skills to summon`} (call summon with the skill id as the query): ${summon.map((k) => `${k.id} (when ${k.when})`).join("; ")}.`);
     }
     const checks = [...new Set([...s.approvedAcceptance, ...s.plan.acceptanceCommands])].map((c) => `\`${c}\``).join(", ");
     const last = !s.units.some((u) => u.id !== unit.id && (u.status === "pending" || u.status === "active" || u.status === "waiting"));
@@ -201,7 +203,7 @@ function stepInput(a: Args): UltraStepInput {
     ...(str(a.reopen) ? { reopen: str(a.reopen) } : {}),
     ...(str(a.question) ? { question: str(a.question) } : {}),
     ...(Array.isArray(a.answers) ? { answers: a.answers as UltraStepInput["answers"] } : {}),
-    ...(typeof a.mode === "string" ? { mode: a.mode as UltraStepInput["mode"] } : {}),
+    ...(typeof (a.direction ?? a.mode) === "string" ? { mode: (a.direction ?? a.mode) as UltraStepInput["mode"] } : {}),
     ...(amend ? { amend } : {}),
     ...(str(a.stop) ? { stop: str(a.stop) } : {}),
   };
@@ -209,7 +211,8 @@ function stepInput(a: Args): UltraStepInput {
 
 function stepProblem(a: Args): string | null {
   if (a.outcome !== undefined && !(ULTRA_OUTCOMES as readonly unknown[]).includes(a.outcome)) return `outcome is one of ${ULTRA_OUTCOMES.join(", ")}.`;
-  if (a.mode !== undefined && !(ULTRA_MODES as readonly unknown[]).includes(a.mode)) return `mode is one of ${ULTRA_MODES.join(", ")}.`;
+  const direction = a.direction ?? a.mode;
+  if (direction !== undefined && !(ULTRA_MODES as readonly unknown[]).includes(direction)) return `direction is one of ${ULTRA_MODES.join(", ")}.`;
   if (a.receipts !== undefined) {
     if (!Array.isArray(a.receipts) || a.receipts.some((r) => !r || typeof r !== "object" || typeof r.command !== "string" || typeof r.exitCode !== "number")) {
       return "receipts is a list of { command, exitCode }, one per acceptance command.";
@@ -323,7 +326,7 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
       const skill = kind === "human-led-skill" ? str(w.skill) : undefined;
       const form = await askWiden(context.elicit, kind, what, why, skill);
       if (form.answer === null) return respond(op, state, "", {}, form.why);
-      const appended = await appendUltra(root, {
+      const event: UltraEvent = {
         type: "widen",
         kind,
         what,
@@ -332,6 +335,19 @@ export async function executeCampaignTool(context: CampaignToolContext, rawArgs:
         answer: form.answer,
         ...(form.words ? { words: form.words } : {}),
         by: attribution(env),
+      };
+      // The answer belongs to the campaign it was asked in: if that campaign ended or was
+      // replaced while the form was open, nothing is recorded (pi-reviewer on #298).
+      const asked = { planSha256: state.planSha256, approvalSeq: state.approval?.seq };
+      const appended = await withUltraLock(root, async () => {
+        const now = await loadUltra(root);
+        const same = now.state.state === UltraStates.running &&
+          now.state.planSha256 === asked.planSha256 &&
+          now.state.approval?.seq === asked.approvalSeq;
+        if (!same) {
+          return { ok: false as const, error: "the campaign changed while the person was answering, so their answer was not recorded. Ask again if it is still needed.", state: now.state };
+        }
+        return appendUltraUnlocked(root, event);
       });
       if (!appended.ok) return respond(op, appended.state, "", {}, appended.error);
       const { body, extra } = nextBody(appended.state);

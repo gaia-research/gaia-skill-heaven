@@ -73,7 +73,7 @@ export const STATUS_FIXTURES: Readonly<Record<string, { label: string; status: S
     status: status({ reading: { kind: "native", source: "no-launcher" }, skills: null, summons: null, summonTool: "not-connected" }),
   },
   ultraProvisioned: {
-    label: "Ultra selected · controller unavailable (today's truth)",
+    label: "Ultra selected · no campaign reported",
     status: status({ reading: { kind: "selected", rung: "ultra", source: "observed-command" }, skills: 3, summons: 3, controller: { kind: "unavailable" } }),
   },
   ultraHold: {
@@ -341,7 +341,7 @@ export function consoleFixtures(host: Pick<ObservationMap, "read" | "agents" | "
     lensOne: { label: "Lens preview · one candidate", state: lens },
     lensMany: { label: "Lens preview · several plausible", state: lensMany },
     refused: { label: "Refusals — no match, source unavailable", state: refused },
-    ultra: { label: "Ultra selected — provisioned, controller unavailable", state: ultra },
+    ultra: { label: "Ultra selected — no campaign reported", state: ultra },
     hostile: { label: "Hostile metadata, sanitized", state: hostile },
   };
 }

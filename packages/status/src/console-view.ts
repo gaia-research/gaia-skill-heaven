@@ -19,7 +19,7 @@ import type {
   SkillReceipt,
   SummonEvent,
 } from "./model.js";
-import { readingRung } from "./model.js";
+import { directionWord, readingRung } from "./model.js";
 import { sanitizeDisplay } from "./sanitize.js";
 import {
   eventLines,
@@ -353,7 +353,7 @@ export function lensCommand(projection: ConsoleProjection): string {
  * ------------------------------------------------------------------------- */
 
 export const ULTRA_COPY =
-  "Skill Ultra · provisioned. Controller unavailable — no controller is choosing direction or depth yet. Ultra is the rung you selected; each summon is still judged per use. The long-horizon controller is tracked in #126 and is not yet empirically validated.";
+  "Skill Ultra · no campaign reported. Ultra is the rung you selected; each summon is still judged per use. /skill-ultra <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.";
 
 export interface Control {
   label: string;
@@ -405,7 +405,7 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
     controller.kind === "reported"
       ? [
           sanitizeDisplay(controller.state, 24),
-          controller.mode ?? null,
+          controller.mode ? directionWord(controller.mode) : null,
           controller.effective ? `now ${controller.effective.toUpperCase()}` : null,
           controller.progress
             ? `${controller.progress.completed}/${controller.progress.total}`
@@ -425,7 +425,7 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
       ? `rung ULTRA — observed from ${state.selectedFrom ?? "a rung command"} · ${controller.source === "campaign" ? "campaign reported" : "controller reported"} · not enforced`
       : controller.kind === "fixture"
         ? "rung ULTRA · fixture controller"
-        : "rung ULTRA · controller unavailable";
+        : "rung ULTRA · no campaign reported";
   const ultraCopy =
     controller.kind === "reported"
       ? `Skill Ultra · provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.`

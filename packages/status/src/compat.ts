@@ -206,7 +206,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
-            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest shows the mode (explore, converge or hold) and may carry skill ids and the agent's one-line notes; it is cut at 2000 characters. A fixed note follows it: it names the mode and op step (or, before approval, op approve) as the next campaign call, and grants nothing.",
+            "On resume or compact, a second hook adds the campaign digest to the model's context, only when this session has a live campaign. The digest shows the direction (exploring, converging or on hold) and may carry skill ids and the agent's one-line notes; it is cut at 2000 characters. A fixed note follows it: it names the direction and op step (or, before approval, op approve) as the next campaign call, and grants nothing.",
           ],
           reads: ["summon tool results", "your /skill-* commands", "Read and Agent tool calls — to observe, never to change", "on resume or compact: this session's U0b index entry, session.json and campaign trace under your temp dir (read-only, the resume|compact hook)"],
           writes: ["nothing to disk", "session-only $.state"],

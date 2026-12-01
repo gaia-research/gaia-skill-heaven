@@ -173,7 +173,7 @@ The public site is served from `packages/site`.
 - **Skill Ultra is the crown rung.** It is the auto controller over the whole
   line — no slider, no sub-ladder of its own; it sits at the top as `ultra`.
   **Its controller is provisioned, not built.** Every surface that shows Ultra
-  says "provisioned · controller unavailable" and never draws a controller
+  says "provisioned · supervised run to come" and never draws a controller
   decision, an effective rung or campaign progress from anything but a reported
   controller state — which no runtime emits yet (#126). Design states for the
   future controller exist only as labelled FIXTURES on `/console`.

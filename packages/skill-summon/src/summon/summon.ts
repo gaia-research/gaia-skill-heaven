@@ -61,7 +61,7 @@ import { elapsedSeconds, startTiming } from "./timing.js";
 import { assertConfinedPath } from "./session.js";
 import type { InstalledSkill, RetrievalDisclosure, SummonSession } from "./session.js";
 
-const DEFAULT_LIMIT = 1;
+export const DEFAULT_LIMIT = 1;
 // There is NO upper cap. How many skills a gap warrants is the agent's call —
 // nobody assigned a ceiling, and inventing one would let the engine refuse a
 // depth the product never ruled out. `limit` must still be a positive integer;
@@ -158,6 +158,56 @@ export type SummonOptions = {
     | ((outcome: SummonOutcome) => void | Promise<void>)
     | undefined;
 };
+
+/**
+ * One ranked candidate that was not delivered or previewed (#126 Phase C, D-088
+ * item 4). BM25F's order, shown so the agent can recommend a pick plus
+ * alternatives from its own judgement and the person's preferences. Nothing is
+ * materialized and no score is disclosed: the order is the whole signal, and it
+ * never steers anything on its own.
+ */
+export type RankedAlternative = {
+  id: string;
+  name: string;
+  about: string;
+  /** False when summon's decision did not admit it (the floor, the score band, or an ambiguous name): it would not be delivered unasked. */
+  admitted: boolean;
+  /** Set when the requested surface withholds it. */
+  withheld?: string | undefined;
+  /** On a preview only: the same Arbor report a previewed card carries, so lanes are read alike. */
+  arbor?: ArborSubjectReport | undefined;
+};
+
+/** How many ranked alternatives a summon shows. */
+export const SUMMON_ALTERNATIVES = 5;
+
+/**
+ * The ranked candidates after the ones this call delivered, previewed or tried, in BM25F order.
+ * A candidate that failed to install is reported in `skipped` with its reason, not offered again.
+ */
+export function rankedAlternatives(
+  ranked: readonly { doc: { id: string; name: string; description: string } }[],
+  shown: ReadonlySet<string>,
+  admitted: ReadonlySet<string>,
+  filtered: readonly { id: string; why: string }[],
+  n = SUMMON_ALTERNATIVES,
+): RankedAlternative[] {
+  const why = new Map(filtered.map((f) => [f.id, f.why]));
+  const out: RankedAlternative[] = [];
+  for (const hit of ranked) {
+    if (out.length >= n) break;
+    if (shown.has(hit.doc.id)) continue;
+    const about = hit.doc.description.replace(/\s+/g, " ").trim();
+    out.push({
+      id: hit.doc.id,
+      name: hit.doc.name,
+      about: about.length <= 140 ? about : `${about.slice(0, 139)}…`,
+      admitted: admitted.has(hit.doc.id),
+      ...(why.has(hit.doc.id) ? { withheld: why.get(hit.doc.id) } : {}),
+    });
+  }
+  return out;
+}
 
 /** One ranked candidate, disclosed without being installed (SPEC §5.1 `preview`). */
 export type PreviewedSkill = {
@@ -268,6 +318,8 @@ export type SummonOutcome = {
   noMatch: Decision["noMatch"];
   /** Every candidate withheld, with the current scoped reason. */
   filtered: Decision["filtered"];
+  /** The next ranked candidates not delivered, previewed or tried by this call, for the agent to recommend from. */
+  alternatives: RankedAlternative[];
   /** `(top − next) / top` — a retrieval diagnostic, never behavioral transition authority. */
   margin: number;
   skipped: SkippedCandidate[];
@@ -394,6 +446,12 @@ export async function summon(
     toNamedSkill(doc, resolved.localFrontmatter?.get(doc.id)),
   );
   const disclosures = disclosureById(decision, trimmedQuery);
+  const admittedIds = new Set(decision.admitted.map((hit) => hit.doc.id));
+  // Called only after arborFor below is defined. A preview attaches each alternative's Arbor
+  // report, as previewed cards have, so reconnaissance classifies lanes from the same evidence.
+  const alternativesAfter = (shown: Iterable<string>) =>
+    rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered).map((alt) =>
+      preview ? { ...alt, arbor: arborFor(alt.id) } : alt);
 
   // Arbor is consumed AFTER the decision is made, and it feeds nothing back
   // into scoring or ordering: `decision.admitted` is already fixed above and
@@ -483,6 +541,7 @@ export async function summon(
     previewed: [],
     noMatch: decision.noMatch,
     filtered: decision.filtered,
+    alternatives: alternativesAfter([]),
     margin: 0,
     composition: compositionFor([]),
     skipped: [],
@@ -522,6 +581,7 @@ export async function summon(
       })),
       noMatch: null,
       filtered: decision.filtered,
+      alternatives: alternativesAfter(decision.admitted.slice(0, limit).map((hit) => hit.doc.id)),
       margin: decision.margin,
       composition: compositionFor(decision.admitted.slice(0, limit).map((hit) => ({
         role: "proposed", report: arborFor(hit.doc.id),
@@ -587,6 +647,8 @@ export async function summon(
         const refused = decision.admitted[0]?.doc;
         return {
           ...noMatchOutcome(),
+          // The refused candidate was tried: it is in skipped, not offered again.
+          alternatives: alternativesAfter(refused ? [refused.id] : []),
           margin: decision.admitted.length > 0 ? decision.margin : 0,
           skipped: refused
             ? [{
@@ -656,6 +718,7 @@ export async function summon(
       previewed: [],
       noMatch: null,
       filtered: decision.filtered,
+      alternatives: alternativesAfter([...summoned.map((skill) => skill.id), ...skipped.map((skip) => skip.id)]),
       margin: decision.margin,
       skipped,
       suites,

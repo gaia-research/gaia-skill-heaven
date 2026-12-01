@@ -132,7 +132,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(live.description).toBe(CAMPAIGN_TOOL_DESCRIPTION);
     expect(JSON.stringify(live.inputSchema)).toBe(JSON.stringify(getCampaignToolInputJsonSchema()));
     expect(dose.standingTokens).toBe(tokenize(liveJson, "chars4"));
-    expect(dose.standingTokens).toBe(984);
+    expect(dose.standingTokens).toBe(1023);
     expect(dose.standingTokens).toBeLessThanOrEqual(1526);
   });
 
@@ -217,6 +217,19 @@ describe("Skill Ultra campaign tool", () => {
     expect((await loadUltra(session.root)).events.length).toBe(before);
   });
 
+  it("step takes a direction in words; the older mode name still works", async () => {
+    const { call } = await connect({ elicit: approveWith("Approve") });
+    await call(PLAN_ARGS);
+    await call({ op: "approve" });
+    const conv = await call({ op: "step", direction: "converge" });
+    expect(text(conv)).toContain("Direction: converging.");
+    expect((conv.structuredContent as { direction?: string }).direction).toBe("converge");
+    const held = await call({ op: "step", mode: "hold" });
+    expect(text(held)).toContain("Direction: on hold.");
+    const bad = await call({ op: "step", direction: "sideways" });
+    expect(bad.isError).toBe(true);
+  });
+
   it("a redraft after approval keeps every approved check; dropping one is refused at intake", async () => {
     const { call } = await connect({
       elicit: async (req) => ({ action: "accept", content: { answer: req.message.startsWith("Start") ? "Approve" : "Change the plan" } }),
@@ -250,7 +263,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(seen[0]!.message).toMatch(/^Start this plan\?/);
     expect(seen[0]!.message).not.toMatch(/[0-9a-f]{12,}|channel|attribution|ratif/i);
     expect(JSON.stringify(seen[0]!.schema)).toContain('"enum":["Approve","Change","Stop"]');
-    expect(text(r).split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 at high · unit 1\/2 · approved$/);
+    expect(text(r).split("\n")[0]).toMatch(/^Ultra · exploring · phase 1\/1 at high · unit 1\/2 · approved$/);
     expect(text(r)).toContain("Next: u1 · Fix the parser test");
     // herdr/tmux is recorded, not refused; a test driver's answer is labelled as such.
     const loaded = await loadUltra(session.root);
@@ -286,7 +299,7 @@ describe("Skill Ultra campaign tool", () => {
     expect((await loadUltra(session.root)).state.state).toBe(UltraStates.planning);
     await call(PLAN_ARGS);
     answer = "Approve";
-    expect(text(await call({ op: "approve" })).split("\n")[0]).toMatch(/^Ultra · explore/);
+    expect(text(await call({ op: "approve" })).split("\n")[0]).toMatch(/^Ultra · exploring/);
   });
 
   it("step carries the digest on every result: amend without stopping, needs-person becomes a question, answers come back", async () => {
@@ -294,10 +307,10 @@ describe("Skill Ultra campaign tool", () => {
     await call(PLAN_ARGS);
     await call({ op: "approve" });
     const amended = await call({ op: "step", amend: { note: "split the CLI work", addUnits: { phase: 1, units: ["Fix the help text"] } } });
-    expect(text(amended).split("\n")[0]).toBe("Ultra · explore · phase 1/1 at high · unit 1/3 · amended: split the CLI work");
+    expect(text(amended).split("\n")[0]).toBe("Ultra · exploring · phase 1/1 at high · unit 1/3 · amended: split the CLI work");
     const refused = await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 1 }] });
     expect(refused.isError).toBe(true);
-    expect(text(refused)).toMatch(/^Ultra · explore[^\n]*\n\nNot recorded: `npm test` exited 1; that is a fail, not a pass/);
+    expect(text(refused)).toMatch(/^Ultra · exploring[^\n]*\n\nNot recorded: `npm test` exited 1; that is a fail, not a pass/);
     const asked = await call({ op: "step", outcome: "needs-person", question: "Keep the old flag?" });
     expect(text(asked)).toContain("Waiting on the person: q1");
     await call({ op: "step", outcome: "pass", receipts: [{ command: "npm test", exitCode: 0 }] });
@@ -350,7 +363,7 @@ describe("Skill Ultra campaign tool", () => {
     expect(r.isError).toBe(true);
     expect(sc.error).toMatchObject({ code: "human-led", skillId: "example/human-tester" });
     expect(String((sc.error as Record<string, unknown>).message)).toMatch(/does not name it/);
-    expect(String(sc.digest)).toMatch(/^Ultra · explore/);
+    expect(String(sc.digest)).toMatch(/^Ultra · exploring/);
     expect((await loadUltra(session.root)).state.summoned).toEqual([]);
   });
 
@@ -396,7 +409,7 @@ describe("Skill Ultra campaign tool", () => {
     const again = await call({ ...PLAN_ARGS, goal: "A second goal" });
     expect(again.isError).not.toBe(true);
     expect(text(again).split("\n")[0]).toBe("Ultra · planning · plan ready, waiting for your approval");
-    expect(text(await call({ op: "approve" })).split("\n")[0]).toMatch(/^Ultra · explore/);
+    expect(text(await call({ op: "approve" })).split("\n")[0]).toMatch(/^Ultra · exploring/);
   });
 
   it("zero cuts all refuses plan before any reconnaissance", async () => {
@@ -447,7 +460,7 @@ describe("Skill Ultra resume", () => {
       expect(resumed.created).toBe(false);
       expect(resumed.session.root).toBe(first.session.root);
       const r = await executeCampaignTool({ ...ctx, getSession: async () => resumed.session }, { op: "step" });
-      expect((r.content[0] as { text: string }).text.split("\n")[0]).toMatch(/^Ultra · explore · phase 1\/1 at high · unit 1\/2/);
+      expect((r.content[0] as { text: string }).text.split("\n")[0]).toMatch(/^Ultra · exploring · phase 1\/1 at high · unit 1\/2/);
       await resumed.session.close();
     } finally {
       await rm(first.session.root, { recursive: true, force: true });

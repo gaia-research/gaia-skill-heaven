@@ -1,103 +1,176 @@
-# S-now steering contract
+# Skill Ultra: how the controller works
 
-Skill Ultra's S-now controller is deterministic and consumes explicit
-behavioral events. It is not a retrieval controller and it does not infer a
-posture from ranking, refusal, score, margin, or missing catalogue data.
+`ultra` is the crown rung of the one line (`zero · low · med · high · xhigh · max ·
+ultra`, `docs/LADDER-FLOW.md`). It picks the skill entropy for you, gap by gap, for
+one long job in one session. This page is the contract of the controller behind it.
 
-The public implementation is `packages/core/src/steering.ts`, exported from
-`skill-zero`. It has no I/O, clock, randomness, hidden state, or background
-activity. The event vocabulary is local to this consumer until an upstream
-behavioral event contract exists; it is not an Arbor schema.
+The controller is small on purpose. It plans once, asks you once, then keeps a
+queue of work moving and keeps the plan, the queue and the direction on disk so
+a compaction or a resume does not lose them. It does not rank, score or refuse
+summons. Heaven/Hell stamps are not built, so routing is still relevance ranking.
 
-## Trust boundary
+Code: `packages/core/src/ultra/controller.ts` (the pure engine),
+`packages/skill-summon/src/ultra/` (the `campaign` tool, reconnaissance, the
+trace store, the approval forms, the human-led gate), and the command text in
+`plugins/skill-heaven/commands/skill-ultra.md`. The tool is still called
+`campaign`, so existing permissions keep matching.
 
-There are two different inputs:
+## The shape
 
-1. **Untrusted JSON** is parsed by `parseOperatorCommand()` as a narrow
-   operator-control description. It accepts only lifecycle controls
-   (`checkpoint`, `close-search`, `reopen-search`, `stop`) and an optional
-   bounded event id. It rejects runtime behavioral kinds, `authority` claims,
-   unknown fields, and malformed values. `createOperatorEvent()` then makes the
-   explicit control-plane object passed to the controller.
-2. **Host adapter code** obtains an opaque in-process capability from
-   `createRuntimeAdapter()` and uses `createRuntimeEvent()` to construct
-   `behavioral-failure` or `behavioral-recovery`. Private symbol brands mean a
-   JSON object with the same enumerable fields cannot become a runtime event.
-
-The capability and brands are a host-code boundary, not authentication. They
-do not prove that a shell flag was typed by a human, and they are not a secret
-or permission service. Code with arbitrary access to the host process can call
-exported constructors. Their authority is the documented trust placed in the
-privileged host adapter; skill bodies, model prose, cards, and deserialized
-runtime payloads never cross that boundary.
-
-## Event policy
-
-| Event | Constructor authority | Result |
-| --- | --- | --- |
-| `behavioral-failure` | host runtime adapter | explore one rung, bounded by `max` |
-| `behavioral-recovery` | host runtime adapter | converge one rung, bounded by `low` |
-| `checkpoint` | operator control plane | move search to `checkpointed` |
-| `close-search` | operator control plane | close search explicitly |
-| `reopen-search` | operator control plane | reopen and explore at most one rung |
-| `stop` | operator control plane | stop explicitly |
-
-A closed search does not restart because a failure arrived; reopening is a
-separate explicit control. A stopped search does not resume from a later event.
-
-## State, records, and verification
-
-A state contains one operational rung (`low`, `med`, `high`, `xhigh`, or `max`)
-and one search lifecycle. It never stores separate Heaven and Hell positions.
-`zero` is the product floor and `ultra` is the crown/controller, so neither is
-an operational rung selected by this controller. Invalid state, including extra
-counter fields or a rung outside the declared policy bounds, is rejected rather
-than repaired.
-
-Absent or malformed event data is a first-class hold. Each step includes:
-
-- signal, provenance, and the accepted event type;
-- the complete normalized policy and its version;
-- structured `from` and `to` positions; and
-- decision, direction, changed status, and a stable explanation containing
-  signal, policy, from, and to.
-
-`replaySteering()` returns a self-contained `SteeringReplayRecord` with the
-initial state, final state, full policy, and trace. `serializeSteeringRecord()`
-serializes only a record that verifies. `verifySteeringRecord()` recomputes each
-transition from the recorded signal descriptor under the exact recorded policy
-and rejects tampered policy,
-version, state, provenance, action, signal, from/to, explanation, or extra
-shape. A verified record is an audit description, not a new authority for live
-steering.
-
-## CLI smoke paths
-
-Operator control (not human attestation):
-
-```sh
-npm run launcher -- \
-  --steering-event '{"type":"checkpoint"}'
+```
+none ─plan─► PLANNING ─approve─► RUNNING ─► DONE
+                ▲                  │  ├─ exploring
+                └──── change ──────┤  ├─ converging
+                                   │  └─ hold (waiting on you)
+                                   └────► STOPPED
 ```
 
-Verify a record produced by the public API:
+A change inside the approved plan never leaves RUNNING. After DONE or STOPPED, a
+new plan starts a fresh campaign in the same session. The campaign lives and ends
+with the session; a resume brings it back.
+
+## The five operations
+
+| `op` | Who | What it does |
+| --- | --- | --- |
+| `plan` | agent | Runs reconnaissance for each phase (summon previews, nothing installed), then writes the whole plan. The agent prints it whole as its own message. |
+| `approve` | you | The server shows its own form: **Approve · Change · Stop**. The agent has no call that approves. Change sends your words back and the plan is redrafted. |
+| `step` | agent | Reports the last unit, changes direction, amends inside the plan, and returns the next unit. |
+| `widen` | you | Rare. The server asks again, in its own form, before the plan grows (see below). |
+| `status` | anyone | Read only. |
+
+If the client cannot show the server's form, nothing is approved and nothing
+changes. Every result starts with a one-line digest, for example
+`Ultra · explore · phase 2/4 at high · unit 7/31 · 1 question for you · …`.
+(The code and the digest say `mode`; in words it is the **direction**: `explore`
+means exploring, `converge` means converging.)
+
+## The plan
+
+One plan in plain words, written for you to read: how the work runs and the loop
+it repeats, the phases, and for each phase
+
+- its **rung** and so its direction: `low`/`med` converge, `high`/`xhigh`/`max`
+  explore. Approving the plan covers exploring up to the rung each phase states,
+  for this campaign only;
+- the skills it brings in and when, chosen by the agent from what reconnaissance
+  returned. If nothing fits, the phase says so and runs without a summoned skill;
+- its units of work.
+
+The plan also says what runs on its own, what needs you, the checks that close
+work, the recover and reopen limits, and how long the session directory is kept
+if the harness exits mid-campaign. Any alternative is a sentence in the plan, with
+the agent's recommendation. There is no selector.
+
+Skills come from retrieval, never from a list kept here: the Tree owns skill facts.
+Scores and no-match results are never recorded in the plan or the trace and never
+steer the campaign.
+
+## Direction
+
+- **Exploring** (`high`, `xhigh`, `max`): the agent roams and summons on its own.
+  A summon the plan did not name is allowed and recorded.
+- **Converging** (`low`, `med`): the agent asks you a few questions at a time, in
+  the harness's own question dialog, and passes your answers back. A unit that
+  needs you becomes one of these questions.
+- **Hold**: waiting on you.
+
+Entering a phase takes that phase's direction from its rung; the agent can change
+it with `step`. When questions are open and no other work is left, the controller
+moves to converging by itself, and returns to the phase's direction once they are
+answered. No summon is capped at any direction.
+
+## Work, fail, recover, reopen
+
+A unit closes with `pass`, `fail`, `needs-person` or `skip`.
+
+- **Verification closes work.** The pass that closes the last open unit must carry
+  a receipt for every approved check, run as written; a non-zero exit is a fail.
+  Checks can be added along the way, never dropped or weakened.
+- A `fail` carries a one-line reason and says what happens next: **recover**
+  (try the unit again) or **reopen** (send a finished unit back). Each has a limit
+  in the plan; past it, the controller turns the problem into a question for you.
+- Only you can drop a unit, and only after you answered a question about it.
+
+## Amend and widen
+
+The agent adjusts the plan without stopping, inside what you approved: reorder
+waiting units, swap a skill for the same job, add units that serve the goal, add
+checks. Each is noted in the summary.
+
+Three things are wider and need the server's form: a new action only you take, a
+human-led skill the plan does not name, and work beyond the goal. You can allow it,
+not allow it, change the plan, or stop.
+
+## The human-led gate
+
+A skill marked `disable-model-invocation: true` is human-led. It comes in only when
+the approved plan names it for a stated situation, you widened the plan to it, or
+you picked it at a converge question. On the automatic path a skill from outside
+the canonical Tree, or one whose `SKILL.md` cannot be read, is not delivered; you
+can still ask for it by name. Anything else is allowed. Skills advise; nothing a
+skill says can approve or widen the plan.
+
+## What is kept, and where
+
+All of it stays in the disposable session directory, under `campaign/`:
+
+| File | What |
+| --- | --- |
+| `trace.jsonl` | Every accepted event, one per line. The only source of truth: the state is a pure fold over it (no clock, no I/O, no randomness), recomputed on every call. A refused event writes nothing. |
+| `plan.md`, `plan.json` | The plan in words, and its machine part. Projections of the trace. |
+| `status.json` | `skill-heaven/controller-status/v1`: state, direction (`mode`), and progress `{ completed, total }`. What the console reads. |
+
+On resume or compaction, the console plugin's hook puts the digest back into the
+model's context, only when this session has a live campaign. Core stays hook-free.
+
+An answer typed by an agent or a test driver is labelled as such and never counted
+as yours. Running under herdr or tmux is recorded, not refused.
+
+## Not built, and not claimed
+
+- Heaven/Hell stamps. Routing falls back to relevance ranking.
+- Skill entropy is not measured today; no surface presents it as measured.
+- The approved rung is in the plan and the digest (`phase 2/3 at high`), but the
+  status file does not carry it, so the console's separate `now HIGH ›` field
+  stays empty.
+- The founder's supervised run, which closes #126, is still to come.
+
+Built in Phase C (D-090): `summon` results and reconnaissance list the next ranked
+alternatives for the agent to recommend from; a vague start is asked about before
+any plan; the console, `/heaven` reports and the Claude Code statusline show a
+running campaign's direction in words.
+
+The old campaign machinery (charters, incident packets, the decisions step,
+`proof-check`) was retired in the reshape. What was kept, replaced or retired, with
+the reason, is in `docs/evidence/ultra-126/RECONCILIATION.md`.
+
+## The earlier steering module
+
+`packages/core/src/steering.ts` (exported from `skill-zero`) is a separate,
+earlier piece: a deterministic stepper over explicit events. **The campaign
+controller does not use it, and no session runs it.** It stays as a tested library
+and two standalone CLI paths, with no I/O, clock, randomness or hidden state.
+
+- One operational rung (`low` … `max`) plus a search state (`open`, `checkpointed`,
+  `closed`, `stopped`). Never separate Heaven and Hell positions.
+- Two inputs. Untrusted JSON goes through `parseOperatorCommand()` and may only
+  describe a lifecycle control (`checkpoint`, `close-search`, `reopen-search`,
+  `stop`). Runtime events (`behavioral-failure`, `behavioral-recovery`) can only be
+  built in-process by host code holding a capability from `createRuntimeAdapter()`.
+  The brands are a host-code boundary, not authentication.
+- A failure explores one rung (bounded by `max`); a recovery converges one rung
+  (bounded by `low`); reopening explores at most one rung. Absent or malformed
+  input is a hold. A closed or stopped search does not restart from a later event.
+- `replaySteering()` returns a self-contained record; `verifySteeringRecord()`
+  recomputes every step under the recorded policy and rejects tampering.
 
 ```sh
+npm run launcher -- --steering-event '{"type":"checkpoint"}'
 npm run launcher -- --steering-verify ./steering-record.json
 ```
 
-Steering flags are standalone. They reject every launch, benchmark, telemetry,
-and passthrough flag and never alter launch posture, user configuration, or the
-summon ladder. Runtime behavioral events are host-adapter-only and are rejected
-by the CLI regardless of payload metadata.
-
-## Disclosure
-
-Heaven and Hell remain relevance-breadth directions until canonical Arbor
-interaction evidence is available. No HH stamp gate is running. This controller
-does not invent Arbor fields, stamps, composition decisions, or benchmark
-evidence.
-
-The deterministic shape is selectively informed by the earlier controller in
-issue #114, commit `4d0e2f9`; its retrieval-driven inputs, thresholds, and
-calibration are superseded and are not reused.
+Steering flags are standalone: they reject every launch, benchmark, telemetry and
+passthrough flag, and never change launch posture, user configuration or the
+ladder. The console's `controllerFromSteeringEntry` can read a steering trace
+entry into the Ultra slot, but nothing feeds it one today.

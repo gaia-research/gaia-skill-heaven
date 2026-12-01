@@ -1,18 +1,15 @@
 # The control plane — one status model, many projections
 
-**Status: design of record for the end-user pass (#161 · #162 · #163 · #164 · #165 · #166 · #137).**
-**#196 terminal release clarification (founder PR #293):** Skill Heaven is the
-product. Core / Core + Console are its outward installation choices (internal
-`core`/`full` unchanged); Console adds
-truthful terminal consoles, not the separately gated Gaia Ecosystem Desktop Mod.
-The optional integrated Mod (HQ #286 / #161 / Tree #2046) ships Living Tree B first,
-then justified C enhancements. It is not a dependency of this terminal release.
-The historical design and #187 receipts below remain evidence, not a B release
-claim. Current terminal controls and coverage are in `packages/console/README.md`.
+**Status: design of record for the status model and its projections (#137 · #161 – #166).**
+Skill Heaven is the product; Core and Core + Console are its outward installation
+choices (internal `core`/`full` unchanged). Console adds truthful terminal
+consoles, not the separately gated Gaia Ecosystem Desktop Mod (HQ #286). Current
+terminal controls and coverage are in `packages/console/README.md`.
 
 Implementation guidance, not ratification — decisions stay with
 `gaia-research/founder/RATIFICATION.md`; the product model it serves is N13
-(`docs/LADDER-FLOW.md`). Written 2026-10-07 against `main` @ `202f174`.
+(`docs/LADDER-FLOW.md`). First written 2026-10-07; the Ultra parts were rewritten
+2026-11-30 for the reshaped controller (`docs/STEERING.md`).
 
 The target feeling is **a calm, native control plane with just enough
 instrumentation to make an intelligent runtime legible** — not a dashboard for
@@ -38,7 +35,7 @@ every one of them can be turned off without changing what Skill Heaven does.
 | What can Skill Heaven see / what is active / what is allowed? | Scope | console › Scope |
 | Which agent summoned it? | Flow | console › Flow |
 | What code am I trusting by installing the console? | Trust | console › Trust |
-| Is Ultra running? | The Ultra slot — **provisioned, controller unavailable** | everywhere the line renders |
+| Is Ultra running, and exploring or converging? | The Ultra slot: state, direction, progress — or *no campaign reported* when nothing reports | everywhere the line renders |
 
 ## 2. The model: state, event, evidence — never collapsed
 
@@ -48,6 +45,7 @@ RUNTIME FACTS                      ONE MODEL                         PROJECTIONS
 claude-zero profile manifest ─┐                                   ┌─ terminal line   (claude-zero statusline, ANSI/256/16/NO_COLOR)
 summon tool structuredContent ┼──► SkillHeavenStatus  (STATE)  ──┼─ desktop status  (console mod $.ui.status — appends, never replaces)
 summon session.json           │    SummonEvent        (EVENT)    ├─ Lens band       (console mod AbovePrompt)
+campaign/status.json          │
 observed /skill-* commands    │    receipt fields     (EVIDENCE) ├─ console pane    (Session · Scope · Flow · Trust)
 observed Read of SKILL.md     │                                   ├─ site prototype  (/console, fixtures, labelled FIXTURE)
 observed Agent/Task calls     ┘    pure · Node-free · no I/O      └─ screen reader   (describeStatus → one sentence)
@@ -109,50 +107,54 @@ materialized `SKILL.md`. The console observes both facts:
 | `in context` | successful complete-read evidence for that exact materialized `SKILL.md`, with the observer's supported provenance contract | "in context · body read by main agent" |
 | `unknown` | no complete-read evidence establishes the body state | "materialized · complete body read not observed" |
 
-A successful or partial read that does not prove completeness is **unknown**, not
-proof that no read occurred. Render unknown completeness as *complete body read
-not observed*, never *body not read*. The *body not read* label is an explicitly
-inferred absence within the supported observer's scope, not an absolute claim
-about unobserved tools or a substitute for unknown completeness. Receipt-only hosts can report receipt facts but cannot observe
-whether the body was read. Native observers may credit a body read only from
-successful complete-read evidence; a card or explicit read slice is insufficient.
-None proves effective use.
+A read that does not prove completeness is **unknown**, not proof that nothing was
+read: render it as *complete body read not observed*. *Body not read* is an
+explicitly inferred absence within the observer's supported scope. Native
+observers credit a body only from successful complete-read evidence (a card or an
+explicit read slice is not enough); receipt-only hosts cannot observe reads at
+all. None of this proves effective use.
 
-### 2.4 The Ultra slot — provisioned, not built
+### 2.4 The Ultra slot — what a running campaign shows
 
 ```ts
 controller:
   | { kind: "not-selected" }
-  | { kind: "unavailable" }                 // ultra selected, no controller reports state — TODAY
-  | { kind: "reported"; source: "steering-trace" | "campaign"; state; effective?; progress?; transition? }
+  | { kind: "unavailable" }                 // ultra selected, nothing reports a campaign
+  | { kind: "reported"; source: "campaign" | "steering-trace"; state; mode?; effective?; progress?; transition? }
   | { kind: "fixture"; … }                  // design states only; branded, always labelled FIXTURE
 ```
 
-- **Today every runtime adapter emits `not-selected` or `unavailable`.** The
-  S-now steering controller (`packages/core/src/steering.ts`) is deterministic
-  and replayable but is not wired to any session, and the #126 campaign state
-  machine does not exist.
-- The `reported` arm is the binding point for #126. Its controller vocabulary
-  is the steering decision set (`HOLD · EXPLORE · RECOVER · REOPEN · CHECKPOINT
-  · CLOSE · STOP`); #126 may extend it (`RECON`, `RATIFY`, `CONVERGENCE · HUMAN`
-  …) by adding members — the renderer prints unknown members verbatim
-  (sanitized) rather than failing.
+- **The controller is built** (`docs/STEERING.md`). It writes
+  `<session>/campaign/status.json` (`skill-heaven/controller-status/v1`: state,
+  direction, `{ completed, total }`) after every accepted event. The console
+  reader (`packages/console`) and the command-backed `/heaven` reports (Codex,
+  Hermes, Grok, Antigravity) read it and turn it into a `reported` controller
+  with `source: "campaign"`; the parser is strict, and anything malformed becomes
+  `null`. The Claude Code statusline reads it too and shows the direction while a
+  campaign runs; the Claude console mod does not read it yet.
+- The state is `PLANNING`, `RUNNING`, `DONE` or `STOPPED`. While running, the
+  direction shows beside it: `explore ›` (exploring, Hell's side) or `converge ‹`
+  (converging, Heaven's side), or `hold` when waiting on the person. The status
+  file's field is named `mode`; on screen and in copy it is the direction.
+- Progress (`4/12`) renders only from `progress` on a `reported` controller.
+  Nothing else computes it.
 - **`[ULTRA]` is never replaced by an effective rung.** `now HIGH ›` is a
-  separate field under Ultra (#137 K9).
+  separate field under Ultra (#137 K9). The controller does not report one yet:
+  it reads each phase's rung from the plan, not from the status file; the digest
+  shows it (`phase 2/3 at high`).
 - **Fixtures cannot leak.** `fixture` is produced only by
   `packages/status/src/fixtures.ts`; no adapter can construct it, and every
   projection prints `FIXTURE` beside it. A test asserts both.
-- Campaign progress (`34/118`) renders only from `progress` on a `reported`
-  controller. Nothing computes it.
+- `steering-trace` is the earlier steering module's source. Nothing feeds it from
+  a session today.
+- After a compaction or a resume, the console plugin's hook puts the campaign
+  digest back into context, only for a session with a live campaign.
 
-Copy, everywhere Ultra appears today:
+When no campaign reports, the Ultra copy reads *Skill Ultra · no campaign
+running* (Phase C replaced the older "controller unavailable" wording).
 
-> **Skill Ultra · provisioned.** Controller unavailable — no controller is
-> choosing direction or depth yet. Ultra is the rung you selected; each summon
-> is still judged per use. The long-horizon controller is tracked in #126 and is
-> not yet empirically validated.
-
-Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· controller unavailable`.
+Compact: `◆ entropy ‹‹ [ULTRA] ›› · 3 skills` — full adds `· no campaign reported`
+or the reported fields below.
 
 ### 2.5 Evidence classes — every field says how it is known
 
@@ -174,7 +176,8 @@ composition decision, which nothing does today — so no surface draws it.
 ◇ entropy ‹‹ [NATIVE] ›› · 0 skills                         compact
 ◇ entropy ‹‹ [HIGH] ›› · 9 skills / 5 summons · +browser-security   full
 ◇ ‹‹ [HIGH] ›› · 9                                         narrowest
-◆ entropy ‹‹ [ULTRA] ›› · 3 skills · controller unavailable
+◆ entropy ‹‹ [ULTRA] ›› · 3 skills · no campaign reported
+◆ entropy ‹‹ [ULTRA] ›› · 3 skills · RUNNING · explore › · 4/12
 ```
 
 Degradation drops fields from the right; **the reading is the last thing
@@ -276,19 +279,17 @@ on its own and never runs a retrieval on its own.
 - **Summon** never calls anything: it pre-fills `/skill-heaven:summon <name>` into the
   composer. The person submits it. The UI is not an authority channel.
 - `/lens` calls the summon tool with `preview: true` from the plugin's own
-  `$.tool.call` — nothing materializes. The command's own one-line result is a
-  transcript row the model reads, so it is a **fixed sentence** ("Lens preview
-  shown in the band. Nothing was summoned.") that never carries skill-supplied
-  text, tool error text or a deny reason; the detail lives only in the band and
-  pane. If a summon server ignores `preview` and materializes anyway, the band
-  shows the real summon and the console counts it — it never claims otherwise.
+  `$.tool.call`; nothing materializes. The command's own result is a **fixed
+  sentence** ("Lens preview shown in the band. Nothing was summoned.") that never
+  carries skill-supplied text, tool error text or a deny reason. If a server
+  ignores `preview` and materializes anyway, the band shows the real summon and
+  the console counts it.
 - The summon tool is matched by its exact names
   (`mcp__plugin_skill-heaven_skill-summon__summon`, `mcp__skill-summon__summon`),
   never a suffix, so a look-alike server is neither observed nor sent a query.
-- "close call" is a **retrieval** fact (margin < .10), labelled as such; it is
-  never a behavioural claim (K6, INV-U3).
-- The band hides after Dismiss, after the next prompt, and whenever the host
-  shows a survey.
+- "close call" is a **retrieval** fact (margin < .10), never a behavioural claim
+  (K6, INV-U3). The band hides after Dismiss, after the next prompt, and whenever
+  the host shows a survey.
 
 ### 5.3 Console pane — `/heaven` (#165 · #166 · #164)
 
@@ -401,7 +402,8 @@ It is the hand-off for builders and the review surface for owners.
 | degraded (no agent ids, no read events) | unchanged | "read not observed" | inferred marks | — | "host did not report agent ids" | — | — |
 | error (tool errored) | unchanged | `! failed` | row with sanitized error | — | — | — | — |
 | offline | reading unaffected | `? unavailable` + the engine's reason (offline is one cause of unavailable) | — | "source unreachable" | — | — | copy still works offline |
-| Ultra selected | `◆ … [ULTRA]` | — | — | "selected ULTRA · controller unavailable" | — | — | — |
+| Ultra selected, no campaign reported | `◆ … [ULTRA]` | — | — | "selected ULTRA · no campaign reported" | — | — | — |
+| Ultra selected, campaign reported | `◆ … [ULTRA] · RUNNING · explore › · 4/12` | — | — | "selected ULTRA · campaign reported · not enforced" | — | — | — |
 | Ultra fixture | site only | — | — | — | — | — | — |
 
 ## 7. Feasibility matrix (Claude Code 2.1.293 Mods, early access; runtime facts probed on 2.1.294, §10)
@@ -420,25 +422,17 @@ It is the hand-off for builders and the review surface for owners.
 | terminal status for the launcher | claude-zero `statusLine` command | built, deterministic |
 | persisted rung across projections | runtime rung state | **needs core contract** (rung commands are stateless by design, #91) |
 | repo loadouts / pins / exclusions | `.skill-heaven/scope.json` read by the engine | **do not build yet** — needs a core contract that cannot become a hidden authority boundary (#166) |
-| Ultra controller state | #126 campaign state / steering trace | **not built** — slot provisioned |
+| Ultra controller state | `campaign/status.json` written by the controller (`docs/STEERING.md`) | **built** — read by the console reader and the command-backed `/heaven` reports; and the Claude Code statusline (direction while running); the Claude console mod does not read it yet |
 | Arbor-informed composition | canonical Arbor edges | **not built** — never drawn |
 
-## 8. Delivery slices (this PR) and what waits
+## 8. What waits
 
-| Slice | Owner surface | Acceptance |
-|---|---|---|
-| S1 `packages/status` model + renderer + fixtures | shared | parity tests, sanitizer, width, NO_COLOR, fixture labelling |
-| S2 claude-zero statusline → canonical line | terminal | old facts preserved (standing, ctx%), canonical grammar, off mode |
-| S3 console mod (status · Lens · pane) | desktop | `claude plugin validate` + `claude plugin test` pass; listed as preview |
-| S4 site `/start` + front-door CTAs | web | every harness path; only accepted commands; a11y |
-| S5 site `/console` prototype | web | every state in §6, fixture banner |
-| S6 installer epilogue | terminal | detected harnesses → next step; none detected → honest message; no mutation |
-
-**Waits:** persisted rung contract · repo loadouts · Ultra controller (#126) ·
-Arbor-informed composition · Cursor opt-in status adapter · new persistent Grok/Agy
-status APIs if they become available · separate desktop Mod release acceptance (NEEDS DESKTOP
-PROBE: requires a user-scope install) · native Windows installer run (#94,
-NEEDS WINDOWS PROBE).
+Persisted rung contract · repo loadouts · the approved rung shown in every
+projection · the founder's
+supervised Ultra run (closes #126) · Arbor-informed composition · Cursor opt-in
+status adapter · new persistent Grok/Agy status APIs if they become available ·
+separate desktop Mod release acceptance (NEEDS DESKTOP PROBE: requires a
+user-scope install) · native Windows installer run (#94, NEEDS WINDOWS PROBE).
 
 ## 9. Non-goals
 
@@ -446,37 +440,31 @@ A catalogue browser · a trust score, "safe" badge, or prestige ordering ·
 automatic retrieval on every prompt · a modal chooser · any write to
 `~/.claude`, settings, or the repo · the console as a requirement for
 correctness · fixture data in a runtime surface · an Ultra that looks
-finished.
+finished before it is.
 
 ## 10. Runtime facts pinned by a logged-in probe (PR #187, 2026-10-08)
 
-Claude Code **2.1.294**, terminal, macOS. Only facts a hard signal showed; the evidence is in
-[`plugins/skill-heaven-console/README.md`](../plugins/skill-heaven-console/README.md) and
-[`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md).
+Claude Code **2.1.294**, terminal, macOS. Only facts a hard signal showed; the
+evidence is in [`plugins/skill-heaven-console/README.md`](../plugins/skill-heaven-console/README.md)
+and [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md).
 
-- An MCP tool's result on `tool.call` / `$.tool.call`: `{ ref, result, text }`, with `result` the
-  JSON text as a **string**. `structuredContent` is not passed through.
-- `$.tool.list()`: no MCP tools at `session.start`; once connected it names the deferred summon
-  tool.
-- `agentId` is present on subagent `tool.call`s and `turn.complete`, and the Agent tool's result
-  carries the same id.
-- For a typed slash command, `command.run` fires before `prompt.submit`, and `prompt.submit.text`
-  is the raw typed text. A subagent hand-back is a `prompt.submit` with `origin.kind: "peer"`.
+- An MCP tool's result on `tool.call` / `$.tool.call` is `{ ref, result, text }`
+  with `result` the JSON text as a **string**; `structuredContent` is not passed.
+- `$.tool.list()` has no MCP tools at `session.start`; once connected it names the
+  deferred summon tool.
+- `agentId` is on subagent `tool.call`s and `turn.complete`; the Agent tool's
+  result carries the same id.
+- For a typed slash command, `command.run` fires before `prompt.submit`, whose
+  `text` is the raw typed text. A subagent hand-back is a `prompt.submit` with
+  `origin.kind: "peer"`.
 - A bare `/skill-zero` or `/skill-hell …` resolves to the plugin's portable skill
-  (`user-invocable: false`) and is refused. `/skill-heaven:<surface>` reaches the command. Every
-  pre-fill and every printed Claude command uses the qualified spelling.
-- The console wrote nothing to user settings or the plugin registry. Claude Code's own background
-  marketplace refresh did touch `known_marketplaces.json`.
+  (`user-invocable: false`) and is refused; `/skill-heaven:<surface>` reaches the
+  command. Every pre-fill and printed Claude command uses the qualified spelling.
+- The console wrote nothing to user settings or the plugin registry. Claude Code's
+  own background marketplace refresh did touch `known_marketplaces.json`.
 
-Historical Pi **1.0.4**: the adapter stays (its own MCP route is not equivalent under an MCP replacement
-extension), and `ctx.ui.setStatus` carries the canonical line. This historical
-probe did not establish complete-read provenance; it must not be read as current
-Pi read-credit evidence. Current Pi **1.1.0** credits complete bodies only from
-the pinned builtin `read` contract: exact public current-tool provenance,
-unbounded input, a single text block matching structured output, and no
-truncation metadata. Successful or partial reads without that proof remain
-unknown; prior proven full reads survive a later partial/unknown read. Pi's paired
-historical results lack execution-time tool provenance and restore as unknown;
-receipt-only hosts cannot observe body reads. Antigravity **1.3.1**: plugin MCP
-servers load only from `mcp_config.json`; with it, the plugin is compatible.
-
+Other harnesses: Pi **1.1.0** credits complete bodies only from the pinned builtin
+`read` contract (unbounded input, one text block matching structured output, no
+truncation metadata); anything less stays unknown, and paired historical results
+restore as unknown. Antigravity **1.3.1** loads plugin MCP servers only from
+`mcp_config.json`; with it, the plugin is compatible.

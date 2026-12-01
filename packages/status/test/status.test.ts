@@ -118,7 +118,7 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
     const s = withReading(st({ skills: 3 }), { kind: "selected", rung: "ultra", source: "observed-command" });
     expect(s.controller).toEqual({ kind: "unavailable" });
     expect(line(s)).toBe("◆ entropy ‹‹ [ULTRA] ›› · 3 skills");
-    expect(line(s, "full")).toBe("◆ entropy ‹‹ [ULTRA] ›› · 3 skills / 0 summons · controller unavailable");
+    expect(line(s, "full")).toBe("◆ entropy ‹‹ [ULTRA] ›› · 3 skills / 0 summons · no campaign reported");
     expect(describeStatus(s)).toContain("Ultra controller: unavailable");
   });
 
@@ -184,14 +184,19 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
     expect(controllerFromCampaignStatus({ schema: "other", state: "EXEC" })).toBeNull();
   });
 
-  it("a Skill Ultra campaign reports its mode: converge reads as Heaven, explore as Hell", () => {
+  it("a Skill Ultra campaign reports its direction, in words: converging reads as Heaven, exploring as Hell", () => {
     const running = (mode: string) => controllerFromCampaignStatus({ schema: CONTROLLER_STATUS_SCHEMA, state: "RUNNING", mode, progress: { completed: 1, total: 3 } });
     expect(running("explore")).toEqual({ kind: "reported", source: "campaign", state: "RUNNING", mode: "explore", progress: { completed: 1, total: 3 } });
     expect(running("sideways")).toBeNull();
     const s = { ...st({ reading: { kind: "native", source: "no-launcher" }, skills: 1, summons: 1 }), controller: running("converge")! };
-    expect(line(s, "full")).toContain("RUNNING · converge ‹ · 1/3");
-    expect(line({ ...s, controller: running("explore")! }, "full")).toContain("RUNNING · explore › · 1/3");
-    expect(describeStatus(s)).toContain("Reported campaign status: running, converge (1/3).");
+    expect(line(s, "full")).toContain("RUNNING · converging ‹ · 1/3");
+    expect(line({ ...s, controller: running("explore")! }, "full")).toContain("RUNNING · exploring › · 1/3");
+    expect(describeStatus(s)).toContain("Reported campaign status: running, converging (1/3).");
+    // The compact line keeps the direction; it never says "mode" for it.
+    expect(line(s, "compact")).toContain("converging ‹");
+    expect(line({ ...s, controller: running("explore")! }, "compact")).toContain("exploring ›");
+    expect(line({ ...s, controller: running("hold")! }, "compact")).toContain("on hold");
+    expect(line(s, "compact")).not.toMatch(/\bmode\b/);
   });
 
   it("renders reported campaign controller without forcing Ultra reading", () => {
@@ -219,10 +224,10 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
       "/skill-ultra",
     );
 
-    // 1. Without a reported controller: stays "controller unavailable" / "Ultra unavailable"
+    // 1. Without a reported controller: stays "no campaign reported" / "Ultra unavailable"
     const unavailableView = buildConsoleView(baseUltra, claude);
-    expect(unavailableView.scope.rows.find((r) => r.label === "selected")?.value).toBe("rung ULTRA · controller unavailable");
-    expect(unavailableView.scope.ultra).toContain("Controller unavailable");
+    expect(unavailableView.scope.rows.find((r) => r.label === "selected")?.value).toBe("rung ULTRA · no campaign reported");
+    expect(unavailableView.scope.ultra).toContain("no campaign reported");
     expect(renderConsoleText(unavailableView, { surface: "scope" })).toContain("Scope · rung ULTRA · Ultra unavailable");
 
     // 2. With a reported campaign controller: derives from status.controller.kind
@@ -241,14 +246,14 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
     const campaignRow = reportedView.scope.rows.find((r) => r.label === "campaign");
     expect(selectedRow?.value).toContain("rung ULTRA");
     expect(selectedRow?.value).toContain("campaign reported");
-    expect(selectedRow?.value).not.toContain("controller unavailable");
+    expect(selectedRow?.value).not.toContain("no campaign reported");
     expect(campaignRow).toEqual({
       label: "campaign",
       value: "CONVERGENCE · now LOW · 2/5",
       evidence: "reported",
     });
     expect(reportedView.scope.ultra).toContain("Skill Ultra · provisioned.");
-    expect(reportedView.scope.ultra).not.toContain("Controller unavailable");
+    expect(reportedView.scope.ultra).not.toContain("no campaign reported");
     expect(reportedView.scope.ultra).not.toContain("no controller is choosing");
 
     const briefScope = renderConsoleText(reportedView, { surface: "scope" });
@@ -256,7 +261,7 @@ describe("Ultra (#137 K9, CONTROL-PLANE §2.4)", () => {
     expect(briefScope).not.toContain("Ultra unavailable");
 
     const detailedScope = renderConsoleText(reportedView, { surface: "scope", details: true });
-    expect(detailedScope).not.toContain("controller unavailable");
+    expect(detailedScope).not.toContain("no campaign reported");
     expect(detailedScope).not.toContain("no controller is choosing");
   });
 });

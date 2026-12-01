@@ -292,7 +292,7 @@ is built from glass that her state cuts.
 | 01 | Install in your harness — portable plugin first, Claude compatibility flow, standalone launcher secondary |
 | 02 | Demo — "Watch it run."; the third install copy as a one-line disclosure (D-04, ruled); the terminal in a glass case |
 | 03 | Skills live in your session — unchanged behaviour and copy; glass only |
-| 04 | Heaven or Hell? — the peak: a rung re-casts her and re-cuts the page; Ultra says "provisioned · controller unavailable" |
+| 04 | Heaven or Hell? — the peak: a rung re-casts her and re-cuts the page; Ultra says "provisioned · supervised run to come" |
 | 05 | Three names, one Gaia |
 | — | Closing triptych (tall shards), then the footer, byte-identical |
 
