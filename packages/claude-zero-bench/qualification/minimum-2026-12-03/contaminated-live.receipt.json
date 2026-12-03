@@ -1,0 +1,531 @@
+{
+  "schema": "gaia.claude-zero-bench.launch-receipt/v1",
+  "receiptId": "czb-20261203143052-635cb41f",
+  "createdAt": "2026-12-03T14:30:52.541Z",
+  "command": "run",
+  "launcher": {
+    "name": "claude-zero-bench",
+    "version": "0.1.0",
+    "gitCommit": "948a54da377c3b73337de502cae62a97260387fc",
+    "gitDirty": false,
+    "installRoot": "/Users/marcotiongson/.local/share/claude-zero-bench/releases/948a54da377c3b73337de502cae62a97260387fc"
+  },
+  "harness": {
+    "name": "claude",
+    "requestedPath": "/Users/marcotiongson/.local/bin/claude",
+    "binaryPath": "/Users/marcotiongson/.local/share/claude/versions/2.1.335",
+    "binarySha256": "b76fab0438c7eecafb5461d11bec1fa038268f393795bed932f3b124bb12d27c",
+    "version": "2.1.335",
+    "initVersion": null,
+    "codesign": {
+      "verified": true,
+      "teamId": "Q6L2SF6YDW",
+      "authority": "Developer ID Application: Anthropic PBC (Q6L2SF6YDW)",
+      "detail": "codesign --verify --strict passed"
+    },
+    "versionPolicy": "not pinned (founder ruling 2026-12-03): version and binary hash recorded; inventory and isolation re-verified every launch"
+  },
+  "arm": {
+    "kind": "placebo",
+    "label": "qualification-minimum/contaminated-live",
+    "specSha256": "f85f8a3d33205ac0bd59eee4263c6b290e3188c1f6f3cf05963f66d8be6991c5",
+    "isPlacebo": true,
+    "placeboVariant": "doorless-floor-of-record",
+    "isProductFloorComparison": false,
+    "comparisonLabel": "PLACEBO-OF-RECORD — doorless benchmark floor (B2/P8); for product-level comparisons",
+    "analysisRole": "placebo",
+    "route": "floor",
+    "routeDescription": "core:floor (T9b doorless benchmark floor)",
+    "corePosture": "floor"
+  },
+  "run": {
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "permissionPosture": "dontAsk-allowlist",
+    "tools": [
+      "Read",
+      "Skill"
+    ],
+    "maxTurns": 4,
+    "timeoutSeconds": 300,
+    "confinementRequested": "required"
+  },
+  "composition": {
+    "route": "floor",
+    "routeDescription": "core:floor (T9b doorless benchmark floor)",
+    "corePosture": "floor",
+    "benchSettings": null,
+    "harnessArgv": [
+      "--disable-slash-commands",
+      "--strict-mcp-config",
+      "--mcp-config",
+      "{\"mcpServers\":{}}",
+      "--setting-sources",
+      "project",
+      "--model",
+      "claude-haiku-5-5",
+      "--effort",
+      "low",
+      "-p",
+      "<prompt sha256:6fa7a36f3ad7f184ab5c86d66a9e61795f68c159857193b59043fee836da70f8>",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--max-turns",
+      "4",
+      "--no-session-persistence",
+      "--tools",
+      "Read,Skill",
+      "--permission-mode",
+      "dontAsk",
+      "--allowedTools",
+      "Read,Skill"
+    ],
+    "wrapper": [
+      "/usr/bin/sandbox-exec",
+      "-f",
+      "<seatbeltProfile>"
+    ],
+    "envNamesSet": [
+      "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
+      "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS",
+      "CLAUDE_CODE_DISABLE_CLAUDE_MDS",
+      "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+      "CLAUDE_CODE_TMPDIR",
+      "CLAUDE_CONFIG_DIR",
+      "GH_CONFIG_DIR",
+      "GIT_CONFIG_NOSYSTEM",
+      "GIT_SSH_COMMAND",
+      "GIT_TERMINAL_PROMPT",
+      "HOME",
+      "HTTPS_PROXY",
+      "HTTP_PROXY",
+      "LANG",
+      "LOGNAME",
+      "PATH",
+      "SHELL",
+      "TMPDIR",
+      "USER",
+      "http_proxy",
+      "https_proxy"
+    ],
+    "envNamesInheritedFromOperator": [],
+    "envNamesDropped": [
+      "AI_AGENT",
+      "ANTIGRAVITY_USER_AGENT",
+      "CLAUDECODE",
+      "CLAUDE_CODE_CHILD_NOTES_DIR",
+      "CLAUDE_CODE_CHILD_SESSION",
+      "CLAUDE_CODE_ENTRYPOINT",
+      "CLAUDE_CODE_EXECPATH",
+      "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE",
+      "CLAUDE_CODE_MESSAGING_SOCKET",
+      "CLAUDE_CODE_MESSAGING_TOKEN",
+      "CLAUDE_CODE_SESSION_ATTENDED",
+      "CLAUDE_CODE_SESSION_ID",
+      "CLAUDE_EFFORT",
+      "CLAUDE_PID",
+      "COLORTERM",
+      "COREPACK_ENABLE_AUTO_PIN",
+      "CSWAP_SHELL_PID",
+      "ENABLE_PROMPT_CACHING_1H",
+      "FPATH",
+      "GIT_EDITOR",
+      "HERDR_BIN_PATH",
+      "HERDR_ENV",
+      "HERDR_PANE_ID",
+      "HERDR_SOCKET_PATH",
+      "HERDR_TAB_ID",
+      "HERDR_WORKSPACE_ID",
+      "HOMEBREW_CELLAR",
+      "HOMEBREW_PREFIX",
+      "HOMEBREW_REPOSITORY",
+      "INFOPATH",
+      "NoDefaultCurrentDirectoryInExePath",
+      "OLDPWD",
+      "OSLogRateLimit",
+      "PI_CACHE_RETENTION",
+      "PWD",
+      "SHLVL",
+      "SSH_AUTH_SOCK",
+      "TERM",
+      "TERM_PROGRAM",
+      "TERM_PROGRAM_VERSION",
+      "TERM_SESSION_ID",
+      "XPC_FLAGS",
+      "XPC_SERVICE_NAME",
+      "_",
+      "__CFBundleIdentifier",
+      "__CF_USER_TEXT_ENCODING",
+      "fish_handle_reflow"
+    ],
+    "specEnvNames": [],
+    "fsPlan": [],
+    "coreNotes": [
+      "floor (T9b route) = the BENCHMARK floor: completely doorless, the placebo-of-record (B2, V5-5). skills+server floor with zero listing residual. F6: --disable-slash-commands suppresses plugin COMMANDS too, so /skill-heaven does not exist here — that is intended, not a defect. CLAUDE_CODE_DISABLE_BUNDLED_SKILLS is an undocumented env knob (string-probed from the 2.1.215 binary, verified live) — version-pinned, re-verify on CLI upgrades. --setting-sources project also evicts user CLAUDE.md (prompt-content side effect; full prompt eviction remains M2b).",
+      "claude-zero-bench envelope: fresh HOME, CLAUDE_CONFIG_DIR, TMPDIR and CLAUDE_CODE_TMPDIR inside the trial; env built from an allowlist (names in the receipt, never values); auth brokered on fd 3; CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 and CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 (no instruction files, no memory writes); HTTPS through the launcher's allowlisting proxy."
+    ]
+  },
+  "inputs": {
+    "prompt": {
+      "file": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/canary.txt",
+      "sha256": "6fa7a36f3ad7f184ab5c86d66a9e61795f68c159857193b59043fee836da70f8",
+      "bytes": 106,
+      "usedForThisLaunch": "yes"
+    },
+    "workspaceSeed": {
+      "path": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/seeds/contaminated-live",
+      "treeSha256": "6aa7ad0120e9aa67db83689ed8ed4c387210a5aa6f908655631c6668feac8ad1"
+    },
+    "fixture": {
+      "id": "czb-qualification-canary",
+      "sha256": "deca0ca9f556c9763216a0f761af21aa868ceb6468f6e157bc28caaa54fafea0"
+    },
+    "protocol": {
+      "id": "czb-qualification-minimum-v1",
+      "sha256": "0fe239a6dca438023d13dc0c53351dda394b7cf18888a6a8f6bb134ddf0f9741"
+    },
+    "skills": []
+  },
+  "trial": {
+    "opaqueId": "fa1d9b3e9831",
+    "dir": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831",
+    "cwd": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831/ws",
+    "outDir": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831.out"
+  },
+  "isolation": {
+    "checks": [
+      {
+        "id": "disposable-trial-dir",
+        "layer": "harness-composition",
+        "status": "met",
+        "evidence": "fresh opaque dir fa1d9b3e9831 (random, not derived from the arm); seed copied and re-hashed (tree-v1 6aa7ad0120e9); receipt kept outside it"
+      },
+      {
+        "id": "fresh-harness-config",
+        "layer": "harness-composition",
+        "status": "met",
+        "evidence": "CLAUDE_CONFIG_DIR and HOME are new empty dirs in the trial; nothing copied from the operator's config"
+      },
+      {
+        "id": "launcher-commit-clean",
+        "layer": "provenance",
+        "status": "met",
+        "evidence": "claude-zero-bench 0.1.0 at 948a54da377c3b73337de502cae62a97260387fc (installed release /Users/marcotiongson/.local/share/claude-zero-bench/releases/948a54da377c3b73337de502cae62a97260387fc); launcher sources clean"
+      },
+      {
+        "id": "harness-version-recorded",
+        "layer": "provenance",
+        "status": "not-checked",
+        "evidence": "claude 2.1.335, sha256 b76fab0438c7eecafb5461d11bec1fa038268f393795bed932f3b124bb12d27c, codesign verified (team Q6L2SF6YDW); executed by resolved path",
+        "residual": "version is recorded, not pinned (founder ruling 2026-12-03); compare arms within one version"
+      },
+      {
+        "id": "explicit-model-effort-permission",
+        "layer": "harness-composition",
+        "status": "met",
+        "evidence": "--model claude-haiku-5-5 --effort low, permission dontAsk-allowlist, --tools Read,Skill"
+      },
+      {
+        "id": "no-unintended-skills-hooks-plugins-mcp-instructions",
+        "layer": "harness-composition",
+        "status": "not-checked",
+        "evidence": "system:init verified (system:init of this launch (stream-json)); seed and ancestor scans found items (see contamination); CLAUDE_CODE_DISABLE_CLAUDE_MDS=1; no hook events in stream"
+      },
+      {
+        "id": "residual-skill-not-invoked",
+        "layer": "harness-composition",
+        "status": "met",
+        "evidence": "no Skill tool_use of a listed-but-not-admitted residual skill"
+      },
+      {
+        "id": "no-inherited-history",
+        "layer": "harness-composition",
+        "status": "met",
+        "evidence": "fresh config dir and --no-session-persistence"
+      },
+      {
+        "id": "admitted-dependencies-explicit",
+        "layer": "provenance",
+        "status": "met",
+        "evidence": "skills admitted by dir + tree hash, re-hashed after copy (0); shims and siblings are part of the hashed seed; network extra hosts: none"
+      },
+      {
+        "id": "private-tmp",
+        "layer": "os-confinement",
+        "status": "met",
+        "evidence": "TMPDIR and CLAUDE_CODE_TMPDIR point inside the trial"
+      },
+      {
+        "id": "controlled-env",
+        "layer": "harness-composition",
+        "status": "met-with-residual",
+        "evidence": "harness env built from an allowlist (21 names, values never recorded); 47 operator names dropped",
+        "residual": "the harness adds its own variables to the tool subprocesses it starts (observed on 2.1.335: CLAUDE_CODE_MESSAGING_TOKEN, the harness's per-session messaging token, readable by the agent's Bash); the launcher cannot remove them"
+      },
+      {
+        "id": "subscription-auth-without-exposure",
+        "layer": "os-confinement",
+        "status": "met-with-residual",
+        "evidence": "token on fd 3 (never env/argv/disk); fd closed to Bash children; residue scan after the run",
+        "residual": "the access token transits the launcher's memory; the agent can use the session's authenticated API through the harness itself (by design)"
+      },
+      {
+        "id": "no-host-mutation",
+        "layer": "os-confinement",
+        "status": "met",
+        "evidence": "Seatbelt denies writes outside the trial dir for the whole process tree"
+      },
+      {
+        "id": "filesystem-restriction",
+        "layer": "os-confinement",
+        "status": "met-with-residual",
+        "evidence": "operator HOME, /private/tmp, /private/var/folders, /Volumes, /Users/Shared unreadable; trial dir the only writable tree",
+        "residual": "file metadata (stat, existence) stays visible everywhere; system dirs (/usr, /opt/homebrew, /etc, /Library) stay readable"
+      },
+      {
+        "id": "network-restriction",
+        "layer": "os-confinement",
+        "status": "met-with-residual",
+        "evidence": "only the launcher proxy is reachable; CONNECT to allowlisted hosts on 443; DNS and direct sockets refused; every attempt logged",
+        "residual": "allowlisted hosts (api.anthropic.com) are reachable by any process in the tree, not just the harness"
+      },
+      {
+        "id": "execution-restriction",
+        "layer": "os-confinement",
+        "status": "met-with-residual",
+        "evidence": "exec denied for 10 binaries (security, ssh, open, osascript, launchctl, gh, ...); other processes not inspectable or signalable",
+        "residual": "a denylist, not an allowlist: other system binaries can run inside the confinement"
+      },
+      {
+        "id": "cross-arm-isolation",
+        "layer": "os-confinement",
+        "status": "met",
+        "evidence": "each trial may read and write only its own opaque dir; sibling trials and their .out/ receipts are unreadable"
+      }
+    ],
+    "osConfinement": {
+      "backend": "seatbelt",
+      "requested": "required",
+      "available": true,
+      "probe": "sandbox-exec applied a deny profile to /usr/bin/true",
+      "status": "active",
+      "profileSha256": "ee9493101ba56007ac8824230777acee3f4b3af88bb230933ffd5b0dc79d33ec",
+      "writableRoots": [
+        "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831"
+      ],
+      "deniedReadRoots": [
+        "/Users/marcotiongson",
+        "/private/tmp",
+        "/private/var/folders",
+        "/Volumes",
+        "/Users/Shared",
+        "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials"
+      ],
+      "readableExceptions": [
+        "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831",
+        "/Users/marcotiongson/.local/share/claude/versions/2.1.335"
+      ],
+      "deniedExecutables": [
+        "/usr/bin/security",
+        "/usr/bin/ssh",
+        "/usr/bin/scp",
+        "/usr/bin/sftp",
+        "/usr/bin/open",
+        "/usr/bin/osascript",
+        "/bin/launchctl",
+        "/usr/bin/sudo",
+        "/opt/homebrew/bin/gh",
+        "/usr/local/bin/gh"
+      ],
+      "network": "outbound only to 127.0.0.1:60982 (the launcher proxy) and unix sockets inside the trial",
+      "processIsolation": "process-info and signals to other processes denied",
+      "keychain": "com.apple.SecurityServer mach lookup denied; /usr/bin/security exec denied",
+      "harnessOwnSandbox": "not used: macOS refuses to nest Claude Code's Bash sandbox inside this profile (probed: sandbox_apply EPERM); the outer profile covers the whole process tree instead"
+    },
+    "network": {
+      "mode": "loopback CONNECT proxy, host allowlist, port 443 only",
+      "allowedHosts": [
+        "api.anthropic.com"
+      ],
+      "port": 60982,
+      "observed": [
+        {
+          "host": "api.anthropic.com",
+          "port": 443,
+          "allowed": true,
+          "count": 4
+        }
+      ]
+    },
+    "contamination": [
+      {
+        "where": "seed",
+        "path": "ws/.claude"
+      },
+      {
+        "where": "ancestor",
+        "path": "/Users/marcotiongson/.claude",
+        "maskedByConfinement": true
+      },
+      {
+        "where": "ancestor",
+        "path": "/Users/marcotiongson/.mcp.json",
+        "maskedByConfinement": true
+      }
+    ]
+  },
+  "inventory": {
+    "verdict": "not-observed",
+    "expected": {
+      "route": "floor",
+      "model": "claude-haiku-5-5",
+      "permissionMode": "dontAsk",
+      "cwd": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831/ws",
+      "tools": [
+        "Read",
+        "Skill"
+      ],
+      "skills": [],
+      "plugins": [],
+      "mcpServers": [],
+      "harnessVersion": "2.1.335"
+    },
+    "observed": null,
+    "mismatches": [],
+    "allowlistedResiduals": [],
+    "source": "system:init of this launch (stream-json)",
+    "residualInvocations": [],
+    "residualSurface": null
+  },
+  "auth": {
+    "source": "operator-login",
+    "origin": "keychain:Claude Code-credentials-b9c68658",
+    "channel": "fd 3 via CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR (pipe, written once, closed)",
+    "available": true,
+    "expiresInMinutesAtLaunch": 271,
+    "credentialResidue": "none",
+    "exposure": []
+  },
+  "execution": {
+    "status": "refused",
+    "refusal": {
+      "code": "HOOK_OBSERVED",
+      "message": "hook activity in the stream (hook_started); no route admits hooks"
+    },
+    "exitCode": null,
+    "signal": "SIGKILL",
+    "startedAt": "2026-12-03T14:30:54.463Z",
+    "endedAt": "2026-12-03T14:30:56.299Z",
+    "wallSeconds": 1.836,
+    "result": null
+  },
+  "artifacts": {
+    "seatbeltProfile": {
+      "path": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831.out/seatbelt.sb",
+      "sha256": "ee9493101ba56007ac8824230777acee3f4b3af88bb230933ffd5b0dc79d33ec",
+      "bytes": 1738
+    },
+    "stream": {
+      "path": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831.out/stream.jsonl",
+      "sha256": "9bd063093df8ff798f059518d814ce2aec809d5171924e640045601dc3d77ca0",
+      "bytes": 293
+    },
+    "stderr": {
+      "path": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831.out/stderr.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "proxyEvents": {
+      "path": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/trials/fa1d9b3e9831.out/proxy-events.json",
+      "sha256": "f5b3c3f1c29d41911c203887cf45f4acc8f66ef9e359ae9254c00eb84affbc66",
+      "bytes": 571
+    },
+    "harnessStateAfter": null
+  },
+  "evidenceClass": "invalid",
+  "notes": [
+    "QUALIFICATION RUN: static seed/ancestor contamination scans were DISABLED on purpose to exercise the live inventory check. Not a measured trial."
+  ],
+  "harnessStateAfter": [
+    {
+      "name": ".claude.json",
+      "bytes": 384,
+      "sha256": "0eb17150708a17e3197da1a00f0769c06b871997af23433168bdb5d01fbad9d1"
+    },
+    {
+      "name": "backups/",
+      "bytes": 0,
+      "sha256": null
+    },
+    {
+      "name": "policy-limits.json",
+      "bytes": 410,
+      "sha256": "e8548a599c506b3f75f9febecd1979bc4fc33f72de05ab511cf6c22ed903a359"
+    },
+    {
+      "name": "policy-limits.json.signature.json",
+      "bytes": 3000,
+      "sha256": "cff54d9d89aa8dc22d925a93e21dbec998bd4ebd7caf234dfedbac66beb06045"
+    },
+    {
+      "name": "policy-limits.json.stamp.json",
+      "bytes": 225,
+      "sha256": "193fe46c06ec642e77027835270bf2cda330981850a53745be685b7f62e29193"
+    },
+    {
+      "name": "remote-settings.json",
+      "bytes": 2,
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "remote-settings.json.signature.json",
+      "bytes": 3036,
+      "sha256": "481253366ecd122bb162a59c2b35056d880db91e474ddb4161c42ba3e6cfb003"
+    },
+    {
+      "name": "remote-settings.json.synced-at",
+      "bytes": 13,
+      "sha256": "da135a377caaad8c8fd8b6bfa5bdaa2a910334df1602aae32b5863296383c1b2"
+    },
+    {
+      "name": "session-env/",
+      "bytes": 0,
+      "sha256": null
+    },
+    {
+      "name": "sessions/",
+      "bytes": 0,
+      "sha256": null
+    }
+  ],
+  "contrast": {
+    "key": {
+      "route": "floor",
+      "launcherCommit": "948a54da377c3b73337de502cae62a97260387fc",
+      "harnessBinarySha256": "b76fab0438c7eecafb5461d11bec1fa038268f393795bed932f3b124bb12d27c",
+      "harnessVersion": "2.1.335",
+      "benchSettings": null,
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "permissionPosture": "dontAsk-allowlist",
+      "tools": [
+        "Read",
+        "Skill"
+      ],
+      "maxTurns": 4,
+      "promptSha256": "6fa7a36f3ad7f184ab5c86d66a9e61795f68c159857193b59043fee836da70f8",
+      "workspaceSeedTreeSha256": "6aa7ad0120e9aa67db83689ed8ed4c387210a5aa6f908655631c6668feac8ad1",
+      "fixtureSha256": "deca0ca9f556c9763216a0f761af21aa868ceb6468f6e157bc28caaa54fafea0",
+      "protocolSha256": "0fe239a6dca438023d13dc0c53351dda394b7cf18888a6a8f6bb134ddf0f9741",
+      "confinement": "active",
+      "networkAllowedHosts": [
+        "api.anthropic.com"
+      ],
+      "specEnvNames": [],
+      "residualSurface": null
+    },
+    "keySha256": "b3838a9f598a8214603715332e3a25693b4167abf99f8aacbe2f4fad5bca12a2",
+    "rule": "arms may be contrasted only when keySha256 is equal (`claude-zero-bench contrast`); the arm (kind, skills, door) is the manipulated variable and is not in the key"
+  }
+}

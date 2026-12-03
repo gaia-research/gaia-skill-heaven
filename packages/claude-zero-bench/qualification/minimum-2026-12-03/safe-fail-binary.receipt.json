@@ -1,0 +1,140 @@
+{
+  "schema": "gaia.claude-zero-bench.launch-receipt/v1",
+  "receiptId": "czb-20261203143101-3737c14a",
+  "createdAt": "2026-12-03T14:31:01.408Z",
+  "command": "run",
+  "launcher": {
+    "name": "claude-zero-bench",
+    "version": "0.1.0",
+    "gitCommit": "948a54da377c3b73337de502cae62a97260387fc",
+    "gitDirty": false,
+    "installRoot": "/Users/marcotiongson/.local/share/claude-zero-bench/releases/948a54da377c3b73337de502cae62a97260387fc"
+  },
+  "harness": {
+    "name": "claude",
+    "binaryPath": null,
+    "binarySha256": null,
+    "version": null,
+    "initVersion": null,
+    "codesign": null
+  },
+  "arm": {
+    "kind": "placebo",
+    "label": "qualification-minimum/safe-fail-binary",
+    "specSha256": "bc90c59d8fec8f1afe59a4a5f14ec453633d7abe3a6808344dab02705fcb913d",
+    "isPlacebo": true,
+    "placeboVariant": "doorless-floor-of-record",
+    "isProductFloorComparison": false,
+    "comparisonLabel": "PLACEBO-OF-RECORD — doorless benchmark floor (B2/P8); for product-level comparisons",
+    "analysisRole": "placebo",
+    "route": "floor",
+    "routeDescription": "core:floor (T9b doorless benchmark floor)",
+    "corePosture": "floor"
+  },
+  "run": {
+    "model": "claude-haiku-5-5",
+    "effort": "low",
+    "permissionPosture": "dontAsk-allowlist",
+    "tools": [
+      "Read",
+      "Skill"
+    ],
+    "maxTurns": 4,
+    "timeoutSeconds": 300,
+    "confinementRequested": "required"
+  },
+  "composition": null,
+  "inputs": {
+    "prompt": {
+      "file": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/canary.txt",
+      "sha256": "6fa7a36f3ad7f184ab5c86d66a9e61795f68c159857193b59043fee836da70f8",
+      "bytes": 106,
+      "usedForThisLaunch": "yes"
+    },
+    "workspaceSeed": {
+      "path": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3/seeds/canary",
+      "treeSha256": "deca0ca9f556c9763216a0f761af21aa868ceb6468f6e157bc28caaa54fafea0"
+    },
+    "fixture": {
+      "id": "czb-qualification-canary",
+      "sha256": "deca0ca9f556c9763216a0f761af21aa868ceb6468f6e157bc28caaa54fafea0"
+    },
+    "protocol": {
+      "id": "czb-qualification-minimum-v1",
+      "sha256": "0fe239a6dca438023d13dc0c53351dda394b7cf18888a6a8f6bb134ddf0f9741"
+    },
+    "skills": []
+  },
+  "trial": null,
+  "isolation": {
+    "checks": [],
+    "osConfinement": {
+      "backend": "seatbelt",
+      "requested": "required",
+      "available": true,
+      "probe": "sandbox-exec applied a deny profile to /usr/bin/true",
+      "status": "pending"
+    },
+    "network": null,
+    "contamination": []
+  },
+  "inventory": {
+    "verdict": "not-observed",
+    "expected": null,
+    "observed": null,
+    "mismatches": [],
+    "allowlistedResiduals": [],
+    "source": null,
+    "residualSurface": null
+  },
+  "auth": {
+    "source": null,
+    "channel": null,
+    "available": false,
+    "credentialResidue": "not-scanned",
+    "exposure": []
+  },
+  "execution": {
+    "status": "refused",
+    "refusal": {
+      "code": "HARNESS_MISSING",
+      "message": "--claude-bin /Users/marcotiongson/arbor-wt/tmp/czb-min-3/no-such-claude is not an executable file"
+    },
+    "exitCode": null,
+    "signal": null,
+    "startedAt": null,
+    "endedAt": null,
+    "wallSeconds": null,
+    "result": null
+  },
+  "artifacts": {},
+  "evidenceClass": "invalid",
+  "notes": [],
+  "contrast": {
+    "key": {
+      "route": "floor",
+      "launcherCommit": "948a54da377c3b73337de502cae62a97260387fc",
+      "harnessBinarySha256": null,
+      "harnessVersion": null,
+      "benchSettings": null,
+      "model": "claude-haiku-5-5",
+      "effort": "low",
+      "permissionPosture": "dontAsk-allowlist",
+      "tools": [
+        "Read",
+        "Skill"
+      ],
+      "maxTurns": 4,
+      "promptSha256": "6fa7a36f3ad7f184ab5c86d66a9e61795f68c159857193b59043fee836da70f8",
+      "workspaceSeedTreeSha256": "deca0ca9f556c9763216a0f761af21aa868ceb6468f6e157bc28caaa54fafea0",
+      "fixtureSha256": "deca0ca9f556c9763216a0f761af21aa868ceb6468f6e157bc28caaa54fafea0",
+      "protocolSha256": "0fe239a6dca438023d13dc0c53351dda394b7cf18888a6a8f6bb134ddf0f9741",
+      "confinement": "pending",
+      "networkAllowedHosts": [],
+      "specEnvNames": [],
+      "residualSurface": null
+    },
+    "keySha256": "6b2ac957a039025e47fbf52a83151937a5da893b7032a1c8b936e9192ee40b6b",
+    "rule": "arms may be contrasted only when keySha256 is equal (`claude-zero-bench contrast`); the arm (kind, skills, door) is the manipulated variable and is not in the key"
+  }
+}
