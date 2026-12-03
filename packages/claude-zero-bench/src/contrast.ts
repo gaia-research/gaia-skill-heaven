@@ -48,7 +48,13 @@ export interface ContrastKey {
   confinement: string | null;
   networkAllowedHosts: string[];
   specEnvNames: string[];
+  /** sha256 of each spec env VALUE (receipts from the hardening round on;
+   * omitted for older receipts so their keys are unchanged). */
+  specEnvValueSha256?: Record<string, string>;
   residualSurface: ResidualSurface | null;
+  /** sha256 of the account-delivered remote settings / policy limits (v2
+   * receipts only; omitted for older receipts). */
+  accountDeliveredSha256?: Record<string, string | null>;
 }
 
 const sorted = (a: unknown): string[] => (Array.isArray(a) ? a.map(String).sort() : []);
@@ -93,7 +99,11 @@ export function contrastKey(r: Record<string, any>): ContrastKey {
     confinement: r.isolation?.osConfinement?.status ?? null,
     networkAllowedHosts: sorted(r.isolation?.network?.allowedHosts),
     specEnvNames: sorted(r.composition?.specEnvNames),
+    ...(r.composition?.specEnvValueSha256 ? { specEnvValueSha256: r.composition.specEnvValueSha256 as Record<string, string> } : {}),
     residualSurface: residualSurface(r),
+    ...(r.harness?.accountDelivered
+      ? { accountDeliveredSha256: Object.fromEntries(Object.entries(r.harness.accountDelivered as Record<string, { sha256: string } | null>).map(([k, v]) => [k, v?.sha256 ?? null])) }
+      : {}),
   };
 }
 
@@ -112,18 +122,19 @@ export interface ContrastResult {
   arms: Array<{ receipt: string; kind: string | null; analysisRole: string | null; placeboVariant: string | null; route: string | null; keySha256: string; evidenceClass: string | null; promptSha256: string | null; triggerSha256: string | null }>;
 }
 
-export function checkContrast(paths: string[], opts: { allowMixedRoute?: boolean } = {}): ContrastResult {
+export function checkContrast(paths: string[], opts: { allowMixedRoute?: boolean; ledgerPath?: string; allowMissingArtifacts?: boolean } = {}): ContrastResult {
   const errors: string[] = [];
   const warnings: string[] = [];
   const arms: ContrastResult["arms"] = [];
   const keys: ContrastKey[] = [];
   if (paths.length < 2) errors.push("a contrast needs at least two receipts");
   for (const p of paths) {
-    const v = verifyReceipt(p);
+    const v = verifyReceipt(p, { ...(opts.ledgerPath ? { ledgerPath: opts.ledgerPath } : {}), ...(opts.allowMissingArtifacts ? { allowMissingArtifacts: true } : {}) });
     if (!v.ok) errors.push(`${p}: receipt does not verify (${v.errors.join("; ")})`);
     const r = JSON.parse(readFileSync(p, "utf-8"));
     if (r.execution?.status !== "completed") errors.push(`${p}: execution ${r.execution?.status} — only completed trials enter a contrast`);
     if (r.evidenceClass === "invalid") errors.push(`${p}: evidenceClass invalid`);
+    if (r.schema !== "gaia.claude-zero-bench.launch-receipt/v2") errors.push(`${p}: only v2 (sealed) receipts enter a contrast`);
     if (r.command === "probe") errors.push(`${p}: a probe launch is not a trial`);
     const k = contrastKey(r);
     keys.push(k);

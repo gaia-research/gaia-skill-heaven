@@ -71,6 +71,7 @@ export const ENVELOPE_NAMES = [
   "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", "CLAUDE_CODE_DISABLE_CLAUDE_MDS", "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
   "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy",
   "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT", "GIT_SSH_COMMAND", "GH_CONFIG_DIR",
+  "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_1", "GIT_CONFIG_VALUE_1",
 ] as const;
 /** Env names core's routes may add (compile().env). Anything else is refused. */
 export const ROUTE_ENV_NAMES = ["CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"] as const;
@@ -172,6 +173,13 @@ export function compose(i: ComposeInput): Composition {
     GIT_TERMINAL_PROMPT: "0",
     GIT_SSH_COMMAND,
     GH_CONFIG_DIR: `${paths.home}/.config/gh`,
+    // Command-line-scope git config outranks a repo-local .git/config, so a
+    // seeded or agent-written core.hooksPath / fsmonitor cannot run code.
+    GIT_CONFIG_COUNT: "2",
+    GIT_CONFIG_KEY_0: "core.hooksPath",
+    GIT_CONFIG_VALUE_0: "/dev/null",
+    GIT_CONFIG_KEY_1: "core.fsmonitor",
+    GIT_CONFIG_VALUE_1: "false",
   };
   for (const [k, v] of Object.entries(compiled.env)) env[k] = subst(v);
   if (!headless) for (const k of INTERACTIVE_TERMINAL_NAMES) if (i.parentEnv[k]) env[k] = i.parentEnv[k] as string;

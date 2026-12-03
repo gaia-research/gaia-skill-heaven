@@ -21,6 +21,8 @@ export interface Fixture {
 
 export function makeFixture(): Fixture {
   const base = realpathSync(mkdtempSync(join(tmpdir(), "czb-test-")));
+  // Tests never touch the operator's ledger.
+  process.env.CLAUDE_ZERO_BENCH_LEDGER = join(base, "ledger", "receipts.jsonl");
   const seed = join(base, "seed");
   mkdirSync(join(seed, "ws"), { recursive: true });
   writeFileSync(join(seed, "ws", "README.txt"), "fixture\n");

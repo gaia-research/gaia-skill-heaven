@@ -4,8 +4,8 @@
 //   claude-zero-bench probe       --spec arm.json     isolation + inventory check only (killed at system:init)
 //   claude-zero-bench run         --spec arm.json     one headless trial
 //   claude-zero-bench interactive --spec arm.json     a live session (Herdr pane), same validation
-//   claude-zero-bench verify-receipt <receipt.json>
-//   claude-zero-bench contrast <receipt.json>... [--allow-mixed-route]
+//   claude-zero-bench verify-receipt <receipt.json> [--ledger <path>] [--allow-missing-artifacts]
+//   claude-zero-bench contrast <receipt.json>... [--allow-mixed-route] [--ledger <path>]
 //   claude-zero-bench hash <dir>                      tree-v1 hash for skills[].sha256 / workspace.sha256
 //   claude-zero-bench --version
 //
@@ -31,8 +31,11 @@ usage:
   claude-zero-bench probe       --spec <arm.json> [launch options]
   claude-zero-bench run         --spec <arm.json> [launch options]
   claude-zero-bench interactive --spec <arm.json> [launch options]
-  claude-zero-bench verify-receipt <receipt.json>
-  claude-zero-bench contrast <receipt.json> <receipt.json>... [--allow-mixed-route]
+  claude-zero-bench verify-receipt <receipt.json> [--ledger <path>] [--allow-missing-artifacts]
+                               re-hash every artifact and check the receipt's seal against the append-only
+                               ledger (default $CLAUDE_ZERO_BENCH_LEDGER, else
+                               ~/.local/share/claude-zero-bench/ledger/receipts.jsonl)
+  claude-zero-bench contrast <receipt.json> <receipt.json>... [--allow-mixed-route] [--ledger <path>]
                                refuse (exit 3) unless the arms share route, harness, launcher commit,
                                model/effort/permission/tools, inputs and residual surface
   claude-zero-bench hash <dir>
@@ -42,7 +45,9 @@ launch options:
   --claude-bin <path>          harness binary (default: $CLAUDE_ZERO_BENCH_CLAUDE_BIN, ~/.local/bin/claude, PATH)
   --auth-token-file <path>     0600 file holding a \`claude setup-token\` token (default: the operator's existing
                                login, read from the macOS keychain for $CLAUDE_CONFIG_DIR)
-  --operator-config-dir <dir>  which existing login to use (default: $CLAUDE_CONFIG_DIR, else ~/.claude)
+  --operator-config-dir <dir>  which existing login to use (default: $CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR,
+                               else $CLAUDE_CONFIG_DIR, else ~/.claude; the choice is recorded in the receipt).
+                               A Herdr pane does not inherit CLAUDE_CONFIG_DIR: pass this flag there.
   --receipt-out <path>         also/instead write the receipt here
   --qualification-disable-static-checks
                                QUALIFICATION ONLY: skip static contamination scans to exercise the live
@@ -50,7 +55,7 @@ launch options:
 
 stdout: one JSON line {status, exitCode, evidenceClass, receiptPath, streamPath, trialDir, cwd, refusal}
 exit: 0 completed · 2 usage · 3 refused · 4 failed · 5 timeout
-schemas: packages/claude-zero-bench/schema/{arm-spec,launch-receipt}.v1.schema.json`;
+schemas: packages/claude-zero-bench/schema/arm-spec.v1.schema.json, launch-receipt.v2.schema.json`;
 
 function flag(args: string[], name: string): string | undefined {
   const i = args.indexOf(name);
@@ -108,14 +113,15 @@ export async function main(argv: string[]): Promise<number> {
       return 0;
     }
     if (cmd === "verify-receipt") {
-      if (!rest[0]) throw new Error("verify-receipt needs a receipt path");
-      const r = verifyReceipt(rest[0]);
+      if (!rest[0] || rest[0].startsWith("--")) throw new Error("verify-receipt needs a receipt path first");
+      const r = verifyReceipt(rest[0], { ...(flag(rest, "--ledger") ? { ledgerPath: flag(rest, "--ledger") } : {}), allowMissingArtifacts: rest.includes("--allow-missing-artifacts") });
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
       return r.ok ? 0 : 3;
     }
     if (cmd === "contrast") {
-      const files = rest.filter((a) => !a.startsWith("--"));
-      const r = checkContrast(files, { allowMixedRoute: rest.includes("--allow-mixed-route") });
+      const ledger = flag(rest, "--ledger");
+      const files = rest.filter((a, i) => !a.startsWith("--") && rest[i - 1] !== "--ledger");
+      const r = checkContrast(files, { allowMixedRoute: rest.includes("--allow-mixed-route"), ...(ledger ? { ledgerPath: ledger } : {}), allowMissingArtifacts: rest.includes("--allow-missing-artifacts") });
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
       return r.ok ? 0 : 3;
     }

@@ -96,7 +96,25 @@ const TOP_KEYS = new Set([
   "maxTurns", "timeoutSeconds", "prompt", "workspace", "fixture", "protocol", "trialRoot", "env", "network", "confinement",
 ]);
 
-/** Environment names a spec may never set: auth, provider routing, the
+/** The REVIEWED allowlist of environment names a spec may set (hardening
+ * round 2026-12-03; previously a forbid-list that blocked some harness knobs
+ * only by accident of a substring). Two kinds:
+ *  - harness knobs reviewed for research use (they change behaviour, so their
+ *    VALUES are hashed into the receipt and the contrast key);
+ *  - protocol namespaces the harness does not read (fixture/task variables).
+ * Anything else needs a reviewed change here. */
+export const SPEC_ENV_HARNESS_KNOBS = ["BASH_MAX_OUTPUT_LENGTH", "BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS", "DISABLE_PROMPT_CACHING"] as const;
+export const SPEC_ENV_PREFIXES = ["FIXTURE_", "TASK_", "PROTOCOL_", "ARBOR_", "QUAL_", "FAKE_"] as const;
+
+export function specEnvAllowed(name: string): string | null {
+  const forbidden = forbiddenEnvName(name);
+  if (forbidden) return forbidden;
+  if ((SPEC_ENV_HARNESS_KNOBS as readonly string[]).includes(name)) return null;
+  if (SPEC_ENV_PREFIXES.some((p) => name.startsWith(p) && name.length > p.length)) return null;
+  return `not on the reviewed allowlist (harness knobs: ${SPEC_ENV_HARNESS_KNOBS.join(", ")}; protocol namespaces: ${SPEC_ENV_PREFIXES.map((p) => `${p}*`).join(", ")})`;
+}
+
+/** Environment names a spec may never set (checked before the allowlist): auth, provider routing, the
  * harness's own knobs, proxies, credentials of any kind, and every name the
  * launcher's envelope owns. A protocol needing one of these needs a reviewed
  * launcher change, not a spec field. */
@@ -294,7 +312,7 @@ export function parseArmSpec(raw: unknown): ArmSpec {
     for (const [k, v] of Object.entries(o.env as Record<string, unknown>)) {
       req(/^[A-Z][A-Z0-9_]*$/.test(k), `env name ${JSON.stringify(k)} must match ^[A-Z][A-Z0-9_]*$`);
       req(typeof v === "string", `env.${k} must be a string`);
-      const why = forbiddenEnvName(k);
+      const why = specEnvAllowed(k);
       if (why) refuse("ENV_FORBIDDEN", `env.${k} may not be set by a spec (${why})`);
       env[k] = v as string;
     }

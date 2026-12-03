@@ -1,15 +1,28 @@
-// Launch receipt v1 (schema/launch-receipt.v1.schema.json): construction
+// Launch receipt v2 (schema/launch-receipt.v2.schema.json): construction
 // helpers, the no-secrets gate, and `verify-receipt`.
+//
+// v2 (hardening round 2026-12-03) changes MEANING, hence the major bump:
+// evidence classes are only `invalid` | `smoke` (`sandboxed-candidate` is
+// gone; smoke is the top class on this backend), confinement is reported
+// separately (isolation.confinement.verdict verified|partial|failed), every
+// receipt carries a `b5` block (status not-established) and a `seal` that
+// binds it to the launcher's append-only ledger. v1 receipts still verify on a
+// legacy path, with a warning that they are unsealed.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { contrastKey, keySha256 } from "./contrast.js";
 import { fileSha256 } from "./hash.js";
+import { checkAgainstLedger, ledgerPathDefault } from "./ledger.js";
 
 const st0 = (r: Record<string, any>) => r.execution?.status;
 
-export const RECEIPT_SCHEMA = "gaia.claude-zero-bench.launch-receipt/v1";
+export const RECEIPT_SCHEMA = "gaia.claude-zero-bench.launch-receipt/v2";
+export const RECEIPT_SCHEMA_V1 = "gaia.claude-zero-bench.launch-receipt/v1";
 
-export type CheckStatus = "met" | "met-with-residual" | "not-met" | "not-applicable" | "not-checked";
+/** `asserted`: bounded by the profile but not measured for this launch (the
+ * per-launch self-test measures representative channels only). Only a
+ * measured check may say `met`. */
+export type CheckStatus = "met" | "met-with-residual" | "asserted" | "not-met" | "not-applicable" | "not-checked";
 export interface IsolationCheck {
   id: string;
   layer: "harness-composition" | "os-confinement" | "provenance";
@@ -56,8 +69,16 @@ export interface VerifyResult {
   warnings: string[];
 }
 
-/** Structural + consistency + artifact-hash verification of a receipt file. */
-export function verifyReceipt(path: string): VerifyResult {
+export interface VerifyOptions {
+  /** the verifier's ledger (default: ledgerPathDefault()); never the path the receipt names. */
+  ledgerPath?: string;
+  /** downgrade a missing artifact file from an error to a warning (e.g. a
+   * receipt committed without its stream). */
+  allowMissingArtifacts?: boolean;
+}
+
+/** Structural + consistency + artifact re-hash + ledger seal verification. */
+export function verifyReceipt(path: string, opts: VerifyOptions = {}): VerifyResult {
   const errors: string[] = [];
   const warnings: string[] = [];
   const text = readFileSync(path, "utf-8");
@@ -67,7 +88,9 @@ export function verifyReceipt(path: string): VerifyResult {
   } catch (e) {
     return { ok: false, errors: [`not JSON: ${(e as Error).message}`], warnings };
   }
-  if (r.schema !== RECEIPT_SCHEMA) errors.push(`schema is ${JSON.stringify(r.schema)}, expected ${RECEIPT_SCHEMA}`);
+  const v1 = r.schema === RECEIPT_SCHEMA_V1;
+  if (r.schema !== RECEIPT_SCHEMA && !v1) errors.push(`schema is ${JSON.stringify(r.schema)}, expected ${RECEIPT_SCHEMA}`);
+  if (v1) warnings.push("LEGACY v1 receipt: unsealed (no ledger entry), evidence classes of the pre-hardening meaning; it overstated isolation (see README: receipt v2)");
   for (const k of ["receiptId", "createdAt", "command", "launcher", "harness", "arm", "execution", "isolation", "inventory", "auth", "evidenceClass", "notes"]) {
     if (!(k in r)) errors.push(`missing required field ${k}`);
   }
@@ -90,7 +113,29 @@ export function verifyReceipt(path: string): VerifyResult {
   if (arm.isPlacebo && Array.isArray(r.inputs?.skills) && r.inputs.skills.length) errors.push("placebo receipt lists admitted skills");
   const st = r.execution?.status;
   if (st === "refused" && !r.execution?.refusal?.code) errors.push("refused without a refusal code");
-  if (r.evidenceClass === "sandboxed-candidate") {
+  if (!v1) {
+    if (r.evidenceClass !== "invalid" && r.evidenceClass !== "smoke") errors.push(`evidenceClass ${JSON.stringify(r.evidenceClass)} is not a v2 class (invalid | smoke)`);
+    if (r.b5?.status !== "not-established") errors.push("b5 block missing or claims B5 is established (this backend cannot establish it)");
+    if (r.evidenceClass === "smoke") {
+      if (st0(r) !== "completed") errors.push("smoke requires execution.status completed");
+      if (r.inventory?.verdict !== "match") errors.push("smoke requires inventory verdict match");
+      if (r.harness?.identity?.verified !== true) errors.push("smoke requires a verified harness identity");
+      const inv = ["launcher-commit-clean", "harness-identity", "workspace-clean-after-run", "residual-skill-not-invoked", "fresh-harness-config"];
+      const bad = (r.isolation?.checks ?? []).filter((c: IsolationCheck) => inv.includes(c.id) && c.status === "not-met");
+      if (bad.length) errors.push(`smoke with invalidating checks not met: ${bad.map((c: IsolationCheck) => c.id).join(", ")}`);
+      if ((r.notes ?? []).some((n: string) => n.startsWith("QUALIFICATION RUN"))) errors.push("a qualification run cannot be smoke");
+    }
+    for (const c of (r.isolation?.checks ?? []) as IsolationCheck[]) {
+      if ((c.id === "no-host-mutation" || c.id === "cross-arm-isolation") && c.status === "met") errors.push(`${c.id} says met, but it is not measured (must be asserted or not-met)`);
+    }
+    if (!r.seal || r.seal.status === "unsealed") errors.push(`receipt is not sealed${r.seal?.error ? ` (${r.seal.error})` : ""}`);
+    else {
+      const lc = checkAgainstLedger(r, opts.ledgerPath ?? ledgerPathDefault());
+      errors.push(...lc.errors);
+      warnings.push(...lc.warnings);
+    }
+  }
+  if (v1 && r.evidenceClass === "sandboxed-candidate") {
     if (st !== "completed") errors.push("sandboxed-candidate requires execution.status completed");
     if (r.inventory?.verdict !== "match") errors.push("sandboxed-candidate requires inventory verdict match");
     if (r.isolation?.osConfinement?.status !== "active") errors.push("sandboxed-candidate requires active OS confinement");
@@ -101,10 +146,12 @@ export function verifyReceipt(path: string): VerifyResult {
   for (const [name, ref] of Object.entries((r.artifacts ?? {}) as Record<string, ArtifactRef | null>)) {
     if (!ref || !ref.path) continue;
     if (!existsSync(ref.path)) {
-      warnings.push(`artifact ${name} not present at ${ref.path} (not committed / moved); hash not re-checked`);
+      if (ref.sha256 === null) continue; // recorded as absent at write time
+      (opts.allowMissingArtifacts || v1 ? warnings : errors).push(`artifact ${name} not present at ${ref.path}; its hash cannot be re-checked${opts.allowMissingArtifacts || v1 ? "" : " (pass --allow-missing-artifacts to accept)"}`);
       continue;
     }
-    if (ref.sha256 && fileSha256(ref.path) !== ref.sha256) errors.push(`artifact ${name} hash mismatch at ${ref.path}`);
+    if (!ref.sha256) errors.push(`artifact ${name} exists at ${ref.path} but the receipt recorded no hash for it`);
+    else if (fileSha256(ref.path) !== ref.sha256) errors.push(`artifact ${name} hash mismatch at ${ref.path}`);
   }
   return { ok: errors.length === 0, errors, warnings };
 }

@@ -9,13 +9,18 @@
 // Layout:
 //   ~/.local/share/claude-zero-bench/releases/<commit>/   git archive + runtime node_modules closure + RELEASE.json
 //   ~/.local/share/claude-zero-bench/current -> releases/<commit>
+//   ~/.local/share/claude-zero-bench/previous -> releases/<commit before this install>
+//   ~/.local/share/claude-zero-bench/ledger/receipts.jsonl   append-only receipt ledger (written by launches;
+//                                                             never pruned or removed by install/uninstall)
 //   ~/.local/share/claude-zero-bench/uninstall.sh
+//
+// Each install prunes releases other than `current` and `previous`.
 //   ~/.local/bin/claude-zero-bench -> ~/.local/share/claude-zero-bench/current/packages/claude-zero-bench/bin/claude-zero-bench.mjs
 //
 // Override locations with CLAUDE_ZERO_BENCH_HOME and CLAUDE_ZERO_BENCH_BIN_DIR.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,8 +42,9 @@ set -eu
 LINK='${LINK}'
 ROOT='${ROOT}'
 if [ -L "$LINK" ] && case "$(readlink "$LINK")" in "$ROOT"/*) true;; *) false;; esac; then rm -f "$LINK"; echo "removed $LINK"; fi
-rm -rf "$ROOT"
-echo "removed $ROOT"
+rm -rf "$ROOT/releases" "$ROOT/current" "$ROOT/previous" "$ROOT/INSTALL-LOG" "$ROOT/uninstall.sh"
+echo "removed the releases under $ROOT"
+if [ -d "$ROOT/ledger" ]; then echo "kept the receipt ledger $ROOT/ledger (append-only; receipts verify against it). Remove it by hand only if no receipt needs verifying."; else rmdir "$ROOT" 2>/dev/null || true; fi
 `;
 
 if (process.argv.includes("--uninstall")) {
@@ -104,9 +110,35 @@ rmSync(release, { recursive: true, force: true });
 renameSync(stage, release);
 
 const current = join(ROOT, "current");
-const tmpLink = `${current}.new-${process.pid}`;
-symlinkSync(release, tmpLink);
-renameSync(tmpLink, current);
+const previousLink = join(ROOT, "previous");
+/** @param {string} p @returns {string | null} */
+const target = (p) => {
+  try {
+    return readlinkSync(p);
+  } catch {
+    return null;
+  }
+};
+const before = target(current);
+/** @param {string} link @param {string} to */
+const swap = (link, to) => {
+  const tmp = `${link}.new-${process.pid}`;
+  rmSync(tmp, { force: true });
+  symlinkSync(to, tmp);
+  renameSync(tmp, link);
+};
+swap(current, release);
+const previous = before && before !== release ? before : target(previousLink);
+if (previous && previous !== release && existsSync(previous)) swap(previousLink, previous);
+// Prune: keep current and previous only.
+const keep = new Set([release, previous].filter(Boolean));
+const pruned = [];
+for (const name of readdirSync(join(ROOT, "releases"))) {
+  const dir = join(ROOT, "releases", name);
+  if (keep.has(dir) || name.includes(".stage-")) continue;
+  rmSync(dir, { recursive: true, force: true });
+  pruned.push(name.slice(0, 12));
+}
 writeFileSync(join(ROOT, "uninstall.sh"), UNINSTALL);
 chmodSync(join(ROOT, "uninstall.sh"), 0o755);
 mkdirSync(BIN_DIR, { recursive: true });
@@ -114,5 +146,5 @@ try {
   unlinkSync(LINK);
 } catch {}
 symlinkSync(join(current, REL_BIN), LINK);
-log(`installed ${commit.slice(0, 12)} -> ${release}; ${LINK} -> ${join(current, REL_BIN)}; modules: ${seen.size}`);
+log(`installed ${commit.slice(0, 12)} -> ${release}; ${LINK} -> ${join(current, REL_BIN)}; modules: ${seen.size}; previous: ${previous ? previous.split("/").pop()?.slice(0, 12) : "none"}; pruned: ${pruned.join(", ") || "none"}`);
 console.log(`uninstall: ${join(ROOT, "uninstall.sh")}`);

@@ -16,8 +16,13 @@ import { FAKE_TOKEN, makeFixture } from "./fixture.js";
 
 const confinementAvailable = probeConfinement().available;
 const fx = makeFixture();
+// The fake harness is unsigned: the identity gate is replaced by the test seam,
+// which makes every launch evidence class `invalid` by construction.
+const acceptFake = () => ({ ok: true, reason: "test fake harness" });
 const go = (spec: Record<string, unknown>, extra: Partial<LaunchOptions> = {}) =>
-  launch({ mode: "run", specPath: fx.writeSpec(`s${Math.random().toString(16).slice(2)}`, spec), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, ...extra });
+  launch({ mode: "run", specPath: fx.writeSpec(`s${Math.random().toString(16).slice(2)}`, spec), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ...extra });
+/** contrast errors other than the (expected) invalid class of fake-harness receipts */
+const realErrors = (c: { errors: string[] }) => c.errors.filter((e) => !/evidenceClass invalid/.test(e));
 const skill = () => [{ dir: fx.skillDir, sha256: treeHash(fx.skillDir) }];
 const conf = confinementAvailable ? {} : { confinement: "disclosed-none" };
 const launcherClean = launcherIdentity().gitDirty === false;
@@ -38,7 +43,19 @@ describe("fail-closed launches", () => {
       expect(r.arm.isPlacebo).toBe(true);
       expect(r.auth.credentialResidue).toBe("none");
       expect(r.inventory.verdict).toBe("match");
-      expect(r.evidenceClass).toBe(confinementAvailable && launcherClean ? "sandboxed-candidate" : "smoke");
+      // injected verifier => never above invalid; v2 has no sandboxed-candidate
+      expect(r.evidenceClass).toBe("invalid");
+      expect(r.schema).toBe("gaia.claude-zero-bench.launch-receipt/v2");
+      expect(r.b5.status).toBe("not-established");
+      expect(r.harness.identity).toMatchObject({ verified: false, acceptedBy: "injected-verifier (test seam)" });
+      expect(r.isolation.checks.find((c: { id: string }) => c.id === "harness-identity").status).toBe("not-met");
+      if (confinementAvailable) {
+        expect(r.isolation.confinement.verdict).toMatch(/^(verified|partial)$/);
+        for (const id of ["no-host-mutation", "cross-arm-isolation"]) expect(r.isolation.checks.find((c: { id: string }) => c.id === id).status).toBe("asserted");
+        expect(r.isolation.checks.find((c: { id: string }) => c.id === "private-tmp").status).toBe("met");
+      }
+      expect(r.isolation.checks.find((c: { id: string }) => c.id === "workspace-clean-after-run").status).toBe("met");
+      expect(r.seal.sealSha256).toMatch(/^[0-9a-f]{64}$/);
       expect(r.isolation.checks.find((c: { id: string }) => c.id === "launcher-commit-clean").status).toBe(launcherClean ? "met" : "not-met");
       expect(r.arm.placeboVariant).toBe("doorless-floor-of-record");
       expect(r.arm.route).toBe("floor");
@@ -87,6 +104,23 @@ describe("fail-closed launches", () => {
     expect((await go({ ...conf }, { claudeBin: bad })).refusal?.code).toBe("HARNESS_VERSION_UNREADABLE");
   });
 
+  it("refuses an unsigned harness BEFORE auth and before running it", async () => {
+    let keychainCalls = 0;
+    const marker = join(fx.base, "unsigned-ran");
+    const bin = join(fx.base, "unsigned-bin", "claude");
+    mkdirSync(join(fx.base, "unsigned-bin"), { recursive: true });
+    writeFileSync(bin, `#!/bin/sh\ntouch ${marker}\necho "9.9.9 (Claude Code)"\n`);
+    chmodSync(bin, 0o755);
+    const out = await launch({ mode: "run", specPath: fx.writeSpec("unsigned", { ...conf }), claudeBin: bin, keychainRead: (s) => (keychainCalls++, fx.keychainRead(s)) });
+    expect(out.refusal?.code).toBe("HARNESS_UNVERIFIED");
+    expect(keychainCalls).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    expect(out.trialDir).toBeNull();
+    const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
+    expect(r.harness.identity).toMatchObject({ verified: false, expectedTeamId: "Q6L2SF6YDW" });
+    expect(r.evidenceClass).toBe("invalid");
+  });
+
   it("refuses a skill directory without SKILL.md", async () => {
     const empty = join(fx.base, "no-skill-md");
     mkdirSync(empty, { recursive: true });
@@ -101,9 +135,15 @@ describe("fail-closed launches", () => {
   });
 
   it("refuses when subscription auth is unavailable", async () => {
-    const out = await go({ ...conf }, { keychainRead: () => null });
+    const out = await go({ ...conf }, { keychainRead: () => null, operatorConfigDir: "/x/cfg" });
     expect(out.refusal?.code).toBe("AUTH_UNAVAILABLE");
     expect(out.trialDir).toBeNull(); // nothing created before auth is established
+    // F2: the refusal names the config dir and the supported fixes, never a plain claude session
+    expect(out.refusal?.message).toMatch(/operator config dir \/x\/cfg \(chosen by --operator-config-dir/);
+    expect(out.refusal?.message).toMatch(/--operator-config-dir <dir>/);
+    expect(out.refusal?.message).toMatch(/CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR/);
+    expect(out.refusal?.message).toMatch(/--auth-token-file/);
+    expect(out.refusal?.message).not.toMatch(/start (a|an interactive) .*claude.* session|run `?claude`?/i);
   });
 
   it("refuses a skill hash mismatch", async () => {
@@ -155,17 +195,18 @@ describe("fail-closed launches", () => {
     expect((await go({})).refusal?.code).toBe("CONFINEMENT_UNAVAILABLE");
   });
 
-  it("without confinement the evidence class is smoke and the gaps are stated", async () => {
+  it("without confinement the gaps are stated", async () => {
     const out = await go({ confinement: "disclosed-none" });
     expect(out.status).toBe("completed");
     const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
-    expect(r.evidenceClass).toBe("smoke");
+    expect(r.evidenceClass).toBe("invalid"); // the injected verifier caps it
+    expect(r.isolation.confinement).toBeUndefined();
     const notMet = r.isolation.checks.filter((c: { status: string }) => c.status === "not-met").map((c: { id: string }) => c.id);
     expect(notMet).toEqual(expect.arrayContaining(["no-host-mutation", "filesystem-restriction", "subscription-auth-without-exposure"]));
   });
 
   it("probe stops at system:init and records the inventory", async () => {
-    const out = await launch({ mode: "probe", specPath: fx.writeSpec("probe", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead });
+    const out = await launch({ mode: "probe", specPath: fx.writeSpec("probe", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
     expect(out.status).toBe("completed");
     expect(JSON.parse(readFileSync(out.receiptPath!, "utf-8")).inventory.verdict).toBe("match");
   });
@@ -218,8 +259,8 @@ describe("route-matched placebo and contrasts", () => {
     const rmp = await go({ ...conf, ...tools, kind: "route-matched-placebo" });
     const floor = await go({ ...conf, ...tools });
     const ok = checkContrast([treat.receiptPath!, rmp.receiptPath!]);
-    expect(ok.errors).toEqual([]);
-    expect(ok.ok).toBe(true);
+    expect(realErrors(ok)).toEqual([]);
+    expect(ok.ok).toBe(false); // fake-harness receipts are invalid by construction
     const mixed = checkContrast([treat.receiptPath!, floor.receiptPath!]);
     expect(mixed.ok).toBe(false);
     expect(mixed.mixedRoute).toBe(true);
@@ -273,7 +314,7 @@ describe("prompt template + per-arm trigger", () => {
     expect(r.contrast.key.promptSha256).toBeNull();
     expect(r.contrast.key.promptTemplateSha256).toBe(tpl.sha256);
     const c = checkContrast([treat.receiptPath!, plac.receiptPath!]);
-    expect(c.errors).toEqual([]);
+    expect(realErrors(c)).toEqual([]);
     expect(c.promptVariesByArm).toBe(true);
     expect(c.warnings.join("\n")).toMatch(/PROMPT VARIES BY ARM/);
     expect(c.arms.map((a) => a.triggerSha256)).toEqual([trig.sha256, null]);

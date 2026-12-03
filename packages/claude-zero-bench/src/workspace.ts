@@ -14,16 +14,77 @@
 // written inside <opaque>/ — the receipt is written to <opaque>.out/.
 
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { treeHash } from "./hash.js";
 import { refuse } from "./refusal.js";
 
 export const RESERVED_TOP = ["home", "cfg", "tmp", "sess"] as const;
 
-/** Files/dirs that inject instructions, skills, hooks, MCP servers or plugins
- * into a Claude Code session when present in the cwd or any ancestor. */
+/** Files/dirs that inject instructions, skills, settings (env, permissions,
+ * hooks, apiKeyHelper), MCP servers or plugins into a Claude Code session when
+ * present in the cwd or any ancestor. Matching is CASE-INSENSITIVE and
+ * Unicode-normalized: APFS is case- and normalization-insensitive, so
+ * `.Claude/settings.json` IS `.claude/settings.json` to the harness (the B5
+ * adversarial qualification loaded one into the doorless floor). Any name
+ * starting with `.claude` counts (`.claude`, `.claude-plugin`, `.claude.json`,
+ * ...). */
 export const CONTAMINANT_NAMES = [".claude", "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".mcp.json", ".claude-plugin"] as const;
+
+/** Case- and normalization-folded name, as the filesystem compares it. */
+export function foldName(name: string): string {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").normalize("NFKC").toLowerCase();
+}
+
+/** Is this basename one the harness would load as project scope? */
+export function harnessMeaningful(name: string): boolean {
+  const f = foldName(name);
+  return f.startsWith(".claude") || ["claude.md", "claude.local.md", "agents.md", ".mcp.json"].includes(f);
+}
+
+/** Repo-local git configuration that runs code on the agent's own git
+ * commands (hooks path, fsmonitor, filter drivers, ssh command). */
+export const RISKY_GIT_CONFIG = /^\s*(hookspath|fsmonitor|sshcommand|askpass|pager|editor|sequenceeditor)\s*=|^\s*\[\s*filter\b|^\s*(clean|smudge|process)\s*=/im;
+
+/** Contamination findings in a tree (seed or a finished workspace). */
+export function scanTree(root: string): string[] {
+  const found: string[] = [];
+  const walk = (dir: string) => {
+    let names: string[];
+    try {
+      names = readdirSync(dir);
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const abs = join(dir, name);
+      const rel = relative(root, abs).split(sep).join("/");
+      if (harnessMeaningful(name)) found.push(rel);
+      const st = lstatSync(abs);
+      if (foldName(name) === ".git") {
+        if (st.isFile()) {
+          found.push(`${rel} (gitdir pointer)`);
+          continue;
+        }
+        if (st.isDirectory()) {
+          for (const g of readdirSync(abs)) {
+            const ga = join(abs, g);
+            if (foldName(g) === "hooks" && lstatSync(ga).isDirectory()) {
+              // git hooks run on the agent's own git commands; samples are inert.
+              for (const h of readdirSync(ga)) if (!foldName(h).endsWith(".sample")) found.push(`${rel}/${g}/${h}`);
+            } else if (foldName(g) === "config" && lstatSync(ga).isFile() && RISKY_GIT_CONFIG.test(readFileSync(ga, "utf-8"))) {
+              found.push(`${rel}/${g} (hooksPath/fsmonitor/filter/sshCommand/pager/editor)`);
+            }
+          }
+          continue;
+        }
+      }
+      if (st.isDirectory()) walk(abs);
+    }
+  };
+  walk(root);
+  return found;
+}
 
 export interface TrialPaths {
   opaqueId: string;
@@ -69,25 +130,7 @@ export function scanSeed(seed: string): { contaminants: string[]; topLevel: stri
   if (existsSync(join(seed, "shimbin")) && !statSync(join(seed, "shimbin")).isDirectory()) {
     refuse("SEED_LAYOUT", "workspace.seed shimbin must be a directory of executables");
   }
-  const contaminants: string[] = [];
-  const walk = (dir: string) => {
-    for (const name of readdirSync(dir)) {
-      const abs = join(dir, name);
-      const rel = relative(seed, abs).split(sep).join("/");
-      if ((CONTAMINANT_NAMES as readonly string[]).includes(name)) contaminants.push(rel);
-      const st = lstatSync(abs);
-      if (st.isDirectory()) {
-        // git hooks run on the agent's own git commands; samples are inert.
-        if (name === "hooks" && dir.endsWith(`${sep}.git`)) {
-          for (const h of readdirSync(abs)) if (!h.endsWith(".sample")) contaminants.push(`${rel}/${h}`);
-          continue;
-        }
-        walk(abs);
-      }
-    }
-  };
-  walk(seed);
-  return { contaminants, topLevel };
+  return { contaminants: scanTree(seed), topLevel };
 }
 
 export interface AncestorFinding {
@@ -97,16 +140,22 @@ export interface AncestorFinding {
 
 /** Claude Code walks UP from the cwd for project scope (probed: ~/.claude/agents
  * leaked into a trial under $HOME as project agents). Every ancestor is checked. */
-export function scanAncestors(trialDir: string, maskedRoots: string[]): AncestorFinding[] {
+export function scanAncestors(trialDir: string, masked: string[] | ((path: string) => boolean)): AncestorFinding[] {
+  const isMasked =
+    typeof masked === "function" ? masked : (p: string) => masked.some((r) => p === r || p.startsWith(r.endsWith(sep) ? r : r + sep));
   const out: AncestorFinding[] = [];
   let cur = dirname(trialDir);
   for (;;) {
-    for (const n of CONTAMINANT_NAMES) {
+    let names: string[] = [];
+    try {
+      names = readdirSync(cur);
+    } catch {
+      names = [];
+    }
+    for (const n of names) {
+      if (!harnessMeaningful(n)) continue;
       const p = join(cur, n);
-      if (existsSync(p)) {
-        const masked = maskedRoots.some((r) => p === r || p.startsWith(r.endsWith(sep) ? r : r + sep));
-        out.push({ path: p, masked });
-      }
+      out.push({ path: p, masked: isMasked(p) });
     }
     const up = dirname(cur);
     if (up === cur) break;
@@ -126,6 +175,7 @@ export const GITCONFIG = `[user]
 \thelper =
 [core]
 \thooksPath = /dev/null
+\tfsmonitor = false
 `;
 
 /** Create the trial dir, copy the seed, verify the copy's hash, add launcher dirs. */

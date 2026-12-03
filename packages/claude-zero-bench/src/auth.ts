@@ -46,7 +46,28 @@ export interface BrokeredToken {
   /** keychain service name or token file path (not secret). */
   origin: string;
   expiresInMinutes: number | null;
+  /** operator-login only: which config dir's login, and how it was chosen. */
+  configDir?: string;
+  configDirSource?: ConfigDirSource;
 }
+
+export type ConfigDirSource = "--operator-config-dir" | "env:CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR" | "env:CLAUDE_CONFIG_DIR" | "default:~/.claude";
+
+/** Which operator login to use. Explicit sources win; the choice is recorded in
+ * the receipt (auth.configDir, auth.configDirSource). A Herdr pane's shell does
+ * not inherit CLAUDE_CONFIG_DIR, so panes should pass the flag or set
+ * CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR. */
+export function resolveOperatorConfigDir(flagValue: string | undefined, env: NodeJS.ProcessEnv = process.env): { dir: string | undefined; source: ConfigDirSource } {
+  if (flagValue) return { dir: flagValue, source: "--operator-config-dir" };
+  if (env.CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR) return { dir: env.CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR, source: "env:CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR" };
+  if (env.CLAUDE_CONFIG_DIR) return { dir: env.CLAUDE_CONFIG_DIR, source: "env:CLAUDE_CONFIG_DIR" };
+  return { dir: undefined, source: "default:~/.claude" };
+}
+
+export const AUTH_FIXES =
+  "Supported fixes: pass --operator-config-dir <dir> (the CLAUDE_CONFIG_DIR of the login to use), or export " +
+  "CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR=<dir> (or CLAUDE_CONFIG_DIR=<dir>) in the shell that runs the launcher, " +
+  "or pass --auth-token-file <0600 file> holding a `claude setup-token` token. Do not start a harness session outside the launcher.";
 
 const TOKEN_SHAPE = /^[A-Za-z0-9._\-]{20,4096}$/;
 
@@ -84,15 +105,14 @@ export function brokerToken(opts: AuthOptions): BrokeredToken {
     return { source: "token-file", value, origin: opts.tokenFile, expiresInMinutes: null };
   }
 
-  const configDir = opts.operatorConfigDir ?? process.env.CLAUDE_CONFIG_DIR;
+  const { dir: configDir, source: configDirSource } = resolveOperatorConfigDir(opts.operatorConfigDir);
   const service = keychainServiceFor(configDir);
   const raw = (opts.keychainRead ?? defaultKeychainRead)(service);
   if (!raw) {
     refuse(
       "AUTH_UNAVAILABLE",
-      `no subscription login found in keychain item "${service}" (operator config dir: ${configDir ?? join(homedir(), ".claude")}). ` +
-        "Either log in with a normal `claude` session for that config dir, or create a long-lived token with `claude setup-token` " +
-        "(an interactive operator step) and pass it with --auth-token-file <0600 file>.",
+      `no subscription login found for operator config dir ${configDir ?? join(homedir(), ".claude")} (chosen by ${configDirSource}; ` +
+        `keychain item "${service}"). ${AUTH_FIXES}`,
     );
   }
   let parsed: { claudeAiOauth?: { accessToken?: unknown; expiresAt?: unknown } };
@@ -111,11 +131,11 @@ export function brokerToken(opts: AuthOptions): BrokeredToken {
     refuse(
       "AUTH_UNAVAILABLE",
       `the operator login's access token expires in ${expiresInMinutes} min, less than this trial's ${needMinutes} min budget. ` +
-        "The launcher never refreshes it (that would rotate the operator's refresh token). Start any normal `claude` session " +
-        "for that account to refresh the login, or use --auth-token-file with a `claude setup-token` token.",
+        "The launcher never refreshes it (that would rotate the operator's refresh token); it refreshes during the operator's own " +
+        `ordinary use of that account. Or pass --auth-token-file <0600 file> holding a \`claude setup-token\` token. Do not start a harness session outside the launcher.`,
     );
   }
-  return { source: "operator-login", value, origin: `keychain:${service}`, expiresInMinutes };
+  return { source: "operator-login", value, origin: `keychain:${service}`, expiresInMinutes, configDir: configDir ?? join(homedir(), ".claude"), configDirSource };
 }
 
 /** After a run: does the credential appear in any file under these roots? */

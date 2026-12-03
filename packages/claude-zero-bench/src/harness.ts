@@ -17,7 +17,22 @@ export interface HarnessIdentity {
   binaryPath: string; // realpath, what is executed
   binarySha256: string;
   version: string;
-  codesign: { verified: boolean; teamId: string | null; authority: string | null; detail: string };
+  codesign: { verified: boolean; teamId: string | null; authority: string | null; identifier?: string | null; requirement?: string; detail: string };
+}
+
+/** Anthropic PBC's Apple Developer ID team. */
+export const ANTHROPIC_TEAM_ID = "Q6L2SF6YDW";
+/** Verified cryptographically by codesign (not parsed from text). */
+export const ANTHROPIC_REQUIREMENT = `anchor apple generic and certificate leaf[subject.OU] = "${ANTHROPIC_TEAM_ID}"`;
+
+/** The identity gate: only a binary with a valid signature from Anthropic's
+ * team may be handed the operator's login. */
+export function verifyHarnessIdentity(h: Pick<HarnessIdentity, "codesign">): { ok: boolean; reason: string } {
+  const c = h.codesign;
+  if (!c.verified) return { ok: false, reason: `code signature not valid (${c.detail})` };
+  if (c.teamId !== ANTHROPIC_TEAM_ID) return { ok: false, reason: `signed by team ${c.teamId ?? "(none)"}, not ${ANTHROPIC_TEAM_ID}` };
+  if (c.requirement !== "satisfied") return { ok: false, reason: `designated requirement \`${ANTHROPIC_REQUIREMENT}\` not satisfied` };
+  return { ok: true, reason: `valid signature, team ${ANTHROPIC_TEAM_ID}, requirement satisfied` };
 }
 
 function isExecutableFile(p: string): boolean {
@@ -62,10 +77,14 @@ export function codesignInfo(binary: string): HarnessIdentity["codesign"] {
   const text = `${info.stderr ?? ""}${info.stdout ?? ""}`;
   const teamId = /TeamIdentifier=(\S+)/.exec(text)?.[1] ?? null;
   const authority = /Authority=(.+)/.exec(text)?.[1]?.trim() ?? null;
+  const identifier = /^Identifier=(.+)$/m.exec(text)?.[1]?.trim() ?? null;
+  const req = spawnSync("/usr/bin/codesign", ["--verify", "--strict", `-R=${ANTHROPIC_REQUIREMENT}`, binary], { encoding: "utf-8" });
   return {
     verified: verify.status === 0,
     teamId: teamId === "not" ? null : teamId,
     authority,
+    identifier,
+    requirement: req.status === 0 ? "satisfied" : "not-satisfied",
     detail: verify.status === 0 ? "codesign --verify --strict passed" : `codesign --verify failed: ${(verify.stderr ?? "").trim().slice(0, 200)}`,
   };
 }
@@ -85,13 +104,17 @@ export function readHarnessVersion(binary: string, scratchDir: string): string {
   return m[1];
 }
 
-export function identifyHarness(requested: string, scratchDir: string): HarnessIdentity {
+/** Resolve, hash and check the signature; `beforeExec` (the identity gate)
+ * runs BEFORE the binary is executed for its version, so an unverified binary
+ * is never run at all. */
+export function identifyHarness(requested: string, scratchDir: string, beforeExec?: (h: Omit<HarnessIdentity, "version">) => void): HarnessIdentity {
   const binaryPath = realpathSync(requested);
-  return {
+  const partial = {
     requestedPath: requested,
     binaryPath,
     binarySha256: fileSha256(binaryPath),
-    version: readHarnessVersion(binaryPath, scratchDir),
     codesign: process.platform === "darwin" ? codesignInfo(binaryPath) : { verified: false, teamId: null, authority: null, detail: "not macOS" },
   };
+  beforeExec?.(partial);
+  return { ...partial, version: readHarnessVersion(binaryPath, scratchDir) };
 }

@@ -12,14 +12,16 @@ import { brokerToken, scanForResidue, type BrokeredToken } from "./auth.js";
 import { compose, PROBE_PROMPT, redactedArgv, routeId, postureFor, type Composition, type LaunchMode } from "./compose.js";
 import { contrastKey, keySha256, residualSurface } from "./contrast.js";
 import { fileSha256, sha256Hex, treeHash } from "./hash.js";
-import { identifyHarness, resolveHarnessBinary, type HarnessIdentity } from "./harness.js";
+import { ANTHROPIC_TEAM_ID, identifyHarness, resolveHarnessBinary, verifyHarnessIdentity, type HarnessIdentity } from "./harness.js";
 import { isHookEvent, observeInit, residualInvocations, residualSkillNames, verifyInventory, type ExpectedInventory, type InventoryVerdict, type ObservedInventory } from "./inventory.js";
 import { HARNESS_HOSTS, startProxy, summarizeEvents, type RunningProxy } from "./proxy.js";
 import { artifact, assertNoSecrets, RECEIPT_SCHEMA, type ArtifactRef, type IsolationCheck } from "./receipt.js";
 import { Refusal, refuse, type RefusalCode } from "./refusal.js";
-import { DENIED_EXECUTABLES, deniedReadRoots, probeConfinement, renderProfile, SANDBOX_EXEC } from "./seatbelt.js";
+import { DENIED_EXECUTABLES, DENIED_MACH, deniedExecPaths, deniedReadRoots, EXEC_ROOTS, probeConfinement, READ_ROOTS, readableUnderProfile, renderProfile, SANDBOX_EXEC } from "./seatbelt.js";
+import { runSelftest } from "./selftest.js";
+import { appendLedger, ledgerPathDefault } from "./ledger.js";
 import { parseArmSpec, resolveInputs, type AdmittedSkill, type ArmSpec } from "./spec.js";
-import { checkTrialRoot, createTrial, listFiles, scanAncestors, scanSeed, seedInteractiveConfig, type TrialPaths } from "./workspace.js";
+import { checkTrialRoot, createTrial, harnessMeaningful, listFiles, scanAncestors, scanSeed, scanTree, seedInteractiveConfig, type TrialPaths } from "./workspace.js";
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -36,6 +38,11 @@ export interface LaunchOptions {
   qualificationDisableStaticChecks?: boolean;
   /** test seam */
   keychainRead?: (service: string) => string | null;
+  /** test seam: replaces the codesign identity gate. A launch accepted by an
+   * injected verifier is always evidence class `invalid`. */
+  harnessVerifier?: (h: HarnessIdentity) => { ok: boolean; reason: string };
+  /** append-only receipt ledger (default: ledgerPathDefault()). */
+  ledgerPath?: string;
   log?: (line: string) => void;
 }
 
@@ -240,7 +247,20 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       if (existsSync(join(paths.out, "proxy-events.json"))) receipt.artifacts.proxyEvents = artifact(join(paths.out, "proxy-events.json"));
       receipt.artifacts.harnessStateAfter = null;
       receipt.harnessStateAfter = listHarnessState(paths.cfg);
+      // Settings the ACCOUNT delivered to the fresh harness (remote managed
+      // settings, policy limits). Hashed so arms with different account-side
+      // configuration cannot be contrasted; non-empty remote settings mean
+      // the harness config was not launcher-controlled.
+      receipt.harness.accountDelivered = accountDelivered(paths.cfg);
+      // Post-run rescan of the workspace (case-folded): a harness-meaningful
+      // file that appeared during the run is contamination.
+      if (existsSync(paths.ws) && receipt.execution.startedAt) {
+        const post = scanTree(paths.ws).filter((f) => harnessMeaningful(f.split(" ")[0].split("/").pop() ?? ""));
+        receipt.isolation.contamination.push(...post.map((f) => ({ where: "post-run", path: f })));
+        receipt.isolation.postRunScan = { scanned: true, harnessMeaningful: post };
+      }
     }
+    if (receipt.isolation.checks.length) addPostRunChecks(receipt);
     receipt.inventory.residualSurface = residualSurface(receipt);
     const key = contrastKey(receipt);
     receipt.contrast = {
@@ -249,12 +269,23 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       rule: "arms may be contrasted only when keySha256 is equal (`claude-zero-bench contrast`); the arm (kind, skills, door) is the manipulated variable and is not in the key",
     };
     receipt.evidenceClass = classify(receipt);
-    const text = `${JSON.stringify(receipt, null, 2)}\n`;
-    assertNoSecrets(text, token ? [token.value] : []);
+    receipt.b5 = B5_BLOCK;
+    assertNoSecrets(`${JSON.stringify(receipt, null, 2)}\n`, token ? [token.value] : []);
     let receiptPath: string | null = opts.receiptOut ?? null;
     if (!receiptPath && paths) receiptPath = join(paths.out, "receipt.json");
     if (!receiptPath && trialRootReal) receiptPath = join(trialRootReal, `refused-${receipt.receiptId}.receipt.json`);
-    if (receiptPath) writeFileSync(receiptPath, text);
+    if (receiptPath) {
+      const ledgerPath = opts.ledgerPath ?? ledgerPathDefault();
+      try {
+        receipt.seal = appendLedger({ ledgerPath, receipt, receiptPath: resolve(receiptPath), isDefaultPath: !opts.ledgerPath && !process.env.CLAUDE_ZERO_BENCH_LEDGER });
+      } catch (e) {
+        receipt.seal = { status: "unsealed", ledgerPath, error: (e as Error).message };
+        receipt.notes.push(`RECEIPT NOT SEALED: the ledger append failed (${(e as Error).message}); verify-receipt will report it.`);
+      }
+      const text = `${JSON.stringify(receipt, null, 2)}\n`;
+      assertNoSecrets(text, token ? [token.value] : []);
+      writeFileSync(receiptPath, text);
+    }
     return {
       status,
       exitCode: receipt.execution.exitCode,
@@ -373,16 +404,25 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     if (confined && !conf.available) refuse("CONFINEMENT_UNAVAILABLE", `OS confinement is required but unavailable: ${conf.detail}`);
     receipt.isolation.osConfinement = { backend: "seatbelt", requested: spec.confinement, available: conf.available, probe: conf.detail, status: confined ? "pending" : "disclosed-none" };
 
-    // 5. harness identity (scratch dir under the trial root, removed after)
+    // 5. harness identity (scratch dir under the trial root, removed after).
+    // 5b. The identity gate runs BEFORE the binary is executed at all and
+    // before auth: the operator's token is never handed to (and the launcher
+    // never runs) a binary without a valid signature from Anthropic's team.
     const scratch = mkdtempSync(join(trialRootReal, ".czb-scratch-"));
     let harness: HarnessIdentity;
+    const versionPolicy = "not pinned (founder ruling 2026-12-03): version and binary hash recorded; inventory and isolation re-verified every launch";
     try {
-      harness = identifyHarness(resolveHarnessBinary(opts.claudeBin), scratch);
+      harness = identifyHarness(resolveHarnessBinary(opts.claudeBin), scratch, (h) => {
+        const idv = opts.harnessVerifier ? { ...opts.harnessVerifier({ ...h, version: "unread" }), via: "injected-verifier (test seam)" } : { ...verifyHarnessIdentity(h), via: "codesign" };
+        receipt.harness = { name: "claude", requestedPath: h.requestedPath, binaryPath: h.binaryPath, binarySha256: h.binarySha256, version: null, initVersion: null, codesign: h.codesign, versionPolicy };
+        receipt.harness.identity = { verified: idv.ok && !opts.harnessVerifier, acceptedBy: idv.ok ? idv.via : null, via: idv.via, expectedTeamId: ANTHROPIC_TEAM_ID, observedTeamId: h.codesign.teamId, reason: idv.reason };
+        if (!idv.ok) refuse("HARNESS_UNVERIFIED", `${h.binaryPath}: ${idv.reason}. The launcher only runs, and brokers the operator's login to, a binary with a valid code signature from team ${ANTHROPIC_TEAM_ID}.`);
+      });
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
-    receipt.harness = { name: "claude", requestedPath: harness.requestedPath, binaryPath: harness.binaryPath, binarySha256: harness.binarySha256, version: harness.version, initVersion: null, codesign: harness.codesign, versionPolicy: "not pinned (founder ruling 2026-12-03): version and binary hash recorded; inventory and isolation re-verified every launch" };
-    log(`harness: claude ${harness.version} (${harness.binarySha256.slice(0, 12)}), codesign ${harness.codesign.verified ? "ok" : "NOT verified"}`);
+    receipt.harness.version = harness.version;
+    log(`harness: claude ${harness.version} (${harness.binarySha256.slice(0, 12)}), codesign ${harness.codesign.verified ? `ok (team ${harness.codesign.teamId})` : "NOT verified"}, identity ${receipt.harness.identity.verified ? "verified" : `accepted by ${receipt.harness.identity.acceptedBy}`}`);
 
     // 6. auth (never serialized)
     token = brokerToken({
@@ -397,6 +437,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       channel: "fd 3 via CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR (pipe, written once, closed)",
       available: true,
       expiresInMinutesAtLaunch: token.expiresInMinutes,
+      ...(token.configDir ? { operatorConfigDir: token.configDir, operatorConfigDirSource: token.configDirSource } : {}),
       credentialResidue: "not-scanned",
       exposure: [] as string[],
     };
@@ -404,8 +445,8 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     // 7. trial dir + ancestor scan
     paths = createTrial(trialRootReal, spec.workspace.seed, spec.workspace.sha256);
     const homeReal = realpathSync(homedir());
-    const masked = confined ? deniedReadRoots(homeReal).filter((p) => existsSync(p)).map((p) => realpathSync(p)) : [];
-    const ancestors = scanAncestors(paths.dir, masked);
+    const trialDirNow = paths.dir;
+    const ancestors = scanAncestors(paths.dir, confined ? (p: string) => !readableUnderProfile(p, trialDirNow) : []);
     receipt.isolation.contamination.push(...ancestors.map((a) => ({ where: "ancestor", path: a.path, maskedByConfinement: a.masked })));
     const unmasked = ancestors.filter((a) => !a.masked);
     if (unmasked.length && !opts.qualificationDisableStaticChecks) {
@@ -425,6 +466,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     // 9. door (product-floor only), compose, materialize
     let doorMcpConfig: DoorMcpConfig | undefined;
     const extraReadPaths: string[] = [];
+    const extraExecPaths: string[] = [];
     if (spec.door) {
       const actual = treeHash(spec.door.pluginDir);
       if (actual !== spec.door.sha256) refuse("SKILL_HASH_MISMATCH", `door.pluginDir hashes to ${actual}, spec requires ${spec.door.sha256}`);
@@ -434,6 +476,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       const mod = (await import(doorModule)) as { resolveDoorMcpConfig: (o: { pluginDir: string; skillSource?: string }) => DoorMcpConfig };
       doorMcpConfig = mod.resolveDoorMcpConfig({ pluginDir: spec.door.pluginDir, ...(spec.door.skillSource ? { skillSource: spec.door.skillSource } : {}) });
       extraReadPaths.push(realpathSync(spec.door.pluginDir), dirname(dirname(realpathSync(process.execPath))));
+      extraExecPaths.push(dirname(dirname(realpathSync(process.execPath))));
       receipt.notes.push("product-floor door: the door's summon MCP server runs `node`; the door plugin dir and the node installation are readable inside the confinement.");
     }
     const comp = (mode: LaunchMode): Composition =>
@@ -461,23 +504,34 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     let command = composition.command;
     let argv = composition.argv;
     if (confined) {
-      const profile = renderProfile({ trialDir: paths.dir, trialRoot: trialRootReal, home: homeReal, harnessBinary: harness.binaryPath, proxyPort: proxy.port, extraReadPaths });
+      const profile = renderProfile({ trialDir: paths.dir, trialRoot: trialRootReal, home: homeReal, harnessBinary: harness.binaryPath, proxyPort: proxy.port, extraReadPaths, extraExecPaths });
       const profilePath = join(paths.out, "seatbelt.sb");
       writeFileSync(profilePath, profile);
       receipt.artifacts.seatbeltProfile = artifact(profilePath);
+      // 10b. measured self-test of THIS profile in THIS trial, before the harness starts
+      const st = runSelftest({ profilePath, trialDir: paths.dir, trialRoot: trialRootReal, operatorHome: homeReal, proxyPort: proxy.port, nonce: randomBytes(4).toString("hex") });
+      receipt.isolation.confinement = { verdict: st.verdict === "failed" ? "failed" : st.verdict, backend: "seatbelt deny-default", selftest: st.probes, selftestWallSeconds: st.wallSeconds };
+      if (st.verdict === "failed") {
+        refuse("CONFINEMENT_SELFTEST_FAILED", `the confinement self-test found open channels: ${st.probes.filter((p) => !p.ok).map((p) => `${p.id} (${p.observed}, expected ${p.expect})`).join(", ") || "probe output incomplete"}`);
+      }
       command = SANDBOX_EXEC;
       argv = ["-f", profilePath, composition.command, ...composition.argv];
       receipt.isolation.osConfinement = {
         ...receipt.isolation.osConfinement,
         status: "active",
         profileSha256: fileSha256(profilePath),
+        default: "deny",
         writableRoots: [paths.dir],
-        deniedReadRoots: [...deniedReadRoots(homeReal), trialRootReal],
-        readableExceptions: [paths.dir, harness.binaryPath, ...extraReadPaths],
-        deniedExecutables: DENIED_EXECUTABLES,
+        readableRoots: [paths.dir, harness.binaryPath, ...READ_ROOTS, ...extraReadPaths],
+        namedDeniedReadRoots: [...deniedReadRoots(homeReal), trialRootReal],
+        execRoots: [...EXEC_ROOTS, harness.binaryPath, paths.dir, ...extraExecPaths],
+        deniedExecutables: deniedExecPaths(),
+        deniedMach: DENIED_MACH,
+        deniedOperations: ["user-preference-read", "user-preference-write", "appleevent-send", "lsopen", "ipc-posix-shm write/create/unlink", "ipc-posix-sem*"],
+        workspaceHarnessFilesDenied: "write and read-data of .claude*, CLAUDE.md, CLAUDE.local.md, AGENTS.md, .mcp.json (any case) under ws/",
         network: `outbound only to 127.0.0.1:${proxy.port} (the launcher proxy) and unix sockets inside the trial`,
-        processIsolation: "process-info and signals to other processes denied",
-        keychain: "com.apple.SecurityServer mach lookup denied; /usr/bin/security exec denied",
+        processIsolation: "process-info and signals limited to this sandbox",
+        keychain: "com.apple.SecurityServer and securityd mach lookups denied; /usr/bin/security exec denied",
         harnessOwnSandbox: "not used: macOS refuses to nest Claude Code's Bash sandbox inside this profile (probed: sandbox_apply EPERM); the outer profile covers the whole process tree instead",
       };
     }
@@ -508,6 +562,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       envNamesInheritedFromOperator: opts.mode === "interactive" ? ["TERM", "COLORTERM"].filter((k) => k in composition.env) : [],
       envNamesDropped: Object.keys(process.env).filter((k) => !(k in composition.env)).sort(),
       specEnvNames: Object.keys(spec.env).sort(),
+      specEnvValueSha256: Object.fromEntries(Object.entries(spec.env).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sha256Hex(Buffer.from(v))])),
       fsPlan: composition.compiled.fsPlan.map((op) => (op.kind === "write" ? { kind: op.kind, path: op.path } : { kind: op.kind, from: op.from, to: op.to })),
       coreNotes: composition.notes,
     };
@@ -629,6 +684,14 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
       : "launcher commit unknown",
     ...(L.gitCommit && L.gitDirty === false ? {} : { residual: "the launcher that composed this trial is not a committed tree; the receipt cannot name the code that ran. Evidence is capped at smoke." }),
   });
+  const idt = receipt.harness?.identity;
+  c.push({
+    id: "harness-identity",
+    layer: "provenance",
+    status: idt?.verified === true ? "met" : "not-met",
+    evidence: idt ? `${idt.via}: ${idt.reason}` : "identity not checked",
+    ...(idt?.verified === true ? {} : { residual: "the harness was not verified as Anthropic-signed; the launch cannot be evidence" }),
+  });
   c.push({ id: "harness-version-recorded", layer: "provenance", status: receipt.harness.initVersion === receipt.harness.version ? "met" : "not-checked", evidence: `claude ${receipt.harness.version}, sha256 ${receipt.harness.binarySha256}, codesign ${receipt.harness.codesign?.verified ? `verified (team ${receipt.harness.codesign.teamId})` : "NOT verified"}; executed by resolved path`, residual: "version is recorded, not pinned (founder ruling 2026-12-03); compare arms within one version" });
   c.push({ id: "explicit-model-effort-permission", layer: "harness-composition", status: "met", evidence: `--model ${spec.model} --effort ${spec.effort}, permission ${spec.permission.posture}, --tools ${spec.tools.join(",")}` });
   c.push({
@@ -649,7 +712,16 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
   }
   c.push({ id: "no-inherited-history", layer: "harness-composition", status: "met", evidence: `fresh config dir${mode === "interactive" ? "" : " and --no-session-persistence"}` });
   c.push({ id: "admitted-dependencies-explicit", layer: "provenance", status: "met", evidence: `skills admitted by dir + tree hash, re-hashed after copy (${spec.skills.length}); shims and siblings are part of the hashed seed; network extra hosts: ${spec.network.extraHosts.join(", ") || "none"}` });
-  c.push({ id: "private-tmp", layer: confined ? "os-confinement" : "harness-composition", status: confined ? "met" : "met-with-residual", evidence: "TMPDIR and CLAUDE_CODE_TMPDIR point inside the trial", ...(confined ? {} : { residual: "without confinement the shared /tmp and /private/var/folders stay readable and writable" }) });
+  const st: Array<{ id: string; observed: string; ok: boolean }> = receipt.isolation.confinement?.selftest ?? [];
+  const probe = (...ids: string[]) => ids.map((id) => `${id}=${st.find((p) => p.id === id)?.observed ?? "not-run"}`).join(", ");
+  const probesOk = (...ids: string[]) => confined && ids.every((id) => st.find((p) => p.id === id)?.ok === true);
+  c.push({
+    id: "private-tmp",
+    layer: confined ? "os-confinement" : "harness-composition",
+    status: probesOk("read-private-tmp", "read-private-var-tmp") ? "met" : confined ? "not-met" : "met-with-residual",
+    evidence: `TMPDIR and CLAUDE_CODE_TMPDIR point inside the trial${confined ? `; measured by the per-launch self-test: ${probe("read-private-tmp", "read-private-var-tmp")}` : ""}`,
+    ...(confined ? {} : { residual: "without confinement the shared /tmp and /private/var/folders stay readable and writable" }),
+  });
   c.push({
     id: "controlled-env",
     layer: "harness-composition",
@@ -666,19 +738,123 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
       ? "the access token transits the launcher's memory; the agent can use the session's authenticated API through the harness itself (by design)"
       : "WITHOUT confinement any process the agent starts can read the operator's full OAuth credential (incl. refresh token) from the login keychain with /usr/bin/security, no prompt (probed)",
   });
-  c.push({ id: "no-host-mutation", layer: "os-confinement", status: confined ? "met" : "not-met", evidence: confined ? "Seatbelt denies writes outside the trial dir for the whole process tree" : "not enforced: the agent's tools can write anywhere the operator can" });
-  c.push({ id: "filesystem-restriction", layer: "os-confinement", status: confined ? "met-with-residual" : "not-met", evidence: confined ? "operator HOME, /private/tmp, /private/var/folders, /Volumes, /Users/Shared unreadable; trial dir the only writable tree" : "none", residual: "file metadata (stat, existence) stays visible everywhere; system dirs (/usr, /opt/homebrew, /etc, /Library) stay readable" });
-  c.push({ id: "network-restriction", layer: "os-confinement", status: confined ? "met-with-residual" : "not-met", evidence: confined ? "only the launcher proxy is reachable; CONNECT to allowlisted hosts on 443; DNS and direct sockets refused; every attempt logged" : "proxy env set, but nothing forces a process to use it", residual: "allowlisted hosts (api.anthropic.com) are reachable by any process in the tree, not just the harness" });
-  c.push({ id: "execution-restriction", layer: "os-confinement", status: confined ? "met-with-residual" : "not-met", evidence: confined ? `exec denied for ${DENIED_EXECUTABLES.length} binaries (security, ssh, open, osascript, launchctl, gh, ...); other processes not inspectable or signalable` : "none", residual: "a denylist, not an allowlist: other system binaries can run inside the confinement" });
-  c.push({ id: "cross-arm-isolation", layer: "os-confinement", status: confined ? "met" : "not-met", evidence: confined ? "each trial may read and write only its own opaque dir; sibling trials and their .out/ receipts are unreadable" : "sibling trial dirs are readable" });
+  const selftestNote = "per-launch self-test of this profile in this trial (measured before the harness started)";
+  c.push({
+    id: "no-host-mutation",
+    layer: "os-confinement",
+    status: confined ? "asserted" : "not-met",
+    evidence: confined
+      ? `bounded by the deny-default profile: file writes only inside the trial dir; preference (cfprefsd) writes, POSIX shm/semaphores, launchctl, LaunchServices and Apple Events denied. ${selftestNote}: ${probe("write-operator-home", "prefs-read-cfprefsd", "posix-shm-create", "exec-launchctl", "exec-defaults")}`
+      : "not enforced: the agent's tools can write anywhere the operator can",
+    residual: confined
+      ? "asserted, not observed: the self-test measures representative channels of the profile; what the agent did is not traced. Host-wide services system.sb still allows (e.g. notifyd, logd) are not enumerated"
+      : "none",
+  });
+  c.push({
+    id: "filesystem-restriction",
+    layer: "os-confinement",
+    status: probesOk("read-operator-home", "write-operator-home", "read-trial-root-siblings", "write-workspace-claude-dir", "write-trial") ? "met-with-residual" : "not-met",
+    evidence: confined ? `deny-default: data readable only in system/toolchain trees, the harness binary and the trial; writable only in the trial; ${selftestNote}: ${probe("read-operator-home", "write-operator-home", "read-trial-root-siblings", "write-workspace-claude-dir", "write-trial")}` : "none",
+    residual: "file metadata (stat, existence) stays visible everywhere; system and toolchain trees (/usr, /opt/homebrew, /System, /Library/Developer) stay readable",
+  });
+  c.push({
+    id: "network-restriction",
+    layer: "os-confinement",
+    status: probesOk("net-direct-tcp", "net-launcher-proxy") ? "met-with-residual" : "not-met",
+    evidence: confined ? `only the launcher proxy is reachable; CONNECT to allowlisted hosts on 443; DNS (mDNSResponder) and direct sockets refused; every attempt logged; ${selftestNote}: ${probe("net-direct-tcp", "net-launcher-proxy")}` : "proxy env set, but nothing forces a process to use it",
+    residual: "allowlisted hosts (api.anthropic.com) are reachable by any process in the tree, not just the harness",
+  });
+  c.push({
+    id: "execution-restriction",
+    layer: "os-confinement",
+    status: probesOk("exec-keychain-cli", "exec-defaults", "exec-pbpaste", "exec-screencapture", "exec-launchctl") ? "met-with-residual" : "not-met",
+    evidence: confined
+      ? `exec allowlist (${EXEC_ROOTS.join(", ")}, the harness, the trial; never the operator's HOME) minus ${DENIED_EXECUTABLES.length} host-reaching tools denied by literal and resolved real path; ${selftestNote}: ${probe("exec-keychain-cli", "exec-defaults", "exec-pbpaste", "exec-screencapture", "exec-launchctl")}`
+      : "none",
+    residual: "other binaries inside the allowlisted system/toolchain trees can run (e.g. curl, python3, git), constrained by the same file, network and IPC rules",
+  });
+  c.push({
+    id: "operator-services",
+    layer: "os-confinement",
+    status: probesOk("exec-pbpaste", "exec-screencapture", "prefs-read-cfprefsd") ? "met-with-residual" : "not-met",
+    evidence: confined ? `pasteboard, WindowServer/screen capture, cfprefsd (preferences of every domain), Launch Services, Apple Events, keychain (SecurityServer), Spotlight, TCC mach services denied; ${selftestNote}: ${probe("exec-pbpaste", "exec-screencapture", "prefs-read-cfprefsd")}` : "none",
+    residual: "the probes are representative, not exhaustive: other mach services in Apple's system.sb base stay reachable",
+  });
+  c.push({
+    id: "cross-arm-isolation",
+    layer: "os-confinement",
+    status: confined ? "asserted" : "not-met",
+    evidence: confined
+      ? `each trial reads and writes only its own opaque dir; preferences and POSIX shm/semaphores (host-wide namespaces) denied; ${selftestNote}: ${probe("read-trial-root-siblings", "posix-shm-create", "prefs-read-cfprefsd")}`
+      : "sibling trial dirs are readable",
+    residual: confined ? "asserted, not observed: concurrent arms share the operator's kernel and login session; covert channels (timing, file metadata, process table size) are not closed" : "none",
+  });
 }
 
-function classify(receipt: Record<string, any>): "invalid" | "smoke" | "sandboxed-candidate" {
-  const st = receipt.execution.status;
-  if (st !== "completed") return "invalid";
+function accountDelivered(cfg: string): Record<string, { sha256: string; bytes: number; empty: boolean } | null> {
+  const out: Record<string, { sha256: string; bytes: number; empty: boolean } | null> = {};
+  for (const name of ["remote-settings.json", "policy-limits.json"]) {
+    const p = join(cfg, name);
+    if (!existsSync(p)) {
+      out[name] = null;
+      continue;
+    }
+    const text = readFileSync(p, "utf-8");
+    let empty = false;
+    try {
+      const v = JSON.parse(text);
+      empty = v === null || (typeof v === "object" && Object.keys(v).length === 0);
+    } catch {
+      empty = false;
+    }
+    out[name] = { sha256: fileSha256(p), bytes: statSync(p).size, empty };
+  }
+  return out;
+}
+
+function addPostRunChecks(receipt: Record<string, any>): void {
+  const c: IsolationCheck[] = receipt.isolation.checks;
+  const remote = receipt.harness?.accountDelivered?.["remote-settings.json"];
+  const fresh = c.find((x) => x.id === "fresh-harness-config");
+  if (fresh && remote && !remote.empty) {
+    fresh.status = "not-met";
+    fresh.residual = `the account delivered non-empty remote managed settings (remote-settings.json sha256 ${remote.sha256}); the harness configuration was not launcher-controlled`;
+  } else if (fresh) {
+    fresh.evidence += `; account-delivered remote settings ${remote ? "empty" : "absent"} (policy limits hashed in harness.accountDelivered)`;
+  }
+  const scan = receipt.isolation.postRunScan;
+  if (!scan) return;
+  c.push({
+    id: "workspace-clean-after-run",
+    layer: "harness-composition",
+    status: scan.harnessMeaningful.length ? "not-met" : "met",
+    evidence: scan.harnessMeaningful.length ? `harness-meaningful files appeared in the workspace during the run: ${scan.harnessMeaningful.join(", ")}` : "post-run case-folded rescan of ws/ found no .claude*, CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json",
+  });
+}
+
+/** Evidence classes (receipt v2). `smoke` is the TOP class this backend can
+ * reach: B5 (an isolation boundary independent of the operator's workstation)
+ * is not established here; see the receipt's `b5` block. Confinement is
+ * recorded separately (isolation.confinement.verdict). */
+export function classify(receipt: Record<string, any>): "invalid" | "smoke" {
+  if (receipt.execution.status !== "completed") return "invalid";
   if (receipt.notes.some((n: string) => n.startsWith("QUALIFICATION RUN"))) return "invalid";
   if (receipt.inventory.verdict !== "match") return "invalid";
-  if (receipt.isolation.osConfinement?.status !== "active") return "smoke";
-  const bad = (receipt.isolation.checks as IsolationCheck[]).filter((c) => c.status === "not-met" || c.status === "not-checked");
-  return bad.length ? "smoke" : "sandboxed-candidate";
+  if (receipt.harness?.identity?.verified !== true) return "invalid";
+  if (receipt.auth?.credentialResidue === "found") return "invalid";
+  const invalidating = ["launcher-commit-clean", "harness-identity", "workspace-clean-after-run", "residual-skill-not-invoked", "fresh-harness-config"];
+  if ((receipt.isolation.checks as IsolationCheck[]).some((c) => invalidating.includes(c.id) && c.status === "not-met")) return "invalid";
+  return "smoke";
 }
+
+export const B5_BLOCK = {
+  status: "not-established",
+  reason: [
+    "runs on the operator's own workstation and login session (shared kernel, user account, WindowServer and per-user services); Seatbelt narrows what the process tree can reach but is not an independent boundary",
+    "the harness binary is the operator's auto-updating Claude Code install, not a launcher-owned clean install",
+    "the subscription account delivers remote settings and policy limits to every harness session (hashed in harness.accountDelivered, not controlled)",
+    "file metadata stays visible everywhere; system trees stay readable",
+    "per-launch checks are measured by a self-test of the profile; what the agent itself did is bounded by the profile, not observed (checks marked `asserted`)",
+  ],
+  wouldRequire: "a launcher-owned clean harness install plus a dedicated non-login user or a per-trial VM: a founder decision (README: B5)",
+} as const;

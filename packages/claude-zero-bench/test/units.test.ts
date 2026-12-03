@@ -7,7 +7,7 @@ import { assertEnvelope, compose, CURATED_BENCH_SETTINGS, ENVELOPE_NAMES, redact
 import { treeHash } from "../src/hash.js";
 import { isHookEvent, observeInit, residualInvocations, verifyInventory, type ExpectedInventory } from "../src/inventory.js";
 import { Refusal } from "../src/refusal.js";
-import { DENIED_EXECUTABLES, renderProfile } from "../src/seatbelt.js";
+import { DENIED_EXECUTABLES, deniedExecPaths, renderProfile } from "../src/seatbelt.js";
 import { parseArmSpec, resolveInputs } from "../src/spec.js";
 import { createTrial, scanAncestors, scanSeed } from "../src/workspace.js";
 import { FAKE_TOKEN, makeFixture } from "./fixture.js";
@@ -229,16 +229,23 @@ describe("inventory verification", () => {
 
 describe("seatbelt profile", () => {
   const p = renderProfile({ trialDir: "/r/t", trialRoot: "/r", home: "/Users/u", harnessBinary: "/Users/u/.local/share/claude/versions/1", proxyPort: 4321 });
-  it("confines writes, home reads, keychain, exec and network", () => {
-    expect(p).toContain("(deny file-write*)");
+  it("is deny-by-default and allows only the trial, system trees, the harness and the proxy", () => {
+    expect(p).toContain("(deny default)");
+    expect(p).toContain('(import "system.sb")');
     expect(p).toContain('(allow file-write* (subpath "/r/t")');
-    expect(p).toContain('(deny file-read-data (subpath "/Users/u")');
-    expect(p).toMatch(/\(deny file-read-data .*\(subpath "\/r"\)\)/);
+    expect(p).not.toMatch(/\(allow file-read\*[^\n]*\(subpath "\/Users\/u"\)/); // HOME is never readable
+    expect(p).not.toMatch(/\(allow process-exec\*[^\n]*\(subpath "\/Users\/u"\)/); // nor executable from
     expect(p).toContain('(literal "/Users/u/.local/share/claude/versions/1")');
-    expect(p).toContain('(deny mach-lookup (global-name "com.apple.SecurityServer"))');
+    expect(p).toContain('(global-name "com.apple.SecurityServer")');
+    for (const n of ["com.apple.cfprefsd.agent", "com.apple.pasteboard.1", "com.apple.mDNSResponder"]) expect(p).toContain(`(global-name "${n}")`);
+    for (const n of ["com.apple.windowserver", "com.apple.coreservices.launchservices", "com.apple.screencapture"]) expect(p).toContain(`(global-name-prefix "${n}")`);
+    for (const op of ["(deny user-preference-read user-preference-write)", "(deny appleevent-send)", "(deny lsopen)", "ipc-posix-sem*"]) expect(p).toContain(op);
     for (const x of DENIED_EXECUTABLES) expect(p).toContain(`(literal "${x}")`);
-    expect(p).toContain("(deny network-outbound)");
+    for (const x of deniedExecPaths()) expect(p).toContain(`(literal "${x}")`); // resolved real paths too
     expect(p).toContain('(remote ip "localhost:4321")');
+    expect(p).not.toContain("(allow network-outbound)");
+    // case-insensitive write denial of harness-meaningful names in ws/
+    expect(p).toContain("[cC][lL][aA][uU][dD][eE]");
   });
   it("refuses paths it cannot embed safely and bad ports", () => {
     expect(() => renderProfile({ trialDir: '/r/"t', trialRoot: "/r", home: "/h", harnessBinary: "/b", proxyPort: 1 })).toThrow();
