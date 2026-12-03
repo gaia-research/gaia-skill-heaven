@@ -18,6 +18,10 @@
       "enum": ["placebo", "sham-skill", "single-skill", "skill-pair", "ordered-composition", "suite", "product-floor"],
       "description": "placebo = the doorless no-skill benchmark floor (core posture `floor`, T9b), the placebo-of-record (B2). sham-skill/single-skill/skill-pair/ordered-composition/suite = core posture `curated` with exactly the listed skills. product-floor = core posture `product-floor` (F7, P8), an explicit PRODUCT comparison that is never a placebo."
     },
+    "analysisRole": {
+      "enum": ["placebo", "control", "treatment", "product-comparison"],
+      "description": "How analysis may use this arm. Defaults: placebo -> placebo, sham-skill -> control, product-floor -> product-comparison, others -> treatment. Only kind placebo may be the placebo; a product-floor arm requested as anything but product-comparison is refused (PRODUCT_FLOOR_AS_PLACEBO)."
+    },
     "skills": {
       "type": "array",
       "description": "Admitted skills, by directory, each with its required tree hash (see `claude-zero-bench hash <dir>`). Order is significant and recorded for ordered-composition. Empty/absent for placebo and product-floor; exactly 1 for single-skill and sham-skill; exactly 2 for skill-pair; >= 2 for ordered-composition; >= 1 for suite.",
