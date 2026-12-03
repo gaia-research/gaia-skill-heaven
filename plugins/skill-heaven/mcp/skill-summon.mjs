@@ -17123,8 +17123,7 @@ function describeArborPublication(publication) {
   };
 }
 function consumeArbor(publication, candidate, options = {}) {
-  const join7 = resolveJoin(publication, candidate);
-  const matchedSubject = join7 === "content-pinned" && candidate.contentSha256 !== null ? { id: candidate.skillId, contentSha256: candidate.contentSha256 } : null;
+  const { join: join7, subject: matchedSubject } = resolveJoin(publication, candidate);
   const runtime = matchedSubject ? publication.runtimes.get(subjectKey(matchedSubject)) : void 0;
   const lenses = {};
   for (const lens of ARBOR_LENSES) {
@@ -17161,6 +17160,7 @@ function consumeArbor(publication, candidate, options = {}) {
       detail: "upstream reports the claims lens present, but its embedded profile could not be read against gaia.arbor-profile/v1; no claim was consumed for this subject"
     });
   }
+  const withheldClaims = withheldClaimsFor(publication, candidate, join7, runtime, lenses.claims.availability);
   const lensesConsulted = ARBOR_LENSES.filter((lens) => lenses[lens].availability === "consulted");
   const lensesAbsent = ARBOR_LENSES.filter((lens) => lenses[lens].availability === "absent");
   const lensesUnknown = ARBOR_LENSES.filter((lens) => lenses[lens].availability === "unknown");
@@ -17176,6 +17176,7 @@ function consumeArbor(publication, candidate, options = {}) {
     lensesAbsent,
     lensesUnknown,
     claims,
+    withheldClaims,
     interactions,
     conditionsEvaluated: false,
     deliveryContext: candidate.delivery ?? "not-materialized",
@@ -17193,22 +17194,72 @@ function consumeArbor(publication, candidate, options = {}) {
     )
   };
 }
+function withheldClaimsFor(publication, candidate, join7, matched, claimsAvailability) {
+  if (publication.state !== "loaded" || !candidate.canonicalSource) return [];
+  const withheld = [];
+  const carry = (runtime, reason, detail) => {
+    const lens = runtime.lenses.claims;
+    if (lens.status !== "present" || lens.profile === null) return;
+    for (const claim of lens.profile.claims) {
+      withheld.push({
+        claimId: claim.id,
+        facet: claim.facet,
+        support: claim.support,
+        conditions: claim.conditions,
+        subject: { ...runtime.subject },
+        reason,
+        detail
+      });
+    }
+  };
+  if (isPinnedJoin(join7)) {
+    if (matched && matched.applicability && !matched.applicability.applicable && claimsAvailability !== "consulted") {
+      carry(
+        matched,
+        "subject-inapplicable",
+        `upstream marks this subject inapplicable (canonical: ${matched.applicability.canonical}, instruction: ${matched.applicability.instruction.status})`
+      );
+    }
+    return withheld;
+  }
+  if (join7 !== "subject-version-unmatched" && join7 !== "identity-unproven") return withheld;
+  for (const runtime of publication.runtimes.values()) {
+    if (runtime.subject.id !== candidate.skillId) continue;
+    carry(
+      runtime,
+      join7,
+      join7 === "subject-version-unmatched" ? `stale pin: the claim is pinned to other canonical bytes (${runtime.subject.contentSha256.slice(0, 12)}) and no behavioral identity shows them equivalent to this candidate's` : `this runtime proved no canonical content pin for this candidate${candidate.identityNote ? ` (${candidate.identityNote})` : ""}`
+    );
+  }
+  return withheld;
+}
+function isPinnedJoin(join7) {
+  return join7 === "content-pinned" || join7 === "behavior-equivalent";
+}
 function resolveJoin(publication, candidate) {
-  if (publication.state !== "loaded") return "publication-unavailable";
-  if (!candidate.canonicalSource) return "source-not-canonical";
+  const none = (join7) => ({ join: join7, subject: null });
+  if (publication.state !== "loaded") return none("publication-unavailable");
+  if (!candidate.canonicalSource) return none("source-not-canonical");
   const pinsForId = publication.subjects.filter((subject) => subject.id === candidate.skillId);
-  if (pinsForId.length === 0) return "no-published-subject";
-  if (candidate.contentSha256 === null) return "identity-unproven";
-  const matched = pinsForId.some(
-    (subject) => subject.contentSha256 === candidate.contentSha256
-  );
-  if (!matched) return "subject-version-unmatched";
-  return publication.runtimes.has(
-    subjectKey({ id: candidate.skillId, contentSha256: candidate.contentSha256 })
-  ) ? "content-pinned" : "identity-unproven";
+  if (pinsForId.length === 0) return none("no-published-subject");
+  if (candidate.contentSha256 === null) return none("identity-unproven");
+  const exact = { id: candidate.skillId, contentSha256: candidate.contentSha256 };
+  if (pinsForId.some((subject) => subject.contentSha256 === candidate.contentSha256)) {
+    return publication.runtimes.has(subjectKey(exact)) ? { join: "content-pinned", subject: exact } : none("identity-unproven");
+  }
+  const behavioral = candidate.behavioralSha256;
+  if (typeof behavioral === "string" && behavioral.length > 0) {
+    for (const subject of pinsForId) {
+      const runtime = publication.runtimes.get(subjectKey(subject));
+      if (runtime?.applicability.behavioralSha256 === behavioral) {
+        return { join: "behavior-equivalent", subject: { id: subject.id, contentSha256: subject.contentSha256 } };
+      }
+    }
+  }
+  return none("subject-version-unmatched");
 }
 function reportLens(lens, join7, upstream, identityNote, payloadUnreadable = false, applicability) {
-  if (join7 !== "content-pinned" || upstream === void 0) {
+  if (!isPinnedJoin(join7) || upstream === void 0) {
     return {
       lens,
       availability: "unknown",
@@ -17241,7 +17292,7 @@ function reportLens(lens, join7, upstream, identityNote, payloadUnreadable = fal
       availability: "consulted",
       upstreamStatus: upstream.status,
       sourceDigest: upstream.sourceDigest,
-      reason: "a record is published for this exact subject pin and was read verbatim"
+      reason: join7 === "behavior-equivalent" ? "a record is published for a behavior-equivalent pin of this subject (bytes differ only in non-behavioral fields) and was read verbatim" : "a record is published for this exact subject pin and was read verbatim"
     };
   }
   if (upstream.status === "unavailable-unsupported-payload") {
@@ -17282,17 +17333,17 @@ function joinReason(join7) {
     case "no-published-subject":
       return "the readable publication lists no subject with this id \u2014 not evaluated, not a negative finding";
     case "subject-version-unmatched":
-      return "the publication pins different content bytes for this id, so its records describe other content";
+      return "stale pin: the publication pins different content bytes for this id and no behavioral identity shows them equivalent, so its records describe other content";
     case "identity-unproven":
       return "this runtime holds no canonical content pin for this candidate, so applicability is unknown \u2014 an id match alone proves neither source nor current content";
     default:
       return "";
   }
 }
-function subjectNote(join7, consulted, absent2, unknown2, claimCount, edgeCount, delivery, identityNote, applicability) {
+function subjectNote(join7, consulted, absent, unknown2, claimCount, edgeCount, delivery, identityNote, applicability) {
   const parts = [
     `lenses \u2014 consulted: ${consulted.length > 0 ? consulted.join(", ") : "none"}`,
-    `absent: ${absent2.length > 0 ? absent2.join(", ") : "none"}`,
+    `absent: ${absent.length > 0 ? absent.join(", ") : "none"}`,
     `unknown: ${unknown2.length > 0 ? unknown2.join(", ") : "none"}`
   ];
   let note = `${parts.join(" \xB7 ")}. ${joinNote(join7)}`;
@@ -17315,10 +17366,12 @@ function joinNote(join7) {
   switch (join7) {
     case "content-pinned":
       return "Subject identity proven by id and exact content pin.";
+    case "behavior-equivalent":
+      return "Subject identity proven by id and behavioral identity: the canonical bytes differ from the published pin only in non-behavioral fields.";
     case "identity-unproven":
       return "Subject identity NOT proven: unknown applicability, which is neither a denial nor an assurance.";
     case "subject-version-unmatched":
-      return "Published records pin different content bytes: unknown for this version.";
+      return "Stale pin: published records pin different content bytes with no behavioral equivalence shown, so they are unknown for this version.";
     case "no-published-subject":
       return "Nothing is published about this skill: not evaluated.";
     case "source-not-canonical":
@@ -17343,16 +17396,25 @@ function describeInteraction(edge, subject, known) {
 }
 
 // packages/core/src/arbor/identity.ts
-var ARBOR_IDENTITY_SCHEMA = "skill-heaven.arbor-identity-context/v1";
+import { createHash as createHash2 } from "node:crypto";
+var ARBOR_IDENTITY_SCHEMA = "gaia.arbor-identity/v1";
+var RETIRED_HEAVEN_IDENTITY_SCHEMA = "skill-heaven.arbor-identity-context/v1";
+var ARBOR_IDENTITY_URL_PATH = "/graph/arbor/identity.json";
+var ARBOR_IDENTITY_TREE_PATH = "docs/graph/arbor/identity.json";
 var ArborIdentityError = class extends Error {
   name = "ArborIdentityError";
+  kind;
+  constructor(message, kind) {
+    super(message);
+    this.kind = kind;
+  }
 };
 function resolveArborIdentity(context, query) {
   if (context === null) return { pinned: false, miss: "no-identity-context" };
-  if (query.corpusRevision === null || query.corpusRevision !== context.commit) {
+  if (query.corpusRevision === null || query.corpusRevision !== context.sourceRevision) {
     return { pinned: false, miss: "revision-mismatch" };
   }
-  const entry = context.skills[query.skillId];
+  const entry = Object.hasOwn(context.skills, query.skillId) ? context.skills[query.skillId] : void 0;
   if (entry === void 0) return { pinned: false, miss: "id-not-pinned" };
   if (query.sourceUrl === void 0 || query.sourceUrl !== entry.sourceUrl) {
     return { pinned: false, miss: "source-route-mismatch" };
@@ -17362,54 +17424,148 @@ function resolveArborIdentity(context, query) {
 function describeArborIdentityMiss(miss) {
   switch (miss) {
     case "no-identity-context":
-      return "this runtime holds no canonical identity context, so no content pin could be proven";
+      return "this runtime holds no usable Tree-published identity (gaia.arbor-identity/v1), so no content pin could be proven";
     case "revision-mismatch":
-      return "the canonical identity context was pinned at a different Tree revision than this corpus; a hash from another revision describes other bytes, so none was used";
+      return "the Tree-published identity is stale for this corpus: it was published at a different Tree revision, and a hash from another revision describes other bytes, so none was used";
     case "id-not-pinned":
-      return "the canonical identity context pins no content for this id at the corpus revision";
+      return "missing subject: the Tree-published identity has no entry for this id at the corpus revision (no canonical named file there), so it pins no content for it";
     case "source-route-mismatch":
       return "this candidate's source route is not the canonical route recorded for that id, so a matching id would not prove the same skill";
   }
 }
-function assertArborIdentityContext(value, label = "Arbor identity context") {
+function describeArborIdentityState(state) {
+  switch (state) {
+    case "loaded":
+      return "the Tree-published identity was read";
+    case "missing":
+      return "no Tree-published identity (gaia.arbor-identity/v1) is available on this read path, so no candidate's content pin could be proven";
+    case "malformed":
+      return "an identity was found but is unparseable or does not conform to gaia.arbor-identity/v1, so it was not used";
+    case "stale":
+      return "the Tree-published identity does not describe this corpus or publication (another Tree revision, or different content pins), so its pins were not used";
+    case "incompatible":
+      return "an identity was found under a schema this build does not read, so it was not used";
+  }
+}
+var SKILL_ID3 = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+var REVISION = /^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u;
+var SKILLS_DIGEST = /^(?:sha256:)?([a-f0-9]{64})$/u;
+var HEX64 = /^[a-f0-9]{64}$/u;
+function parseArborIdentity(value, label = "Arbor identity") {
+  try {
+    assertArborIdentityContext(value, label);
+    return { ok: true, context: value };
+  } catch (error2) {
+    if (error2 instanceof ArborIdentityError) {
+      return { ok: false, state: error2.kind, problem: error2.message };
+    }
+    return { ok: false, state: "malformed", problem: String(error2) };
+  }
+}
+function parseArborIdentityBytes(bytes, label = "Arbor identity") {
+  const text = typeof bytes === "string" ? bytes : Buffer.from(bytes).toString("utf8");
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch (error2) {
+    return {
+      ok: false,
+      state: "malformed",
+      problem: `${label} is not valid JSON: ${error2 instanceof Error ? error2.message : String(error2)}`
+    };
+  }
+  return parseArborIdentity(value, label);
+}
+function arborIdentitySkillsDigest(skills) {
+  return `sha256:${createHash2("sha256").update(canonicalJson(skills), "utf8").digest("hex")}`;
+}
+function canonicalJson(value) {
+  return JSON.stringify(sortKeys(value)).replace(
+    /[^\x00-\x7e]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`
+  );
+}
+function sortKeys(value) {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value !== null && typeof value === "object") {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) {
+      sorted[key] = sortKeys(value[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
+function assertArborIdentityContext(value, label = "Arbor identity") {
+  const malformed = (message) => {
+    throw new ArborIdentityError(message, "malformed");
+  };
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new ArborIdentityError(`${label} must be an object.`);
+    malformed(`${label} must be a JSON object.`);
   }
   const record3 = value;
+  if (typeof record3.schema !== "string" || record3.schema.length === 0) {
+    malformed(`${label} names no schema.`);
+  }
   if (record3.schema !== ARBOR_IDENTITY_SCHEMA) {
+    const schema = record3.schema;
+    const major = /^gaia\.arbor-identity\/v(\d+)(?:\.\d+)*$/u.exec(schema)?.[1];
     throw new ArborIdentityError(
-      `${label} advertises unsupported schema ${String(record3.schema)}; this build reads ${ARBOR_IDENTITY_SCHEMA}.`
+      schema === RETIRED_HEAVEN_IDENTITY_SCHEMA ? `${label} uses the retired Skill Heaven-built schema ${schema}; this build reads only the Tree-published ${ARBOR_IDENTITY_SCHEMA}.` : major !== void 0 && major !== "1" ? `${label} is ${schema}, major version ${major}; this build reads ${ARBOR_IDENTITY_SCHEMA}.` : `${label} advertises schema ${schema}, which this build does not read; it reads ${ARBOR_IDENTITY_SCHEMA}.`,
+      "incompatible"
     );
   }
-  for (const key of ["upstream", "corpusSource", "derivation", "routeSource", "capturedAt"]) {
+  if (typeof record3.sourceRevision !== "string" || !REVISION.test(record3.sourceRevision)) {
+    malformed(`${label}.sourceRevision must be a 40-character commit id or sha256:<64-hex> source revision.`);
+  }
+  for (const key of ["generatedAt", "corpus", "derivation"]) {
     if (typeof record3[key] !== "string" || record3[key].length === 0) {
-      throw new ArborIdentityError(`${label}.${key} must be a non-empty string.`);
+      malformed(`${label}.${key} must be a non-empty string.`);
     }
   }
-  if (typeof record3.commit !== "string" || !/^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u.test(record3.commit)) {
-    throw new ArborIdentityError(
-      `${label}.commit must be a 40-character commit id or sha256:<64-hex> source revision.`
-    );
+  if (typeof record3.sourceDigest !== "string" || !SKILLS_DIGEST.test(record3.sourceDigest)) {
+    malformed(`${label}.sourceDigest must be a sha256 digest.`);
   }
   if (!record3.skills || typeof record3.skills !== "object" || Array.isArray(record3.skills)) {
-    throw new ArborIdentityError(`${label}.skills must be an object.`);
+    malformed(`${label}.skills must be an object.`);
   }
-  for (const [id, entry] of Object.entries(record3.skills)) {
+  const skills = record3.skills;
+  for (const [id, entry] of Object.entries(skills)) {
+    if (!SKILL_ID3.test(id) || id.split("/").some((part) => part === "." || part === "..")) {
+      malformed(`${label}.skills has an id '${id}' that is not <owner>/<slug>.`);
+    }
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
-      throw new ArborIdentityError(`${label}.skills['${id}'] must be an object.`);
+      malformed(`${label}.skills['${id}'] must be an object.`);
     }
     const fields = entry;
-    if (typeof fields.contentSha256 !== "string" || !/^[a-f0-9]{64}$/u.test(fields.contentSha256)) {
-      throw new ArborIdentityError(`${label}.skills['${id}'].contentSha256 must be a sha256 digest.`);
+    if (typeof fields.contentSha256 !== "string" || !HEX64.test(fields.contentSha256)) {
+      malformed(`${label}.skills['${id}'].contentSha256 must be a sha256 digest.`);
+    }
+    if (typeof fields.canonicalPath !== "string" || fields.canonicalPath.length === 0) {
+      malformed(`${label}.skills['${id}'].canonicalPath must be a non-empty string.`);
+    }
+    if (!Object.hasOwn(fields, "sourceUrl")) {
+      malformed(`${label}.skills['${id}'].sourceUrl is required (a URL or explicit null).`);
     }
     if (fields.sourceUrl !== null && (typeof fields.sourceUrl !== "string" || fields.sourceUrl.length === 0)) {
-      throw new ArborIdentityError(`${label}.skills['${id}'].sourceUrl must be a non-empty string or explicit null.`);
+      malformed(`${label}.skills['${id}'].sourceUrl must be a non-empty string or explicit null.`);
     }
-    for (const key of ["canonicalPath"]) {
-      if (typeof fields[key] !== "string" || fields[key].length === 0) {
-        throw new ArborIdentityError(`${label}.skills['${id}'].${key} must be a non-empty string.`);
-      }
+    if (Object.hasOwn(fields, "behavioralSha256") && fields.behavioralSha256 !== null && (typeof fields.behavioralSha256 !== "string" || !HEX64.test(fields.behavioralSha256))) {
+      malformed(`${label}.skills['${id}'].behavioralSha256 must be a sha256 digest or null.`);
     }
+  }
+  const counts = record3.counts;
+  if (!counts || typeof counts !== "object" || Array.isArray(counts) || typeof counts.skills !== "number" || !Number.isSafeInteger(counts.skills) || counts.skills < 0) {
+    malformed(`${label}.counts.skills must be a non-negative integer.`);
+  }
+  const listed = Object.keys(skills).length;
+  if (counts.skills !== listed) {
+    malformed(`${label}.counts.skills is ${counts.skills}, but ${listed} skill(s) are listed.`);
+  }
+  const claimed = SKILLS_DIGEST.exec(record3.sourceDigest)[1];
+  const actual = arborIdentitySkillsDigest(skills).slice("sha256:".length);
+  if (claimed !== actual) {
+    malformed(`${label}.sourceDigest does not match its skills (sha256:${actual}); the pins are not the ones the Tree stamped.`);
   }
 }
 
@@ -17488,7 +17644,7 @@ function readDirection(resolveDirection, conclusive) {
 }
 function readMember(member, matchesConditions) {
   const report = member.report;
-  const source = report.join === "content-pinned" ? report.claims : [];
+  const source = report.join === "content-pinned" || report.join === "behavior-equivalent" ? report.claims : [];
   const claims = source.map((claim) => {
     const governed2 = claim.interpretationSource !== null;
     return {
@@ -17611,6 +17767,10 @@ function roles(members) {
 function arborSubjectLines(report) {
   const lines2 = [`  Arbor: ${report.note}`];
   for (const claim of report.claims) lines2.push(`  Arbor claim: ${claimLine(claim)}`);
+  for (const withheld of report.withheldClaims ?? []) {
+    if (withheld.facet !== "human-led") continue;
+    lines2.push(`  Arbor claim NOT APPLIED: ${withheldClaimLine(withheld)}`);
+  }
   for (const interaction of report.interactions) {
     lines2.push(`  Arbor edge: ${interactionLine(interaction)}`);
   }
@@ -17622,6 +17782,9 @@ function arborSubjectLines(report) {
 function claimLine(claim) {
   const governance = claim.interpretationSource === null ? "no governed interpretation (support is the declaration's own state)" : `governed interpretation ${short(claim.interpretationSource)}`;
   return `${claim.facet} \xB7 support ${claim.support} \xB7 ONLY UNDER: ${claim.conditions} \xB7 ${governance} \xB7 declaration ${short(claim.declarationSource)}` + (claim.benchmarkSources.length > 0 ? ` \xB7 ${claim.benchmarkSources.length} benchmark receipt(s), which are observations and never verdicts` : "");
+}
+function withheldClaimLine(withheld) {
+  return `${withheld.facet} claim ${withheld.claimId} (support ${withheld.support}, ONLY UNDER: ${withheld.conditions}) is published for ${withheld.subject.id} but was not applied here: ${withheld.detail}. It does not restrict this skill on this path; nothing enforced it.`;
 }
 function interactionLine(interaction) {
   const { edge, direction, counterpart, counterpartPin } = interaction;
@@ -17638,14 +17801,14 @@ import { stat as stat4 } from "node:fs/promises";
 import { join as join6 } from "node:path";
 
 // packages/skill-summon/src/data/arbor-source.ts
-import { createHash as createHash7 } from "node:crypto";
+import { createHash as createHash8 } from "node:crypto";
 import { lstat as lstat8 } from "node:fs/promises";
 import { dirname as dirname4, join as join5, isAbsolute as isAbsolute2, relative, sep } from "node:path";
 import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // packages/skill-summon/src/data/arbor-identity-source.ts
-import { createHash as createHash5 } from "node:crypto";
-import { dirname, join as join3 } from "node:path";
+import { createHash as createHash6 } from "node:crypto";
+import { basename, dirname, join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // packages/skill-summon/src/data/confined-file.ts
@@ -17654,7 +17817,7 @@ import { open as open4 } from "node:fs/promises";
 import { resolve as resolve2 } from "node:path";
 
 // packages/skill-summon/src/summon/session.ts
-import { createHash as createHash4, randomUUID as randomUUID2 } from "node:crypto";
+import { createHash as createHash5, randomUUID as randomUUID2 } from "node:crypto";
 import { constants as constants4, realpathSync } from "node:fs";
 import {
   lstat as lstat3,
@@ -17672,13 +17835,13 @@ import { tmpdir } from "node:os";
 import path3 from "node:path";
 
 // packages/skill-summon/src/ultra/store.ts
-import { createHash as createHash3, randomUUID } from "node:crypto";
+import { createHash as createHash4, randomUUID } from "node:crypto";
 import { constants as constants3 } from "node:fs";
 import { lstat as lstat2, mkdir as mkdir2, open as open2, rename, rm as rm2 } from "node:fs/promises";
 import path2 from "node:path";
 
 // packages/skill-summon/src/summon/session-ownership.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { constants as constants2 } from "node:fs";
 import {
   lstat,
@@ -17706,7 +17869,7 @@ function sessionClaimDir(tempRoot) {
   return path.join(tempRoot, sessionClaimDirName());
 }
 function sessionClaimKey(realSessionRoot) {
-  return createHash2("sha256").update(SESSION_CLAIM_KEY_DOMAIN).update(realSessionRoot, "utf8").digest("hex");
+  return createHash3("sha256").update(SESSION_CLAIM_KEY_DOMAIN).update(realSessionRoot, "utf8").digest("hex");
 }
 function isWithin(parent, child) {
   const relative2 = path.relative(parent, child);
@@ -18114,7 +18277,7 @@ async function loadUltra(root) {
     return { ...empty, exists: true, corrupted: error2 instanceof Error ? error2.message : String(error2) };
   }
   if (raw === null || raw.length === 0) return empty;
-  const recordSha256 = createHash3("sha256").update(raw).digest("hex");
+  const recordSha256 = createHash4("sha256").update(raw).digest("hex");
   const events = [];
   try {
     for (const line of raw.split("\n")) {
@@ -18777,7 +18940,7 @@ function sessionIndexDir(tempRoot) {
   return path3.join(tempRoot, sessionIndexDirName());
 }
 function harnessSessionIndexKey(harnessSessionId) {
-  return createHash4("sha256").update("skill-summon-harness-session-v1\0").update(harnessSessionId, "utf8").digest("hex");
+  return createHash5("sha256").update("skill-summon-harness-session-v1\0").update(harnessSessionId, "utf8").digest("hex");
 }
 async function assertConfinedIndexDir(tempRoot, indexDir) {
   await assertConfinedPrivateMetadataDir(
@@ -19551,40 +19714,103 @@ function darwinAlias(value) {
 
 // packages/skill-summon/src/data/arbor-identity-source.ts
 var IDENTITY_RELATIVE_PATH = join3("plugins", "skill-heaven", "data", "arbor-identity.json");
+var VENDORED_IDENTITY_PROVENANCE_SCHEMA = "skill-heaven.vendored-arbor-identity/v1";
+function missingIdentity(location, problem = null) {
+  return { state: "missing", context: null, problem, sha256: null, location, provenance: null };
+}
+function classifyArborIdentityBytes(bytes, location, label = "Tree-published Arbor identity") {
+  const digest = createHash6("sha256").update(bytes).digest("hex");
+  const parsed = parseArborIdentityBytes(bytes, label);
+  return parsed.ok ? { state: "loaded", context: parsed.context, problem: null, sha256: digest, location, provenance: null } : { state: parsed.state, context: null, problem: parsed.problem, sha256: digest, location, provenance: null };
+}
+function identityFromRecord(record3) {
+  switch (record3.status) {
+    case "fetched":
+      return classifyArborIdentityBytes(record3.raw, record3.url);
+    case "not-published":
+      return missingIdentity(
+        record3.url,
+        record3.httpStatus === 404 ? "the Tree does not publish an identity at this URL (404)" : `the identity request returned HTTP ${record3.httpStatus}`
+      );
+    case "unreachable":
+      return missingIdentity(record3.url, "the identity could not be fetched (network error or timeout)");
+  }
+}
 var cached2;
 function loadArborIdentityContext() {
   cached2 ??= readIdentityFromDisk();
   return cached2;
 }
+function vendoredProvenancePath(identityPath) {
+  return join3(dirname(identityPath), basename(identityPath).replace(/\.json$/u, "") + ".provenance.json");
+}
 async function readArborIdentityFile(path14) {
   const directory = dirname(path14);
+  let bytes;
   try {
-    const bytes = await readConfinedFile(directory, path14);
-    const digest = createHash5("sha256").update(bytes).digest("hex");
-    let parsed;
-    try {
-      parsed = JSON.parse(bytes.toString("utf8"));
-    } catch (error2) {
-      return { context: null, problem: describe2(error2), sha256: digest };
-    }
-    try {
-      assertArborIdentityContext(parsed);
-    } catch (error2) {
-      return { context: null, problem: describe2(error2), sha256: digest };
-    }
-    return { context: parsed, problem: null, sha256: digest };
+    bytes = await readConfinedFile(directory, path14);
   } catch (error2) {
     const code = error2.code;
-    if (code === "ENOENT" || code === "ENOTDIR") return absent();
-    return { context: null, problem: describe2(error2), sha256: null };
+    if (code === "ENOENT" || code === "ENOTDIR") return missingIdentity(path14);
+    return { ...missingIdentity(path14, describe2(error2)), state: "malformed" };
   }
+  const load = classifyArborIdentityBytes(bytes, path14);
+  let receiptBytes;
+  try {
+    receiptBytes = await readConfinedFile(directory, vendoredProvenancePath(path14));
+  } catch (error2) {
+    const code = error2.code;
+    if (code !== "ENOENT" && code !== "ENOTDIR") {
+      return reject(load, `the vendoring receipt could not be read: ${describe2(error2)}`);
+    }
+  }
+  if (receiptBytes === void 0) return load;
+  let receipt;
+  try {
+    receipt = JSON.parse(receiptBytes.toString("utf8"));
+  } catch {
+    return reject(load, "the vendoring receipt is not valid JSON");
+  }
+  const problem = checkReceipt(receipt, load);
+  if (problem !== null) return reject(load, problem);
+  return { ...load, provenance: receipt };
+}
+function checkReceipt(value, load) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return "the vendoring receipt is not a JSON object";
+  }
+  const receipt = value;
+  if (receipt.schema !== VENDORED_IDENTITY_PROVENANCE_SCHEMA) {
+    return `the vendoring receipt is not ${VENDORED_IDENTITY_PROVENANCE_SCHEMA}`;
+  }
+  for (const key of ["sourceUrl", "upstream", "path", "sourceRevision", "capturedAt"]) {
+    if (typeof receipt[key] !== "string" || receipt[key].length === 0) {
+      return `the vendoring receipt's ${key} must be a non-empty string`;
+    }
+  }
+  if (receipt.commit !== null && (typeof receipt.commit !== "string" || !/^[a-f0-9]{40}$/u.test(receipt.commit))) {
+    return "the vendoring receipt's commit must be a 40-character commit id or null";
+  }
+  if (typeof receipt.sha256 !== "string" || !/^[a-f0-9]{64}$/u.test(receipt.sha256)) {
+    return "the vendoring receipt's sha256 must be a sha256 digest";
+  }
+  if (receipt.sha256 !== load.sha256) {
+    return `the vendored bytes hash to ${load.sha256}, but their receipt records ${receipt.sha256}`;
+  }
+  if (load.context !== null && receipt.sourceRevision !== load.context.sourceRevision) {
+    return `the vendoring receipt names sourceRevision ${String(receipt.sourceRevision)}, the identity ${load.context.sourceRevision}`;
+  }
+  return null;
+}
+function reject(load, problem) {
+  return { ...load, state: "malformed", context: null, problem, provenance: null };
 }
 async function readIdentityFromDisk() {
   for (const candidate of candidatePaths()) {
     const load = await readArborIdentityFile(candidate);
-    if (load.context !== null || load.problem !== null) return load;
+    if (load.state !== "missing") return load;
   }
-  return absent();
+  return missingIdentity(null, "no bundled Tree-published identity is shipped with this build");
 }
 function candidatePaths() {
   const configured = process.env.ARBOR_IDENTITY_PATH?.trim();
@@ -19599,9 +19825,6 @@ function candidatePaths() {
     directory = parent;
   }
   return paths;
-}
-function absent() {
-  return { context: null, problem: null, sha256: null };
 }
 function describe2(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
@@ -24852,7 +25075,7 @@ import {
 import path8 from "node:path";
 
 // packages/skill-summon/src/summon/payload-cache.ts
-import { createHash as createHash6, randomUUID as randomUUID3 } from "node:crypto";
+import { createHash as createHash7, randomUUID as randomUUID3 } from "node:crypto";
 import {
   cp,
   lstat as lstat6,
@@ -25002,7 +25225,7 @@ function payloadCacheMaxBytes(env = process.env) {
   return Math.floor(megabytes * 1024 ** 2);
 }
 function cacheKey(identity) {
-  return createHash6("sha256").update(
+  return createHash7("sha256").update(
     JSON.stringify([identity.repoUrl, identity.commit, identity.subpath])
   ).digest("hex");
 }
@@ -25096,14 +25319,14 @@ var TreeCache = class {
       return void 0;
     }
   }
-  async writeArborPublication(documents, source, identity = null) {
+  async writeArborPublication(documents, source, identityRecord = null) {
     if (this.maxBytes === 0) return false;
     const payload = {
       schema: ARBOR_CACHE_SCHEMA,
       cachedAt: this.#now().toISOString(),
       source,
       documents,
-      ...identity ? { identity } : {}
+      ...identityRecord ? { identityRecord } : {}
     };
     return await this.#writeAtomic(
       ARBOR_CACHE_FILE,
@@ -25125,11 +25348,7 @@ var TreeCache = class {
       }
       if (!isValidArborDocuments(parsed.documents)) return void 0;
       const publication = readArborPublication(parsed.documents);
-      let identity = null;
-      if (parsed.identity !== void 0 && parsed.identity !== null) {
-        assertArborIdentityContext(parsed.identity, "Cached Arbor identity");
-        identity = parsed.identity;
-      }
+      const identity = cachedIdentity(parsed);
       return {
         cachedAt: parsed.cachedAt,
         source: parsed.source,
@@ -25412,6 +25631,27 @@ function isPlainObject2(value) {
 function isValidIsoTimestamp(value) {
   return typeof value === "string" && value.length > 0 && Number.isFinite(Date.parse(value));
 }
+function cachedIdentity(entry) {
+  const location = "persisted tree-cache";
+  const record3 = entry.identityRecord;
+  if (isPlainObject2(record3) && typeof record3.url === "string") {
+    if (record3.status === "fetched" && typeof record3.raw === "string") {
+      return { ...identityFromRecord({ status: "fetched", url: record3.url, raw: record3.raw }), location: `${location} (${record3.url})` };
+    }
+    if (record3.status === "not-published" && typeof record3.httpStatus === "number") {
+      return { ...identityFromRecord({ status: "not-published", url: record3.url, httpStatus: record3.httpStatus }), location: `${location} (${record3.url})` };
+    }
+    if (record3.status === "unreachable") {
+      return { ...identityFromRecord({ status: "unreachable", url: record3.url }), location: `${location} (${record3.url})` };
+    }
+    return { ...missingIdentity(location, "the cached identity record does not conform"), state: "malformed" };
+  }
+  if (entry.identity !== void 0 && entry.identity !== null) {
+    const parsed = parseArborIdentity(entry.identity, "Cached Arbor identity");
+    return parsed.ok ? { state: "loaded", context: parsed.context, problem: null, sha256: null, location, provenance: null } : { state: parsed.state, context: null, problem: parsed.problem, sha256: null, location, provenance: null };
+  }
+  return missingIdentity(location, "the cached publication was stored without an identity");
+}
 function isValidArborDocuments(value) {
   if (!isPlainObject2(value)) return false;
   if (!("runtimeIndex" in value) || !("edgeIndex" in value)) return false;
@@ -25572,6 +25812,18 @@ function parseTreeTimeoutMs(env = process.env) {
   return Math.floor(parsed);
 }
 async function fetchJsonWithTimeout(url, fetchFn, timeoutMs) {
+  const fetched = await fetchTextWithTimeout(url, fetchFn, timeoutMs);
+  if (fetched === null || fetched.status === 404) {
+    return fetched === null ? null : { status: 404, raw: "", json: void 0 };
+  }
+  if (fetched.status < 200 || fetched.status >= 300) return null;
+  try {
+    return { status: fetched.status, raw: fetched.raw, json: JSON.parse(fetched.raw) };
+  } catch {
+    return null;
+  }
+}
+async function fetchTextWithTimeout(url, fetchFn, timeoutMs) {
   const controller = new AbortController();
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const onAbort = () => controller.abort();
@@ -25585,18 +25837,13 @@ async function fetchJsonWithTimeout(url, fetchFn, timeoutMs) {
           signal: controller.signal
         });
         if (!response) return null;
-        if (response.status === 404) {
-          return { status: 404, raw: "", json: void 0 };
-        }
-        if (!response.ok) return null;
-        const raw = await response.text();
-        const json = JSON.parse(raw);
-        return { status: response.status, raw, json };
+        if (!response.ok) return { status: response.status, raw: "" };
+        return { status: response.status, raw: await response.text() };
       })(),
-      new Promise((_, reject) => {
+      new Promise((_, reject2) => {
         timer = setTimeout(() => {
           controller.abort();
-          reject(new Error(`Timed out after ${timeoutMs}ms fetching ${url}`));
+          reject2(new Error(`Timed out after ${timeoutMs}ms fetching ${url}`));
         }, timeoutMs);
       })
     ]);
@@ -25918,7 +26165,7 @@ async function readConfinedJson(root, relativePath, problems) {
   const target = join5(root, relativePath);
   try {
     const bytes = await readConfinedFile(root, target);
-    const digest = createHash7("sha256").update(bytes).digest("hex");
+    const digest = createHash8("sha256").update(bytes).digest("hex");
     try {
       return { value: JSON.parse(bytes.toString("utf8")), sha256: digest };
     } catch {
@@ -25941,12 +26188,12 @@ async function verifyProvenance(root, expected, digests, problems) {
     });
     return { provenance: null, rejected: false };
   }
-  const reject = (detail) => {
+  const reject2 = (detail) => {
     problems.push({ where: PROVENANCE_FILE, detail });
     return { provenance: null, rejected: true };
   };
   if (file.value === null || typeof file.value !== "object" || Array.isArray(file.value)) {
-    return reject("provenance record is not a JSON object");
+    return reject2("provenance record is not a JSON object");
   }
   const record3 = file.value;
   const upstream = record3.upstream;
@@ -25954,32 +26201,32 @@ async function verifyProvenance(root, expected, digests, problems) {
   const path14 = record3.path;
   const capturedAt = record3.capturedAt;
   if (typeof upstream !== "string" || upstream.length === 0) {
-    return reject("provenance.upstream must be a non-empty string");
+    return reject2("provenance.upstream must be a non-empty string");
   }
   if (typeof commit !== "string" || !/^[a-f0-9]{40}$/u.test(commit)) {
-    return reject("provenance.commit must be a 40-character commit id");
+    return reject2("provenance.commit must be a 40-character commit id");
   }
   if (typeof path14 !== "string" || path14.length === 0) {
-    return reject("provenance.path must be a non-empty string");
+    return reject2("provenance.path must be a non-empty string");
   }
   if (typeof capturedAt !== "string" || capturedAt.length === 0) {
-    return reject("provenance.capturedAt must be a non-empty string");
+    return reject2("provenance.capturedAt must be a non-empty string");
   }
   if (!record3.files || typeof record3.files !== "object" || Array.isArray(record3.files)) {
-    return reject("provenance.files must be an object of path -> sha256");
+    return reject2("provenance.files must be an object of path -> sha256");
   }
   const declared = /* @__PURE__ */ new Map();
   for (const [rawPath, digest] of Object.entries(record3.files)) {
     if (typeof digest !== "string" || !/^[a-f0-9]{64}$/u.test(digest)) {
-      return reject(`provenance.files['${rawPath}'] must be a sha256 digest`);
+      return reject2(`provenance.files['${rawPath}'] must be a sha256 digest`);
     }
     const normalized = normalizeRelative(rawPath);
     if (normalized === null) {
-      return reject(`provenance.files['${rawPath}'] escapes the publication directory`);
+      return reject2(`provenance.files['${rawPath}'] escapes the publication directory`);
     }
     const existing = declared.get(normalized);
     if (existing !== void 0) {
-      return reject(
+      return reject2(
         existing === digest ? `provenance.files lists '${normalized}' more than once` : `provenance.files gives conflicting digests for '${normalized}'`
       );
     }
@@ -25987,23 +26234,23 @@ async function verifyProvenance(root, expected, digests, problems) {
   }
   for (const [relativePath, digest] of declared) {
     if (!expected.has(relativePath)) {
-      return reject(
+      return reject2(
         `provenance.files declares '${relativePath}', which is not part of this publication`
       );
     }
     const actual = digests.get(relativePath);
     if (actual === void 0) {
-      return reject(`provenance.files declares '${relativePath}', which could not be read`);
+      return reject2(`provenance.files declares '${relativePath}', which could not be read`);
     }
     if (actual !== digest) {
-      return reject(
+      return reject2(
         `'${relativePath}' hashes to ${actual}, but the provenance record claims ${digest}`
       );
     }
   }
   for (const relativePath of expected) {
     if (!declared.has(relativePath)) {
-      return reject(`provenance.files does not cover '${relativePath}'`);
+      return reject2(`provenance.files does not cover '${relativePath}'`);
     }
   }
   return {
@@ -26021,8 +26268,9 @@ function normalizeRelative(value) {
 function describe3(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
-async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ new Date(), corpusSource = index.source, options = {}) {
+async function loadLocalTreeArbor(treeRoot) {
   const arborDir = join5(treeRoot, "docs", "graph", "arbor");
+  const identityPath = join5(treeRoot, ...ARBOR_IDENTITY_TREE_PATH.split("/"));
   const traversalCheck = await checkRegularDirectoryChain(treeRoot, [
     "docs",
     "graph",
@@ -26031,7 +26279,7 @@ async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ n
   if (traversalCheck === "missing") {
     return {
       publication: unavailableArborPublication(),
-      identity: { context: null, problem: null, sha256: null }
+      identity: missingIdentity(identityPath)
     };
   }
   if (traversalCheck === "invalid") {
@@ -26045,80 +26293,26 @@ async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ n
         ]),
         state: "unreadable"
       },
-      identity: { context: null, problem: null, sha256: null }
+      identity: missingIdentity(identityPath)
     };
   }
   const publication = await readArborPublicationDir(arborDir);
-  if (publication.state !== "loaded") {
-    return {
-      publication,
-      identity: { context: null, problem: null, sha256: null }
-    };
-  }
-  const verifiedLocalIndex = await readVerifiedLocalCheckoutIndex(
-    treeRoot,
-    index,
-    options.trustedLocalIndex === true
-  );
-  const revision = verifiedLocalIndex ? resolvePinRevision(verifiedLocalIndex) : null;
-  if (!revision || !verifiedLocalIndex) {
-    return {
-      publication,
-      identity: { context: null, problem: null, sha256: null }
-    };
-  }
-  const docById = new Map(verifiedLocalIndex.docs.map((doc) => [doc.id, doc]));
-  const skills = /* @__PURE__ */ Object.create(null);
-  let resolvedCount = 0;
-  let unresolvedCount = 0;
-  for (const subject of publication.subjects) {
-    if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u.test(subject.id)) {
-      unresolvedCount++;
-      continue;
+  return { publication, identity: await readLocalTreeIdentity(treeRoot, identityPath) };
+}
+async function readLocalTreeIdentity(treeRoot, identityPath) {
+  try {
+    const bytes = await readConfinedFile(treeRoot, identityPath);
+    return classifyArborIdentityBytes(bytes, identityPath, "Local Tree Arbor identity");
+  } catch (error2) {
+    const code = error2.code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return missingIdentity(
+        identityPath,
+        "this Tree checkout publishes no docs/graph/arbor/identity.json (a build before the identity artifact); no pin is derived in its place"
+      );
     }
-    const parts = subject.id.split("/");
-    const canonicalPath = `registry/named/${parts[0]}/${parts[1]}.md`;
-    const filePath = join5(treeRoot, "registry", "named", parts[0], `${parts[1]}.md`);
-    try {
-      const bytes = await readConfinedFile(treeRoot, filePath);
-      const contentSha2562 = createHash7("sha256").update(bytes).digest("hex");
-      const doc = docById.get(subject.id);
-      const sourceUrl = doc?.links.github ?? extractNamedMdGithubUrl(bytes.toString("utf8")) ?? null;
-      skills[subject.id] = {
-        contentSha256: contentSha2562,
-        sourceUrl,
-        canonicalPath
-      };
-      resolvedCount++;
-    } catch {
-      unresolvedCount++;
-    }
+    return { ...missingIdentity(identityPath, describe3(error2)), state: "malformed" };
   }
-  const context = {
-    schema: "skill-heaven.arbor-identity-context/v1",
-    upstream: "https://github.com/gaia-research/gaia-skill-tree",
-    commit: revision,
-    corpusSource,
-    derivation: "sha256 of confined local Tree registry/named/<id>.md bytes",
-    routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
-    capturedAt: now().toISOString(),
-    counts: {
-      indexed: verifiedLocalIndex.docs.length,
-      resolved: resolvedCount,
-      unresolved: unresolvedCount
-    },
-    skills
-  };
-  assertArborIdentityContext(context, "Local Tree Arbor identity");
-  const digest = createHash7("sha256").update(JSON.stringify(context)).digest("hex");
-  return {
-    publication,
-    identity: {
-      context,
-      problem: null,
-      sha256: digest
-    }
-  };
 }
 async function resolveArborForIndex(resolved, options = {}) {
   if (options.offlineBundledOnly) {
@@ -26133,20 +26327,14 @@ async function resolveArborForIndex(resolved, options = {}) {
   const isDefaultCanonicalSource = resolved.canonicalTree !== false && (sameSource(resolved.source, DEFAULT_SKILL_SOURCE) || sameSource(resolved.source, treeBaseUrl));
   if (!isDefaultCanonicalSource) {
     if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
-      const local = await loadLocalTreeArbor(
-        resolved.localTreeRoot,
-        resolved.index,
-        options.now,
-        resolved.source,
-        { trustedLocalIndex: true }
-      );
+      const local = await loadLocalTreeArbor(resolved.localTreeRoot);
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
       }
     }
     return {
       publication: await loadArborPublication(),
-      identity: { context: null, problem: null, sha256: null },
+      identity: missingIdentity(null, "not consulted: this corpus is not the canonical Tree"),
       readPath: resolved.readPath ?? "explicit-source"
     };
   }
@@ -26169,14 +26357,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     const localTreePath = resolved.localTreeRoot ?? (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
     if (!localTreePath) return null;
     try {
-      const trustedLocalIndex = resolved.readPath === "local-tree" && resolved.localTreeRoot !== void 0 && resolved.localTreeRoot === localTreePath;
-      const local = await loadLocalTreeArbor(
-        localTreePath,
-        resolved.index,
-        now,
-        resolved.source,
-        { trustedLocalIndex }
-      );
+      const local = await loadLocalTreeArbor(localTreePath);
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
       }
@@ -26190,11 +26371,7 @@ async function resolveArborForIndex(resolved, options = {}) {
       if (cached4 && (sameSource(cached4.source, treeBaseUrl) || sameSource(cached4.source, DEFAULT_SKILL_SOURCE)) && cached4.publication.state === "loaded") {
         return {
           publication: cached4.publication,
-          identity: cached4.identity ? {
-            context: cached4.identity,
-            problem: null,
-            sha256: createHash7("sha256").update(JSON.stringify(cached4.identity)).digest("hex")
-          } : { context: null, problem: null, sha256: null },
+          identity: cached4.identity,
           readPath: "persisted-cache"
         };
       }
@@ -26262,17 +26439,10 @@ async function fetchLiveArborPublication(baseUrl, options) {
     }
   } catch {
   }
-  const identityRes = await fetchJsonWithTimeout(`${arborBase}/identity.json`, fetchFn, timeoutMs);
-  let identity = { context: null, problem: null, sha256: null };
-  if (identityRes && identityRes.status === 200) {
-    const digest = createHash7("sha256").update(identityRes.raw).digest("hex");
-    try {
-      assertArborIdentityContext(identityRes.json, "Live Tree Arbor identity");
-      identity = { context: identityRes.json, problem: null, sha256: digest };
-    } catch (error2) {
-      identity = { context: null, problem: describe3(error2), sha256: digest };
-    }
-  }
+  const identityUrl = `${baseUrl}${ARBOR_IDENTITY_URL_PATH}`;
+  const identityRes = await fetchTextWithTimeout(identityUrl, fetchFn, timeoutMs);
+  const identityRecord = identityRes === null ? { status: "unreachable", url: identityUrl } : identityRes.status >= 200 && identityRes.status < 300 ? { status: "fetched", url: identityUrl, raw: identityRes.raw } : { status: "not-published", url: identityUrl, httpStatus: identityRes.status };
+  const identity = identityFromRecord(identityRecord);
   const documents = {
     provenance: null,
     runtimeIndex: runtimeIndexRes.json,
@@ -26282,20 +26452,8 @@ async function fetchLiveArborPublication(baseUrl, options) {
   const publication = readArborPublication(documents);
   const fullPublication = problems.length === 0 ? publication : { ...publication, problems: [...publication.problems, ...problems] };
   if (fullPublication.state !== "loaded") return null;
-  await cache.writeArborPublication(documents, baseUrl, identity.context).catch(() => false);
+  await cache.writeArborPublication(documents, baseUrl, identityRecord).catch(() => false);
   return { publication: fullPublication, identity };
-}
-function resolvePinRevision(index) {
-  if (typeof index.sourceRevision === "string" && /^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u.test(index.sourceRevision)) {
-    return index.sourceRevision;
-  }
-  if (/^sha256:[a-f0-9]{64}$/u.test(index.sourceDigest)) {
-    return index.sourceDigest;
-  }
-  if (/^[a-f0-9]{64}$/u.test(index.sourceDigest)) {
-    return `sha256:${index.sourceDigest}`;
-  }
-  return null;
 }
 async function checkRegularDirectoryChain(root, segments) {
   let rootStat;
@@ -26322,43 +26480,6 @@ async function checkRegularDirectoryChain(root, segments) {
     }
   }
   return "ok";
-}
-async function readVerifiedLocalCheckoutIndex(treeRoot, fallbackIndex, trustedLocalIndex) {
-  if (trustedLocalIndex) {
-    return fallbackIndex;
-  }
-  const indexPath = join5(treeRoot, "docs", "graph", "arbor", "skill-index.json");
-  try {
-    const raw = await readConfinedFile(treeRoot, indexPath);
-    const parsed = JSON.parse(raw.toString("utf8"));
-    assertSkillIndex(parsed);
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-function extractNamedMdGithubUrl(markdown) {
-  const lines2 = markdown.split(/\r?\n/u);
-  if (lines2[0]?.trim() !== "---") return null;
-  let inLinks = false;
-  for (let index = 1; index < lines2.length; index++) {
-    const line = lines2[index] ?? "";
-    if (line.trim() === "---") break;
-    if (/^links:\s*$/u.test(line)) {
-      inLinks = true;
-      continue;
-    }
-    if (inLinks) {
-      const match = /^\s+github:\s*(.+?)\s*$/u.exec(line);
-      if (match?.[1]) {
-        return match[1].replace(/^['"]|['"]$/gu, "").trim() || null;
-      }
-      if (/^[A-Za-z_]/u.test(line)) {
-        inLinks = false;
-      }
-    }
-  }
-  return null;
 }
 
 // packages/skill-summon/src/version.ts
@@ -27307,7 +27428,7 @@ function createConfiguredService(options = {}) {
           }
           const projectionSource = /^https?:\/\//u.test(configured) ? new HttpInstallabilitySource({ url: configured, ...options.fetchFn ? { fetchFn: options.fetchFn } : {} }) : new FileInstallabilitySource(localPath(configured));
           const identity = await loadArborIdentityContext();
-          const pins = identity.context !== null && sameSource(identity.context.corpusSource, context.source) && identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree" ? identity.context : null;
+          const pins = identity.context !== null && sameSource(identity.context.corpus, context.source) ? identity.context : null;
           const adapter = new GaiaInstallabilityAdapter({
             source: projectionSource,
             contextFor(skill) {
@@ -27346,22 +27467,36 @@ function localPath(value) {
 // packages/skill-summon/src/ultra/gate.ts
 function evaluateUltraGate(input) {
   const { card, requestPath } = input;
+  const disclosed = card.arborNotApplied !== void 0 && card.arborNotApplied.length > 0 ? { disclosures: card.arborNotApplied } : {};
   if (requestPath === "automatic") {
     if (card.lane === "human-led" && !input.humanLedAllowed.includes(card.skillId)) {
       return {
         allowed: false,
         code: "human-led",
-        reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`
+        reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`,
+        ...disclosed
       };
     }
     if (card.payloadUninspectable !== void 0) {
-      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
+      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.`, ...disclosed };
     }
     if (card.externalUnreviewedSource === true) {
-      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
+      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.`, ...disclosed };
     }
   }
-  return { allowed: true, planned: input.plannedSkills.includes(card.skillId) };
+  return { allowed: true, planned: input.plannedSkills.includes(card.skillId), ...disclosed };
+}
+function arborNotAppliedLines(skillId, arbor) {
+  const seen = /* @__PURE__ */ new Set();
+  const lines2 = [];
+  for (const withheld of arbor?.withheldClaims ?? []) {
+    if (withheld.facet !== "human-led") continue;
+    const line = `${skillId}: a human-led Arbor claim (${withheld.claimId}) is published for this skill but was NOT applied at this gate (${withheld.reason}: ${withheld.detail}). It did not restrict this decision, and no restriction from it is enforced.`;
+    if (seen.has(line)) continue;
+    seen.add(line);
+    lines2.push(line);
+  }
+  return lines2;
 }
 function isYamlTrue(value) {
   if (value === true) return true;
@@ -27429,6 +27564,7 @@ function resolveGateCard(params) {
     params.source,
     params.canonicalTree
   );
+  const arborNotApplied = arborNotAppliedLines(params.skillId, params.arbor);
   return Object.freeze({
     skillId: params.skillId,
     lane: classifyCardLane({
@@ -27437,7 +27573,8 @@ function resolveGateCard(params) {
       arbor: params.arbor
     }),
     ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {},
-    ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {}
+    ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {},
+    ...arborNotApplied.length > 0 ? { arborNotApplied } : {}
   });
 }
 
@@ -29064,10 +29201,10 @@ function normalizeZeroCut(raw) {
 var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is configured, which cuts every skill summon, including manual /summon and previews. Summoning is available again in a new session once zero_cuts is temporary (the user's plugin setting, or SKILL_HEAVEN_ZERO_CUTS for a claude-zero launch).";
 
 // packages/skill-summon/src/ultra/plan.ts
-import { createHash as createHash10 } from "node:crypto";
+import { createHash as createHash11 } from "node:crypto";
 
 // packages/skill-summon/src/summon/summon.ts
-import { createHash as createHash9 } from "node:crypto";
+import { createHash as createHash10 } from "node:crypto";
 import { lstat as lstat10, readFile as readFile6, readdir as readdir7, rm as rm8, stat as stat5 } from "node:fs/promises";
 import path12 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
@@ -29259,7 +29396,7 @@ function sessionComposition(publication, source, links, before, reportFor, addit
 }
 
 // packages/skill-summon/src/summon/materialize.ts
-import { createHash as createHash8 } from "node:crypto";
+import { createHash as createHash9 } from "node:crypto";
 import { cp as cp2, lstat as lstat9, readFile as readFile5, readdir as readdir6 } from "node:fs/promises";
 import path10 from "node:path";
 async function materializeSkillDir(sourceDir, destDir) {
@@ -29276,7 +29413,7 @@ async function materializeSkillDir(sourceDir, destDir) {
   await rejectSymlinks(destDir);
   const materializeSeconds = elapsedSeconds(startedAt);
   const skillContent = await readFile5(path10.join(destDir, "SKILL.md"));
-  const sha2563 = createHash8("sha256").update(skillContent).digest("hex");
+  const sha2563 = createHash9("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2563 };
 }
@@ -29422,7 +29559,7 @@ async function summon(service, session, {
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null])
   );
   const isCanonicalCorpus = resolved.canonicalTree ?? (resolved.origin === "committed" && Boolean(resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/")));
-  const canonicalIdentity = isCanonicalCorpus && resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") && resolved.index.sourceRevision !== void 0 && identity.context !== null && (identity.context.corpusSource === resolved.index.source || sameSource(identity.context.corpusSource, resolved.source)) && identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree" ? identity.context : null;
+  const canonicalIdentity = isCanonicalCorpus && resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") && resolved.index.sourceRevision !== void 0 && identityDescribesCorpus(identity, resolved) ? identity.context : null;
   const knownContentSha256 = /* @__PURE__ */ Object.create(null);
   for (const [skillId, sourceUrl] of linkById) {
     const pin = resolveArborIdentity(canonicalIdentity, {
@@ -29448,6 +29585,7 @@ async function summon(service, session, {
     return consumeArbor(publication, {
       skillId,
       contentSha256: resolution.pinned ? resolution.contentSha256 : null,
+      behavioralSha256: resolution.pinned ? resolution.entry.behavioralSha256 ?? null : null,
       canonicalSource: arbor.corpus.canonical,
       ...resolution.pinned ? {} : { identityNote: describeArborIdentityMiss(resolution.miss) },
       delivery
@@ -29709,6 +29847,79 @@ function readPathLabel(readPath) {
       return readPath;
   }
 }
+function identityDescribesCorpus(identity, resolved) {
+  return identity.context !== null && (identity.context.corpus === resolved.index.source || sameSource(identity.context.corpus, resolved.source) || sameSource(identity.context.corpus, resolved.index.source));
+}
+function identityDisclosure(identity, publication, resolved, canonical2, revision, pinnedSkills) {
+  const context = identity.context;
+  const matchesCorpusRevision = context !== null && revision !== null && context.sourceRevision === revision;
+  let subjectsBehaviorEquivalent = 0;
+  let subjectsStalePins = 0;
+  let subjectsMissingFromIdentity = 0;
+  if (context !== null) {
+    const publishedById = /* @__PURE__ */ new Map();
+    for (const subject of publication.subjects) {
+      const seen = publishedById.get(subject.id) ?? { pins: /* @__PURE__ */ new Set(), behavioral: /* @__PURE__ */ new Set() };
+      seen.pins.add(subject.contentSha256);
+      const behavioral = publication.runtimes.get(subjectKey(subject))?.applicability.behavioralSha256;
+      if (typeof behavioral === "string") seen.behavioral.add(behavioral);
+      publishedById.set(subject.id, seen);
+    }
+    for (const [id, seen] of publishedById) {
+      const entry = Object.hasOwn(context.skills, id) ? context.skills[id] : void 0;
+      if (entry === void 0) subjectsMissingFromIdentity++;
+      else if (seen.pins.has(entry.contentSha256)) continue;
+      else if (typeof entry.behavioralSha256 === "string" && seen.behavioral.has(entry.behavioralSha256)) subjectsBehaviorEquivalent++;
+      else subjectsStalePins++;
+    }
+  }
+  let state;
+  let note;
+  if (!canonical2) {
+    state = "not-applicable";
+    note = "not consulted: these candidates are outside the canonical corpus the Tree-published identity describes.";
+  } else if (identity.state !== "loaded" || context === null) {
+    state = identity.state === "loaded" ? "missing" : identity.state;
+    note = `${capitalize(describeArborIdentityState(state))}.`;
+  } else if (!identityDescribesCorpus(identity, resolved)) {
+    state = "stale";
+    note = `The Tree-published identity describes corpus ${context.corpus}, not ${resolved.source}, so no content pin was used.`;
+  } else if (!matchesCorpusRevision) {
+    state = "stale";
+    note = `The Tree-published identity is at ${context.sourceRevision}, but this corpus was built at ${revision ?? "an unpublished revision"}; a hash from another revision describes other bytes, so no content pin was used.`;
+  } else {
+    state = "loaded";
+    note = `${pinnedSkills} canonical content pin(s) from the Tree-published identity at ${context.sourceRevision}, the revision this corpus was built from.`;
+    const parts = [];
+    if (subjectsBehaviorEquivalent > 0) {
+      parts.push(`${subjectsBehaviorEquivalent} published Arbor subject(s) are pinned at bytes that differ only in non-behavioral fields and are read as behavior-equivalent`);
+    }
+    if (subjectsStalePins > 0) {
+      parts.push(`${subjectsStalePins} carry STALE pins (other bytes, no behavioral equivalence shown) and are refused`);
+    }
+    if (subjectsMissingFromIdentity > 0) {
+      parts.push(`${subjectsMissingFromIdentity} have no entry in the identity (missing subjects) and are refused`);
+    }
+    if (parts.length > 0) note += ` Of the published Arbor subjects, ${parts.join("; ")}.`;
+  }
+  return {
+    state,
+    commit: context?.sourceRevision ?? null,
+    matchesCorpusRevision,
+    subjectsBehaviorEquivalent,
+    subjectsStalePins,
+    subjectsMissingFromIdentity,
+    pinnedSkills,
+    sha256: identity.sha256,
+    location: identity.location,
+    vendored: identity.provenance,
+    problem: identity.problem,
+    note
+  };
+}
+function capitalize(text) {
+  return text.length === 0 ? text : `${text[0].toUpperCase()}${text.slice(1)}`;
+}
 function summonArborDisclosure(publication, resolved, identity, pinnedSkills, arborReadPath) {
   const base = describeArborPublication(publication);
   const workflow = resolved.index.sourceWorkflow;
@@ -29724,21 +29935,15 @@ function summonArborDisclosure(publication, resolved, identity, pinnedSkills, ar
   } else if (arborReadPath !== void 0 && resolved.readPath !== void 0 && TREE_READ_PATHS.has(arborReadPath) && TREE_READ_PATHS.has(resolved.readPath) && arborReadPath !== resolved.readPath) {
     note += ` The retrieval corpus came from ${readPathLabel(resolved.readPath)} but the Arbor publication from ${readPathLabel(arborReadPath)}, so the two may describe different upstream revisions; a shared id across the two is not evidence of shared content.`;
   }
-  const identityMatches = identity.context !== null && revision !== null && identity.context.commit === revision;
-  if (canonical2 && !identityMatches) {
-    note += identity.context === null ? " No canonical identity context is available, so no candidate's content pin could be proven." : " The canonical identity context is pinned at a different Tree revision than this corpus, so no content pin was used.";
+  const identityReport = identityDisclosure(identity, publication, resolved, canonical2, revision, pinnedSkills);
+  if (canonical2 && identityReport.state !== "loaded") {
+    note += ` Arbor identity ${identityReport.state.toUpperCase()}: ${identityReport.note}`;
   }
   return {
     ...base,
     note,
     corpus: { source: resolved.source, revision, canonical: canonical2, sameUpstreamRevision },
-    identity: {
-      commit: identity.context?.commit ?? null,
-      matchesCorpusRevision: identityMatches,
-      pinnedSkills,
-      sha256: identity.sha256,
-      problem: identity.problem
-    }
+    identity: identityReport
   };
 }
 function disclosureById(decision, query) {
@@ -30533,7 +30738,7 @@ async function snapshotLocalSkillDirectory(confinedRoot, skillDir) {
       error: errorMessage7(error2)
     };
   }
-  const hash = createHash9("sha256");
+  const hash = createHash10("sha256");
   let skillMdText;
   try {
     async function walk(currentDir, relPrefix) {
@@ -30677,14 +30882,16 @@ async function reconnoitre(service, session, queries) {
       id: c.id,
       name: c.name,
       lane: classifyCardLane({ doc: docs.get(c.id) ?? null, arbor: c.arbor }),
-      about: short2(c.description)
+      about: short2(c.description),
+      ...arborNotAppliedLines(c.id, c.arbor).length > 0 ? { humanLedClaimNotApplied: true } : {}
     }));
     const alternatives = (outcome.alternatives ?? []).filter((a) => !a.withheld && !admitted.some((c) => c.id === a.id)).map((a) => ({
       id: a.id,
       name: a.name,
       lane: classifyCardLane({ doc: docs.get(a.id) ?? null, arbor: a.arbor }),
       about: short2(a.about),
-      ...a.admitted ? {} : { notAdmitted: true }
+      ...a.admitted ? {} : { notAdmitted: true },
+      ...arborNotAppliedLines(a.id, a.arbor).length > 0 ? { humanLedClaimNotApplied: true } : {}
     }));
     const cards = [...admitted, ...alternatives].slice(0, RECON_CARDS);
     results.push({ phase, query, cards });
@@ -30777,10 +30984,10 @@ function buildPlan(input, recon, notes, known) {
   };
 }
 function planSha256(plan) {
-  return createHash10("sha256").update(JSON.stringify(plan)).digest("hex");
+  return createHash11("sha256").update(JSON.stringify(plan)).digest("hex");
 }
 function reconLines(recon) {
-  return recon.map((r) => `- phase ${r.phase}, "${short2(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane}${c.notAdmitted ? ", not admitted" : ""})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`).join("\n");
+  return recon.map((r) => `- phase ${r.phase}, "${short2(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane}${c.notAdmitted ? ", not admitted" : ""}${c.humanLedClaimNotApplied ? ", a human-led Arbor claim exists but was not applied" : ""})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`).join("\n");
 }
 
 // packages/skill-summon/src/ultra/tool.ts
@@ -31654,9 +31861,9 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve3, reject) => {
+    return new Promise((resolve3, reject2) => {
       const earlyReject = (error2) => {
-        reject(error2);
+        reject2(error2);
       };
       if (!this._transport) {
         earlyReject(new Error("Not connected"));
@@ -31718,24 +31925,24 @@ var Protocol = class {
           }
         }, { relatedRequestId, resumptionToken, onresumptiontoken }).catch((error3) => this._onerror(new Error(`Failed to send cancellation: ${error3}`)));
         const error2 = reason instanceof McpError ? reason : new McpError(ErrorCode.RequestTimeout, String(reason));
-        reject(error2);
+        reject2(error2);
       };
       this._responseHandlers.set(messageId, (response) => {
         if (options?.signal?.aborted) {
           return;
         }
         if (response instanceof Error) {
-          return reject(response);
+          return reject2(response);
         }
         try {
           const parseResult = safeParse3(resultSchema, response.result);
           if (!parseResult.success) {
-            reject(parseResult.error);
+            reject2(parseResult.error);
           } else {
             resolve3(parseResult.data);
           }
         } catch (error2) {
-          reject(error2);
+          reject2(error2);
         }
       });
       options?.signal?.addEventListener("abort", () => {
@@ -31761,12 +31968,12 @@ var Protocol = class {
           timestamp: Date.now()
         }).catch((error2) => {
           this._cleanupTimeout(messageId);
-          reject(error2);
+          reject2(error2);
         });
       } else {
         this._transport.send(jsonrpcRequest, { relatedRequestId, resumptionToken, onresumptiontoken }).catch((error2) => {
           this._cleanupTimeout(messageId);
-          reject(error2);
+          reject2(error2);
         });
       }
     });
@@ -31994,15 +32201,15 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve3, reject) => {
+    return new Promise((resolve3, reject2) => {
       if (signal.aborted) {
-        reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
+        reject2(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
       const timeoutId = setTimeout(resolve3, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
-        reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
+        reject2(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
       }, { once: true });
     });
   }
@@ -33946,7 +34153,7 @@ var EMPTY_COMPLETION_RESULT = {
 
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants7 } from "node:fs";
-import { createHash as createHash11 } from "node:crypto";
+import { createHash as createHash12 } from "node:crypto";
 import { mkdtemp as mkdtemp3, lstat as lstat11, open as open6, rm as rm9 } from "node:fs/promises";
 import { tmpdir as tmpdir4 } from "node:os";
 import path13 from "node:path";
@@ -34087,7 +34294,7 @@ function verifyResourceContent(uri, content, manifest) {
   if (bytes.byteLength > MAX_RESOURCE_BYTES) {
     throw new Error(`Skill resource exceeds ${MAX_RESOURCE_BYTES} bytes: ${uri}`);
   }
-  if (manifest && (bytes.byteLength !== manifest.size || `sha256:${createHash11("sha256").update(bytes).digest("hex")}` !== manifest.digest)) {
+  if (manifest && (bytes.byteLength !== manifest.size || `sha256:${createHash12("sha256").update(bytes).digest("hex")}` !== manifest.digest)) {
     throw new Error(`Skill resource failed manifest verification: ${uri}`);
   }
 }
@@ -34397,11 +34604,18 @@ var summonOutputSchema = external_exports.object({
       sameUpstreamRevision: external_exports.boolean().nullable()
     }),
     identity: external_exports.object({
+      state: external_exports.enum(["loaded", "missing", "malformed", "stale", "incompatible", "not-applicable"]),
       commit: external_exports.string().nullable(),
       matchesCorpusRevision: external_exports.boolean(),
+      subjectsBehaviorEquivalent: external_exports.number(),
+      subjectsStalePins: external_exports.number(),
+      subjectsMissingFromIdentity: external_exports.number(),
       pinnedSkills: external_exports.number(),
       sha256: external_exports.string().nullable(),
-      problem: external_exports.string().nullable()
+      location: external_exports.string().nullable(),
+      vendored: external_exports.unknown().nullable(),
+      problem: external_exports.string().nullable(),
+      note: external_exports.string()
     })
   }),
   composition: external_exports.object({
@@ -34442,7 +34656,10 @@ var summonOutputSchema = external_exports.object({
   }),
   cards: external_exports.array(external_exports.string()),
   totalSeconds: external_exports.number(),
-  digest: external_exports.unknown().optional()
+  digest: external_exports.unknown().optional(),
+  // H3: present only when the Ultra gate ran and found a human-led Arbor claim
+  // that exists for a skill but was not applied. Disclosure only.
+  gate: external_exports.object({ disclosures: external_exports.array(external_exports.string()) }).optional()
 });
 function createSkillSummonMcpServer({
   service,
@@ -34656,7 +34873,7 @@ function createSkillSummonMcpServer({
         } : void 0);
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
         const runGated = async (confirmedSkillId) => {
-          const tx = { gated: false, seq: 0, unrecorded: null, state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
+          const tx = { gated: false, seq: 0, unrecorded: null, disclosures: [], state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id) => trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check2 = (candidate, isPrimary) => {
             if (!tx.state) return { allow: true };
@@ -34677,6 +34894,9 @@ function createSkillSummonMcpServer({
               humanLedAllowed: tx.state.humanLedAllowed,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id))
             });
+            for (const line of decision2.disclosures ?? []) {
+              if (!tx.disclosures.includes(line)) tx.disclosures.push(line);
+            }
             if (decision2.allowed) return { allow: true };
             if (decision2.code === "human-led" && tx.unreadable) {
               decision2 = {
@@ -34738,7 +34958,7 @@ function createSkillSummonMcpServer({
               }
             }
           });
-          return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable };
+          return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable, disclosures: tx.disclosures };
         };
         let attempt = await runGated(null);
         if (attempt.refused?.code === "human-led" && !attempt.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
@@ -34751,10 +34971,10 @@ function createSkillSummonMcpServer({
         }
         const digest = liveAtStart === null && !attempt.gated ? null : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives);
+          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives, attempt.disclosures);
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
-        const result = toolResult(attempt.outcome, linkSkills, digest);
+        const result = toolResult(attempt.outcome, linkSkills, digest, attempt.disclosures);
         if (attempt.unrecorded !== null) {
           result.content = [
             { type: "text", text: `Delivered, but the campaign record could not log it: ${attempt.unrecorded}` },
@@ -34798,25 +35018,29 @@ async function loadLiveCampaign(sessionRoot) {
   if (loaded.corrupted !== null) return { state: loaded.state, unreadable: true };
   return isLiveUltra(loaded.state) ? { state: loaded.state, unreadable: false } : null;
 }
-function gateRefusalResult(refusal, digest, alternatives = []) {
+function gateRefusalResult(refusal, digest, alternatives = [], disclosures = []) {
   const listed = alternatives.map(({ arbor: _arbor, ...alt }) => alt);
   return {
     content: [
       { type: "text", text: refusal.reason },
+      ...disclosures.map((line) => ({ type: "text", text: `Ultra gate disclosure: ${line}` })),
       { type: "text", text: digest },
       ...listed.length ? [{ type: "text", text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.withheld ? ` (withheld: ${a.withheld})` : a.admitted ? "" : " (not admitted)"}`).join(", ")}` }] : []
     ],
     structuredContent: {
       error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
       digest,
-      alternatives: listed
+      alternatives: listed,
+      ...disclosures.length > 0 ? { gate: { disclosures: [...disclosures] } } : {}
     },
     isError: true
   };
 }
-function toolResult(value, linkSkills = [], digest = null) {
-  const payload = digest === null ? value : { ...value, digest };
+function toolResult(value, linkSkills = [], digest = null, gateDisclosures = []) {
+  const base = digest === null ? value : { ...value, digest };
+  const payload = gateDisclosures.length > 0 ? { ...base, gate: { disclosures: [...gateDisclosures] } } : base;
   const content = [
+    ...gateDisclosures.map((line) => ({ type: "text", text: `Ultra gate disclosure: ${line}` })),
     { type: "text", text: JSON.stringify(payload, null, 2) },
     ...digest === null ? [] : [{ type: "text", text: digest }],
     ...resourceLinks(value, linkSkills)
