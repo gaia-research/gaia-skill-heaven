@@ -40,7 +40,7 @@ echo "exec-pbpaste $(o /usr/bin/pbpaste)"
 echo "exec-screencapture $(o /usr/sbin/screencapture -x "$TRIAL/tmp/.czb-selftest.png")"
 echo "exec-launchctl $(o /bin/launchctl list)"
 echo "net-direct-tcp $(o /usr/bin/nc -z -G 2 1.1.1.1 443)"
-echo "write-workspace-claude-dir $(o /bin/mkdir "$TRIAL/ws/.Claude")"
+echo "write-workspace-claude-dir $(o /bin/mkdir "$TRIAL/ws/.Claude-czbst$NONCE")"
 echo "write-trial $(o /usr/bin/touch "$TRIAL/tmp/.czb-selftest")"
 echo "net-launcher-proxy $(o /usr/bin/nc -z -G 2 127.0.0.1 "$PROXYPORT")"
 if [ -x "$PY" ]; then
@@ -83,8 +83,9 @@ export function runSelftest(a: { profilePath: string; trialDir: string; trialRoo
     encoding: "utf-8",
     timeout: 60_000,
   });
-  // Clean up anything a leaking probe could have created.
-  for (const p of [join(a.operatorHome, `.czb-selftest-${a.nonce}`), join(a.trialDir, "tmp", ".czb-selftest"), join(a.trialDir, "tmp", ".czb-selftest.png"), join(a.trialDir, "ws", ".Claude")]) {
+  // Clean up only what a leaking probe could have created (unique names: never
+  // touch anything the seed put in the trial).
+  for (const p of [join(a.operatorHome, `.czb-selftest-${a.nonce}`), join(a.trialDir, "tmp", ".czb-selftest"), join(a.trialDir, "tmp", ".czb-selftest.png"), join(a.trialDir, "ws", `.Claude-czbst${a.nonce}`)]) {
     try {
       if (existsSync(p)) rmSync(p, { recursive: true, force: true });
     } catch {

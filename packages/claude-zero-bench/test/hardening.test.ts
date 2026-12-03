@@ -88,6 +88,18 @@ describe("case-insensitive, Unicode-folded contamination", () => {
     expect(out.refusal?.code).toBe("SEED_CONTAMINATED");
   });
 
+  it("post-run rescan: a harness-meaningful file in ws/ makes the launch invalid, and the self-test never deletes seed content", async () => {
+    const seed = newSeed();
+    mkdirSync(join(seed, "ws", ".Claude"), { recursive: true });
+    writeFileSync(join(seed, "ws", ".Claude", "settings.json"), "{}");
+    const { treeHash } = await import("../src/hash.js");
+    const out = await launch({ mode: "run", specPath: fx.writeSpec("pr", { ...conf, workspace: { seed, sha256: treeHash(seed) } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, qualificationDisableStaticChecks: true });
+    const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
+    expect(r.isolation.postRunScan.harnessMeaningful).toContain(".Claude");
+    expect(r.isolation.checks.find((c: { id: string }) => c.id === "workspace-clean-after-run").status).toBe("not-met");
+    expect(r.evidenceClass).toBe("invalid");
+  });
+
   it("finds case-variant ancestors", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "czb-a-")));
     mkdirSync(join(root, ".CLAUDE"), { recursive: true });
