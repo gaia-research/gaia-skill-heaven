@@ -190,11 +190,12 @@ describe("inventory verification", () => {
 });
 
 describe("seatbelt profile", () => {
-  const p = renderProfile({ trialDir: "/r/t", home: "/Users/u", harnessBinary: "/Users/u/.local/share/claude/versions/1", proxyPort: 4321 });
+  const p = renderProfile({ trialDir: "/r/t", trialRoot: "/r", home: "/Users/u", harnessBinary: "/Users/u/.local/share/claude/versions/1", proxyPort: 4321 });
   it("confines writes, home reads, keychain, exec and network", () => {
     expect(p).toContain("(deny file-write*)");
     expect(p).toContain('(allow file-write* (subpath "/r/t")');
     expect(p).toContain('(deny file-read-data (subpath "/Users/u")');
+    expect(p).toMatch(/\(deny file-read-data .*\(subpath "\/r"\)\)/);
     expect(p).toContain('(literal "/Users/u/.local/share/claude/versions/1")');
     expect(p).toContain('(deny mach-lookup (global-name "com.apple.SecurityServer"))');
     for (const x of DENIED_EXECUTABLES) expect(p).toContain(`(literal "${x}")`);
@@ -202,8 +203,8 @@ describe("seatbelt profile", () => {
     expect(p).toContain('(remote ip "localhost:4321")');
   });
   it("refuses paths it cannot embed safely and bad ports", () => {
-    expect(() => renderProfile({ trialDir: '/r/"t', home: "/h", harnessBinary: "/b", proxyPort: 1 })).toThrow();
-    expect(() => renderProfile({ trialDir: "/r/t", home: "/h", harnessBinary: "/b", proxyPort: 0 })).toThrow();
+    expect(() => renderProfile({ trialDir: '/r/"t', trialRoot: "/r", home: "/h", harnessBinary: "/b", proxyPort: 1 })).toThrow();
+    expect(() => renderProfile({ trialDir: "/r/t", trialRoot: "/r", home: "/h", harnessBinary: "/b", proxyPort: 0 })).toThrow();
   });
 });
 

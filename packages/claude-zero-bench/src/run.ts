@@ -421,7 +421,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     let command = composition.command;
     let argv = composition.argv;
     if (confined) {
-      const profile = renderProfile({ trialDir: paths.dir, home: homeReal, harnessBinary: harness.binaryPath, proxyPort: proxy.port, extraReadPaths });
+      const profile = renderProfile({ trialDir: paths.dir, trialRoot: trialRootReal, home: homeReal, harnessBinary: harness.binaryPath, proxyPort: proxy.port, extraReadPaths });
       const profilePath = join(paths.out, "seatbelt.sb");
       writeFileSync(profilePath, profile);
       receipt.artifacts.seatbeltProfile = artifact(profilePath);
@@ -432,7 +432,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
         status: "active",
         profileSha256: fileSha256(profilePath),
         writableRoots: [paths.dir],
-        deniedReadRoots: deniedReadRoots(homeReal),
+        deniedReadRoots: [...deniedReadRoots(homeReal), trialRootReal],
         readableExceptions: [paths.dir, harness.binaryPath, ...extraReadPaths],
         deniedExecutables: DENIED_EXECUTABLES,
         network: `outbound only to 127.0.0.1:${proxy.port} (the launcher proxy) and unix sockets inside the trial`,

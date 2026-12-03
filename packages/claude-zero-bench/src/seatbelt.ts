@@ -24,6 +24,10 @@ export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
 
 export interface SeatbeltInput {
   trialDir: string; // realpath
+  /** realpath of the trial root: sibling trials (other arms) and their .out/
+   * receipts live here and must be unreadable even when the root is outside
+   * every other denied tree. */
+  trialRoot: string;
   home: string; // realpath of the operator's HOME
   harnessBinary: string; // realpath
   proxyPort: number;
@@ -64,7 +68,7 @@ export function renderProfile(i: SeatbeltInput): string {
     "(deny file-write*)",
     `(allow file-write* (subpath ${q(i.trialDir)}) (literal "/dev/null") (literal "/dev/zero") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
     ";; reads: operator home, shared temp, other volumes are unreadable; the trial and the harness binary are not",
-    `(deny file-read-data ${deniedReadRoots(i.home).map((r) => `(subpath ${q(r)})`).join(" ")})`,
+    `(deny file-read-data ${[...deniedReadRoots(i.home), i.trialRoot].map((r) => `(subpath ${q(r)})`).join(" ")})`,
     `(allow file-read-data (subpath ${q(i.trialDir)}) (literal ${q(i.harnessBinary)})${(i.extraReadPaths ?? []).map((p) => ` (subpath ${q(p)})`).join("")})`,
     ";; keychain: no Security server, no `security` CLI",
     '(deny mach-lookup (global-name "com.apple.SecurityServer"))',
