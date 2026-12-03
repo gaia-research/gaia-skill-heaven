@@ -18,6 +18,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
+  arborIdentitySkillsDigest,
   arborPublicationLines,
   arborSubjectLines,
   type ArborClaim,
@@ -252,19 +253,42 @@ async function emptyDir(): Promise<string> {
 }
 
 /**
- * Take the REAL shipped identity context, apply one deliberate defect, and point
- * the loader at the result. Starting from the real artifact is the point: each
- * variant differs from a working production context in exactly one field.
+ * SYNTHETIC identity at the committed corpus's revision.
+ *
+ * The shipped identity is the Tree-published file, vendored verbatim. It was
+ * published at its own Tree build's revision, which is NOT the revision the
+ * bundled retrieval index was built at, so on the production bundled path its
+ * pins are (correctly) refused as stale. Pin mechanics are therefore exercised
+ * against the REAL vendored pins re-stamped at the corpus revision, with the
+ * Tree's sourceDigest receipt recomputed so the reader accepts them. Each
+ * variant then differs from that working context in exactly one field.
  */
 async function useSyntheticIdentity(
-  mutate: (context: ArborIdentityContext) => ArborIdentityContext,
+  mutate: (context: ArborIdentityContext) => ArborIdentityContext = (context) => context,
 ): Promise<void> {
+  resetArborIdentityCache();
+  delete process.env.ARBOR_IDENTITY_PATH;
   const real = await loadArborIdentityContext();
+  const committed = await loadCommittedIndex();
+  const changed = mutate({ ...real.context!, sourceRevision: committed.sourceRevision! });
+  const restamped = {
+    ...changed,
+    counts: { skills: Object.keys(changed.skills).length },
+    sourceDigest: arborIdentitySkillsDigest(changed.skills),
+  };
   const root = await emptyDir();
   const path = join(root, "arbor-identity.json");
-  await writeFile(path, JSON.stringify(mutate(real.context!)));
+  await writeFile(path, JSON.stringify(restamped));
   process.env.ARBOR_IDENTITY_PATH = path;
   resetArborIdentityCache();
+}
+
+/** How many indexed ids a context can pin for the committed corpus (id present, route equal). */
+function provable(context: ArborIdentityContext, docs: { id: string; links: { github?: string } }[]): number {
+  return docs.filter((doc) => {
+    const entry = Object.hasOwn(context.skills, doc.id) ? context.skills[doc.id] : undefined;
+    return entry !== undefined && entry.sourceUrl === (doc.links.github ?? null);
+  }).length;
 }
 
 /** Summon the real candidate and return its per-skill Arbor report. */
@@ -404,6 +428,7 @@ describe("summon discloses its behavioral lenses", () => {
     // The corpus revision and the identity revision agree; the PUBLICATION is
     // pinned elsewhere. That is disclosed at the publication level and must not
     // be repaired by borrowing a hash across revisions.
+    await useSyntheticIdentity();
     await useSyntheticPublication([{ id: REAL_ID, contentSha256: "a".repeat(64) }]);
     const outcome = await summon(committedService(), await session(), {
       query: "pytest patterns",
@@ -426,28 +451,48 @@ describe("summon discloses its behavioral lenses", () => {
 // path with the REAL committed identity context — only the PUBLICATION is
 // synthetic, because upstream publishes none at the pinned revision.
 describe("the production path can prove a canonical content pin", () => {
-  it("ships an identity context pinned at the corpus's own revision", async () => {
+  it("ships the Tree-published identity verbatim, and discloses it STALE for the bundled corpus", async () => {
     const committed = await loadCommittedIndex();
     const identity = await loadArborIdentityContext();
+    expect(identity.state).toBe("loaded");
     expect(identity.problem).toBeNull();
-    expect(identity.context).not.toBeNull();
-    // The central rule, asserted on the shipped artifact rather than a fixture:
-    // the pins belong to the revision the corpus was actually built from.
-    expect(identity.context?.commit).toBe(committed.sourceRevision);
+    expect(identity.context?.schema).toBe("gaia.arbor-identity/v1");
+    // The receipt names where the bytes came from and which bytes they are.
+    expect(identity.provenance?.path).toBe("docs/graph/arbor/identity.json");
+    expect(identity.provenance?.sha256).toBe(identity.sha256);
+    expect(identity.provenance?.sourceRevision).toBe(identity.context?.sourceRevision);
     expect(identity.context?.skills[REAL_ID]?.contentSha256).toBe(REAL_SHA);
-    expect(identity.context?.skills[REAL_ID]?.canonicalPath).toBe(
-      `registry/named/${REAL_ID}.md`,
-    );
+    expect(identity.context?.skills[REAL_ID]?.canonicalPath).toBe(`registry/named/${REAL_ID}.md`);
+
+    // The central rule, on the shipped artifacts: the vendored identity lags the
+    // bundled corpus, so the bundled path refuses every pin and says why.
+    expect(identity.context?.sourceRevision).not.toBe(committed.sourceRevision);
+    await useSyntheticPublication([{ id: REAL_ID, contentSha256: REAL_SHA, claims: [syntheticClaim({ facet: "human-led" })] }]);
+    const outcome = await summon(committedService(), await session(), {
+      query: "pytest patterns", preview: true, surface: "any",
+    });
+    expect(outcome.arbor.identity).toMatchObject({ state: "stale", matchesCorpusRevision: false, pinnedSkills: 0 });
+    expect(outcome.arbor.identity.vendored?.sha256).toBe(identity.sha256);
+    expect(outcome.arbor.note).toMatch(/Arbor identity STALE/u);
+    const matching = outcome.previewed.find((preview) => preview.id === REAL_ID);
+    expect(matching?.arbor.join).toBe("identity-unproven");
+    expect(matching?.arbor.lenses.claims.reason).toMatch(/stale for this corpus/u);
+    // H3: the human-led claim exists, is not applied, and is said to be so.
+    expect(matching?.arbor.withheldClaims).toMatchObject([{ facet: "human-led", reason: "identity-unproven" }]);
+    expect(arborSubjectLines(matching!.arbor).join("\n")).toMatch(/Arbor claim NOT APPLIED: human-led claim/u);
+    const lines = arborPublicationLines(outcome.arbor, outcome.arbor.identity).join("\n");
+    expect(lines).toMatch(/Arbor identity: STALE/u);
+    expect(lines).toMatch(/Arbor identity receipt: vendored verbatim from https:\/\/github.com\/gaia-research\/gaia-skill-tree/u);
   });
 
   it("proves every indexed explicit-null route on the production summon path", async () => {
     const committed = await loadCommittedIndex();
+    await useSyntheticIdentity();
     const identity = await loadArborIdentityContext();
     const nullRouteDocs = committed.docs.filter((doc) =>
       !doc.links.github && identity.context?.skills[doc.id]?.sourceUrl === null,
     );
     expect(nullRouteDocs.length).toBeGreaterThan(0);
-    expect(identity.context?.counts.resolved).toBe(committed.docs.length);
     await useSyntheticPublication(nullRouteDocs.map((doc) => ({
       id: doc.id,
       contentSha256: identity.context!.skills[doc.id]!.contentSha256,
@@ -479,27 +524,21 @@ describe("the production path can prove a canonical content pin", () => {
         preview: true,
         surface: "any",
       })).arbor.identity.pinnedSkills,
-    ).toBe(committed.docs.length);
+    ).toBe(provable(identity.context!, committed.docs));
   });
 
   it("keeps an indexed id missing from identity context unknown on the production path", async () => {
     const committed = await loadCommittedIndex();
+    await useSyntheticIdentity();
     const identity = await loadArborIdentityContext();
-    const candidate = committed.docs.find((doc) => !doc.links.github && !doc.registryOnly)!;
+    const candidate = committed.docs.find((doc) =>
+      !doc.links.github && !doc.registryOnly && identity.context!.skills[doc.id]?.sourceUrl === null)!;
     const pin = identity.context!.skills[candidate.id]!;
-    const originalPinned = Object.keys(identity.context!.skills).length;
+    const originalPinned = provable(identity.context!, committed.docs);
     await useSyntheticIdentity((context) => {
       const skills = { ...context.skills };
       delete skills[candidate.id];
-      return {
-        ...context,
-        skills,
-        counts: {
-          ...context.counts,
-          resolved: context.counts.resolved - 1,
-          unresolved: context.counts.unresolved + 1,
-        },
-      };
+      return { ...context, skills };
     });
     await useSyntheticPublication([{ id: candidate.id, contentSha256: pin.contentSha256, claims: [syntheticClaim()] }]);
     const outcome = await summon(committedService(), await session(), {
@@ -512,7 +551,7 @@ describe("the production path can prove a canonical content pin", () => {
       contentSha256: null,
       join: "identity-unproven",
     });
-    expect(matching?.arbor.lenses.claims.reason).toMatch(/pins no content for this id/u);
+    expect(matching?.arbor.lenses.claims.reason).toMatch(/missing subject: .*pins no content for it/u);
     expect(outcome.arbor.identity.pinnedSkills).toBe(originalPinned - 1);
   });
 
@@ -520,6 +559,7 @@ describe("the production path can prove a canonical content pin", () => {
     // REAL: the candidate, its id, its canonical content pin and its source
     // route, all from committed artifacts. SYNTHETIC: the published record —
     // upstream has accepted none, and this test does not pretend otherwise.
+    await useSyntheticIdentity();
     await useSyntheticPublication([
       { id: REAL_ID, contentSha256: REAL_SHA, claims: [syntheticClaim()] },
     ]);
@@ -572,14 +612,16 @@ describe("the production path can prove a canonical content pin", () => {
     expect(matching?.arbor.join).toBe("identity-unproven");
     expect(matching?.arbor.claims).toEqual([]);
     expect(matching?.arbor.lenses.claims.reason).toMatch(/not the canonical route recorded/u);
-    expect(outcome.arbor.identity.pinnedSkills).toBe((await loadCommittedIndex()).docs.length - 1);
+    expect(outcome.arbor.identity.pinnedSkills).toBe(
+      provable((await loadArborIdentityContext()).context!, (await loadCommittedIndex()).docs),
+    );
   });
 
   it("refuses the pin when the identity context is pinned at another revision", async () => {
     // The central refinement: a hash taken at a different Tree revision
     // describes different bytes. It is never borrowed by id, not even from a
     // NEWER revision, and not even when the publication would then match.
-    await useSyntheticIdentity((context) => ({ ...context, commit: "1".repeat(40) }));
+    await useSyntheticIdentity((context) => ({ ...context, sourceRevision: "1".repeat(40) }));
     await useSyntheticPublication([
       { id: REAL_ID, contentSha256: REAL_SHA, claims: [syntheticClaim()] },
     ]);
@@ -594,6 +636,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(matching?.arbor.claims).toEqual([]);
     expect(matching?.arbor.lenses.claims.reason).toMatch(/different Tree revision/u);
     expect(outcome.arbor.identity.pinnedSkills).toBe(0);
+    expect(outcome.arbor.identity.state).toBe("stale");
   });
 
   it("does not join when the context pins other bytes for that id", async () => {
@@ -618,7 +661,7 @@ describe("the production path can prove a canonical content pin", () => {
     // weaker identity rule: with no pin the join degrades to exactly the state
     // it held before this artifact existed.
     const path = join(await emptyDir(), "arbor-identity.json");
-    await writeFile(path, '{"schema":"skill-heaven.arbor-identity-context/v1"');
+    await writeFile(path, '{"schema":"gaia.arbor-identity/v1"');
     process.env.ARBOR_IDENTITY_PATH = path;
     resetArborIdentityCache();
     await useSyntheticPublication([
@@ -635,7 +678,23 @@ describe("the production path can prove a canonical content pin", () => {
     expect(outcome.arbor.identity.matchesCorpusRevision).toBe(false);
     expect(outcome.arbor.identity.pinnedSkills).toBe(0);
     expect(outcome.arbor.identity.problem).toMatch(/JSON/u);
-    expect(outcome.arbor.note).toMatch(/No canonical identity context is available/u);
+    expect(outcome.arbor.identity.state).toBe("malformed");
+    expect(outcome.arbor.note).toMatch(/Arbor identity MALFORMED/u);
+  });
+
+  it("reads the retired Heaven-built schema as incompatible, never as a second source", async () => {
+    const path = join(await emptyDir(), "arbor-identity.json");
+    const vendored = (await loadArborIdentityContext()).context!;
+    await writeFile(path, JSON.stringify({ ...vendored, schema: "skill-heaven.arbor-identity-context/v1" }));
+    process.env.ARBOR_IDENTITY_PATH = path;
+    resetArborIdentityCache();
+    await useSyntheticPublication([{ id: REAL_ID, contentSha256: REAL_SHA, claims: [syntheticClaim()] }]);
+    const outcome = await summon(committedService(), await session(), {
+      query: "pytest patterns", preview: true, surface: "any",
+    });
+    expect(outcome.arbor.identity.state).toBe("incompatible");
+    expect(outcome.arbor.identity.problem).toMatch(/retired Skill Heaven-built schema/u);
+    expect(outcome.previewed.find((preview) => preview.id === REAL_ID)?.arbor.join).toBe("identity-unproven");
   });
 
   it("falls back to the committed context when a configured path is absent", async () => {
@@ -650,6 +709,7 @@ describe("the production path can prove a canonical content pin", () => {
 
   it("never lets an embedded profile for another skill be served as this one (synthetic)", async () => {
     // Fix 2 on the production path: beta's runtime carrying alpha's profile.
+    await useSyntheticIdentity();
     await useSyntheticPublication([
       {
         id: REAL_ID,
@@ -1056,6 +1116,8 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
   const SIGNALS = ["adjudicate a plausible code-review suggestion", "state-specific nullability"];
 
   it("joins the candidate content-pinned and fails closed on inapplicable runtime", async () => {
+    // SYNTHETIC identity (vendored pins re-stamped at the corpus revision); the record is real.
+    await useSyntheticIdentity();
     const outcome = await summon(committedService(), await session(), {
       query: QUERY, preview: true, surface: "any",
     });

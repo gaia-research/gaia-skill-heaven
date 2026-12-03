@@ -54,10 +54,11 @@ export function createConfiguredService(options: ConfiguredServiceOptions = {}):
           const projectionSource = /^https?:\/\//u.test(configured)
             ? new HttpInstallabilitySource({ url: configured, ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}) })
             : new FileInstallabilitySource(localPath(configured));
+          // The bundled copy of the Tree-published identity. Its pins apply only
+          // at its own sourceRevision; resolveArborIdentity refuses any other.
           const identity = await loadArborIdentityContext();
           const pins = identity.context !== null &&
-            sameSource(identity.context.corpusSource, context.source) &&
-            identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree"
+            sameSource(identity.context.corpus, context.source)
             ? identity.context : null;
           const adapter = new GaiaInstallabilityAdapter({
             source: projectionSource,

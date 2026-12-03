@@ -11,10 +11,11 @@ import type { ResolvedIndex } from "../data/skill-index-source.js";
 import type { GaiaService } from "../service.js";
 import type { SummonSession } from "../summon/session.js";
 import { summon, type SummonOutcome } from "../summon/summon.js";
-import { classifyCardLane } from "./gate.js";
+import { arborNotAppliedLines, classifyCardLane } from "./gate.js";
 
 /** `notAdmitted` marks a ranked alternative summon would not deliver unasked; the agent may still pick it. */
-export type ReconCard = Readonly<{ id: string; name: string; lane: "human-led" | "model-led" | "unclassified"; about: string; notAdmitted?: boolean }>;
+/** `humanLedClaimNotApplied` (H3): a human-led Arbor claim exists for it but was not applied; the lane ignores it. */
+export type ReconCard = Readonly<{ id: string; name: string; lane: "human-led" | "model-led" | "unclassified"; about: string; notAdmitted?: boolean; humanLedClaimNotApplied?: true }>;
 
 /** Cards shown per query: the admitted ones first, then BM25F's next ranked alternatives (D-088 item 4). */
 export const RECON_CARDS = 6;
@@ -78,6 +79,7 @@ export async function reconnoitre(
       name: c.name,
       lane: classifyCardLane({ doc: docs.get(c.id) ?? null, arbor: c.arbor }),
       about: short(c.description),
+      ...(arborNotAppliedLines(c.id, c.arbor).length > 0 ? { humanLedClaimNotApplied: true as const } : {}),
     }));
     // The floor no longer decides what the agent sees: the ranked alternatives follow,
     // marked, so a no-match still leaves something to judge (pi-reviewer on #298).
@@ -89,6 +91,7 @@ export async function reconnoitre(
         lane: classifyCardLane({ doc: docs.get(a.id) ?? null, arbor: a.arbor }),
         about: short(a.about),
         ...(a.admitted ? {} : { notAdmitted: true }),
+        ...(arborNotAppliedLines(a.id, a.arbor).length > 0 ? { humanLedClaimNotApplied: true as const } : {}),
       }));
     const cards = [...admitted, ...alternatives].slice(0, RECON_CARDS);
     results.push({ phase, query, cards });
@@ -201,6 +204,6 @@ export function planSha256(plan: UltraPlan): string {
 /** What reconnaissance found, one line per query, for the agent to judge alternatives. */
 export function reconLines(recon: readonly ReconResult[]): string {
   return recon
-    .map((r) => `- phase ${r.phase}, "${short(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane}${c.notAdmitted ? ", not admitted" : ""})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`)
+    .map((r) => `- phase ${r.phase}, "${short(r.query, 80)}": ${r.cards.length ? r.cards.map((c) => `${c.id} (${c.lane}${c.notAdmitted ? ", not admitted" : ""}${c.humanLedClaimNotApplied ? ", a human-led Arbor claim exists but was not applied" : ""})`).join(", ") : r.problem ? `failed: ${r.problem}` : "nothing matched"}`)
     .join("\n");
 }

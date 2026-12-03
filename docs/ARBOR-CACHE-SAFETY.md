@@ -33,7 +33,22 @@ separate role.
 
 ## Identity freshness
 
-`build-arbor-identity.ts --check` verifies the source-derived artifact bytes while
-preserving its validated original `capturedAt` receipt. A day passing is not a
-change to the pinned registry. An explicit regeneration records a new capture
-date; checking does not rewrite the artifact or invent a new capture event.
+Skill Heaven no longer derives an identity (founder ruling H1, 2026-12-03; SPEC
+§4.4). The bundled `plugins/skill-heaven/data/arbor-identity.json` is a verbatim
+copy of the Tree-published `gaia.arbor-identity/v1` file, and
+`arbor-identity.provenance.json` beside it is its receipt: source URL, Tree
+commit, `sourceRevision`, sha256 of the exact bytes, and capture date.
+
+- `vendor-arbor-identity.ts --check` verifies the committed bytes against the
+  receipt and never rewrites either. A day passing is not a change; only an
+  explicit re-vendor (`--tree <checkout> --commit <sha>` or `--url <identity URL>`)
+  records a new capture date.
+- At runtime, vendored bytes that disagree with their receipt are `malformed`
+  and are not used.
+- The persisted cache stores the identity bytes, or the absence, that the live
+  read saw, beside the publication they travelled with. An offline re-read
+  reclassifies those same bytes, so it discloses the same state the live read
+  did. A cached record from the retired Heaven-built schema reads as
+  `incompatible`; it is never silently upgraded.
+- An identity whose `sourceRevision` differs from the retrieval index's is
+  `stale`. That is disclosed, not repaired: its pins are refused for that corpus.

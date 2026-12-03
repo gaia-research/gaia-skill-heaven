@@ -360,8 +360,9 @@ export function renderFreshnessIssue(report: IndexFreshnessReport): {
     "",
     "```bash",
     `# Copy the Tree-published docs/graph/arbor/skill-index.json & docs/graph/arbor/* at ${revHint}`,
-    `# into plugins/skill-heaven/data/skill-index.json and plugins/skill-heaven/data/arbor/`,
-    "npx tsx packages/core/scripts/build-arbor-identity.ts --tree /path/to/gaia-skill-tree",
+    `# into plugins/skill-heaven/data/skill-index.json and plugins/skill-heaven/data/arbor/,`,
+    "# then vendor the identity the Tree published in the same build (verbatim, with its receipt):",
+    "npx tsx packages/core/scripts/vendor-arbor-identity.ts --tree /path/to/gaia-skill-tree --commit <sha>",
     "npm run build:mcp",
     "```",
   ].join("\n");
