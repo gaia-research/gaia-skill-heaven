@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gaia.claude-zero-bench.arm-spec/v1",
+  "title": "Claude Zero Bench arm spec v1",
+  "description": "One controlled Claude Code benchmark arm. The caller (the research protocol) decides what is admitted; claude-zero-bench establishes the environment, verifies it and refuses anything it cannot establish. Paths must be absolute. Hashes are lowercase sha256 hex. Compatible evolution: v1 only ever gains OPTIONAL fields; a required field or a changed meaning bumps the version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "label", "kind", "model", "effort", "permission", "tools", "maxTurns", "prompt", "workspace", "trialRoot"],
+  "properties": {
+    "schema": { "const": "gaia.claude-zero-bench.arm-spec/v1" },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "Caller label for the arm (e.g. experiment/arm/repeat). Recorded in the receipt only; never written into the trial directory, the argv or the environment, so the agent under test cannot read it."
+    },
+    "kind": {
+      "enum": ["placebo", "sham-skill", "single-skill", "skill-pair", "ordered-composition", "suite", "product-floor"],
+      "description": "placebo = the doorless no-skill benchmark floor (core posture `floor`, T9b), the placebo-of-record (B2). sham-skill/single-skill/skill-pair/ordered-composition/suite = core posture `curated` with exactly the listed skills. product-floor = core posture `product-floor` (F7, P8), an explicit PRODUCT comparison that is never a placebo."
+    },
+    "skills": {
+      "type": "array",
+      "description": "Admitted skills, by directory, each with its required tree hash (see `claude-zero-bench hash <dir>`). Order is significant and recorded for ordered-composition. Empty/absent for placebo and product-floor; exactly 1 for single-skill and sham-skill; exactly 2 for skill-pair; >= 2 for ordered-composition; >= 1 for suite.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["dir", "sha256"],
+        "properties": {
+          "dir": { "type": "string", "minLength": 1 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "tree-v1 hash of the whole skill directory." },
+          "role": { "enum": ["treatment", "sham"], "description": "Defaults to sham for kind sham-skill, treatment otherwise." }
+        }
+      }
+    },
+    "suite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": { "id": { "type": "string", "minLength": 1 } },
+      "description": "Required for kind suite: the suite identifier the skill set realises."
+    },
+    "door": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pluginDir", "sha256"],
+      "properties": {
+        "pluginDir": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "skillSource": { "type": "string" }
+      },
+      "description": "product-floor only: the Skill Heaven door plugin to mount (the product under study). Absent = the doorless-composition product floor (route without a mounted door)."
+    },
+    "model": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.\\-]*$", "description": "Explicit model id, passed as --model and verified against system:init." },
+    "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+    "permission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["posture"],
+      "properties": {
+        "posture": {
+          "enum": ["dontAsk-allowlist", "bypass-confined", "default-headless"],
+          "description": "Approved permission variants. dontAsk-allowlist = --permission-mode dontAsk --allowedTools <tools> (arbor-lab's adopted posture). bypass-confined = --permission-mode bypassPermissions, only allowed when OS confinement is active. default-headless = no permission flags (tool calls needing approval are denied in -p mode; a known confound, recorded)."
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+      "description": "Built-in tool allowlist passed as --tools and verified against system:init. Skill-bearing arms must include Skill."
+    },
+    "maxTurns": { "type": "integer", "minimum": 1, "maximum": 500 },
+    "timeoutSeconds": { "type": "integer", "minimum": 10, "maximum": 86400, "default": 1800 },
+    "prompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "sha256"],
+      "properties": {
+        "file": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "description": "Prompt file (UTF-8). Not required by `interactive` beyond being hashed and recorded."
+    },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "sha256"],
+      "properties": {
+        "seed": { "type": "string", "description": "Prepared seed directory. Layout: `ws/` (required; becomes the agent's cwd), optional `shimbin/` (documented test-specific executables, prepended to PATH), any other top-level entries are copied as siblings of ws/ (e.g. origin.git). Instruction/config files (.claude/, CLAUDE.md, CLAUDE.local.md, AGENTS.md, .mcp.json, .claude-plugin/) anywhere in the seed are refused." },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "tree-v1 hash of the seed directory." }
+      }
+    },
+    "fixture": { "$ref": "#/$defs/hashedRef", "description": "Caller's fixture id + hash, recorded verbatim." },
+    "protocol": { "$ref": "#/$defs/hashedRef", "description": "Caller's protocol id + hash, recorded verbatim." },
+    "trialRoot": { "type": "string", "description": "Existing writable directory. Each launch creates one fresh opaque subdirectory (random name, never derived from the arm) plus a sibling `<id>.out/` for launcher-owned artifacts." },
+    "env": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "description": "Extra test-specific environment variables (documented in the protocol). Names that touch auth, the harness, proxies, git/ssh credentials or the launcher's own envelope are refused."
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "extraHosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.\\-]+$" }, "uniqueItems": true }
+      },
+      "description": "Additional HTTPS hosts the trial may reach through the launcher proxy, beyond the harness minimum."
+    },
+    "confinement": {
+      "enum": ["required", "disclosed-none"],
+      "default": "required",
+      "description": "required = refuse unless the Seatbelt OS backend applies. disclosed-none = run without OS confinement; the receipt's evidenceClass is then `smoke` (B5) and bypass-confined is refused."
+    }
+  },
+  "$defs": {
+    "hashedRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sha256"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

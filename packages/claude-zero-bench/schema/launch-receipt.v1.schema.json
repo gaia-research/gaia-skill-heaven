@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gaia.claude-zero-bench.launch-receipt/v1",
+  "title": "Claude Zero Bench launch receipt v1",
+  "description": "Written for EVERY invocation of run/interactive/probe, including refusals. Never carries credential or secret values: environment variables appear by NAME only. Compatible evolution: v1 only ever gains optional fields.",
+  "type": "object",
+  "required": ["schema", "receiptId", "createdAt", "command", "launcher", "harness", "arm", "execution", "isolation", "inventory", "auth", "evidenceClass", "notes"],
+  "properties": {
+    "schema": { "const": "gaia.claude-zero-bench.launch-receipt/v1" },
+    "receiptId": { "type": "string" },
+    "createdAt": { "type": "string" },
+    "command": { "enum": ["run", "interactive", "probe"] },
+    "launcher": {
+      "type": "object",
+      "required": ["name", "version", "gitCommit"],
+      "properties": {
+        "name": { "const": "claude-zero-bench" },
+        "version": { "type": "string" },
+        "gitCommit": { "type": ["string", "null"] },
+        "gitDirty": { "type": ["boolean", "null"] },
+        "installRoot": { "type": ["string", "null"] }
+      }
+    },
+    "harness": {
+      "type": "object",
+      "required": ["name", "binaryPath", "binarySha256", "version"],
+      "properties": {
+        "name": { "const": "claude" },
+        "binaryPath": { "type": ["string", "null"] },
+        "binarySha256": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "initVersion": { "type": ["string", "null"], "description": "claude_code_version reported by system:init." },
+        "codesign": { "type": ["object", "null"] }
+      }
+    },
+    "arm": {
+      "type": "object",
+      "required": ["kind", "label", "specSha256", "isPlacebo", "isProductFloorComparison"],
+      "properties": {
+        "kind": { "type": ["string", "null"] },
+        "label": { "type": ["string", "null"] },
+        "specSha256": { "type": ["string", "null"] },
+        "isPlacebo": { "type": "boolean" },
+        "isProductFloorComparison": { "type": "boolean" },
+        "comparisonLabel": { "type": ["string", "null"] },
+        "route": { "type": ["string", "null"] },
+        "corePosture": { "type": ["string", "null"] }
+      }
+    },
+    "run": {
+      "type": "object",
+      "description": "model, effort, permission posture, tools, maxTurns, timeoutSeconds as requested."
+    },
+    "composition": {
+      "type": "object",
+      "description": "argv (prompt replaced by its hash), env variable NAMES set, inherited and dropped, fsPlan summary, core compile notes."
+    },
+    "inputs": {
+      "type": "object",
+      "description": "prompt, workspace seed, fixture, protocol and skill hashes."
+    },
+    "trial": {
+      "type": ["object", "null"],
+      "properties": {
+        "opaqueId": { "type": "string" },
+        "dir": { "type": "string" },
+        "cwd": { "type": "string" },
+        "outDir": { "type": "string" }
+      }
+    },
+    "isolation": {
+      "type": "object",
+      "required": ["checks", "osConfinement"],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "layer", "status", "evidence"],
+            "properties": {
+              "id": { "type": "string" },
+              "layer": { "enum": ["harness-composition", "os-confinement", "provenance"] },
+              "status": { "enum": ["met", "met-with-residual", "not-met", "not-applicable", "not-checked"] },
+              "evidence": { "type": "string" },
+              "residual": { "type": "string" }
+            }
+          }
+        },
+        "osConfinement": { "type": "object" },
+        "network": { "type": ["object", "null"] },
+        "contamination": { "type": "array" }
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "required": ["verdict"],
+      "properties": {
+        "verdict": { "enum": ["match", "mismatch", "not-observed"] },
+        "expected": { "type": ["object", "null"] },
+        "observed": { "type": ["object", "null"] },
+        "mismatches": { "type": "array", "items": { "type": "string" } },
+        "allowlistedResiduals": { "type": "array" },
+        "source": { "type": ["string", "null"] }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "required": ["source", "channel"],
+      "properties": {
+        "source": { "type": ["string", "null"] },
+        "channel": { "type": ["string", "null"] },
+        "available": { "type": "boolean" },
+        "credentialResidue": { "enum": ["none", "found", "not-scanned"] },
+        "exposure": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["completed", "refused", "failed", "timeout", "planned"] },
+        "refusal": { "type": ["object", "null"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } },
+        "exitCode": { "type": ["integer", "null"] },
+        "signal": { "type": ["string", "null"] },
+        "startedAt": { "type": ["string", "null"] },
+        "endedAt": { "type": ["string", "null"] },
+        "wallSeconds": { "type": ["number", "null"] },
+        "result": { "type": ["object", "null"] }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "properties": { "path": { "type": "string" }, "sha256": { "type": ["string", "null"] }, "bytes": { "type": ["integer", "null"] } }
+      }
+    },
+    "evidenceClass": {
+      "enum": ["invalid", "smoke", "sandboxed-candidate"],
+      "description": "invalid = refused/failed; smoke = ran, but OS confinement absent or an isolation requirement not met (B5: workstation smoke evidence); sandboxed-candidate = every launcher isolation check met. The launcher NEVER asserts B5 qualification itself: whether a Seatbelt-confined fresh-config run on the operator's workstation counts as a B5 'clean sandboxed install' is for independent qualification and the founder."
+    },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  }
+}
