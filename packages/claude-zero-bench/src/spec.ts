@@ -13,6 +13,7 @@ export const ARM_SPEC_SCHEMA = "gaia.claude-zero-bench.arm-spec/v1";
 
 export const ARM_KINDS = [
   "placebo",
+  "route-matched-placebo",
   "sham-skill",
   "single-skill",
   "skill-pair",
@@ -21,6 +22,22 @@ export const ARM_KINDS = [
   "product-floor",
 ] as const;
 export type ArmKind = (typeof ARM_KINDS)[number];
+
+/** Launch routes (core postures). Every kind maps to exactly one. */
+export const ROUTES = ["floor", "curated", "product-floor"] as const;
+export type Route = (typeof ROUTES)[number];
+
+/** kind -> route. `placebo` is the doorless benchmark floor (core T9b), the
+ * B2/P8 placebo-of-record. `route-matched-placebo` is the curated route with
+ * an EMPTY heaven-set plugin: same argv, env, settings and residual surface as
+ * the skill arms, zero admitted skills. Skill kinds ride the curated route. */
+export function routeForKind(kind: ArmKind): Route {
+  if (kind === "placebo") return "floor";
+  if (kind === "product-floor") return "product-floor";
+  return "curated";
+}
+
+export const PLACEBO_KINDS: readonly ArmKind[] = ["placebo", "route-matched-placebo"];
 
 export const ANALYSIS_ROLES = ["placebo", "control", "treatment", "product-comparison"] as const;
 export type AnalysisRole = (typeof ANALYSIS_ROLES)[number];
@@ -41,6 +58,7 @@ export interface ArmSpec {
   schema: typeof ARM_SPEC_SCHEMA;
   label: string;
   kind: ArmKind;
+  route: Route;
   analysisRole: AnalysisRole;
   skills: Array<{ dir: string; sha256: string; role: "treatment" | "sham" }>;
   suite?: { id: string };
@@ -63,7 +81,7 @@ export interface ArmSpec {
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const TOP_KEYS = new Set([
-  "schema", "label", "kind", "analysisRole", "skills", "suite", "door", "model", "effort", "permission", "tools",
+  "schema", "label", "kind", "route", "analysisRole", "skills", "suite", "door", "model", "effort", "permission", "tools",
   "maxTurns", "timeoutSeconds", "prompt", "workspace", "fixture", "protocol", "trialRoot", "env", "network", "confinement",
 ]);
 
@@ -127,7 +145,7 @@ export function parseArmSpec(raw: unknown): ArmSpec {
   const kind = o.kind as ArmKind;
 
   const defaultRole: AnalysisRole =
-    kind === "placebo" ? "placebo" : kind === "sham-skill" ? "control" : kind === "product-floor" ? "product-comparison" : "treatment";
+    PLACEBO_KINDS.includes(kind) ? "placebo" : kind === "sham-skill" ? "control" : kind === "product-floor" ? "product-comparison" : "treatment";
   let analysisRole: AnalysisRole = defaultRole;
   if (o.analysisRole !== undefined) {
     req((ANALYSIS_ROLES as readonly unknown[]).includes(o.analysisRole), `analysisRole must be one of ${ANALYSIS_ROLES.join(", ")}`);
@@ -142,11 +160,18 @@ export function parseArmSpec(raw: unknown): ArmSpec {
         "The placebo-of-record is the doorless benchmark floor (kind placebo, B2); the product floor is a separate, explicitly labelled arm (P8).",
     );
   }
-  if (kind === "placebo" && analysisRole !== "placebo") {
-    refuse("PLACEBO_ROLE_MISMATCH", `kind placebo must carry analysisRole "placebo" (got ${JSON.stringify(analysisRole)})`);
+  if (PLACEBO_KINDS.includes(kind) && analysisRole !== "placebo") {
+    refuse("PLACEBO_ROLE_MISMATCH", `kind ${kind} must carry analysisRole "placebo" (got ${JSON.stringify(analysisRole)})`);
   }
-  if (kind !== "placebo" && analysisRole === "placebo") {
-    refuse("PLACEBO_ROLE_MISMATCH", `only kind "placebo" (the doorless no-skill floor) may be the placebo; ${kind} cannot`);
+  if (!PLACEBO_KINDS.includes(kind) && analysisRole === "placebo") {
+    refuse("PLACEBO_ROLE_MISMATCH", `only kinds ${PLACEBO_KINDS.join(" and ")} may be a placebo; ${kind} cannot`);
+  }
+  // Optional route assertion: a caller that names the route it expects gets a
+  // refusal, not a silently different composition, if the kind maps elsewhere.
+  const route = routeForKind(kind);
+  if (o.route !== undefined) {
+    req((ROUTES as readonly unknown[]).includes(o.route), `route must be one of ${ROUTES.join(", ")}`);
+    if (o.route !== route) refuse("ROUTE_MISMATCH", `kind ${kind} launches on route ${route}; the spec asserts route ${JSON.stringify(o.route)}`);
   }
 
   req(typeof o.label === "string" && o.label.length > 0 && o.label.length <= 200, "label must be a 1-200 character string");
@@ -169,6 +194,7 @@ export function parseArmSpec(raw: unknown): ArmSpec {
   const n = skills.length;
   const countRule: Record<ArmKind, [boolean, string]> = {
     placebo: [n === 0, "exactly 0"],
+    "route-matched-placebo": [n === 0, "exactly 0 (the heaven-set plugin is mounted empty)"],
     "product-floor": [n === 0, "exactly 0 (the product floor admits no skills by composition)"],
     "sham-skill": [n === 1, "exactly 1"],
     "single-skill": [n === 1, "exactly 1"],
@@ -270,6 +296,7 @@ export function parseArmSpec(raw: unknown): ArmSpec {
     schema: ARM_SPEC_SCHEMA,
     label: o.label as string,
     kind,
+    route,
     analysisRole,
     skills,
     ...(suite ? { suite } : {}),

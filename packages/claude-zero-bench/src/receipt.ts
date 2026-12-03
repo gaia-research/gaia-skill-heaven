@@ -2,7 +2,10 @@
 // helpers, the no-secrets gate, and `verify-receipt`.
 
 import { existsSync, readFileSync, statSync } from "node:fs";
+import { contrastKey, keySha256 } from "./contrast.js";
 import { fileSha256 } from "./hash.js";
+
+const st0 = (r: Record<string, any>) => r.execution?.status;
 
 export const RECEIPT_SCHEMA = "gaia.claude-zero-bench.launch-receipt/v1";
 
@@ -71,7 +74,17 @@ export function verifyReceipt(path: string): VerifyResult {
   const secrets = findSecrets(text);
   if (secrets.length) errors.push(`secret-like material present: ${secrets.join("; ")}`);
   const arm = r.arm ?? {};
-  if (arm.isPlacebo && arm.kind !== "placebo") errors.push(`isPlacebo true on kind ${arm.kind}`);
+  if (arm.isPlacebo && arm.kind !== "placebo" && arm.kind !== "route-matched-placebo") errors.push(`isPlacebo true on kind ${arm.kind}`);
+  const wantVariant = arm.kind === "placebo" ? "doorless-floor-of-record" : arm.kind === "route-matched-placebo" ? "route-matched" : null;
+  if (arm.kind && "placeboVariant" in arm && arm.placeboVariant !== wantVariant) errors.push(`placeboVariant ${JSON.stringify(arm.placeboVariant)} does not match kind ${arm.kind}`);
+  if (arm.kind && arm.route) {
+    const wantRoute = arm.kind === "placebo" ? "floor" : arm.kind === "product-floor" ? "product-floor" : "curated";
+    if (arm.route !== wantRoute) errors.push(`arm.route ${arm.route} does not match kind ${arm.kind} (expected ${wantRoute})`);
+  }
+  if (r.contrast) {
+    const k = contrastKey(r);
+    if (r.contrast.keySha256 !== keySha256(k) || JSON.stringify(r.contrast.key) !== JSON.stringify(k)) errors.push("contrast.key/keySha256 do not match the receipt's own fields (edited after writing?)");
+  } else if (st0(r) === "completed") warnings.push("no contrast key (receipt predates contrast keys); it cannot enter a `contrast` check");
   if (arm.kind === "product-floor" && arm.isPlacebo) errors.push("product-floor marked as placebo");
   if (arm.kind === "product-floor" && !arm.isProductFloorComparison) errors.push("product-floor arm not labelled as a product-floor comparison");
   if (arm.isPlacebo && Array.isArray(r.inputs?.skills) && r.inputs.skills.length) errors.push("placebo receipt lists admitted skills");

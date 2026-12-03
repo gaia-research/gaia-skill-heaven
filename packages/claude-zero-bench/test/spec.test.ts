@@ -32,6 +32,23 @@ describe("arm spec v1", () => {
     expect(s.confinement).toBe("required");
   });
 
+  it("route-matched placebo: curated route, zero skills, placebo role only", () => {
+    const s = parseArmSpec(fx.spec({ kind: "route-matched-placebo" }));
+    expect(s.analysisRole).toBe("placebo");
+    expect(s.route).toBe("curated");
+    expect(parseArmSpec(fx.spec()).route).toBe("floor");
+    const one = { dir: fx.skillDir, sha256: treeHash(fx.skillDir) };
+    expect(code(() => parseArmSpec(fx.spec({ kind: "route-matched-placebo", skills: [one] })))).toBe("SKILL_COUNT");
+    expect(code(() => parseArmSpec(fx.spec({ kind: "route-matched-placebo", analysisRole: "control" })))).toBe("PLACEBO_ROLE_MISMATCH");
+  });
+
+  it("refuses a spec whose asserted route differs from its kind's route", () => {
+    expect(code(() => parseArmSpec(fx.spec({ route: "curated" })))).toBe("ROUTE_MISMATCH");
+    expect(code(() => parseArmSpec(fx.spec({ kind: "route-matched-placebo", route: "floor" })))).toBe("ROUTE_MISMATCH");
+    expect(code(() => parseArmSpec(fx.spec({ kind: "route-matched-placebo", route: "curated" })))).toBe("OK");
+    expect(code(() => parseArmSpec(fx.spec({ route: "native" })))).toBe("SPEC_INVALID");
+  });
+
   it("refuses an unknown arm kind", () => {
     expect(code(() => parseArmSpec(fx.spec({ kind: "native" })))).toBe("UNKNOWN_ARM_KIND");
   });

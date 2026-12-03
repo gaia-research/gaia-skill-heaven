@@ -34,20 +34,29 @@ export function residualSkillNames(route: ExpectedInventory["route"], residuals:
   return residuals.filter((r) => r.kind === "skill" && r.routes.includes(route)).map((r) => r.name);
 }
 
-/** Built-in, irreducible under every route (path "builtin"). */
+/** Named, allowlisted residuals per route. A residual is tolerated if present
+ * (never required); anything else fails closed. */
 export const RESIDUALS: Residual[] = [
+  // Built-in plugins (path "builtin"). The curated route disables all five with
+  // a session-only --settings value (compose.ts CURATED_BENCH_SETTINGS), so on
+  // curated they are NOT allowlisted: one reappearing means the knob stopped
+  // working and the launch fails closed. The floor and product floor keep
+  // core's composition untouched, so they still list them.
   ...["cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy", "cc-plugin-plugin-authoring", "cc-plugin-verbs"].map(
-    (name): Residual => ({ kind: "plugin", name, routes: ["floor", "curated", "product-floor"], source: `built into the binary (path "builtin"); ${PROBE_2_1_335}` }),
+    (name): Residual => ({ kind: "plugin", name, routes: ["floor", "product-floor"], source: `built into the binary (path "builtin"); disabled on curated by --settings enabledPlugins; ${PROBE_2_1_335}` }),
   ),
   // Bundled skills that survive CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1 on every
   // route that keeps slash commands. `doctor` is the P8 finding (irreducible
-  // while slash commands remain); `design` and `plugin-authoring` are newer
-  // than KC4's 2.1.220 probe and are the same class. Fable's arbor-lab
-  // preflight saw the same three. A trial whose agent INVOKES one of them is
-  // flagged (residual-skill-not-invoked) — tolerated in the listing, never in use.
-  ...["design", "doctor", "plugin-authoring"].map(
-    (name): Residual => ({ kind: "skill", name, routes: ["curated", "product-floor"], source: `bundled skill surviving CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1 (doctor: P8 irreducible residual); ${PROBE_2_1_335}` }),
+  // while slash commands remain). `design` is an artifact-type command that
+  // also survives CLAUDE_CODE_DISABLE_ARTIFACT=1 and settings
+  // enableArtifact:false (probed). `plugin-authoring` comes from the builtin
+  // cc-plugin-plugin-authoring plugin, which the curated route disables.
+  // A trial whose agent INVOKES a residual is flagged
+  // (residual-skill-not-invoked): tolerated in the listing, never in use.
+  ...["design", "doctor"].map(
+    (name): Residual => ({ kind: "skill", name, routes: ["curated", "product-floor"], source: `bundled skill surviving CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1, CLAUDE_CODE_DISABLE_ARTIFACT=1 and enableArtifact:false (doctor: P8 irreducible residual); ${PROBE_2_1_335}` }),
   ),
+  { kind: "skill", name: "plugin-authoring", routes: ["product-floor"], source: `skill of the builtin cc-plugin-plugin-authoring plugin (removed on curated by --settings enabledPlugins); ${PROBE_2_1_335}` },
   // Built-in slash commands present whenever slash commands are not disabled
   // (curated, product-floor). Unnamespaced commands from user/project
   // .claude/commands cannot load under --setting-sources '' and a fresh config

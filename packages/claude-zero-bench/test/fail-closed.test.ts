@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { treeHash } from "../src/hash.js";
 import { verifyReceipt } from "../src/receipt.js";
-import { launch, type LaunchOptions } from "../src/run.js";
+import { checkContrast } from "../src/contrast.js";
+import { launch, launcherIdentity, type LaunchOptions } from "../src/run.js";
 import { probeConfinement } from "../src/seatbelt.js";
 import { FAKE_TOKEN, makeFixture } from "./fixture.js";
 
@@ -17,6 +18,7 @@ const go = (spec: Record<string, unknown>, extra: Partial<LaunchOptions> = {}) =
   launch({ mode: "run", specPath: fx.writeSpec(`s${Math.random().toString(16).slice(2)}`, spec), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, ...extra });
 const skill = () => [{ dir: fx.skillDir, sha256: treeHash(fx.skillDir) }];
 const conf = confinementAvailable ? {} : { confinement: "disclosed-none" };
+const launcherClean = launcherIdentity().gitDirty === false;
 
 describe("fail-closed launches", () => {
   it("a clean placebo completes, and its receipt carries no secret", async () => {
@@ -34,7 +36,11 @@ describe("fail-closed launches", () => {
       expect(r.arm.isPlacebo).toBe(true);
       expect(r.auth.credentialResidue).toBe("none");
       expect(r.inventory.verdict).toBe("match");
-      expect(r.evidenceClass).toBe(confinementAvailable ? "sandboxed-candidate" : "smoke");
+      expect(r.evidenceClass).toBe(confinementAvailable && launcherClean ? "sandboxed-candidate" : "smoke");
+      expect(r.isolation.checks.find((c: { id: string }) => c.id === "launcher-commit-clean").status).toBe(launcherClean ? "met" : "not-met");
+      expect(r.arm.placeboVariant).toBe("doorless-floor-of-record");
+      expect(r.arm.route).toBe("floor");
+      expect(r.contrast.keySha256).toMatch(/^[0-9a-f]{64}$/);
       expect(verifyReceipt(out.receiptPath!).ok).toBe(true);
       // the receipt lives outside the confined trial dir
       expect(out.receiptPath!.startsWith(`${out.trialDir}/`)).toBe(false);
@@ -158,5 +164,67 @@ describe("verify-receipt", () => {
     expect(v.ok).toBe(false);
     expect(v.errors.join("\n")).toMatch(/secret/);
     expect(v.errors.join("\n")).toMatch(/placebo/);
+  });
+});
+
+describe("refusal receipts", () => {
+  it("a product floor refused as placebo still verifies and is labelled", async () => {
+    const out = await go({ kind: "product-floor", analysisRole: "placebo" });
+    const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
+    expect(r.arm.isProductFloorComparison).toBe(true);
+    expect(r.arm.isPlacebo).toBe(false);
+    expect(verifyReceipt(out.receiptPath!).ok).toBe(true);
+  });
+});
+
+describe("route-matched placebo and contrasts", () => {
+  it("a route-matched placebo launches on the curated route with an empty heaven-set", async () => {
+    const out = await go({ ...conf, kind: "route-matched-placebo", tools: ["Read", "Skill"] });
+    expect(out.status).toBe("completed");
+    const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
+    expect(r.arm).toMatchObject({ route: "curated", isPlacebo: true, placeboVariant: "route-matched" });
+    expect(r.inventory.verdict).toBe("match");
+    expect(r.inventory.observed.skills.filter((s: string) => s.startsWith("heaven-set:"))).toEqual([]);
+    expect(r.composition.benchSettings).toContain("enabledPlugins");
+    expect(r.composition.harnessArgv).toContain("--plugin-dir");
+    expect(verifyReceipt(out.receiptPath!).ok).toBe(true);
+  });
+
+  it("contrast accepts a skill arm with its route-matched placebo and refuses the doorless floor", async () => {
+    const tools = { tools: ["Read", "Skill"] };
+    const treat = await go({ ...conf, ...tools, kind: "single-skill", skills: skill() });
+    const rmp = await go({ ...conf, ...tools, kind: "route-matched-placebo" });
+    const floor = await go({ ...conf, ...tools });
+    const ok = checkContrast([treat.receiptPath!, rmp.receiptPath!]);
+    expect(ok.errors).toEqual([]);
+    expect(ok.ok).toBe(true);
+    const mixed = checkContrast([treat.receiptPath!, floor.receiptPath!]);
+    expect(mixed.ok).toBe(false);
+    expect(mixed.mixedRoute).toBe(true);
+    expect(mixed.errors.join("\n")).toMatch(/mixed routes/);
+    // keys differ in residual surface too (the floor drops Skill and slash commands)
+    expect(JSON.parse(readFileSync(treat.receiptPath!, "utf-8")).contrast.keySha256).not.toBe(JSON.parse(readFileSync(floor.receiptPath!, "utf-8")).contrast.keySha256);
+  });
+
+  it("contrast names a differing field (model) and refuses refused/probe receipts", async () => {
+    const a = await go({ ...conf, kind: "route-matched-placebo", tools: ["Read", "Skill"] });
+    const b = await go({ ...conf, kind: "single-skill", skills: skill(), tools: ["Read", "Skill"], model: "claude-other-1" });
+    const res = checkContrast([a.receiptPath!, b.receiptPath!]);
+    expect(res.ok).toBe(false);
+    expect(res.errors.join("\n")).toMatch(/model differs/);
+    const refused = await go({ kind: "product-floor", analysisRole: "placebo" });
+    expect(checkContrast([a.receiptPath!, refused.receiptPath!]).errors.join("\n")).toMatch(/only completed trials/);
+  });
+
+  it("verify-receipt detects a receipt whose route or contrast key was edited", async () => {
+    const out = await go({ ...conf, kind: "route-matched-placebo", tools: ["Read", "Skill"] });
+    const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
+    r.run.model = "edited";
+    r.arm.route = "floor";
+    const p = join(fx.base, "edited.receipt.json");
+    writeFileSync(p, JSON.stringify(r));
+    const v = verifyReceipt(p);
+    expect(v.errors.join("\n")).toMatch(/contrast.key/);
+    expect(v.errors.join("\n")).toMatch(/arm.route floor does not match/);
   });
 });

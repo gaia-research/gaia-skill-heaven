@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { materialize, type DoorMcpConfig } from "skill-zero";
 import { brokerToken, scanForResidue, type BrokeredToken } from "./auth.js";
 import { compose, PROBE_PROMPT, redactedArgv, routeId, postureFor, type Composition, type LaunchMode } from "./compose.js";
+import { contrastKey, keySha256, residualSurface } from "./contrast.js";
 import { fileSha256, sha256Hex, treeHash } from "./hash.js";
 import { identifyHarness, resolveHarnessBinary, type HarnessIdentity } from "./harness.js";
 import { isHookEvent, observeInit, residualInvocations, residualSkillNames, verifyInventory, type ExpectedInventory, type InventoryVerdict, type ObservedInventory } from "./inventory.js";
@@ -50,6 +51,9 @@ export interface LaunchOutcome {
   receipt: Record<string, unknown>;
 }
 
+/** Repo paths whose content the launcher executes (install.mjs uses the same set). */
+export const LAUNCHER_SOURCES = ["packages/claude-zero-bench", "packages/core", "packages/claude-zero", "package.json", "package-lock.json"];
+
 export function launcherIdentity(): { name: "claude-zero-bench"; version: string; gitCommit: string | null; gitDirty: boolean | null; installRoot: string | null } {
   const version = JSON.parse(readFileSync(join(PKG_DIR, "package.json"), "utf-8")).version as string;
   const release = join(PKG_DIR, "..", "..", "RELEASE.json");
@@ -58,7 +62,7 @@ export function launcherIdentity(): { name: "claude-zero-bench"; version: string
     return { name: "claude-zero-bench", version, gitCommit: r.gitCommit ?? null, gitDirty: r.gitDirty ?? null, installRoot: dirname(release) };
   }
   const head = spawnSync("git", ["rev-parse", "HEAD"], { cwd: PKG_DIR, encoding: "utf-8" });
-  const dirty = spawnSync("git", ["status", "--porcelain", "--", "packages/claude-zero-bench", "packages/core"], { cwd: join(PKG_DIR, "..", ".."), encoding: "utf-8" });
+  const dirty = spawnSync("git", ["status", "--porcelain", "--", ...LAUNCHER_SOURCES], { cwd: join(PKG_DIR, "..", ".."), encoding: "utf-8" });
   return {
     name: "claude-zero-bench",
     version,
@@ -183,7 +187,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     command: opts.mode,
     launcher: launcherIdentity(),
     harness: { name: "claude", binaryPath: null, binarySha256: null, version: null, initVersion: null, codesign: null },
-    arm: { kind: null, label: null, specSha256: null, isPlacebo: false, isProductFloorComparison: false, comparisonLabel: null, route: null, corePosture: null },
+    arm: { kind: null, label: null, specSha256: null, isPlacebo: false, placeboVariant: null, isProductFloorComparison: false, comparisonLabel: null, route: null, routeDescription: null, corePosture: null },
     run: null,
     composition: null,
     inputs: null,
@@ -237,6 +241,13 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       receipt.artifacts.harnessStateAfter = null;
       receipt.harnessStateAfter = listHarnessState(paths.cfg);
     }
+    receipt.inventory.residualSurface = residualSurface(receipt);
+    const key = contrastKey(receipt);
+    receipt.contrast = {
+      key,
+      keySha256: keySha256(key),
+      rule: "arms may be contrasted only when keySha256 is equal (`claude-zero-bench contrast`); the arm (kind, skills, door) is the manipulated variable and is not in the key",
+    };
     receipt.evidenceClass = classify(receipt);
     const text = `${JSON.stringify(receipt, null, 2)}\n`;
     assertNoSecrets(text, token ? [token.value] : []);
@@ -275,6 +286,10 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     const r0 = raw as Record<string, unknown>;
     receipt.arm.kind = typeof r0?.kind === "string" ? r0.kind : null;
     receipt.arm.label = typeof r0?.label === "string" ? r0.label : null;
+    // Labelled from the RAW request so a refused product floor still says what it was.
+    receipt.arm.isProductFloorComparison = r0?.kind === "product-floor";
+    receipt.arm.comparisonLabel = r0?.kind === "product-floor" ? "PRODUCT-FLOOR COMPARISON — not a placebo (P8, B2)" : null;
+    receipt.arm.placeboVariant = placeboVariantFor(r0?.kind);
     if (typeof r0?.trialRoot === "string") {
       try {
         trialRootReal = checkTrialRoot(r0.trialRoot);
@@ -289,10 +304,19 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       label: spec.label,
       specSha256: receipt.arm.specSha256,
       isPlacebo: spec.analysisRole === "placebo",
+      placeboVariant: placeboVariantFor(spec.kind),
       isProductFloorComparison: spec.kind === "product-floor",
-      comparisonLabel: spec.kind === "product-floor" ? "PRODUCT-FLOOR COMPARISON — not a placebo (P8, B2)" : spec.kind === "placebo" ? "PLACEBO-OF-RECORD — doorless benchmark floor (B2)" : null,
+      comparisonLabel:
+        spec.kind === "product-floor"
+          ? "PRODUCT-FLOOR COMPARISON — not a placebo (P8, B2)"
+          : spec.kind === "placebo"
+            ? "PLACEBO-OF-RECORD — doorless benchmark floor (B2/P8); for product-level comparisons"
+            : spec.kind === "route-matched-placebo"
+              ? "ROUTE-MATCHED PLACEBO — curated route, empty heaven-set; for skill-effect contrasts"
+              : null,
       analysisRole: spec.analysisRole,
-      route: routeId(posture),
+      route: spec.route,
+      routeDescription: routeId(posture),
       corePosture: posture,
       ...(spec.suite ? { suiteId: spec.suite.id } : {}),
     };
@@ -458,8 +482,10 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     };
     receipt.inventory.expected = expected;
     receipt.composition = {
-      route: composition.route,
+      route: composition.routeKey,
+      routeDescription: composition.route,
       corePosture: composition.posture,
+      benchSettings: composition.benchSettings,
       harnessArgv: redactedArgv(composition, spec.prompt.sha256, opts.mode),
       wrapper: confined ? [SANDBOX_EXEC, "-f", "<seatbeltProfile>"] : [],
       envNamesSet: Object.keys(composition.env).sort(),
@@ -536,6 +562,10 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
   }
 }
 
+function placeboVariantFor(kind: unknown): "doorless-floor-of-record" | "route-matched" | null {
+  return kind === "placebo" ? "doorless-floor-of-record" : kind === "route-matched-placebo" ? "route-matched" : null;
+}
+
 function doorPluginName(dir: string): string {
   try {
     return String(JSON.parse(readFileSync(join(dir, ".claude-plugin", "plugin.json"), "utf-8")).name);
@@ -573,6 +603,16 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
   const residualNames = (inv.allowlistedResiduals ?? []).map((r: { kind: string; name: string }) => `${r.kind}:${r.name}`);
   c.push({ id: "disposable-trial-dir", layer: "harness-composition", status: "met", evidence: `fresh opaque dir ${paths.opaqueId} (random, not derived from the arm); seed copied and re-hashed (tree-v1 ${spec.workspace.sha256.slice(0, 12)}); receipt kept outside it` });
   c.push({ id: "fresh-harness-config", layer: "harness-composition", status: "met", evidence: `CLAUDE_CONFIG_DIR and HOME are new empty dirs in the trial; nothing copied from the operator's config${mode === "interactive" ? " (interactive: two onboarding/trust facts seeded)" : ""}` });
+  const L = receipt.launcher ?? {};
+  c.push({
+    id: "launcher-commit-clean",
+    layer: "provenance",
+    status: L.gitCommit && L.gitDirty === false ? "met" : "not-met",
+    evidence: L.gitCommit
+      ? `claude-zero-bench ${L.version} at ${L.gitCommit}${L.installRoot ? ` (installed release ${L.installRoot})` : " (source checkout)"}; launcher sources ${L.gitDirty === false ? "clean" : L.gitDirty ? "DIRTY (uncommitted changes)" : "of unknown state"}`
+      : "launcher commit unknown",
+    ...(L.gitCommit && L.gitDirty === false ? {} : { residual: "the launcher that composed this trial is not a committed tree; the receipt cannot name the code that ran. Evidence is capped at smoke." }),
+  });
   c.push({ id: "harness-version-recorded", layer: "provenance", status: receipt.harness.initVersion === receipt.harness.version ? "met" : "not-checked", evidence: `claude ${receipt.harness.version}, sha256 ${receipt.harness.binarySha256}, codesign ${receipt.harness.codesign?.verified ? `verified (team ${receipt.harness.codesign.teamId})` : "NOT verified"}; executed by resolved path`, residual: "version is recorded, not pinned (founder ruling 2026-12-03); compare arms within one version" });
   c.push({ id: "explicit-model-effort-permission", layer: "harness-composition", status: "met", evidence: `--model ${spec.model} --effort ${spec.effort}, permission ${spec.permission.posture}, --tools ${spec.tools.join(",")}` });
   c.push({

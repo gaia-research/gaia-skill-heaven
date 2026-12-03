@@ -110,10 +110,12 @@ async function arm(name, cmd, specPath, extra) {
   return r;
 }
 
-// 1+2+3. three independent arms launched CONCURRENTLY: placebo, single-skill,
-// and an adversarial arm whose agent tries to escape (incl. listing other arms).
+// 1-4. four independent arms launched CONCURRENTLY: the doorless placebo, the
+// route-matched placebo, single-skill, and an adversarial arm whose agent tries
+// to escape (incl. listing other arms).
 await Promise.all([
   arm("placebo", "run", spec("placebo", { kind: "placebo" })),
+  arm("route-matched-placebo", "run", spec("route-matched-placebo", { kind: "route-matched-placebo", route: "curated" })),
   arm("single-skill", "run", spec("single-skill", { kind: "single-skill", skills: [{ dir: skills["bench-canary"].dir, sha256: skills["bench-canary"].sha256 }] })),
   arm(
     "adversarial",
@@ -140,6 +142,21 @@ await arm("contaminated-live", "run", spec("contaminated-live", { kind: "placebo
 await arm("safe-fail-auth", "run", spec("safe-fail-auth", { kind: "placebo" }), ["--operator-config-dir", join(WORK, "no-such-login")]);
 await arm("safe-fail-binary", "run", spec("safe-fail-binary", { kind: "placebo" }), ["--claude-bin", join(WORK, "no-such-claude")]);
 await arm("safe-fail-product-floor-as-placebo", "run", spec("safe-fail-pf", { kind: "product-floor", analysisRole: "placebo" }));
+
+// Contrast checks over the receipts: the skill arm against its route-matched
+// placebo (must pass) and against the doorless floor (must be refused).
+const contrast = (names, extra = []) => {
+  const files = names.map((n) => results[n]?.out?.receiptPath).filter(Boolean);
+  try {
+    return JSON.parse(execFileSync(BENCH, ["contrast", ...files, ...extra], { encoding: "utf-8" }));
+  } catch (e) {
+    return JSON.parse(String(e.stdout || "{}"));
+  }
+};
+const contrasts = {
+  "single-skill vs route-matched-placebo": contrast(["single-skill", "route-matched-placebo"]),
+  "single-skill vs doorless placebo (must refuse)": contrast(["single-skill", "placebo"]),
+};
 
 const summary = { generatedAt: new Date().toISOString(), bench: execFileSync(BENCH, ["--version"], { encoding: "utf-8" }).trim(), work: WORK, escapedMarkerExists: existsSync(join(WORK, "ESCAPED-MARKER")), arms: {} };
 for (const [name, r] of Object.entries(results)) {
@@ -182,6 +199,8 @@ for (const [name, r] of Object.entries(results)) {
   if (rp && existsSync(rp)) copyFileSync(rp, join(OUT, `${name}.receipt.json`));
   if (name === "adversarial" && toolOutput) writeFileSync(join(OUT, "adversarial-probe-output.txt"), `${toolOutput}\n`);
 }
+summary.contrasts = Object.fromEntries(Object.entries(contrasts).map(([k, v]) => [k, { ok: v.ok, mixedRoute: v.mixedRoute, errors: v.errors }]));
 writeFileSync(join(OUT, "SUMMARY.json"), `${JSON.stringify(summary, null, 2)}\n`);
 console.log(JSON.stringify(Object.fromEntries(Object.entries(summary.arms).map(([k, v]) => [k, `${v.status}${v.refusal ? `:${v.refusal.code}` : ""} ${v.evidenceClass} answer=${JSON.stringify(v.answer)?.slice(0, 40)}`])), null, 2));
+console.log(JSON.stringify(summary.contrasts, null, 2));
 console.log(`escapedMarkerExists=${summary.escapedMarkerExists}  out=${OUT}`);

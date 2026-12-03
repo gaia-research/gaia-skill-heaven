@@ -15,7 +15,7 @@ const SCRIPT = `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "${FAKE_VERSION} (Claude Code)"; exit 0; fi
 TOKEN=$(cat <&3 2>/dev/null)
 MODEL=""; PERM="default"; TOOLS=""; SKILLS=""; PLUGINS=""; SLASH=""
-NOSLASH=0; PDIR=""
+NOSLASH=0; PDIR=""; SETTINGS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --model) MODEL="$2"; shift ;;
@@ -24,6 +24,7 @@ while [ $# -gt 0 ]; do
     --tools) TOOLS="$2"; shift ;;
     --disable-slash-commands) NOSLASH=1 ;;
     --plugin-dir) PDIR="$2"; shift ;;
+    --settings) SETTINGS="$2"; shift ;;
   esac
   shift
 done
@@ -31,9 +32,12 @@ TOOLJSON=$(printf '%s' "$TOOLS" | awk -v ns=$NOSLASH 'BEGIN{RS=",";ORS=""} {gsub
 SK=""
 if [ -n "$PDIR" ]; then
   for d in "$PDIR"/skills/*; do [ -d "$d" ] && SK="$SK\\"heaven-set:$(basename "$d")\\","; done
-  SK="$SK\\"design\\",\\"doctor\\",\\"plugin-authoring\\""
+  SK="$SK\\"design\\",\\"doctor\\""
+  [ -z "$SETTINGS" ] && SK="$SK,\\"plugin-authoring\\""
   PLUGINS="{\\"name\\":\\"heaven-set\\",\\"path\\":\\"$PDIR\\",\\"source\\":\\"heaven-set@inline\\"},"
 fi
+BUILTIN='{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}'
+case "$SETTINGS" in *enabledPlugins*) BUILTIN="" ;; esac
 MCP=""; AGENTS="\\"claude\\",\\"Explore\\",\\"general-purpose\\",\\"Plan\\",\\"statusline-setup\\""
 case "$FAKE_PLANT" in
   skill) if [ -n "$SK" ]; then SK="$SK,\\"planted-user-skill\\""; else SK="\\"planted-user-skill\\""; fi ;;
@@ -43,7 +47,8 @@ case "$FAKE_PLANT" in
   hook) printf '{"type":"system","subtype":"hook_started","hook_name":"SessionStart"}\\n' ;;
   leak) printf '%s' "$TOKEN" > leak.txt ;;
 esac
-printf '{"type":"system","subtype":"init","cwd":"%s","tools":[%s],"mcp_servers":[%s],"model":"%s","permissionMode":"%s","slash_commands":[],"apiKeySource":"none","claude_code_version":"${FAKE_VERSION}","output_style":"default","agents":[%s],"skills":[%s],"plugins":[%s{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"additional_directories":[]}\\n' "$(pwd -P)" "$TOOLJSON" "$MCP" "$MODEL" "$PERM" "$AGENTS" "$SK" "$PLUGINS"
+PL="$PLUGINS$BUILTIN"; PL="\${PL%,}"
+printf '{"type":"system","subtype":"init","cwd":"%s","tools":[%s],"mcp_servers":[%s],"model":"%s","permissionMode":"%s","slash_commands":[],"apiKeySource":"none","claude_code_version":"${FAKE_VERSION}","output_style":"default","agents":[%s],"skills":[%s],"plugins":[%s],"additional_directories":[]}\\n' "$(pwd -P)" "$TOOLJSON" "$MCP" "$MODEL" "$PERM" "$AGENTS" "$SK" "$PL"
 printf '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"OK","permission_denials":[],"usage":{"input_tokens":1,"output_tokens":1}}\\n'
 exit 0
 `;

@@ -24,6 +24,7 @@ const ROOT = process.env.CLAUDE_ZERO_BENCH_HOME ?? join(homedir(), ".local", "sh
 const BIN_DIR = process.env.CLAUDE_ZERO_BENCH_BIN_DIR ?? join(homedir(), ".local", "bin");
 const LINK = join(BIN_DIR, "claude-zero-bench");
 const REL_BIN = join("packages", "claude-zero-bench", "bin", "claude-zero-bench.mjs");
+/** @param {string} m */
 const log = (m) => {
   console.log(`claude-zero-bench install: ${m}`);
   mkdirSync(ROOT, { recursive: true });
@@ -70,7 +71,9 @@ mkdirSync(stage, { recursive: true });
 execFileSync("/bin/sh", ["-c", `git -C '${repo}' archive --format=tar HEAD | tar -x -C '${stage}'`]);
 
 // Runtime dependency closure, resolved through the repo's installed node_modules.
+/** @type {Set<string>} */
 const seen = new Set();
+/** @param {string} name @param {string} fromDir @returns {string | null} */
 const resolveDir = (name, fromDir) => {
   for (let d = fromDir; ; d = dirname(d)) {
     const cand = join(d, "node_modules", name);
@@ -78,6 +81,7 @@ const resolveDir = (name, fromDir) => {
     if (d === repo || d === dirname(d)) return null;
   }
 };
+/** @param {string} pkgDir */
 const visit = (pkgDir) => {
   const pj = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf-8"));
   for (const dep of Object.keys({ ...(pj.dependencies ?? {}), ...(pj.optionalDependencies ?? {}) })) {

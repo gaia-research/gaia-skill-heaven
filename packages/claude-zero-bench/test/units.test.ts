@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brokerToken, keychainServiceFor } from "../src/auth.js";
-import { assertEnvelope, compose, ENVELOPE_NAMES, redactedArgv } from "../src/compose.js";
+import { assertEnvelope, compose, CURATED_BENCH_SETTINGS, ENVELOPE_NAMES, redactedArgv } from "../src/compose.js";
 import { treeHash } from "../src/hash.js";
 import { isHookEvent, observeInit, residualInvocations, verifyInventory, type ExpectedInventory } from "../src/inventory.js";
 import { Refusal } from "../src/refusal.js";
@@ -100,6 +100,35 @@ describe("composition", () => {
     expect(c.compiled.fsPlan.some((op) => op.kind === "copyDir" && op.to === "$SESSION/heaven-set/skills/canary")).toBe(true);
   });
 
+  it("the route-matched placebo is the curated route with an EMPTY heaven-set (argv/env identical to a skill arm)", () => {
+    const pl = build({ kind: "route-matched-placebo" });
+    const sk = build({ kind: "single-skill", skills: [{ dir: fx.skillDir, sha256: treeHash(fx.skillDir) }] });
+    expect(pl.posture).toBe("curated");
+    expect(pl.routeKey).toBe("curated");
+    expect(pl.argv).toEqual(sk.argv);
+    expect(pl.env).toEqual(sk.env);
+    expect(pl.compiled.fsPlan.filter((op) => op.kind === "copyDir")).toEqual([]);
+    expect(pl.compiled.fsPlan.some((op) => op.kind === "write" && op.path === "$SESSION/heaven-set/.claude-plugin/plugin.json")).toBe(true);
+    expect(JSON.stringify(pl)).not.toContain("sentinel");
+  });
+
+  it("curated-route arms carry the builtin-plugin --settings; the floor and product floor do not", () => {
+    const sk = build({ kind: "single-skill", skills: [{ dir: fx.skillDir, sha256: treeHash(fx.skillDir) }] });
+    const i = sk.argv.indexOf("--settings");
+    expect(i).toBeGreaterThan(0);
+    expect(JSON.parse(sk.argv[i + 1]).enabledPlugins["cc-plugin-plugin-authoring@builtin"]).toBe(false);
+    expect(sk.benchSettings).toBe(CURATED_BENCH_SETTINGS);
+    expect(build().argv).not.toContain("--settings");
+    expect(build({ kind: "product-floor" }).argv).not.toContain("--settings");
+  });
+
+  it("interactive ends option parsing before the prompt (variadic --allowedTools)", () => {
+    const c = build({}, "interactive");
+    expect(c.argv[c.argv.length - 2]).toBe("--");
+    expect(c.promptArgIndex).toBe(c.argv.length - 1);
+    expect(c.argv).not.toContain("-p");
+  });
+
   it("builds the env from the envelope only: no operator values, auth on fd 3", () => {
     const c = build();
     expect(Object.keys(c.env).sort()).toEqual([...ENVELOPE_NAMES, "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"].sort());
@@ -145,14 +174,23 @@ describe("inventory verification", () => {
       type: "system", subtype: "init", cwd: "/w", tools: ["Read", "Skill"], mcp_servers: [], model: "m", permissionMode: "dontAsk",
       slash_commands: ["heaven-set:canary", "doctor", "compact"], apiKeySource: "none", claude_code_version: "1.0.0", output_style: "default",
       agents: ["claude", "Explore"], skills: ["heaven-set:canary", "doctor"],
-      plugins: [{ name: "heaven-set", path: "/s/heaven-set" }, { name: "cc-plugin-verbs", path: "builtin" }], additional_directories: [],
+      plugins: [{ name: "heaven-set", path: "/s/heaven-set" }], additional_directories: [],
       ...o,
     });
 
   it("matches a clean session and names the residuals it tolerated", () => {
     const v = verifyInventory(exp, init());
     expect(v.mismatches).toEqual([]);
-    expect(v.allowlistedResiduals.map((r) => r.name)).toEqual(expect.arrayContaining(["doctor", "cc-plugin-verbs", "claude"]));
+    expect(v.allowlistedResiduals.map((r) => r.name)).toEqual(expect.arrayContaining(["doctor", "claude"]));
+  });
+
+  it("tolerates builtin plugins at the floor but refuses them on curated (the --settings knob must hold)", () => {
+    const builtin = { plugins: [{ name: "heaven-set", path: "/s/heaven-set" }, { name: "cc-plugin-verbs", path: "builtin" }] };
+    expect(verifyInventory(exp, init(builtin)).mismatches.join("\n")).toMatch(/plugin not expected for this arm: cc-plugin-verbs/);
+    expect(verifyInventory(exp, init({ skills: ["heaven-set:canary", "doctor", "plugin-authoring"] })).mismatches.join("\n")).toMatch(/skill not admitted by this arm: plugin-authoring/);
+    const floorExp = { ...exp, route: "floor" as const, skills: [], plugins: [], tools: ["Read"] };
+    const floorInit = init({ tools: ["Read"], skills: [], slash_commands: [], plugins: [{ name: "cc-plugin-verbs", path: "builtin" }] });
+    expect(verifyInventory(floorExp, floorInit).mismatches).toEqual([]);
   });
 
   it.each([

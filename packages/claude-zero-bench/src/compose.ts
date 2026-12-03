@@ -1,15 +1,16 @@
 // Arm -> launch composition. The ROUTES are core's (packages/core compile.ts):
-//   placebo        -> posture "floor"          (T9b, doorless, the placebo-of-record, B2)
-//   skill kinds    -> posture "curated"        (KC4: --setting-sources '' + --plugin-dir heaven-set)
-//   product-floor  -> posture "product-floor"  (F7 + P8; door optional)
+//   placebo               -> posture "floor"          (T9b, doorless, the placebo-of-record, B2)
+//   route-matched-placebo -> posture "curated"        (same as the skill arms, heaven-set mounted EMPTY)
+//   skill kinds           -> posture "curated"        (KC4: --setting-sources '' + --plugin-dir heaven-set)
+//   product-floor         -> posture "product-floor"  (F7 + P8; door optional)
 // This module never re-derives a route. It adds only what a RESEARCH launch
 // needs on top: the trial envelope (fresh HOME/config/TMPDIR, proxy, git
 // hardening, fd-brokered auth), the headless stream, the explicit tool list
 // and an approved permission variant.
 
-import { compile, type CompileResult, type DoorMcpConfig, type Posture } from "skill-zero";
+import { compile, doseSummary, type CompileResult, type DoorMcpConfig, type Posture } from "skill-zero";
 import { refuse } from "./refusal.js";
-import type { AdmittedSkill, ArmSpec, PermissionPosture } from "./spec.js";
+import { routeForKind, type AdmittedSkill, type ArmSpec, type PermissionPosture, type Route } from "./spec.js";
 import type { TrialPaths } from "./workspace.js";
 
 export type LaunchMode = "run" | "interactive" | "probe";
@@ -17,9 +18,7 @@ export type LaunchMode = "run" | "interactive" | "probe";
 export const PROBE_PROMPT = "Reply with exactly: OK";
 
 export function postureFor(kind: ArmSpec["kind"]): Posture {
-  if (kind === "placebo") return "floor";
-  if (kind === "product-floor") return "product-floor";
-  return "curated";
+  return routeForKind(kind);
 }
 
 export function routeId(posture: Posture): string {
@@ -28,6 +27,31 @@ export function routeId(posture: Posture): string {
     : posture === "curated"
       ? "core:curated (KC4 plugin-dir clean room)"
       : "core:product-floor (F7/P8 doorful product floor)";
+}
+
+/** Built-in plugins Claude Code 2.1.335 enables in a fresh config. On the
+ * curated route the bench disables them with a session-only `--settings`
+ * value (probed 2026-12-03: removes `plugin-authoring` from the skill listing
+ * and every builtin plugin from system:init; heaven-set is unaffected). It is
+ * a research-launch addition, applied identically to every curated-route arm
+ * (skill arms AND the route-matched placebo), never to the doorless floor
+ * (core's placebo-of-record composition stays exactly as ruled) or to the
+ * product floor (which must stay the product as shipped). */
+export const BUILTIN_PLUGINS_2_1_335 = ["cc-plugin-agents-md", "cc-plugin-telemetry", "cc-plugin-privacy", "cc-plugin-plugin-authoring", "cc-plugin-verbs"] as const;
+export const CURATED_BENCH_SETTINGS = JSON.stringify({ enabledPlugins: Object.fromEntries(BUILTIN_PLUGINS_2_1_335.map((p) => [`${p}@builtin`, false])) });
+
+/** Placeholder used ONLY to satisfy core's "curated needs >= 1 skill" guard for
+ * the route-matched placebo; its copyDir is stripped and the result asserted
+ * free of it, so core stays untouched and the argv/env are core's own. */
+const EMPTY_SET_SENTINEL = "czb-route-matched-placebo-sentinel";
+
+export function compileCuratedEmpty(base: Parameters<typeof compile>[0]): CompileResult {
+  const sentinel = { id: EMPTY_SET_SENTINEL, dir: `/${EMPTY_SET_SENTINEL}`, skillMdPath: `/${EMPTY_SET_SENTINEL}/SKILL.md`, listingLine: "", standingTokens: 0, invocationTokens: 0, contentSha256: "0".repeat(64) };
+  const c = compile({ ...base, skills: [sentinel] });
+  const fsPlan = c.fsPlan.filter((op) => !(op.kind === "copyDir" && op.from === sentinel.dir));
+  const out = { ...c, fsPlan, doseSummary: doseSummary([]) };
+  if (JSON.stringify(out).includes(EMPTY_SET_SENTINEL)) refuse("SPEC_INVALID", "core's curated route references admitted skills outside fsPlan copyDir; the empty-set composition is no longer valid — re-review compose.ts");
+  return out;
 }
 
 export function permissionArgv(posture: PermissionPosture, tools: string[]): { argv: string[]; expectedMode: string } {
@@ -58,6 +82,8 @@ export const GIT_SSH_COMMAND = "ssh -F /dev/null -o BatchMode=yes -o IdentitiesO
 
 export interface Composition {
   posture: Posture;
+  routeKey: Route;
+  benchSettings: string | null; // the --settings value added on the curated route
   route: string;
   command: string; // the harness binary (realpath)
   argv: string[]; // harness argv (no sandbox-exec prefix)
@@ -95,8 +121,11 @@ export function compose(i: ComposeInput): Composition {
     );
   }
   passthrough.push("--tools", spec.tools.join(","), ...perm.argv);
+  const benchSettings = posture === "curated" ? CURATED_BENCH_SETTINGS : null;
+  if (benchSettings) passthrough.push("--settings", benchSettings);
 
-  const compiled = compile({
+  const compileFn = posture === "curated" && i.skills.length === 0 ? compileCuratedEmpty : compile;
+  const compiled = compileFn({
     posture,
     harness: "claude",
     skills: i.skills,
@@ -116,7 +145,9 @@ export function compose(i: ComposeInput): Composition {
 
   const subst = (s: string) => s.replaceAll("$SESSION", paths.sess);
   const argv = compiled.argv.map(subst);
-  if (!headless) argv.push(i.promptText);
+  // `--` ends option parsing: --allowedTools/--tools are variadic, so a bare
+  // trailing prompt would otherwise be read as one more tool name.
+  if (!headless) argv.push("--", i.promptText);
   const promptArgIndex = headless ? argv.indexOf("-p") + 1 : argv.length - 1;
 
   const proxyUrl = `http://127.0.0.1:${i.proxyPort}`;
@@ -151,9 +182,13 @@ export function compose(i: ComposeInput): Composition {
     ...compiled.notes,
     "claude-zero-bench envelope: fresh HOME, CLAUDE_CONFIG_DIR, TMPDIR and CLAUDE_CODE_TMPDIR inside the trial; env built from an allowlist (names in the receipt, never values); auth brokered on fd 3; CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 and CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 (no instruction files, no memory writes); HTTPS through the launcher's allowlisting proxy.",
   ];
+  if (benchSettings) notes.push(`curated route: --settings ${benchSettings} (session-only; disables the built-in plugins so plugin-authoring is not listed). Applied identically to every curated-route arm.`);
+  if (spec.kind === "route-matched-placebo") notes.push("route-matched placebo: the curated route with the heaven-set plugin mounted EMPTY (core's argv/env, zero admitted skills). Use it as the placebo for skill-arm (treatment) contrasts; the doorless floor (kind placebo) remains the B2/P8 placebo-of-record for product-level comparisons.");
   if (!headless) notes.push("interactive: --max-turns and --no-session-persistence are print-mode flags and are not passed; the session transcript stays in the trial's cfg/projects/.");
   return {
     posture,
+    routeKey: posture as Route,
+    benchSettings,
     route: routeId(posture),
     command: i.harnessBinary,
     argv,

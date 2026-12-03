@@ -5,6 +5,7 @@
 //   claude-zero-bench run         --spec arm.json     one headless trial
 //   claude-zero-bench interactive --spec arm.json     a live session (Herdr pane), same validation
 //   claude-zero-bench verify-receipt <receipt.json>
+//   claude-zero-bench contrast <receipt.json>... [--allow-mixed-route]
 //   claude-zero-bench hash <dir>                      tree-v1 hash for skills[].sha256 / workspace.sha256
 //   claude-zero-bench --version
 //
@@ -13,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compose, redactedArgv, type LaunchMode } from "./compose.js";
+import { checkContrast } from "./contrast.js";
 import { sha256Hex, treeHash } from "./hash.js";
 import { resolveHarnessBinary } from "./harness.js";
 import { Refusal } from "./refusal.js";
@@ -30,6 +32,9 @@ usage:
   claude-zero-bench run         --spec <arm.json> [launch options]
   claude-zero-bench interactive --spec <arm.json> [launch options]
   claude-zero-bench verify-receipt <receipt.json>
+  claude-zero-bench contrast <receipt.json> <receipt.json>... [--allow-mixed-route]
+                               refuse (exit 3) unless the arms share route, harness, launcher commit,
+                               model/effort/permission/tools, inputs and residual surface
   claude-zero-bench hash <dir>
   claude-zero-bench --version
 
@@ -71,7 +76,9 @@ function plan(specPath: string): Record<string, unknown> {
   return {
     plan: "compile only — nothing created, spawned or authenticated",
     arm: { kind: spec.kind, label: spec.label, analysisRole: spec.analysisRole, specSha256: sha256Hex(specBytes) },
-    route: c.route,
+    route: c.routeKey,
+    routeDescription: c.route,
+    benchSettings: c.benchSettings,
     harnessBinary: harness,
     harnessArgv: redactedArgv(c, spec.prompt.sha256, "run"),
     envNames: Object.keys(c.env).sort(),
@@ -103,6 +110,12 @@ export async function main(argv: string[]): Promise<number> {
     if (cmd === "verify-receipt") {
       if (!rest[0]) throw new Error("verify-receipt needs a receipt path");
       const r = verifyReceipt(rest[0]);
+      process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
+      return r.ok ? 0 : 3;
+    }
+    if (cmd === "contrast") {
+      const files = rest.filter((a) => !a.startsWith("--"));
+      const r = checkContrast(files, { allowMixedRoute: rest.includes("--allow-mixed-route") });
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
       return r.ok ? 0 : 3;
     }
