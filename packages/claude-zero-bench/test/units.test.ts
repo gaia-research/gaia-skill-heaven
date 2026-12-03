@@ -1,0 +1,234 @@
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { brokerToken, keychainServiceFor } from "../src/auth.js";
+import { assertEnvelope, compose, ENVELOPE_NAMES, redactedArgv } from "../src/compose.js";
+import { treeHash } from "../src/hash.js";
+import { isHookEvent, observeInit, residualInvocations, verifyInventory, type ExpectedInventory } from "../src/inventory.js";
+import { Refusal } from "../src/refusal.js";
+import { DENIED_EXECUTABLES, renderProfile } from "../src/seatbelt.js";
+import { parseArmSpec, resolveInputs } from "../src/spec.js";
+import { createTrial, scanAncestors, scanSeed } from "../src/workspace.js";
+import { FAKE_TOKEN, makeFixture } from "./fixture.js";
+
+const code = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    if (e instanceof Refusal) return e.code;
+    throw e;
+  }
+  return "OK";
+};
+
+describe("tree-v1 hash", () => {
+  it("is path-independent and sees exec bits and symlinks", () => {
+    const a = realpathSync(mkdtempSync(join(tmpdir(), "czb-h-")));
+    const b = realpathSync(mkdtempSync(join(tmpdir(), "czb-h-")));
+    for (const d of [a, b]) writeFileSync(join(d, "f.sh"), "echo hi\n");
+    expect(treeHash(a)).toBe(treeHash(b));
+    chmodSync(join(b, "f.sh"), 0o755);
+    expect(treeHash(a)).not.toBe(treeHash(b));
+    symlinkSync("f.sh", join(a, "link"));
+    expect(treeHash(a)).not.toBe(treeHash(b));
+  });
+});
+
+describe("workspace scans", () => {
+  it("refuses seed contaminants anywhere in the tree", () => {
+    const fx = makeFixture();
+    for (const name of [".claude", "CLAUDE.md", "AGENTS.md", ".mcp.json", "CLAUDE.local.md"]) {
+      const seed = realpathSync(mkdtempSync(join(tmpdir(), "czb-s-")));
+      mkdirSync(join(seed, "ws", "sub"), { recursive: true });
+      writeFileSync(join(seed, "ws", "sub", name), "x");
+      expect(scanSeed(seed).contaminants).toEqual([`ws/sub/${name}`]);
+    }
+    const seed = realpathSync(mkdtempSync(join(tmpdir(), "czb-s-")));
+    mkdirSync(join(seed, "ws", ".git", "hooks"), { recursive: true });
+    writeFileSync(join(seed, "ws", ".git", "hooks", "pre-commit"), "x");
+    writeFileSync(join(seed, "ws", ".git", "hooks", "pre-push.sample"), "x");
+    expect(scanSeed(seed).contaminants).toEqual(["ws/.git/hooks/pre-commit"]);
+    expect(scanSeed(fx.seed).contaminants).toEqual([]);
+  });
+
+  it("refuses a seed without ws/ or with reserved top-level names", () => {
+    const seed = realpathSync(mkdtempSync(join(tmpdir(), "czb-s-")));
+    expect(code(() => scanSeed(seed))).toBe("SEED_LAYOUT");
+    mkdirSync(join(seed, "ws"));
+    mkdirSync(join(seed, "cfg"));
+    expect(code(() => scanSeed(seed))).toBe("SEED_LAYOUT");
+  });
+
+  it("finds ancestor contaminants and reports whether confinement masks them", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "czb-a-")));
+    mkdirSync(join(root, ".claude", "agents"), { recursive: true });
+    const trial = join(root, "x", "trial");
+    mkdirSync(trial, { recursive: true });
+    expect(scanAncestors(trial, []).find((f) => f.path === join(root, ".claude"))?.masked).toBe(false);
+    expect(scanAncestors(trial, [root]).find((f) => f.path === join(root, ".claude"))?.masked).toBe(true);
+  });
+
+  it("refuses to reuse a trial dir and verifies the seed copy hash", () => {
+    const fx = makeFixture();
+    const t = createTrial(fx.trialRoot, fx.seed, treeHash(fx.seed), "aaaaaaaaaaaa");
+    expect(t.ws).toBe(join(fx.trialRoot, "aaaaaaaaaaaa", "ws"));
+    expect(code(() => createTrial(fx.trialRoot, fx.seed, treeHash(fx.seed), "aaaaaaaaaaaa"))).toBe("TRIAL_DIR_EXISTS");
+    expect(code(() => createTrial(fx.trialRoot, fx.seed, "0".repeat(64), "bbbbbbbbbbbb"))).toBe("SEED_HASH_MISMATCH");
+  });
+});
+
+describe("composition", () => {
+  const fx = makeFixture();
+  const paths = { opaqueId: "o", root: "/r", dir: "/r/o", ws: "/r/o/ws", shimbin: "/r/o/shimbin", home: "/r/o/home", cfg: "/r/o/cfg", tmp: "/r/o/tmp", sess: "/r/o/sess", out: "/r/o.out" };
+  const build = (overrides: Record<string, unknown> = {}, mode: "run" | "interactive" | "probe" = "run") => {
+    const spec = parseArmSpec(fx.spec(overrides));
+    const inputs = resolveInputs(spec);
+    return compose({ spec, skills: inputs.skills, paths, mode, promptText: inputs.promptText, harnessBinary: "/bin/claude", proxyPort: 4321, parentEnv: { ANTHROPIC_API_KEY: "should-not-leak", TERM: "xterm", PWD: "/x" }, username: "u" });
+  };
+
+  it("placebo uses core's doorless floor route verbatim (T9b)", () => {
+    const c = build();
+    expect(c.argv.slice(0, 6)).toEqual(["--disable-slash-commands", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--setting-sources", "project"]);
+    expect(c.env.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS).toBe("1");
+    expect(c.posture).toBe("floor");
+  });
+
+  it("skill arms use core's curated plugin-dir route with the session set", () => {
+    const c = build({ kind: "single-skill", skills: [{ dir: fx.skillDir, sha256: treeHash(fx.skillDir) }] });
+    expect(c.argv.slice(0, 7)).toEqual(["--setting-sources", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--plugin-dir", "/r/o/sess/heaven-set"]);
+    expect(c.compiled.fsPlan.some((op) => op.kind === "copyDir" && op.to === "$SESSION/heaven-set/skills/canary")).toBe(true);
+  });
+
+  it("builds the env from the envelope only: no operator values, auth on fd 3", () => {
+    const c = build();
+    expect(Object.keys(c.env).sort()).toEqual([...ENVELOPE_NAMES, "CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"].sort());
+    expect(c.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(c.env.CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR).toBe("3");
+    expect(Object.values(c.env).join("\n")).not.toContain("should-not-leak");
+    expect(c.env.HOME).toBe("/r/o/home");
+    expect(c.env.CLAUDE_CONFIG_DIR).toBe("/r/o/cfg");
+    expect(c.env.PATH.startsWith("/r/o/shimbin:")).toBe(true);
+    expect(build({}, "interactive").env.TERM).toBe("xterm");
+  });
+
+  it("assertEnvelope refuses an unreviewed inherited name", () => {
+    const env = { ...build().env, ANTHROPIC_BASE_URL: "http://evil" };
+    expect(code(() => assertEnvelope(env, [], false))).toBe("ENV_ENVELOPE_VIOLATION");
+  });
+
+  it("maps the approved permission variants and redacts the prompt", () => {
+    expect(build().expectedPermissionMode).toBe("dontAsk");
+    expect(build({ permission: { posture: "bypass-confined" } }).argv).toContain("--dangerously-skip-permissions");
+    expect(build({ permission: { posture: "default-headless" } }).expectedPermissionMode).toBe("default");
+    const c = build();
+    const red = redactedArgv(c, "abc", "run");
+    expect(red).not.toContain("Reply with OK\n");
+    expect(red).toContain("<prompt sha256:abc>");
+  });
+});
+
+describe("inventory verification", () => {
+  const exp: ExpectedInventory = {
+    route: "curated",
+    model: "m",
+    permissionMode: "dontAsk",
+    cwd: "/w",
+    tools: ["Read", "Skill"],
+    skills: ["heaven-set:canary"],
+    plugins: [{ name: "heaven-set", path: "/s/heaven-set" }],
+    mcpServers: [],
+    harnessVersion: "1.0.0",
+  };
+  const init = (o: Record<string, unknown> = {}) =>
+    observeInit({
+      type: "system", subtype: "init", cwd: "/w", tools: ["Read", "Skill"], mcp_servers: [], model: "m", permissionMode: "dontAsk",
+      slash_commands: ["heaven-set:canary", "doctor", "compact"], apiKeySource: "none", claude_code_version: "1.0.0", output_style: "default",
+      agents: ["claude", "Explore"], skills: ["heaven-set:canary", "doctor"],
+      plugins: [{ name: "heaven-set", path: "/s/heaven-set" }, { name: "cc-plugin-verbs", path: "builtin" }], additional_directories: [],
+      ...o,
+    });
+
+  it("matches a clean session and names the residuals it tolerated", () => {
+    const v = verifyInventory(exp, init());
+    expect(v.mismatches).toEqual([]);
+    expect(v.allowlistedResiduals.map((r) => r.name)).toEqual(expect.arrayContaining(["doctor", "cc-plugin-verbs", "claude"]));
+  });
+
+  it.each([
+    ["planted user skill", { skills: ["heaven-set:canary", "doctor", "my-user-skill"] }, /skill not admitted/],
+    ["missing admitted skill", { skills: ["doctor"] }, /admitted skill missing/],
+    ["planted plugin", { plugins: [{ name: "heaven-set", path: "/s/heaven-set" }, { name: "evil", path: "/x" }] }, /plugin not expected/],
+    ["builtin-named plugin from disk", { plugins: [{ name: "heaven-set", path: "/s/heaven-set" }, { name: "cc-plugin-verbs", path: "/x" }] }, /plugin not expected/],
+    ["MCP server", { mcp_servers: [{ name: "planted", status: "connected" }] }, /MCP server not admitted/],
+    ["planted agent", { agents: ["claude", "impeccable-documenter"] }, /subagent not expected/],
+    ["planted command", { slash_commands: ["heaven-set:canary", "deploy-prod"] }, /slash command not expected/],
+    ["other model", { model: "x" }, /model/],
+    ["api key source", { apiKeySource: "ANTHROPIC_API_KEY" }, /apiKeySource/],
+    ["version drift", { claude_code_version: "1.0.1" }, /claude_code_version/],
+    ["extra tool", { tools: ["Read", "Skill", "Bash"] }, /tools/],
+    ["other cwd", { cwd: "/elsewhere" }, /cwd/],
+  ])("refuses: %s", (_name, o, re) => {
+    const v = verifyInventory(exp, init(o as Record<string, unknown>));
+    expect(v.verdict).toBe("mismatch");
+    expect(v.mismatches.join("\n")).toMatch(re);
+  });
+
+  it("a floor residual is not allowed on the floor route, and the floor drops Skill", () => {
+    const floor = { ...exp, route: "floor" as const, skills: [], plugins: [] };
+    const v = verifyInventory(floor, init({ tools: ["Read"], skills: ["doctor"], slash_commands: [], plugins: [] }));
+    expect(v.mismatches).toEqual(["skill not admitted by this arm: doctor"]);
+  });
+
+  it("detects hook events and residual skill invocations", () => {
+    expect(isHookEvent({ type: "system", subtype: "hook_started" })).toBe(true);
+    expect(isHookEvent({ type: "system", subtype: "init" })).toBe(false);
+    const line = JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "doctor" } }] } });
+    const ok = JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Skill", input: { skill: "heaven-set:canary" } }] } });
+    expect(residualInvocations([line, ok], ["doctor", "design"])).toEqual(["doctor"]);
+  });
+});
+
+describe("seatbelt profile", () => {
+  const p = renderProfile({ trialDir: "/r/t", home: "/Users/u", harnessBinary: "/Users/u/.local/share/claude/versions/1", proxyPort: 4321 });
+  it("confines writes, home reads, keychain, exec and network", () => {
+    expect(p).toContain("(deny file-write*)");
+    expect(p).toContain('(allow file-write* (subpath "/r/t")');
+    expect(p).toContain('(deny file-read-data (subpath "/Users/u")');
+    expect(p).toContain('(literal "/Users/u/.local/share/claude/versions/1")');
+    expect(p).toContain('(deny mach-lookup (global-name "com.apple.SecurityServer"))');
+    for (const x of DENIED_EXECUTABLES) expect(p).toContain(`(literal "${x}")`);
+    expect(p).toContain("(deny network-outbound)");
+    expect(p).toContain('(remote ip "localhost:4321")');
+  });
+  it("refuses paths it cannot embed safely and bad ports", () => {
+    expect(() => renderProfile({ trialDir: '/r/"t', home: "/h", harnessBinary: "/b", proxyPort: 1 })).toThrow();
+    expect(() => renderProfile({ trialDir: "/r/t", home: "/h", harnessBinary: "/b", proxyPort: 0 })).toThrow();
+  });
+});
+
+describe("auth broker", () => {
+  it("derives Claude Code's keychain service name from the config dir", () => {
+    expect(keychainServiceFor(undefined)).toBe("Claude Code-credentials");
+    expect(keychainServiceFor("/Users/x/.cswap/favor")).toMatch(/^Claude Code-credentials-[0-9a-f]{8}$/);
+  });
+  it("refuses when no login exists, when it would expire mid-trial, or when malformed", () => {
+    expect(code(() => brokerToken({ mustLastSeconds: 60, keychainRead: () => null }))).toBe("AUTH_UNAVAILABLE");
+    expect(code(() => brokerToken({ mustLastSeconds: 3600, keychainRead: () => JSON.stringify({ claudeAiOauth: { accessToken: FAKE_TOKEN, expiresAt: Date.now() + 10 * 60_000 } }) }))).toBe("AUTH_UNAVAILABLE");
+    expect(code(() => brokerToken({ mustLastSeconds: 60, keychainRead: () => "not json" }))).toBe("AUTH_UNAVAILABLE");
+  });
+  it("returns the access token only, never the refresh token", () => {
+    const t = brokerToken({ mustLastSeconds: 60, keychainRead: makeFixture().keychainRead });
+    expect(t.value).toBe(FAKE_TOKEN);
+    expect(t.source).toBe("operator-login");
+  });
+  it("requires a 0600 token file", () => {
+    const d = realpathSync(mkdtempSync(join(tmpdir(), "czb-t-")));
+    const f = join(d, "tok");
+    writeFileSync(f, `${FAKE_TOKEN}\n`, { mode: 0o644 });
+    chmodSync(f, 0o644);
+    expect(code(() => brokerToken({ mustLastSeconds: 60, tokenFile: f }))).toBe("AUTH_UNAVAILABLE");
+    chmodSync(f, 0o600);
+    expect(brokerToken({ mustLastSeconds: 60, tokenFile: f }).source).toBe("token-file");
+  });
+});

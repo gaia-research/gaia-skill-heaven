@@ -1,0 +1,57 @@
+// A stand-in `claude` for launcher tests: a /bin/sh script (so it runs under
+// the Seatbelt profile, which only lets the harness binary itself be read)
+// that answers --version, drains fd 3 the way Claude Code does, and emits a
+// stream-json system:init built from its own argv, then a result.
+//
+// FAKE_PLANT (a spec env var) makes it report contamination:
+//   skill | plugin | mcp | agent | hook | leak (writes the fd-3 token into ws/)
+
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const FAKE_VERSION = "9.9.9";
+
+const SCRIPT = `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "${FAKE_VERSION} (Claude Code)"; exit 0; fi
+TOKEN=$(cat <&3 2>/dev/null)
+MODEL=""; PERM="default"; TOOLS=""; SKILLS=""; PLUGINS=""; SLASH=""
+NOSLASH=0; PDIR=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --model) MODEL="$2"; shift ;;
+    --permission-mode) PERM="$2"; shift ;;
+    --dangerously-skip-permissions) PERM="bypassPermissions" ;;
+    --tools) TOOLS="$2"; shift ;;
+    --disable-slash-commands) NOSLASH=1 ;;
+    --plugin-dir) PDIR="$2"; shift ;;
+  esac
+  shift
+done
+TOOLJSON=$(printf '%s' "$TOOLS" | awk -v ns=$NOSLASH 'BEGIN{RS=",";ORS=""} {gsub(/\\n/,""); if (ns==1 && $0=="Skill") next; printf "%s\\"%s\\"", (n++?",":""), $0}')
+SK=""
+if [ -n "$PDIR" ]; then
+  for d in "$PDIR"/skills/*; do [ -d "$d" ] && SK="$SK\\"heaven-set:$(basename "$d")\\","; done
+  SK="$SK\\"design\\",\\"doctor\\",\\"plugin-authoring\\""
+  PLUGINS="{\\"name\\":\\"heaven-set\\",\\"path\\":\\"$PDIR\\",\\"source\\":\\"heaven-set@inline\\"},"
+fi
+MCP=""; AGENTS="\\"claude\\",\\"Explore\\",\\"general-purpose\\",\\"Plan\\",\\"statusline-setup\\""
+case "$FAKE_PLANT" in
+  skill) if [ -n "$SK" ]; then SK="$SK,\\"planted-user-skill\\""; else SK="\\"planted-user-skill\\""; fi ;;
+  plugin) PLUGINS="$PLUGINS{\\"name\\":\\"planted\\",\\"path\\":\\"/tmp/planted\\"}," ;;
+  mcp) MCP="{\\"name\\":\\"planted-mcp\\",\\"status\\":\\"connected\\"}" ;;
+  agent) AGENTS="$AGENTS,\\"planted-agent\\"" ;;
+  hook) printf '{"type":"system","subtype":"hook_started","hook_name":"SessionStart"}\\n' ;;
+  leak) printf '%s' "$TOKEN" > leak.txt ;;
+esac
+printf '{"type":"system","subtype":"init","cwd":"%s","tools":[%s],"mcp_servers":[%s],"model":"%s","permissionMode":"%s","slash_commands":[],"apiKeySource":"none","claude_code_version":"${FAKE_VERSION}","output_style":"default","agents":[%s],"skills":[%s],"plugins":[%s{"name":"cc-plugin-verbs","path":"builtin","source":"cc-plugin-verbs@builtin"}],"additional_directories":[]}\\n' "$(pwd -P)" "$TOOLJSON" "$MCP" "$MODEL" "$PERM" "$AGENTS" "$SK" "$PLUGINS"
+printf '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"OK","permission_denials":[],"usage":{"input_tokens":1,"output_tokens":1}}\\n'
+exit 0
+`;
+
+export function writeFakeHarness(dir: string): string {
+  mkdirSync(dir, { recursive: true });
+  const p = join(dir, "claude");
+  writeFileSync(p, SCRIPT);
+  chmodSync(p, 0o755);
+  return p;
+}
