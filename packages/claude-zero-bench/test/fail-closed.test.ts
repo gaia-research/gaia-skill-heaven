@@ -72,6 +72,26 @@ describe("fail-closed launches", () => {
     expect(readFileSync(out.receiptPath!, "utf-8")).not.toContain(FAKE_TOKEN);
   });
 
+  it("refuses a session that never reports system:init, and names an auth failure as such", async () => {
+    expect((await go({ ...conf, env: { FAKE_PLANT: "noinit" } })).refusal?.code).toBe("INIT_NOT_OBSERVED");
+    expect((await go({ ...conf, env: { FAKE_PLANT: "authfail" } })).refusal?.code).toBe("AUTH_FAILED");
+  });
+
+  it("refuses a harness whose --version is unreadable", async () => {
+    const bad = join(fx.base, "bad-bin", "claude");
+    mkdirSync(join(fx.base, "bad-bin"), { recursive: true });
+    writeFileSync(bad, "#!/bin/sh\necho garbage\n");
+    chmodSync(bad, 0o755);
+    expect((await go({ ...conf }, { claudeBin: bad })).refusal?.code).toBe("HARNESS_VERSION_UNREADABLE");
+  });
+
+  it("refuses a skill directory without SKILL.md", async () => {
+    const empty = join(fx.base, "no-skill-md");
+    mkdirSync(empty, { recursive: true });
+    writeFileSync(join(empty, "README.txt"), "x");
+    expect((await go({ ...conf, kind: "single-skill", skills: [{ dir: empty, sha256: treeHash(empty) }] })).refusal?.code).toBe("SKILL_NOT_FOUND");
+  });
+
   it("refuses a missing harness binary", async () => {
     const out = await go({ ...conf }, { claudeBin: join(fx.base, "no-such-claude") });
     expect(out.refusal?.code).toBe("HARNESS_MISSING");

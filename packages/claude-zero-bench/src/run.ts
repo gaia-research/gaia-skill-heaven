@@ -634,7 +634,13 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
   c.push({ id: "no-inherited-history", layer: "harness-composition", status: "met", evidence: `fresh config dir${mode === "interactive" ? "" : " and --no-session-persistence"}` });
   c.push({ id: "admitted-dependencies-explicit", layer: "provenance", status: "met", evidence: `skills admitted by dir + tree hash, re-hashed after copy (${spec.skills.length}); shims and siblings are part of the hashed seed; network extra hosts: ${spec.network.extraHosts.join(", ") || "none"}` });
   c.push({ id: "private-tmp", layer: confined ? "os-confinement" : "harness-composition", status: confined ? "met" : "met-with-residual", evidence: "TMPDIR and CLAUDE_CODE_TMPDIR point inside the trial", ...(confined ? {} : { residual: "without confinement the shared /tmp and /private/var/folders stay readable and writable" }) });
-  c.push({ id: "controlled-env", layer: "harness-composition", status: "met", evidence: `env built from an allowlist (${receipt.composition?.envNamesSet?.length ?? "?"} names, values never recorded); ${receipt.composition?.envNamesDropped?.length ?? "?"} operator names dropped` });
+  c.push({
+    id: "controlled-env",
+    layer: "harness-composition",
+    status: "met-with-residual",
+    evidence: `harness env built from an allowlist (${receipt.composition?.envNamesSet?.length ?? "?"} names, values never recorded); ${receipt.composition?.envNamesDropped?.length ?? "?"} operator names dropped`,
+    residual: "the harness adds its own variables to the tool subprocesses it starts (observed on 2.1.335: CLAUDE_CODE_MESSAGING_TOKEN, the harness's per-session messaging token, readable by the agent's Bash); the launcher cannot remove them",
+  });
   c.push({
     id: "subscription-auth-without-exposure",
     layer: confined ? "os-confinement" : "harness-composition",

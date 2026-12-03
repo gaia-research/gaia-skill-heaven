@@ -5,6 +5,7 @@
 //
 // FAKE_PLANT (a spec env var) makes it report contamination:
 //   skill | plugin | mcp | agent | hook | leak (writes the fd-3 token into ws/)
+//   noinit (exits with no system:init) | authfail (exits with an auth error)
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -46,6 +47,8 @@ case "$FAKE_PLANT" in
   agent) AGENTS="$AGENTS,\\"planted-agent\\"" ;;
   hook) printf '{"type":"system","subtype":"hook_started","hook_name":"SessionStart"}\\n' ;;
   leak) printf '%s' "$TOKEN" > leak.txt ;;
+  noinit) echo "boom" >&2; exit 1 ;;
+  authfail) echo "Invalid API key · Please run /login" >&2; exit 1 ;;
 esac
 PL="$PLUGINS$BUILTIN"; PL="\${PL%,}"
 printf '{"type":"system","subtype":"init","cwd":"%s","tools":[%s],"mcp_servers":[%s],"model":"%s","permissionMode":"%s","slash_commands":[],"apiKeySource":"none","claude_code_version":"${FAKE_VERSION}","output_style":"default","agents":[%s],"skills":[%s],"plugins":[%s],"additional_directories":[]}\\n' "$(pwd -P)" "$TOOLJSON" "$MCP" "$MODEL" "$PERM" "$AGENTS" "$SK" "$PL"
