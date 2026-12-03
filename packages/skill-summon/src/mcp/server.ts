@@ -190,11 +190,18 @@ const summonOutputSchema = z.object({
       sameUpstreamRevision: z.boolean().nullable(),
     }),
     identity: z.object({
+      state: z.enum(["loaded", "missing", "malformed", "stale", "incompatible", "not-applicable"]),
       commit: z.string().nullable(),
       matchesCorpusRevision: z.boolean(),
+      subjectsBehaviorEquivalent: z.number(),
+      subjectsStalePins: z.number(),
+      subjectsMissingFromIdentity: z.number(),
       pinnedSkills: z.number(),
       sha256: z.string().nullable(),
+      location: z.string().nullable(),
+      vendored: z.unknown().nullable(),
       problem: z.string().nullable(),
+      note: z.string(),
     }),
   }),
   composition: z.object({
@@ -236,6 +243,9 @@ const summonOutputSchema = z.object({
   cards: z.array(z.string()),
   totalSeconds: z.number(),
   digest: z.unknown().optional(),
+  // H3: present only when the Ultra gate ran and found a human-led Arbor claim
+  // that exists for a skill but was not applied. Disclosure only.
+  gate: z.object({ disclosures: z.array(z.string()) }).optional(),
 });
 
 /**
@@ -539,7 +549,8 @@ export function createSkillSummonMcpServer({
             gated: boolean;
             seq: number;
             unrecorded: string | null;
-          } = { gated: false, seq: 0, unrecorded: null, state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
+            disclosures: string[];
+          } = { gated: false, seq: 0, unrecorded: null, disclosures: [], state: null, source: "", canonicalTree: undefined, refused: null, primaryId: undefined, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id: string): GateRequestPath =>
             trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check = (candidate: SummonGateCandidate, isPrimary: boolean): SummonGateCheckResult => {
@@ -561,6 +572,11 @@ export function createSkillSummonMcpServer({
               humanLedAllowed: tx.state.humanLedAllowed,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
             });
+            // H3: a human-led claim that exists but was not applied is reported on
+            // the gate's reply, whatever the decision; it never changes the decision.
+            for (const line of decision.disclosures ?? []) {
+              if (!tx.disclosures.includes(line)) tx.disclosures.push(line);
+            }
             if (decision.allowed) return { allow: true };
             if (decision.code === "human-led" && tx.unreadable) {
               decision = {
@@ -634,7 +650,7 @@ export function createSkillSummonMcpServer({
               }
             },
           });
-          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable };
+          return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable, disclosures: tx.disclosures };
         };
 
         let attempt = await runGated(null);
@@ -660,10 +676,10 @@ export function createSkillSummonMcpServer({
           ? null
           : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
-          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives);
+          return gateRefusalResult(attempt.refused, digest ?? ultraDigest(attempt.digestState), attempt.outcome.alternatives, attempt.disclosures);
         }
         const linkSkills = await resolveOutcomeLinks(service, attempt.outcome, describeSkill);
-        const result = toolResult(attempt.outcome, linkSkills, digest);
+        const result = toolResult(attempt.outcome, linkSkills, digest, attempt.disclosures);
         if (attempt.unrecorded !== null) {
           result.content = [
             { type: "text", text: `Delivered, but the campaign record could not log it: ${attempt.unrecorded}` },
@@ -731,12 +747,14 @@ function gateRefusalResult(
   refusal: { skillId: string; reason: string; code: string },
   digest: string,
   alternatives: SummonOutcome["alternatives"] = [],
+  disclosures: readonly string[] = [],
 ): CallToolResult {
   // The ranked alternatives survive a refusal, so the agent can still recommend from them (pi-reviewer on #304).
   const listed = alternatives.map(({ arbor: _arbor, ...alt }) => alt);
   return {
     content: [
       { type: "text", text: refusal.reason },
+      ...disclosures.map((line) => ({ type: "text" as const, text: `Ultra gate disclosure: ${line}` })),
       { type: "text", text: digest },
       ...(listed.length
         ? [{ type: "text" as const, text: `Ranked alternatives (not delivered): ${listed.map((a) => `${a.id}${a.withheld ? ` (withheld: ${a.withheld})` : a.admitted ? "" : " (not admitted)"}`).join(", ")}` }]
@@ -746,6 +764,7 @@ function gateRefusalResult(
       error: { name: "CampaignGateRefusal", code: refusal.code, message: refusal.reason, skillId: refusal.skillId, retryable: false },
       digest,
       alternatives: listed,
+      ...(disclosures.length > 0 ? { gate: { disclosures: [...disclosures] } } : {}),
     },
     isError: true,
   };
@@ -755,9 +774,12 @@ function toolResult(
   value: SummonOutcome,
   linkSkills: readonly NamedSkill[] = [],
   digest: string | null = null,
+  gateDisclosures: readonly string[] = [],
 ): CallToolResult {
-  const payload = digest === null ? value : { ...value, digest };
+  const base = digest === null ? value : { ...value, digest };
+  const payload = gateDisclosures.length > 0 ? { ...base, gate: { disclosures: [...gateDisclosures] } } : base;
   const content: ContentBlock[] = [
+    ...gateDisclosures.map((line) => ({ type: "text" as const, text: `Ultra gate disclosure: ${line}` })),
     { type: "text", text: JSON.stringify(payload, null, 2) },
     ...(digest === null ? [] : [{ type: "text" as const, text: digest }]),
     ...resourceLinks(value, linkSkills),

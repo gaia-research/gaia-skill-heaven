@@ -176,7 +176,11 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
     expect(publication.edgeIndex?.edges).toHaveLength(3);
   });
 
-  it("joins 16 refreshed subjects content-pinned against arbor-identity.json and reports 6 version mismatches", () => {
+  it("joins the publication against the vendored Tree-published identity: pinned where the bytes agree, version-unmatched where they do not", () => {
+    // The vendored identity is the Tree's own gaia.arbor-identity/v1 file. Its
+    // pins are the CURRENT canonical bytes at its revision; a subject the cached
+    // publication pins at older bytes is refused as version-unmatched, never
+    // borrowed by id.
     const publication = fullPublication();
     const identity = JSON.parse(readFileSync(IDENTITY_PATH, "utf8")) as ArborIdentityContext;
     const pinned: string[] = [];
@@ -186,7 +190,7 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
       const idResolution = resolveArborIdentity(identity, {
         skillId: subject.id,
         sourceUrl: identity.skills[subject.id]?.sourceUrl,
-        corpusRevision: identity.commit,
+        corpusRevision: identity.sourceRevision,
       });
       expect(idResolution.pinned).toBe(true);
       const report = consumeArbor(publication, {
@@ -194,12 +198,17 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
         contentSha256: idResolution.pinned ? idResolution.contentSha256 : null,
         canonicalSource: true,
       });
+      const agrees = identity.skills[subject.id]!.contentSha256 === subject.contentSha256;
+      expect(report.join).toBe(agrees ? "content-pinned" : "subject-version-unmatched");
       if (report.join === "content-pinned") pinned.push(subject.id);
       else mismatched.push(`${subject.id}:${report.join}`);
     }
 
-    expect(pinned).toHaveLength(16);
-    expect(mismatched).toHaveLength(6);
+    if (!process.env.GAIA_SKILL_TREE) {
+      // The shipped cache (Tree 9b4d9b98) against the vendored identity (Tree build sha256:83130a37…).
+      expect(pinned).toHaveLength(13);
+      expect(mismatched).toHaveLength(9);
+    }
     expect(pinned).toContain("obra/receiving-code-review");
     expect(pinned).toContain("garrytan/context-save");
     expect(pinned).toContain("garrytan/context-restore");

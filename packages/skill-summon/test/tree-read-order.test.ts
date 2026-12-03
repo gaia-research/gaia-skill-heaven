@@ -1,12 +1,9 @@
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 
-import { buildSkillIndex, sha256 } from "skill-zero";
+import { arborIdentitySkillsDigest, buildSkillIndex, sha256 } from "skill-zero";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isExternalUnreviewedSource, resolveGateCard } from "../src/ultra/gate.js";
@@ -17,7 +14,6 @@ import { TreeCache } from "../src/data/tree-cache.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon } from "../src/summon/summon.js";
 
-const execFileAsync = promisify(execFile);
 const tempDirs: string[] = [];
 const sessions: SummonSession[] = [];
 
@@ -34,6 +30,26 @@ async function makeTempDir(prefix = "tree-read-order-"): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
+}
+
+/** Publish a `gaia.arbor-identity/v1` file in a local Tree fixture, as the Tree does. */
+async function writeLocalIdentity(
+  treeDir: string,
+  sourceRevision: string,
+  skills: Record<string, { contentSha256: string; canonicalPath: string; sourceUrl: string | null }>,
+): Promise<void> {
+  const identity = {
+    schema: "gaia.arbor-identity/v1",
+    sourceRevision,
+    sourceDigest: arborIdentitySkillsDigest(skills),
+    generatedAt: "2026-12-03T00:00:00.000Z",
+    corpus: DEFAULT_SKILL_SOURCE,
+    derivation: "test fixture",
+    counts: { skills: Object.keys(skills).length },
+    skills,
+  };
+  await mkdir(path.join(treeDir, "docs", "graph", "arbor"), { recursive: true });
+  await writeFile(path.join(treeDir, "docs", "graph", "arbor", "identity.json"), JSON.stringify(identity));
 }
 
 async function openTrackedSession(): Promise<SummonSession> {
@@ -234,53 +250,12 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
   });
 
   it("uses (b) SKILL_TREE_LOCAL_PATH checkout with registry/named/*.md to achieve content-pinned Arbor joins", async () => {
-    const siblingTreeIndex = path.resolve(
-      import.meta.dirname,
-      "../../../../tree-index",
-    );
+    // The local Tree path reads the Tree-published identity
+    // (docs/graph/arbor/identity.json) and derives no pin of its own (founder
+    // ruling H1), so the fixture publishes one, at the index's revision.
     const localTreeDir = await makeTempDir("local-tree-arbor-");
     const skillId = "addy-osmani/source-driven-development";
-
-    if (existsSync(siblingTreeIndex)) {
-      const pathsToCopy = [
-        "docs/graph/arbor/skill-index.json",
-        "docs/graph/arbor/edges.json",
-        "docs/graph/arbor/runtime/index.json",
-        `registry/named/${skillId}.md`,
-      ];
-      const runtimeIndexRaw = (
-        await execFileAsync("git", [
-          "-C",
-          siblingTreeIndex,
-          "show",
-          "c16193e04:docs/graph/arbor/runtime/index.json",
-        ])
-      ).stdout;
-      const runtimeIndex = JSON.parse(runtimeIndexRaw) as {
-        subjects: Array<{ id: string; contentSha256: string }>;
-      };
-      for (const subject of runtimeIndex.subjects) {
-        pathsToCopy.push(
-          `docs/graph/arbor/runtime/${subject.id}/${subject.contentSha256}.json`,
-        );
-        pathsToCopy.push(`registry/named/${subject.id}.md`);
-      }
-
-      for (const relPath of [...new Set(pathsToCopy)]) {
-        try {
-          const { stdout } = await execFileAsync(
-            "git",
-            ["-C", siblingTreeIndex, "show", `c16193e04:${relPath}`],
-            { maxBuffer: 25 * 1024 * 1024 },
-          );
-          const full = path.join(localTreeDir, relPath);
-          await mkdir(path.dirname(full), { recursive: true });
-          await writeFile(full, stdout);
-        } catch {
-          // Optional subject file absent at revision.
-        }
-      }
-    } else {
+    {
       const skillMd = "---\nid: addy-osmani/source-driven-development\nname: source-driven-development\nlinks:\n  github: https://github.com/addyosmani/agent-skills/blob/0.6.10/skills/source-driven-development/SKILL.md\n---\n";
       const contentSha = sha256(skillMd).replace(/^sha256:/, "");
       const idx = buildSkillIndex({
@@ -348,6 +323,13 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
         }),
       );
       await writeFile(path.join(localTreeDir, "registry", "named", "addy-osmani", "source-driven-development.md"), skillMd);
+      await writeLocalIdentity(localTreeDir, idx.sourceRevision!, {
+        [skillId]: {
+          contentSha256: contentSha,
+          canonicalPath: `registry/named/${skillId}.md`,
+          sourceUrl: "https://github.com/addyosmani/agent-skills/blob/0.6.10/skills/source-driven-development/SKILL.md",
+        },
+      });
     }
 
     const failingFetch: typeof fetch = async () => {
@@ -705,6 +687,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "skill-index.json"), JSON.stringify(idx));
     await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "edges.json"), JSON.stringify(makeArborEdgeIndex()));
     await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "runtime", "index.json"), JSON.stringify(makeArborRuntimeIndex()));
+    await writeLocalIdentity(localTreeDir, idx.sourceRevision!, {});
 
     let liveArborContacted = false;
     const mixedFetch: typeof fetch = async (input) => {
