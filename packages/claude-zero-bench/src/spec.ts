@@ -104,14 +104,32 @@ const TOP_KEYS = new Set([
  *  - protocol namespaces the harness does not read (fixture/task variables).
  * Anything else needs a reviewed change here. */
 export const SPEC_ENV_HARNESS_KNOBS = ["BASH_MAX_OUTPUT_LENGTH", "BASH_DEFAULT_TIMEOUT_MS", "BASH_MAX_TIMEOUT_MS", "DISABLE_PROMPT_CACHING"] as const;
-export const SPEC_ENV_PREFIXES = ["FIXTURE_", "TASK_", "PROTOCOL_", "ARBOR_", "QUAL_", "FAKE_"] as const;
+/** Protocol namespaces: prefixes no string in the harness binary starts with
+ * (checked against Claude Code 2.1.335's strings, 2026-12-04: TASK_* and
+ * PROTOCOL_* were dropped because the binary carries names such as
+ * TASK_MAX_OUTPUT_LENGTH). Re-check on a harness update (README). */
+export const SPEC_ENV_PREFIXES = ["FIXTURE_", "ARBOR_", "QUAL_", "FAKE_"] as const;
 
+/** The ALLOWLIST decides; the credential/envelope forbid-list is a second
+ * guard on allowlisted names (e.g. FIXTURE_API_KEY). */
 export function specEnvAllowed(name: string): string | null {
-  const forbidden = forbiddenEnvName(name);
-  if (forbidden) return forbidden;
-  if ((SPEC_ENV_HARNESS_KNOBS as readonly string[]).includes(name)) return null;
-  if (SPEC_ENV_PREFIXES.some((p) => name.startsWith(p) && name.length > p.length)) return null;
-  return `not on the reviewed allowlist (harness knobs: ${SPEC_ENV_HARNESS_KNOBS.join(", ")}; protocol namespaces: ${SPEC_ENV_PREFIXES.map((p) => `${p}*`).join(", ")})`;
+  const allowlisted = (SPEC_ENV_HARNESS_KNOBS as readonly string[]).includes(name) || SPEC_ENV_PREFIXES.some((p) => name.startsWith(p) && name.length > p.length);
+  if (!allowlisted) {
+    return `not on the reviewed allowlist (harness knobs: ${SPEC_ENV_HARNESS_KNOBS.join(", ")}; protocol namespaces: ${SPEC_ENV_PREFIXES.map((p) => `${p}*`).join(", ")})`;
+  }
+  return forbiddenEnvName(name);
+}
+
+/** Grammar for every name that becomes a path component (skill listing names
+ * from SKILL.md frontmatter, suite ids): lowercase letters, digits, `-` and
+ * `_`, starting and ending alphanumeric, at most 64 characters. No `.`, `/`,
+ * `..` or anything else a filesystem would interpret. */
+export const SAFE_NAME = /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/;
+
+export function assertSafeName(name: unknown, field: string): asserts name is string {
+  if (typeof name !== "string" || !SAFE_NAME.test(name)) {
+    refuse("PATH_UNSAFE", `${field} ${JSON.stringify(name)} is not a safe name (${SAFE_NAME.source}); it would become a path component under the trial`);
+  }
 }
 
 /** Environment names a spec may never set (checked before the allowlist): auth, provider routing, the
@@ -239,6 +257,7 @@ export function parseArmSpec(raw: unknown): ArmSpec {
   if (kind === "suite") {
     req(isObj(o.suite) && typeof (o.suite as Record<string, unknown>).id === "string", "kind suite requires suite.id");
     suite = { id: (o.suite as { id: string }).id };
+    assertSafeName(suite.id, "suite.id");
   } else req(o.suite === undefined, "suite is only valid with kind suite");
 
   let door: ArmSpec["door"];
@@ -415,7 +434,9 @@ export function resolveInputs(spec: ArmSpec): ResolvedInputs {
     if (actual !== s.sha256) {
       refuse("SKILL_HASH_MISMATCH", `skills[${i}] (${s.dir}) hashes to ${actual} (tree-v1), spec requires ${s.sha256}`);
     }
-    return { ...resolveSkill(s.dir), treeSha256: actual, role: s.role, order: i };
+    const resolved = resolveSkill(s.dir);
+    assertSafeName(resolved.id, `skills[${i}] listing name (SKILL.md frontmatter name:, else the directory name)`);
+    return { ...resolved, treeSha256: actual, role: s.role, order: i };
   });
   const ids = skills.map((s) => s.id);
   if (new Set(ids).size !== ids.length) refuse("SPEC_INVALID", `admitted skills resolve to duplicate ids: ${ids.join(", ")}`);

@@ -72,6 +72,7 @@ export const ENVELOPE_NAMES = [
   "HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy",
   "GIT_CONFIG_NOSYSTEM", "GIT_TERMINAL_PROMPT", "GIT_SSH_COMMAND", "GH_CONFIG_DIR",
   "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0", "GIT_CONFIG_KEY_1", "GIT_CONFIG_VALUE_1",
+  "CZB_TRIAL_ID",
 ] as const;
 /** Env names core's routes may add (compile().env). Anything else is refused. */
 export const ROUTE_ENV_NAMES = ["CLAUDE_CODE_DISABLE_BUNDLED_SKILLS"] as const;
@@ -180,6 +181,9 @@ export function compose(i: ComposeInput): Composition {
     GIT_CONFIG_VALUE_0: "/dev/null",
     GIT_CONFIG_KEY_1: "core.fsmonitor",
     GIT_CONFIG_VALUE_1: "false",
+    // Per-trial marker the post-run process sweep enumerates (ps -E). It is
+    // the opaque trial id: random, not derived from the arm, not a secret.
+    CZB_TRIAL_ID: paths.opaqueId,
   };
   for (const [k, v] of Object.entries(compiled.env)) env[k] = subst(v);
   if (!headless) for (const k of INTERACTIVE_TERMINAL_NAMES) if (i.parentEnv[k]) env[k] = i.parentEnv[k] as string;

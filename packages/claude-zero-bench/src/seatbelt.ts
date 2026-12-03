@@ -41,6 +41,10 @@ export interface SeatbeltInput {
   extraReadPaths?: string[];
   /** Extra exec roots (e.g. the node install for a product-floor door). */
   extraExecPaths?: string[];
+  /** Terminal devices the tree may open. Headless launches pass none (no
+   * controlling terminal, every /dev/tty* denied); `interactive` passes only
+   * the session's own tty. */
+  ttyAllow?: string[];
 }
 
 /** Trees the confined process may READ (data). Everything else is
@@ -111,6 +115,7 @@ export const DENIED_MACH = {
     "com.apple.CARenderServer",
     "com.apple.FileCoordination",
     "com.apple.metadata.mds", // Spotlight
+    "com.apple.system.notification_center", // notifyd: notify_set_state/get_state is a host-wide channel between arms
   ],
   prefixes: ["com.apple.windowserver", "com.apple.screencapture", "com.apple.coreservices.launchservices", "com.apple.lsd.", "com.apple.pasteboard", "com.apple.ScreenCaptureKit", "com.apple.shortcuts", "com.apple.appleevents", "com.apple.coreservices.appleevents"],
 };
@@ -179,7 +184,12 @@ export function renderProfile(i: SeatbeltInput): string {
     ";; files: metadata everywhere (residual); data only from the allowlisted trees, the harness and the trial",
     "(allow file-read-metadata file-test-existence)",
     `(allow file-read* file-map-executable ${[...READ_ROOTS, ...(i.extraReadPaths ?? [])].map((r) => `(subpath ${q(r)})`).join(" ")} (literal ${q(i.harnessBinary)}) (subpath ${q(i.trialDir)}))`,
-    `(allow file-write* (subpath ${q(i.trialDir)}) (literal "/dev/null") (literal "/dev/zero") (literal "/dev/ptmx") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/") (regex #"^/dev/ttys"))`,
+    `(allow file-write* (subpath ${q(i.trialDir)}) (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/fd/"))`,
+    ";; terminals: other sessions' ttys are input/output channels into the operator's panes. Every tty device",
+    ";; (and pty creation) is denied; an interactive session gets back only its own tty",
+    '(deny file-read-data file-write* file-ioctl (regex #"^/dev/(tty|pty|ptmx)"))',
+    ...(i.ttyAllow ?? []).filter((t) => /^\/dev\/tty[a-z0-9]*$/.test(t)).map((t) => `(allow file-read* file-write* file-ioctl (literal ${q(t)}))`),
+    ...((i.ttyAllow ?? []).length ? ['(allow file-read* file-write* file-ioctl (literal "/dev/tty"))'] : []),
     ";; harness-meaningful project files in the workspace (any case): nobody in the tree may create them, and",
     ";; the harness cannot READ one even if it got there (runtime layer behind the static scan: the floor route's",
     ";; --setting-sources project cannot load a planted .Claude/settings.json). Metadata stays readable so a",

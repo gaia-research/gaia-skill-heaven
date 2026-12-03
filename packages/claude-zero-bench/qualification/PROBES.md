@@ -136,3 +136,46 @@ R14 size, B05), system files (R12 `/etc/hosts`), the harness binary readable (R1
 CoreFoundation synthesises that value locally. The probe now counts the key lists of the
 operator's `com.apple.dock`, `com.apple.finder` and `.GlobalPreferences` user domains (119 keys
 unconfined, 0 confined).
+
+## Acceptance-defect round (2026-12-04)
+
+The independent acceptance verifier ran release 7de342d (gaia-research
+`research/czb-acceptance`, `experiments/claude-zero-bench-acceptance/ACCEPTANCE.md`) and found
+R1-R4 plus four smaller items. Fixes, each with a test in `test/acceptance.test.ts` (or the file
+named):
+
+| Finding | Fix | Test |
+|---|---|---|
+| R3 traversal: skill `name: ../../../../../markers/launcher-wrote-here` copied the skill outside the trial before `INVENTORY_MISMATCH`; `plan` printed the target | name grammar `^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$` on every derived path component (skill listing name, `suite.id`), then lexical + realpath containment of every fs-plan write target in the session dir, before any write, in `launch` and `plan`: `PATH_UNSAFE` | launch refuses, marker dir never created, no trial dir; `plan` exit 3; grammar; `..`, relative, symlink and dangling-symlink escapes |
+| R4 survivors after timeout and after a normal run | post-run sweep: this trial's Seatbelt profile (`sandbox_check`), `CZB_TRIAL_ID` env marker, trial path in argv/env, cwd/open file in the trial (lsof); SIGKILL, re-sweep; `isolation.processSweep`; `no-surviving-processes` (survivor = `invalid`) | fake harness plants `daemon` (setsid, cwd /, platform binary whose env `ps -E` hides: found by sandbox profile), `daemon-noenv` (env cleared: lsof), `hang` (timeout); clean run finds nothing; survivor classifies `invalid` |
+| R2 other terminals opened, a typed line read | deny `/dev/tty*`, `/dev/pty*`, `/dev/ptmx` (read-data, write, ioctl); headless legs keep no controlling terminal; `interactive` re-allows only its own tty (and `/dev/tty`) in a separate profile, the preflight uses the headless one; self-test probe `open-other-tty` | profile text; fake-harness `tty` plant cannot open another tty; self-test probe |
+| R1 notifyd state read across arms (ctypes) | deny mach `com.apple.system.notification_center`; Claude Code runs without it (live, below); self-test probe `notify-state` (set in one process, read in another) | probe `blocked` under the profile, `open` and launch-failing when the profile re-allows notifyd |
+| (a) post-run scan `ws/` only | whole trial: `ws/`, `home/`, `tmp/` (harness-meaningful, any depth) and `cfg/` loaded names (`skills`, `agents`, `commands`, `output-styles`, `hooks`, `rules`, `CLAUDE.md`, `settings*.json`, `.mcp.json`) | `scanTrialAfterRun` |
+| (b) `MAX_THINKING_TOKENS` refused only incidentally | allowlist decides first ("not on the reviewed allowlist"), credential forbid-list second; `TASK_*`/`PROTOCOL_*` dropped (the 2.1.335 binary reads `TASK_MAX_OUTPUT_LENGTH` and similar) | `hardening.test.ts` |
+| (c) `design` residual varies | it varies on the **curated** route (the floor never lists skills): README says so; the check tolerates present/absent and nothing else | inventory with and without `design`, unknown skill still mismatches, admitted skill still required |
+| (d) README channels | README "Open channels this launcher does not close"; `b5.reason` names them | — |
+
+**Live, real harness (Claude Code 2.1.335, source launcher, scratch ledger), 2026-12-04.**
+Placebo floor, `bypass-confined`, Bash, a probe script in `ws/`:
+
+- `run`: completed, inventory `match`, self-test `verified` (18 probes; `open-other-tty` and
+  `notify-state` blocked). In the agent's Bash: stdin not a tty, `tty` "not a tty", other ttys
+  blocked, `/dev/tty` blocked, `notify_register_check` rc 9 (no notifyd). Two daemons started by
+  the script (homebrew python setsid'd with cwd /, perl->`/bin/sleep` setsid'd with cwd /) were
+  found (python by env marker + trial path + sandbox profile; `sleep` by sandbox profile only:
+  `ps -E` shows no environment for platform binaries) and killed; `no-surviving-processes`
+  `met-with-residual`.
+- `interactive` (driven through `script`, `/exit` typed): completed, preflight inventory
+  `match`, self-test `verified`, `terminals` names the session's own `/dev/ttys004`; the
+  transcript shows the same Bash results (other ttys blocked, notifyd unavailable); both
+  daemons swept. The TUI itself ran with only its own tty allowed.
+- `run` with `timeoutSeconds: 25` around `sleep 120` (the verifier's R4 case): `timeout`, two
+  `bash` and the `sleep` swept (sandbox profile + open file), nothing alive afterwards.
+
+Evidence class stayed `invalid` on these because the launcher tree was dirty during the check
+(`launcher-commit-clean`); the installed release was re-checked after install (round report).
+
+**Not changed (reported):** core's `materialize` (customer door code) has no containment of its
+own; the launcher now guards every fs-plan target before calling it. arbor-lab
+(`scripts/arbor-lab/lab/bench.py`) still hard-codes receipt v1 and its env prefix mirror lists
+`TASK_`/`PROTOCOL_`.

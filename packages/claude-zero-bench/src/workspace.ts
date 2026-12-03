@@ -218,6 +218,26 @@ export function seedInteractiveConfig(paths: TrialPaths): void {
   );
 }
 
+/** User-scope names in CLAUDE_CONFIG_DIR that the harness LOADS (as opposed
+ * to the state it writes: .claude.json, sessions, backups, plugins cache,
+ * policy/remote settings). One appearing during a run is contamination. */
+export const CFG_LOADED_NAMES = ["skills", "agents", "commands", "output-styles", "hooks", "rules", "claude.md", "settings.json", "settings.local.json", ".mcp.json", "mcp.json"] as const;
+
+/** Post-run contamination scan of the whole trial: ws/, home/ and tmp/ for
+ * harness-meaningful names (case-folded, any depth), cfg/ for the loaded
+ * user-scope names (top level). Paths are trial-relative. */
+export function scanTrialAfterRun(paths: Pick<TrialPaths, "ws" | "home" | "tmp" | "cfg">): { ws: string[]; home: string[]; tmp: string[]; cfg: string[] } {
+  const meaningful = (root: string, label: string) =>
+    existsSync(root) ? scanTree(root).filter((f) => harnessMeaningful(f.split(" ")[0].split("/").pop() ?? "")).map((f) => `${label}/${f}`) : [];
+  let cfg: string[] = [];
+  try {
+    cfg = readdirSync(paths.cfg).filter((n) => (CFG_LOADED_NAMES as readonly string[]).includes(foldName(n))).map((n) => `cfg/${n}`);
+  } catch {
+    cfg = [];
+  }
+  return { ws: meaningful(paths.ws, "ws"), home: meaningful(paths.home, "home"), tmp: meaningful(paths.tmp, "tmp"), cfg };
+}
+
 export function listFiles(root: string): string[] {
   const out: string[] = [];
   const walk = (d: string) => {

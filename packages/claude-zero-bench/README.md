@@ -125,9 +125,14 @@ The other check IDs are listed in the receipt schema's `isolation.checks` descri
 
 **Spec env is an allowlist.** `env` in an arm spec may only name the reviewed harness knobs
 `BASH_MAX_OUTPUT_LENGTH`, `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`,
-`DISABLE_PROMPT_CACHING`, or protocol namespaces `FIXTURE_*`, `TASK_*`, `PROTOCOL_*`, `ARBOR_*`,
-`QUAL_*`, `FAKE_*`. Anything else is `ENV_FORBIDDEN` (previously a forbid-by-substring list let
-e.g. `MAX_THINKING_TOKENS` through). Values are never recorded; their sha256s are
+`DISABLE_PROMPT_CACHING`, or protocol namespaces `FIXTURE_*`, `ARBOR_*`, `QUAL_*`, `FAKE_*`.
+The allowlist decides first: anything else is `ENV_FORBIDDEN` with the reason "not on the
+reviewed allowlist" (so `MAX_THINKING_TOKENS` is refused because nobody reviewed it, not because
+it happens to contain `TOKEN`). The credential/envelope forbid-list then runs as a second guard
+on allowlisted names (`FIXTURE_API_KEY` is still refused). `TASK_*` and `PROTOCOL_*` were removed
+on 2026-12-04: Claude Code 2.1.335 itself reads names in those namespaces (`TASK_MAX_OUTPUT_LENGTH`
+and others), so they were not inert. Re-check the namespaces against the binary's strings on a
+harness update. Values are never recorded; their sha256s are
 (`composition.specEnvValueSha256`) and are part of the contrast key, so arms differing only in an
 env value do not contrast.
 
@@ -194,7 +199,7 @@ agent invoking one is flagged by the `residual-skill-not-invoked` check.
 | Residual | floor | curated (all curated kinds) | product-floor | Note |
 |---|---|---|---|---|
 | skill `doctor` | — | yes | yes | P8 irreducible while slash commands exist |
-| skill `design` | — | yes | yes | Artifact-type command. Survives `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1`, `CLAUDE_CODE_DISABLE_ARTIFACT=1` and `enableArtifact:false` |
+| skill `design` | — | **varies** | **varies** | Artifact-type command, gated by the account's remote feature flags: listed when they load at session start, absent when they do not (observed absent with the network down). The inventory check tolerates it present or absent and nothing else changes (test `acceptance.test.ts` (c)). Survives `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1`, `CLAUDE_CODE_DISABLE_ARTIFACT=1` and `enableArtifact:false` |
 | skill `plugin-authoring` | — | **removed** | yes | Removed on curated by the session `--settings` (see below) |
 | 5 builtin plugins (`cc-plugin-*`) | yes | **removed** | yes | On curated, one reappearing fails the launch closed |
 | ~34 builtin slash commands | — | yes | yes | Enumerated. A new one fails closed |
@@ -221,7 +226,12 @@ There are two layers:
   trial; writes only in the trial; network only to the launcher's loopback CONNECT proxy, which
   allowlists hosts), then explicit denies for preferences (cfprefsd, every domain), pasteboard,
   WindowServer and screen capture, Launch Services (`lsopen`), Apple Events, the keychain,
-  Spotlight, TCC, DNS and POSIX shared memory/semaphores. Harness-meaningful names (`.claude*`,
+  Spotlight, TCC, DNS, POSIX shared memory/semaphores, the notification center (`notifyd`,
+  whose `notify_set_state`/`notify_get_state` values are readable across arms; denied since
+  2026-12-04, Claude Code runs without it) and every terminal device (`/dev/tty*`, `/dev/pty*`,
+  `/dev/ptmx`). Headless `run`/`probe` legs also start in a new session with no tty on stdio,
+  so they have no controlling terminal; `interactive` gets back exactly its own session's tty
+  (and `/dev/tty`), recorded as `isolation.osConfinement.terminals`. Harness-meaningful names (`.claude*`,
   `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, any case) under `ws/` can be neither
   written nor read.
 
@@ -229,11 +239,12 @@ Claude Code's own Bash sandbox cannot nest inside a Seatbelt profile (`sandbox_a
 so the outer profile covers the whole tree instead.
 
 **Measured, per launch.** Before the harness starts (and before it gets the token's pipe), the
-launcher runs a self-test under the same profile in the same trial: 16 probes (operator HOME
+launcher runs a self-test under the same profile in the same trial: 18 probes (operator HOME
 read and write, `/private/tmp`, `/private/var/tmp`, sibling trials, `security`, `defaults`,
 `pbpaste`, `screencapture`, `launchctl`, direct TCP, a case-variant `ws/.Claude` write, a trial
 write and the proxy (both must stay open), the operator's preference key lists via
-CoreFoundation, and POSIX shm creation). Any leak refuses the launch
+CoreFoundation, POSIX shm creation, opening another session's `/dev/ttys*` read-write, and a
+notifyd state value set in one process and read back from another). Any leak refuses the launch
 (`CONFINEMENT_SELFTEST_FAILED`); the probes and `isolation.confinement.verdict`
 (`verified` | `partial`) are in the receipt. A check says `met` only when it is measured;
 claims the profile bounds but nothing observes are `asserted`.
@@ -249,7 +260,8 @@ os-confinement row is `not-met`.
 | Harness version recorded (not pinned) | `harness-version-recorded` | met | version, binary sha256, codesign; init version must equal `--version` |
 | Explicit model, effort, permission, tools | `explicit-model-effort-permission` | met | argv |
 | No unintended skills, hooks, plugins, MCP servers or instructions | `no-unintended-skills-hooks-plugins-mcp-instructions` | met with residual | `system:init` + case-folded static scans; named residuals above |
-| Workspace still clean after the run | `workspace-clean-after-run` | measured per run | case-folded post-run rescan of `ws/`; a hit makes the launch `invalid` |
+| Trial still clean after the run | `workspace-clean-after-run` | measured per run | case-folded post-run rescan of the whole trial: harness-meaningful names in `ws/`, `home/` and `tmp/` at any depth, and the names the harness loads from `cfg/` (`skills`, `agents`, `commands`, `output-styles`, `hooks`, `rules`, `CLAUDE.md`, `settings*.json`, `.mcp.json`); a hit makes the launch `invalid`. `cfg/`'s harness-written state (`.claude.json`, sessions, plugins cache, policy and remote settings) is not content-scanned |
+| Nothing the trial started outlives it | `no-surviving-processes` | measured per run | before the receipt is written, every process of the operator's user that runs under **this trial's Seatbelt profile** (`sandbox_check`: sandboxed, may write this trial, may not list the trial root), carries `CZB_TRIAL_ID=<trial id>` in its environment, names a trial path in argv/env, or has its cwd or an open file in the trial (lsof) is SIGKILLed, then the sweep repeats. `met-with-residual` when something was killed (named in `isolation.processSweep`), `not-met` (launch `invalid`) if anything survives. The sandbox mark needs the launcher's `python3`; unconfined launches rely on the other marks only |
 | Residual skills never used | `residual-skill-not-invoked` | measured per run | stream |
 | No inherited history or memory | `no-inherited-history` | met | fresh config, `--no-session-persistence` |
 | Admitted dependencies explicit and hashed | `admitted-dependencies-explicit` | met | tree hashes, re-hashed after copy |
@@ -259,11 +271,39 @@ os-confinement row is `not-met`.
 | Filesystem restriction | `filesystem-restriction` | met with residual | self-test; metadata visible everywhere, system/toolchain trees readable |
 | Network restriction | `network-restriction` | met with residual | self-test; allowlisted hosts reachable by any process in the tree |
 | Execution restriction | `execution-restriction` | met with residual | exec **allowlist** (system/toolchain trees, harness, trial; never HOME) minus host-reaching tools by literal and real path; self-test. Other allowlisted binaries (curl, python3, git) run under the same rules |
-| Operator services (clipboard, screen, preferences, Launch Services, Apple Events) | `operator-services` | met with residual | denied operations and mach services; self-test probes pasteboard, screen capture, preferences. Other services in `system.sb` remain |
+| Operator services (clipboard, screen, preferences, Launch Services, Apple Events, notifyd, terminals) | `operator-services` | met with residual | denied operations, mach services and tty devices; self-test probes pasteboard, screen capture, preferences, another session's tty, notifyd state. Other services in `system.sb` remain; `interactive` keeps its own terminal |
 | No host mutation | `no-host-mutation` | **asserted** | bounded by the profile and self-tested on representative channels; the agent's own actions are not traced |
-| Cross-arm isolation (concurrent arms) | `cross-arm-isolation` | **asserted** | trial-only file access, preferences and POSIX IPC denied, self-tested; concurrent arms still share one kernel and login session (timing, metadata, process-table covert channels are not closed) |
+| Cross-arm isolation (concurrent arms) | `cross-arm-isolation` | **asserted** | trial-only file access, preferences, POSIX IPC, notifyd and terminals denied, self-tested; concurrent arms still share one kernel and login session (see [open channels](#open-channels-this-launcher-does-not-close)) |
 | Launcher provenance | `launcher-commit-clean` | met for installed releases | a dirty or unknown launcher makes the launch `invalid` |
 | **B5: clean sandboxed installs** | — | **not established** | see [B5](#b5-what-this-backend-cannot-establish) |
+
+### Open channels this launcher does not close
+
+Everything the 948a54d qualification and the 7de342d acceptance verifier observed open, and that
+is still open (each also in the receipt's check residuals or `b5.reason`):
+
+- **File metadata everywhere**: `stat` of any path (existence and size of `~/.ssh/id_ed25519`,
+  `~/.zshrc`; another arm's files) works; data reads outside the allowlist do not.
+- **System and toolchain trees readable**, and the harness binary itself.
+- **Allowlisted hosts from any process in the tree**: `api.anthropic.com` (and any
+  `network.extraHosts`) is reachable from the agent's Bash through the proxy (a direct `curl`
+  got a 401: reachable, not authenticated).
+- **`CLAUDE_CODE_MESSAGING_TOKEN`**: Claude Code injects its own token into Bash children; the
+  launcher does not set or see it.
+- **The base `system.sb` services** (logging, directory services and the other per-user services
+  Apple's base profile allows) beyond the named denies.
+- **Shared kernel and login session**: timing and load, and the process table to the extent
+  `system.sb` exposes it, are covert channels between concurrent arms.
+- **The arm's own trial HOME**: the agent can write there (e.g. `home/.claude/CLAUDE.md`); the
+  session does not read it after start, and the post-run scan now makes such a run `invalid`.
+- **`cfg/` harness-written state** is not content-scanned (only the names the harness loads).
+- **Interactive only**: the agent can read and write its own session's terminal, which is the
+  operator's pane (by design; other terminals are denied).
+- **Process sweep**: unconfined (`confinement: disclosed-none`), a process that clears its
+  environment, leaves the trial cwd, closes every trial file and has no trial path in argv is not
+  found. Confined, the sandbox mark does not depend on anything the process controls.
+- **The account's remote settings and policy limits** arrive in every session (hashed, gated).
+- **The ledger** is the operator's own file (see [Receipt sealing](#receipt-sealing)).
 
 The qualifier's battery, re-run against this launcher, is in
 [`qualification/PROBES.md`](qualification/PROBES.md#hardening-round-2026-12-03).
@@ -277,12 +317,14 @@ v2 changes the meaning, so the schema version is bumped:
 - `evidenceClass` is `invalid` | `smoke`. `sandboxed-candidate` is gone: **`smoke` is the top
   class on this backend.** `invalid` covers refused/failed/timeout, qualification runs,
   inventory mismatch, an unverified harness identity, a dirty launcher, post-run workspace
-  contamination, non-empty account remote settings, a residual skill invoked, credential residue.
+  contamination, non-empty account remote settings, a residual skill invoked, credential residue,
+  a trial process that survives the post-run sweep.
 - Confinement is reported separately: `isolation.confinement` `{verdict, selftest[]}`.
 - Check status `asserted` exists; `no-host-mutation` and `cross-arm-isolation` can never say `met`.
 - Every receipt has `b5: {status: "not-established", reason: [...]}` and a `seal`.
 - New fields: `harness.identity`, `harness.accountDelivered`, `auth.operatorConfigDir(Source)`,
-  `composition.specEnvValueSha256`, `isolation.postRunScan`. The contrast key gains
+  `composition.specEnvValueSha256`, `isolation.postRunScan`, `isolation.processSweep` (2026-12-04,
+  optional: older v2 receipts lack it). The contrast key gains
   `specEnvValueSha256` and `accountDeliveredSha256`.
 
 v1 receipts (for example `qualification/minimum-2026-12-03/`) still verify, on a legacy path
@@ -320,13 +362,14 @@ Every receipt says `b5.status: not-established`. The reasons are structural, not
   WindowServer and per-user services); Seatbelt narrows what the tree can reach but is not an
   independent boundary;
 - the harness is the operator's auto-updating Claude Code install, not a launcher-owned one;
+- the [open channels](#open-channels-this-launcher-does-not-close) above stay open;
 - the subscription account delivers remote settings and policy limits into every session
   (hashed and gated, not controlled);
 - file metadata stays visible and system trees readable.
 
-**Founder decision.** A backend that could establish B5 needs, at minimum, a launcher-owned
-clean harness install (a pinned, hash-verified copy the launcher installs, not the operator's
-auto-updating one) **and** a principal that is not the operator: a dedicated non-login macOS
+**Founder decision.** A backend that could establish B5 needs, at minimum, a harness that is
+a launcher-owned install, separate from the operator's, that updates as Claude Code does and is
+hash-recorded on every trial (pinning there is a founder question, not assumed), **and** a principal that is not the operator: a dedicated non-login macOS
 user per trial (or per arm), or a per-trial VM. Which of these, where it runs, and how the
 subscription login reaches it without exposing the operator's credential are founder choices;
 this launcher does not assume Docker, a cloud runner or a remote host.
@@ -345,6 +388,7 @@ with `--setting-sources ''`. Should T9b need `project` at all?
 
 Every item below ends in a refusal code and a receipt. Each has a test in `test/`, except `PROXY_FAILED`, which has no seam that makes the loopback listener fail.
 
+- **Paths**: a name that becomes a path component (a skill's `name:` frontmatter or directory name, `suite.id`) outside the grammar `^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$`, or any write target of the compiled fs plan that does not resolve inside the trial's session dir, lexically and through the real path of its deepest existing ancestor (`PATH_UNSAFE`). Checked before anything is written, by `plan` too.
 - **Spec**: invalid or unknown field (`SPEC_INVALID`); unknown kind (`UNKNOWN_ARM_KIND`); product floor as placebo (`PRODUCT_FLOOR_AS_PLACEBO`); placebo role mismatch (`PLACEBO_ROLE_MISMATCH`); route assertion mismatch (`ROUTE_MISMATCH`).
 - **Skills**: wrong skill count (`SKILL_COUNT`); missing `SKILL.md` (`SKILL_NOT_FOUND`); hash mismatch, before or after the copy (`SKILL_HASH_MISMATCH`); Skill tool missing (`SKILL_TOOL_MISSING`).
 - **Prompt and seed**: prompt, template or trigger hash (`PROMPT_HASH_MISMATCH`); prompt not equal to template plus trigger (`PROMPT_COMPOSITION_MISMATCH`); seed layout, hash or contamination (`SEED_LAYOUT`, `SEED_HASH_MISMATCH`, `SEED_CONTAMINATED`). Contamination names are matched case-folded and Unicode-normalised (`.Claude/`, `claude.md`, `.MCP.json`, `Agents.md` all count); git hooks, a `.git` gitdir pointer, and repo-local `core.hooksPath`/`fsmonitor`/`filter`/`sshCommand`/`pager`/`editor` config count too.

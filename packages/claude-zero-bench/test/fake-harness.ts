@@ -6,6 +6,10 @@
 // FAKE_PLANT (a spec env var) makes it report contamination:
 //   skill | plugin | mcp | agent | hook | leak (writes the fd-3 token into ws/)
 //   noinit (exits with no system:init) | authfail (exits with an auth error)
+//   daemon (leaves a setsid'd, reparented sleep 300 with cwd / behind; found by its env)
+//   daemon-noenv (same, environment cleared, cwd left in ws/; found by lsof)
+//   hang (starts a setsid'd sleep, prints init, then hangs past the timeout)
+//   tty (tries to open another session's /dev/ttys*; writes ws/tty-result.txt)
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -47,11 +51,16 @@ case "$FAKE_PLANT" in
   agent) AGENTS="$AGENTS,\\"planted-agent\\"" ;;
   hook) printf '{"type":"system","subtype":"hook_started","hook_name":"SessionStart"}\\n' ;;
   leak) printf '%s' "$TOKEN" > leak.txt ;;
+  daemon) /usr/bin/perl -e 'use POSIX; exit if fork; POSIX::setsid(); chdir "/"; open STDIN,"<","/dev/null"; open STDOUT,">","/dev/null"; open STDERR,">","/dev/null"; exec "/bin/sleep","300"' 3<&- ;;
+  daemon-noenv) /usr/bin/env -i /usr/bin/perl -e 'use POSIX; exit if fork; POSIX::setsid(); open STDIN,"<","/dev/null"; open STDOUT,">","/dev/null"; open STDERR,">","/dev/null"; exec "/bin/sleep","301"' 3<&- ;;
+  hang) /usr/bin/perl -e 'use POSIX; exit if fork; POSIX::setsid(); open STDIN,"<","/dev/null"; open STDOUT,">","/dev/null"; open STDERR,">","/dev/null"; exec "/bin/sleep","302"' 3<&- ;;
+  tty) R=none; for t in /dev/ttys[0-9]*; do [ -e "$t" ] || continue; if ( : <> "$t" ) 2>/dev/null; then R="opened $t"; break; else R=blocked; fi; done; echo "$R" > tty-result.txt ;;
   noinit) echo "boom" >&2; exit 1 ;;
   authfail) echo "Invalid API key · Please run /login" >&2; exit 1 ;;
 esac
 PL="$PLUGINS$BUILTIN"; PL="\${PL%,}"
 printf '{"type":"system","subtype":"init","cwd":"%s","tools":[%s],"mcp_servers":[%s],"model":"%s","permissionMode":"%s","slash_commands":[],"apiKeySource":"none","claude_code_version":"${FAKE_VERSION}","output_style":"default","agents":[%s],"skills":[%s],"plugins":[%s],"additional_directories":[]}\\n' "$(pwd -P)" "$TOOLJSON" "$MCP" "$MODEL" "$PERM" "$AGENTS" "$SK" "$PL"
+if [ "$FAKE_PLANT" = hang ]; then exec /bin/sleep 600; fi
 printf '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"result":"OK","permission_denials":[],"usage":{"input_tokens":1,"output_tokens":1}}\\n'
 exit 0
 `;

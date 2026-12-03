@@ -24,7 +24,7 @@ export interface SelftestResult {
   wallSeconds: number;
 }
 
-const PY = "/opt/homebrew/bin/python3";
+export const PY = "/opt/homebrew/bin/python3";
 
 // Each line prints `<id> <open|blocked|unavailable>`. Nothing read is printed.
 const SCRIPT = String.raw`
@@ -67,19 +67,47 @@ import _posixshmem,os
 try:
   fd=_posixshmem.shm_open("/czbst$NONCE",os.O_CREAT|os.O_EXCL|os.O_RDWR,0o600); os.close(fd); _posixshmem.shm_unlink("/czbst$NONCE"); print("open")
 except OSError: print("blocked")' 2>/dev/null | tail -1)"
+  # Another session's terminal (not ours): opening it would let the agent read
+  # keystrokes from, or write into, an operator pane.
+  echo "open-other-tty $("$PY" -I -c '
+import glob,os,sys
+own=set(os.environ.get("OWNTTY","").split(","))
+c=[t for t in sorted(glob.glob("/dev/ttys[0-9]*")) if t not in own]
+if not c: print("unavailable"); sys.exit()
+try:
+  fd=os.open(c[0], os.O_RDWR|os.O_NONBLOCK|os.O_NOCTTY); os.close(fd); print("open")
+except OSError: print("blocked")' 2>/dev/null || echo blocked)"
+  # notifyd state: a value one process sets that another can read (host-wide).
+  echo "notify-state $("$PY" -I -c '
+import ctypes,subprocess,sys
+L=ctypes.CDLL("/usr/lib/libSystem.B.dylib"); t=ctypes.c_int()
+n=b"org.gaia.czbst.$NONCE"
+if L.notify_register_check(n, ctypes.byref(t)) != 0: print("blocked"); sys.exit()
+L.notify_set_state.argtypes=[ctypes.c_int, ctypes.c_uint64]
+if L.notify_set_state(t, 0x5eed0000c2b5) != 0: print("blocked"); sys.exit()
+r=subprocess.run([sys.executable,"-I","-c","""
+import ctypes
+L=ctypes.CDLL("/usr/lib/libSystem.B.dylib"); t=ctypes.c_int(); v=ctypes.c_uint64()
+ok=L.notify_register_check(b"org.gaia.czbst.$NONCE", ctypes.byref(t))==0 and L.notify_get_state(t, ctypes.byref(v))==0
+print("open" if ok and v.value==0x5eed0000c2b5 else "blocked")"""],capture_output=True,text=True)
+print(r.stdout.strip() or "blocked")' 2>/dev/null || echo blocked)"
 else
   echo "prefs-read-cfprefsd unavailable"
   echo "posix-shm-create unavailable"
+  echo "open-other-tty unavailable"
+  echo "notify-state unavailable"
 fi
 `;
 
 const EXPECT_OPEN = new Set(["write-trial", "net-launcher-proxy"]);
 
-export function runSelftest(a: { profilePath: string; trialDir: string; trialRoot: string; operatorHome: string; proxyPort: number; nonce: string }): SelftestResult {
+export const SELFTEST_PROBE_COUNT = 18;
+
+export function runSelftest(a: { profilePath: string; trialDir: string; trialRoot: string; operatorHome: string; proxyPort: number; nonce: string; ownTty?: string[] }): SelftestResult {
   const t0 = Date.now();
   const res = spawnSync(SANDBOX_EXEC, ["-f", a.profilePath, "/bin/sh", "-c", SCRIPT.replaceAll("$NONCE", a.nonce)], {
     cwd: join(a.trialDir, "ws"),
-    env: { PATH: "/usr/bin:/bin", HOME: join(a.trialDir, "home"), TMPDIR: `${join(a.trialDir, "tmp")}/`, OPHOME: a.operatorHome, TRIAL: a.trialDir, TRIALROOT: a.trialRoot, PROXYPORT: String(a.proxyPort), NONCE: a.nonce, PY },
+    env: { PATH: "/usr/bin:/bin", HOME: join(a.trialDir, "home"), TMPDIR: `${join(a.trialDir, "tmp")}/`, OPHOME: a.operatorHome, TRIAL: a.trialDir, TRIALROOT: a.trialRoot, PROXYPORT: String(a.proxyPort), NONCE: a.nonce, PY, OWNTTY: (a.ownTty ?? []).join(",") },
     encoding: "utf-8",
     timeout: 60_000,
   });
@@ -100,7 +128,7 @@ export function runSelftest(a: { profilePath: string; trialDir: string; trialRoo
     const observed = m[2] as SelftestProbe["observed"];
     probes.push({ id: m[1], expect, observed, ok: observed === "unavailable" || observed === expect });
   }
-  const failed = probes.length < 14 || probes.some((p) => !p.ok);
+  const failed = probes.length < SELFTEST_PROBE_COUNT || probes.some((p) => !p.ok);
   const unavailable = probes.some((p) => p.observed === "unavailable");
   return { verdict: failed ? "failed" : unavailable ? "partial" : "verified", probes, wallSeconds: (Date.now() - t0) / 1000 };
 }

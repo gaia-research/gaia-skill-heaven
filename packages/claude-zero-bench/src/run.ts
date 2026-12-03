@@ -15,13 +15,15 @@ import { fileSha256, sha256Hex, treeHash } from "./hash.js";
 import { ANTHROPIC_TEAM_ID, identifyHarness, resolveHarnessBinary, verifyHarnessIdentity, type HarnessIdentity } from "./harness.js";
 import { isHookEvent, observeInit, residualInvocations, residualSkillNames, verifyInventory, type ExpectedInventory, type InventoryVerdict, type ObservedInventory } from "./inventory.js";
 import { HARNESS_HOSTS, startProxy, summarizeEvents, type RunningProxy } from "./proxy.js";
-import { artifact, assertNoSecrets, RECEIPT_SCHEMA, type ArtifactRef, type IsolationCheck } from "./receipt.js";
+import { artifact, assertNoSecrets, INVALIDATING_CHECKS, RECEIPT_SCHEMA, type ArtifactRef, type IsolationCheck } from "./receipt.js";
 import { Refusal, refuse, type RefusalCode } from "./refusal.js";
 import { DENIED_EXECUTABLES, DENIED_MACH, deniedExecPaths, deniedReadRoots, EXEC_ROOTS, probeConfinement, READ_ROOTS, readableUnderProfile, renderProfile, SANDBOX_EXEC } from "./seatbelt.js";
 import { runSelftest } from "./selftest.js";
+import { sweepTrialProcesses } from "./procsweep.js";
 import { appendLedger, ledgerPathDefault } from "./ledger.js";
+import { assertFsPlanContained } from "./contain.js";
 import { parseArmSpec, resolveInputs, type AdmittedSkill, type ArmSpec } from "./spec.js";
-import { checkTrialRoot, createTrial, harnessMeaningful, listFiles, scanAncestors, scanSeed, scanTree, seedInteractiveConfig, type TrialPaths } from "./workspace.js";
+import { checkTrialRoot, createTrial, listFiles, scanAncestors, scanSeed, scanTrialAfterRun, seedInteractiveConfig, type TrialPaths } from "./workspace.js";
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -179,6 +181,13 @@ async function interactiveLeg(args: { command: string; argv: string[]; env: Reco
   }
 }
 
+/** The interactive session's own terminal device (`tty` on the inherited stdin), or none. */
+function sessionTty(): string[] {
+  const r = spawnSync("/usr/bin/tty", [], { stdio: ["inherit", "pipe", "pipe"], encoding: "utf-8" });
+  const t = (r.stdout ?? "").trim();
+  return r.status === 0 && /^\/dev\/tty[a-z0-9]+$/.test(t) ? [t] : [];
+}
+
 function authFailureIn(streamPath: string, stderrPath: string): boolean {
   const read = (p: string) => (existsSync(p) ? readFileSync(p, "utf-8").slice(0, 200_000) : "");
   return /not logged in|invalid api key|oauth token has expired|authentication_error|"status":\s*401|please run \/login/i.test(read(streamPath) + read(stderrPath));
@@ -219,6 +228,13 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
   const checks: IsolationCheck[] = receipt.isolation.checks;
 
   const finish = async (status: LaunchOutcome["status"], refusal: Refusal | null): Promise<LaunchOutcome> => {
+    // Kill everything the trial spawned (not just the harness's process
+    // group) before anything is scanned or written.
+    if (paths && existsSync(paths.dir)) {
+      receipt.isolation.processSweep = await sweepTrialProcesses(paths.dir, paths.opaqueId, { confined: receipt.isolation.osConfinement?.status === "active" || !!receipt.artifacts.seatbeltProfile });
+      const sw = receipt.isolation.processSweep;
+      if (sw.found.length) log(`process sweep: killed ${sw.killed.length} trial process(es)${sw.survivors.length ? `, ${sw.survivors.length} SURVIVED` : ""}`);
+    }
     if (proxy) {
       const summary = summarizeEvents(proxy.events);
       receipt.isolation.network = {
@@ -252,12 +268,18 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       // configuration cannot be contrasted; non-empty remote settings mean
       // the harness config was not launcher-controlled.
       receipt.harness.accountDelivered = accountDelivered(paths.cfg);
-      // Post-run rescan of the workspace (case-folded): a harness-meaningful
-      // file that appeared during the run is contamination.
-      if (existsSync(paths.ws) && receipt.execution.startedAt) {
-        const post = scanTree(paths.ws).filter((f) => harnessMeaningful(f.split(" ")[0].split("/").pop() ?? ""));
+      // Post-run rescan of the whole trial (case-folded): a harness-meaningful
+      // file that appeared during the run in ws/, home/ or tmp/, or a loaded
+      // user-scope name in cfg/, is contamination.
+      if (existsSync(paths.dir) && receipt.execution.startedAt) {
+        const scan = scanTrialAfterRun(paths);
+        const post = [...scan.ws, ...scan.home, ...scan.tmp, ...scan.cfg];
         receipt.isolation.contamination.push(...post.map((f) => ({ where: "post-run", path: f })));
-        receipt.isolation.postRunScan = { scanned: true, harnessMeaningful: post };
+        receipt.isolation.postRunScan = {
+          scanned: true,
+          scope: "ws/, home/, tmp/ (harness-meaningful names, any depth, case-folded); cfg/ (loaded user-scope names, top level); cfg's harness-written state (.claude.json, sessions, plugins cache, policy and remote settings) is not content-scanned",
+          harnessMeaningful: post,
+        };
       }
     }
     if (receipt.isolation.checks.length) addPostRunChecks(receipt);
@@ -493,6 +515,8 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
         ...(doorMcpConfig ? { doorMcpConfig } : {}),
       });
     const composition = comp(opts.mode);
+    // every write target must be inside this trial's session dir (PATH_UNSAFE otherwise), before any write
+    assertFsPlanContained(composition.compiled.fsPlan, paths.sess);
     materialize(composition.compiled.fsPlan, paths.sess);
     for (const s of inputs.skills) {
       const copied = join(paths.sess, "heaven-set", "skills", s.id);
@@ -503,13 +527,23 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     // 10. confinement profile
     let command = composition.command;
     let argv = composition.argv;
+    // Terminals: headless legs run in a new session with no tty on stdio (no
+    // controlling terminal) and every tty device denied; an interactive
+    // session gets back exactly its own tty, nothing else.
+    const ownTty = opts.mode === "interactive" ? sessionTty() : [];
+    const baseProfile = { trialDir: paths.dir, trialRoot: trialRootReal, home: homeReal, harnessBinary: harness.binaryPath, proxyPort: proxy.port, extraReadPaths, extraExecPaths };
+    const headlessProfilePath = join(paths.out, "seatbelt.sb");
     if (confined) {
-      const profile = renderProfile({ trialDir: paths.dir, trialRoot: trialRootReal, home: homeReal, harnessBinary: harness.binaryPath, proxyPort: proxy.port, extraReadPaths, extraExecPaths });
-      const profilePath = join(paths.out, "seatbelt.sb");
-      writeFileSync(profilePath, profile);
+      writeFileSync(headlessProfilePath, renderProfile(baseProfile));
+      let profilePath = headlessProfilePath;
+      if (opts.mode === "interactive") {
+        profilePath = join(paths.out, "seatbelt-interactive.sb");
+        writeFileSync(profilePath, renderProfile({ ...baseProfile, ttyAllow: ownTty }));
+        receipt.artifacts.seatbeltProfileHeadlessPreflight = artifact(headlessProfilePath);
+      }
       receipt.artifacts.seatbeltProfile = artifact(profilePath);
       // 10b. measured self-test of THIS profile in THIS trial, before the harness starts
-      const st = runSelftest({ profilePath, trialDir: paths.dir, trialRoot: trialRootReal, operatorHome: homeReal, proxyPort: proxy.port, nonce: randomBytes(4).toString("hex") });
+      const st = runSelftest({ profilePath, trialDir: paths.dir, trialRoot: trialRootReal, operatorHome: homeReal, proxyPort: proxy.port, nonce: randomBytes(4).toString("hex"), ownTty });
       receipt.isolation.confinement = { verdict: st.verdict === "failed" ? "failed" : st.verdict, backend: "seatbelt deny-default", selftest: st.probes, selftestWallSeconds: st.wallSeconds };
       if (st.verdict === "failed") {
         refuse("CONFINEMENT_SELFTEST_FAILED", `the confinement self-test found open channels: ${st.probes.filter((p) => !p.ok).map((p) => `${p.id} (${p.observed}, expected ${p.expect})`).join(", ") || "probe output incomplete"}`);
@@ -532,6 +566,9 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
         network: `outbound only to 127.0.0.1:${proxy.port} (the launcher proxy) and unix sockets inside the trial`,
         processIsolation: "process-info and signals limited to this sandbox",
         keychain: "com.apple.SecurityServer and securityd mach lookups denied; /usr/bin/security exec denied",
+        terminals: opts.mode === "interactive"
+          ? `every /dev/tty*, /dev/pty* and /dev/ptmx denied except this session's own tty (${ownTty.join(", ") || "none found"}) and /dev/tty; the preflight probe uses the headless profile`
+          : "no controlling terminal (new session, stdio is /dev/null and pipes); every /dev/tty*, /dev/pty* and /dev/ptmx denied",
         harnessOwnSandbox: "not used: macOS refuses to nest Claude Code's Bash sandbox inside this profile (probed: sandbox_apply EPERM); the outer profile covers the whole process tree instead",
       };
     }
@@ -574,7 +611,7 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       // Preflight: the same composition headless, killed at system:init, so the
       // interactive session's inventory is verified before a human sees it.
       const pre = comp("probe");
-      const preArgv = confined ? ["-f", join(paths.out, "seatbelt.sb"), pre.command, ...pre.argv] : pre.argv;
+      const preArgv = confined ? ["-f", headlessProfilePath, pre.command, ...pre.argv] : pre.argv;
       const leg = await headlessLeg({ command, argv: preArgv, env: pre.env, cwd: paths.ws, token, streamPath: join(paths.out, "preflight-stream.jsonl"), stderrPath: join(paths.out, "preflight-stderr.txt"), timeoutSeconds: 120, expected, stopAtInit: true });
       receipt.artifacts.preflightStream = artifact(join(paths.out, "preflight-stream.jsonl"));
       recordInventory(receipt, leg.watch, "preflight probe (same trial, same composition, print mode, killed at system:init)");
@@ -747,7 +784,7 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
       ? `bounded by the deny-default profile: file writes only inside the trial dir; preference (cfprefsd) writes, POSIX shm/semaphores, launchctl, LaunchServices and Apple Events denied. ${selftestNote}: ${probe("write-operator-home", "prefs-read-cfprefsd", "posix-shm-create", "exec-launchctl", "exec-defaults")}`
       : "not enforced: the agent's tools can write anywhere the operator can",
     residual: confined
-      ? "asserted, not observed: the self-test measures representative channels of the profile; what the agent did is not traced. Host-wide services system.sb still allows (e.g. notifyd, logd) are not enumerated"
+      ? "asserted, not observed: the self-test measures representative channels of the profile; what the agent did is not traced. Host-wide services system.sb still allows (e.g. logd, directory services) are not enumerated; the arm may write its own trial HOME (caught by the post-run scan)"
       : "none",
   });
   c.push({
@@ -776,18 +813,18 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
   c.push({
     id: "operator-services",
     layer: "os-confinement",
-    status: probesOk("exec-pbpaste", "exec-screencapture", "prefs-read-cfprefsd") ? "met-with-residual" : "not-met",
-    evidence: confined ? `pasteboard, WindowServer/screen capture, cfprefsd (preferences of every domain), Launch Services, Apple Events, keychain (SecurityServer), Spotlight, TCC mach services denied; ${selftestNote}: ${probe("exec-pbpaste", "exec-screencapture", "prefs-read-cfprefsd")}` : "none",
-    residual: "the probes are representative, not exhaustive: other mach services in Apple's system.sb base stay reachable",
+    status: probesOk("exec-pbpaste", "exec-screencapture", "prefs-read-cfprefsd", "open-other-tty", "notify-state") ? "met-with-residual" : "not-met",
+    evidence: confined ? `pasteboard, WindowServer/screen capture, cfprefsd (preferences of every domain), Launch Services, Apple Events, keychain (SecurityServer), Spotlight, TCC, notifyd mach services denied; every /dev/tty*, /dev/pty*, /dev/ptmx denied${mode === "interactive" ? " except this session's own tty" : "; no controlling terminal"}; ${selftestNote}: ${probe("exec-pbpaste", "exec-screencapture", "prefs-read-cfprefsd", "open-other-tty", "notify-state")}` : "none",
+    residual: `the probes are representative, not exhaustive: other mach services in Apple's system.sb base stay reachable${mode === "interactive" ? "; the agent can read and write its own session's terminal (the operator's pane)" : ""}`,
   });
   c.push({
     id: "cross-arm-isolation",
     layer: "os-confinement",
     status: confined ? "asserted" : "not-met",
     evidence: confined
-      ? `each trial reads and writes only its own opaque dir; preferences and POSIX shm/semaphores (host-wide namespaces) denied; ${selftestNote}: ${probe("read-trial-root-siblings", "posix-shm-create", "prefs-read-cfprefsd")}`
+      ? `each trial reads and writes only its own opaque dir; preferences, POSIX shm/semaphores, notifyd state and terminal devices (host-wide namespaces) denied; ${selftestNote}: ${probe("read-trial-root-siblings", "posix-shm-create", "prefs-read-cfprefsd", "notify-state", "open-other-tty")}`
       : "sibling trial dirs are readable",
-    residual: confined ? "asserted, not observed: concurrent arms share the operator's kernel and login session; covert channels (timing, file metadata, process table size) are not closed" : "none",
+    residual: confined ? "asserted, not observed: concurrent arms share the operator's kernel and login session; covert channels (timing, file metadata incl. stat of another arm's files, process table size, base system.sb services) are not closed" : "none",
   });
 }
 
@@ -822,13 +859,28 @@ function addPostRunChecks(receipt: Record<string, any>): void {
   } else if (fresh) {
     fresh.evidence += `; account-delivered remote settings ${remote ? "empty" : "absent"} (policy limits hashed in harness.accountDelivered)`;
   }
+  const sw = receipt.isolation.processSweep;
+  if (sw) {
+    const desc = (ps: { pid: number; exe: string; matchedBy: string[] }[]) => ps.map((p) => `${p.exe || "?"}[${p.pid}] (${p.matchedBy.join("+")})`).join(", ");
+    c.push({
+      id: "no-surviving-processes",
+      layer: "os-confinement",
+      status: sw.survivors.length ? "not-met" : sw.found.length || sw.enumerationErrors.length ? "met-with-residual" : "met",
+      evidence: sw.survivors.length
+        ? `trial processes still alive after SIGKILL: ${desc(sw.survivors)}`
+        : sw.found.length
+          ? `trial processes outlived the harness and were killed before the receipt: ${desc(sw.found)}`
+          : "post-run sweep (env marker, trial paths in argv/env, cwd/open files) found no trial process alive",
+      residual: [sw.found.length && !sw.survivors.length ? "the run left processes behind (killed); what they did before the sweep is bounded by the profile, not observed" : "", sw.enumerationErrors.length ? `enumeration errors: ${sw.enumerationErrors.join("; ")}` : "", sw.residual].filter(Boolean).join("; "),
+    });
+  }
   const scan = receipt.isolation.postRunScan;
   if (!scan) return;
   c.push({
     id: "workspace-clean-after-run",
     layer: "harness-composition",
     status: scan.harnessMeaningful.length ? "not-met" : "met",
-    evidence: scan.harnessMeaningful.length ? `harness-meaningful files appeared in the workspace during the run: ${scan.harnessMeaningful.join(", ")}` : "post-run case-folded rescan of ws/ found no .claude*, CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json",
+    evidence: scan.harnessMeaningful.length ? `harness-meaningful files appeared in the trial during the run: ${scan.harnessMeaningful.join(", ")}` : "post-run case-folded rescan of ws/, home/ and tmp/ found no .claude*, CLAUDE.md, CLAUDE.local.md, AGENTS.md or .mcp.json, and cfg/ has no loaded user-scope name (skills, agents, commands, output-styles, hooks, rules, CLAUDE.md, settings*.json, .mcp.json)",
   });
 }
 
@@ -842,7 +894,7 @@ export function classify(receipt: Record<string, any>): "invalid" | "smoke" {
   if (receipt.inventory.verdict !== "match") return "invalid";
   if (receipt.harness?.identity?.verified !== true) return "invalid";
   if (receipt.auth?.credentialResidue === "found") return "invalid";
-  const invalidating = ["launcher-commit-clean", "harness-identity", "workspace-clean-after-run", "residual-skill-not-invoked", "fresh-harness-config"];
+  const invalidating = INVALIDATING_CHECKS;
   if ((receipt.isolation.checks as IsolationCheck[]).some((c) => invalidating.includes(c.id) && c.status === "not-met")) return "invalid";
   return "smoke";
 }
@@ -855,6 +907,7 @@ export const B5_BLOCK = {
     "the subscription account delivers remote settings and policy limits to every harness session (hashed in harness.accountDelivered, not controlled)",
     "file metadata stays visible everywhere; system trees stay readable",
     "per-launch checks are measured by a self-test of the profile; what the agent itself did is bounded by the profile, not observed (checks marked `asserted`)",
+    "channels left open (README: open channels): file metadata, readable system trees and harness binary, allowlisted hosts (api.anthropic.com) from any process in the tree, the harness's own CLAUDE_CODE_MESSAGING_TOKEN in Bash children, the base system.sb services, shared-kernel timing and process-table channels, writes to the arm's own trial HOME, un-content-scanned harness state in cfg/, the interactive session's own terminal",
   ],
-  wouldRequire: "a launcher-owned clean harness install plus a dedicated non-login user or a per-trial VM: a founder decision (README: B5)",
+  wouldRequire: "a launcher-owned harness install, separate from the operator's, that updates as Claude Code does and is hash-recorded on every trial (pinning there is a founder question, not assumed), plus a dedicated non-login user or a per-trial VM: a founder decision (README: B5)",
 } as const;

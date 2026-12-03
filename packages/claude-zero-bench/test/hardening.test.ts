@@ -95,7 +95,7 @@ describe("case-insensitive, Unicode-folded contamination", () => {
     const { treeHash } = await import("../src/hash.js");
     const out = await launch({ mode: "run", specPath: fx.writeSpec("pr", { ...conf, workspace: { seed, sha256: treeHash(seed) } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, qualificationDisableStaticChecks: true });
     const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
-    expect(r.isolation.postRunScan.harnessMeaningful).toContain(".Claude");
+    expect(r.isolation.postRunScan.harnessMeaningful).toContain("ws/.Claude");
     expect(r.isolation.checks.find((c: { id: string }) => c.id === "workspace-clean-after-run").status).toBe("not-met");
     expect(r.evidenceClass).toBe("invalid");
   });
@@ -153,16 +153,25 @@ describe("harness identity", () => {
 
 describe("spec env: reviewed allowlist and recorded values", () => {
   it("refuses names off the allowlist and credential/TLS knobs", () => {
-    for (const n of ["MAX_THINKING_TOKENS", "NODE_TLS_REJECT_UNAUTHORIZED", "NODE_OPTIONS", "SOME_RANDOM_NAME", "FIXTURE_"]) expect(specEnvAllowed(n)).not.toBeNull();
-    for (const n of ["FIXTURE_SEED", "TASK_ID", "QUAL_N", "BASH_MAX_OUTPUT_LENGTH"]) expect(specEnvAllowed(n)).toBeNull();
+    for (const n of ["MAX_THINKING_TOKENS", "NODE_TLS_REJECT_UNAUTHORIZED", "NODE_OPTIONS", "SOME_RANDOM_NAME", "FIXTURE_", "TASK_ID", "TASK_MAX_OUTPUT_LENGTH", "PROTOCOL_X"]) expect(specEnvAllowed(n)).not.toBeNull();
+    for (const n of ["FIXTURE_SEED", "QUAL_N", "ARBOR_ARM", "BASH_MAX_OUTPUT_LENGTH"]) expect(specEnvAllowed(n)).toBeNull();
     expect(code(() => parseArmSpec(fx.spec({ env: { MAX_THINKING_TOKENS: "1" } })))).toBe("ENV_FORBIDDEN");
   });
+  it("refuses by the allowlist first, not by an incidental credential-name match (acceptance (b))", () => {
+    // MAX_THINKING_TOKENS contains TOKEN; it must be refused because it is not reviewed, not because of the substring.
+    expect(specEnvAllowed("MAX_THINKING_TOKENS")).toMatch(/not on the reviewed allowlist/);
+    expect(specEnvAllowed("CLAUDE_CODE_MAX_OUTPUT_TOKENS")).toMatch(/not on the reviewed allowlist/);
+    expect(specEnvAllowed("TASK_MAX_OUTPUT_LENGTH")).toMatch(/not on the reviewed allowlist/);
+    // allowlisted namespace, credential-shaped name: the second guard still refuses it
+    expect(specEnvAllowed("FIXTURE_API_KEY")).not.toBeNull();
+    expect(specEnvAllowed("FIXTURE_API_KEY")).not.toMatch(/not on the reviewed allowlist/);
+  });
   it("env values enter the contrast key (by hash)", async () => {
-    const a = await launch({ mode: "run", specPath: fx.writeSpec("ea", { ...conf, env: { TASK_X: "one" } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
-    const b = await launch({ mode: "run", specPath: fx.writeSpec("eb", { ...conf, env: { TASK_X: "two" } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
+    const a = await launch({ mode: "run", specPath: fx.writeSpec("ea", { ...conf, env: { FIXTURE_X: "one" } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
+    const b = await launch({ mode: "run", specPath: fx.writeSpec("eb", { ...conf, env: { FIXTURE_X: "two" } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
     const ra = JSON.parse(readFileSync(a.receiptPath!, "utf-8"));
     const rb = JSON.parse(readFileSync(b.receiptPath!, "utf-8"));
-    expect(ra.composition.specEnvValueSha256.TASK_X).toMatch(/^[0-9a-f]{64}$/);
+    expect(ra.composition.specEnvValueSha256.FIXTURE_X).toMatch(/^[0-9a-f]{64}$/);
     expect(JSON.stringify(ra)).not.toContain('"one"');
     expect(ra.contrast.keySha256).not.toBe(rb.contrast.keySha256);
     expect(ra.contrast.key.accountDeliveredSha256).toBeDefined();

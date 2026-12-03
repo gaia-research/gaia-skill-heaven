@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compose, redactedArgv, type LaunchMode } from "./compose.js";
 import { checkContrast } from "./contrast.js";
+import { assertFsPlanContained } from "./contain.js";
 import { sha256Hex, treeHash } from "./hash.js";
 import { resolveHarnessBinary } from "./harness.js";
 import { Refusal } from "./refusal.js";
@@ -78,6 +79,7 @@ function plan(specPath: string): Record<string, unknown> {
     harness = null;
   }
   const c = compose({ spec, skills: inputs.skills, paths, mode: "run", promptText: inputs.promptText, harnessBinary: harness ?? "<claude>", proxyPort: 1, parentEnv: process.env, username: "<user>" });
+  assertFsPlanContained(c.compiled.fsPlan, paths.sess);
   return {
     plan: "compile only — nothing created, spawned or authenticated",
     arm: { kind: spec.kind, label: spec.label, analysisRole: spec.analysisRole, specSha256: sha256Hex(specBytes) },

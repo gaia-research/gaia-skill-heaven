@@ -346,7 +346,7 @@
               }
             }
           },
-          "description": "STABLE check ids (v2): disposable-trial-dir, fresh-harness-config, launcher-commit-clean, harness-identity, harness-version-recorded, explicit-model-effort-permission, no-unintended-skills-hooks-plugins-mcp-instructions, residual-skill-not-invoked (run only), no-inherited-history, admitted-dependencies-explicit, private-tmp, controlled-env, subscription-auth-without-exposure, no-host-mutation, filesystem-restriction, network-restriction, execution-restriction, operator-services, cross-arm-isolation, workspace-clean-after-run. A check says met / met-with-residual only when measured for this launch (self-test probes or launcher observation). no-host-mutation and cross-arm-isolation are `asserted` under confinement: bounded by the profile, not observed. Ids are never renamed within v2; new ids may be added."
+          "description": "STABLE check ids (v2): disposable-trial-dir, fresh-harness-config, launcher-commit-clean, harness-identity, harness-version-recorded, explicit-model-effort-permission, no-unintended-skills-hooks-plugins-mcp-instructions, residual-skill-not-invoked (run only), no-inherited-history, admitted-dependencies-explicit, private-tmp, controlled-env, subscription-auth-without-exposure, no-host-mutation, filesystem-restriction, network-restriction, execution-restriction, operator-services, cross-arm-isolation, workspace-clean-after-run (whole trial since 2026-12-04), no-surviving-processes (2026-12-04; not-met = invalid). A check says met / met-with-residual only when measured for this launch (self-test probes or launcher observation). no-host-mutation and cross-arm-isolation are `asserted` under confinement: bounded by the profile, not observed. Ids are never renamed within v2; new ids may be added."
         },
         "osConfinement": {
           "type": "object"
@@ -450,6 +450,60 @@
               "items": {
                 "type": "string"
               }
+            },
+            "scope": {
+              "type": "string"
+            }
+          },
+          "description": "Post-run contamination scan of the whole trial (2026-12-04: was ws/ only). Paths are trial-relative (ws/..., home/..., tmp/..., cfg/...)."
+        },
+        "processSweep": {
+          "type": "object",
+          "description": "Post-run process sweep (2026-12-04; optional, absent on earlier v2 receipts). Every process of the operator's user marked as this trial's (sandbox-profile: runs under this trial's Seatbelt profile; env-marker: CZB_TRIAL_ID in its environment; trial-path: a trial path in argv/env; open-file: cwd or an open file in the trial) is SIGKILLed before the receipt, then the sweep repeats. Survivors make no-surviving-processes not-met (invalid).",
+          "required": [
+            "method",
+            "rounds",
+            "found",
+            "killed",
+            "survivors",
+            "residual"
+          ],
+          "properties": {
+            "method": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rounds": {
+              "type": "integer"
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/sweptProcess"
+              }
+            },
+            "killed": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "survivors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/sweptProcess"
+              }
+            },
+            "enumerationErrors": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "residual": {
+              "type": "string"
             }
           }
         }
@@ -758,6 +812,35 @@
           }
         }
       ]
+    }
+  },
+  "$defs": {
+    "sweptProcess": {
+      "type": "object",
+      "required": [
+        "pid",
+        "exe",
+        "matchedBy"
+      ],
+      "properties": {
+        "pid": {
+          "type": "integer"
+        },
+        "exe": {
+          "type": "string"
+        },
+        "matchedBy": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "sandbox-profile",
+              "env-marker",
+              "trial-path",
+              "open-file"
+            ]
+          }
+        }
+      }
     }
   }
 }

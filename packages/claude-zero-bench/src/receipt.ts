@@ -23,6 +23,9 @@ export const RECEIPT_SCHEMA_V1 = "gaia.claude-zero-bench.launch-receipt/v1";
  * per-launch self-test measures representative channels only). Only a
  * measured check may say `met`. */
 export type CheckStatus = "met" | "met-with-residual" | "asserted" | "not-met" | "not-applicable" | "not-checked";
+/** Checks whose `not-met` makes a launch invalid (classify and verify-receipt). */
+export const INVALIDATING_CHECKS: readonly string[] = ["launcher-commit-clean", "harness-identity", "workspace-clean-after-run", "residual-skill-not-invoked", "fresh-harness-config", "no-surviving-processes"];
+
 export interface IsolationCheck {
   id: string;
   layer: "harness-composition" | "os-confinement" | "provenance";
@@ -120,7 +123,7 @@ export function verifyReceipt(path: string, opts: VerifyOptions = {}): VerifyRes
       if (st0(r) !== "completed") errors.push("smoke requires execution.status completed");
       if (r.inventory?.verdict !== "match") errors.push("smoke requires inventory verdict match");
       if (r.harness?.identity?.verified !== true) errors.push("smoke requires a verified harness identity");
-      const inv = ["launcher-commit-clean", "harness-identity", "workspace-clean-after-run", "residual-skill-not-invoked", "fresh-harness-config"];
+      const inv = INVALIDATING_CHECKS;
       const bad = (r.isolation?.checks ?? []).filter((c: IsolationCheck) => inv.includes(c.id) && c.status === "not-met");
       if (bad.length) errors.push(`smoke with invalidating checks not met: ${bad.map((c: IsolationCheck) => c.id).join(", ")}`);
       if ((r.notes ?? []).some((n: string) => n.startsWith("QUALIFICATION RUN"))) errors.push("a qualification run cannot be smoke");

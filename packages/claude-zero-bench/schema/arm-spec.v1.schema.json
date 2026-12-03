@@ -275,7 +275,7 @@
       "propertyNames": {
         "pattern": "^[A-Z][A-Z0-9_]*$"
       },
-      "description": "Extra test-specific environment variables (documented in the protocol), checked against an explicit REVIEWED ALLOWLIST: the harness knobs BASH_MAX_OUTPUT_LENGTH, BASH_DEFAULT_TIMEOUT_MS, BASH_MAX_TIMEOUT_MS, DISABLE_PROMPT_CACHING, and names in the protocol namespaces FIXTURE_*, TASK_*, PROTOCOL_*, ARBOR_*, QUAL_*, FAKE_*. Everything else is refused (ENV_FORBIDDEN), including auth, provider, proxy, TLS, git/ssh and the launcher's own envelope. Each value's sha256 is recorded in the receipt and keyed in the contrast."
+      "description": "Extra test-specific environment variables (documented in the protocol), checked against an explicit REVIEWED ALLOWLIST: the harness knobs BASH_MAX_OUTPUT_LENGTH, BASH_DEFAULT_TIMEOUT_MS, BASH_MAX_TIMEOUT_MS, DISABLE_PROMPT_CACHING, and names in the protocol namespaces FIXTURE_*, ARBOR_*, QUAL_*, FAKE_* (TASK_* and PROTOCOL_* removed 2026-12-04: the harness reads names there). The allowlist decides first; everything else is refused (ENV_FORBIDDEN, \"not on the reviewed allowlist\"), including auth, provider, proxy, TLS, git/ssh and the launcher's own envelope. Each value's sha256 is recorded in the receipt and keyed in the contrast."
     },
     "network": {
       "type": "object",
