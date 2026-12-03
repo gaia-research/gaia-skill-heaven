@@ -176,15 +176,17 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
     expect(publication.edgeIndex?.edges).toHaveLength(3);
   });
 
-  it("joins the publication against the vendored Tree-published identity: pinned where the bytes agree, version-unmatched where they do not", () => {
+  it("joins the publication against the vendored Tree-published identity: pinned, behavior-equivalent, or a stale pin", () => {
     // The vendored identity is the Tree's own gaia.arbor-identity/v1 file. Its
-    // pins are the CURRENT canonical bytes at its revision; a subject the cached
-    // publication pins at older bytes is refused as version-unmatched, never
-    // borrowed by id.
+    // pins are the CURRENT canonical bytes at its revision. A subject the cached
+    // publication pins at older bytes joins behavior-equivalent when the Tree's
+    // behavioralSha256 still matches the record's, and is otherwise a stale pin
+    // (subject-version-unmatched), never borrowed by id.
     const publication = fullPublication();
     const identity = JSON.parse(readFileSync(IDENTITY_PATH, "utf8")) as ArborIdentityContext;
     const pinned: string[] = [];
-    const mismatched: string[] = [];
+    const equivalent: string[] = [];
+    const stale: string[] = [];
 
     for (const subject of publication.subjects) {
       const idResolution = resolveArborIdentity(identity, {
@@ -193,21 +195,27 @@ describe.skipIf(!HAVE_TREE)("refreshed Arbor I seed publication and identity joi
         corpusRevision: identity.sourceRevision,
       });
       expect(idResolution.pinned).toBe(true);
+      if (!idResolution.pinned) continue;
       const report = consumeArbor(publication, {
         skillId: subject.id,
-        contentSha256: idResolution.pinned ? idResolution.contentSha256 : null,
+        contentSha256: idResolution.contentSha256,
+        behavioralSha256: idResolution.entry.behavioralSha256 ?? null,
         canonicalSource: true,
       });
       const agrees = identity.skills[subject.id]!.contentSha256 === subject.contentSha256;
-      expect(report.join).toBe(agrees ? "content-pinned" : "subject-version-unmatched");
+      if (agrees) expect(report.join).toBe("content-pinned");
+      else expect(["behavior-equivalent", "subject-version-unmatched"]).toContain(report.join);
       if (report.join === "content-pinned") pinned.push(subject.id);
-      else mismatched.push(`${subject.id}:${report.join}`);
+      else if (report.join === "behavior-equivalent") equivalent.push(subject.id);
+      else stale.push(subject.id);
     }
 
     if (!process.env.GAIA_SKILL_TREE) {
-      // The shipped cache (Tree 9b4d9b98) against the vendored identity (Tree build sha256:83130a37…).
+      // The shipped cache (Tree 9b4d9b98) against the vendored identity (Tree
+      // 7f9ac5f8e, build sha256:83130a37…, with behavioralSha256).
       expect(pinned).toHaveLength(13);
-      expect(mismatched).toHaveLength(9);
+      expect(equivalent).toHaveLength(7);
+      expect(stale).toHaveLength(2);
     }
     expect(pinned).toContain("obra/receiving-code-review");
     expect(pinned).toContain("garrytan/context-save");

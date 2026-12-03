@@ -1,11 +1,11 @@
 {
   "schema": "skill-heaven.vendored-arbor-identity/v1",
   "note": "Receipt for a VERBATIM copy of the Tree-published Arbor identity (founder ruling H1). Skill Heaven does not author or derive this identity; the bytes beside this file are the Tree's, unchanged.",
-  "sourceUrl": "https://github.com/gaia-research/gaia-skill-tree/blob/30bb98d6c34e212d55f0d27cc4395e7f57100771/docs/graph/arbor/identity.json",
+  "sourceUrl": "https://github.com/gaia-research/gaia-skill-tree/blob/7f9ac5f8e81d8c1849b67cfa5430172c42827e4e/docs/graph/arbor/identity.json",
   "upstream": "https://github.com/gaia-research/gaia-skill-tree",
-  "commit": "30bb98d6c34e212d55f0d27cc4395e7f57100771",
+  "commit": "7f9ac5f8e81d8c1849b67cfa5430172c42827e4e",
   "path": "docs/graph/arbor/identity.json",
   "sourceRevision": "sha256:83130a37b9196de17096877ba90246e9f407621a4c19652bbc7e7bfc89cefda2",
-  "sha256": "93d16f99b2cc8ff43e31a3cdd8a916de55de08540dcfa9fed429c0013188c336",
+  "sha256": "6bdee9d5225f5d55ddc551818a88fa54d4e9770637b938e20134dfad618622bd",
   "capturedAt": "2026-12-03"
 }
