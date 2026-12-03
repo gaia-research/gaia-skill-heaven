@@ -51,7 +51,7 @@ names:
 - the kind;
 - the model, effort and approved permission posture;
 - the explicit tool list and max turns;
-- the prompt file and its sha256;
+- the prompt file and its sha256, optionally declared as a template plus a per-arm trigger (below);
 - the workspace seed (a directory with `ws/`, plus optional `shimbin/` and siblings) and its tree hash;
 - the admitted skills, as directories with tree hashes;
 - the fixture and protocol hashes;
@@ -60,6 +60,40 @@ names:
 
 The seed doubles as the seed ID: its tree hash is recorded, and the caller decides how to
 derive or name it.
+
+**Seeds must be byte-deterministic.** `tree-v1` hashes every file's bytes, exec bit and
+symlink target. A seed rebuilt per arm or repeat with embedded timestamps hashes differently,
+and then the contrast keys of otherwise identical arms will not match. A `.git` directory with
+fresh commit dates is the common case. Build the seed once and copy it, or pin every date.
+
+**Prompts that vary by arm (template + trigger).** A protocol whose arms carry a
+pre-registered trigger sentence declares the prompt as a template with one slot:
+
+```json
+"prompt": {
+  "file": "/abs/arm-prompt.txt", "sha256": "<full prompt>",
+  "template": { "file": "/abs/template.txt", "sha256": "<template>", "placeholder": "{{TRIGGER}}" },
+  "trigger":  { "file": "/abs/trigger.txt",  "sha256": "<trigger>" }
+}
+```
+
+How the launcher handles it:
+
+- It verifies byte for byte that `file` equals the template with the placeholder replaced by
+  the trigger. The trigger is empty when absent, which is typically the placebo's case.
+- The placeholder must occur exactly once. Any other difference is refused
+  (`PROMPT_COMPOSITION_MISMATCH`).
+- The receipt records `inputs.prompt.sha256` (the full prompt actually sent), plus
+  `templateSha256` and `triggerSha256`.
+- The contrast key uses `promptTemplateSha256` instead of the full prompt hash.
+- `contrast` then reports `promptVariesByArm: true`, with each arm's `triggerSha256`, and
+  prints a warning naming the template.
+
+This is fail-closed by default:
+
+- Arms without a template still key on the full prompt.
+- A templated arm against an untemplated one is refused.
+- Two different templates are refused.
 
 **What the launcher does.** It creates `<trialRoot>/<random 12 hex>/`. The name never encodes
 the arm. It then verifies everything, launches, and writes the receipt to
@@ -77,6 +111,8 @@ cannot read or alter it.
 | `arm.route` | receipt | `floor` \| `curated` \| `product-floor` |
 | `arm.placeboVariant` | receipt | `doorless-floor-of-record` \| `route-matched` \| null |
 | `contrast.keySha256` | receipt | equal keys = comparable arms |
+| `inputs.prompt.templateSha256` / `triggerSha256` | receipt, when the spec declares `prompt.template` | template (keyed) and the arm's trigger (reported, not keyed); `contrast.key.promptTemplateSha256` replaces `promptSha256` (null) |
+| `promptVariesByArm` | `contrast` output | true = the prompts differ only in the declared, verified triggers |
 
 The other check IDs are listed in the receipt schema's `isolation.checks` description.
 
@@ -124,7 +160,7 @@ differing field:
 - `--settings`;
 - model, effort, permission posture or tools;
 - max turns;
-- prompt, seed, fixture or protocol hash;
+- prompt hash (the template hash when declared), seed, fixture or protocol hash;
 - confinement status;
 - network allowlist;
 - spec env names;
@@ -198,7 +234,7 @@ Every item below ends in a refusal code and a receipt. Each has a test in `test/
 
 - **Spec**: invalid or unknown field (`SPEC_INVALID`); unknown kind (`UNKNOWN_ARM_KIND`); product floor as placebo (`PRODUCT_FLOOR_AS_PLACEBO`); placebo role mismatch (`PLACEBO_ROLE_MISMATCH`); route assertion mismatch (`ROUTE_MISMATCH`).
 - **Skills**: wrong skill count (`SKILL_COUNT`); missing `SKILL.md` (`SKILL_NOT_FOUND`); hash mismatch, before or after the copy (`SKILL_HASH_MISMATCH`); Skill tool missing (`SKILL_TOOL_MISSING`).
-- **Prompt and seed**: prompt hash (`PROMPT_HASH_MISMATCH`); seed layout, hash or contamination (`SEED_LAYOUT`, `SEED_HASH_MISMATCH`, `SEED_CONTAMINATED`).
+- **Prompt and seed**: prompt, template or trigger hash (`PROMPT_HASH_MISMATCH`); prompt not equal to template plus trigger (`PROMPT_COMPOSITION_MISMATCH`); seed layout, hash or contamination (`SEED_LAYOUT`, `SEED_HASH_MISMATCH`, `SEED_CONTAMINATED`).
 - **Trial directory**: unusable trial root (`TRIAL_ROOT_UNUSABLE`); trial dir reuse (`TRIAL_DIR_EXISTS`); unmasked ancestor contamination (`ANCESTOR_CONTAMINATED`).
 - **Environment**: forbidden spec env (`ENV_FORBIDDEN`); unreviewed env name in the child (`ENV_ENVELOPE_VIOLATION`).
 - **Harness**: harness missing or version unreadable (`HARNESS_MISSING`, `HARNESS_VERSION_UNREADABLE`).

@@ -333,7 +333,23 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     // 2. inputs (hash-checked)
     const inputs = resolveInputs(spec);
     receipt.inputs = {
-      prompt: { file: spec.prompt.file, sha256: spec.prompt.sha256, bytes: inputs.promptBytes, usedForThisLaunch: opts.mode === "probe" ? `no (probe prompt: ${PROBE_PROMPT})` : "yes" },
+      prompt: {
+        file: spec.prompt.file,
+        sha256: spec.prompt.sha256,
+        bytes: inputs.promptBytes,
+        usedForThisLaunch: opts.mode === "probe" ? `no (probe prompt: ${PROBE_PROMPT})` : "yes",
+        ...(inputs.promptComposition
+          ? {
+              templateFile: spec.prompt.template!.file,
+              templateSha256: inputs.promptComposition.templateSha256,
+              triggerFile: spec.prompt.trigger?.file ?? null,
+              triggerSha256: inputs.promptComposition.triggerSha256,
+              triggerBytes: inputs.promptComposition.triggerBytes,
+              placeholder: inputs.promptComposition.placeholder,
+              compositionVerified: "prompt == template with the placeholder replaced by the trigger (empty when null), byte for byte",
+            }
+          : {}),
+      },
       workspaceSeed: { path: spec.workspace.seed, treeSha256: spec.workspace.sha256 },
       fixture: spec.fixture ?? null,
       protocol: spec.protocol ?? null,

@@ -211,7 +211,7 @@
     },
     "inputs": {
       "type": "object",
-      "description": "prompt, workspace seed, fixture, protocol and skill hashes. skills[].listingName is ALWAYS `heaven-set:<id>` (STABLE): the name the harness lists and the Skill tool's input.skill value."
+      "description": "prompt, workspace seed, fixture, protocol and skill hashes. skills[].listingName is ALWAYS `heaven-set:<id>` (STABLE): the name the harness lists and the Skill tool's input.skill value. When the spec declares prompt.template, inputs.prompt also carries templateFile, templateSha256, triggerFile, triggerSha256 (null = empty slot), triggerBytes, placeholder and compositionVerified; inputs.prompt.sha256 is always the full prompt actually sent."
     },
     "trial": {
       "type": [
@@ -522,7 +522,7 @@
         "key",
         "keySha256"
       ],
-      "description": "What must be identical for two arms to be contrasted: route, launcher commit, harness binary/version, bench settings, model, effort, permission posture, tools, maxTurns, prompt/seed/fixture/protocol hashes, confinement status, network allowlist, spec env names and the residual surface. The arm (kind, skills, door) is NOT in the key. `claude-zero-bench contrast` refuses receipts whose keys differ; mixed routes need --allow-mixed-route (product-level comparisons only).",
+      "description": "What must be identical for two arms to be contrasted: route, launcher commit, harness binary/version, bench settings, model, effort, permission posture, tools, maxTurns, prompt/seed/fixture/protocol hashes, confinement status, network allowlist, spec env names and the residual surface. The arm (kind, skills, door) is NOT in the key. `claude-zero-bench contrast` refuses receipts whose keys differ; mixed routes need --allow-mixed-route (product-level comparisons only). With a prompt template the key carries promptSha256: null and promptTemplateSha256 (the field is absent otherwise, so keys without a template are unchanged); `contrast` then reports promptVariesByArm: true and each arm's triggerSha256 when every arm declares the same template.",
       "properties": {
         "key": {
           "type": "object"

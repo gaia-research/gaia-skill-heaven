@@ -5,9 +5,23 @@
   "description": "One controlled Claude Code benchmark arm. The caller (the research protocol) decides what is admitted; claude-zero-bench establishes the environment, verifies it and refuses anything it cannot establish. Paths must be absolute. Hashes are lowercase sha256 hex. Compatible evolution: v1 only ever gains OPTIONAL fields; a required field or a changed meaning bumps the version.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema", "label", "kind", "model", "effort", "permission", "tools", "maxTurns", "prompt", "workspace", "trialRoot"],
+  "required": [
+    "schema",
+    "label",
+    "kind",
+    "model",
+    "effort",
+    "permission",
+    "tools",
+    "maxTurns",
+    "prompt",
+    "workspace",
+    "trialRoot"
+  ],
   "properties": {
-    "schema": { "const": "gaia.claude-zero-bench.arm-spec/v1" },
+    "schema": {
+      "const": "gaia.claude-zero-bench.arm-spec/v1"
+    },
     "label": {
       "type": "string",
       "minLength": 1,
@@ -15,15 +29,33 @@
       "description": "Caller label for the arm (e.g. experiment/arm/repeat). Recorded in the receipt only; never written into the trial directory, the argv or the environment, so the agent under test cannot read it."
     },
     "kind": {
-      "enum": ["placebo", "route-matched-placebo", "sham-skill", "single-skill", "skill-pair", "ordered-composition", "suite", "product-floor"],
+      "enum": [
+        "placebo",
+        "route-matched-placebo",
+        "sham-skill",
+        "single-skill",
+        "skill-pair",
+        "ordered-composition",
+        "suite",
+        "product-floor"
+      ],
       "description": "placebo = the doorless no-skill benchmark floor (route `floor`, core T9b), the B2/P8 placebo-of-record, for PRODUCT-LEVEL comparisons. route-matched-placebo = route `curated` with the heaven-set plugin mounted EMPTY: identical argv, env, --settings and residual surface to the skill arms, zero admitted skills; the placebo for SKILL-EFFECT (treatment) contrasts. sham-skill/single-skill/skill-pair/ordered-composition/suite = route `curated` with exactly the listed skills. product-floor = route `product-floor` (F7, P8), an explicit PRODUCT comparison that is never a placebo."
     },
     "route": {
-      "enum": ["floor", "curated", "product-floor"],
+      "enum": [
+        "floor",
+        "curated",
+        "product-floor"
+      ],
       "description": "Optional assertion of the launch route. Each kind maps to exactly one route (placebo -> floor; product-floor -> product-floor; every other kind -> curated); a spec asserting a different route is refused (ROUTE_MISMATCH). The receipt always records arm.route."
     },
     "analysisRole": {
-      "enum": ["placebo", "control", "treatment", "product-comparison"],
+      "enum": [
+        "placebo",
+        "control",
+        "treatment",
+        "product-comparison"
+      ],
       "description": "How analysis may use this arm. Defaults: placebo -> placebo, sham-skill -> control, product-floor -> product-comparison, others -> treatment. Only kinds placebo and route-matched-placebo may be (and must be) the placebo; a product-floor arm requested as anything but product-comparison is refused (PRODUCT_FLOOR_AS_PLACEBO)."
     },
     "skills": {
@@ -32,41 +64,92 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["dir", "sha256"],
+        "required": [
+          "dir",
+          "sha256"
+        ],
         "properties": {
-          "dir": { "type": "string", "minLength": 1 },
-          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "tree-v1 hash of the whole skill directory." },
-          "role": { "enum": ["treatment", "sham"], "description": "Defaults to sham for kind sham-skill, treatment otherwise." }
+          "dir": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "tree-v1 hash of the whole skill directory."
+          },
+          "role": {
+            "enum": [
+              "treatment",
+              "sham"
+            ],
+            "description": "Defaults to sham for kind sham-skill, treatment otherwise."
+          }
         }
       }
     },
     "suite": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id"],
-      "properties": { "id": { "type": "string", "minLength": 1 } },
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
       "description": "Required for kind suite: the suite identifier the skill set realises."
     },
     "door": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["pluginDir", "sha256"],
+      "required": [
+        "pluginDir",
+        "sha256"
+      ],
       "properties": {
-        "pluginDir": { "type": "string" },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-        "skillSource": { "type": "string" }
+        "pluginDir": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "skillSource": {
+          "type": "string"
+        }
       },
       "description": "product-floor only: the Skill Heaven door plugin to mount (the product under study). Absent = the doorless-composition product floor (route without a mounted door)."
     },
-    "model": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.\\-]*$", "description": "Explicit model id, passed as --model and verified against system:init." },
-    "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+    "model": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.\\-]*$",
+      "description": "Explicit model id, passed as --model and verified against system:init."
+    },
+    "effort": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
     "permission": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["posture"],
+      "required": [
+        "posture"
+      ],
       "properties": {
         "posture": {
-          "enum": ["dontAsk-allowlist", "bypass-confined", "default-headless"],
+          "enum": [
+            "dontAsk-allowlist",
+            "bypass-confined",
+            "default-headless"
+          ],
           "description": "Approved permission variants. dontAsk-allowlist = --permission-mode dontAsk --allowedTools <tools> (arbor-lab's adopted posture). bypass-confined = --permission-mode bypassPermissions, only allowed when OS confinement is active. default-headless = no permission flags (tool calls needing approval are denied in -p mode; a known confound, recorded)."
         }
       }
@@ -75,49 +158,145 @@
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
-      "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" },
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+      },
       "description": "Built-in tool allowlist passed as --tools and verified against system:init. Skill-bearing arms must include Skill."
     },
-    "maxTurns": { "type": "integer", "minimum": 1, "maximum": 500 },
-    "timeoutSeconds": { "type": "integer", "minimum": 10, "maximum": 86400, "default": 1800 },
+    "maxTurns": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+    },
+    "timeoutSeconds": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 86400,
+      "default": 1800
+    },
     "prompt": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["file", "sha256"],
+      "required": [
+        "file",
+        "sha256"
+      ],
       "properties": {
-        "file": { "type": "string" },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        "file": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "template": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "placeholder": {
+              "type": "string",
+              "minLength": 3,
+              "default": "{{TRIGGER}}",
+              "description": "Must occur exactly once in the template and never in the trigger."
+            }
+          },
+          "description": "Optional. Declares the prompt as a protocol template with ONE per-arm trigger slot. The launcher verifies, byte for byte, that prompt.file == template with the placeholder replaced by the trigger (empty when prompt.trigger is absent), else PROMPT_COMPOSITION_MISMATCH. The contrast key then uses the template hash instead of the full prompt hash, so arms differing only in their pre-registered trigger remain comparable; any other prompt difference still refuses."
+        },
+        "trigger": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "sha256"
+          ],
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "description": "Optional, only with prompt.template: the arm's pre-registered trigger text (UTF-8), inserted at the placeholder. Absent = empty slot (typically the placebo)."
+        }
       },
       "description": "Prompt file (UTF-8). Not required by `interactive` beyond being hashed and recorded."
     },
     "workspace": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["seed", "sha256"],
+      "required": [
+        "seed",
+        "sha256"
+      ],
       "properties": {
-        "seed": { "type": "string", "description": "Prepared seed directory. Layout: `ws/` (required; becomes the agent's cwd), optional `shimbin/` (documented test-specific executables, prepended to PATH), any other top-level entries are copied as siblings of ws/ (e.g. origin.git). Instruction/config files (.claude/, CLAUDE.md, CLAUDE.local.md, AGENTS.md, .mcp.json, .claude-plugin/) anywhere in the seed are refused." },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "tree-v1 hash of the seed directory." }
-      }
+        "seed": {
+          "type": "string",
+          "description": "Prepared seed directory. Layout: `ws/` (required; becomes the agent's cwd), optional `shimbin/` (documented test-specific executables, prepended to PATH), any other top-level entries are copied as siblings of ws/ (e.g. origin.git). Instruction/config files (.claude/, CLAUDE.md, CLAUDE.local.md, AGENTS.md, .mcp.json, .claude-plugin/) anywhere in the seed are refused."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "tree-v1 hash of the seed directory."
+        }
+      },
+      "description": " The seed must be BYTE-DETERMINISTIC across arms and repeats (tree-v1 hashes every file's bytes, exec bit and symlink target): a seed rebuilt with embedded timestamps, e.g. a .git directory with fresh commit dates, hashes differently and contrast keys will not match."
     },
-    "fixture": { "$ref": "#/$defs/hashedRef", "description": "Caller's fixture id + hash, recorded verbatim." },
-    "protocol": { "$ref": "#/$defs/hashedRef", "description": "Caller's protocol id + hash, recorded verbatim." },
-    "trialRoot": { "type": "string", "description": "Existing writable directory. Each launch creates one fresh opaque subdirectory (random name, never derived from the arm) plus a sibling `<id>.out/` for launcher-owned artifacts." },
+    "fixture": {
+      "$ref": "#/$defs/hashedRef",
+      "description": "Caller's fixture id + hash, recorded verbatim."
+    },
+    "protocol": {
+      "$ref": "#/$defs/hashedRef",
+      "description": "Caller's protocol id + hash, recorded verbatim."
+    },
+    "trialRoot": {
+      "type": "string",
+      "description": "Existing writable directory. Each launch creates one fresh opaque subdirectory (random name, never derived from the arm) plus a sibling `<id>.out/` for launcher-owned artifacts."
+    },
     "env": {
       "type": "object",
-      "additionalProperties": { "type": "string" },
-      "propertyNames": { "pattern": "^[A-Z][A-Z0-9_]*$" },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Z0-9_]*$"
+      },
       "description": "Extra test-specific environment variables (documented in the protocol). Names that touch auth, the harness, proxies, git/ssh credentials or the launcher's own envelope are refused."
     },
     "network": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "extraHosts": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9.\\-]+$" }, "uniqueItems": true }
+        "extraHosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9.\\-]+$"
+          },
+          "uniqueItems": true
+        }
       },
       "description": "Additional HTTPS hosts the trial may reach through the launcher proxy, beyond the harness minimum."
     },
     "confinement": {
-      "enum": ["required", "disclosed-none"],
+      "enum": [
+        "required",
+        "disclosed-none"
+      ],
       "default": "required",
       "description": "required = refuse unless the Seatbelt OS backend applies. disclosed-none = run without OS confinement; the receipt's evidenceClass is then `smoke` (B5) and bypass-confined is refused."
     }
@@ -126,10 +305,19 @@
     "hashedRef": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "sha256"],
+      "required": [
+        "id",
+        "sha256"
+      ],
       "properties": {
-        "id": { "type": "string", "minLength": 1 },
-        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
       }
     }
   }

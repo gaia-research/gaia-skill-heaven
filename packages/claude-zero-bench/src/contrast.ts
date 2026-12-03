@@ -36,7 +36,12 @@ export interface ContrastKey {
   permissionPosture: string | null;
   tools: string[];
   maxTurns: number | null;
+  /** Full prompt hash; null when the arm declares a prompt template. */
   promptSha256: string | null;
+  /** Present ONLY when the arm declares prompt.template: the contrast keys on
+   * the template, and the per-arm trigger is reported (not keyed). Omitted
+   * otherwise, so keys of receipts without a template are unchanged. */
+  promptTemplateSha256?: string;
   workspaceSeedTreeSha256: string | null;
   fixtureSha256: string | null;
   protocolSha256: string | null;
@@ -79,7 +84,9 @@ export function contrastKey(r: Record<string, any>): ContrastKey {
     permissionPosture: r.run?.permissionPosture ?? null,
     tools: sorted(r.run?.tools),
     maxTurns: r.run?.maxTurns ?? null,
-    promptSha256: r.inputs?.prompt?.sha256 ?? null,
+    ...(r.inputs?.prompt?.templateSha256
+      ? { promptSha256: null, promptTemplateSha256: r.inputs.prompt.templateSha256 as string }
+      : { promptSha256: r.inputs?.prompt?.sha256 ?? null }),
     workspaceSeedTreeSha256: r.inputs?.workspaceSeed?.treeSha256 ?? null,
     fixtureSha256: r.inputs?.fixture?.sha256 ?? null,
     protocolSha256: r.inputs?.protocol?.sha256 ?? null,
@@ -97,9 +104,12 @@ export function keySha256(k: ContrastKey): string {
 export interface ContrastResult {
   ok: boolean;
   mixedRoute: boolean;
+  /** true when the arms' full prompts differ ONLY in their declared, verified
+   * per-arm triggers (every arm declared the same template). */
+  promptVariesByArm: boolean;
   errors: string[];
   warnings: string[];
-  arms: Array<{ receipt: string; kind: string | null; analysisRole: string | null; placeboVariant: string | null; route: string | null; keySha256: string; evidenceClass: string | null }>;
+  arms: Array<{ receipt: string; kind: string | null; analysisRole: string | null; placeboVariant: string | null; route: string | null; keySha256: string; evidenceClass: string | null; promptSha256: string | null; triggerSha256: string | null }>;
 }
 
 export function checkContrast(paths: string[], opts: { allowMixedRoute?: boolean } = {}): ContrastResult {
@@ -117,7 +127,7 @@ export function checkContrast(paths: string[], opts: { allowMixedRoute?: boolean
     if (r.command === "probe") errors.push(`${p}: a probe launch is not a trial`);
     const k = contrastKey(r);
     keys.push(k);
-    arms.push({ receipt: p, kind: r.arm?.kind ?? null, analysisRole: r.arm?.analysisRole ?? null, placeboVariant: r.arm?.placeboVariant ?? null, route: k.route, keySha256: keySha256(k), evidenceClass: r.evidenceClass ?? null });
+    arms.push({ receipt: p, kind: r.arm?.kind ?? null, analysisRole: r.arm?.analysisRole ?? null, placeboVariant: r.arm?.placeboVariant ?? null, route: k.route, keySha256: keySha256(k), evidenceClass: r.evidenceClass ?? null, promptSha256: r.inputs?.prompt?.sha256 ?? null, triggerSha256: r.inputs?.prompt?.triggerSha256 ?? null });
   }
   const routes = new Set(keys.map((k) => k.route));
   const mixedRoute = routes.size > 1;
@@ -129,7 +139,7 @@ export function checkContrast(paths: string[], opts: { allowMixedRoute?: boolean
   }
   if (mixedRoute && opts.allowMixedRoute) warnings.push(`MIXED-ROUTE comparison (${[...routes].join(", ")}): product-level only, not a skill-effect contrast`);
   if (keys.length > 1) {
-    const fields = Object.keys(keys[0]) as Array<keyof ContrastKey>;
+    const fields = [...new Set(keys.flatMap((k) => Object.keys(k)))] as Array<keyof ContrastKey>;
     for (const f of fields) {
       if (f === "route" && opts.allowMixedRoute) continue;
       if (f === "residualSurface" && mixedRoute && opts.allowMixedRoute) continue; // differs by construction across routes
@@ -143,10 +153,17 @@ export function checkContrast(paths: string[], opts: { allowMixedRoute?: boolean
       }
     }
   }
+  const promptVariesByArm =
+    keys.length > 1 && keys.every((k) => k.promptTemplateSha256) && new Set(keys.map((k) => k.promptTemplateSha256)).size === 1 && new Set(arms.map((a) => a.promptSha256)).size > 1;
+  if (promptVariesByArm) {
+    warnings.push(
+      `PROMPT VARIES BY ARM in the declared trigger only: every arm declares template ${keys[0].promptTemplateSha256}; the launcher verified each full prompt is that template with the arm's trigger inserted (triggers: ${arms.map((a) => a.triggerSha256 ?? "none").join(", ")}). The trigger is part of the manipulated variable.`,
+    );
+  }
   const placebos = arms.filter((a) => a.analysisRole === "placebo");
   const curatedTreatments = arms.filter((a) => a.route === "curated" && a.analysisRole !== "placebo");
   if (curatedTreatments.length && placebos.some((p) => p.placeboVariant === "doorless-floor-of-record") && !opts.allowMixedRoute) {
     errors.push("a curated skill arm is paired with the doorless floor placebo; use kind route-matched-placebo for skill-effect contrasts");
   }
-  return { ok: errors.length === 0, mixedRoute, errors, warnings, arms };
+  return { ok: errors.length === 0, mixedRoute, promptVariesByArm, errors, warnings, arms };
 }

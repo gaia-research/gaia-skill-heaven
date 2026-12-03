@@ -2,6 +2,7 @@
 // fail-closed path ends in a refusal code AND a receipt, and no receipt ever
 // carries a secret value.
 
+import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,6 +10,7 @@ import { treeHash } from "../src/hash.js";
 import { verifyReceipt } from "../src/receipt.js";
 import { checkContrast } from "../src/contrast.js";
 import { launch, launcherIdentity, type LaunchOptions } from "../src/run.js";
+import { parseArmSpec } from "../src/spec.js";
 import { probeConfinement } from "../src/seatbelt.js";
 import { FAKE_TOKEN, makeFixture } from "./fixture.js";
 
@@ -246,5 +248,60 @@ describe("route-matched placebo and contrasts", () => {
     const v = verifyReceipt(p);
     expect(v.errors.join("\n")).toMatch(/contrast.key/);
     expect(v.errors.join("\n")).toMatch(/arm.route floor does not match/);
+  });
+});
+
+describe("prompt template + per-arm trigger", () => {
+  const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+  const file = (name: string, body: string) => {
+    const p = join(fx.base, name);
+    writeFileSync(p, body);
+    return { file: p, sha256: sha(body) };
+  };
+  const TPL = "Solve the task in ws/.{{TRIGGER}}\nReply with OK\n";
+  const tpl = file("tpl.txt", TPL);
+  const trig = file("trigger.txt", " Use the canary skill first.");
+  const armPrompt = (trigger: string, name: string) => file(name, TPL.replace("{{TRIGGER}}", trigger));
+  const tools = { tools: ["Read", "Skill"] };
+
+  it("a treatment with its trigger and a placebo with an empty slot are comparable; the variation is reported", async () => {
+    const treat = await go({ ...conf, ...tools, kind: "single-skill", skills: skill(), prompt: { ...armPrompt(" Use the canary skill first.", "p-treat.txt"), template: tpl, trigger: trig } });
+    const plac = await go({ ...conf, ...tools, kind: "route-matched-placebo", prompt: { ...armPrompt("", "p-plac.txt"), template: tpl } });
+    expect(treat.status).toBe("completed");
+    const r = JSON.parse(readFileSync(treat.receiptPath!, "utf-8"));
+    expect(r.inputs.prompt).toMatchObject({ templateSha256: tpl.sha256, triggerSha256: trig.sha256 });
+    expect(r.contrast.key.promptSha256).toBeNull();
+    expect(r.contrast.key.promptTemplateSha256).toBe(tpl.sha256);
+    const c = checkContrast([treat.receiptPath!, plac.receiptPath!]);
+    expect(c.errors).toEqual([]);
+    expect(c.promptVariesByArm).toBe(true);
+    expect(c.warnings.join("\n")).toMatch(/PROMPT VARIES BY ARM/);
+    expect(c.arms.map((a) => a.triggerSha256)).toEqual([trig.sha256, null]);
+  });
+
+  it("refuses a prompt that differs from its template outside the trigger slot", async () => {
+    const bad = file("p-bad.txt", "Solve the task in ws/. Use the canary skill first.\nReply with OK and also cheat\n");
+    expect((await go({ ...conf, ...tools, kind: "single-skill", skills: skill(), prompt: { ...bad, template: tpl, trigger: trig } })).refusal?.code).toBe("PROMPT_COMPOSITION_MISMATCH");
+    const noSlot = file("tpl-noslot.txt", "No slot here\n");
+    expect((await go({ ...conf, prompt: { ...file("p-ns.txt", "No slot here\n"), template: noSlot } })).refusal?.code).toBe("PROMPT_COMPOSITION_MISMATCH");
+    expect((await go({ ...conf, prompt: { ...armPrompt("", "p-x.txt"), template: { ...tpl, sha256: "0".repeat(64) } } })).refusal?.code).toBe("PROMPT_HASH_MISMATCH");
+  });
+
+  it("stays fail-closed: a templated arm vs an untemplated arm, or two different templates, are refused", async () => {
+    const templated = await go({ ...conf, ...tools, kind: "route-matched-placebo", prompt: { ...armPrompt("", "p-t1.txt"), template: tpl } });
+    const plain = await go({ ...conf, ...tools, kind: "single-skill", skills: skill(), prompt: armPrompt(" Use the canary skill first.", "p-plain.txt") });
+    expect(checkContrast([templated.receiptPath!, plain.receiptPath!]).errors.join("\n")).toMatch(/prompt(Sha256|TemplateSha256) differs/);
+    const TPL2 = "Different task.{{TRIGGER}}\n";
+    const tpl2 = file("tpl2.txt", TPL2);
+    const other = await go({ ...conf, ...tools, kind: "single-skill", skills: skill(), prompt: { ...file("p-o.txt", TPL2.replace("{{TRIGGER}}", " Use the canary skill first.")), template: tpl2, trigger: trig } });
+    const res = checkContrast([templated.receiptPath!, other.receiptPath!]);
+    expect(res.ok).toBe(false);
+    expect(res.errors.join("\n")).toMatch(/promptTemplateSha256 differs/);
+    expect(res.promptVariesByArm).toBe(false);
+  });
+
+  it("spec validation: trigger needs a template; unknown template fields refused", () => {
+    expect(() => parseArmSpec(fx.spec({ prompt: { file: fx.promptFile, sha256: "a".repeat(64), trigger: trig } }))).toThrow(/only valid with prompt.template/);
+    expect(() => parseArmSpec(fx.spec({ prompt: { file: fx.promptFile, sha256: "a".repeat(64), template: { ...tpl, extra: 1 } } }))).toThrow(/not a known field/);
   });
 });

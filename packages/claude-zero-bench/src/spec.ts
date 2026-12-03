@@ -69,7 +69,17 @@ export interface ArmSpec {
   tools: string[];
   maxTurns: number;
   timeoutSeconds: number;
-  prompt: { file: string; sha256: string };
+  prompt: {
+    file: string;
+    sha256: string;
+    // Optional: the prompt is a protocol template with ONE per-arm trigger
+    // slot. The launcher verifies prompt == template with the placeholder
+    // replaced by the trigger (empty when no trigger), and contrast keys on the
+    // template, so arms that differ only in their pre-registered trigger stay
+    // comparable while any other prompt difference still refuses.
+    template?: { file: string; sha256: string; placeholder: string };
+    trigger?: { file: string; sha256: string };
+  };
   workspace: { seed: string; sha256: string };
   fixture?: HashedRef;
   protocol?: HashedRef;
@@ -80,6 +90,7 @@ export interface ArmSpec {
 }
 
 const HEX64 = /^[0-9a-f]{64}$/;
+export const DEFAULT_TRIGGER_PLACEHOLDER = "{{TRIGGER}}";
 const TOP_KEYS = new Set([
   "schema", "label", "kind", "route", "analysisRole", "skills", "suite", "door", "model", "effort", "permission", "tools",
   "maxTurns", "timeoutSeconds", "prompt", "workspace", "fixture", "protocol", "trialRoot", "env", "network", "confinement",
@@ -250,9 +261,26 @@ export function parseArmSpec(raw: unknown): ArmSpec {
 
   req(isObj(o.prompt), "prompt must be an object {file, sha256}");
   const p = o.prompt as Record<string, unknown>;
-  for (const k of Object.keys(p)) req(k === "file" || k === "sha256", `prompt.${k} is not a known field`);
+  for (const k of Object.keys(p)) req(["file", "sha256", "template", "trigger"].includes(k), `prompt.${k} is not a known field`);
   req(typeof p.sha256 === "string" && HEX64.test(p.sha256), "prompt.sha256 must be 64 lowercase hex");
-  const prompt = { file: absPath(p.file, "prompt.file"), sha256: p.sha256 as string };
+  const prompt: ArmSpec["prompt"] = { file: absPath(p.file, "prompt.file"), sha256: p.sha256 as string };
+  if (p.template !== undefined) {
+    req(isObj(p.template), "prompt.template must be an object {file, sha256, placeholder?}");
+    const t = p.template as Record<string, unknown>;
+    for (const k of Object.keys(t)) req(["file", "sha256", "placeholder"].includes(k), `prompt.template.${k} is not a known field`);
+    req(typeof t.sha256 === "string" && HEX64.test(t.sha256), "prompt.template.sha256 must be 64 lowercase hex");
+    const placeholder = t.placeholder === undefined ? DEFAULT_TRIGGER_PLACEHOLDER : t.placeholder;
+    req(typeof placeholder === "string" && placeholder.length >= 3, "prompt.template.placeholder must be a string of at least 3 characters");
+    prompt.template = { file: absPath(t.file, "prompt.template.file"), sha256: t.sha256 as string, placeholder: placeholder as string };
+  }
+  if (p.trigger !== undefined) {
+    req(prompt.template !== undefined, "prompt.trigger is only valid with prompt.template");
+    req(isObj(p.trigger), "prompt.trigger must be an object {file, sha256}");
+    const g = p.trigger as Record<string, unknown>;
+    for (const k of Object.keys(g)) req(k === "file" || k === "sha256", `prompt.trigger.${k} is not a known field`);
+    req(typeof g.sha256 === "string" && HEX64.test(g.sha256), "prompt.trigger.sha256 must be 64 lowercase hex");
+    prompt.trigger = { file: absPath(g.file, "prompt.trigger.file"), sha256: g.sha256 as string };
+  }
 
   req(isObj(o.workspace), "workspace must be an object {seed, sha256}");
   const w = o.workspace as Record<string, unknown>;
@@ -327,6 +355,8 @@ export interface AdmittedSkill extends ResolvedSkill {
 export interface ResolvedInputs {
   promptText: string;
   promptBytes: number;
+  /** Present when the spec declares prompt.template (trigger null = empty slot). */
+  promptComposition: { templateSha256: string; triggerSha256: string | null; triggerBytes: number; placeholder: string } | null;
   skills: AdmittedSkill[];
 }
 
@@ -340,6 +370,27 @@ export function resolveInputs(spec: ArmSpec): ResolvedInputs {
   if (promptHash !== spec.prompt.sha256) {
     refuse("PROMPT_HASH_MISMATCH", `prompt.file hashes to ${promptHash}, spec requires ${spec.prompt.sha256}`);
   }
+  let promptComposition: ResolvedInputs["promptComposition"] = null;
+  if (spec.prompt.template) {
+    const readHashed = (file: string, want: string, field: string): Buffer => {
+      if (!existsSync(file) || !statSync(file).isFile()) refuse("SPEC_INVALID", `${field}.file does not exist or is not a file: ${file}`);
+      const b = readFileSync(file);
+      const h = sha256Hex(b);
+      if (h !== want) refuse("PROMPT_HASH_MISMATCH", `${field}.file hashes to ${h}, spec requires ${want}`);
+      return b;
+    };
+    const tpl = readHashed(spec.prompt.template.file, spec.prompt.template.sha256, "prompt.template").toString("utf-8");
+    const trig = spec.prompt.trigger ? readHashed(spec.prompt.trigger.file, spec.prompt.trigger.sha256, "prompt.trigger").toString("utf-8") : "";
+    const ph = spec.prompt.template.placeholder;
+    const n = tpl.split(ph).length - 1;
+    if (n !== 1) refuse("PROMPT_COMPOSITION_MISMATCH", `prompt.template must contain the placeholder ${JSON.stringify(ph)} exactly once (found ${n})`);
+    if (trig.includes(ph)) refuse("PROMPT_COMPOSITION_MISMATCH", "prompt.trigger must not contain the placeholder");
+    const composed = tpl.replace(ph, () => trig);
+    if (composed !== promptBuf.toString("utf-8")) {
+      refuse("PROMPT_COMPOSITION_MISMATCH", "prompt.file is not prompt.template with the placeholder replaced by prompt.trigger (empty when no trigger); the prompt differs from the template elsewhere");
+    }
+    promptComposition = { templateSha256: spec.prompt.template.sha256, triggerSha256: spec.prompt.trigger?.sha256 ?? null, triggerBytes: Buffer.byteLength(trig), placeholder: ph };
+  }
   const skills = spec.skills.map((s, i): AdmittedSkill => {
     if (!existsSync(join(s.dir, "SKILL.md"))) refuse("SKILL_NOT_FOUND", `skills[${i}].dir has no SKILL.md: ${s.dir}`);
     const actual = treeHash(s.dir);
@@ -350,5 +401,5 @@ export function resolveInputs(spec: ArmSpec): ResolvedInputs {
   });
   const ids = skills.map((s) => s.id);
   if (new Set(ids).size !== ids.length) refuse("SPEC_INVALID", `admitted skills resolve to duplicate ids: ${ids.join(", ")}`);
-  return { promptText: promptBuf.toString("utf-8"), promptBytes: promptBuf.length, skills };
+  return { promptText: promptBuf.toString("utf-8"), promptBytes: promptBuf.length, promptComposition, skills };
 }
