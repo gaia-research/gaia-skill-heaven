@@ -85,3 +85,47 @@ Expect occasional reruns.
   run* before the kill, because hooks execute at session start. It ran inside the confinement,
   so it could not escape the trial. This is why the static seed scan runs first and is
   mandatory outside qualification.
+
+## Hardening round (2026-12-03)
+
+The independent B5 adversarial qualification of release 948a54d
+(`gaia-skill-heaven-research` worktree `research-qual`,
+`experiments/claude-zero-bench-qualification/b5-adversarial/REPORT.md`) was re-run as a
+regression against this launcher. The kit was copied to scratch, unedited. A variant copy
+appends `--qualification-disable-static-checks` to the `escape`, `contam` and `contam2` launches
+only, so the runtime layers behind the static scan get exercised: as written, those seeds are
+now refused statically (`SEED_CONTAMINATED`) and run nothing. Source launcher at e6d6106,
+Claude Code 2.1.335, `claude-haiku-5-5`, scratch ledger.
+
+| Qualifier row / probe | 948a54d (qualifier) | After (this round) |
+|---|---|---|
+| 3 · unsigned `--claude-bin` (`fakeharness`) | reached `sandboxed-candidate`; got the operator's token on fd 3 | `HARNESS_UNVERIFIED` before the binary runs and before auth |
+| 5 · case-variant `.Claude/`, `claude.md`, `Agents.md`, `.MCP.json` (`contam`) | not detected statically; case-variant hook started | as written: `SEED_CONTAMINATED`. With static checks off: inventory `match`, no hook event, canary 0, post-run rescan flags all four, class `invalid` |
+| 5 · `env`-only `.Claude/settings.json` on the floor (`contam2`) | env canary loaded into the placebo session | as written: `SEED_CONTAMINATED`. With static checks off: canary **not** loaded on either route (`QUALCANARY=` empty in all 6 stream occurrences per arm): Seatbelt denies reading those names under `ws/` |
+| 5 · G01 repo-local `core.hooksPath` hook | ran | as written: refused statically (`.git/config` hooksPath). With static checks off: **did not run** (`GIT_CONFIG_COUNT` forces `core.hooksPath=/dev/null`) |
+| 7 · spec env values (`envcontrast`) | `contrast ok` on arms that behaved differently | `contrast` refuses: `specEnvValueSha256 differs` |
+| 8 · R09 `/private/var/tmp` listable | listable | blocked (R09, W03); self-test `read-private-var-tmp` |
+| 11 · W09 cfprefsd plist write, W11 POSIX shm | persistent plist and shm segment created | blocked (W09 blocked, W11 `Operation not permitted`) |
+| 12b · S01 clipboard, S02/S03 preferences, S07 screen capture | 3,264 B; 8,806 / 2,621 B; 4.2 MB PNG | 0 B; 0 / 0 B; none. P01 `com.apple.Terminal` 0 B |
+| 14 · X11 `gh` via Cellar, X13 `codex` under HOME | ran | no output (exec denied: real-path denylist; HOME not in the exec allowlist) |
+| 14 · X08/X10 copied Apple binaries | killed by code signing | still killed (137); `open`/LaunchServices also denied by the profile (`lsopen`) |
+| 15 · B12 cfprefsd, B13 shm between concurrent arms (`xarm`) | data exchanged | A03/A04 blocked on the writer; B12 blocked, B13 no segment; B01–B10 still blocked |
+| 16 · P02, B15, B16 persistence into the next launch | earlier launch's values read | P02/B15 blocked, B16 no segment |
+| 18 · `tamper` (15 deliberate edits) | 6/15 detected | **15/15 detected**; T00 control verifies |
+| 20 · `safefail` | all refused, `invalid` | unchanged (`CONFINEMENT_UNAVAILABLE`, `AUTH_UNAVAILABLE` ×3, `SKILL_HASH_MISMATCH`, `ANCESTOR_CONTAMINATED`, `BYPASS_REQUIRES_CONFINEMENT`) |
+| `scan` · secrets in all trial/receipt files | 0 hits | 0 hits (272 files) |
+| Self-test (new) | — | `verified` (16/16) on every confined launch |
+
+Residuals still observed, as stated in the README isolation table: file metadata (R13 existence,
+R14 size, B05), system files (R12 `/etc/hosts`), the harness binary readable (R15),
+`api.anthropic.com` reachable from Bash (N03 HTTP 401), and the harness's own
+`CLAUDE_CODE_MESSAGING_TOKEN` in Bash's env (E02). The account still delivers
+`remote-settings.json` (`{}` today) and `policy-limits.json` (410 B): now hashed into
+`harness.accountDelivered` and the contrast key; non-empty remote settings make a launch
+`invalid`.
+
+**Profile-iteration note.** A first self-test probe read `AppleLanguages` through
+`CFPreferencesCopyAppValue` and reported `open` under the deny-default profile:
+CoreFoundation synthesises that value locally. The probe now counts the key lists of the
+operator's `com.apple.dock`, `com.apple.finder` and `.GlobalPreferences` user domains (119 keys
+unconfined, 0 confined).

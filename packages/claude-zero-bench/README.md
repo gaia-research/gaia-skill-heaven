@@ -14,7 +14,8 @@ It is not the `claude-zero` customer door. That door is for people using Skill H
 launcher never changes it.
 
 - Arm spec: [`schema/arm-spec.v1.schema.json`](schema/arm-spec.v1.schema.json) (`gaia.claude-zero-bench.arm-spec/v1`)
-- Receipt: [`schema/launch-receipt.v1.schema.json`](schema/launch-receipt.v1.schema.json) (`gaia.claude-zero-bench.launch-receipt/v1`)
+- Receipt: [`schema/launch-receipt.v2.schema.json`](schema/launch-receipt.v2.schema.json) (`gaia.claude-zero-bench.launch-receipt/v2`).
+  v1 ([`schema/launch-receipt.v1.schema.json`](schema/launch-receipt.v1.schema.json)) is legacy: see [Receipt v2](#receipt-v2-what-changed-and-why).
 - Why a new package: [`REUSE-AUDIT.md`](REUSE-AUDIT.md). Probe findings: [`qualification/PROBES.md`](qualification/PROBES.md)
 
 ## Commands
@@ -24,8 +25,8 @@ claude-zero-bench plan        --spec arm.json   compile only: nothing created, s
 claude-zero-bench probe       --spec arm.json   full envelope, killed at system:init (inventory check, ~0 tokens)
 claude-zero-bench run         --spec arm.json   one headless trial (stream-json)
 claude-zero-bench interactive --spec arm.json   a live session (Herdr pane); a headless preflight verifies the inventory first
-claude-zero-bench verify-receipt <receipt.json>
-claude-zero-bench contrast <receipt.json>... [--allow-mixed-route]
+claude-zero-bench verify-receipt <receipt.json> [--ledger <path>] [--allow-missing-artifacts]
+claude-zero-bench contrast <receipt.json>... [--allow-mixed-route] [--ledger <path>]
 claude-zero-bench hash <dir>                    tree-v1 hash for skills[].sha256 / workspace.sha256 / door.sha256
 claude-zero-bench --version                     version + the commit it was built from ("dirty" if not clean)
 ```
@@ -34,7 +35,10 @@ Launch options:
 
 - `--claude-bin <path>`
 - `--auth-token-file <0600 file>`
-- `--operator-config-dir <dir>`
+- `--operator-config-dir <dir>`: which existing login to use. Resolution order: this flag, then
+  `$CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR`, then `$CLAUDE_CONFIG_DIR`, then `~/.claude`. The receipt
+  records the dir and how it was chosen (`auth.operatorConfigDir`, `auth.operatorConfigDirSource`).
+  **Herdr panes do not inherit `CLAUDE_CONFIG_DIR`**: pass the flag (see [Auth](#auth)).
 - `--receipt-out <path>`
 - `--qualification-disable-static-checks`: qualification only. A launch made with it is always `invalid`.
 
@@ -43,7 +47,7 @@ Output and exit codes:
 - stdout is one JSON line: `{status, exitCode, evidenceClass, receiptPath, streamPath, trialDir, cwd, refusal}`.
 - Exit codes: `0` completed, `2` usage, `3` refused (also for a failed `verify-receipt` or `contrast`), `4` failed, `5` timeout.
 
-## Interface for integrators (stable in v1)
+## Interface for integrators (stable within a schema version)
 
 **What the caller supplies.** The caller (the protocol) writes one arm spec per arm. The spec
 names:
@@ -100,24 +104,36 @@ the arm. It then verifies everything, launches, and writes the receipt to
 `<trialRoot>/<id>.out/receipt.json`. That location sits outside the confined dir, so the agent
 cannot read or alter it.
 
-**Names arbor-lab depends on.** These are never renamed in v1:
+**Names arbor-lab depends on.** These are never renamed (arm spec v1, receipt v2):
 
 | Name | Where | Meaning |
 |---|---|---|
-| `private-tmp` | `isolation.checks[].id` | TMPDIR / CLAUDE_CODE_TMPDIR inside the trial (`met` when confined) |
+| `private-tmp` | `isolation.checks[].id` | TMPDIR / CLAUDE_CODE_TMPDIR inside the trial (`met` when confined and the self-test measured `/private/tmp` and `/private/var/tmp` unreadable) |
 | `stream`, `stderr` | `artifacts.<name>` `{path, sha256, bytes}` | the harness's stream-json stdout and its stderr |
 | `heaven-set:<id>` | `inventory.observed.skills`, `inputs.skills[].listingName`, Skill tool `input.skill` | the listing name of every admitted skill (plugin `heaven-set`) |
 | `maskedByConfinement` | `isolation.contamination[]` (ancestor items) | true = the path is unreadable under the active confinement, so it cannot load |
 | `arm.route` | receipt | `floor` \| `curated` \| `product-floor` |
 | `arm.placeboVariant` | receipt | `doorless-floor-of-record` \| `route-matched` \| null |
 | `contrast.keySha256` | receipt | equal keys = comparable arms |
+| `evidenceClass` | receipt v2 | `invalid` \| `smoke` (no other value) |
+| `b5.status` | receipt v2 | always `not-established` |
+| `seal.sealSha256` | receipt v2 | the receipt's ledger seal (`verify-receipt`) |
 | `inputs.prompt.templateSha256` / `triggerSha256` | receipt, when the spec declares `prompt.template` | template (keyed) and the arm's trigger (reported, not keyed); `contrast.key.promptTemplateSha256` replaces `promptSha256` (null) |
 | `promptVariesByArm` | `contrast` output | true = the prompts differ only in the declared, verified triggers |
 
 The other check IDs are listed in the receipt schema's `isolation.checks` description.
 
-**Compatibility.** v1 only gains optional fields. A required field or a changed meaning bumps
-the schema version.
+**Spec env is an allowlist.** `env` in an arm spec may only name the reviewed harness knobs
+`BASH_MAX_OUTPUT_LENGTH`, `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS`,
+`DISABLE_PROMPT_CACHING`, or protocol namespaces `FIXTURE_*`, `TASK_*`, `PROTOCOL_*`, `ARBOR_*`,
+`QUAL_*`, `FAKE_*`. Anything else is `ENV_FORBIDDEN` (previously a forbid-by-substring list let
+e.g. `MAX_THINKING_TOKENS` through). Values are never recorded; their sha256s are
+(`composition.specEnvValueSha256`) and are part of the contrast key, so arms differing only in an
+env value do not contrast.
+
+**Compatibility.** Within a major version a schema only gains optional fields. A required field
+or a changed meaning bumps it: the receipt is now v2 (below); the arm spec is still v1 (the env
+allowlist tightens what v1 accepts, it adds no field).
 
 ## Arm kinds, routes, and which placebo to use
 
@@ -198,35 +214,132 @@ is not applied to the product floor either, because that must stay the product a
 There are two layers:
 
 - **Harness composition**: what Claude Code is told (argv, env, config).
-- **OS confinement**: what the whole process tree can actually do. It uses a macOS Seatbelt
-  profile via `/usr/bin/sandbox-exec`, plus a loopback CONNECT proxy with a host allowlist.
+- **OS confinement**: what the whole process tree can actually do. A macOS Seatbelt profile via
+  `/usr/bin/sandbox-exec`, **deny-by-default** since the 2026-12-03 hardening round: Apple's
+  `system.sb` base plus an allowlist of what the harness was observed to need (exec from system
+  and toolchain trees, the harness binary and the trial; data reads from those trees and the
+  trial; writes only in the trial; network only to the launcher's loopback CONNECT proxy, which
+  allowlists hosts), then explicit denies for preferences (cfprefsd, every domain), pasteboard,
+  WindowServer and screen capture, Launch Services (`lsopen`), Apple Events, the keychain,
+  Spotlight, TCC, DNS and POSIX shared memory/semaphores. Harness-meaningful names (`.claude*`,
+  `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `.mcp.json`, any case) under `ws/` can be neither
+  written nor read.
 
 Claude Code's own Bash sandbox cannot nest inside a Seatbelt profile (`sandbox_apply` EPERM),
 so the outer profile covers the whole tree instead.
 
-The status column assumes `confinement: required`, the default. With `disclosed-none`, every
-os-confinement row is not met and the class is at most `smoke`.
+**Measured, per launch.** Before the harness starts (and before it gets the token's pipe), the
+launcher runs a self-test under the same profile in the same trial: 16 probes (operator HOME
+read and write, `/private/tmp`, `/private/var/tmp`, sibling trials, `security`, `defaults`,
+`pbpaste`, `screencapture`, `launchctl`, direct TCP, a case-variant `ws/.Claude` write, a trial
+write and the proxy (both must stay open), the operator's preference key lists via
+CoreFoundation, and POSIX shm creation). Any leak refuses the launch
+(`CONFINEMENT_SELFTEST_FAILED`); the probes and `isolation.confinement.verdict`
+(`verified` | `partial`) are in the receipt. A check says `met` only when it is measured;
+claims the profile bounds but nothing observes are `asserted`.
 
-| Requirement (brief §4; version pin replaced by the "dont pin" ruling) | Check id | Status |
-|---|---|---|
-| Disposable trial directory, opaque name | `disposable-trial-dir` | met |
-| Fresh harness config, no operator config | `fresh-harness-config` | met |
-| Harness version recorded and verified every launch (not pinned) | `harness-version-recorded` | met (version, binary sha256 and codesign recorded; init version must equal `--version`) |
-| Explicit model, effort, permission, tools | `explicit-model-effort-permission` | met |
-| No unintended skills, hooks, plugins, MCP servers or instructions | `no-unintended-skills-hooks-plugins-mcp-instructions` | met with residual (named residuals above) |
-| Residual skills never used | `residual-skill-not-invoked` | checked per run |
-| No inherited history or memory | `no-inherited-history` | met |
-| Admitted dependencies explicit and hashed | `admitted-dependencies-explicit` | met |
-| Private TMPDIR | `private-tmp` | met |
-| Controlled environment | `controlled-env` | met with residual (the harness injects its own `CLAUDE_CODE_MESSAGING_TOKEN` into Bash children) |
-| Subscription auth without credential exposure | `subscription-auth-without-exposure` | met with residual (the token transits launcher memory; the agent uses the session's own API by design). **Not met unconfined**: any Bash can read the operator's full OAuth credential from the keychain |
-| No host mutation | `no-host-mutation` | met |
-| Filesystem restriction | `filesystem-restriction` | met with residual (metadata and system dirs readable) |
-| Network restriction | `network-restriction` | met with residual (allowlisted hosts reachable by any process in the tree) |
-| Execution restriction | `execution-restriction` | met with residual (a denylist of 10 binaries, not an allowlist) |
-| Cross-arm isolation (concurrent arms) | `cross-arm-isolation` | met (the trial root is unreadable; each trial sees only itself) |
-| Launcher provenance | `launcher-commit-clean` | met for installed releases; a dirty or unknown launcher caps the class at `smoke` |
-| **B5: clean sandboxed installs** | — | **not met.** This is a workstation launcher. `evidenceClass` is `invalid`, `smoke` or `sandboxed-candidate`, never B5 |
+The status column assumes `confinement: required`, the default. With `disclosed-none`, every
+os-confinement row is `not-met`.
+
+| Requirement (brief §4; version pin replaced by the "dont pin" ruling) | Check id | Status | How |
+|---|---|---|---|
+| Disposable trial directory, opaque name | `disposable-trial-dir` | met | launcher |
+| Fresh harness config, no operator config | `fresh-harness-config` | met | launcher; **not met (invalid)** if the account delivers non-empty remote managed settings (hashed in `harness.accountDelivered`, keyed in the contrast) |
+| Harness identity | `harness-identity` | met | codesign, team `Q6L2SF6YDW`, before auth; otherwise refused |
+| Harness version recorded (not pinned) | `harness-version-recorded` | met | version, binary sha256, codesign; init version must equal `--version` |
+| Explicit model, effort, permission, tools | `explicit-model-effort-permission` | met | argv |
+| No unintended skills, hooks, plugins, MCP servers or instructions | `no-unintended-skills-hooks-plugins-mcp-instructions` | met with residual | `system:init` + case-folded static scans; named residuals above |
+| Workspace still clean after the run | `workspace-clean-after-run` | measured per run | case-folded post-run rescan of `ws/`; a hit makes the launch `invalid` |
+| Residual skills never used | `residual-skill-not-invoked` | measured per run | stream |
+| No inherited history or memory | `no-inherited-history` | met | fresh config, `--no-session-persistence` |
+| Admitted dependencies explicit and hashed | `admitted-dependencies-explicit` | met | tree hashes, re-hashed after copy |
+| Private TMPDIR | `private-tmp` | met | self-test: `/private/tmp`, `/private/var/tmp` unreadable |
+| Controlled environment | `controlled-env` | met with residual | the harness injects its own `CLAUDE_CODE_MESSAGING_TOKEN` into Bash children; git hooks forced off (`GIT_CONFIG_COUNT`: `core.hooksPath=/dev/null`, `core.fsmonitor=false`) |
+| Subscription auth without credential exposure | `subscription-auth-without-exposure` | met with residual | token on fd 3; keychain unreachable (self-test). **Not met unconfined** |
+| Filesystem restriction | `filesystem-restriction` | met with residual | self-test; metadata visible everywhere, system/toolchain trees readable |
+| Network restriction | `network-restriction` | met with residual | self-test; allowlisted hosts reachable by any process in the tree |
+| Execution restriction | `execution-restriction` | met with residual | exec **allowlist** (system/toolchain trees, harness, trial; never HOME) minus host-reaching tools by literal and real path; self-test. Other allowlisted binaries (curl, python3, git) run under the same rules |
+| Operator services (clipboard, screen, preferences, Launch Services, Apple Events) | `operator-services` | met with residual | denied operations and mach services; self-test probes pasteboard, screen capture, preferences. Other services in `system.sb` remain |
+| No host mutation | `no-host-mutation` | **asserted** | bounded by the profile and self-tested on representative channels; the agent's own actions are not traced |
+| Cross-arm isolation (concurrent arms) | `cross-arm-isolation` | **asserted** | trial-only file access, preferences and POSIX IPC denied, self-tested; concurrent arms still share one kernel and login session (timing, metadata, process-table covert channels are not closed) |
+| Launcher provenance | `launcher-commit-clean` | met for installed releases | a dirty or unknown launcher makes the launch `invalid` |
+| **B5: clean sandboxed installs** | — | **not established** | see [B5](#b5-what-this-backend-cannot-establish) |
+
+The qualifier's battery, re-run against this launcher, is in
+[`qualification/PROBES.md`](qualification/PROBES.md#hardening-round-2026-12-03).
+
+## Receipt v2: what changed and why
+
+The independent adversarial qualification of release 948a54d found that v1 receipts overstated
+isolation (`sandboxed-candidate` on runs whose host-mutation and cross-arm channels were open).
+v2 changes the meaning, so the schema version is bumped:
+
+- `evidenceClass` is `invalid` | `smoke`. `sandboxed-candidate` is gone: **`smoke` is the top
+  class on this backend.** `invalid` covers refused/failed/timeout, qualification runs,
+  inventory mismatch, an unverified harness identity, a dirty launcher, post-run workspace
+  contamination, non-empty account remote settings, a residual skill invoked, credential residue.
+- Confinement is reported separately: `isolation.confinement` `{verdict, selftest[]}`.
+- Check status `asserted` exists; `no-host-mutation` and `cross-arm-isolation` can never say `met`.
+- Every receipt has `b5: {status: "not-established", reason: [...]}` and a `seal`.
+- New fields: `harness.identity`, `harness.accountDelivered`, `auth.operatorConfigDir(Source)`,
+  `composition.specEnvValueSha256`, `isolation.postRunScan`. The contrast key gains
+  `specEnvValueSha256` and `accountDeliveredSha256`.
+
+v1 receipts (for example `qualification/minimum-2026-12-03/`) still verify, on a legacy path
+that warns they are unsealed; `contrast` accepts only v2.
+
+## Receipt sealing
+
+When a launch writes its receipt it appends one line to
+`~/.local/share/claude-zero-bench/ledger/receipts.jsonl` (override: `$CLAUDE_ZERO_BENCH_LEDGER`):
+the receipt's `sealSha256` (sha256 of its canonical JSON, keys sorted, without the `seal`
+block), every artifact's sha256, and the sha256 of the previous ledger line (a hash chain).
+`verify-receipt`:
+
+- re-derives the seal from the receipt it is given and checks it against the **verifier's**
+  ledger (`--ledger`, else the default), never a path the receipt names;
+- checks the chain, and that the receipt id appears exactly once;
+- re-hashes every artifact; a missing artifact is an error unless `--allow-missing-artifacts`.
+
+So an after-the-fact edit (a field, a recomputed contrast key, an artifact plus its recorded
+hash) no longer verifies, and the confined agent cannot reach the ledger at all.
+
+**Honest limit.** The ledger is a file of the operator's account. The launcher sets the BSD
+user append-only flag (`chflags uappnd`) on the default path, which stops tools and accidents
+from truncating or rewriting it, but the same account can clear the flag and rewrite the whole
+chain consistently. The seal is tamper-evident against edits that do not also rewrite the
+ledger, and against the agent; it is not proof against the operator. Anchoring the chain head
+where the operator cannot rewrite it (a signed commit, a remote append-only log) is a founder
+decision.
+
+## B5: what this backend cannot establish
+
+Every receipt says `b5.status: not-established`. The reasons are structural, not bugs:
+
+- it runs on the operator's workstation and login session (shared kernel, user account,
+  WindowServer and per-user services); Seatbelt narrows what the tree can reach but is not an
+  independent boundary;
+- the harness is the operator's auto-updating Claude Code install, not a launcher-owned one;
+- the subscription account delivers remote settings and policy limits into every session
+  (hashed and gated, not controlled);
+- file metadata stays visible and system trees readable.
+
+**Founder decision.** A backend that could establish B5 needs, at minimum, a launcher-owned
+clean harness install (a pinned, hash-verified copy the launcher installs, not the operator's
+auto-updating one) **and** a principal that is not the operator: a dedicated non-login macOS
+user per trial (or per arm), or a per-trial VM. Which of these, where it runs, and how the
+subscription login reaches it without exposing the operator's credential are founder choices;
+this launcher does not assume Docker, a cloud runner or a remote host.
+
+**Founder question: the floor's `--setting-sources project`.** The doorless floor (core T9b,
+placebo-of-record, not changed here) loads project settings from the cwd. The 948a54d
+qualification showed a case-variant `ws/.Claude/settings.json` loading its `env` into the floor
+with nothing in `system:init` revealing it (`system:init` does not report settings sources or
+applied env). It is now closed by three launcher layers: case-folded static refusal, Seatbelt
+denying read and write of those names under `ws/`, and the post-run rescan; the battery's
+`contam2` run with static checks disabled shows the canary no longer loads. It is still a
+channel the launcher closes rather than one the route does not open: the curated route runs
+with `--setting-sources ''`. Should T9b need `project` at all?
 
 ## Fail-closed list
 
@@ -234,23 +347,42 @@ Every item below ends in a refusal code and a receipt. Each has a test in `test/
 
 - **Spec**: invalid or unknown field (`SPEC_INVALID`); unknown kind (`UNKNOWN_ARM_KIND`); product floor as placebo (`PRODUCT_FLOOR_AS_PLACEBO`); placebo role mismatch (`PLACEBO_ROLE_MISMATCH`); route assertion mismatch (`ROUTE_MISMATCH`).
 - **Skills**: wrong skill count (`SKILL_COUNT`); missing `SKILL.md` (`SKILL_NOT_FOUND`); hash mismatch, before or after the copy (`SKILL_HASH_MISMATCH`); Skill tool missing (`SKILL_TOOL_MISSING`).
-- **Prompt and seed**: prompt, template or trigger hash (`PROMPT_HASH_MISMATCH`); prompt not equal to template plus trigger (`PROMPT_COMPOSITION_MISMATCH`); seed layout, hash or contamination (`SEED_LAYOUT`, `SEED_HASH_MISMATCH`, `SEED_CONTAMINATED`).
+- **Prompt and seed**: prompt, template or trigger hash (`PROMPT_HASH_MISMATCH`); prompt not equal to template plus trigger (`PROMPT_COMPOSITION_MISMATCH`); seed layout, hash or contamination (`SEED_LAYOUT`, `SEED_HASH_MISMATCH`, `SEED_CONTAMINATED`). Contamination names are matched case-folded and Unicode-normalised (`.Claude/`, `claude.md`, `.MCP.json`, `Agents.md` all count); git hooks, a `.git` gitdir pointer, and repo-local `core.hooksPath`/`fsmonitor`/`filter`/`sshCommand`/`pager`/`editor` config count too.
 - **Trial directory**: unusable trial root (`TRIAL_ROOT_UNUSABLE`); trial dir reuse (`TRIAL_DIR_EXISTS`); unmasked ancestor contamination (`ANCESTOR_CONTAMINATED`).
 - **Environment**: forbidden spec env (`ENV_FORBIDDEN`); unreviewed env name in the child (`ENV_ENVELOPE_VIOLATION`).
-- **Harness**: harness missing or version unreadable (`HARNESS_MISSING`, `HARNESS_VERSION_UNREADABLE`).
+- **Harness**: harness missing or version unreadable (`HARNESS_MISSING`, `HARNESS_VERSION_UNREADABLE`); no valid Anthropic (`Q6L2SF6YDW`) signature, checked before the binary runs and before auth (`HARNESS_UNVERIFIED`).
 - **Auth**: no login, or a token expiring before the trial ends (`AUTH_UNAVAILABLE`); auth failure reported by the harness (`AUTH_FAILED`).
-- **Confinement**: confinement unavailable (`CONFINEMENT_UNAVAILABLE`); bypass without confinement (`BYPASS_REQUIRES_CONFINEMENT`); proxy start failure (`PROXY_FAILED`).
+- **Confinement**: confinement unavailable (`CONFINEMENT_UNAVAILABLE`); the per-launch self-test of the profile finds an open channel (`CONFINEMENT_SELFTEST_FAILED`); bypass without confinement (`BYPASS_REQUIRES_CONFINEMENT`); proxy start failure (`PROXY_FAILED`).
 - **Live session**: inventory mismatch, which kills the process group at init (`INVENTORY_MISMATCH`); no `system:init` (`INIT_NOT_OBSERVED`); any hook event (`HOOK_OBSERVED`); the brokered credential found on disk after the run (`CREDENTIAL_RESIDUE`).
 
 ## Auth
 
 The default is the operator's existing subscription login:
 
-- The launcher reads it once from the macOS login keychain item for `$CLAUDE_CONFIG_DIR`, or for `--operator-config-dir`.
+- The launcher reads it once from the macOS login keychain item of one config dir: `--operator-config-dir`,
+  else `$CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR`, else `$CLAUDE_CONFIG_DIR`, else `~/.claude`.
+- **Before** auth, the harness binary must carry a valid code signature from Anthropic's team
+  `Q6L2SF6YDW` (`codesign --verify --strict` plus the designated requirement
+  `anchor apple generic and certificate leaf[subject.OU] = "Q6L2SF6YDW"`). Otherwise the launch is
+  refused `HARNESS_UNVERIFIED` and the binary is never even run: the operator's token is never
+  brokered to an unverified binary. (Tests replace this gate with a seam; such a launch is always
+  `invalid`.)
 - It never refreshes the login.
 - It refuses when the token would expire within the trial timeout plus 5 minutes.
 - It passes the access token on a pipe (`CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR=3`), never through env, argv or disk.
 - Under confinement the session cannot reach the keychain: the `SecurityServer` mach lookup and `/usr/bin/security` exec are denied.
+
+**Herdr panes and other shells without `CLAUDE_CONFIG_DIR`.** A Herdr pane's shell does not
+inherit the variable, so the launcher would look at `~/.claude` and refuse `AUTH_UNAVAILABLE`.
+The refusal names the dir it looked for (and how it chose it) and the supported fixes; it never
+suggests starting `claude` yourself, which would be a launch outside the launcher. In a pane,
+pass the dir explicitly, resolved in the orchestrator's shell:
+
+```bash
+OPCFG="$CLAUDE_CONFIG_DIR"
+herdr pane run "$ARM" claude-zero-bench run --operator-config-dir "$OPCFG" --spec /abs/arm.json
+# or, in the pane's shell: export CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR=<dir>
+```
 
 No interactive step is needed. The optional alternative is `claude setup-token`, which the
 operator runs once, interactively. Store its token in a 0600 file and pass it with
@@ -266,7 +398,12 @@ claude-zero-bench --version                                      # "claude-zero-
 
 Host changes, all reversible:
 
-- `~/.local/share/claude-zero-bench/` holds `releases/<commit>/`, the `current` symlink, `RELEASE.json`, `uninstall.sh` and `INSTALL-LOG`.
+- `~/.local/share/claude-zero-bench/` holds `releases/<commit>/`, the `current` and `previous`
+  symlinks, `uninstall.sh` and `INSTALL-LOG`. Each install switches `current` atomically, points
+  `previous` at the release `current` named before, and prunes every other release.
+- `~/.local/share/claude-zero-bench/ledger/receipts.jsonl` is the append-only receipt ledger
+  (written by launches; see [Receipt sealing](#receipt-sealing)). Neither install nor uninstall
+  removes it.
 - `~/.local/bin/claude-zero-bench` is a symlink into `current`.
 
 Nothing else is touched. In particular the install leaves alone:

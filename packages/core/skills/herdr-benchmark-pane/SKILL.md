@@ -90,25 +90,36 @@ claude-zero-bench plan --spec "$SPEC"                          # compile only, n
 ```
 
 One pane per arm. The protocol writes one arm spec per arm (`schema/arm-spec.v1.schema.json`);
-the pane runs the launcher, never the harness directly:
+the pane runs the launcher, never the harness directly.
+
+**A Herdr pane does not inherit `CLAUDE_CONFIG_DIR`.** The launcher uses the operator's existing
+login for a config dir, and without the variable it looks at `~/.claude`, which may not be the
+login you mean (it refuses with `AUTH_UNAVAILABLE`, naming the dir it looked for). Pass the dir
+explicitly on every pane command, resolved in the orchestrator's shell where the variable is set:
 
 ```bash
-herdr pane run "$ARM_A" claude-zero-bench run --spec /abs/path/arms/treatment.json
-herdr pane run "$ARM_B" claude-zero-bench run --spec /abs/path/arms/route-matched-placebo.json
+OPCFG="$CLAUDE_CONFIG_DIR"     # in the orchestrator's shell; check: echo "$OPCFG"
+herdr pane run "$ARM_A" claude-zero-bench run --operator-config-dir "$OPCFG" --spec /abs/path/arms/treatment.json
+herdr pane run "$ARM_B" claude-zero-bench run --operator-config-dir "$OPCFG" --spec /abs/path/arms/route-matched-placebo.json
 herdr pane read "$ARM_A"     # last line: {status, evidenceClass, receiptPath, streamPath, ...}
 ```
+
+(Alternative: export `CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR=<dir>` in the pane's shell. Either
+way the receipt records which login was used and how it was chosen: `auth.operatorConfigDir`,
+`auth.operatorConfigDirSource`.) If the launcher refuses `AUTH_UNAVAILABLE`, fix the flag; never
+start a plain `claude` session in a pane to "log in" — that is a launch outside the launcher.
 
 For a live session the operator watches or types into, use `interactive` (same validation; a
 preflight probe verifies the inventory before the session starts):
 
 ```bash
-herdr pane run "$ARM_A" claude-zero-bench interactive --spec /abs/path/arms/treatment.json
+herdr pane run "$ARM_A" claude-zero-bench interactive --operator-config-dir "$OPCFG" --spec /abs/path/arms/treatment.json
 ```
 
 Then check the receipts and the contrast before reporting anything:
 
 ```bash
-claude-zero-bench verify-receipt "$RECEIPT_A"
+claude-zero-bench verify-receipt "$RECEIPT_A"          # re-hashes artifacts, checks the ledger seal
 claude-zero-bench contrast "$RECEIPT_A" "$RECEIPT_B"   # refuses mixed routes / differing keys
 ```
 
@@ -121,8 +132,10 @@ Which placebo:
   floor, the B2/P8 placebo-of-record. Contrasting it with a curated skill arm confounds the skill
   with the route, so `contrast` refuses that pair unless `--allow-mixed-route` is given.
 
-A receipt's `evidenceClass` is `smoke` or at most `sandboxed-candidate`. Workstation runs are
-never B5 (clean sandboxed installs) evidence, whatever the class says.
+A receipt's `evidenceClass` is `invalid` or `smoke` (receipt v2; `smoke` is the top class on a
+workstation). Every receipt carries `b5: {status: "not-established"}`: workstation runs are never
+B5 (clean sandboxed installs) evidence. Confinement is reported separately in
+`isolation.confinement.verdict` (`verified` | `partial`).
 
 ## 4. Non-interactive probes
 
