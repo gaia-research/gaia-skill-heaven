@@ -457,7 +457,9 @@ npx tsx packages/core/scripts/snapshot-corpus.ts \
 npx tsx packages/core/scripts/filter-expansions.ts --in packages/core/bench/corpus/expansions.raw.jsonl --rank-cutoff none
 npx tsx packages/core/scripts/build-skill-index.ts
 npx tsx packages/core/scripts/calibrate-floor.ts && npx tsx packages/core/scripts/build-skill-index.ts
-npx tsx packages/core/scripts/build-arbor-identity.ts --tree /path/to/gaia-skill-tree
+# The identity is the Tree's, vendored verbatim (founder ruling H1, 2026-12-03;
+# this replaced build-arbor-identity.ts, which derived it here).
+npx tsx packages/core/scripts/vendor-arbor-identity.ts --tree /path/to/gaia-skill-tree --commit <40-hex sha>
 npm run build:mcp
 npx tsx packages/core/bench/run.ts --calibrate --out results/runs/2026-10-30
 npx tsx packages/core/scripts/check-index-freshness.ts --upstream-file /path/to/named-generated.json --upstream-version v8.29.1 --upstream-revision dc07528884a759dbd3668d4a0007469265ab396f
