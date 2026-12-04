@@ -1,0 +1,540 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gaia.claude-zero-bench.launch-receipt/v1",
+  "title": "Claude Zero Bench launch receipt v1",
+  "description": "Written for EVERY invocation of run/interactive/probe, including refusals. Never carries credential or secret values: environment variables appear by NAME only. Compatible evolution: v1 only ever gains optional fields.",
+  "type": "object",
+  "required": [
+    "schema",
+    "receiptId",
+    "createdAt",
+    "command",
+    "launcher",
+    "harness",
+    "arm",
+    "execution",
+    "isolation",
+    "inventory",
+    "auth",
+    "evidenceClass",
+    "notes"
+  ],
+  "properties": {
+    "schema": {
+      "const": "gaia.claude-zero-bench.launch-receipt/v1"
+    },
+    "receiptId": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "command": {
+      "enum": [
+        "run",
+        "interactive",
+        "probe"
+      ]
+    },
+    "launcher": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "gitCommit"
+      ],
+      "properties": {
+        "name": {
+          "const": "claude-zero-bench"
+        },
+        "version": {
+          "type": "string"
+        },
+        "gitCommit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gitDirty": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "true when the launcher sources (packages/claude-zero-bench, packages/core, packages/claude-zero, package.json, package-lock.json) differed from gitCommit. Installed releases are built from a clean commit (install.mjs refuses a dirty tree); a dirty or unknown launcher fails the provenance check `launcher-commit-clean` and caps evidenceClass at smoke."
+        },
+        "installRoot": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "harness": {
+      "type": "object",
+      "required": [
+        "name",
+        "binaryPath",
+        "binarySha256",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "const": "claude"
+        },
+        "binaryPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "binarySha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "initVersion": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "claude_code_version reported by system:init."
+        },
+        "codesign": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "arm": {
+      "type": "object",
+      "required": [
+        "kind",
+        "label",
+        "specSha256",
+        "isPlacebo",
+        "isProductFloorComparison"
+      ],
+      "properties": {
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "placebo | route-matched-placebo | sham-skill | single-skill | skill-pair | ordered-composition | suite | product-floor (the raw requested kind on a refusal)."
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "specSha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "isPlacebo": {
+          "type": "boolean"
+        },
+        "isProductFloorComparison": {
+          "type": "boolean"
+        },
+        "comparisonLabel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "route": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "floor",
+            "curated",
+            "product-floor",
+            null
+          ],
+          "description": "STABLE route key. placebo -> floor; product-floor -> product-floor; every other kind (incl. route-matched-placebo) -> curated. Arms on different routes must not be contrasted (see contrast)."
+        },
+        "corePosture": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "routeDescription": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Human description of the core route."
+        },
+        "analysisRole": {
+          "enum": [
+            "placebo",
+            "control",
+            "treatment",
+            "product-comparison"
+          ]
+        },
+        "placeboVariant": {
+          "enum": [
+            "doorless-floor-of-record",
+            "route-matched",
+            null
+          ],
+          "description": "doorless-floor-of-record = kind placebo (the B2/P8 placebo-of-record; use for product-level comparisons). route-matched = kind route-matched-placebo (the curated route with an empty heaven-set; use for skill-effect contrasts). null for non-placebo arms."
+        }
+      }
+    },
+    "run": {
+      "type": "object",
+      "description": "model, effort, permission posture, tools, maxTurns, timeoutSeconds as requested."
+    },
+    "composition": {
+      "type": "object",
+      "description": "argv (prompt replaced by its hash), env variable NAMES set, inherited and dropped, fsPlan summary, core compile notes. `route` is the stable route key; `benchSettings` is the session-only --settings value the launcher adds on the curated route (null elsewhere)."
+    },
+    "inputs": {
+      "type": "object",
+      "description": "prompt, workspace seed, fixture, protocol and skill hashes. skills[].listingName is ALWAYS `heaven-set:<id>` (STABLE): the name the harness lists and the Skill tool's input.skill value. When the spec declares prompt.template, inputs.prompt also carries templateFile, templateSha256, triggerFile, triggerSha256 (null = empty slot), triggerBytes, placeholder and compositionVerified; inputs.prompt.sha256 is always the full prompt actually sent."
+    },
+    "trial": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "opaqueId": {
+          "type": "string"
+        },
+        "dir": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "outDir": {
+          "type": "string"
+        }
+      }
+    },
+    "isolation": {
+      "type": "object",
+      "required": [
+        "checks",
+        "osConfinement"
+      ],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "layer",
+              "status",
+              "evidence"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "layer": {
+                "enum": [
+                  "harness-composition",
+                  "os-confinement",
+                  "provenance"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "met",
+                  "met-with-residual",
+                  "not-met",
+                  "not-applicable",
+                  "not-checked"
+                ]
+              },
+              "evidence": {
+                "type": "string"
+              },
+              "residual": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "STABLE check ids (v1): disposable-trial-dir, fresh-harness-config, launcher-commit-clean, harness-version-recorded, explicit-model-effort-permission, no-unintended-skills-hooks-plugins-mcp-instructions, residual-skill-not-invoked (run only), no-inherited-history, admitted-dependencies-explicit, private-tmp, controlled-env, subscription-auth-without-exposure, no-host-mutation, filesystem-restriction, network-restriction, execution-restriction, cross-arm-isolation. Ids are never renamed in v1; new ids may be added."
+        },
+        "osConfinement": {
+          "type": "object"
+        },
+        "network": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "contamination": {
+          "type": "array",
+          "description": "Static contamination findings. STABLE item shape: {where: 'seed'|'ancestor', path, maskedByConfinement?}. maskedByConfinement (ancestor items) = true when the OS confinement makes the path unreadable to the session, so it cannot load; false = the launch was refused (ANCESTOR_CONTAMINATED) unless a qualification run disabled static checks.",
+          "items": {
+            "type": "object",
+            "required": [
+              "where",
+              "path"
+            ],
+            "properties": {
+              "where": {
+                "enum": [
+                  "seed",
+                  "ancestor"
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "maskedByConfinement": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "required": [
+        "verdict"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "match",
+            "mismatch",
+            "not-observed"
+          ]
+        },
+        "expected": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "observed": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "mismatches": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowlistedResiduals": {
+          "type": "array"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "residualSurface": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The harness surface this arm did NOT admit (system:init minus the heaven-set skills/plugin and the door): tools, skills, plugins, slashCommands, agents, mcpServers. Must be identical between contrasted arms."
+        },
+        "residualInvocations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "required": [
+        "source",
+        "channel"
+      ],
+      "properties": {
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "channel": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "credentialResidue": {
+          "enum": [
+            "none",
+            "found",
+            "not-scanned"
+          ]
+        },
+        "exposure": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "completed",
+            "refused",
+            "failed",
+            "timeout",
+            "planned"
+          ]
+        },
+        "refusal": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        },
+        "exitCode": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "signal": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "startedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "endedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wallSeconds": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "result": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "description": "Named artifacts {path, sha256, bytes}. STABLE names: `stream` (the harness's stream-json stdout; headless run/probe) and `stderr` (its stderr), both present (possibly null) on every receipt that created a trial. Others: proxyEvents, seatbeltProfile, preflightStream (interactive), transcriptN (interactive)."
+    },
+    "evidenceClass": {
+      "enum": [
+        "invalid",
+        "smoke",
+        "sandboxed-candidate"
+      ],
+      "description": "invalid = refused/failed; smoke = ran, but OS confinement absent or an isolation requirement not met (B5: workstation smoke evidence); sandboxed-candidate = every launcher isolation check met. The launcher NEVER asserts B5 qualification itself: whether a Seatbelt-confined fresh-config run on the operator's workstation counts as a B5 'clean sandboxed install' is for independent qualification and the founder."
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contrast": {
+      "type": "object",
+      "required": [
+        "key",
+        "keySha256"
+      ],
+      "description": "What must be identical for two arms to be contrasted: route, launcher commit, harness binary/version, bench settings, model, effort, permission posture, tools, maxTurns, prompt/seed/fixture/protocol hashes, confinement status, network allowlist, spec env names and the residual surface. The arm (kind, skills, door) is NOT in the key. `claude-zero-bench contrast` refuses receipts whose keys differ; mixed routes need --allow-mixed-route (product-level comparisons only). With a prompt template the key carries promptSha256: null and promptTemplateSha256 (the field is absent otherwise, so keys without a template are unchanged); `contrast` then reports promptVariesByArm: true and each arm's triggerSha256 when every arm declares the same template.",
+      "properties": {
+        "key": {
+          "type": "object"
+        },
+        "keySha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "rule": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

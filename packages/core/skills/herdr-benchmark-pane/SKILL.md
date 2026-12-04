@@ -1,6 +1,6 @@
 ---
 name: herdr-benchmark-pane
-description: Run Skill Heaven benchmark probes and side-by-side posture comparisons in visible Herdr panes. Use whenever comparing postures (floor, product-floor, curated, native), doors (claude-zero, pi-zero, codex-zero), or harnesses, and the operator must be able to watch every arm run.
+description: Run Skill Heaven benchmark probes and side-by-side posture comparisons in visible Herdr panes. Use whenever comparing postures (floor, product-floor, curated, native), doors (claude-zero, pi-zero, codex-zero), or harnesses, and the operator must be able to watch every arm run. Claude Code research arms launch only through claude-zero-bench (isolated arm + launch receipt).
 ---
 
 # Herdr Benchmark Pane — side-by-side posture comparison
@@ -23,6 +23,10 @@ For **dispatching coding workers**, use the `herdr-dispatch` skill instead. This
    doorful product floor are different objects (founder ruling V5-5) — do not fold one
    into the other, and do not report a single blended "floor" number.
 5. **Never report a measurement you did not take.** If an arm did not run, say it did not run.
+6. **Claude Code research arms go through `claude-zero-bench`.** Herdr split →
+   `claude-zero-bench` → isolated arm → receipt. Not bare `claude`, not `claude-zero` (the
+   customer door), not a hand-built argv: those run with the operator's HOME, config, keychain
+   and network, and leave no receipt. An arm without a receipt is not evidence.
 
 ---
 
@@ -71,7 +75,69 @@ ARM_B=$(herdr pane split "$ARM_A" --direction down --ratio 0.5 --cwd "$REPO" \
 
 ---
 
-## 3. Non-interactive probes
+## 3. Claude Code research arms — `claude-zero-bench`
+
+`claude-zero-bench` (package `packages/claude-zero-bench`, installed on PATH) is the canonical
+Claude Code research launcher. Per arm it creates an opaque trial directory with a fresh HOME,
+config and TMPDIR, composes core's route for the arm kind, confines the whole process tree
+(macOS Seatbelt + an allowlisting proxy), brokers the existing subscription login on a pipe,
+verifies the session's own `system:init` inventory (fail closed) and writes a launch receipt.
+Its README has the arm-spec fields, the isolation table and the commands.
+
+```bash
+command -v claude-zero-bench && claude-zero-bench --version   # must name a commit, not "dirty"
+claude-zero-bench plan --spec "$SPEC"                          # compile only, no tokens
+```
+
+One pane per arm. The protocol writes one arm spec per arm (`schema/arm-spec.v1.schema.json`);
+the pane runs the launcher, never the harness directly.
+
+**A Herdr pane does not inherit `CLAUDE_CONFIG_DIR`.** The launcher uses the operator's existing
+login for a config dir, and without the variable it looks at `~/.claude`, which may not be the
+login you mean (it refuses with `AUTH_UNAVAILABLE`, naming the dir it looked for). Pass the dir
+explicitly on every pane command, resolved in the orchestrator's shell where the variable is set:
+
+```bash
+OPCFG="$CLAUDE_CONFIG_DIR"     # in the orchestrator's shell; check: echo "$OPCFG"
+herdr pane run "$ARM_A" claude-zero-bench run --operator-config-dir "$OPCFG" --spec /abs/path/arms/treatment.json
+herdr pane run "$ARM_B" claude-zero-bench run --operator-config-dir "$OPCFG" --spec /abs/path/arms/route-matched-placebo.json
+herdr pane read "$ARM_A"     # last line: {status, evidenceClass, receiptPath, streamPath, ...}
+```
+
+(Alternative: export `CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR=<dir>` in the pane's shell. Either
+way the receipt records which login was used and how it was chosen: `auth.operatorConfigDir`,
+`auth.operatorConfigDirSource`.) If the launcher refuses `AUTH_UNAVAILABLE`, fix the flag; never
+start a plain `claude` session in a pane to "log in" — that is a launch outside the launcher.
+
+For a live session the operator watches or types into, use `interactive` (same validation; a
+preflight probe verifies the inventory before the session starts):
+
+```bash
+herdr pane run "$ARM_A" claude-zero-bench interactive --operator-config-dir "$OPCFG" --spec /abs/path/arms/treatment.json
+```
+
+Then check the receipts and the contrast before reporting anything:
+
+```bash
+claude-zero-bench verify-receipt "$RECEIPT_A"          # re-hashes artifacts, checks the ledger seal
+claude-zero-bench contrast "$RECEIPT_A" "$RECEIPT_B"   # refuses mixed routes / differing keys
+```
+
+Which placebo:
+
+- **Skill-effect contrasts** (a skill arm vs no skill): kind `route-matched-placebo`. It is the
+  same curated route as the skill arms with an empty skill set, so the only difference is the
+  admitted skill.
+- **Product-level comparisons** (product floor vs absolute zero): kind `placebo`, the doorless
+  floor, the B2/P8 placebo-of-record. Contrasting it with a curated skill arm confounds the skill
+  with the route, so `contrast` refuses that pair unless `--allow-mixed-route` is given.
+
+A receipt's `evidenceClass` is `invalid` or `smoke` (receipt v2; `smoke` is the top class on a
+workstation). Every receipt carries `b5: {status: "not-established"}`: workstation runs are never
+B5 (clean sandboxed installs) evidence. Confinement is reported separately in
+`isolation.confinement.verdict` (`verified` | `partial`).
+
+## 4. Non-interactive probes
 
 For a probe that runs and exits, you do not need to start an agent in the pane.
 
@@ -108,9 +174,10 @@ harness**. This is the cheapest way to compare compositions and it costs no mode
 
 ---
 
-## 4. Interactive arms — `agent start`
+## 5. Interactive arms — `agent start`
 
-When the arm must be a live session:
+When the arm must be a live session (product/posture demos, not Claude Code research arms,
+which use `claude-zero-bench interactive` in §3):
 
 ```bash
 herdr agent start arm-native --kind claude --pane "$ARM_A" --timeout 120000 \
@@ -140,7 +207,7 @@ herdr agent read arm-zero
 
 ---
 
-## 5. Standard comparison matrix
+## 6. Standard comparison matrix
 
 | Arm | Command | What it prices |
 |---|---|---|
@@ -149,12 +216,16 @@ herdr agent read arm-zero
 | product floor | `claude-zero --posture product-floor --print` | the nearest launchable zero, door open |
 | curated | `claude-zero --posture curated --skill <dir> --print` | a chosen skill set and nothing else |
 
+These `--print` rows compare compositions. To *measure* a Claude Code arm, launch the same
+kinds through `claude-zero-bench` (§3): `placebo` (benchmark floor), `route-matched-placebo`,
+skill kinds (curated), `product-floor`.
+
 The gap between benchmark floor and product floor **is** the door's cost. Report it as its
 own number; never let either floor stand in for the other.
 
 ---
 
-## 6. Cross-harness arms
+## 7. Cross-harness arms
 
 Same probe, different harness, one pane each:
 
@@ -172,7 +243,7 @@ claude --version; pi --version; codex --version; hermes --version; grok --versio
 
 ---
 
-## 7. Recording a result
+## 8. Recording a result
 
 `packages/core/src/record.ts` assembles an `hh-ledger/v1` record via `--record`. Use it rather
 than hand-writing numbers into a document.
@@ -182,7 +253,7 @@ and the observed dose. A result missing its harness version is not admissible.
 
 ---
 
-## 8. Teardown
+## 9. Teardown
 
 ```bash
 herdr pane close "$ARM_A"

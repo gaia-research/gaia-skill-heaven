@@ -1,0 +1,102 @@
+{
+  "schema": "gaia.claude-zero-bench.launch-receipt/v1",
+  "receiptId": "czb-20261203143103-64f4bc89",
+  "createdAt": "2026-12-03T14:31:03.206Z",
+  "command": "run",
+  "launcher": {
+    "name": "claude-zero-bench",
+    "version": "0.1.0",
+    "gitCommit": "948a54da377c3b73337de502cae62a97260387fc",
+    "gitDirty": false,
+    "installRoot": "/Users/marcotiongson/.local/share/claude-zero-bench/releases/948a54da377c3b73337de502cae62a97260387fc"
+  },
+  "harness": {
+    "name": "claude",
+    "binaryPath": null,
+    "binarySha256": null,
+    "version": null,
+    "initVersion": null,
+    "codesign": null
+  },
+  "arm": {
+    "kind": "product-floor",
+    "label": "qualification-minimum/safe-fail-pf",
+    "specSha256": "925083bb2391bbe65e490ae630de7c2454abb841d20c21a7825e25c0e7b1fbc2",
+    "isPlacebo": false,
+    "placeboVariant": null,
+    "isProductFloorComparison": true,
+    "comparisonLabel": "PRODUCT-FLOOR COMPARISON — not a placebo (P8, B2)",
+    "route": null,
+    "routeDescription": null,
+    "corePosture": null
+  },
+  "run": null,
+  "composition": null,
+  "inputs": null,
+  "trial": null,
+  "isolation": {
+    "checks": [],
+    "osConfinement": {
+      "backend": "seatbelt",
+      "status": "not-applied"
+    },
+    "network": null,
+    "contamination": []
+  },
+  "inventory": {
+    "verdict": "not-observed",
+    "expected": null,
+    "observed": null,
+    "mismatches": [],
+    "allowlistedResiduals": [],
+    "source": null,
+    "residualSurface": null
+  },
+  "auth": {
+    "source": null,
+    "channel": null,
+    "available": false,
+    "credentialResidue": "not-scanned",
+    "exposure": []
+  },
+  "execution": {
+    "status": "refused",
+    "refusal": {
+      "code": "PRODUCT_FLOOR_AS_PLACEBO",
+      "message": "a product-floor arm can only be a \"product-comparison\" (requested \"placebo\"). The placebo-of-record is the doorless benchmark floor (kind placebo, B2); the product floor is a separate, explicitly labelled arm (P8)."
+    },
+    "exitCode": null,
+    "signal": null,
+    "startedAt": null,
+    "endedAt": null,
+    "wallSeconds": null,
+    "result": null
+  },
+  "artifacts": {},
+  "evidenceClass": "invalid",
+  "notes": [],
+  "contrast": {
+    "key": {
+      "route": null,
+      "launcherCommit": "948a54da377c3b73337de502cae62a97260387fc",
+      "harnessBinarySha256": null,
+      "harnessVersion": null,
+      "benchSettings": null,
+      "model": null,
+      "effort": null,
+      "permissionPosture": null,
+      "tools": [],
+      "maxTurns": null,
+      "promptSha256": null,
+      "workspaceSeedTreeSha256": null,
+      "fixtureSha256": null,
+      "protocolSha256": null,
+      "confinement": "not-applied",
+      "networkAllowedHosts": [],
+      "specEnvNames": [],
+      "residualSurface": null
+    },
+    "keySha256": "a2dd74071299921171db78a2b4aca77eee52e200a9f33d0929b897cf7fe4a626",
+    "rule": "arms may be contrasted only when keySha256 is equal (`claude-zero-bench contrast`); the arm (kind, skills, door) is the manipulated variable and is not in the key"
+  }
+}
