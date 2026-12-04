@@ -283,7 +283,8 @@ Everything the 948a54d qualification and the 7de342d acceptance verifier observe
 is still open (each also in the receipt's check residuals or `b5.reason`):
 
 - **File metadata everywhere**: `stat` of any path (existence and size of `~/.ssh/id_ed25519`,
-  `~/.zshrc`; another arm's files) works; data reads outside the allowlist do not.
+  `~/.zshrc`; another arm's files) works, and so does listing `/dev` (which terminal and pty
+  device nodes exist); data reads outside the allowlist do not, and no tty or pty can be opened.
 - **System and toolchain trees readable**, and the harness binary itself.
 - **Allowlisted hosts from any process in the tree**: `api.anthropic.com` (and any
   `network.extraHosts`) is reachable from the agent's Bash through the proxy (a direct `curl`
