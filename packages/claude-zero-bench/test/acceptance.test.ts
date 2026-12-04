@@ -134,7 +134,14 @@ describe("R4: everything the trial spawned is found and killed before the receip
     const out = await go({ ...conf });
     const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
     expect(r.isolation.processSweep.found).toEqual([]);
-    expect(check(r, "no-surviving-processes").status).toBe("met");
+    const sweepCheck = check(r, "no-surviving-processes");
+    if (process.platform === "darwin") {
+      expect(sweepCheck.status).toBe("met");
+    } else {
+      // The sweep's lsof and ps -E are macOS tools; elsewhere it must say it could not enumerate, never claim `met`.
+      expect(sweepCheck.status).toBe("met-with-residual");
+      expect(sweepCheck.residual).toMatch(/enumeration errors/);
+    }
     // classify: a not-met no-surviving-processes is invalidating
     const { classify } = await import("../src/run.js");
     const fake = { execution: { status: "completed" }, notes: [], inventory: { verdict: "match" }, harness: { identity: { verified: true } }, auth: {}, isolation: { checks: [{ id: "no-surviving-processes", status: "not-met" }] } };
