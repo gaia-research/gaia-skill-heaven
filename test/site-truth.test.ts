@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AUTHORITY_PHRASES } from "../plugins/skill-heaven/scripts/render-ladder.mjs";
+import { EXPECTED_MCP_TOOLS } from "../scripts/release-acceptance.mjs";
 import { DOSES, INSTALL, LADDER_WIP, SITE, STAMP_ROUTING_NOTE, SURFACES } from "../packages/site/src/product.js";
 import { NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from "../packages/site/src/release.js";
 
@@ -67,6 +68,24 @@ describe("the tool is LIVE (#174)", () => {
     for (const item of SHIPPED) {
       expect(item.claim.length, item.id).toBeGreaterThan(40);
       expect(item.proof.length, `${item.id} has no evidence line`).toBeGreaterThan(30);
+    }
+  });
+
+  // The release gate pins the exact tool list the bundled MCP must expose
+  // (scripts/release-acceptance.mjs). The present-tense site claim and the plugin
+  // contract doc must name every tool on that list, so adding a tool there without
+  // updating the copy turns this red. Dated receipt groups stay historical and are
+  // deliberately not checked.
+  it("names every bundled MCP tool the release gate expects (#312)", () => {
+    const mcp = SHIPPED.find((item) => item.id === "mcp")!;
+    const doc = read("docs/AGENT-PLUGIN.md");
+    for (const tool of EXPECTED_MCP_TOOLS) {
+      expect(mcp.claim, `SHIPPED mcp claim does not name the \`${tool}\` tool`).toContain(tool);
+      expect(doc, `docs/AGENT-PLUGIN.md does not name the \`${tool}\` tool`).toContain(`**\`${tool}\`**`);
+    }
+    if (EXPECTED_MCP_TOOLS.length > 1) {
+      expect(mcp.claim).not.toMatch(/\b(one|single|1) tool\b/i);
+      expect(doc).not.toMatch(/\bone tool\b/i);
     }
   });
 });

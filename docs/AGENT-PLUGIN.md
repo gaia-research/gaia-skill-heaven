@@ -68,11 +68,12 @@ and hard signals are recorded in
 `packages/claude-zero` keeps its launcher, statusline and `claude-zero` bin. It
 is not the plugin.
 
-## One line, five user-facing surfaces, one tool
+## One line, five user-facing surfaces, one server
 
 The rung is a **routing preference the user selects**. It names a *direction*,
-not a number: the agent decides how far to reach on a given gap. No second MCP
-tool is needed.
+not a number: the agent decides how far to reach on a given gap. The rung
+commands are not MCP tools; the one bundled server exposes two tools, `summon`
+and `campaign` (see *What the MCP exposes*).
 
 What the rung commands print is **reference data**: a report of the selected rung,
 the band it belongs to, and the discovery parameters that band describes. It is
@@ -239,8 +240,9 @@ gains no privilege. It is recorded, not papered over.
 
 ## What the MCP exposes
 
-One server, `skill-summon`, one tool plus the isolated
-`io.modelcontextprotocol/skills` resource extension:
+One server, `skill-summon`, two tools (`summon` and `campaign`) plus the isolated
+`io.modelcontextprotocol/skills` resource extension. The exact tool list is pinned
+by `EXPECTED_MCP_TOOLS` in `scripts/release-acceptance.mjs`:
 
 - **`summon`** — input `{ query: string, limit?: positive integer, surface?: "any" | "heaven" | "hell" }`. **There is
   no upper cap** — nothing assigns a ceiling, so the engine must not invent one.
@@ -253,6 +255,12 @@ One server, `skill-summon`, one tool plus the isolated
   manual `/summon` passes `any`. Successful results also include a
   `resource_link` to each `skill://.../SKILL.md` when that registry entry has
   authoritative metadata and a proven reader route.
+- **`campaign`** — the Skill Ultra campaign controller, one `op` per call:
+  `plan`, `approve`, `step`, `widen`, `status`. `plan` runs reconnaissance per
+  phase (summon previews, nothing installed) and writes the whole plan;
+  `approve` and `widen` ask the person in the server's own form; `status` is read
+  only. Like `summon`, its results are reference data and grant nothing. The
+  founder's supervised Ultra run is still to come (#126).
 - **`skills/list` / `skills/get`** — metadata discovery methods from the Skills
   extension. They return only entries with preserved, authoritative frontmatter
   and a proven reader route, plus a complete digest manifest where the registry
