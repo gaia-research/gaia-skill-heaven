@@ -7,7 +7,7 @@
  "integrationBranch": "integration/skill-ultra-126",
  "integrationPr": "https://github.com/gaia-research/gaia-skill-heaven/pull/256",
  "baseMain": "6eb0507835f3295af8a7d2e2e8f4d03ceeddd60d",
- "status": "reshape ruled 2026-11-29 (D-083, D-084); Phase B (smallest controller) starting",
+ "status": "PASS 2026-12-03 (D-091): founder stamped the supervised run; #126 closed; Phase C merged 2d8530f",
  "preflight": {
   "at": "2026-11-16",
   "env": "local (macOS), herdr present",
@@ -2030,11 +2030,17 @@
    "date": "2026-11-30",
    "summary": "Phase C started on the founder's word (branch feat/ultra-phase-c). Built: summon results carry the next ranked alternatives (BM25F order, no scores, below-floor ones marked, never delivered), and reconnaissance shows them after the admitted cards, so the floor no longer decides what the agent sees; the command copy has the agent recommend one pick plus close alternatives from its own judgement and the person's preferences (D-088 item 4). A vague /skill-ultra start is grilled first, and /skill-heaven at low reaches first for grilling and planning skills (item 3). Search re-tune kept small (item 5): no floor change; on the pinned bench the gold skill is in the ranked top 6 for 76/98 long and 41/46 short queries, against 60 and 36 admitted, and 10 of 19 no-matches have it in the top 6 (packages/core/bench/scripts/alt-reach.mts). The five nonblocking #298 review items are closed: every delivering summon is gated under the append lock; a summon the record cannot log is refused before delivery; a widen answer is recorded only against the campaign it was asked in; status keeps listing a phase's unsummoned skills; the step input and guidance say direction (mode kept as the older name). CONTROL-PLANE.md updated in place (section numbers kept), STEERING.md rewritten, README sentence fixed. #208 is scoped out of #126 as its own follow-up: it is an offline stamping research contract, not campaign control.",
    "source": "founder message 2026-11-30 ('Start now.'); this session"
+  },
+  {
+   "id": "D-091",
+   "kind": "founder",
+   "date": "2026-12-03",
+   "summary": "Founder ruling: #126 PASS. Phase C (PR #304) was merged to main on the founder's order on 2026-12-01 (squash 2d8530f). The founder then played the supervised run from a fresh no-remote clone of main at 2d8530f, loaded with --plugin-dir (skill-heaven and skill-heaven-console; installed copies disabled for the session only). The run was partial: the founder exercised a vague start (/skill-ultra fix) and its questioning, not all eight plan §6 items, and stamped it as okay with another #126 run to come later. Founder feedback: asking before the grilling first felt redundant but turned out fine; only the Skill Heaven Console needs work, its design and its mods (filed as #308). Known gaps carried, not failures: the console mod does not read campaign/status.json; the status file carries no approved rung; Heaven/Hell stamps are not built. #126 closes on this ruling; #208 stays its own follow-up (D-090)."
   }
  ],
  "blockers": [],
  "awaitingFounder": [],
- "updatedAt": "2026-11-30",
+ "updatedAt": "2026-12-03",
  "quota": {
   "asOf": "2026-11-22T07:55:00-08:00",
   "pools": [
@@ -2088,5 +2094,5 @@
    "head": "74cb9c4"
   }
  ],
- "mergedMain": "8446803"
+ "mergedMain": "2d8530f"
 }
