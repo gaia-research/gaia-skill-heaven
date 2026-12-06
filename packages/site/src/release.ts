@@ -100,9 +100,9 @@ export const SHIPPED: readonly Shipped[] = [
     id: 'mcp',
     title: 'One bundled summon MCP',
     claim:
-      'The summon engine is a single bundled stdio server with one tool, summon. No external package, no build step, and the shipped bundle is byte-identical to a rebuild from source.',
+      'The summon engine is a single bundled stdio server with two tools, summon and campaign (the Skill Ultra campaign controller). No external package, no build step, and the shipped bundle is byte-identical to a rebuild from source.',
     proof:
-      'Clean-install run: the product floor connected exactly one MCP server and exposed exactly one MCP tool; two consecutive rebuilds produced no diff.',
+      'Clean-install run: the product floor connected exactly one MCP server; two consecutive rebuilds produced no diff. The acceptance gate now pins the exact tool list, summon and campaign; the 0.1.3 receipt below predates campaign and records one tool.',
   },
   {
     id: 'reference',
