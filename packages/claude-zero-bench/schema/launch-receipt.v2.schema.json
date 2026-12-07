@@ -346,7 +346,7 @@
               }
             }
           },
-          "description": "STABLE check ids (v2): disposable-trial-dir, fresh-harness-config, launcher-commit-clean, harness-identity, harness-version-recorded, explicit-model-effort-permission, no-unintended-skills-hooks-plugins-mcp-instructions, residual-skill-not-invoked (run only), no-inherited-history, admitted-dependencies-explicit, private-tmp, controlled-env, subscription-auth-without-exposure, no-host-mutation, filesystem-restriction, network-restriction, execution-restriction, operator-services, cross-arm-isolation, workspace-clean-after-run (whole trial since 2026-12-04), no-surviving-processes (2026-12-04; not-met = invalid). A check says met / met-with-residual only when measured for this launch (self-test probes or launcher observation). no-host-mutation and cross-arm-isolation are `asserted` under confinement: bounded by the profile, not observed. Ids are never renamed within v2; new ids may be added."
+          "description": "STABLE check ids (v2): disposable-trial-dir, fresh-harness-config, launcher-commit-clean, harness-identity, harness-version-recorded, explicit-model-effort-permission, no-unintended-skills-hooks-plugins-mcp-instructions, residual-skill-not-invoked (met/not-met on run, not-checked on interactive), no-inherited-history, admitted-dependencies-explicit, private-tmp, controlled-env, subscription-auth-without-exposure, no-host-mutation, filesystem-restriction, network-restriction, execution-restriction, operator-services, cross-arm-isolation, workspace-clean-after-run (whole trial since 2026-12-04), no-surviving-processes (2026-12-04; not-met = invalid). A check says met / met-with-residual only when measured for this launch (self-test probes or launcher observation). no-host-mutation and cross-arm-isolation are `asserted` under confinement: bounded by the profile, not observed. Ids are never renamed within v2; new ids may be added."
         },
         "osConfinement": {
           "type": "object"
@@ -459,7 +459,7 @@
         },
         "processSweep": {
           "type": "object",
-          "description": "Post-run process sweep (2026-12-04; optional, absent on earlier v2 receipts). Every process of the operator's user marked as this trial's (sandbox-profile: runs under this trial's Seatbelt profile; env-marker: CZB_TRIAL_ID in its environment; trial-path: a trial path in argv/env; open-file: cwd or an open file in the trial) is SIGKILLed before the receipt, then the sweep repeats. Survivors make no-surviving-processes not-met (invalid).",
+          "description": "Post-run process sweep (2026-12-04; optional, absent on earlier v2 receipts). Processes carrying confirmed trial marks (sandbox-profile, env-marker, child-lineage) and never launcher ancestors are SIGKILLed before the receipt, then the sweep repeats. Ambiguous marks (trial-path or open-file only) are reported in `ambiguous` without killing. Confirmed survivors, ambiguous matches, or enumeration errors (when confined or on macOS) make no-surviving-processes not-met (invalid).",
           "required": [
             "method",
             "rounds",
@@ -491,6 +491,12 @@
               }
             },
             "survivors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/sweptProcess"
+              }
+            },
+            "ambiguous": {
               "type": "array",
               "items": {
                 "$ref": "#/$defs/sweptProcess"
@@ -835,6 +841,7 @@
             "enum": [
               "sandbox-profile",
               "env-marker",
+              "child-lineage",
               "trial-path",
               "open-file"
             ]

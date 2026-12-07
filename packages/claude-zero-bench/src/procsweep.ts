@@ -2,10 +2,11 @@
 // the agent's Bash tool starts children in their own process group, and a
 // daemonizing child reparents to launchd. Before the receipt is written the
 // launcher enumerates every process of this user that carries a mark of THIS
-// trial, kills it, and sweeps again. Anything still alive makes the launch
-// invalid (check `no-surviving-processes`).
+// trial, kills confirmed trial processes, and sweeps again. Any confirmed
+// survivor, ambiguous reference to the trial, or (when confined / on macOS)
+// enumeration error makes the launch invalid (check `no-surviving-processes`).
 //
-// Marks (any one is enough):
+// Confirmed marks (safe to SIGKILL):
 //   sandbox-profile  the process runs under THIS trial's Seatbelt profile:
 //                    sandbox_check says it is sandboxed, that its sandbox
 //                    allows writing the trial dir and denies listing the
@@ -15,6 +16,11 @@
 //                    every descendant, daemonized or not, whatever its env.
 //   env-marker       the environment carries CZB_TRIAL_ID=<trial id> (ps -E;
 //                    macOS hides the environment of platform binaries)
+//   child-lineage    ppid chain reaches a confirmed (sandbox-profile or
+//                    env-marker) trial process
+//
+// Ambiguous marks (NEVER SIGKILLed — could be an operator's editor, shell,
+// or monitor inspecting the trial; reported in `ambiguous` and fail-closed):
 //   trial-path       argv or environment names a path inside the trial dir
 //   open-file        cwd or an open file is inside the trial dir (lsof)
 //
@@ -29,10 +35,12 @@ import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import { PY } from "./selftest.js";
 
+export type SweepMatchKind = "sandbox-profile" | "env-marker" | "child-lineage" | "trial-path" | "open-file";
+
 export interface SweptProcess {
   pid: number;
   exe: string;
-  matchedBy: ("sandbox-profile" | "env-marker" | "trial-path" | "open-file")[];
+  matchedBy: SweepMatchKind[];
 }
 
 export interface ProcessSweep {
@@ -41,6 +49,7 @@ export interface ProcessSweep {
   found: SweptProcess[];
   killed: number[];
   survivors: SweptProcess[];
+  ambiguous: SweptProcess[];
   enumerationErrors: string[];
   residual: string;
 }
@@ -49,6 +58,41 @@ export const SWEEP_RESIDUAL_CONFINED =
   "enumeration by sandbox identity needs the launcher's python3 (ctypes sandbox_check); without it only env/argv/lsof marks are used";
 export const SWEEP_RESIDUAL_UNCONFINED =
   "unconfined: a process that clears its environment, moves its cwd out of the trial, closes every trial file and carries no trial path in argv is not enumerated";
+
+/** True only when the process carries strong evidence of belonging to this
+ * trial (`sandbox-profile`, `env-marker`, or `child-lineage`). Processes matched
+ * only by `trial-path` / `open-file` may be an operator's editor, shell, or
+ * monitoring tool and must never be SIGKILLed. */
+export function isConfirmedTrialProcess(p: SweptProcess): boolean {
+  return p.matchedBy.some((m) => m === "sandbox-profile" || m === "env-marker" || m === "child-lineage");
+}
+
+/** PIDs of this launcher and every ancestor up to PID 1. Never marked or killed. */
+export function launcherAncestors(ppids?: Map<number, number>): Set<number> {
+  const ancestors = new Set<number>([process.pid]);
+  if (process.ppid > 1) ancestors.add(process.ppid);
+  let map = ppids;
+  if (!map || map.size === 0) {
+    map = new Map<number, number>();
+    const r = spawnSync("ps", ["-eo", "pid=,ppid="], { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 });
+    if (r.status === 0 && r.stdout) {
+      for (const line of r.stdout.split("\n")) {
+        const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+        if (m) map.set(Number(m[1]), Number(m[2]));
+      }
+    }
+  }
+  let cur = process.ppid;
+  const seen = new Set<number>([process.pid]);
+  while (cur > 1 && !seen.has(cur)) {
+    seen.add(cur);
+    ancestors.add(cur);
+    const next = map.get(cur);
+    if (!next || next <= 1) break;
+    cur = next;
+  }
+  return ancestors;
+}
 
 // sandbox_check(pid, NULL, 0): sandboxed at all? sandbox_check(pid,
 // "file-write-data", SANDBOX_FILTER_PATH|NO_REPORT, path) == 0: its profile
@@ -104,33 +148,40 @@ function prefixes(trialDir: string): string[] {
   return [...out];
 }
 
-/** One enumeration pass. Never includes the launcher itself. */
+/** One enumeration pass. Never includes the launcher itself or its ancestors. */
 export function enumerateTrialProcesses(trialDir: string, opaqueId: string, errors: string[] = [], confined = true): SweptProcess[] {
+  const pre = prefixes(trialDir);
+  const marker = `CZB_TRIAL_ID=${opaqueId}`;
+  const exes = new Map<number, string>();
+  const ppids = new Map<number, number>();
+  const psHits: Array<{ pid: number; exe: string; by: SweepMatchKind }> = [];
+
+  // ps -E appends each same-user process's environment to its command line.
+  const ps = spawnSync("/bin/ps", ["-E", "-ww", "-x", "-o", "pid=,ppid=,command="], { encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 });
+  if (ps.status !== 0) errors.push(`ps exited ${ps.status}`);
+  for (const line of (ps.stdout ?? "").split("\n")) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\S*)(.*)$/.exec(line);
+    if (!m) continue;
+    const pid = Number(m[1]);
+    const ppid = Number(m[2]);
+    const exe = basename(m[3]);
+    ppids.set(pid, ppid);
+    exes.set(pid, exe);
+    const rest = ` ${m[3]}${m[4]} `;
+    if (rest.includes(` ${marker} `) || rest.endsWith(` ${marker}`)) psHits.push({ pid, exe, by: "env-marker" });
+    if (pre.some((p) => rest.includes(p) || rest.includes(p.slice(0, -1) + " "))) psHits.push({ pid, exe, by: "trial-path" });
+  }
+
+  const ancestors = launcherAncestors(ppids);
   const marks = new Map<number, SweptProcess>();
-  const mark = (pid: number, exe: string, by: SweptProcess["matchedBy"][number]) => {
-    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid) return;
+  const mark = (pid: number, exe: string, by: SweepMatchKind) => {
+    if (!Number.isInteger(pid) || pid <= 1 || ancestors.has(pid)) return;
     const cur = marks.get(pid) ?? { pid, exe, matchedBy: [] };
     if (!cur.exe && exe) cur.exe = exe;
     if (!cur.matchedBy.includes(by)) cur.matchedBy.push(by);
     marks.set(pid, cur);
   };
-  const pre = prefixes(trialDir);
-  const marker = `CZB_TRIAL_ID=${opaqueId}`;
-  const exes = new Map<number, string>();
-
-  // ps -E appends each same-user process's environment to its command line.
-  const ps = spawnSync("/bin/ps", ["-E", "-ww", "-x", "-o", "pid=,command="], { encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 });
-  if (ps.status !== 0) errors.push(`ps exited ${ps.status}`);
-  for (const line of (ps.stdout ?? "").split("\n")) {
-    const m = /^\s*(\d+)\s+(\S*)(.*)$/.exec(line);
-    if (!m) continue;
-    const pid = Number(m[1]);
-    const exe = basename(m[2]);
-    exes.set(pid, exe);
-    const rest = ` ${m[2]}${m[3]} `;
-    if (rest.includes(` ${marker} `) || rest.endsWith(` ${marker}`)) mark(pid, exe, "env-marker");
-    if (pre.some((p) => rest.includes(p) || rest.includes(p.slice(0, -1) + " "))) mark(pid, exe, "trial-path");
-  }
+  for (const h of psHits) mark(h.pid, h.exe, h.by);
 
   // Sandbox identity: every same-user process running under this trial's profile.
   if (confined) {
@@ -152,6 +203,28 @@ export function enumerateTrialProcesses(trialDir: string, opaqueId: string, erro
       }
     }
   }
+
+  // Propagate child lineage from confirmed (sandbox-profile / env-marker) processes.
+  const confirmedRoots = new Set<number>();
+  for (const p of marks.values()) {
+    if (p.matchedBy.includes("sandbox-profile") || p.matchedBy.includes("env-marker")) confirmedRoots.add(p.pid);
+  }
+  if (confirmedRoots.size > 0) {
+    for (const pid of ppids.keys()) {
+      if (pid <= 1 || ancestors.has(pid) || confirmedRoots.has(pid)) continue;
+      let cur = ppids.get(pid);
+      const seen = new Set<number>([pid]);
+      while (cur && cur > 1 && !ancestors.has(cur) && !seen.has(cur)) {
+        if (confirmedRoots.has(cur)) {
+          mark(pid, exes.get(pid) ?? "", "child-lineage");
+          break;
+        }
+        seen.add(cur);
+        cur = ppids.get(cur);
+      }
+    }
+  }
+
   return [...marks.values()].sort((a, b) => a.pid - b.pid);
 }
 
@@ -166,20 +239,42 @@ function alive(pid: number): boolean {
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Sweep, SIGKILL, re-sweep (bounded). Survivors are what the last pass still finds alive. */
-export async function sweepTrialProcesses(trialDir: string, opaqueId: string, opts: { maxRounds?: number; confined?: boolean } = {}): Promise<ProcessSweep> {
+export interface SweepOptions {
+  maxRounds?: number;
+  confined?: boolean;
+  /** test seam */
+  enumerate?: (trialDir: string, opaqueId: string, errors: string[], confined: boolean) => SweptProcess[];
+}
+
+/** Sweep, SIGKILL confirmed trial matches only, re-sweep (bounded). Ambiguous
+ * (`trial-path` / `open-file` only) matches are NEVER killed and are reported
+ * separately in `ambiguous`. Confirmed survivors or ambiguous matches both make
+ * `no-surviving-processes` fail closed. */
+export async function sweepTrialProcesses(trialDir: string, opaqueId: string, opts: SweepOptions = {}): Promise<ProcessSweep> {
   const confined = opts.confined ?? true;
   const maxRounds = opts.maxRounds ?? 4;
+  const enumerate = opts.enumerate ?? enumerateTrialProcesses;
+  const ancestors = launcherAncestors();
   const errors: string[] = [];
   const found = new Map<number, SweptProcess>();
   const killed = new Set<number>();
   let rounds = 0;
-  let last: SweptProcess[] = [];
+  let lastConfirmed: SweptProcess[] = [];
+  let lastAmbiguous: SweptProcess[] = [];
+  const sample = () => {
+    const all = enumerate(trialDir, opaqueId, errors, confined).filter((p) => p.pid > 1 && !ancestors.has(p.pid) && alive(p.pid));
+    return {
+      confirmed: all.filter(isConfirmedTrialProcess),
+      ambiguous: all.filter((p) => !isConfirmedTrialProcess(p)),
+    };
+  };
   for (; rounds < maxRounds; ) {
     rounds++;
-    last = enumerateTrialProcesses(trialDir, opaqueId, errors, confined).filter((p) => alive(p.pid));
-    if (!last.length) break;
-    for (const p of last) {
+    const pass = sample();
+    lastConfirmed = pass.confirmed;
+    lastAmbiguous = pass.ambiguous;
+    if (!lastConfirmed.length) break;
+    for (const p of lastConfirmed) {
       found.set(p.pid, found.get(p.pid) ?? p);
       try {
         process.kill(p.pid, "SIGKILL");
@@ -190,21 +285,24 @@ export async function sweepTrialProcesses(trialDir: string, opaqueId: string, op
     }
     await pause(150);
   }
-  if (last.length && rounds >= maxRounds) {
-    last = enumerateTrialProcesses(trialDir, opaqueId, errors, confined).filter((p) => alive(p.pid));
+  if (lastConfirmed.length && rounds >= maxRounds) {
+    const finalPass = sample();
+    lastConfirmed = finalPass.confirmed;
+    lastAmbiguous = finalPass.ambiguous;
   }
   return {
     method: [
       ...(confined ? ["sandbox_check: sandboxed, its profile allows writing this trial dir and denies listing the trial root (this trial's Seatbelt profile)"] : []),
       `ps -E: environment carries CZB_TRIAL_ID=<trial id> (not shown for platform binaries)`,
-      "ps -E: argv or environment names a path inside the trial dir",
-      "lsof -u <uid>: cwd or an open file inside the trial dir",
-      "SIGKILL every match, re-enumerate until none are left (bounded rounds)",
+      "ps -E: argv or environment names a path inside the trial dir (ambiguous unless paired with a confirmed mark)",
+      "lsof -u <uid>: cwd or an open file inside the trial dir (ambiguous unless paired with a confirmed mark)",
+      "SIGKILL only confirmed trial matches (sandbox-profile, env-marker, child-lineage) and never launcher ancestors; ambiguous matches are reported without killing and fail closed",
     ],
     rounds,
     found: [...found.values()],
     killed: [...killed].sort((a, b) => a - b),
-    survivors: last,
+    survivors: lastConfirmed,
+    ambiguous: lastAmbiguous,
     enumerationErrors: errors,
     residual: confined ? SWEEP_RESIDUAL_CONFINED : SWEEP_RESIDUAL_UNCONFINED,
   };

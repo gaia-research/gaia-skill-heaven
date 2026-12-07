@@ -162,7 +162,15 @@ async function headlessLeg(args: {
   return { exitCode: code, signal, timedOut, watch, wallSeconds: (Date.now() - t0) / 1000, startedAt, endedAt: new Date().toISOString() };
 }
 
-async function interactiveLeg(args: { command: string; argv: string[]; env: Record<string, string>; cwd: string; token: BrokeredToken }) {
+export async function interactiveLeg(args: {
+  command: string;
+  argv: string[];
+  env: Record<string, string>;
+  cwd: string;
+  token: BrokeredToken;
+  timeoutSeconds: number;
+  killGraceMs?: number;
+}): Promise<{ exitCode: number | null; signal: NodeJS.Signals | null; timedOut: boolean; wallSeconds: number; startedAt: string; endedAt: string }> {
   const startedAt = new Date().toISOString();
   const t0 = Date.now();
   const ignore = () => {};
@@ -173,8 +181,32 @@ async function interactiveLeg(args: { command: string; argv: string[]; env: Reco
     const fd3 = child.stdio[3] as NodeJS.WritableStream;
     fd3.on("error", () => {});
     fd3.end(args.token.value);
-    const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((r) => child.on("close", (c, s) => r({ code: c, signal: s })));
-    return { exitCode: code, signal, wallSeconds: (Date.now() - t0) / 1000, startedAt, endedAt: new Date().toISOString() };
+    let timedOut = false;
+    let killTimer: NodeJS.Timeout | null = null;
+    const graceMs = args.killGraceMs ?? 1000;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        /* already gone */
+      }
+      killTimer = setTimeout(() => {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          /* already gone */
+        }
+      }, graceMs);
+      killTimer.unref?.();
+    }, Math.max(1, args.timeoutSeconds * 1000));
+    const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((r) => {
+      child.on("close", (c, s) => r({ code: c, signal: s }));
+      child.on("error", () => r({ code: null, signal: null }));
+    });
+    clearTimeout(timer);
+    if (killTimer) clearTimeout(killTimer);
+    return { exitCode: code, signal, timedOut, wallSeconds: (Date.now() - t0) / 1000, startedAt, endedAt: new Date().toISOString() };
   } finally {
     process.off("SIGINT", ignore);
     process.off("SIGQUIT", ignore);
@@ -233,7 +265,9 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
     if (paths && existsSync(paths.dir)) {
       receipt.isolation.processSweep = await sweepTrialProcesses(paths.dir, paths.opaqueId, { confined: receipt.isolation.osConfinement?.status === "active" || !!receipt.artifacts.seatbeltProfile });
       const sw = receipt.isolation.processSweep;
-      if (sw.found.length) log(`process sweep: killed ${sw.killed.length} trial process(es)${sw.survivors.length ? `, ${sw.survivors.length} SURVIVED` : ""}`);
+      if (sw.found.length || sw.ambiguous?.length) {
+        log(`process sweep: killed ${sw.killed.length} trial process(es)${sw.survivors.length ? `, ${sw.survivors.length} SURVIVED` : ""}${sw.ambiguous?.length ? `, ${sw.ambiguous.length} ambiguous (not killed)` : ""}`);
+      }
     }
     if (proxy) {
       const summary = summarizeEvents(proxy.events);
@@ -618,13 +652,14 @@ export async function launch(opts: LaunchOptions): Promise<LaunchOutcome> {
       if (!leg.watch.init) refuse(authFailureIn(join(paths.out, "preflight-stream.jsonl"), join(paths.out, "preflight-stderr.txt")) ? "AUTH_FAILED" : "INIT_NOT_OBSERVED", "the preflight probe produced no system:init");
       if (leg.watch.killedFor) refuse(leg.watch.killedFor, leg.watch.verdict?.mismatches.join("; ") || `hook event ${leg.watch.hook}`);
       log("preflight inventory verified; starting the interactive session");
-      const res = await interactiveLeg({ command, argv, env: composition.env, cwd: paths.ws, token });
+      const res = await interactiveLeg({ command, argv, env: composition.env, cwd: paths.ws, token, timeoutSeconds: spec.timeoutSeconds });
       Object.assign(receipt.execution, { exitCode: res.exitCode, signal: res.signal, startedAt: res.startedAt, endedAt: res.endedAt, wallSeconds: res.wallSeconds });
       const transcripts = listFiles(join(paths.cfg, "projects")).filter((f) => f.endsWith(".jsonl"));
       transcripts.forEach((t, n) => (receipt.artifacts[`transcript${n}`] = artifact(t)));
+      if (res.timedOut) receipt.notes.push(`interactive session timed out after ${spec.timeoutSeconds}s and was terminated`);
       receipt.notes.push("interactive: the session's own inventory cannot be read from a terminal session; it is the preflight probe's inventory, same trial and composition. A human in the pane is part of the condition.");
       buildChecks(receipt, spec, paths, confined, opts.mode);
-      return await finish(res.exitCode === 0 ? "completed" : "failed", null);
+      return await finish(res.timedOut ? "timeout" : res.exitCode === 0 ? "completed" : "failed", null);
     }
 
     const leg = await headlessLeg({ command, argv, env: composition.env, cwd: paths.ws, token, streamPath, stderrPath, timeoutSeconds: opts.mode === "probe" ? 120 : spec.timeoutSeconds, expected, stopAtInit: opts.mode === "probe" });
@@ -746,6 +781,14 @@ function buildChecks(receipt: Record<string, any>, spec: ArmSpec, paths: TrialPa
       status: inv2 === undefined ? "not-checked" : inv2.length ? "not-met" : "met",
       evidence: inv2 === undefined ? "stream not available" : inv2.length ? `the agent invoked built-in residual skill(s): ${inv2.join(", ")} — this trial ran on an unclean surface` : "no Skill tool_use of a listed-but-not-admitted residual skill",
     });
+  } else if (mode === "interactive") {
+    c.push({
+      id: "residual-skill-not-invoked",
+      layer: "harness-composition",
+      status: "not-checked",
+      evidence: "interactive session has no stream-json output; residual skill invocations are not checked",
+      residual: "interactive sessions cannot verify whether built-in residual skills were invoked during the live session",
+    });
   }
   c.push({ id: "no-inherited-history", layer: "harness-composition", status: "met", evidence: `fresh config dir${mode === "interactive" ? "" : " and --no-session-persistence"}` });
   c.push({ id: "admitted-dependencies-explicit", layer: "provenance", status: "met", evidence: `skills admitted by dir + tree hash, re-hashed after copy (${spec.skills.length}); shims and siblings are part of the hashed seed; network extra hosts: ${spec.network.extraHosts.join(", ") || "none"}` });
@@ -849,7 +892,7 @@ function accountDelivered(cfg: string): Record<string, { sha256: string; bytes: 
   return out;
 }
 
-function addPostRunChecks(receipt: Record<string, any>): void {
+export function addPostRunChecks(receipt: Record<string, any>): void {
   const c: IsolationCheck[] = receipt.isolation.checks;
   const remote = receipt.harness?.accountDelivered?.["remote-settings.json"];
   const fresh = c.find((x) => x.id === "fresh-harness-config");
@@ -861,17 +904,36 @@ function addPostRunChecks(receipt: Record<string, any>): void {
   }
   const sw = receipt.isolation.processSweep;
   if (sw) {
+    const confined = receipt.isolation?.osConfinement?.status === "active" || !!receipt.artifacts?.seatbeltProfile;
+    const ambiguous = (sw.ambiguous ?? []) as { pid: number; exe: string; matchedBy: string[] }[];
+    const enumErrors = (sw.enumerationErrors ?? []) as string[];
+    const enumFailedClosed = enumErrors.length > 0 && (confined || process.platform === "darwin");
     const desc = (ps: { pid: number; exe: string; matchedBy: string[] }[]) => ps.map((p) => `${p.exe || "?"}[${p.pid}] (${p.matchedBy.join("+")})`).join(", ");
+    const status = sw.survivors.length || ambiguous.length || enumFailedClosed
+      ? "not-met"
+      : sw.found.length || enumErrors.length
+        ? "met-with-residual"
+        : "met";
+    const evidence = sw.survivors.length
+      ? `trial processes still alive after SIGKILL: ${desc(sw.survivors)}`
+      : ambiguous.length
+        ? `unconfirmed processes referencing the trial were left running (not SIGKILLed): ${desc(ambiguous)}`
+        : enumFailedClosed
+          ? `post-run process enumeration failed (${enumErrors.join("; ")}); cannot confirm no trial processes survived`
+          : sw.found.length
+            ? `trial processes outlived the harness and were killed before the receipt: ${desc(sw.found)}`
+            : "post-run sweep (sandbox profile, env marker, child lineage, trial paths in argv/env, cwd/open files) found no trial process alive";
     c.push({
       id: "no-surviving-processes",
       layer: "os-confinement",
-      status: sw.survivors.length ? "not-met" : sw.found.length || sw.enumerationErrors.length ? "met-with-residual" : "met",
-      evidence: sw.survivors.length
-        ? `trial processes still alive after SIGKILL: ${desc(sw.survivors)}`
-        : sw.found.length
-          ? `trial processes outlived the harness and were killed before the receipt: ${desc(sw.found)}`
-          : "post-run sweep (env marker, trial paths in argv/env, cwd/open files) found no trial process alive",
-      residual: [sw.found.length && !sw.survivors.length ? "the run left processes behind (killed); what they did before the sweep is bounded by the profile, not observed" : "", sw.enumerationErrors.length ? `enumeration errors: ${sw.enumerationErrors.join("; ")}` : "", sw.residual].filter(Boolean).join("; "),
+      status,
+      evidence,
+      residual: [
+        sw.found.length && !sw.survivors.length ? "the run left processes behind (killed); what they did before the sweep is bounded by the profile, not observed" : "",
+        ambiguous.length ? `ambiguous processes not killed: ${desc(ambiguous)}` : "",
+        enumErrors.length ? `enumeration errors: ${enumErrors.join("; ")}` : "",
+        sw.residual,
+      ].filter(Boolean).join("; "),
     });
   }
   const scan = receipt.isolation.postRunScan;

@@ -110,7 +110,9 @@ way the receipt records which login was used and how it was chosen: `auth.operat
 start a plain `claude` session in a pane to "log in" — that is a launch outside the launcher.
 
 For a live session the operator watches or types into, use `interactive` (same validation; a
-preflight probe verifies the inventory before the session starts):
+preflight probe verifies the inventory before the session starts; `interactive` enforces
+`timeoutSeconds`, marks `residual-skill-not-invoked` as `not-checked`, and cannot enter
+`claude-zero-bench contrast`, which requires `run` receipts):
 
 ```bash
 herdr pane run "$ARM_A" claude-zero-bench interactive --operator-config-dir "$OPCFG" --spec /abs/path/arms/treatment.json

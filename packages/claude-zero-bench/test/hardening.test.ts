@@ -3,24 +3,25 @@
 // confinement + self-test, harness identity, receipt sealing, spec env
 // allowlist and values, evidence classes v2, and the F2 auth message.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { brokerToken, resolveOperatorConfigDir } from "../src/auth.js";
 import { compose } from "../src/compose.js";
-import { contrastKey, keySha256 } from "../src/contrast.js";
+import { checkContrast, contrastKey, keySha256 } from "../src/contrast.js";
 import { ANTHROPIC_TEAM_ID, verifyHarnessIdentity } from "../src/harness.js";
 import { appendLedger, canonicalJson, checkAgainstLedger, receiptSealSha256 } from "../src/ledger.js";
+import { isConfirmedTrialProcess, launcherAncestors, sweepTrialProcesses } from "../src/procsweep.js";
 import { verifyReceipt } from "../src/receipt.js";
 import { Refusal } from "../src/refusal.js";
-import { B5_BLOCK, classify, launch } from "../src/run.js";
+import { addPostRunChecks, B5_BLOCK, classify, interactiveLeg, launch } from "../src/run.js";
 import { probeConfinement, renderProfile } from "../src/seatbelt.js";
 import { runSelftest } from "../src/selftest.js";
 import { parseArmSpec, resolveInputs, specEnvAllowed } from "../src/spec.js";
 import { foldName, harnessMeaningful, scanAncestors, scanSeed } from "../src/workspace.js";
-import { makeFixture } from "./fixture.js";
+import { FAKE_TOKEN, makeFixture } from "./fixture.js";
 
 const fx = makeFixture();
 const conf = probeConfinement().available ? {} : { confinement: "disclosed-none" };
@@ -316,3 +317,197 @@ describe("F2: operator config dir is explicit and recorded", () => {
 
 // keep resolveInputs referenced for parity with spec tests (inputs resolve under the allowlist)
 void resolveInputs;
+
+const pidAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+describe("PR-311 reconciliation hardening", () => {
+  describe("process sweep confirmation and fail-closed checks", () => {
+    it("isConfirmedTrialProcess requires sandbox-profile, env-marker, or child-lineage", () => {
+      expect(isConfirmedTrialProcess({ pid: 10, exe: "sleep", matchedBy: ["sandbox-profile"] })).toBe(true);
+      expect(isConfirmedTrialProcess({ pid: 10, exe: "sleep", matchedBy: ["env-marker"] })).toBe(true);
+      expect(isConfirmedTrialProcess({ pid: 10, exe: "sleep", matchedBy: ["child-lineage"] })).toBe(true);
+      expect(isConfirmedTrialProcess({ pid: 10, exe: "vim", matchedBy: ["trial-path"] })).toBe(false);
+      expect(isConfirmedTrialProcess({ pid: 10, exe: "zsh", matchedBy: ["open-file"] })).toBe(false);
+      expect(isConfirmedTrialProcess({ pid: 10, exe: "tail", matchedBy: ["trial-path", "open-file"] })).toBe(false);
+    });
+
+    it("launcherAncestors always protects self and parent", () => {
+      const anc = launcherAncestors();
+      expect(anc.has(process.pid)).toBe(true);
+      if (process.ppid > 1) expect(anc.has(process.ppid)).toBe(true);
+    });
+
+    it("does NOT SIGKILL ambiguous trial-path/open-file processes, reports them in ambiguous, and marks check not-met", async () => {
+      const benign = spawn("/bin/sleep", ["30"], { stdio: "ignore" });
+      try {
+        const sw = await sweepTrialProcesses("/tmp/trial-x", "deadbeef", {
+          confined: false,
+          enumerate: () => [{ pid: benign.pid!, exe: "sleep", matchedBy: ["trial-path", "open-file"] }],
+        });
+        expect(pidAlive(benign.pid!)).toBe(true);
+        expect(sw.killed).toEqual([]);
+        expect(sw.found).toEqual([]);
+        expect(sw.survivors).toEqual([]);
+        expect(sw.ambiguous).toEqual([{ pid: benign.pid!, exe: "sleep", matchedBy: ["trial-path", "open-file"] }]);
+
+        const r: Record<string, any> = {
+          execution: { status: "completed" },
+          notes: [],
+          inventory: { verdict: "match" },
+          harness: { identity: { verified: true }, accountDelivered: {} },
+          auth: { credentialResidue: "none" },
+          isolation: { checks: [{ id: "fresh-harness-config", status: "met", evidence: "ok" }], osConfinement: { status: "disclosed-none" }, processSweep: sw },
+        };
+        addPostRunChecks(r);
+        const chk = r.isolation.checks.find((c: { id: string }) => c.id === "no-surviving-processes");
+        expect(chk.status).toBe("not-met");
+        expect(chk.evidence).toMatch(/not SIGKILLed/);
+        expect(classify(r)).toBe("invalid");
+      } finally {
+        try {
+          benign.kill("SIGKILL");
+        } catch {
+          /* already exited */
+        }
+      }
+    });
+
+    it("SIGKILLs confirmed env-marker processes and never kills launcher ancestors", async () => {
+      const target = spawn("/bin/sleep", ["30"], { stdio: "ignore" });
+      try {
+        const sw = await sweepTrialProcesses("/tmp/trial-y", "cafebabe", {
+          confined: false,
+          enumerate: () => [
+            { pid: process.pid, exe: "node", matchedBy: ["env-marker"] },
+            { pid: process.ppid, exe: "sh", matchedBy: ["env-marker"] },
+            { pid: target.pid!, exe: "sleep", matchedBy: ["env-marker"] },
+          ],
+        });
+        expect(pidAlive(target.pid!)).toBe(false);
+        expect(sw.killed).toEqual([target.pid!]);
+        expect(sw.found).toEqual([{ pid: target.pid!, exe: "sleep", matchedBy: ["env-marker"] }]);
+        expect(sw.survivors).toEqual([]);
+        expect(sw.ambiguous).toEqual([]);
+      } finally {
+        try {
+          target.kill("SIGKILL");
+        } catch {
+          /* already killed */
+        }
+      }
+    });
+
+    it("fails closed when enumerationErrors occur under confinement", () => {
+      const r: Record<string, any> = {
+        execution: { status: "completed" },
+        notes: [],
+        inventory: { verdict: "match" },
+        harness: { identity: { verified: true }, accountDelivered: {} },
+        auth: { credentialResidue: "none" },
+        isolation: {
+          checks: [{ id: "fresh-harness-config", status: "met", evidence: "ok" }],
+          osConfinement: { status: "active" },
+          processSweep: {
+            method: [],
+            rounds: 1,
+            found: [],
+            killed: [],
+            survivors: [],
+            ambiguous: [],
+            enumerationErrors: ["ps exited 1"],
+            residual: "x",
+          },
+        },
+      };
+      addPostRunChecks(r);
+      const chk = r.isolation.checks.find((c: { id: string }) => c.id === "no-surviving-processes");
+      expect(chk.status).toBe("not-met");
+      expect(chk.evidence).toMatch(/enumeration failed/);
+      expect(classify(r)).toBe("invalid");
+    });
+  });
+
+  describe("interactive timeout, residual check, and contrast exclusion", () => {
+    const token = { value: FAKE_TOKEN, source: "operator-login" as const, origin: "test", expiresInMinutes: 60 };
+
+    it("interactiveLeg enforces timeoutSeconds and escalates SIGTERM to SIGKILL when trapped", async () => {
+      const dir = realpathSync(mkdtempSync(join(tmpdir(), "czb-ileg-")));
+      const termRes = await interactiveLeg({
+        command: "/bin/sh",
+        argv: ["-c", "exec /bin/sleep 30"],
+        env: { PATH: process.env.PATH ?? "/bin:/usr/bin" },
+        cwd: dir,
+        token,
+        timeoutSeconds: 0.15,
+        killGraceMs: 100,
+      });
+      expect(termRes.timedOut).toBe(true);
+      expect(termRes.wallSeconds).toBeLessThan(5);
+
+      const trapRes = await interactiveLeg({
+        command: "/bin/sh",
+        argv: ["-c", "trap '' TERM; while true; do /bin/sleep 1; done"],
+        env: { PATH: process.env.PATH ?? "/bin:/usr/bin" },
+        cwd: dir,
+        token,
+        timeoutSeconds: 0.15,
+        killGraceMs: 100,
+      });
+      expect(trapRes.timedOut).toBe(true);
+      expect(trapRes.signal).toBe("SIGKILL");
+
+      const okRes = await interactiveLeg({
+        command: "/bin/sh",
+        argv: ["-c", "exit 0"],
+        env: { PATH: process.env.PATH ?? "/bin:/usr/bin" },
+        cwd: dir,
+        token,
+        timeoutSeconds: 5,
+      });
+      expect(okRes.timedOut).toBe(false);
+      expect(okRes.exitCode).toBe(0);
+    });
+
+    it("interactive mode emits residual-skill-not-invoked as not-checked and is blocked from contrast", async () => {
+      const ledger = join(realpathSync(mkdtempSync(join(tmpdir(), "czb-il-"))), "receipts.jsonl");
+      const a = await launch({ mode: "interactive", specPath: fx.writeSpec("ia", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ledgerPath: ledger });
+      const b = await launch({ mode: "interactive", specPath: fx.writeSpec("ib", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ledgerPath: ledger });
+      expect(a.status).toBe("completed");
+      const ra = JSON.parse(readFileSync(a.receiptPath!, "utf-8"));
+      const chk = ra.isolation.checks.find((c: { id: string }) => c.id === "residual-skill-not-invoked");
+      expect(chk).toBeDefined();
+      expect(chk.status).toBe("not-checked");
+      expect(verifyReceipt(a.receiptPath!, { ledgerPath: ledger }).ok).toBe(true);
+
+      const contrast = checkContrast([a.receiptPath!, b.receiptPath!], { ledgerPath: ledger });
+      expect(contrast.ok).toBe(false);
+      expect(contrast.errors.join("\n")).toMatch(/interactive launch cannot enter a contrast/);
+      expect(contrast.errors.join("\n")).toMatch(/residual-skill-not-invoked is not-checked/);
+    });
+
+    it("launch interactive mode enforces spec.timeoutSeconds and records timeout / invalid", async () => {
+      const ledger = join(realpathSync(mkdtempSync(join(tmpdir(), "czb-ito-"))), "receipts.jsonl");
+      const out = await launch({
+        mode: "interactive",
+        specPath: fx.writeSpec("ito", { ...conf, timeoutSeconds: 10, env: { FAKE_PLANT: "hang" } }),
+        claudeBin: fx.fakeClaude,
+        keychainRead: fx.keychainRead,
+        harnessVerifier: acceptFake,
+        ledgerPath: ledger,
+      });
+      expect(out.status).toBe("timeout");
+      expect(out.evidenceClass).toBe("invalid");
+      const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
+      expect(r.execution.status).toBe("timeout");
+      expect(r.notes.join("\n")).toMatch(/interactive session timed out after 10s/);
+      expect(verifyReceipt(out.receiptPath!, { ledgerPath: ledger }).ok).toBe(true);
+    }, 30_000);
+  });
+});
