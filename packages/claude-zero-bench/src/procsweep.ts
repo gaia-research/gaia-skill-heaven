@@ -99,11 +99,11 @@ export function launcherAncestors(ppids?: Map<number, number>): Set<number> {
 // allows writing `path`. On Apple arm64 the variadic path is read from the
 // stack, so five dummy register arguments push it there.
 const SANDBOX_ID_SCRIPT = String.raw`
-import ctypes,os,platform,sys
-ctypes.set_errno(0)
-L=ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
-any_=L.sandbox_check; any_.argtypes=[ctypes.c_int,ctypes.c_void_p,ctypes.c_int]; any_.restype=ctypes.c_int
-pc=L.sandbox_check; pc.restype=ctypes.c_int
+import ctypes,errno,os,platform,sys
+L_any=ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+L_pc=ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+any_=L_any.sandbox_check; any_.argtypes=[ctypes.c_int,ctypes.c_void_p,ctypes.c_int]; any_.restype=ctypes.c_int
+pc=L_pc.sandbox_check; pc.restype=ctypes.c_int
 arm=platform.machine()=="arm64"
 pc.argtypes=[ctypes.c_int,ctypes.c_char_p,ctypes.c_int]+([ctypes.c_long]*5 if arm else [])+[ctypes.c_char_p]
 pad=[0]*5 if arm else []
@@ -118,8 +118,8 @@ for line in sys.stdin:
   is_sb=any_(pid,None,0)
   err=ctypes.get_errno()
   if is_sb==-1:
-    # ESRCH (3): process exited between ps and sandbox_check; EPERM/EINVAL/other is an enumeration error
-    if err not in (0, 3):
+    # Only ESRCH means the process exited between ps and sandbox_check; all other errors (incl. errno 0) fail closed.
+    if err!=errno.ESRCH:
       errors+=1
       sys.stderr.write(f"sandbox_check(any) failed for pid {pid}: errno={err}\n")
     continue
@@ -127,16 +127,18 @@ for line in sys.stdin:
   ctypes.set_errno(0)
   w_trial=pc(pid,b"file-write-data",1|0x40000000,*pad,path)
   err_w=ctypes.get_errno()
-  if w_trial==-1 and err_w not in (0, 3):
-    errors+=1
-    sys.stderr.write(f"sandbox_check(write) failed for pid {pid}: errno={err_w}\n")
+  if w_trial==-1:
+    if err_w!=errno.ESRCH:
+      errors+=1
+      sys.stderr.write(f"sandbox_check(write) failed for pid {pid}: errno={err_w}\n")
     continue
   ctypes.set_errno(0)
   r_parent=pc(pid,b"file-read-data",1|0x40000000,*pad,parent)
   err_r=ctypes.get_errno()
-  if r_parent==-1 and err_r not in (0, 3):
-    errors+=1
-    sys.stderr.write(f"sandbox_check(read) failed for pid {pid}: errno={err_r}\n")
+  if r_parent==-1:
+    if err_r!=errno.ESRCH:
+      errors+=1
+      sys.stderr.write(f"sandbox_check(read) failed for pid {pid}: errno={err_r}\n")
     continue
   # this profile: may write the trial dir, may NOT list the trial root (its
   # siblings); a broad app sandbox that can write the trial can also read its parent

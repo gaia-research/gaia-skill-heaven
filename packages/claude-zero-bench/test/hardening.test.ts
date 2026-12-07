@@ -513,18 +513,18 @@ describe("PR-311 reconciliation hardening", () => {
       expect(trapRes.timedOut).toBe(true);
       expect(trapRes.signal).toBe("SIGKILL");
 
-      // Descendant holds fd 3 open after direct child exits: interactiveLeg must settle cleanly without hanging on close.
+      // Descendant holds fd 3 open past timeoutSeconds: interactiveLeg must settle and clear main timeout timer cleanly.
       const fd3Child = await interactiveLeg({
         command: "/bin/sh",
         argv: ["-c", "sleep 2 <&3 >/dev/null 2>&1 & exit 0"],
         env: { PATH: process.env.PATH ?? "/bin:/usr/bin" },
         cwd: dir,
         token,
-        timeoutSeconds: 5,
+        timeoutSeconds: 0.6,
         killGraceMs: 50,
       });
       expect(fd3Child.timedOut).toBe(false);
-      expect(fd3Child.wallSeconds).toBeLessThan(1.5);
+      expect(fd3Child.wallSeconds).toBeLessThan(0.5);
 
       const okRes = await interactiveLeg({
         command: "/bin/sh",

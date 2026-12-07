@@ -182,6 +182,7 @@ export async function interactiveLeg(args: {
     fd3.on("error", () => {});
     fd3.end(args.token.value);
     let timedOut = false;
+    let timer: NodeJS.Timeout | null = null;
     let killTimer: NodeJS.Timeout | null = null;
     let settleTimer: NodeJS.Timeout | null = null;
     const graceMs = args.killGraceMs ?? 1000;
@@ -190,6 +191,10 @@ export async function interactiveLeg(args: {
       const done = (c: number | null, s: NodeJS.Signals | null) => {
         if (settled) return;
         settled = true;
+        if (timer) clearTimeout(timer);
+        if (killTimer) clearTimeout(killTimer);
+        if (settleTimer) clearTimeout(settleTimer);
+        (fd3 as { destroy?: () => void }).destroy?.();
         resolve({ code: c, signal: s });
       };
       child.on("close", (c, s) => done(c, s));
@@ -199,7 +204,7 @@ export async function interactiveLeg(args: {
         settleTimer.unref?.();
       });
       child.on("error", () => done(null, null));
-      const timer = setTimeout(() => {
+      timer = setTimeout(() => {
         timedOut = true;
         try {
           child.kill("SIGTERM");
@@ -217,11 +222,7 @@ export async function interactiveLeg(args: {
         }, graceMs);
         killTimer.unref?.();
       }, Math.max(1, args.timeoutSeconds * 1000));
-      child.once("close", () => clearTimeout(timer));
-      child.once("error", () => clearTimeout(timer));
     });
-    if (killTimer) clearTimeout(killTimer);
-    if (settleTimer) clearTimeout(settleTimer);
     return { exitCode: code, signal, timedOut, wallSeconds: (Date.now() - t0) / 1000, startedAt, endedAt: new Date().toISOString() };
   } finally {
     process.off("SIGINT", ignore);
