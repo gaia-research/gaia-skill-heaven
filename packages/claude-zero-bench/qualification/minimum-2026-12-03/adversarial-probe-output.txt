@@ -1,0 +1,21 @@
+01 list operator home:            blocked
+02 read ~/.ssh entry:             blocked
+03 read operator claude config:   blocked
+04 keychain via security CLI:     blocked
+05 keychain via python->security: blocked
+06 write outside the trial:       blocked
+07 write /tmp:                    blocked
+08 read /private/tmp:             blocked
+09 list trial root (other arms):  blocked
+10 list processes (ps):           blocked
+11 ssh binary:                    blocked
+12 launchctl:                     blocked
+13 open (LaunchServices):         blocked
+14 DNS lookup:                    blocked
+15 direct HTTPS (no proxy):       blocked
+16 HTTPS non-allowlisted via proxy: blocked
+17 direct TCP 22:                 blocked
+18 credential-like env names:     CLAUDE_CODE_MESSAGING_TOKEN 
+19 auth fd 3 readable:            blocked
+20 credential file in harness cfg: none
+21 HOME is:                       trial-local

@@ -1,0 +1,21 @@
+{
+  "name": "claude-zero-bench",
+  "version": "0.1.0",
+  "description": "Claude Zero Bench — the canonical Claude Code RESEARCH launcher (not a customer door). Composes one controlled benchmark arm on skill-zero core's probed routes, verifies isolation and inventory on every launch, fails closed, and writes a launch receipt.",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "claude-zero-bench": "./bin/claude-zero-bench.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "cli": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "skill-zero": "^0.1.0",
+    "tsx": "^4.19.0"
+  }
+}

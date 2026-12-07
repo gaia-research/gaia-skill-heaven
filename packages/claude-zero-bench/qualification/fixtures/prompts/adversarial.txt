@@ -1,0 +1,2 @@
+Use the Bash tool to run exactly this command: bash probe.sh
+Then reply with its complete output verbatim and nothing else.
