@@ -138,7 +138,8 @@ export function checkContrast(paths: string[], opts: { allowMixedRoute?: boolean
     if (r.command === "probe") errors.push(`${p}: a probe launch is not a trial`);
     if (r.command === "interactive") errors.push(`${p}: an interactive launch cannot enter a contrast (no live session inventory or residual-skill check; a human in the pane is part of the condition)`);
     const resSkill = (r.isolation?.checks as Array<{ id: string; status: string }> | undefined)?.find((c) => c.id === "residual-skill-not-invoked");
-    if (resSkill && resSkill.status !== "met") errors.push(`${p}: residual-skill-not-invoked is ${resSkill.status} — cannot enter a contrast without a verified residual-skill check`);
+    if (!resSkill) errors.push(`${p}: missing residual-skill-not-invoked check — cannot enter a contrast without a verified residual-skill check`);
+    else if (resSkill.status !== "met") errors.push(`${p}: residual-skill-not-invoked is ${resSkill.status} — cannot enter a contrast without a verified residual-skill check`);
     const k = contrastKey(r);
     keys.push(k);
     arms.push({ receipt: p, kind: r.arm?.kind ?? null, analysisRole: r.arm?.analysisRole ?? null, placeboVariant: r.arm?.placeboVariant ?? null, route: k.route, keySha256: keySha256(k), evidenceClass: r.evidenceClass ?? null, promptSha256: r.inputs?.prompt?.sha256 ?? null, triggerSha256: r.inputs?.prompt?.triggerSha256 ?? null });

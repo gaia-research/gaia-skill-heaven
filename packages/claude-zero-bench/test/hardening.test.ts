@@ -13,7 +13,7 @@ import { compose } from "../src/compose.js";
 import { checkContrast, contrastKey, keySha256 } from "../src/contrast.js";
 import { ANTHROPIC_TEAM_ID, verifyHarnessIdentity } from "../src/harness.js";
 import { appendLedger, canonicalJson, checkAgainstLedger, receiptSealSha256 } from "../src/ledger.js";
-import { isConfirmedTrialProcess, launcherAncestors, sweepTrialProcesses } from "../src/procsweep.js";
+import { enumerateTrialProcesses, extractPsEnvTail, isConfirmedTrialProcess, launcherAncestors, sweepTrialProcesses } from "../src/procsweep.js";
 import { verifyReceipt } from "../src/receipt.js";
 import { Refusal } from "../src/refusal.js";
 import { addPostRunChecks, B5_BLOCK, classify, interactiveLeg, launch } from "../src/run.js";
@@ -432,12 +432,62 @@ describe("PR-311 reconciliation hardening", () => {
       expect(chk.evidence).toMatch(/enumeration failed/);
       expect(classify(r)).toBe("invalid");
     });
+
+    it("distinguishes ps -E env tail from argv so monitoring commands carrying CZB_TRIAL_ID are ambiguous", () => {
+      const plain = new Map<number, string>([
+        [200, "grep CZB_TRIAL_ID=deadbeef /tmp/log"],
+        [201, "/usr/bin/sleep 30"],
+      ]);
+      expect(extractPsEnvTail(plain, 200, "grep CZB_TRIAL_ID=deadbeef /tmp/log HOME=/Users/op")).toEqual({
+        argvText: "grep CZB_TRIAL_ID=deadbeef /tmp/log",
+        envText: "HOME=/Users/op",
+      });
+      expect(extractPsEnvTail(plain, 201, "/usr/bin/sleep 30 CZB_TRIAL_ID=deadbeef")).toEqual({
+        argvText: "/usr/bin/sleep 30",
+        envText: "CZB_TRIAL_ID=deadbeef",
+      });
+      const errors: string[] = [];
+      const found = enumerateTrialProcesses(
+        "/tmp/czb-missing-dir",
+        "deadbeef",
+        errors,
+        true,
+        {
+          runPsPlain: () => ({
+            status: 0,
+            stdout: [
+              "200 1 grep CZB_TRIAL_ID=deadbeef /tmp/log",
+              "201 1 /usr/bin/sleep 30",
+              "202 1 tail -f /tmp/log",
+            ].join("\n"),
+          }),
+          runPsEnv: () => ({
+            status: 0,
+            stdout: [
+              "200 1 grep CZB_TRIAL_ID=deadbeef /tmp/log HOME=/tmp",
+              "201 1 /usr/bin/sleep 30 CZB_TRIAL_ID=deadbeef",
+              "202 1 tail -f /tmp/log CZB_TRIAL_ID=deadbeef",
+            ].join("\n"),
+          }),
+          runLsof: () => ({ status: 2, stdout: "p203\nn/tmp/czb-missing-dir/file\n" }),
+        },
+      );
+      const monitor = found.find((p) => p.pid === 200)!;
+      expect(isConfirmedTrialProcess(monitor)).toBe(false);
+      expect(monitor.matchedBy).toContain("trial-path");
+      const trialProc = found.find((p) => p.pid === 201)!;
+      expect(isConfirmedTrialProcess(trialProc)).toBe(true);
+      expect(trialProc.matchedBy).toContain("env-marker");
+      // lsof nonzero with partial stdout and missing trialDir realpath must both record enumeration errors.
+      expect(errors.some((e) => e.includes("lsof exited 2"))).toBe(true);
+      expect(errors.some((e) => e.includes("sandbox identity check could not resolve"))).toBe(true);
+    });
   });
 
   describe("interactive timeout, residual check, and contrast exclusion", () => {
     const token = { value: FAKE_TOKEN, source: "operator-login" as const, origin: "test", expiresInMinutes: 60 };
 
-    it("interactiveLeg enforces timeoutSeconds and escalates SIGTERM to SIGKILL when trapped", async () => {
+    it("interactiveLeg enforces timeoutSeconds, settles even if a descendant holds fd 3, and escalates SIGTERM to SIGKILL", async () => {
       const dir = realpathSync(mkdtempSync(join(tmpdir(), "czb-ileg-")));
       const termRes = await interactiveLeg({
         command: "/bin/sh",
@@ -463,6 +513,19 @@ describe("PR-311 reconciliation hardening", () => {
       expect(trapRes.timedOut).toBe(true);
       expect(trapRes.signal).toBe("SIGKILL");
 
+      // Descendant holds fd 3 open after direct child exits: interactiveLeg must settle cleanly without hanging on close.
+      const fd3Child = await interactiveLeg({
+        command: "/bin/sh",
+        argv: ["-c", "sleep 2 <&3 >/dev/null 2>&1 & exit 0"],
+        env: { PATH: process.env.PATH ?? "/bin:/usr/bin" },
+        cwd: dir,
+        token,
+        timeoutSeconds: 5,
+        killGraceMs: 50,
+      });
+      expect(fd3Child.timedOut).toBe(false);
+      expect(fd3Child.wallSeconds).toBeLessThan(1.5);
+
       const okRes = await interactiveLeg({
         command: "/bin/sh",
         argv: ["-c", "exit 0"],
@@ -475,7 +538,7 @@ describe("PR-311 reconciliation hardening", () => {
       expect(okRes.exitCode).toBe(0);
     });
 
-    it("interactive mode emits residual-skill-not-invoked as not-checked and is blocked from contrast", async () => {
+    it("interactive mode emits residual-skill-not-invoked as not-checked and contrast rejects interactive or missing check", async () => {
       const ledger = join(realpathSync(mkdtempSync(join(tmpdir(), "czb-il-"))), "receipts.jsonl");
       const a = await launch({ mode: "interactive", specPath: fx.writeSpec("ia", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ledgerPath: ledger });
       const b = await launch({ mode: "interactive", specPath: fx.writeSpec("ib", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ledgerPath: ledger });
@@ -490,6 +553,16 @@ describe("PR-311 reconciliation hardening", () => {
       expect(contrast.ok).toBe(false);
       expect(contrast.errors.join("\n")).toMatch(/interactive launch cannot enter a contrast/);
       expect(contrast.errors.join("\n")).toMatch(/residual-skill-not-invoked is not-checked/);
+
+      // Legacy receipt lacking residual-skill-not-invoked must also be rejected by checkContrast.
+      const rRun = await launch({ mode: "run", specPath: fx.writeSpec("r-legacy", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ledgerPath: ledger });
+      const legacy = JSON.parse(readFileSync(rRun.receiptPath!, "utf-8"));
+      legacy.isolation.checks = legacy.isolation.checks.filter((c: { id: string }) => c.id !== "residual-skill-not-invoked");
+      const legacyPath = join(fx.base, "legacy-no-reskill.json");
+      writeFileSync(legacyPath, JSON.stringify(legacy));
+      const legacyContrast = checkContrast([legacyPath, rRun.receiptPath!], { ledgerPath: ledger });
+      expect(legacyContrast.ok).toBe(false);
+      expect(legacyContrast.errors.join("\n")).toMatch(/missing residual-skill-not-invoked check/);
     });
 
     it("launch interactive mode enforces spec.timeoutSeconds and records timeout / invalid", async () => {

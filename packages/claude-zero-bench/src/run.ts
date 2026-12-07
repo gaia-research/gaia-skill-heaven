@@ -183,29 +183,45 @@ export async function interactiveLeg(args: {
     fd3.end(args.token.value);
     let timedOut = false;
     let killTimer: NodeJS.Timeout | null = null;
+    let settleTimer: NodeJS.Timeout | null = null;
     const graceMs = args.killGraceMs ?? 1000;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        /* already gone */
-      }
-      killTimer = setTimeout(() => {
+    const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => {
+      let settled = false;
+      const done = (c: number | null, s: NodeJS.Signals | null) => {
+        if (settled) return;
+        settled = true;
+        resolve({ code: c, signal: s });
+      };
+      child.on("close", (c, s) => done(c, s));
+      child.on("exit", (c, s) => {
+        // Bound waiting for pipe closure if a descendant inherited fd 3 or stdio.
+        settleTimer = setTimeout(() => done(c, s), Math.min(250, graceMs));
+        settleTimer.unref?.();
+      });
+      child.on("error", () => done(null, null));
+      const timer = setTimeout(() => {
+        timedOut = true;
         try {
-          child.kill("SIGKILL");
+          child.kill("SIGTERM");
         } catch {
           /* already gone */
         }
-      }, graceMs);
-      killTimer.unref?.();
-    }, Math.max(1, args.timeoutSeconds * 1000));
-    const { code, signal } = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((r) => {
-      child.on("close", (c, s) => r({ code: c, signal: s }));
-      child.on("error", () => r({ code: null, signal: null }));
+        killTimer = setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            /* already gone */
+          }
+          settleTimer = setTimeout(() => done(null, "SIGKILL"), Math.min(250, graceMs));
+          settleTimer.unref?.();
+        }, graceMs);
+        killTimer.unref?.();
+      }, Math.max(1, args.timeoutSeconds * 1000));
+      child.once("close", () => clearTimeout(timer));
+      child.once("error", () => clearTimeout(timer));
     });
-    clearTimeout(timer);
     if (killTimer) clearTimeout(killTimer);
+    if (settleTimer) clearTimeout(settleTimer);
     return { exitCode: code, signal, timedOut, wallSeconds: (Date.now() - t0) / 1000, startedAt, endedAt: new Date().toISOString() };
   } finally {
     process.off("SIGINT", ignore);
