@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  ARBOR_IDENTITY_CORPUS,
+  ARBOR_IDENTITY_DERIVATION,
   ARBOR_IDENTITY_SCHEMA,
   arborIdentitySkillsDigest,
   parseArborIdentity,
@@ -35,8 +37,8 @@ function synthetic(overrides: Partial<ArborIdentityContext> = {}): ArborIdentity
     sourceRevision: `sha256:${"1".repeat(64)}`,
     sourceDigest: arborIdentitySkillsDigest(skills),
     generatedAt: "2026-12-03T00:00:00.000Z",
-    corpus: "https://gaiaskilltree.com",
-    derivation: "synthetic fixture",
+    corpus: ARBOR_IDENTITY_CORPUS,
+    derivation: ARBOR_IDENTITY_DERIVATION,
     counts: { skills: 2 },
     skills,
     ...overrides,
@@ -73,9 +75,18 @@ describe("gaia.arbor-identity/v1 consumer contract", () => {
       ["not an object", []],
       ["no schema", { ...synthetic(), schema: undefined }],
       ["bad revision", synthetic({ sourceRevision: "main" })],
-      ["bad pin", synthetic({ skills: { "synthetic/alpha": { contentSha256: "xyz", canonicalPath: "p", sourceUrl: null } } })],
-      ["traversing id", { ...synthetic(), skills: { "../x": { contentSha256: "a".repeat(64), canonicalPath: "p", sourceUrl: null } } }],
+      ["bad pin", synthetic({ skills: { "synthetic/alpha": { contentSha256: "xyz", canonicalPath: "registry/named/synthetic/alpha.md", sourceUrl: null } } })],
+      ["traversing id", { ...synthetic(), skills: { "../x": { contentSha256: "a".repeat(64), canonicalPath: "registry/named/../x.md", sourceUrl: null } } }],
       ["count disagrees", synthetic({ counts: { skills: 3 } })],
+      ["wrong corpus", synthetic({ corpus: "https://evil.example" })],
+      ["wrong derivation", synthetic({ derivation: "made up" })],
+      ["non-utc-midnight generatedAt", synthetic({ generatedAt: "2026-12-03T01:00:00.000Z" })],
+      ["invalid calendar generatedAt", synthetic({ generatedAt: "2026-02-30T00:00:00.000Z" })],
+      ["wrong canonicalPath", synthetic({ skills: { "synthetic/alpha": { contentSha256: "a".repeat(64), canonicalPath: "registry/named/other/skill.md", sourceUrl: null } }, sourceDigest: arborIdentitySkillsDigest({ "synthetic/alpha": { contentSha256: "a".repeat(64), canonicalPath: "registry/named/other/skill.md", sourceUrl: null } }), counts: { skills: 1 } })],
+      ["empty skills", synthetic({ skills: {}, counts: { skills: 0 }, sourceDigest: arborIdentitySkillsDigest({}) })],
+      ["unknown root property", { ...synthetic(), extra: true }],
+      ["unknown counts property", { ...synthetic(), counts: { skills: 2, extra: 1 } }],
+      ["unknown entry property", synthetic({ skills: { "synthetic/alpha": { contentSha256: "a".repeat(64), canonicalPath: "registry/named/synthetic/alpha.md", sourceUrl: null, extra: 1 } as unknown as ArborIdentityContext["skills"][string] }, sourceDigest: arborIdentitySkillsDigest({ "synthetic/alpha": { contentSha256: "a".repeat(64), canonicalPath: "registry/named/synthetic/alpha.md", sourceUrl: null, extra: 1 } }), counts: { skills: 1 } })],
     ];
     for (const [label, value] of cases) {
       const parsed = parseArborIdentity(value);

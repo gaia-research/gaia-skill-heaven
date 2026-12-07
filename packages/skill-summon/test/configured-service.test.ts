@@ -244,7 +244,7 @@ describe("shared CLI/MCP service configuration", () => {
         sourceDigest: arborIdentitySkillsDigest(skills),
         generatedAt: "2026-11-22T00:00:00.000Z",
         corpus: "https://gaiaskilltree.com",
-        derivation: "synthetic fixture",
+        derivation: "contentSha256 = sha256 of the bytes of registry/named/<id>.md at sourceRevision",
         counts: { skills: 1 },
         skills,
       }),

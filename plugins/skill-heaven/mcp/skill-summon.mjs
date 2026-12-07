@@ -17401,6 +17401,8 @@ var ARBOR_IDENTITY_SCHEMA = "gaia.arbor-identity/v1";
 var RETIRED_HEAVEN_IDENTITY_SCHEMA = "skill-heaven.arbor-identity-context/v1";
 var ARBOR_IDENTITY_URL_PATH = "/graph/arbor/identity.json";
 var ARBOR_IDENTITY_TREE_PATH = "docs/graph/arbor/identity.json";
+var ARBOR_IDENTITY_CORPUS = "https://gaiaskilltree.com";
+var ARBOR_IDENTITY_DERIVATION = "contentSha256 = sha256 of the bytes of registry/named/<id>.md at sourceRevision";
 var ArborIdentityError = class extends Error {
   name = "ArborIdentityError";
   kind;
@@ -17449,8 +17451,28 @@ function describeArborIdentityState(state) {
 }
 var SKILL_ID3 = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 var REVISION = /^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u;
+var GENERATED_AT_UTC_MIDNIGHT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T00:00:00\.000Z$/u;
 var SKILLS_DIGEST = /^(?:sha256:)?([a-f0-9]{64})$/u;
 var HEX64 = /^[a-f0-9]{64}$/u;
+var ROOT_KEYS = /* @__PURE__ */ new Set([
+  "schema",
+  "sourceRevision",
+  "sourceDigest",
+  "generatedAt",
+  "corpus",
+  "derivation",
+  "counts",
+  "skills"
+]);
+var COUNTS_KEYS = /* @__PURE__ */ new Set(["skills"]);
+var SKILL_ENTRY_KEYS = /* @__PURE__ */ new Set(["contentSha256", "behavioralSha256", "canonicalPath", "sourceUrl"]);
+function isUtcMidnightTimestamp(value) {
+  if (typeof value !== "string") return false;
+  const match = GENERATED_AT_UTC_MIDNIGHT.exec(value);
+  if (!match) return false;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
+}
 function parseArborIdentity(value, label = "Arbor identity") {
   try {
     assertArborIdentityContext(value, label);
@@ -17515,13 +17537,22 @@ function assertArborIdentityContext(value, label = "Arbor identity") {
       "incompatible"
     );
   }
+  for (const key of Object.keys(record3)) {
+    if (!ROOT_KEYS.has(key)) {
+      malformed(`${label} carries unknown field '${key}'.`);
+    }
+  }
   if (typeof record3.sourceRevision !== "string" || !REVISION.test(record3.sourceRevision)) {
     malformed(`${label}.sourceRevision must be a 40-character commit id or sha256:<64-hex> source revision.`);
   }
-  for (const key of ["generatedAt", "corpus", "derivation"]) {
-    if (typeof record3[key] !== "string" || record3[key].length === 0) {
-      malformed(`${label}.${key} must be a non-empty string.`);
-    }
+  if (!isUtcMidnightTimestamp(record3.generatedAt)) {
+    malformed(`${label}.generatedAt must be a UTC-midnight ISO-8601 timestamp (YYYY-MM-DDT00:00:00.000Z).`);
+  }
+  if (record3.corpus !== ARBOR_IDENTITY_CORPUS) {
+    malformed(`${label}.corpus must be '${ARBOR_IDENTITY_CORPUS}'.`);
+  }
+  if (record3.derivation !== ARBOR_IDENTITY_DERIVATION) {
+    malformed(`${label}.derivation must be '${ARBOR_IDENTITY_DERIVATION}'.`);
   }
   if (typeof record3.sourceDigest !== "string" || !SKILLS_DIGEST.test(record3.sourceDigest)) {
     malformed(`${label}.sourceDigest must be a sha256 digest.`);
@@ -17538,11 +17569,17 @@ function assertArborIdentityContext(value, label = "Arbor identity") {
       malformed(`${label}.skills['${id}'] must be an object.`);
     }
     const fields = entry;
+    for (const key of Object.keys(fields)) {
+      if (!SKILL_ENTRY_KEYS.has(key)) {
+        malformed(`${label}.skills['${id}'] carries unknown field '${key}'.`);
+      }
+    }
     if (typeof fields.contentSha256 !== "string" || !HEX64.test(fields.contentSha256)) {
       malformed(`${label}.skills['${id}'].contentSha256 must be a sha256 digest.`);
     }
-    if (typeof fields.canonicalPath !== "string" || fields.canonicalPath.length === 0) {
-      malformed(`${label}.skills['${id}'].canonicalPath must be a non-empty string.`);
+    const expectedPath = `registry/named/${id}.md`;
+    if (fields.canonicalPath !== expectedPath) {
+      malformed(`${label}.skills['${id}'].canonicalPath must equal '${expectedPath}'.`);
     }
     if (!Object.hasOwn(fields, "sourceUrl")) {
       malformed(`${label}.skills['${id}'].sourceUrl is required (a URL or explicit null).`);
@@ -17555,10 +17592,21 @@ function assertArborIdentityContext(value, label = "Arbor identity") {
     }
   }
   const counts = record3.counts;
-  if (!counts || typeof counts !== "object" || Array.isArray(counts) || typeof counts.skills !== "number" || !Number.isSafeInteger(counts.skills) || counts.skills < 0) {
-    malformed(`${label}.counts.skills must be a non-negative integer.`);
+  if (!counts || typeof counts !== "object" || Array.isArray(counts)) {
+    malformed(`${label}.counts must be an object.`);
+  }
+  for (const key of Object.keys(counts)) {
+    if (!COUNTS_KEYS.has(key)) {
+      malformed(`${label}.counts carries unknown field '${key}'.`);
+    }
+  }
+  if (typeof counts.skills !== "number" || !Number.isSafeInteger(counts.skills) || counts.skills < 1) {
+    malformed(`${label}.counts.skills must be a positive integer.`);
   }
   const listed = Object.keys(skills).length;
+  if (listed < 1) {
+    malformed(`${label}.skills must name at least one skill.`);
+  }
   if (counts.skills !== listed) {
     malformed(`${label}.counts.skills is ${counts.skills}, but ${listed} skill(s) are listed.`);
   }

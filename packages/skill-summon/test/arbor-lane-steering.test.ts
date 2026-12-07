@@ -540,7 +540,7 @@ function treeIdentity(
     sourceDigest: arborIdentitySkillsDigest(entries),
     generatedAt: "2026-12-03T00:00:00.000Z",
     corpus: DEFAULT_SKILL_SOURCE,
-    derivation: "synthetic fixture",
+    derivation: "contentSha256 = sha256 of the bytes of registry/named/<id>.md at sourceRevision",
     counts: { skills: Object.keys(entries).length },
     skills: entries,
   };

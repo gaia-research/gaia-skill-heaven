@@ -39,6 +39,13 @@ export const ARBOR_IDENTITY_URL_PATH = "/graph/arbor/identity.json" as const;
 /** Where the identity lives in a Tree checkout. */
 export const ARBOR_IDENTITY_TREE_PATH = "docs/graph/arbor/identity.json" as const;
 
+/** Canonical Tree corpus URL stamped on `gaia.arbor-identity/v1`. */
+export const ARBOR_IDENTITY_CORPUS = "https://gaiaskilltree.com" as const;
+
+/** Canonical Tree derivation string stamped on `gaia.arbor-identity/v1`. */
+export const ARBOR_IDENTITY_DERIVATION =
+  "contentSha256 = sha256 of the bytes of registry/named/<id>.md at sourceRevision" as const;
+
 export type ArborIdentityEntry = {
   /** sha256 of the exact canonical Tree file bytes at `sourceRevision`. */
   contentSha256: string;
@@ -185,8 +192,29 @@ export function describeArborIdentityState(state: ArborIdentityState): string {
 
 const SKILL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const REVISION = /^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u;
+const GENERATED_AT_UTC_MIDNIGHT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T00:00:00\.000Z$/u;
 const SKILLS_DIGEST = /^(?:sha256:)?([a-f0-9]{64})$/u;
 const HEX64 = /^[a-f0-9]{64}$/u;
+const ROOT_KEYS = new Set([
+  "schema",
+  "sourceRevision",
+  "sourceDigest",
+  "generatedAt",
+  "corpus",
+  "derivation",
+  "counts",
+  "skills",
+]);
+const COUNTS_KEYS = new Set(["skills"]);
+const SKILL_ENTRY_KEYS = new Set(["contentSha256", "behavioralSha256", "canonicalPath", "sourceUrl"]);
+
+function isUtcMidnightTimestamp(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = GENERATED_AT_UTC_MIDNIGHT.exec(value);
+  if (!match) return false;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value;
+}
 
 /** Parse already-decoded JSON. Never throws. */
 export function parseArborIdentity(
@@ -280,13 +308,22 @@ export function assertArborIdentityContext(
       "incompatible",
     );
   }
+  for (const key of Object.keys(record)) {
+    if (!ROOT_KEYS.has(key)) {
+      malformed(`${label} carries unknown field '${key}'.`);
+    }
+  }
   if (typeof record.sourceRevision !== "string" || !REVISION.test(record.sourceRevision)) {
     malformed(`${label}.sourceRevision must be a 40-character commit id or sha256:<64-hex> source revision.`);
   }
-  for (const key of ["generatedAt", "corpus", "derivation"]) {
-    if (typeof record[key] !== "string" || (record[key] as string).length === 0) {
-      malformed(`${label}.${key} must be a non-empty string.`);
-    }
+  if (!isUtcMidnightTimestamp(record.generatedAt)) {
+    malformed(`${label}.generatedAt must be a UTC-midnight ISO-8601 timestamp (YYYY-MM-DDT00:00:00.000Z).`);
+  }
+  if (record.corpus !== ARBOR_IDENTITY_CORPUS) {
+    malformed(`${label}.corpus must be '${ARBOR_IDENTITY_CORPUS}'.`);
+  }
+  if (record.derivation !== ARBOR_IDENTITY_DERIVATION) {
+    malformed(`${label}.derivation must be '${ARBOR_IDENTITY_DERIVATION}'.`);
   }
   if (typeof record.sourceDigest !== "string" || !SKILLS_DIGEST.test(record.sourceDigest)) {
     malformed(`${label}.sourceDigest must be a sha256 digest.`);
@@ -303,11 +340,17 @@ export function assertArborIdentityContext(
       malformed(`${label}.skills['${id}'] must be an object.`);
     }
     const fields = entry as Record<string, unknown>;
+    for (const key of Object.keys(fields)) {
+      if (!SKILL_ENTRY_KEYS.has(key)) {
+        malformed(`${label}.skills['${id}'] carries unknown field '${key}'.`);
+      }
+    }
     if (typeof fields.contentSha256 !== "string" || !HEX64.test(fields.contentSha256)) {
       malformed(`${label}.skills['${id}'].contentSha256 must be a sha256 digest.`);
     }
-    if (typeof fields.canonicalPath !== "string" || fields.canonicalPath.length === 0) {
-      malformed(`${label}.skills['${id}'].canonicalPath must be a non-empty string.`);
+    const expectedPath = `registry/named/${id}.md`;
+    if (fields.canonicalPath !== expectedPath) {
+      malformed(`${label}.skills['${id}'].canonicalPath must equal '${expectedPath}'.`);
     }
     if (!Object.hasOwn(fields, "sourceUrl")) {
       malformed(`${label}.skills['${id}'].sourceUrl is required (a URL or explicit null).`);
@@ -321,11 +364,21 @@ export function assertArborIdentityContext(
     }
   }
   const counts = record.counts as Record<string, unknown> | undefined;
-  if (!counts || typeof counts !== "object" || Array.isArray(counts) ||
-      typeof counts.skills !== "number" || !Number.isSafeInteger(counts.skills) || counts.skills < 0) {
-    malformed(`${label}.counts.skills must be a non-negative integer.`);
+  if (!counts || typeof counts !== "object" || Array.isArray(counts)) {
+    malformed(`${label}.counts must be an object.`);
+  }
+  for (const key of Object.keys(counts!)) {
+    if (!COUNTS_KEYS.has(key)) {
+      malformed(`${label}.counts carries unknown field '${key}'.`);
+    }
+  }
+  if (typeof counts!.skills !== "number" || !Number.isSafeInteger(counts!.skills) || counts!.skills < 1) {
+    malformed(`${label}.counts.skills must be a positive integer.`);
   }
   const listed = Object.keys(skills).length;
+  if (listed < 1) {
+    malformed(`${label}.skills must name at least one skill.`);
+  }
   if ((counts as { skills: number }).skills !== listed) {
     malformed(`${label}.counts.skills is ${(counts as { skills: number }).skills}, but ${listed} skill(s) are listed.`);
   }

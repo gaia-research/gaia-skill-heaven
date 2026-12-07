@@ -44,7 +44,7 @@ async function writeLocalIdentity(
     sourceDigest: arborIdentitySkillsDigest(skills),
     generatedAt: "2026-12-03T00:00:00.000Z",
     corpus: DEFAULT_SKILL_SOURCE,
-    derivation: "test fixture",
+    derivation: "contentSha256 = sha256 of the bytes of registry/named/<id>.md at sourceRevision",
     counts: { skills: Object.keys(skills).length },
     skills,
   };
@@ -687,7 +687,13 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "skill-index.json"), JSON.stringify(idx));
     await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "edges.json"), JSON.stringify(makeArborEdgeIndex()));
     await writeFile(path.join(localTreeDir, "docs", "graph", "arbor", "runtime", "index.json"), JSON.stringify(makeArborRuntimeIndex()));
-    await writeLocalIdentity(localTreeDir, idx.sourceRevision!, {});
+    await writeLocalIdentity(localTreeDir, idx.sourceRevision!, {
+      "acme/local-indexed": {
+        contentSha256: "1".repeat(64),
+        canonicalPath: "registry/named/acme/local-indexed.md",
+        sourceUrl: "https://github.com/acme/repo/blob/main/SKILL.md",
+      },
+    });
 
     let liveArborContacted = false;
     const mixedFetch: typeof fetch = async (input) => {
