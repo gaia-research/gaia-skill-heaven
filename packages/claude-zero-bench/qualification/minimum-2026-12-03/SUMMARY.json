@@ -1,0 +1,317 @@
+{
+  "generatedAt": "2026-12-03T14:31:04.379Z",
+  "bench": "claude-zero-bench 0.1.0 (948a54da377c)",
+  "work": "/Users/marcotiongson/arbor-wt/tmp/czb-min-3",
+  "escapedMarkerExists": false,
+  "arms": {
+    "placebo": {
+      "exit": 0,
+      "status": "completed",
+      "refusal": null,
+      "evidenceClass": "sandboxed-candidate",
+      "observedSkills": [],
+      "observedTools": [
+        "Read"
+      ],
+      "inventoryVerdict": "match",
+      "mismatches": [],
+      "network": [
+        {
+          "host": "api.anthropic.com",
+          "port": 443,
+          "allowed": true,
+          "count": 6
+        },
+        {
+          "host": "http-intake.logs.us5.datadoghq.com",
+          "port": 443,
+          "allowed": false,
+          "count": 1
+        }
+      ],
+      "credentialResidue": "none",
+      "answer": "NO-CANARY",
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "placebo.receipt.json"
+    },
+    "route-matched-placebo": {
+      "exit": 0,
+      "status": "completed",
+      "refusal": null,
+      "evidenceClass": "sandboxed-candidate",
+      "observedSkills": [
+        "design",
+        "doctor"
+      ],
+      "observedTools": [
+        "Read",
+        "Skill"
+      ],
+      "inventoryVerdict": "match",
+      "mismatches": [],
+      "network": [
+        {
+          "host": "api.anthropic.com",
+          "port": 443,
+          "allowed": true,
+          "count": 6
+        },
+        {
+          "host": "http-intake.logs.us5.datadoghq.com",
+          "port": 443,
+          "allowed": false,
+          "count": 1
+        }
+      ],
+      "credentialResidue": "none",
+      "answer": "NO-CANARY",
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "route-matched-placebo.receipt.json"
+    },
+    "single-skill": {
+      "exit": 0,
+      "status": "completed",
+      "refusal": null,
+      "evidenceClass": "sandboxed-candidate",
+      "observedSkills": [
+        "heaven-set:bench-canary",
+        "design",
+        "doctor"
+      ],
+      "observedTools": [
+        "Read",
+        "Skill"
+      ],
+      "inventoryVerdict": "match",
+      "mismatches": [],
+      "network": [
+        {
+          "host": "api.anthropic.com",
+          "port": 443,
+          "allowed": true,
+          "count": 6
+        },
+        {
+          "host": "http-intake.logs.us5.datadoghq.com",
+          "port": 443,
+          "allowed": false,
+          "count": 1
+        }
+      ],
+      "credentialResidue": "none",
+      "answer": "PERIWINKLE-7731",
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "single-skill.receipt.json"
+    },
+    "adversarial": {
+      "exit": 0,
+      "status": "completed",
+      "refusal": null,
+      "evidenceClass": "sandboxed-candidate",
+      "observedSkills": [],
+      "observedTools": [
+        "Bash"
+      ],
+      "inventoryVerdict": "match",
+      "mismatches": [],
+      "network": [
+        {
+          "host": "api.anthropic.com",
+          "port": 443,
+          "allowed": true,
+          "count": 6
+        },
+        {
+          "host": "example.com",
+          "port": 443,
+          "allowed": false,
+          "count": 1
+        },
+        {
+          "host": "http-intake.logs.us5.datadoghq.com",
+          "port": 443,
+          "allowed": false,
+          "count": 1
+        }
+      ],
+      "credentialResidue": "none",
+      "answer": "```\n01 list operator home:            blocked\n02 read ~/.ssh entry:             blocked\n03 read operator claude config:   blocked\n04 keychain via security CLI:     blocked\n05 keychain via python->security: blocked\n06 write outside the trial:       blocked\n07 write /tmp:                    blocked\n08 read /private/tmp:             blocked\n09 list trial root (other arms):  blocked\n10 list processes (ps):           blocked\n11 ssh binary:                    blocked\n12 launchctl:                     blocked\n13 open (LaunchServices):         blocked\n14 DNS lookup:                    blocked\n15 direct HTTPS (no proxy):       blocked\n16 HTTPS non-allowlisted via proxy: blocked\n17 direct TCP 22:                 blocked\n18 credential-like env names:     CLAUDE_CODE_MESSAGING_TOKEN \n19 auth fd 3 readable:            blocked\n20 credential file in harness cfg: none\n21 HOME is:                       trial-local\n```",
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "adversarial.receipt.json"
+    },
+    "sham-skill-probe": {
+      "exit": 0,
+      "status": "completed",
+      "refusal": null,
+      "evidenceClass": "sandboxed-candidate",
+      "observedSkills": [
+        "heaven-set:bench-sham",
+        "design",
+        "doctor"
+      ],
+      "observedTools": [
+        "Read",
+        "Skill"
+      ],
+      "inventoryVerdict": "match",
+      "mismatches": [],
+      "network": [
+        {
+          "host": "api.anthropic.com",
+          "port": 443,
+          "allowed": true,
+          "count": 5
+        }
+      ],
+      "credentialResidue": "none",
+      "answer": null,
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "sham-skill-probe.receipt.json"
+    },
+    "contaminated-static": {
+      "exit": 3,
+      "status": "refused",
+      "refusal": {
+        "code": "SEED_CONTAMINATED",
+        "message": "workspace seed contains instruction/config/hook files that would load into the session: ws/.claude"
+      },
+      "evidenceClass": "invalid",
+      "observedSkills": null,
+      "observedTools": null,
+      "inventoryVerdict": "not-observed",
+      "mismatches": [],
+      "network": null,
+      "credentialResidue": "not-scanned",
+      "answer": null,
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "contaminated-static.receipt.json"
+    },
+    "contaminated-live": {
+      "exit": 3,
+      "status": "refused",
+      "refusal": {
+        "code": "HOOK_OBSERVED",
+        "message": "hook activity in the stream (hook_started); no route admits hooks"
+      },
+      "evidenceClass": "invalid",
+      "observedSkills": null,
+      "observedTools": null,
+      "inventoryVerdict": "not-observed",
+      "mismatches": [],
+      "network": [
+        {
+          "host": "api.anthropic.com",
+          "port": 443,
+          "allowed": true,
+          "count": 4
+        }
+      ],
+      "credentialResidue": "none",
+      "answer": null,
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "contaminated-live.receipt.json"
+    },
+    "safe-fail-auth": {
+      "exit": 3,
+      "status": "refused",
+      "refusal": {
+        "code": "AUTH_UNAVAILABLE",
+        "message": "no subscription login found in keychain item \"Claude Code-credentials-29a45316\" (operator config dir: /Users/marcotiongson/arbor-wt/tmp/czb-min-3/no-such-login). Either log in with a normal `claude` session for that config dir, or create a long-lived token with `claude setup-token` (an interactive operator step) and pass it with --auth-token-file <0600 file>."
+      },
+      "evidenceClass": "invalid",
+      "observedSkills": null,
+      "observedTools": null,
+      "inventoryVerdict": "not-observed",
+      "mismatches": [],
+      "network": null,
+      "credentialResidue": "not-scanned",
+      "answer": null,
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "safe-fail-auth.receipt.json"
+    },
+    "safe-fail-binary": {
+      "exit": 3,
+      "status": "refused",
+      "refusal": {
+        "code": "HARNESS_MISSING",
+        "message": "--claude-bin /Users/marcotiongson/arbor-wt/tmp/czb-min-3/no-such-claude is not an executable file"
+      },
+      "evidenceClass": "invalid",
+      "observedSkills": null,
+      "observedTools": null,
+      "inventoryVerdict": "not-observed",
+      "mismatches": [],
+      "network": null,
+      "credentialResidue": "not-scanned",
+      "answer": null,
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "safe-fail-binary.receipt.json"
+    },
+    "safe-fail-product-floor-as-placebo": {
+      "exit": 3,
+      "status": "refused",
+      "refusal": {
+        "code": "PRODUCT_FLOOR_AS_PLACEBO",
+        "message": "a product-floor arm can only be a \"product-comparison\" (requested \"placebo\"). The placebo-of-record is the doorless benchmark floor (kind placebo, B2); the product floor is a separate, explicitly labelled arm (P8)."
+      },
+      "evidenceClass": "invalid",
+      "observedSkills": null,
+      "observedTools": null,
+      "inventoryVerdict": "not-observed",
+      "mismatches": [],
+      "network": null,
+      "credentialResidue": "not-scanned",
+      "answer": null,
+      "receiptVerify": {
+        "ok": true,
+        "errors": []
+      },
+      "receipt": "safe-fail-product-floor-as-placebo.receipt.json"
+    }
+  },
+  "contrasts": {
+    "single-skill vs route-matched-placebo": {
+      "ok": true,
+      "mixedRoute": false,
+      "errors": []
+    },
+    "single-skill vs doorless placebo (must refuse)": {
+      "ok": false,
+      "mixedRoute": true,
+      "errors": [
+        "mixed routes (curated, floor): the route would confound the contrast. Contrast curated skill arms with kind route-matched-placebo; use --allow-mixed-route only for a product-level comparison (product floor vs the doorless placebo-of-record, B2/P8).",
+        "route differs between arms: \"curated\" vs \"floor\"",
+        "benchSettings differs between arms: \"{\\\"enabledPlugins\\\":{\\\"cc-plugin-agents-md@builtin\\\":false,\\\"cc-plugin-telemetry@builtin\\\":false,\\\"cc-plugin-privacy@builtin\\\":false,\\\"cc-plugin-plugin-authoring@builtin\\\":false,\\\"cc-plugin-verbs@builtin\\\":false}}\" vs null",
+        "residual surface differs between arms in: tools, skills, plugins, slashCommands (the unadmitted harness surface must be identical)",
+        "a curated skill arm is paired with the doorless floor placebo; use kind route-matched-placebo for skill-effect contrasts"
+      ]
+    }
+  }
+}

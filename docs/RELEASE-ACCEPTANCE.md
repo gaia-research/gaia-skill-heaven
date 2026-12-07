@@ -21,8 +21,8 @@ artifacts — never the working tree:
 | 1 · install | the installer exits 0 and registers `skill-heaven@gaia-skill-heaven` |
 | 2 · inventory | plugin listed and enabled; five commands; exactly one MCP server; installed bytes equal the repository at the tested commit; the MCP bundle is current (two rebuilds, no diff) |
 | 3 · launcher plan | the *installed* `claude-zero --print`: strict MCP allowlist admits exactly one `skill-summon`; explicit permission flags win; a configured `defaultMode` is the only thing inherited; malformed settings fail |
-| 4 · bundled MCP | over stdio, no model: exactly one tool; neutral server/tool/command text; a real summon returns a reference card; the shipped Arbor cache is the governed **inconclusive** record; ranking and refusal are identical with and without it |
-| 5 · live sessions | real Claude Code sessions through the installed launcher: one MCP tool, synthetic ambient MCP / skill / hook absent, user plugins absent, one real summon, permission modes behave as designed |
+| 4 · bundled MCP | over stdio, no model: the exact tool list, `summon` and `campaign` (`EXPECTED_MCP_TOOLS`); neutral server/tool/command text; a real summon returns a reference card; the shipped Arbor cache is the governed **inconclusive** record; ranking and refusal are identical with and without it |
+| 5 · live sessions | real Claude Code sessions through the installed launcher: the exact MCP tool allowlist (`summon` and `campaign`), synthetic ambient MCP / skill / hook absent, user plugins absent, one real summon, permission modes behave as designed |
 | 6 · no mutation | installed plugin tree, the operator's `settings.json` and plugin registries are unchanged |
 
 **Why phase 5 uses the operator's login.** A throwaway `CLAUDE_CONFIG_DIR` is logged out
