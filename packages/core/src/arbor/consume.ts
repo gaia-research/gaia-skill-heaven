@@ -22,6 +22,7 @@ import {
   type ArborEdge,
   type ArborLensName,
   type ArborLensStatus,
+  type ArborRuntime,
   type ArborSubjectRef,
 } from "./contract.js";
 import {
@@ -49,6 +50,14 @@ export type ArborCandidate = {
    * source is a different corpus: an id collision there says nothing.
    */
   canonicalSource: boolean;
+  /**
+   * The behavioral identity (`gaia.arbor-behavioral-identity/v1`) of the same
+   * canonical bytes, when the Tree-published identity records it. Used only to
+   * recognise a published subject pinned at other bytes that differ in
+   * non-behavioral fields alone (evidence, timeline, trust): curation edits
+   * must not make a claim disappear (Tree #2441). Never borrowed by id.
+   */
+  behavioralSha256?: string | null | undefined;
   /**
    * Why no content pin was available, in the caller's own words, when
    * `contentSha256` is null. Carried onto the unknown reason so a reader learns
@@ -83,9 +92,19 @@ export type ArborDeliveryContext =
 export type ArborJoin =
   /** `id` and exact content bytes both matched a published subject. */
   | "content-pinned"
+  /**
+   * `id` matched and the bytes differ, but the behavioral identity of this
+   * candidate's canonical bytes equals the published subject's: the difference
+   * is non-behavioral (Tree #2441). Read exactly like a content pin; the
+   * runtime record's own `applicable` still decides whether claims apply.
+   */
+  | "behavior-equivalent"
   /** The id is published, but this runtime holds no provable content pin. */
   | "identity-unproven"
-  /** This runtime holds a pin; the publication pins different bytes for that id. */
+  /**
+   * This runtime holds a pin; the publication pins different bytes for that id
+   * and no behavioral identity shows them equivalent: a STALE pin, disclosed.
+   */
   | "subject-version-unmatched"
   /** The publication is readable and lists no subject with this id at all. */
   | "no-published-subject"
@@ -131,6 +150,34 @@ export type ArborInteractionReport = {
   counterpartPin: "verified" | "mismatched" | "unverified";
 };
 
+/**
+ * A published claim for this candidate's id that was NOT applied to it, and why.
+ *
+ * Founder ruling H3 (2026-12-03): applicable safety information is never
+ * dropped silently. A claim that exists but does not apply — its subject is
+ * marked inapplicable upstream, it is pinned to other bytes, or this runtime
+ * could not prove the candidate's pin — is carried here for DISCLOSURE ONLY. It
+ * never informs a lane, a ranking or a gate decision, and a surface that shows
+ * it must say it was not applied.
+ */
+export type ArborWithheldClaim = {
+  claimId: string;
+  facet: ArborClaim["facet"];
+  support: ArborClaim["support"];
+  conditions: string;
+  /** The published subject pin the claim is bound to. */
+  subject: ArborSubjectRef;
+  /**
+   * `subject-inapplicable`: content-pinned, but upstream marks the runtime
+   * inapplicable (for example, canonical behavior changed since the claim).
+   * `subject-version-unmatched`: the claim is pinned to other canonical bytes.
+   * `identity-unproven`: the id is published, but this runtime proved no pin.
+   */
+  reason: "subject-inapplicable" | "subject-version-unmatched" | "identity-unproven";
+  /** One sentence naming why it was not applied. */
+  detail: string;
+};
+
 export type ArborSubjectReport = {
   skillId: string;
   contentSha256: string | null;
@@ -150,6 +197,12 @@ export type ArborSubjectReport = {
    * through untouched, `conditions` included.
    */
   claims: readonly ArborClaim[];
+  /**
+   * Claims published for this id that were NOT applied, with why (H3). Empty
+   * when every published claim was applied, or when nothing is published.
+   * Disclosure only: nothing reads these to decide anything.
+   */
+  withheldClaims: readonly ArborWithheldClaim[];
   /** Subject-scoped interaction edges, verbatim, with their direction. */
   interactions: readonly ArborInteractionReport[];
   /**
@@ -246,11 +299,7 @@ export function consumeArbor(
   candidate: ArborCandidate,
   options: ConsumeArborOptions = {},
 ): ArborSubjectReport {
-  const join = resolveJoin(publication, candidate);
-  const matchedSubject =
-    join === "content-pinned" && candidate.contentSha256 !== null
-      ? { id: candidate.skillId, contentSha256: candidate.contentSha256 }
-      : null;
+  const { join, subject: matchedSubject } = resolveJoin(publication, candidate);
   const runtime = matchedSubject ? publication.runtimes.get(subjectKey(matchedSubject)) : undefined;
 
   const lenses = {} as Record<ArborLensName, ArborLensReport>;
@@ -308,6 +357,8 @@ export function consumeArbor(
     });
   }
 
+  const withheldClaims = withheldClaimsFor(publication, candidate, join, runtime, lenses.claims.availability);
+
   const lensesConsulted = ARBOR_LENSES.filter((lens) => lenses[lens].availability === "consulted");
   const lensesAbsent = ARBOR_LENSES.filter((lens) => lenses[lens].availability === "absent");
   const lensesUnknown = ARBOR_LENSES.filter((lens) => lenses[lens].availability === "unknown");
@@ -324,6 +375,7 @@ export function consumeArbor(
     lensesAbsent,
     lensesUnknown,
     claims,
+    withheldClaims,
     interactions,
     conditionsEvaluated: false,
     deliveryContext: candidate.delivery ?? "not-materialized",
@@ -342,25 +394,98 @@ export function consumeArbor(
   };
 }
 
-function resolveJoin(publication: ArborPublication, candidate: ArborCandidate): ArborJoin {
-  if (publication.state !== "loaded") return "publication-unavailable";
-  if (!candidate.canonicalSource) return "source-not-canonical";
+/**
+ * Every published claim for this id that the join did not apply. Only the
+ * canonical corpus is considered: outside it an id collision says nothing, so
+ * there is nothing to withhold.
+ */
+function withheldClaimsFor(
+  publication: ArborPublication,
+  candidate: ArborCandidate,
+  join: ArborJoin,
+  matched: ArborRuntime | undefined,
+  claimsAvailability: ArborLensAvailability,
+): ArborWithheldClaim[] {
+  if (publication.state !== "loaded" || !candidate.canonicalSource) return [];
+  const withheld: ArborWithheldClaim[] = [];
+  const carry = (runtime: ArborRuntime, reason: ArborWithheldClaim["reason"], detail: string) => {
+    const lens = runtime.lenses.claims;
+    if (lens.status !== "present" || lens.profile === null) return;
+    for (const claim of lens.profile.claims) {
+      withheld.push({
+        claimId: claim.id,
+        facet: claim.facet,
+        support: claim.support,
+        conditions: claim.conditions,
+        subject: { ...runtime.subject },
+        reason,
+        detail,
+      });
+    }
+  };
+
+  if (isPinnedJoin(join)) {
+    if (matched && matched.applicability && !matched.applicability.applicable && claimsAvailability !== "consulted") {
+      carry(
+        matched,
+        "subject-inapplicable",
+        `upstream marks this subject inapplicable (canonical: ${matched.applicability.canonical}, ` +
+          `instruction: ${matched.applicability.instruction.status})`,
+      );
+    }
+    return withheld;
+  }
+  if (join !== "subject-version-unmatched" && join !== "identity-unproven") return withheld;
+  for (const runtime of publication.runtimes.values()) {
+    if (runtime.subject.id !== candidate.skillId) continue;
+    carry(
+      runtime,
+      join,
+      join === "subject-version-unmatched"
+        ? `stale pin: the claim is pinned to other canonical bytes (${runtime.subject.contentSha256.slice(0, 12)}) and no behavioral identity shows them equivalent to this candidate's`
+        : `this runtime proved no canonical content pin for this candidate${candidate.identityNote ? ` (${candidate.identityNote})` : ""}`,
+    );
+  }
+  return withheld;
+}
+
+/** True for the two joins that prove which published subject a candidate is. */
+export function isPinnedJoin(join: ArborJoin): join is "content-pinned" | "behavior-equivalent" {
+  return join === "content-pinned" || join === "behavior-equivalent";
+}
+
+function resolveJoin(
+  publication: ArborPublication,
+  candidate: ArborCandidate,
+): { join: ArborJoin; subject: ArborSubjectRef | null } {
+  const none = (join: ArborJoin) => ({ join, subject: null });
+  if (publication.state !== "loaded") return none("publication-unavailable");
+  if (!candidate.canonicalSource) return none("source-not-canonical");
 
   const pinsForId = publication.subjects.filter((subject) => subject.id === candidate.skillId);
-  if (pinsForId.length === 0) return "no-published-subject";
-  if (candidate.contentSha256 === null) return "identity-unproven";
-  const matched = pinsForId.some(
-    (subject) => subject.contentSha256 === candidate.contentSha256,
-  );
-  if (!matched) return "subject-version-unmatched";
-  // The listing and the aggregate documents can disagree — a listed subject
-  // whose document failed validation is a disclosed publication defect, and the
-  // honest join for it is "we could not read the record", not "pinned".
-  return publication.runtimes.has(
-    subjectKey({ id: candidate.skillId, contentSha256: candidate.contentSha256 }),
-  )
-    ? "content-pinned"
-    : "identity-unproven";
+  if (pinsForId.length === 0) return none("no-published-subject");
+  if (candidate.contentSha256 === null) return none("identity-unproven");
+  const exact = { id: candidate.skillId, contentSha256: candidate.contentSha256 };
+  if (pinsForId.some((subject) => subject.contentSha256 === candidate.contentSha256)) {
+    // The listing and the aggregate documents can disagree — a listed subject
+    // whose document failed validation is a disclosed publication defect, and the
+    // honest join for it is "we could not read the record", not "pinned".
+    return publication.runtimes.has(subjectKey(exact))
+      ? { join: "content-pinned", subject: exact }
+      : none("identity-unproven");
+  }
+  // Other bytes. Equivalent only when the published RECORD's own behavioral
+  // identity equals the one the Tree published for this candidate's bytes.
+  const behavioral = candidate.behavioralSha256;
+  if (typeof behavioral === "string" && behavioral.length > 0) {
+    for (const subject of pinsForId) {
+      const runtime = publication.runtimes.get(subjectKey(subject));
+      if (runtime?.applicability.behavioralSha256 === behavioral) {
+        return { join: "behavior-equivalent", subject: { id: subject.id, contentSha256: subject.contentSha256 } };
+      }
+    }
+  }
+  return none("subject-version-unmatched");
 }
 
 function reportLens(
@@ -371,7 +496,7 @@ function reportLens(
   payloadUnreadable = false,
   applicability?: ArborApplicability,
 ): ArborLensReport {
-  if (join !== "content-pinned" || upstream === undefined) {
+  if (!isPinnedJoin(join) || upstream === undefined) {
     return {
       lens,
       availability: "unknown",
@@ -410,7 +535,9 @@ function reportLens(
       availability: "consulted",
       upstreamStatus: upstream.status,
       sourceDigest: upstream.sourceDigest,
-      reason: "a record is published for this exact subject pin and was read verbatim",
+      reason: join === "behavior-equivalent"
+        ? "a record is published for a behavior-equivalent pin of this subject (bytes differ only in non-behavioral fields) and was read verbatim"
+        : "a record is published for this exact subject pin and was read verbatim",
     };
   }
   if (upstream.status === "unavailable-unsupported-payload") {
@@ -457,7 +584,7 @@ function joinReason(join: ArborJoin): string {
     case "no-published-subject":
       return "the readable publication lists no subject with this id — not evaluated, not a negative finding";
     case "subject-version-unmatched":
-      return "the publication pins different content bytes for this id, so its records describe other content";
+      return "stale pin: the publication pins different content bytes for this id and no behavioral identity shows them equivalent, so its records describe other content";
     case "identity-unproven":
       return "this runtime holds no canonical content pin for this candidate, so applicability is unknown — an id match alone proves neither source nor current content";
     default:
@@ -507,10 +634,12 @@ function joinNote(join: ArborJoin): string {
   switch (join) {
     case "content-pinned":
       return "Subject identity proven by id and exact content pin.";
+    case "behavior-equivalent":
+      return "Subject identity proven by id and behavioral identity: the canonical bytes differ from the published pin only in non-behavioral fields.";
     case "identity-unproven":
       return "Subject identity NOT proven: unknown applicability, which is neither a denial nor an assurance.";
     case "subject-version-unmatched":
-      return "Published records pin different content bytes: unknown for this version.";
+      return "Stale pin: published records pin different content bytes with no behavioral equivalence shown, so they are unknown for this version.";
     case "no-published-subject":
       return "Nothing is published about this skill: not evaluated.";
     case "source-not-canonical":

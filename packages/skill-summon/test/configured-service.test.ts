@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createConfiguredService } from "../src/configured-service.js";
 import { loadArborIdentityContext, resetArborIdentityCache } from "../src/data/arbor-identity-source.js";
 import { loadCommittedIndex } from "../src/data/skill-index-source.js";
+import { arborIdentitySkillsDigest } from "skill-zero";
 
 const dirs: string[] = [];
 beforeEach(() => { vi.stubEnv("ARBOR_IDENTITY_PATH", ""); resetArborIdentityCache(); });
@@ -15,7 +16,23 @@ afterEach(async () => {
 });
 
 // All observations below are SYNTHETIC regression fixtures, never publications.
+// The shipped identity is the Tree's own file, published at its build's revision,
+// which differs from the bundled corpus revision; its pins are
+// refused there. These fixtures re-stamp the real vendored pins at the corpus
+// revision (SYNTHETIC), recomputing the Tree's sourceDigest so the reader accepts them.
+async function useCorpusIdentity() {
+  const index = await loadCommittedIndex();
+  const { context: vendored } = await loadArborIdentityContext();
+  const restamped = { ...vendored!, sourceRevision: index.sourceRevision!, sourceDigest: arborIdentitySkillsDigest(vendored!.skills) };
+  const dir = await mkdtemp(join(tmpdir(), "configured-identity-test-")); dirs.push(dir);
+  const path = join(dir, "arbor-identity.json");
+  await writeFile(path, JSON.stringify(restamped));
+  vi.stubEnv("ARBOR_IDENTITY_PATH", path);
+  resetArborIdentityCache();
+}
+
 async function negativeFixture() {
+  await useCorpusIdentity();
   const index = await loadCommittedIndex();
   const { context } = await loadArborIdentityContext();
   const skill = index.docs.find((doc) => !doc.links.github && context?.skills[doc.id]?.sourceUrl === null)!;
@@ -205,6 +222,35 @@ describe("shared CLI/MCP service configuration", () => {
     expect(overrideResolved.readPath).toBe("local-tree");
     const overrideArbor = await offlineSvc.resolveArbor(overrideResolved);
     expect(overrideArbor.readPath).toBe("local-tree");
-    expect(overrideArbor.identity.context?.commit).toBe(`sha256:${"e".repeat(64)}`);
+    // This checkout publishes no identity.json: the identity is missing, and no
+    // pin is derived from the checkout in its place (founder ruling H1).
+    expect(overrideArbor.identity.state).toBe("missing");
+    expect(overrideArbor.identity.context).toBeNull();
+    expect(overrideArbor.identity.problem).toMatch(/no docs\/graph\/arbor\/identity.json/u);
+
+    // The same checkout, once the Tree publishes its identity beside the index.
+    const skills = {
+      "local/override-skill": {
+        contentSha256: "d".repeat(64),
+        canonicalPath: "registry/named/local/override-skill.md",
+        sourceUrl: "https://github.com/local/repo/blob/main/SKILL.md",
+      },
+    };
+    await writeFile(
+      join(localTreeDir, "docs", "graph", "arbor", "identity.json"),
+      JSON.stringify({
+        schema: "gaia.arbor-identity/v1",
+        sourceRevision: `sha256:${"e".repeat(64)}`,
+        sourceDigest: arborIdentitySkillsDigest(skills),
+        generatedAt: "2026-11-22T00:00:00.000Z",
+        corpus: "https://gaiaskilltree.com",
+        derivation: "contentSha256 = sha256 of the bytes of registry/named/<id>.md at sourceRevision",
+        counts: { skills: 1 },
+        skills,
+      }),
+    );
+    const published = await offlineSvc.resolveArbor(await offlineSvc.skillIndex(localTreeDir));
+    expect(published.identity.state).toBe("loaded");
+    expect(published.identity.context?.sourceRevision).toBe(`sha256:${"e".repeat(64)}`);
   });
 });
