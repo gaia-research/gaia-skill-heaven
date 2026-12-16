@@ -82,7 +82,7 @@ Run `/reload` in a Pi session that was already open; other clients pick up the p
 /plugin install skill-heaven-console@gaia-skill-heaven
 ```
 
-If you added the marketplace before the console was listed, Claude Code is still reading its older copy and answers `Plugin "skill-heaven-console" not found in marketplace "gaia-skill-heaven"`. Refresh the marketplace, then install again:
+If that answers `Plugin "skill-heaven-console" not found in marketplace "gaia-skill-heaven"`, you added the marketplace before the console was listed and Claude Code is still reading its older copy. Refresh the marketplace (`claude plugin marketplace update gaia-skill-heaven` from a shell), then install again:
 
 ```text
 /plugin marketplace update gaia-skill-heaven
