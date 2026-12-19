@@ -464,7 +464,7 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
           position: 'absolute',
           left: '50%',
           top: '46%',
-          width: 'min(72vh,86vw)',
+          width: 'min(calc(72 * var(--vhu, 1vh)),86vw)',
           aspectRatio: '1',
           translate: '-50% -50%',
           border: `1.5px solid ${v.fg}`,
@@ -484,8 +484,8 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
             alt=""
             draggable={false}
             style={{
-              bottom: `calc(var(--wing-y, ${v.wingY}vh))`,
-              left: `calc(2% + var(--wing-x, ${v.wingX}vh))`,
+              bottom: `calc(var(--wing-y, calc(${v.wingY} * var(--vhu, 1vh))))`,
+              left: `calc(2% + var(--wing-x, calc(${v.wingX} * var(--vhu, 1vh))))`,
               transformOrigin: 'bottom center',
               transform: `scale(calc(${v.mWing} * var(--wing-scale, ${v.wingScale}))) rotate(calc(0deg - var(--wing-rot, ${v.wingRot}deg)))`,
               opacity: `calc(${v.oWing} * var(--wing-opacity-mul, 1))`,
@@ -500,8 +500,8 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
             alt=""
             draggable={false}
             style={{
-              bottom: `calc(var(--wing-y, ${v.wingY}vh))`,
-              right: `calc(2% + var(--wing-x, ${v.wingX}vh))`,
+              bottom: `calc(var(--wing-y, calc(${v.wingY} * var(--vhu, 1vh))))`,
+              right: `calc(2% + var(--wing-x, calc(${v.wingX} * var(--vhu, 1vh))))`,
               transformOrigin: 'bottom center',
               transform: `scale(calc(${v.mWing} * var(--wing-scale, ${v.wingScale}))) rotate(calc(0deg + var(--wing-rot, ${v.wingRot}deg)))`,
               opacity: `calc(${v.oWing} * var(--wing-opacity-mul, 1))`,
@@ -519,7 +519,7 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
           position: 'absolute',
           left: '50%',
           bottom: 0,
-          height: '92vh',
+          height: 'calc(92 * var(--vhu, 1vh))',
           translate: '-50% 0',
           // Positioning only — scale is moved onto the <img> so Safari samples
           // from the full-resolution source bitmap rather than a GPU-rasterized
@@ -527,7 +527,7 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
           // face-anchor easing is preserved.
           transition:
             'var(--lucy-drag-transition, transform calc(900ms * var(--vh-t)) cubic-bezier(.16,1,.3,1)),transform-origin calc(900ms * var(--vh-t)) cubic-bezier(.16,1,.3,1)',
-          transform: `translateX(calc(${v.figX}vh + var(--lucy-offset-x, 0vh))) translateY(calc(${(v.lucyY + v.figY).toFixed(2)}vh + var(--lucy-offset-y, 0vh)))`,
+          transform: `translateX(calc(calc(${v.figX} * var(--vhu, 1vh)) + var(--lucy-offset-x, 0vh))) translateY(calc(calc(${(v.lucyY + v.figY).toFixed(2)} * var(--vhu, 1vh)) + var(--lucy-offset-y, 0vh)))`,
           transformOrigin: v.figOrigin,
           zIndex: 1,
           pointerEvents: 'none',
@@ -546,7 +546,7 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
               decoding="sync"
               style={{
                 display: isCurrent ? 'block' : 'none',
-                height: '92vh',
+                height: 'calc(92 * var(--vhu, 1vh))',
                 width: 'auto',
                 // Scale on the img itself: Safari then samples from the source
                 // bitmap at the true rendered size rather than upscaling a
@@ -633,14 +633,14 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
           position: 'absolute',
           left: 0,
           right: 0,
-          bottom: 'calc(3vh + var(--vha-type-up))',
+          bottom: 'var(--vha-type-bottom, calc(calc(3 * var(--vhu, 1vh)) + var(--vha-type-up)))',
           textAlign: 'center',
           pointerEvents: 'none',
           // The engine's per-act values arrive under `-act` names. CSS then
           // picks which one wins, because an inline custom property beats any
           // stylesheet rule — including a media query — so the breakpoint could
           // never override a value written straight onto `--vha-type-up`.
-          ['--vha-type-up-act' as string]: `${v.typeUp}vh`,
+          ['--vha-type-up-act' as string]: `calc(${v.typeUp} * var(--vhu, 1vh))`,
           ['--vha-word-scale-act' as string]: String(v.hellScale),
         }}
       >
@@ -661,7 +661,7 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
           >
             HEAVEN
           </div>
-          <div className="vha-hell" style={{ ...wordStyle, transform: `translateY(${v.hellY}vh) scale(var(--vha-word-scale))`, opacity: v.oHell }}>
+          <div className="vha-hell" style={{ ...wordStyle, transform: `translateY(calc(${v.hellY} * var(--vhu, 1vh))) scale(var(--vha-word-scale))`, opacity: v.oHell }}>
             HELL
           </div>
           <div
@@ -730,7 +730,7 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
                     ...wordStyle,
                     color: 'transparent',
                     WebkitTextStroke: v.wordStroke.replace(/^\S+/, '1.25px'),
-                    transform: `translateY(${n * 17}vh) ${v.scene === 'heaven' ? 'scaleX(1.12) ' : ''}scale(var(--vha-word-scale))`,
+                    transform: `translateY(calc(${n * 17} * var(--vhu, 1vh))) ${v.scene === 'heaven' ? 'scaleX(1.12) ' : ''}scale(var(--vha-word-scale))`,
                   }}
                 >
                   {stateWord[v.scene]}
@@ -771,12 +771,12 @@ export function VariationHeroA({ assetSet }: VariationHeroProps) {
       />
 
       <div className="vha-chrome" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-        <div style={{ position: 'absolute', left: '8vw', bottom: '7vh', display: 'flex', alignItems: 'baseline', gap: 16 }}>
+        <div style={{ position: 'absolute', left: '8vw', bottom: 'calc(7 * var(--vhu, 1vh))', display: 'flex', alignItems: 'baseline', gap: 16 }}>
           <span className="vha-act">{v.actLabel}</span>
           <span style={{ fontSize: 11, letterSpacing: '.22em', color: v.dim, textShadow: `0 0 7px ${v.bg},0 1px 2px ${v.bg}` }}>{v.actSub}</span>
         </div>
 
-        <div style={{ position: 'absolute', right: '8vw', bottom: '7vh', display: 'flex', alignItems: 'center', gap: 18 }}>
+        <div style={{ position: 'absolute', right: '8vw', bottom: 'calc(7 * var(--vhu, 1vh))', display: 'flex', alignItems: 'center', gap: 18 }}>
           <span style={{ fontSize: 11, letterSpacing: '.22em', color: v.dim, opacity: v.oCue, textShadow: `0 0 7px ${v.bg},0 1px 2px ${v.bg}` }}>SCROLL</span>
           <span className="vha-cue" style={{ color: v.dim, opacity: v.oCue }}>
             ↓

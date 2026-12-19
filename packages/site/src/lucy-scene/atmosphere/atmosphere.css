@@ -86,9 +86,9 @@
 .la-l--zero-bloom > i {
   left: var(--ax);
   top: var(--ay);
-  width: 118vh;
-  height: 118vh;
-  margin: -59vh 0 0 -59vh;
+  width: calc(118 * var(--vhu, 1vh));
+  height: calc(118 * var(--vhu, 1vh));
+  margin: calc(-59 * var(--vhu, 1vh)) 0 0 calc(-59 * var(--vhu, 1vh));
   background: radial-gradient(
     closest-side,
     rgba(238, 235, 230, 0.13),
@@ -116,7 +116,7 @@
   left: -4vw;
   right: -4vw;
   top: 34%;
-  height: 26vh;
+  height: calc(26 * var(--vhu, 1vh));
   background: linear-gradient(
     to bottom,
     transparent,
@@ -128,7 +128,7 @@
 .la-l--zero-horizon > .la-horizon-line {
   left: 18vw;
   right: 18vw;
-  top: calc(34% + 13vh);
+  top: calc(34% + calc(13 * var(--vhu, 1vh)));
   height: 1px;
   background: linear-gradient(to right, transparent, rgba(55, 214, 224, 0.16) 30%, rgba(238, 235, 230, 0.12) 50%, rgba(55, 214, 224, 0.16) 70%, transparent);
 }
@@ -141,9 +141,9 @@
 .la-l--heaven-bloom > i {
   left: var(--ax);
   top: var(--ay);
-  width: 132vh;
-  height: 132vh;
-  margin: -66vh 0 0 -66vh;
+  width: calc(132 * var(--vhu, 1vh));
+  height: calc(132 * var(--vhu, 1vh));
+  margin: calc(-66 * var(--vhu, 1vh)) 0 0 calc(-66 * var(--vhu, 1vh));
   background:
     radial-gradient(closest-side, rgba(214, 239, 255, 0.42), rgba(124, 196, 255, 0.14) 55%, transparent) center / 38% 38% no-repeat,
     radial-gradient(
@@ -163,8 +163,8 @@
 .la-l--heaven-corona > i {
   left: var(--ax);
   top: var(--ay);
-  width: min(74vh, 88vw);
-  height: min(74vh, 88vw);
+  width: min(calc(74 * var(--vhu, 1vh)), 88vw);
+  height: min(calc(74 * var(--vhu, 1vh)), 88vw);
   translate: -50% -50%;
   border-radius: 50%;
   background: conic-gradient(
@@ -233,8 +233,8 @@
 .la-l--hell-underlight > i {
   left: -10vw;
   right: -10vw;
-  bottom: 30vh;
-  height: 70vh;
+  bottom: calc(30 * var(--vhu, 1vh));
+  height: calc(70 * var(--vhu, 1vh));
   background: radial-gradient(
     ellipse 46% 80% at 50% 100%,
     rgba(160, 61, 41, 0.17),
@@ -249,8 +249,8 @@
 .la-l--hell-ring-b > i {
   left: var(--ax);
   top: var(--ay);
-  width: min(74vh, 88vw);
-  height: min(74vh, 88vw);
+  width: min(calc(74 * var(--vhu, 1vh)), 88vw);
+  height: min(calc(74 * var(--vhu, 1vh)), 88vw);
   translate: -50% -50%;
   border-radius: 50%;
   -webkit-mask-image: radial-gradient(closest-side, transparent 79%, #000 83%, #000 84.5%, transparent 89%);
@@ -269,9 +269,9 @@
   );
 }
 .la-l--hell-ring-b > i {
-  margin: 1.1vh 0 0 1.4vh;
-  width: min(71vh, 85vw);
-  height: min(71vh, 85vw);
+  margin: calc(1.1 * var(--vhu, 1vh)) 0 0 calc(1.4 * var(--vhu, 1vh));
+  width: min(calc(71 * var(--vhu, 1vh)), 85vw);
+  height: min(calc(71 * var(--vhu, 1vh)), 85vw);
   background: conic-gradient(
     from 200deg,
     rgba(10, 10, 10, 0) 0deg,
@@ -319,10 +319,10 @@
 
 .la-l--ultra-bloom > i {
   left: var(--ax);
-  top: calc(var(--ay) - 4vh);
-  width: 150vh;
-  height: 150vh;
-  margin: -75vh 0 0 -75vh;
+  top: calc(var(--ay) - calc(4 * var(--vhu, 1vh)));
+  width: calc(150 * var(--vhu, 1vh));
+  height: calc(150 * var(--vhu, 1vh));
+  margin: calc(-75 * var(--vhu, 1vh)) 0 0 calc(-75 * var(--vhu, 1vh));
   background: radial-gradient(
     closest-side,
     rgba(255, 230, 150, 0.4),
@@ -341,10 +341,10 @@
    centre so nothing crosses her face. */
 .la-rings {
   left: var(--ax);
-  top: calc(var(--ay) - 4vh);
-  width: 128vh;
-  height: 128vh;
-  margin: -64vh 0 0 -64vh;
+  top: calc(var(--ay) - calc(4 * var(--vhu, 1vh)));
+  width: calc(128 * var(--vhu, 1vh));
+  height: calc(128 * var(--vhu, 1vh));
+  margin: calc(-64 * var(--vhu, 1vh)) 0 0 calc(-64 * var(--vhu, 1vh));
   border-radius: 50%;
   background: repeating-radial-gradient(circle, rgba(255, 210, 74, 0.11) 0 1px, transparent 1.5px 12px);
   -webkit-mask-image: radial-gradient(closest-side, transparent 30%, #000 50%, #000 62%, transparent 96%);
@@ -360,8 +360,8 @@
 /* The sweep: one band of gold with a red leading edge crosses the room, then
    the room rests. Fires on arrival, then on a long, unhurried cycle. */
 .la-l--ultra-sweep > i {
-  top: -40vh;
-  bottom: -40vh;
+  top: calc(-40 * var(--vhu, 1vh));
+  bottom: calc(-40 * var(--vhu, 1vh));
   left: 0;
   width: 34vw;
   rotate: 18deg;
@@ -466,11 +466,11 @@
   to { transform: translateX(-2.2vw); }
 }
 @keyframes la-wander {
-  0% { transform: translate(0.9vh, 0); }
-  25% { transform: translate(0, 0.9vh); }
-  50% { transform: translate(-0.9vh, 0); }
-  75% { transform: translate(0, -0.9vh); }
-  100% { transform: translate(0.9vh, 0); }
+  0% { transform: translate(calc(0.9 * var(--vhu, 1vh)), 0); }
+  25% { transform: translate(0, calc(0.9 * var(--vhu, 1vh))); }
+  50% { transform: translate(calc(-0.9 * var(--vhu, 1vh)), 0); }
+  75% { transform: translate(0, calc(-0.9 * var(--vhu, 1vh))); }
+  100% { transform: translate(calc(0.9 * var(--vhu, 1vh)), 0); }
 }
 @keyframes la-sweep {
   0% { translate: -60vw 0; }
