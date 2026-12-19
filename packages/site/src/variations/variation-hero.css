@@ -64,6 +64,37 @@ body.vh-hero-page {
   --vh-t: 1;
 }
 
+/* ── The hero's own height unit ─────────────────────────────────────────────
+   Every vertical measure in the hero is written as `calc(N * var(--vhu, 1vh))`
+   rather than `Nvh`. Why: the root is `position: fixed; inset: 0`, so it is as
+   tall as the VISIBLE viewport — but mobile Chrome and Safari resolve `vh`
+   against the LARGEST viewport (toolbars retracted). The page never scrolls, so
+   the toolbars never retract, and on Android Chrome with the top address bar
+   plus the bottom toolbar the two disagree by ~110px: the wordmark slid up
+   under the nav and the CTA stack sank into the bottom edge.
+
+   `--vhu` is the root's own 1%: `cqh` against the root as a size container
+   (exact, whatever the browser chrome does), then `dvh` (tracks the toolbars),
+   then plain `vh` (old engines; same as before). On desktop all three are the
+   same number, so nothing there moves. Outside the hero the fallback in every
+   `var(--vhu, 1vh)` keeps shared CSS (the atmosphere) on plain `vh`.
+   Keep `.vha` free of nested size containers — `cqh` resolves against the
+   nearest one. */
+.vha {
+  container-type: size;
+  --vhu: 1vh;
+}
+@supports (height: 1dvh) {
+  .vha {
+    --vhu: 1dvh;
+  }
+}
+@supports (height: 1cqh) {
+  .vha {
+    --vhu: 1cqh;
+  }
+}
+
 .vha a,
 .vhb a {
   color: inherit;
@@ -408,7 +439,7 @@ body.vh-hero-page {
 .vha-ctawrap {
   position: absolute;
   left: 50%;
-  bottom: 7vh;
+  bottom: calc(7 * var(--vhu, 1vh));
   translate: -50% 0;
   width: min(90vw, 660px);
   z-index: 50;
@@ -595,7 +626,7 @@ body.vh-hero-page {
   /* Keep the wordmark monumental — oversized by design (the figure and the
      headline both dominate the page; N13 direction). Viewport height still
      wins on ultrawide so it does not become a wall over the face. */
-  font-size: min(26vw, 34vh, 50rem);
+  font-size: min(26vw, calc(34 * var(--vhu, 1vh)), 50rem);
   line-height: 0.8;
   letter-spacing: -0.01em;
 }
@@ -636,7 +667,7 @@ body.vh-hero-page {
   translate: 0 -50%;
   font-family: Archivo, sans-serif;
   font-variation-settings: 'wdth' 125, 'wght' 900;
-  font-size: min(24vw, 32vh, 44rem);
+  font-size: min(24vw, calc(32 * var(--vhu, 1vh)), 44rem);
   line-height: 0.78;
   letter-spacing: -0.02em;
   transition: transform calc(500ms * var(--vh-t)) cubic-bezier(0.16, 1, 0.3, 1), opacity calc(120ms * var(--vh-t)) linear;
@@ -656,7 +687,7 @@ body.vh-hero-page {
 /* ── Hero B · Guillotine — edge-to-edge, frame-cropped ──────────────────── */
 .vhb-rail {
   position: absolute;
-  top: 24vh;
+  top: calc(24 * var(--vhu, 1vh));
   font-size: 10px;
   letter-spacing: 0.34em;
   writing-mode: vertical-rl;
@@ -699,7 +730,7 @@ body.vh-hero-page {
 .vhb-hell {
   left: 8vw;
   right: 8vw;
-  bottom: -2vh;
+  bottom: calc(-2 * var(--vhu, 1vh));
   font-family: 'Big Shoulders Display', Archivo, sans-serif;
   font-weight: 900;
   font-size: 30vw;
@@ -712,7 +743,7 @@ body.vh-hero-page {
 .vhb-ultra {
   left: 8.4vw;
   right: 8.4vw;
-  bottom: 6vh;
+  bottom: calc(6 * var(--vhu, 1vh));
   font-family: Archivo, sans-serif;
   font-variation-settings: 'wdth' 100, 'wght' 600;
   font-size: clamp(11px, 1.3vw, 18px);
@@ -925,7 +956,7 @@ body.vh-hero-page {
 .vha-bare-toggle {
   position: fixed;
   right: 2.2vw;
-  bottom: 2.4vh;
+  bottom: calc(2.4 * var(--vhu, 1vh));
   z-index: 45;
   width: 34px;
   height: 34px;
@@ -988,7 +1019,7 @@ body.vh-hero-page {
     /* Shift the pair much higher up the screen — bottom:0 (base) pinned
        them to the very bottom, reading low relative to her now-smaller
        mobile figure and her higher face-anchored framing. */
-    bottom: 30vh;
+    bottom: calc(30 * var(--vhu, 1vh));
   }
   /* Spread further apart than the desktop 2%/2% — at mobile's narrower
      width that gap read as crowding the figure rather than flanking her.
@@ -1029,7 +1060,7 @@ body.vh-hero-page {
    ───────────────────────────────────────────────────────────────────────── */
 @media (max-width: 640px) {
   .vha-typewrap {
-    --vha-type-up: 73vh;
+    --vha-type-up: calc(73 * var(--vhu, 1vh));
     --vha-word-scale: 1.3;
   }
   /* Oversized, no left/right margin — cropping at the edges is the point
@@ -1049,7 +1080,7 @@ body.vh-hero-page {
   .vha-word--zero {
     font-family: Archivo, sans-serif;
     font-variation-settings: 'wdth' 125, 'wght' 900;
-    font-size: min(24vw, 32vh, 44rem);
+    font-size: min(24vw, calc(32 * var(--vhu, 1vh)), 44rem);
     line-height: 0.78;
     letter-spacing: -0.02em;
   }
@@ -1380,7 +1411,7 @@ a.vha-cta-mini:hover,
      needs and the centre column from her crown to her collar left empty. */
   .vha-ctawrap--flank .vha-cta {
     position: absolute;
-    top: 20vh;
+    top: calc(20 * var(--vhu, 1vh));
     align-items: flex-start;
   }
   /* Equal widths, both BLEEDING to the frame edge and carrying their margin as
@@ -1403,7 +1434,7 @@ a.vha-cta-mini:hover,
   .vha-ctawrap--flank .vha-ladderband {
     position: absolute;
     left: 50%;
-    bottom: 30vh;
+    bottom: calc(30 * var(--vhu, 1vh));
     translate: -50% 0;
     width: min(72vw, 880px);
     text-align: center;
@@ -1436,7 +1467,7 @@ a.vha-cta-mini:hover,
      only ordering where the scrim covers the figure, the wordmark reads on the
      scrim, and the interface plates at z-index 8 still read on the wordmark. */
   .vha-typewrap--base {
-    --vha-type-up: 1vh;
+    --vha-type-up: calc(1 * var(--vhu, 1vh));
     --vha-word-scale: 0.66;
     z-index: 6;
   }
@@ -1448,8 +1479,8 @@ a.vha-cta-mini:hover,
     position: absolute;
     left: 0;
     right: 0;
-    bottom: calc(-3vh - var(--vha-type-up));
-    height: 52vh;
+    bottom: calc(calc(-3 * var(--vhu, 1vh)) - var(--vha-type-up));
+    height: calc(52 * var(--vhu, 1vh));
     z-index: -1;
     background: linear-gradient(to top, var(--vha-bg) 30%, var(--vha-bg-soft) 62%, var(--vha-bg-none) 100%);
     pointer-events: none;
@@ -1480,7 +1511,7 @@ a.vha-cta-mini:hover,
     opacity 440ms linear;
 }
 .vha--focus .vha-typewrap {
-  transform: translateY(24vh);
+  transform: translateY(calc(24 * var(--vhu, 1vh)));
   opacity: 0;
   pointer-events: none;
 }
@@ -1504,5 +1535,80 @@ a.vha-cta-mini:hover,
   .vha-live {
     left: 16px;
     padding: 8px 11px;
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Mobile vertical calibration (Act 5 / the ladder).
+   Measured against the hero's own height (`--vhu`, see the top of this file),
+   so it holds with Android Chrome's top + bottom toolbars expanded or
+   collapsed and under iOS Safari's bars alike. No device offsets: every number
+   is a share of the visible height, a floor tied to the nav row's own geometry,
+   or a safe-area inset (0 unless the page ever opts into viewport-fit=cover).
+   ───────────────────────────────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .vha {
+    /* The nav row: 16px inset + 44px touch target (.vha-skip above), plus a
+       breathing gap. The wordmark never rises into it. */
+    --vha-nav-clear: calc(16px + 44px + 20px + env(safe-area-inset-top, 0px));
+    /* One bottom inset shared by the CTA stack and the artwork toggle, so the
+       last button and the corner control sit on the same line. */
+    --vha-base: calc(max(20px, calc(4.5 * var(--vhu, 1vh))) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* Upper composition: a touch lower than before (box bottom at 73% of the
+     height from the base, was 76%), and never higher than the nav floor. The
+     floor term is the visible height minus the clearance minus ~0.95 of the
+     word's font size — the in-flow box (0.8em) plus the part of the 1.3×
+     scaled word that overhangs it. Font size here mirrors `.vha-word`. */
+  .vha-typewrap {
+    --vha-type-fs: min(26vw, calc(34 * var(--vhu, 1vh)), 50rem);
+    --vha-type-bottom: min(
+      calc(73 * var(--vhu, 1vh)),
+      calc(100 * var(--vhu, 1vh) - var(--vha-nav-clear) - 0.95 * var(--vha-type-fs))
+    );
+  }
+
+  /* Bottom composition: the stack's legibility scrim now runs all the way to
+     the screen edge (padding instead of an offset), so the strip under
+     "Choose your harness" reads as the poster's grounded base rather than a
+     gap with a hard-cropped wordmark copy in it. */
+  .vha-ctawrap {
+    bottom: 0;
+    padding-bottom: var(--vha-base);
+  }
+  .vha-bare-toggle {
+    bottom: var(--vha-base);
+    /* Above the stack (z 50): its scrim box now reaches this corner. */
+    z-index: 55;
+  }
+}
+
+/* Short phones (visible hero under ~700px tall: a 360-class phone with both
+   Chrome toolbars out). The stack is fixed-height type and controls, so on a
+   short hero it climbs toward her face. Queried against the hero box itself —
+   the root is the size container — so it follows the toolbars, not a device.
+   Spacing only: every control keeps its size and touch target. */
+@container (max-width: 640px) and (max-height: 700px) {
+  .vha-ctawrap {
+    padding-top: 14px;
+  }
+  .vha-chiprow {
+    margin-bottom: 6px;
+  }
+  .vha-rungrow {
+    margin-bottom: 8px;
+  }
+  .vha-cta {
+    gap: 5px;
+  }
+  .vha-cta-term {
+    margin-top: 4px;
+  }
+  .vha-cta-termline {
+    padding-block: 3px;
+  }
+  .vha-cta-row {
+    margin-top: 6px;
   }
 }
