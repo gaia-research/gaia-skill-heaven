@@ -26150,6 +26150,17 @@ async function resolveArborForIndex(resolved, options = {}) {
       readPath: resolved.readPath ?? "explicit-source"
     };
   }
+  const pinned = env.ARBOR_PUBLICATION_PATH?.trim();
+  if (pinned) {
+    const publication = await readArborPublicationDir(pinned);
+    if (publication.state !== "unavailable" || publication.problems.length > 0) {
+      return {
+        publication,
+        identity: { context: null, problem: null, sha256: null },
+        readPath: "explicit-source"
+      };
+    }
+  }
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(env);
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
