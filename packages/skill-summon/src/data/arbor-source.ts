@@ -537,6 +537,23 @@ export async function resolveArborForIndex(
     };
   }
 
+  // An operator-pinned publication (ARBOR_PUBLICATION_PATH) wins over the
+  // live -> local -> cache -> bundled order, as it already does for
+  // non-canonical sources. Without this the live Tree answered first and an
+  // explicit (even an empty) publication was silently ignored (#318). A path
+  // with nothing at it still falls through, exactly like before.
+  const pinned = env.ARBOR_PUBLICATION_PATH?.trim();
+  if (pinned) {
+    const publication = await readArborPublicationDir(pinned);
+    if (publication.state !== "unavailable" || publication.problems.length > 0) {
+      return {
+        publication,
+        identity: { context: null, problem: null, sha256: null },
+        readPath: "explicit-source",
+      };
+    }
+  }
+
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(env);
   const now = options.now ?? (() => new Date());
