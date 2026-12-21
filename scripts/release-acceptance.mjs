@@ -16,11 +16,13 @@
 //            strict MCP allowlist admits exactly one skill-summon server,
 //            explicit permission flags win, a configured defaultMode is the
 //            ONLY thing inherited, malformed settings fail loudly
-//   phase 4  the installed MCP bundle over stdio, no model: exact tool allowlist
-//            (["summon", "campaign"]), neutral server/tool/command text, Arbor
-//            cache = 22 subjects (the governed INCONCLUSIVE record + 21 seed
-//            subjects) and 3 declared edges, and ranking/refusal identical with
-//            or without it
+//   phase 4  the installed MCP bundle over stdio, no model, against a local
+//            Tree that publishes nothing (so the bundled snapshot is the read
+//            path, not whatever gaiaskilltree.com serves today — #318): exact
+//            tool allowlist (["summon", "campaign"]), neutral server/tool/command
+//            text, the Arbor cache loaded with exactly the subjects and edges the
+//            installed data/arbor holds (the governed INCONCLUSIVE record + seed
+//            subjects), and ranking/refusal identical with or without it
 //   phase 5  live Claude Code sessions through the installed claude-zero:
 //            exact MCP tool allowlist (summon and campaign), synthetic ambient
 //            MCP / skill / project settings absent, one harmless summon returns a
@@ -46,6 +48,7 @@ import { createHash } from "node:crypto";
 import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -122,6 +125,37 @@ export function toolCalls(events) {
 export function authorityHits(text, list) {
   const haystack = String(text).toLowerCase();
   return list.filter((phrase) => haystack.includes(phrase.toLowerCase()));
+}
+
+/**
+ * Environment that pins the MCP server's Tree reads to the BUNDLED snapshot.
+ *
+ * The server reads the canonical Tree live first (live → local Tree → persisted
+ * cache → bundled), and `ARBOR_PUBLICATION_PATH` is honoured only at the bundled
+ * step. Phase 4 asserts facts about the installed cache, so it points both the
+ * corpus source and the canonical Tree base at a local Tree that publishes
+ * nothing, and gives the server an empty payload cache. Otherwise the checks read
+ * whatever gaiaskilltree.com serves on the day and the empty-publication control
+ * is silently bypassed (#318).
+ */
+export function bundledTreeEnv(nullTreeUrl, cacheDir) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(nullTreeUrl)) {
+    throw new Error(`bundledTreeEnv: expected a loopback Tree URL, got ${nullTreeUrl}`);
+  }
+  if (!cacheDir) throw new Error("bundledTreeEnv: a fresh cache directory is required");
+  return {
+    SKILL_SOURCE: nullTreeUrl,
+    GAIASKILLTREE_BASE_URL: nullTreeUrl,
+    SKILL_SUMMON_CACHE_DIR: cacheDir,
+    SKILL_TREE_LOCAL_PATH: "",
+  };
+}
+
+/** Subject and edge counts of an Arbor publication directory, read from its own files. */
+export function arborPublicationCounts(dir) {
+  const index = JSON.parse(readFileSync(join(dir, "runtime", "index.json"), "utf8"));
+  const edges = JSON.parse(readFileSync(join(dir, "edges.json"), "utf8"));
+  return { subjects: index.subjects.length, edges: edges.edges.length };
 }
 
 export function sha256(buffer) {
@@ -370,9 +404,19 @@ async function main() {
   // Owner ruling (#210/#211): "Hell armed" is excused in the Hell surfaces only.
   const hellContractOnly = (name, text) => (/hell/.test(name) ? text.replace(HELL_ARMED_FORMS, " ") : text);
 
+  // A local Tree that publishes nothing: every read 404s, so the server falls
+  // through to the installed snapshot for both the corpus and Arbor (#318).
+  const nullTree = createServer((_request, response) => {
+    response.writeHead(404, { "content-type": "text/plain" });
+    response.end("not published");
+  });
+  await new Promise((resolve) => nullTree.listen(0, "127.0.0.1", resolve));
+  nullTree.unref(); // never keeps the script alive if a phase-4 call throws
+  const nullTreeUrl = `http://127.0.0.1:${nullTree.address().port}`;
+  const pinnedEnv = bundledTreeEnv(nullTreeUrl, mkdtempSync(join(work, "summon-cache-")));
   const callServer = async (envExtra, calls) => {
     const child = spawn("node", [installedBundle], {
-      env: { ...isolated, SKILL_SOURCE: "https://gaiaskilltree.com", ...envExtra },
+      env: { ...isolated, ...pinnedEnv, ...envExtra },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let buffer = "";
@@ -453,10 +497,23 @@ async function main() {
   check("the preview result carries no authority phrase (provenance wording excepted)", authorityHits(cardText, previewList).length === 0, authorityHits(cardText, previewList).join(", "));
   check("composition is relevance-only and selection is unchanged", structured?.composition?.mode === "relevance-only" && structured?.composition?.selectionChanged === false);
   check(
-    "Arbor publication cache loaded with the 22 subjects and 3 declared edges",
-    structured?.arbor?.publicationState === "loaded" &&
-      structured?.arbor?.subjectsPublished === 22 &&
-      structured?.composition?.publication?.edgesPublished === 3,
+    "the corpus and Arbor were read from the installed snapshot, not the live Tree",
+    structured?.ranking?.readPath === "bundled-last-resort",
+    JSON.stringify(structured?.ranking?.readPath),
+  );
+  let installedArbor = { subjects: -1, edges: -1 };
+  try {
+    installedArbor = arborPublicationCounts(join(installPath ?? "", "data", "arbor"));
+  } catch (error) {
+    fact("installed Arbor publication unreadable", String(error?.message ?? error));
+  }
+  fact("installed Arbor publication", `${installedArbor.subjects} subjects, ${installedArbor.edges} edges`);
+  check(
+    `Arbor publication cache loaded with the installed ${installedArbor.subjects} subjects and ${installedArbor.edges} declared edges`,
+    installedArbor.subjects > 0 &&
+      structured?.arbor?.publicationState === "loaded" &&
+      structured?.arbor?.subjectsPublished === installedArbor.subjects &&
+      structured?.composition?.publication?.edgesPublished === installedArbor.edges,
     JSON.stringify({ state: structured?.arbor?.publicationState, subjects: structured?.arbor?.subjectsPublished, edges: structured?.composition?.publication?.edgesPublished }),
   );
   const candidate = (structured?.previewed ?? []).find((entry) => entry?.id === "obra/receiving-code-review");
@@ -524,7 +581,9 @@ async function main() {
       previewed: (s.previewed ?? []).map(({ arbor: _arbor, ...rest }) => rest),
     };
   };
+  nullTree.close();
   const withoutStructured = without.results[1]?.result?.structuredContent;
+  check("control: read from the installed snapshot path too", withoutStructured?.ranking?.readPath === "bundled-last-resort", JSON.stringify(withoutStructured?.ranking?.readPath));
   check("control: the empty publication really has no governed record", withoutStructured?.arbor?.subjectsPublished === 0, JSON.stringify(withoutStructured?.arbor?.subjectsPublished));
   check("ranking is IDENTICAL with and without the Arbor record", JSON.stringify(shape(hit)) === JSON.stringify(shape(without.results[1]?.result)));
   check("refusal is IDENTICAL with and without the Arbor record", JSON.stringify(shape(withRecord.results[2]?.result)) === JSON.stringify(shape(without.results[2]?.result)));
