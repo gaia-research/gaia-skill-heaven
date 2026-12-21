@@ -64,7 +64,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: '1.5.0' # pinned; kept equal to the pi version in docs/evidence/linux-41/PROBE.md by test/compat-matrix.test.ts
+          - version: '1.10.0' # pinned; kept equal to the pi version in docs/evidence/harness-reprobe-2026-12-21/PROBE.md by test/compat-matrix.test.ts
             pinned: true
           - version: 'latest'
             pinned: false
@@ -92,7 +92,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: '0.166.0' # pinned; kept equal to the codex version in docs/evidence/linux-41/PROBE.md by test/compat-matrix.test.ts
+          - version: '0.179.0' # pinned; kept equal to the codex version in docs/evidence/harness-reprobe-2026-12-21/PROBE.md by test/compat-matrix.test.ts
             pinned: true
           - version: 'latest'
             pinned: false
@@ -120,7 +120,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: '1.0.77' # pinned; the version in packages/grok-zero/PROBE.md, installed from npm and observed on Linux 2026-11-06
+          - version: '1.0.116' # pinned; installed from npm and re-probed on Linux 2026-12-21 (docs/evidence/harness-reprobe-2026-12-21/PROBE.md); the older packages/grok-zero/PROBE.md session cells are at 1.0.77
             pinned: true
           - version: 'latest'
             pinned: false
