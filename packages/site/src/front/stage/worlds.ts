@@ -1,0 +1,97 @@
+import type { SurfaceId } from '../../product'
+import type { Vec3 } from './math'
+
+/**
+ * The four worlds, always described un-inverted.
+ *
+ * Hell is a photographic negative: its palette below is the Heaven side of the
+ * picture, and the last pass of the stage inverts the whole frame (ground
+ * #0b0d11 becomes the paper #f4f2ee). Nothing is ever inverted twice.
+ */
+export interface World {
+  ground: Vec3
+  /** the light that comes off her */
+  key: Vec3
+  glow: number
+  /** thin streaks of light sliding up past her: the fall */
+  streaks: number
+  /** wide, slow columns of light */
+  shafts: number
+  word: Vec3
+  /** the colour the letters sink into, away from her light */
+  wordDeep: Vec3
+  /** how much of the word is still visible far from her light */
+  wordFloor: number
+  invert: 0 | 1
+  bloom: number
+  /** still water under her: 0 none, 1 mirror */
+  water: number
+  /** facets of the glass from shadow to spark */
+  glass: readonly [Vec3, Vec3, Vec3, Vec3, Vec3]
+}
+
+const hex = (h: string): Vec3 => [
+  parseInt(h.slice(1, 3), 16) / 255,
+  parseInt(h.slice(3, 5), 16) / 255,
+  parseInt(h.slice(5, 7), 16) / 255,
+]
+
+export const WORLDS: Record<SurfaceId, World> = {
+  zero: {
+    ground: hex('#050608'),
+    key: hex('#4d7f96'),
+    glow: 0.34,
+    streaks: 0,
+    shafts: 0.12,
+    word: hex('#c9d4da'),
+    wordDeep: hex('#1f3946'),
+    wordFloor: 0.16,
+    invert: 0,
+    bloom: 0.55,
+    water: 1,
+    glass: [hex('#070a10'), hex('#1c3a4a'), hex('#37d6e0'), hex('#a9c3cf'), hex('#ffffff')],
+  },
+  heaven: {
+    ground: hex('#05060b'),
+    key: hex('#4a7dff'),
+    glow: 0.62,
+    streaks: 0.5,
+    shafts: 0.5,
+    word: hex('#eef3ff'),
+    wordDeep: hex('#1d3fae'),
+    wordFloor: 0.2,
+    invert: 0,
+    bloom: 0.8,
+    water: 0,
+    glass: [hex('#060a1e'), hex('#1c4ee7'), hex('#1ecff9'), hex('#c79bf6'), hex('#ffffff')],
+  },
+  hell: {
+    ground: hex('#0b0d11'),
+    key: hex('#2f8ed8'),
+    glow: 0.4,
+    streaks: 0.7,
+    shafts: 0.2,
+    word: hex('#f2f6ff'),
+    wordDeep: hex('#f2f6ff'),
+    wordFloor: 1,
+    invert: 1,
+    bloom: 0.5,
+    water: 0,
+    // complements: inverted they become violet, cyan, magenta and yellow, the breaks of the Hell master
+    glass: [hex('#0c0a08'), hex('#c5e04f'), hex('#c72f12'), hex('#0a9a3c'), hex('#0418a8')],
+  },
+  ultra: {
+    ground: hex('#070503'),
+    key: hex('#e0a43c'),
+    glow: 0.6,
+    streaks: 0.45,
+    shafts: 0.4,
+    word: hex('#fff3d6'),
+    wordDeep: hex('#8a5514'),
+    wordFloor: 0.2,
+    invert: 0,
+    bloom: 0.8,
+    water: 0,
+    glass: [hex('#0d0720'), hex('#5a43d6'), hex('#ffb52e'), hex('#ffd98a'), hex('#fffdf4')],
+  },
+}

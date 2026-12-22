@@ -1,0 +1,246 @@
+import type { RungId, SurfaceId } from '../../product'
+import {
+  approach, axisAngle, clamp, cross, lerp, mixQuat, mulQuat, normalize, seeded, smooth, sub,
+  type Quat, type Vec3,
+} from './math'
+
+/**
+ * The glass. Canon: Lucy's wings are separate floating shards, never a solid
+ * wing. Here the shards also draw the reading: the further along the line, the
+ * more glass is in the air and the wider it travels. The picture never carries
+ * a number, because a rung never does.
+ */
+
+/** Most shards alive at once, on any rung. */
+export const MAX_SHARDS = 60
+
+/** How much glass each rung puts in the air. */
+export const SHARDS_AT: Record<RungId, number> = {
+  zero: 0, low: 13, med: 22, high: 34, xhigh: 47, max: 60, ultra: 34,
+}
+
+/* ------------------------------------------------------------------ shape */
+
+/** Floats per vertex: position 3, normal 3, corner 3, facet 1, rim 1. */
+export const VERTEX_FLOATS = 11
+
+/** One cut crystal: a long kite with a bevelled face on both sides. Flat normals, one random value per facet. */
+export function shardMesh(seed: number): Float32Array {
+  const rnd = seeded(seed)
+  const j = (k: number) => (rnd() - 0.5) * k
+  const w = 0.24 + rnd() * 0.1
+  const waist = 0.05 + rnd() * 0.22
+  const outline: Vec3[] = [
+    [0, 1, 0],
+    [w * 0.58 + j(0.03), 0.52 + j(0.1), 0],
+    [w, waist, 0],
+    [w * 0.6 + j(0.04), -0.42 + j(0.12), 0],
+    [0, -1, 0],
+    [-w * 0.52 + j(0.04), -0.5 + j(0.12), 0],
+    [-w * (0.86 + rnd() * 0.2), waist + j(0.16), 0],
+    [-w * 0.5 + j(0.03), 0.56 + j(0.1), 0],
+  ]
+  const out: number[] = []
+  const face = (a: Vec3, b: Vec3, c: Vec3, rims: Vec3) => {
+    const n = normalize(cross(sub(b, a), sub(c, a)))
+    const r = rnd()
+    ;[a, b, c].forEach((p, i) => {
+      out.push(...p, ...n, i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0, r, rims[i]!)
+    })
+  }
+  for (const side of [1, -1]) {
+    const depth = 0.13 + rnd() * 0.05
+    const table = outline.map(
+      (p): Vec3 => [p[0] * (0.42 + j(0.16)), p[1] * (0.6 + j(0.14)), side * (depth + j(0.05))],
+    )
+    const heart: Vec3 = [j(0.06), waist + j(0.24), side * (depth + 0.03)]
+    outline.forEach((a, i) => {
+      const k = (i + 1) % outline.length
+      const b = outline[k]!
+      const ta = table[i]!
+      const tb = table[k]!
+      if (side > 0) {
+        face(a, ta, b, [0, 1, 0])
+        face(b, ta, tb, [0, 1, 1])
+        face(heart, tb, ta, [1, 1, 1])
+      } else {
+        face(a, b, ta, [0, 0, 1])
+        face(b, tb, ta, [0, 1, 1])
+        face(heart, ta, tb, [1, 1, 1])
+      }
+    })
+  }
+  return new Float32Array(out)
+}
+
+/* ------------------------------------------------------------------ motion */
+
+/** Floats per instance: position 3, turn 4, size 1, seed 1, soft 1. */
+export const INSTANCE_FLOATS = 10
+
+interface Shard {
+  angle: number
+  phase: number
+  size: number
+  axis: Vec3
+  spin: number
+  row: number
+  seed: number
+  /** in front of her, or behind */
+  front: boolean
+  /** a large one right at the lens, out of focus */
+  lens: boolean
+}
+
+interface Pose {
+  p: [number, number, number]
+  q: Quat
+  s: number
+}
+
+const GOLDEN = Math.PI * (3 - Math.sqrt(5))
+
+export function makeShards(count = MAX_SHARDS, seed = 7): Shard[] {
+  const rnd = seeded(seed)
+  return Array.from({ length: count }, (_, i) => {
+    const lens = i === 5 || i === 11 || i === 27
+    return {
+      angle: i * GOLDEN,
+      phase: rnd(),
+      size: 0.09 + Math.pow(rnd(), 2.2) * 0.2,
+      axis: normalize([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]),
+      spin: 0.25 + rnd() * 0.7,
+      row: i % 3,
+      seed: rnd(),
+      front: lens || i % 4 === 1,
+      lens,
+    }
+  })
+}
+
+/** Points the long side of a shard along `angle` (0 = right, counter-clockwise). */
+const along = (angle: number): Quat => axisAngle([0, 0, 1], angle - Math.PI / 2)
+
+export interface GlassScene {
+  /** seconds */
+  t: number
+  /** half-width of the picture when its half-height is 1 */
+  aspect: number
+  /** what the glass gathers around, in picture units */
+  focus: readonly [number, number]
+  /** seconds since this world arrived */
+  since?: number
+}
+
+/** Where a shard belongs in each world. */
+export function poseIn(surface: SurfaceId, s: Shard, i: number, { t, aspect, focus, since = 1e3 }: GlassScene): Pose {
+  const wide = Math.min(1.35, Math.max(0.62, aspect * 0.92))
+  if (s.lens && surface !== 'zero') {
+    const side = s.phase > 0.5 ? 1 : -1
+    const y = Math.sin(t * 0.11 + s.phase * 9) * 0.3 + (s.row - 1) * 0.72
+    return {
+      p: [side * aspect * (0.92 + 0.12 * s.seed), y, 0.9],
+      q: mulQuat(along(side * 0.5 + 1.4 + Math.sin(t * 0.13 + s.phase * 6) * 0.2), axisAngle([0, 1, 0], t * 0.12 + s.phase * 6)),
+      s: 0.42 + s.seed * 0.2,
+    }
+  }
+  switch (surface) {
+    case 'zero':
+      // the air is empty: what was there sinks below the water line
+      return { p: [Math.cos(s.angle) * wide, -1.7, 0], q: along(-Math.PI / 2), s: 0 }
+    case 'heaven': {
+      // Order. Every shard keeps its lane and points at the one thing being summoned.
+      const lane = Math.round((s.angle / (Math.PI * 2)) * 14) / 14
+      const a = lane * Math.PI * 2 + 0.22
+      const f = (s.phase + t * 0.03) % 1
+      const r = lerp(1.75, 0.5, Math.pow(f, 0.85))
+      return {
+        p: [focus[0] + Math.cos(a) * r * wide, focus[1] + Math.sin(a) * r, s.front ? 0.32 : -0.35],
+        q: mulQuat(along(a + Math.PI), axisAngle([0, 1, 0], 0.55 + 0.35 * Math.sin(t * 0.4 + s.phase * 7))),
+        s: s.size * (0.7 + 0.5 * s.seed) * Math.pow(Math.sin(Math.PI * clamp(f, 0.001, 0.999)), 0.55),
+      }
+    }
+    case 'hell': {
+      // Everything at once. It bursts from the cut, opens outward and never comes back.
+      const f = (s.phase * 0.5 + 0.24 * (1 - Math.exp(-2.4 * since)) + since * (0.05 + 0.045 * s.seed)) % 1
+      const r = lerp(0.18, 2.3, Math.pow(f, 1.2))
+      const a = s.angle + 0.5 * Math.sin(t * 0.2 + s.seed * 20)
+      return {
+        p: [focus[0] * 0.6 + Math.cos(a) * r * wide, focus[1] * 0.6 + Math.sin(a) * r, (s.front ? 0.5 : -0.3) * f],
+        q: mulQuat(axisAngle(s.axis, t * s.spin * 1.6 + s.phase * 6), along(a)),
+        s: s.size * (0.75 + 0.95 * f) * smooth(0, 0.12, f),
+      }
+    }
+    case 'ultra': {
+      // The crown: two fans held perfectly still by a slow breath.
+      const side = i % 2 ? 1 : -1
+      const u = ((i >> 1) * 0.381966 + 0.13 * s.seed) % 1
+      const a = Math.PI / 2 - side * lerp(0.5, 1.72, u) - side * 0.03 * Math.sin(t * 0.5 + u * 5)
+      const r = 0.62 + s.row * 0.36 + 0.03 * Math.sin(t * 0.7 + s.row)
+      return {
+        p: [focus[0] + Math.cos(a) * r * wide * 1.05, focus[1] + Math.sin(a) * r + 0.04, s.front ? 0.2 : -0.35],
+        q: mulQuat(along(a), axisAngle([0, 1, 0], 0.4 * Math.sin(t * 0.33 + s.phase * 6))),
+        s: s.size * (1.15 - 0.16 * s.row),
+      }
+    }
+  }
+}
+
+/**
+ * Moves every shard from wherever it is to where the current world wants it.
+ * A change of world can arrive at any time: the present pose is always the
+ * starting point, so nothing jumps when a visitor changes their mind mid-air.
+ */
+export class Glass {
+  readonly shards: Shard[]
+  readonly data: Float32Array
+  private now: Pose[]
+  private from: Pose[]
+  private live: number[]
+  private surface: SurfaceId = 'zero'
+  private since = 1e3
+  private target = 0
+
+  constructor(count = MAX_SHARDS) {
+    this.shards = makeShards(count)
+    this.data = new Float32Array(count * INSTANCE_FLOATS)
+    this.now = this.shards.map(() => ({ p: [0, -2, 0], q: [0, 0, 0, 1], s: 0 }))
+    this.from = this.now.map((p) => ({ ...p }))
+    this.live = this.shards.map(() => 0)
+  }
+
+  go(surface: SurfaceId, rung: RungId): void {
+    this.target = SHARDS_AT[rung]
+    if (surface === this.surface) return
+    this.surface = surface
+    this.since = 0
+    this.from = this.now.map((p) => ({ p: [...p.p], q: p.q, s: p.s }))
+  }
+
+  /** Jump straight to the settled picture. */
+  settle(scene: GlassScene): void {
+    this.since = 1e3
+    this.live = this.shards.map((_, i) => (i < this.target ? 1 : 0))
+    this.step(0, scene)
+  }
+
+  step(dt: number, scene: GlassScene): void {
+    this.since += dt
+    const ease = approach(5, dt)
+    this.shards.forEach((s, i) => {
+      const live = (this.live[i] = lerp(this.live[i]!, i < this.target || s.lens && this.target > 0 ? 1 : 0, ease))
+      const want = poseIn(this.surface, s, i, { ...scene, since: this.since })
+      const from = this.from[i]!
+      // nearest to the cut moves first
+      const wait = 0.05 + 0.16 * Math.min(1, Math.hypot(from.p[0], from.p[1]) / 1.8)
+      const pace = this.surface === 'hell' ? 2.1 : this.surface === 'ultra' ? 1.7 : 1.15
+      const k = clamp((this.since - wait) * pace)
+      const b = 1 - Math.pow(1 - k, 4)
+      const pose = this.now[i]!
+      for (let a = 0; a < 3; a++) pose.p[a] = lerp(from.p[a]!, want.p[a]!, b)
+      pose.q = b >= 1 ? want.q : mixQuat(from.q, want.q, b)
+      pose.s = lerp(from.s, want.s * live, b)
+      this.data.set([...pose.p, ...pose.q, pose.s, s.seed, s.lens ? 1 : 0], i * INSTANCE_FLOATS)
+    })
+  }
+}
