@@ -108,7 +108,7 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 .tools button:hover { color: var(--accent); }
 
 /* she cuts the command in two */
-.order { position: fixed; z-index: 5; left: 0; right: 0; top: 15svh; display: grid; justify-items: center; pointer-events: none; }
+.order { position: fixed; z-index: 5; left: 0; right: 0; top: 12svh; display: grid; justify-items: center; pointer-events: none; }
 .order p { grid-area: 1 / 1; padding: 10px 24px; font-family: var(--sh-mono); font-size: clamp(16px, 2.3vw, 34px); color: #eaf6ff; white-space: nowrap; }
 .order i { margin-right: 0.6em; font-style: normal; color: #37d6e0; }
 .order u { display: inline-block; width: 0.55em; height: 1.05em; margin-left: 0.12em; vertical-align: -0.16em; background: currentColor; animation: caret 0.9s steps(2, jump-none) infinite; }

@@ -32,6 +32,8 @@ export interface Still {
   /** delivered already inverted (the v5 Hell master) */
   negative?: boolean
   sway: readonly Sway[]
+  /** which way her surface faces (red, green) and how near it is (blue): lets light and the pointer move over a drawing */
+  relief?: Lighter
 }
 
 export interface Lighter {

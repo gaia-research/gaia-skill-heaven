@@ -79,6 +79,7 @@ async function reel(src: string, signal: AbortSignal, tell: (got: number) => voi
 
 export interface Receiver {
   still(surface: SurfaceId, image: HTMLImageElement): void
+  relief(surface: SurfaceId, image: HTMLImageElement): void
   move(move: Move, data: ReelData): void
   loop(surface: SurfaceId, data: ReelData): void
 }
@@ -100,9 +101,11 @@ export async function loadOpening(
   signal: AbortSignal,
 ): Promise<void> {
   const moves = filmAllowed() && !film.aborted ? (pack.moves ?? []).filter(isOpening) : []
+  const shapes = ORDER.filter((s) => pack.stills[s].relief)
   const files: Lighter[] = [
     ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
     ...moves.map((m) => (small && m.small) || m),
+    ...shapes.map((s) => pack.stills[s].relief!),
   ]
   const add = tally(files.map((f) => f.bytes), tell)
   add(0, 0)
@@ -118,6 +121,16 @@ export async function loadOpening(
         if (!signal.aborted) to.move(m, data)
       } catch {
         // the opening will cut without it; the line still has to reach its end
+        add(i, files[i]!.bytes)
+      }
+    }),
+    ...shapes.map(async (surface, k) => {
+      const i = ORDER.length + moves.length + k
+      try {
+        const image = await still(files[i]!.src, signal, (got) => add(i, got))
+        if (!signal.aborted) to.relief(surface, image)
+      } catch {
+        // she is then lit exactly as painted
         add(i, files[i]!.bytes)
       }
     }),

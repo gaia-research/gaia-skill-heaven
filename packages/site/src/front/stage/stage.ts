@@ -72,6 +72,11 @@ interface Loaded {
   tex: WebGLTexture
 }
 
+interface Relief {
+  image: TexImageSource
+  tex: WebGLTexture
+}
+
 interface Kit {
   ground: Program
   glass: Program
@@ -118,6 +123,7 @@ export class Stage {
   private dpr = 1
   private glass = new Glass()
   private loaded = new Map<SurfaceId, Loaded>()
+  private reliefs = new Map<SurfaceId, Relief>()
   private moves = new Map<string, { reel: Reel; move: Move }>()
   private loops = new Map<SurfaceId, Reel>()
   private loopFrom = 0
@@ -211,6 +217,10 @@ export class Stage {
       l.tex = texture(gl, true)
       upload(gl, l.tex, l.image, true)
     }
+    for (const r of this.reliefs.values()) {
+      r.tex = texture(gl)
+      upload(gl, r.tex, r.image)
+    }
     for (const m of this.moves.values()) m.reel.forget(gl)
     for (const r of this.loops.values()) r.forget(gl)
     this.fresh()
@@ -238,10 +248,11 @@ export class Stage {
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored)
     this.free()
-    for (const l of this.loaded.values()) this.gl.deleteTexture(l.tex)
+    for (const l of [...this.loaded.values(), ...this.reliefs.values()]) this.gl.deleteTexture(l.tex)
     for (const m of this.moves.values()) m.reel.rest()
     for (const r of this.loops.values()) r.rest()
     this.loaded.clear()
+    this.reliefs.clear()
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
@@ -261,6 +272,15 @@ export class Stage {
     this.loaded.set(surface, { still, image, tex })
     // the first picture may arrive after the state was chosen
     if (surface === this.surface && !this.turn) this.look(1)
+  }
+
+  /** The shape under a drawing. Without it she is lit and framed exactly as painted. */
+  setRelief(surface: SurfaceId, image: TexImageSource): void {
+    const old = this.reliefs.get(surface)
+    if (old) this.gl.deleteTexture(old.tex)
+    const tex = texture(this.gl)
+    upload(this.gl, tex, image)
+    this.reliefs.set(surface, { image, tex })
   }
 
   addMove(move: Move, data: ReelData): void {
@@ -844,6 +864,7 @@ export class Stage {
     p.f('uPrism', this.surface === 'zero' ? 0.45 : 1)
     p.f('uFlash', flash)
     p.f('uGold', this.surface === 'ultra' ? 1 : 0)
+    this.shape(p, src, l.still, struck, invert)
     const root = new Float32Array(12)
     const flow = new Float32Array(12)
     l.still.sway.slice(0, 3).forEach((z, i) => {
@@ -856,6 +877,45 @@ export class Stage {
     p.tex('uTex', 0, src.tex)
     gl.bindVertexArray(kit.empty)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  /** What the relief needs: how far she leans, the lamp that follows the pointer, and the light of the parting worlds. */
+  private shape(p: Program, src: Source, still: Still, struck: number, invert: number): void {
+    const { turn: t, time: now } = this
+    const W = WORLDS[this.surface]
+    // a move is drawn frame by frame and carries its own light; a rest is close enough to its still
+    const relief = t?.film ? undefined : this.reliefs.get(this.surface)
+    p.f('uShape', relief ? 1 : 0)
+    p.f('uInvert', invert)
+    p.tex('uRelief', 1, relief?.tex ?? null)
+    const r = src.reel ? still.rect : { x: 0, y: 0, w: 1, h: 1 }
+    p.f('uReliefBox', r.x, r.y, r.w, r.h)
+    // without a pointer she still turns a little, and falling pushes her weight about
+    const calm = this.surface === 'zero' ? 0.4 : 1
+    p.f(
+      'uLean',
+      this.aim.x * 0.013 + Math.sin(now * 0.43) * 0.0045 * calm,
+      this.aim.y * 0.009 + Math.cos(now * 0.31) * 0.003 * calm + clamp(this.rush * 0.004, -0.012, 0.012),
+    )
+    const A = this.aspect
+    const idle = Math.abs(this.aim.x) + Math.abs(this.aim.y) < 0.02
+    p.f('uLamp', idle ? Math.sin(now * 0.37) * A * 0.9 : this.aim.x * A, idle ? 0.35 + Math.cos(now * 0.29) * 0.5 : -this.aim.y, 0.3)
+    const ink = invert ? W.glass[2].map((c) => 1 - c) : W.glass[2]
+    p.fv('uLampInk', 3, ink.map((c) => (c * 0.7 + 0.3) * 0.5))
+    p.fv('uEdge', 3, ink)
+    const lit = t && struck >= 0 && t.mode > 0
+    p.i('uMode', lit ? t.mode : 0)
+    if (!lit) {
+      p.f('uBlow', 0)
+      return
+    }
+    const since = struck - (t.soft ? 0 : CUT.impact)
+    // two worlds locking together are brightest when they meet; one bursting open, when it bursts
+    const shut = CUT.open * 0.82
+    p.f('uBlow', t.mode === 2 ? 0.5 + 1.3 * smooth(0.2 * shut, shut, since) * Math.exp(-Math.max(0, since - shut) * 5) : 1.7 * Math.exp(-struck * 2.4))
+    p.f('uOpen', parted(since, t.mode))
+    p.f('uReach', reach(t.cut, t.mode, A))
+    p.fv('uCut', 3, t.cut)
   }
 
   private slash(t: Turn, struck: number, edge: readonly number[]): void {

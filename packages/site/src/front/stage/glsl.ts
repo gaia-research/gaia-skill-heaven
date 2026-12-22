@@ -174,23 +174,27 @@ void main(){
 `
 
 export const FIGURE_VS = `${HEAD}
-uniform vec4 uBox; uniform float uRoll, uAspect; out vec2 vUv;
+uniform vec4 uBox; uniform float uRoll, uAspect; out vec2 vUv, vAt;
 void main(){
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
   vUv = vec2(q.x, 1. - q.y);
   vec2 p = (q * 2. - 1.) * uBox.zw;
   float s = sin(uRoll), c = cos(uRoll);
   p = vec2(p.x * c - p.y * s, p.x * s + p.y * c) + uBox.xy;
+  vAt = p;
   gl_Position = vec4(p / vec2(uAspect, 1.), 0., 1.);
 }
 `
 
 /**
  * Lucy. A still breathes: hair, collar and hem stream away from their roots and
- * light travels through her facets. Footage arrives as colour above its matte.
+ * light travels through her facets. Its relief lets her lean with the pointer
+ * and lets the light of the parting worlds pass over her body, in the two flat
+ * steps of a painted cel. Footage arrives as colour above its matte.
  */
-export const FIGURE_FS = `${HEAD}${NOISE}
-in vec2 vUv; out vec4 o;
+export const FIGURE_FS = `${HEAD}${NOISE}${PARTING}
+in vec2 vUv, vAt; out vec4 o;
+uniform sampler2D uRelief; uniform float uShape, uInvert, uBlow; uniform vec4 uReliefBox; uniform vec2 uLean; uniform vec3 uLamp, uLampInk, uEdge;
 uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold; uniform vec2 uAtlasMatte;
 uniform vec4 uRoot[3]; uniform vec4 uFlow[3];
 vec4 still(vec2 uv){
@@ -203,9 +207,39 @@ vec4 film(vec2 uv){
   float a = texture(uTex, vec2(uv.x * uAtlasMatte.x, uAtlasSplit + uv.y * uAtlasMatte.y)).r;
   return vec4(min(c, vec3(max(a, max(c.r, max(c.g, c.b))))), max(a, max(c.r, max(c.g, c.b)) * .9));
 }
+vec3 relief(vec2 uv){ return texture(uRelief, (uv - uReliefBox.xy) / uReliefBox.zw).rgb; }
+float cel(vec3 n, vec3 l){ float e = dot(n, normalize(l)); return ss(.5, .57, e) * .5 + ss(.8, .85, e) * .5; }
+/** Light added in the world the visitor sees, whichever side of the inversion she is painted on. */
+vec4 light(vec4 c, vec2 uv){
+  vec2 m = relief(uv).rg * 2. - 1.;
+  vec3 n = vec3(m, sqrt(max(.02, 1. - dot(m, m))));
+  vec3 u = c.a > 0. ? c.rgb / c.a : c.rgb;
+  if (uInvert > .5) u = 1. - u;
+  vec3 add = vec3(0.);
+  vec2 to = uLamp.xy - vAt;
+  add += uLampInk * cel(n, vec3(to, uLamp.z)) / (1. + 1.4 * dot(to, to));
+  if (uBlow > .003 && uMode > 0) {
+    vec2 q = vAt - uCut.xy, k = vec2(-sin(uCut.z), cos(uCut.z));
+    float d = dot(q, k), s = d < 0. ? -1. : 1., g = (uMode == 2 ? 1. - uOpen : uOpen) * uReach;
+    float side = abs(d) < g ? s : -s;
+    add += mix(uEdge, vec3(1.), .3) * cel(n, vec3(k * side, .28)) * exp(-abs(abs(d) - g) * 1.5) * uBlow;
+  }
+  // her skin keeps its own rose; cloth, hair and steel take the colour of the light
+  float skin = ss(.0, .07, u.r - u.g) * ss(.45, .75, u.r) * ss(-.12, .02, u.r - u.b);
+  u += add * (.16 + .84 * u) * ss(.55, .95, c.a) * (1. - .72 * skin);
+  u = min(u, 1.);
+  if (uInvert > .5) u = 1. - u;
+  return vec4(u * c.a, c.a);
+}
 void main(){
   vec2 uv = vUv;
-  if (uAtlas == 1) { o = film(uv); }
+  if (uShape > .5) {
+    // near parts travel further than far ones; a second look finds the surface now in front
+    float z = relief(uv).b;
+    z = mix(z, relief(uv - uLean * (z - .5)).b, .65);
+    uv -= uLean * (z - .5);
+  }
+  if (uAtlas == 1) { o = film(uv); if (uShape > .5) o = light(o, uv); }
   else {
     vec2 off = vec2(0.);
     for (int i = 0; i < 3; i++) {
@@ -224,7 +258,7 @@ void main(){
     vec3 u = c.a > 0. ? c.rgb / c.a : c.rgb;
     float l = dot(u, vec3(.3, .59, .11));
     float sat = max(u.r, max(u.g, u.b)) - min(u.r, min(u.g, u.b));
-    vec3 hue = .5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + l * 1.1 + noise(uv * vec2(13., 10.)) * .5 + uTime * .07));
+    vec3 hue = (.5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + l * 1.1 + noise(uv * vec2(13., 10.)) * .5 + uTime * .07))) * vec3(1., .86, 1.);
     float glass = ss(.16, .5, sat) * uPrism;
     u = mix(u, u * (.8 + .55 * hue), glass * .34);
     float sweep = pow(.5 + .5 * sin(dot(uv, vec2(5.5, 8.5)) - uTime * .85 + l * 5.), 10.);
@@ -232,6 +266,7 @@ void main(){
     float cool = ss(.1, .36, u.b - u.r) + uGold * ss(.14, .4, u.r - u.b);
     u += hue * sweep * ss(.36, .85, l) * min(1., cool) * uPrism * .4;
     o = vec4(u * c.a, c.a);
+    if (uShape > .5) o = light(o, uv);
   }
   o.rgb += uFlash * o.a;
   o *= uShare;

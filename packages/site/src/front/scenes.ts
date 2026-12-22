@@ -47,7 +47,7 @@ export function wordFor(scene: SceneId, surface: SurfaceId): string {
 type Frame = Omit<View, 'word'>
 
 const WIDE: Record<SceneId, Frame> = {
-  cover: { x: 0.62, y: 0.62, h: 1.42, wordBase: 0.572, wordH: 0.58, wordW: 0.97, scrim: 0.17, scrimFade: 0.27, scrimTop: 0.12 },
+  cover: { x: 0.62, y: 0.62, h: 1.42, wordBase: 0.572, wordH: 0.5, wordW: 0.97, scrim: 0.17, scrimFade: 0.27, scrimTop: 0.12 },
   summon: { x: 0.28, y: 0.62, h: 1.4, wordX: 0.3, wordBase: 0.456, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: 0.98, shadeTo: 0.42 },
   converge: { x: 0.72, y: 0.84, h: 1.95, wordX: 0.7, wordBase: 0.42, wordH: 0.36, wordW: 0.57, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: -0.98, shadeTo: 0.42 },
   explore: { x: 0.28, y: 0.6, h: 1.34, wordX: 0.3, wordBase: 0.484, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: 0.98, shadeTo: 0.42 },

@@ -96,6 +96,7 @@ export function Front() {
   const got = useRef(new Set<string>())
   const receiver = useMemo<Receiver>(() => ({
     still: (surface, image) => stage.current?.setStill(surface, PACK.stills[surface], image),
+    relief: (surface, image) => stage.current?.setRelief(surface, image),
     move: (m, data) => {
       got.current.add(`${m.from}-${m.to}`)
       stage.current?.addMove(m, data)
@@ -134,9 +135,10 @@ export function Front() {
     setReading('zero')
     setCommand({ typed: 0, cut: false, landed: false })
     const alone = { ...viewFor('zero', 'zero', A), word: '', scrim: 0, scrimFade: 0, shade: 0 }
-    s.frame({ ...alone, y: A > 1 ? 0.5 : 0.44, h: A > 1 ? 0.92 : 0.66 }, true)
+    // she sits low in the frame: the dark above her is where the command is typed
+    s.frame({ ...alone, y: A > 1 ? 0.57 : 0.48, h: A > 1 ? 0.84 : 0.66 }, true)
     s.go('zero', 'zero', 'instant')
-    s.cue(0.05, () => s.frame({ ...alone, y: A > 1 ? 0.52 : 0.45, h: A > 1 ? 1.06 : 0.74 }))
+    s.cue(0.05, () => s.frame({ ...alone, y: A > 1 ? 0.57 : 0.48, h: A > 1 ? 0.94 : 0.73 }))
     for (let i = 1; i <= COMMAND.length; i++) s.cue(0.35 + i * 0.03, () => setCommand((c) => ({ ...c, typed: i })))
     // Filmed moves set the pace; without them the live cuts keep the same beats.
     const films = OPENING.map(([a, b]) => s.filmed(a, b))
