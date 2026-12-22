@@ -114,7 +114,8 @@ if (harness === "codex") {
 }
 
 // Cleanup is not a check (#327): `codex app-server` can leave a background writer in
-// $CODEX_HOME/.tmp after it exits, so removal retries and a leftover sandbox only warns.
+// $CODEX_HOME/.tmp after it exits. The retries absorb a short-lived writer; a removal
+// that still fails only warns, so the exit code is always the checks' verdict.
 try {
   rmSync(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 } catch (error) {
