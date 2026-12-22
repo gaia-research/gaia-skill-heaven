@@ -28,6 +28,8 @@ import './styles/system.css'
 // The document carries the live figure's runtime, so it is fetched when it is
 // opened and never by a visit that stays on the front page.
 const Landing = React.lazy(() => import('./surfaces/Landing'))
+// Review builds only (VITE_PREVIEW=1): a strip that swaps the front pages and reads this device.
+const Review = import.meta.env.VITE_PREVIEW ? React.lazy(() => import('./review/Review')) : null
 
 // Redirect bare paths (e.g. /landing -> /#/landing, /live -> /#/live)
 // so direct URLs, bookmarks, and dev server refreshes land on the intended surface.
@@ -58,6 +60,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route path="/console" element={<Console />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      {Review && <React.Suspense fallback={null}><Review /></React.Suspense>}
     </HashRouter>
   </React.StrictMode>,
 )
