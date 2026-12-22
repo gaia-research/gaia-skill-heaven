@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -53,7 +53,7 @@ const scenes = await load<{
   viewFor(scene: string, surface: Surface, aspect: number): { word?: string; h: number };
 }>("scenes.ts");
 const pack = await load<{
-  tally(n: number, tell: (p: { have: number; total: number }) => void): (i: number, got: number, of?: number) => void;
+  tally(sizes: readonly number[], tell: (p: { have: number; total: number }) => void): (i: number, got: number) => void;
 }>("pack.ts");
 
 describe("the line", () => {
@@ -201,14 +201,18 @@ describe("the footage", () => {
     expect(reel.groupsWanted(72, 1, head, true)).toEqual([14, 0]);
   });
 
-  it("claims a total only when every size is known", () => {
+  it("measures progress against sizes that are true", async () => {
     const said: { have: number; total: number }[] = [];
-    const add = pack.tally(2, (p) => said.push(p));
-    add(0, 0, 100);
-    expect(said.at(-1)).toEqual({ have: 0, total: 0 });
-    add(1, 0, 50);
+    const add = pack.tally([100, 50], (p) => said.push(p));
     add(0, 80);
     expect(said.at(-1)).toEqual({ have: 80, total: 150 });
+    add(1, 9999);
+    expect(said.at(-1)).toEqual({ have: 130, total: 150 });
+    const declared = [...site("src/front/packV5.ts").matchAll(/src: (\w+),\s+bytes: (\d+)/g)];
+    expect(declared).toHaveLength(4);
+    for (const [, name, bytes] of declared) {
+      expect(statSync(join(SITE, "src/assets/lucy/v5/delivery", `lucy-${name}.webp`)).size, name).toBe(Number(bytes));
+    }
   });
 });
 

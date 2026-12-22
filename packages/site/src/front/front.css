@@ -59,7 +59,7 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 .bar { position: fixed; z-index: 20; inset: 0 0 auto; height: var(--bar); padding: 0 var(--gutter); display: flex; align-items: center; justify-content: space-between; }
 .bar::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; background: linear-gradient(var(--ground) 30%, transparent); opacity: 0; transition: opacity 0.2s linear; }
 .fall:not([data-at='cover']) .bar::before { opacity: 0.86; }
-.bar__mark { display: inline-flex; align-items: center; gap: 11px; font-variation-settings: 'wdth' 112, 'wght' 720; font-size: 16px; letter-spacing: -0.01em; }
+.bar__mark { display: inline-flex; align-items: center; gap: 11px; min-height: 44px; font-variation-settings: 'wdth' 112, 'wght' 720; font-size: 16px; letter-spacing: -0.01em; }
 .bar__mark img { width: 28px; height: 28px; object-fit: contain; }
 .bar__links { display: flex; align-items: center; gap: clamp(14px, 2vw, 30px); font-size: 14.5px; }
 .bar__links a:not(.plate) { padding: 12px 0; }
@@ -273,9 +273,14 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 .fall[data-world='zero'] .still { background: radial-gradient(50% 60% at 50% 40%, #14262e, #070b0e 60%, #050608); }
 .fall[data-world='hell'] .still { background: radial-gradient(60% 70% at 40% 38%, #f6dcc6, #f4f2ee 62%); }
 .fall[data-world='ultra'] .still { background: radial-gradient(60% 70% at 62% 38%, #4a3009, #140c03 60%, #070503); }
-.still__word { position: absolute; left: 0; right: 0; translate: 0 -50%; text-align: center; font-family: var(--sh-display); font-size: calc(228vw / var(--n)); line-height: 0.9; white-space: nowrap; color: var(--ink); opacity: 0.9; }
+.still__word { position: absolute; translate: -50% 13%; font-family: var(--sh-display); font-size: min(calc(228vw * var(--w) / var(--n)), calc(116lvh * var(--h))); line-height: 1; white-space: nowrap; color: var(--ink); opacity: 0.9; }
 .still__box { position: absolute; translate: -50% -50%; }
 .still__box img { position: absolute; }
+
+@media (max-width: 1240px) {
+  .dock__wip span { display: none; }
+  .dock__wip span + span { display: inline; }
+}
 
 /* ------------------------------------------------------------------ phones */
 @media (max-aspect-ratio: 1/1) {
@@ -295,8 +300,6 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
   .order { top: 17svh; }
   .dock__down { display: none; }
   .dock__foot { grid-template-columns: 1fr; }
-  .dock__wip span { display: none; }
-  .dock__wip span + span { display: inline; }
   .line { padding-bottom: 10px; }
   .line__box { margin-left: 4px; }
   .line__note { display: none; }

@@ -738,7 +738,13 @@ function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
   return (
     <div className="fall__stage still" role="img" aria-label={STATE_ALT[world]}>
       {view.word && (
-        <span className="still__word" style={{ top: `${(view.wordY ?? 0.4) * 100}%`, '--n': view.word.length } as CSSProperties} aria-hidden="true">{view.word}</span>
+        <span
+          className="still__word"
+          style={{ left: `${(view.wordX ?? 0.5) * 100}%`, bottom: `${(1 - (view.wordBase ?? 0.6)) * 100}%`, '--w': view.wordW ?? 1, '--h': view.wordH ?? 1, '--n': view.word.replace('Skill ', '').length } as CSSProperties}
+          aria-hidden="true"
+        >
+          {view.word.replace('Skill ', '')}
+        </span>
       )}
       <div className="still__box" style={box}>
         <img

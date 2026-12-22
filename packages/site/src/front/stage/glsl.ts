@@ -191,7 +191,7 @@ void main(){
  */
 export const FIGURE_FS = `${HEAD}${NOISE}
 in vec2 vUv; out vec4 o;
-uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare; uniform vec2 uAtlasMatte;
+uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold; uniform vec2 uAtlasMatte;
 uniform vec4 uRoot[3]; uniform vec4 uFlow[3];
 vec4 still(vec2 uv){
   vec4 c = texture(uTex, uv);
@@ -228,7 +228,9 @@ void main(){
     float glass = ss(.16, .5, sat) * uPrism;
     u = mix(u, u * (.8 + .55 * hue), glass * .34);
     float sweep = pow(.5 + .5 * sin(dot(uv, vec2(5.5, 8.5)) - uTime * .85 + l * 5.), 10.);
-    u += hue * sweep * ss(.42, .9, l) * uPrism * .32;
+    // light travels through hair and glass, never across her skin
+    float cool = ss(.1, .36, u.b - u.r) + uGold * ss(.14, .4, u.r - u.b);
+    u += hue * sweep * ss(.36, .85, l) * min(1., cool) * uPrism * .4;
     o = vec4(u * c.a, c.a);
   }
   o.rgb += uFlash * o.a;

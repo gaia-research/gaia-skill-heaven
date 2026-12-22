@@ -14,6 +14,7 @@ export const PACK_V5: LucyPack = {
   stills: {
     zero: {
       src: zero,
+      bytes: 667948,
       rect: { x: 0.2308, y: 0.1545, w: 0.5278, h: 0.5938 },
       face: [0.479, 0.333],
       focus: [0.5, 0.56],
@@ -22,6 +23,7 @@ export const PACK_V5: LucyPack = {
     },
     heaven: {
       src: heaven,
+      bytes: 649850,
       rect: { x: 0.0472, y: 0.0301, w: 0.8387, h: 0.9435 },
       face: [0.458, 0.285],
       focus: [0.727, 0.546],
@@ -33,6 +35,7 @@ export const PACK_V5: LucyPack = {
     },
     hell: {
       src: hell,
+      bytes: 745500,
       rect: { x: 0.0783, y: 0.0101, w: 0.8866, h: 0.9974 },
       face: [0.495, 0.309],
       focus: [0.56, 0.48],
@@ -44,6 +47,7 @@ export const PACK_V5: LucyPack = {
     },
     ultra: {
       src: ultra,
+      bytes: 1874654,
       rect: { x: 0.1091, y: 0.0906, w: 0.844, h: 0.8307 },
       face: [0.489, 0.29],
       focus: [0.52, 0.4],

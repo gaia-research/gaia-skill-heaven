@@ -27,6 +27,11 @@ let stillsOnly = false
 /** The visitor skipped: stills for the whole visit, on every page. */
 export const choseStills = () => stillsOnly
 
+/** Start over, as a first visit would (tests and the review strip). */
+export function resetVisit(): void {
+  stillsOnly = false
+}
+
 export interface Visit {
   gate: Gate
   progress: Progress
@@ -75,7 +80,7 @@ export function useVisit(
     let told = 0
     const tell = (p: Progress) => {
       const now = performance.now()
-      if (now - told < 80 && p.have !== p.total) return
+      if (told && now - told < 80 && p.have !== p.total) return
       told = now
       setProgress(p)
     }

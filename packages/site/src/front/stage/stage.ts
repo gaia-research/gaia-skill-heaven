@@ -128,6 +128,7 @@ export class Stage {
   private queued: { surface: SurfaceId; rung: RungId } | null = null
   private view: Required<View>
   private want: Required<View>
+  private cam = { zoom: 1, x: 0.5, y: 0.5 }
   private word = { text: '', shown: 0 }
   private fall = 0
   private rush = 0
@@ -258,6 +259,8 @@ export class Stage {
     const tex = texture(this.gl, true)
     upload(this.gl, tex, image, true)
     this.loaded.set(surface, { still, image, tex })
+    // the first picture may arrive after the state was chosen
+    if (surface === this.surface && !this.turn) this.look(1)
   }
 
   addMove(move: Move, data: ReelData): void {
@@ -336,6 +339,7 @@ export class Stage {
       if (surface !== this.surface) this.fresh()
       this.surface = surface
       this.rung = rung
+      this.look(1)
       this.glass.go(surface, rung)
       this.glass.settle(this.glassScene())
       this.events.onStrike?.(surface)
@@ -507,9 +511,23 @@ export class Stage {
     return this.w / this.h
   }
 
-  /** Her stage in picture space: centre and half size. */
+  /** Her stage in picture space: centre and half size, through the camera of the state she is in. */
   private box(v: Required<View>): [number, number, number, number] {
-    return [(v.x * 2 - 1) * this.aspect, 1 - v.y * 2, v.h * 0.75, v.h]
+    const { zoom, x, y } = this.cam
+    const hh = v.h * zoom
+    const hw = hh * 0.75
+    return [(v.x * 2 - 1) * this.aspect - (x * 2 - 1) * hw, 1 - v.y * 2 - (1 - y * 2) * hh, hw, hh]
+  }
+
+  private lens(surface: SurfaceId): { zoom: number; x: number; y: number } {
+    const c = this.loaded.get(surface)?.still.camera
+    return c ? { zoom: c.zoom, x: c.at[0], y: c.at[1] } : { zoom: 1, x: 0.5, y: 0.5 }
+  }
+
+  /** Moves the camera towards the state's own lens. */
+  private look(share: number): void {
+    const to = this.lens(this.surface)
+    for (const k of ['zoom', 'x', 'y'] as const) this.cam[k] = lerp(this.cam[k], to[k], share)
   }
 
   /** A point of her stage (0..1, y down) in picture space. */
@@ -537,7 +555,10 @@ export class Stage {
     }
     const e = approach(4.2, dt)
     const { view: v, want: w } = this
-    for (const k of ['x', 'y', 'h', 'wordX', 'wordY', 'wordW', 'scrim', 'scrimFade', 'scrimTop', 'shade', 'shadeTo'] as const) v[k] = lerp(v[k], w[k], e)
+    // the camera holds its breath with her, and moves with the blow
+    const held = this.turn && this.turn.struck < 0
+    if (!held) for (const k of ['x', 'y', 'h', 'wordX', 'wordBase', 'wordW', 'wordH', 'scrim', 'scrimFade', 'scrimTop', 'shade', 'shadeTo'] as const) v[k] = lerp(v[k], w[k], e)
+    if (!held) this.look(e)
     v.word = w.word
     this.aim.x = lerp(this.aim.x, this.aim.tx, approach(3.2, dt))
     this.aim.y = lerp(this.aim.y, this.aim.ty, approach(3.2, dt))
@@ -561,7 +582,6 @@ export class Stage {
 
     // the word changes with the cut, or fades when a scene has none
     const text = v.word
-    const held = t && t.struck < 0
     if (text && text !== this.word.text && !held) {
       this.word = { text, shown: this.word.text ? 0 : this.word.shown }
     }
@@ -582,6 +602,11 @@ export class Stage {
     this.before = this.surface
     this.surface = t.to
     this.fresh()
+    // a cut lands on its framing; footage is one unbroken take, so there the camera travels
+    if (!t.film) {
+      for (const k of ['x', 'y', 'h'] as const) this.view[k] = lerp(this.view[k], this.want[k], 0.86)
+      this.look(0.94)
+    }
     this.rung = t.rung
     this.glass.go(t.to, t.rung)
     if (this.time - this.lastImpact > CUT.calm) this.lastImpact = this.time
@@ -637,9 +662,9 @@ export class Stage {
     g.f('uHush', near, A > 1 ? 0.86 : 0.7)
     if (this.word.text && this.word.shown > 0.002) {
       const art = this.wordArt(this.word.text)
-      const hw = v.wordW * A
+      const hh = Math.min((v.wordW * A) / art.ratio, v.wordH)
       g.f('uWordOn', this.word.shown)
-      g.f('uWordBox', (v.wordX * 2 - 1) * A - this.aim.x * 0.03, 1 - v.wordY * 2 + this.aim.y * 0.015, hw, hw / art.ratio)
+      g.f('uWordBox', (v.wordX * 2 - 1) * A - this.aim.x * 0.03, 1 - v.wordBase * 2 + hh + this.aim.y * 0.015, hh * art.ratio, hh)
       g.tex('uWord', 0, art.tex)
     } else {
       g.f('uWordOn', 0)
@@ -818,6 +843,7 @@ export class Stage {
     p.f('uAlive', 1 + 1.6 * (t && struck >= 0 ? Math.exp(-struck * 3) : 0) + Math.min(1.2, Math.abs(this.rush) * 0.3))
     p.f('uPrism', this.surface === 'zero' ? 0.45 : 1)
     p.f('uFlash', flash)
+    p.f('uGold', this.surface === 'ultra' ? 1 : 0)
     const root = new Float32Array(12)
     const flow = new Float32Array(12)
     l.still.sway.slice(0, 3).forEach((z, i) => {
@@ -981,5 +1007,5 @@ export function parted(since: number, mode = 1): number {
 }
 
 function full(v: View): Required<View> {
-  return { word: '', wordX: 0.5, wordY: 0.4, wordW: 1, scrim: 0, scrimFade: 0, scrimTop: 0, shade: 0, shadeTo: 0.5, ...v }
+  return { word: '', wordX: 0.5, wordBase: 0.6, wordW: 1, wordH: 1, scrim: 0, scrimFade: 0, scrimTop: 0, shade: 0, shadeTo: 0.5, ...v }
 }

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react'
+import { Suspense, lazy, useState, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
 
 /**
@@ -7,11 +7,26 @@ import { useLocation } from 'react-router-dom'
  */
 export const FRONT_PAGE: 'fall' | 'gold' = 'fall'
 
+type Page = 'fall' | 'gold'
+
+// A choice made while the page is open, by the review strip only.
+let chosen: Page | null = null
+const told = new Set<() => void>()
+export function chooseCover(page: Page): void {
+  chosen = page
+  for (const f of told) f()
+}
+const subscribe = (f: () => void) => {
+  told.add(f)
+  return () => void told.delete(f)
+}
+const useChosen = () => useSyncExternalStore(subscribe, () => chosen, () => null)
+
 const Front = lazy(() => import('./Front'))
 const Gold = lazy(() => import('../variations/VariationHeroA').then((m) => ({ default: m.VariationHeroA })))
 
 /** `?cover=gold` or `?cover=fall`, before or after the hash, for a side-by-side look. */
-function requested(search: string): 'fall' | 'gold' | null {
+function requested(search: string): Page | null {
   for (const q of [search, typeof window === 'undefined' ? '' : window.location.search]) {
     const v = new URLSearchParams(q).get('cover')
     if (v === 'gold' || v === 'fall') return v
@@ -19,10 +34,14 @@ function requested(search: string): 'fall' | 'gold' | null {
   return null
 }
 
-export function Cover() {
+export function useCover(): Page {
   const { search } = useLocation()
   const [first] = useState(search)
-  const page = requested(search) ?? requested(first) ?? FRONT_PAGE
+  return useChosen() ?? requested(search) ?? requested(first) ?? FRONT_PAGE
+}
+
+export function Cover() {
+  const page = useCover()
   return (
     <Suspense fallback={<div style={{ position: 'fixed', inset: 0, background: page === 'gold' ? '#1b1a1c' : '#050608' }} />}>
       {page === 'gold' ? <Gold /> : <Front />}

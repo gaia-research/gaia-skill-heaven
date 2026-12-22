@@ -1,7 +1,7 @@
 import type { SurfaceId } from '../product'
 import { PACK_V5 } from './packV5'
 import { parseReel, reelsSupported, type ReelData } from './stage/reel'
-import type { LucyPack, Move } from './stage/types'
+import type { Lighter, LucyPack, Move } from './stage/types'
 
 /**
  * Which Lucy the page shows. A newer pack lives in `pack-v6/`, which stays out
@@ -15,7 +15,6 @@ export const PACK: LucyPack = Object.values(found)[0]?.default ?? PACK_V5
 
 export interface Progress {
   have: number
-  /** 0 until every file has announced its size */
   total: number
 }
 
@@ -27,24 +26,20 @@ export const OPENING: readonly (readonly [SurfaceId, SurfaceId])[] = [['zero', '
 
 const isOpening = (m: Move) => OPENING.some(([a, b]) => (m.from === a && m.to === b) || (m.from === b && m.to === a))
 
-/** Adds up what several downloads have received. Totals are only claimed once every size is known. */
-export function tally(count: number, tell: (p: Progress) => void) {
-  const have = Array.from({ length: count }, () => 0)
-  const size = Array.from({ length: count }, () => -1)
-  const say = () => tell({ have: have.reduce((a, b) => a + b, 0), total: size.every((s) => s > 0) ? size.reduce((a, b) => a + b, 0) : 0 })
-  return (i: number, got: number, of?: number) => {
-    if (of !== undefined) size[i] = of
-    have[i] = got
-    say()
+/** Adds up what several downloads have received against sizes that are known beforehand. */
+export function tally(sizes: readonly number[], tell: (p: Progress) => void) {
+  const have = sizes.map(() => 0)
+  const total = sizes.reduce((a, b) => a + b, 0)
+  return (i: number, got: number) => {
+    // a file that turns out larger than promised never pushes the line past its end
+    have[i] = Math.min(got, sizes[i]!)
+    tell({ have: have.reduce((a, b) => a + b, 0), total })
   }
 }
 
-async function receive(src: string, signal: AbortSignal, tell: (got: number, of?: number) => void): Promise<{ parts: Uint8Array[]; type: string }> {
+async function receive(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<{ parts: Uint8Array[]; type: string }> {
   const res = await fetch(src, { signal })
   if (!res.ok) throw new Error(`${res.status} ${src}`)
-  // a compressed answer announces the wrong length; then no total is shown
-  const known = res.headers.get('content-encoding') ? 0 : Number(res.headers.get('content-length')) || 0
-  tell(0, known)
   const parts: Uint8Array[] = []
   let got = 0
   const reader = res.body?.getReader()
@@ -63,7 +58,7 @@ async function receive(src: string, signal: AbortSignal, tell: (got: number, of?
   return { parts, type: res.headers.get('content-type') ?? '' }
 }
 
-async function still(src: string, signal: AbortSignal, tell: (got: number, of?: number) => void): Promise<HTMLImageElement> {
+async function still(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<HTMLImageElement> {
   const { parts, type } = await receive(src, signal, tell)
   const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: type || 'image/webp' }))
   const image = new Image()
@@ -77,7 +72,7 @@ async function still(src: string, signal: AbortSignal, tell: (got: number, of?: 
   return image
 }
 
-async function reel(src: string, signal: AbortSignal, tell: (got: number, of?: number) => void): Promise<ReelData> {
+async function reel(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<ReelData> {
   const { parts } = await receive(src, signal, tell)
   return parseReel(await new Blob(parts as BlobPart[]).arrayBuffer())
 }
@@ -105,20 +100,25 @@ export async function loadOpening(
   signal: AbortSignal,
 ): Promise<void> {
   const moves = filmAllowed() && !film.aborted ? (pack.moves ?? []).filter(isOpening) : []
-  const add = tally(ORDER.length + moves.length, tell)
+  const files: Lighter[] = [
+    ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
+    ...moves.map((m) => (small && m.small) || m),
+  ]
+  const add = tally(files.map((f) => f.bytes), tell)
+  add(0, 0)
   await Promise.all([
     ...ORDER.map(async (surface, i) => {
-      const src = (small && pack.small?.[surface]) || pack.stills[surface].src
-      const image = await still(src, signal, (got, of) => add(i, got, of))
+      const image = await still(files[i]!.src, signal, (got) => add(i, got))
       if (!signal.aborted) to.still(surface, image)
     }),
     ...moves.map(async (m, k) => {
       const i = ORDER.length + k
       try {
-        const data = await reel((small && m.small) || m.src, AbortSignal.any([signal, film]), (got, of) => add(i, got, of))
+        const data = await reel(files[i]!.src, AbortSignal.any([signal, film]), (got) => add(i, got))
         if (!signal.aborted) to.move(m, data)
       } catch {
-        add(i, 0, 1)
+        // the opening will cut without it; the line still has to reach its end
+        add(i, files[i]!.bytes)
       }
     }),
   ])
@@ -131,10 +131,10 @@ export async function loadRest(pack: LucyPack, small: boolean, to: Receiver, hav
   const jobs: (() => Promise<void>)[] = []
   for (const surface of ORDER) {
     const l = pack.loops?.[surface]
-    if (l) jobs.push(async () => to.loop(surface, await reel((small && l.small) || l.src, signal, quiet)))
+    if (l) jobs.push(async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet)))
   }
   for (const m of pack.moves ?? []) {
-    if (!have.has(`${m.from}-${m.to}`)) jobs.push(async () => to.move(m, await reel((small && m.small) || m.src, signal, quiet)))
+    if (!have.has(`${m.from}-${m.to}`)) jobs.push(async () => to.move(m, await reel(((small && m.small) || m).src, signal, quiet)))
   }
   for (const job of jobs) {
     if (signal.aborted) return

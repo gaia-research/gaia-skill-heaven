@@ -17,6 +17,8 @@ export interface Sway {
 
 export interface Still {
   src: string
+  /** size of the file, so the loading screen can name a true total before the first byte */
+  bytes: number
   /** where the picture sits on the shared stage, so all four are one size */
   rect: Rect
   /** centre of her face on the shared stage */
@@ -25,16 +27,24 @@ export interface Still {
   focus: readonly [number, number]
   /** lowest point of contact with the water, on the shared stage */
   ground?: number
+  /** one lens for all four states would leave the seated one small: how much closer the camera goes, and at what point of her stage it looks */
+  camera?: { zoom: number; at: readonly [number, number] }
   /** delivered already inverted (the v5 Hell master) */
   negative?: boolean
   sway: readonly Sway[]
 }
 
+export interface Lighter {
+  src: string
+  bytes: number
+}
+
 /** A filmed move between two rests. It is played backwards for the opposite direction. */
 export interface Move {
   src: string
+  bytes: number
   /** the same move for phones */
-  small?: string
+  small?: Lighter
   from: SurfaceId
   to: SurfaceId
   /** frame on which the blade lands; the world changes on it */
@@ -46,11 +56,11 @@ export interface Move {
 export interface LucyPack {
   id: string
   stills: Record<SurfaceId, Still>
-  /** smaller pictures for phones and slow lines */
-  small?: Partial<Record<SurfaceId, string>>
+  /** smaller pictures for phones */
+  small?: Partial<Record<SurfaceId, Lighter>>
   moves?: readonly Move[]
   /** the living rest of a state: a seamless loop that starts and ends on its still */
-  loops?: Partial<Record<SurfaceId, { src: string; small?: string }>>
+  loops?: Partial<Record<SurfaceId, Lighter & { small?: Lighter }>>
 }
 
 /** How a scene frames her. Fractions of the viewport unless noted. */
@@ -62,9 +72,12 @@ export interface View {
   h: number
   /** the word behind her, or none */
   word?: string
-  /** centre height of the word and its width (1 = the whole viewport) */
-  wordY?: number
+  /** the line the word stands on, from the top */
+  wordBase?: number
+  /** its width (1 = the whole viewport), unless that would make it taller than `wordH` */
   wordW?: number
+  wordH?: number
+  /** its centre */
   wordX?: number
   /** share of the picture, from the bottom, that is solid ground for type, and the fade above it */
   scrim?: number
