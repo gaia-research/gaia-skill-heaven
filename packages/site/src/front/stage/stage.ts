@@ -28,10 +28,15 @@ export const CUT = {
   filmHold: 0.05,
   /** two pictures of her never swap in one frame */
   swap: 0.09,
+  /** leaving for another page of the site, and coming back from it */
+  leave: 0.36,
+  arrive: 0.7,
 } as const
 
 /** Pixels painted per frame, at most. */
 const PIXELS: Record<Tier, number> = { high: 2.3e6, mid: 1.25e6, low: 0.7e6 }
+/** A machine that holds full speed at `high` gets sharper edges, until it does not. */
+const SHARP = 4.6e6
 
 interface Turn {
   to: SurfaceId
@@ -144,10 +149,14 @@ export class Stage {
   private raf = 0
   private last = 0
   private slow = { n: 0, sum: 0 }
+  private sharp: 'no' | 'yes' | 'never' = 'no'
   private tideAt = 0
   private lost = 0
   private alone = false
   private cues: { at: number; run: () => void }[] = []
+  private trace: { from: [number, number]; to: [number, number]; at: number; let: number } | null = null
+  private hand: { cut: [number, number, number]; at: number } | null = null
+  private way: { out: boolean; at: number; cut: [number, number, number]; ink: readonly number[]; held: boolean; done(): void } | null = null
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -310,6 +319,11 @@ export class Stage {
     return { wind: lead / fps, tail: (n - 1 - lead) / fps }
   }
 
+  /** true while the ground of another page is held in front of the picture */
+  get waiting(): boolean {
+    return !!this.way?.held
+  }
+
   has(surface: SurfaceId): boolean {
     return this.loaded.has(surface)
   }
@@ -333,7 +347,8 @@ export class Stage {
     this.cssW = Math.max(1, cssW)
     this.cssH = Math.max(1, cssH)
     this.dpr = dpr
-    const scale = Math.min(dpr, Math.sqrt(PIXELS[this.tier] / (this.cssW * this.cssH)))
+    const budget = this.sharp === 'yes' && this.tier === 'high' ? SHARP : PIXELS[this.tier]
+    const scale = Math.min(dpr, Math.sqrt(budget / (this.cssW * this.cssH)))
     const w = Math.max(2, Math.round(this.cssW * scale))
     const h = Math.max(2, Math.round(this.cssH * scale))
     if (this.to && w === this.w && h === this.h) return
@@ -411,6 +426,7 @@ export class Stage {
   private aimed(to: SurfaceId, film: Film | null): Pick<Turn, 'mode' | 'cut' | 'way'> {
     const a = ARRIVAL[to]
     const box = this.box(this.view)
+    if (this.hand && this.time - this.hand.at < 0.5) return { mode: a.mode, cut: this.hand.cut, way: a.way }
     if (film?.cut) {
       const [x, y] = this.point([film.cut[0], film.cut[1]], box)
       return { mode: a.mode, cut: [x, y, film.cut[2]], way: a.way }
@@ -450,6 +466,27 @@ export class Stage {
     return lead + CUT.hold + CUT.open
   }
 
+  /** A line drawn by the visitor's hand, in fractions of the viewport. It glows until it is let go. */
+  draws(x0: number, y0: number, x1: number, y1: number): void {
+    const p = (x: number, y: number): [number, number] => [(x * 2 - 1) * this.aspect, 1 - y * 2]
+    this.trace = { from: p(x0, y0), to: p(x1, y1), at: this.trace?.at ?? this.time, let: -1 }
+  }
+
+  /** The hand lets go. With `strike`, the next change of world opens along this very line. */
+  release(strike: boolean): void {
+    const t = this.trace
+    if (!t) return
+    t.let = this.time
+    if (!strike) return
+    const [x0, y0] = t.from
+    const [x1, y1] = t.to
+    let a = Math.atan2(y1 - y0, x1 - x0)
+    // a cut has no direction: keep it between -90 and 90 degrees
+    if (a > Math.PI / 2) a -= Math.PI
+    if (a < -Math.PI / 2) a += Math.PI
+    this.hand = { cut: [(x0 + x1) / 2, (y0 + y1) / 2, a], at: this.time }
+  }
+
   /** Distance scrolled since the last call, in viewport heights. Scrolling is falling. */
   scroll(by: number): void {
     this.rush = clamp(this.rush + by * 6, -9, 9)
@@ -472,6 +509,21 @@ export class Stage {
 
   clearCues(): void {
     this.cues = []
+  }
+
+  /**
+   * The door between this picture and the plain ground of another page. `leave`
+   * parts the picture onto `ink` along a cut through the point that was
+   * pressed; `wait` holds that ground until there is something to show; `enter`
+   * closes it again. Resolves when the movement is over.
+   */
+  door(how: 'leave' | 'wait' | 'enter', ink: readonly number[] = this.way?.ink ?? [0, 0, 0], fx = 0.5, fy = 0.5): Promise<void> {
+    const cut: [number, number, number] = how === 'enter' && this.way ? this.way.cut : [(fx * 2 - 1) * this.aspect, 1 - fy * 2, -0.14]
+    this.way?.done()
+    return new Promise((done) => {
+      this.way = { out: how !== 'enter', at: how === 'wait' ? this.time - CUT.leave : this.time, cut, ink, held: how === 'wait', done }
+      if (how === 'wait') done()
+    })
   }
 
   /** A quiet answer to a small action: one ring on the water, one breath of light. */
@@ -515,7 +567,14 @@ export class Stage {
     if (this.slow.n < 48) return
     const mean = this.slow.sum / this.slow.n
     this.slow = { n: 0, sum: 0 }
-    if (mean > 1 / 38 && this.tier !== 'low') this.setTier(this.tier === 'high' ? 'mid' : 'low')
+    if (this.sharp === 'yes' && mean > 1 / 52) {
+      this.sharp = 'never'
+      this.resize(this.cssW, this.cssH, this.dpr)
+    } else if (mean > 1 / 38 && this.tier !== 'low') this.setTier(this.tier === 'high' ? 'mid' : 'low')
+    else if (this.sharp === 'no' && this.tier === 'high' && mean < 1 / 57 && !this.turn) {
+      this.sharp = 'yes'
+      this.resize(this.cssW, this.cssH, this.dpr)
+    }
   }
 
   setTier(tier: Tier): void {
@@ -598,6 +657,12 @@ export class Stage {
         this.loopFrom = now
         this.events.onRest?.(this.surface)
       }
+    }
+
+    if (this.way && !this.way.held && now - this.way.at >= (this.way.out ? CUT.leave : CUT.arrive)) {
+      this.way.done()
+      if (this.way.out) this.way.held = true
+      else this.way = null
     }
 
     // the word changes with the cut, or fades when a scene has none
@@ -758,6 +823,21 @@ export class Stage {
     f.f('uOpen', open)
     f.f('uReach', t ? reach(t.cut, t.mode, A) : 1)
     f.fv('uCut', 3, t ? t.cut : [box[0], base, 0])
+    const way = this.way
+    if (way) {
+      const k = clamp((now - way.at) / (way.out ? CUT.leave : CUT.arrive))
+      f.f('uDoor', way.out ? Math.max(0.0001, k * k * (3 - 2 * k)) : Math.max(0.0001, 1 - outQuart(k)))
+      f.f('uDoorReach', reach(way.cut, 1, A))
+      f.fv('uDoorCut', 3, way.cut)
+      f.fv('uDoorInk', 3, way.ink)
+    } else f.f('uDoor', 0)
+    const line = this.trace
+    const drawn = !line ? 0 : line.let < 0 ? 1 : 1 - smooth(0, 0.34, now - line.let)
+    if (line && drawn <= 0) this.trace = null
+    f.f('uTrace', drawn)
+    if (line) f.f('uTraceAt', ...line.from, ...line.to)
+    f.f('uTraceDark', W.invert)
+    f.fv('uDoorLight', 3, W.invert ? W.glass[2].map((c) => 1 - c) : W.glass[2])
     f.tex('uPic', 0, to.front.tex)
     f.tex('uNear', 1, to.near[0].tex)
     f.tex('uFar', 2, to.far[0].tex)
@@ -865,6 +945,7 @@ export class Stage {
     p.f('uFlash', flash)
     p.f('uGold', this.surface === 'ultra' ? 1 : 0)
     this.shape(p, src, l.still, struck, invert)
+    p.f('uCalm', (l.still.face[0] - rect.x) / rect.w, (l.still.face[1] - rect.y) / rect.h, 0.05 / rect.h)
     const root = new Float32Array(12)
     const flow = new Float32Array(12)
     l.still.sway.slice(0, 3).forEach((z, i) => {

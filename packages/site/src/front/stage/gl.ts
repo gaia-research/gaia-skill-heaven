@@ -74,7 +74,8 @@ export function texture(gl: GL, mip = false): WebGLTexture {
 /** Uploads a picture with premultiplied alpha, so edges blend cleanly in every browser. */
 export function upload(gl: GL, t: WebGLTexture, src: TexImageSource, mip = false, single = false): void {
   gl.bindTexture(gl.TEXTURE_2D, t)
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !single)
+  // for one channel this turns coverage into brightness, which keeps the letters' soft edges
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
   if (single) gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, src)
   else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, src)
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)

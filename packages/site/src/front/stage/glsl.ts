@@ -66,10 +66,11 @@ void main(){
   c += uKey * uWater * .3 * exp(-abs(p.y - far) * 260.) * exp(-abs(p.x - uLight.x) * 1.1);
 
   // the word stands in the dark and is lit by her
+  vec2 w = (p - uWordBox.xy) / (max(uWordBox.zw, vec2(1e-4)) * 2.) + .5;
+  float letters = texture(uWord, vec2(w.x, 1. - w.y)).r;
   if (uWordOn > .001) {
-    vec2 w = (p - uWordBox.xy) / (uWordBox.zw * 2.) + .5;
     if (w.x > 0. && w.x < 1. && w.y > 0. && w.y < 1.) {
-      float a = texture(uWord, vec2(w.x, 1. - w.y)).r * uWordOn;
+      float a = letters * uWordOn;
       float lit = exp(-r * r * .62) * (1. - uHush.y * exp(-pow(length((p - uFace.xy) * vec2(1., 1.12)) / uHush.x, 2.6))) * (.88 + .12 * noise(vec2(p.x * 3. + uTime * .1, p.y * 2.)));
       vec3 ink = mix(uWordDeep, uWordInk, ss(.0, .85, lit));
       c = mix(c, ink * (uWordFloor + (1. - uWordFloor) * min(1., lit * 1.5)), a);
@@ -194,7 +195,7 @@ void main(){
  */
 export const FIGURE_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv, vAt; out vec4 o;
-uniform sampler2D uRelief; uniform float uShape, uInvert, uBlow; uniform vec4 uReliefBox; uniform vec2 uLean; uniform vec3 uLamp, uLampInk, uEdge;
+uniform sampler2D uRelief; uniform float uShape, uInvert, uBlow; uniform vec4 uReliefBox; uniform vec2 uLean; uniform vec3 uLamp, uLampInk, uEdge, uCalm;
 uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold; uniform vec2 uAtlasMatte;
 uniform vec4 uRoot[3]; uniform vec4 uFlow[3];
 vec4 still(vec2 uv){
@@ -226,7 +227,9 @@ vec4 light(vec4 c, vec2 uv){
   }
   // her skin keeps its own rose; cloth, hair and steel take the colour of the light
   float skin = ss(.0, .07, u.r - u.g) * ss(.45, .75, u.r) * ss(-.12, .02, u.r - u.b);
-  u += add * (.16 + .84 * u) * ss(.55, .95, c.a) * (1. - .72 * skin);
+  // what is already white-hot has no room for more light
+  float full = ss(.62, .98, dot(u, vec3(.3, .59, .11)));
+  u += add * (.16 + .84 * u) * ss(.55, .95, c.a) * (1. - .72 * skin) * (1. - .7 * full);
   u = min(u, 1.);
   if (uInvert > .5) u = 1. - u;
   return vec4(u * c.a, c.a);
@@ -259,12 +262,17 @@ void main(){
     float l = dot(u, vec3(.3, .59, .11));
     float sat = max(u.r, max(u.g, u.b)) - min(u.r, min(u.g, u.b));
     vec3 hue = (.5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + l * 1.1 + noise(uv * vec2(13., 10.)) * .5 + uTime * .07))) * vec3(1., .86, 1.);
-    float glass = ss(.16, .5, sat) * uPrism;
+    // her face, her eyes and the one tear are left exactly as they were painted
+    float prism = uPrism * ss(uCalm.z, uCalm.z * 1.5, length((uv - uCalm.xy) * vec2(.75, 1.)));
+    // the tear is the only red she owns: gold light may not brown it
+    float tear = ss(.18, .34, u.r - u.g) * ss(.18, .34, u.r - u.b) * (1. - ss(.35, .6, u.g)) * (1. - ss(uCalm.z * 1.7, uCalm.z * 2.4, length((uv - uCalm.xy) * vec2(.75, 1.))));
+    u = mix(u, vec3(min(1., u.r * 1.5 + .12), u.g * .35, u.b * .4), tear);
+    float glass = ss(.16, .5, sat) * prism;
     u = mix(u, u * (.8 + .55 * hue), glass * .34);
     float sweep = pow(.5 + .5 * sin(dot(uv, vec2(5.5, 8.5)) - uTime * .85 + l * 5.), 10.);
     // light travels through hair and glass, never across her skin
     float cool = ss(.1, .36, u.b - u.r) + uGold * ss(.14, .4, u.r - u.b);
-    u += hue * sweep * ss(.36, .85, l) * min(1., cool) * uPrism * .4;
+    u += hue * sweep * ss(.36, .85, l) * min(1., cool) * prism * .4;
     o = vec4(u * c.a, c.a);
     if (uShape > .5) o = light(o, uv);
   }
@@ -320,6 +328,8 @@ export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
 uniform sampler2D uPic, uNear, uFar;
 uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
+uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
+uniform float uTrace, uTraceDark; uniform vec4 uTraceAt;
 void main(){
   vec2 uv = vUv + uShake;
   float base = uBase * .5 + .5, below = base - uv.y;
@@ -367,6 +377,23 @@ void main(){
     c.rgb = mix(c.rgb, paper, shade);
   }
   c.rgb += (hash(vUv * uRes + fract(uTime) * 61.) - .5) * uGrain;
+  if (uTrace > .003) {
+    // the line a visitor is drawing across her: thin where it began, white-hot at the hand
+    vec2 q = (vUv * 2. - 1.) * vec2(uAspect, 1.), w = uTraceAt.zw - uTraceAt.xy;
+    float t = clamp(dot(q - uTraceAt.xy, w) / max(dot(w, w), 1e-5), 0., 1.);
+    float d = length(q - uTraceAt.xy - w * t), wide = mix(.001, .0105, t * t);
+    float core = ss(wide, wide * .25, d) * uTrace, halo = exp(-d * mix(90., 26., t)) * t * uTrace;
+    if (uTraceDark > .5) c.rgb = mix(c.rgb, vec3(.05, .055, .07), core) - (1. - uDoorLight) * halo * .5;
+    else c.rgb += core + uDoorLight * halo * .8;
+  }
+  if (uDoor > 0.) {
+    // the way out of the picture: it parts onto the plain ground of the next page
+    vec2 q = (vUv * 2. - 1.) * vec2(uAspect, 1.) - uDoorCut.xy;
+    float d = abs(dot(q, vec2(-sin(uDoorCut.z), cos(uDoorCut.z)))) - uDoor * uDoorReach;
+    c.rgb = mix(uDoorInk, c.rgb, ss(-.002, .002, d));
+    vec3 k = abs(vec3(d - .0035, d, d + .0035));
+    c.rgb += (exp(-k * 260.) + uDoorLight * exp(-abs(d) * 22.) * .6) * ss(1., .7, uDoor);
+  }
   o = vec4(c.rgb, 1.);
 }
 `

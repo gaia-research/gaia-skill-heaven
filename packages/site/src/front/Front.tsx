@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  DOORS, DOSES, HOUSES, LADDER_WIP, MECHANIC, PLATFORM_COMMANDS, RUNGS, SITE, surfaceById,
+  BAND_OPENS, DOORS, DOSES, HOUSES, LADDER_WIP, MECHANIC, PLATFORM_COMMANDS, RUNGS, SITE, surfaceById,
   type Platform, type RungId, type SurfaceId,
 } from '../product'
 import { RELEASE } from '../release'
@@ -39,6 +39,9 @@ const DOOR: Record<SurfaceId, { label: string; anchor: string; tab?: string }> =
   hell: { label: 'Open the door · demo explore', anchor: 'run', tab: 'hell' },
   ultra: { label: 'Open the door · demo ultra', anchor: 'run', tab: 'ultra' },
 }
+
+/** `--sh-void`, the ground of the document: the picture parts onto it and closes over it. */
+const DOCUMENT_GROUND = [27 / 255, 26 / 255, 28 / 255] as const
 
 const fmt = (n: number) => n.toLocaleString('en-US')
 
@@ -95,7 +98,12 @@ export function Front() {
 
   const got = useRef(new Set<string>())
   const receiver = useMemo<Receiver>(() => ({
-    still: (surface, image) => stage.current?.setStill(surface, PACK.stills[surface], image),
+    still: (surface, image) => {
+      const s = stage.current
+      s?.setStill(surface, PACK.stills[surface], image)
+      // back from the document: the picture closes over its ground as soon as she can be shown
+      if (s?.waiting && surface === s.surface) void s.door('enter')
+    },
     relief: (surface, image) => stage.current?.setRelief(surface, image),
     move: (m, data) => {
       got.current.add(`${m.from}-${m.to}`)
@@ -218,7 +226,13 @@ export function Front() {
       settle.current()
     }
     size()
-    s.frame({ ...viewFor('zero', 'zero', aspect()), word: '', scrim: 0 }, true)
+    if (visit.returning) {
+      // back from another page: its ground is held until she can be shown, then the picture closes over it
+      const surface = bandOf(coverRef.current)
+      s.frame(viewFor('cover', surface, aspect()), true)
+      s.go(surface, coverRef.current, 'instant')
+      void s.door('wait', DOCUMENT_GROUND)
+    } else s.frame({ ...viewFor('zero', 'zero', aspect()), word: '', scrim: 0 }, true)
     s.start()
     const ro = new ResizeObserver(size)
     ro.observe(host)
@@ -238,7 +252,7 @@ export function Front() {
       canvas.remove()
       stage.current = null
     }
-  }, [mode, small, wear])
+  }, [mode, small, wear, visit.returning])
 
   // a phone's browser bars take the ground of the world behind them
   useEffect(() => {
@@ -359,23 +373,116 @@ export function Front() {
     return () => window.removeEventListener('keydown', back)
   }, [bare])
 
+  /**
+   * Draw a line across her and she cuts along it. To the right or upwards the
+   * line opens further, to the left or downwards it closes; the blade below
+   * says the same thing for keyboards. A finger still scrolls the page: only a
+   * sideways stroke is a cut.
+   */
+  const [cutOnce, setCutOnce] = useState(false)
+  useEffect(() => {
+    const el = root.current
+    if (mode !== 'live' || !el) return undefined
+    let from: { x: number; y: number; id: number } | null = null
+    let drawn = false
+    const size = () => [window.innerWidth, window.innerHeight] as const
+    const start = (e: PointerEvent) => {
+      if (phaseRef.current !== 'open' || sceneRef.current !== 0 || !e.isPrimary || e.button !== 0) return
+      if ((e.target as HTMLElement).closest('a, button, input, [data-flip]')) return
+      from = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      drawn = false
+    }
+    const move = (e: PointerEvent) => {
+      if (!from || e.pointerId !== from.id) return
+      const far = Math.hypot(e.clientX - from.x, e.clientY - from.y)
+      if (!drawn && far < 14) return
+      if (!drawn) {
+        drawn = true
+        el.setAttribute('data-cutting', '')
+      }
+      const [w, h] = size()
+      stage.current?.draws(from.x / w, from.y / h, e.clientX / w, e.clientY / h)
+    }
+    const end = (e: PointerEvent) => {
+      if (!from || e.pointerId !== from.id) return
+      const dx = e.clientX - from.x
+      const dy = e.clientY - from.y
+      const long = Math.hypot(dx, dy) > Math.min(140, window.innerWidth * 0.22)
+      const real = drawn && long && e.type === 'pointerup'
+      const order: RungId[] = (['zero', 'heaven', 'hell', 'ultra'] as const).map((b) => BAND_OPENS[b])
+      const now = ['zero', 'heaven', 'hell', 'ultra'].indexOf(bandOf(coverRef.current))
+      const next = order[now + ((Math.abs(dx) >= Math.abs(dy) ? dx > 0 : dy < 0) ? 1 : -1)]
+      stage.current?.release(real && !!next)
+      if (real && next) {
+        setCover(next)
+        setReading(next)
+        setCutOnce(true)
+      } else if (real) stage.current?.ring()
+      if (drawn) el.removeAttribute('data-cutting')
+      from = null
+      drawn = false
+    }
+    el.addEventListener('pointerdown', start)
+    window.addEventListener('pointermove', move, { passive: true })
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+    return () => {
+      el.removeEventListener('pointerdown', start)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+    }
+  }, [mode])
+
   const replay = useCallback(() => {
     window.scrollTo(0, 0)
     playOpening()
   }, [playOpening])
 
-  const enter = useCallback((anchor: string, tab?: string) => (e: { preventDefault(): void }) => {
+  /** Through the door: the picture parts where it was pressed, onto the ground the document already stands on. */
+  const leaving = useRef(false)
+  const enter = useCallback((anchor?: string, tab?: string) => (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    // a new tab or window is the browser's business
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
-    navigate(`/landing?section=${anchor}${tab ? `&tab=${tab}` : ''}`, { state: { scrollTo: anchor, tab } })
+    if (leaving.current) return
+    const go = () => (anchor
+      ? navigate(`/landing?section=${anchor}${tab ? `&tab=${tab}` : ''}`, { state: { scrollTo: anchor, tab } })
+      : navigate('/landing'))
+    const s = stage.current
+    if (!s?.running) return go()
+    leaving.current = true
+    root.current?.setAttribute('data-leaving', '')
+    const r = e.currentTarget.getBoundingClientRect()
+    const x = e.detail ? e.clientX : r.left + r.width / 2
+    const y = e.detail ? e.clientY : r.top + r.height / 2
+    // never wait on a picture that has stopped moving
+    const late = window.setTimeout(go, 900)
+    void s.door('leave', DOCUMENT_GROUND, x / window.innerWidth, y / window.innerHeight).then(() => {
+      window.clearTimeout(late)
+      go()
+    })
   }, [navigate])
+
+  // reaching for the door is enough to have the document's code ready behind it
+  const warm = useRef(false)
+  const reach = useCallback((e: { target: EventTarget }) => {
+    if (warm.current || !(e.target as HTMLElement).closest?.('a[href*="/landing"]')) return
+    warm.current = true
+    void import('../surfaces/Landing').catch(() => undefined)
+  }, [])
 
   const id = SCENES[scene]!.id
   const shown = scene === 0 ? cover : reading
   const door = DOOR[bandOf(cover)]
   const gated = visit.gate === 'loading' || visit.gate === 'ready' || visit.gate === 'failed'
 
+  const hint = mode === 'live' && phase === 'open' && scene === 0 && !cutOnce && !bare
+    ? <p className="hint" aria-hidden="true"><i /><span>Draw a line across her</span></p>
+    : null
   const tools = (
     <div className="tools">
+      {hint}
       {mode === 'live' && (
         <button type="button" onClick={replay}><Replay /><span>Replay</span></button>
       )}
@@ -395,6 +502,8 @@ export function Front() {
         data-at={id}
         data-mode={mode}
         data-bare={bare || undefined}
+        onPointerOver={reach}
+        onFocus={reach}
         {...(gated ? { inert: '' as unknown as boolean, 'aria-hidden': true } : {})}
       >
         {mode === 'live' ? (
@@ -419,7 +528,7 @@ export function Front() {
           </Link>
           <nav className="bar__links" aria-label="Primary">
             <Link className="bar__live" to="/live"><i aria-hidden="true" />Live · v{RELEASE.pluginVersion}</Link>
-            <Link className="bar__doc" to="/landing">The document</Link>
+            <a className="bar__doc" href="#/landing" onClick={enter()}>The document</a>
             <Link className="plate plate--small" to="/start">Install</Link>
           </nav>
         </header>
@@ -427,6 +536,7 @@ export function Front() {
         <main>
           <section id="cover" data-scene className="cover" aria-labelledby="promise">
             <Command text={COMMAND} state={command} opening={phase === 'opening'} />
+            {hint}
             <div className="cover__say" data-say data-flip>
               <h1 id="promise">Stop installing skills. <br />Start summoning them.</h1>
               <p className="cover__line">{MECHANIC.line}</p>
@@ -525,7 +635,7 @@ export function Front() {
               <div className="cover__do">
                 <Link className="plate" to="/start">Choose your harness<Arrow /></Link>
                 <a className="link" href="#/landing?section=run" onClick={enter('run')}>Watch a session</a>
-                <Link className="link" to="/landing">Read the document</Link>
+                <a className="link" href="#/landing" onClick={enter()}>Read the document</a>
               </div>
               <div className="door__install">
                 <div className="cover__installhead">
@@ -731,11 +841,13 @@ function Command({ text, state, opening }: { text: string; state: { typed: numbe
 function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
   const still = PACK.stills[world]
   const view = viewFor(scene, world, typeof window === 'undefined' ? 1.6 : window.innerWidth / window.innerHeight)
+  const lens = still.camera ?? { zoom: 1, at: [0.5, 0.5] as const }
   const box: CSSProperties = {
     left: `${view.x * 100}%`,
     top: `${view.y * 100}%`,
-    height: `${view.h * 100}lvh`,
+    height: `${view.h * lens.zoom * 100}lvh`,
     aspectRatio: '3 / 4',
+    translate: `${-lens.at[0] * 100}% ${-lens.at[1] * 100}%`,
   }
   return (
     <div className="fall__stage still" role="img" aria-label={STATE_ALT[world]}>

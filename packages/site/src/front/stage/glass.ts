@@ -176,11 +176,12 @@ export function poseIn(surface: SurfaceId, s: Shard, i: number, { t, aspect, foc
       const side = i % 2 ? 1 : -1
       const u = ((i >> 1) * 0.381966 + 0.13 * s.seed) % 1
       const a = Math.PI / 2 - side * lerp(0.5, 1.72, u) - side * 0.03 * Math.sin(t * 0.5 + u * 5)
-      const r = 0.62 + s.row * 0.36 + 0.03 * Math.sin(t * 0.7 + s.row)
+      // her own wings are painted; these carry them out to the edges of the picture
+      const r = 0.94 + s.row * 0.34 + 0.03 * Math.sin(t * 0.7 + s.row)
       return {
         p: [focus[0] + Math.cos(a) * r * wide * 1.05, focus[1] + Math.sin(a) * r + 0.04, s.front ? 0.2 : -0.35],
         q: mulQuat(along(a), axisAngle([0, 1, 0], 0.4 * Math.sin(t * 0.33 + s.phase * 6))),
-        s: s.size * (1.15 - 0.16 * s.row),
+        s: s.size * (0.95 - 0.1 * s.row),
       }
     }
   }

@@ -281,6 +281,55 @@ const groups = {
     await v.close()
   },
 
+  async 'a stroke across her'() {
+    const v = await visit()
+    await v.enter()
+    const { width: w, height: h } = v.page.viewportSize()
+    const drag = async (x0, y0, x1, y1) => {
+      await v.page.mouse.move(w * x0, h * y0)
+      await v.page.mouse.down()
+      await v.page.mouse.move(w * x1, h * y1, { steps: 8 })
+      await v.page.mouse.up()
+    }
+    await drag(0.45, 0.25, 0.75, 0.4)
+    await v.until({ world: 'hell' })
+    ok('to the right opens the next world', (await v.rung('high').getAttribute('aria-checked')) === 'true')
+    await v.page.waitForTimeout(400)
+    await drag(0.75, 0.4, 0.45, 0.25)
+    await v.until({ world: 'heaven' })
+    ok('to the left goes back', (await v.rung('low').getAttribute('aria-checked')) === 'true')
+    await drag(0.5, 0.3, 0.53, 0.31)
+    await v.page.waitForTimeout(300)
+    ok('a short one changes nothing', (await v.rung('low').getAttribute('aria-checked')) === 'true')
+    await v.page.locator('#promise').scrollIntoViewIfNeeded()
+    const box = await v.page.locator('#promise').boundingBox()
+    await v.page.mouse.move(box.x + 6, box.y + box.height * 0.3)
+    await v.page.mouse.down()
+    await v.page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.3, { steps: 6 })
+    await v.page.mouse.up()
+    ok('text can still be selected', (await v.page.evaluate(() => String(getSelection()))).length > 3 && (await v.rung('low').getAttribute('aria-checked')) === 'true')
+    await v.close()
+    const m = await visit({ size: PHONE, touch: true })
+    await m.enter()
+    const c = await m.page.context().newCDPSession(m.page)
+    const touch = (type, x, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    const swipe = async (x0, y0, x1, y1) => {
+      await touch('touchStart', x0, y0)
+      for (let i = 1; i <= 10; i++) {
+        await touch('touchMove', x0 + ((x1 - x0) * i) / 10, y0 + ((y1 - y0) * i) / 10)
+        await m.page.waitForTimeout(16)
+      }
+      await touch('touchEnd')
+    }
+    await swipe(110, 210, 300, 250)
+    await m.until({ world: 'hell' })
+    ok('a finger cuts sideways', (await m.page.evaluate(() => scrollY)) === 0)
+    await swipe(200, 420, 205, 180)
+    await m.page.waitForTimeout(600)
+    ok('and still scrolls up and down', (await m.page.evaluate(() => scrollY)) > 60 && (await m.page.locator('.fall').getAttribute('data-world')) === 'hell')
+    await m.close()
+  },
+
   async 'the door and back'() {
     const v = await visit()
     await v.enter()
@@ -288,7 +337,13 @@ const groups = {
     await v.until({ world: 'hell' })
     const link = v.page.getByRole('link', { name: /Open the door/ })
     ok('the door names its deep link', (await link.getAttribute('href')) === '#/landing?section=run&tab=hell', await link.getAttribute('href'))
-    await link.click()
+    const modified = await link.evaluate((el) => !el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true, view: window })))
+    ok('a new tab stays the browser\'s business', !modified && (await v.page.locator('.fall[data-leaving]').count()) === 0)
+    await v.page.context().pages().slice(1).reduce((p, extra) => p.then(() => extra.close()), Promise.resolve())
+    await v.page.bringToFront()
+    await link.focus()
+    await v.page.keyboard.press('Enter')
+    ok('the type leaves and the picture parts first', (await v.page.locator('.fall[data-leaving]').count()) === 1 || (await v.page.locator('.lp').count()) === 1)
     await v.page.waitForSelector('.lp')
     ok('leads to the document at the chosen state', (await v.page.locator('.lp').getAttribute('data-lucy')) === 'hell')
     await v.page.waitForTimeout(1500)

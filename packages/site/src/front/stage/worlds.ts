@@ -58,10 +58,10 @@ export const WORLDS: Record<SurfaceId, World> = {
     streaks: 0.5,
     shafts: 0.5,
     word: hex('#eef3ff'),
-    wordDeep: hex('#1d3fae'),
-    wordFloor: 0.2,
+    wordDeep: hex('#2348b8'),
+    wordFloor: 0.32,
     invert: 0,
-    bloom: 0.8,
+    bloom: 0.66,
     water: 0,
     glass: [hex('#060a1e'), hex('#1c4ee7'), hex('#1ecff9'), hex('#c79bf6'), hex('#ffffff')],
   },
@@ -77,8 +77,8 @@ export const WORLDS: Record<SurfaceId, World> = {
     invert: 1,
     bloom: 0.5,
     water: 0,
-    // complements: inverted they become violet, cyan, magenta and yellow, the breaks of the Hell master
-    glass: [hex('#0c0a08'), hex('#c5e04f'), hex('#c72f12'), hex('#0a9a3c'), hex('#0418a8')],
+    // complements: inverted they become cobalt, magenta, orange and pale cyan, the breaks in her hair and glass
+    glass: [hex('#0c0a08'), hex('#cbd732'), hex('#13d768'), hex('#0083e4'), hex('#3a0d02')],
   },
   ultra: {
     ground: hex('#070503'),
@@ -90,7 +90,7 @@ export const WORLDS: Record<SurfaceId, World> = {
     wordDeep: hex('#8a5514'),
     wordFloor: 0.2,
     invert: 0,
-    bloom: 0.8,
+    bloom: 0.62,
     water: 0,
     glass: [hex('#0d0720'), hex('#5a43d6'), hex('#ffb52e'), hex('#ffd98a'), hex('#fffdf4')],
   },
