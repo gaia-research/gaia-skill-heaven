@@ -1,0 +1,467 @@
+// Browser checks for the front page (#329) against the BUILT site.
+//
+//   npm -w @gaia-skill-heaven/site run build
+//   npm -w @gaia-skill-heaven/site run e2e:front
+//
+// Serves dist/ with `vite preview` and drives headless Chromium through
+// Playwright: the loading screen, Skip and Try again, slow and failed files, the
+// opening and taking over from it, keyboard, touch, rapid reversals, scrolling
+// through the scenes, reduced motion, no WebGL, a lost graphics context, a hidden
+// tab, browser bars and rotation, going through the door and back.
+//
+// Playwright is NOT a dependency of this repo. It is resolved from the
+// environment: PLAYWRIGHT_MODULE, a normal install, or the global npm root.
+//
+// All of it is headless EMULATION with a software renderer. Its timings say
+// nothing about a phone, and it is not real-device acceptance.
+//
+// Env: PORT (default 4180), OUT=path for a JSON report, ONLY=text to run matching groups.
+import { spawn, execSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const SITE = join(dirname(fileURLToPath(import.meta.url)), '..')
+const PORT = Number(process.env.PORT || 4180)
+const BASE = `http://127.0.0.1:${PORT}/`
+const PHONE = { width: 390, height: 844 }
+const DESK = { width: 1440, height: 900 }
+
+function loadPlaywright() {
+  const require = createRequire(import.meta.url)
+  const tries = [process.env.PLAYWRIGHT_MODULE, 'playwright', 'playwright-core']
+  try {
+    tries.push(join(execSync('npm root -g', { encoding: 'utf8' }).trim(), 'playwright'))
+  } catch {}
+  for (const t of tries.filter(Boolean)) {
+    try {
+      return require(t)
+    } catch {}
+  }
+  throw new Error('Playwright not found. Set PLAYWRIGHT_MODULE or install it outside the repo.')
+}
+
+const results = []
+let failed = 0
+let group = ''
+const ok = (name, cond, detail) => {
+  results.push({ group, name, pass: !!cond, detail })
+  if (!cond) failed++
+  console.log(`${cond ? 'PASS' : 'FAIL'}  ${group}: ${name}${detail === undefined ? '' : '  ' + JSON.stringify(detail)}`)
+}
+const note = (name, detail) => {
+  results.push({ group, name, note: detail })
+  console.log(`NOTE  ${group}: ${name}  ${JSON.stringify(detail)}`)
+}
+
+async function serve() {
+  const child = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: SITE, stdio: 'ignore' })
+  for (let i = 0; i < 60; i++) {
+    try {
+      if ((await fetch(BASE)).ok) return child
+    } catch {}
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  child.kill()
+  throw new Error('vite preview did not start; run the site build first')
+}
+
+const { chromium } = loadPlaywright()
+const server = await serve()
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+
+/** Opens the page and records every request and error. */
+async function visit({ size = DESK, touch = false, reduced = false, before, route, path = '' } = {}) {
+  const context = await browser.newContext({
+    viewport: size,
+    hasTouch: touch,
+    isMobile: touch,
+    reducedMotion: reduced ? 'reduce' : 'no-preference',
+    permissions: ['clipboard-read', 'clipboard-write'],
+  })
+  const page = await context.newPage()
+  const asked = []
+  const errors = []
+  page.on('request', (r) => asked.push(r.url().replace(BASE, '')))
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window)
+    window.__raf = 0
+    window.requestAnimationFrame = (cb) => {
+      window.__raf++
+      return raf(cb)
+    }
+  })
+  if (before) await page.addInitScript(before)
+  if (route) await route(page)
+  await page.goto(BASE + path)
+  const root = page.locator('.fall')
+  const state = () => root.evaluate((e) => ({ ...e.dataset, rung: e.querySelector('[role=radio][aria-checked=true]')?.textContent }))
+  const until = (want, timeout = 60_000) =>
+    page.waitForFunction((w) => {
+      const e = document.querySelector('.fall')
+      if (!e) return false
+      const s = { ...e.dataset, rung: e.querySelector('[role=radio][aria-checked=true]')?.textContent }
+      return Object.entries(w).every(([k, v]) => s[k] === v)
+    }, want, { timeout })
+  const rung = (name) => page.getByRole('radio', { name: new RegExp(`^${name}:`) })
+  /** Straight to the cover, the way a visitor in a hurry does it. */
+  const enter = async () => {
+    for (let i = 0; i < 400; i++) {
+      const s = await state().catch(() => null)
+      if (s?.phase === 'open') return
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(100)
+    }
+    throw new Error('the page never opened')
+  }
+  return { page, context, asked, errors, state, until, rung, enter, close: () => context.close() }
+}
+
+const heavy = (list) => list.filter((u) => /\.(fpk|riv|wasm|mp4|webm)(\?|$)/.test(u))
+const pictures = (list) => list.filter((u) => /assets\/(lucy-)?(zero|heaven|hell|ultra)[^/]*\.webp/.test(u))
+
+const groups = {
+  async 'loading screen'() {
+    const t0 = Date.now()
+    const v = await visit({
+      // one picture after the other, so there is a while to look at it
+      route: (page) => {
+        let n = 0
+        return page.route('**/lucy-*.webp', async (r) => {
+          await new Promise((d) => setTimeout(d, 1500 * ++n))
+          await r.continue()
+        })
+      },
+    })
+    await v.page.waitForSelector('.gate')
+    note('first shown after (ms)', Date.now() - t0)
+    ok('the page behind it cannot be reached', await v.page.locator('.fall').evaluate((e) => e.hasAttribute('inert') && e.getAttribute('aria-hidden') === 'true'))
+    await v.page.keyboard.press('Tab')
+    ok('Skip is the first stop of the keyboard', await v.page.evaluate(() => document.activeElement?.textContent) === 'Skip, enter now')
+    ok('it names the total from the first look', / of 3\.9 MB$/.test(await v.page.locator('.gate__read').textContent()), await v.page.locator('.gate__read').textContent())
+    const read = await v.page.waitForFunction(() => /^(?!0\.0)\d+\.\d of \d+\.\d MB/.exec(document.querySelector('.gate__read')?.textContent ?? '')?.[0])
+    ok('then it counts real bytes', true, await read.jsonValue())
+    await v.until({ phase: 'opening' })
+    ok('it leaves by itself and the opening starts', (await v.page.locator('.gate').count()) === 0)
+    await v.until({ phase: 'open', world: 'heaven' })
+    ok('the opening ends on the cover, at rung low', (await v.state()).rung === 'low')
+    note('visit until operable (ms, software renderer)', Date.now() - t0)
+    ok('no errors', v.errors.length === 0, v.errors)
+    await v.close()
+  },
+
+  async 'skip'() {
+    const v = await visit({
+      route: (page) => page.route('**/*.webp', async (r) => {
+        await new Promise((d) => setTimeout(d, 2500))
+        await r.continue().catch(() => undefined)
+      }),
+    })
+    await v.page.locator('.gate__skip').click()
+    await v.until({ phase: 'open', world: 'heaven' })
+    ok('opens the page while files are still on their way', true)
+    await v.page.waitForTimeout(3500)
+    ok('asks for no footage and no second character', heavy(v.asked).length === 0, heavy(v.asked))
+    await v.rung('ultra').click()
+    await v.until({ world: 'ultra', rung: 'ultra' })
+    ok('the states still work, cut between stills', true)
+    ok('each picture is asked for once', new Set(pictures(v.asked)).size === pictures(v.asked).length, pictures(v.asked))
+    await v.close()
+  },
+
+  async 'failed files'() {
+    let broken = true
+    const v = await visit({ route: (page) => page.route('**/*.webp', (r) => (broken ? r.abort() : r.continue())) })
+    await v.page.waitForSelector('.gate[data-gate=failed]')
+    ok('says what happened and offers both ways on', /did not load/.test(await v.page.locator('.gate__read').textContent()) && (await v.page.locator('.gate__skip').count()) === 1)
+    broken = false
+    await v.page.getByRole('button', { name: 'Try again' }).click()
+    await v.until({ phase: 'opening' })
+    ok('Try again loads it and plays the opening', true)
+    await v.close()
+
+    const w = await visit({ route: (page) => page.route('**/*.webp', (r) => r.abort()) })
+    await w.page.waitForSelector('.gate[data-gate=failed]')
+    await w.page.locator('.gate__skip').click()
+    await w.until({ phase: 'open' })
+    await w.rung('high').click()
+    await w.until({ world: 'hell', rung: 'high' })
+    ok('without any picture the page is still a page', await w.page.getByRole('heading', { level: 1 }).isVisible())
+    ok('no errors reach the visitor', w.errors.length === 0, w.errors)
+    await w.close()
+  },
+
+  async 'taking over'() {
+    for (const [name, act] of [
+      ['a rung', (v) => v.rung('ultra').click()],
+      ['Escape', (v) => v.page.keyboard.press('Escape')],
+      ['a press anywhere', (v) => v.page.mouse.click(700, 420)],
+      ['the wheel', (v) => v.page.mouse.wheel(0, 500)],
+    ]) {
+      const v = await visit()
+      await v.until({ phase: 'opening' })
+      await v.page.waitForTimeout(700)
+      await act(v)
+      await v.until({ phase: 'open' }, 8000)
+      if (name === 'a rung') {
+        await v.until({ world: 'ultra', rung: 'ultra' })
+        await v.page.waitForTimeout(6000)
+        ok('a rung chosen mid-opening is kept, never reset', (await v.state()).rung === 'ultra')
+      } else ok(`${name} ends the opening`, true)
+      await v.close()
+    }
+    const v = await visit()
+    await v.enter()
+    await v.rung('max').click()
+    await v.until({ world: 'hell' })
+    await v.page.getByRole('button', { name: 'Replay' }).click()
+    await v.until({ phase: 'opening' })
+    await v.page.keyboard.press('Escape')
+    await v.until({ phase: 'open', world: 'heaven' })
+    ok('Replay plays it again and can be left again', true)
+    await v.close()
+  },
+
+  async 'the line'() {
+    const v = await visit()
+    await v.enter()
+    const names = await v.page.getByRole('radio').allTextContents()
+    ok('has seven rungs in order', names.join(' ') === 'zero low med high xhigh max ultra', names)
+    await v.rung('low').focus()
+    const walked = []
+    for (let i = 0; i < 5; i++) {
+      await v.page.keyboard.press('ArrowRight')
+      walked.push((await v.state()).rung)
+    }
+    ok('arrow keys walk it', walked.join(' ') === 'med high xhigh max ultra', walked)
+    await v.page.keyboard.press('Home')
+    await v.until({ rung: 'zero', world: 'zero' })
+    await v.page.keyboard.press('End')
+    await v.until({ rung: 'ultra', world: 'ultra' })
+    ok('Home and End reach both ends', true)
+
+    const order = ['zero', 'max', 'low', 'ultra', 'zero', 'med', 'high', 'low', 'ultra', 'max', 'zero', 'high']
+    await v.page.evaluate((list) => {
+      const all = [...document.querySelectorAll('[role=radio]')]
+      list.forEach((n, i) => setTimeout(() => all.find((b) => b.textContent === n).click(), i * 45))
+    }, order)
+    await v.page.waitForTimeout(700)
+    await v.until({ rung: 'high', world: 'hell' })
+    await v.page.waitForTimeout(2500)
+    const s = await v.state()
+    ok('twelve reversals in half a second end on the last one', s.rung === 'high' && s.world === 'hell', s)
+    ok('no errors', v.errors.length === 0, v.errors)
+    await v.close()
+  },
+
+  async 'the fall'() {
+    const v = await visit()
+    await v.enter()
+    const seen = []
+    for (const id of ['summon', 'converge', 'explore', 'ultra', 'zero', 'door']) {
+      await v.page.evaluate((i) => {
+        const r = document.getElementById(i).getBoundingClientRect()
+        window.scrollTo(0, window.scrollY + r.top + r.height * 0.4 - innerHeight * 0.5)
+      }, id)
+      await v.until({ at: id })
+      await v.page.waitForTimeout(1500)
+      seen.push(`${id}:${(await v.state()).world}`)
+    }
+    ok('each scene brings its world', seen.join(' ') === 'summon:heaven converge:heaven explore:hell ultra:ultra zero:zero door:zero', seen)
+    await v.rung('xhigh').click()
+    await v.until({ at: 'explore', rung: 'xhigh', world: 'hell' }, 20_000)
+    ok('a rung picked on the way down goes to its depth', true)
+    ok('one stage and no other character on the page', (await v.page.locator('canvas').count()) === 1 && (await v.page.locator('.lucy-rive, .vha-lucy').count()) === 0)
+    await v.page.evaluate(() => window.scrollTo(0, 0))
+    await v.until({ at: 'cover' })
+    await v.page.getByRole('button', { name: 'Summon it' }).click()
+    ok('the proof answers', await v.page.getByRole('button', { name: 'End the session' }).isVisible())
+    await v.close()
+  },
+
+  async 'the door and back'() {
+    const v = await visit()
+    await v.enter()
+    await v.rung('high').click()
+    await v.until({ world: 'hell' })
+    const link = v.page.getByRole('link', { name: /Open the door/ })
+    ok('the door names its deep link', (await link.getAttribute('href')) === '#/landing?section=run&tab=hell', await link.getAttribute('href'))
+    await link.click()
+    await v.page.waitForSelector('.lp')
+    ok('leads to the document at the chosen state', (await v.page.locator('.lp').getAttribute('data-lucy')) === 'hell')
+    await v.page.waitForTimeout(1500)
+    ok('with no second loading screen and no second character file', (await v.page.locator('.ent, .entrance, .gate').count()) === 0 && heavy(v.asked).length === 0, heavy(v.asked))
+    const before = pictures(v.asked).length
+    await v.page.goBack()
+    await v.until({ phase: 'open', world: 'heaven' })
+    ok('going back opens at once, without a loading screen', (await v.page.locator('.gate').count()) === 0)
+    note('pictures asked for again on the way back (from the browser cache)', pictures(v.asked).length - before)
+    await v.close()
+  },
+
+  async 'reduced motion'() {
+    const v = await visit({ reduced: true })
+    await v.until({ phase: 'open', world: 'heaven' })
+    ok('no engine, no loading screen', (await v.page.locator('canvas').count()) === 0 && (await v.page.locator('.gate').count()) === 0)
+    await v.page.waitForTimeout(1200)
+    ok('no footage, no second character, one picture', heavy(v.asked).length === 0 && pictures(v.asked).length === 1, pictures(v.asked))
+    await v.rung('ultra').click()
+    await v.until({ world: 'ultra' })
+    ok('a rung changes the picture at once', /ultra/.test(await v.page.locator('.still__box img').getAttribute('src')))
+    const moving = await v.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)
+    ok('nothing moves', moving === 0, moving)
+    const drift = await v.page.evaluate(async () => {
+      const a = window.__raf
+      await new Promise((r) => setTimeout(r, 800))
+      return window.__raf - a
+    })
+    ok('nothing draws in the background', drift <= 2, drift)
+    await v.close()
+  },
+
+  async 'no WebGL'() {
+    const v = await visit({
+      before: () => {
+        const get = HTMLCanvasElement.prototype.getContext
+        HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+          return type === 'webgl2' ? null : get.call(this, type, ...rest)
+        }
+      },
+    })
+    await v.until({ phase: 'open', mode: 'still' })
+    ok('falls back to complete stills', await v.page.locator('.still__box img').isVisible())
+    await v.rung('high').click()
+    await v.until({ world: 'hell' })
+    ok('and stays operable', true)
+    ok('no errors', v.errors.length === 0, v.errors)
+    await v.close()
+  },
+
+  async 'background and context'() {
+    const v = await visit()
+    await v.enter()
+    await v.page.waitForTimeout(500)
+    const rest = await v.page.evaluate(async () => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      await new Promise((r) => setTimeout(r, 200))
+      const a = window.__raf
+      await new Promise((r) => setTimeout(r, 900))
+      return window.__raf - a
+    })
+    ok('a hidden tab draws nothing', rest <= 1, rest)
+    const back = await v.page.evaluate(async () => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => false })
+      document.dispatchEvent(new Event('visibilitychange'))
+      const a = window.__raf
+      await new Promise((r) => setTimeout(r, 900))
+      return window.__raf - a
+    })
+    ok('and carries on when it returns', back > 2, back)
+    const alive = async () => v.page.evaluate(() => {
+      const gl = document.querySelector('canvas').getContext('webgl2')
+      return !gl.isContextLost()
+    })
+    await v.page.evaluate(() => {
+      const gl = document.querySelector('canvas').getContext('webgl2')
+      const x = gl.getExtension('WEBGL_lose_context')
+      x.loseContext()
+      setTimeout(() => x.restoreContext(), 300)
+    })
+    await v.page.waitForTimeout(1600)
+    ok('a lost graphics context comes back', await alive())
+    await v.rung('ultra').click()
+    await v.until({ world: 'ultra' })
+    ok('and the page still answers', (await v.state()).mode === 'live')
+    ok('no errors', v.errors.length === 0, v.errors)
+    await v.close()
+  },
+
+  async 'every screen'() {
+    // [width, height with the bars expanded, height with them collapsed]
+    for (const [w, small, big] of [[412, 732, 823], [390, 664, 844], [375, 553, 667], [360, 560, 640], [1024, 768, 768], [1440, 900, 900]]) {
+      const touch = w < 900
+      const v = await visit({ size: { width: w, height: small }, touch })
+      await v.enter()
+      for (const h of small === big ? [small] : [small, big]) {
+        await v.page.setViewportSize({ width: w, height: h })
+        await v.page.waitForTimeout(500)
+        const out = await v.page.evaluate(() => {
+          const bad = []
+          const h = innerHeight
+          let n = 0
+          for (const e of document.querySelectorAll('.bar a, .cover a, .cover button, .dock button')) {
+            const r = e.getBoundingClientRect()
+            if (r.width === 0 || r.bottom <= 0 || r.top >= h || getComputedStyle(e).visibility === 'hidden') continue
+            n++
+            const x = r.left + r.width / 2
+            const y = Math.min(h - 1, r.top + r.height / 2)
+            const hit = document.elementFromPoint(x, y)
+            if (!hit || !(e === hit || e.contains(hit))) bad.push(`${e.textContent.trim().slice(0, 24)} under ${hit?.className ?? 'nothing'}`)
+            if (matchMedia('(pointer: coarse)').matches && r.height < 40) bad.push(`${e.textContent.trim().slice(0, 24)} is ${Math.round(r.height)}px tall`)
+          }
+          const box = (s) => document.querySelector(s)?.getBoundingClientRect()
+          const say = box('.cover__say')
+          const bar = box('.bar')
+          const dock = box('.dock .line')
+          const run = box('.cover__run')
+          return {
+            n, bad,
+            wide: document.documentElement.scrollWidth - innerWidth,
+            headline: Math.round(say.top - bar.bottom),
+            overlap: Math.round(Math.max(say.bottom, run?.height ? run.bottom : 0) - dock.top),
+          }
+        })
+        ok(`${w}x${h}: ${out.n} controls answer where they are drawn`, out.bad.length === 0, out.bad.length ? out.bad : undefined)
+        ok(`${w}x${h}: nothing is wider than the screen, the headline clears the bar, the type clears the line`, out.wide <= 0 && out.headline >= 0 && out.overlap <= 0, out)
+      }
+      if (touch) {
+        const box = await v.rung('ultra').boundingBox()
+        await v.page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+        await v.until({ world: 'ultra', rung: 'ultra' })
+        ok(`${w}: a tap changes the state`, true)
+        await v.page.setViewportSize({ width: big, height: w })
+        await v.page.waitForTimeout(600)
+        ok(`${w}: turned on its side it keeps the state`, (await v.state()).rung === 'ultra' && (await v.page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0)
+      }
+      await v.close()
+    }
+  },
+
+  async 'copy'() {
+    const v = await visit({ size: PHONE })
+    await v.enter()
+    await v.page.locator('.cover__run .copy button').click()
+    const text = await v.page.evaluate(() => navigator.clipboard.readText())
+    ok('copies the whole install command', /^curl -fsSL https:\/\/\S+\/install-agent-plugin\.sh \| sh$/.test(text), text)
+    await v.close()
+  },
+
+  async 'the previous poster'() {
+    const v = await visit({ path: '?cover=gold&entrance=off&lucy=static' })
+    await v.page.waitForSelector('.vha')
+    ok('is one parameter away', (await v.page.locator('.fall').count()) === 0)
+    await v.close()
+  },
+}
+
+try {
+  for (const [name, run] of Object.entries(groups)) {
+    if (process.env.ONLY && !name.includes(process.env.ONLY)) continue
+    group = name
+    try {
+      await run()
+    } catch (e) {
+      ok('runs to its end', false, String(e.message ?? e).split('\n')[0])
+    }
+  }
+} finally {
+  await browser.close()
+  server.kill()
+}
+const passed = results.filter((r) => r.pass).length
+console.log(`\n${passed} passed, ${failed} failed. Headless Chromium, software renderer: emulation, not a device.`)
+if (process.env.OUT) writeFileSync(process.env.OUT, JSON.stringify(results, null, 1))
+process.exit(failed ? 1 : 0)
