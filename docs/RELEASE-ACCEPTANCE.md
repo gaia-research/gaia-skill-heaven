@@ -90,7 +90,8 @@ equal `main` apart from Claude Code's own `.in_use` marker, the stored `session_
 still produced its one startup line, and the session listed `summon` and `campaign`.
 
 The native macOS job had not run on this exact commit when it was merged: GitHub had no runner.
-It had passed on an earlier commit of the release branch (`7b110ee`) and on #348 (`6134142`).
+It had passed on an earlier commit of the release branch (`7b110ee`) and on #348 (`6134142`). Shortly after
+the merge it passed on `d4062e5`, the release branch's final head, whose files equal this commit's.
 
 ### Checks
 
