@@ -4,11 +4,11 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 07:00 UTC · `main` = `b5db7d7`
+Checkpoint: 2026-12-23 07:15 UTC · `main` = `b5db7d7`, all its checks green
 
 ## Phase
 
-1 (PR backlog): done except the held items below. 2, 3 and 4: in progress.
+1 (PR backlog): done except the held items below. 2 to 5: in progress. 6: gated (below).
 
 ## Merged
 
@@ -29,16 +29,29 @@ candidate and once against public `main` after the merge.
 
 Rollback for any of them: revert its squash commit. Last commit before the campaign: `636c67c`.
 
+## Closed issues
+
+#327, #310, #318 (merged fixes) and #40 (evidence), each with a receipt comment.
+
 ## In flight
 
-| Lane | Issues | Branch | Next |
+| Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Native Windows/macOS | #41 | `feat/ascension-platforms-41` | worker running |
+| Claude Code live cells, residual plugin, Console strict validation | #322 #326 #123 | `feat/ascension-claude-live-322`, #337 at `32c0f79` | candidate acceptance 80/80; independent review running |
+| Dev-dependency advisories, zombie handling, root-only test failures | none | `fix/ascension-dev-deps`, #336 at `6cacbb3` | independent review running |
+| Native Windows/macOS | #41 | `feat/ascension-platforms-41`, #335 | worker running |
 | Install lifecycle, hermes route | #34 #35 #206 | `feat/ascension-install-acceptance` | worker running |
-| Dev-dependency advisories, reaping and root-only test failures | none | `fix/ascension-dev-deps` | worker running |
 | Door contract cells | #33 | `feat/ascension-door-contract-33` | worker running |
-| Claude Code live cells, pin, residual plugin, Console strict warnings | #322 #326 #123 | `feat/ascension-claude-live-322` | root |
-| MCP gate proof, old-issue reconciliation | #40, #25 #29 #26 #312 #301 #137 #120 #93 | read-only | worker running |
+| Armed discovery, Claude Code matrix and wording variants | #210 #211 | `feat/ascension-armed-evidence-210` | worker running |
+| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | drift check written; bump waits for the lanes above |
+
+**Release plan.** Every plugin has shipped files changed since its version was set (Core: 40), and Claude Code keeps
+the old copy because it updates by version. Reproduced on 2.1.357. After the lanes merge: raise all plugin versions
+(template: `f0b2084`), rebuild bundles, wire `scripts/check-plugin-versions.mjs --strict` into acceptance, merge, run
+acceptance on `main`, test an old-to-new update, then record the receipt and move the Claude pin in a follow-up PR.
+
+**Older issues, checked.** Waiting on an owner decision: #25, #29 (no acceptance criteria), #26 (RFC), #93 (storage),
+#301 (Tree #2563). Waiting on upstream: #120. #312: audit delivered in #313; close after the release receipt.
 
 ## Held
 
