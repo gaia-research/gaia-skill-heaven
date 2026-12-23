@@ -1363,7 +1363,7 @@ function flowView(state, projection2) {
 function trustView(state, harness) {
   const projection2 = harness.console;
   const mcp = state.status.summonTool;
-  const mcpText = mcp === "connected" ? "connected (a summon result was seen)" : mcp === "not-connected" ? "not connected" : "unknown until the first summon or /lens";
+  const mcpText = mcp === "connected" ? "connected (a summon result was seen)" : mcp === "not-connected" ? "not connected" : `unknown until the first summon or ${lensCommand(projection2)}`;
   return {
     components: projection2.trust.map((c) => ({
       id: c.id,

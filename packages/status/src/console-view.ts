@@ -603,7 +603,7 @@ export function trustView(state: ConsoleCoreState, harness: HarnessPath): TrustV
   const projection = harness.console;
   const mcp = state.status.summonTool;
   const mcpText =
-    mcp === "connected" ? "connected (a summon result was seen)" : mcp === "not-connected" ? "not connected" : "unknown until the first summon or /lens";
+    mcp === "connected" ? "connected (a summon result was seen)" : mcp === "not-connected" ? "not connected" : `unknown until the first summon or ${lensCommand(projection)}`;
   return {
     components: projection.trust.map((c) => ({
       id: c.id,

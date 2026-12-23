@@ -137,6 +137,21 @@ describe("commands are spelled the way the host accepts them", () => {
   }
 });
 
+// Where the console is one command, Lens is a word after it (`$skill-heaven-console:heaven lens`), not `/lens`.
+describe("Lens is named the way the host opens it", () => {
+  // Hermes registers its own `/lens` as well.
+  const hosts = HOSTS.filter((h) => h.console.kind === "command-backed" && h.id !== "hermes");
+  it("covers the hosts without a /lens command", () => expect(hosts.map((h) => h.id).sort()).toEqual(["agy", "codex", "grok"]));
+  it.each(hosts.map((h) => [h.id, h] as const))("%s never offers a bare /lens", (_id, h) => {
+    for (const surface of CONSOLE_SURFACES) {
+      for (const details of [true, false]) {
+        const text = renderConsoleText(buildConsoleView(initialConsoleState(), h), { surface, details });
+        expect(text.match(/(?<![\w:/.-])\/lens(?![\w-]).{0,40}/g) ?? [], `${surface} details=${details}`).toEqual([]);
+      }
+    }
+  });
+});
+
 describe("the console is never an authority channel", () => {
   it("every Lens action is a pre-fill or a dismissal — nothing in a view submits or calls a tool", () => {
     for (const h of HOSTS) {
