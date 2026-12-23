@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 07:15 UTC · `main` = `b5db7d7`, all its checks green
+Checkpoint: 2026-12-23 07:45 UTC · `main` = `f0f4b9a`, all its checks green
 
 ## Phase
 
@@ -21,8 +21,10 @@ Checkpoint: 2026-12-23 07:15 UTC · `main` = `b5db7d7`, all its checks green
 | #321 | `32a7ea7` | #318 | phase 4 on the installed snapshot |
 | #323 | `51f7e11` | none | pi 1.10.0, codex 0.179.0, grok 1.0.116 re-checked from npm |
 | #332 | `b5db7d7` | #326 (part) | structural evidence only |
+| #337 | `acad275` | #322 #326 #123 (open until the release receipt) | independent review; candidate acceptance 80/80 live on 2.1.357; #123 cells 13/13 on 2.1.352 and 2.1.357; Console strict validation and mod tests pass on 2.1.318, 2.1.352, 2.1.357 |
+| #336 | `f0f4b9a` | none | independent review found a data-loss case (shared outer `/proc`), fixed and re-run; full suite passes as root and non-root |
 
-Verification of the set: all seven were stacked and tested as one tree before merging, and `main` equals that
+Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
 `release-acceptance.mjs` **78/78 with live sessions** on Claude Code 2.1.357, once against the unmerged
 candidate and once against public `main` after the merge.
@@ -37,18 +39,17 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Claude Code live cells, residual plugin, Console strict validation | #322 #326 #123 | `feat/ascension-claude-live-322`, #337 at `32c0f79` | candidate acceptance 80/80; independent review running |
-| Dev-dependency advisories, zombie handling, root-only test failures | none | `fix/ascension-dev-deps`, #336 at `6cacbb3` | independent review running |
 | Native Windows/macOS | #41 | `feat/ascension-platforms-41`, #335 | worker running |
 | Install lifecycle, hermes route | #34 #35 #206 | `feat/ascension-install-acceptance` | worker running |
-| Door contract cells | #33 | `feat/ascension-door-contract-33` | worker running |
-| Armed discovery, Claude Code matrix and wording variants | #210 #211 | `feat/ascension-armed-evidence-210` | worker running |
-| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | drift check written; bump waits for the lanes above |
+| Door contract cells, signal cleanup, statusline skill count | #33, #137 (part) | `feat/ascension-door-contract-33`, #338 at `e669aec` | 120/120 cells, no gap; `? skills` to `1 skill` seen live on 2.1.357; independent review running |
+| Armed discovery matrix | #210 #211 | `feat/ascension-armed-evidence-210`, #340 at `aafb7bf` | 79 Claude Code sessions; symptom did not reproduce; Pi and Codex need a login; independent review running |
+| Only the user can arm | #211 | `fix/ascension-user-only-arming`, #341 at `f131621` | found by #340; before/after on 2.1.318, 2.1.352, 2.1.357; independent review running |
+| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | version check written and wired into acceptance (`--release`); bump waits for the lanes above |
 
 **Release plan.** Every plugin has shipped files changed since its version was set (Core: 40), and Claude Code keeps
 the old copy because it updates by version. Reproduced on 2.1.357. After the lanes merge: raise all plugin versions
-(template: `f0b2084`), rebuild bundles, wire `scripts/check-plugin-versions.mjs --strict` into acceptance, merge, run
-acceptance on `main`, test an old-to-new update, then record the receipt and move the Claude pin in a follow-up PR.
+(template: `f0b2084`), rebuild bundles, merge, run
+acceptance with `--release` on `main`, test an old-to-new update, then record the receipt and move the Claude pin in a follow-up PR.
 
 **Older issues, checked.** Waiting on an owner decision: #25, #29 (no acceptance criteria), #26 (RFC), #93 (storage),
 #301 (Tree #2563). Waiting on upstream: #120. #312: audit delivered in #313; close after the release receipt.
