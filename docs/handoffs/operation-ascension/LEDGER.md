@@ -72,17 +72,14 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
 
-Next: merge #369, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+Lane started 21:15 UTC: real Pi, Codex and Grok on Windows and macOS runners with a stand-in model (#41, #35), branch `test/41-real-harnesses`.
 
-**Next:** merge #364, #356, #358, #362 as they go green (retarget each stacked PR to `main`, keep the final heads' CI), then #365. Then on
-public `main`: acceptance `--release`, a 0.1.5 to 0.1.6 update test, and the receipt PR. Close #343, #357, #360, #363 with receipts.
+Next: merge #369, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
-**Release plan.** Every plugin has shipped files changed since its version was set (Core: 40), and Claude Code keeps
-the old copy because it updates by version. Reproduced on 2.1.357. After the lanes merge: raise all plugin versions
-(template: `f0b2084`), rebuild bundles, merge, run
-acceptance with `--release` on `main`, test an old-to-new update, then record the receipt and move the Claude pin in a follow-up PR.
+**Releasing.** Raise every plugin version whose shipped files changed (template: #365), rebuild with a real `npm ci` (a linked
+`node_modules` corrupts bundles), run candidate acceptance, merge, run acceptance `--release` and an update test on `main`, then the receipt PR.
 
 **Older issues, checked.** Waiting on an owner decision: #25, #29 (no acceptance criteria), #26 (RFC), #93 (storage),
 #301 (Tree #2563). Waiting on upstream: #120.
