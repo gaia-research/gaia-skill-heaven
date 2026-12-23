@@ -144,7 +144,7 @@ var HARNESS_PATHS = [
     statusIntegration: "APPEND",
     statusNote: "The optional console (preview) stays dormant until you use Skill Heaven in a session, then adds a status entry beside yours \u2014 it never replaces your statusLine. Probed live in the terminal on 2.1.294; its desktop paint is not probed.",
     launcher: "claude-zero",
-    // 2.1.294 refuses a bare /summon: it resolves to the portable skill, which is user-invocable: false.
+    // The qualified name reaches commands/summon.md; a bare /summon runs the portable skill instead.
     firstRun: "/skill-heaven:summon <what you need>",
     console: {
       kind: "pane",

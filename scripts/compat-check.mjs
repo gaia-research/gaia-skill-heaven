@@ -8,7 +8,8 @@
 //
 //   [structural] reads the installed harness binary (version / --help / a local
 //                protocol call) and compares it with what the door composes.
-//                No model call, no credentials.
+//                No model call, no credentials. Where a harness must send a prompt, it
+//                talks to a stand-in server in this process that always answers "OK".
 //   [dry-run]    runs the door's `--print` (composes a plan; never execs the harness,
 //                so it does NOT vary with the installed harness version).
 //
@@ -17,8 +18,9 @@
 //
 // Harness invocations use a throwaway HOME / config dir; nothing of the caller's is read.
 
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,6 +114,40 @@ if (harness === "codex") {
     });
   const skills = rows.find((x) => x.id === 2)?.result?.data?.flatMap((/** @type {any} */ e) => e.skills ?? []);
   report("structural", "codex app-server skills/list returns skill data (door discovery protocol)", Array.isArray(skills), Array.isArray(skills) ? `${skills.length} skill(s) in a fresh CODEX_HOME` : "no id:2 result");
+}
+
+// 5. grok: a typed Skill Heaven command reaches the model with the skill's text. Grok refuses a
+//    command whose skill says `user-invocable: false` (#366), which no manifest check can see.
+if (harness === "grok") {
+  /** @type {string[]} */
+  const bodies = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      bodies.push(body);
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      const chunk = (/** @type {object} */ choice) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, ...choice }] })}\n\n`;
+      res.end(`${chunk({ delta: { role: "assistant", content: "OK" } })}${chunk({ delta: {}, finish_reason: "stop" })}data: [DONE]\n\n`);
+    });
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", () => done(undefined)));
+  const { port } = /** @type {import("node:net").AddressInfo} */ (server.address());
+  mkdirSync(env.GROK_HOME, { recursive: true });
+  writeFileSync(join(env.GROK_HOME, "config.toml"), `[models]\ndefault = "standin"\n[model.standin]\nmodel = "standin"\nbase_url = "http://127.0.0.1:${port}/v1"\napi_key = "stand-in"\ncontext_window = 128000\n`);
+  const grok = (/** @type {string[]} */ args) =>
+    new Promise((/** @type {(out: string) => void} */ done) => {
+      execFile("grok", args, { env, cwd: sandbox, timeout: 60_000 }, (_error, stdout, stderr) => done(`${stdout}${stderr}`.trim())).stdin?.end();
+    });
+  await grok(["plugin", "install", join(REPO, "plugins", "skill-heaven"), "--trust"]);
+  for (const name of ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"]) {
+    bodies.length = 0;
+    const out = await grok(["-p", `/${name}`, "-m", "standin"]);
+    const sent = bodies.some((b) => b.includes(`<skill name=\\"${name}\\"`));
+    report("structural", `typed /${name} sends the skill's text (stand-in model)`, sent, sent ? "" : (out.split("\n").at(-1) ?? "").slice(0, 200));
+  }
+  server.closeAllConnections();
+  server.close();
 }
 
 // Cleanup is not a check (#327): `codex app-server` can leave a background writer in

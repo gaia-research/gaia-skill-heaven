@@ -83,7 +83,12 @@ reports ten skill/command entries for five names. Invocation resolves to the
 plugin-qualified command and all four probes work, but the doubled inventory is
 a real compatibility wart and is recorded here rather than hidden.
 
-**Closed on Claude Code 2.1.272 (2026-09-15).** The wart was user-visible: typing
+**Reopened and closed again (2026-12-23, #366).** The key described below made Grok refuse every
+Skill Heaven command, so the skills no longer carry it. Claude Code 2.1.352 and 2.1.357 list each
+surface once without it (real `/` menu, `--plugin-dir`), and `/skill-heaven:<surface>` still runs
+the command. On 2.1.318 the doubled rows come back; both run.
+
+**Closed on Claude Code 2.1.272 (2026-09-15), superseded.** The wart was user-visible: typing
 `/` in a claude-zero session listed `/skill-heaven:summon` twice (the command's
 "Summon one skill into context…" and the portable skill's "Explicitly summon
 the best-matching skill…"), and portable twins such as `skill-ultra` ranked above
@@ -136,7 +141,19 @@ one `install-agent-plugin.sh` built from this branch (`SKILL_HEAVEN_REF=<full sh
 | Antigravity | 1.3.1 | see [`packages/agy-zero/PROBE.md`](../../packages/agy-zero/PROBE.md) §4 | `call_mcp_tool skill-heaven_skill-summon/summon DONE` | pass after the `mcp_config.json` shim |
 | Pi | 1.0.4 | see [`dev.skill-heaven.pi/PROBE.md`](dev.skill-heaven.pi/PROBE.md) | native `summon` tool, five surfaces | pass after the `skill-zero` frontmatter fix |
 
-### Claude Code 2.1.294: a bare surface is refused
+### Grok: typed commands were refused (1.0.116 and 1.0.119, 2026-12-23, #366)
+
+The plugin was installed with `grok plugin install <folder> --trust`; the model was a local
+stand-in that records what it receives. With `user-invocable: false` on the portable skills, all
+five commands, bare or as `/skill-heaven:<name>`, stopped at `Skill /summon can't be run as a slash
+command (user-invocable: false)`, before any model call. Without the key each one sends its
+`SKILL.md` with the typed arguments. Grok prefers the skill to `commands/<name>.md`, whose shell
+block it does not run. The "all four recognized" entry for 1.0.5 above predates the key.
+
+A `skills` override works only in the root `plugin.json`, where the portable schema forbids it;
+`.grok-plugin/plugin.json` is not read beside a root manifest.
+
+### Claude Code 2.1.294: a bare surface is refused (fixed by #366)
 
 In a logged-in 2.1.294 session, with both the marketplace install (0.1.1) and `--plugin-dir` of
 this branch, typing a bare `/skill-zero` or `/skill-hell high` printed:

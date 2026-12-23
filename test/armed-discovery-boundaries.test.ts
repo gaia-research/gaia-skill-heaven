@@ -59,7 +59,6 @@ describe("human-led / model-led boundary", () => {
   it.each(SKILLS)("skill %s stays human-invoked only", (name) => {
     const text = read(`skills/${name}/SKILL.md`);
     expect(text).toMatch(/^disable-model-invocation: true$/m);
-    expect(text).toMatch(/^user-invocable: false$/m);
   });
 
   it("Hell and the Ultra model-led path exclude human-led fleet skills", () => {

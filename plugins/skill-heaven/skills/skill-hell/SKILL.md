@@ -2,7 +2,6 @@
 name: skill-hell
 description: Report the model-led explore band at high, xhigh, or max, and the discovery parameters it describes.
 disable-model-invocation: true
-user-invocable: false
 ---
 
 # Skill Hell — reference for the explore band

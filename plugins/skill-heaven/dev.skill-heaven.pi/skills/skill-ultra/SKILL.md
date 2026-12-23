@@ -2,7 +2,6 @@
 name: skill-heaven-runtime-skill-ultra
 description: Report the ultra crown rung, where the caller chooses convergence or exploration and a depth per gap.
 disable-model-invocation: true
-user-invocable: false
 ---
 
 # Skill Ultra — reference for the crown rung

@@ -2,7 +2,6 @@
 name: skill-heaven-runtime-skill-heaven
 description: Report the human-led converge band at low or med, and the discovery parameters it describes.
 disable-model-invocation: true
-user-invocable: false
 ---
 
 # Skill Heaven — reference for the converge band
