@@ -35,6 +35,7 @@ export const SESSION_CELLS = [
   "statusline-neutralises-untrusted",
   "concurrent-sessions-isolated",
   "signal-cleans-session",
+  "signal-to-launcher-only",
   "signal-before-launch",
   "harness-missing-fails-closed",
   "harness-exit-propagates",
@@ -57,10 +58,12 @@ export const SESSION_CELL_DOCS: Record<SessionCell, string> = {
     "two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).",
   "signal-cleans-session":
     "SIGINT, SIGTERM or SIGHUP to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.",
+  "signal-to-launcher-only":
+    "each of those signals, sent only to the launcher's own process, reaches the harness once; the launcher waits for it and returns its status, and leaves nothing behind.",
   "signal-before-launch":
     "each of those signals, arriving after the session dir exists and before the harness starts, ends the door with 128 + its number: no harness, no session dir.",
   "harness-missing-fails-closed": "with no harness on PATH the door exits non-zero, names it, and leaves no session dir.",
-  "harness-exit-propagates": "a harness exit status is returned as is (a signal death is non-zero), with one launch and no retry.",
+  "harness-exit-propagates": "a harness exit status is returned as is (128 + the number for a signal death), with one launch and no retry.",
   "discovery-failure-refuses": "a failing pre-launch skill enumeration refuses the launch; the harness is not started unfiltered.",
   "malformed-user-settings":
     "unparseable user settings either refuse the launch by name (the door reads them) or leave the composed argv and env unchanged.",
@@ -380,6 +383,31 @@ const signalCleans: Check = async (sb, door) => {
       await run.done;
       await until(`the harness to finish shutting down (${signal})`, () => existsSync(record(sb, door, "termed")));
       await until(`the session dir to be removed (${signal})`, () => sessionDirs(sb, door).length === 0, 10_000);
+      expect(readFileSync(record(sb, door, "signals"), "utf8"), `${signal} reached the harness`).toBe("x\n");
+    } finally {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        // the group has already exited
+      }
+    }
+  }
+};
+
+const signalLauncherOnly: Check = async (sb, door) => {
+  for (const [signal] of SIGNALS) {
+    forget(sb);
+    const run = start(sb, door, [], { STUB_TERM: "1" }, true);
+    const pid = run.child.pid!;
+    try {
+      await until(`the harness to start (${signal})`, () => existsSync(record(sb, door, "ready")));
+      process.kill(pid, signal);
+      const r = await run.done;
+      // The launcher ended last, so all of this must already be true.
+      expect(r.code, r.stderr).toBe(0);
+      expect(existsSync(record(sb, door, "termed")), `the harness shut down first (${signal})`).toBe(true);
+      expect(readFileSync(record(sb, door, "signals"), "utf8"), `${signal} reached the harness`).toBe("x\n");
+      expect(sessionDirs(sb, door)).toEqual([]);
     } finally {
       try {
         process.kill(-pid, "SIGKILL");
@@ -448,7 +476,7 @@ const harnessMissing: Check = async (sb, door) => {
 const exitPropagates: Check = async (sb, door) => {
   for (const [env, check] of [
     [{ STUB_EXIT: "7" }, (c: number) => expect(c).toBe(7)],
-    [{ STUB_KILL_SELF: "1" }, (c: number) => expect(c).not.toBe(0)],
+    [{ STUB_KILL_SELF: "1" }, (c: number) => expect(c).toBe(137)],
   ] as const) {
     forget(sb);
     const r = await runDoor(sb, door, [], env);
@@ -559,6 +587,7 @@ export const sessionChecks: Record<SessionCell, Check> = {
   "statusline-neutralises-untrusted": statuslineNeutralises,
   "concurrent-sessions-isolated": isolated,
   "signal-cleans-session": signalCleans,
+  "signal-to-launcher-only": signalLauncherOnly,
   "signal-before-launch": signalBeforeLaunch,
   "harness-missing-fails-closed": harnessMissing,
   "harness-exit-propagates": exitPropagates,

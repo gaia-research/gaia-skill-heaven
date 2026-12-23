@@ -28,6 +28,7 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | n/a | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
 | `signal-cleans-session` | pass | pass | pass | pass | pass | pass |
+| `signal-to-launcher-only` | pass | pass | pass | pass | pass | pass |
 | `signal-before-launch` | pass | pass | pass | pass | pass | pass |
 | `harness-missing-fails-closed` | pass | pass | pass | pass | pass | pass |
 | `harness-exit-propagates` | pass | pass | pass | pass | pass | pass |
@@ -90,9 +91,10 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `statusline-neutralises-untrusted`: ANSI, OSC, control and bidi characters in a skill name never reach the statusline.
 - `concurrent-sessions-isolated`: two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).
 - `signal-cleans-session`: SIGINT, SIGTERM or SIGHUP to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.
+- `signal-to-launcher-only`: each of those signals, sent only to the launcher's own process, reaches the harness once; the launcher waits for it and returns its status, and leaves nothing behind.
 - `signal-before-launch`: each of those signals, arriving after the session dir exists and before the harness starts, ends the door with 128 + its number: no harness, no session dir.
 - `harness-missing-fails-closed`: with no harness on PATH the door exits non-zero, names it, and leaves no session dir.
-- `harness-exit-propagates`: a harness exit status is returned as is (a signal death is non-zero), with one launch and no retry.
+- `harness-exit-propagates`: a harness exit status is returned as is (128 + the number for a signal death), with one launch and no retry.
 - `discovery-failure-refuses`: a failing pre-launch skill enumeration refuses the launch; the harness is not started unfiltered.
 - `malformed-user-settings`: unparseable user settings either refuse the launch by name (the door reads them) or leave the composed argv and env unchanged.
 - `absent-user-config-launches`: an empty HOME (no settings, no credential file) launches with the same argv as a configured one.
