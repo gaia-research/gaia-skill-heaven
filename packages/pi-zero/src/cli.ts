@@ -4,12 +4,11 @@
 // far (../PROBE.md), so nothing is written there today. `--print` shows the
 // plan without spawning pi (and without needing pi installed).
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, spawnHarnessSync } from "skill-zero";
 import { planLaunch, resolveLevelAlias } from "./launcher.js";
 
 const PROFILE_ENV = "PI_ZERO_PROFILE";
@@ -252,7 +251,7 @@ export function run(argv: string[]): number {
 
     const profileEnv =
       posture === "floor" ? {} : { [PROFILE_ENV]: join(sessionDir, PROFILE_FILE) };
-    const r = spawnSync(live.command, live.argv, {
+    const r = spawnHarnessSync(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env, ...profileEnv },
     });

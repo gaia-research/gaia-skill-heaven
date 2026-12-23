@@ -2,11 +2,10 @@
 // Every write lands in a fresh temp dir (P3: zero shared-config mutation).
 // --print shows the plan without spawning agy.
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, spawnHarnessSync } from "skill-zero";
 import { planLaunch, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -202,7 +201,7 @@ export function run(argv: string[]): number {
       return 2;
     }
 
-    const result = spawnSync(live.command, live.argv, {
+    const result = spawnHarnessSync(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });

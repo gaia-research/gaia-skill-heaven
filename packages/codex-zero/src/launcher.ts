@@ -9,6 +9,7 @@ import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   compile,
+  harnessInvocation,
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
@@ -106,6 +107,22 @@ function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
+// Windows has no `sh` pipeline to hold app-server's stdin open, so a child Node
+// does the same thing: send the request, wait, close.
+const PIPE_HELPER = `
+const { spawn } = require("node:child_process");
+const { readFileSync } = require("node:fs");
+const [call, requestPath] = [JSON.parse(process.argv[1]), process.argv[2]];
+const child = spawn(call.command, call.args, {
+  stdio: ["pipe", "inherit", "inherit"],
+  windowsVerbatimArguments: call.windowsVerbatimArguments,
+});
+child.on("error", (e) => { process.stderr.write(e.message); process.exit(127); });
+child.on("exit", (code) => process.exit(code ?? 1));
+child.stdin.write(readFileSync(requestPath));
+setTimeout(() => child.stdin.end(), 3000);
+`;
+
 function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
   const requestPath = join(home, ".skill-list-request.jsonl");
   // The plan only creates CODEX_HOME when it has something to copy into it: a
@@ -130,13 +147,21 @@ function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
   try {
     // app-server performs the disk scan asynchronously. Keep stdin open long
     // enough for the response, while keeping every write under CODEX_HOME.
-    const shell = `{ cat ${shellQuote(requestPath)}; sleep 3; } | codex app-server --stdio`;
-    const result = spawnSync("sh", ["-c", shell], {
+    const options = {
       cwd,
       env: { ...process.env, CODEX_HOME: home },
-      encoding: "utf8",
+      encoding: "utf8" as const,
       maxBuffer: 64 * 1024 * 1024,
-    });
+    };
+    const shell = `{ cat ${shellQuote(requestPath)}; sleep 3; } | codex app-server --stdio`;
+    const result =
+      process.platform === "win32"
+        ? spawnSync(
+            process.execPath,
+            ["-e", PIPE_HELPER, JSON.stringify(harnessInvocation("codex", ["app-server", "--stdio"])), requestPath],
+            options,
+          )
+        : spawnSync("sh", ["-c", shell], options);
     if (result.error) throw new Error(`could not run codex skills/list: ${result.error.message}`);
     if (result.status !== 0) {
       const detail = String(result.stderr || "").trim();
