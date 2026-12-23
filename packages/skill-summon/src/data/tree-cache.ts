@@ -27,6 +27,7 @@ import {
   payloadCacheMaxBytes,
   payloadCacheRoot,
 } from "../summon/payload-cache.js";
+import { isZombie } from "../summon/zombie.js";
 import { readConfinedFile } from "./confined-file.js";
 
 const TREE_CACHE_DIR_NAME = "tree-cache";
@@ -561,7 +562,7 @@ function isProcessLive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isZombie(pid);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }

@@ -38,12 +38,19 @@ interface Run {
   installHome: string;
 }
 
+// A sealed PATH holds links to the system's own tools. The caller's PATH may put
+// a wrapper script first (an agent harness does that to guard `rm`), and such a
+// wrapper cannot run once linked into a directory with nothing else on it.
+function realTool(tool: string): string {
+  if (tool === "node") return process.execPath;
+  return execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8", env: { PATH: `/usr/bin:/bin:${process.env.PATH}` } }).trim();
+}
+
 function sealedPath(dir: string): string {
   const bin = join(dir, "bin");
   mkdirSync(bin);
   for (const tool of ["node", "curl", "tar", "mktemp", "dirname", "mkdir", "ln", "cat", "chmod", "rm", "mv", "touch", "grep", "sh", "gzip"]) {
-    const real = execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
-    symlinkSync(real, join(bin, tool));
+    symlinkSync(realTool(tool), join(bin, tool));
   }
   // npm ci would hit the network; the onboarding does not depend on it.
   writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
