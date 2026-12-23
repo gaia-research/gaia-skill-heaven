@@ -5,7 +5,7 @@
 // into that disposable home. It never edits shared state or the compiled argv.
 
 import { spawnSync } from "node:child_process";
-import { realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   compile,
@@ -166,6 +166,9 @@ export function prepareCodexSession(plan: LaunchPlan): void {
   if (plan.command !== "codex" || plan.posture === "native") return;
   const home = plan.env.CODEX_HOME;
   if (!home) throw new Error("codex session is missing CODEX_HOME");
+  // The plan only creates this dir as a side effect of copying auth.json (or
+  // curated skills). A user who signs in without that file must still launch.
+  mkdirSync(home, { recursive: true });
 
   const readmitted = new Set(
     plan.skillIds.map((id) => canonicalPath(join(home, "skills", id, "SKILL.md"))),

@@ -12,7 +12,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, LEVEL_ALIASES, materialize, POSTURES, type Posture } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, LEVEL_ALIASES, materialize, POSTURES, type Posture, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { CURATED_DOOR_ABSENCE_NOTE, planLaunch } from "./launcher.js";
 import { CLI_PERMISSION_MODES } from "./permissions.js";
 import { CLAUDE_TOOL_FLAGS, resolveToolPolicy, TOOL_PRESETS, ToolPolicyError, type ToolPolicy } from "./tools.js";
@@ -219,7 +219,8 @@ export interface RunOptions {
   home?: string;
 }
 
-export function run(argv: string[], opts: RunOptions = {}): number {
+/** The launch, yielding once just before the harness starts so a pending signal can be seen. */
+function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> {
   let args;
   try {
     args = parseArgs(argv);
@@ -378,6 +379,8 @@ export function run(argv: string[], opts: RunOptions = {}): number {
   // fresh temp dir, then remove it once claude exits (spawnSync is synchronous).
   // Nothing touches ~/.claude and no skill source is mutated — copyDir reads the
   // source and writes the session copy (P3). Nothing is left behind.
+  // A signal must neither leave the session dir behind nor be followed by a launch (#33).
+  const signals = holdSignals();
   const sessionDir = mkdtempSync(join(tmpdir(), "claude-zero-"));
   try {
     let live;
@@ -433,6 +436,9 @@ export function run(argv: string[], opts: RunOptions = {}): number {
       for (const w of toolPolicy.warnings) process.stderr.write(`claude-zero: WARNING: ${w}\n`);
     }
 
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
     const r = spawnSync(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
@@ -449,8 +455,13 @@ export function run(argv: string[], opts: RunOptions = {}): number {
     return r.status ?? 1;
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    signals.release();
   }
 }
 
+export function run(argv: string[], opts: RunOptions = {}): number {
+  return runStepsSync(steps(argv, opts));
+}
+
 const isMain = process.argv[1]?.endsWith("cli.ts");
-if (isMain) process.exit(run(process.argv.slice(2)));
+if (isMain) process.exit(await runSteps(steps(process.argv.slice(2))));

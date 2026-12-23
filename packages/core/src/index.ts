@@ -70,6 +70,7 @@ export {
 // the process, and would give it a second, competing session dir. Doors call
 // materialize(fsPlan, theirSessionDir) and spawn themselves.
 export { materialize } from "./exec.js";
+export { holdSignals, runSteps, runStepsSync, type HeldSignals } from "./signals.js";
 export { tokenize, makeListingLine, readFrontmatter, contentSha256, type TokenizerId } from "./vendor/census-pure.js";
 
 // Steering (SPEC §7, PLAN Lane S-now): explicit behavioral events only. The
