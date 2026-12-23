@@ -153,6 +153,16 @@ export function missing(/** @type {string} */ harness, /** @type {string} */ nam
   return "";
 }
 
+/**
+ * Whether a request shows the plugin's summon server running: Codex lists its tools, Grok says
+ * it connected. Pi's adapter lists its `summon` tool without starting the server, so a missing
+ * server cannot be seen there.
+ */
+export function summonServerIn(/** @type {string} */ harness, /** @type {any} */ request) {
+  if (harness === "codex") return (request?.tools ?? []).some((/** @type {any} */ tool) => tool?.name === "mcp__skill_summon");
+  return /MCP servers? connected:\n(?:- [^\n]*\n)*?- skill-summon \(/.test(userText(request));
+}
+
 /** How a person types a command in each harness. Codex refuses a leading `/`. */
 export function typedLine(/** @type {string} */ harness, /** @type {string} */ name, /** @type {string} */ args) {
   return `${harness === "codex" ? "$skill-heaven:" : "/"}${name}${args ? ` ${args}` : ""}`;
@@ -280,6 +290,7 @@ export async function checkTypedCommands({ harness, repo, source, sandbox, env, 
     }
     if (spec.warmUp) await run(harness, spec.warmUp, { env, cwd, timeout: 180_000 });
     const skills = harness === "pi" ? join("dev.skill-heaven.pi", "skills") : "skills";
+    let server = false;
     for (const [mode, flags, print] of spec.modes) {
       for (const [name, args] of COMMANDS) {
         const body = skillBody(readFileSync(join(repo, "plugins", "skill-heaven", skills, name, "SKILL.md"), "utf8"));
@@ -296,12 +307,15 @@ export async function checkTypedCommands({ harness, repo, source, sandbox, env, 
             : harness === "codex"
               ? await run("codex", ["exec", "--skip-git-repo-check", line], options)
               : await run("grok", ["-p", line, "-m", "standin"], options);
+        server ||= harness !== "pi" && model.requests.some((request) => summonServerIn(harness, request));
         const problems = model.requests.map((request) => missing(harness, name, args, body, userText(request)));
         const sent = problems.includes("");
         const printed = !print || (r.status === 0 && r.stdout.includes(REPLY));
         report("structural", `real ${harness}, stand-in model, ${mode}: typed ${line} sends the skill's text${print ? " and prints the reply" : ""}`, sent && printed, sent ? (printed ? "" : `no reply printed; exit ${r.status}; ${lastLine(r)}`) : (problems.find((p) => !p.startsWith("no ")) ?? problems[0] ?? `no model request; ${lastLine(r)}`));
       }
     }
+    // Any request counts: Grok can send its first one before the server has connected.
+    if (harness !== "pi") report("structural", `real ${harness}, stand-in model: the plugin's summon server starts`, server, server ? "" : "no request showed it");
   } finally {
     model.close();
   }

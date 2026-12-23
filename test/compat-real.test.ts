@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { isolatedEnv, missing, run, skillBody, typedLine, userText } from "../scripts/compat-real.mjs";
+import { isolatedEnv, missing, run, skillBody, summonServerIn, typedLine, userText } from "../scripts/compat-real.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const body = skillBody("---\r\nname: summon\r\n---\r\n\r\n# Summon\r\nEvery line of it.\r\n");
@@ -34,6 +34,15 @@ describe("compat-check typed commands (#41)", () => {
       expect(check(`${typedLine(harness, "summon", "rust review")}`)).toMatch(/in the request/);
     });
   }
+
+  it("sees the summon server only when the request shows it running", () => {
+    const grok = (text: string) => summonServerIn("grok", { messages: [{ role: "user", content: text }] });
+    expect(summonServerIn("codex", { tools: [{ name: "mcp__skill_summon" }] })).toBe(true);
+    expect(summonServerIn("codex", { tools: [{ name: "exec_command" }] })).toBe(false);
+    expect(grok("MCP server connected:\n- skill-summon (2 tools): x")).toBe(true);
+    expect(grok("MCP servers connected:\n- other (1 tool): x\n- skill-summon (2 tools): x")).toBe(true);
+    expect(grok('MCP servers that failed to connect:\n- skill-summon ("handshake failed")')).toBe(false);
+  });
 
   it("types codex commands the only way codex accepts", () => {
     expect(typedLine("codex", "skill-hell", "high")).toBe("$skill-heaven:skill-hell high");
