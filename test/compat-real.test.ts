@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { isolatedEnv, missing, run, skillBody, typedLine, userText } from "../scripts/compat-real.mjs";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const body = skillBody("---\r\nname: summon\r\n---\r\n\r\n# Summon\r\nEvery line of it.\r\n");
+
+// #41: the typed-command check must fail when the skill's text does not arrive.
+describe("compat-check typed commands (#41)", () => {
+  it("reads the body without frontmatter, whatever the line endings", () => {
+    expect(body).toBe("# Summon\nEvery line of it.");
+  });
+
+  it("reads user text from both wire formats and nothing else", () => {
+    expect(userText({ messages: [{ role: "system", content: "no" }, { role: "user", content: "a" }] })).toBe("a");
+    expect(userText({ input: [{ role: "developer", content: [{ text: "no" }] }, { role: "user", content: [{ text: "b" }] }] })).toBe("b");
+    expect(userText({})).toBe("");
+  });
+
+  const delivered = {
+    pi: `<skill name="skill-heaven-runtime-summon" location="x">\n${body}\n</skill>\n\nrust review`,
+    codex: `$skill-heaven:summon rust review\n<skill>\n<name>skill-heaven:summon</name>\n${body}`,
+    grok: `/summon rust review\n<skill path="C:\\\\g\\skills\\summon\\SKILL.md"/>\n${body}`,
+  };
+
+  for (const [harness, text] of Object.entries(delivered)) {
+    const check = (t: string) => missing(harness, "summon", "rust review", body, t);
+    it(`${harness}: needs the marker, the whole text and the typed words`, () => {
+      expect(check(text)).toBe("");
+      expect(check(text.replace("Every line of it.", "Every line."))).toMatch(/own text/);
+      expect(check(text.replaceAll("rust review", ""))).toMatch(/typed words/);
+      expect(check(`${typedLine(harness, "summon", "rust review")}`)).toMatch(/in the request/);
+    });
+  }
+
+  it("types codex commands the only way codex accepts", () => {
+    expect(typedLine("codex", "skill-hell", "high")).toBe("$skill-heaven:skill-hell high");
+    expect(typedLine("grok", "skill-zero", "")).toBe("/skill-zero");
+  });
+
+  it("passes on no key, token or proxy, and points every home at the sandbox", () => {
+    const env = isolatedEnv("/sandbox", { Path: "p", OPENAI_API_KEY: "k", GITHUB_TOKEN: "t", HTTPS_PROXY: "u", HOME: "/real", CODEX_HOME: "/real" });
+    expect(env.Path).toBe("p");
+    for (const name of ["OPENAI_API_KEY", "GITHUB_TOKEN", "HTTPS_PROXY"]) expect(env[name]).toBeUndefined();
+    for (const name of ["HOME", "USERPROFILE", "APPDATA", "CODEX_HOME", "PI_CODING_AGENT_DIR", "GROK_HOME"]) expect(env[name]).toContain("sandbox");
+  });
+
+  it("kills a program that hangs", async () => {
+    const env = isolatedEnv("/sandbox");
+    const r = await run(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { env, timeout: 500 });
+    expect(r.timedOut).toBe(true);
+    expect(r.status).not.toBe(0);
+  });
+
+  it("the Windows and macOS job installs the same pins the Linux jobs block on", () => {
+    const wf = readFileSync(resolve(REPO, ".github/workflows/harness-compat.yml"), "utf8");
+    const job = wf.slice(wf.indexOf("\n  platforms:\n"));
+    expect(job).toContain("os: [windows-latest, macos-latest]");
+    for (const [harness, pkg] of [["pi", "@earendil-works/pi-coding-agent"], ["codex", "@openai/codex"], ["grok", "@xai-official/grok"]]) {
+      const pin = new RegExp(`\\n  ${harness}:\\n[\\s\\S]*?version: '([\\d.]+)'[^\\n]*\\n\\s+pinned: true`).exec(wf)?.[1];
+      expect(job).toContain(`npm install -g ${pkg}@${pin}\n`);
+      expect(job).toContain(`node scripts/compat-check.mjs ${harness} --pin ${pin}\n`);
+    }
+    expect(job).not.toContain("continue-on-error");
+  });
+});
