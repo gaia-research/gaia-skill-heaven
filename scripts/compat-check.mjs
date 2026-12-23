@@ -124,8 +124,9 @@ if (harness === "codex") {
 // 5. pi, codex, grok: install the plugin and type the Skill Heaven commands (compat-real.mjs).
 //    Grok refuses a command whose skill says `user-invocable: false` (#366), and Codex refuses a
 //    leading `/`: no manifest check can see either.
-if (TYPED_HARNESSES.includes(harness) && !rest.includes("--no-typed")) {
-  await checkTypedCommands({ harness, repo: REPO, source, sandbox, env, report });
+if (TYPED_HARNESSES.includes(harness)) {
+  if (rest.includes("--no-typed")) console.log("SKIP [structural] typed commands -- --no-typed");
+  else await checkTypedCommands({ harness, repo: REPO, source, sandbox, env, report });
 }
 
 // Cleanup is not a check (#327): `codex app-server` can leave a background writer in

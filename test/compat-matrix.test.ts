@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -118,6 +118,18 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
     expect(doc).toContain(`node scripts/compat-check.mjs hermes --pin ${version}`);
     expect(doc).toContain(commit!);
     expect(doc).toContain("evidence/install-acceptance-2026-12-23/PROBE.md");
+  });
+
+  // #41: `--no-typed` is for tests only, and a trailing flag must not slip past a `toContain`.
+  it("no workflow skips the typed commands", () => {
+    const dir = resolve(REPO, ".github/workflows");
+    for (const file of readdirSync(dir)) expect(read(`.github/workflows/${file}`), file).not.toContain("--no-typed");
+    const calls = wf.split("\n").filter((line) => line.includes("compat-check.mjs") && !line.trim().startsWith("#"));
+    for (const line of calls) expect(line).toMatch(/^\s*run: node scripts\/compat-check\.mjs (pi|codex|grok|agy|hermes)( --pin (\$\{\{ matrix\.version \}\}|\d+\.\d+\.\d+))?$/);
+    for (const harness of ["pi", "codex", "grok"]) {
+      expect(calls).toContain(`        run: node scripts/compat-check.mjs ${harness} --pin \${{ matrix.version }}`);
+      expect(calls).toContain(`        run: node scripts/compat-check.mjs ${harness}`);
+    }
   });
 
   it("tags the evidence levels and states that no CI cell is a session cell", () => {
