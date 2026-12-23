@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 12:37 UTC · `main` = `f5cbdbf`
+Checkpoint: 2026-12-23 14:32 UTC · `main` = `7d750cf`
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -27,6 +27,8 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #341 | `5f5d249` | #211 (part) | the model could run `/skill-hell` itself; now refused on 2.1.318, 2.1.352, 2.1.357, typed use works; independent review; live acceptance 80/80 |
 | #340 | `856bbec` | #210 #211 (part) | three review rounds; armed discovery on 2.1.357 after #341: 5 of 5, plus one unexplained reviewer miss; same with the #341 key removed |
 | #338 | `f5cbdbf` | #33, #137 (part) | three review rounds; contract 126/126 on six doors; live 2.1.357 statusline `? skills` to `1 skill` after a named summon; session dir gone after the terminal closed |
+| #339 | `1d73d31` | #34, #35, #206 (part) | three review rounds; 26 failure points of the old installer each finished and uninstalled on Claude 2.1.357 and Codex 0.179.0; public script checked after merge |
+| #335 | `7d750cf` | #41 (part) | native macOS 2471 passed, Windows 2214 passed at `92d3ed3`. **Merged without a joint Windows run with #339, which turned `main` red on Windows; fixed by #348** |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -43,11 +45,10 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Native Windows/macOS | #41 | #335 at `92d3ed3` | `6025e41` approved; the merge of #338 and the macOS stub fix (bash 3.2 lost a signal) are in final review. Windows green; macOS re-queued after GitHub had no runner. **Merge first** |
-| `skill-zero` driver signals | #344 | #345 at `3d839a8`, stacked on #335 | approved; CI running. Merge second, after bringing `main` in |
+| Windows run of the installer tests | #41 #34 | #348 at `6134142` | **Merge first.** Windows green; macOS queued; re-review running |
+| Release 0.1.4 | #34 (part) | #347 at `8b698ae` (contains #348) | acceptance 81/81 and suite on the same files; re-review and CI running. **Merge second**, then on `main`: acceptance with `--release`, 0.1.3 to 0.1.4 update test, receipt PR that also moves the Claude pin to 2.1.357, then close #322 #326 #123 #312 |
+| `skill-zero` driver signals | #344 | #345 at `0c5e34d` | approved; needs `main` merged in after #348 for a green Windows run. **Merge third** (no plugin files) |
 | Piped output of `skill-zero` | none | #346, stacked on #345 | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
-| Install lifecycle, hermes route, installer | #34 #35 #206 | #339 at `eb5f654` | second review: old blockers fixed on real hosts; two new ones (pi, grok, hermes uninstall can report false success or get stuck) being fixed; needs another review |
-| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | also holds the #338 follow-ups. Rehearsed at 11:35 UTC on #335, #338 and #339 combined: full suite, live acceptance 81/81 with `--release`, real 0.1.3 to 0.1.4 update. Bump script: raise core to 0.1.4, Claude Console to 0.1.3, other consoles to 0.1.2, rebuild all bundles. Repeat every check on `main` |
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
