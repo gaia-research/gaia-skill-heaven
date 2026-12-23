@@ -33,6 +33,8 @@ export const CUT = {
   swap: 0.09,
   /** the front of light with which a shot turns into the painting it ends in */
   wipe: 0.46,
+  /** the light behind the star of her eye takes this long to clear */
+  veil: 0.3,
   /** leaving for another page of the site, and coming back from it */
   leave: 0.36,
   arrive: 0.7,
@@ -164,6 +166,8 @@ export class Stage {
   private shot: Shot | null = null
   /** the last picture of a shot, fading over the rest that takes its place */
   private ghostAt = -10
+  /** the light we flew into, still clearing */
+  private veilAt = -10
   private rings: { x: number; z: number; at: number; weight: number }[] = []
   private sweeps: { at: number; from: Vec3; normal: Vec3; middle: Vec3; span: number; radius: number; thick: number }[] = []
   private eyeWas: { p: Vec3; q: Quat } | null = null
@@ -356,8 +360,13 @@ export class Stage {
     if (!file || !end || !this.footage?.her) return null
     const c = this.close && this.closeAt
     return c
-      ? edit({ of: 'take', from: 0, to: c.from }, { of: 'eye', from: 0, to: this.close!.frames / this.close!.data.fps }, { of: 'take', from: c.to, to: end.t })
+      ? edit({ of: 'take', from: 0, to: c.from }, { of: 'eye', from: 0, to: this.lit() }, { of: 'take', from: c.to, to: end.t })
       : edit({ of: 'take', from: 0, to: end.t })
+  }
+
+  /** Length of the close-up up to the moment its light fills the picture; the shot goes on in that light. */
+  private lit(): number {
+    return (this.close!.frames - 6) / this.close!.data.fps
   }
 
   /** Seconds into an edit at which the blow of a state lands; past its end when it is not in it. */
@@ -373,7 +382,7 @@ export class Stage {
     const blow = file?.events.find((e) => e.kind === to)
     const rest = file?.stations[to]
     if (to !== 'ultra' || !this.close || this.close.dead || !blow || !rest) return null
-    const long = this.close.frames / this.close.data.fps
+    const long = this.lit()
     return edit({ of: 'eye', from: Math.min(0.3, long / 4), to: long, rate: 1.6 }, { of: 'take', from: blow.t - 0.26, to: rest.t })
   }
 
@@ -853,8 +862,7 @@ export class Stage {
     if (is.of === 'eye') this.near(true)
     if (was.of === 'eye' && is.of === 'take') {
       this.near(false)
-      if (this.to) copy(this.gl, this.to.front, this.to.old)
-      this.ghostAt = this.time
+      this.veilAt = this.time
     }
     // the blow lands on the very drawing that shows it (Take.drawing rounds the same way)
     const hair = 1e-4 / take.file.fps
@@ -1113,7 +1121,7 @@ export class Stage {
     const type = this.shot ? this.landing() : 1
     f.f('uScrim', Math.max(v.scrim, this.tideAt) * type)
     f.f('uScrimFade', v.scrimFade * type)
-    f.f('uScrimTop', v.scrimTop)
+    f.f('uScrimTop', v.scrimTop * type)
     f.f('uShade', Math.abs(v.shade) > 1.5 ? 1 + (v.shade - 1) * type : v.shade * type)
     f.f('uShadeTo', v.shadeTo)
     f.fv('uGround', 3, W.ground)
@@ -1140,6 +1148,7 @@ export class Stage {
     f.f('uSide', W.invert)
     f.fv('uDoorLight', 3, W.invert ? W.glass[2].map((c) => 1 - c) : W.glass[2])
     f.f('uWipe', wiped < 1 ? 1 : 0, front)
+    f.f('uVeil', Math.pow(1 - clamp((now - this.veilAt) / CUT.veil), 1.6))
     f.tex('uPic', 0, to.front.tex)
     f.tex('uNear', 1, to.near[0].tex)
     f.tex('uFar', 2, to.far[0].tex)
@@ -1300,7 +1309,7 @@ export class Stage {
     p.f('uSplit', split)
     p.f('uShare', 1)
     p.f('uInvert', 0)
-    p.f('uWhite', smooth(reel.frames - 5, reel.frames - 1, at * fps))
+    p.f('uWhite', smooth(reel.frames - 9, reel.frames - 6, at * fps))
     p.tex('uTex', 0, tex)
     this.full()
   }

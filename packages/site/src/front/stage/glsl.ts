@@ -370,7 +370,7 @@ void main(){
 /** Water, bloom, impact, inversion, grain. The only pass that knows about Hell. */
 export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
-uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe;
+uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe; uniform float uVeil;
 uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
 uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt;
@@ -428,6 +428,8 @@ void main(){
     if (abs(uShade) > 1.5) shade = max(ss(uShadeTo, uShadeTo + .2, vUv.x), ss(uShadeTo, uShadeTo + .2, 1. - vUv.x)) * (abs(uShade) - 1.);
     c.rgb = mix(c.rgb, paper, shade);
   }
+  // out of the light behind her eye: brightest where the star was
+  if (uVeil > .003) c.rgb = mix(c.rgb, vec3(1., .975, .89), min(1., uVeil * (1.25 - .35 * length(vUv - .5))));
   c.rgb += (hash(vUv * uRes + fract(uTime) * 61.) - .5) * uGrain;
   if (uTrace > .003) {
     // the line a visitor is drawing across her: thin where it began, white-hot at the hand
