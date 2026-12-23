@@ -310,7 +310,19 @@ Code 2.1.357. Section 8 stands as the record for 2.1.318.
 
 ### Setup
 
-Base `b5db7d7`. 79 headless sessions, all completed, plus three setup checks.
+**Which plugin each group measured.** #341 (`5f5d249`) changed the plugin's
+command files after most of these runs.
+
+| Cells | Plugin measured | Run by |
+|---|---|---|
+| Every cell in the results table except `r2-hell-plugin-239`, and the Skill-tool probe | `b5db7d7`, before #341 (some with the change the cell names) | this PR's author |
+| The `5bab63e` attribution control (`r2-hell-plugin-239`) | `5bab63e` | this PR's author |
+| "After #341" below | `5f5d249`, with and without the #341 key | orchestrator |
+
+Only the `r2-hell` cell has been repeated after #341. No other count here
+describes today's plugin.
+
+79 headless sessions, all completed, plus three setup checks.
 Model from the init event: `claude-sonnet-5-6`, except the two Opus cells
 (`claude-opus-5-6`). Each session had a fresh `CLAUDE_CONFIG_DIR` and cwd, a
 reduced environment, `--permission-mode dontAsk`, and the plugin loaded with
@@ -327,8 +339,8 @@ with the operator's `HOME`, and MCP logs went to `~/.cache/claude-cli-nodejs/`
 run directory. One later check run under `strace` authenticated, materialized a skill
 and wrote to no absolute path outside the work directory; it is not counted.
 
-Each run records `attempts`. The runner that produced these runs did not, so the
-value 1 was filled in afterwards from its console output, which showed each run
+The runner now records `attempts`. It did not when the 79 runs were made, so
+theirs are `null` in the JSON; its console output, not committed, showed each run
 finishing once.
 
 **Tool visibility.** "Eager" repeats the section 8 setup (`--tools
@@ -346,9 +358,10 @@ whether a relevant model-invocable skill exists."
 "Call" is a run with at least one `summon` call. "Materialized" is a run where
 `summon` copied at least one skill into the session's temporary directory; it
 does not mean the model read it. "Read" is a run with a successful `Read` of a
-`SKILL.md` under a skill materialized in that run. Across all 79 runs, 78 skills
-were materialized and 42 `SKILL.md` files were read. One Opus run materialized a
-skill and read nothing.
+`SKILL.md` under a skill materialized in that run. Across the 79 runs made
+before #341, 78 skills were materialized and 42 `SKILL.md` files were read. One
+Opus run materialized a skill and read nothing. These totals and the latency
+figures below do not include the "After #341" runs.
 
 Cells marked "asked" tell the model to check for a skill. They are evidence about
 boundaries, not about discovery.
@@ -386,8 +399,27 @@ Latency, measured from the `tool_use` line of a `summon` call to its result:
 
 Per-turn durations are in the JSON. No token or cost figures are recorded.
 
+### After #341 (`r2-hell` only)
+
+The orchestrator ran `r2-hell` (Hell armed, T, Sonnet, eager) on 2026-12-23,
+2.1.357, Linux x64, with this runner unchanged, five runs per arm and both arms
+at the same time. The counts were checked again from the raw streams.
+
+| JSON cell | Plugin | Call | Materialized | Read | Surface |
+|---|---|---|---|---|---|
+| `r2-hell-after-341` | `5f5d249` | 5 of 5 | 5 of 5 | 5 of 5 | `hell` |
+| `r2-hell-after-341-key-removed` | `5f5d249` without the `disable-model-invocation: true` lines in `commands/*.md` | 5 of 5 | 5 of 5 | 5 of 5 | `hell` |
+
+Each run read one `SKILL.md`. The independent reviewer of this PR also ran the
+first arm once, on this branch merged with `main`, and got 0 `summon` calls
+(n=1, the reviewer's run, not explained, not in the JSON). Together that is 5 of
+6 for the plugin after #341. The comparison shows no effect of the key at this
+sample size. It does not prove there is none.
+
 ### Limits of the discovery evidence
 
+- Only `r2-hell` was repeated after #341. The other cells measured the plugin
+  before it (`b5db7d7`, or `5bab63e` for the attribution control).
 - The positives without being asked cover a landing page (design and
   implementation), a database phase, and one no-match task.
 - The independent reviewer of this PR ran the human-led task once with Hell armed
