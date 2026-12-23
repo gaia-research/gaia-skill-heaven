@@ -215,6 +215,7 @@ export class Stage {
   private drawnAt = 0
   private sharp: 'no' | 'yes' | 'never' = 'no'
   private tideAt = 0
+  private tideFree = 0
   private lost = 0
   private giveUp = 0
   private alone = false
@@ -698,9 +699,13 @@ export class Stage {
     this.rush = clamp(this.rush + by * 6, -9, 9)
   }
 
-  /** The dark rises with the type: the share of the picture, from the bottom, that text now covers. Not eased, so it stays locked to the scroll. */
-  tide(share: number): void {
+  /**
+   * The dark rises with the type and sinks again behind it: the shares of the picture, from the bottom, at which the
+   * text on the screen begins and at which it has ended. Not eased, so it stays locked to the scroll.
+   */
+  tide(share: number, free = 0): void {
     this.tideAt = clamp(share)
+    this.tideFree = clamp(free)
   }
 
   pointer(x: number, y: number): void {
@@ -1209,6 +1214,10 @@ export class Stage {
     // a shot fills the whole picture; the ground for the type comes back as it lands
     const type = this.shot ? this.landing() : 1
     f.f('uScrim', Math.max(v.scrim, this.tideAt) * type)
+    f.f('uScrimRest', v.scrim * type)
+    f.f('uScrimFree', this.tideFree * type)
+    // she comes back whole, face and all, not from the feet up: only when the text has nearly left the screen
+    f.f('uScrimOpen', smooth(0.64, 0.88, this.tideFree))
     f.f('uScrimFade', v.scrimFade * type)
     f.f('uScrimTop', v.scrimTop * type)
     f.f('uShade', Math.abs(v.shade) > 1.5 ? 1 + (v.shade - 1) * type : v.shade * type)

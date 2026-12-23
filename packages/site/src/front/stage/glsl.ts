@@ -371,7 +371,7 @@ void main(){
 export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
 uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe; uniform float uVeil;
-uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
+uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimFree, uScrimOpen, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
 uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt;
 void main(){
@@ -420,7 +420,9 @@ void main(){
   if (uImpact < .5) {
     // type stands on the ground of whichever world is behind it, after the inversion
     vec3 paper = parting((vUv * 2. - 1.) * vec2(uAspect, 1.)) < 0. ? uPaper : uPaperOld;
-    float low = 1. - ss(uScrim, uScrim + max(uScrimFade, .002), vUv.y);
+    float fade = max(uScrimFade, .002), low = 1. - ss(uScrim, uScrim + fade, vUv.y);
+    // below the end of the type the ground opens again, down to the strip the page always stands on, once there is room for her
+    low *= mix(1., max(ss(uScrimFree - fade, uScrimFree, vUv.y), 1. - ss(uScrimRest, uScrimRest + fade, vUv.y)), uScrimOpen);
     c.rgb = mix(c.rgb, paper, low * step(.001, uScrim + uScrimFade));
     float high = ss(1. - max(uScrimTop, .001), 1., vUv.y);
     c.rgb = mix(c.rgb, paper, high * .55 * step(.001, uScrimTop));

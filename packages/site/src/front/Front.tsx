@@ -405,7 +405,12 @@ export function Front() {
         }
       })
       const say = aspect() < 1 ? parts[at]?.querySelector<HTMLElement>('[data-say]') : null
-      stage.current?.tide(say ? 1 - (say.getBoundingClientRect().top - 26) / picture()[1] : 0)
+      if (say) {
+        const [, high] = picture()
+        // the door is followed by plain ground; everywhere else she comes back into view once the text has gone by
+        const ends = at < parts.length - 1 ? [...parts[at]!.querySelectorAll('[data-flip]')].map((e) => e.getBoundingClientRect().bottom) : [high]
+        stage.current?.tide(1 - (say.getBoundingClientRect().top - 26) / high, 1 - (Math.max(...ends) + 34) / high)
+      } else stage.current?.tide(0)
       setScene(at)
       setReading(at === 0 ? coverRef.current : readingAt(at, through))
     }

@@ -210,6 +210,7 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 .proof__slot code { overflow-wrap: anywhere; }
 .proof__git { grid-column: 1 / -1; padding: 12px 18px; border-top: 1px solid var(--hair); color: var(--ink-2); }
 .proof__git b, .zero__git b { color: var(--accent); font-weight: 500; }
+.proof__git code + code { margin-left: 0.9em; }
 
 /* ------------------------------------------------------------------- zero */
 .scene--zero .scene__pin { grid-template-columns: minmax(0, 27vw) minmax(0, 27vw); justify-content: space-between; align-items: center; }
