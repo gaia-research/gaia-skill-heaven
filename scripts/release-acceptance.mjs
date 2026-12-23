@@ -374,7 +374,8 @@ async function main() {
 
   check("inherited permissions.defaultMode is carried on the session settings", floor.json?.settings?.permissions?.defaultMode === "acceptEdits");
   check("…and is the ONLY permissions key", JSON.stringify(Object.keys(floor.json?.settings?.permissions ?? {})) === '["defaultMode"]');
-  check("…and the session settings hold nothing else but the statusline", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["permissions","statusLine"]');
+  check("…and the session settings hold nothing else but the statusline and the built-in switch", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["enabledPlugins","permissions","statusLine"]');
+  check("…and that switch only turns off Claude Code's built-in plugin-authoring plugin", JSON.stringify(floor.json?.settings?.enabledPlugins) === '{"cc-plugin-plugin-authoring@builtin":false}');
   const planText = JSON.stringify(floor.json ?? {});
   check("allow/deny rules, hooks, env, MCP, plugins and directories do not leak", !planText.includes(SENTINEL));
   check("the plan discloses what was inherited", /permissions\.defaultMode="acceptEdits"/.test(floor.json?.permissionDisclosure ?? ""));
@@ -393,7 +394,7 @@ async function main() {
   check("malformed settings fail clearly (exit 2, named reason) instead of degrading", bad.code === 2 && /claude-zero:/.test(bad.err) && /settings/i.test(bad.err), `${bad.code} ${bad.err.slice(0, 200)}`);
   check("…and no plan is emitted", bad.json === null);
   const native = plan(["--level", "native"]);
-  check("native reads no user file and injects nothing", native.json?.settings?.permissions === undefined);
+  check("native reads no user file and injects nothing", native.json?.settings?.permissions === undefined && native.json?.settings?.enabledPlugins === undefined);
 
   // ── phase 4 ──
   section("4 · installed MCP bundle over stdio (no model)");
@@ -662,6 +663,8 @@ async function main() {
       check("live: exactly one MCP server, connected", servers.length === 1 && /skill-summon:connected$/.test(servers[0]), servers.join(", "));
       check("live: the synthetic ambient MCP server is absent", !JSON.stringify(init).includes("ambient-canary"));
       check("live: the synthetic ambient project skill is absent", !JSON.stringify(init.skills ?? []).includes("ambient-canary-skill") && !JSON.stringify(init.slash_commands ?? []).includes("ambient-canary-skill"));
+      check("live: no skill of a built-in plugin is listed", Array.isArray(init.skills) && !init.skills.includes("plugin-authoring"), JSON.stringify(init.skills));
+      fact("live: skills listed at session start", init.skills ?? null);
       const commandNames = JSON.stringify(init.slash_commands ?? []);
       check("live: the five plugin commands are present", ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].every((name) => commandNames.includes(`skill-heaven:${name}`)), commandNames.slice(0, 400));
       const loaded = init.plugins ?? [];

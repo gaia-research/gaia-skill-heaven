@@ -7,9 +7,12 @@
 import type { On } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-// Test-only foreign spellings: they must never be treated as Core by the mod.
 declare module 'claude-code' {
   interface McpToolInputs {
+    // Core's own tool, spelled as a marketplace install spells it. The engine only
+    // generates this type where Core is connected, which a validator run is not.
+    'mcp__plugin_skill-heaven_skill-summon__summon': { query: string; limit?: number; surface?: 'any' | 'heaven' | 'hell'; source?: string; preview?: boolean }
+    // Test-only foreign spellings: they must never be treated as Core by the mod.
     'mcp__evil-skill-summon__summon': { query: string }
     'mcp__skill-summon__summon__x': { query: string }
   }
@@ -24,6 +27,7 @@ const START = { cwd: '/tmp/work', surface: 'terminal', isInteractive: true } as 
 const AT_REST = {
   hasSurvey: false,
   isWorking: false,
+  isCollapsed: false,
   maxRows: 12,
   bodyColumns: 80,
   scroll: { offset: 0, bodyRows: 10 },
@@ -277,7 +281,8 @@ describe('rung selection', () => {
       await $.command.run(heaven('inspect scope'))
       const ui = await $.ui.mount({ plugin: PLUGIN, surface, component: 'Pane', requestId: 'skill-heaven', props: PANE })
       expect(await ui.find({ type: 'Text', text: /no campaign reported/ })).toBeDefined()
-      expect(await ui.find({ type: 'Text', text: /provisioned/ })).toBeDefined()
+      // "provisioned" is kept for a controller that reported itself.
+      expect(await ui.find({ type: 'Text', text: /provisioned/ })).toBeUndefined()
       await ui.unmount()
     }
   })
