@@ -23,6 +23,7 @@ import {
   readHarnessSessionId,
   resolveSession,
 } from "../src/summon/session.js";
+import { isZombie } from "../src/summon/zombie.js";
 
 const require = createRequire(import.meta.url);
 const IS_WINDOWS = process.platform === "win32";
@@ -228,7 +229,9 @@ function isProcessAlive(pid: number): boolean {
   if (pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    // A killed descendant is reaped by PID 1, which in many containers never
+    // does; the zombie has exited all the same.
+    return !isZombie(pid);
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === "EPERM";
   }
@@ -561,6 +564,19 @@ describe("hermetic session environment setup", () => {
     expect(result.stdout).not.toMatch(/\bskipped\b/u);
     expect(process.env.CLAUDE_CODE_SESSION_ID).toBeUndefined();
     expect(process.env.SKILL_SUMMON_SESSION).toBeUndefined();
+  });
+
+  it("still reports a running process as alive", async () => {
+    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], { stdio: "ignore" });
+    const exited = new Promise((resolve) => child.once("exit", resolve));
+    try {
+      expect(isProcessAlive(child.pid!)).toBe(true);
+      expect(await waitForPidExit(child.pid!, 100)).toBe(false);
+    } finally {
+      child.kill("SIGKILL");
+    }
+    await exited;
+    expect(isProcessAlive(child.pid!)).toBe(false);
   });
 
   it("kills and reaps a timed-out child and pipe-holding descendant within bounded time", async () => {
