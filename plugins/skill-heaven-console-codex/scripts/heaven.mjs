@@ -660,12 +660,16 @@ function adapterPath(id) {
     observes: { summon: pi ? "observed" : "reported", read: pi ? "observed" : "unavailable", agents: "unavailable", rung: pi ? "observed" : "unavailable" },
     summonTools: pi ? ["summon"] : agy ? ["skill-heaven_skill-summon/summon"] : id === "codex" ? ["mcp__skill-summon__summon"] : [],
     trust: [
-      { id: "skill-heaven", profile: "core", kind: "harness runtime package", version: "0.1.3", summary: "Five entropy surfaces and the bundled summon engine.", reads: ["configured skill source"], writes: ["disposable engine session directory"], network: "Core fetches the configured skill source", disable: remove(false)[0].run },
-      { id: "skill-heaven-console", profile: "full", kind: pi ? "Pi extension package" : hermes ? "Hermes native Python plugin + Node painter" : "command/skill plugin + Node report", version: "0.1.1", summary: "Read-only projection of the shared console model; independently removable.", reads: pi ? ["exact Core summon results", "successful read events", "active session branch"] : hermes ? ["caller-supplied exact Core sessionRoot ledger"] : ["caller-supplied exact Core sessionRoot ledger", ...agy ? ["optional exact conversation transcript and confined result files"] : []], writes: [], network: pi || hermes ? "none; Lens only drafts a handoff, normal Core calls remain subject to host approval" : "none of its own; explicit model-mediated Lens requests use the existing Core tool", disable: remove(true)[0].run, notes: ["No hidden submission, automatic materialization, daemon, global configuration rewrite or independent summon server.", ...pi ? ["Active-branch paired historical reads lack execution-time tool provenance and restore as unknown; current complete-read credit requires the pinned builtin contract. Partial, missing or truncated reads cannot establish full context. Rung selection is not restored from guessed prompt text."] : ["Without an exact binding, counts are unknown. Command/skill output may pass through the model."]] }
+      { id: "skill-heaven", profile: "core", kind: "harness runtime package", version: "0.1.4", summary: "Five entropy surfaces and the bundled summon engine.", reads: ["configured skill source"], writes: ["disposable engine session directory"], network: "Core fetches the configured skill source", disable: remove(false)[0].run },
+      { id: "skill-heaven-console", profile: "full", kind: pi ? "Pi extension package" : hermes ? "Hermes native Python plugin + Node painter" : "command/skill plugin + Node report", version: "0.1.2", summary: "Read-only projection of the shared console model; independently removable.", reads: pi ? ["exact Core summon results", "successful read events", "active session branch"] : hermes ? ["caller-supplied exact Core sessionRoot ledger"] : ["caller-supplied exact Core sessionRoot ledger", ...agy ? ["optional exact conversation transcript and confined result files"] : []], writes: [], network: pi || hermes ? "none; Lens only drafts a handoff, normal Core calls remain subject to host approval" : "none of its own; explicit model-mediated Lens requests use the existing Core tool", disable: remove(true)[0].run, notes: ["No hidden submission, automatic materialization, daemon, global configuration rewrite or independent summon server.", ...pi ? ["Active-branch paired historical reads lack execution-time tool provenance and restore as unknown; current complete-read credit requires the pinned builtin contract. Partial, missing or truncated reads cannot establish full context. Rung selection is not restored from guessed prompt text."] : ["Without an exact binding, counts are unknown. Command/skill output may pass through the model."]] }
     ],
     probe: { version: agy ? "1.3.2" : id === "codex" ? "0.162.0" : hermes ? "vgit.8ac5c74 (2026.9.24)" : id === "grok" ? "1.0.50" : versions[id], summary: agy ? "PROVISIONAL \u2014 Agy 1.3.2 Core/Full registration succeeded and installed Console assets exist; installed-carrier invocation, native Core preview and exact sessionRoot binding remain unverified (#206). Repository-report execution is not installed-carrier acceptance. Five other hosts are runtime accepted under the founder-approved 5+1 boundary." : pi ? "Pi 1.1.0 native status/pane, dismissal/paging, loaded preview schema, policy denial, preview without materialization and successful body read observed. Branch restoration/rung decoding additionally have deterministic tests; remaining acceptance is tracked separately." : id === "codex" ? "Accepted \u2014 Codex 0.162.0 installed console skill/report, once-approved Core preview and populated bound report observed; gpt-6-luna medium. No body-read/use or native HUD claim." : hermes ? "Accepted \u2014 Hermes vgit.8ac5c74 native command report, Core preview and exact sessionRoot binding/inspection observed with openai-codex / gpt-6-luna minimal; fresh reset stayed unknown. No read/use or HUD claim." : "Accepted \u2014 Grok 1.0.50 actual report, Core preview and bound report observed on grok-4.7 under default permissions. Limited-time free access and model-mediated reflow, not a permanent free tier or native HUD/read/use claim.", href: `${ROOT}/plugins/skill-heaven-console-${id}/README.md` }
   };
-  return { console: console2, core: piece(register(false), update(false), remove(false)), consolePiece: piece(register(true), update(true), remove(true)), fullBlocked: null };
+  return { console: console2, core: piece(register(false), update(false), remove(false)), consolePiece: piece(register(true), update(true), remove(true)), fullBlocked: null, ...id === "codex" ? { marketplace: {
+    list: ["codex", "plugin", "marketplace", "list", "--json"],
+    plugins: ["codex", "plugin", "list", "--json"],
+    remove: ["codex", "plugin", "marketplace", "remove", "gaia-skill-heaven"]
+  } } : {} };
 }
 
 // packages/status/src/compat.ts
@@ -677,6 +681,7 @@ var AGENT_PLUGIN_INSTALL = {
   plugin: "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven",
   uninstall: "$HOME/.local/share/gaia-skill-heaven-agent-plugin/uninstall.sh"
 };
+var MARKETPLACE_NAME = "gaia-skill-heaven";
 var PENDING = (name) => ({
   console: {
     kind: "command-backed",
@@ -744,7 +749,7 @@ var HARNESS_PATHS = [
           id: "skill-heaven",
           profile: "core",
           kind: "Claude Code plugin",
-          version: "0.1.3",
+          version: "0.1.4",
           summary: "The runtime: five commands and one bundled MCP server (skill-summon).",
           reads: ["the skill source you configure (network, by the summon tool)"],
           writes: ["a disposable session directory under your temp dir"],
@@ -755,7 +760,7 @@ var HARNESS_PATHS = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.2",
+          version: "0.1.3",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
@@ -779,10 +784,11 @@ var HARNESS_PATHS = [
         { where: "shell", run: 'claude plugin marketplace add "{{MARKETPLACE_DIR}}"', argv: ["claude", "plugin", "marketplace", "add", "{{MARKETPLACE_DIR}}"], effect: "adds the reviewed staged local marketplace to Claude Code's plugin registry" },
         { where: "harness", run: "/plugin install skill-heaven@gaia-skill-heaven", shell: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "installs the skill-heaven plugin (runtime only)" }
       ],
+      // `uninstall` deletes the plugin's stored options, so an update never runs it.
       update: [
-        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the marketplace listing" },
-        { where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes only the old cached runtime registration before reinstall" },
-        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "installs the staged candidate even when the version string is unchanged" }
+        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "puts the runtime back if it is missing, and turns it back on if you had disabled it" },
+        { where: "shell", run: "claude plugin update skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven@gaia-skill-heaven"], effect: "updates the runtime and keeps its stored options" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes the plugin" }]
     },
@@ -791,13 +797,23 @@ var HARNESS_PATHS = [
         { where: "harness", run: "/plugin install skill-heaven-console@gaia-skill-heaven", shell: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "installs the console plugin beside skill-heaven" }
       ],
       update: [
-        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered local marketplace" },
-        { where: "shell", run: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven-console@gaia-skill-heaven"], effect: "removes only the old cached console before reinstall" },
-        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "installs the staged console even when its version string is unchanged" }
+        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "puts the console back if it is missing, and turns it back on if you had disabled it" },
+        { where: "shell", run: "claude plugin update skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven-console@gaia-skill-heaven"], effect: "updates the console and keeps its stored options" }
+      ],
+      // Not `uninstall`, and no `install` first: after Core is staged the console is no longer listed.
+      park: [
+        { where: "shell", run: "claude plugin disable --scope user skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "disable", "--scope", "user", "skill-heaven-console@gaia-skill-heaven"], effect: "turns the console off and keeps its options; skill-heaven is unchanged" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven-console@gaia-skill-heaven"], effect: "removes only the console; skill-heaven is unchanged" }]
     },
-    fullBlocked: null
+    fullBlocked: null,
+    marketplace: {
+      list: ["claude", "plugin", "marketplace", "list", "--json"],
+      plugins: ["claude", "plugin", "list", "--json"],
+      remove: ["claude", "plugin", "marketplace", "remove", MARKETPLACE_NAME],
+      add: ["claude", "plugin", "marketplace", "add"]
+    }
   },
   {
     id: "codex",
@@ -855,7 +871,8 @@ var HARNESS_PATHS = [
     commands: [`grok plugin install "${AGENT_PLUGIN_INSTALL.plugin}" --trust`],
     inHarness: false,
     blocked: null,
-    update: "Re-run the installer, then grok plugin update.",
+    // `grok plugin update` does not refresh a local-path install (probed on 1.0.116).
+    update: `Re-run the installer, then ${[...adapterPath("grok").core.remove, ...adapterPath("grok").core.register].map((s) => s.run.replaceAll("{{PLUGIN_DIR}}", AGENT_PLUGIN_INSTALL.plugin)).join(" && ")}`,
     remove: ["grok plugin uninstall skill-heaven", AGENT_PLUGIN_INSTALL.uninstall],
     statusIntegration: "UNSUPPORTED",
     statusNote: "Core + Console carries Status in an explicit command-backed report, not a persistent HUD.",
@@ -875,7 +892,8 @@ var HARNESS_PATHS = [
     commands: [`hermes plugins install "file://${AGENT_PLUGIN_INSTALL.plugin}" --enable`],
     inHarness: false,
     blocked: null,
-    update: "Re-run the installer, then reinstall in Hermes. Remove the Hermes registration with Hermes's own plugin manager.",
+    // A second plain `install` refuses and `plugins update` cannot fast-forward a re-staged copy (probed on 1.0.8).
+    update: `Re-run the installer, then ${adapterPath("hermes").core.update[0].run.replaceAll("{{PLUGIN_DIR}}", AGENT_PLUGIN_INSTALL.plugin)}`,
     // Hermes's own removal command was not verified on the machine that wrote
     // this table (its `--help` could not run), so none is printed.
     remove: [AGENT_PLUGIN_INSTALL.uninstall],

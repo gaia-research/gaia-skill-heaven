@@ -163,6 +163,53 @@ describe.skipIf(NO_POSIX_SH)("install.sh full install carries the onboarding (ne
   }, 60_000);
 });
 
+// #34: a failed `claude plugin update` used to be swallowed (`|| true`) and the
+// installer still said "Claude plugin ready", leaving the stale copy unnoticed.
+describe.skipIf(NO_POSIX_SH)("install.sh reports a failed Claude plugin step (needs a POSIX sh)", () => {
+  function installWithClaude(failOn: string): Run {
+    const dir = mkdtempSync(join(root, "claude-"));
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const bin = sealedPath(dir);
+    writeFileSync(
+      join(bin, "claude"),
+      `#!/bin/sh\ncase "$*" in\n  "${failOn}"*) echo "simulated failure" >&2; exit 1 ;;\n  "plugin list --json") echo '[]' ;;\nesac\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const installHome = join(home, "skill-heaven");
+    const r = spawnSync("/bin/sh", [INSTALL_SH], {
+      encoding: "utf8",
+      input: "",
+      timeout: 60_000,
+      env: { PATH: bin, HOME: home, SKILL_HEAVEN_HOME: installHome, XDG_BIN_HOME: join(home, "ubin"), SKILL_HEAVEN_ARCHIVE_URL: `file://${archive}` },
+    });
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr, home, installHome };
+  }
+
+  it.each([
+    ["plugin marketplace add", ".claude-marketplace-managed"],
+    ["plugin install", ".claude-plugin-managed"],
+  ])("%s failing: warns, keeps the doors, records no ownership of it", (command, marker) => {
+    const r = installWithClaude(command);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toContain("WARNING: the Claude plugin was NOT installed or updated");
+    expect(r.stdout).not.toContain("Claude plugin ready");
+    expect(existsSync(join(r.installHome, marker))).toBe(false);
+    expect(existsSync(join(r.installHome, "bin", "claude-zero"))).toBe(true);
+  }, 60_000);
+
+  it("says ready only when every plugin step succeeded", () => {
+    const r = installWithClaude("never-matches");
+    expect(r.stdout).toContain("Claude plugin ready");
+    expect(r.stdout).not.toContain("WARNING: the Claude plugin");
+  }, 60_000);
+});
+
+it("install.ps1 checks each plugin step's exit code too", () => {
+  expect(INSTALL_PS1).toContain("WARNING: the Claude plugin was NOT installed or updated");
+  expect(INSTALL_PS1.match(/\$pluginFailed = \$true/g)).toHaveLength(4);
+});
+
 describe("install.ps1 carries the same onboarding", () => {
   it("has -Onboarding / -NonInteractive and the same required guidance", () => {
     expect(INSTALL_PS1).toContain("[switch]$Onboarding");

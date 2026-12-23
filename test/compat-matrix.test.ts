@@ -81,9 +81,22 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
     expect(jobBlock("agy")).toMatch(/sha512: '[0-9a-f]{128}'/);
   });
 
-  it("has no hermes cell (no verified install route that works here) and says why", () => {
-    expect(wf, "hermes cell added without a verified pinned install route").not.toMatch(/\n  hermes:\n/);
-    expect(read("docs/COMPAT-MATRIX.md")).toMatch(/hermes: no CI cell/);
+  it("hermes: the blocking cell is pinned by release tag and commit, and the matrix doc records both", () => {
+    const doc = read("docs/COMPAT-MATRIX.md");
+    const job = jobBlock("hermes");
+    const pin = /version: '(\d+\.\d+\.\d+)'[^\n]*\n\s+commit: '([0-9a-f]{40})'\n\s+pinned: true/.exec(job);
+    expect(pin, "pinned hermes cell must name a version and a full commit").not.toBeNull();
+    const [, version, commit] = pin!;
+    expect(job).toMatch(/version: 'latest'\n\s+pinned: false/);
+    expect(job).toMatch(/continue-on-error: \$\{\{ !matrix\.pinned \}\}/);
+    // the checkout is verified against the pinned commit before anything is built
+    expect(job.indexOf('rev-parse HEAD)" = "$COMMIT"')).toBeGreaterThan(-1);
+    expect(job.indexOf('rev-parse HEAD)" = "$COMMIT"')).toBeLessThan(job.indexOf("sync --frozen"));
+    expect(job).toContain("persist-credentials: false");
+    expect(job).toContain("node scripts/compat-check.mjs hermes --pin ${{ matrix.version }}");
+    expect(doc).toContain(`node scripts/compat-check.mjs hermes --pin ${version}`);
+    expect(doc).toContain(commit!);
+    expect(doc).toContain("evidence/install-acceptance-2026-12-23/PROBE.md");
   });
 
   it("tags the evidence levels and states that no CI cell is a session cell", () => {

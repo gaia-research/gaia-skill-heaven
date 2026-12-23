@@ -88,10 +88,10 @@ export function makeSandbox(): Sandbox {
       "fi",
       // A harness that takes a moment to shut down when signalled, as real ones do.
       'if [ -n "$STUB_TERM" ]; then',
-      // The trap only sets a flag, checked between short sleeps: with `sleep 30 & wait`,
-      // macOS's bash 3.2 can lose a signal that lands just before `wait`.
+      // The trap only sets a flag, checked between short waits. macOS's bash 3.2 can lose
+      // a signal just before a long `wait`, and a SIGINT as a foreground `sleep` ends.
       `  T=; trap 'T=1' TERM INT HUP; : > "$R.ready"`,
-      '  n=0; while [ -z "$T" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done',
+      '  n=0; while [ -z "$T" ] && [ $n -lt 600 ]; do sleep 0.05 & wait $!; n=$((n+1)); done',
       '  if [ -n "$T" ]; then sleep 0.7; : > "$R.termed"; exit 0; fi',
       "fi",
       'if [ -n "$STUB_KILL_SELF" ]; then kill -KILL $$; fi',
