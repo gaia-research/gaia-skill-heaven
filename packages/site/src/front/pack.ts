@@ -147,7 +147,7 @@ export async function loadOpening(
     ...moves.map(async (m, k) => {
       const i = ORDER.length + k
       try {
-        const data = await reel(files[i]!.src, AbortSignal.any([signal, film]), (got) => add(i, got))
+        const data = await reel(files[i]!.src, either(signal, film), (got) => add(i, got))
         if (!signal.aborted) to.move(m, data)
       } catch {
         // the opening will cut without it; the line still has to reach its end
@@ -169,7 +169,7 @@ export async function loadOpening(
 
   /** The take is one thing: without any of its parts the opening is cut from her pictures instead. */
   async function bring(): Promise<void> {
-    const stop = AbortSignal.any([signal, film])
+    const stop = either(signal, film)
     const part = (k: number) => bytes(files[first + k]!.src, stop, (got) => add(first + k, got))
     try {
       const [path, glass, her, ...more] = await Promise.all(files.slice(first).map((_, k) => part(k)))
@@ -213,6 +213,17 @@ export async function loadAround(pack: LucyPack, surface: SurfaceId, small: bool
     // a file that could not be had may be asked for again the next time she is here
     await run().catch(() => have.delete(key))
   }
+}
+
+/** Stops as soon as one of the two does. (AbortSignal.any is younger than some browsers that can play the footage.) */
+export function either(a: AbortSignal, b: AbortSignal): AbortSignal {
+  const both = new AbortController()
+  const stop = () => both.abort()
+  for (const s of [a, b]) {
+    if (s.aborted) stop()
+    else s.addEventListener('abort', stop, { once: true, signal: both.signal })
+  }
+  return both.signal
 }
 
 /** Footage needs a decoder we can steer, and a visitor who has not asked to save data. */

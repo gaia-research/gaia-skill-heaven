@@ -79,6 +79,7 @@ const scenes = await load<{
 }>("scenes.ts");
 const pack = await load<{
   tally(sizes: readonly number[], tell: (p: { have: number; total: number }) => void): (i: number, got: number) => void;
+  either(a: AbortSignal, b: AbortSignal): AbortSignal;
 }>("pack.ts");
 
 describe("the line", () => {
@@ -359,6 +360,18 @@ describe("the footage", () => {
     expect(reel.groupsWanted(12, -1, head, false)).toEqual([2, 1]);
     expect(reel.groupsWanted(72, 1, head, false)).toEqual([14]);
     expect(reel.groupsWanted(72, 1, head, true)).toEqual([14, 0]);
+  });
+
+  it("stops a download when the visitor skips the footage or leaves the page, whichever comes first", () => {
+    const [page, film] = [new AbortController(), new AbortController()];
+    const both = pack.either(page.signal, film.signal);
+    expect(both.aborted).toBe(false);
+    film.abort();
+    expect(both.aborted).toBe(true);
+    expect(pack.either(page.signal, film.signal).aborted).toBe(true);
+    const other = pack.either(page.signal, new AbortController().signal);
+    page.abort();
+    expect(other.aborted).toBe(true);
   });
 
   it("measures progress against sizes that are true", async () => {
