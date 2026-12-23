@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 18:45 UTC · `main` = `1590195` (release 0.1.5)
+Checkpoint: 2026-12-23 19:18 UTC · `main` = `3c8cefe` (release 0.1.5)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -44,6 +44,8 @@ tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reap
 candidate and once against public `main` after the merge.
 
 Rollback for any of them: revert its squash commit. Last commit before the campaign: `636c67c`.
+| #359 | `d7f0cbc` | #35 (part) | reviewed; first run on `main`: Claude Code stable 2.1.352 and next 2.1.357, codex 0.181.0-alpha.10, grok 1.0.119, pi 1.11.0 all passed |
+| #361 | `3c8cefe` | #211 (part) | counts and wording confirmed from the raw streams by a second agent; all 21 checks at `1959374` |
 
 ## Closed issues
 
@@ -53,11 +55,11 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Launchers name commands their sessions lack; Pi commands with skills off | #343, #363 | #356 at `fd1ea8d` | second review found the plugin's Pi commands send a bare `/skill:` line with `--no-skills` (#363, `/summon` too). Fixed and seen on real Pi with a recording stand-in model; third review and CI running |
-| Commands spelled the way the harness accepts | #357, #360 | #358 at `1afa0ae` | **approved**; only macOS CI left |
-| Prerelease CI cells | #35 (part) | #359 at `af027a3` | **approved**; only macOS CI left |
-| Checked version in `/skill-heaven` | #35 (part) | #362 at `c443a79`, stacked on #358 | **approved** at `dd52400`, then its two test gaps closed; CI running. Retarget to `main` after #358 |
-| Manual and zero controls, live | #211 (part) | #361 at `1959374` | **approved**; only macOS CI left |
+| Launchers name commands their sessions lack; Pi commands with skills off | #343, #363 | #356 at `60971ea` | **approved** after four reviews; the last found the Pi console lost the rung, fixed and seen live. macOS passed; Windows re-running after an installer test hit its 30 s limit (#364) |
+| Commands spelled the way the harness accepts | #357, #360 | #358 at `f7a5725` | **approved**; now contains #356 and `main`, so its CI is the joint check. 2578 passed locally |
+| Checked version in `/skill-heaven` | #35 (part) | #362 at `d97df29`, stacked on #358 | **approved**; retarget to `main` after #358 |
+| Time limits too tight for slow Windows runners | none | #364 at `04a5e6e` | reviewed; figures corrected as asked; CI running |
+| Release 0.1.6 | none | #365 at `68e7b0d`, stacked on #362 | candidate acceptance 80/80 live on 2.1.357; review running |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
@@ -66,8 +68,8 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 #360 (new): Codex refuses `/summon`; only `$skill-heaven:summon` attaches the skill. Closes when #356 and #358 are both in.
 
-**Next:** merge #356 and #358 (second one after `main` is merged in and CI ran on both together), then #362, #359, #361. Then
-release 0.1.6 so users get the command fixes: raise versions, acceptance `--release`, update test, receipt.
+**Next:** merge #364, #356, #358, #362 as they go green (retarget each stacked PR to `main`, keep the final heads' CI), then #365. Then on
+public `main`: acceptance `--release`, a 0.1.5 to 0.1.6 update test, and the receipt PR. Close #343, #357, #360, #363 with receipts.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
