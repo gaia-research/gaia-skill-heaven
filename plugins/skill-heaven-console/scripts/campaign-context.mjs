@@ -457,8 +457,23 @@ var PRICE_PER_INPUT_TOKEN = 0.042 / 1e6;
 // packages/skill-summon/src/ultra/store.ts
 import { createHash as createHash2, randomUUID } from "node:crypto";
 import { constants as constants2 } from "node:fs";
-import { lstat as lstat2, mkdir as mkdir2, open as open2, rename, rm as rm2 } from "node:fs/promises";
+import { lstat as lstat2, mkdir as mkdir2, open as open2, rm as rm2 } from "node:fs/promises";
 import path2 from "node:path";
+
+// packages/skill-summon/src/summon/replace-file.ts
+import { rename } from "node:fs/promises";
+var BUSY = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
+async function replaceFile(source, target) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rename(source, target);
+    } catch (error) {
+      const code = error.code ?? "";
+      if (process.platform !== "win32" || attempt >= 10 || !BUSY.has(code)) throw error;
+      await new Promise((resolve2) => setTimeout(resolve2, 10 * attempt));
+    }
+  }
+}
 
 // packages/skill-summon/src/summon/session-ownership.ts
 import { createHash } from "node:crypto";
@@ -1144,7 +1159,7 @@ var SummonSession = class _SummonSession {
           throw error;
         }
       }
-      await rename2(tmpPath, this.#manifestPath);
+      await replaceFile(tmpPath, this.#manifestPath);
       renamed = true;
     } finally {
       if (!renamed) {
@@ -1462,7 +1477,7 @@ async function writeIndexEntryAtomically(indexDir, entryPath, key, roots) {
       mode: 384,
       flag: "wx"
     });
-    await rename2(tmpPath, entryPath);
+    await replaceFile(tmpPath, entryPath);
   } finally {
     await rm3(tmpPath, { force: true }).catch(() => {
     });

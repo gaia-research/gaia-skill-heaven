@@ -17674,8 +17674,23 @@ import path3 from "node:path";
 // packages/skill-summon/src/ultra/store.ts
 import { createHash as createHash3, randomUUID } from "node:crypto";
 import { constants as constants3 } from "node:fs";
-import { lstat as lstat2, mkdir as mkdir2, open as open2, rename, rm as rm2 } from "node:fs/promises";
+import { lstat as lstat2, mkdir as mkdir2, open as open2, rm as rm2 } from "node:fs/promises";
 import path2 from "node:path";
+
+// packages/skill-summon/src/summon/replace-file.ts
+import { rename } from "node:fs/promises";
+var BUSY = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
+async function replaceFile(source, target) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rename(source, target);
+    } catch (error2) {
+      const code = error2.code ?? "";
+      if (process.platform !== "win32" || attempt >= 10 || !BUSY.has(code)) throw error2;
+      await new Promise((resolve3) => setTimeout(resolve3, 10 * attempt));
+    }
+  }
+}
 
 // packages/skill-summon/src/summon/session-ownership.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -18198,7 +18213,7 @@ async function writeAtomic(dir, name, content) {
     } catch (error2) {
       if (error2.code !== "ENOENT") throw error2;
     }
-    await rename(tmp, path2.join(dir, name));
+    await replaceFile(tmp, path2.join(dir, name));
   } finally {
     await rm2(tmp, { force: true });
   }
@@ -18523,7 +18538,7 @@ var SummonSession = class _SummonSession {
           throw error2;
         }
       }
-      await rename2(tmpPath, this.#manifestPath);
+      await replaceFile(tmpPath, this.#manifestPath);
       renamed = true;
     } finally {
       if (!renamed) {
@@ -18909,7 +18924,7 @@ async function writeIndexEntryAtomically(indexDir, entryPath, key, roots) {
       mode: 384,
       flag: "wx"
     });
-    await rename2(tmpPath, entryPath);
+    await replaceFile(tmpPath, entryPath);
   } finally {
     await rm3(tmpPath, { force: true }).catch(() => {
     });
@@ -19385,7 +19400,7 @@ async function writePauseBoundary(pausePath, pid, ownerGeneration, recordSha256,
         throw error2;
       }
     }
-    await rename2(tmpPath, pausePath);
+    await replaceFile(tmpPath, pausePath);
     renamed = true;
   } finally {
     if (!renamed) {
@@ -19716,7 +19731,7 @@ async function runGit(args, cwd) {
 }
 async function gitOutput(args, cwd) {
   try {
-    const { stdout } = await execFileAsync("git", args, {
+    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
       timeout: GIT_TIMEOUT_MS
     });

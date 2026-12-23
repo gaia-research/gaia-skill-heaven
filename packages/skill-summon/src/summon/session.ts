@@ -19,6 +19,7 @@ import { UltraStates } from "skill-zero";
 import type { ArborSubjectReport, InstallabilityAssessment } from "skill-zero";
 
 import { loadUltra, ULTRA_DIR as CAMPAIGN_DIR_NAME, ultraDir } from "../ultra/store.js";
+import { replaceFile } from "./replace-file.js";
 import type { SkillInvocation, TrustFields } from "../domain/types.js";
 import {
   acquireRootLocalClaimForRealRoot,
@@ -592,7 +593,7 @@ export class SummonSession {
           throw error;
         }
       }
-      await rename(tmpPath, this.#manifestPath);
+      await replaceFile(tmpPath, this.#manifestPath);
       renamed = true;
     } finally {
       if (!renamed) {
@@ -1130,7 +1131,7 @@ async function writeIndexEntryAtomically(
       mode: 0o600,
       flag: "wx",
     });
-    await rename(tmpPath, entryPath);
+    await replaceFile(tmpPath, entryPath);
   } finally {
     await rm(tmpPath, { force: true }).catch(() => {});
   }
@@ -1787,7 +1788,7 @@ async function writePauseBoundary(
         throw error;
       }
     }
-    await rename(tmpPath, pausePath);
+    await replaceFile(tmpPath, pausePath);
     renamed = true;
   } finally {
     if (!renamed) {
