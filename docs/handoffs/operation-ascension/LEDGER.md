@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 16:55 UTC · `main` = `38509f1` (0.1.4 plus #345, #349, #351)
+Checkpoint: 2026-12-23 17:12 UTC · `main` = `48f9cd7` (release 0.1.5)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -33,7 +33,8 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #347 | `56c0cac` | **release 0.1.4** | merged on the owner's go-ahead with macOS still queued; macOS then passed on the same files (2523). On `main`: acceptance `--release` 81/81, 0.1.3 to 0.1.4 update from public `main` |
 | #345 | `d819534` | #344 | all 21 checks at `8684a4d`; checked again from a public clone. Closed #33 as well (#338's cells met its criteria) |
 | #349 | `c457b89` | #322, #326, #123, #312 | 0.1.4 receipt, Claude Code pin 2.1.357; all 21 checks at `b486db0` |
-| #351 | `38509f1` | #350 (close when 0.1.5 ships) | reviewed; all 21 checks at `fbbeacf` |
+| #351 | `38509f1` | #350 | reviewed; all 21 checks at `fbbeacf` |
+| #354 | `48f9cd7` | release 0.1.5 | reviewed; all 21 checks at `1ca44dc`; public `main` acceptance 81/81 live; 0.1.4 updates to 0.1.5 |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -50,8 +51,8 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Stopping only the launcher | #352 | #353 at `ee57771` | first review found a startup gap, fixed; second review and Windows/macOS CI running; live tests repeated on `ee57771` |
-| Release 0.1.5 | #350 | #354 at `1ca44dc` | candidate acceptance 81/81 live on 2.1.357; review and CI running. After merge: acceptance on public `main`, update test from 0.1.4, receipt PR, close #350 |
+| Stopping only the launcher | #352 | #353 at `ee57771` | approved; only native macOS left. Then merge and close #352 |
+| 0.1.5 receipt | none | #355 at `2769e48` | review and CI running |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
