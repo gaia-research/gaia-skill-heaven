@@ -37,6 +37,8 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #354 | `48f9cd7` | release 0.1.5 | reviewed; all 21 checks at `1ca44dc`; public `main` acceptance 81/81 live; 0.1.4 updates to 0.1.5 |
 | #353 | `3dc13d3` | #352 | reviewed; all 21 checks at `ee57771`; from a public clone, stopping only the launcher ends the harness and removes the session folder |
 | #355 | `1590195` | release 0.1.5 | receipt; four wording rounds; all 21 checks at `d56f53b` |
+| #359 | `d7f0cbc` | #35 (part) | reviewed; first run on `main`: Claude Code stable 2.1.352 and next 2.1.357, codex 0.181.0-alpha.10, grok 1.0.119, pi 1.11.0 all passed |
+| #361 | `3c8cefe` | #211 (part) | counts and wording confirmed from the raw streams by a second agent; all 21 checks at `1959374` |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -44,8 +46,6 @@ tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reap
 candidate and once against public `main` after the merge.
 
 Rollback for any of them: revert its squash commit. Last commit before the campaign: `636c67c`.
-| #359 | `d7f0cbc` | #35 (part) | reviewed; first run on `main`: Claude Code stable 2.1.352 and next 2.1.357, codex 0.181.0-alpha.10, grok 1.0.119, pi 1.11.0 all passed |
-| #361 | `3c8cefe` | #211 (part) | counts and wording confirmed from the raw streams by a second agent; all 21 checks at `1959374` |
 
 ## Closed issues
 
