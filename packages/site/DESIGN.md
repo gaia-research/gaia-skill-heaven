@@ -1,11 +1,11 @@
 # DESIGN.md — the Skill Heaven site
 
-Written from the built world, not ahead of it. Two production surfaces share
-one visual system:
+Written from the built world, not ahead of it. The front page has a visual
+system of its own; the document and the pages behind it share the older one:
 
 | Route | Surface | Register |
 |---|---|---|
-| `/` | **The hero** — Hero A, the animated poster | poster; one screen, operable |
+| `/` | **The front page** — one fall through the seven readings | film that ends as an operable cover; then six scenes down to the door |
 | `/landing` | **The document** | scannable; numbered sections, ledger density |
 | `/instrument` | **The instrument** — the sampler | secondary; operate the line |
 | `/live` | **The production update** — what shipped, the clean-install receipt, what stays provisional | ledger; one column of proof per claim |
@@ -16,7 +16,127 @@ The old `/hero-a` and `/hero-b` review routes are gone (`main.tsx` routes
 anything unknown back to `/`), but `styles/tokens.css` is still imported at the
 entry — see the collision note at the end.
 
-## The world
+## The front page (`/`) — the fall
+
+`src/front/`. One canvas behind, type lit by it in front. The previous poster
+(Hero A) is kept whole for comparison and rollback: `?cover=gold`, or one word
+in `src/front/Cover.tsx`.
+
+**The idea.** The page is one fall. A visitor drops with her through the seven
+readings of the line, and every change of world is a cut she makes. It refuses
+the hero with feature cards under it. There is no second accent, no card grid,
+no gradient text, no rounded box: everything on the page is cut by the same
+blade.
+
+### Four worlds, one light
+
+The world she is in owns every colour on the page. Six tokens per world, set on
+`.fall[data-world]`; nothing else in the front page names a colour of its own.
+
+```
+          ground    ink       ink-2     hair (rules)            accent
+zero      #050608   #e6edf1   #9db0b9   rgba(190,220,230,.18)   #37d6e0
+heaven    #05060b   #eef2fb   #aab4c9   rgba(214,226,255,.20)   #7fdcff
+hell      #f4f2ee   #111317   #474b55   rgba(17,19,23,.24)      #7a4408
+ultra     #070503   #fff6e3   #cdbd9c   rgba(255,220,150,.24)   #ffc857
+```
+
+- **Hell is a true negative.** The stage paints everything un-inverted and turns
+  the finished picture over in its last pass. Nothing is ever corrected back,
+  and no CSS filter inverts a picture. Hell carries no UI red.
+- **Light, not decoration.** The big word is lit from behind her and falls off
+  with the distance to her. Bloom belongs to blades and to the light she stands
+  in, never to type, buttons or rules.
+- **Colours change on the cut.** The tokens are registered properties, so a
+  block of type flips in one frame when the blow has passed it (`--flip`).
+
+### Type
+
+- **The word** (Anton, painted into the stage, not HTML): as wide as the window,
+  behind her. `SKILL` is written across it in Kalam. On the cover it names the
+  state; further down, the direction. It has to stay readable: she may cover a
+  third of it, not more.
+- **Headlines** Archivo `wdth 114 / wght 780`, `clamp(27px, 3.15vw, 54px)`,
+  tracking −.022em, balanced. Two lines at most on the cover.
+- **Text** Archivo `wdth 100 / wght 420`, 17px on 1.55. Secondary text uses
+  `ink-2`, which passes 4.5:1 on every ground.
+- **What a person would type or read as data** is JetBrains Mono: the command,
+  the rungs, the summoned skill, doses. Nothing under 12.5px.
+
+### The line is her katana
+
+The seven rungs lie along the blade at the bottom edge (`EntropyLine`): sheathed
+at `zero`, drawn a little further at every rung, free at `ultra`. Seven buttons
+in one radio group, no in-between and no number. The mouth of the sheath stands
+at the reading. It is the only control for the state, on every scene, and it
+says on every surface that what a rung means is provisional.
+
+### One shape
+
+A corner is cut, never rounded. The solid action is a plate with one slanted
+end (13px over its height). Quiet actions are underlined words. The install
+command is a hairline box with its copy button inside. Touch targets are 44px
+or more. Focus is a 2px outline in the accent, 4px away.
+
+### The stage
+
+WebGL2 without a scene library (`src/front/stage/`).
+
+- **One room, one camera.** Still black water, one light, the word standing in it
+  like a monument, glass around it. During the opening the camera flies; at rest
+  it only breathes and follows the pointer by a few pixels.
+- **Glass is clear.** Hairline edges, next to no body, the ground bent a little
+  behind it. Colour is an accent on one piece in five. It lights up at a blow,
+  and then once in a while when light passes; it never glitters. At rest it
+  stands behind her as wings of drawn panes.
+- **The cut.** One blow: 120 ms of breath, one inked frame of 46 ms, a slit, and
+  the old world parts along the blade's own line over 0.72 s. Hell opens
+  outward, Heaven and Zero close in, Ultra crosses two blades. The type flips as
+  the edge passes it. **Never two inked frames within a second**, however fast
+  somebody presses.
+- **Close-ups.** Where the pack has them, her eyes fill the picture for a breath
+  before the blow of the state that was asked for. While they do, nothing lies
+  on them: bar, type and line step back, and return with the blow.
+- **She is never there twice.** A filmed shot becomes the resting picture behind
+  one front of light, not in a cross-fade.
+- **At rest she lives.** Hair and cloth move slowly; she blinks now and then,
+  never by the clock.
+- **The visitor can cut.** On the cover a line drawn across her with finger or
+  pointer is a blow of its own. It is an extra: every state is on the line.
+
+### The page
+
+1. **Loading** (`Gateway`): black, one hairline that fills with real bytes, the
+   amount in words, Skip from the first frame. A warm visit never sees it. The
+   copy never names the character.
+2. **The opening** plays once per visit. The command is typed over the water,
+   cut in two, and comes back as one named skill. Any key, press or scroll ends
+   it, and a rung picked in the middle of it wins at once.
+3. **The cover**: the promise and the door bottom left, one install command
+   bottom right, the line along the bottom edge. On phones the same order in one
+   column, and she keeps the upper half.
+4. **Five scenes** (summon, converge, explore, ultra, zero): one thought each,
+   type on one side, her on the other. On phones the ground rises with the type,
+   so nothing is read across her face.
+5. **The door**: what is behind it, then the document.
+
+### Motion and its absence
+
+- Everything that answers a press answers in the next frame; the film follows.
+- The stage lowers its own resolution and the number of drawings when a machine
+  cannot keep up (`data-tier`). That has nothing to do with the rung `ultra`.
+- Less motion asked for, no WebGL, data saver or Skip: complete stills, the same
+  controls, no footage. Not a lesser page, a quieter one.
+
+### Do not
+
+- write copy on her face, or let her cover a control
+- add a second light, a second accent, or colour to glass at rest
+- fade between worlds: a world changes on a cut or not at all
+- animate layout, or anything that has no cause in the picture
+- show a count, a slot, a cap or a percentage anywhere on the line
+
+## The older world: the document and the pages behind it
 
 Ported from the approved Claude Design comp. Two pegs own two halves of the
 palette and conflating them was the original mistake.
@@ -53,11 +173,11 @@ hell      #efece7 paper · #171618 ink · rgba(23,22,24,.16) line
 house     #38bdf8 research · #fbbf24 tree   (hairlines and links only)
 ```
 
-### The four bands — the hero motif (N13)
+### The four bands on the previous poster (N13)
 
-The animated hero (`/`, Hero A) reads the **one line** as four bands and gives
-each its own colour language. This is louder than the document palette above on
-purpose — the hero is operated, the document is read.
+The previous poster (Hero A, `?cover=gold`) reads the **one line** as four bands
+and gives each its own colour language. This is louder than the document palette
+above on purpose: the poster is operated, the document is read.
 
 - **Zero — zen, washed monochrome.** No deep black; **ink grey `#3A383C` is the
   darkest tone**, on a soft paper ground `#E7E5E0`. Even the figure is rendered
@@ -114,10 +234,10 @@ circles, a rotated `PLATE NO. 001`) and **outline as a second voice** — the
 footer's `SKILL HELL` as a 1.5px `-webkit-text-stroke` offset behind the solid
 `SKILL HEAVEN`. It reads far better than a low-opacity fill.
 
-## The hero (`/`) — Hero A, the animated poster
+## The previous poster — Hero A (`?cover=gold`)
 
-**The official hero is Hero A** (`src/variations/VariationHeroA.tsx`) — the
-five-act, wheel/keyboard/touch-driven scrollytelling piece, centered and
+**Kept whole for comparison and rollback** (`src/variations/VariationHeroA.tsx`):
+the five-act, wheel/keyboard/touch-driven scrollytelling piece, centered and
 monumental, ending on the **one line** (N13): a single ladder
 `ZERO · low · med · high · xhigh · max · ULTRA` whose four surfaces are
 contiguous bands. Selecting any rung frontloads the slice/glitch impact and
@@ -156,10 +276,10 @@ only a band change earns an impact frame. The flank CTA plates are feathered
 (`box-shadow` in the band ground at 90%) so they dissolve into the room
 instead of cutting rectangles through its light.
 
-### The entrance — the loading screen (Gateway)
+### The poster's and the document's entrance
 
-Before the hero, while the live figure downloads, a full-screen entrance holds
-the page (`src/lucy-scene/entrance/`). It is the hero's own halo: a 1.5px bone
+Before the poster, and before the document when a visit starts there, a
+full-screen entrance holds the page while the live figure downloads (`src/lucy-scene/entrance/`). It is the hero's own halo: a 1.5px bone
 ring whose arc closes **by bytes**, its leading edge carrying the spectrum as
 four adjacent split-light stripes (never a gradient fill). Four ticks on the
 ring are the four worlds (west zero, north heaven, east hell, south ultra) and
@@ -306,7 +426,7 @@ One shared mechanic, same numbers on both surfaces:
 
 - `46ms`, `steps(3, end)`, shear plus translate, **max 8px** displacement.
 - Hard invert on the same frame: `#1b1a1c → #efece7`, `#eeebe6 → #171618`.
-- **The hero owns the full-page invert.** On the landing page it is scoped to
+- **The front page and the previous poster own the full-page invert.** On the landing page it is scoped to
   the terminal panel, because the reader is mid-document.
 - Nothing eases. Transitions are linear so the flip reads as a **cut, not a
   fade**.
