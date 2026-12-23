@@ -22,6 +22,11 @@ Every cell carries one evidence level:
 The Claude Code cells below are structural (`--version`, `plugin validate`) and dry-run
 (`--print`, door tests).
 
+**Prereleases.** Claude Code (`next`), codex (`alpha`) and grok (`alpha`) publish a prerelease channel
+on npm, and each has an informational cell: an early warning, never a blocker. pi publishes none.
+The agy manifest serves one current version, and the hermes `latest` cell takes the latest published
+release, so neither has a prerelease cell.
+
 ## Claude Code
 
 | Version | Role in CI | Live-probed? | Session-level behaviour |
@@ -29,6 +34,7 @@ The Claude Code cells below are structural (`--version`, `plugin validate`) and 
 | `2.1.357` | pinned, **blocking** | **Yes.** Probed live 2026-12-23: [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI. The previous pin, `2.1.318`, was probed 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md) |
 | `stable` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.352`)**: the #123 cells, [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.352` only, not by CI |
 | `latest` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.357`)**: the #123 cells, an interactive session and live release acceptance, [same record](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.357` only. Session-level behaviour for `latest` is unverified by CI, and `latest` moves |
+| `next` | prerelease channel, informational (`continue-on-error`) | No. On 2026-12-23 it was the same build as `latest` (`2.1.357`) | Unverified |
 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
 `test/compat-matrix.test.ts` fails if the workflow's pinned cell drifts from it. Moving the
@@ -82,6 +88,7 @@ The earlier pins (pi `1.5.0`, codex `0.166.0`) are recorded in [evidence/linux-4
 | pi | same | `latest` | informational (`continue-on-error`) | Unverified |
 | codex | `@openai/codex` | `0.179.0` | pinned, **blocking** | Not verified in CI |
 | codex | same | `latest` | informational (`continue-on-error`) | Unverified |
+| codex | same | `alpha` (`0.181.0-alpha.10` on 2026-12-23) | prerelease channel, informational (`continue-on-error`) | Unverified |
 
 Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HOME):
 
@@ -107,6 +114,7 @@ throwaway HOME. The CI cells run the same commands.
 |---|---|---|---|---|
 | grok | npm `@xai-official/grok` | `1.0.116` | pinned, **blocking** | Not verified in CI |
 | grok | same | `latest` (= `1.0.116` on 2026-12-21) | informational | Unverified |
+| grok | same | `alpha` (`1.0.119` on 2026-12-23) | prerelease channel, informational | Unverified |
 | agy | vendor release tarball, `sha512sum -c` against the vendor manifest | `1.5.2` | pinned, **blocking** | Not verified in CI |
 | agy | latest per the vendor manifest, same checksum check | `latest` (`1.6.1` in the 2026-12-21 CI run; not re-probed locally, see the reprobe record) | informational | Unverified |
 
