@@ -279,12 +279,17 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         "  process.stdout.write(JSON.stringify(state.plugin ? [{ id: 'skill-heaven@gaia-skill-heaven', enabled: true }] : []) + '\\n');",
         "  process.exit(0);",
         "}",
+        "if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list' && args[3] === '--json') {",
+        "  process.stdout.write(JSON.stringify(state.marketplace ? [{ name: 'gaia-skill-heaven', source: 'directory', path: state.source }] : []) + '\\n');",
+        "  process.exit(0);",
+        "}",
         "if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {",
         "  process.stdout.write(state.marketplace ? 'gaia-skill-heaven\\n' : '');",
         "  process.exit(0);",
         "}",
         "if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'add') {",
         "  state.marketplace = true;",
+        "  state.source = args[3];",
         "  if (stateFile) fs.writeFileSync(stateFile, JSON.stringify(state));",
         "  process.exit(0);",
         "}",
@@ -583,6 +588,7 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         expect(reg.status, reg.stderr || reg.stdout).toBe(0);
         const marketplaceDir = join(sb.pluginHome, "marketplace");
         expect(readClaudeLog(sb.claudeLog)).toEqual([
+          { argv: ["plugin", "marketplace", "list", "--json"] },
           { argv: ["plugin", "marketplace", "add", marketplaceDir] },
           { argv: ["plugin", "install", "skill-heaven@gaia-skill-heaven"] },
         ]);
@@ -595,9 +601,13 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         );
         expect(unreg.status, unreg.stderr || unreg.stdout).toBe(0);
         expect(existsSync(sb.pluginHome)).toBe(false);
-        expect(readClaudeLog(sb.claudeLog).at(-1)).toEqual({
-          argv: ["plugin", "uninstall", "skill-heaven@gaia-skill-heaven"],
-        });
+        // The JSON queries read through claude.cmd: the entry is ours, so it goes too.
+        expect(readClaudeLog(sb.claudeLog).slice(-4).map((entry) => entry.argv.join(" "))).toEqual([
+          "plugin uninstall skill-heaven@gaia-skill-heaven",
+          "plugin marketplace list --json",
+          "plugin list --json",
+          "plugin marketplace remove gaia-skill-heaven",
+        ]);
       }
     }, 180_000);
 

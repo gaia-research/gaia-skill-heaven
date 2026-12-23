@@ -43,7 +43,7 @@ then the hash of the bytes the host loads from. All exits 0 unless stated.
 
 Leftovers after uninstall (host behaviour unless in D2): claude keeps its cache directory, plugin
 names in `~/.claude.json` and the marketplace entry; codex keeps the marketplace entry; grok keeps
-the two names in `[plugins].enabled`.
+the two names in `[plugins].enabled`. (The claude and codex marketplace entries are D2, fixed below.)
 
 ## Launcher route (`install.sh`, claude 2.1.357 on PATH)
 
@@ -105,20 +105,47 @@ Fixed in this change:
   `test/installer-onboarding.test.ts`. `install.ps1` is covered textually there; native Windows CI
   runs its success path only.
 
-Found, not fixed (the steps live in `packages/status/src/compat*.ts`):
+Found by the matrix above (run at `b5db7d7`) and fixed afterwards; verification below:
 
-- **D1, high**: every installer re-run on Claude Code **erases the person's plugin options**. The
-  update steps are `plugin uninstall` + `plugin install`, and uninstall deletes `pluginConfigs`
-  (`--keep-data` does not keep them). Reproduced on 2.1.357: set `zero_cuts=all` and a custom
-  `skill_url`, re-run the installer, `pluginConfigs` is `{}`. A person who blocked all summons is
-  silently back to the default, and a private source to the public one.
-- **D2, high**: uninstall leaves the `gaia-skill-heaven` marketplace registered and pointing at
-  the deleted directory. On codex 0.179.0, `codex plugin list` then **exits 1 and lists nothing,
-  including unrelated plugins**, until `codex plugin marketplace remove gaia-skill-heaven`. Claude
-  keeps a dangling entry but still lists. The installer says its registrations were removed.
-- **D3**: the printed manual update steps do not deliver on grok (`plugin update`) or hermes
-  ("reinstall" without `--force`); see the table.
+- **D1, high**: every installer re-run on Claude Code erased the person's plugin options: the update
+  steps were `plugin uninstall` + `plugin install`, and uninstall deletes `pluginConfigs`
+  (`--keep-data` does not keep them).
+- **D2, high**: uninstall left the `gaia-skill-heaven` marketplace pointing at the deleted folder.
+  On codex 0.179.0 `codex plugin list` then exited 1 and listed nothing, unrelated plugins included.
+- **D3**: the printed update steps did not deliver on grok (`plugin update`) or hermes
+  ("reinstall" without `--force`).
+
+Not fixed:
+
 - **D4**: no build identity is visible after install (the version row of the #34 table).
+
+## D1 to D3 after the fix
+
+Claude Code 2.1.318, 2.1.352 and 2.1.357, throwaway `HOME`, the real `install-agent-plugin.sh`
+with `--register`. Same result on all three:
+
+| Step | `zero_cuts`, `skill_url`, `session_context` | Bytes loaded |
+|---|---|---|
+| Re-run, same version | kept | new |
+| Re-run, raised version (fixture) | kept | new, version `0.1.9` |
+| Core + Console to Core (console turned off), re-run | kept | new |
+| Core to Core + Console | kept, console on | new |
+| Uninstall | removed with the plugins | marketplace gone; unrelated marketplace and plugin stay |
+| Uninstall after registering over a git marketplace of the same name | | the git source is registered again |
+
+What the host commands do, same on all three:
+
+- `marketplace update` + `plugin update` keeps options. A directory marketplace is read in place,
+  so it delivers with an unchanged version too.
+- `plugin uninstall` deletes options, with or without `--keep-data`. So does `marketplace remove`.
+- `disable` keeps them; it exits 1 on an already disabled plugin, so the installer runs `install`
+  (re-enables, keeps options) first.
+
+codex 0.179.0: Core and Core + Console, install, re-run, uninstall, with an unrelated plugin:
+`codex plugin list` exits 0 and lists it; only its marketplace remains.
+
+grok 1.0.116 and hermes 1.0.8: old installed, new staged without `--register`, then the printed
+command exactly as written in the compat table: the host's copy is new.
 
 ## hermes install route
 
@@ -159,7 +186,10 @@ A Gemini API key would also sign in, but is a separately billed credential and w
 
 ## Limits
 
-- Claude results are for 2.1.357. In-place reading of a directory marketplace was not checked on
-  the pinned 2.1.318.
+- The lifecycle matrix ran claude 2.1.357 only; D1 to D3 verification names its own versions.
+- The grok and hermes commands are the POSIX form for the default install folder, and cover the
+  Core piece. They were not run on Windows.
+- An install whose profile switch was left unfinished by the previous installer is refused
+  ("operation contract changed") on Claude Code, because the steps differ.
 - Claude's marketplace auto-update setting was not probed.
 - Windows and macOS were not run.

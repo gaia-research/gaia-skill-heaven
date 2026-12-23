@@ -73,7 +73,8 @@ does.
    never falls back to Core and calls it Core + Console.
 2. **Core never depends on the console. The console depends on Core.** Core works with the console absent,
    disabled or removed.
-3. **Switching touches only the console.** Core → Core + Console adds the console piece. Core + Console → Core removes it.
+3. **Switching touches only the console.** Core → Core + Console adds the console piece. Core + Console → Core removes it
+   (on Claude Code: turns it off and leaves it installed, to keep its options).
    Neither re-registers or removes Core.
 4. **No surprise Core + Console.** With no `--profile` and no terminal to ask on, the profile is **Core**. A re-run
    without `--profile` keeps the profile the last run recorded.
@@ -95,10 +96,20 @@ does.
 | none → Core | Core's register steps. | No console file or registration exists. |
 | none → Core + Console | Core's register steps, then the console's. | |
 | Core → Core + Console | The console's register steps only. | Core is untouched. |
-| Core + Console → Core | The console's remove steps only. | Core keeps working. |
+| Core + Console → Core | The console's remove steps only. Claude Code: `plugin install` (a no-op) then `plugin disable`, because `uninstall` deletes the console's options. | Core keeps working. |
 | Core → Core, Core + Console → Core + Console (re-run) | Update steps; idempotent. | Nothing is added or removed. |
-| Core + Console → none | The console's remove steps, then Core's. | Launchers are not touched. |
-| Core → none | Core's remove steps. | Launchers are not touched. |
+| Core + Console → none | The console's remove steps, then Core's, then the marketplace entry. | Launchers are not touched. |
+| Core → none | Core's remove steps (and a turned-off Claude console), then the marketplace entry. | Launchers are not touched. |
+
+**Re-runs keep options.** On Claude Code an update is `plugin marketplace update` + `plugin update`,
+never `uninstall`. Its local marketplace is read in place from the staged folder, so new bytes load
+with or without a new version string (probed on 2.1.318, 2.1.352 and 2.1.357).
+
+**Uninstall and the marketplace (Claude Code, Codex).** `uninstall.sh` / `.ps1` removes the
+`gaia-skill-heaven` entry only when it reads from this install's folder. An entry pointing elsewhere
+stays. If another `@gaia-skill-heaven` plugin is still installed from it, the uninstall stops and
+keeps the entry and the folder; remove that plugin and re-run. A Claude marketplace source that
+registration replaced is added back.
 
 Windows: the PowerShell installer shares the same plan data. Native Windows runtime evidence is tracked
 separately in #94 and is **not** claimed here.
