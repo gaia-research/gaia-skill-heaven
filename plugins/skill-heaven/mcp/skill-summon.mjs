@@ -18564,7 +18564,7 @@ function isDisposableSessionRoot(root, tempRoot = tmpdir()) {
   if (!name.startsWith(SESSION_DIR_PREFIX)) return false;
   if (path3.dirname(resolved) === path3.resolve(tempRoot)) return true;
   try {
-    return realpathSync(path3.dirname(resolved)) === realpathSync(tempRoot);
+    return realpathSync.native(path3.dirname(resolved)) === realpathSync.native(tempRoot);
   } catch {
     return false;
   }

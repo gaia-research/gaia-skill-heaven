@@ -640,7 +640,9 @@ export function isDisposableSessionRoot(
   // synchronous predicate useful for callers that only have a path, while the
   // async validator below checks the actual root and all physical boundaries.
   try {
-    return realpathSync(path.dirname(resolved)) === realpathSync(tempRoot);
+    // `.native` also expands Windows 8.3 names (RUNNER~1), as the async
+    // realpath below does; the JavaScript realpath leaves them (#41).
+    return realpathSync.native(path.dirname(resolved)) === realpathSync.native(tempRoot);
   } catch {
     return false;
   }

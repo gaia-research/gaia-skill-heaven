@@ -32,7 +32,9 @@ beforeAll(() => {
   archive = join(root, "source.tar.gz");
   execFileSync("tar", ["-czf", archive, "-C", join(root, "archive"), "source"]);
 });
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+  if (root) rmSync(root, { recursive: true, force: true });
+});
 
 interface Run {
   status: number | null;
