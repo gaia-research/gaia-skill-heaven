@@ -100,6 +100,7 @@ Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HO
 | door `--print` exits 0 with a plan | dry-run | yes | yes | version-independent by construction |
 | every long flag in the door's argv appears in `<harness> --help` | structural | yes (4 flags) | n/a: the codex door emits no flags | that the flag does what the door needs |
 | `codex app-server --stdio` answers the door's `skills/list` request with skill data | structural | n/a | yes | that the clean-room composition suppresses skills (needs a model session) |
+| the plugin installs and the five typed commands send their skill's text ([below](#typed-commands-real-program-stand-in-model)) | structural | yes | yes | that a real model follows the text |
 
 Observed locally on Linux (Node 22, throwaway npm prefix, 2026-12-21, no model call): pi `1.10.0`
 and codex `0.179.0` pass all checks. codex `0.179.0` lists one more bundled skill than
@@ -139,9 +140,8 @@ listing `--dangerously-skip-permissions`. For grok, `--no-subagents`, `--no-plan
 `--disable-web-search` are listed in `grok --help`, but **`--no-memory` was not listed in
 1.0.77 `--help`** (checked on the pin at the time; `1.0.116` passes the same four-flag check); the parser accepts it (and rejects an unknown flag, used as a negative
 control), so the check reports it as "unlisted in --help but accepted by the parser".
-For grok the script also installs the plugin and types `/summon`, `/skill-zero`, `/skill-heaven`,
-`/skill-hell` and `/skill-ultra`, and requires each skill's text to reach a local stand-in for the
-model (structural, #366). No real model answers.
+For grok the script also installs the plugin and types the five commands, as for pi and codex
+([below](#typed-commands-real-program-stand-in-model)).
 
 Caveats, stated rather than hidden:
 
@@ -153,6 +153,30 @@ Caveats, stated rather than hidden:
   RELEASE-ACCEPTANCE record earlier agy versions for their live probes. The CI pin follows
   the version actually installed and checksum-verified, not those live probes.
 - grok's `inspect --json` runs offline in a fresh `GROK_HOME` but is not used as a CI cell.
+
+## Typed commands: real program, stand-in model
+
+For pi, codex and grok, `scripts/compat-check.mjs` installs the plugin into the real program in a
+throwaway home, types `/summon rust review`, `/skill-zero`, `/skill-heaven low`, `/skill-hell high`
+and `/skill-ultra`, and reads what the program sent to a model server inside the script. A command
+passes only when the whole text of its skill, read from this checkout, is in that request, with the
+typed words. There is no login and no real model: this is structural evidence, never a session.
+
+| Harness | Version | Install | Typed through | Linux | Windows | macOS |
+|---|---|---|---|---|---|---|
+| pi | `1.10.0` | `pi install <plugin folder>` | `--mode rpc`, with skills on and with `--no-skills` | CI, blocking | CI, blocking | CI, blocking |
+| codex | `0.179.0` | `codex plugin marketplace add`, then `codex plugin add` | `codex exec '$skill-heaven:<name>'` | CI, blocking | CI, blocking | CI, blocking |
+| grok | `1.0.116` | `grok plugin install <plugin folder> --trust` | `grok -p "/<name>"` | CI, blocking | CI, blocking | CI, blocking |
+
+The interactive terminal interfaces are not driven. Codex's was typed by hand once
+([plugin PROBE](../plugins/skill-heaven/PROBE.md)); it refuses a leading `/`.
+
+**Known gap:** `pi -p "/summon …"` sends nothing to the model and still exits 0 (pi `1.10.0`), so
+the check types into pi over RPC.
+
+To see a check fail, copy `.claude-plugin/` and `plugins/skill-heaven/` somewhere, break the copy,
+and pass `--source <copy>`. Record:
+[evidence/platforms-41/PROBE.md](evidence/platforms-41/PROBE.md).
 
 ## hermes
 
@@ -203,8 +227,11 @@ harness. Stubbed-launch evidence; not a real harness session.
 
 ## Platforms
 
-CI runs Linux (`ubuntu-latest`) for these cells; `ci.yml` also runs the Windows installer
-tests. macOS is not run in CI. A Linux-only record is in
+CI runs Linux (`ubuntu-latest`) for the version cells above. One more job each on
+`windows-latest` and `macos-latest` installs the pinned pi, codex and grok and runs the same
+checks, typed commands included. Claude Code, agy and hermes are not installed there.
+`platforms.yml` runs the test suite on both, and `ci.yml` also runs the Windows installer
+tests. A Linux-only record is in
 [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md).
 
 ## Reproduce locally
