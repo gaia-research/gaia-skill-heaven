@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 16:13 UTC · `main` = `c457b89` (0.1.4 plus #345, receipt in)
+Checkpoint: 2026-12-23 16:55 UTC · `main` = `38509f1` (0.1.4 plus #345, #349, #351)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -33,6 +33,7 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #347 | `56c0cac` | **release 0.1.4** | merged on the owner's go-ahead with macOS still queued; macOS then passed on the same files (2523). On `main`: acceptance `--release` 81/81, 0.1.3 to 0.1.4 update from public `main` |
 | #345 | `d819534` | #344 | all 21 checks at `8684a4d`; checked again from a public clone. Closed #33 as well (#338's cells met its criteria) |
 | #349 | `c457b89` | #322, #326, #123, #312 | 0.1.4 receipt, Claude Code pin 2.1.357; all 21 checks at `b486db0` |
+| #351 | `38509f1` | #350 (close when 0.1.5 ships) | reviewed; all 21 checks at `fbbeacf` |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -49,15 +50,15 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Stopping only the launcher | #352 | #353 at `1256869` | independent review and CI running |
-| Campaign plan names every gap at once | #350 | #351 at `fbbeacf` | approved; CI running. No version bump: ships in 0.1.5, close #350 then |
+| Stopping only the launcher | #352 | #353 at `ee57771` | first review found a startup gap, fixed; second review and Windows/macOS CI running; live tests repeated on `ee57771` |
+| Release 0.1.5 | #350 | #354 at `1ca44dc` | candidate acceptance 81/81 live on 2.1.357; review and CI running. After merge: acceptance on public `main`, update test from 0.1.4, receipt PR, close #350 |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
 
 #123, released 0.1.4 on 2.1.357, live: `/compact` and `--resume` with a planned campaign each bring its note back; nothing without a campaign. To add to `docs/evidence/claude-live-2026-12-23/PROBE.md`, which still says "not run". New: #350 (campaign plan names missing settings one at a time; needs a version bump, so batch it for 0.1.5).
 
-New since 0.1.4: #352, launchers leave the harness running when only the launcher process is stopped. Fix in #353 at `1256869` (in review). Live check on 2.1.357: `kill` of the launcher now stops Claude and removes the folder; terminal use unchanged.
+New since 0.1.4: #352, launchers leave the harness running when only the launcher process is stopped. Fix in #353. Live check on 2.1.357: `kill` of the launcher now stops Claude and removes the folder; terminal use unchanged.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
