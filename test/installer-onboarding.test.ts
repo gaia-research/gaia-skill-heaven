@@ -165,7 +165,7 @@ describe.skipIf(NO_POSIX_SH)("install.sh full install carries the onboarding (ne
 
 // #34: a failed `claude plugin update` used to be swallowed (`|| true`) and the
 // installer still said "Claude plugin ready", leaving the stale copy unnoticed.
-describe("install.sh reports a failed Claude plugin step", () => {
+describe.skipIf(NO_POSIX_SH)("install.sh reports a failed Claude plugin step (needs a POSIX sh)", () => {
   function installWithClaude(failOn: string): Run {
     const dir = mkdtempSync(join(root, "claude-"));
     const home = join(dir, "home");
@@ -203,11 +203,11 @@ describe("install.sh reports a failed Claude plugin step", () => {
     expect(r.stdout).toContain("Claude plugin ready");
     expect(r.stdout).not.toContain("WARNING: the Claude plugin");
   }, 60_000);
+});
 
-  it("install.ps1 checks each plugin step's exit code too", () => {
-    expect(INSTALL_PS1).toContain("WARNING: the Claude plugin was NOT installed or updated");
-    expect(INSTALL_PS1.match(/\$pluginFailed = \$true/g)).toHaveLength(4);
-  });
+it("install.ps1 checks each plugin step's exit code too", () => {
+  expect(INSTALL_PS1).toContain("WARNING: the Claude plugin was NOT installed or updated");
+  expect(INSTALL_PS1.match(/\$pluginFailed = \$true/g)).toHaveLength(4);
 });
 
 describe("install.ps1 carries the same onboarding", () => {

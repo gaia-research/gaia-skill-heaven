@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HARNESS_PATHS, type HarnessPath } from "../packages/status/src/compat.js";
@@ -10,7 +10,16 @@ import { planProfile, planSwitch, type Plan, type PlanPaths } from "../packages/
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GENERATED_INSTALLER = join(REPO, "scripts/install-profile.mjs");
 const SENTINEL = "user config must remain byte-for-byte unchanged\n";
+const WINDOWS = process.platform === "win32";
 let root: string;
+
+/** Stub hosts first. Windows cannot symlink `node` and `git` in, so their folders follow, with PowerShell's. */
+function sandboxPath(bin: string): string {
+  if (!WINDOWS) return bin;
+  const system = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+  const git = spawnSync("where.exe", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]!;
+  return [bin, dirname(process.execPath), dirname(git), system, join(system, "WindowsPowerShell", "v1.0")].join(delimiter);
+}
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "sh-profile-lifecycle-"));
@@ -23,7 +32,8 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   const dir = mkdtempSync(join(root, `${label}-`));
   const bin = join(dir, "sealed PATH");
   const marker = join(dir, "SHELL_INJECTION_RAN");
-  const home = join(dir, `user home 'quoted' ; touch ${marker} ; echo '`);
+  // A Windows name cannot hold the colon in the marker's path.
+  const home = join(dir, WINDOWS ? `user home 'quoted' ; ni SHELL_INJECTION_RAN ; '` : `user home 'quoted' ; touch ${marker} ; echo '`);
   const installHome = join(home, "local data", "Skill Heaven's install");
   const userConfig = join(home, ".config", "agent", "settings.json");
   const log = join(dir, "host argv.jsonl");
@@ -31,9 +41,11 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   mkdirSync(dirname(userConfig), { recursive: true });
   writeFileSync(userConfig, SENTINEL);
   writeFileSync(log, "");
-  const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  symlinkSync(git, join(bin, "git"));
-  symlinkSync(process.execPath, join(bin, "node"));
+  if (!WINDOWS) {
+    const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    symlinkSync(git, join(bin, "git"));
+    symlinkSync(process.execPath, join(bin, "node"));
+  }
 
   const binaries = new Set<string>();
   for (const harness of harnesses) {
@@ -54,7 +66,8 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   // the failed-registration receipt path to be asserted deterministically.
   for (const executable of binaries) {
     if (executable.includes("/")) continue;
-    writeFileSync(join(bin, executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nif(process.argv.includes('--json')){const f=process.env[process.argv.includes('marketplace')?'FAKE_MARKETPLACES':'FAKE_PLUGINS']||'[]';{if(f==='FAIL'){process.stderr.write('failed to load marketplace(s)');process.exit(1);}const done=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8');const v=JSON.parse(f);process.stdout.write(JSON.stringify(Array.isArray(v)?v.filter(r=>!r.id||!done.includes('"uninstall","'+r.id+'"')):v));}process.exit(0);}\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
+    if (WINDOWS) writeFileSync(join(bin, `${executable}.cmd`), `@"${process.execPath}" "%~dp0${executable}.cjs" %*\r\n`);
+    writeFileSync(join(bin, WINDOWS ? `${executable}.cjs` : executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nif(process.argv.includes('--json')){const f=process.env[process.argv.includes('marketplace')?'FAKE_MARKETPLACES':'FAKE_PLUGINS']||'[]';{if(f==='FAIL'){process.stderr.write('failed to load marketplace(s)');process.exit(1);}const done=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8');const v=JSON.parse(f);process.stdout.write(JSON.stringify(Array.isArray(v)?v.filter(r=>!r.id||!done.includes('"uninstall","'+r.id+'"')):v));}process.exit(0);}\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
   }
 
   const paths: PlanPaths = {
@@ -64,7 +77,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   };
   const env = {
     ...process.env,
-    PATH: bin,
+    PATH: sandboxPath(bin),
     HOME: home,
     USERPROFILE: home,
     HOST_ARGV_LOG: log,
@@ -85,7 +98,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
 
 function call(result: RunResult, args: string[], failHost?: string, extraEnv: Record<string, string> = {}) {
   const bin = dirname(result.log);
-  const env = { ...process.env, PATH: join(bin, "sealed PATH"), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
+  const env = { ...process.env, PATH: sandboxPath(join(bin, "sealed PATH")), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
   return spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
 }
 function receipt(home: string): { profile: string; harness: string | null; registered: boolean; incomplete?: boolean } {
