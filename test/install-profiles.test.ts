@@ -11,7 +11,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GENERATED_INSTALLER = join(REPO, "scripts/install-profile.mjs");
 const SENTINEL = "user config must remain byte-for-byte unchanged\n";
 const WINDOWS = process.platform === "win32";
-// Stops a hung installer. One run takes 7 to 20 s on a GitHub Windows runner, and over 30 s on a slow one.
+// Stops a hung installer. One run averages about 6 s on a GitHub Windows runner; one has gone past 30 s.
 const HANG_MS = WINDOWS ? 90_000 : 30_000;
 let root: string;
 
@@ -635,7 +635,7 @@ describe("unfinished operations and marketplace edge cases", () => {
       expect(flat(r.log).slice(before).filter((s) => s.includes("uninstall"))).toEqual([]);
       expect(read(r)).toMatchObject({ profile: c.to, registered: true, incomplete: false });
     }
-  }, WINDOWS ? 400_000 : 120_000); // up to seven rounds, each about 20 s on Windows
+  }, WINDOWS ? 400_000 : 120_000); // up to seven rounds, about 13 s each on Windows; slower at times
 
   it.each(checkpoints)("uninstalls out of the previous installer's unfinished $name", (c) => {
     const r = interrupted(c, c.steps.length - 1);
