@@ -67,7 +67,29 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-23, GitHub `main` @ `56c0cac` (0.1.4, after #347 merged)
+## Receipt — 2026-12-23, GitHub `main` @ `48f9cd7` (0.1.5, after #354 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `48f9cd77568d4c351365743e9a64f47ee799aa99` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.5 · MCP bundle sha256 `01f052d9…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+
+The checks are the 81 listed under the 0.1.4 receipt below, run in the same container with the
+same limits; only the commit, version and bundle hash differ.
+
+**Update from 0.1.4,** same day, in a throwaway config: with both plugins installed from
+`56c0cac`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.5 and console 0.1.4. The installed files equal `main` apart from Claude Code's
+own `.in_use` marker. The same incomplete campaign plan, sent to each installed server, was
+refused for one gap by 0.1.4 and for all six at once by 0.1.5 (#350).
+
+Native macOS and Windows passed on `1ca44dc`, whose files equal this commit's.
+
+## Receipt — 2026-12-23, GitHub `main` @ `56c0cac` (previous release, 0.1.4, after #347 merged)
 
 | | |
 | --- | --- |
@@ -195,7 +217,7 @@ the merge it passed on `d4062e5`, the release branch's final head, whose files e
 ✔ the repository checkout is untouched
 ```
 
-## Receipt — 2026-11-04, GitHub `main` @ `f0b2084` (previous release, 0.1.3, after #226 and #229 merged)
+## Receipt — 2026-11-04, GitHub `main` @ `f0b2084` (0.1.3, after #226 and #229 merged)
 
 | | |
 | --- | --- |
