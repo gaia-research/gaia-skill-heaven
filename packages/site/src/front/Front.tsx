@@ -112,9 +112,9 @@ export function Front() {
     },
     loop: (surface, data) => stage.current?.addLoop(surface, data),
     take: (take, her, glass) => stage.current?.setTake(take, her, glass),
-    eye: (surface, data, at) => {
+    eye: (surface, data, at, x) => {
       got.current.add(`eye-${surface}`)
-      stage.current?.setEye(surface, data, at)
+      stage.current?.setEye(surface, data, at, x)
     },
     glass: (surface, track) => stage.current?.setGlass(surface, track),
   }), [])

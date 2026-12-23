@@ -167,6 +167,7 @@ export class Stage {
   private footage: Footage | null = null
   private panes: readonly Pane[] = []
   private eyes: Partial<Record<SurfaceId, Reel>> = {}
+  private eyeX: Partial<Record<SurfaceId, number>> = {}
   private eyesAt: { from: number; to: number } | null = null
   private shot: Shot | null = null
   /** the last picture of a shot, fading over the rest that takes its place */
@@ -340,9 +341,10 @@ export class Stage {
     this.kit.room.cut(this.panes)
   }
 
-  /** Her eyes, close, for one state. `at` says where the long shot stops for them. */
-  setEye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }): void {
+  /** Her eyes, close, for one state. `at` says where the long shot stops for them, `x` what a narrow screen has to show. */
+  setEye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }, x = 0.5): void {
     this.eyesAt = { from: at.from, to: at.to }
+    this.eyeX[surface] = x
     this.eyes[surface]?.rest()
     this.eyes[surface] = new Reel(this.gl, data)
   }
@@ -1083,8 +1085,9 @@ export class Stage {
 
     /* near glass, or the close-up that covers it all */
     const head = this.shot && playhead(this.shot.edit, this.shot.t)
-    const eyes = head && head.of !== 'take' ? this.eyes[head.of] : null
-    if (eyes) this.closeUp(eyes, head!.at, head!.of === 'ultra')
+    const close = head && head.of !== 'take' ? head.of : null
+    const eyes = close && this.eyes[close]
+    if (eyes) this.closeUp(eyes, head!.at, this.eyeX[close] ?? 0.5, close === 'ultra')
     else {
       copy(gl, to.scene, to.front)
       this.shards(to.front, to.scene, eye, light, true)
@@ -1303,7 +1306,7 @@ export class Stage {
   }
 
   /** Her eyes over the whole picture. The gold one ends in light, and that light is still there when the shot goes on. */
-  private closeUp(reel: Reel, at: number, ends: boolean): void {
+  private closeUp(reel: Reel, at: number, x: number, ends: boolean): void {
     const { gl, kit } = this
     const to = this.to!
     const { w, h, split, fps } = reel.data
@@ -1317,7 +1320,7 @@ export class Stage {
     p.use()
     // it fills any screen. A tall one keeps the whole iris in the picture; above and below, the painting runs on out of focus
     const across = Math.max(Math.min(1, 1 / shape), Math.min(1, 0.47))
-    p.f('uFit', across, Math.min(across * shape, shape > 1 ? 9 : 1), 0.5, shape > 1 ? 0.5 - 0.03 * Math.min(1, shape - 1) : 0.5)
+    p.f('uFit', across, Math.min(across * shape, shape > 1 ? 9 : 1), clamp(x, across / 2, 1 - across / 2), shape > 1 ? 0.5 - 0.03 * Math.min(1, shape - 1) : 0.5)
     p.f('uStep', 1 / w, 1 / (h * split))
     p.f('uSplit', split)
     p.f('uShare', 1)

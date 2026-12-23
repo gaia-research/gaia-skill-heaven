@@ -87,7 +87,7 @@ export interface Receiver {
   move(move: Move, data: ReelData): void
   loop(surface: SurfaceId, data: ReelData): void
   take(take: Take, her: ReelData, glass: GlassTrack): void
-  eye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }): void
+  eye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }, x?: number): void
   glass(surface: SurfaceId, track: GlassTrack): void
 }
 
@@ -163,7 +163,7 @@ export async function loadOpening(
       if (signal.aborted || film.aborted) return
       to.take(new Take(JSON.parse(new TextDecoder().decode(path)) as TakeFile), parseReel(her!), new GlassTrack(tracks[0]!))
       rests.forEach((surface, i) => to.glass(surface, new GlassTrack(tracks[i + 1]!)))
-      eyes.forEach((surface, i) => to.eye(surface, parseReel(more[rests.length + i]!), shot!.eyes!))
+      eyes.forEach((surface, i) => to.eye(surface, parseReel(more[rests.length + i]!), shot!.eyes!, shot!.eyes!.of[surface]!.x))
     } catch {
       files.slice(first).forEach((f, k) => add(first + k, f.bytes))
     }
@@ -184,9 +184,9 @@ export async function loadAround(pack: LucyPack, surface: SurfaceId, small: bool
   const l = pack.loops?.[surface]
   if (l) jobs.push({ key: `rest-${surface}`, run: async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet)) })
   // the eyes a visitor would meet on the way out of here
-  for (const [s, e] of Object.entries(pack.take?.eyes?.of ?? {}) as [SurfaceId, Lighter & { small?: Lighter }][]) {
+  for (const [s, e] of Object.entries(pack.take?.eyes?.of ?? {}) as [SurfaceId, Lighter & { small?: Lighter; x?: number }][]) {
     if (s === surface) continue
-    jobs.push({ key: `eye-${s}`, run: async () => to.eye(s, await reel(((small && e.small) || e).src, signal, quiet), pack.take!.eyes!) })
+    jobs.push({ key: `eye-${s}`, run: async () => to.eye(s, await reel(((small && e.small) || e).src, signal, quiet), pack.take!.eyes!, e.x) })
   }
   for (const m of pack.moves ?? []) {
     if (m.from !== surface && m.to !== surface) continue

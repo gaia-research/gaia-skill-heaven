@@ -74,9 +74,10 @@ export interface LucyPack {
     rests: Partial<Record<SurfaceId, Lighter>>
     /**
      * Her eyes, close. The shot stops the world for Hell's tear and Ultra's gold, from one second of it to another.
-     * On the cover each comes before the blow of the state a visitor asks for.
+     * On the cover each comes before the blow of the state a visitor asks for. `x` is what a narrow screen must keep in
+     * the picture, from the left.
      */
-    eyes?: { from: number; to: number; of: Partial<Record<SurfaceId, Lighter & { small?: Lighter }>> }
+    eyes?: { from: number; to: number; of: Partial<Record<SurfaceId, Lighter & { small?: Lighter; x?: number }>> }
   }
   /** the film, with sound; nothing of it is fetched until somebody asks to see it */
   trailer?: { wide: Lighter; tall: Lighter; seconds: number }
