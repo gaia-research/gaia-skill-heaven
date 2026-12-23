@@ -310,7 +310,16 @@ try {
     # An absolute path to the final install location, not a %~dp0-relative one:
     # this same .cmd file gets copied into $USER_BIN below, which is not a
     # sibling of "source", so a relative path would resolve to the wrong place.
-    $cmdContent = "@echo off`r`nnode `"$INSTALL_HOME\source\packages\$door-zero\bin\$door-zero.mjs`" %*"
+    # node is looked up on PATH only: given a bare name, cmd.exe takes a node.* in
+    # the current folder first, and doors are started inside freshly cloned projects.
+    $cmdContent = @(
+      '@echo off'
+      'setlocal'
+      'set "SKILL_HEAVEN_NODE="'
+      'for %%I in (node.exe) do set "SKILL_HEAVEN_NODE=%%~$PATH:I"'
+      'if not defined SKILL_HEAVEN_NODE (echo Node.js was not found on PATH. 1>&2& exit /b 127)'
+      "`"%SKILL_HEAVEN_NODE%`" `"$INSTALL_HOME\source\packages\$door-zero\bin\$door-zero.mjs`" %*"
+    ) -join "`r`n"
     Set-Content -Path (Join-Path $STAGE "bin\$door-zero.cmd") -Value $cmdContent -Encoding ASCII
   }
 

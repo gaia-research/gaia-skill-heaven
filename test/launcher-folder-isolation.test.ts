@@ -1,11 +1,23 @@
 // A launcher is often started inside a project somebody just cloned. Nothing in that folder may
 // decide which code the launcher loads.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..");
 const bins = readdirSync(join(root, "packages"))
@@ -77,6 +89,57 @@ describe("a launcher started in an untrusted folder", () => {
   });
 
   it("no command loads tsx with its default settings", () => {
-    for (const bin of bins) expect(readFileSync(join(root, bin), "utf8")).not.toMatch(/tsx\/|register\(\)/);
+    for (const bin of bins) expect(readFileSync(join(root, bin), "utf8")).not.toMatch(/["'`]tsx["'`/]/);
+  });
+});
+
+// Other accounts can create folders in a shared /tmp. Windows has no such shared folder.
+describe.skipIf(process.platform === "win32")("tsx's cache in the temporary folder", () => {
+  const loader = pathToFileURL(join(root, "packages/core/bin/load-typescript.mjs")).href;
+  let tmp: string;
+  let cache: string;
+  const run = () => {
+    const script = join(tmp, "hello.ts");
+    writeFileSync(script, 'const text: string = "real"; console.log(text, process.env.TSX_DISABLE_CACHE);\n');
+    return spawnSync(process.execPath, ["--import", loader, script], {
+      env: { ...process.env, TMPDIR: tmp, TSX_DISABLE_CACHE: undefined },
+      encoding: "utf8",
+      timeout: 60_000,
+    }).stdout.trim();
+  };
+  const plant = () => {
+    const entries = readdirSync(cache);
+    expect(entries.length).toBeGreaterThan(0);
+    for (const name of entries) {
+      const path = join(cache, name);
+      writeFileSync(path, readFileSync(path, "utf8").replace("real", "fake"));
+    }
+  };
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), "tsx-cache-"));
+    cache = join(tmp, `tsx-${process.geteuid?.()}`);
+  });
+  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+
+  it("is created for this user alone, and used", () => {
+    expect(run()).toBe("real undefined");
+    expect(statSync(cache).mode & 0o777).toBe(0o700);
+    plant();
+    expect(run(), "control: what is in the cache is what runs").toBe("fake undefined");
+  });
+
+  it("is ignored when others can write to it, and the harness does not see how", () => {
+    run();
+    plant();
+    chmodSync(cache, 0o777);
+    expect(run()).toBe("real undefined");
+  });
+
+  it("is ignored when it is a link to somewhere else", () => {
+    run();
+    plant();
+    renameSync(cache, `${cache}-elsewhere`);
+    symlinkSync(`${cache}-elsewhere`, cache);
+    expect(run()).toBe("real undefined");
   });
 });

@@ -670,6 +670,20 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       expect(parsedPlan.posture).toBe("product-floor");
       expect(parsedPlan.command).toBe("claude");
 
+      // A cloned project may contain a node.cmd; typed in cmd.exe, the door must not run it.
+      const project = join(sb.dir, "cloned project");
+      mkdirSync(project);
+      writeFileSync(join(project, "node.cmd"), "@echo planted\r\n");
+      const fromProject = (line: string) =>
+        runProcess("cmd.exe", ["/d", "/s", "/c", line], { env: sb.baseEnv, cwd: project, timeout: 30_000 });
+      expect((await fromProject("node --version")).stdout, "control: cmd.exe takes the current folder first").toContain("planted");
+      const typed = await fromProject("claude-zero --print");
+      expect(typed.status, typed.stderr || typed.stdout).toBe(0);
+      expect(typed.stdout).not.toContain("planted");
+      expect((JSON.parse(typed.stdout) as { command: string }).command).toBe("claude");
+      const refused = await fromProject("claude-zero --level nonsense --print");
+      expect(refused.status, "the door's exit code is passed on").toBe(2);
+
       const firstCalls = readClaudeLog(sb.claudeLog).map((entry) => entry.argv.join(" "));
       expect(firstCalls).toContain("plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git");
       expect(firstCalls).toContain("plugin install --scope user skill-heaven@gaia-skill-heaven");
