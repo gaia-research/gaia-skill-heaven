@@ -20,8 +20,8 @@ session sits at exactly one rung.
 
 **Hell armed.** Typing this command is the user's own request for model-led
 discovery. From here until the end of the conversation, or until the user picks
-another rung or runs `/skill-zero`, you may, without a separate request for each
-skill:
+another rung or runs `/skill-zero` (when you tell them how to stop, copy the
+spelling in the block above), you may, without a separate request for each skill:
 
 - discover relevant skills with the `summon` tool, before substantial new work or
   when a real capability gap appears;

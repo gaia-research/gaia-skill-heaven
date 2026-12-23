@@ -55,8 +55,12 @@ describe("the same status yields the same facts on every host", () => {
       const skills = new Set(views.map((v) => v.view.status.plain.match(/(\d+|\?) skills?/)?.[0]));
       expect(skills.size, `skills count differs: ${[...skills]}`).toBe(1);
       // Ultra copy appears wherever the host can see which rung was typed — and only there.
-      const ultra = new Set(views.filter((v) => v.h.console.observes.rung !== "unavailable").map((v) => v.view.scope.ultra));
-      expect(ultra.size).toBe(1);
+      // It names the command as that host accepts it (#357); nothing else in it may differ.
+      const seen = views.filter((v) => v.h.console.observes.rung !== "unavailable");
+      expect(new Set(seen.map((v) => v.view.scope.ultra?.replace("/skill-heaven:", "/"))).size).toBe(1);
+      if (name === "ultra") {
+        for (const v of seen) expect(v.view.scope.ultra, v.h.id).toContain(` /${v.h.console.commandPrefix}skill-ultra <goal>`);
+      }
       const readings = new Set(views.map((v) => v.view.status.compact.match(/\[[A-Z?]+\]/)?.[0]));
       // The reading may differ only where the host cannot observe a typed rung.
       const unobservable = views.filter((v) => v.h.console.observes.rung === "unavailable");

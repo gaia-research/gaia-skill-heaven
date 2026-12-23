@@ -741,7 +741,7 @@ export declare const EVIDENCE_LEGEND = "Evidence: observed = this console saw it
 export declare function sessionView(state: ConsoleCoreState, projection: ConsoleProjection): SessionView;
 /** The Lens entry point as this host spells it. */
 export declare function lensCommand(projection: ConsoleProjection): string;
-export declare const ULTRA_COPY = "Skill Ultra \u00B7 no campaign reported. Ultra is the rung you selected; each summon is still judged per use. /skill-ultra <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.";
+export declare const ultraIdleCopy: (command: string) => string;
 export interface Control {
     label: string;
     /** `prefill`: a command a person submits; `copy`: a shell command they run before a session. Neither runs anything. */

@@ -145,3 +145,8 @@ release receipt at 2.1.288 checked `slash_commands` but never typed a bare name,
 menu, so the fix is in what Skill Heaven tells people to type: the console's pre-fills, `/start`,
 and both installers now use `/skill-heaven:<surface>` for Claude Code. Re-verify on every Claude
 Code upgrade.
+
+Re-checked on 2.1.357 (2026-12-23): `/skill-zero`, `/skill-hell high` and `/skill-ultra` are still
+refused, and the qualified names still run. The rendered text now uses the qualified names too
+(#357): `render-ladder.mjs` switches on `CLAUDECODE=1`, which Claude Code sets for a command's
+shell block (seen on 2.1.318, 2.1.352 and 2.1.357).

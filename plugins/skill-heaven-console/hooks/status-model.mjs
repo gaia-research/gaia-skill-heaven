@@ -1492,7 +1492,7 @@ function sessionView(state, projection) {
 function lensCommand(projection) {
   return projection.kind === "command-backed" ? `${projection.command ?? "/heaven"} lens` : "/lens";
 }
-var ULTRA_COPY = "Skill Ultra \xB7 no campaign reported. Ultra is the rung you selected; each summon is still judged per use. /skill-ultra <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.";
+var ultraIdleCopy = (command) => `Skill Ultra \xB7 no campaign reported. Ultra is the rung you selected; each summon is still judged per use. ${command} <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.`;
 function latestSource(state) {
   const last = state.entries[state.entries.length - 1];
   const unavailable = last?.event.kind === "unavailable";
@@ -1525,7 +1525,7 @@ function scopeView(state, harness) {
   ].filter(Boolean).join(" \xB7 ") : null;
   const controllerSummary = controller.kind === "reported" ? `${controller.source === "campaign" ? "campaign" : "controller"} ${reportedSummary}` : controller.kind === "fixture" ? `fixture ${sanitizeDisplay(controller.state, 24)}` : "Ultra unavailable";
   const selectedUltraValue = controller.kind === "reported" ? `rung ULTRA \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 ${controller.source === "campaign" ? "campaign reported" : "controller reported"} \xB7 not enforced` : controller.kind === "fixture" ? "rung ULTRA \xB7 fixture controller" : "rung ULTRA \xB7 no campaign reported";
-  const ultraCopy = controller.kind === "reported" ? `Skill Ultra \xB7 provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.` : controller.kind === "fixture" ? "Skill Ultra \xB7 fixture controller state (design state only)." : ULTRA_COPY;
+  const ultraCopy = controller.kind === "reported" ? `Skill Ultra \xB7 provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.` : controller.kind === "fixture" ? "Skill Ultra \xB7 fixture controller state (design state only)." : ultraIdleCopy(sp("/skill-ultra"));
   const rows = [
     {
       label: "can see",
@@ -1561,7 +1561,7 @@ function scopeView(state, harness) {
   ];
   return {
     rows,
-    note: rung !== null && !ultra ? `You selected ${rung.toUpperCase()}. Skill Heaven does not enforce a rung. Heaven only suggests; Hell, once you typed /skill-hell, may summon on its own.` : null,
+    note: rung !== null && !ultra ? `You selected ${rung.toUpperCase()}. Skill Heaven does not enforce a rung. Heaven only suggests; Hell, once you typed ${sp("/skill-hell")}, may summon on its own.` : null,
     ultra: ultra ? ultraCopy : null,
     controllerSummary,
     rungControls: [
@@ -1880,7 +1880,6 @@ export {
   RUNG_BAND,
   SURFACE_LABEL,
   SURFACE_QUESTION,
-  ULTRA_COPY,
   WINDOWS_PLAN_PATHS,
   agentCallLabel,
   agentLabelFor,
@@ -1953,6 +1952,7 @@ export {
   timeLabel,
   toPlain,
   trustView,
+  ultraIdleCopy,
   wake,
   withReadObservability,
   withReading

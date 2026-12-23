@@ -377,6 +377,18 @@ function moveLine(data) {
 
 const SESSION_RUNG_NOTE = "   A session sits at exactly one rung.";
 
+// A quoted string (matched first, so it is skipped), or one of our commands by its bare name.
+const COMMAND_NAMES = /"(?:[^"\\]|\\.)*"|(?<![\w:/.-])\/(?=(?:summon|skill-(?:zero|heaven|hell|ultra))\b(?!:))/g;
+
+/** Our commands as the host accepts them (#357). Claude Code refuses the bare names: they
+ * resolve to the portable skills, which only the model may invoke (PROBE.md). It sets
+ * CLAUDECODE=1 for a command's shell block. Quoted text is the user's own and stays as typed.
+ * @param {string} text @param {NodeJS.ProcessEnv} env */
+function spellCommands(text, env) {
+  if (env.CLAUDECODE !== "1") return text;
+  return text.replace(COMMAND_NAMES, (match) => (match === "/" ? "/skill-heaven:" : match));
+}
+
 /**
  * @param {object} options
  * @param {string} options.mode
@@ -390,6 +402,12 @@ const SESSION_RUNG_NOTE = "   A session sits at exactly one rung.";
  * @returns {{ text: string, refused: boolean }}
  */
 export function renderLadder(options) {
+  const { text, refused } = render(options);
+  return { text: spellCommands(text, options.env ?? process.env), refused };
+}
+
+/** @param {Parameters<typeof renderLadder>[0]} options @returns {{ text: string, refused: boolean }} */
+function render(options) {
   const data = options.data === undefined ? readLadderData() : options.data;
   if (!data) {
     return { text: "⛔ ladder policy data is unavailable; refusing to render invented numbers (fail-closed).\n", refused: true };

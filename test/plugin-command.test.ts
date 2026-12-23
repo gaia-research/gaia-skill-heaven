@@ -445,10 +445,16 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
     delete base.SKILL_HEAVEN_ZERO_CUTS;
     delete base.CLAUDE_PLUGIN_OPTION_ZERO_CUTS;
     delete base.CLAUDE_ZERO_PROFILE;
+    delete base.CLAUDECODE; // the same text wherever the suite runs (#357)
     const r = spawnSync("bash", ["-c", line], { env: { ...base, ...env }, encoding: "utf-8" });
     expect(r.status, r.stderr).toBe(0);
     return r.stdout;
   }
+
+  it("the Hell command run by Claude Code says how to stop in a spelling it accepts (#357)", () => {
+    expect(run("skill-hell.md", null, "high", { CLAUDECODE: "1" })).toContain("another rung or /skill-heaven:skill-zero ·");
+    expect(run("skill-hell.md", null, "high")).toContain("another rung or /skill-zero ·");
+  });
 
   it("marketplace, zero_cuts = all: /skill-zero reports all and /summon refuses", () => {
     expect(run("skill-zero.md", "all", "")).toContain("stored cut: all skills");
