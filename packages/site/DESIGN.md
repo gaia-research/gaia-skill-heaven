@@ -129,15 +129,19 @@ WebGL2 without a scene library (`src/front/stage/`).
    ends on the state the visitor had chosen.
 3. **The cover**: the promise and the door bottom left, one install command
    bottom right, the line along the bottom edge. On phones the same order in one
-   column, and she keeps the upper half.
+   column without the command, which waits at the door and behind *Install*: she
+   keeps the upper half, and what makes a state stands clear above the headline,
+   the knees and feet, Hell's blade, the sword in Zero's hands.
 4. **Five scenes**, one thought each, type on one side, her on the other, and no
-   two with the same frame: *summon* is close on the open hand the skill comes
-   to; *converge* is her eyes from edge to edge, the narrowest gap there is, with
-   the type on the dark below; *explore* and *ultra* show the whole figure;
+   two with the same frame: *summon* is the forearm, the open hand and the whole
+   crystal, nothing else of her; *converge* is her eyes from edge to edge, the
+   narrowest gap there is, with the type on the dark below; *explore* and *ultra* show the whole figure;
    *zero* sits still between two columns. On phones the ground rises with the
-   type, so nothing is read across her face, and sinks again behind it: between
-   two scenes she fills the screen, and the change of state is seen on a full
-   picture.
+   type, so nothing is read across her face. A long text covers her, and she
+   comes back behind its last line; past a short one she falls, from above it to
+   below it, once. Her eyes keep to the middle of whatever room the text leaves.
+   No screen is half empty, and the dark always ends with the text itself, not
+   with the picture (`ground` in `stage/math.ts`).
 5. **The door** is a blade of light standing ajar in the dark beside her. It opens
    a little under the pointer or the focus of what leads through it. One heading,
    the six harnesses, one command.

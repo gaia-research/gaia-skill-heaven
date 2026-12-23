@@ -49,8 +49,8 @@ type Frame = Omit<View, 'word'>
 
 const WIDE: Record<SceneId, Frame> = {
   cover: { x: 0.62, y: 0.62, h: 1.42, wordBase: 0.572, wordH: 0.5, wordW: 0.97, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.12 },
-  // close on the open hand: what is summoned comes to it and leaves again
-  summon: { x: 0.555, y: 0.67, h: 1.9, wordX: 0.7, wordBase: 0.47, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: -0.98, shadeTo: 0.42 },
+  // the open hand alone: what is summoned comes to it and leaves again
+  summon: { x: 0.288, y: 0.745, h: 3.27, wordX: 0.7, wordBase: 0.47, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: -0.98, shadeTo: 0.42 },
   // the narrowest gap there is: her eyes from edge to edge, and the type on the dark below them
   converge: { x: 0.5, y: 0.3, h: 2.3, face: 1, eyes: true, scrim: 0.375, scrimFade: 0.13, scrimTop: 0.1 },
   explore: { x: 0.28, y: 0.572, h: 1.25, wordX: 0.3, wordBase: 0.484, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: 0.98, shadeTo: 0.42 },
@@ -65,9 +65,9 @@ const WIDE: Record<SceneId, Frame> = {
  * scrolled up (see Stage.tide), so nothing is ever read across her.
  */
 const TALL: Record<SceneId, Frame> = {
-  cover: { x: 0.5, y: 0.42, h: 0.7, wordBase: 0.232, wordH: 0.17, wordW: 0.95, scrim: 0.42, scrimFade: 0.16, scrimTop: 0.08 },
-  summon: { x: 0.5, y: 0.45, h: 0.86, wordBase: 0.245, wordH: 0.19, wordW: 0.94, scrim: 0.12, scrimFade: 0.16, scrimTop: 0.1 },
-  converge: { x: 0.5, y: 0.37, h: 1.5, face: 1, eyes: true, scrim: 0.26, scrimFade: 0.18, scrimTop: 0.1 },
+  cover: { x: 0.5, y: 0.42, h: 0.75, wordBase: 0.232, wordH: 0.17, wordW: 0.95, scrim: 0.4, scrimFade: 0.07, scrimTop: 0.08 },
+  summon: { x: -0.39, y: 0.446, h: 1.86, wordBase: 0.245, wordH: 0.19, wordW: 0.94, scrim: 0.12, scrimFade: 0.16, scrimTop: 0.1 },
+  converge: { x: 0.5, y: 0.37, h: 1.5, face: 1, eyes: true, scrim: 0.12, scrimFade: 0.16, scrimTop: 0.1 },
   explore: { x: 0.5, y: 0.45, h: 0.9, wordBase: 0.258, wordH: 0.19, wordW: 0.94, scrim: 0.12, scrimFade: 0.16, scrimTop: 0.1 },
   ultra: { x: 0.5, y: 0.45, h: 0.88, wordBase: 0.27, wordH: 0.19, wordW: 0.94, scrim: 0.12, scrimFade: 0.16, scrimTop: 0.1 },
   zero: { x: 0.5, y: 0.42, h: 0.86, wordBase: 0.28, wordH: 0.19, wordW: 0.96, scrim: 0.12, scrimFade: 0.16, scrimTop: 0.1 },
@@ -77,11 +77,12 @@ const TALL: Record<SceneId, Frame> = {
 
 /**
  * On the cover two states stand higher and a little further away than the others, so that what makes them is seen above
- * the type: Hell's blade in all its colours, and both of Ultra's katanas.
+ * the type: Hell's blade in all its colours, and both of Ultra's katanas. On phones Zero, who sits, is lifted until the
+ * sword in her hands clears the headline.
  */
 const OWN: Record<'wide' | 'tall', Partial<Record<SurfaceId, Partial<Frame>>>> = {
   wide: { hell: { x: 0.69, y: 0.53, h: 1.32, wordX: 0.43 }, ultra: { x: 0.635, y: 0.505, h: 1.25, wordBase: 0.53 } },
-  tall: { ultra: { y: 0.395 } },
+  tall: { ultra: { y: 0.385 }, zero: { y: 0.368 } },
 }
 
 export function viewFor(scene: SceneId, surface: SurfaceId, aspect: number): View {

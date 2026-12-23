@@ -403,6 +403,8 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   .cover__do { margin-top: 14px; }
   .cover__do .plate { flex: 1 1 auto; }
   .cover__run { grid-column: 1; gap: 10px; }
+  /* a phone has no terminal: the command waits at the door and behind Install, and she gets the room */
+  .cover__run .copy { display: none; }
   .cover__skill { grid-auto-flow: column; justify-content: start; gap: 9px; align-items: baseline; }
   .cover__skill span { font-size: 0; }
   .cover__skill span::before { content: 'in this session'; font-size: 13.5px; }
@@ -411,7 +413,8 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   .order { top: 13svh; }
   .order--one { top: 60svh; right: 0; font-size: clamp(17px, 5.3vw, 34px); }
   .tools > .hint { display: none; }
-  .cover > .hint { display: inline-flex; justify-self: start; margin-bottom: 2px; }
+  /* it lies where the ground begins, partly on her: ink with the ground of its world close around it */
+  .cover > .hint { display: inline-flex; justify-self: start; margin-bottom: 2px; color: var(--ink); text-shadow: 0 0 2px var(--ground), 0 0 5px var(--ground), 0 0 10px var(--ground), 0 0 18px var(--ground); }
   .dock__down { display: none; }
   .dock__foot { grid-template-columns: 1fr; }
   .line { padding-bottom: 10px; }
