@@ -1,8 +1,8 @@
 // IO entry for the statusline segment. Claude Code pipes its statusline JSON on
 // stdin and renders our stdout (matrix gate (b), GB-1). We read the launched
 // profile manifest from $CLAUDE_ZERO_PROFILE (written by the launcher), the
-// summon session from $SKILL_SUMMON_SESSION (session.json + summon-log.jsonl,
-// read-only), the live context-window usage from stdin, and the mode and width
+// summon session from $SKILL_SUMMON_SESSION, or else the one the engine indexed for
+// the session id on stdin (session.json + summon-log.jsonl, read-only), the live context-window usage from stdin, and the mode and width
 // from $SKILL_HEAVEN_STATUS and $COLUMNS. Never throws: a broken manifest or
 // empty stdin degrades to a minimal/no segment rather than breaking the prompt.
 
@@ -24,6 +24,7 @@ import {
   type ProfileManifest,
   type SummonSessionFacts,
 } from "./statusline.js";
+import { findSummonRoot } from "./summon-root.js";
 
 const PROFILE_ENV = "CLAUDE_ZERO_PROFILE";
 const SUMMON_SESSION_ENV = "SKILL_SUMMON_SESSION";
@@ -67,7 +68,7 @@ function readFileOrReason(path: string, maxBytes?: number): FileRead {
 // effect of merely asking, which a passive statusline read must never do.
 //
 // Skills (§2.2): with SKILL_SUMMON_SESSION set but no session.json yet, nothing
-// has been materialized, so 0. Unset, or a session.json that is unreadable or
+// has been materialized, so 0. No session found, or a session.json that is unreadable or
 // malformed, is unknown (`? skills`).
 //
 // Summons: summon-log.jsonl entries that were real summon calls — a `preview`
@@ -75,14 +76,17 @@ function readFileOrReason(path: string, maxBytes?: number): FileRead {
 // A line that does not parse makes the count unknown rather than wrong. A missing log is 0 only when no skill was materialized
 // either; otherwise, and when the log is unreadable or over the size cap, the
 // count is unknown.
-function loadSummonSession(root: string | undefined): SummonSessionFacts {
+//
+// That "0" is only for a root named by SKILL_SUMMON_SESSION. One found through the index had a
+// session.json a moment ago, so a missing one means it is being removed: unknown.
+function loadSummonSession(root: string | undefined, indexed: boolean): SummonSessionFacts {
   if (!root) return { skills: null, summons: null, lastArrival: null };
 
   let skills: number | null = null;
   let lastArrival: string | null = null;
   const manifest = readFileOrReason(join(root, HELL_MANIFEST_FILE));
   if (manifest === "missing") {
-    skills = 0;
+    skills = indexed ? null : 0;
   } else if (typeof manifest === "object") {
     try {
       const parsed: unknown = JSON.parse(manifest.text);
@@ -177,7 +181,8 @@ export function main(): void {
     // Emit nothing so a mis-wired statusline is silent, not noisy/misleading.
     if (!manifest) return;
     const input = parseStatuslineInput(readStdin());
-    const session = loadSummonSession(process.env[SUMMON_SESSION_ENV]);
+    const named = process.env[SUMMON_SESSION_ENV];
+    const session = loadSummonSession(named ?? findSummonRoot(input?.session_id) ?? undefined, named === undefined);
     const line = renderStatusline(manifest, input, session, {
       mode,
       columns: columnsFrom(process.env.COLUMNS),
