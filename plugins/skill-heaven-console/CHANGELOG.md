@@ -10,7 +10,7 @@ All notable changes to the Claude Code Console plugin (`plugins/skill-heaven-con
 
 ### Fixed
 - `claude plugin validate --strict` passes (Claude Code 2.1.357).
-- `resume|compact` hook on Windows: it accepts a session folder under a short (8.3) temp path, and retries a rename that another process briefly blocks.
+- `resume|compact` hook on Windows: it accepts a session folder under a short (8.3) temp path.
 
 ## [0.1.2] — 2026-11-22
 
