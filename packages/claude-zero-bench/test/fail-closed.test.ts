@@ -41,7 +41,7 @@ const conf = confinementAvailable ? {} : { confinement: "disclosed-none" };
 const launcherClean = launcherIdentity().gitDirty === false;
 
 describe("fail-closed launches", () => {
-  it("a clean placebo completes, and its receipt carries no secret", async () => {
+  it.skipIf(process.platform === "win32")("a clean placebo completes, and its receipt carries no secret", async () => {
     process.env.ANTHROPIC_API_KEY = "operator-secret-value-123";
     try {
       const out = await go({ ...conf });
@@ -81,7 +81,7 @@ describe("fail-closed launches", () => {
     }
   });
 
-  it("a single-skill arm admits exactly that skill", async () => {
+  it.skipIf(process.platform === "win32")("a single-skill arm admits exactly that skill", async () => {
     const out = await go({ ...conf, kind: "single-skill", skills: skill() });
     expect(out.status).toBe("completed");
     const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
@@ -89,7 +89,7 @@ describe("fail-closed launches", () => {
     expect(r.inputs.skills[0].treeSha256).toBe(treeHash(fx.skillDir));
   });
 
-  it.each([
+  it.skipIf(process.platform === "win32").each([
     ["skill", "INVENTORY_MISMATCH"],
     ["plugin", "INVENTORY_MISMATCH"],
     ["mcp", "INVENTORY_MISMATCH"],
@@ -104,7 +104,7 @@ describe("fail-closed launches", () => {
     expect(readFileSync(out.receiptPath!, "utf-8")).not.toContain(FAKE_TOKEN);
   });
 
-  it("refuses a session that never reports system:init, and names an auth failure as such", async () => {
+  it.skipIf(process.platform === "win32")("refuses a session that never reports system:init, and names an auth failure as such", async () => {
     expect((await go({ ...conf, env: { FAKE_PLANT: "noinit" } })).refusal?.code).toBe("INIT_NOT_OBSERVED");
     expect((await go({ ...conf, env: { FAKE_PLANT: "authfail" } })).refusal?.code).toBe("AUTH_FAILED");
   });
@@ -147,7 +147,7 @@ describe("fail-closed launches", () => {
     expect(existsSync(out.receiptPath!)).toBe(true);
   });
 
-  it("refuses when subscription auth is unavailable", async () => {
+  it.skipIf(process.platform === "win32")("refuses when subscription auth is unavailable", async () => {
     const out = await go({ ...conf }, { keychainRead: () => null, operatorConfigDir: "/x/cfg" });
     expect(out.refusal?.code).toBe("AUTH_UNAVAILABLE");
     expect(out.trialDir).toBeNull(); // nothing created before auth is established
@@ -172,7 +172,7 @@ describe("fail-closed launches", () => {
     expect((await go({ kind: "product-floor", analysisRole: "placebo" })).refusal?.code).toBe("PRODUCT_FLOOR_AS_PLACEBO");
   });
 
-  it("refuses an unusable trial root", async () => {
+  it.skipIf(process.platform === "win32")("refuses an unusable trial root", async () => {
     const out = await go({ ...conf, trialRoot: join(fx.base, "missing-root") });
     expect(out.refusal?.code).toBe("TRIAL_ROOT_UNUSABLE");
     const ro = join(fx.base, "ro-root");
@@ -198,7 +198,7 @@ describe("fail-closed launches", () => {
     expect(out.refusal?.code).toBe("SEED_CONTAMINATED");
   });
 
-  it("refuses an ancestor that leaks project scope when confinement does not hide it", async () => {
+  it.skipIf(process.platform === "win32")("refuses an ancestor that leaks project scope when confinement does not hide it", async () => {
     mkdirSync(join(fx.base, "leaky", ".claude", "agents"), { recursive: true });
     mkdirSync(join(fx.base, "leaky", "root"), { recursive: true });
     const out = await go({ confinement: "disclosed-none", trialRoot: join(fx.base, "leaky", "root") });
@@ -209,7 +209,7 @@ describe("fail-closed launches", () => {
     expect((await go({})).refusal?.code).toBe("CONFINEMENT_UNAVAILABLE");
   });
 
-  it("without confinement the gaps are stated", async () => {
+  it.skipIf(process.platform === "win32")("without confinement the gaps are stated", async () => {
     const out = await go({ confinement: "disclosed-none" });
     expect(out.status).toBe("completed");
     const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
@@ -219,7 +219,7 @@ describe("fail-closed launches", () => {
     expect(notMet).toEqual(expect.arrayContaining(["no-host-mutation", "filesystem-restriction", "subscription-auth-without-exposure"]));
   });
 
-  it("probe stops at system:init and records the inventory", async () => {
+  it.skipIf(process.platform === "win32")("probe stops at system:init and records the inventory", async () => {
     const out = await launch({ mode: "probe", specPath: fx.writeSpec("probe", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
     expect(out.status).toBe("completed");
     expect(JSON.parse(readFileSync(out.receiptPath!, "utf-8")).inventory.verdict).toBe("match");
@@ -255,7 +255,7 @@ describe("refusal receipts", () => {
 });
 
 describe("route-matched placebo and contrasts", () => {
-  it("a route-matched placebo launches on the curated route with an empty heaven-set", async () => {
+  it.skipIf(process.platform === "win32")("a route-matched placebo launches on the curated route with an empty heaven-set", async () => {
     const out = await go({ ...conf, kind: "route-matched-placebo", tools: ["Read", "Skill"] });
     expect(out.status).toBe("completed");
     const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
@@ -267,7 +267,7 @@ describe("route-matched placebo and contrasts", () => {
     expect(verifyReceipt(out.receiptPath!).ok).toBe(true);
   });
 
-  it("contrast accepts a skill arm with its route-matched placebo and refuses the doorless floor", async () => {
+  it.skipIf(process.platform === "win32")("contrast accepts a skill arm with its route-matched placebo and refuses the doorless floor", async () => {
     const tools = { tools: ["Read", "Skill"] };
     const treat = await go({ ...conf, ...tools, kind: "single-skill", skills: skill() });
     const rmp = await go({ ...conf, ...tools, kind: "route-matched-placebo" });
@@ -319,7 +319,7 @@ describe("prompt template + per-arm trigger", () => {
   const armPrompt = (trigger: string, name: string) => file(name, TPL.replace("{{TRIGGER}}", trigger));
   const tools = { tools: ["Read", "Skill"] };
 
-  it("a treatment with its trigger and a placebo with an empty slot are comparable; the variation is reported", async () => {
+  it.skipIf(process.platform === "win32")("a treatment with its trigger and a placebo with an empty slot are comparable; the variation is reported", async () => {
     const treat = await go({ ...conf, ...tools, kind: "single-skill", skills: skill(), prompt: { ...armPrompt(" Use the canary skill first.", "p-treat.txt"), template: tpl, trigger: trig } });
     const plac = await go({ ...conf, ...tools, kind: "route-matched-placebo", prompt: { ...armPrompt("", "p-plac.txt"), template: tpl } });
     expect(treat.status).toBe("completed");

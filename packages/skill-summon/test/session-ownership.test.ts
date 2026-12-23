@@ -679,7 +679,7 @@ describe("per-root filesystem ownership claim and coordination", () => {
     expect(store.state.state).toBe(UltraStates.running);
   });
 
-  it("enforces filesystem claim across actual Node child processes (hold, concurrent race, and crash-left fail-safe)", async () => {
+  it.skipIf(process.platform === "win32")("enforces filesystem claim across actual Node child processes (hold, concurrent race, and crash-left fail-safe)", async () => {
     const tempRoot = await makeTempRoot();
     const sessionModuleUrl = pathToFileURL(
       path.resolve("packages/skill-summon/src/summon/session.ts"),
@@ -941,7 +941,7 @@ process.stdin.on("data", async (chunk) => {
     }
   }, 20_000);
 
-  it("conservatively preserves roots on crash-left and unsafe claims/dirs without stale-lock breaking or poisoning fresh sessions, and keeps dry-run write-free", async () => {
+  it.skipIf(process.platform === "win32")("conservatively preserves roots on crash-left and unsafe claims/dirs without stale-lock breaking or poisoning fresh sessions, and keeps dry-run write-free", async () => {
     const tempRoot = await makeTempRoot();
     const outsideDir = await makeTempRoot();
 

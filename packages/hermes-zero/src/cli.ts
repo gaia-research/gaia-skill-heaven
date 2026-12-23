@@ -3,11 +3,10 @@
 // copies arbitrary skill directories into a session-scoped HERMES_HOME.
 // --print shows the plan; real launches materialize only session-local files.
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, spawnHarnessSync, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { planLaunch, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -174,7 +173,7 @@ function* steps(argv: string[]): Generator<void, number> {
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const result = spawnSync(live.command, live.argv, {
+    const result = spawnHarnessSync(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });

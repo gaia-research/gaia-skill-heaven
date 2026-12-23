@@ -2,12 +2,12 @@
 // module resolves --skill paths, substitutes session placeholders, and carries
 // the plan to the CLI. It never writes shared Grok state.
 
-import { spawnSync } from "node:child_process";
 import { readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
   compile,
+  spawnHarnessSync,
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
@@ -141,14 +141,14 @@ interface GrokInspectReport {
 
 function canonicalPath(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path); // also expands Windows 8.3 names (#41)
   } catch {
     return resolve(path);
   }
 }
 
 function inspectGrok(home: string, cwd: string): GrokInspectReport {
-  const result = spawnSync("grok", ["inspect", "--json"], {
+  const result = spawnHarnessSync("grok", ["inspect", "--json"], {
     cwd,
     env: { ...process.env, GROK_HOME: home },
     encoding: "utf8",

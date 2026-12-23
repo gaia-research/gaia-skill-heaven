@@ -116,3 +116,10 @@ lists `--no-skills`, `--no-context-files`, `--no-prompt-templates` and `--no-ext
 still correct, Pi's new MCP runtime is not an equivalent route, `/skill-zero` needed a frontmatter
 fix, and Pi's status API can carry the canonical line. See
 [`plugins/skill-heaven/dev.skill-heaven.pi/PROBE.md`](../../plugins/skill-heaven/dev.skill-heaven.pi/PROBE.md).
+
+## Windows and macOS (#41, 2026-12-23)
+
+The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
+for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
+only this door's `--print` composition and a launch against a stub harness were exercised:
+no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).

@@ -1,10 +1,10 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURATED_DOOR_ABSENCE_NOTE } from "../src/launcher.js";
-import { parseArgs, run } from "../src/cli.js";
+import { parseArgs, run, statuslineCommand } from "../src/cli.js";
 
 /** A real skill dir with real bytes — core's own compile fixture. */
 const FIXTURE = join(
@@ -562,7 +562,10 @@ describe("run — what the child process actually receives (#144)", () => {
     // An isolated TMPDIR, so "the session dir is gone" is an assertion about THIS
     // run and not about whatever else is running on the machine.
     sandboxTmp = mkdtempSync(join(tmpdir(), "cz144-tmp-"));
-    const fake = join(binDir, "claude");
+    // npm installs a CLI on Windows as a `.cmd` shim, which the launcher reads (#41).
+    const windows = process.platform === "win32";
+    const fake = join(binDir, windows ? "claude.mjs" : "claude");
+    if (windows) writeFileSync(join(binDir, "claude.cmd"), '@SETLOCAL\r\n@SET PATHEXT=%PATHEXT:;.JS;=;%\r\n@node  "%~dp0\\claude.mjs" %*\r\n');
     writeFileSync(
       fake,
       [
@@ -580,15 +583,18 @@ describe("run — what the child process actually receives (#144)", () => {
     );
     chmodSync(fake, 0o755);
     priorPath = process.env.PATH;
-    process.env.PATH = `${binDir}:${priorPath ?? ""}`;
+    process.env.PATH = `${binDir}${delimiter}${priorPath ?? ""}`;
     process.env.CZ_CAPTURE = capturePath;
     priorConfigDir = process.env.CLAUDE_CONFIG_DIR;
     process.env.CLAUDE_CONFIG_DIR = isolatedConfigDir;
     priorTmpDir = process.env.TMPDIR;
     process.env.TMPDIR = sandboxTmp;
+    // os.tmpdir() reads TEMP on Windows.
+    if (process.platform === "win32") vi.stubEnv("TEMP", sandboxTmp);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     process.env.PATH = priorPath ?? "";
     process.env.CLAUDE_CONFIG_DIR = priorConfigDir ?? "";
     delete process.env.CZ_CAPTURE;
@@ -714,7 +720,7 @@ describe("refusal honesty (KC6)", () => {
     // the same fact through `notes`, checked below without spawning anything.
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.ts"), "utf-8");
     const noteRefIdx = src.indexOf("CURATED_DOOR_ABSENCE_NOTE");
-    const spawnIdx = src.indexOf("spawnSync(live.command");
+    const spawnIdx = src.indexOf("spawnHarnessSync(live.command");
     expect(noteRefIdx).toBeGreaterThan(-1);
     expect(spawnIdx).toBeGreaterThan(-1);
     expect(noteRefIdx, "disclosure must be printed before claude could spawn").toBeLessThan(spawnIdx);
@@ -733,5 +739,16 @@ describe("refusal honesty (KC6)", () => {
 
     const { out: floorOut } = captureStdout(() => run(["--print", "--posture", "product-floor"]));
     expect(JSON.parse(floorOut).notes.join(" ")).not.toContain("does not exist inside this curated session");
+  });
+});
+
+describe("statuslineCommand (#41)", () => {
+  it("keeps a plain POSIX path as is and quotes one a shell would split", () => {
+    expect(statuslineCommand("/opt/a/statusline.mjs", "linux")).toBe("/opt/a/statusline.mjs");
+    expect(statuslineCommand("/Users/a b/it's/statusline.mjs", "darwin")).toBe("'/Users/a b/it'\\''s/statusline.mjs'");
+  });
+
+  it("runs the script with node on Windows, which has no shebang", () => {
+    expect(statuslineCommand("C:\\Users\\a b\\statusline.mjs", "win32")).toBe('node "C:/Users/a b/statusline.mjs"');
   });
 });

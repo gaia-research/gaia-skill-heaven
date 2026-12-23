@@ -11,11 +11,10 @@
 // the paths present in that disposable session, writes its skills.config there,
 // and then starts the verified clean-room process.
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, spawnHarnessSync, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -193,7 +192,7 @@ function* steps(argv: string[]): Generator<void, number> {
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const r = spawnSync(live.command, live.argv, {
+    const r = spawnHarnessSync(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });

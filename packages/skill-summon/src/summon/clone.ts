@@ -144,7 +144,9 @@ async function runGit(args: string[], cwd?: string): Promise<void> {
 
 async function gitOutput(args: string[], cwd?: string): Promise<string> {
   try {
-    const { stdout } = await execFileAsync("git", args, {
+    // Summoned bytes are content-pinned, so a checkout must be the committed
+    // bytes on every OS: Git for Windows would otherwise write CRLF (#41).
+    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
       timeout: GIT_TIMEOUT_MS,
     });

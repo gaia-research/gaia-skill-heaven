@@ -19,6 +19,7 @@ import { UltraStates } from "skill-zero";
 import type { ArborSubjectReport, InstallabilityAssessment } from "skill-zero";
 
 import { loadUltra, ULTRA_DIR as CAMPAIGN_DIR_NAME, ultraDir } from "../ultra/store.js";
+import { replaceFile } from "./replace-file.js";
 import type { SkillInvocation, TrustFields } from "../domain/types.js";
 import {
   acquireRootLocalClaimForRealRoot,
@@ -593,7 +594,7 @@ export class SummonSession {
           throw error;
         }
       }
-      await rename(tmpPath, this.#manifestPath);
+      await replaceFile(tmpPath, this.#manifestPath);
       renamed = true;
     } finally {
       if (!renamed) {
@@ -640,7 +641,9 @@ export function isDisposableSessionRoot(
   // synchronous predicate useful for callers that only have a path, while the
   // async validator below checks the actual root and all physical boundaries.
   try {
-    return realpathSync(path.dirname(resolved)) === realpathSync(tempRoot);
+    // `.native` also expands Windows 8.3 names (RUNNER~1), as the async
+    // realpath below does; the JavaScript realpath leaves them (#41).
+    return realpathSync.native(path.dirname(resolved)) === realpathSync.native(tempRoot);
   } catch {
     return false;
   }
@@ -1131,7 +1134,7 @@ async function writeIndexEntryAtomically(
       mode: 0o600,
       flag: "wx",
     });
-    await rename(tmpPath, entryPath);
+    await replaceFile(tmpPath, entryPath);
   } finally {
     await rm(tmpPath, { force: true }).catch(() => {});
   }
@@ -1788,7 +1791,7 @@ async function writePauseBoundary(
         throw error;
       }
     }
-    await rename(tmpPath, pausePath);
+    await replaceFile(tmpPath, pausePath);
     renamed = true;
   } finally {
     if (!renamed) {

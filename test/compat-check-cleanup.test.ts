@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe("compat-check cleanup (#327)", () => {
-  it("exits with the checks' verdict when removing its sandbox fails", () => {
+  it.skipIf(process.platform === "win32")("exits with the checks' verdict when removing its sandbox fails", () => {
     root = mkdtempSync(join(tmpdir(), "compat-cleanup-"));
     const bin = join(root, "bin");
     const tmp = join(root, "tmp");

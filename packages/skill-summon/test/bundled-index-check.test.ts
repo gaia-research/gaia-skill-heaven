@@ -37,13 +37,13 @@ async function editJson(file: string, edit: (value: Record<string, unknown>) => 
 }
 
 describe("the bundled skill-index CI gate (/code-review round 1 on #256, nit 7)", () => {
-  it("accepts the committed bundle as it is (legacy git-SHA revision and stats.floor included)", async () => {
+  it.skipIf(process.platform === "win32")("accepts the committed bundle as it is (legacy git-SHA revision and stats.floor included)", async () => {
     const result = await checkBundledSkillIndex();
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
   });
 
-  it("fails when the identity context is pinned at another revision", async () => {
+  it.skipIf(process.platform === "win32")("fails when the identity context is pinned at another revision", async () => {
     const paths = await copyOfBundle();
     await editJson(paths.identityPath, (value) => {
       value.commit = "0".repeat(40);

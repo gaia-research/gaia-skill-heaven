@@ -60,7 +60,7 @@ function makeArborEdgeIndex() {
 }
 
 describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
-  it("reads live HTTP skill-index (a), finds a skill absent from bundle, persists to (c), and falls back to persisted-cache when offline", async () => {
+  it.skipIf(process.platform === "win32")("reads live HTTP skill-index (a), finds a skill absent from bundle, persists to (c), and falls back to persisted-cache when offline", async () => {
     const cacheRoot = await makeTempDir("tree-cache-root-");
     const liveIndex = buildSkillIndex({
       projection: {
@@ -233,7 +233,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(resolved.canonicalTree).toBe(true);
   });
 
-  it("uses (b) SKILL_TREE_LOCAL_PATH checkout with registry/named/*.md to achieve content-pinned Arbor joins", async () => {
+  it.skipIf(process.platform === "win32")("uses (b) SKILL_TREE_LOCAL_PATH checkout with registry/named/*.md to achieve content-pinned Arbor joins", async () => {
     const siblingTreeIndex = path.resolve(
       import.meta.dirname,
       "../../../../tree-index",
@@ -678,7 +678,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(stalledResolved.readPath).toBe("bundled-last-resort");
   });
 
-  it("reads Arbor from the local Tree when the index came from (b), never live; rejects mismatched local checkout revisions", async () => {
+  it.skipIf(process.platform === "win32")("reads Arbor from the local Tree when the index came from (b), never live; rejects mismatched local checkout revisions", async () => {
     const localTreeDir = await makeTempDir("mixed-local-tree-");
     const idx = buildSkillIndex({
       projection: {

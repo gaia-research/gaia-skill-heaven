@@ -3,11 +3,11 @@
 // headless → capture stdout), delete the temp dir unless --keep-temp.
 // Crash-safe by construction (AT-H2): the only writes are inside the tmp dir.
 
-import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { CompileResult, FsOp } from "./compile.js";
+import { spawnHarnessSync } from "./spawn.js";
 
 export interface ExecResult {
   status: number;
@@ -54,7 +54,7 @@ export function exec(compiled: CompileResult, opts: { keepTemp?: boolean } = {})
 
     const headless = compiled.argv.includes("-p");
     const t0 = Date.now();
-    const res = spawnSync(compiled.command, argv, {
+    const res = spawnHarnessSync(compiled.command, argv, {
       env,
       stdio: headless ? ["ignore", "pipe", "inherit"] : "inherit",
       encoding: "utf-8",
@@ -75,6 +75,6 @@ export function exec(compiled: CompileResult, opts: { keepTemp?: boolean } = {})
 }
 
 export function harnessVersion(command: string): string {
-  const res = spawnSync(command, ["--version"], { encoding: "utf-8" });
-  return (res.stdout || res.stderr || "unknown").trim().split("\n")[0];
+  const res = spawnHarnessSync(command, ["--version"], { encoding: "utf-8" });
+  return String(res.stdout || res.stderr || "unknown").trim().split("\n")[0];
 }
