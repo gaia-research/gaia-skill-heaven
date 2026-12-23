@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 
@@ -26,6 +26,14 @@ const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MCP_CONFIG = join(PLUGIN_ROOT, "mcp.json");
 const REQUEST_TIMEOUT_MS = 180_000;
 const SESSION_ROOT_PREFIX = "skill-summon-session-";
+/**
+ * How long a print-mode command waits for Pi to start its turn (#371). Only Pi's steps before
+ * the turn count: other extensions' `input` hooks and the key check. A slow
+ * `before_agent_start` hook does not, because Pi is already busy by then.
+ */
+const TURN_START_MS = 60_000;
+/** The same wait when Pi has no model or key, so it is about to refuse and say why. */
+const REFUSED_MS = 5_000;
 
 type JsonObject = Record<string, unknown>;
 type McpResult = {
@@ -375,17 +383,54 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
     },
   });
 
+  let turnStarted: (() => void) | undefined;
+  pi.on("before_agent_start", () => {
+    turnStarted?.();
+  });
+
+  /**
+   * `pi -p` and `--mode json` exit when the command returns. `sendUserMessage` returns before
+   * the turn starts and reports no failure, and `waitForIdle` returns at once until it has
+   * started. So wait for the start here, then for the end (#371).
+   */
+  async function send(command: string, message: string, options: { expandPromptTemplates: true } | undefined, ctx: ExtensionCommandContext) {
+    const deliver = () => (options ? pi.sendUserMessage(message, options) : pi.sendUserMessage(message));
+    // The terminal and RPC stay up, so their turn needs no holding. Waiting there would also
+    // delay the RPC reply to the command. A turn already running is left as Pi has it.
+    if ((ctx.mode !== "print" && ctx.mode !== "json") || !ctx.isIdle()) {
+      deliver();
+      await ctx.waitForIdle();
+      return;
+    }
+    const ready = ctx.model !== undefined && ctx.modelRegistry.hasConfiguredAuth(ctx.model);
+    let timer: NodeJS.Timeout | undefined;
+    const started = new Promise<boolean>((done) => {
+      turnStarted = () => done(true);
+      timer = setTimeout(done, ready ? TURN_START_MS : REFUSED_MS, false);
+      deliver();
+    });
+    const seen = await started;
+    clearTimeout(timer);
+    turnStarted = undefined;
+    // Busy without our hook having run yet means a slower hook holds a turn that did start.
+    if (!seen && ctx.isIdle()) {
+      // Pi prints what a command throws, but still exits 0.
+      process.exitCode = 1;
+      throw new Error(`/${command} started no turn, so nothing reached the model`);
+    }
+    await ctx.waitForIdle();
+  }
+
   for (const [command, skill, description] of commandAliases) {
     pi.registerCommand(command, {
       description,
       handler: async (args, ctx) => {
         const typed = args.trim();
         if (pi.getCommands().some(({ name }) => name === `skill:${skill}`)) {
-          pi.sendUserMessage(`/skill:${skill}${typed ? ` ${typed}` : ""}`, { expandPromptTemplates: true });
+          await send(command, `/skill:${skill}${typed ? ` ${typed}` : ""}`, { expandPromptTemplates: true }, ctx);
         } else {
-          pi.sendUserMessage(skillText(command, skill, typed));
+          await send(command, skillText(command, skill, typed), undefined, ctx);
         }
-        await ctx.waitForIdle();
       },
     });
   }

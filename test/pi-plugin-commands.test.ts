@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Pi supplies typebox when it loads the adapter; the commands never use it.
 vi.mock("typebox", () => ({ Type: new Proxy({}, { get: () => () => ({}) }) }));
@@ -50,5 +50,81 @@ describe("the plugin's Pi commands (#363)", () => {
     // Another surface's skill being present changes nothing.
     expect(await typed(surface, " /summon x ", ["skill:other", surface])).toEqual([`${block}\n\n/summon x`]);
     expect(await typed(surface, "", [])).toEqual([block]);
+  });
+});
+
+// #371: print mode exits when the command returns, so the command must hold it until the turn ends.
+describe("the plugin's Pi commands in print mode (#371)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    process.exitCode = undefined;
+  });
+
+  /** A host where `sendUserMessage` returns at once, as Pi's does. */
+  async function host(mode: string, { ready = true } = {}) {
+    const commands = new Map<string, Handler>();
+    const hooks = new Map<string, () => void>();
+    const state = { busy: false, sent: 0, waited: 0 };
+    const { default: adapter } = await import(ADAPTER);
+    adapter({
+      registerTool: () => {},
+      registerCommand: (name: string, spec: { handler: Handler }) => commands.set(name, spec.handler),
+      getCommands: () => [],
+      sendUserMessage: () => void state.sent++,
+      on: (event: string, handler: () => void) => hooks.set(event, handler),
+    });
+    const ctx = {
+      mode,
+      model: ready ? {} : undefined,
+      modelRegistry: { hasConfiguredAuth: () => true },
+      isIdle: () => !state.busy,
+      waitForIdle: async () => void state.waited++,
+    };
+    let done = false;
+    const running = commands.get("summon")!("x", ctx).then(
+      () => ((done = true), undefined),
+      (error: Error) => ((done = true), error),
+    );
+    return { state, running, settled: () => done, startTurn: () => ((state.busy = true), hooks.get("before_agent_start")!()) };
+  }
+
+  it.each(["print", "json"])("%s: does not return before the turn starts", async (mode) => {
+    vi.useFakeTimers();
+    const h = await host(mode);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.settled()).toBe(false);
+    h.startTurn();
+    expect(await h.running).toBeUndefined();
+    expect(h.state).toMatchObject({ sent: 1, waited: 1 });
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it.each([
+    ["a model and key", true, 60_000],
+    ["no model", false, 5_000],
+  ])("fails, with a non-zero exit, when no turn starts (%s)", async (_label, ready, limit) => {
+    vi.useFakeTimers();
+    const h = await host("print", { ready });
+    await vi.advanceTimersByTimeAsync(limit - 1);
+    expect(h.settled()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await h.running)?.message).toMatch(/started no turn/);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("waits on a turn that started behind another extension's slow hook", async () => {
+    vi.useFakeTimers();
+    const h = await host("print");
+    h.state.busy = true; // Pi is busy, our hook has not run yet
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await h.running).toBeUndefined();
+    expect(h.state.waited).toBe(1);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it.each(["tui", "rpc"])("%s: returns as before", async (mode) => {
+    const h = await host(mode);
+    expect(await h.running).toBeUndefined();
+    expect(h.state).toMatchObject({ sent: 1, waited: 1 });
   });
 });
