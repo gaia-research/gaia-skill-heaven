@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 20:23 UTC · `main` = `2d8811a` (release 0.1.5; 0.1.6 in flight)
+Checkpoint: 2026-12-23 21:11 UTC · `main` = `a1cc0c6` (release 0.1.6)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -42,6 +42,9 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #356 | `b59b2b3` | #343, #363 | four reviews; all 21 checks at `60971ea`; from a public clone, real Pi 1.10.0 sends the full command text with skills off |
 | #358 | `1580377` | #357, #360 | reviewed; 24 checks at `f7a5725`; from public `main`, Codex 0.179.0 attaches both skills after a real install, Claude Code 2.1.357 prints prefixed names |
 | #364 | `2d8811a` | none | test time limits only; reviewed; 24 checks at `04a5e6e` |
+| #362 | `194a6fa` | #35 (part) | reviewed; merged with macOS queued on files that had already passed there, and it then passed; shown live on 2.1.357 and 2.1.352 from public `main` |
+| #367 | `a31c3bc` | #366, #368 | three review rounds; 20 checks at `303cf20`; from public `main`, real Grok 1.0.116 and 1.0.119 and Hermes 1.0.8 send the commands to a stand-in model |
+| #365 | `a1cc0c6` | **release 0.1.6** | reviewed; 20 checks at `e6a452b` (same files); public `main` 81/81 live, all 21 checks; 0.1.5 updates to 0.1.6 |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -58,20 +61,18 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Checked version in `/skill-heaven` | #35 (part) | #362 at `2a4b9a7`, base `main` | **approved** at `d97df29`; the new head only joins history (same files); macOS queued |
-| Commands on Grok and Hermes | #366, #368 | #367 at `303cf20`, base #362's branch | **approved**; Windows and macOS running. Then retarget to `main` |
-| Release 0.1.6 | none | #365 at `e6a452b`, base #362's branch, contains #367 | **approved**; acceptance 80/80 live on 2.1.357; CI running |
+| 0.1.6 receipt | none | #369 at `bd78d42` | review and CI running |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
 
 #123, #350: closed with receipts.
 
-#343, #363, #357, #360: closed with receipts.
+#343, #363, #357, #360, #366, #368: closed with receipts.
 
 Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
 
-After 0.1.6 merges: acceptance with `--release` on public `main`, the 0.1.5 to 0.1.6 update, receipts on #366 and #368, a comment on #35, then the receipt PR.
+Next: merge #369, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 **Next:** merge #364, #356, #358, #362 as they go green (retarget each stacked PR to `main`, keep the final heads' CI), then #365. Then on
 public `main`: acceptance `--release`, a 0.1.5 to 0.1.6 update test, and the receipt PR. Close #343, #357, #360, #363 with receipts.
