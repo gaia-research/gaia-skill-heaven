@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 18:35 UTC · `main` = `1590195` (release 0.1.5)
+Checkpoint: 2026-12-23 18:45 UTC · `main` = `1590195` (release 0.1.5)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -53,10 +53,11 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Launchers name commands their sessions lack | #343 | #356 at `5b49388` | second review running. `pi-zero` now leaves `skill-hell`/`skill-zero` to the plugin when it is installed; `codex-zero` names `$skill-heaven:` |
-| Commands spelled the way the harness accepts | #357, #360 | #358 at `1afa0ae` | approved at `c454a2d`; later test and wording changes being checked. Merges cleanly with #356; both together: 2565 passed + the known local failure |
-| Prerelease CI cells | #35 (part) | #359 at `af027a3` | approved; two small points taken; CI running |
-| Manual and zero controls, live | #211 (part) | #361 at `1959374` | counts confirmed from the raw streams by a second agent; wording fixed; CI running |
+| Launchers name commands their sessions lack; Pi commands with skills off | #343, #363 | #356 at `fd1ea8d` | second review found the plugin's Pi commands send a bare `/skill:` line with `--no-skills` (#363, `/summon` too). Fixed and seen on real Pi with a recording stand-in model; third review and CI running |
+| Commands spelled the way the harness accepts | #357, #360 | #358 at `1afa0ae` | **approved**; only macOS CI left |
+| Prerelease CI cells | #35 (part) | #359 at `af027a3` | **approved**; only macOS CI left |
+| Checked version in `/skill-heaven` | #35 (part) | #362 at `c443a79`, stacked on #358 | **approved** at `dd52400`, then its two test gaps closed; CI running. Retarget to `main` after #358 |
+| Manual and zero controls, live | #211 (part) | #361 at `1959374` | **approved**; only macOS CI left |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
@@ -65,7 +66,7 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 #360 (new): Codex refuses `/summon`; only `$skill-heaven:summon` attaches the skill. Closes when #356 and #358 are both in.
 
-**Next:** merge #356 and #358 (second one after `main` is merged in and CI ran on both together), then #359, #361. Then
+**Next:** merge #356 and #358 (second one after `main` is merged in and CI ran on both together), then #362, #359, #361. Then
 release 0.1.6 so users get the command fixes: raise versions, acceptance `--release`, update test, receipt.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
