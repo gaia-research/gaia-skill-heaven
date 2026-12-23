@@ -88,7 +88,7 @@ const scenes = await load<{
   SCENES: { id: string; rungs: Rung[] }[];
   readingAt(scene: number, through: number): Rung;
   depthOf(r: Rung): { scene: string; through: number };
-  viewFor(scene: string, surface: Surface, aspect: number): { word?: string; h: number };
+  viewFor(scene: string, surface: Surface, aspect: number): { word?: string; h: number; x: number; y: number; eyes?: boolean; wordW?: number };
 }>("scenes.ts");
 const pack = await load<{
   tally(sizes: readonly number[], tell: (p: { have: number; total: number }) => void): (i: number, got: number) => void;
@@ -130,6 +130,31 @@ describe("the line", () => {
         expect(v.h).toBeGreaterThan(0.5);
       }
     }
+  });
+
+  it("never shows two scenes in the same frame: whoever falls past them sees a new picture every time", () => {
+    for (const aspect of [16 / 9, 9 / 19.5]) {
+      const seen = scenes.SCENES.map((s) => {
+        const surface = RUNG_BAND[s.rungs[0]!] as Surface;
+        return { id: s.id, surface, v: scenes.viewFor(s.id, surface, aspect) };
+      });
+      for (const a of seen) {
+        for (const b of seen) {
+          if (a.id >= b.id || a.surface !== b.surface) continue;
+          const other = !!a.v.eyes !== !!b.v.eyes || Math.abs(a.v.h - b.v.h) > 0.05 || Math.hypot(a.v.x - b.v.x, a.v.y - b.v.y) > 0.05;
+          expect(other, `${a.id} and ${b.id} at ${aspect.toFixed(2)}`).toBe(true);
+        }
+      }
+      // a word that names something is seen whole
+      for (const s of seen) if (s.v.word) expect(s.v.wordW ?? 1, s.id).toBeLessThanOrEqual(0.98);
+    }
+  });
+
+  it("shows the painted sword only with her pictures, and draws it in code without them", () => {
+    const line = code("src/front/EntropyLine.tsx");
+    expect(line).toMatch(/import\.meta\.glob[^\n]+pack-v6\/line/);
+    expect(line).toMatch(/PAINTED \? \(/);
+    expect(line).toMatch(/<DrawnSword at=\{at\}/);
   });
 });
 
