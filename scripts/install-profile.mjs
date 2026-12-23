@@ -4,7 +4,7 @@
 // scripts/install-profile.ts
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // packages/status/src/compat-console.ts
@@ -203,6 +203,7 @@ var HARNESS_PATHS = [
       // `uninstall` deletes the plugin's stored options, so an update never runs it.
       update: [
         { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "puts the runtime back if it is missing; no-op otherwise" },
         { where: "shell", run: "claude plugin update skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven@gaia-skill-heaven"], effect: "updates the runtime and keeps its stored options" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes the plugin" }]
@@ -213,11 +214,11 @@ var HARNESS_PATHS = [
       ],
       update: [
         { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "puts the console back if it is missing; no-op otherwise" },
         { where: "shell", run: "claude plugin update skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven-console@gaia-skill-heaven"], effect: "updates the console and keeps its stored options" }
       ],
-      // `install` first: it re-enables an already disabled console, so `disable` cannot fail on one.
+      // Not `uninstall`, and no `install` first: after Core is staged the console is no longer listed.
       park: [
-        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "no-op on an installed console; keeps its stored options" },
         { where: "shell", run: "claude plugin disable --scope user skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "disable", "--scope", "user", "skill-heaven-console@gaia-skill-heaven"], effect: "turns the console off and keeps its options; skill-heaven is unchanged" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven-console@gaia-skill-heaven"], effect: "removes only the console; skill-heaven is unchanged" }]
@@ -449,11 +450,24 @@ function harnessBlock(h, input) {
   } else if (ran === void 0 && profile === "core" && previous === "full" && h.consolePiece) {
     const down = planSwitch(h, "full", "core", paths);
     if (down.kind === "steps" && down.steps.length > 0) {
-      out.push(`${indent(11)}You asked for Core and had Core + Console. Remove only the console:`);
+      out.push(`${indent(11)}You asked for Core and had Core + Console. ${h.consolePiece.park ? "If you added the console, turn it off:" : "Remove only the console:"}`);
       out.push(...stepLines(down.steps, 13));
+      if (h.consolePiece.park) out.push(...parkedNote(h));
     }
   }
+  if (ran !== void 0 && profile === "core" && previous === "full" && h.consolePiece?.park) {
+    out.push("");
+    out.push(`${indent(11)}The console is turned off, not uninstalled.`);
+    out.push(...parkedNote(h));
+  }
   return out;
+}
+function parkedNote(h) {
+  return [
+    `${indent(11)}It stays installed but off, because uninstalling it deletes its saved options.`,
+    `${indent(11)}To remove it and its options:`,
+    ...h.consolePiece.remove.map((s) => `${indent(13)}${s.run}`)
+  ];
 }
 function renderInstallEpilogue(input) {
   const { profile, paths } = input;
@@ -493,7 +507,7 @@ function renderInstallEpilogue(input) {
   );
   lines.push("Update:    re-run this installer (clients that cache plugins also need their own update).");
   lines.push(
-    profile === "full" ? "Switch:    re-run with --profile core to drop only the console; Core keeps working." : "Switch:    re-run with --profile full to add the native console; Core is not touched."
+    profile === "full" ? "Switch:    re-run with --profile core to drop only the console (Claude Code: turned off, not uninstalled); Core keeps working." : "Switch:    re-run with --profile full to add the native console; Core is not touched."
   );
   lines.push(`Remove:    ${paths.uninstall}   (client registrations are removed in each client)`);
   lines.push(`Choose your harness and read what each step does: ${START_URL}`);
@@ -537,20 +551,36 @@ function previousAt(home) {
   const r = JSON.parse(readFileSync(join(home, "profile.json"), "utf8"));
   if (r.schema !== "skill-heaven/install@1" || !["core", "full"].includes(r.profile) || r.harness !== null && !HARNESS_PATHS.some((h) => h.id === r.harness) || typeof r.registered !== "boolean") throw new Error("invalid installation receipt; refusing mutation");
   if (r.incomplete !== void 0 && typeof r.incomplete !== "boolean") throw new Error("invalid installation receipt; refusing mutation");
+  if (r.priorMarketplace !== void 0 && !validSource(r.priorMarketplace)) throw new Error("invalid installation receipt; refusing mutation");
+  if (r.consoleParked !== void 0 && typeof r.consoleParked !== "boolean") throw new Error("invalid installation receipt; refusing mutation");
   if (r.incomplete && !r.transaction) throw new Error("legacy incomplete receipt: host ownership is unknown; recover the original registration manually before changing this artifact");
   if (r.transaction) {
     const t = r.transaction;
     if (!r.incomplete || !r.harness || !["register", "update", "switch", "remove"].includes(t.operation) || !["core", "full"].includes(t.target) || t.previousProfile !== null && !["core", "full"].includes(t.previousProfile) || typeof t.staged !== "boolean" || !Array.isArray(t.steps) || !Array.isArray(t.completed) || t.steps.some((s) => typeof s !== "string") || t.completed.some((s) => typeof s !== "string") || t.completed.length > t.steps.length || t.completed.some((s, i) => s !== t.steps[i]) || t.operation === "register" && (r.registered || t.previousProfile !== null) || t.operation !== "register" && (!r.registered || t.previousProfile === null) || t.operation === "switch" && t.previousProfile === t.target || t.operation !== "switch" && t.previousProfile !== null && t.previousProfile !== t.target || r.profile !== (t.staged ? t.target : t.previousProfile) || !t.staged && !(t.operation === "switch" && t.target === "core")) throw new Error("invalid transaction checkpoint; refusing mutation");
-    let steps;
-    try {
-      steps = transactionSteps(r.harness, t, pathsFor(home));
-    } catch {
-      throw new Error("operation contract unavailable; keep the artifact and checkpoint, recover with the original installer contract before retrying");
-    }
-    if (JSON.stringify(t.steps) !== JSON.stringify(steps.map(stepIdentity))) throw new Error("operation contract changed; keep the artifact and checkpoint, recover with the original installer contract before retrying");
-    if (t.pending !== void 0) throw new Error("interrupted host step has an unknown outcome; keep sources and checkpoint, reconcile that canonical step with the host before retrying; automatic removal is unsafe");
+    return { receipt: r, contract: contractOf(r.harness, t, pathsFor(home)) };
   }
-  return r;
+  return { receipt: r, contract: "current" };
+}
+function contractOf(harness, t, paths) {
+  const stored = JSON.stringify(t.steps);
+  const same = (steps) => steps !== null && JSON.stringify(steps.map(stepIdentity)) === stored;
+  try {
+    if (same(transactionSteps(harness, t, paths))) return "current";
+  } catch {
+  }
+  return same(previousSteps(harness, t)) ? "previous" : "unknown";
+}
+function previousSteps(harness, t) {
+  if (harness !== "claude") return null;
+  const step2 = (piece2, ...args) => {
+    const argv = ["claude", "plugin", ...args];
+    return { where: "shell", run: argv.join(" "), argv, effect: "", piece: piece2 };
+  };
+  const refresh = (piece2, id) => [step2(piece2, "marketplace", "update", MARKETPLACE_NAME), step2(piece2, "uninstall", id), step2(piece2, "install", id)];
+  const core = `skill-heaven@${MARKETPLACE_NAME}`, extra = `skill-heaven-console@${MARKETPLACE_NAME}`;
+  if (t.operation === "update") return [...refresh("core", core), ...t.target === "full" ? refresh("console", extra) : []];
+  if (t.operation === "switch" && t.target === "core") return [step2("console", "uninstall", extra)];
+  return null;
 }
 function saveReceipt(home, receipt) {
   const file = join(home, "profile.json");
@@ -573,7 +603,7 @@ function checkpoint(home, receipt) {
     t.pending = stepIdentity(steps[i]);
     saveReceipt(home, receipt);
     try {
-      executeSteps([steps[i]], pathsFor(home));
+      runStep(HARNESS_PATHS.find((h) => h.id === receipt.harness), steps[i], pathsFor(home));
     } catch (e) {
       delete t.pending;
       saveReceipt(home, receipt);
@@ -644,8 +674,10 @@ function executeSteps(steps, paths) {
     if (result.status !== 0 || result.error) throw new Error(`host registration failed: ${argv[0]} (exit ${result.status ?? "unknown"}); keep the artifact and retry, do not assume the host cache refreshed`);
   }
 }
+var queryError = "";
 function hostRows(argv) {
   const result = spawnHostStep(argv[0], argv.slice(1), "", true);
+  queryError = String(result.stderr ?? result.error?.message ?? "").trim().slice(0, 600);
   if (result.status !== 0 || result.error) return null;
   try {
     const value = JSON.parse(String(result.stdout));
@@ -655,11 +687,37 @@ function hostRows(argv) {
     return null;
   }
 }
+function alreadyDone(h, step2) {
+  const argv = step2.argv ?? [];
+  const off = argv.includes("disable");
+  if (!h.marketplace || argv.includes("marketplace") || !(off || argv.includes("uninstall") || argv.includes("remove"))) return false;
+  const rows = hostRows(h.marketplace.plugins);
+  const row = rows?.find((p) => (p.id ?? p.pluginId) === argv.at(-1));
+  return rows !== null && (!row || off && row.enabled === false);
+}
+function runStep(h, step2, paths) {
+  try {
+    executeSteps([step2], paths);
+  } catch (e) {
+    if (!alreadyDone(h, step2)) throw e;
+  }
+}
+function quote(value) {
+  if (/^[A-Za-z0-9_@%+=:,./#-]+$/.test(value)) return value;
+  return `'${value.replaceAll("'", process.platform === "win32" ? "''" : "'\\''")}'`;
+}
+function validSource(source) {
+  return typeof source === "string" && source.length < 2048 && !/[\x00-\x1f]/.test(source) && !source.startsWith("-") && (/^(https?|ssh|file|git):\/\/\S+$/.test(source) || /^[\w.-]+@[\w.-]+:\S+$/.test(source) || /^[\w.-]+\/[\w.-]+(@[\w./-]+)?$/.test(source) || isAbsolute(source));
+}
+function uninstallCommand(home) {
+  return process.platform === "win32" ? `$env:SKILL_HEAVEN_PLUGIN_HOME=${quote(home)}; & ([scriptblock]::Create((Invoke-RestMethod '${AGENT_PLUGIN_INSTALL.windows.replace(/^irm\s+|\s*\|\s*iex$/g, "")}'))) -Uninstall -Register` : `${AGENT_PLUGIN_INSTALL.posix.replace(/\s*\|\s*sh$/, "")} | SKILL_HEAVEN_PLUGIN_HOME=${quote(home)} sh -s -- --uninstall --register`;
+}
 function canonicalPath(path) {
   try {
     return realpathSync.native(path);
   } catch {
-    return resolve(path);
+    const full = resolve(path);
+    return dirname(full) === full ? full : join(canonicalPath(dirname(full)), basename(full));
   }
 }
 function marketplacePath(row) {
@@ -673,29 +731,59 @@ function replacedSource(h, paths) {
   if (!h.marketplace?.add) return void 0;
   const row = hostRows(h.marketplace.list)?.find((r) => r.name === MARKETPLACE_NAME);
   if (!row || ownsMarketplace(row, paths)) return void 0;
-  const source = row.url ?? row.repo ?? row.path;
-  return typeof source === "string" && !source.startsWith("-") ? source : void 0;
+  if (row.path !== void 0 && !existsSync(row.path)) return void 0;
+  const base = row.url ?? row.repo;
+  const source = base === void 0 ? row.path : row.ref ? `${base}${row.url ? "#" : "@"}${row.ref}` : base;
+  return validSource(source) ? source : void 0;
 }
 function removeMarketplace(h, receipt, paths) {
   const m = h.marketplace;
   if (!m) return;
   const ours = () => hostRows(m.plugins)?.map((p) => String(p.id ?? p.pluginId)).filter((id) => id.endsWith(`@${MARKETPLACE_NAME}`)) ?? null;
   if (receipt.consoleParked && h.consolePiece && ours()?.includes(`skill-heaven-console@${MARKETPLACE_NAME}`)) executeSteps(h.consolePiece.remove.map((s) => ({ ...s, piece: "console" })), paths);
+  const manual = m.remove.join(" ");
+  const restore = receipt.priorMarketplace && m.add ? [...m.add, receipt.priorMarketplace] : null;
   const rows = hostRows(m.list);
-  const manual = `${m.remove.join(" ")}`;
-  if (rows === null) {
-    console.error(`Could not read ${h.name}'s marketplace list. If ${MARKETPLACE_NAME} still points at ${paths.marketplaceDir}, remove it with: ${manual}`);
-    return;
-  }
+  if (rows === null) throw new Error(`could not read ${h.name}'s marketplace list, so ${quote(paths.marketplaceDir)} was kept. ${queryError}
+A registered marketplace whose folder is missing causes this. Remove that one (${manual.replace(MARKETPLACE_NAME, "<name>")}), then re-run the uninstall.`);
   const row = rows.find((r) => r.name === MARKETPLACE_NAME);
   if (!row || !ownsMarketplace(row, paths)) return;
   const installed = ours();
-  if (installed === null || installed.length > 0) throw new Error(`keeping the marketplace and ${paths.marketplaceDir}: ${installed === null ? `${h.name} could not list its plugins` : `${installed.join(", ")} still installed from it`}. Remove the plugin, then re-run the uninstall.`);
-  executeSteps([{ where: "shell", run: manual, argv: m.remove, effect: "", piece: "core" }], paths);
-  if (receipt.priorMarketplace && m.add) {
-    const argv = [...m.add, receipt.priorMarketplace];
-    const result = spawnHostStep(argv[0], argv.slice(1), "");
-    if (result.status !== 0 || result.error) console.error(`Could not restore your earlier marketplace source. Run: ${argv.join(" ")}`);
+  if (installed === null || installed.length > 0) {
+    if (!restore) throw new Error(`keeping the marketplace and ${quote(paths.marketplaceDir)}: ${installed === null ? `${h.name} could not list its plugins. ${queryError}` : `${installed.join(", ")} still installed from it`}. Remove the plugin, then re-run the uninstall.`);
+  } else executeSteps([{ where: "shell", run: manual, argv: m.remove, effect: "", piece: "core" }], paths);
+  if (restore) {
+    const result = spawnHostStep(restore[0], restore.slice(1), "");
+    if (result.status !== 0 || result.error) {
+      const command = [...restore.slice(0, -1), quote(restore.at(-1))].join(" ");
+      if (installed?.length !== 0) throw new Error(`keeping ${quote(paths.marketplaceDir)}: could not restore your earlier marketplace source. Run: ${command}`);
+      console.error(`Could not restore your earlier marketplace source. Run: ${command}`);
+    }
+  }
+}
+function abandon(h, receipt, paths) {
+  const t = receipt.transaction;
+  const pieces = /* @__PURE__ */ new Set();
+  if (t.previousProfile) pieces.add("core");
+  if (t.previousProfile === "full" || receipt.consoleParked) pieces.add("console");
+  for (const identity of [...t.completed, ...t.pending === void 0 ? [] : [t.pending]]) {
+    try {
+      const { piece: piece2, argv } = JSON.parse(identity);
+      if (!argv.includes("marketplace") && (argv.includes("install") || argv.includes("add"))) pieces.add(piece2 === "console" ? "console" : "core");
+    } catch {
+    }
+  }
+  for (const piece2 of ["console", "core"]) {
+    if (!pieces.has(piece2)) continue;
+    for (const s of (piece2 === "core" ? h.core : h.consolePiece).remove) {
+      const step2 = { ...s, piece: piece2 };
+      try {
+        runStep(h, step2, paths);
+      } catch (e) {
+        if (h.marketplace || !onPath(h.bin)) throw e;
+        console.error(`Could not confirm removal. If ${h.name} still lists it, run: ${s.argv.map((a) => quote(renderRun(a, paths))).join(" ")}`);
+      }
+    }
   }
 }
 function consoleSource(h) {
@@ -723,12 +811,25 @@ function install(o) {
     console.log(paths.pluginDir);
     return;
   }
-  const previous = previousAt(o.home);
+  const read = previousAt(o.home);
+  const previous = read?.receipt ?? null;
+  const contract = read?.contract ?? "current";
   if (previous?.harness && o.harness && previous.harness !== o.harness && (previous.registered || previous.incomplete)) throw new Error("uninstall the registered harness before changing --harness");
-  if (previous?.transaction) {
+  const abandoning = o.uninstall && previous?.transaction !== void 0 && !(previous.transaction.operation === "remove" && contract === "current" && previous.transaction.pending === void 0);
+  if (abandoning) {
+    if (!o.register) throw new Error("registered installation: use --uninstall --register to remove installer-owned host registrations first");
+  } else if (previous?.transaction) {
     const t = previous.transaction;
-    if (!o.register || o.uninstall !== (t.operation === "remove") || o.profile && o.profile !== t.target) throw new Error(`unfinished ${t.operation}: keep the artifact; retry --register${t.operation === "remove" ? " --uninstall" : ` --profile ${t.target}`} to resume the exact operation before requesting another operation; automatic partial-registration cleanup is unsafe`);
-    if (t.staged && t.operation !== "remove") {
+    const way = `To remove the install instead:
+  ${uninstallCommand(o.home)}`;
+    if (contract === "unknown") throw new Error(`operation contract changed: this installer does not recognise the unfinished ${t.operation}. ${way}`);
+    if (contract === "previous") {
+      t.steps = transactionSteps(previous.harness, t, paths).map(stepIdentity);
+      t.completed = [];
+      delete t.pending;
+    } else if (t.pending !== void 0) throw new Error(`interrupted host step has an unknown outcome; keep sources and checkpoint, reconcile that canonical step with the host before retrying. ${way}`);
+    if (!o.register || o.uninstall !== (t.operation === "remove") || o.profile && o.profile !== t.target) throw new Error(`unfinished ${t.operation}: keep the artifact; retry --register${t.operation === "remove" ? " --uninstall" : ` --profile ${t.target}`} to resume the exact operation before requesting another operation; ${way}`);
+    if (t.staged && t.operation !== "remove" && !(contract === "previous" && o.source)) {
       checkpoint(o.home, previous);
       const ran2 = completedSteps(o.home, previous);
       finish(o.home, previous);
@@ -757,19 +858,22 @@ ${paths2.marketplaceDir}`);
     if ((previous?.registered || previous?.incomplete) && !o.register) throw new Error("registered installation: use --uninstall --register to remove installer-owned host registrations first");
     if (o.register && previous?.harness && (previous.registered || previous.incomplete)) {
       const h2 = HARNESS_PATHS.find((h3) => h3.id === previous.harness);
-      if (!previous.transaction) {
-        const t = { operation: "remove", previousProfile: previous.profile, target: previous.profile, steps: [], completed: [], staged: true };
-        t.steps = transactionSteps(h2.id, t, paths).map(stepIdentity);
-        previous.transaction = t;
-        previous.incomplete = true;
-        saveReceipt(o.home, previous);
+      if (abandoning) abandon(h2, previous, paths);
+      else {
+        if (!previous.transaction) {
+          const t = { operation: "remove", previousProfile: previous.profile, target: previous.profile, steps: [], completed: [], staged: true };
+          t.steps = transactionSteps(h2.id, t, paths).map(stepIdentity);
+          previous.transaction = t;
+          previous.incomplete = true;
+          saveReceipt(o.home, previous);
+        }
+        checkpoint(o.home, previous);
       }
-      checkpoint(o.home, previous);
       removeMarketplace(h2, previous, paths);
     }
     rmSync(o.home, { recursive: true, force: true });
     console.log(`Removed the local Skill Heaven Agent Plugin artifact from ${o.home}`);
-    console.log(previous?.registered ? "Installer-managed host registrations were removed. Other client-managed copies are untouched." : "Client-managed plugin copies and registrations were not removed.");
+    console.log(previous?.registered || abandoning ? "Installer-managed host registrations were removed. Other client-managed copies are untouched." : "Client-managed plugin copies and registrations were not removed.");
     return;
   }
   const profile = o.profile ?? previous?.transaction?.target ?? previous?.profile ?? "core";

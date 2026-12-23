@@ -25,7 +25,8 @@ if ($Help) {
   Write-Output 'Core: runtime only. Full: Core + native console. No harness binaries; launchers are optional and separate.'
   Write-Output 'Default: Core fresh; preserves the recorded profile on repeat installs. Full requires a harness.'
   Write-Output '-Register runs the host plugin manager. Without it: stage only, exact next commands printed.'
-  Write-Output 'Registered Full -> Core requires -Register. -Uninstall [-Register] removes the owned installation.'
+  Write-Output 'Registered Full -> Core requires -Register. It removes the console, except on Claude Code, where it'
+  Write-Output 'is turned off and stays installed so its saved options survive. -Uninstall [-Register] removes the install.'
   return
 }
 if ($PrintPath) { Write-Output ([IO.Path]::Combine($installHome, 'marketplace', 'plugins', 'skill-heaven')); return }
@@ -37,9 +38,16 @@ if ($Quiet) { $arguments += '--quiet' }
 if ($Uninstall) {
   if (-not (Test-Path $installHome)) { Write-Output "Skill Heaven Agent Plugin is not installed at $installHome"; return }
   if (-not (Test-Path (Join-Path $installHome '.skill-heaven-agent-plugin-install')) -or -not (Test-Path (Join-Path $installHome 'install-profile.mjs'))) { throw "refusing to remove unverified directory: $installHome" }
-  & node (Join-Path $installHome 'install-profile.mjs') @arguments --uninstall
-  if ($LASTEXITCODE -ne 0) { throw 'Skill Heaven uninstall failed' }
-  return
+  $arguments += '--uninstall'
+  # An older helper, or an unfinished operation it may refuse, needs the current one.
+  $installed = Join-Path $installHome 'install-profile.mjs'
+  $receipt = Join-Path $installHome 'profile.json'
+  $needsCurrent = -not (Select-String -LiteralPath $installed -Pattern 'removeMarketplace' -Quiet) -or ((Test-Path $receipt) -and (Select-String -LiteralPath $receipt -Pattern '"transaction"' -Quiet))
+  if (-not $needsCurrent) {
+    & node $installed @arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Skill Heaven uninstall failed' }
+    return
+  }
 }
 foreach ($tool in @('node','git')) { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "missing prerequisite: $tool. Nothing was installed." } }
 $nodeMajor = 0
@@ -67,7 +75,14 @@ try {
   } elseif ([System.Uri]::TryCreate($sourceArchive, [System.UriKind]::Absolute, [ref]$archiveUri) -and $archiveUri.IsFile) {
     Copy-Item -LiteralPath $archiveUri.LocalPath -Destination $archive -Force
   } else {
-    Invoke-WebRequest -Uri $sourceArchive -OutFile $archive -UseBasicParsing
+    try { Invoke-WebRequest -Uri $sourceArchive -OutFile $archive -UseBasicParsing }
+    catch {
+      if (-not $Uninstall) { throw }
+      Write-Warning 'Could not download the current uninstaller; using the installed one.'
+      & node (Join-Path $installHome 'install-profile.mjs') @arguments
+      if ($LASTEXITCODE -ne 0) { throw 'Skill Heaven uninstall failed' }
+      return
+    }
   }
   if (-not $Quiet) { Write-Output '[3/4] Extracting plugin archive...' }
   $extract = Join-Path $work 'source'

@@ -27,7 +27,8 @@ for arg in "$@"; do
         'Default: Core on a fresh install; repeat installs preserve the recorded profile.' \
         'Full requires an explicit harness. --register runs that host’s own registration commands.' \
         'Without --register only the artifact is staged and exact next commands are printed.' \
-        'Registered Full → Core requires --register, so no installer-owned console registration is left.' \
+        'Registered Full → Core requires --register. It removes the console, except on Claude Code,' \
+        'where it is turned off and stays installed so its saved options survive.' \
         'No harness binaries are installed. Launchers are a separate optional install.' \
         'Environment: SKILL_HEAVEN_PLUGIN_HOME, SKILL_HEAVEN_PROFILE, SKILL_HEAVEN_HARNESS, SKILL_HEAVEN_REF.'
       exit 0 ;;
@@ -39,7 +40,10 @@ if [ "$PRINT_PATH" -eq 1 ]; then printf '%s\n' "$INSTALL_HOME/marketplace/plugin
 if [ "$UNINSTALL" -eq 1 ]; then
   if [ ! -e "$INSTALL_HOME" ]; then printf '%s\n' "Skill Heaven Agent Plugin is not installed at $INSTALL_HOME"; exit 0; fi
   [ ! -L "$INSTALL_HOME" ] && [ -f "$INSTALL_HOME/.skill-heaven-agent-plugin-install" ] && [ -f "$INSTALL_HOME/install-profile.mjs" ] || { printf '%s: refusing to remove unverified directory: %s\n' "$PROGRAM" "$INSTALL_HOME" >&2; exit 1; }
-  exec node "$INSTALL_HOME/install-profile.mjs" --home "$INSTALL_HOME" "$@"
+  # An older helper, or an unfinished operation it may refuse, needs the current one.
+  if grep -q removeMarketplace "$INSTALL_HOME/install-profile.mjs" && ! grep -q '"transaction"' "$INSTALL_HOME/profile.json" 2>/dev/null; then
+    exec node "$INSTALL_HOME/install-profile.mjs" --home "$INSTALL_HOME" "$@"
+  fi
 fi
 for tool in node curl tar mktemp git; do
   command -v "$tool" >/dev/null 2>&1 || { printf '%s: missing prerequisite: %s. Nothing was installed.\n' "$PROGRAM" "$tool" >&2; exit 1; }
@@ -53,7 +57,13 @@ on_interrupt() {
 }
 trap on_interrupt HUP INT TERM
 [ "$QUIET" -eq 1 ] || printf '%s\n' '[1/4] Checking prerequisites...' "[2/4] Fetching Skill Heaven Agent Plugin ($SOURCE_REF) ..."
-curl -fsSL "$SOURCE_ARCHIVE" -o "$WORK/source.tar.gz" || { printf '%s: could not download source. Nothing was installed.\n' "$PROGRAM" >&2; exit 1; }
+if ! curl -fsSL "$SOURCE_ARCHIVE" -o "$WORK/source.tar.gz"; then
+  if [ "$UNINSTALL" -eq 1 ]; then
+    printf '%s: could not download the current uninstaller; using the installed one.\n' "$PROGRAM" >&2
+    node "$INSTALL_HOME/install-profile.mjs" --home "$INSTALL_HOME" "$@"; exit
+  fi
+  printf '%s: could not download source. Nothing was installed.\n' "$PROGRAM" >&2; exit 1;
+fi
 [ "$QUIET" -eq 1 ] || printf '%s\n' '[3/4] Extracting plugin archive...'
 mkdir "$WORK/source"
 tar -xzf "$WORK/source.tar.gz" -C "$WORK/source" --strip-components=1

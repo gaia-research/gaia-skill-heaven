@@ -85,11 +85,26 @@ function harnessBlock(h: HarnessPath, input: EpilogueInput): string[] {
   } else if (ran === undefined && profile === "core" && previous === "full" && h.consolePiece) {
     const down = planSwitch(h, "full", "core", paths);
     if (down.kind === "steps" && down.steps.length > 0) {
-      out.push(`${indent(11)}You asked for Core and had Core + Console. Remove only the console:`);
+      out.push(`${indent(11)}You asked for Core and had Core + Console. ${h.consolePiece.park ? "If you added the console, turn it off:" : "Remove only the console:"}`);
       out.push(...stepLines(down.steps, 13));
+      if (h.consolePiece.park) out.push(...parkedNote(h));
     }
   }
+  if (ran !== undefined && profile === "core" && previous === "full" && h.consolePiece?.park) {
+    out.push("");
+    out.push(`${indent(11)}The console is turned off, not uninstalled.`);
+    out.push(...parkedNote(h));
+  }
   return out;
+}
+
+/** Why a parked console is still installed, and the host command that removes it. */
+function parkedNote(h: HarnessPath): string[] {
+  return [
+    `${indent(11)}It stays installed but off, because uninstalling it deletes its saved options.`,
+    `${indent(11)}To remove it and its options:`,
+    ...h.consolePiece!.remove.map((s) => `${indent(13)}${s.run}`),
+  ];
 }
 
 export function renderInstallEpilogue(input: EpilogueInput): string {
@@ -131,7 +146,7 @@ export function renderInstallEpilogue(input: EpilogueInput): string {
   lines.push("Update:    re-run this installer (clients that cache plugins also need their own update).");
   lines.push(
     profile === "full"
-      ? "Switch:    re-run with --profile core to drop only the console; Core keeps working."
+      ? "Switch:    re-run with --profile core to drop only the console (Claude Code: turned off, not uninstalled); Core keeps working."
       : "Switch:    re-run with --profile full to add the native console; Core is not touched.",
   );
   lines.push(`Remove:    ${paths.uninstall}   (client registrations are removed in each client)`);

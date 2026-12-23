@@ -129,4 +129,21 @@ describe("portable Agent Plugin installer", () => {
     expect(existsSync(installHome)).toBe(false);
     expect(existsSync(unrelated)).toBe(true);
   }, 30_000);
+
+  it.skipIf(process.platform === "win32")("uninstalls with the current helper when the installed one is older or an operation is unfinished", () => {
+    const root = mkdtempSync(join(tmpdir(), "skill-heaven-uninstall-helper-"));
+    roots.push(root);
+    const archiveRoot = join(root, "archive", "gaia-skill-heaven-probe");
+    mkdirSync(archiveRoot, { recursive: true });
+    for (const dir of ["plugins", ".claude-plugin", "scripts"]) cpSync(join(REPO, dir), join(archiveRoot, dir), { recursive: true });
+    const archive = join(root, "source.tar.gz");
+    execFileSync("tar", ["-czf", archive, "-C", join(root, "archive"), "gaia-skill-heaven-probe"]);
+    const installHome = join(root, "installed");
+    const env = { ...process.env, HOME: join(root, "home"), SKILL_HEAVEN_PLUGIN_HOME: installHome, SKILL_HEAVEN_ARCHIVE_URL: `file://${archive}` };
+    execFileSync("sh", [INSTALLER, "--quiet"], { env, stdio: "pipe" });
+    // Stands in for main's helper, which refuses the checkpoint it wrote itself.
+    writeFileSync(join(installHome, "install-profile.mjs"), "process.exit(9);\n");
+    execFileSync("sh", [INSTALLER, "--uninstall"], { env, stdio: "pipe" });
+    expect(existsSync(installHome)).toBe(false);
+  }, 30_000);
 });
