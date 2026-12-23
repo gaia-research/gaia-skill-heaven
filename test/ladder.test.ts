@@ -13,6 +13,7 @@ import {
   CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
   formatTokens,
   isLaunchManifest,
+  CHECKED_ON,
   levelForPosture,
   loadManifest,
   MODES,
@@ -156,6 +157,17 @@ describe("one line, four bands", () => {
 });
 
 describe("concise mode (default)", () => {
+  it("/skill-heaven says which Claude Code it was checked on, and names this session's when it differs (#35)", () => {
+    const first = (env: NodeJS.ProcessEnv) => renderLadder({ mode: "heaven", env }).text.split("\n")[0];
+    const other = "claude-code_9-8-7_agent";
+    expect(first({ CLAUDECODE: "1", AI_AGENT: other })).toBe(`☁ Skill Heaven · low · checked on Claude Code ${CHECKED_ON} (this session: 9.8.7)`);
+    const same = `claude-code_${CHECKED_ON.replaceAll(".", "-")}_agent`;
+    for (const AI_AGENT of [same, undefined, "something else", "claude-code_9-8_agent"]) {
+      expect(first({ CLAUDECODE: "1", AI_AGENT }), String(AI_AGENT)).toBe(`☁ Skill Heaven · low · checked on Claude Code ${CHECKED_ON}`);
+    }
+    expect(first({ AI_AGENT: other })).toBe("☁ Skill Heaven · low");
+  });
+
   it("renders 1-3 lines of plain state for every surface", () => {
     for (const [mode, expected] of [
       ["zero", "⚡ Skill Zero · zero"],
@@ -487,10 +499,11 @@ describe("commands are spelled the way the host accepts them (#357)", () => {
     expect(renderConcise("hell", "high", claude).text).toContain("or /skill-heaven:skill-zero ·");
   });
 
-  it("changes only the spelling, and only there", () => {
+  it("changes only the spelling and the checked version (#35), and only there", () => {
+    const checked = ` · checked on Claude Code ${CHECKED_ON}`;
     const elsewhere = everything({});
     everything(claude).forEach((shown, i) => {
-      expect(shown.text.replaceAll("/skill-heaven:", "/"), shown.at).toBe(elsewhere[i]!.text);
+      expect(shown.text.replaceAll("/skill-heaven:", "/").replace(checked, ""), shown.at).toBe(elsewhere[i]!.text);
       expect(shown.refused, shown.at).toBe(elsewhere[i]!.refused);
     });
     expect(elsewhere.some(({ text }) => bare(text).length > 0)).toBe(true);

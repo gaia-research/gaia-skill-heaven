@@ -389,6 +389,20 @@ function spellCommands(text, env) {
   return text.replace(COMMAND_NAMES, (match) => (match === "/" ? "/skill-heaven:" : match));
 }
 
+/** The Claude Code version this plugin was last checked on, signed in (docs/COMPAT-MATRIX.md). */
+export const CHECKED_ON = "2.1.357";
+
+/**
+ * ` · checked on Claude Code X`, plus this session's version when that is known and
+ * different (#35). `AI_AGENT` is undocumented, so a value of another shape says nothing.
+ * @param {NodeJS.ProcessEnv} env
+ */
+function checkedOn(env) {
+  if (env.CLAUDECODE !== "1") return "";
+  const running = /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env.AI_AGENT ?? "")?.slice(1, 4).join(".");
+  return ` · checked on Claude Code ${CHECKED_ON}${running && running !== CHECKED_ON ? ` (this session: ${running})` : ""}`;
+}
+
 /**
  * @param {object} options
  * @param {string} options.mode
@@ -429,7 +443,7 @@ function render(options) {
       return renderUltraCampaign(data, rawTarget, options.manifest ?? null, detail);
     }
   }
-  return renderBand(data, mode, target, options.manifest ?? null, detail);
+  return renderBand(data, mode, target, options.manifest ?? null, detail, checkedOn(env));
 }
 
 /** `/summon <intent>` — the manual path, present at every rung including `zero`. */
@@ -638,6 +652,7 @@ function renderBand(
   /** @type {string | null} */ target,
   /** @type {LaunchManifest | null} */ manifest,
   /** @type {"concise" | "full"} */ detail = "concise",
+  /** @type {string} */ checked = "",
 ) {
   const info = data.bands[band];
   if (!info) {
@@ -673,7 +688,7 @@ function renderBand(
   if (detail === "concise") {
     if (band === "heaven") {
       return {
-        text: `☁ Skill Heaven · ${selected}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon, with /summon <intent>\n`,
+        text: `☁ Skill Heaven · ${selected}${checked}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon, with /summon <intent>\n`,
         refused: false,
       };
     }

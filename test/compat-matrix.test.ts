@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CHECKED_ON } from "../plugins/skill-heaven/scripts/render-ladder.mjs";
 import { RECEIPT } from "../packages/site/src/release.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -14,6 +15,8 @@ describe("harness compat matrix (#35)", () => {
   it("pins the workflow's blocking cell to the live-probed Claude Code version", () => {
     const wf = read(".github/workflows/harness-compat.yml");
     expect(wf).toContain(`version: '${RECEIPT.claude}'`);
+    // `/skill-heaven` prints it (#35).
+    expect(CHECKED_ON).toBe(RECEIPT.claude);
     expect(wf).toMatch(/version: 'latest'\n\s+pinned: false/);
     expect(wf).toMatch(/continue-on-error: \$\{\{ !matrix\.pinned \}\}/);
   });
