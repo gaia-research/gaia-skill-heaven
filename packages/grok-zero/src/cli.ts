@@ -144,6 +144,13 @@ export function run(argv: string[]): number {
     return 0;
   }
 
+  // Without a listener, closing the terminal, Ctrl-C or a service stop ends this
+  // process before `finally`, leaving the session dir (and any credential file
+  // copied into it) behind. The harness is signalled with the process group and
+  // spawnSync returns once it has exited, so cleanup then runs (#33).
+  const held = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  const hold = (): void => {};
+  for (const signal of held) process.on(signal, hold);
   const sessionDir = mkdtempSync(join(tmpdir(), "grok-zero-"));
   try {
     let live;
@@ -185,6 +192,7 @@ export function run(argv: string[]): number {
     return result.status ?? 1;
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    for (const signal of held) process.removeListener(signal, hold);
   }
 }
 

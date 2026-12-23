@@ -162,6 +162,13 @@ export function run(argv: string[]): number {
   // into a fresh temp dir, spawn codex, then remove it once codex exits
   // (spawnSync is synchronous). Nothing touches the user's real ~/.codex
   // (P3) — codex reads its scoped $CODEX_HOME from the session dir only.
+  // Without a listener, closing the terminal, Ctrl-C or a service stop ends this
+  // process before `finally`, leaving the session dir (and any credential file
+  // copied into it) behind. The harness is signalled with the process group and
+  // spawnSync returns once it has exited, so cleanup then runs (#33).
+  const held = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  const hold = (): void => {};
+  for (const signal of held) process.on(signal, hold);
   const sessionDir = mkdtempSync(join(tmpdir(), "codex-zero-"));
   try {
     let live;
@@ -203,6 +210,7 @@ export function run(argv: string[]): number {
     return r.status ?? 1;
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    for (const signal of held) process.removeListener(signal, hold);
   }
 }
 
