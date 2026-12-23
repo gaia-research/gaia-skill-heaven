@@ -21,7 +21,7 @@ artifacts — never the working tree:
 | 1 · install | the installer exits 0 and registers `skill-heaven@gaia-skill-heaven` |
 | 2 · inventory | plugin listed and enabled; five commands; exactly one MCP server; installed bytes equal the repository at the tested commit; the MCP bundle is current (two rebuilds, no diff) |
 | 3 · launcher plan | the *installed* `claude-zero --print`: strict MCP allowlist admits exactly one `skill-summon`; explicit permission flags win; a configured `defaultMode` is the only thing inherited; malformed settings fail |
-| 4 · bundled MCP | over stdio, no model: the exact tool list, `summon` and `campaign` (`EXPECTED_MCP_TOOLS`); neutral server/tool/command text; a real summon returns a reference card; the shipped Arbor cache is the governed **inconclusive** record; ranking and refusal are identical with and without it |
+| 4 · bundled MCP | over stdio, no model: the exact tool list, `summon` and `campaign` (`EXPECTED_MCP_TOOLS`); neutral server/tool/command text; a real summon returns a reference card; the shipped Arbor cache loads and its record is disclosed, not applied; ranking and refusal are identical with and without it |
 | 5 · live sessions | real Claude Code sessions through the installed launcher: the exact MCP tool allowlist (`summon` and `campaign`), synthetic ambient MCP / skill / hook absent, user plugins absent, one real summon, permission modes behave as designed |
 | 6 · no mutation | installed plugin tree, the operator's `settings.json` and plugin registries are unchanged |
 
@@ -67,7 +67,135 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-11-04, GitHub `main` @ `f0b2084` (0.1.3, after #226 and #229 merged)
+## Receipt — 2026-12-23, GitHub `main` @ `56c0cac` (0.1.4, after #347 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `56c0cac56202893ed22e9ee607d148ea15813b7b` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.4 · MCP bundle sha256 `00c7a78e…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` (`2026-07-28` is **not** negotiated by the pinned SDK) |
+
+Taken in a Linux cloud container with that container's own login. Its `settings.json` listed no
+enabled plugins and no permission mode, so "such plugins stay out" and "the configured mode is
+inherited" were not exercised in a live session here; phase 3 checks both on the composed plan. Codex, Grok, Hermes, Pi and Antigravity are not part of this script.
+
+**Update from the previous release,** same day and version, in a throwaway config: with both
+plugins installed from `36ea3d7` (`skill-heaven` 0.1.3, console 0.1.2), `claude plugin
+marketplace update` and `claude plugin update` moved them to 0.1.4 and 0.1.3. The installed files
+equal `main` apart from Claude Code's own `.in_use` marker, the stored `session_context=on`
+still produced its one startup line, and the session listed `summon` and `campaign`.
+
+The native macOS job had not run on this exact commit when it was merged: GitHub had no runner.
+It had passed on an earlier commit of the release branch (`7b110ee`) and on #348 (`6134142`). Shortly after
+the merge it passed on `d4062e5`, the release branch's final head, whose files equal this commit's.
+
+### Checks
+
+```text
+· tested commit (GitHub main): 56c0cac56202893ed22e9ee607d148ea15813b7b
+· checkout HEAD: 56c0cac56202893ed22e9ee607d148ea15813b7b
+· claude: 2.1.357 (Claude Code)
+· node: v22.24.0
+· platform: linux x64
+· install.sh sha256: 3d705be214034cd6
+✔ repo checkout is clean
+✔ the checkout's shipped paths are identical to GitHub main
+· plugin versions that need raising: none
+✔ release: every plugin's version covers its shipped files
+✔ install.sh exits 0
+✔ installer registered the Claude plugin
+✔ claude-zero launcher linked
+✔ plugin is listed and enabled
+· plugin version: 0.1.4
+✔ exactly one MCP server, skill-summon
+✔ plugin installed into the throwaway config dir
+✔ the five expected commands are present
+✔ the five skills are present
+✔ installed plugin bytes equal the repo at the tested commit
+· MCP bundle sha256: 00c7a78e1c03dc68
+✔ MCP bundle is current: a rebuild from source changes nothing
+✔ a second rebuild also produces no diff
+✔ product-floor plan composes
+✔ strict MCP allowlist stays on
+✔ exactly one --mcp-config, session-local
+✔ the door MCP file declares exactly one server: skill-summon
+✔ …and it points at the INSTALLED bundle
+✔ the clean room mounts the installed door plugin
+✔ project/user setting sources stay evicted
+✔ inherited permissions.defaultMode is carried on the session settings
+✔ …and is the ONLY permissions key
+✔ …and the session settings hold nothing else but the statusline and the built-in switch
+✔ …and that switch only turns off Claude Code's built-in plugin-authoring plugin
+✔ allow/deny rules, hooks, env, MCP, plugins and directories do not leak
+✔ the plan discloses what was inherited
+✔ an explicit --permission-mode is forwarded verbatim
+✔ …and wins: the configured mode is not injected
+✔ an explicit --dangerously-skip-permissions is forwarded and wins
+✔ no configured mode ⇒ nothing is injected
+✔ malformed settings fail clearly (exit 2, named reason) instead of degrading
+✔ …and no plan is emitted
+✔ native reads no user file and injects nothing
+✔ exact MCP tool allowlist is exposed: ["summon", "campaign"]
+✔ server instructions state the reference-data boundary
+✔ server instructions put standing permission only in the user's own /skill-hell command
+✔ server instructions carry no authority phrase
+✔ tool description is a lane filter, not authorization
+· negotiated protocol: 2025-11-25
+✔ a harmless summon call returns structured content
+✔ the preview result carries no authority phrase (provenance wording excepted)
+✔ composition is relevance-only and selection is unchanged
+✔ the corpus and Arbor were read from the installed snapshot, not the live Tree
+· installed Arbor publication: 22 subjects, 3 edges
+✔ Arbor publication cache loaded with the installed 22 subjects and 3 declared edges
+✔ the candidate joins the governed record content-pinned
+✔ …and its applicability is disclosed as false (mutable-ref-unobserved)
+✔ …and the inapplicable claims lens is not treated as consulted evidence
+✔ band judgment is reported, not applied: no direction, relevance untouched
+✔ inapplicable evidence fails closed (no direction from it)
+✔ a real summon materializes one skill and returns a card
+✔ …the card states it is a listing entry, not a grant
+✔ …the card carries no authority phrase (full tripwire list, Arbor provenance lines excepted)
+✔ …and it ranked by relevance only
+✔ …the full result JSON carries no authority phrase (provenance wording excepted)
+✔ control: read from the installed snapshot path too
+✔ control: the empty publication really has no governed record
+✔ ranking is IDENTICAL with and without the Arbor record
+✔ refusal is IDENTICAL with and without the Arbor record
+✔ a nonsense query is an honest refusal, not a forced match
+· authored surfaces scanned for authority phrases: 20
+✔ no installed command, skill or rendering asks to be treated as standing authority
+✔ live: the session started
+✔ live: exact MCP tool allowlist is the bundled summon and campaign tools
+✔ live: exactly one MCP server, connected
+✔ live: the synthetic ambient MCP server is absent
+✔ live: the synthetic ambient project skill is absent
+✔ live: the session lists no skill beyond the known bundled residuals and the door's own commands
+· live: skills listed at session start: ["skill-heaven:skill-heaven","skill-heaven:skill-hell","skill-heaven:skill-ultra","skill-heaven:skill-zero","skill-heaven:summon","doctor"]
+✔ live: the five plugin commands are present
+✔ live: the only non-builtin plugin is the door, mounted from the FRESH install
+· live: builtin plugins Claude itself adds (not user/project settings): ["cc-plugin-agents-md","cc-plugin-telemetry","cc-plugin-privacy","cc-plugin-flag-gate","cc-plugin-flag"]
+✔ live: none of the operator's 0 user-enabled plugins leaked into the clean room
+✔ live: the project SessionStart hook did not fire
+✔ live: with no configured mode, the project's mode (plan) is NOT adopted
+✔ live: the project's permissions.defaultMode (plan) did not leak
+· live: model: claude-sonnet-5-6
+· live: inherited permissionMode: default
+✔ live: one summon call was made and returned a card
+✔ live: the card names its reference-data nature
+✔ live: the tool result carries no authority phrase (provenance wording excepted)
+✔ live: an explicit --permission-mode plan wins over the inherited mode
+✔ live: an explicit --dangerously-skip-permissions wins over the inherited mode
+✔ the installed plugin tree is byte-identical after every run
+✔ the operator's real settings.json is unchanged (read-only)
+✔ the operator's real plugin registries never reference the throwaway install
+✔ the repository checkout is untouched
+```
+
+## Receipt — 2026-11-04, GitHub `main` @ `f0b2084` (previous release, 0.1.3, after #226 and #229 merged)
 
 | | |
 | --- | --- |

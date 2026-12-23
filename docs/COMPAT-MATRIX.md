@@ -26,7 +26,7 @@ The Claude Code cells below are structural (`--version`, `plugin validate`) and 
 
 | Version | Role in CI | Live-probed? | Session-level behaviour |
 |---|---|---|---|
-| `2.1.318` | pinned, **blocking** | **Yes.** Probed live 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI |
+| `2.1.357` | pinned, **blocking** | **Yes.** Probed live 2026-12-23: [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI. The previous pin, `2.1.318`, was probed 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md) |
 | `stable` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.352`)**: the #123 cells, [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.352` only, not by CI |
 | `latest` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.357`)**: the #123 cells, an interactive session and live release acceptance, [same record](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.357` only. Session-level behaviour for `latest` is unverified by CI, and `latest` moves |
 
