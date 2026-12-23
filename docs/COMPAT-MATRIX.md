@@ -174,6 +174,17 @@ The interactive terminal interfaces are not driven. Codex's was typed by hand on
 In `pi -p` and `--mode json` a command must also print the reply. Until #371 was fixed, those two
 modes sent nothing to the model and still exited 0, in releases up to `0.1.6`.
 
+The same run requires the plugin's summon server to start on codex (its tools are listed in a
+request) and grok (the request says it connected). On pi a missing server cannot be seen this way:
+the adapter lists its `summon` tool without starting it.
+
+CI installs from the same checkout it reads the expected text from, so these cells prove delivery,
+not that the text is right.
+
+A program still running at its time limit is killed with its children. A child left behind by a
+program that exited by itself is not always cleared: never on Windows, and not on Linux or macOS
+if it started its own session.
+
 To see a check fail, copy `.claude-plugin/` and `plugins/skill-heaven/` somewhere, break the copy,
 and pass `--source <copy>`. Record:
 [evidence/platforms-41/PROBE.md](evidence/platforms-41/PROBE.md).
