@@ -37,7 +37,9 @@ describe(".mcp.json — the summon MCP server declaration", () => {
     expect(mcpConfig.mcpServers["skill-summon"].env).toEqual({
       SKILL_SOURCE: "${user_config.skill_url}",
       // #123: the server enforces the stored cut itself, so no hook is needed.
-      SKILL_HEAVEN_ZERO_CUTS: "${user_config.zero_cuts}",
+      // #374: under its own name. Grok leaves the placeholder as it is, and under
+      // SKILL_HEAVEN_ZERO_CUTS that text would replace the user's own `all`.
+      SKILL_HEAVEN_ZERO_CUTS_SETTING: "${user_config.zero_cuts}",
     });
   });
 });

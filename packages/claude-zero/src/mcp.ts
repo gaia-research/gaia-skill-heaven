@@ -54,6 +54,9 @@ const BUNDLE_RELATIVE = DOOR_MCP_BUNDLE_RELATIVE;
  * configured zero cut (optional, #123). */
 const SKILL_SOURCE_ENV_KEY = DOOR_MCP_SOURCE_ENV_KEY;
 const ZERO_CUTS_ENV_KEY = DOOR_MCP_ZERO_CUTS_ENV_KEY;
+/** The plugin's own `.mcp.json` declares the cut under this name (#374). The
+ * door resolves it and hands the server ZERO_CUTS_ENV_KEY instead. */
+const ZERO_CUTS_SETTING_ENV_KEY = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 
 export interface ResolveDoorMcpOptions {
   /** The door's own plugin dir — the one core mounts with `--plugin-dir`. */
@@ -186,16 +189,16 @@ export function resolveDoorMcpConfig(options: ResolveDoorMcpOptions): DoorMcpCon
 
   const env = asRecord(server.env) ?? {};
   const envKeys = Object.keys(env);
-  if (envKeys.some((k) => k !== SKILL_SOURCE_ENV_KEY && k !== ZERO_CUTS_ENV_KEY)) {
+  if (envKeys.some((k) => k !== SKILL_SOURCE_ENV_KEY && k !== ZERO_CUTS_SETTING_ENV_KEY)) {
     throw new Error(
-      `the door's "${DOOR_MCP_SERVER_NAME}" server may carry only ${SKILL_SOURCE_ENV_KEY} and ${ZERO_CUTS_ENV_KEY} (got ${envKeys.join(", ")})`,
+      `the door's "${DOOR_MCP_SERVER_NAME}" server may carry only ${SKILL_SOURCE_ENV_KEY} and ${ZERO_CUTS_SETTING_ENV_KEY} (got ${envKeys.join(", ")})`,
     );
   }
-  const declaresZeroCuts = ZERO_CUTS_ENV_KEY in env;
-  if (declaresZeroCuts && env[ZERO_CUTS_ENV_KEY] !== ZERO_CUTS_PLACEHOLDER) {
+  const declaresZeroCuts = ZERO_CUTS_SETTING_ENV_KEY in env;
+  if (declaresZeroCuts && env[ZERO_CUTS_SETTING_ENV_KEY] !== ZERO_CUTS_PLACEHOLDER) {
     throw new Error(
-      `the door's "${DOOR_MCP_SERVER_NAME}" ${ZERO_CUTS_ENV_KEY} must be the ${ZERO_CUTS_PLACEHOLDER} placeholder ` +
-        `so the door resolves it explicitly (got ${JSON.stringify(env[ZERO_CUTS_ENV_KEY])})`,
+      `the door's "${DOOR_MCP_SERVER_NAME}" ${ZERO_CUTS_SETTING_ENV_KEY} must be the ${ZERO_CUTS_PLACEHOLDER} placeholder ` +
+        `so the door resolves it explicitly (got ${JSON.stringify(env[ZERO_CUTS_SETTING_ENV_KEY])})`,
     );
   }
   const declaredSource = env[SKILL_SOURCE_ENV_KEY];

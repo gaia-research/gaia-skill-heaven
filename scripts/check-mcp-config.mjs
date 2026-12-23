@@ -45,7 +45,7 @@ export const MCP_FILES = {
   "mcp_config.json": "agy",
 };
 
-/** @type {Record<Flavor, { placeholders: RegExp[], commandRoots: string[], hostRefs: boolean, transports: string[], typeRequired: boolean }>} */
+/** @type {Record<Flavor, { placeholders: RegExp[], commandRoots: string[], hostRefs: boolean, transports: string[], typeRequired: boolean, envVars?: boolean }>} */
 const FLAVORS = {
   // Agent Plugins 1.0.0 §9.2: only PLUGIN_ROOT / PLUGIN_DATA expand; all other
   // placeholder-like text MUST remain literal.
@@ -61,8 +61,9 @@ const FLAVORS = {
     transports: ["stdio"],
     typeRequired: false,
   },
-  // Codex resolves the shim relative to the plugin root; no placeholders probed.
-  codex: { placeholders: [], commandRoots: ["./"], hostRefs: false, transports: ["stdio"], typeRequired: false },
+  // Codex resolves the shim relative to the plugin root; no placeholders probed. It passes a
+  // server only the variables named in `env_vars` (probed on 0.179.0, #374).
+  codex: { placeholders: [], commandRoots: ["./"], hostRefs: false, transports: ["stdio"], typeRequired: false, envVars: true },
   // Antigravity expands ${PLUGIN_ROOT} itself (docs/AGENT-PLUGIN.md).
   agy: { placeholders: [/^PLUGIN_ROOT$/], commandRoots: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
 };
@@ -245,7 +246,7 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
       continue;
     }
 
-    const allowed = type === "stdio" ? STDIO_KEYS : REMOTE_KEYS;
+    const allowed = type === "stdio" ? [...STDIO_KEYS, ...(rules.envVars ? ["env_vars"] : [])] : REMOTE_KEYS;
     for (const key of Object.keys(server)) if (!allowed.includes(key)) fail(`${at}.${key}`, `unsupported key for a ${type} server (allowed: ${allowed.join(", ")})`);
 
     /**
@@ -314,6 +315,16 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
             if (flavor === "portable" && RESERVED_ENV.includes(key)) fail(`${at}.env.${key}`, "is reserved; the client supplies it");
             checkString(`${at}.env.${key}`, value, { expands: true, sensitiveName: isSensitiveName(key) ? key : undefined });
           }
+      }
+      if (rules.envVars && server.env_vars !== undefined) {
+        const names = server.env_vars;
+        if (!Array.isArray(names)) fail(`${at}.env_vars`, "must be an array of variable names");
+        else
+          names.forEach((name, i) => {
+            const path = `${at}.env_vars[${i}]`;
+            checkString(path, name, { expands: false });
+            if (typeof name === "string" && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) fail(path, "must be a variable name");
+          });
       }
       if (cwd !== undefined) {
         checkString(`${at}.cwd`, cwd, { expands: true });

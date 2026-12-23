@@ -62,7 +62,7 @@ export type CreateSkillSummonMcpServerOptions = {
    * The configured zero cut (#123). `all` means no skill is used: every route
    * that would put a skill into a session refuses and the listings are empty.
    * Defaults to `temporary`, which changes nothing here. The bin resolves it
-   * from SKILL_HEAVEN_ZERO_CUTS; see ../zero-cut.ts.
+   * from the environment; see ../zero-cut.ts.
    */
   zeroCut?: ZeroCut;
   /**

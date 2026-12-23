@@ -219,7 +219,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
         "skill-summon": {
           command: "node",
           args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-          env: { SKILL_SOURCE: "${user_config.skill_url}", SKILL_HEAVEN_ZERO_CUTS: value },
+          env: { SKILL_SOURCE: "${user_config.skill_url}", SKILL_HEAVEN_ZERO_CUTS_SETTING: value },
         },
       },
     });
