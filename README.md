@@ -74,7 +74,7 @@ The clients pinned in the compatibility probe use these registration commands:
 /plugin install skill-heaven@gaia-skill-heaven
 ```
 
-Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. There is no second engine or sibling repository.
+Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. Type them as `/skill-heaven:summon` in Claude Code, Antigravity and Hermes, and as `$skill-heaven:summon` in Codex. There is no second engine or sibling repository.
 
 #### Optional — the console for Claude Code (preview)
 
