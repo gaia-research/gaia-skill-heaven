@@ -33,8 +33,9 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   const dir = mkdtempSync(join(root, `${WINDOWS ? label.slice(0, 8) : label}-`));
   const bin = join(dir, "sealed PATH");
   const marker = join(dir, "SHELL_INJECTION_RAN");
-  // A Windows name cannot hold the colon in the marker's path.
-  const home = join(dir, WINDOWS ? `user home 'quoted' ; ni SHELL_INJECTION_RAN ; '` : `user home 'quoted' ; touch ${marker} ; echo '`);
+  // A Windows name cannot hold the colon in the marker's path. PowerShell runs `ni` in this name
+  // when the path is unquoted, badly quoted or evaluated; the `#` hides what follows from its parser.
+  const home = join(dir, WINDOWS ? "user home ; ni INJECTED ; # '; ni INJECTED ; #" : `user home 'quoted' ; touch ${marker} ; echo '`);
   const installHome = join(home, "local data", "Skill Heaven's install");
   const userConfig = join(home, ".config", "agent", "settings.json");
   const log = join(dir, "host argv.jsonl");
@@ -102,7 +103,7 @@ function call(result: RunResult, args: string[], failHost?: string, extraEnv: Re
   const env = { ...process.env, PATH: sandboxPath(join(bin, "sealed PATH")), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
   const done = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
   // The command hidden in the folder name would leave its file where the installer runs (Windows) or in the sandbox.
-  expect(existsSync(result.marker) || existsSync(join(REPO, "SHELL_INJECTION_RAN"))).toBe(false);
+  expect(existsSync(result.marker) || existsSync(join(REPO, "INJECTED"))).toBe(false);
   return done;
 }
 function receipt(home: string): { profile: string; harness: string | null; registered: boolean; incomplete?: boolean } {
