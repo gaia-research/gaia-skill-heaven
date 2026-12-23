@@ -213,6 +213,7 @@ async function standInModel() {
  *   configure: (env: Record<string, string>, url: string) => void,
  *   installs: (source: string) => string[][],
  *   modes: [string, string[], ("print" | "json")?][],
+ *   warmUp?: string[],
  * }>}
  */
 const HARNESS = {
@@ -248,6 +249,9 @@ const HARNESS = {
     },
     installs: (source) => [["plugin", "install", join(source, "plugins", "skill-heaven"), "--trust"]],
     modes: [["grok -p", []]],
+    // Grok's first headless run on a Windows CI runner took 34 to 41 s of a command's 90 s, and
+    // later ones under 1 s. One unscored run takes that cost, with more room of its own.
+    warmUp: ["-p", "warm up", "-m", "standin"],
   },
 };
 
@@ -268,6 +272,7 @@ export async function checkTypedCommands({ harness, repo, source, sandbox, env, 
       const r = await run(harness, args, { env, cwd, timeout: 120_000 });
       report("structural", `real ${harness}: \`${harness} ${args.slice(0, 3).filter((a) => a !== source && !a.startsWith(source)).join(" ")}\` accepts the plugin`, r.status === 0, r.status === 0 ? "" : lastLine(r));
     }
+    if (spec.warmUp) await run(harness, spec.warmUp, { env, cwd, timeout: 180_000 });
     const skills = harness === "pi" ? join("dev.skill-heaven.pi", "skills") : "skills";
     for (const [mode, flags, print] of spec.modes) {
       for (const [name, args] of COMMANDS) {
