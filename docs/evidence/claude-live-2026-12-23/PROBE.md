@@ -36,7 +36,11 @@ console hooks (`startup|clear`, `resume|compact`) and nothing from Core; startup
 opened the pane and the status entry (Claude Code itself draws a `⚠ skill-heaven-console:` prefix; the console sends
 plain text); a live `/compact` added no hook context, as there was no campaign.
 
-**Not run:** compacting or resuming a session with a live campaign, on this version.
+Added later the same day, on the released 0.1.4 and Console 0.1.3 installed from public `main` (`56c0cac`), 2.1.357, signed
+in, headless: with a planned campaign waiting for approval, `/compact` and `--resume` each brought its status note back.
+Without a campaign both added nothing.
+
+**Not run:** the same with an approved, running campaign. Only a person can approve one; tests cover that note.
 
 ## Listing and built-in plugins (#322, #326)
 
