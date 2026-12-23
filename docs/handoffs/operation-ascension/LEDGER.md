@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 21:11 UTC · `main` = `a1cc0c6` (release 0.1.6)
+Checkpoint: 2026-12-23 21:47 UTC · `main` = `ba9a099` (release 0.1.6 and its receipt)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -45,6 +45,7 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #362 | `194a6fa` | #35 (part) | reviewed; merged with macOS queued on files that had already passed there, and it then passed; shown live on 2.1.357 and 2.1.352 from public `main` |
 | #367 | `a31c3bc` | #366, #368 | three review rounds; 20 checks at `303cf20`; from public `main`, real Grok 1.0.116 and 1.0.119 and Hermes 1.0.8 send the commands to a stand-in model |
 | #365 | `a1cc0c6` | **release 0.1.6** | reviewed; 20 checks at `e6a452b` (same files); public `main` 81/81 live, all 21 checks; 0.1.5 updates to 0.1.6 |
+| #369 | `ba9a099` | 0.1.6 receipt | reviewed; 24 checks |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -61,7 +62,6 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| 0.1.6 receipt | none | #369 at `bd78d42` | review and CI running |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
@@ -76,7 +76,7 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 
 Lane started 21:13 UTC: `grok-zero` status line (#137), branch `feat/137-grok-status-line`. Grok 1.0.116 supports `[ui.status_line]` with a command; our docs said no such API existed.
 
-Next: merge #369, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+Next: merge #370, the #371 fix and the #137 lane, release 0.1.7, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
