@@ -82,9 +82,9 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
 The checks are the 81 listed under the 0.1.4 receipt below; only the commit, version and bundle hash
 differ in the output. The live phase planted an MCP server, a skill, a session hook and a
 permission mode, and none of them leaked. As in 0.1.4, this login had no enabled plugins and no
-permission mode of its own, so keeping such plugins out and inheriting a configured mode were
-tested on the composed plan (phase 3), not in a live session. Other harnesses are not part of
-this script.
+permission mode of its own. Keeping such plugins out was checked on the composed plan (phase 3)
+and, with none to keep out, also live (phase 5). Inheriting a configured mode was tested only on
+the composed plan. Other harnesses are not part of this script.
 
 **Update from 0.1.4,** same day, in a throwaway config: with both plugins installed from
 `56c0cac`, `claude plugin marketplace update` and `claude plugin update` moved them to
