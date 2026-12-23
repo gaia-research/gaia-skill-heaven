@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 14:32 UTC · `main` = `7d750cf`
+Checkpoint: 2026-12-23 15:43 UTC · `main` = `56c0cac` (0.1.4)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -29,6 +29,8 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #338 | `f5cbdbf` | #33, #137 (part) | three review rounds; contract 126/126 on six doors; live 2.1.357 statusline `? skills` to `1 skill` after a named summon; session dir gone after the terminal closed |
 | #339 | `1d73d31` | #34, #35, #206 (part) | three review rounds; 26 failure points of the old installer each finished and uninstalled on Claude 2.1.357 and Codex 0.179.0; public script checked after merge |
 | #335 | `7d750cf` | #41 (part) | native macOS 2471 passed, Windows 2214 passed at `92d3ed3`. **Merged without a joint Windows run with #339, which turned `main` red on Windows; fixed by #348** |
+| #348 | `36ea3d7` | #41, #34 (part) | Windows 2249 and macOS 2515 passed at `6134142`; `main` green on Windows again |
+| #347 | `56c0cac` | **release 0.1.4** | merged on the owner's go-ahead with macOS still queued; macOS then passed on the same files (2523). On `main`: acceptance `--release` 81/81, 0.1.3 to 0.1.4 update from public `main` |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -45,10 +47,13 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Windows run of the installer tests | #41 #34 | #348 at `6134142` | **Merge first.** Windows green; macOS queued; re-review running |
-| Release 0.1.4 | #34 (part) | #347 at `8b698ae` (contains #348) | acceptance 81/81 and suite on the same files; re-review and CI running. **Merge second**, then on `main`: acceptance with `--release`, 0.1.3 to 0.1.4 update test, receipt PR that also moves the Claude pin to 2.1.357, then close #322 #326 #123 #312 |
-| `skill-zero` driver signals | #344 | #345 at `0c5e34d` | approved; needs `main` merged in after #348 for a green Windows run. **Merge third** (no plugin files) |
+| Release receipt, Claude pin 2.1.357 | #322 #326 #123 #312 | #349 at `b486db0` | approved; macOS re-queued. After merge: post the closing notes and close the four issues |
+| `skill-zero` driver signals | #344 | #345 at `8684a4d` | `main` merged in; Windows green, macOS queued, re-review of the delta running |
 | Piped output of `skill-zero` | none | #346, stacked on #345 | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
+
+Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
+
+#123, released 0.1.4 on 2.1.357, live: `/compact` and `--resume` with a planned campaign each bring its note back; nothing without a campaign. To add to `docs/evidence/claude-live-2026-12-23/PROBE.md`, which still says "not run". New: #350 (campaign plan names missing settings one at a time; needs a version bump, so batch it for 0.1.5).
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
