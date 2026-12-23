@@ -77,9 +77,12 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
 | Plugin | `skill-heaven` 0.1.5 · MCP bundle sha256 `01f052d9…` |
 | Live model | `claude-sonnet-5-6` |
 | Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
 
-The checks are the 81 listed under the 0.1.4 receipt below, run in the same container with the
-same limits; only the commit, version and bundle hash differ.
+The checks are the 81 listed under the 0.1.4 receipt below; only the commit, version and bundle hash
+differ in the output. As there, this login's `settings.json` listed no enabled plugins and no
+permission mode. So the live checks passed with nothing to keep out or inherit, and phase 3 is what
+tests both, on the composed plan. Other harnesses are not part of this script.
 
 **Update from 0.1.4,** same day, in a throwaway config: with both plugins installed from
 `56c0cac`, `claude plugin marketplace update` and `claude plugin update` moved them to
@@ -87,7 +90,8 @@ same limits; only the commit, version and bundle hash differ.
 own `.in_use` marker. The same incomplete campaign plan, sent to each installed server, was
 refused for one gap by 0.1.4 and for all six at once by 0.1.5 (#350).
 
-Native macOS and Windows passed on `1ca44dc`, whose files equal this commit's.
+Native macOS and Windows passed on `1ca44dc`, the release branch's final head. Its files equal those of
+the tested commit, `48f9cd7`.
 
 ## Receipt — 2026-12-23, GitHub `main` @ `56c0cac` (previous release, 0.1.4, after #347 merged)
 
