@@ -41,6 +41,8 @@ export interface DoorSpec {
   commandPrefix: string;
   /** null when the door has a statusline; otherwise why it has none */
   noStatusline: string | null;
+  /** where the session says what to run for it, and the door facts it adds after the instrument */
+  statusline?: { from: "settings-flag" | "grok-config"; shows: string[] };
   /** How the harness is pointed into the session dir: the env var to read, and
    * the argv needed for the door to set it (empty = the default launch does). */
   session: { env: string; args: "default" | "curated" | string[] };
@@ -78,6 +80,7 @@ export const DOORS: DoorSpec[] = [
     commands: { kind: "claude-plugin", absent: {} },
     commandPrefix: "/skill-heaven:",
     noStatusline: null,
+    statusline: { from: "settings-flag", shows: ["standing", "12% ctx"] },
     session: { env: "CLAUDE_ZERO_PROFILE", args: "default" },
     userSettings: [".claude/settings.json"],
     settingsRefusal: /settings\.json/,
@@ -134,12 +137,14 @@ export const DOORS: DoorSpec[] = [
   {
     id: "grok-zero",
     harness: "grok",
-    manifestEnv: null,
-    manifestFile: null,
+    manifestEnv: "GROK_ZERO_PROFILE",
+    manifestFile: "grok-zero-profile.json",
     zeroCutEnv: false,
     commands: noDoorSurface("Grok"),
     commandPrefix: "/",
-    noStatusline: NO_STATUSLINE,
+    noStatusline: null,
+    // no standing dose: it has not been measured for Grok
+    statusline: { from: "grok-config", shows: ["12% ctx"] },
     session: { env: "GROK_HOME", args: "default" },
     userSettings: [".grok/config.toml"],
     settingsRefusal: null,

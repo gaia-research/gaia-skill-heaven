@@ -297,19 +297,48 @@ async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
   const source = join(sb.root, "source");
   mkdirSync(join(source, "skills", "review"), { recursive: true });
   writeFileSync(join(source, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: review code changes\n---\nbody\n");
-  const server = mountedServer(await printPlan(sb, door));
-  const result = await mcp(sb, server, { SKILL_SOURCE: source, CLAUDE_CODE_SESSION_ID: SESSION_ID }, "tools/call", {
+  // A door that mounts no server still shows what a separately installed plugin's server did.
+  const server = door.commands.kind === "none" ? { command: process.execPath, args: [PLUGIN_SERVER] } : mountedServer(await printPlan(sb, door));
+  const id = door.statusline!.from === "grok-config" ? { GROK_SESSION_ID: SESSION_ID } : { CLAUDE_CODE_SESSION_ID: SESSION_ID };
+  const result = await mcp(sb, server, { SKILL_SOURCE: source, ...id }, "tools/call", {
     name: "summon",
     arguments: { query: "review code changes", surface: "any" },
   });
   const body = JSON.parse(result.content[0].text) as { summoned: Array<{ path: string }> };
   const root = dirname(dirname(body.summoned[0]!.path));
   expect(root.startsWith(sb.tmp), "the engine wrote outside the sandbox").toBe(true);
+  writeFileSync(join(sb.root, GROK_RECORD), grokRecord(result.content[0].text));
   return root;
 }
 
+const PLUGIN_SERVER = join(REPO, "plugins", "skill-heaven", "mcp", "skill-summon.mjs");
+const GROK_RECORD = "updates.jsonl";
+
+/** Grok's own session record after one summon, in the shape read on the real program (packages/grok-zero/PROBE.md). */
+function grokRecord(okay: string): string {
+  const update = (body: object) => JSON.stringify({ method: "session/update", params: { sessionId: SESSION_ID, update: body } });
+  return `${[
+    update({ sessionUpdate: "user_message_chunk" }),
+    update({ sessionUpdate: "tool_call", toolCallId: "1", rawInput: { tool_name: "skill-summon__summon" } }),
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: "1",
+      status: "completed",
+      rawOutput: { type: "MCP", server_name: "skill-summon", tool_name: "summon", output: { OkayOutput: okay } },
+    }),
+  ].join("\n")}\n`;
+}
+
+/** What the host writes to the status line's stdin. */
+const statusStdin = (sb: Sandbox, door: DoorSpec): string =>
+  JSON.stringify({
+    session_id: SESSION_ID,
+    ...(door.statusline!.from === "grok-config" ? { transcript_path: join(sb.root, GROK_RECORD) } : {}),
+    context_window: { used_percentage: 12 },
+  });
+
 const statuslineRender = async (sb: Sandbox, door: DoorSpec, env: NodeJS.ProcessEnv): Promise<string> => {
-  const r = await runDoor(sb, door, [], { STUB_STATUSLINE: SESSION_ID, STUB_NODE: process.execPath, ...env });
+  const r = await runDoor(sb, door, [], { STUB_STATUSLINE: statusStdin(sb, door), STUB_NODE: process.execPath, ...env });
   expect(r.code, r.stderr).toBe(0);
   return read(record(sb, door, "statusline"));
 };
@@ -320,8 +349,8 @@ const statuslineFromReceipt: Check = async (sb, door) => {
   expect(line).toContain("[ZERO]");
   expect(line).toContain("1 skill");
   expect(line).toContain("review");
-  expect(line).toContain("standing");
-  expect(line).toContain("12% ctx");
+  for (const fact of door.statusline!.shows) expect(line).toContain(fact);
+  if (!door.statusline!.shows.includes("standing")) expect(line).not.toContain("standing");
 };
 
 // eslint-disable-next-line no-control-regex

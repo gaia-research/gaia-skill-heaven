@@ -75,9 +75,13 @@ export function makeSandbox(): Sandbox {
       `if [ -n "${manifestEnv}" ]; then eval "M=\\$${manifestEnv}"; if [ -n "$M" ] && [ -f "$M" ]; then cp "$M" "$R.manifest"; fi; fi`,
       // Run the statusline exactly as the session settings declare it.
       'if [ -n "$STUB_STATUSLINE" ]; then',
-      '  S=""; while [ $# -gt 0 ]; do if [ "$1" = "--settings" ]; then S="$2"; fi; shift; done',
-      `  C=$("$STUB_NODE" -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).statusLine.command)' "$S")`,
-      `  printf '{"session_id":"%s","context_window":{"used_percentage":12}}' "$STUB_STATUSLINE" | sh -c "$C" > "$R.statusline"`,
+      ...(d.statusline?.from === "grok-config"
+        ? [`  C=$(sed -n "/^\\[ui.status_line\\]/,\\$ s/^command = '\\(.*\\)'\\$/\\1/p" "$GROK_HOME/config.toml")`]
+        : [
+            '  S=""; while [ $# -gt 0 ]; do if [ "$1" = "--settings" ]; then S="$2"; fi; shift; done',
+            `  C=$("$STUB_NODE" -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).statusLine.command)' "$S")`,
+          ]),
+      `  printf %s "$STUB_STATUSLINE" | PATH="$(dirname "$STUB_NODE"):$PATH" sh -c "$C" > "$R.statusline"`,
       "fi",
       // Stay alive inside the session dir until released, leaving a sentinel.
       'if [ -n "$STUB_HOLD" ]; then',
