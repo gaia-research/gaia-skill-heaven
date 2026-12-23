@@ -48,9 +48,14 @@ export function isolatedEnv(/** @type {string} */ sandbox, /** @type {NodeJS.Pro
 }
 
 /**
- * Runs a program found on PATH. It never hangs: at the timeout the whole process tree is
- * killed with SIGKILL, and so is anything the program left behind after it exits.
- * `until` stops the program early; `endInputAfter` keeps stdin open that long.
+ * Runs a program found on PATH. It never hangs: at the timeout, and when `until` resolves, the
+ * running program is killed with its children (Linux and macOS: its process group, SIGKILL;
+ * Windows: `taskkill /t /f`). `endInputAfter` keeps stdin open that long.
+ *
+ * What a program leaves behind when it exits by itself is only partly cleared. On Linux and
+ * macOS, what is still in its group is killed; a child that started its own session survives.
+ * On Windows nothing can be found once the parent is gone, so a leftover child survives and can
+ * keep files in the sandbox open (a cleanup warning, not a failed check).
  *
  * @param {string} command
  * @param {string[]} args
@@ -75,8 +80,9 @@ export function run(command, args, { env, cwd, timeout = 60_000, input, endInput
     const killTree = () => {
       if (child.pid === undefined) return;
       try {
-        if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { timeout: 10_000 });
-        else process.kill(-child.pid, "SIGKILL");
+        if (process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+        // After the exit Windows may have given the id to another program: leave it alone.
+        else if (child.exitCode === null && child.signalCode === null) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { timeout: 10_000 });
       } catch {
         /* already gone */
       }
