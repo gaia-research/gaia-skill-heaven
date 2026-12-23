@@ -160,7 +160,7 @@ function* steps(argv: string[]): Steps<number> {
 
   // Real launch: materialize the fsPlan (auth.json copy, curated skill dirs)
   // into a fresh temp dir, spawn codex, then remove it once codex exits
-  // (spawnSync is synchronous). Nothing touches the user's real ~/.codex
+  // (the launch step waits for it). Nothing touches the user's real ~/.codex
   // (P3) — codex reads its scoped $CODEX_HOME from the session dir only.
   // A signal must neither leave the session dir behind nor be followed by a launch (#33).
   const signals = holdSignals();

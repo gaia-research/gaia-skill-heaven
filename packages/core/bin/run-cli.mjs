@@ -1,8 +1,8 @@
 // Starts a launcher's TypeScript CLI through tsx and waits for it. The `skill-zero` and door bins use this.
 //
 // The CLI is a second process, and the harness a third. Ctrl-C and a closed terminal signal
-// all of them. `kill <launcher>` signals only this one, so it is passed on (#352), but only
-// when the CLI has not said that it got the signal too: a harness must not see it twice.
+// all of them. `kill <launcher>` signals only this one, so it is passed on (#352), but not when
+// the CLI has said that it got the signal too, so that a harness does not see one Ctrl-C twice.
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { createRequire } from "node:module";
@@ -25,15 +25,10 @@ export function runCli(name, binUrl) {
     process.exit(1);
   }
 
-  const child = spawn(process.execPath, ["--import", loader, cli, ...process.argv.slice(2)], {
-    stdio: ["inherit", "inherit", "inherit", "ipc"],
-  });
+  let child;
   let holding = false; // a session exists: the CLI handles signals and cleans up
   const caught = {}; // when the CLI last got each signal itself
-  child.on("message", (message) => {
-    if (typeof message?.holding === "boolean") holding = message.holding;
-    if (message?.caught) caught[message.caught] = Date.now();
-  });
+  // Before the start: a signal while spawn() runs would otherwise end this process alone.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => {
       const at = Date.now();
@@ -44,6 +39,14 @@ export function runCli(name, binUrl) {
       }, OWN_SIGNAL_MS);
     });
   }
+
+  child = spawn(process.execPath, ["--import", loader, cli, ...process.argv.slice(2)], {
+    stdio: ["inherit", "inherit", "inherit", "ipc"],
+  });
+  child.on("message", (message) => {
+    if (typeof message?.holding === "boolean") holding = message.holding;
+    if (message?.caught) caught[message.caught] = Date.now();
+  });
   child.on("error", (error) => {
     process.stderr.write(`${name}: could not start: ${error.message}\n`);
     process.exit(1);

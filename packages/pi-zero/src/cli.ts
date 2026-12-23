@@ -214,8 +214,8 @@ function* steps(argv: string[]): Steps<number> {
   }
 
   // Real launch: materialize the (currently always empty) fsPlan into a fresh
-  // temp dir, spawn pi, then remove it once pi exits (spawnSync is
-  // synchronous). Nothing touches the user's real pi config (P3).
+  // temp dir, spawn pi, then remove it once pi exits (the launch step
+  // waits for it). Nothing touches the user's real pi config (P3).
   // A signal must neither leave the session dir behind nor be followed by a launch (#33).
   const signals = holdSignals();
   const sessionDir = mkdtempSync(join(tmpdir(), "pi-zero-"));

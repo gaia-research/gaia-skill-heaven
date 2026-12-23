@@ -11,6 +11,9 @@
 import { constants } from "node:os";
 import type { ChildProcess, SpawnSyncReturns } from "node:child_process";
 
+/** A SIGTERM can reach the CLI and miss the harness, as with `pkill -f <door>`. A harness still running after this is told. */
+const RETELL_MS = 10_000;
+
 const HELD = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 type Held = (typeof HELD)[number];
 
@@ -49,10 +52,11 @@ export interface HeldSignals {
 
 export function holdSignals(): HeldSignals {
   let first: number | null = null;
-  // The whole group was signalled, the harness included: only tell bin/run-cli.mjs.
+  // Usually the whole group was signalled, the harness included: only tell bin/run-cli.mjs.
   const listener = (name: NodeJS.Signals, number: number): void => {
     first ??= 128 + number;
     report({ caught: name });
+    if (name === "SIGTERM") setTimeout(() => running?.kill(name), RETELL_MS).unref();
   };
   // Only the launcher was signalled: bin/run-cli.mjs asks for it to be passed on.
   const onMessage = (message: unknown): void => {
@@ -61,14 +65,21 @@ export function holdSignals(): HeldSignals {
     first ??= 128 + constants.signals[signal];
     running?.kill(signal);
   };
+  // The launcher is gone without a word, as after `kill -9`: nothing waits for the harness now.
+  const onDisconnect = (): void => {
+    first ??= 128 + constants.signals.SIGTERM;
+    running?.kill("SIGTERM");
+  };
   for (const signal of HELD) process.on(signal, listener);
   process.on("message", onMessage);
+  process.on("disconnect", onDisconnect);
   report({ holding: true });
   return {
     caught: () => first,
     release: () => {
       for (const signal of HELD) process.removeListener(signal, listener);
       process.removeListener("message", onMessage);
+      process.removeListener("disconnect", onDisconnect);
       report({ holding: false });
     },
   };

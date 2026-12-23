@@ -383,7 +383,7 @@ function* steps(argv: string[], opts: RunOptions = {}): Steps<number> {
   }
 
   // Real launch: materialize the fsPlan and write manifest + settings into a
-  // fresh temp dir, then remove it once claude exits (spawnSync is synchronous).
+  // fresh temp dir, then remove it once claude exits (the launch step waits for it).
   // Nothing touches ~/.claude and no skill source is mutated — copyDir reads the
   // source and writes the session copy (P3). Nothing is left behind.
   // A signal must neither leave the session dir behind nor be followed by a launch (#33).
