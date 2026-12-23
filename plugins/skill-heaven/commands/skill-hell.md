@@ -1,5 +1,6 @@
 ---
 description: "Explore band reference: model-led discovery at high|xhigh|max."
+disable-model-invocation: true
 allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon
 ---
 

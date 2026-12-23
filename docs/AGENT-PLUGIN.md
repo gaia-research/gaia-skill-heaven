@@ -89,6 +89,11 @@ agent suggest (contract below).
 cannot be observed to expire, so the lifetime is the rest of the conversation, or
 until the user picks another rung or the cut.
 
+Claude Code can also let the *model* run a plugin command, through its `Skill` tool.
+All five commands therefore carry `disable-model-invocation: true`: that call is
+refused with "Ask the user to run it", and typing the command works as before
+(checked on 2.1.318, 2.1.352 and 2.1.357, 2026-12-23).
+
 | State | What the agent may do | Surface |
 |---|---|---|
 | **Hell armed** (`/skill-hell`, `high`·`xhigh`·`max`) | discover relevant skills, safety-check them before use, and summon and use appropriate ones without a separate request per skill; avoid redundant summons | `hell` |

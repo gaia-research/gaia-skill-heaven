@@ -1,5 +1,6 @@
 ---
 description: "Converge band reference: human-led discovery at low|med."
+disable-model-invocation: true
 allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon
 ---
 

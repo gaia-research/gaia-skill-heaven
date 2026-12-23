@@ -80,6 +80,13 @@ describe.each(SURFACES)("$file", ({ file, mode }) => {
     );
   });
 
+  // Arming is permission the user gives by typing the command. Without this key
+  // Claude Code lets the model run the command through its Skill tool, and the
+  // output then tells it "Hell armed by your command" (#211).
+  it("can be run by the user only, never by the model", () => {
+    expect(fm["disable-model-invocation"]).toBe("true");
+  });
+
   it("lists both install names for exactly the tools it pre-approves, and no others (D-068)", () => {
     const grants = fm["allowed-tools"].split(",").map((t) => t.trim());
     const mcp = grants.filter((t) => t.startsWith("mcp__")).sort();
