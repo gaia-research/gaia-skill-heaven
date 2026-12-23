@@ -71,6 +71,7 @@ export {
 // materialize(fsPlan, theirSessionDir) and spawn themselves.
 export { materialize } from "./exec.js";
 // Doors launch the harness through this so a Windows `.cmd` shim is found (#41).
+export { liveRungHelp, liveRungRoute, type LiveCommand, type LiveRungs } from "./live-rung.js";
 export { harnessInvocation, prepareHarness, spawnHarnessSync, type HarnessInvocation } from "./spawn.js";
 export { harnessStatus, holdSignals, runSteps, runStepsSync, type HarnessLaunch, type HeldSignals, type Steps } from "./signals.js";
 export { tokenize, makeListingLine, readFrontmatter, contentSha256, type TokenizerId } from "./vendor/census-pure.js";

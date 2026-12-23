@@ -57,10 +57,10 @@ describe("assertLevelAllowed", () => {
   // posture. So this guard is a REDIRECT, and it must not read as a gate.
   it("redirects every summon-line rung to the command that arms it, never as a gate", () => {
     for (const [level, arm] of [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "/skill-heaven:skill-hell high"],
+      ["xhigh", "/skill-heaven:skill-hell xhigh"],
+      ["max", "/skill-heaven:skill-hell max"],
+      ["ultra", "/skill-heaven:skill-ultra"],
     ] as const) {
       let message = "";
       try {

@@ -142,9 +142,10 @@ packages/<name>-heaven/
 
 `src/cli.ts` supports: `--posture floor|product-floor|curated|native`,
 `--level off|low|med` (`med` maps to native; the summon-line rungs
-`high|xhigh|max|ultra` route users to `/skill-hell <rung>` or `/skill-ultra` —
-a redirect, never a gate, and **match an existing door's wording and exit code
-exactly**), `--skill <path>` repeatable, `--model`, `--print`, and `--`
+`high|xhigh|max|ultra` route users to the in-session command: a redirect, never a
+gate, exit code 2. Declare the door's `LIVE_RUNGS` and let `liveRungRoute()` word
+it. Type the command into the real interface first: Claude Code needs
+`/skill-heaven:`, Codex `$skill-heaven:`), `--skill <path>` repeatable, `--model`, `--print`, and `--`
 passthrough.
 
 The compile route goes in `packages/core/src/compile.ts`: add the harness to `HARNESSES`, add a

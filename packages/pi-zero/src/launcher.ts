@@ -20,6 +20,8 @@ import {
   type FsOp,
   type Posture,
   type ResolvedSkill,
+  liveRungRoute,
+  type LiveRungs,
 } from "skill-zero";
 
 // The rungs that are armed LIVE, in-session, and have no boot-posture mapping.
@@ -29,15 +31,19 @@ import {
 // /skill-ultra own the additive summon line.
 export const SUMMON_ONLY: ReadonlySet<string> = new Set(SUMMON_ONLY_LEVELS);
 
+/** The commands behind the live rungs, as this launcher's sessions have them (#343). */
+export const LIVE_RUNGS: LiveRungs = {
+  door: "pi-zero",
+  harness: "Pi",
+  cli: "pi",
+  prefix: "/",
+  adds: ["skill-hell"],
+  at: ["zero", "low", "med"],
+};
+
 /** A summon-line rung is not a boot posture. This is a redirect, not a gate. */
 export function assertLevelAllowed(level: string | undefined): void {
-  if (level && SUMMON_ONLY.has(level)) {
-    const arm = level === "ultra" ? "/skill-ultra" : `/skill-hell ${level}`;
-    throw new Error(
-      `level "${level}" is a live summon rung, not a boot posture. ` +
-        `Launch pi-zero at zero|low|med, then select it in-session with ${arm}.`,
-    );
-  }
+  if (level && SUMMON_ONLY.has(level)) throw new Error(liveRungRoute(LIVE_RUNGS, level));
 }
 
 /** Resolve a --level alias (off/low) to its posture, or undefined if the value

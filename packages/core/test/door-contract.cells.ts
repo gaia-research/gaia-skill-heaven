@@ -183,8 +183,9 @@ async function mcp(sb: Sandbox, server: McpServer, env: NodeJS.ProcessEnv, metho
   }
 }
 
-/** Load the mounted extension against a recording host. */
-async function loadPiExtension(path: string) {
+/** Load the mounted extension against a recording host whose session already has `present`. */
+async function loadPiExtension(path: string, present: string[] = []) {
+  const started: Array<(event: unknown, ctx: unknown) => void> = [];
   const commands = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
   const tools: string[] = [];
   const output: string[] = [];
@@ -192,15 +193,20 @@ async function loadPiExtension(path: string) {
     registerCommand: (name: string, spec: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, spec.handler),
     registerTool: (spec: { name: string }) => tools.push(spec.name),
     registerEntryRenderer: () => {},
-    on: () => {},
+    getCommands: () => [...present, ...commands.keys()].map((name) => ({ name })),
+    on: (event: string, handler: (event: unknown, ctx: unknown) => void) => {
+      if (event === "session_start") started.push(handler);
+    },
     appendEntry: (_type: string, data: { content: string }) => output.push(data.content),
   };
   const ctx = {
     getSystemPromptOptions: () => ({ skills: [] }),
+    sessionManager: { getBranch: () => [] },
     ui: { setWidget: () => {}, notify: (message: string) => output.push(message) },
   };
   const mod = (await import(pathToFileURL(path).href)) as { default: (pi: unknown) => void };
   mod.default(host);
+  for (const handler of started) handler({ reason: "startup" }, ctx);
   return {
     commands,
     tools,
@@ -222,6 +228,8 @@ const commandsMounted: Check = async (sb, door) => {
   if (spec.kind === "pi-extension") {
     const ext = await loadPiExtension(after(plan.argv, "--extension"));
     expect([...ext.commands.keys()].sort()).toEqual(expected);
+    // With the plugin installed too, its copies win: Pi renames both when a name is taken twice.
+    expect([...(await loadPiExtension(after(plan.argv, "--extension"), expected)).commands.keys()]).toEqual([]);
     for (const name of expected) expect((await ext.run(name)).length, `/${name} printed nothing`).toBeGreaterThan(0);
     return;
   }
