@@ -170,7 +170,8 @@ function hostRows(argv: readonly string[]): HostRow[] | null {
     return Array.isArray(rows) ? rows : null;
   } catch { return null; }
 }
-function canonicalPath(path: string): string { try { return realpathSync(path); } catch { return resolve(path); } }
+// `.native` expands Windows 8.3 names: register and uninstall can spell one folder two ways.
+function canonicalPath(path: string): string { try { return realpathSync.native(path); } catch { return resolve(path); } }
 /** The local directory a marketplace entry is read from, if it is one. */
 function marketplacePath(row: HostRow): string | undefined {
   return row.path ?? (row.marketplaceSource?.sourceType === "local" ? row.marketplaceSource.source : undefined);

@@ -657,7 +657,7 @@ function hostRows(argv) {
 }
 function canonicalPath(path) {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return resolve(path);
   }
