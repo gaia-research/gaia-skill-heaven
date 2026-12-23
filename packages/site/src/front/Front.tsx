@@ -430,7 +430,7 @@ export function Front() {
       if (say) {
         const [, high] = picture()
         const ends = [...parts[at]!.querySelectorAll('[data-flip]')].map((e) => e.getBoundingClientRect().bottom)
-        stage.current?.tide(1 - (say.getBoundingClientRect().top - 26) / high, 1 - (Math.max(...ends) + 22) / high, at)
+        stage.current?.tide(1 - (say.getBoundingClientRect().top + (at === 0 ? 4 : -26)) / high, 1 - (Math.max(...ends) + 22) / high, at)
       } else stage.current?.tide(0, 0, at)
       // the bar takes a ground of its own while text runs under it
       root.current?.toggleAttribute('data-under', [...root.current.querySelectorAll('main [data-flip], .foot__say')].some((e) => {

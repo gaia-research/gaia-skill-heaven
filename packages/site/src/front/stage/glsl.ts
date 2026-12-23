@@ -403,7 +403,7 @@ void main(){
 export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
 uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe; uniform float uVeil;
-uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimOpen, uLift, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
+uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimOpen, uScrimEnd, uLift, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
 uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt, uFaceAt;
 void main(){
@@ -459,7 +459,7 @@ void main(){
     float fade = max(uScrimFade, .002), low = 1. - ss(uScrim, uScrim + fade, vUv.y);
     // when the text has covered her the ground opens again below it, down to the strip the page always stands on
     low *= mix(1., 1. - ss(uScrimRest, uScrimRest + fade, vUv.y), uScrimOpen);
-    low = max(low, ss(1. - fade, 1., uv.y) * ss(0., .05, uLift));
+    low = max(low, max(ss(1. - fade, 1., uv.y) * ss(0., .05, uLift), ss(uScrimEnd - fade, uScrimEnd, vUv.y) * step(.001, uScrimEnd)));
     c.rgb = mix(c.rgb, paper, low * step(.001, uScrim + uScrimFade));
     float high = ss(1. - max(uScrimTop, .001), 1., vUv.y);
     c.rgb = mix(c.rgb, paper, high * .55 * step(.001, uScrimTop));

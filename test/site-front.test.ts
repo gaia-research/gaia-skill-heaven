@@ -150,6 +150,30 @@ describe("the line", () => {
     }
   });
 
+  it("never leaves a phone half empty: she stands above a text or below it, and changes place only once on the way", async () => {
+    const { ground } = await load<{ ground(share: number, free: number, under?: boolean): { open: number; low: number; end: number; under: boolean } }>("stage/math.ts");
+    const dock = 0.14;
+    for (let tall = 0.25; tall <= 2; tall += 0.05) {
+      let under = false;
+      let changes = 0;
+      for (let share = 0.2; share <= 1 + tall; share += 0.005) {
+        const free = share - tall;
+        const g = ground(share, free, under);
+        if (g.under !== under) changes += 1;
+        under = g.under;
+        // the last line never stands on the picture
+        expect(g.end, `the dark under a text of ${tall.toFixed(2)} screens`).toBeCloseTo(g.under ? Math.min(1, free) : 0, 6);
+        // the dark below the last line, down to the line of the page, and how much of her is seen above or below the text
+        const dark = Math.max(0, Math.min(1, free) - dock) * (1 - g.open);
+        const seen = g.under ? Math.max(0, Math.min(1, free) - dock) * g.open : Math.max(0, 1 - share);
+        const at = `a text of ${tall.toFixed(2)} screens, begun at ${share.toFixed(3)}`;
+        expect(dark, at).toBeLessThan(0.36);
+        if (dark > 0.16) expect(seen, at).toBeGreaterThan(0.1);
+      }
+      expect(changes, `a text of ${tall.toFixed(2)} screens`).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("shows the painted sword only with her pictures, and draws it in code without them", () => {
     const line = code("src/front/EntropyLine.tsx");
     expect(line).toMatch(/import\.meta\.glob[^\n]+pack-v6\/line/);

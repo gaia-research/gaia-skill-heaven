@@ -2,7 +2,7 @@ import type { RungId, SurfaceId } from '../../product'
 import { BLUR_FS, BRIGHT_FS, FIGURE_FS, FIGURE_VS, FINAL_FS, FULL_VS, GROUND_FS, RIFT_FS, SLASH_FS } from './glsl'
 import { copy, drop, program, target, texture, upload, type GL, type Program, type Target } from './gl'
 import { FLOATS, Glass, PILLARS, fillShot } from './glass'
-import { approach, clamp, cross, lerp, normalize, outQuart, smooth, springStep, sub, type Quat, type Vec3 } from './math'
+import { approach, clamp, cross, ground, lerp, normalize, outQuart, smooth, springStep, sub, type Quat, type Vec3 } from './math'
 import { Reel, type ReelData } from './reel'
 import { MAX_PIECES, Pile, Room, wordPlace, type Air, type Sweep, type Word } from './room'
 import { STAGE, add, dot, lineOf, mixCamera, onto, project, restCamera, rotate, sees, type Camera, type Place } from './space'
@@ -232,7 +232,7 @@ export class Stage {
   private sharp: 'no' | 'yes' | 'never' = 'no'
   private tideAt = 0
   /** on a phone: how far she has come back behind the last line of a text, how low the picture hangs to follow it, and what is left of an earlier place */
-  private back = { open: 0, low: 0, slip: 0, scene: 0 }
+  private back = { open: 0, low: 0, end: 0, under: false, slip: 0, scene: 0 }
   /** the door of light, pushed a little further by a hand on its way to it */
   private gap = { now: 0, want: 0 }
   private lost = 0
@@ -753,18 +753,19 @@ export class Stage {
   }
 
   /**
-   * On a phone the dark rises with the type. When the type has covered her she comes back behind its last line, face
-   * first, and rises with it: `share` and `free` are the places, from the bottom of the picture, at which the text on
-   * the screen begins and at which it has ended. Not eased, so it stays locked to the scroll; only a change of scene,
-   * which measures from another text, lets the picture glide from where it was.
+   * Where the text on a phone begins and ends (see `ground` in math.ts). Not eased, so it stays locked to the scroll.
+   * Only a change of scene, which measures from another text, and falling past a short one let the picture glide from
+   * where it was.
    */
   tide(share: number, free = 0, scene = 0): void {
     const { back } = this
     const was = back.low + back.slip
     this.tideAt = clamp(share)
-    back.open = free > 0 ? smooth(0.94, 1.05, share) : 0
-    back.low = back.open > 0 ? 1 - clamp(free) : 0
-    if (scene !== back.scene) back.slip = was - back.low
+    const { under } = back
+    Object.assign(back, ground(share, free, under && scene === back.scene))
+    // where her eyes are the picture they keep to the middle of whatever room the text leaves, above it and then below
+    if (this.want.eyes) back.low = (back.under ? 1 - clamp(free) + 0.84 : 0.08 + 1 - clamp(share, 0.34)) / 2 - this.want.y
+    if (scene !== back.scene || (back.under !== under && (back.open % 1 === 0 || this.want.eyes))) back.slip = was - back.low
     back.scene = scene
   }
 
@@ -1340,6 +1341,7 @@ export class Stage {
     f.f('uScrim', Math.max(v.scrim, this.tideAt) * type)
     f.f('uScrimRest', v.scrim * type)
     f.f('uScrimOpen', this.back.open)
+    f.f('uScrimEnd', this.back.end * type)
     f.f('uLift', (this.back.low + this.back.slip) * type)
     f.f('uScrimFade', v.scrimFade * type)
     f.f('uScrimTop', v.scrimTop * type)

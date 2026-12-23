@@ -68,3 +68,23 @@ export function mixQuat(a: Quat, b: Quat, t: number): Quat {
   const l = Math.hypot(q[0]!, q[1]!, q[2]!, q[3]!) || 1
   return [q[0]! / l, q[1]! / l, q[2]! / l, q[3]! / l]
 }
+
+/** A text of more than this share of the screen covers her; past a shorter one she moves. */
+const LONG = 0.72
+
+/**
+ * On a phone the dark rises with the type. `share` and `free` are the places, from the bottom of the picture, at which
+ * the text on the screen begins and at which it has ended; `under`: she is already below it. A long text covers her, and
+ * once its first line has left she comes back behind the last one (`open`), the picture hung lower by `low`, so that her
+ * face is first. A short one she falls past, as soon as there is hardly any room left above it. No screen is half empty.
+ * From `end` upwards the dark stays with the text, wherever the picture is on its way.
+ */
+export function ground(share: number, free: number, under = false): { open: number; low: number; end: number; under: boolean } {
+  const tall = share - free
+  const above = { open: 0, low: 0, end: 0, under: false }
+  if (free <= 0) return above
+  const below = (open: number) => (open > 0 ? { open, low: 1 - clamp(free), end: clamp(free), under: true } : above)
+  if (tall >= LONG) return below(smooth(0.94, 1.05, share))
+  // a little later on the way down than on the way back, so that she never hesitates between two places
+  return below(free > clamp(0.86 - tall, 0.18, 0.48) - (under ? 0.05 : 0) ? 1 : 0)
+}
