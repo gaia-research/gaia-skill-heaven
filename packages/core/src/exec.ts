@@ -5,7 +5,7 @@
 // Ctrl-C, SIGTERM or a closed terminal also delete it (#344).
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { CompileResult, FsOp } from "./compile.js";
 import { holdSignals } from "./signals.js";
@@ -17,7 +17,7 @@ export interface ExecResult {
   wallClockMs: number;
   sessionDir: string;
   keptTemp: boolean;
-  /** A signal arrived before or during the run: `status` is 128 + its number, and the run is not a result. */
+  /** A signal reached the driver or ended the harness: `status` is 128 + its number, and the run is not a result. */
   interrupted: boolean;
 }
 
@@ -79,9 +79,10 @@ export function* execSteps(compiled: CompileResult, opts: { keepTemp?: boolean }
     const t0 = Date.now();
     const res = launch();
     const wallClockMs = Date.now() - t0;
-    // The harness got the signal too, so its output may be partial: never record it.
+    // The output may be partial, whoever got the signal (an out-of-memory kill hits
+    // only the harness), so it is never recorded.
     yield;
-    const late = signals.caught();
+    const late = signals.caught() ?? (res.signal ? 128 + constants.signals[res.signal] : null);
     if (late !== null) return interrupted(late, wallClockMs);
     if (res.error) throw res.error;
     return {

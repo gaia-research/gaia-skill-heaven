@@ -719,7 +719,7 @@ describe("refusal honesty (KC6)", () => {
     // the door still exists to print it (KC6) — and --print's JSON exposes
     // the same fact through `notes`, checked below without spawning anything.
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.ts"), "utf-8");
-    const noteRefIdx = src.lastIndexOf("CURATED_DOOR_ABSENCE_NOTE");
+    const noteRefIdx = src.indexOf("process.stderr.write(`${CURATED_DOOR_ABSENCE_NOTE}");
     const spawnIdx = src.indexOf("= launch();");
     expect(noteRefIdx).toBeGreaterThan(-1);
     expect(spawnIdx).toBeGreaterThan(-1);
