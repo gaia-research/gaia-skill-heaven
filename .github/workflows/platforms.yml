@@ -50,15 +50,14 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
-      # On Windows two files are left out, both owned elsewhere and both needing
-      # a POSIX host as written: door-contract.test.ts installs its stub
-      # harnesses as shebang scripts (Windows door launches are covered by
-      # test/platform-door-launch.test.ts), and hermetic-session-env.test.ts
-      # reaps POSIX process groups and requires its nested suites to skip nothing.
+      # On Windows one file is left out: hermetic-session-env.test.ts reaps POSIX
+      # process groups and requires its nested suites to skip nothing.
+      # door-contract.test.ts skips itself there (its stubs are shebang scripts);
+      # test/platform-door-launch.test.ts covers Windows door launches.
       - name: Full test suite
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
-            npm test -- --exclude packages/core/test/door-contract.test.ts --exclude packages/skill-summon/test/hermetic-session-env.test.ts
+            npm test -- --exclude packages/skill-summon/test/hermetic-session-env.test.ts
           else
             npm test
           fi

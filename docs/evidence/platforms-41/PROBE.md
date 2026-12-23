@@ -72,22 +72,32 @@ A harness installed as a hand-written `.cmd` or `.bat` is not started (explicit 
 From PowerShell, an argument with a cmd metacharacter and **no space** is interpreted by
 `cmd.exe` before any Skill Heaven code runs.
 
+## Door contract on macOS
+
+The first macOS run of the door contract, at `d3de426`, failed one of 2471 tests:
+`agy-zero` `signal-cleans-session`, waiting for the stub harness to finish on SIGTERM. The
+stub was at fault, not the door: it reported ready and then ran `sleep 30 & wait`, and bash
+3.2 (macOS's `/bin/sh`) can lose a signal that lands just before `wait`. That snippet alone,
+with bash 3.2.57 on Linux, lost the signal in 11 of 2600 runs, and in 28 of 915 in a
+reviewer's separate test. The stub now polls a flag: 0 of 2600. A door that ignores the
+signal still fails the cell. That this is what happened on the runner is inferred.
+
 ## Every platform skip and exclusion
 
 macOS (27 skipped): the 18 Windows-shell cells of the door launch test, `windows-installer` 1,
 one confinement-availability test, and `zombie-owner` 7 (Linux-only, arrived from `main`).
 
-Windows, excluded by the workflow (whole files, both owned by other work):
+Windows, excluded by the workflow (whole file):
 
 | File | Reason |
 |---|---|
-| `packages/core/test/door-contract.test.ts` | Stub harnesses are shebang scripts, which Windows cannot run; its matrix comparison therefore differs. Needs `.cmd` stubs. |
 | `packages/skill-summon/test/hermetic-session-env.test.ts` | Two cells fail: a nested run of three session suites that requires zero skips, and POSIX descendant reaping. |
 
 Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 
 | Tests | Count | Reason |
 |---|---|---|
+| `door-contract` | 126 | Stub harnesses are shebang scripts, which Windows cannot run. Needs `.cmd` stubs |
 | `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
 | `install-profiles` 29, `installer-epilogue` 7, `installer-onboarding` 7, `agent-plugin-installer` 1, `compat-check-cleanup` 1 | 45 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
 | `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |

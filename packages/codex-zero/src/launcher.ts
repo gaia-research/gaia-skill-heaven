@@ -124,9 +124,6 @@ setTimeout(() => child.stdin.end(), 3000);
 
 function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
   const requestPath = join(home, ".skill-list-request.jsonl");
-  // The plan only creates CODEX_HOME when it has something to copy into it: a
-  // user with no ~/.codex/auth.json and no curated skill would have none.
-  mkdirSync(home, { recursive: true });
   const request = [
     {
       method: "initialize",
