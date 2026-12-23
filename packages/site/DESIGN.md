@@ -118,7 +118,8 @@ WebGL2 without a scene library (`src/front/stage/`).
    column, and she keeps the upper half.
 4. **Five scenes** (summon, converge, explore, ultra, zero): one thought each,
    type on one side, her on the other. On phones the ground rises with the type,
-   so nothing is read across her face.
+   so nothing is read across her face, and sinks again behind it: between two
+   scenes she fills the screen, and the change of state is seen on a full picture.
 5. **The door**: what is behind it, then the document.
 
 ### Motion and its absence
