@@ -121,31 +121,47 @@ Not fixed:
 
 ## D1 to D3 after the fix
 
-Claude Code 2.1.318, 2.1.352 and 2.1.357, throwaway `HOME`, the real `install-agent-plugin.sh`
-with `--register`. Same result on all three:
+Run at `5dfacc6` on Linux, throwaway `HOME`, the real `install-agent-plugin.sh` with `--register`.
+Claude Code 2.1.318, 2.1.352 and 2.1.357, same result on all three:
 
-| Step | `zero_cuts`, `skill_url`, `session_context` | Bytes loaded |
+| Step | `zero_cuts`, `skill_url`, `session_context` | Core bytes loaded |
 |---|---|---|
 | Re-run, same version | kept | new |
 | Re-run, raised version (fixture) | kept | new, version `0.1.9` |
 | Core + Console to Core (console turned off), re-run | kept | new |
 | Core to Core + Console | kept, console on | new |
+| Full to Core with the console already turned off by hand | kept | |
 | Uninstall | removed with the plugins | marketplace gone; unrelated marketplace and plugin stay |
-| Uninstall after registering over a git marketplace of the same name | | the git source is registered again |
+| Uninstall after registering over a git marketplace of the same name | | the git source is registered again; the plugin installed from it is removed |
 
-What the host commands do, same on all three:
+A source pinned as `….git#rel` or `owner/repo@rel` comes back with its ref (2.1.318 and 2.1.357).
 
-- `marketplace update` + `plugin update` keeps options. A directory marketplace is read in place,
-  so it delivers with an unchanged version too.
+What the host commands do:
+
+- `plugin update` keeps options. A directory marketplace is read in place, so it delivers with an
+  unchanged version too.
 - `plugin uninstall` deletes options, with or without `--keep-data`. So does `marketplace remove`.
-- `disable` keeps them; it exits 1 on an already disabled plugin, so the installer runs `install`
-  (re-enables, keeps options) first.
+- `disable` keeps them, and works after the marketplace stops listing the plugin (`install` does
+  not). It exits 1 on an already disabled plugin; the installer then confirms with `plugin list`.
+
+Operations the previous installer (`origin/main` at `856bbec`) left unfinished, one injected failure
+per step: Core update (3 steps), Core + Console update (6), both switches, and registration (2). On
+all three Claude versions the new installer's re-run finished each one, and its
+`--uninstall --register` left no plugin and no marketplace. A plugin removed by hand is put back by
+a re-run and does not block uninstall. A killed process (a `pending` step) is covered by unit tests
+only.
 
 codex 0.179.0: Core and Core + Console, install, re-run, uninstall, with an unrelated plugin:
-`codex plugin list` exits 0 and lists it; only its marketplace remains.
+`codex plugin list` exits 0 and lists it. On 0.166.0 and 0.179.0, with an unrelated local marketplace
+whose folder is gone, `marketplace list` exits 1: the uninstall exits 1 and keeps the folder, and
+finishes once that marketplace is removed.
 
-grok 1.0.116 and hermes 1.0.8: old installed, new staged without `--register`, then the printed
-command exactly as written in the compat table: the host's copy is new.
+Full to Core without `--register`: the printed console commands, run after Core is staged, exit 0 on
+codex, pi, grok, hermes, agy and claude.
+
+grok 1.0.116 and hermes 1.0.8 (run before the later installer changes; these commands did not
+change): old installed, new staged without `--register`, then the printed command exactly as written
+in the compat table: the host's copy is new.
 
 ## hermes install route
 
@@ -186,10 +202,8 @@ A Gemini API key would also sign in, but is a separately billed credential and w
 
 ## Limits
 
-- The lifecycle matrix ran claude 2.1.357 only; D1 to D3 verification names its own versions.
+- The lifecycle matrix ran claude 2.1.357 only, before the fixes; D1 to D3 names its own versions.
 - The grok and hermes commands are the POSIX form for the default install folder, and cover the
   Core piece. They were not run on Windows.
-- An install whose profile switch was left unfinished by the previous installer is refused
-  ("operation contract changed") on Claude Code, because the steps differ.
 - Claude's marketplace auto-update setting was not probed.
 - Windows and macOS were not run.
