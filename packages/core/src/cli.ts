@@ -14,7 +14,7 @@ import {
 import { dirname, join } from "node:path";
 import { compile, DEFAULT_CLAUDE_MECHANISM, HARNESSES, LEVEL_ALIASES, MECHANISMS, POSTURE_ALIASES, POSTURES, SUMMON_ONLY_LEVELS, floorOf, type CompileInput, type Harness, type Mechanism, type Posture } from "./compile.js";
 import { execSteps, harnessVersion } from "./exec.js";
-import { runSteps, runStepsSync } from "./signals.js";
+import { runSteps, runStepsSync, type Steps } from "./signals.js";
 import { assembleRecord, type RecordOpts } from "./record.js";
 import { resolveSkill, type ResolvedSkill } from "./skills.js";
 import { contentSha256 } from "./vendor/census-pure.js";
@@ -321,7 +321,7 @@ export function main(argv: string[]): number {
   return runStepsSync(steps(argv));
 }
 
-function* steps(argv: string[]): Generator<void, number> {
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
   if (args.steeringVerify !== undefined) {
     const verification = verifySteeringRecord(JSON.parse(readFileSync(args.steeringVerify, "utf8")) as unknown);

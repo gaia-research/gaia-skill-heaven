@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, LEVEL_ALIASES, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, LEVEL_ALIASES, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
 import { LIVE_RUNGS, CURATED_DOOR_ABSENCE_NOTE, planLaunch } from "./launcher.js";
 import { CLI_PERMISSION_MODES } from "./permissions.js";
 import { CLAUDE_TOOL_FLAGS, resolveToolPolicy, TOOL_PRESETS, ToolPolicyError, type ToolPolicy } from "./tools.js";
@@ -225,8 +225,8 @@ export interface RunOptions {
   home?: string;
 }
 
-/** The launch, yielding once just before the harness starts so a pending signal can be seen. */
-function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> {
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[], opts: RunOptions = {}): Steps<number> {
   let args;
   try {
     args = parseArgs(argv);
@@ -378,7 +378,7 @@ function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> 
   }
 
   // Real launch: materialize the fsPlan and write manifest + settings into a
-  // fresh temp dir, then remove it once claude exits (spawnSync is synchronous).
+  // fresh temp dir, then remove it once claude exits (the launch step waits for it).
   // Nothing touches ~/.claude and no skill source is mutated — copyDir reads the
   // source and writes the session copy (P3). Nothing is left behind.
   // A signal must neither leave the session dir behind nor be followed by a launch (#33).
@@ -445,7 +445,7 @@ function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> 
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const r = launch();
+    const r = (yield launch)!;
     if (r.error) {
       const err = r.error as NodeJS.ErrnoException;
       if (err.code === "ENOENT") {
@@ -455,7 +455,7 @@ function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> 
       process.stderr.write(`claude-zero: failed to launch claude: ${err.message}\n`);
       return 1;
     }
-    return r.status ?? 1;
+    return harnessStatus(r);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
     signals.release();

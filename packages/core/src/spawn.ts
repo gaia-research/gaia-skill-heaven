@@ -8,9 +8,10 @@
 // ever reaches cmd.exe, whose quoting rules differ from every other program's.
 // Elsewhere it is a pass-through.
 
-import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
+import { spawn, spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { win32 } from "node:path";
+import { setRunningHarness, type HarnessLaunch, type HarnessResult } from "./signals.js";
 
 export interface HarnessInvocation {
   command: string;
@@ -145,14 +146,65 @@ export function prepareHarness(
   command: string,
   args: string[],
   options: SpawnSyncOptions = {},
-): () => SpawnSyncReturns<string | Buffer> {
+): HarnessLaunch {
   let call: HarnessInvocation;
   try {
     call = harnessInvocation(command, args, { env: options.env ?? process.env });
   } catch (error) {
-    return () => ({ pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error: error as Error });
+    const failed = notStarted(error as Error);
+    return Object.assign(() => failed, { run: async () => failed });
   }
-  return () => spawnSync(call.command, call.args, options);
+  return Object.assign(() => spawnSync(call.command, call.args, options), { run: () => runHarness(call, options) });
+}
+
+const notStarted = (error: Error): HarnessResult => ({ pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error });
+
+/** `spawnSync` for the options a launch uses (stdio, env, encoding, maxBuffer), without blocking. */
+function runHarness(call: HarnessInvocation, options: SpawnSyncOptions): Promise<HarnessResult> {
+  return new Promise((resolve) => {
+    const { encoding, maxBuffer = 1024 * 1024, ...rest } = options;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(call.command, call.args, rest);
+    } catch (error) {
+      resolve(notStarted(error as Error));
+      return;
+    }
+    setRunningHarness(child);
+    let failure: Error | undefined;
+    const collect = (stream: NodeJS.ReadableStream | null): (() => string | Buffer) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      stream?.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size <= maxBuffer) chunks.push(chunk);
+        else if (!failure) {
+          failure = Object.assign(new Error(`${call.command} wrote more than ${maxBuffer} bytes (ENOBUFS)`), { code: "ENOBUFS" });
+          child.kill("SIGTERM");
+        }
+      });
+      return () => {
+        const all = Buffer.concat(chunks);
+        return encoding && encoding !== "buffer" ? all.toString(encoding) : all;
+      };
+    };
+    const stdout = collect(child.stdout);
+    const stderr = collect(child.stderr);
+    const finish = (status: number | null, signal: NodeJS.Signals | null): void => {
+      setRunningHarness(null);
+      const [out, err] = [stdout(), stderr()];
+      resolve({ pid: child.pid ?? 0, output: [null, out, err], stdout: out, stderr: err, status, signal, ...(failure ? { error: failure } : {}) });
+    };
+    child.on("error", (error) => {
+      // After a start, "error" means a signal could not be sent; the run goes on.
+      if (child.pid !== undefined) return;
+      failure = error;
+      finish(null, null);
+    });
+    child.on("close", (status, signal) => {
+      if (child.pid !== undefined) finish(status, signal);
+    });
+  });
 }
 
 /** `spawnSync` for a harness found on the user's PATH. */
