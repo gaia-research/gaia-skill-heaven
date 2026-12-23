@@ -750,6 +750,53 @@ const groups = {
     }
   },
 
+  async 'every text to its end'() {
+    for (const [w, h, touch] of [[1440, 900], [1366, 650], [1024, 768], [844, 390, true], [768, 1024, true], [390, 844, true], [360, 640, true]]) {
+      // the layout is the same with less motion, and the walk is quicker
+      const v = await visit({ size: { width: w, height: h }, touch: !!touch, reduced: true })
+      await v.until({ phase: 'open' })
+      const lost = []
+      for (const id of ['summon', 'converge', 'explore', 'ultra', 'zero', 'door']) {
+        const never = await v.page.evaluate(async (id) => {
+          const scene = document.getElementById(id)
+          const line = document.querySelector('.dock .line').getBoundingClientRect().top
+          const bar = document.querySelector('.bar').getBoundingClientRect().bottom
+          const texts = [...scene.querySelectorAll('[data-flip]')]
+          const seen = new Set()
+          const top = scrollY + scene.getBoundingClientRect().top
+          for (let y = top - innerHeight * 0.5; y <= top + scene.offsetHeight; y += innerHeight * 0.08) {
+            window.scrollTo({ top: y, behavior: 'instant' })
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+            if (document.querySelector('.fall').dataset.at !== id) continue
+            texts.forEach((t, i) => {
+              const { bottom } = t.lastElementChild.getBoundingClientRect()
+              if (bottom > bar && bottom <= line + 2) seen.add(i)
+            })
+          }
+          return texts.length - seen.size
+        }, id)
+        if (never) lost.push(id)
+      }
+      ok(`${w}x${h}: the last line of every text stands above the line once`, lost.length === 0, lost)
+      await v.close()
+    }
+  },
+
+  async 'the artwork alone'() {
+    for (const [name, how] of [['wide', {}], ['phone', { size: PHONE, touch: true }]]) {
+      const v = await visit(how)
+      await v.enter()
+      const shown = () => v.page.evaluate(() => ['.bar', '.cover__say', '.cover__run', '.line'].filter((s) => getComputedStyle(document.querySelector(s)).visibility !== 'hidden'))
+      await v.page.locator('.tools button[aria-pressed]').first().click()
+      await v.page.waitForTimeout(400)
+      ok(`${name}: nothing lies over it`, (await shown()).length === 0, await shown())
+      await v.page.keyboard.press('Escape')
+      await v.page.waitForTimeout(400)
+      ok(`${name}: Escape brings the page back`, (await shown()).length === 4, await shown())
+      await v.close()
+    }
+  },
+
   async 'copy'() {
     for (const [name, size, from] of [['wide, on the cover', DESK, '.cover__run'], ['phone, at the door', PHONE, '#door']]) {
       const v = await visit({ size })
