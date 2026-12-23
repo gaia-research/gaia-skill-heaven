@@ -11,12 +11,14 @@
 // particular "no entry" is not 0: after /clear the id is new while the running
 // server still uses the old one. Two running servers for one conversation (the same
 // conversation resumed in a second terminal) are unknown too: nothing on stdin says
-// which of them this statusline belongs to.
+// which of them this statusline belongs to. Before the second one has summoned, only the
+// first has a session, so both terminals show its count.
 
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
+import { isZombie } from "../../skill-summon/src/summon/zombie.js";
 
 const MAX_INDEX_BYTES = 64 * 1024;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
@@ -74,12 +76,16 @@ function sessionAt(root: unknown, temp: string, id: string): { root: string; cre
   }
 }
 
-/** Only "no such process" means stopped; anything unclear counts as running, which can only make the answer unknown. */
+/**
+ * Stopped means no such process, or one that exited and was not reaped: the engine's
+ * own rule. Anything unclear counts as running. A reused pid therefore keeps a dead
+ * session current until the next summon.
+ */
 function isRunning(pid: unknown): boolean {
   if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return true;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isZombie(pid);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ESRCH";
   }

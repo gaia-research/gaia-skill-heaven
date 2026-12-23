@@ -25,6 +25,14 @@ artifacts — never the working tree:
 | 5 · live sessions | real Claude Code sessions through the installed launcher: the exact MCP tool allowlist (`summon` and `campaign`), synthetic ambient MCP / skill / hook absent, user plugins absent, one real summon, permission modes behave as designed |
 | 6 · no mutation | installed plugin tree, the operator's `settings.json` and plugin registries are unchanged |
 
+**Raise the version first.** Claude Code updates an installed plugin only when its version
+string changes, so files changed under an old version never reach people who already have it.
+Every run records which plugins are in that state (`node scripts/check-plugin-versions.mjs`
+prints the same list), plus manifests that disagree and numbers used before. `--release` makes it
+a check: use it for a receipt that backs a version. **To roll back, raise the version in the same
+commit as the revert:** a plain revert reuses the old number, and Claude Code then loads its old
+cached copy of it.
+
 **Why phase 5 uses the operator's login.** A throwaway `CLAUDE_CONFIG_DIR` is logged out
 (macOS keys the credential to the config directory), so model calls cannot run there. Phase
 5 therefore runs under the operator's real home, **reading settings read-only**, against the

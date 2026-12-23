@@ -121,10 +121,13 @@ unrecognised checkpoint is refused, and the message prints the uninstall command
 `install-agent-plugin.sh --uninstall --register` (or `-Uninstall -Register`) also takes an unfinished
 operation. It fetches a newer uninstaller when the installed one is older or an operation is
 unfinished, and uses the installed one when it cannot, or when the download is not newer.
+An operation left unfinished by an installer older than 0.1.4 needs that download, so it needs `curl`,
+`tar`, `mktemp` and Node 22 or newer.
 
 **When a removal cannot be confirmed.** pi, grok, hermes and agy give the installer no plugin query,
 so a failed removal (including one for a plugin you already removed) is unconfirmed: the folder is
-deleted, the manual command is printed and the uninstall exits 1. On Claude Code and Codex the
+deleted, the manual command is printed and the uninstall exits 1. The plugin may stay active until
+you run that command. On Claude Code and Codex the
 installer asks the host; if the plugin is still listed, or the host cannot answer, the folder is kept
 and the uninstall exits 1 so it can be re-run.
 
