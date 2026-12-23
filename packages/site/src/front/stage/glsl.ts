@@ -410,7 +410,9 @@ void main(){
     // the front of light behind which the last drawing of a shot turns into the painting it ends in
     float wipe = dot((vUv * 2. - 1.) * vec2(uAspect, 1.), vec2(.86, .5)) - uWipe.y;
     vec3 k = abs(vec3(wipe - .006, wipe, wipe + .006));
-    vec3 beam = exp(-k * 90.) * .9 + uDoorLight * (exp(-abs(wipe) * 9.) * .34 + exp(max(-wipe, 0.) * -3.2) * step(wipe, 0.) * .16);
+    // its colour is meant as it is seen: on Hell's paper it goes in turned over
+    vec3 tone = mix(uDoorLight, 1. - uDoorLight, ss(.4, .6, c.a));
+    vec3 beam = exp(-k * 90.) * .9 + tone * (exp(-abs(wipe) * 9.) * .34 + exp(max(-wipe, 0.) * -3.2) * step(wipe, 0.) * .16);
     c.rgb += beam;
   }
   c.rgb = mix(c.rgb, 1. - c.rgb, clamp(c.a, 0., 1.));
