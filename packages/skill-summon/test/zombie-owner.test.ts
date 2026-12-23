@@ -1,10 +1,10 @@
 /**
  * A Linux zombie has exited but still answers `kill(pid, 0)` until its parent
  * reaps it. Where PID 1 does not reap orphans (many containers), an MCP server
- * that died stays a zombie for the life of the container, so every
- * "is the owner alive?" check must treat it as exited.
+ * that died stays a zombie for the life of the container, so the session, tree-cache
+ * and payload-cache owner checks must treat it as exited.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { TreeCache, treeCacheRoot } from "../src/data/tree-cache.js";
 import { PayloadCache } from "../src/summon/payload-cache.js";
 import { openSession, reapSessions, resolveSession } from "../src/summon/session.js";
+import { isZombie } from "../src/summon/zombie.js";
 
 const tempDirs: string[] = [];
 
@@ -123,5 +124,38 @@ describe.skipIf(process.platform !== "linux")("a zombie owner is an exited owner
     await new PayloadCache({ root }).prune();
 
     await expect(readdir(entries)).resolves.toEqual([]);
+  });
+
+  const hasPython = spawnSync("python3", ["-c", ""]).status === 0;
+  it.skipIf(!hasPython)("does not call a process exited while one of its other threads runs", async () => {
+    // The main thread ends with pthread_exit; the leader then reads Z with Threads: 2.
+    const code = [
+      "import ctypes, threading, time",
+      "threading.Thread(target=lambda: time.sleep(30)).start()",
+      "print('ready', flush=True)",
+      "ctypes.CDLL(None).pthread_exit(None)",
+    ].join("\n");
+    const live = spawn("python3", ["-c", code], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      await new Promise((resolve) => live.stdout!.once("data", resolve));
+      for (let i = 0; i < 200 && procState(live.pid!) !== "Z"; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(procState(live.pid!)).toBe("Z");
+      expect(isZombie(live.pid!)).toBe(false);
+    } finally {
+      live.kill("SIGKILL");
+    }
+  });
+
+  // Needs the right to create a PID namespace: root here, not on every machine.
+  const canUnshare = process.platform === "linux" && spawnSync("unshare", ["--pid", "--fork", "true"]).status === 0;
+  it.skipIf(!canUnshare)("does not trust a /proc that belongs to another PID namespace", () => {
+    const module = path.join(import.meta.dirname, "../src/summon/zombie.ts");
+    const loader = import.meta.resolve("tsx");
+    const code = `import(${JSON.stringify(module)}).then((m) => console.log(m.isZombie(${zombiePid})))`;
+    const ask = (...prefix: string[]) =>
+      execFileSync(prefix[0] ?? process.execPath, [...prefix.slice(1), ...(prefix.length ? [process.execPath] : []), "--import", loader, "-e", code], { encoding: "utf8" }).trim();
+
+    expect(ask()).toBe("true");
+    expect(ask("unshare", "--pid", "--fork")).toBe("false");
   });
 });

@@ -18215,12 +18215,13 @@ async function writeProjections(root, state) {
 }
 
 // packages/skill-summon/src/summon/zombie.ts
-import { readFileSync as readFileSync2 } from "node:fs";
+import { readFileSync as readFileSync2, readlinkSync } from "node:fs";
 function isZombie(pid) {
   if (process.platform !== "linux") return false;
   try {
+    if (readlinkSync("/proc/self") !== String(process.pid)) return false;
     const status = readFileSync2(`/proc/${pid}/status`, "utf8");
-    return /^State:\s+[ZX]\b/mu.test(status) && /^Threads:\s+1$/mu.test(status);
+    return /\nState:\s+[ZX]\b/u.test(status) && /\nThreads:\s+1\n/u.test(status);
   } catch {
     return false;
   }

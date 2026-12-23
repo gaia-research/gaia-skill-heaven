@@ -893,12 +893,13 @@ import { tmpdir } from "node:os";
 import path3 from "node:path";
 
 // packages/skill-summon/src/summon/zombie.ts
-import { readFileSync } from "node:fs";
+import { readFileSync, readlinkSync } from "node:fs";
 function isZombie(pid) {
   if (process.platform !== "linux") return false;
   try {
+    if (readlinkSync("/proc/self") !== String(process.pid)) return false;
     const status = readFileSync(`/proc/${pid}/status`, "utf8");
-    return /^State:\s+[ZX]\b/mu.test(status) && /^Threads:\s+1$/mu.test(status);
+    return /\nState:\s+[ZX]\b/u.test(status) && /\nThreads:\s+1\n/u.test(status);
   } catch {
     return false;
   }

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readlinkSync } from "node:fs";
 
 /**
  * True when `pid` has exited but has not been reaped. Linux answers
@@ -8,12 +8,18 @@ import { readFileSync } from "node:fs";
  * `Threads: 1` matters: a thread-group leader also reads `Z` while its other
  * threads are still running, and that process has not exited. Anything that
  * cannot be read counts as not a zombie, so callers keep treating it as live.
+ *
+ * `kill` answers for this process's PID namespace and `/proc` for the one it was
+ * mounted from. In a sandbox that shares the outer `/proc` they are different
+ * processes, so `/proc` is trusted only when it knows this process by its own pid.
  */
 export function isZombie(pid: number): boolean {
   if (process.platform !== "linux") return false;
   try {
+    if (readlinkSync("/proc/self") !== String(process.pid)) return false;
     const status = readFileSync(`/proc/${pid}/status`, "utf8");
-    return /^State:\s+[ZX]\b/mu.test(status) && /^Threads:\s+1$/mu.test(status);
+    // A process name may hold a raw \r, which `^` would take for a new line.
+    return /\nState:\s+[ZX]\b/u.test(status) && /\nThreads:\s+1\n/u.test(status);
   } catch {
     return false;
   }
