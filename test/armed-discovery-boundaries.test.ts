@@ -300,7 +300,10 @@ describe("The cut overrides every mode", () => {
     expect(text).toMatch(/refuses/);
   });
   it("the Hell rendering says the cut overrides, and the server instructions say zero_cuts = all refuses every call", async () => {
-    const out = execFileSync(process.execPath, [join(PLUGIN, "scripts", "render-ladder.mjs"), "hell", "--full"], { encoding: "utf-8" });
+    const out = execFileSync(process.execPath, [join(PLUGIN, "scripts", "render-ladder.mjs"), "hell", "--full"], {
+      encoding: "utf-8",
+      env: { ...process.env, CLAUDECODE: "" }, // the same text wherever the suite runs (#357)
+    });
     expect(flat(out)).toContain("zero_cuts = all and /skill-zero override it");
     const c = await connect({ SKILL_SOURCE: "http://127.0.0.1:9" });
     expect(flat(c.getInstructions() ?? "")).toContain("zero_cuts = all refuses every call");

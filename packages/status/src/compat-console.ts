@@ -48,13 +48,14 @@ export function adapterPath(id: Exclude<HarnessId, "claude" | "other">): Pick<Ha
     if (id === "codex") return [...remove(console), ...register(console)];
     return [...remove(console), ...register(console)]; // refresh the staged copy even at the same manifest version
   };
-  const command = agy ? "/skill-heaven-console:heaven" : "/heaven";
+  const command = agy ? "/skill-heaven-console:heaven" : id === "codex" ? "$skill-heaven-console:heaven" : "/heaven";
   const report = pi ? "ctx.ui.custom explicit pane (Pi 1.1+); compact owned status" : hermes ? "native register_command /heaven report" : "explicit console skill/command (model-mediated)";
   const console: ConsoleProjection = {
     kind: pi ? "extension-ui" : "command-backed",
     mechanism: pi ? "Separate Pi 1.1+ extension: one compact owned status line and explicit, bounded ctx.ui.custom pane; Escape/q dismiss. Diagnostics require inspect. /lens drafts a preview handoff; /heaven fill prefills only, a human submits through normal tool approval." : `${agy ? "Provisional Console runtime: installed-carrier invocation and native Core preview/session binding are unverified (#206). " : ""}${report}; one canonical renderConsoleText report, no fake HUD or status configuration rewrite.`,
     command,
     commandPrefix: agy ? "skill-heaven:" : "",
+    ...(id === "codex" ? { commandMention: "$skill-heaven:" as const } : {}),
     surfaces: {
       status: pi ? { level: "native", via: "ctx.ui.setStatus(skill-heaven-console)", note: "Appends an owned entry; does not replace the footer." } : degraded(report, "Report only, not a persistent status contribution."),
       lens: degraded(pi ? "/lens + /heaven fill" : hermes ? "/lens (printed draft)" : `${command} lens`, pi || hermes ? "Draft only: no tool call, retrieval or materialization until a human submits the handoff through normal host tool approval. Observed preview results use the same shared model." : "Explicit model-mediated preview:true on the existing Core tool; printed handoff, no automatic tool call."),

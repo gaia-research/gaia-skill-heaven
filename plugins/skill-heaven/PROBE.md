@@ -36,6 +36,14 @@ The three requested standing-lane cells were:
 | Hermes | 0.20.0 (2026.8.3) | a package with `plugin.json` at Git root installed disabled, then `hermes plugins enable skill-heaven` reported enabled | all four recognized; Hermes described `skill_summon` as available from the installed Agent Plugin | summon loaded Impeccable and followed its audit workflow |
 | Claude Code | 2.1.237 | isolated `marketplace add`, `plugin install`, `plugin list --json`, and `plugin details` all exited 0 | all four recognized through marketplace compatibility | session JSONL attributed the call to `plugin:skill-heaven:skill-summon`, printed the verbatim Impeccable card, then read its materialized `SKILL.md` |
 
+**Codex, typed in the terminal interface (0.179.0, 2026-12-23, #360).** The
+plugin was installed from the marketplace and the model was a local stand-in
+that recorded what Codex sent. `/summon`, `/skill-hell` and
+`/skill-heaven:summon` each printed "Unrecognized command" and sent nothing.
+`$summon` was sent as plain text with no skill attached. `$skill-heaven:summon`
+attached the skill's `SKILL.md`. "Recognized" in the 0.146.0 row does not say
+how the commands were entered, so it is not evidence for a leading `/`.
+
 Pi 0.84.2 was already pinned and probed in
 [`dev.skill-heaven.pi/PROBE.md`](dev.skill-heaven.pi/PROBE.md); it was not
 repeated in this follow-up. `/skill-zero` was outside the owner's requested
@@ -145,3 +153,8 @@ release receipt at 2.1.288 checked `slash_commands` but never typed a bare name,
 menu, so the fix is in what Skill Heaven tells people to type: the console's pre-fills, `/start`,
 and both installers now use `/skill-heaven:<surface>` for Claude Code. Re-verify on every Claude
 Code upgrade.
+
+Re-checked on 2.1.357 (2026-12-23): `/skill-zero`, `/skill-hell high` and `/skill-ultra` are still
+refused, and the qualified names still run. The rendered text now uses the qualified names too
+(#357): `render-ladder.mjs` switches on `CLAUDECODE=1`, which Claude Code sets for a command's
+shell block (seen on 2.1.318, 2.1.352 and 2.1.357).

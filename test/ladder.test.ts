@@ -467,3 +467,39 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
     }
   });
 });
+
+describe("commands are spelled the way the host accepts them (#357)", () => {
+  // Outside quoted text, one of our commands by its bare name: Claude Code refuses these.
+  const bare = (text: string) =>
+    text.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))\b(?!:)/g) ?? [];
+  const claude = { CLAUDECODE: "1" };
+  const everything = (env: NodeJS.ProcessEnv) =>
+    (["zero", "heaven", "hell", "ultra", "summon"] as const).flatMap((mode) =>
+      ["", "all", "low", "high", "status", "stop", "review this PR"].flatMap((target) =>
+        (["concise", "full"] as const).flatMap((detail) =>
+          [null, "all"].map((stored) => ({ at: `${mode} "${target}" ${detail} ${stored}`, ...render(mode, target, env, detail, stored) })),
+        ),
+      ),
+    );
+
+  it("names no command in Claude Code by the spelling it refuses", () => {
+    for (const { at, text } of everything(claude)) expect(bare(text), at).toEqual([]);
+    expect(renderConcise("hell", "high", claude).text).toContain("or /skill-heaven:skill-zero ·");
+  });
+
+  it("changes only the spelling, and only there", () => {
+    const elsewhere = everything({});
+    everything(claude).forEach((shown, i) => {
+      expect(shown.text.replaceAll("/skill-heaven:", "/"), shown.at).toBe(elsewhere[i]!.text);
+      expect(shown.refused, shown.at).toBe(elsewhere[i]!.refused);
+    });
+    expect(elsewhere.some(({ text }) => bare(text).length > 0)).toBe(true);
+  });
+
+  it("leaves the user's own words as typed", () => {
+    const typed = 'what does /skill-zero do, and "/summon"?';
+    for (const mode of ["summon", "ultra"]) {
+      expect(render(mode, typed, claude).text, mode).toContain(JSON.stringify(typed));
+    }
+  });
+});

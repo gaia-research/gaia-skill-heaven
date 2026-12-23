@@ -55,8 +55,12 @@ describe("the same status yields the same facts on every host", () => {
       const skills = new Set(views.map((v) => v.view.status.plain.match(/(\d+|\?) skills?/)?.[0]));
       expect(skills.size, `skills count differs: ${[...skills]}`).toBe(1);
       // Ultra copy appears wherever the host can see which rung was typed — and only there.
-      const ultra = new Set(views.filter((v) => v.h.console.observes.rung !== "unavailable").map((v) => v.view.scope.ultra));
-      expect(ultra.size).toBe(1);
+      // It names the command as that host accepts it (#357); nothing else in it may differ.
+      const seen = views.filter((v) => v.h.console.observes.rung !== "unavailable");
+      expect(new Set(seen.map((v) => v.view.scope.ultra?.replace("/skill-heaven:", "/"))).size).toBe(1);
+      if (name === "ultra") {
+        for (const v of seen) expect(v.view.scope.ultra, v.h.id).toContain(` /${v.h.console.commandPrefix}skill-ultra <goal>`);
+      }
       const readings = new Set(views.map((v) => v.view.status.compact.match(/\[[A-Z?]+\]/)?.[0]));
       // The reading may differ only where the host cannot observe a typed rung.
       const unobservable = views.filter((v) => v.h.console.observes.rung === "unavailable");
@@ -111,6 +115,28 @@ describe("Ultra with no campaign reported", () => {
   });
 });
 
+// Claude Code and Antigravity refuse the bare names (#357), and Codex every `/` spelling (#360),
+// so no surface may print one there.
+describe("commands are spelled the way the host accepts them", () => {
+  for (const h of HOSTS.filter((host) => ["claude", "agy", "codex"].includes(host.id))) {
+    it(`${h.id}: no surface, in any state, names one of our commands in a spelling it refuses`, () => {
+      const refused = h.id === "codex"
+        ? /(?<![\w:/.-])\/(?:skill-heaven:)?(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w-]).{0,40}/g
+        : /(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w:-]).{0,40}/g;
+      const states = { ...consoleFixtures(h.console.observes), untouched: { state: initialConsoleState() } };
+      for (const [name, fixture] of Object.entries(states)) {
+        for (const surface of CONSOLE_SURFACES) {
+          for (const details of [true, false]) {
+            // "observed from …" repeats what the person typed, as they typed it.
+            const text = renderConsoleText(buildConsoleView(fixture.state, h), { surface, details }).replace(/observed from \S+/g, "");
+            expect(text.match(refused) ?? [], `${name} ${surface} details=${details}`).toEqual([]);
+          }
+        }
+      }
+    });
+  }
+});
+
 describe("the console is never an authority channel", () => {
   it("every Lens action is a pre-fill or a dismissal — nothing in a view submits or calls a tool", () => {
     for (const h of HOSTS) {
@@ -118,7 +144,7 @@ describe("the console is never an authority channel", () => {
         const view = buildConsoleView(f.state, h);
         for (const a of view.lens?.actions ?? []) expect(["summon", "inspect", "dismiss"]).toContain(a);
         // the only prompt text a view produces is a `/…` command for a person to submit
-        if (view.lens?.prefill) expect(view.lens.prefill).toMatch(/^\/[\w:-]+ /);
+        if (view.lens?.prefill) expect(view.lens.prefill).toMatch(/^[/$][\w:-]+ /);
         for (const c of [...view.scope.rungControls, ...view.scope.keepSmall]) expect(["prefill", "copy"]).toContain(c.kind);
       }
     }

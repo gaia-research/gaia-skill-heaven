@@ -193,7 +193,7 @@ function sessionSection(ui: UI, state: ConsoleState, actions: PaneActions): Rend
         <Text>
           <Text color={ROLE_COLORS.amber.hex}>{'? '}</Text>
           <Text>{'summon tool: not connected'}</Text>
-          <Text dimColor>{`  /summon and /lens cannot reach the Skill Heaven plugin. ${CLAUDE.core.register[1]?.run ?? ''}`}</Text>
+          <Text dimColor>{`  ${qualifyCommand('/summon')} and /lens cannot reach the Skill Heaven plugin. ${CLAUDE.core.register[1]?.run ?? ''}`}</Text>
         </Text>
       ) : null}
       {view.empty !== null ? (
