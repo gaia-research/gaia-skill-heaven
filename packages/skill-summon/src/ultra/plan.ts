@@ -96,6 +96,9 @@ export async function reconnoitre(
   return { results, notes: [...notes] };
 }
 
+/** How many phase numbers one line of a plan refusal names. */
+const LISTED_PHASES = 10;
+
 /** Parse the agent's plan input. Returns a plain-language problem or the parts. */
 export function parsePlanInput(args: Raw):
   | { ok: false; error: string }
@@ -121,39 +124,45 @@ export function parsePlanInput(args: Raw):
   const rawPhases: unknown[] = Array.isArray(args.phases) ? args.phases : [];
   if (rawPhases.length === 0) problems.push("plan needs phases, each with a name and its reconnaissance queries.");
   const phases = [];
-  const withoutRung: number[] = [];
+  // Grouped per problem and capped, so the refusal stays short however many phases are sent.
+  const [notObject, noName, noQuery, noRung]: [number[], number[], number[], number[]] = [[], [], [], []];
   for (const [i, raw] of rawPhases.entries()) {
     if (!raw || typeof raw !== "object") {
-      problems.push(`Phase ${i + 1} must be an object.`);
+      notObject.push(i + 1);
       continue;
     }
     const p = raw as Raw;
     const name = str(p.name);
-    if (!name) problems.push(`Phase ${i + 1} needs a name.`);
+    if (!name) noName.push(i + 1);
     const queries = strs(p.queries);
-    if (queries.length === 0) problems.push(`Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).`);
+    if (queries.length === 0) noQuery.push(i + 1);
     const rung = str(p.rung) as UltraRung;
-    if (!ULTRA_PHASE_RUNGS.includes(rung)) withoutRung.push(i + 1);
+    if (!ULTRA_PHASE_RUNGS.includes(rung)) noRung.push(i + 1);
     const units = strs(p.units);
     phases.push({ name, why: str(p.why), rung, queries, skills: Array.isArray(p.skills) ? (p.skills as (string | Raw)[]) : null, units: units.length ? units : [name] });
   }
-  if (withoutRung.length) {
-    const who = withoutRung.length === 1 ? `Phase ${withoutRung[0]} needs a rung` : `Phases ${withoutRung.join(", ")} each need a rung`;
-    problems.push(`${who}: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.`);
-  }
-  const bound = (key: string): number => {
+  const perPhase = (at: number[], one: string, many: string, rest: string) => {
+    if (at.length === 0) return;
+    const more = at.length > LISTED_PHASES ? ` and ${at.length - LISTED_PHASES} more` : "";
+    problems.push(`${at.length === 1 ? `Phase ${at[0]} ${one}` : `Phases ${at.slice(0, LISTED_PHASES).join(", ")}${more} each ${many}`} ${rest}`);
+  };
+  perPhase(notObject, "must", "must", "be an object.");
+  perPhase(noName, "needs", "need", "a name.");
+  perPhase(noQuery, "needs", "need", "at least one reconnaissance query (any form: short or a full request).");
+  perPhase(noRung, "needs", "need", "a rung: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.");
+  const bound = (key: string, unit = ""): number => {
     const v = args[key];
     if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return v;
-    problems.push(`plan needs ${key}, a whole number (0 or more).`);
+    problems.push(`plan needs ${key}, a whole number${unit} (0 or more).`);
     return 0;
   };
   const recoverLimit = bound("recoverLimit");
   const reopenLimit = bound("reopenLimit");
-  const sessionRetention = bound("sessionRetention");
+  const sessionRetention = bound("sessionRetention", " of hours");
   if (strs(args.acceptanceCommands).length === 0) {
     problems.push("plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened).");
   }
-  if (problems.length) return { ok: false, error: problems.length === 1 ? problems[0]! : `fix all of these, then call plan once more:\n${problems.map((p) => `- ${p}`).join("\n")}` };
+  if (problems.length) return { ok: false, error: problems.length === 1 ? problems[0]! : `fix all of these, then call plan again:\n${problems.map((p) => `- ${p}`).join("\n")}` };
   return {
     ok: true, goal, strategy, alternatives: str(args.alternatives), phases,
     automatic: strs(args.automatic), humanOnly: strs(args.humanOnly), acceptanceCommands: strs(args.acceptanceCommands),

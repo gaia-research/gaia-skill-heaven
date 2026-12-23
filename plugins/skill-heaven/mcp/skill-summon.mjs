@@ -30719,6 +30719,7 @@ async function reconnoitre(service, session, queries) {
   }
   return { results, notes: [...notes] };
 }
+var LISTED_PHASES = 10;
 function parsePlanInput(args) {
   const problems = [];
   const goal = str(args.goal);
@@ -30728,39 +30729,44 @@ function parsePlanInput(args) {
   const rawPhases = Array.isArray(args.phases) ? args.phases : [];
   if (rawPhases.length === 0) problems.push("plan needs phases, each with a name and its reconnaissance queries.");
   const phases = [];
-  const withoutRung = [];
+  const [notObject, noName, noQuery, noRung] = [[], [], [], []];
   for (const [i, raw] of rawPhases.entries()) {
     if (!raw || typeof raw !== "object") {
-      problems.push(`Phase ${i + 1} must be an object.`);
+      notObject.push(i + 1);
       continue;
     }
     const p = raw;
     const name = str(p.name);
-    if (!name) problems.push(`Phase ${i + 1} needs a name.`);
+    if (!name) noName.push(i + 1);
     const queries = strs(p.queries);
-    if (queries.length === 0) problems.push(`Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).`);
+    if (queries.length === 0) noQuery.push(i + 1);
     const rung = str(p.rung);
-    if (!ULTRA_PHASE_RUNGS.includes(rung)) withoutRung.push(i + 1);
+    if (!ULTRA_PHASE_RUNGS.includes(rung)) noRung.push(i + 1);
     const units = strs(p.units);
     phases.push({ name, why: str(p.why), rung, queries, skills: Array.isArray(p.skills) ? p.skills : null, units: units.length ? units : [name] });
   }
-  if (withoutRung.length) {
-    const who = withoutRung.length === 1 ? `Phase ${withoutRung[0]} needs a rung` : `Phases ${withoutRung.join(", ")} each need a rung`;
-    problems.push(`${who}: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.`);
-  }
-  const bound = (key) => {
+  const perPhase = (at, one, many, rest) => {
+    if (at.length === 0) return;
+    const more = at.length > LISTED_PHASES ? ` and ${at.length - LISTED_PHASES} more` : "";
+    problems.push(`${at.length === 1 ? `Phase ${at[0]} ${one}` : `Phases ${at.slice(0, LISTED_PHASES).join(", ")}${more} each ${many}`} ${rest}`);
+  };
+  perPhase(notObject, "must", "must", "be an object.");
+  perPhase(noName, "needs", "need", "a name.");
+  perPhase(noQuery, "needs", "need", "at least one reconnaissance query (any form: short or a full request).");
+  perPhase(noRung, "needs", "need", "a rung: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.");
+  const bound = (key, unit = "") => {
     const v = args[key];
     if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return v;
-    problems.push(`plan needs ${key}, a whole number (0 or more).`);
+    problems.push(`plan needs ${key}, a whole number${unit} (0 or more).`);
     return 0;
   };
   const recoverLimit = bound("recoverLimit");
   const reopenLimit = bound("reopenLimit");
-  const sessionRetention = bound("sessionRetention");
+  const sessionRetention = bound("sessionRetention", " of hours");
   if (strs(args.acceptanceCommands).length === 0) {
     problems.push("plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened).");
   }
-  if (problems.length) return { ok: false, error: problems.length === 1 ? problems[0] : `fix all of these, then call plan once more:
+  if (problems.length) return { ok: false, error: problems.length === 1 ? problems[0] : `fix all of these, then call plan again:
 ${problems.map((p) => `- ${p}`).join("\n")}` };
   return {
     ok: true,
