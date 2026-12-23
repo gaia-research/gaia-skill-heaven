@@ -4,8 +4,8 @@
 
 The Claude Code door to Skill Zero under the Skill Heaven umbrella. `/skill-hell`
 (and the other four in-session commands) are supplied by the `skill-heaven`
-Claude plugin at `plugins/skill-heaven`, whose summon engine ships bundled
-inside it — no external package, no `npx`. See
+Claude plugin at `plugins/skill-heaven` and typed with its prefix
+(`/skill-heaven:skill-hell`); its summon engine ships bundled inside it — no external package, no `npx`. See
 [`docs/AGENT-PLUGIN.md`](../../docs/AGENT-PLUGIN.md).
 
 ## Install
@@ -25,7 +25,7 @@ irm https://gaia-research.github.io/gaia-skill-heaven/install.ps1 | iex
 
 It uses the user's own Claude Code binary and never installs a harness. When
 `claude` is already on `PATH`, the same run registers the marketplace plugin and
-makes `/skill-zero` and `/skill-hell` available; otherwise it prints the exact
+makes `/skill-heaven:skill-zero` and `/skill-heaven:skill-hell` available; otherwise it prints the exact
 deferred registration commands. The launcher doors remain source-built rather
 than npm-published. See the root README for PATH, update, and uninstall details.
 
