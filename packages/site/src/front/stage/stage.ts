@@ -1327,6 +1327,8 @@ export class Stage {
     f.f('uTime', now)
     f.f('uRes', this.w, this.h)
     f.f('uBloom', W.bloom)
+    const brow = l ? this.point(l.still.face, box) : [0, 0]
+    f.f('uFaceAt', brow[0]!, brow[1]!, 0.13 * box[3], !l || held ? 0 : this.shot ? this.landing() : 1)
     f.f('uWater', this.shot ? 0 : W.water * (t && struck >= 0 && opening < 1 ? smooth(0.75, 1, opening) : 1))
     f.f('uBase', base)
     f.f('uRing', Math.min(9, now - this.ringAt))

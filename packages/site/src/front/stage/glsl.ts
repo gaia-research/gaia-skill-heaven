@@ -324,7 +324,7 @@ void main(){
     vec4 c = still(uv - off * uAlive);
     vec2 eye = (uv - uLidBox.xy) / max(uLidBox.zw, vec2(1e-5));
     if (uLid.x > -.5 && eye.x > 0. && eye.x < 1. && eye.y > 0. && eye.y < 1.) {
-      vec4 l = texture(uLids, vec2((eye.x + uLid.x) / uLid.y, eye.y)); c.rgb = mix(c.rgb, l.rgb * c.a, l.a);
+      vec4 l = texture(uLids, vec2((eye.x + uLid.x) / uLid.y, eye.y)); c.rgb = c.rgb * (1. - l.a) + l.rgb * c.a;
     }
     // painted glow is light, not paint: it may add to what is behind her, never grey it
     float bright = max(c.r, max(c.g, c.b));
@@ -336,7 +336,8 @@ void main(){
     // her face, her eyes and the one tear are left exactly as they were painted
     float prism = uPrism * ss(uCalm.z, uCalm.z * 1.5, length((uv - uCalm.xy) * vec2(.75, 1.)));
     // the tear is the only red she owns: gold light may not brown it
-    float tear = ss(.18, .34, u.r - u.g) * ss(.18, .34, u.r - u.b) * (1. - ss(.35, .6, u.g)) * (1. - ss(uCalm.z * 1.7, uCalm.z * 2.4, length((uv - uCalm.xy) * vec2(.75, 1.))));
+    // (red has next to no green in it, the amber of her iris has half as much; and it runs from her left eye only)
+    float tear = ss(.18, .34, u.r - u.g) * ss(.18, .34, u.r - u.b) * (1. - ss(.26, .42, u.g / max(u.r, .01))) * ss(0., .012, uv.x - uCalm.x) * (1. - ss(uCalm.z * 1.7, uCalm.z * 2.4, length((uv - uCalm.xy) * vec2(.75, 1.))));
     u = mix(u, vec3(min(1., u.r * 1.5 + .12), u.g * .35, u.b * .4), tear);
     float glass = ss(.16, .5, sat) * prism;
     u = mix(u, u * (.8 + .55 * hue), glass * .34);
@@ -404,7 +405,7 @@ in vec2 vUv; out vec4 o;
 uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe; uniform float uVeil;
 uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimOpen, uLift, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
-uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt;
+uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt, uFaceAt;
 void main(){
   // lifted, the picture hangs lower by that share: on a phone it comes up behind the last line of a text and follows it
   vec2 uv = vUv + uShake + vec2(0., uLift);
@@ -424,6 +425,9 @@ void main(){
   vec3 b = texture(uNear, uv).rgb * .62 + texture(uFar, uv).rgb * .75;
   // glow is measured on the side of the inversion this world is painted on; across the cut it would light her twice
   b *= uBloom * (1. - .8 * ss(.3, .7, abs(c.a - uSide)));
+  // glow fills what is dark, and the darkest things in her face are her eyes: they stay as deep as they are painted
+  vec2 brow = ((uv * 2. - 1.) * vec2(uAspect, 1.) - uFaceAt.xy) / max(uFaceAt.z, 1e-4);
+  b *= 1. - .94 * uFaceAt.w * exp(-pow(dot(brow, brow), 2.));
   vec3 room = max(vec3(0.), 1. - c.rgb); c.rgb += b * room * room;
 
   vec2 v = vUv * 2. - 1.;
