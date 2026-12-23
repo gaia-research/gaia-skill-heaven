@@ -207,7 +207,7 @@ const groups = {
 
     // one picture is lost, the visitor skips, and later comes to the state that needs it
     let lost = 0
-    const x = await visit({ route: (page) => page.route(/lucy-hell[^/]*\.webp/, (r) => (/relief/.test(r.request().url()) || lost++ > 0 ? r.continue() : r.abort())) })
+    const x = await visit({ route: (page) => page.route(/lucy-hell[^/]*\.webp/, (r) => (/-(relief|flow|lids|eyes)\b/.test(r.request().url()) || lost++ > 0 ? r.continue() : r.abort())) })
     await x.page.waitForSelector('.gate[data-gate=failed]')
     await x.page.locator('.gate__skip').click()
     await x.until({ phase: 'open' })
@@ -313,6 +313,12 @@ const groups = {
       return !!(line.compareDocumentPosition(document.querySelector('main')) & Node.DOCUMENT_POSITION_FOLLOWING)
     }))
 
+    const sword = await v.page.evaluate(() => {
+      const shown = (q) => [...document.querySelectorAll(q)].filter((e) => getComputedStyle(e).opacity !== '0').length
+      return { painted: shown('.dock .line__blade'), drawn: shown('.dock .drawn__sword') }
+    })
+    ok('one sword lies on it: her painted one, or the drawn one where her pictures are missing', sword.painted + sword.drawn === 1, sword)
+
     const order = ['zero', 'max', 'low', 'ultra', 'zero', 'med', 'high', 'low', 'ultra', 'max', 'zero', 'high']
     await v.page.evaluate((list) => {
       const all = [...document.querySelectorAll('[role=radio]')]
@@ -341,6 +347,9 @@ const groups = {
       seen.push(`${id}:${(await v.state()).world}`)
     }
     ok('each scene brings its world', seen.join(' ') === 'summon:heaven converge:heaven explore:hell ultra:ultra zero:zero door:zero', seen)
+    await v.page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await v.until({ at: 'end', world: 'heaven', rung: 'low' }, 20_000)
+    ok('behind the door the page ends in the open sky, with its links', (await v.page.locator('#end nav a').count()) >= 5)
     await v.rung('xhigh').click()
     await v.until({ at: 'explore', rung: 'xhigh', world: 'hell' }, 20_000)
     ok('a rung picked on the way down goes to its depth', true)
@@ -437,8 +446,8 @@ const groups = {
     await v.until({ phase: 'open', world: 'hell', rung: 'high' })
     ok('going back opens at once, without a loading screen, on the state the visitor chose', (await v.page.locator('.gate').count()) === 0)
     await v.page.waitForTimeout(1500)
-    // the logo is an ordinary image and comes out of the browser's own cache
-    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && !/skill-heaven-mark/.test(u) && v.asked.indexOf(u) < before)
+    // the logo and the pieces of the painted sword are ordinary images and come out of the browser's own cache
+    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && !/skill-heaven-mark|(blade|hilt|lacquer|mouth)-/.test(u) && v.asked.indexOf(u) < before)
     ok('and nothing is downloaded a second time', twice.length === 0, twice)
     await v.page.evaluate(() => (location.hash = '#/start'))
     await v.page.waitForSelector('.fall', { state: 'detached' })
