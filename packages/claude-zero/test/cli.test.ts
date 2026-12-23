@@ -562,10 +562,10 @@ describe("run — what the child process actually receives (#144)", () => {
     // An isolated TMPDIR, so "the session dir is gone" is an assertion about THIS
     // run and not about whatever else is running on the machine.
     sandboxTmp = mkdtempSync(join(tmpdir(), "cz144-tmp-"));
-    // npm installs a CLI on Windows as a `.cmd` shim beside its script (#41).
+    // npm installs a CLI on Windows as a `.cmd` shim, which the launcher reads (#41).
     const windows = process.platform === "win32";
     const fake = join(binDir, windows ? "claude.mjs" : "claude");
-    if (windows) writeFileSync(join(binDir, "claude.cmd"), `@"${process.execPath}" "%~dp0claude.mjs" %*\r\n`);
+    if (windows) writeFileSync(join(binDir, "claude.cmd"), '@SETLOCAL\r\n@SET PATHEXT=%PATHEXT:;.JS;=;%\r\n@node  "%~dp0\\claude.mjs" %*\r\n');
     writeFileSync(
       fake,
       [
