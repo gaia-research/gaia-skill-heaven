@@ -738,12 +738,15 @@ const groups = {
   },
 
   async 'copy'() {
-    const v = await visit({ size: PHONE })
-    await v.enter()
-    await v.page.locator('.cover__run .copy button').click()
-    const text = await v.page.evaluate(() => navigator.clipboard.readText())
-    ok('copies the whole install command', /^curl -fsSL https:\/\/\S+\/install-agent-plugin\.sh \| sh$/.test(text), text)
-    await v.close()
+    for (const [name, size, from] of [['wide, on the cover', DESK, '.cover__run'], ['phone, at the door', PHONE, '#door']]) {
+      const v = await visit({ size })
+      await v.enter()
+      await v.page.evaluate(() => navigator.clipboard.writeText(''))
+      await v.page.locator(`${from} .copy button`).click()
+      const text = await v.page.evaluate(() => navigator.clipboard.readText())
+      ok(`${name}: copies the whole install command`, /^curl -fsSL https:\/\/\S+\/install-agent-plugin\.sh \| sh$/.test(text), text)
+      await v.close()
+    }
   },
 
   async 'the previous poster'() {
