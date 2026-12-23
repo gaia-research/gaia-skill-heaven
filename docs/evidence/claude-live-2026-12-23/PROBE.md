@@ -31,8 +31,12 @@ Interactive terminal, 2.1.357, Core only: `/hooks` reads "no hooks yet"; `/skill
 commands, all user-only; `/skill-heaven:summon …` made one `tools/call` and reported a below-floor no-match without
 loading anything.
 
-**Not run:** the console's hooks and `/heaven` pane in an interactive session, a live `/compact`, and a resumed
-session with a live campaign. The `resume|compact` hook was seen emitting nothing when there is no campaign.
+Interactive terminal, 2.1.357, Core + Console with `session_context=on`, *with this change*: `/hooks` lists the two
+console hooks (`startup|clear`, `resume|compact`) and nothing from Core; startup added one context line; `/heaven`
+opened the pane and the status entry (Claude Code itself draws a `⚠ skill-heaven-console:` prefix; the console sends
+plain text); a live `/compact` added no hook context, as there was no campaign.
+
+**Not run:** compacting or resuming a session with a live campaign, on this version.
 
 ## Listing and built-in plugins (#322, #326)
 
@@ -85,4 +89,5 @@ these tests. The compat workflow now runs both commands.
 
 ## Release acceptance
 
-`scripts/release-acceptance.mjs` with live sessions on 2.1.357: 78 of 78 on public `main` at `b5db7d7`.
+`scripts/release-acceptance.mjs` with live sessions on 2.1.357: 78 of 78 on public `main` at `b5db7d7`, and 80 of 80
+*with this change* (two new checks), served from a local copy of the unmerged commit.
