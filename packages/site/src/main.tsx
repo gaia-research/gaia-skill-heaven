@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { Arrive, page } from './components/Arrive'
 import { Cover } from './front/Cover'
 import Instrument from './surfaces/Hero'
 import Live from './surfaces/Live'
@@ -27,7 +28,7 @@ import './styles/system.css'
 
 // The document carries the live figure's runtime, so it is fetched when it is
 // opened and never by a visit that stays on the front page.
-const Landing = React.lazy(() => import('./surfaces/Landing'))
+const Landing = page(() => import('./surfaces/Landing'))
 // Review builds only (VITE_PREVIEW=1): a strip that swaps the front pages and reads this device.
 const Review = import.meta.env.VITE_PREVIEW ? React.lazy(() => import('./review/Review')) : null
 
@@ -49,9 +50,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         <Route
           path="/landing"
           element={
-            <React.Suspense fallback={<div style={{ minHeight: '100vh', background: '#1b1a1c' }} />}>
-              <Landing />
-            </React.Suspense>
+            <Arrive>
+              <React.Suspense fallback={<div style={{ minHeight: '100vh', background: '#1b1a1c' }} />}>
+                <Landing />
+              </React.Suspense>
+            </Arrive>
           }
         />
         <Route path="/instrument" element={<Instrument />} />
