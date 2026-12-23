@@ -61,6 +61,9 @@ Findings:
    (`doctor`, and in 2.1.288 `design`, `plugin-authoring`). That is the
    pre-existing, already-disclosed residual — see `README.md` "Standing-dose
    disclosure" — and it is NOT a product-floor regression.
+   *Superseded 2026-12-23 for `plugin-authoring`:* the door now turns off the
+   built-in plugin that carries it. `design` is gone by Claude Code 2.1.352; 2.1.318 still lists it
+   ([record](../../docs/evidence/claude-live-2026-12-23/PROBE.md)). `doctor` stays.
 
 ### What this does not prove
 

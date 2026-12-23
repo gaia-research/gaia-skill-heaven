@@ -14,6 +14,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { isZombie } from "./zombie.js";
+
 const DEFAULT_CACHE_MAX_MB = 16;
 const CACHE_DIR_NAME = "skill-summon-payload-cache-v1";
 const METADATA_FILE = "metadata.json";
@@ -214,7 +216,7 @@ function isProcessLive(pid: number): boolean {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isZombie(pid);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ESRCH";
   }
