@@ -163,6 +163,24 @@ grok 1.0.116 and hermes 1.0.8 (run before the later installer changes; these com
 change): old installed, new staged without `--register`, then the printed command exactly as written
 in the compat table: the host's copy is new.
 
+## Removals a host cannot confirm
+
+Run at `4fac0e9`, throwaway `HOME`, pi 1.10.0, grok 1.0.116, hermes 1.0.8, the real
+`install-agent-plugin.sh`. Same result on all three:
+
+| Case | Exit | Folder | Plugin listed | Output |
+|---|---|---|---|---|
+| Clean Core install, uninstall | 0 | gone | no | registrations removed |
+| Plugin removed with the host's command, then uninstall | 1 | gone | no | the manual command; no success line |
+| Unfinished Core to Full switch, then a failing removal | 1 | gone | yes | the manual command; no success line |
+
+The printed command, run afterwards, exits 0 and the plugin is no longer listed. The failing removal
+was injected by a wrapper around the host binary. agy was not run.
+
+Claude Code 2.1.357 and codex 0.179.0 at the same commit: clean Core + Console install and
+uninstall; `origin/main`'s installer (`f5cbdbf`) interrupted on the third update command, then
+finished by the new re-run, or removed by the new uninstall. No plugin or marketplace entry is left.
+
 ## hermes install route
 
 No current package: PyPI stops at `0.19.0`; the npm name is an unofficial bridge. Official
