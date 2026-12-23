@@ -387,6 +387,8 @@ const groups = {
     })
     await v.until({ phase: 'open', mode: 'still' })
     ok('falls back to complete stills', await v.page.locator('.still__box img').isVisible())
+    await v.page.waitForTimeout(700)
+    ok('and no loading screen stays in front of them', (await v.page.locator('.gate').count()) === 0)
     await v.rung('high').click()
     await v.until({ world: 'hell' })
     ok('and stays operable', true)

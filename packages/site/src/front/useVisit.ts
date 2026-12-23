@@ -74,7 +74,15 @@ export function useVisit(
   }, [])
 
   useEffect(() => {
-    if (!enabled) return undefined
+    if (!enabled) {
+      // the page went to the stills on its own (no WebGL, less motion asked for): nothing is left to wait for
+      if (gateRef.current !== 'done') {
+        gateRef.current = 'done'
+        setGate('done')
+        setLucyVisit('static')
+      }
+      return undefined
+    }
     const stop = new AbortController()
     let waiting = 0
     let told = 0
