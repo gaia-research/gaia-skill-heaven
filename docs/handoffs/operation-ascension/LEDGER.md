@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 11:42 UTC · `main` = `856bbec`
+Checkpoint: 2026-12-23 12:50 UTC · `main` = `f5cbdbf`
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -26,6 +26,7 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #336 | `f0f4b9a` | none | independent review found a data-loss case (shared outer `/proc`), fixed and re-run; full suite passes as root and non-root |
 | #341 | `5f5d249` | #211 (part) | the model could run `/skill-hell` itself; now refused on 2.1.318, 2.1.352, 2.1.357, typed use works; independent review; live acceptance 80/80 |
 | #340 | `856bbec` | #210 #211 (part) | three review rounds; armed discovery on 2.1.357 after #341: 5 of 5, plus one unexplained reviewer miss; same with the #341 key removed |
+| #338 | `f5cbdbf` | #33, #137 (part) | three review rounds; contract 126/126 on six doors; live 2.1.357 statusline `? skills` to `1 skill` after a named summon; session dir gone after the terminal closed |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -42,12 +43,13 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Door contract, signals, statusline | #33, #137 (part) | #338 at `5a17e3c` | both review blockers fixed; 126/126; CI green; re-review running. **Merge first.** |
-| Native Windows/macOS | #41 | #335 at `6025e41` | approved; Windows green, macOS queued. Conflicts with #338: after it merges, bring `main` in, keep `yield` + caught-signal check and call `spawnHarnessSync`, then wait for both native jobs and have the merge checked |
-| Install lifecycle, hermes route, installer | #34 #35 #206 | #339 at `2dc1b21` | review found three blockers (dead end after an interrupted old update; Codex list still breakable; pinned source restored without its ref); worker fixing |
-| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | rehearsed on the three PRs combined: full suite, live acceptance 81/81 with `--release`, and a real 0.1.3 to 0.1.4 update on 2.1.357. Repeat on `main` after the merges |
+| Native Windows/macOS | #41 | #335 at `92d3ed3` | `6025e41` approved; the merge of #338 and the macOS stub fix (bash 3.2 lost a signal) are in final review. Windows green; macOS re-queued after GitHub had no runner. **Merge first** |
+| `skill-zero` driver signals | #344 | #345 at `3d839a8`, stacked on #335 | approved; CI running. Merge second, after bringing `main` in |
+| Piped output of `skill-zero` | none | #346, stacked on #345 | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
+| Install lifecycle, hermes route, installer | #34 #35 #206 | #339 at `eb5f654` | second review: old blockers fixed on real hosts; two new ones (pi, grok, hermes uninstall can report false success or get stuck) being fixed; needs another review |
+| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | also holds the #338 follow-ups. Rehearsed at 11:35 UTC on #335, #338 and #339 combined: full suite, live acceptance 81/81 with `--release`, real 0.1.3 to 0.1.4 update. Bump script: raise core to 0.1.4, Claude Console to 0.1.3, other consoles to 0.1.2, rebuild all bundles. Repeat every check on `main` |
 
-New issues: #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
+New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
 **Release plan.** Every plugin has shipped files changed since its version was set (Core: 40), and Claude Code keeps
 the old copy because it updates by version. Reproduced on 2.1.357. After the lanes merge: raise all plugin versions
