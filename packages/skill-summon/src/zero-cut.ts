@@ -28,10 +28,10 @@ export const ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
 export const ZERO_CUT_SETTING_ENV = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 
 export function zeroCutFromEnv(env: NodeJS.ProcessEnv = process.env): ZeroCut {
-  const setting = env[ZERO_CUT_SETTING_ENV]?.trim();
-  // Not filled in: missing, empty, or still a placeholder. The command renderer
-  // reads its copy of the setting the same way (storedCut in render-ladder.mjs).
-  const filledIn = setting && !setting.includes("${");
+  const setting = env[ZERO_CUT_SETTING_ENV];
+  // A setting stored as blank was filled in too: Claude Code passes it as "", and
+  // it reads as temporary, as it always has.
+  const filledIn = setting !== undefined && !setting.includes("${");
   return normalizeZeroCut(filledIn ? setting : env[ZERO_CUT_ENV]);
 }
 

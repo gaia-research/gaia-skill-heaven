@@ -29085,8 +29085,8 @@ function parseWithCompat(schema, data) {
 var ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
 var ZERO_CUT_SETTING_ENV = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 function zeroCutFromEnv(env = process.env) {
-  const setting = env[ZERO_CUT_SETTING_ENV]?.trim();
-  const filledIn = setting && !setting.includes("${");
+  const setting = env[ZERO_CUT_SETTING_ENV];
+  const filledIn = setting !== void 0 && !setting.includes("${");
   return normalizeZeroCut(filledIn ? setting : env[ZERO_CUT_ENV]);
 }
 function normalizeZeroCut(raw) {
