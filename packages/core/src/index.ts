@@ -72,6 +72,7 @@ export {
 export { materialize } from "./exec.js";
 // Doors launch the harness through this so a Windows `.cmd` shim is found (#41).
 export { harnessInvocation, spawnHarnessSync, type HarnessInvocation } from "./spawn.js";
+export { holdSignals, runSteps, runStepsSync, type HeldSignals } from "./signals.js";
 export { tokenize, makeListingLine, readFrontmatter, contentSha256, type TokenizerId } from "./vendor/census-pure.js";
 
 // Steering (SPEC §7, PLAN Lane S-now): explicit behavioral events only. The

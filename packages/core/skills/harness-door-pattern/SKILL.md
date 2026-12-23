@@ -187,6 +187,28 @@ cost (claude +515 tok; pi ~1,762 tok).
 
 ---
 
+## Register the door in the contract
+
+A new door is not done until the behavioural contract runs it (#33). Add one `DoorSpec`
+entry to `packages/core/test/door-contract.doors.ts`. Every cell then runs against it, so
+there is no per-door test to copy.
+
+- State differences as data with a reason (`commands`, `noStatusline`, `session`,
+  `missingExit`, `discoveryProbe`, `settingsRefusal`, `termLeak`). Never add an
+  `if (door.id === ...)` to a cell. An n/a cell asserts the absence it claims.
+- Extend the sandbox if the harness needs it: its settings files in `HOME_SEED`, and any
+  pre-launch probe it answers in the stub (`door-contract.sandbox.ts`).
+- Hold `SIGINT`, `SIGTERM` and `SIGHUP` around the session dir, and start the CLI from the
+  bin shim with the `tsx` loader, not the `tsx` CLI, or `signal-cleans-session` fails.
+- Create every session dir your pre-launch code writes into. Do not rely on a
+  `copyFileIfExists` step to create it (`absent-user-config-launches`).
+- Regenerate the matrix:
+  `UPDATE_DOOR_MATRIX=1 npx vitest run packages/core/test/door-contract.test.ts`.
+
+The cells use a stubbed harness. A pass is never evidence about a real session.
+
+---
+
 ## Honest disclosure
 
 Non-negotiable in this repo.

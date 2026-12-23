@@ -1,0 +1,615 @@
+// Door contract (#33), second half: in-session commands, statusline, session
+// isolation and degraded states. Same rules as the first half: subprocess, temp
+// HOME, stubbed harness. Evidence class: stubbed launch, never a real session.
+
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { delimiter, dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { expect } from "vitest";
+import { SURFACES, type DoorSpec } from "./door-contract.doors.js";
+import {
+  HOME_SEED,
+  REPO,
+  SKILL_FIXTURE,
+  doorBin,
+  runDoor,
+  sessionDirs,
+  snapshot,
+  type Run,
+  type Sandbox,
+} from "./door-contract.sandbox.js";
+
+export const SESSION_CELLS = [
+  "session-commands-mounted",
+  "session-commands-mcp-tools",
+  "statusline-from-receipt",
+  "statusline-neutralises-untrusted",
+  "concurrent-sessions-isolated",
+  "signal-cleans-session",
+  "signal-before-launch",
+  "harness-missing-fails-closed",
+  "harness-exit-propagates",
+  "discovery-failure-refuses",
+  "malformed-user-settings",
+  "absent-user-config-launches",
+  "unreadable-status-file",
+] as const;
+export type SessionCell = (typeof SESSION_CELLS)[number];
+
+export const SESSION_CELL_DOCS: Record<SessionCell, string> = {
+  "session-commands-mounted":
+    "the command or extension files the default-rung plan mounts exist at that path, parse and run, and cover the five surfaces the descriptor declares (undeclared ones are asserted absent).",
+  "session-commands-mcp-tools":
+    "tools declared by the mounted commands equal the `tools/list` of the bundled MCP server the plan admits.",
+  "statusline-from-receipt":
+    "the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.",
+  "statusline-neutralises-untrusted": "ANSI, OSC, control and bidi characters in a skill name never reach the statusline.",
+  "concurrent-sessions-isolated":
+    "two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).",
+  "signal-cleans-session":
+    "SIGINT, SIGTERM or SIGHUP to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.",
+  "signal-before-launch":
+    "each of those signals, arriving after the session dir exists and before the harness starts, ends the door with 128 + its number: no harness, no session dir.",
+  "harness-missing-fails-closed": "with no harness on PATH the door exits non-zero, names it, and leaves no session dir.",
+  "harness-exit-propagates": "a harness exit status is returned as is (a signal death is non-zero), with one launch and no retry.",
+  "discovery-failure-refuses": "a failing pre-launch skill enumeration refuses the launch; the harness is not started unfiltered.",
+  "malformed-user-settings":
+    "unparseable user settings either refuse the launch by name (the door reads them) or leave the composed argv and env unchanged.",
+  "absent-user-config-launches": "an empty HOME (no settings, no credential file) launches with the same argv as a configured one.",
+  "unreadable-status-file": "an absent, unreadable or malformed status file is reported as unknown, never as a posture or a zero count.",
+};
+
+type Check = (sb: Sandbox, door: DoorSpec) => Promise<void>;
+
+const record = (sb: Sandbox, door: DoorSpec, name: string): string => join(sb.records, `${door.harness}.${name}`);
+const read = (path: string): string => readFileSync(path, "utf8");
+const launched = (sb: Sandbox, door: DoorSpec): boolean => existsSync(record(sb, door, "args"));
+const forget = (sb: Sandbox): void => {
+  for (const n of readdirSync(sb.records)) rmSync(join(sb.records, n), { force: true });
+};
+
+const curatedArgs = (door: DoorSpec): string[] => ["--level", "low", "--skill", SKILL_FIXTURE, ...(door.lowArgs ?? [])];
+const sessionArgs = (door: DoorSpec): string[] =>
+  door.session.args === "default" ? [] : door.session.args === "curated" ? curatedArgs(door) : door.session.args;
+
+interface Plan {
+  argv: string[];
+  env: Record<string, string>;
+  fsPlan: Array<{ kind: string; path?: string; contents?: string; to?: string }>;
+  settings?: Record<string, unknown>;
+}
+
+async function printPlan(sb: Sandbox, door: DoorSpec, args: string[] = []): Promise<Plan> {
+  const r = await runDoor(sb, door, [...args, "--print"]);
+  expect(r.code, r.stderr).toBe(0);
+  return JSON.parse(r.stdout) as Plan;
+}
+
+const after = (argv: string[], flag: string): string => {
+  const i = argv.indexOf(flag);
+  expect(i, `plan has no ${flag}`).toBeGreaterThanOrEqual(0);
+  return argv[i + 1]!;
+};
+
+async function until(what: string, test: () => boolean, ms = 30_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!test()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+function start(sb: Sandbox, door: DoorSpec, args: string[], env: NodeJS.ProcessEnv, detached = false) {
+  const child: ChildProcess = spawn(process.execPath, [doorBin(door), ...args], {
+    env: { ...sb.env, ...env },
+    cwd: sb.root,
+    stdio: ["ignore", "ignore", "pipe"],
+    detached,
+  });
+  let stderr = "";
+  child.stderr!.on("data", (d) => (stderr += String(d)));
+  const done = new Promise<Run>((resolve) =>
+    child.on("close", (code) => resolve({ code: code ?? -1, stdout: "", stderr })),
+  );
+  return { child, done };
+}
+
+// ---------------------------------------------------------------------------
+// In-session commands
+// ---------------------------------------------------------------------------
+
+function frontmatter(path: string): { fields: Record<string, string>; body: string } {
+  const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(read(path).replace(/\r\n/g, "\n"));
+  expect(match, `${path} has no frontmatter`).not.toBeNull();
+  const fields: Record<string, string> = {};
+  for (const line of match![1]!.split("\n")) {
+    const colon = line.indexOf(":");
+    expect(colon, `${path}: unparsable frontmatter line ${line}`).toBeGreaterThan(0);
+    fields[line.slice(0, colon).trim()] = line.slice(colon + 1).trim().replace(/^"(.*)"$/, "$1");
+  }
+  return { fields, body: match![2]! };
+}
+
+interface McpServer {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+}
+
+function mountedServer(plan: Plan): McpServer {
+  const op = plan.fsPlan.find((o) => o.kind === "write" && o.path?.endsWith("door-mcp.json"));
+  expect(op?.contents, "plan writes no MCP config").toBeDefined();
+  const servers = (JSON.parse(op!.contents!) as { mcpServers: Record<string, McpServer> }).mcpServers;
+  expect(Object.keys(servers)).toEqual(["skill-summon"]);
+  return servers["skill-summon"]!;
+}
+
+/** Speak MCP to the server the plan admits and return its replies by id. */
+async function mcp(sb: Sandbox, server: McpServer, env: NodeJS.ProcessEnv, method: string, params: object): Promise<any> {
+  const child = spawn(process.execPath, server.args, {
+    env: { ...sb.env, ...server.env, ...env },
+    cwd: sb.root,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  let out = "";
+  child.stdout.on("data", (d) => (out += String(d)));
+  const send = (m: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
+  send({ id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "contract", version: "0" } } });
+  send({ method: "notifications/initialized" });
+  send({ id: 2, method, params });
+  const reply = () =>
+    out
+      .split("\n")
+      .slice(0, -1)
+      .map((l) => JSON.parse(l) as { id?: number; result?: unknown })
+      .find((m) => m.id === 2);
+  try {
+    await until(`MCP ${method}`, () => reply() !== undefined);
+    return reply()!.result;
+  } finally {
+    child.kill();
+  }
+}
+
+/** Load the mounted extension against a recording host. */
+async function loadPiExtension(path: string) {
+  const commands = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
+  const tools: string[] = [];
+  const output: string[] = [];
+  const host = {
+    registerCommand: (name: string, spec: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, spec.handler),
+    registerTool: (spec: { name: string }) => tools.push(spec.name),
+    registerEntryRenderer: () => {},
+    on: () => {},
+    appendEntry: (_type: string, data: { content: string }) => output.push(data.content),
+  };
+  const ctx = {
+    getSystemPromptOptions: () => ({ skills: [] }),
+    ui: { setWidget: () => {}, notify: (message: string) => output.push(message) },
+  };
+  const mod = (await import(pathToFileURL(path).href)) as { default: (pi: unknown) => void };
+  mod.default(host);
+  return {
+    commands,
+    tools,
+    async run(name: string, args = ""): Promise<string> {
+      output.length = 0;
+      await commands.get(name)!(args, ctx);
+      return output.join("\n");
+    },
+  };
+}
+
+const commandsMounted: Check = async (sb, door) => {
+  const spec = door.commands;
+  if (spec.kind === "none") throw new Error("not applicable");
+  const plan = await printPlan(sb, door);
+  const expected = SURFACES.filter((s) => !spec.absent[s]).sort();
+  for (const [surface, reason] of Object.entries(spec.absent)) expect(reason.length, surface).toBeGreaterThan(20);
+
+  if (spec.kind === "pi-extension") {
+    const ext = await loadPiExtension(after(plan.argv, "--extension"));
+    expect([...ext.commands.keys()].sort()).toEqual(expected);
+    for (const name of expected) expect((await ext.run(name)).length, `/${name} printed nothing`).toBeGreaterThan(0);
+    return;
+  }
+
+  const root = after(plan.argv, "--plugin-dir");
+  const names = readdirSync(join(root, "commands")).filter((n) => n.endsWith(".md")).map((n) => n.slice(0, -3));
+  expect(names.sort()).toEqual(expected);
+  await Promise.all(
+    expected.map(async (name) => {
+      const { fields, body } = frontmatter(join(root, "commands", `${name}.md`));
+      expect(fields.description, name).toBeTruthy();
+      expect(fields["allowed-tools"], name).toBeTruthy();
+      expect(frontmatter(join(root, "skills", name, "SKILL.md")).fields.name).toBe(name);
+      // the command's own shell line, run the way the host would run it
+      const shell = /!`([\s\S]*?)`/.exec(body);
+      expect(shell, `/${name} has no render line`).not.toBeNull();
+      const script = shell![1]!.replace("${user_config.zero_cuts}", "temporary").replace("$ARGUMENTS", "");
+      const out = execFileSync("sh", ["-c", script], {
+        env: { ...sb.env, CLAUDE_PLUGIN_ROOT: root },
+        cwd: sb.root,
+        encoding: "utf8",
+      });
+      expect(out.length, `/${name} rendered nothing`).toBeGreaterThan(0);
+    }),
+  );
+};
+
+const commandsMcpTools: Check = async (sb, door) => {
+  const spec = door.commands;
+  if (spec.kind === "none") throw new Error("not applicable");
+  const plan = await printPlan(sb, door);
+
+  if (spec.kind === "pi-extension") {
+    // no MCP server is admitted and no tool is registered, so none can be declared
+    const ext = await loadPiExtension(after(plan.argv, "--extension"));
+    expect(ext.tools).toEqual([]);
+    expect(plan.argv).not.toContain("--mcp-config");
+    return;
+  }
+
+  const listed = (await mcp(sb, mountedServer(plan), {}, "tools/list", {})) as { tools: Array<{ name: string }> };
+  const real = listed.tools.map((t) => t.name).sort();
+  const root = after(plan.argv, "--plugin-dir");
+  const declared = new Set<string>();
+  for (const file of readdirSync(join(root, "commands"))) {
+    const tools = frontmatter(join(root, "commands", file)).fields["allowed-tools"]!.split(",").map((t) => t.trim());
+    for (const tool of tools.filter((t) => t.startsWith("mcp__"))) {
+      const match = /^mcp__(?:plugin_skill-heaven_)?skill-summon__(.+)$/.exec(tool);
+      expect(match, `${file} declares ${tool}, which is not the bundled server`).not.toBeNull();
+      expect(real, `${file} declares ${tool}`).toContain(match![1]);
+      declared.add(match![1]!);
+    }
+  }
+  expect([...declared].sort(), "a bundled tool no command declares").toEqual(real);
+};
+
+// ---------------------------------------------------------------------------
+// Statusline
+// ---------------------------------------------------------------------------
+
+const SESSION_ID = "door-contract-session";
+
+/** A receipt written by the bundled engine itself, from a local skill source. */
+async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
+  const source = join(sb.root, "source");
+  mkdirSync(join(source, "skills", "review"), { recursive: true });
+  writeFileSync(join(source, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: review code changes\n---\nbody\n");
+  const server = mountedServer(await printPlan(sb, door));
+  const result = await mcp(sb, server, { SKILL_SOURCE: source, CLAUDE_CODE_SESSION_ID: SESSION_ID }, "tools/call", {
+    name: "summon",
+    arguments: { query: "review code changes", surface: "any" },
+  });
+  const body = JSON.parse(result.content[0].text) as { summoned: Array<{ path: string }> };
+  const root = dirname(dirname(body.summoned[0]!.path));
+  expect(root.startsWith(sb.tmp), "the engine wrote outside the sandbox").toBe(true);
+  return root;
+}
+
+const statuslineRender = async (sb: Sandbox, door: DoorSpec, env: NodeJS.ProcessEnv): Promise<string> => {
+  const r = await runDoor(sb, door, [], { STUB_STATUSLINE: SESSION_ID, STUB_NODE: process.execPath, ...env });
+  expect(r.code, r.stderr).toBe(0);
+  return read(record(sb, door, "statusline"));
+};
+
+const statuslineFromReceipt: Check = async (sb, door) => {
+  await summonReceipt(sb, door);
+  const line = await statuslineRender(sb, door, { NO_COLOR: "1", SKILL_HEAVEN_STATUS: "full" });
+  expect(line).toContain("[ZERO]");
+  expect(line).toContain("1 skill");
+  expect(line).toContain("review");
+  expect(line).toContain("standing");
+  expect(line).toContain("12% ctx");
+};
+
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/;
+
+const statuslineNeutralises: Check = async (sb, door) => {
+  const root = await summonReceipt(sb, door);
+  const path = join(root, "session.json");
+  const session = JSON.parse(read(path)) as { skills: Array<{ name: string }> };
+  session.skills[0]!.name = "ev\u001b[31mil\u001b]0;owned\u0007\nnext\r\u009b2J‮end";
+  writeFileSync(path, JSON.stringify(session));
+
+  const plain = await statuslineRender(sb, door, { NO_COLOR: "1", SKILL_HEAVEN_STATUS: "full" });
+  expect(plain).toContain("evil"); // the name is shown, as inert text
+  expect(plain).not.toMatch(CONTROL);
+  expect(plain).not.toContain("owned");
+  forget(sb);
+  // with colour on, the only escapes left are the renderer's own SGR codes
+  const colour = await statuslineRender(sb, door, { SKILL_HEAVEN_STATUS: "full" });
+  // eslint-disable-next-line no-control-regex
+  expect(colour.replace(/\u001b\[[0-9;]*m/g, "")).not.toMatch(CONTROL);
+  expect(colour).not.toContain("\u001b[31mil");
+};
+
+// ---------------------------------------------------------------------------
+// Isolation and lifecycle
+// ---------------------------------------------------------------------------
+
+const isolated: Check = async (sb, door) => {
+  const before = snapshot(sb.home);
+  const args = sessionArgs(door);
+  const env = { STUB_SESSION_ENV: door.session.env };
+  const a = start(sb, door, args, { ...env, STUB_HOLD: "a" });
+  const b = start(sb, door, args, { ...env, STUB_HOLD: "b", STUB_EXIT: "7" });
+  try {
+    await until("both sessions to be live", () => ["a", "b"].every((id) => existsSync(record(sb, door, `${id}.ready`))));
+    const homes = ["a", "b"].map((id) => read(record(sb, door, `${id}.home`)));
+    for (const h of homes) expect(h.startsWith(sb.tmp), `${door.session.env} is outside the sandbox TMPDIR: ${h}`).toBe(true);
+    expect(homes[0]).not.toBe(homes[1]);
+    expect(sessionDirs(sb, door)).toHaveLength(2);
+  } finally {
+    writeFileSync(record(sb, door, "release"), "");
+  }
+  const [ra, rb] = await Promise.all([a.done, b.done]);
+  expect(ra.code, ra.stderr).toBe(0);
+  expect(rb.code, rb.stderr).toBe(7);
+  for (const [own, other] of [["a", "b"], ["b", "a"]]) {
+    const seen = read(record(sb, door, `${own}.peek`)).split("\n");
+    expect(seen).toContain(`sentinel-${own}`);
+    expect(seen).not.toContain(`sentinel-${other}`);
+  }
+  expect(sessionDirs(sb, door), "session dir leaked").toEqual([]);
+  expect(snapshot(sb.home)).toEqual(before);
+};
+
+const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const;
+
+const signalCleans: Check = async (sb, door) => {
+  for (const [signal] of SIGNALS) {
+    forget(sb);
+    const run = start(sb, door, [], { STUB_TERM: "1" }, true);
+    const pid = run.child.pid!;
+    try {
+      await until(`the harness to start (${signal})`, () => existsSync(record(sb, door, "ready")));
+      expect(sessionDirs(sb, door)).toHaveLength(1);
+      process.kill(-pid, signal);
+      await run.done;
+      await until(`the harness to finish shutting down (${signal})`, () => existsSync(record(sb, door, "termed")));
+      await until(`the session dir to be removed (${signal})`, () => sessionDirs(sb, door).length === 0, 10_000);
+    } finally {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        // the group has already exited
+      }
+    }
+  }
+};
+
+// The door signals itself as soon as its session dir exists, which is always before
+// the harness starts, so this does not depend on timing.
+const signalBeforeLaunch: Check = async (sb, door) => {
+  const hook = join(sb.root, "signal-hook.mjs");
+  writeFileSync(
+    hook,
+    `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const real = fs.mkdtempSync;
+fs.mkdtempSync = (prefix, ...rest) => {
+  const dir = real(prefix, ...rest);
+  if (String(prefix).endsWith("/${door.id}-")) {
+    fs.writeFileSync(process.env.STUB_SIGNALLED, dir);
+    process.kill(process.pid, process.env.STUB_SIGNAL);
+  }
+  return dir;
+};
+syncBuiltinESMExports();
+`,
+  );
+  for (const [signal, code] of SIGNALS) {
+    forget(sb);
+    const signalled = record(sb, door, "signalled");
+    const r = await runDoor(sb, door, [], { NODE_OPTIONS: `--import ${hook}`, STUB_SIGNAL: signal, STUB_SIGNALLED: signalled });
+    expect(existsSync(signalled), `${signal} was never sent: ${r.stderr}`).toBe(true);
+    expect(launched(sb, door), `harness started after ${signal}`).toBe(false);
+    expect(r.code, r.stderr).toBe(code);
+    expect(sessionDirs(sb, door)).toEqual([]);
+  }
+};
+
+// ---------------------------------------------------------------------------
+// Degraded states
+// ---------------------------------------------------------------------------
+
+const harnessMissing: Check = async (sb, door) => {
+  // PATH holds node and the POSIX tools the codex probe shells out to, nothing else,
+  // so a real harness installed on this machine cannot be picked up.
+  const bare = join(sb.root, "bare");
+  mkdirSync(bare);
+  for (const tool of ["sh", "cat", "sleep"]) {
+    const found = (process.env.PATH ?? "").split(delimiter).map((d) => join(d, tool)).find((p) => existsSync(p));
+    symlinkSync(found!, join(bare, tool));
+  }
+  const before = snapshot(sb.home);
+  for (const [args, code] of [[[], door.missingExit], [["--level", "native"], 127]] as const) {
+    const r = await runDoor(sb, door, [...args], { PATH: bare });
+    expect(r.code, `${door.id} ${args.join(" ")}: ${r.stderr}`).toBe(code);
+    expect(r.stderr).toContain(door.harness);
+    expect(r.stderr).not.toMatch(/\n\s+at /); // a message, not a stack trace
+    expect(sessionDirs(sb, door)).toEqual([]);
+  }
+  expect(snapshot(sb.home)).toEqual(before);
+};
+
+const exitPropagates: Check = async (sb, door) => {
+  for (const [env, check] of [
+    [{ STUB_EXIT: "7" }, (c: number) => expect(c).toBe(7)],
+    [{ STUB_KILL_SELF: "1" }, (c: number) => expect(c).not.toBe(0)],
+  ] as const) {
+    forget(sb);
+    const r = await runDoor(sb, door, [], env);
+    check(r.code);
+    const launches = read(record(sb, door, "invocations")).trim().split("\n").filter((a) => a !== "app-server" && a !== "inspect");
+    expect(launches, "the door launched the harness more than once").toHaveLength(1);
+    expect(sessionDirs(sb, door)).toEqual([]);
+  }
+};
+
+const discoveryRefuses: Check = async (sb, door) => {
+  const r = await runDoor(sb, door, [], { STUB_PROBE_FAIL: "1" });
+  expect(r.code, r.stderr).toBe(2);
+  expect(r.stderr).toContain(door.harness);
+  expect(launched(sb, door), "harness started although skill discovery failed").toBe(false);
+  expect(sessionDirs(sb, door)).toEqual([]);
+};
+
+/** argv and door-set env the stub received, with per-run paths removed. */
+function received(sb: Sandbox, door: DoorSpec): string {
+  const env = read(record(sb, door, "env"))
+    .split("\n")
+    .filter((l) => /^(CLAUDE_|PI_|CODEX_|HERMES_|GROK_|HOME=)/.test(l))
+    .join("\n");
+  return `${read(record(sb, door, "args"))}\n${env}`
+    .replaceAll(sb.root, "$ROOT")
+    .replace(new RegExp(`${door.id}-[A-Za-z0-9]+`, "g"), "$SESSION");
+}
+
+async function launchAndReceive(sb: Sandbox, door: DoorSpec): Promise<string> {
+  forget(sb);
+  const r = await runDoor(sb, door, []);
+  expect(r.code, r.stderr).toBe(0);
+  return received(sb, door);
+}
+
+const malformedSettings: Check = async (sb, door) => {
+  const configured = await launchAndReceive(sb, door);
+  for (const rel of door.userSettings) writeFileSync(join(sb.home, rel), "{ not json [[[ = \n");
+  const before = snapshot(sb.home);
+  if (door.settingsRefusal) {
+    for (const args of [[], ["--print"]]) {
+      forget(sb);
+      const r = await runDoor(sb, door, args);
+      expect(r.code, r.stderr).toBe(2);
+      expect(r.stderr).toMatch(door.settingsRefusal);
+      expect(launched(sb, door), "launched in a guessed permission posture").toBe(false);
+      expect(sessionDirs(sb, door)).toEqual([]);
+    }
+  } else {
+    expect(await launchAndReceive(sb, door)).toBe(configured);
+  }
+  expect(snapshot(sb.home)).toEqual(before);
+};
+
+const absentConfig: Check = async (sb, door) => {
+  const configured = await launchAndReceive(sb, door);
+  for (const top of new Set(Object.keys(HOME_SEED).map((p) => p.split("/")[0]!))) {
+    rmSync(join(sb.home, top), { recursive: true, force: true });
+  }
+  expect(readdirSync(sb.home)).toEqual([]);
+  expect(await launchAndReceive(sb, door)).toBe(configured);
+  expect(readdirSync(sb.home)).toEqual([]);
+};
+
+const unreadableStatus: Check = async (sb, door) => {
+  // a directory at the path is unreadable for root and non-root alike
+  const directory = join(sb.root, "a-directory");
+  mkdirSync(directory);
+  const garbage = join(sb.root, "garbage.json");
+  writeFileSync(garbage, "{ not json");
+  const bad = [join(sb.root, "absent.json"), directory, garbage];
+
+  if (door.commands.kind === "pi-extension") {
+    const ext = await loadPiExtension(after((await printPlan(sb, door)).argv, "--extension"));
+    const saved = process.env[door.manifestEnv!];
+    try {
+      for (const path of bad) {
+        process.env[door.manifestEnv!] = path;
+        const out = await ext.run("skill-zero");
+        expect(out, path).toContain("manifest error");
+        expect(out, path).not.toContain("launched at");
+      }
+    } finally {
+      if (saved === undefined) delete process.env[door.manifestEnv!];
+      else process.env[door.manifestEnv!] = saved;
+    }
+    return;
+  }
+
+  const bin = join(REPO, "packages", door.id, "bin", "statusline.mjs");
+  const line = (env: NodeJS.ProcessEnv): string =>
+    execFileSync(process.execPath, [bin], { env: { ...sb.env, NO_COLOR: "1", ...env }, input: "{}", encoding: "utf8" });
+  for (const path of bad) expect(line({ [door.manifestEnv!]: path }), path).toBe("");
+
+  await runDoor(sb, door, []);
+  const session = join(sb.root, "summon");
+  mkdirSync(join(session, "session.json"), { recursive: true });
+  const out = line({ [door.manifestEnv!]: record(sb, door, "manifest"), SKILL_SUMMON_SESSION: session });
+  expect(out).toContain("? skills");
+  expect(out).not.toContain("0 skills");
+};
+
+export const sessionChecks: Record<SessionCell, Check> = {
+  "session-commands-mounted": commandsMounted,
+  "session-commands-mcp-tools": commandsMcpTools,
+  "statusline-from-receipt": statuslineFromReceipt,
+  "statusline-neutralises-untrusted": statuslineNeutralises,
+  "concurrent-sessions-isolated": isolated,
+  "signal-cleans-session": signalCleans,
+  "signal-before-launch": signalBeforeLaunch,
+  "harness-missing-fails-closed": harnessMissing,
+  "harness-exit-propagates": exitPropagates,
+  "discovery-failure-refuses": discoveryRefuses,
+  "malformed-user-settings": malformedSettings,
+  "absent-user-config-launches": absentConfig,
+  "unreadable-status-file": unreadableStatus,
+};
+
+export function sessionNotApplicable(door: DoorSpec, cell: string): string | null {
+  if (cell.startsWith("session-commands-")) return door.commands.kind === "none" ? door.commands.reason : null;
+  if (cell.startsWith("statusline-")) return door.noStatusline;
+  if (cell === "discovery-failure-refuses" && !door.discoveryProbe) {
+    return "the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)";
+  }
+  if (cell === "unreadable-status-file" && !door.manifestEnv) {
+    return "the door reads no status file: it writes no manifest and wires no statusline";
+  }
+  return null;
+}
+
+const noSurfaceMounted: Check = async (sb, door) => {
+  for (const args of [[], curatedArgs(door)]) {
+    const plan = await printPlan(sb, door, args);
+    for (const flag of ["--plugin-dir", "--extension", "--mcp-config", "--settings"]) {
+      expect(plan.argv, `${door.id} now mounts ${flag}: promote this cell from n/a`).not.toContain(flag);
+    }
+    const written = plan.fsPlan.map((o) => o.path ?? o.to ?? "").filter((p) => /commands|plugins|extensions/.test(p));
+    expect(written).toEqual([]);
+  }
+};
+
+const noStatusline: Check = async (sb, door) => {
+  const plan = await printPlan(sb, door);
+  expect(JSON.stringify(plan), `${door.id} now mentions a statusline: promote this cell from n/a`).not.toMatch(/status[_-]?line/i);
+  expect(plan.argv).not.toContain("--settings");
+  expect(existsSync(join(REPO, "packages", door.id, "bin", "statusline.mjs"))).toBe(false);
+};
+
+export const SESSION_ABSENCE_GUARDS: Partial<Record<SessionCell, Check>> = {
+  "session-commands-mounted": noSurfaceMounted,
+  "session-commands-mcp-tools": noSurfaceMounted,
+  "statusline-from-receipt": noStatusline,
+  "statusline-neutralises-untrusted": noStatusline,
+  "discovery-failure-refuses": async (sb, door) => {
+    const r = await runDoor(sb, door, []);
+    expect(r.code, r.stderr).toBe(0);
+    expect(read(record(sb, door, "invocations")).trim().split("\n")).toHaveLength(1);
+  },
+  "unreadable-status-file": async (sb, door) => {
+    await noStatusline(sb, door);
+    expect(door.manifestEnv).toBeNull();
+  },
+};

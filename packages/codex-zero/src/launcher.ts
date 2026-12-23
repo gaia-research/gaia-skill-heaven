@@ -193,6 +193,9 @@ export function prepareCodexSession(plan: LaunchPlan): void {
   if (plan.command !== "codex" || plan.posture === "native") return;
   const home = plan.env.CODEX_HOME;
   if (!home) throw new Error("codex session is missing CODEX_HOME");
+  // The plan only creates this dir as a side effect of copying auth.json (or
+  // curated skills). A user who signs in without that file must still launch.
+  mkdirSync(home, { recursive: true });
 
   const readmitted = new Set(
     plan.skillIds.map((id) => canonicalPath(join(home, "skills", id, "SKILL.md"))),
