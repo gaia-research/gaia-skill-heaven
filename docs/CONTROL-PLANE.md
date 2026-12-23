@@ -42,7 +42,7 @@ every one of them can be turned off without changing what Skill Heaven does.
 ```
 RUNTIME FACTS                      ONE MODEL                         PROJECTIONS
 ─────────────                      ─────────                         ───────────
-claude-zero profile manifest ─┐                                   ┌─ terminal line   (claude-zero statusline, ANSI/256/16/NO_COLOR)
+claude-zero profile manifest ─┐                                   ┌─ terminal line   (claude-zero and grok-zero status lines, ANSI/256/16/NO_COLOR)
 summon tool structuredContent ┼──► SkillHeavenStatus  (STATE)  ──┼─ desktop status  (console mod $.ui.status — appends, never replaces)
 summon session.json           │    SummonEvent        (EVENT)    ├─ Lens band       (console mod AbovePrompt)
 campaign/status.json          │
@@ -53,7 +53,9 @@ observed Agent/Task calls     ┘    pure · Node-free · no I/O      └─ scr
 
 `packages/status` owns the model, the segment renderer, the sanitizer and the
 copy. It has **no `node:` imports and no I/O**, because the console mod runs in
-an environment with no Node; readers live in the door adapters. The console mod
+an environment with no Node; readers live in the door adapters, and the file reads
+the two launcher status lines share are a separate entry of the same package,
+`packages/status/terminal`, which no bundle includes. The console mod
 receives it as a committed, CI-checked bundle (`npm run build:status`), the same
 discipline as the MCP bundle.
 
@@ -248,7 +250,8 @@ session**: a summon (a refused one included), a valid rung command, `/heaven` or
 | claude-zero launcher | its own session `statusLine` (door-owned session settings, nothing in `~/.claude`) | NATIVE SLOT | implemented, deterministic tests |
 | Pi | separate Full extension `ctx.ui.setStatus(key, text)` + explicitly opened `ctx.ui.custom` pane | **APPEND** · public SDK overlay | wired and live observed on 1.1.0; one compact line, bounded pane, Escape/q dismiss |
 | Codex, Hermes | no public status contribution API | UNSUPPORTED — receipts in transcript only | honest degraded |
-| Grok | explicit command-backed console report | no persistent contribution | accepted runtime on 1.0.50: actual report, Core preview and bound report observed; no persistent HUD |
+| grok-zero launcher | `[ui.status_line]` in its own session `config.toml` (nothing in `~/.grok`); `product-floor` and `curated` only | NATIVE SLOT | real program, stand-in model: painted before and after a summon on 1.0.116 and 1.0.119, Linux ([PROBE](../packages/grok-zero/PROBE.md#status-line-137-2026-12-23)) · not run on macOS, Windows or with a real model |
+| Grok without the launcher | explicit command-backed console report. Grok has one status-line slot, set only in the user's own config, so a plugin cannot add an entry and we do not write one | no persistent contribution | accepted runtime on 1.0.50: actual report, Core preview and bound report observed |
 | Antigravity | explicit namespaced console skill report | no persistent contribution | provisional/unverified runtime on 1.3.2; registration and installed assets confirmed, installed-carrier invocation/preview/binding pending (#206); real HOME/keychain preserved; no stacked HUD claim |
 | Cursor | replaces native footer | REPLACE-ONLY, explicit opt-in | not built |
 
@@ -430,7 +433,7 @@ It is the hand-off for builders and the review surface for owners.
 Persisted rung contract · repo loadouts · the approved rung shown in every
 projection · the founder's
 supervised Ultra run (closes #126) · Arbor-informed composition · Cursor opt-in
-status adapter · new persistent Grok/Agy status APIs if they become available ·
+status adapter · a persistent Agy status API if one becomes available ·
 separate desktop Mod release acceptance (NEEDS DESKTOP PROBE: requires a
 user-scope install) · native Windows installer run (#94, NEEDS WINDOWS PROBE).
 
