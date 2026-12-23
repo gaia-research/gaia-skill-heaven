@@ -525,7 +525,10 @@ export async function mainAsync(argv: string[]): Promise<number> {
 
 const isMain = process.argv[1]?.endsWith("cli.ts") || process.argv[1]?.endsWith("skill-zero.mjs");
 if (isMain) {
-  mainAsync(process.argv.slice(2)).then((code) => process.exit(code), (e: unknown) => {
+  mainAsync(process.argv.slice(2)).then((code) => {
+    // Exiting at once would drop what a slow reader of piped stdout has not taken yet.
+    process.stdout.write("", () => process.exit(code));
+  }, (e: unknown) => {
     console.error(`skill-zero: ${(e as Error).message}`);
     process.exit(2);
   });
