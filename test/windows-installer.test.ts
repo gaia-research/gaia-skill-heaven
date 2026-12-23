@@ -491,7 +491,8 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       const out = await ps(["-Uninstall"], { ...env, SKILL_HEAVEN_ARCHIVE_URL: join(home, "no-such-archive.zip") });
       expect(out.status, out.stderr).toBe(0);
       expect(out.stdout).toContain("installed helper ran");
-      expect(out.stdout + out.stderr).toContain("claude plugin marketplace remove gaia-skill-heaven");
+      // Windows PowerShell 5.1 wraps warnings at the console width.
+      expect((out.stdout + out.stderr).replace(/\s+/g, " ")).toContain("claude plugin marketplace remove gaia-skill-heaven");
       expect(out.stdout).not.toContain("Staging");
     }, 120_000);
 
