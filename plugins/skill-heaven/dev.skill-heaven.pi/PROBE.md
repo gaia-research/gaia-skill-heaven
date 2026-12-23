@@ -182,3 +182,29 @@ A local stand-in model recorded the user message Pi sent. No real model ran.
 `--no-skills` drops a package's own skills as well as the user's. Pi passes an unknown
 `/skill:` line through to the model, so the adapter now sends the text itself, in the form
 Pi uses, when Pi does not list the skill. The user's skills stay off.
+
+## Print mode — Pi 1.10.0, 2026-12-23, linux-x64 (#371)
+
+A local stand-in model. No real model ran.
+
+**Before** (release 0.1.6): `pi -p "/summon rust review"` and `--mode json` sent no request and
+exited 0. `pi.sendUserMessage()` returns before the turn starts and reports no failure, and
+`ctx.waitForIdle()` returns at once while the session is still idle, so print mode exited.
+
+**After:** in those two modes the command waits for `before_agent_start` (by then Pi is busy),
+then for idle. The terminal and RPC take the same path as before.
+
+| Cell | Result |
+|---|---|
+| five commands, `-p` and `--mode json`, skills on and `--no-skills` | request sent, reply printed, exit 0 |
+| `pi -p "/summon a" "/skill-zero"` | two requests |
+| another extension with a 3 s `before_agent_start` or `input` hook; a 3 s model | reply printed |
+| no key for the model, or no model at all | Pi's own message and `/summon started no turn`, exit 1, after about 5 s |
+| another extension's `input` hook takes the message | `/summon started no turn`, exit 1, after 60 s |
+| RPC, with a second command typed during the turn | same events as before the change |
+| interactive terminal, driven through a pty, a command and plain text typed during a turn | same requests as before the change |
+
+A command typed while a turn is running is still refused with `Agent is already processing`, as
+before. When a turn starts and the model then fails, `--mode json` exits 0, as Pi does for plain
+text.
+
