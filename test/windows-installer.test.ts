@@ -684,8 +684,10 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       const paths = {
         plain: sb.baseEnv.PATH,
         "an empty entry first": `;;${sb.baseEnv.PATH}`,
+        "an empty entry before node": `${sb.userBin};;${sb.baseEnv.PATH}`,
         "a quoted entry": `${sb.userBin};"${nodeDir}";${process.env.SystemRoot}\\System32`,
       };
+      const seen: Record<string, string> = {};
       for (const planted of ["node.cmd", "node.exe"]) {
         const file = join(project, planted);
         if (planted === "node.cmd") writeFileSync(file, "@echo planted\r\n");
@@ -694,11 +696,13 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         expect(control.stdout.trim(), `control: cmd.exe runs the folder's ${planted}`).not.toBe("42");
         for (const [name, path] of Object.entries(paths)) {
           const typed = await fromProject("claude-zero --print", path);
-          expect(typed.status, `${planted}, ${name}: ${typed.stderr || typed.stdout}`).toBe(0);
-          expect((JSON.parse(typed.stdout) as { command: string }).command).toBe("claude");
+          // Only the real node prints the plan.
+          const ok = typed.status === 0 && typed.stdout.includes('"command": "claude"');
+          seen[`${planted}, ${name}`] = ok ? "ok" : `${typed.status} ${typed.stdout.slice(0, 200)} ${typed.stderr.slice(0, 200)}`;
         }
         rmSync(file);
       }
+      expect(Object.entries(seen).filter(([, result]) => result !== "ok")).toEqual([]);
       const refused = await fromProject("claude-zero --level nonsense --print");
       expect(refused.status, "the door's exit code is passed on").toBe(2);
 

@@ -96,12 +96,12 @@ describe("a launcher started in an untrusted folder", () => {
     writeFileSync(bin, `import { runCli } from ${JSON.stringify(runCli)};\nrunCli("door", import.meta.url);\n`);
     writeFileSync(
       join(door, "src", "cli.ts"),
-      "const { env } = process; console.log(env.SKILL_HEAVEN_PATH_ONLY, env.NoDefaultCurrentDirectoryInExePath);\n",
+      "const { env } = process; console.log(env.SKILL_HEAVEN_NODE, env.SKILL_HEAVEN_PATH_ONLY, env.NoDefaultCurrentDirectoryInExePath);\n",
     );
     const seen = (env: NodeJS.ProcessEnv) =>
       spawnSync(process.execPath, [bin], { env: { ...process.env, ...env }, encoding: "utf8", timeout: 60_000 }).stdout.trim();
-    expect(seen({ SKILL_HEAVEN_PATH_ONLY: "1", NoDefaultCurrentDirectoryInExePath: "1" })).toBe("undefined undefined");
-    expect(seen({ SKILL_HEAVEN_PATH_ONLY: undefined, NoDefaultCurrentDirectoryInExePath: "1" })).toBe("undefined 1");
+    expect(seen({ SKILL_HEAVEN_NODE: "node", SKILL_HEAVEN_PATH_ONLY: "1", NoDefaultCurrentDirectoryInExePath: "1" })).toBe("undefined undefined undefined");
+    expect(seen({ SKILL_HEAVEN_PATH_ONLY: undefined, NoDefaultCurrentDirectoryInExePath: "1" })).toBe("undefined undefined 1");
   });
 
   it("no command loads tsx with its default settings", () => {
