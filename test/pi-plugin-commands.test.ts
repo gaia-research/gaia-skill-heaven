@@ -33,8 +33,8 @@ async function typed(surface: string, args: string, present: string[]) {
 describe("the plugin's Pi commands (#363)", () => {
   it.each(SURFACES)("/%s lets Pi expand the skill when Pi has it", async (surface) => {
     const skill = `skill-heaven-runtime-${surface}`;
-    expect(await typed(surface, " a b ", [`skill:${skill}`])).toEqual([`/skill:${skill} a b`, { expandPromptTemplates: true }]);
-    expect(await typed(surface, "", [`skill:${skill}`])).toEqual([`/skill:${skill}`, { expandPromptTemplates: true }]);
+    expect(await typed(surface, " a b ", [`skill:${skill}`])).toEqual([`/skill:${skill} a b`, { expandPromptTemplates: true, deliverAs: "steer" }]);
+    expect(await typed(surface, "", [`skill:${skill}`])).toEqual([`/skill:${skill}`, { expandPromptTemplates: true, deliverAs: "steer" }]);
   });
 
   // `pi --no-skills` and `pi-zero` at `zero` and `low` drop the plugin's skills; Pi then
@@ -48,8 +48,8 @@ describe("the plugin's Pi commands (#363)", () => {
     expect(body).toMatch(/^# /);
     const block = `<skill name="${skill}" location="${file}">\nReferences are relative to ${dir}.\n\n${body}\n</skill>`;
     // Another surface's skill being present changes nothing.
-    expect(await typed(surface, " /summon x ", ["skill:other", surface])).toEqual([`${block}\n\n/summon x`]);
-    expect(await typed(surface, "", [])).toEqual([block]);
+    expect(await typed(surface, " /summon x ", ["skill:other", surface])).toEqual([`${block}\n\n/summon x`, { deliverAs: "steer" }]);
+    expect(await typed(surface, "", [])).toEqual([block, { deliverAs: "steer" }]);
   });
 });
 
@@ -60,71 +60,120 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
     process.exitCode = undefined;
   });
 
+  type Turn = { prompt?: string };
+  type Message = { message: { role: string; content: unknown } };
+  const NAME = "skill-heaven-runtime-summon";
+  const OURS = { message: { role: "user", content: [{ type: "text", text: `<skill name="${NAME}">` }] } };
+
   /** A host where `sendUserMessage` returns at once, as Pi's does. */
-  async function host(mode: string, { ready = true } = {}) {
+  async function host(mode: string, { ready = true, busy = false, inPreflight = (_hooks: Hooks) => {} } = {}) {
     const commands = new Map<string, Handler>();
-    const hooks = new Map<string, () => void>();
-    const state = { busy: false, sent: 0, waited: 0 };
+    const registered = new Map<string, (event: never) => void>();
+    const hooks: Hooks = {
+      // Called outside our send, as a turn another extension started is.
+      turn: (event) => registered.get("before_agent_start")!(event as never),
+      message: (event) => registered.get("message_start")!(event as never),
+    };
+    const state = { busy, sent: [] as unknown[], idle: [] as (() => void)[] };
     const { default: adapter } = await import(ADAPTER);
     adapter({
       registerTool: () => {},
       registerCommand: (name: string, spec: { handler: Handler }) => commands.set(name, spec.handler),
       getCommands: () => [],
-      sendUserMessage: () => void state.sent++,
-      on: (event: string, handler: () => void) => hooks.set(event, handler),
+      sendUserMessage: (_message: string, options: unknown) => {
+        state.sent.push(options);
+        // Pi runs our own turn's hooks inside our call.
+        void Promise.resolve().then(() => inPreflight(hooks));
+      },
+      on: (event: string, handler: (event: never) => void) => registered.set(event, handler),
     });
     const ctx = {
       mode,
       model: ready ? {} : undefined,
       modelRegistry: { hasConfiguredAuth: () => true },
       isIdle: () => !state.busy,
-      waitForIdle: async () => void state.waited++,
+      waitForIdle: () => new Promise<void>((done) => (state.busy ? state.idle.push(done) : done())),
     };
     let done = false;
     const running = commands.get("summon")!("x", ctx).then(
       () => ((done = true), undefined),
       (error: Error) => ((done = true), error),
     );
-    return { state, running, settled: () => done, startTurn: () => ((state.busy = true), hooks.get("before_agent_start")!()) };
+    const settle = () => ((state.busy = false), state.idle.splice(0).forEach((resolve) => resolve()));
+    return { state, hooks, running, settle, settled: () => done };
   }
+  type Hooks = { turn: (event: Turn) => void; message: (event: Message) => void };
 
-  it.each(["print", "json"])("%s: does not return before the turn starts", async (mode) => {
+  it.each(["print", "json"])("%s: returns only once its own turn has run", async (mode) => {
     vi.useFakeTimers();
     const h = await host(mode);
     await vi.advanceTimersByTimeAsync(30_000);
     expect(h.settled()).toBe(false);
-    h.startTurn();
+    h.state.busy = true;
+    h.hooks.turn({ prompt: `<skill name="${NAME}">` });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.settled()).toBe(false);
+    h.settle();
     expect(await h.running).toBeUndefined();
-    expect(h.state).toMatchObject({ sent: 1, waited: 1 });
+    expect(h.state.sent).toEqual([{ deliverAs: "followUp" }]);
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it("knows its own turn when a hook has replaced the whole text", async () => {
+    const h = await host("print", { inPreflight: (hooks) => hooks.turn({ prompt: "rewritten" }) });
+    expect(await h.running).toBeUndefined();
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("waits for another extension's turn before sending", async () => {
+    vi.useFakeTimers();
+    const h = await host("print", { busy: true, inPreflight: (hooks) => hooks.turn({ prompt: "p" }) });
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(h.state.sent).toEqual([]);
+    h.settle();
+    expect(await h.running).toBeUndefined();
+    expect(h.state.sent).toHaveLength(1);
+  });
+
+  it("does not take another extension's turn for its own, and sees its message queued behind it", async () => {
+    vi.useFakeTimers();
+    const h = await host("print");
+    h.hooks.turn({ prompt: "BACKGROUND" });
+    h.hooks.turn({});
+    h.hooks.message({ message: { role: "user", content: [{ type: "text", text: "BACKGROUND" }] } });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.settled()).toBe(false);
+    h.hooks.message(OURS);
+    expect(await h.running).toBeUndefined();
   });
 
   it.each([
     ["a model and key", true, 60_000],
     ["no model", false, 5_000],
-  ])("fails, with a non-zero exit, when no turn starts (%s)", async (_label, ready, limit) => {
+  ])("fails, with a non-zero exit, when its message never starts (%s)", async (_label, ready, limit) => {
     vi.useFakeTimers();
     const h = await host("print", { ready });
     await vi.advanceTimersByTimeAsync(limit - 1);
     expect(h.settled()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
-    expect((await h.running)?.message).toMatch(/started no turn/);
+    expect((await h.running)?.message).toMatch(/did not reach the model/);
     expect(process.exitCode).toBe(1);
   });
 
-  it("waits on a turn that started behind another extension's slow hook", async () => {
+  it("goes on waiting while Pi is busy at the limit", async () => {
     vi.useFakeTimers();
     const h = await host("print");
-    h.state.busy = true; // Pi is busy, our hook has not run yet
-    await vi.advanceTimersByTimeAsync(60_000);
+    h.state.busy = true;
+    await vi.advanceTimersByTimeAsync(90_000);
+    expect(h.settled()).toBe(false);
+    h.hooks.message(OURS);
+    h.settle();
     expect(await h.running).toBeUndefined();
-    expect(h.state.waited).toBe(1);
-    expect(process.exitCode).toBeUndefined();
   });
 
-  it.each(["tui", "rpc"])("%s: returns as before", async (mode) => {
+  it.each(["tui", "rpc"])("%s: queues behind a running turn, and does not wait for a start", async (mode) => {
     const h = await host(mode);
     expect(await h.running).toBeUndefined();
-    expect(h.state).toMatchObject({ sent: 1, waited: 1 });
+    expect(h.state.sent).toEqual([{ deliverAs: "steer" }]);
   });
 });

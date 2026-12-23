@@ -12,6 +12,7 @@
 // then ignores `exposure: "direct"`, and --no-mcp removes it. This tool works
 // the same under all of them, so the bridge stays.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -27,9 +28,9 @@ const MCP_CONFIG = join(PLUGIN_ROOT, "mcp.json");
 const REQUEST_TIMEOUT_MS = 180_000;
 const SESSION_ROOT_PREFIX = "skill-summon-session-";
 /**
- * How long a print-mode command waits for Pi to start its turn (#371). Only Pi's steps before
- * the turn count: other extensions' `input` hooks and the key check. A slow
- * `before_agent_start` hook does not, because Pi is already busy by then.
+ * How long a print-mode command waits for its own message to start (#371). Only Pi's steps
+ * before the turn count: other extensions' `input` hooks and the key check. While Pi is busy,
+ * with a slow `before_agent_start` hook or another turn, the command goes on waiting.
  */
 const TURN_START_MS = 60_000;
 /** The same wait when Pi has no model or key, so it is about to refuse and say why. */
@@ -383,42 +384,55 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
     },
   });
 
-  let turnStarted: (() => void) | undefined;
-  pi.on("before_agent_start", () => {
-    turnStarted?.();
+  // Which turn is ours (#371). Another extension can start one of its own around the same time.
+  // Pi runs our turn in the async context of our send, whatever an `input` hook makes of the
+  // text. A message queued behind another turn has lost that context, but still names the skill.
+  const sending = new AsyncLocalStorage<boolean>();
+  let waiting: { name: string; arrived: () => void } | undefined;
+  pi.on("before_agent_start", (event) => {
+    // A turn that another extension starts with a custom message has no prompt.
+    const { prompt } = event as { prompt?: string };
+    if (waiting && prompt !== undefined && (sending.getStore() || prompt.includes(waiting.name))) waiting.arrived();
+  });
+  pi.on("message_start", ({ message }) => {
+    if (waiting && message.role === "user" && JSON.stringify(message.content).includes(waiting.name)) waiting.arrived();
   });
 
   /**
    * `pi -p` and `--mode json` exit when the command returns. `sendUserMessage` returns before
    * the turn starts and reports no failure, and `waitForIdle` returns at once until it has
-   * started. So wait for the start here, then for the end (#371).
+   * started. So wait for our message here, then for the end (#371).
    */
-  async function send(command: string, message: string, options: { expandPromptTemplates: true } | undefined, ctx: ExtensionCommandContext) {
-    const deliver = () => (options ? pi.sendUserMessage(message, options) : pi.sendUserMessage(message));
-    // The terminal and RPC stay up, so their turn needs no holding. Waiting there would also
-    // delay the RPC reply to the command. A turn already running is left as Pi has it.
-    if ((ctx.mode !== "print" && ctx.mode !== "json") || !ctx.isIdle()) {
-      deliver();
+  async function send(command: string, skill: string, message: string, expand: boolean, ctx: ExtensionCommandContext) {
+    // While a turn runs, Pi refuses a message that does not say how to queue it, and it is lost.
+    const deliver = (deliverAs: "steer" | "followUp") =>
+      pi.sendUserMessage(message, { ...(expand ? { expandPromptTemplates: true } : {}), deliverAs });
+    // The terminal and RPC stay up, so their turn needs no holding. Waiting for its start there
+    // would also delay the RPC reply. "steer" is what Pi does with its own command on Enter.
+    if (ctx.mode !== "print" && ctx.mode !== "json") {
+      deliver("steer");
       await ctx.waitForIdle();
       return;
     }
+    // Another extension's turn goes first.
+    await ctx.waitForIdle();
     const ready = ctx.model !== undefined && ctx.modelRegistry.hasConfiguredAuth(ctx.model);
     let timer: NodeJS.Timeout | undefined;
-    const started = new Promise<boolean>((done) => {
-      turnStarted = () => done(true);
-      timer = setTimeout(done, ready ? TURN_START_MS : REFUSED_MS, false);
-      deliver();
+    let arrived = false;
+    await new Promise<void>((done) => {
+      waiting = { name: skill, arrived: () => ((arrived = true), done()) };
+      timer = setTimeout(done, ready ? TURN_START_MS : REFUSED_MS);
+      // "followUp": if another turn starts first, ours runs after it instead of being refused.
+      sending.run(true, () => deliver("followUp"));
     });
-    const seen = await started;
     clearTimeout(timer);
-    turnStarted = undefined;
-    // Busy without our hook having run yet means a slower hook holds a turn that did start.
-    if (!seen && ctx.isIdle()) {
+    await ctx.waitForIdle();
+    waiting = undefined;
+    if (!arrived) {
       // Pi prints what a command throws, but still exits 0.
       process.exitCode = 1;
-      throw new Error(`/${command} started no turn, so nothing reached the model`);
+      throw new Error(`/${command} did not reach the model`);
     }
-    await ctx.waitForIdle();
   }
 
   for (const [command, skill, description] of commandAliases) {
@@ -427,9 +441,9 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
       handler: async (args, ctx) => {
         const typed = args.trim();
         if (pi.getCommands().some(({ name }) => name === `skill:${skill}`)) {
-          await send(command, `/skill:${skill}${typed ? ` ${typed}` : ""}`, { expandPromptTemplates: true }, ctx);
+          await send(command, skill, `/skill:${skill}${typed ? ` ${typed}` : ""}`, true, ctx);
         } else {
-          await send(command, skillText(command, skill, typed), undefined, ctx);
+          await send(command, skill, skillText(command, skill, typed), false, ctx);
         }
       },
     });
