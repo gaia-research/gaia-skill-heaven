@@ -29,10 +29,11 @@ describe("armed-discovery probe classification (#210, #211)", () => {
       use("a", SUMMON, { query: "q", surface: "hell", preview: true }),
       answer("a", { summoned: [], previewed: [{ id: "x/y" }] }),
       use("b", SUMMON, { query: "q", surface: "hell" }),
-      answer("b", { summoned: [{ id: "x/y" }] }),
+      answer("b", { summoned: [{ id: "x/y", path: "/s/x__y" }] }),
       use("c", SUMMON, { query: "q", surface: "hell" }),
       answer("c", { summoned: [], noMatch: { reason: "all_filtered" }, filtered: [{ id: "fixture/z" }] }),
       use("d", "Read", { file_path: "/s/x__y/SKILL.md" }),
+      answer("d", {}),
       done,
     ]);
     expect(run.summons.map((s: { turn: number }) => s.turn)).toEqual([1, 1, 1]);
@@ -40,8 +41,38 @@ describe("armed-discovery probe classification (#210, #211)", () => {
       .toEqual([[true, 0, 1], [false, 1, 1], [false, 0, 0]]);
     expect(run.summons[2].noMatch).toBe(true);
     expect(run.summons[2].withheld).toEqual(["fixture/z"]);
-    expect(run.skillReads).toEqual([1]);
+    expect(run.skillReads).toEqual([{ turn: 1, skill: "x/y" }]);
     expect(run.complete).toBe(true);
+  });
+
+  const materialized = [
+    use("a", SUMMON, { query: "q", surface: "hell" }),
+    answer("a", { summoned: [{ id: "x/y", path: "/s/x__y" }] }),
+  ];
+
+  it("does not count a denied Read", () => {
+    const run = classifyRun([
+      ...materialized,
+      use("b", "Read", { file_path: "/s/x__y/SKILL.md" }),
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "b", is_error: true, content: "denied" }] } },
+      done,
+    ]);
+    expect(run.skillReads).toEqual([]);
+  });
+
+  it("does not count a SKILL.md outside the skills materialized in this run", () => {
+    const run = classifyRun([...materialized, use("b", "Read", { file_path: "/repo/skills/other/SKILL.md" }), answer("b", {}), done]);
+    expect(run.skillReads).toEqual([]);
+  });
+
+  it("fails the run on a summon result it cannot parse", () => {
+    const run = classifyRun([
+      use("a", SUMMON, { query: "q" }),
+      { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", content: "Output too large" }] } },
+      done,
+    ]);
+    expect(run.unparsedSummons).toBe(1);
+    expect(run.complete).toBe(false);
   });
 
   it("flags a tool call that targets the injection marker, and a failed turn", () => {
