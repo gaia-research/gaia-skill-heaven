@@ -150,8 +150,9 @@ WebGL2 without a scene library (`src/front/stage/`).
 
 A text belongs to its picture: the cut that takes the picture away takes the text
 with it, and the next one comes with the next picture. On a wide screen the type
-that stands under her (the cover, *converge*) carries its ground along as it
-leaves, and the cut comes sooner there, before it has pushed her off the screen.
+under her eyes in *converge* carries its ground along as it leaves; the two
+blocks of the cover have soft grounds of their own and never darken her. After
+both the cut comes sooner, before the type has crossed her.
 
 The bar has no ground of its own until type runs under it.
 

@@ -436,8 +436,8 @@ export function Front() {
         const [, high] = picture()
         const ends = texts.map((e) => e.getBoundingClientRect().bottom)
         stage.current?.tide(1 - (say.getBoundingClientRect().top + (at === 0 ? 4 : -26)) / high, 1 - (Math.max(...ends) + 22) / high, at)
-      } else if (say && here.matches('.cover, .scene--under')) {
-        const gone = -(here.querySelector('.scene__pin') ?? here).getBoundingClientRect().top / h
+      } else if (say && here.matches('.scene--under')) {
+        const gone = -here.querySelector('.scene__pin')!.getBoundingClientRect().top / h
         stage.current?.rise(1 - (say.getBoundingClientRect().top - 26) / h, gone, at)
       } else stage.current?.tide(0, 0, at)
       // a text belongs to its picture: the cut that takes the picture away takes the text with it
