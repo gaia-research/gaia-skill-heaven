@@ -27,7 +27,7 @@ The Claude Code cells below are structural (`--version`, `plugin validate`) and 
 | Version | Role in CI | Live-probed? | Session-level behaviour |
 |---|---|---|---|
 | `2.1.318` | pinned, **blocking** | **Yes.** Probed live 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI |
-| `latest` | informational (`continue-on-error`) | No | Session-level behaviour for `latest` is unverified by CI (and by anything else in this repo) |
+| `latest` | informational (`continue-on-error`) | **Partly, 2026-12-21 (`2.1.353`), credential-free only**: [docs/evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md). `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1` still suppresses bundled skills (20 → 2 at `system:init`); the builtin-plugin set grew from 4 to 7. Live cells (#123 S1/S1p/S6, release-acceptance phase 5) were **not** run, so the pin stays at `2.1.318` | Session-level behaviour for `latest` is unverified by CI (and by anything else in this repo) |
 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
 `test/compat-matrix.test.ts` fails if the workflow's pinned cell drifts from it. Moving the
@@ -50,14 +50,15 @@ What actually varies with the Claude Code version in CI is the first three rows.
 ## pi and codex
 
 Both install from npm, so a pinned install is exact and cheap. The pins are the versions
-recorded in [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md) (Linux, credential-free);
-`test/compat-matrix.test.ts` fails if the workflow pin and that record diverge.
+recorded in [evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md) (Linux, credential-free,
+no model call); `test/compat-matrix.test.ts` fails if the workflow pin and that record diverge.
+The earlier pins (pi `1.5.0`, codex `0.166.0`) are recorded in [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md).
 
 | Harness | npm package | Version | Role in CI | Session-level behaviour |
 |---|---|---|---|---|
-| pi | `@earendil-works/pi-coding-agent` | `1.5.0` | pinned, **blocking** | Not verified in CI |
+| pi | `@earendil-works/pi-coding-agent` | `1.10.0` | pinned, **blocking** | Not verified in CI |
 | pi | same | `latest` | informational (`continue-on-error`) | Unverified |
-| codex | `@openai/codex` | `0.166.0` | pinned, **blocking** | Not verified in CI |
+| codex | `@openai/codex` | `0.179.0` | pinned, **blocking** | Not verified in CI |
 | codex | same | `latest` | informational (`continue-on-error`) | Unverified |
 
 Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HOME):
@@ -69,9 +70,11 @@ Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HO
 | every long flag in the door's argv appears in `<harness> --help` | structural | yes (4 flags) | n/a: the codex door emits no flags | that the flag does what the door needs |
 | `codex app-server --stdio` answers the door's `skills/list` request with skill data | structural | n/a | yes | that the clean-room composition suppresses skills (needs a model session) |
 
-Observed locally on Linux (Node 22, throwaway npm prefix, 2026-11-06): pi `1.5.0` all
-checks pass; codex `0.166.0` all checks pass; codex `latest` (`0.167.0` at the time) passes.
-pi `latest` was `1.5.0`, the same as the pin, so that cell adds nothing until pi releases.
+Observed locally on Linux (Node 22, throwaway npm prefix, 2026-12-21, no model call): pi `1.10.0`
+and codex `0.179.0` pass all checks. codex `0.179.0` lists one more bundled skill than
+`0.166.0` (`create-statusline`); the door's `skills.config` cut disables it like the other five.
+See [evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md)
+for each cell and for what stayed unprobed (pi context drop, a live codex turn).
 
 ## grok and agy
 
@@ -80,17 +83,17 @@ throwaway HOME. The CI cells run the same commands.
 
 | Harness | Install route | Pinned version | Role in CI | Session-level behaviour |
 |---|---|---|---|---|
-| grok | npm `@xai-official/grok` | `1.0.77` | pinned, **blocking** | Not verified in CI |
-| grok | same | `latest` (= `1.0.77` today) | informational | Unverified |
+| grok | npm `@xai-official/grok` | `1.0.116` | pinned, **blocking** | Not verified in CI |
+| grok | same | `latest` (= `1.0.116` on 2026-12-21) | informational | Unverified |
 | agy | vendor release tarball, `sha512sum -c` against the vendor manifest | `1.5.2` | pinned, **blocking** | Not verified in CI |
-| agy | latest per the vendor manifest, same checksum check | `latest` (= `1.5.2` today) | informational | Unverified |
+| agy | latest per the vendor manifest, same checksum check | `latest` (`1.6.1` in the 2026-12-21 CI run; not re-probed locally, see the reprobe record) | informational | Unverified |
 
 Exact probe commands:
 
 ```bash
 # grok
-npm install --prefix "$P/grok-prefix" @xai-official/grok@1.0.77        # 3 packages, ~11 s
-"$P/grok-prefix/node_modules/.bin/grok" --version                       # grok 1.0.77 (50ca579fa996)
+npm install --prefix "$P/grok-prefix" @xai-official/grok@1.0.116       # 3 packages, ~11 s
+"$P/grok-prefix/node_modules/.bin/grok" --version                       # grok 1.0.116 (d45bc0d81417)
 # agy (the route install.sh at https://antigravity.google/cli/install.sh uses; read before use)
 curl -fsSL -o agy.tgz https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.2-4951595792859136/linux-x64/cli_linux_x64.tar.gz
 echo "aa876c08...a05baa  agy.tgz" | sha512sum -c -                      # OK (full digest in the workflow)
@@ -101,8 +104,8 @@ tar -xzf agy.tgz && mv antigravity agy && ./agy --version               # 1.5.2
 `--version` equals the pin (structural), the door `--print` exits 0 with a plan (dry-run), and
 each long flag in the door's argv is accepted (structural). For agy that is `--help`
 listing `--dangerously-skip-permissions`. For grok, `--no-subagents`, `--no-plan` and
-`--disable-web-search` are listed in `grok --help`, but **`--no-memory` is not listed in
-1.0.77 `--help`**; the parser accepts it (and rejects an unknown flag, used as a negative
+`--disable-web-search` are listed in `grok --help`, but **`--no-memory` was not listed in
+1.0.77 `--help`** (checked on the pin at the time; `1.0.116` passes the same four-flag check); the parser accepts it (and rejects an unknown flag, used as a negative
 control), so the check reports it as "unlisted in --help but accepted by the parser".
 
 Caveats, stated rather than hidden:
@@ -140,9 +143,9 @@ Not added to CI. Observed 2026-11-06 on the probe host, each with a 25 to 60 sec
 | Harness | Command | Result |
 |---|---|---|
 | claude `2.1.318` | `claude -p "say ok"` | answered `ok`, using the cloud session's own credentials; those are not available to GitHub Actions |
-| pi `1.5.0` | `pi -p "say ok"` | `UnrecognizedClientException: The security token included in the request is invalid.` |
-| codex `0.166.0` | `codex exec "say ok"` | `401 Unauthorized: Missing bearer or basic authentication` |
-| grok `1.0.77` | `grok -p "say ok"` | `Not signed in` |
+| pi `1.5.0` (observed 2026-11-06; not repeated on `1.10.0`) | `pi -p "say ok"` | `UnrecognizedClientException: The security token included in the request is invalid.` |
+| codex `0.166.0` (observed 2026-11-06; not repeated on `0.179.0`) | `codex exec "say ok"` | `401 Unauthorized: Missing bearer or basic authentication` |
+| grok `1.0.77` (observed 2026-11-06; not repeated on `1.0.116`) | `grok -p "say ok"` | `Not signed in` |
 | agy `1.5.1` | `agy -p "say ok"` | `Authentication required` (OAuth URL) |
 | hermes `0.22.7` | `hermes -z "say ok"` | no output within 25 s (timeout); treated as unauthenticated, not diagnosed |
 
@@ -166,11 +169,11 @@ claude --version
 claude plugin validate ./plugins/skill-heaven
 claude plugin validate ./plugins/skill-heaven-console
 node packages/claude-zero/bin/claude-zero.mjs --print > /dev/null
-# pi / codex (install the pin first, e.g. npm i -g @earendil-works/pi-coding-agent@1.5.0)
-node scripts/compat-check.mjs pi --pin 1.5.0
-node scripts/compat-check.mjs codex --pin 0.166.0
-# grok / agy (npm i -g @xai-official/grok@1.0.77; agy from the pinned tarball above)
-node scripts/compat-check.mjs grok --pin 1.0.77
+# pi / codex (install the pin first, e.g. npm i -g @earendil-works/pi-coding-agent@1.10.0)
+node scripts/compat-check.mjs pi --pin 1.10.0
+node scripts/compat-check.mjs codex --pin 0.179.0
+# grok / agy (npm i -g @xai-official/grok@1.0.116; agy from the pinned tarball above)
+node scripts/compat-check.mjs grok --pin 1.0.116
 node scripts/compat-check.mjs agy --pin 1.5.2
 npx vitest run packages/claude-zero packages/core/test/door-ladder.test.ts test/compat-matrix.test.ts
 ```

@@ -26,14 +26,14 @@ describe("harness compat matrix (#35)", () => {
   });
 });
 
-// #35 (pi / codex): the pinned cells must equal the versions the Linux credential-free
-// probe record names, so a bump of either side without the other fails here instead of
+// #35 (pi / codex): the pinned cells must equal the versions the latest credential-free
+// probe record (docs/evidence/harness-reprobe-*) names, so a bump of either side without the other fails here instead of
 // drifting silently.
 describe("harness compat matrix: pi and codex pins (#35)", () => {
-  const probe = read("docs/evidence/linux-41/PROBE.md");
+  const probe = read("docs/evidence/harness-reprobe-2026-12-21/PROBE.md");
   const probed = {
-    pi: /`pi` (\d+\.\d+\.\d+)/.exec(probe)?.[1],
-    codex: /codex-cli (\d+\.\d+\.\d+)/.exec(probe)?.[1],
+    pi: /\| pi \| `\d+\.\d+\.\d+` \| `(\d+\.\d+\.\d+)`/.exec(probe)?.[1],
+    codex: /\| codex \| `\d+\.\d+\.\d+` \| `(\d+\.\d+\.\d+)`/.exec(probe)?.[1],
   };
   const wf = read(".github/workflows/harness-compat.yml");
   const jobBlock = (name: string): string => {
@@ -48,7 +48,7 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
     ["codex", "@openai/codex"],
   ] as const) {
     it(`${harness}: workflow pin equals the probed version, latest is informational`, () => {
-      expect(probed[harness], `${harness} version not found in linux-41 PROBE.md`).toBeDefined();
+      expect(probed[harness], `${harness} version not found in the harness-reprobe PROBE.md`).toBeDefined();
       const job = jobBlock(harness);
       expect(job).toContain(`version: '${probed[harness]}'`);
       expect(job).toMatch(/version: 'latest'\n\s+pinned: false/);
@@ -68,7 +68,7 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
 
   it("grok and agy: pinned blocking cell, informational latest, agy install is checksum-verified", () => {
     const doc = read("docs/COMPAT-MATRIX.md");
-    for (const [harness, version] of [["grok", "1.0.77"], ["agy", "1.5.2"]] as const) {
+    for (const [harness, version] of [["grok", "1.0.116"], ["agy", "1.5.2"]] as const) {
       const job = jobBlock(harness);
       expect(job).toContain(`version: '${version}'`);
       expect(job).toMatch(/version: 'latest'\n\s+pinned: false/);
