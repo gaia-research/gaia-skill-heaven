@@ -27,11 +27,12 @@ The Claude Code cells below are structural (`--version`, `plugin validate`) and 
 | Version | Role in CI | Live-probed? | Session-level behaviour |
 |---|---|---|---|
 | `2.1.318` | pinned, **blocking** | **Yes.** Probed live 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI |
-| `latest` | informational (`continue-on-error`) | **Partly, 2026-12-21 (`2.1.353`), credential-free only**: [docs/evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md). `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS=1` still suppresses bundled skills (20 → 2 at `system:init`); the builtin-plugin set grew from 4 to 7. Live cells (#123 S1/S1p/S6, release-acceptance phase 5) were **not** run, so the pin stays at `2.1.318` | Session-level behaviour for `latest` is unverified by CI (and by anything else in this repo) |
+| `stable` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.352`)**: the #123 cells, [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.352` only, not by CI |
+| `latest` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.357`)**: the #123 cells, an interactive session and live release acceptance, [same record](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.357` only. Session-level behaviour for `latest` is unverified by CI, and `latest` moves |
 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
 `test/compat-matrix.test.ts` fails if the workflow's pinned cell drifts from it. Moving the
-pin is a re-probe, not an edit: re-run `scripts/release-acceptance.mjs` and the #123 probe
+pin is a re-probe, not an edit, and it moves together with the next release receipt: re-run `scripts/release-acceptance.mjs` and the #123 probe
 first (`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` is documented by the vendor since, but its effect is still
 version-pinned here).
 
@@ -45,27 +46,28 @@ recording stub of the API, and the listing was read from the request it sent. Fu
 |---|---|---|
 | The knob removes the bundled skills | **verified** | 14 built-in skills in the request drop to 1 (13 to 1 on `2.1.318`) |
 | Benchmark floor (T9b) lists no skill | **verified** | none, on all three versions |
-| Curated route lists only the curated set | **disproved** | `plugin-authoring` is also listed, on all three versions |
-| Turning off the built-in `cc-plugin-plugin-authoring` plugin removes that residual | **verified** | curated set only |
+| Curated route, as core composes it, lists only the curated set | **disproved** | `plugin-authoring` is also listed, on all three versions |
+| Turning off the built-in `cc-plugin-plugin-authoring` plugin removes that residual | **verified** | curated set only; `claude-zero` has sent this setting for `product-floor` and `curated` since 2026-12-23 |
 | `doctor` reaches the model on the curated route | **disproved** | it is in `system:init` only, never in the request |
 | A resumed session drops its first listing | **disproved** | the first turn's listing stays in the history |
 | `claude plugin validate --strict` on `skill-heaven` | **verified** on `2.1.318`, `2.1.356` | passes |
-| `claude plugin validate --strict` on `skill-heaven-console` | **disproved** on `2.1.354`, `2.1.356` | fails on type warnings; passes on `2.1.318` |
+| `claude plugin validate --strict` on `skill-heaven-console` | **disproved** on `2.1.354`, `2.1.356` | failed on type warnings; passes on `2.1.318`. Fixed later that day: it now passes on `2.1.318`, `2.1.352` and `2.1.357` |
 | Skills from MCP servers stay out of the floor and curated routes | **not verified** | the vendor turns them off with a custom API address |
-| Any of this in a signed-in session | **not verified** | no authenticated run |
+| Any of this in a signed-in session | **not verified** in this record | [claude-live-2026-12-23](evidence/claude-live-2026-12-23/PROBE.md) covers the product floor on `2.1.357` |
 
 ## What each CI cell checks
 
 | Cell | Command | Checks | Does not check |
 |---|---|---|---|
 | version | `claude --version` | The requested version installed; for the pinned cell, that it equals the pin | Anything about behaviour |
-| validate core | `claude plugin validate ./plugins/skill-heaven` | Manifest and layout accepted by that CLI's static validator | That the plugin loads or the MCP server starts in a session |
-| validate console | `claude plugin validate ./plugins/skill-heaven-console` | Mods manifest and hooks module read the way the engine reads them | That any hook fires in a session |
+| validate core | `claude plugin validate --strict ./plugins/skill-heaven` | Manifest and layout accepted by that CLI's static validator | That the plugin loads or the MCP server starts in a session |
+| validate console | `claude plugin validate --strict ./plugins/skill-heaven-console` | Mods manifest and hooks module read the way the engine reads them; types resolve from the plugin folder alone (newer versions only) | That any hook fires in a session |
+| mod tests | `claude plugin test ./plugins/skill-heaven-console` | The console mod's own tests, run by that CLI's engine with stand-in tool results | A real session or a real summon |
 | door `--print` | `node packages/claude-zero/bin/claude-zero.mjs --print` | The door composes a plan and exits 0 | The plan is composed by this repo and does not invoke `claude`, so this cell is independent of the installed version |
 | door tests | `vitest run packages/claude-zero packages/core/test/door-ladder.test.ts` | Door composition and ladder tests; the same tests also run in `ci.yml` | Same as above: version-independent |
 
 The last two cells are included for completeness, not because they vary with the matrix.
-What actually varies with the Claude Code version in CI is the first three rows.
+What actually varies with the Claude Code version in CI is the first four rows.
 
 ## pi and codex
 
@@ -186,8 +188,9 @@ tests. macOS is not run in CI. A Linux-only record is in
 
 ```bash
 claude --version
-claude plugin validate ./plugins/skill-heaven
-claude plugin validate ./plugins/skill-heaven-console
+claude plugin validate --strict ./plugins/skill-heaven
+claude plugin validate --strict ./plugins/skill-heaven-console
+claude plugin test ./plugins/skill-heaven-console
 node packages/claude-zero/bin/claude-zero.mjs --print > /dev/null
 # pi / codex (install the pin first, e.g. npm i -g @earendil-works/pi-coding-agent@1.10.0)
 node scripts/compat-check.mjs pi --pin 1.10.0
