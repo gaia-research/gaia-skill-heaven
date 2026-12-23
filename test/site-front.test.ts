@@ -69,6 +69,7 @@ const take = await load<{
   edit(...c: object[]): { length: number };
   playhead(e: object, t: number): { of: string; at: number; take: number; done: boolean };
   reaches(e: object, moment: number): number;
+  restFrame(t: number, fps: number, frames: number, blinks?: readonly (readonly [number, number, number])[]): number;
 }>("stage/take.ts");
 const scenes = await load<{
   SCENES: { id: string; rungs: Rung[] }[];
