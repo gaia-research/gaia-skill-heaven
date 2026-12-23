@@ -22,7 +22,7 @@ echo '{"type":"result","result":"partial","usage":{"input_tokens":1,"output_toke
 : > "${root}/ready"
 if [ -n "$STUB_HUGE" ]; then exec head -c 70000000 /dev/zero; fi
 if [ -n "$STUB_KILLED" ]; then kill -KILL $$; fi
-n=0; while [ -z "$T" ] && [ -z "$STUB_QUICK" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
+n=0; while [ -z "$T" ] && [ -z "$STUB_QUICK" ] && [ $n -lt 600 ]; do sleep 0.05 & wait $!; n=$((n+1)); done
 if [ -n "$T" ]; then sleep 0.5; : > "${root}/termed"; fi
 exit 0
 `,
