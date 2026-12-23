@@ -577,7 +577,9 @@ const groups = {
 
   async 'type and its faces'() {
     // the two faces of the great word arrive long after the page has been opened
-    const v = await visit({ route: (page) => page.route(/(anton|kalam)[^/]*\.woff2/i, async (r) => { await new Promise((d) => setTimeout(d, 6000)); await r.continue().catch(() => undefined) }) })
+    let release
+    const held = new Promise((r) => (release = r))
+    const v = await visit({ route: (page) => page.route(/(anton|kalam)[^/]*\.woff2/i, async (r) => { await held; await r.continue().catch(() => undefined) }) })
     await v.page.waitForSelector('.gate__skip')
     await v.page.locator('.gate__skip').click()
     await v.until({ phase: 'open', world: 'heaven' })
@@ -596,6 +598,7 @@ const groups = {
     await v.page.waitForTimeout(1500)
     const before = await word()
     ok('the page opens before the faces are there', await v.page.evaluate(() => !document.fonts.check('400 64px Anton')) && Math.max(...before) > 60)
+    release()
     await v.page.waitForFunction(() => document.fonts.check('400 64px Anton') && document.fonts.check('700 64px Kalam'), null, { timeout: 20_000 })
     await v.page.waitForTimeout(2500)
     const after = await word()
