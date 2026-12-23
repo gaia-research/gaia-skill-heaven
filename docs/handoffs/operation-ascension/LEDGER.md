@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 23:16 UTC · `main` = `016d97e` (release 0.1.6 plus #370)
+Checkpoint: 2026-12-23 23:50 UTC · `main` = `016d97e` (release 0.1.6 plus #370)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -73,13 +73,15 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
 
-#372 (base now `main`): #371. Approved at `0d06566`; two more Pi handler fixes are being added, then review again. It needs a history join with `main` after the squash of #370.
+#372 (`14686ea`, base `main`, history joined): #371. Part B approved; part A got one blocker (another extension's turn taken for ours), being fixed.
 
-#374 (security): `SKILL_HEAVEN_ZERO_CUTS=all` never reaches the summon server on Grok and Codex. Fix on `fix/zero-cut-grok-codex`, stacked on #372. Merge order: #372, the #374 fix.
+#376 (`985cf29`, base `fix/pi-print-mode`): #374, the cut on Grok and Codex. Review found one blocker in `claude-zero`, being fixed. Merge order: #380, #372, #376, #373.
+
+New follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
 
 #373 (`8e63a83`): `grok-zero` status line (#137). Review asked for one change; do not merge before it.
 
-A launcher fix has priority over all of these. It is a local commit in `/home/user/wt/rel016`, in review.
+#380 (`13686e2`): the launchers load only their own code. **Merge first, then release.** People who installed the launchers must run the installer again. In final review; Windows CI decides.
 
 #375: four launchers do not provide `/summon`. Next after 0.1.7.
 
