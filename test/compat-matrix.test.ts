@@ -71,6 +71,19 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
     });
   }
 
+  it("each npm prerelease channel has an informational cell, and the doc lists it", () => {
+    const doc = read("docs/COMPAT-MATRIX.md");
+    for (const [harness, tag] of [["claude-code", "next"], ["codex", "alpha"], ["grok", "alpha"]] as const) {
+      const cell = new RegExp(`version: '${tag}'[^\\n]*\\n\\s+pinned: (true|false)`).exec(jobBlock(harness));
+      expect(cell?.[1], `${harness} ${tag}`).toBe("false");
+      expect(jobBlock(harness)).toMatch(/continue-on-error: \$\{\{ !matrix\.pinned \}\}/);
+      expect(jobBlock(harness), `${harness} installs the cell's own version`).toMatch(/npm install -g \S+@\$\{\{ matrix\.version \}\}/);
+      // Claude Code has its own table; the others name the harness in the row.
+      const row = harness === "claude-code" ? "" : `${harness} \\| [^|\\n]*\\| `;
+      expect(doc, `${harness} ${tag} row`).toMatch(new RegExp(`^\\| ${row}\`${tag}\`[^|\\n]*\\| prerelease channel, informational`, "m"));
+    }
+  });
+
   it("grok and agy: pinned blocking cell, informational latest, agy install is checksum-verified", () => {
     const doc = read("docs/COMPAT-MATRIX.md");
     for (const [harness, version] of [["grok", "1.0.116"], ["agy", "1.5.2"]] as const) {
