@@ -14,8 +14,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
-import { planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -64,8 +64,7 @@ function helpText(): string {
     "Usage: codex-zero [--level <level>] [options] [-- <codex args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
-    `                     Hell (${HELL_LEVELS.join("|")}) is selected in-session with /skill-hell`,
-    "                     ultra is the crown rung, selected in-session with /skill-ultra",
+    ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
     "  --posture <name>   Internal/benchmark vocabulary (compatibility)",
@@ -98,11 +97,7 @@ function* steps(argv: string[]): Steps<number> {
       if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(args.level)) {
         // Not a gate. The upper band is armed LIVE, in-session — a different
         // dial from the launcher's boot posture. Nothing on the line refuses (N13).
-        const arm = args.level === "ultra" ? "/skill-ultra" : `/skill-hell ${args.level}`;
-        process.stderr.write(
-          `codex-zero: --level ${args.level} is a live summon rung, not a boot posture. ` +
-            `Launch a Heaven rung (${HEAVEN_LEVELS.join("|")}), then run ${arm}.\n`,
-        );
+        process.stderr.write(`codex-zero: ${liveRungRoute(LIVE_RUNGS, args.level)}\n`);
       } else {
         process.stderr.write(`codex-zero: unknown --level "${args.level}" — choose ${HEAVEN_LEVELS.join("|")}, or native.\n`);
       }

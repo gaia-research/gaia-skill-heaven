@@ -37,6 +37,8 @@ export interface DoorSpec {
   /** extra argv the curated (`low`) rung needs beyond --skill (agy refuses without it) */
   lowArgs?: string[];
   commands: SessionCommands;
+  /** how this harness spells a plugin command: "/", or "/skill-heaven:" where a probe saw the bare name refused */
+  commandPrefix: string;
   /** null when the door has a statusline; otherwise why it has none */
   noStatusline: string | null;
   /** How the harness is pointed into the session dir: the env var to read, and
@@ -74,6 +76,7 @@ export const DOORS: DoorSpec[] = [
     manifestFile: "profile.json",
     zeroCutEnv: true,
     commands: { kind: "claude-plugin", absent: {} },
+    commandPrefix: "/skill-heaven:",
     noStatusline: null,
     session: { env: "CLAUDE_ZERO_PROFILE", args: "default" },
     userSettings: [".claude/settings.json"],
@@ -88,6 +91,7 @@ export const DOORS: DoorSpec[] = [
     manifestFile: "pi-zero-profile.json",
     zeroCutEnv: false,
     commands: { kind: "pi-extension", absent: { summon: PI_ABSENT, "skill-heaven": PI_ABSENT, "skill-ultra": PI_ABSENT } },
+    commandPrefix: "/",
     noStatusline: NO_STATUSLINE,
     session: { env: "PI_ZERO_PROFILE", args: "default" },
     userSettings: [".pi/agent/settings.json"],
@@ -102,6 +106,7 @@ export const DOORS: DoorSpec[] = [
     manifestFile: null,
     zeroCutEnv: false,
     commands: noDoorSurface("Codex"),
+    commandPrefix: "$skill-heaven:",
     noStatusline: NO_STATUSLINE,
     session: { env: "CODEX_HOME", args: "default" },
     userSettings: [".codex/config.toml"],
@@ -117,6 +122,7 @@ export const DOORS: DoorSpec[] = [
     manifestFile: null,
     zeroCutEnv: false,
     commands: noDoorSurface("Hermes"),
+    commandPrefix: "/",
     noStatusline: NO_STATUSLINE,
     // only the curated rung scopes HERMES_HOME; the floors are flags only
     session: { env: "HERMES_HOME", args: "curated" },
@@ -132,6 +138,7 @@ export const DOORS: DoorSpec[] = [
     manifestFile: null,
     zeroCutEnv: false,
     commands: noDoorSurface("Grok"),
+    commandPrefix: "/",
     noStatusline: NO_STATUSLINE,
     session: { env: "GROK_HOME", args: "default" },
     userSettings: [".grok/config.toml"],
@@ -147,6 +154,7 @@ export const DOORS: DoorSpec[] = [
     zeroCutEnv: false,
     lowArgs: ["--isolate-home"],
     commands: noDoorSurface("Antigravity"),
+    commandPrefix: "/skill-heaven:",
     noStatusline: NO_STATUSLINE,
     // without --isolate-home the harness is never pointed at the session dir
     session: { env: "HOME", args: ["--isolate-home"] },

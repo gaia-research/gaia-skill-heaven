@@ -379,8 +379,12 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
     pi.registerCommand(command, {
       description,
       handler: async (args, ctx) => {
-        const suffix = args.trim() ? ` ${args.trim()}` : "";
-        pi.sendUserMessage(`/skill:${skill}${suffix}`, { expandPromptTemplates: true });
+        const typed = args.trim();
+        if (pi.getCommands().some(({ name }) => name === `skill:${skill}`)) {
+          pi.sendUserMessage(`/skill:${skill}${typed ? ` ${typed}` : ""}`, { expandPromptTemplates: true });
+        } else {
+          pi.sendUserMessage(skillText(command, skill, typed));
+        }
         await ctx.waitForIdle();
       },
     });
@@ -391,4 +395,16 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
   });
 }
 
-export { PLUGIN_ROOT, SkillSummonClient, readServerConfig };
+/**
+ * What Pi sends for `/skill:<name> <args>`. `--no-skills` drops this plugin's skills too, so
+ * there Pi would pass the bare `/skill:…` line to the model (probed on 1.10.0).
+ */
+function skillText(surface: string, skill: string, args: string): string {
+  const dir = join(PLUGIN_ROOT, "dev.skill-heaven.pi", "skills", surface);
+  const file = join(dir, "SKILL.md");
+  const body = readFileSync(file, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  const block = `<skill name="${skill}" location="${file}">\nReferences are relative to ${dir}.\n\n${body}\n</skill>`;
+  return args ? `${block}\n\n${args}` : block;
+}
+
+export { PLUGIN_ROOT, SkillSummonClient, readServerConfig, skillText };

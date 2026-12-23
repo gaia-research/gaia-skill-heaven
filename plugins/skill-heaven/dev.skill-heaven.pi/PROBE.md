@@ -168,3 +168,17 @@ setStatus` records: `◇ entropy ‹‹ [NATIVE] ›› · 0 skills / 0 summons`
 · +Frontend Code Review`. Pi can carry the canonical line without a second source of truth. It
 is **not wired** into the plugin yet: that needs the status bundle shipped inside the portable
 package.
+
+## Skills off — Pi 1.10.0, 2026-12-23, linux-x64 (#363)
+
+A local stand-in model recorded the user message Pi sent. No real model ran.
+
+| Start | Typed | Before | After |
+|---|---|---|---|
+| `pi-zero --level med` | `/skill-hell high` | skill text, 2,788 characters | the same |
+| `pi-zero --level zero` | `/skill-hell high` | the literal `/skill:skill-heaven-runtime-skill-hell high` | skill text, 2,788 characters |
+| `pi --no-skills` | `/summon rust review` | the literal `/skill:skill-heaven-runtime-summon rust review` | skill text, then `rust review` |
+
+`--no-skills` drops a package's own skills as well as the user's. Pi passes an unknown
+`/skill:` line through to the model, so the adapter now sends the text itself, in the form
+Pi uses, when Pi does not list the skill. The user's skills stay off.

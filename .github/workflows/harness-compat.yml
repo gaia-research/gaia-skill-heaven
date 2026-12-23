@@ -35,6 +35,8 @@ jobs:
             pinned: false
           - version: 'latest'
             pinned: false
+          - version: 'next' # npm dist-tag: the prerelease channel (#35); often the same build as latest
+            pinned: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -100,6 +102,8 @@ jobs:
             pinned: true
           - version: 'latest'
             pinned: false
+          - version: 'alpha' # npm dist-tag: the prerelease channel (#35)
+            pinned: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -112,7 +116,7 @@ jobs:
       - name: codex checks (version pin, door --print, app-server skills/list)
         if: ${{ matrix.pinned }}
         run: node scripts/compat-check.mjs codex --pin ${{ matrix.version }}
-      - name: codex checks (latest, no pin)
+      - name: codex checks (no pin)
         if: ${{ !matrix.pinned }}
         run: node scripts/compat-check.mjs codex
 
@@ -128,6 +132,8 @@ jobs:
             pinned: true
           - version: 'latest'
             pinned: false
+          - version: 'alpha' # npm dist-tag: the prerelease channel (#35)
+            pinned: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -140,7 +146,7 @@ jobs:
       - name: grok checks (version pin, door --print, door flags accepted by grok)
         if: ${{ matrix.pinned }}
         run: node scripts/compat-check.mjs grok --pin ${{ matrix.version }}
-      - name: grok checks (latest, no pin)
+      - name: grok checks (no pin)
         if: ${{ !matrix.pinned }}
         run: node scripts/compat-check.mjs grok
 

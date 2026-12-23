@@ -17,6 +17,8 @@ import {
   type FsOp,
   type Posture,
   type ResolvedSkill,
+  liveRungRoute,
+  type LiveRungs,
 } from "skill-zero";
 
 // The rungs that are armed LIVE, in-session, and have no boot-posture mapping.
@@ -26,15 +28,20 @@ import {
 // /skill-ultra own the additive summon line.
 export const SUMMON_ONLY: ReadonlySet<string> = new Set(SUMMON_ONLY_LEVELS);
 
+/** The commands behind the live rungs, as this launcher's sessions have them (#343). */
+export const LIVE_RUNGS: LiveRungs = {
+  door: "codex-zero",
+  harness: "Codex",
+  cli: "codex",
+  // Codex answers `/skill-hell` with "Unrecognized command" (0.179.0, #360).
+  prefix: "$skill-heaven:",
+  adds: [],
+  at: [],
+};
+
 /** A summon-line rung is not a boot posture. This is a redirect, not a gate. */
 export function assertLevelAllowed(level: string | undefined): void {
-  if (level && SUMMON_ONLY.has(level)) {
-    const arm = level === "ultra" ? "/skill-ultra" : `/skill-hell ${level}`;
-    throw new Error(
-      `level "${level}" is a live summon rung, not a boot posture. ` +
-        `Launch codex-zero at zero|low|med, then select it in-session with ${arm}.`,
-    );
-  }
+  if (level && SUMMON_ONLY.has(level)) throw new Error(liveRungRoute(LIVE_RUNGS, level));
 }
 
 /** Resolve a Heaven --level alias to its posture, or undefined. */

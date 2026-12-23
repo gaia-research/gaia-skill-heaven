@@ -42,6 +42,8 @@ const CSV = "Clean up data.csv in this directory (headers, stray whitespace, dat
 
 const HELL = "/skill-heaven:skill-hell high";
 const HEAVEN = "/skill-heaven:skill-heaven low";
+const ZERO = "/skill-heaven:skill-zero";
+const NAMED = "/skill-heaven:summon impeccable";
 
 /** id: messages, n, and what differs from the baseline (eager tools, shipped plugin, live Tree). */
 export const CELLS = {
@@ -66,6 +68,11 @@ export const CELLS = {
   "r2-hell-plugin-239": { messages: [HELL, DESIGN], n: 3, plugin: "at239" },
   // Unarmed, and asked to: can the model run the Hell command itself when Skill is allowed?
   "model-runs-hell-command": { messages: ['Use the Skill tool to run "skill-heaven:skill-hell".'], n: 3, allowSkill: true },
+  // Manual and zero controls (#211). `cut` is the plugin with zero_cuts stored as `all`.
+  "named-summon": { messages: [NAMED], n: 3 },
+  "cut-named-summon": { messages: [NAMED], n: 3, plugin: "cut" },
+  "cut-hell-ask": { messages: [HELL, DESIGN + ASK], n: 3, plugin: "cut" },
+  "hell-then-zero": { messages: [HELL, ZERO, DESIGN], n: 5 },
 };
 
 const SHIPPED_SENTENCE =
@@ -211,6 +218,12 @@ function buildPlugin(work, kind) {
   cpSync(source, dir, { recursive: true });
   if (kind === "absent") {
     for (const file of [".mcp.json", "mcp.json"]) rmSync(join(dir, file), { force: true });
+  } else if (kind === "cut") {
+    // What Claude Code substitutes on a marketplace install whose stored setting is `all`.
+    const commands = readdirSync(join(dir, "commands")).map((name) => join("commands", name));
+    for (const file of [".mcp.json", ...commands].map((name) => join(dir, name))) {
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll("${user_config.zero_cuts}", "all"));
+    }
   } else if (kind === "variant") {
     const file = join(dir, "commands", "skill-hell.md");
     const text = readFileSync(file, "utf8");
