@@ -101,12 +101,14 @@ export function EntropyLine({ rung, onPick, compact = false, label = 'Skill entr
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]
-    const to = e.key === 'Home' ? 0 : e.key === 'End' ? RUNGS.length - 1 : step ? at + step : -1
+    const all = [...(box.current?.querySelectorAll<HTMLButtonElement>('.line__rung') ?? [])]
+    // from the rung in hand: further down, the page is still on its way to the last one that was asked for
+    const here = all.indexOf(e.target as HTMLButtonElement)
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? RUNGS.length - 1 : step ? (here < 0 ? at : here) + step : -1
     if (to < 0 || to >= RUNGS.length) return
     e.preventDefault()
     onPick(RUNGS[to]!.id)
-    const next = box.current?.querySelectorAll<HTMLButtonElement>('.line__rung')[to]
-    next?.focus({ preventScroll: true })
+    all[to]?.focus({ preventScroll: true })
   }
 
   return (

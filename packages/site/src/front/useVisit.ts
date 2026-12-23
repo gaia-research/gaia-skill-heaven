@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { lucyVisit, setLucyVisit } from '../lucy-scene/session'
+import type { RungId } from '../product'
 import type { Progress } from './pack'
 
 /**
@@ -27,9 +28,16 @@ let stillsOnly = false
 /** The visitor skipped: stills for the whole visit, on every page. */
 export const choseStills = () => stillsOnly
 
+let chosen: RungId = 'low'
+
+/** The rung chosen on the cover. It belongs to the visit: the document and back, or another look at the opening, does not lose it. */
+export const chosenRung = () => chosen
+export const choose = (rung: RungId): RungId => (chosen = rung)
+
 /** Start over, as a first visit would (tests and the review strip). */
 export function resetVisit(): void {
   stillsOnly = false
+  chosen = 'low'
 }
 
 export interface Visit {

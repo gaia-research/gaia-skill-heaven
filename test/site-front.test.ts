@@ -22,8 +22,20 @@ const load = async <T>(rel: string): Promise<T> => (await import(/* @vite-ignore
 type Rung = (typeof RUNGS)[number]["id"];
 type Surface = "zero" | "heaven" | "hell" | "ultra";
 
+type Run = {
+  surface: Surface;
+  rung: Rung;
+  time: number;
+  turn: { soft: boolean; struck: number } | null;
+  resize(w: number, h: number, dpr: number): void;
+  go(s: Surface, r: Rung, how?: "cut" | "shot" | "instant"): void;
+  advance(dt: number): void;
+  addLoop(s: Surface, data: object, rest?: object): void;
+  dispose(): void;
+};
 const stage = await load<{
   CUT: Record<string, number>;
+  Stage: new (canvas: object, events: object, tier?: string) => Run;
   parted(since: number, mode?: number): number;
   reach(cut: readonly number[], mode: number, aspect: number): number;
   filmFrame(k: number, t: { wind: number; tail: number }, film: { contact: number; dir: 1 | -1; rate: number; span: readonly [number, number] }): number;
@@ -44,7 +56,8 @@ const glass = await load<{
 }>("stage/glass.ts");
 const reel = await load<{
   parseReel(b: ArrayBuffer): { samples: Uint8Array[]; n: number; split: number; matte: number[] };
-  groupsWanted(frame: number, dir: 1 | -1, head: { n: number; gop: number }, round: boolean, ahead?: number): number[];
+  groupsWanted(frame: number, dir: 1 | -1, head: { n: number; gop: number }, soon?: number): number[];
+  Reel: new (gl: object, data: object) => { dead: boolean; seek(frame: number, dir?: 1 | -1, soon?: number): unknown };
 }>("stage/reel.ts");
 type V3 = readonly [number, number, number];
 type Cam = { p: V3; q: readonly [number, number, number, number]; s: number; x: number; y: number };
@@ -136,18 +149,68 @@ describe("the cut", () => {
     expect(stage.reach([0, 0, Math.PI / 2], 1, 1.6)).toBeCloseTo(1.62, 5);
   });
 
-  it("allows at most one impact frame a second, however fast the input", () => {
+  // The stage itself, on a graphics context that accepts everything and paints nothing.
+  const gl: object = new Proxy({}, {
+    get: (_, k) => {
+      const name = String(k);
+      if (/^[A-Z0-9_]+$/.test(name)) return 1;
+      if (name === "isContextLost") return () => false;
+      return () => (/^(create|get)/.test(name) ? {} : undefined);
+    },
+  });
+  const nothing = () => undefined;
+  const canvas = () => ({ width: 0, height: 0, style: {}, getContext: () => gl, addEventListener: nothing, removeEventListener: nothing });
+  /** Asks for `order` over and over, every `every` seconds, and notes each blow. */
+  const hammer = (order: readonly [Surface, Rung][], every: number, seconds: number) => {
+    const blows: { at: number; to: Surface; soft: boolean }[] = [];
+    const s: Run = new stage.Stage(canvas(), { onStrike: (to: Surface) => blows.push({ at: s.time, to, soft: !!s.turn?.soft }) });
+    s.resize(320, 200, 1);
+    s.go("heaven", "low", "instant");
+    blows.length = 0;
+    let asked = 0;
+    for (let i = 0; i < seconds * 60; i++) {
+      if (i / 60 >= asked * every) {
+        const [to, rung] = order[asked++ % order.length]!;
+        s.go(to, rung);
+      }
+      s.advance(1 / 60);
+    }
+    return { s, blows };
+  };
+
+  it("keeps the picture calm, however fast the input: one impact frame a second, and no change of light within 0.6 s", () => {
     expect(stage.CUT.impact).toBe(0.046);
-    expect(stage.CUT.calm).toBeGreaterThanOrEqual(1);
-    const src = code("src/front/stage/stage.ts");
-    expect(src).toMatch(/this\.time - this\.lastImpact > CUT\.calm/);
-    expect(src).toMatch(/else t\.soft = true/);
+    const back: [Surface, Rung][] = [["hell", "high"], ["heaven", "low"]];
+    for (const order of [back, [["hell", "max"], ["zero", "zero"]] as typeof back, [["hell", "high"], ["ultra", "ultra"], ["zero", "zero"], ["heaven", "med"]] as typeof back]) {
+      for (const every of [0.02, 0.05, 0.1, 0.17, 0.25, 0.33, 0.4, 0.5, 0.7]) {
+        const { blows } = hammer(order, every, 8);
+        // asked faster than she winds up, the same blow only turns; the rest of the time she keeps cutting
+        if (every > 0.12) expect(blows.length, `every ${every}`).toBeGreaterThan(5);
+        const hard = blows.filter((b) => !b.soft).map((b) => b.at);
+        hard.forEach((t, i) => i && expect(t - hard[i - 1]!, `impact frames, every ${every}`).toBeGreaterThanOrEqual(1));
+        let light: Surface = "heaven";
+        let last = -9;
+        for (const b of blows) {
+          if ((b.to === "hell") !== (light === "hell")) {
+            expect(b.at - last, `dark and light, every ${every}`).toBeGreaterThanOrEqual(0.6 - 1e-6);
+            last = b.at;
+          }
+          light = b.to;
+        }
+      }
+    }
   });
 
-  it("turns the same blow towards the newest request while it is still winding up", () => {
-    const src = code("src/front/stage/stage.ts");
-    expect(src).toMatch(/if \(t && t\.struck < 0\)/);
-    expect(src).toMatch(/this\.queued = \{ surface, rung, how \}/);
+  it("always ends on the last request, wherever it comes in", () => {
+    const all: [Surface, Rung][] = [["zero", "zero"], ["hell", "max"], ["heaven", "low"], ["ultra", "ultra"], ["heaven", "med"], ["hell", "high"]];
+    for (const gap of [0.01, 0.045, 0.11, 0.13, 0.19, 0.21, 0.4, 0.63]) {
+      for (const last of all) {
+        const { s } = hammer([...all, last], gap, gap * (all.length + 0.5));
+        s.go(...last);
+        for (let i = 0; i < 180; i++) s.advance(1 / 60);
+        expect([s.surface, s.rung], `${last} after ${gap} s`).toEqual([...last]);
+      }
+    }
   });
 
   it("travels filmed moves both ways and lands on the contact frame", () => {
@@ -356,10 +419,46 @@ describe("the footage", () => {
 
   it("decodes the group under the playhead first, then ahead in the direction of travel", () => {
     const head = { n: 73, gop: 5 };
-    expect(reel.groupsWanted(12, 1, head, false)).toEqual([2, 3]);
-    expect(reel.groupsWanted(12, -1, head, false)).toEqual([2, 1]);
-    expect(reel.groupsWanted(72, 1, head, false)).toEqual([14]);
-    expect(reel.groupsWanted(72, 1, head, true)).toEqual([14, 0]);
+    expect(reel.groupsWanted(12, 1, head)).toEqual([2, 3]);
+    expect(reel.groupsWanted(12, -1, head)).toEqual([2, 1]);
+    expect(reel.groupsWanted(72, 1, head)).toEqual([14]);
+    // the end of a loop, and a blink, lead to another place in the file
+    expect(reel.groupsWanted(72, 1, head, 0)).toEqual([14, 0]);
+    expect(reel.groupsWanted(18, 1, head, 61)).toEqual([3, 12, 4]);
+  });
+
+  it("stops asking a browser that refuses the codec after all", () => {
+    let opened = 0;
+    const errors: (() => void)[] = [];
+    const g = globalThis as { VideoDecoder?: unknown; EncodedVideoChunk?: unknown };
+    g.EncodedVideoChunk = class {};
+    g.VideoDecoder = class {
+      state = "unconfigured";
+      decodeQueueSize = 0;
+      constructor({ error }: { error: () => void }) {
+        opened++;
+        errors.push(() => {
+          this.state = "closed";
+          error();
+        });
+      }
+      configure() { this.state = "configured"; }
+      decode() { this.decodeQueueSize++; }
+      flush() { return new Promise(() => undefined); }
+      close() { this.state = "closed"; }
+    };
+    try {
+      const r = new reel.Reel({}, { codec: "avc1.640028", w: 8, h: 8, fps: 24, n: 20, gop: 5, desc: null, samples: Array.from({ length: 20 }, () => new Uint8Array(1)) });
+      for (let i = 0; i < 60 && !r.dead; i++) {
+        r.seek(i % 20);
+        errors.pop()?.();
+      }
+      expect(r.dead).toBe(true);
+      expect(opened).toBeLessThanOrEqual(3);
+    } finally {
+      delete g.VideoDecoder;
+      delete g.EncodedVideoChunk;
+    }
   });
 
   it("stops a download when the visitor skips the footage or leaves the page, whichever comes first", () => {
@@ -414,6 +513,17 @@ describe("what a visit costs and who it serves", () => {
 
   it("hands the document a settled visit, so a second character is never downloaded", () => {
     expect(code("src/front/useVisit.ts")).toContain("setLucyVisit('static')");
+  });
+
+  it("keeps the rung a visitor chose for the whole visit, and starts the next one over", async () => {
+    const visit = await load<{ choose(r: Rung): Rung; chosenRung(): Rung; resetVisit(): void }>("useVisit.ts");
+    expect(visit.chosenRung()).toBe("low");
+    visit.choose("max");
+    expect(visit.chosenRung()).toBe("max");
+    visit.resetVisit();
+    expect(visit.chosenRung()).toBe("low");
+    // Replay, Skip and Escape end on it; none of them names a rung of its own
+    expect(code("src/front/Front.tsx")).not.toMatch(/toCover\('/);
   });
 
   it("adds no scene library", () => {

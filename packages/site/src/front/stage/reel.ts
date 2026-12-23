@@ -53,21 +53,27 @@ export function parseReel(bytes: ArrayBuffer): ReelData {
   return { ...head, split: head.split ?? 0.5, matte: head.matte ?? [1, 0.5], samples }
 }
 
-/** The groups worth having decoded: under the playhead, then ahead of it. */
-export function groupsWanted(frame: number, dir: 1 | -1, head: Pick<ReelHeader, 'n' | 'gop'>, round: boolean, ahead = 1): number[] {
+/** The groups worth having decoded: under the playhead, then ahead of it. `soon` is a frame it is about to jump to. */
+export function groupsWanted(frame: number, dir: 1 | -1, head: Pick<ReelHeader, 'n' | 'gop'>, soon = frame): number[] {
   const count = Math.ceil(head.n / head.gop)
   const here = Math.floor(frame / head.gop)
   const out = [here]
-  for (let k = 1; k <= ahead; k++) {
-    let g = here + k * dir
-    if (round) g = ((g % count) + count) % count
-    if (g >= 0 && g < count && !out.includes(g)) out.push(g)
-  }
+  for (const g of [Math.floor(soon / head.gop), here + dir]) if (g >= 0 && g < count && !out.includes(g)) out.push(g)
   return out
 }
 
 export function reelsSupported(): boolean {
   return typeof VideoDecoder !== 'undefined' && typeof EncodedVideoChunk !== 'undefined'
+}
+
+/** Asks the browser whether it plays this kind of footage, before any of it is downloaded. */
+export async function decodes(kind: { codec: string; w: number; h: number }): Promise<boolean> {
+  if (!reelsSupported()) return false
+  try {
+    return !!(await VideoDecoder.isConfigSupported({ codec: kind.codec, codedWidth: kind.w, codedHeight: kind.h })).supported
+  } catch {
+    return false
+  }
 }
 
 export class Reel {
@@ -83,6 +89,8 @@ export class Reel {
   private at = 0
   /** how often the decoder fell behind; from the second time on it only gets the first picture of each group */
   private behind = 0
+  /** decoders that closed with an error since the last picture came out of one */
+  private refused = 0
 
   constructor(private gl: GL, readonly data: ReelData) {}
 
@@ -100,8 +108,12 @@ export class Reel {
     try {
       const d: VideoDecoder = new VideoDecoder({
         output: (f) => (d === this.decoder ? this.keep(f) : f.close()),
-        // a browser may close an idle decoder at any time; seek() opens another
-        error: () => this.pending.clear(),
+        // a browser may close an idle decoder at any time, and seek() opens another; one that keeps refusing is not asked for ever
+        error: () => {
+          if (d !== this.decoder) return
+          this.pending.clear()
+          if (++this.refused > 2) this.dead = true
+        },
       })
       const { codec, w, h, desc } = this.data
       d.configure({
@@ -120,6 +132,16 @@ export class Reel {
   }
 
   private keep(f: VideoFrame): void {
+    this.refused = 0
+    try {
+      this.take(f)
+    } finally {
+      // at once, whatever happens: a held frame stalls a hardware decoder
+      f.close()
+    }
+  }
+
+  private take(f: VideoFrame): void {
     const { gl } = this
     const i = Math.round((f.timestamp * this.data.fps) / 1e6)
     // a late picture is still better than the one on screen when it is nearer to the playhead
@@ -140,8 +162,6 @@ export class Reel {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, f)
       this.ready.set(i, t)
     }
-    // at once: a held frame stalls a hardware decoder
-    f.close()
   }
 
   private decode(group: number): void {
@@ -171,12 +191,12 @@ export class Reel {
     return this.behind > 1
   }
 
-  /** The texture closest to `frame`, or null while nothing is decoded yet. */
-  seek(frame: number, dir: 1 | -1 = 1, round = false): WebGLTexture | null {
+  /** The texture closest to `frame`, or null while nothing is decoded yet. `soon` names the frame a jump is about to lead to. */
+  seek(frame: number, dir: 1 | -1 = 1, soon?: number): WebGLTexture | null {
     if (this.dead) return null
     const { gop, n } = this.data
     const at = (this.at = Math.max(0, Math.min(n - 1, Math.round(frame))))
-    const next = groupsWanted(at, dir, this.data, round)
+    const next = groupsWanted(at, dir, this.data, soon)
     this.want = next
     const d = this.decoder
     const jumped = !this.pending.has(next[0]!) && !!d && d.decodeQueueSize > gop

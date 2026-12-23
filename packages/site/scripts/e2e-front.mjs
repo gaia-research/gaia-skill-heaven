@@ -142,14 +142,21 @@ const groups = {
     ok('the page behind it cannot be reached', await v.page.locator('.fall').evaluate((e) => e.hasAttribute('inert') && e.getAttribute('aria-hidden') === 'true'))
     await v.page.keyboard.press('Tab')
     ok('Skip is the first stop of the keyboard', await v.page.evaluate(() => document.activeElement?.textContent) === 'Skip, enter now')
-    const first = await v.page.locator('.gate__read').textContent()
+    const first = await v.page.locator('.gate__read > p').textContent()
     const total = / of (\d+\.\d) MB$/.exec(first ?? '')?.[1]
     ok('it names the total from the first look', Number(total) > 1, first)
-    const read = await v.page.waitForFunction(() => /^(?!0\.0)\d+\.\d of \d+\.\d MB/.exec(document.querySelector('.gate__read')?.textContent ?? '')?.[0])
+    const read = await v.page.waitForFunction(() => /^(?!0\.0)\d+\.\d of \d+\.\d MB/.exec(document.querySelector('.gate__read > p')?.textContent ?? '')?.[0])
     const later = await read.jsonValue()
     ok('then it counts real bytes, towards the same total', later.endsWith(` of ${total} MB`), later)
+    ok('and says so once instead of reading out every number', (await v.page.locator('.gate__read [role=status]').textContent()) === 'Loading the opening.' && (await v.page.locator('.gate__read > p').getAttribute('aria-hidden')) === 'true')
+    await v.page.mouse.move(700, 450)
+    for (let i = 0; i < 4; i++) await v.page.mouse.wheel(0, 600)
+    await v.page.keyboard.press('PageDown')
+    await v.page.waitForTimeout(300)
+    ok('nothing scrolls behind it', (await v.page.evaluate(() => scrollY)) === 0, await v.page.evaluate(() => scrollY))
     await v.until({ phase: 'opening' })
     ok('it leaves by itself and the opening starts', (await v.page.locator('.gate').count()) === 0)
+    ok('from the top of the page', (await v.page.evaluate(() => scrollY)) === 0)
     await v.until({ phase: 'open', world: 'heaven' })
     ok('the opening ends on the cover, at rung low', (await v.state()).rung === 'low')
     note('visit until operable (ms, software renderer)', Date.now() - t0)
@@ -197,12 +204,49 @@ const groups = {
     ok('without any picture the page is still a page', await w.page.getByRole('heading', { level: 1 }).isVisible())
     ok('no errors reach the visitor', w.errors.length === 0, w.errors)
     await w.close()
+
+    // one picture is lost, the visitor skips, and later comes to the state that needs it
+    let lost = 0
+    const x = await visit({ route: (page) => page.route(/lucy-hell[^/]*\.webp/, (r) => (/relief/.test(r.request().url()) || lost++ > 0 ? r.continue() : r.abort())) })
+    await x.page.waitForSelector('.gate[data-gate=failed]')
+    await x.page.locator('.gate__skip').click()
+    await x.until({ phase: 'open' })
+    await x.rung('high').click()
+    await x.until({ world: 'hell' })
+    await x.page.waitForTimeout(1500)
+    ok('a lost picture is asked for again where it is needed', lost === 2, lost)
+    await x.close()
+  },
+
+  async 'missing code'() {
+    const loads = (v) => v.asked.filter((u) => u === '' || u.startsWith('?') || u === 'index.html').length
+    const v = await visit({ route: (page) => page.route(/assets\/Front-[^/]*\.js/, (r) => r.abort()) })
+    await v.page.waitForSelector('.astray', { timeout: 20_000 })
+    ok('says so, with a way on, after one fresh load of the site', loads(v) === 2 && (await v.page.getByRole('button', { name: 'Load it again' }).isVisible()), loads(v))
+    await v.close()
+    let gone = true
+    const w = await visit({ route: (page) => page.route(/assets\/Landing-[^/]*\.js/, (r) => (gone ? r.abort() : r.continue())) })
+    await w.enter()
+    await w.page.evaluate(() => (location.hash = '#/landing'))
+    await w.page.waitForSelector('.astray', { timeout: 20_000 })
+    ok('the document too', true)
+    await w.page.evaluate(() => (location.hash = '#/start'))
+    await w.page.waitForFunction(() => !document.querySelector('.astray'))
+    ok('and the rest of the site is still there', (await w.page.locator('#root').innerText()).length > 200)
+    gone = false
+    await w.page.evaluate(() => (location.hash = '#/landing'))
+    await w.page.getByRole('button', { name: 'Load it again' }).click()
+    await w.page.waitForSelector('.lp')
+    ok('loading again brings it', true)
+    await w.close()
   },
 
   async 'taking over'() {
     for (const [name, act] of [
       ['a rung', (v) => v.rung('ultra').click()],
       ['Escape', (v) => v.page.keyboard.press('Escape')],
+      ['Escape on a control', async (v) => { await v.page.getByRole('button', { name: 'Skip', exact: true }).focus(); await v.page.keyboard.press('Escape') }],
+      ['the space bar', (v) => v.page.keyboard.press('Space')],
       ['a press anywhere', (v) => v.page.mouse.click(700, 420)],
       ['the wheel', (v) => v.page.mouse.wheel(0, 500)],
     ]) {
@@ -221,6 +265,7 @@ const groups = {
         await v.page.waitForTimeout(6000)
         const later = await v.state()
         const line = await v.page.locator('.cover__skill').evaluate((e) => !e.hasAttribute('data-coming'))
+        if (name === 'the space bar') ok('and the page has not moved', (await v.page.evaluate(() => scrollY)) === 0)
         ok(`and nothing of it comes back after ${name}`, line && (name === 'the wheel' || (later.rung === chose.rung && later.rung === 'low')), { chose: chose.rung, later: later.rung, line })
       }
       await v.close()
@@ -229,11 +274,20 @@ const groups = {
     await v.enter()
     await v.rung('max').click()
     await v.until({ world: 'hell' })
+    await v.page.mouse.wheel(0, 140)
+    await v.page.waitForFunction(() => scrollY > 0)
     await v.page.getByRole('button', { name: 'Replay' }).click()
     await v.until({ phase: 'opening' })
+    await v.page.waitForTimeout(1200)
+    ok('Replay starts at the top, from anywhere on the cover', (await v.state()).phase === 'opening' && (await v.page.evaluate(() => scrollY)) === 0)
     await v.page.keyboard.press('Escape')
-    await v.until({ phase: 'open', world: 'heaven' })
-    ok('Replay plays it again and can be left again', true)
+    await v.until({ phase: 'open', world: 'hell', rung: 'max' })
+    ok('it can be left again, and she is back where the visitor had her', true)
+    await v.page.getByRole('button', { name: 'Replay' }).click()
+    await v.until({ phase: 'opening' })
+    await v.until({ phase: 'open' })
+    await v.until({ world: 'hell', rung: 'max' })
+    ok('and played to its end it returns there too', true)
     await v.close()
   },
 
@@ -254,6 +308,10 @@ const groups = {
     await v.page.keyboard.press('End')
     await v.until({ rung: 'ultra', world: 'ultra' })
     ok('Home and End reach both ends', true)
+    ok('it comes before everything it changes, for the keyboard too', await v.page.evaluate(() => {
+      const line = document.querySelector('[role=radio]')
+      return !!(line.compareDocumentPosition(document.querySelector('main')) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }))
 
     const order = ['zero', 'max', 'low', 'ultra', 'zero', 'med', 'high', 'low', 'ultra', 'max', 'zero', 'high']
     await v.page.evaluate((list) => {
@@ -286,6 +344,18 @@ const groups = {
     await v.rung('xhigh').click()
     await v.until({ at: 'explore', rung: 'xhigh', world: 'hell' }, 20_000)
     ok('a rung picked on the way down goes to its depth', true)
+    await v.page.evaluate(() => {
+      const r = document.getElementById('converge').getBoundingClientRect()
+      window.scrollTo(0, window.scrollY + r.top + r.height * 0.25 - innerHeight * 0.5)
+    })
+    await v.until({ at: 'converge', rung: 'low' })
+    await v.rung('low').focus()
+    for (let i = 0; i < 3; i++) {
+      await v.page.keyboard.press('ArrowRight')
+      await v.page.waitForTimeout(60)
+    }
+    await v.until({ at: 'explore', rung: 'xhigh' }, 20_000)
+    ok('three quick presses are three rungs, although the page is still on its way', (await v.page.evaluate(() => document.activeElement?.textContent)) === 'xhigh')
     ok('one stage and no other character on the page', (await v.page.locator('canvas').count()) === 1 && (await v.page.locator('.lucy-rive, .vha-lucy').count()) === 0)
     await v.page.evaluate(() => window.scrollTo(0, 0))
     await v.until({ at: 'cover' })
@@ -364,11 +434,20 @@ const groups = {
     ok('with no second loading screen and no second character file', (await v.page.locator('.ent, .entrance, .gate').count()) === 0 && heavy(v.asked).length === filmed, heavy(v.asked).slice(filmed))
     const before = v.asked.length
     await v.page.goBack()
-    await v.until({ phase: 'open', world: 'heaven' })
-    ok('going back opens at once, without a loading screen', (await v.page.locator('.gate').count()) === 0)
+    await v.until({ phase: 'open', world: 'hell', rung: 'high' })
+    ok('going back opens at once, without a loading screen, on the state the visitor chose', (await v.page.locator('.gate').count()) === 0)
     await v.page.waitForTimeout(1500)
     const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && v.asked.indexOf(u) < before)
     ok('and nothing is downloaded a second time', twice.length === 0, twice)
+    await v.page.evaluate(() => (location.hash = '#/start'))
+    await v.page.waitForSelector('.fall', { state: 'detached' })
+    await v.page.goBack()
+    await v.until({ phase: 'open' })
+    await v.page.locator('.bar__doc').focus()
+    await v.page.keyboard.press('Enter')
+    await v.page.evaluate(() => (location.hash = '#/live'))
+    await v.page.waitForTimeout(1600)
+    ok('whoever leaves another way in the meantime is not fetched back', (await v.page.evaluate(() => location.hash)) === '#/live', await v.page.evaluate(() => location.hash))
     await v.close()
   },
 
@@ -389,6 +468,13 @@ const groups = {
       return window.__raf - a
     })
     ok('nothing draws in the background', drift <= 2, drift)
+    await v.page.evaluate(() => document.getElementById('summon').scrollIntoView())
+    await v.until({ at: 'summon' })
+    await v.rung('zero').click()
+    await v.page.waitForTimeout(150)
+    const y = await v.page.evaluate(() => scrollY)
+    await v.page.waitForTimeout(700)
+    ok('and a rung further down is reached in one step, not in a long glide', (await v.state()).at === 'zero' && (await v.page.evaluate(() => scrollY)) === y)
     await v.close()
   },
 
@@ -448,8 +534,92 @@ const groups = {
     await v.rung('ultra').click()
     await v.until({ world: 'ultra' })
     ok('and the page still answers', (await v.state()).mode === 'live')
+    await v.page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext())
+    await v.page.waitForTimeout(400)
+    ok('while it is away the page keeps its own ground', (await v.page.locator('.fall__stage canvas').evaluate((c) => getComputedStyle(c).visibility)) === 'hidden')
+    await v.until({ mode: 'still' }, 8000)
+    await v.rung('high').click()
+    await v.until({ world: 'hell' })
+    ok('one that does not come back is replaced by complete stills', await v.page.locator('.still__box img').isVisible())
     ok('no errors', v.errors.length === 0, v.errors)
     await v.close()
+  },
+
+  async 'a window being dragged'() {
+    const v = await visit()
+    await v.enter()
+    await v.rung('high').click()
+    await v.until({ world: 'hell' })
+    await v.page.waitForTimeout(6000)
+    await v.page.evaluate(() => {
+      window.__light = []
+      const look = () => {
+        // after the layout of this frame, and after anything that answered it: this is what gets on the screen
+        const c = document.querySelector('.fall__stage canvas')
+        const o = document.createElement('canvas')
+        o.width = o.height = 8
+        const x = o.getContext('2d')
+        x.drawImage(c, 0, 0, 8, 8)
+        const d = x.getImageData(0, 0, 8, 8).data
+        window.__light.push(d.reduce((a, b, i) => a + (i % 4 < 3 ? b : 0), 0) / 192)
+      }
+      new ResizeObserver(() => queueMicrotask(look)).observe(document.querySelector('.fall__stage'))
+    })
+    for (let w = 1420; w > 1200; w -= 40) {
+      await v.page.setViewportSize({ width: w, height: 900 })
+      await v.page.waitForTimeout(120)
+    }
+    const light = await v.page.evaluate(() => window.__light)
+    ok('never shows an empty picture', light.length > 4 && Math.min(...light) > 60, light.map(Math.round))
+    await v.close()
+  },
+
+  async 'type and its faces'() {
+    // the two faces of the great word arrive long after the page has been opened
+    const v = await visit({ route: (page) => page.route(/(anton|kalam)[^/]*\.woff2/i, async (r) => { await new Promise((d) => setTimeout(d, 6000)); await r.continue().catch(() => undefined) }) })
+    await v.page.waitForSelector('.gate__skip')
+    await v.page.locator('.gate__skip').click()
+    await v.until({ phase: 'open', world: 'heaven' })
+    const word = () => v.page.locator('.fall__stage canvas').evaluate((c) => {
+      const o = document.createElement('canvas')
+      o.width = 90
+      o.height = 30
+      const x = o.getContext('2d')
+      x.drawImage(c, 0, c.height * 0.08, c.width * 0.4, c.height * 0.45, 0, 0, 90, 30)
+      return [...x.getImageData(0, 0, 90, 30).data].filter((_, i) => i % 4 === 0)
+    })
+    await v.page.getByRole('button', { name: 'Artwork only' }).click()
+    await v.page.waitForTimeout(1500)
+    const before = await word()
+    await v.page.waitForFunction(() => document.fonts.check('400 64px Anton') && document.fonts.check('700 64px Kalam'), null, { timeout: 20_000 })
+    await v.page.waitForTimeout(2500)
+    const after = await word()
+    const changed = after.filter((a, i) => Math.abs(a - before[i]) > 40).length / after.length
+    ok('the great word is painted again when they arrive', changed > 0.05, changed.toFixed(3))
+    await v.close()
+  },
+
+  async 'what must always be said'() {
+    for (const [w, h] of [[390, 844], [844, 390], [1366, 600], [1440, 900]]) {
+      const v = await visit({ size: { width: w, height: h }, touch: w < 900 })
+      await v.enter()
+      const says = (what) => v.page.evaluate((t) => {
+        const e = document.querySelector('.dock__wip')
+        const r = e.getBoundingClientRect()
+        return e.innerText.includes(t) && r.height > 8 && r.bottom <= innerHeight + 1 && getComputedStyle(e).visibility === 'visible'
+      }, what)
+      const cover = await says('Provisional.')
+      await v.rung('ultra').click()
+      await v.until({ world: 'ultra' })
+      const ultra = await says('Provisioned · supervised run to come.')
+      await v.page.evaluate(() => {
+        const r = document.getElementById('explore').getBoundingClientRect()
+        window.scrollTo(0, window.scrollY + r.top + r.height * 0.4 - innerHeight * 0.5)
+      })
+      await v.until({ at: 'explore' })
+      ok(`${w}x${h}: the line is provisional on the cover and further down, and Ultra still to come`, cover && ultra && (await says('Provisional.')), { cover, ultra })
+      await v.close()
+    }
   },
 
   async 'every screen'() {

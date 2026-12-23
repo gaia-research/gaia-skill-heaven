@@ -8,19 +8,19 @@ import { RELEASE } from '../release'
 import { HarnessMark } from '../harnessMarks'
 import { PlatformToggle } from '../components/PlatformToggle'
 import { STATE_ALT } from '../surfaces/refractions/lucyState'
-import logo from '../assets/brand/skill-heaven-logo.png'
+import logo from '../assets/brand/skill-heaven-mark.webp'
 import { EntropyLine } from './EntropyLine'
 import { Gateway } from './Gateway'
 import { Arrow, Check, Close, Copy, Down, Picture, Play, Replay } from './icons'
-import { OPENING, PACK, loadAround, loadOpening, type Progress, type Receiver } from './pack'
+import { OPENING, PACK, askAgain, loadAround, loadOpening, type Progress, type Receiver } from './pack'
 import { SCENES, bandOf, depthOf, readingAt, viewFor, type SceneId } from './scenes'
 import { Stage, paper } from './stage/stage'
 import type { LucyPack, Tier, View } from './stage/types'
 import { wordFaces } from './stage/word'
-import { choseStills, useVisit } from './useVisit'
+import { choose, chosenRung, choseStills, useVisit } from './useVisit'
 import './front.css'
 
-// The direction this page is held to is written in index.html, where the built page keeps it.
+// The direction this page is held to is written in index.html; the build leaves it out of the page.
 
 export type FrontMode = 'live' | 'still'
 
@@ -53,10 +53,11 @@ export function Front() {
 
   const [mode, setMode] = useState<FrontMode>(() => (wantsStill() ? 'still' : 'live'))
   const [phase, setPhase] = useState<'gate' | 'opening' | 'open'>(mode === 'live' ? 'gate' : 'open')
-  const [cover, setCover] = useState<RungId>('low')
+  const [cover, keep] = useState<RungId>(chosenRung)
+  const setCover = useCallback((rung: RungId) => keep(choose(rung)), [])
   const [scene, setScene] = useState(0)
-  const [reading, setReading] = useState<RungId>('low')
-  const [world, setWorld] = useState<SurfaceId>(mode === 'live' ? 'zero' : 'heaven')
+  const [reading, setReading] = useState<RungId>(chosenRung)
+  const [world, setWorld] = useState<SurfaceId>(mode === 'live' ? 'zero' : bandOf(chosenRung()))
   const [command, setCommand] = useState<Order>({ typed: 0, beat: 'typed' })
   const [bare, setBare] = useState(false)
   const [film, setFilm] = useState(false)
@@ -75,6 +76,17 @@ export function Front() {
   const settle = useRef<() => void>(() => undefined)
 
   const aspect = () => window.innerWidth / Math.max(1, window.innerHeight)
+  /** The picture's own size: behind a phone's browser bars it is taller than the window. */
+  const picture = () => [pane.current?.clientWidth || window.innerWidth, pane.current?.clientHeight || window.innerHeight] as const
+
+  /** Where the page stood when it was last looked at. A jump of our own is not a visitor scrolling. */
+  const stood = useRef(0)
+  const toTop = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+    stood.current = 0
+  }, [])
+  /** Whoever asked for less motion is there at once. */
+  const glide = (): ScrollBehavior => (wantsStill() ? 'instant' : 'smooth')
 
   /* ------------------------------------------------------------ the stage */
 
@@ -82,12 +94,14 @@ export function Front() {
     const el = root.current
     // each block of type changes colour when the opening reaches it, not before
     if (el && stage.current) {
-      const h = window.innerHeight
-      const w = window.innerWidth
+      const s = stage.current
+      const [w, h] = picture()
+      // back from another page and already on the way to another state: open the picture as soon as there is one
+      if (s.waiting && s.has(to)) void s.door('enter')
       el.querySelectorAll<HTMLElement>('[data-flip]').forEach((b) => {
         const r = b.getBoundingClientRect()
         const seen = r.bottom > 0 && r.top < h
-        const at = seen ? stage.current!.crossing((r.left + r.width / 2) / w, (r.top + r.height / 2) / h) : 0
+        const at = seen ? s.crossing((r.left + r.width / 2) / w, (r.top + r.height / 2) / h) : 0
         b.style.setProperty('--flip', `${Math.round(at * 1000)}ms`)
       })
       window.clearTimeout(flipped.current)
@@ -103,7 +117,7 @@ export function Front() {
       const s = stage.current
       s?.setStill(surface, PACK.stills[surface], image)
       // back from the document: the picture closes over its ground as soon as she can be shown
-      if (s?.waiting && surface === s.surface) void s.door('enter')
+      if (s?.waiting && s.has(s.surface)) void s.door('enter')
     },
     relief: (surface, image) => stage.current?.setRelief(surface, image),
     move: (m, data) => {
@@ -143,10 +157,16 @@ export function Front() {
     return () => window.clearTimeout(t)
   }, [mode, phase, small, receiver, world])
 
+  // a picture that was lost on the way is asked for again where it is needed
+  useEffect(() => {
+    if (mode === 'live' && phase === 'open') void askAgain(PACK, bandOf(reading), small, receiver, left.current.signal)
+  }, [mode, phase, small, receiver, reading])
+
   /**
    * One performance. She waits in the dark while the command is typed, draws,
    * and cuts it in two: Hell bursts open, Ultra crosses it, Heaven closes, and
-   * out of the two halves comes the one skill that was asked for.
+   * out of the two halves comes the one skill that was asked for. When it is
+   * over she stands where the visitor had chosen, which on a first visit is Heaven.
    */
   const playOpening = useCallback(() => {
     const s = stage.current
@@ -154,10 +174,10 @@ export function Front() {
     const A = aspect()
     const wide = A > 1
     const close = viewFor('cover', 'heaven', A)
+    toTop()
     s.clearCues()
     setPhase('opening')
     setBare(false)
-    setCover('low')
     setReading('zero')
     setCommand({ typed: 0, beat: 'typed' })
     for (let i = 1; i <= COMMAND.length; i++) s.cue(0.3 + i * 0.028, () => setCommand((c) => ({ ...c, typed: i })))
@@ -179,6 +199,7 @@ export function Front() {
       // the type arrives behind the front of light, on the dark side of it
       s.during(whole.length - 0.02, () => {
         setCommand((c) => ({ ...c, beat: 'flying' }))
+        setReading(coverRef.current)
         setPhase('open')
       })
       return
@@ -222,12 +243,13 @@ export function Front() {
         s.cue(at + blow + 0.96, () => {
           s.frame(close)
           setCommand((c) => ({ ...c, beat: 'flying' }))
+          setReading(coverRef.current)
           setPhase('open')
         })
       } else s.cue(at + blow + 0.4, () => s.frame({ ...bareView, ...shot.push }, false, 0.8))
       at += f ? (f.wind + f.tail) / rate + 0.02 : shot.for
     })
-  }, [wear])
+  }, [wear, toTop])
 
   const toCover = useCallback((rung: RungId = coverRef.current) => {
     const s = stage.current
@@ -248,11 +270,21 @@ export function Front() {
     else {
       if (how === 'skip') footage.current.abort()
       const s = stage.current
-      s?.frame(viewFor('cover', 'heaven', aspect()), true)
-      s?.go('heaven', 'low', 'instant')
-      toCover('low')
+      const rung = coverRef.current
+      s?.frame(viewFor('cover', bandOf(rung), aspect()), true)
+      s?.go(bandOf(rung), rung, 'instant')
+      toTop()
+      toCover()
     }
   })
+  const gated = visit.gate === 'loading' || visit.gate === 'ready' || visit.gate === 'failed'
+  // until the page is open nobody sees the picture behind the loading screen
+  const covered = visit.gate !== 'done'
+  const coveredRef = useRef(covered)
+  coveredRef.current = covered
+  useEffect(() => {
+    if (stage.current) stage.current.quiet = covered
+  }, [covered])
 
   useEffect(() => {
     const host = pane.current
@@ -274,6 +306,9 @@ export function Front() {
       return undefined
     }
     stage.current = s
+    s.quiet = coveredRef.current
+    // words painted before their faces had arrived are painted again
+    void wordFaces().then(() => stage.current === s && s.reword())
     const size = () => {
       s.resize(host.clientWidth, host.clientHeight)
       const id = SCENES[sceneRef.current]!.id
@@ -348,15 +383,16 @@ export function Front() {
   /* ------------------------------------------------------------- the fall */
 
   useEffect(() => {
-    let last = window.scrollY
+    stood.current = window.scrollY
     let due = 0
     const read = () => {
       due = 0
       const h = window.innerHeight
       const y = window.scrollY
-      stage.current?.scroll((y - last) / h)
-      if (y !== last && phaseRef.current === 'opening') toCover('low')
-      last = y
+      const by = y - stood.current
+      stood.current = y
+      stage.current?.scroll(by / h)
+      if (by && phaseRef.current === 'opening') toCover()
       const parts = root.current?.querySelectorAll<HTMLElement>('[data-scene]')
       if (!parts || phaseRef.current !== 'open') return
       let at = 0
@@ -369,7 +405,7 @@ export function Front() {
         }
       })
       const say = aspect() < 1 ? parts[at]?.querySelector<HTMLElement>('[data-say]') : null
-      stage.current?.tide(say ? 1 - (say.getBoundingClientRect().top - 26) / h : 0)
+      stage.current?.tide(say ? 1 - (say.getBoundingClientRect().top - 26) / picture()[1] : 0)
       setScene(at)
       setReading(at === 0 ? coverRef.current : readingAt(at, through))
     }
@@ -412,16 +448,20 @@ export function Front() {
     const el = document.getElementById(id)
     if (!el) return
     const r = el.getBoundingClientRect()
-    window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.5 + r.height * through, behavior: 'smooth' })
-  }, [toCover])
+    window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.5 + r.height * through, behavior: glide() })
+  }, [setCover, toCover])
 
   // any key or press that is not a control ends the opening
   useEffect(() => {
     if (phase !== 'opening') return undefined
     const end = (e: Event) => {
-      if (e instanceof KeyboardEvent && !['Escape', ' ', 'Enter'].includes(e.key)) return
-      if ((e.target as HTMLElement).closest?.('button, a, input')) return
-      toCover('low')
+      const key = e instanceof KeyboardEvent ? e.key : null
+      if (key && !['Escape', ' ', 'Enter'].includes(key)) return
+      // a control answers for itself, except to Escape
+      if (key !== 'Escape' && (e.target as HTMLElement).closest?.('button, a, input')) return
+      // the space bar would also turn the page
+      if (key === ' ') e.preventDefault()
+      toCover()
     }
     window.addEventListener('pointerdown', end)
     window.addEventListener('keydown', end)
@@ -450,7 +490,6 @@ export function Front() {
     if (mode !== 'live' || !el) return undefined
     let from: { x: number; y: number; id: number } | null = null
     let drawn = false
-    const size = () => [window.innerWidth, window.innerHeight] as const
     const start = (e: PointerEvent) => {
       if (phaseRef.current !== 'open' || sceneRef.current !== 0 || !e.isPrimary || e.button !== 0) return
       if ((e.target as HTMLElement).closest('a, button, input, [data-flip]')) return
@@ -465,7 +504,7 @@ export function Front() {
         drawn = true
         el.setAttribute('data-cutting', '')
       }
-      const [w, h] = size()
+      const [w, h] = picture()
       stage.current?.draws(from.x / w, from.y / h, e.clientX / w, e.clientY / h)
     }
     const end = (e: PointerEvent) => {
@@ -497,15 +536,20 @@ export function Front() {
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
     }
-  }, [mode])
-
-  const replay = useCallback(() => {
-    window.scrollTo(0, 0)
-    playOpening()
-  }, [playOpening])
+  }, [mode, setCover])
 
   /** Through the door: the picture parts where it was pressed, onto the ground the document already stands on. */
   const leaving = useRef(false)
+  const late = useRef(0)
+  useEffect(() => {
+    leaving.current = false
+    return () => {
+      // gone another way in the meantime: the door leads nowhere any more
+      leaving.current = true
+      window.clearTimeout(late.current)
+      late.current = 0
+    }
+  }, [])
   const enter = useCallback((anchor?: string, tab?: string) => (e: ReactMouseEvent<HTMLAnchorElement>) => {
     // a new tab or window is the browser's business
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
@@ -521,12 +565,16 @@ export function Front() {
     const r = e.currentTarget.getBoundingClientRect()
     const x = e.detail ? e.clientX : r.left + r.width / 2
     const y = e.detail ? e.clientY : r.top + r.height / 2
-    // never wait on a picture that has stopped moving
-    const late = window.setTimeout(go, 900)
-    void s.door('leave', DOCUMENT_GROUND, x / window.innerWidth, y / window.innerHeight).then(() => {
-      window.clearTimeout(late)
+    const [w, h] = picture()
+    const through = () => {
+      if (!late.current) return
+      window.clearTimeout(late.current)
+      late.current = 0
       go()
-    })
+    }
+    // never wait on a picture that has stopped moving
+    late.current = window.setTimeout(through, 900)
+    void s.door('leave', DOCUMENT_GROUND, x / w, y / h).then(through)
   }, [navigate])
 
   // reaching for the door is enough to have the document's code ready behind it
@@ -540,7 +588,6 @@ export function Front() {
   const id = SCENES[scene]!.id
   const shown = scene === 0 ? cover : reading
   const door = DOOR[bandOf(cover)]
-  const gated = visit.gate === 'loading' || visit.gate === 'ready' || visit.gate === 'failed'
 
   const hint = mode === 'live' && phase === 'open' && scene === 0 && !cutOnce && !bare
     ? <p className="hint" aria-hidden="true"><i /><span>Draw a line across her</span></p>
@@ -552,7 +599,7 @@ export function Front() {
         <button type="button" onClick={() => setFilm(true)}><Play /><span>Trailer</span></button>
       )}
       {mode === 'live' && (
-        <button type="button" onClick={replay}><Replay /><span>Replay</span></button>
+        <button type="button" onClick={playOpening}><Replay /><span>Replay</span></button>
       )}
       <button type="button" aria-pressed={bare} onClick={() => setBare((b) => !b)}>
         {bare ? <Close /> : <Picture />}<span>{bare ? 'Show the page' : 'Artwork only'}</span>
@@ -588,9 +635,12 @@ export function Front() {
         }}>
           Skip to install
         </a>
+        {phase === 'opening' && (
+          <button type="button" className="fall__end" onClick={() => toCover()}>Skip</button>
+        )}
 
         <header className="bar" data-flip>
-          <Link className="bar__mark" to="/" aria-label="Skill Heaven, top of the page" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+          <Link className="bar__mark" to="/" aria-label="Skill Heaven, top of the page" onClick={() => window.scrollTo({ top: 0, behavior: glide() })}>
             <img src={logo} alt="" width={28} height={28} />
             <span>Skill Heaven</span>
           </Link>
@@ -600,6 +650,22 @@ export function Front() {
             <Link className="plate plate--small" to="/start">Install</Link>
           </nav>
         </header>
+
+        {/* the control of the page: for the keyboard it comes before everything it changes */}
+        <aside className="dock" data-flip aria-label="The line">
+          <EntropyLine rung={phase === 'opening' ? reading : shown} onPick={pick} compact={scene !== 0} />
+          <div className="dock__foot">
+            <p className="dock__wip">
+              {bandOf(shown) === 'ultra' ? <b>Provisioned · supervised run to come.</b> : <b>Provisional.</b>}{' '}
+              <span>{LADDER_WIP}</span>
+              <span>{bandOf(shown) === 'ultra' ? 'What the rungs mean is provisional.' : 'What a rung means is still being gathered.'}</span>
+            </p>
+            {tools}
+            <button type="button" className="dock__down" onClick={() => document.getElementById('summon')?.scrollIntoView({ behavior: glide() })}>
+              <span>Fall</span><Down />
+            </button>
+          </div>
+        </aside>
 
         <main>
           <section id="cover" data-scene className="cover" aria-labelledby="promise">
@@ -751,20 +817,6 @@ export function Front() {
           </nav>
           <p>{SITE.status} · v{RELEASE.pluginVersion} · portable Agent Plugin · not on npm · {SITE.licence} · Gaia Research</p>
         </footer>
-
-        <aside className="dock" data-flip aria-label="The line">
-          <EntropyLine rung={phase === 'opening' ? reading : shown} onPick={pick} compact={scene !== 0} />
-          <div className="dock__foot">
-            <p className="dock__wip"><b>Provisional.</b> <span>{LADDER_WIP}</span><span>What a rung means is still being gathered.</span></p>
-            {tools}
-            <button type="button" className="dock__down" onClick={() => document.getElementById('summon')?.scrollIntoView({ behavior: 'smooth' })}>
-              <span>Fall</span><Down />
-            </button>
-          </div>
-        </aside>
-        {phase === 'opening' && (
-          <button type="button" className="fall__end" onClick={() => toCover('low')}>Skip</button>
-        )}
       </div>
       {film && PACK.trailer && <Film {...PACK.trailer} onClose={() => setFilm(false)} />}
       {gated && <Gateway gate={visit.gate} progress={visit.progress} late={visit.late} onSkip={visit.skip} onRetry={visit.retry} />}

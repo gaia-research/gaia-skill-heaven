@@ -69,6 +69,8 @@ export interface LucyPack {
   stills: Record<SurfaceId, Still>
   /** smaller pictures for phones */
   small?: Partial<Record<SurfaceId, Lighter>>
+  /** what the footage is made of; a browser that cannot play it is never asked to download any */
+  film?: { codec: string; w: number; h: number }
   moves?: readonly Move[]
   /** the living rest of a state: a seamless loop that starts and ends on its still */
   loops?: Partial<Record<SurfaceId, Rest>>

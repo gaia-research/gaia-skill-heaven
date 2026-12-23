@@ -34,18 +34,20 @@ export function Gateway({ gate, progress, late, onSkip, onRetry }: {
         Skip, enter now
       </button>
       <div className="gate__line" style={{ transform: `scaleX(${share})` }} aria-hidden="true" />
-      <div className="gate__read" role="status">
-        {failed ? (
-          <>
-            <p>The scene did not load. Check the connection and try again, or enter without the opening.</p>
-            <button type="button" className="gate__retry" onClick={onRetry}>Try again</button>
-          </>
-        ) : (
-          <p>
+      <div className="gate__read">
+        {!failed && (
+          <p aria-hidden="true">
             {progress.total ? `${mb(progress.have)} of ${mb(progress.total)} MB` : 'Opening'}
             {late ? '. Still loading. Skip opens the page now.' : ''}
           </p>
         )}
+        {/* said once each: the counter itself would never stop talking */}
+        <div role="status">
+          {failed
+            ? <p>The scene did not load. Check the connection and try again, or enter without the opening.</p>
+            : <p className="sr">{late ? 'Still loading. Skip opens the page now.' : 'Loading the opening.'}</p>}
+        </div>
+        {failed && <button type="button" className="gate__retry" onClick={onRetry}>Try again</button>}
       </div>
     </div>
   )

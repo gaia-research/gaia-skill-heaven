@@ -24,6 +24,8 @@ export const CUT = {
   settle: 0.9,
   /** no two impact frames closer than this, however fast the input */
   calm: 1,
+  /** nor two changes between a dark world and Hell's white: three flashes a second are the limit for everybody's safety */
+  apart: 0.6,
   /** filmed moves, when a visitor asks for a state: seconds to the blow and after it */
   filmWind: 0.44,
   filmTail: 1,
@@ -197,14 +199,24 @@ export class Stage {
   private rush = 0
   private aim = { x: 0, y: 0, tx: 0, ty: 0 }
   private lastImpact = -10
+  /** the last time the whole picture changed between dark and light */
+  private flippedAt = -10
   private ringAt = -10
   private shineAt = -10
   private raf = 0
   private last = 0
   private slow = { n: 0, sum: 0 }
+  /** the quality it started with, how long it has run at full speed since it was lowered, and whether it may try again */
+  private best: Tier
+  private easy = 0
+  private mayClimb = true
+  /** Behind an opaque screen one picture now and then is enough: it warms the programs up, and says nothing about the machine. */
+  quiet = false
+  private drawnAt = 0
   private sharp: 'no' | 'yes' | 'never' = 'no'
   private tideAt = 0
   private lost = 0
+  private giveUp = 0
   private alone = false
   private cues: { at: number; run: () => void }[] = []
   private trace: { from: [number, number]; to: [number, number]; at: number; let: number } | null = null
@@ -219,7 +231,7 @@ export class Stage {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
     if (!gl) throw new Error('no webgl2')
     this.gl = gl
-    this.tier = tier
+    this.tier = this.best = tier
     this.view = this.want = full({ x: 0.5, y: 0.5, h: 1.2 })
     canvas.addEventListener('webglcontextlost', this.onLost)
     canvas.addEventListener('webglcontextrestored', this.onRestored)
@@ -267,11 +279,21 @@ export class Stage {
     this.lost += 1
     this.stop()
     this.to = null
-    // one recovery is normal after a phone wakes up; losing it again means it cannot be kept
+    // the browser paints a lost canvas white: the page's own ground is a better thing to read type on
+    this.canvas.style.visibility = 'hidden'
+    // one recovery is normal after a phone wakes up; losing it again, or not getting it back, means it cannot be kept
     if (this.lost > 2) this.events.onLost?.()
+    else this.waitForContext()
+  }
+
+  private waitForContext(): void {
+    window.clearTimeout(this.giveUp)
+    this.giveUp = window.setTimeout(() => (document.hidden ? this.waitForContext() : this.events.onLost?.()), 3000)
   }
 
   private onRestored = (): void => {
+    window.clearTimeout(this.giveUp)
+    this.canvas.style.visibility = ''
     this.build()
     this.resize(this.cssW, this.cssH, this.dpr)
     this.start()
@@ -279,6 +301,8 @@ export class Stage {
 
   dispose(): void {
     this.stop()
+    window.clearTimeout(this.giveUp)
+    this.near(false)
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored)
     this.free()
@@ -483,6 +507,12 @@ export class Stage {
     return this.loaded.has(surface)
   }
 
+  /** The faces have arrived: words painted before that are painted again. */
+  reword(): void {
+    for (const w of this.kit.words.values()) this.gl.deleteTexture(w.tex)
+    this.kit.words.clear()
+  }
+
   private wordArt(text: string): { tex: WebGLTexture; ratio: number } {
     const known = this.kit.words.get(text)
     if (known) return known
@@ -502,6 +532,7 @@ export class Stage {
     this.cssW = Math.max(1, cssW)
     this.cssH = Math.max(1, cssH)
     this.dpr = dpr
+    if (this.gl.isContextLost()) return
     const budget = this.sharp === 'yes' && this.tier === 'high' ? SHARP : PIXELS[this.tier]
     const scale = Math.min(dpr, Math.sqrt(budget / (this.cssW * this.cssH)))
     const w = Math.max(2, Math.round(this.cssW * scale))
@@ -514,6 +545,8 @@ export class Stage {
     const t = (k = 1) => target(gl, Math.max(2, Math.round(w / k)), Math.max(2, Math.round(h / k)))
     this.to = { base: t(), world: t(), old: t(), scene: t(), front: t(), near: [t(4), t(4)], far: [t(10), t(10)] }
     if (this.turn) this.turn.mode = 0
+    // a canvas loses its picture with its size: painted again at once, or a window being dragged would flicker
+    if (this.raf) this.draw()
   }
 
   /**
@@ -717,9 +750,11 @@ export class Stage {
       this.raf = requestAnimationFrame(tick)
       const dt = this.last ? (ms - this.last) / 1000 : 1 / 60
       this.last = ms
+      if (this.quiet && ms - this.drawnAt < 240) return
+      this.drawnAt = ms
+      if (!this.quiet) this.watch(dt)
       this.advance(Math.min(0.05, dt))
       this.draw()
-      this.watch(dt)
     }
     this.raf = requestAnimationFrame(tick)
   }
@@ -742,7 +777,12 @@ export class Stage {
     if (this.slow.n < 48 && this.slow.sum < 1.1) return
     const mean = this.slow.sum / this.slow.n
     this.slow = { n: 0, sum: 0 }
-    if (this.sharp === 'yes' && mean > 1 / 52) {
+    this.easy = mean < 1 / 57 ? this.easy + 1 : 0
+    if (this.easy > 9 && this.mayClimb && this.tier !== this.best) {
+      // a slow start is not a slow machine: after some eight seconds at full speed it gets one more try
+      this.mayClimb = false
+      this.setTier(this.tier === 'low' ? 'mid' : 'high')
+    } else if (this.sharp === 'yes' && mean > 1 / 52) {
       this.sharp = 'never'
       this.resize(this.cssW, this.cssH, this.dpr)
     } else if (mean > 1 / 38 && this.tier !== 'low') this.setTier(this.tier === 'high' && mean < 1 / 20 ? 'mid' : 'low')
@@ -821,7 +861,10 @@ export class Stage {
     this.roll(dt)
 
     const t = this.turn
-    if (t && t.struck < 0 && now - t.at >= t.wind) this.strike(t)
+    if (t && t.struck < 0 && now - t.at >= t.wind) {
+      if (this.mayFlip(t.to)) this.strike(t)
+      else t.at = now - t.wind + 1e-3
+    }
     if (t && t.struck >= 0 && !this.shot) {
       if (this.queued && now - t.struck >= 0.2) {
         const q = this.queued
@@ -850,6 +893,15 @@ export class Stage {
     if (!this.shot) this.glass.step(dt, this.glassScene())
   }
 
+  /** Whether the picture may change to this world now, however fast somebody asks. A blow that has to wait holds its wind-up. */
+  private mayFlip(to: SurfaceId): boolean {
+    return WORLDS[to].invert === WORLDS[this.surface].invert || this.time - this.flippedAt >= CUT.apart
+  }
+
+  private flips(to: SurfaceId): void {
+    if (WORLDS[to].invert !== WORLDS[this.surface].invert) this.flippedAt = this.time
+  }
+
   /* ------------------------------------------------------------- the shot */
 
   /** Moves the shot on, and strikes every blow it passes. */
@@ -860,6 +912,7 @@ export class Stage {
     const was = playhead(shot.edit, shot.t)
     // it does not fly on without her: for a moment it waits for a drawing that is late
     const { her, take } = footage
+    if (her?.dead) return this.without()
     const lost = was.of === 'take' && her && !her.dead && (her.showing < 0 || Math.abs(her.showing - take.drawing(was.take)) > 9)
     if (lost && shot.waited < 2.5) {
       shot.waited += dt
@@ -880,7 +933,11 @@ export class Stage {
     if (next !== 'take' && next !== is.of) this.eyes[next]?.warm()
     if (is.of !== was.of) this.near(is.of !== 'take')
     else if (is.of !== 'take') this.near(true)
-    if (was.of === 'ultra' && is.of === 'take') this.veilAt = this.time
+    if (was.of === 'ultra' && is.of === 'take') {
+      this.veilAt = this.time
+      // that light is the flash of the blow that follows: an inked frame on top of it would be one too many
+      this.lastImpact = this.time
+    }
     // the blow lands on the very drawing that shows it (Take.drawing rounds the same way)
     const hair = 1e-4 / take.file.fps
     for (const e of take.file.events) if (e.t > was.take + hair && e.t <= is.take + hair) this.blow(e.kind, e.planes, e.t)
@@ -888,11 +945,23 @@ export class Stage {
     if (is.done) this.land()
   }
 
+  /** Her drawings cannot be played here after all. The shot is over at once, and the page goes on with the paintings. */
+  private without(): void {
+    const { shot } = this
+    this.footage?.her?.rest()
+    this.footage = null
+    this.shot = null
+    if (!shot) return
+    for (const c of shot.cues) c.run()
+    this.go(shot.to, shot.rung, 'instant')
+  }
+
   private blow(kind: SurfaceId, planes: readonly (readonly number[])[], at: number): void {
     const { footage, to, shot } = this
     if (!footage || !shot) return
     if (to) copy(this.gl, to.world, to.old)
     this.ghostAt = -10
+    this.flips(kind)
     this.before = this.surface
     this.surface = kind
     this.fresh()
@@ -1018,6 +1087,7 @@ export class Stage {
     const to = this.to
     if (to) copy(this.gl, to.world, to.old)
     t.struck = this.time
+    this.flips(t.to)
     this.before = this.surface
     this.surface = t.to
     this.fresh()
@@ -1443,9 +1513,13 @@ export class Stage {
       const loop = this.loops.get(this.surface)
       if (loop && !loop.dead) {
         const { frames = loop.frames, blinks } = this.lids[this.surface] ?? {}
-        const f = restFrame(now - this.loopFrom, loop.data.fps, Math.min(frames, loop.frames), blinks)
-        const tex = loop.seek(f, 1, true)
-        if (tex) return { key: `rest-${this.surface}`, tex, reel: loop }
+        const at = (s: number) => restFrame(s - this.loopFrom, loop.data.fps, Math.min(frames, loop.frames), blinks)
+        const key = `rest-${this.surface}`
+        // a blink, and the end of the loop, lead somewhere else in the file: that is asked for a moment before it is due
+        const tex = loop.seek(at(now), 1, at(now + 0.25))
+        if (tex) return (this.held = { key, tex, reel: loop })
+        // a late picture holds the one before it; the still would be a step back in her breath
+        if (this.held?.key === key && this.used.has(loop)) return this.held
       }
     }
     const l = this.loaded.get(this.surface)

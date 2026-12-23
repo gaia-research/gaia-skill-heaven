@@ -39,6 +39,8 @@
   transition: --ground 0s linear var(--flip, 0s), --ink 0s linear var(--flip, 0s), --ink-2 0s linear var(--flip, 0s), --hair 0s linear var(--flip, 0s), --veil 0s linear var(--flip, 0s), --accent 0s linear var(--flip, 0s);
 }
 html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
+/* nothing moves behind the loading screen, and nothing jumps sideways when it leaves */
+html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 
 .fall h1, .fall h2 { margin: 0; font-variation-settings: 'wdth' 114, 'wght' 780; letter-spacing: -0.022em; text-wrap: balance; }
 .fall h1 { font-size: clamp(27px, 3.15vw, 54px); line-height: 1.04; }
@@ -57,7 +59,7 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 
 /* ------------------------------------------------------------------- bar */
 .bar { position: fixed; z-index: 20; inset: 0 0 auto; height: var(--bar); padding: 0 var(--gutter); display: flex; align-items: center; justify-content: space-between; }
-.bar::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; background: linear-gradient(var(--ground) 30%, transparent); opacity: 0; transition: opacity 0.2s linear; }
+.bar::before { content: ''; position: absolute; inset: 0 0 -26px; z-index: -1; pointer-events: none; background: linear-gradient(var(--ground) 30%, transparent); opacity: 0; transition: opacity 0.2s linear; }
 .fall:not([data-at='cover']) .bar::before { opacity: 0.86; }
 .bar__mark { display: inline-flex; align-items: center; gap: 11px; min-height: 44px; font-variation-settings: 'wdth' 112, 'wght' 720; font-size: 16px; letter-spacing: -0.01em; }
 .bar__mark img { width: 28px; height: 28px; object-fit: contain; }
@@ -95,6 +97,15 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
   min-height: 100svh; padding: calc(var(--bar) + 12px) var(--gutter) calc(var(--dock) + 26px);
   display: grid; grid-template-columns: minmax(0, 660px) 1fr minmax(0, 340px); align-items: end; gap: 24px;
 }
+/* a ground of their own for type that lies on the picture, whatever she does behind it; it has no edge to see */
+:is(.cover__say, .cover__run, .bar__links) { position: relative; isolation: isolate; }
+:is(.cover__say, .cover__run, .bar__links)::before {
+  content: ''; position: absolute; z-index: -1; inset: -130px -190px -120px calc(-1 * var(--gutter) - 90px); pointer-events: none; opacity: 0.9; background: var(--ground);
+  -webkit-mask-image: radial-gradient(closest-side, #000 34%, rgb(0 0 0 / 0.72) 58%, rgb(0 0 0 / 0.26) 80%, transparent);
+  mask-image: radial-gradient(closest-side, #000 34%, rgb(0 0 0 / 0.72) 58%, rgb(0 0 0 / 0.26) 80%, transparent);
+}
+.cover__run::before { inset: -110px calc(-1 * var(--gutter) - 60px) -100px -130px; }
+.bar__links::before { inset: -34px 90px -34px -60px; }
 .cover__line { margin-top: 12px !important; color: var(--ink-2); font-size: 17.5px; }
 .cover__do { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; }
 .cover__run { grid-column: 3; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -268,7 +279,10 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 @keyframes sink { 0%, 55% { transform: none; } 75% { transform: translateY(5px); } 100% { transform: none; } }
 .dock__wip span + span { display: none; }
 .dock__wip b { color: var(--accent); font-variation-settings: 'wdth' 100, 'wght' 640; }
-.fall:not([data-at='cover']) .dock__foot { display: none; }
+/* wherever the line is drawn it says that it is provisional; further down in its short form */
+.fall:not([data-at='cover']) .dock__foot { display: block; margin-top: -2px; }
+.fall:not([data-at='cover']) .dock__foot > :not(.dock__wip), .fall:not([data-at='cover']) .dock__wip span { display: none; }
+.fall:not([data-at='cover']) .dock__wip span + span { display: inline; }
 
 .line { position: relative; }
 .line__box { position: relative; margin-left: 18px; }
@@ -330,6 +344,8 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
   .bar__mark span { font-size: 15.5px; }
   .cover { grid-template-columns: minmax(0, 1fr); align-content: end; gap: 12px; padding-bottom: calc(var(--dock) + 10px); }
   .cover__line, .cover__do .link { display: none; }
+  /* she has the upper half and the dark rises with the type (see Stage.tide) */
+  :is(.cover__say, .cover__run, .bar__links)::before { content: none; }
   .cover__do { margin-top: 14px; }
   .cover__do .plate { flex: 1 1 auto; }
   .cover__run { grid-column: 1; gap: 14px; }
@@ -344,6 +360,7 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
   .dock__down { display: none; }
   .dock__foot { grid-template-columns: 1fr; }
   .line { padding-bottom: 10px; }
+  .dock__wip { font-size: 12px; }
   .line__box { margin-left: 4px; }
   .line__note { display: none; }
   .line__name { font-size: 12.5px; }
@@ -367,7 +384,8 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
   .names li > *, .names li + li > * { padding: 20px 0; }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 620px) {
-  .cover__line, .dock__wip { display: none; }
+  .cover__line, .dock__wip span { display: none; }
+  .dock__wip span + span { display: inline; }
   .scene__pin { align-items: start; }
 }
 

@@ -110,8 +110,9 @@ WebGL2 without a scene library (`src/front/stage/`).
    amount in words, Skip from the first frame. A warm visit never sees it. The
    copy never names the character.
 2. **The opening** plays once per visit. The command is typed over the water,
-   cut in two, and comes back as one named skill. Any key, press or scroll ends
-   it, and a rung picked in the middle of it wins at once.
+   cut in two, and comes back as one named skill. Escape, Space, Enter, a press or
+   a scroll ends it, and a rung picked in the middle of it wins at once. Replay
+   ends on the state the visitor had chosen.
 3. **The cover**: the promise and the door bottom left, one install command
    bottom right, the line along the bottom edge. On phones the same order in one
    column, and she keeps the upper half.

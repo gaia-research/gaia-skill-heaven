@@ -112,7 +112,7 @@ void main(){
  * no other time. Black glass (vTint) is the crowd's.
  */
 export const GLASS_FS = `${HEAD}${PARTING}
-in vec2 vFlat; in float vHigh, vFar; uniform vec2 uWorlds; uniform float uMirror, uFog, uSea;
+in vec2 vFlat; in float vHigh, vFar; flat in float vHer; uniform vec2 uWorlds; uniform float uMirror, uFog, uSea;
 in vec3 vN, vCorner, vAt; in vec2 vRim; flat in vec3 vInfo; in float vTint; flat in float vPane; out vec4 o;
 uniform sampler2D uPic; uniform vec2 uRes, uLight, uShine; uniform vec3 uGlass[5]; uniform float uTime, uInvert;
 vec3 prism(float x){ return .5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + x)); }
@@ -172,8 +172,8 @@ void main(){
   c = mix(c, texture(uPic, at).rgb, uFog * (1. - exp(-max(vFar - 4., 0.) * .055)));
   float soft = vInfo.z;
   float a = mix(ss(0., fwidth(vRim.x) * 1.4 + .001, vRim.x), ss(0., .9, vRim.x) * .62, soft);
-  // what comes right at the lens passes through it
-  if (uFog > .5) a *= ss(.4, 1.55, vFar);
+  // what comes right at the lens passes through it. Black glass clears all the way to her: a dive through it must neither hide her nor blink
+  if (uFog > .5) { float black = clamp(vTint, 0., 1.); a *= pow(ss(.4, mix(1.55, max(1.55, vHer * .96), black), vFar), 1. + 1.6 * black); }
   // it stands in the water: nothing of it is seen below the surface but its picture
   if (uSea > .5) a *= ss(-.004, .004, vHigh);
   if (uMirror > .5) a *= .5 * exp(-vHigh * .22);
@@ -579,7 +579,7 @@ export const CRYSTAL_VS = `${HEAD}${ROOM}
 layout(location=0) in vec4 iPlace;
 layout(location=1) in vec4 iTurn;
 layout(location=2) in vec4 iInfo;
-uniform highp sampler2D uShapes; uniform float uFocus, uMirror; out float vHigh, vFar;
+uniform highp sampler2D uShapes; uniform float uFocus, uMirror; out float vHigh, vFar; flat out float vHer;
 out vec3 vN, vCorner, vAt; out vec2 vRim, vFlat; flat out vec3 vInfo; out float vTint; flat out float vPane;
 void main(){
   int row = int(iPlace.w + .5), at = gl_VertexID * 3;
@@ -592,7 +592,7 @@ void main(){
   vCorner = c.xyz; vPane = c.w; vRim = vec2(b.w, a.y); vTint = iInfo.w;
   vFlat = v.xy * uLens.x / max(v.z, .02) + uLens.yz; vAt = vec3(vFlat, 0.);
   // what passes close to the lens is out of its focus
-  float mid = sees(iPlace.xyz).z; vFar = v.z;
+  float mid = sees(iPlace.xyz).z; vFar = v.z; vHer = uFocus;
   vInfo = vec3(a.w, iInfo.z, clamp((uFocus / max(mid, .05) - 2.1) * .45, 0., 1.));
   gl_Position = iInfo.x < .001 ? vec4(2., 2., 2., 1.) : clip(v);
 }

@@ -1,6 +1,6 @@
 import type { SurfaceId } from '../product'
 import { PACK_V5 } from './packV5'
-import { parseReel, reelsSupported, type ReelData } from './stage/reel'
+import { decodes, parseReel, reelsSupported, type ReelData } from './stage/reel'
 import { GlassTrack, Take, openTrack, type TakeFile } from './stage/take'
 import type { Lighter, LucyPack, Move, Rest } from './stage/types'
 
@@ -121,7 +121,7 @@ export async function loadOpening(
   tell: (p: Progress) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const filmed = filmAllowed() && !film.aborted
+  const filmed = (await plays(pack)) && !film.aborted
   const shot = filmed ? pack.take : undefined
   const moves = filmed && !shot ? (pack.moves ?? []).filter(isOpening) : []
   const rests = shot ? (Object.keys(shot.rests) as SurfaceId[]) : []
@@ -140,10 +140,7 @@ export async function loadOpening(
   const add = tally(files.map((f) => f.bytes), tell)
   add(0, 0)
   await Promise.all([
-    ...ORDER.map(async (surface, i) => {
-      const image = await still(files[i]!.src, signal, (got) => add(i, got))
-      if (!signal.aborted) to.still(surface, image)
-    }),
+    ...ORDER.map((surface, i) => picture(surface, files[i]!.src, to, signal, (got) => add(i, got))),
     ...moves.map(async (m, k) => {
       const i = ORDER.length + k
       try {
@@ -192,7 +189,7 @@ export async function loadOpening(
  * arrives; the ones after it wait until she is back.
  */
 export async function loadAround(pack: LucyPack, surface: SurfaceId, small: boolean, to: Receiver, have: Set<string>, here: () => boolean, signal: AbortSignal): Promise<void> {
-  if (!filmAllowed()) return
+  if (!(await plays(pack))) return
   const quiet = () => undefined
   const jobs: { key: string; run: () => Promise<void> }[] = []
   const l = pack.loops?.[surface]
@@ -215,6 +212,26 @@ export async function loadAround(pack: LucyPack, surface: SurfaceId, small: bool
   }
 }
 
+/** Her pictures that could not be had. A visitor may be on the page without one of them, after Skip. */
+const missing = new Set<SurfaceId>()
+
+async function picture(surface: SurfaceId, src: string, to: Receiver, signal: AbortSignal, tell: (got: number) => void): Promise<void> {
+  missing.delete(surface)
+  try {
+    const image = await still(src, signal, tell)
+    if (!signal.aborted) to.still(surface, image)
+  } catch (e) {
+    if (!signal.aborted) missing.add(surface)
+    throw e
+  }
+}
+
+/** Asks once more for a picture that failed, when the visitor comes to the state that needs it. */
+export async function askAgain(pack: LucyPack, surface: SurfaceId, small: boolean, to: Receiver, signal: AbortSignal): Promise<void> {
+  if (!missing.has(surface)) return
+  await picture(surface, ((small && pack.small?.[surface]) || pack.stills[surface]).src, to, signal, () => undefined).catch(() => undefined)
+}
+
 /** Stops as soon as one of the two does. (AbortSignal.any is younger than some browsers that can play the footage.) */
 export function either(a: AbortSignal, b: AbortSignal): AbortSignal {
   const both = new AbortController()
@@ -230,4 +247,11 @@ export function either(a: AbortSignal, b: AbortSignal): AbortSignal {
 export function filmAllowed(): boolean {
   if (typeof navigator === 'undefined' || !reelsSupported()) return false
   return !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
+}
+
+let answer: Promise<boolean> | null = null
+/** Whether this pack's footage is worth asking for: the browser is asked once a visit, before the first byte of it. */
+function plays(pack: LucyPack): Promise<boolean> {
+  if (!filmAllowed()) return Promise.resolve(false)
+  return (answer ??= pack.film ? decodes(pack.film) : Promise.resolve(true))
 }
