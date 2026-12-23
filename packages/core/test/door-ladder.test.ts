@@ -5,6 +5,7 @@ import { run as runCodex } from "../../codex-zero/src/cli.js";
 import { run as runHermes } from "../../hermes-zero/src/cli.js";
 import { run as runGrok } from "../../grok-zero/src/cli.js";
 import { run as runAgy } from "../../agy-zero/src/cli.js";
+import { DOORS } from "./door-contract.doors.js";
 
 const doors = [
   ["claude-zero", runClaude],
@@ -39,7 +40,15 @@ describe("ladder-first door help", () => {
       expect(result.code).toBe(0);
       expect(result.out).toContain("--level <level>");
       expect(result.out).toContain("zero|low|med (default: zero)");
-      expect(result.out).toContain("Hell (high|xhigh|max) is selected in-session with /skill-hell");
+      // Each in-session command as this harness spells it, marked when the door does not add it (#343).
+      const { commands, commandPrefix } = DOORS.find((d) => d.id === name)!;
+      for (const command of ["skill-hell", "skill-ultra"] as const) {
+        const line = result.out.split("\n").find((l) => l.includes(`selected in-session with ${commandPrefix}${command}`));
+        expect(line, command).toBeDefined();
+        const added = commands.kind !== "none" && !commands.absent[command];
+        expect(line!.includes("needs the plugin"), line).toBe(!added);
+      }
+      expect(result.out).toContain("Hell (high|xhigh|max)");
       expect(result.out).toContain("--level native");
     });
   }
