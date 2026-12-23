@@ -139,7 +139,7 @@ export function EntropyLine({ rung, onPick, compact = false, label = 'Skill entr
                 <stop offset="1" stopColor="#c49a5c" />
               </linearGradient>
               <clipPath id={`${id}d`}>
-                <rect x={0} y={-10} width={Math.max(0, drawn + 4)} height={H + 20} className="line__drawn" />
+                <rect x={0} y={-10} width={w * 1.2} height={H + 20} className="line__drawn" style={{ transform: `scaleX(${Math.max(0, drawn + 4) / (w * 1.2)})` }} />
               </clipPath>
               <clipPath id={`${id}c`}>
                 <path d={art.blade} />

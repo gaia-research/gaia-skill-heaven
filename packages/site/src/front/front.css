@@ -274,7 +274,7 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 .line__box { position: relative; margin-left: 18px; }
 .line__sword { display: block; overflow: visible; transition: filter 0s linear var(--flip, 0s); }
 .line__blade { transition: filter 0s linear var(--flip, 0s); }
-.line__drawn { transition: width 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
+.line__drawn { transform-origin: 0 0; transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
 .line__sheath { transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s linear 0.16s; }
 .line__glint { animation: glint 0.9s cubic-bezier(0.3, 0, 0.2, 1) both; opacity: 0.85; }
 @keyframes glint { from { transform: skewX(-32deg) translateX(0); } to { transform: skewX(-32deg) translateX(3200px); } }
