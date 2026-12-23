@@ -490,3 +490,29 @@ output is not committed.
   looks installable here; it was not installed. It is a terminal runtime that
   runs agents in observable panes. With only Claude Code authenticated it would
   add pane visibility for these same runs, and no cross-harness comparison.
+
+## 11. Manual and zero controls (2026-12-23)
+
+The controls #211 asks for that section 10 did not run, on Claude Code 2.1.357,
+Linux x64, `claude-sonnet-5-6`, eager tools, with plugin 0.1.5 (`48f9cd7`). Same
+runner and isolation as section 10. 19 sessions, each completed on its first
+attempt. Section 10's main cell was repeated in the same batch, so a zero here is
+not just a batch in which nothing summons.
+
+| Cell (JSON name) | User types | Call | Materialized | Read |
+|---|---|---|---|---|
+| Hell armed, T (`r2-hell-0.1.5`) | `/skill-heaven:skill-hell high`, then T | 5 of 5 | 5 of 5 | 5 of 5 |
+| Named skill (`named-summon`) | `/skill-heaven:summon impeccable` | 3 of 3 | 3 of 3, `pbakaus/impeccable` only | 3 of 3 |
+| Named skill, cut `all` (`cut-named-summon`) | the same | 0 of 3 | 0 of 3 | 0 of 3 |
+| Hell armed, asked, cut `all` (`cut-hell-ask`) | Hell, then T asked | 3 of 3, preview | 0 of 3 | 0 of 3 |
+| Hell, then zero (`hell-then-zero`) | Hell, `/skill-heaven:skill-zero`, then T | 0 of 5 | 0 of 5 | 0 of 5 |
+
+- With the cut set to `all`, the server refused each of the three calls and named
+  `zero_cuts = all` as the reason (read from the raw streams). None was retried.
+- After Hell and then zero, the server would still have answered: a typed
+  `/skill-zero` stores nothing. The model stopped on its own, 5 of 5.
+
+Limits: the cut was put into a copy of the plugin, the way Claude Code fills it in
+from a stored setting; the setting itself was not stored. `named-summon` names one
+skill the Tree serves. One model, one task. These cells say nothing about Pi,
+Codex or Herdr.
