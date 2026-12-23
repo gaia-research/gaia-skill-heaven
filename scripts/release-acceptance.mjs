@@ -663,8 +663,10 @@ async function main() {
       check("live: exactly one MCP server, connected", servers.length === 1 && /skill-summon:connected$/.test(servers[0]), servers.join(", "));
       check("live: the synthetic ambient MCP server is absent", !JSON.stringify(init).includes("ambient-canary"));
       check("live: the synthetic ambient project skill is absent", !JSON.stringify(init.skills ?? []).includes("ambient-canary-skill") && !JSON.stringify(init.slash_commands ?? []).includes("ambient-canary-skill"));
-      // `doctor` is the known residual; Claude Code up to 2.1.318 also lists `design`.
-      check("live: the session lists no skill beyond the known bundled residuals", Array.isArray(init.skills) && init.skills.every((name) => ["doctor", "design"].includes(name)), JSON.stringify(init.skills));
+      // `doctor` is the known residual; Claude Code up to 2.1.318 also lists `design`. This list also
+      // names commands only the user can run; the model is not shown those.
+      const knownSkills = ["doctor", "design", ...["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].map((name) => `skill-heaven:${name}`)];
+      check("live: the session lists no skill beyond the known bundled residuals and the door's own commands", Array.isArray(init.skills) && init.skills.every((name) => knownSkills.includes(name)), JSON.stringify(init.skills));
       fact("live: skills listed at session start", init.skills ?? null);
       const commandNames = JSON.stringify(init.slash_commands ?? []);
       check("live: the five plugin commands are present", ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].every((name) => commandNames.includes(`skill-heaven:${name}`)), commandNames.slice(0, 400));

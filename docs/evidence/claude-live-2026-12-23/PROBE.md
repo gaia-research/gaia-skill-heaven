@@ -28,7 +28,7 @@ one closes the cells they left open. The evidence is the harness's own events (`
 | L5 | console uninstalled | no hook event and no console hook left in the config |
 
 Interactive terminal, 2.1.357, Core only: `/hooks` reads "no hooks yet"; `/skills` lists the five Skill Heaven
-commands, all user-only; `/skill-heaven:summon …` made one `tools/call` and reported a below-floor no-match without
+commands, all labelled user-only (a label only: until #341 the model could still run them); `/skill-heaven:summon …` made one `tools/call` and reported a below-floor no-match without
 loading anything.
 
 Interactive terminal, 2.1.357, Core + Console with `session_context=on`, *with this change*: `/hooks` lists the two
