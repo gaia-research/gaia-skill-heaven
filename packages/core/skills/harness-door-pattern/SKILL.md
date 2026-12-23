@@ -194,12 +194,17 @@ entry to `packages/core/test/door-contract.doors.ts`. Every cell then runs again
 there is no per-door test to copy.
 
 - State differences as data with a reason (`commands`, `noStatusline`, `session`,
-  `missingExit`, `discoveryProbe`, `settingsRefusal`, `termLeak`). Never add an
+  `missingExit`, `discoveryProbe`, `settingsRefusal`). Never add an
   `if (door.id === ...)` to a cell. An n/a cell asserts the absence it claims.
 - Extend the sandbox if the harness needs it: its settings files in `HOME_SEED`, and any
   pre-launch probe it answers in the stub (`door-contract.sandbox.ts`).
-- Hold `SIGINT`, `SIGTERM` and `SIGHUP` around the session dir, and start the CLI from the
-  bin shim with the `tsx` loader, not the `tsx` CLI, or `signal-cleans-session` fails.
+- Hold `SIGINT`, `SIGTERM` and `SIGHUP` around the session dir with core's `holdSignals()`,
+  and start the CLI from the bin shim with the `tsx` loader, not the `tsx` CLI, or
+  `signal-cleans-session` fails.
+- Write the launch as a generator that yields just before the harness starts, then returns
+  if `signals.caught()` is set, and run it from the entry point with `runSteps()`. Node
+  delivers a signal only when the event loop turns, so without this a Ctrl-C during startup
+  is lost and the harness starts anyway (`signal-before-launch`). Copy an existing door.
 - Create every session dir your pre-launch code writes into. Do not rely on a
   `copyFileIfExists` step to create it (`absent-user-config-launches`).
 - Regenerate the matrix:
