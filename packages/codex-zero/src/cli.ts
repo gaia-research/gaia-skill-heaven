@@ -15,7 +15,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -77,7 +77,8 @@ function helpText(): string {
   ].join("\n");
 }
 
-export function run(argv: string[]): number {
+/** The launch, yielding once just before the harness starts so a pending signal can be seen. */
+function* steps(argv: string[]): Generator<void, number> {
   const args = parseArgs(argv);
 
   if (args.help) {
@@ -162,6 +163,8 @@ export function run(argv: string[]): number {
   // into a fresh temp dir, spawn codex, then remove it once codex exits
   // (spawnSync is synchronous). Nothing touches the user's real ~/.codex
   // (P3) — codex reads its scoped $CODEX_HOME from the session dir only.
+  // A signal must neither leave the session dir behind nor be followed by a launch (#33).
+  const signals = holdSignals();
   const sessionDir = mkdtempSync(join(tmpdir(), "codex-zero-"));
   try {
     let live;
@@ -187,6 +190,9 @@ export function run(argv: string[]): number {
       return 2;
     }
 
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
     const r = spawnSync(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
@@ -203,8 +209,13 @@ export function run(argv: string[]): number {
     return r.status ?? 1;
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    signals.release();
   }
 }
 
+export function run(argv: string[]): number {
+  return runStepsSync(steps(argv));
+}
+
 const isMain = process.argv[1]?.endsWith("cli.ts");
-if (isMain) process.exit(run(process.argv.slice(2)));
+if (isMain) process.exit(await runSteps(steps(process.argv.slice(2))));

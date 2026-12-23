@@ -59,6 +59,7 @@ export interface ProfileManifest {
 /** The subset of Claude Code's statusline stdin JSON we read. Field names are
  * authoritative from the 2.1.216 binary probe (matrix gate (b), GB-2). */
 export interface StatuslineInput {
+  session_id?: string;
   context_window?: {
     used_percentage?: number;
     total_input_tokens?: number;
