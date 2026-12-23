@@ -627,12 +627,14 @@ export class Stage {
       return
     }
     if (this.shot) {
-      if (surface === this.shot.to) {
+      if (surface === this.shot.to && (how === 'shot' || this.landing() > 0)) {
         this.shot.rung = rung
         if (this.turn && this.turn.struck < 0) this.turn = null
+        // a scene further down does not wait for the rest of it
+        if (how !== 'shot') this.land()
         return
       }
-      // a new wish in the middle of a shot: it slows for a breath, and is cut right there
+      // a new wish in the middle of a shot, or a scene that needs its own picture: it slows for a breath, and is cut right there
       this.turn = { to: surface, rung, at: this.turn && this.turn.struck < 0 ? this.turn.at : this.time, wind: CUT.wind, struck: -1, soft: false, film: null, shoots: how === 'shot', tail: CUT.settle + 0.3, ...this.aimed(surface, null) }
       return
     }

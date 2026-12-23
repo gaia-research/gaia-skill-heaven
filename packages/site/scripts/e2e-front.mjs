@@ -289,6 +289,22 @@ const groups = {
     await v.until({ world: 'hell', rung: 'max' })
     ok('and played to its end it returns there too', true)
     await v.close()
+
+    // a scene further down has its own picture at once: the film does not run on behind its text
+    const w = await visit()
+    await w.until({ phase: 'opening' })
+    await w.page.waitForTimeout(700)
+    await w.page.evaluate(() => document.getElementById('converge').scrollIntoView({ behavior: 'instant' }))
+    await w.until({ phase: 'open' }, 8000)
+    await w.page.evaluate(() => document.getElementById('converge').scrollIntoView({ behavior: 'instant' }))
+    await w.until({ at: 'converge', world: 'heaven' }, 8000)
+    const worlds = new Set()
+    for (let i = 0; i < 20; i++) {
+      await w.page.waitForTimeout(250)
+      worlds.add((await w.state()).world)
+    }
+    ok('a scene further down ends the film', worlds.size === 1 && worlds.has('heaven'), [...worlds])
+    await w.close()
   },
 
   async 'the line'() {
