@@ -72,7 +72,7 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
 
-Lane started 21:11 UTC: real Pi, Codex and Grok on Windows and macOS runners with a stand-in model (#41, #35), branch `test/41-real-harnesses`.
+#370 (`test/41-real-harnesses`, `bf6136c`): real Pi, Codex and Grok pass on Linux, Windows and macOS with a stand-in model; in review. It found #371 (`pi -p "/summon …"` sends nothing), being fixed on `fix/pi-print-mode`, stacked on #370.
 
 Lane started 21:13 UTC: `grok-zero` status line (#137), branch `feat/137-grok-status-line`. Grok 1.0.116 supports `[ui.status_line]` with a command; our docs said no such API existed.
 
