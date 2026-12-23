@@ -121,3 +121,36 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
   advisory does not start from a `.cmd` install. The installer's own calls to a harness
   (`scripts/install-profile.ts`) still run `.cmd` files through PowerShell, with fixed arguments.
 - `MAX_PATH` outside the plugin installer, non-ASCII user names, and macOS Intel.
+
+## Real Pi, Codex and Grok (2026-12-23)
+
+**Evidence class:** real program, stand-in model. No login, no real model, **no session**.
+`scripts/compat-check.mjs` installed the plugin into each program in a throwaway home, typed the
+five commands, and required the whole text of each skill in the request the program sent.
+
+| Harness | Linux x64 (local, then CI) | Windows Server 2025 (CI) | macOS 26 arm64 (CI) |
+|---|---|---|---|
+| Pi `1.10.0`, skills on, `--mode rpc` | 5 of 5 | 5 of 5 | 5 of 5 |
+| Pi `1.10.0`, `--no-skills`, `--mode rpc` | 5 of 5 | 5 of 5 | 5 of 5 |
+| Codex `0.179.0`, `codex exec` | 5 of 5 | 5 of 5 | 5 of 5 |
+| Grok `1.0.116`, `grok -p` | 5 of 5 | 5 of 5 | 5 of 5 |
+
+CI run: [51440035490](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51440035490), head
+`14900f2`. All three vendors publish Windows and macOS builds.
+
+**The check fails on a broken plugin** (Linux only, `--source` pointing at a broken copy):
+
+| Harness | Broken | Failed |
+|---|---|---|
+| Pi | adapter without its own-text fallback, as before #363; one word changed in `skill-hell` | all five with `--no-skills`; `/skill-hell` with skills on |
+| Codex | `skill-zero` renamed; `skill-hell` cut in half | those two |
+| Grok | `user-invocable: false` on `summon` (#366); `skill-hell` cut in half | those two |
+
+**Found:** `pi -p "/summon rust review"` sends no model request and exits 0. `--mode json` does
+the same. `-p "/skill:summon"` and plain text do reach the model, and so does `/summon` over
+`--mode rpc`. The adapter's command handler does not await `sendUserMessage`, so print mode likely
+ends before the message is sent (inferred). Not fixed here.
+
+**Not covered:** the interactive terminal interfaces, a summon tool call, signed-in sessions,
+Claude Code, Hermes and Antigravity, Intel Macs, Windows on arm64.
+
