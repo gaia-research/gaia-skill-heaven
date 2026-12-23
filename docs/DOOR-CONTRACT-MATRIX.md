@@ -27,7 +27,7 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `statusline-from-receipt` | pass | n/a | n/a | n/a | n/a | n/a |
 | `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | n/a | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
-| `signal-cleans-session` | GAP | pass | pass | pass | pass | pass |
+| `signal-cleans-session` | pass | pass | pass | pass | pass | pass |
 | `harness-missing-fails-closed` | pass | pass | pass | pass | pass | pass |
 | `harness-exit-propagates` | pass | pass | pass | pass | pass | pass |
 | `discovery-failure-refuses` | n/a | n/a | pass | n/a | pass | n/a |
@@ -75,7 +75,6 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 
 ## Known gaps a passing cell asserts
 
-- `claude-zero` / `signal-cleans-session`: bin shim runs the CLI under the `tsx` CLI and src/cli.ts holds no signal listener, so a process-group SIGTERM while the harness is still shutting down leaves the session dir behind.
 
 ## Cells
 
@@ -89,7 +88,7 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `zero-cut-env`: `SKILL_HEAVEN_ZERO_CUTS` reaches the door's mounted summon MCP config.
 - `session-commands-mounted`: the command or extension files the default-rung plan mounts exist at that path, parse and run, and cover the five surfaces the descriptor declares (undeclared ones are asserted absent).
 - `session-commands-mcp-tools`: tools declared by the mounted commands equal the `tools/list` of the bundled MCP server the plan admits.
-- `statusline-from-receipt`: the statusline command from the session settings, run while the session is live, renders the launcher manifest plus a receipt written by the bundled summon engine. The test passes `SKILL_SUMMON_SESSION` itself.
+- `statusline-from-receipt`: the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.
 - `statusline-neutralises-untrusted`: ANSI, OSC, control and bidi characters in a skill name never reach the statusline.
 - `concurrent-sessions-isolated`: two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).
 - `signal-cleans-session`: SIGTERM to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.

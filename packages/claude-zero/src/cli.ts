@@ -378,6 +378,13 @@ export function run(argv: string[], opts: RunOptions = {}): number {
   // fresh temp dir, then remove it once claude exits (spawnSync is synchronous).
   // Nothing touches ~/.claude and no skill source is mutated — copyDir reads the
   // source and writes the session copy (P3). Nothing is left behind.
+  // Without a listener, closing the terminal, Ctrl-C or a service stop ends this
+  // process before `finally`, leaving the session dir behind. claude is signalled
+  // with the process group and spawnSync returns once it has exited, so cleanup
+  // then runs (#33).
+  const held = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  const hold = (): void => {};
+  for (const signal of held) process.on(signal, hold);
   const sessionDir = mkdtempSync(join(tmpdir(), "claude-zero-"));
   try {
     let live;
@@ -449,6 +456,7 @@ export function run(argv: string[], opts: RunOptions = {}): number {
     return r.status ?? 1;
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    for (const signal of held) process.removeListener(signal, hold);
   }
 }
 

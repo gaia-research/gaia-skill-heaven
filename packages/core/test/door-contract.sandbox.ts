@@ -77,7 +77,7 @@ export function makeSandbox(): Sandbox {
       'if [ -n "$STUB_STATUSLINE" ]; then',
       '  S=""; while [ $# -gt 0 ]; do if [ "$1" = "--settings" ]; then S="$2"; fi; shift; done',
       `  C=$("$STUB_NODE" -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).statusLine.command)' "$S")`,
-      `  echo '{"context_window":{"used_percentage":12}}' | SKILL_SUMMON_SESSION="$STUB_STATUSLINE" sh -c "$C" > "$R.statusline"`,
+      `  printf '{"session_id":"%s","context_window":{"used_percentage":12}}' "$STUB_STATUSLINE" | sh -c "$C" > "$R.statusline"`,
       "fi",
       // Stay alive inside the session dir until released, leaving a sentinel.
       'if [ -n "$STUB_HOLD" ]; then',

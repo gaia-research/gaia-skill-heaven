@@ -79,9 +79,7 @@ export const DOORS: DoorSpec[] = [
     commands: { kind: "claude-plugin", absent: {} },
     noStatusline: null,
     session: { env: "CLAUDE_ZERO_PROFILE", args: "default" },
-    termLeak:
-      "bin shim runs the CLI under the `tsx` CLI and src/cli.ts holds no signal listener, so a process-group " +
-      "SIGTERM while the harness is still shutting down leaves the session dir behind",
+    termLeak: null,
     userSettings: [".claude/settings.json"],
     settingsRefusal: /settings\.json/,
     missingExit: 127,

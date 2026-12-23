@@ -50,7 +50,7 @@ export const SESSION_CELL_DOCS: Record<SessionCell, string> = {
   "session-commands-mcp-tools":
     "tools declared by the mounted commands equal the `tools/list` of the bundled MCP server the plan admits.",
   "statusline-from-receipt":
-    "the statusline command from the session settings, run while the session is live, renders the launcher manifest plus a receipt written by the bundled summon engine. The test passes `SKILL_SUMMON_SESSION` itself.",
+    "the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.",
   "statusline-neutralises-untrusted": "ANSI, OSC, control and bidi characters in a skill name never reach the statusline.",
   "concurrent-sessions-isolated":
     "two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).",
@@ -276,13 +276,15 @@ const commandsMcpTools: Check = async (sb, door) => {
 // Statusline
 // ---------------------------------------------------------------------------
 
+const SESSION_ID = "door-contract-session";
+
 /** A receipt written by the bundled engine itself, from a local skill source. */
 async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
   const source = join(sb.root, "source");
   mkdirSync(join(source, "skills", "review"), { recursive: true });
   writeFileSync(join(source, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: review code changes\n---\nbody\n");
   const server = mountedServer(await printPlan(sb, door));
-  const result = await mcp(sb, server, { SKILL_SOURCE: source }, "tools/call", {
+  const result = await mcp(sb, server, { SKILL_SOURCE: source, CLAUDE_CODE_SESSION_ID: SESSION_ID }, "tools/call", {
     name: "summon",
     arguments: { query: "review code changes", surface: "any" },
   });
@@ -292,15 +294,15 @@ async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
   return root;
 }
 
-const statuslineRender = async (sb: Sandbox, door: DoorSpec, root: string, env: NodeJS.ProcessEnv): Promise<string> => {
-  const r = await runDoor(sb, door, [], { STUB_STATUSLINE: root, STUB_NODE: process.execPath, ...env });
+const statuslineRender = async (sb: Sandbox, door: DoorSpec, env: NodeJS.ProcessEnv): Promise<string> => {
+  const r = await runDoor(sb, door, [], { STUB_STATUSLINE: SESSION_ID, STUB_NODE: process.execPath, ...env });
   expect(r.code, r.stderr).toBe(0);
   return read(record(sb, door, "statusline"));
 };
 
 const statuslineFromReceipt: Check = async (sb, door) => {
-  const root = await summonReceipt(sb, door);
-  const line = await statuslineRender(sb, door, root, { NO_COLOR: "1", SKILL_HEAVEN_STATUS: "full" });
+  await summonReceipt(sb, door);
+  const line = await statuslineRender(sb, door, { NO_COLOR: "1", SKILL_HEAVEN_STATUS: "full" });
   expect(line).toContain("[ZERO]");
   expect(line).toContain("1 skill");
   expect(line).toContain("review");
@@ -318,13 +320,13 @@ const statuslineNeutralises: Check = async (sb, door) => {
   session.skills[0]!.name = "ev\u001b[31mil\u001b]0;owned\u0007\nnext\r\u009b2J‮end";
   writeFileSync(path, JSON.stringify(session));
 
-  const plain = await statuslineRender(sb, door, root, { NO_COLOR: "1", SKILL_HEAVEN_STATUS: "full" });
+  const plain = await statuslineRender(sb, door, { NO_COLOR: "1", SKILL_HEAVEN_STATUS: "full" });
   expect(plain).toContain("evil"); // the name is shown, as inert text
   expect(plain).not.toMatch(CONTROL);
   expect(plain).not.toContain("owned");
   forget(sb);
   // with colour on, the only escapes left are the renderer's own SGR codes
-  const colour = await statuslineRender(sb, door, root, { SKILL_HEAVEN_STATUS: "full" });
+  const colour = await statuslineRender(sb, door, { SKILL_HEAVEN_STATUS: "full" });
   // eslint-disable-next-line no-control-regex
   expect(colour.replace(/\u001b\[[0-9;]*m/g, "")).not.toMatch(CONTROL);
   expect(colour).not.toContain("\u001b[31mil");
