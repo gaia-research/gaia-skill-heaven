@@ -535,13 +535,14 @@ function adapterPath(id) {
     if (id === "codex") return [...remove(console2), ...register(console2)];
     return [...remove(console2), ...register(console2)];
   };
-  const command = agy ? "/skill-heaven-console:heaven" : "/heaven";
+  const command = agy ? "/skill-heaven-console:heaven" : id === "codex" ? "$skill-heaven-console:heaven" : "/heaven";
   const report = pi ? "ctx.ui.custom explicit pane (Pi 1.1+); compact owned status" : hermes ? "native register_command /heaven report" : "explicit console skill/command (model-mediated)";
   const console = {
     kind: pi ? "extension-ui" : "command-backed",
     mechanism: pi ? "Separate Pi 1.1+ extension: one compact owned status line and explicit, bounded ctx.ui.custom pane; Escape/q dismiss. Diagnostics require inspect. /lens drafts a preview handoff; /heaven fill prefills only, a human submits through normal tool approval." : `${agy ? "Provisional Console runtime: installed-carrier invocation and native Core preview/session binding are unverified (#206). " : ""}${report}; one canonical renderConsoleText report, no fake HUD or status configuration rewrite.`,
     command,
     commandPrefix: agy ? "skill-heaven:" : "",
+    ...id === "codex" ? { commandMention: "$skill-heaven:" } : {},
     surfaces: {
       status: pi ? { level: "native", via: "ctx.ui.setStatus(skill-heaven-console)", note: "Appends an owned entry; does not replace the footer." } : degraded(report, "Report only, not a persistent status contribution."),
       lens: degraded(pi ? "/lens + /heaven fill" : hermes ? "/lens (printed draft)" : `${command} lens`, pi || hermes ? "Draft only: no tool call, retrieval or materialization until a human submits the handoff through normal host tool approval. Observed preview results use the same shared model." : "Explicit model-mediated preview:true on the existing Core tool; printed handoff, no automatic tool call."),
@@ -729,7 +730,7 @@ var HARNESS_PATHS = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Codex has no public status contribution API. Summon receipts still print in the transcript.",
     launcher: "codex-zero",
-    firstRun: "/summon <what you need>"
+    firstRun: "$skill-heaven:summon <what you need>"
   },
   {
     id: "pi",
@@ -1046,6 +1047,10 @@ function qualifyCommand(text, prefix = "skill-heaven:") {
   if (!m || !SURFACE_COMMANDS.has(m[1])) return text;
   return `/${prefix}${m[1]}${m[2] ?? ""}`;
 }
+function commandOnHost(text, host) {
+  const spelled = qualifyCommand(text, host.commandMention ? "skill-heaven:" : host.commandPrefix);
+  return host.commandMention && spelled !== text ? `${host.commandMention}${spelled.slice("/skill-heaven:".length)}` : spelled;
+}
 
 // packages/status/src/console-view.ts
 function evidenceWord(row) {
@@ -1107,12 +1112,12 @@ function lensView(state, projection2) {
     lines: eventLines(event),
     stage: preview ? null : stageText(entry),
     actions: name !== null ? ["summon", "inspect", "dismiss"] : ["inspect", "dismiss"],
-    prefill: name !== null ? qualifyCommand(`/summon ${name}`, projection2.commandPrefix) : null,
+    prefill: name !== null ? commandOnHost(`/summon ${name}`, projection2) : null,
     entryId: entry.id
   };
 }
 var DIRECTION_WORD = {
-  manual: "any (explicit /summon)",
+  manual: "any (explicit summon)",
   converge: "heaven (converge)",
   explore: "hell (explore)",
   unspecified: "unspecified"
@@ -1229,7 +1234,7 @@ function sessionView(state, projection2) {
   return {
     notConnected: state.status.summonTool === "not-connected",
     summonsUnknown,
-    empty: entries.length === 0 ? summonsUnknown ? "Summon log unavailable \u2014 summon count unknown." : `Nothing summoned yet. Try ${qualifyCommand("/summon", projection2.commandPrefix)} <need>${projection2.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection2)} <need>`}.` : null,
+    empty: entries.length === 0 ? summonsUnknown ? "Summon log unavailable \u2014 summon count unknown." : `Nothing summoned yet. Try ${commandOnHost("/summon", projection2)} <need>${projection2.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection2)} <need>`}.` : null,
     entries,
     legend: EVIDENCE_LEGEND
   };
@@ -1253,7 +1258,7 @@ function latestSource(state) {
 }
 function scopeView(state, harness) {
   const projection2 = harness.console;
-  const sp = (c) => qualifyCommand(c, projection2.commandPrefix);
+  const sp = (c) => commandOnHost(c, projection2);
   const { source, health, unavailable } = latestSource(state);
   const reading = state.status.reading;
   const boot = state.status.boot ?? (reading.kind === "selected" ? { kind: "native", source: "no-launcher" } : reading);
@@ -1297,7 +1302,7 @@ function scopeView(state, harness) {
       value: reportedSummary,
       evidence: "reported"
     }] : [],
-    { label: "allowed", value: "/summon by hand: yes \xB7 zero cut: temporary (default)", evidence: "reported" },
+    { label: "allowed", value: `${sp("/summon")} by hand: yes \xB7 zero cut: temporary (default)`, evidence: "reported" },
     {
       label: "keep small",
       value: `${sp("/skill-zero")} cuts temporary skills${harness.launcher ? ` \xB7 ${harness.launcher} --level zero starts clean` : ""}`,

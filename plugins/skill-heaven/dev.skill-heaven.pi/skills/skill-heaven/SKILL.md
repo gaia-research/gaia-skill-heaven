@@ -10,6 +10,9 @@ user-invocable: false
 The user selected the Skill Heaven band: `low` (default) or `med` when they named
 one. A session sits at exactly one rung.
 
+In Codex people type these as `$skill-heaven:<name>`, for example
+`$skill-heaven:skill-zero`; a leading `/` is refused there.
+
 ```text
 zero · low · med · high · xhigh · max · ultra
 ```

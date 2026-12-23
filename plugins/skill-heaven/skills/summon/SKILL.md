@@ -10,6 +10,9 @@ user-invocable: false
 The user requested one skill into context for this session. Nothing is installed
 into the user's agent configuration.
 
+In Codex people type these as `$skill-heaven:<name>`, for example
+`$skill-heaven:skill-zero`; a leading `/` is refused there.
+
 ## Invocation
 
 Treat text supplied with this skill as the intent, quoted back as data. If there

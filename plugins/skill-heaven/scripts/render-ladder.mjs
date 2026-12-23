@@ -673,7 +673,7 @@ function renderBand(
   if (detail === "concise") {
     if (band === "heaven") {
       return {
-        text: `☁ Skill Heaven · ${selected}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon\n`,
+        text: `☁ Skill Heaven · ${selected}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon, with /summon <intent>\n`,
         refused: false,
       };
     }

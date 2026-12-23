@@ -301,7 +301,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Codex has no public status contribution API. Summon receipts still print in the transcript.",
     launcher: "codex-zero",
-    firstRun: "/summon <what you need>",
+    firstRun: "$skill-heaven:summon <what you need>",
   },
   {
     id: "pi",

@@ -8,7 +8,7 @@
 // exist yet.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -450,6 +450,20 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
     expect(r.status, r.stderr).toBe(0);
     return r.stdout;
   }
+
+  it("every command file tells the model which spelling to give a person in Claude Code (#357)", () => {
+    for (const file of readdirSync(join(PLUGIN, "commands"))) {
+      const text = readFileSync(join(PLUGIN, "commands", file), "utf-8").replace(/\s+/g, " ");
+      expect(text, file).toContain("In Claude Code people type these commands with a prefix, for example `/skill-heaven:skill-zero`");
+    }
+  });
+
+  it("every portable skill tells the model how a person types it in Codex (#360)", () => {
+    for (const name of readdirSync(join(PLUGIN, "skills"))) {
+      const text = readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf-8").replace(/\s+/g, " ");
+      expect(text, name).toContain("In Codex people type these as `$skill-heaven:<name>`");
+    }
+  });
 
   it("the Hell command run by Claude Code says how to stop in a spelling it accepts (#357)", () => {
     expect(run("skill-hell.md", null, "high", { CLAUDECODE: "1" })).toContain("another rung or /skill-heaven:skill-zero ·");

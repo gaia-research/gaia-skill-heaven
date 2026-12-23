@@ -44,7 +44,7 @@ import { CHIP_LABEL, type HarnessPath } from "./compat.js";
 import {
   agentLabelFor,
   entryById,
-  qualifyCommand,
+  commandOnHost,
   summonableName,
   type ConsoleAgent,
   type ConsoleCoreState,
@@ -153,7 +153,7 @@ export function lensView(state: ConsoleCoreState, projection: ConsoleProjection)
     lines: eventLines(event),
     stage: preview ? null : stageText(entry),
     actions: name !== null ? ["summon", "inspect", "dismiss"] : ["inspect", "dismiss"],
-    prefill: name !== null ? qualifyCommand(`/summon ${name}`, projection.commandPrefix) : null,
+    prefill: name !== null ? commandOnHost(`/summon ${name}`, projection) : null,
     entryId: entry.id,
   };
 }
@@ -163,7 +163,7 @@ export function lensView(state: ConsoleCoreState, projection: ConsoleProjection)
  * ------------------------------------------------------------------------- */
 
 const DIRECTION_WORD: Readonly<Record<Direction, string>> = {
-  manual: "any (explicit /summon)",
+  manual: "any (explicit summon)",
   converge: "heaven (converge)",
   explore: "hell (explore)",
   unspecified: "unspecified",
@@ -334,7 +334,7 @@ export function sessionView(state: ConsoleCoreState, projection: ConsoleProjecti
       entries.length === 0
         ? summonsUnknown
           ? "Summon log unavailable — summon count unknown."
-          : `Nothing summoned yet. Try ${qualifyCommand("/summon", projection.commandPrefix)} <need>${
+          : `Nothing summoned yet. Try ${commandOnHost("/summon", projection)} <need>${
               projection.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection)} <need>`
             }.`
         : null,
@@ -392,7 +392,7 @@ function latestSource(state: ConsoleCoreState): { source: string | null; health:
 
 export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeView {
   const projection = harness.console;
-  const sp = (c: string) => qualifyCommand(c, projection.commandPrefix);
+  const sp = (c: string) => commandOnHost(c, projection);
   const { source, health, unavailable } = latestSource(state);
   const reading = state.status.reading;
   const boot = state.status.boot ?? (reading.kind === "selected" ? ({ kind: "native", source: "no-launcher" } as const) : reading);
@@ -478,7 +478,7 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
           evidence: "reported" as const,
         }]
       : []),
-    { label: "allowed", value: "/summon by hand: yes · zero cut: temporary (default)", evidence: "reported" },
+    { label: "allowed", value: `${sp("/summon")} by hand: yes · zero cut: temporary (default)`, evidence: "reported" },
     {
       label: "keep small",
       value: `${sp("/skill-zero")} cuts temporary skills${harness.launcher ? ` · ${harness.launcher} --level zero starts clean` : ""}`,
@@ -511,7 +511,7 @@ export function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeV
 }
 
 /** The command a rung selector fills for `text`, spelled for the host. */
-export function commandForRung(rung: Rung, projection: Pick<ConsoleProjection, "commandPrefix">): string {
+export function commandForRung(rung: Rung, projection: Pick<ConsoleProjection, "commandPrefix" | "commandMention">): string {
   const base: Readonly<Record<Rung, string>> = {
     zero: "/skill-zero",
     low: "/skill-heaven low",
@@ -521,7 +521,7 @@ export function commandForRung(rung: Rung, projection: Pick<ConsoleProjection, "
     max: "/skill-hell max",
     ultra: "/skill-ultra",
   };
-  return qualifyCommand(base[rung], projection.commandPrefix);
+  return commandOnHost(base[rung], projection);
 }
 
 /* ------------------------------------------------------------------------- *

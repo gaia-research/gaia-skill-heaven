@@ -377,3 +377,16 @@ export function qualifyCommand(text: string, prefix: "" | "skill-heaven:" = "ski
   if (!m || !SURFACE_COMMANDS.has(m[1]!)) return text;
   return `/${prefix}${m[1]!}${m[2] ?? ""}`;
 }
+
+/**
+ * `text` as a person types it on this host. Codex 0.179.0 answers a leading `/`
+ * with "Unrecognized command" and attaches the skill only for
+ * `$skill-heaven:<name>` (#360).
+ */
+export function commandOnHost(
+  text: string,
+  host: { commandPrefix: "" | "skill-heaven:"; commandMention?: "$skill-heaven:" },
+): string {
+  const spelled = qualifyCommand(text, host.commandMention ? "skill-heaven:" : host.commandPrefix);
+  return host.commandMention && spelled !== text ? `${host.commandMention}${spelled.slice("/skill-heaven:".length)}` : spelled;
+}

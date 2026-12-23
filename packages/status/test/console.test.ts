@@ -115,6 +115,21 @@ describe("Ultra with no campaign reported", () => {
   });
 });
 
+// Claude Code and Antigravity refuse the bare names (#357), so no surface may print one there.
+describe("commands are spelled the way the host accepts them", () => {
+  for (const h of HOSTS.filter((host) => host.console.commandPrefix !== "" || host.console.commandMention)) {
+    it(`${h.id}: no surface, in any state, names one of our commands by its bare name`, () => {
+      for (const [name, fixture] of Object.entries(consoleFixtures(h.console.observes))) {
+        for (const surface of CONSOLE_SURFACES) {
+          // "observed from …" repeats what the person typed, as they typed it.
+          const text = renderConsoleText(buildConsoleView(fixture.state, h), { surface, details: true }).replace(/observed from \S+/g, "");
+          expect(text.match(/(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w:-]).{0,40}/g) ?? [], `${name} ${surface}`).toEqual([]);
+        }
+      }
+    });
+  }
+});
+
 describe("the console is never an authority channel", () => {
   it("every Lens action is a pre-fill or a dismissal — nothing in a view submits or calls a tool", () => {
     for (const h of HOSTS) {
@@ -122,7 +137,7 @@ describe("the console is never an authority channel", () => {
         const view = buildConsoleView(f.state, h);
         for (const a of view.lens?.actions ?? []) expect(["summon", "inspect", "dismiss"]).toContain(a);
         // the only prompt text a view produces is a `/…` command for a person to submit
-        if (view.lens?.prefill) expect(view.lens.prefill).toMatch(/^\/[\w:-]+ /);
+        if (view.lens?.prefill) expect(view.lens.prefill).toMatch(/^[/$][\w:-]+ /);
         for (const c of [...view.scope.rungControls, ...view.scope.keepSmall]) expect(["prefill", "copy"]).toContain(c.kind);
       }
     }

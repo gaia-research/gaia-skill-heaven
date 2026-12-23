@@ -530,6 +530,8 @@ export interface ConsoleProjection {
     command: string | null;
     /** How a pre-fill or printed command spells a Skill Heaven surface on this host. */
     commandPrefix: "" | "skill-heaven:";
+    /** Set where the host has no slash form for a plugin's skill: the characters typed before its name. */
+    commandMention?: "$skill-heaven:";
     surfaces: Record<ConsoleSurface, SurfaceSupport>;
     observes: ObservationMap;
     /** Exact tool names of the summon tool as this host spells them. Matched whole, never by suffix. */
@@ -681,6 +683,15 @@ export declare function summonableName(skill: {
  * plugin's own name: a look-alike `other:summon` is never produced.
  */
 export declare function qualifyCommand(text: string, prefix?: "" | "skill-heaven:"): string;
+/**
+ * `text` as a person types it on this host. Codex 0.179.0 answers a leading `/`
+ * with "Unrecognized command" and attaches the skill only for
+ * `$skill-heaven:<name>` (#360).
+ */
+export declare function commandOnHost(text: string, host: {
+    commandPrefix: "" | "skill-heaven:";
+    commandMention?: "$skill-heaven:";
+}): string;
 
 // console-view.ts
 /** The four classes a runtime row can carry. `fixture` is a banner, never a row class. */
@@ -763,7 +774,7 @@ export interface ScopeView {
 }
 export declare function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeView;
 /** The command a rung selector fills for `text`, spelled for the host. */
-export declare function commandForRung(rung: Rung, projection: Pick<ConsoleProjection, "commandPrefix">): string;
+export declare function commandForRung(rung: Rung, projection: Pick<ConsoleProjection, "commandPrefix" | "commandMention">): string;
 export declare const FLOW_VISIBLE_LIMIT = 12;
 export interface FlowAgentView {
     label: string;

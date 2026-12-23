@@ -93,7 +93,7 @@ describe("the context text", () => {
     expect(SESSION_CONTEXT_TEXT).not.toMatch(/\b(permission|permitted|allowed|authori[sz]e|grant|stored|persist)/i);
     expect(SESSION_CONTEXT_TEXT).not.toMatch(/\b(zero|low|med|high|xhigh|max|ultra)\b/i);
     expect(SESSION_CONTEXT_TEXT).toContain("No rung has been selected in this session yet.");
-    expect(SESSION_CONTEXT_TEXT).toContain("/summon");
+    expect(SESSION_CONTEXT_TEXT).toContain("/skill-heaven:summon adds one skill");
     expect(SESSION_CONTEXT_TEXT).not.toContain("skill-heaven.dev");
   });
 

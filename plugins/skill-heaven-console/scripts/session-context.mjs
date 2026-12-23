@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 /** The whole standing dose. Facts about this session, no instruction. */
 export const SESSION_CONTEXT_TEXT =
   "Skill Heaven console is on for this session (preview). No rung has been selected in this session yet. " +
-  "With the skill-heaven plugin installed, /summon adds one skill to this session; nothing is installed.";
+  "With the skill-heaven plugin installed, /skill-heaven:summon adds one skill to this session; nothing is installed.";
 
 /** Sources that begin a conversation. A resume or a compaction already carries the line. */
 export const CONTEXT_SOURCES = ["startup", "clear"];
