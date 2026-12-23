@@ -1240,7 +1240,8 @@ function sessionView(state, projection2) {
   };
 }
 function lensCommand(projection2) {
-  return projection2.kind === "command-backed" ? `${projection2.command ?? "/heaven"} lens` : "/lens";
+  const own = projection2.kind !== "command-backed" || /^\/lens\b/.test(projection2.surfaces.lens.via);
+  return own ? "/lens" : `${projection2.command ?? "/heaven"} lens`;
 }
 var ultraIdleCopy = (command) => `Skill Ultra \xB7 no campaign reported. Ultra is the rung you selected; each summon is still judged per use. ${command} <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.`;
 function latestSource(state) {

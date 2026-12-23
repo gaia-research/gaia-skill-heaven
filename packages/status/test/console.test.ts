@@ -6,6 +6,7 @@ import {
   CONSOLE_SURFACES,
   HARNESS_PATHS,
   buildConsoleView,
+  lensCommand,
   eventFromSummonResult,
   eventsFromLedger,
   initialConsoleState,
@@ -139,9 +140,12 @@ describe("commands are spelled the way the host accepts them", () => {
 
 // Where the console is one command, Lens is a word after it (`$skill-heaven-console:heaven lens`), not `/lens`.
 describe("Lens is named the way the host opens it", () => {
-  // Hermes registers its own `/lens` as well.
-  const hosts = HOSTS.filter((h) => h.console.kind === "command-backed" && h.id !== "hermes");
-  it("covers the hosts without a /lens command", () => expect(hosts.map((h) => h.id).sort()).toEqual(["agy", "codex", "grok"]));
+  const hosts = HOSTS.filter((h) => ["agy", "codex", "grok"].includes(h.id));
+  it.each(HOSTS.map((h) => [h.id, h] as const))("%s: the hint is the command its Lens needs", (id, h) => {
+    const command = { agy: "/skill-heaven-console:heaven lens", codex: "$skill-heaven-console:heaven lens", grok: "/heaven lens" }[id as string] ?? "/lens";
+    expect(lensCommand(h.console)).toBe(command);
+    expect(renderConsoleText(buildConsoleView(initialConsoleState(), h), { surface: "trust", details: true })).toContain(`first summon or ${command}`);
+  });
   it.each(hosts.map((h) => [h.id, h] as const))("%s never offers a bare /lens", (_id, h) => {
     for (const surface of CONSOLE_SURFACES) {
       for (const details of [true, false]) {

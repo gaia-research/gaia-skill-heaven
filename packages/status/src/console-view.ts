@@ -345,7 +345,9 @@ export function sessionView(state: ConsoleCoreState, projection: ConsoleProjecti
 
 /** The Lens entry point as this host spells it. */
 export function lensCommand(projection: ConsoleProjection): string {
-  return projection.kind === "command-backed" ? `${projection.command ?? "/heaven"} lens` : "/lens";
+  // Hermes is command-backed too, but registers its own `/lens`; its `/heaven lens` takes no need.
+  const own = projection.kind !== "command-backed" || /^\/lens\b/.test(projection.surfaces.lens.via);
+  return own ? "/lens" : `${projection.command ?? "/heaven"} lens`;
 }
 
 /* ------------------------------------------------------------------------- *
