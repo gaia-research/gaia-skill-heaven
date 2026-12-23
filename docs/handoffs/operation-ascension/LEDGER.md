@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 19:18 UTC · `main` = `3c8cefe` (release 0.1.5)
+Checkpoint: 2026-12-23 20:32 UTC · `main` = `2d8811a` (release 0.1.5; 0.1.6 in flight)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -39,6 +39,9 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #355 | `1590195` | release 0.1.5 | receipt; four wording rounds; all 21 checks at `d56f53b` |
 | #359 | `d7f0cbc` | #35 (part) | reviewed; first run on `main`: Claude Code stable 2.1.352 and next 2.1.357, codex 0.181.0-alpha.10, grok 1.0.119, pi 1.11.0 all passed |
 | #361 | `3c8cefe` | #211 (part) | counts and wording confirmed from the raw streams by a second agent; all 21 checks at `1959374` |
+| #356 | `b59b2b3` | #343, #363 | four reviews; all 21 checks at `60971ea`; from a public clone, real Pi 1.10.0 sends the full command text with skills off |
+| #358 | `1580377` | #357, #360 | reviewed; 24 checks at `f7a5725`; from public `main`, Codex 0.179.0 attaches both skills after a real install, Claude Code 2.1.357 prints prefixed names |
+| #364 | `2d8811a` | none | test time limits only; reviewed; 24 checks at `04a5e6e` |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -55,18 +58,20 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Launchers name commands their sessions lack; Pi commands with skills off | #343, #363 | #356 at `60971ea` | **approved** after four reviews; the last found the Pi console lost the rung, fixed and seen live. macOS passed; Windows re-running after an installer test hit its 30 s limit (#364) |
-| Commands spelled the way the harness accepts | #357, #360 | #358 at `f7a5725` | **approved**; now contains #356 and `main`, so its CI is the joint check. 2578 passed locally |
-| Checked version in `/skill-heaven` | #35 (part) | #362 at `d97df29`, stacked on #358 | **approved**; retarget to `main` after #358 |
-| Time limits too tight for slow Windows runners | none | #364 at `04a5e6e` | reviewed; figures corrected as asked; CI running |
-| Release 0.1.6 | none | #365 at `68e7b0d`, stacked on #362 | candidate acceptance 80/80 live on 2.1.357; review running |
+| Checked version in `/skill-heaven` | #35 (part) | #362 at `2a4b9a7`, base `main` | **approved** at `d97df29`; the new head only joins history (same files); macOS queued |
+| Commands on Grok and Hermes | #366, #368 | #367 at `303cf20`, base #362's branch | **approved**; Windows and macOS running. Then retarget to `main` |
+| Release 0.1.6 | none | #365 at `e6a452b`, base #362's branch, contains #367 | acceptance 80/80 live on 2.1.357; final review and CI running |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
 
 #123, #350: closed with receipts.
 
-#360 (new): Codex refuses `/summon`; only `$skill-heaven:summon` attaches the skill. Closes when #356 and #358 are both in.
+#343, #363, #357, #360: closed with receipts.
+
+Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
+
+After 0.1.6 merges: acceptance with `--release` on public `main`, the 0.1.5 to 0.1.6 update, receipts on #366 and #368, a comment on #35, then the receipt PR.
 
 **Next:** merge #364, #356, #358, #362 as they go green (retarget each stacked PR to `main`, keep the final heads' CI), then #365. Then on
 public `main`: acceptance `--release`, a 0.1.5 to 0.1.6 update test, and the receipt PR. Close #343, #357, #360, #363 with receipts.
