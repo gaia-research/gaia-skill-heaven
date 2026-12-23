@@ -78,11 +78,11 @@ const TALL: Record<SceneId, Frame> = {
 /**
  * On the cover two states stand higher and a little further away than the others, so that what makes them is seen above
  * the type: Hell's blade in all its colours, and both of Ultra's katanas. On phones Zero, who sits, is lifted until the
- * sword in her hands clears the headline.
+ * sword in her hands clears the headline, and moved aside until SKILL can be read beside her.
  */
 const OWN: Record<'wide' | 'tall', Partial<Record<SurfaceId, Partial<Frame>>>> = {
   wide: { hell: { x: 0.69, y: 0.53, h: 1.32, wordX: 0.43 }, ultra: { x: 0.635, y: 0.505, h: 1.25, wordBase: 0.53 } },
-  tall: { ultra: { y: 0.385 }, zero: { y: 0.368 } },
+  tall: { ultra: { y: 0.385 }, zero: { x: 0.6, y: 0.368, wordX: 0.43 } },
 }
 
 export function viewFor(scene: SceneId, surface: SurfaceId, aspect: number): View {

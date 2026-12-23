@@ -454,6 +454,15 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 }
 @media (max-width: 379px) {
   .bar__live span { display: none; }
+  /* 360 px is the usual width of an Android phone: the door and the name of the skill stay on one line */
+  .cover__do .plate { padding: 0 26px 0 16px; gap: 10px; font-size: 15.5px; }
+  .cover__skill { gap: 7px; padding-left: 17px; }
+  .cover__skill b { font-size: 13.5px; }
+  .cover__skill span::before { font-size: 12.5px; }
+}
+@media (max-width: 343px) {
+  .bar__live { display: none; }
+  .cover__skill { grid-auto-flow: row; gap: 0; }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 620px) {
   .cover__line, .dock__wip span { display: none; }
