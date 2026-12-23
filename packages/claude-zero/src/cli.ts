@@ -7,12 +7,11 @@
 // removes on success AND failure. `--print` shows the plan without spawning
 // claude (and without needing claude installed).
 
-import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, LEVEL_ALIASES, materialize, POSTURES, type Posture, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, LEVEL_ALIASES, materialize, POSTURES, type Posture, spawnHarnessSync, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { CURATED_DOOR_ABSENCE_NOTE, planLaunch } from "./launcher.js";
 import { CLI_PERMISSION_MODES } from "./permissions.js";
 import { CLAUDE_TOOL_FLAGS, resolveToolPolicy, TOOL_PRESETS, ToolPolicyError, type ToolPolicy } from "./tools.js";
@@ -148,6 +147,14 @@ export function parseArgs(argv: string[]): CliArgs {
 /** Absolute path to the statusline bin shipped alongside this CLI. */
 function statuslineBinPath(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "statusline.mjs");
+}
+
+/** Claude runs `statusLine.command` through a shell. The bare script path is
+ * kept where a shell takes it as one word; otherwise it is quoted, and on
+ * Windows (no shebang) run with node. */
+export function statuslineCommand(bin: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") return `node "${bin.replaceAll("\\", "/")}"`;
+  return /^[\w@%+=:,./-]+$/.test(bin) ? bin : `'${bin.replaceAll("'", "'\\''")}'`;
 }
 
 /** Absolute path to the door's own plugin dir (the one carrying /skill-zero),
@@ -334,7 +341,7 @@ function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> 
         posture: selectedPosture,
         skillPaths: args.skills,
         sessionDir: "$SESSION",
-        statuslineBin: statuslineBinPath(),
+        statuslineBin: statuslineCommand(statuslineBinPath()),
         doorPluginDir: doorPluginDir(),
         skillSource: process.env.SKILL_SOURCE,
         zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
@@ -389,7 +396,7 @@ function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> 
         posture: selectedPosture,
         skillPaths: args.skills,
         sessionDir,
-        statuslineBin: statuslineBinPath(),
+        statuslineBin: statuslineCommand(statuslineBinPath()),
         doorPluginDir: doorPluginDir(),
         skillSource: process.env.SKILL_SOURCE,
         zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
@@ -439,7 +446,7 @@ function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> 
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const r = spawnSync(live.command, live.argv, {
+    const r = spawnHarnessSync(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });

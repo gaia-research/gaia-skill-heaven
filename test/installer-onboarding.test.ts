@@ -18,7 +18,11 @@ let archive: string;
 
 const DOORS = ["claude", "pi", "codex", "hermes", "grok", "agy"];
 
+// POSIX installer: sh, stub shell scripts, symlinks and `tar` with POSIX paths. The
+// Windows installers are covered natively by test/windows-installer.test.ts.
+const NO_POSIX_SH = process.platform === "win32";
 beforeAll(() => {
+  if (NO_POSIX_SH) return;
   root = mkdtempSync(join(tmpdir(), "sh-onboard-"));
   const src = join(root, "archive", "source");
   for (const d of DOORS) {
@@ -28,7 +32,9 @@ beforeAll(() => {
   archive = join(root, "source.tar.gz");
   execFileSync("tar", ["-czf", archive, "-C", join(root, "archive"), "source"]);
 });
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+  if (root) rmSync(root, { recursive: true, force: true });
+});
 
 interface Run {
   status: number | null;
@@ -97,7 +103,7 @@ const MUST_SAY = [
   "Uninstall:",
 ];
 
-describe("install.sh --onboarding (guide only, no install)", () => {
+describe.skipIf(NO_POSIX_SH)("install.sh --onboarding (guide only, no install; needs a POSIX sh)", () => {
   it("prints every required section and installs nothing", () => {
     const r = install(["--onboarding"]);
     expect(r.status, r.stderr).toBe(0);
@@ -130,7 +136,7 @@ describe("install.sh --onboarding (guide only, no install)", () => {
   });
 });
 
-describe("install.sh full install carries the onboarding", () => {
+describe.skipIf(NO_POSIX_SH)("install.sh full install carries the onboarding (needs a POSIX sh)", () => {
   it("non-interactive: installs from a closed stdin, ends with the guide, then the completion line", () => {
     const r = install(["--non-interactive"]);
     expect(r.status, r.stderr + r.stdout).toBe(0);

@@ -5,7 +5,7 @@
 // session root (P3); reads refuse symlinks, foreign owners and oversize files.
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, open, rm } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -19,6 +19,7 @@ import {
   type UltraState,
 } from "skill-zero";
 
+import { replaceFile } from "../summon/replace-file.js";
 import { assertConfinedPath } from "../summon/session-ownership.js";
 
 export const ULTRA_DIR = "campaign";
@@ -191,7 +192,7 @@ async function writeAtomic(dir: string, name: string, content: string): Promise<
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    await rename(tmp, path.join(dir, name));
+    await replaceFile(tmp, path.join(dir, name));
   } finally {
     await rm(tmp, { force: true });
   }

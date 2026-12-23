@@ -128,7 +128,9 @@ function switched(h: HarnessPath, from: "core" | "full", to: "core" | "full", pa
 
 const lifecycleHarnesses = HARNESS_PATHS.filter((h) => h.id !== "other");
 
-describe("generated installer Core/Full lifecycle conformance", () => {
+// The stub host binaries are POSIX sh scripts reached through symlinks. Registration
+// on Windows (claude.cmd / claude.exe) is covered by test/windows-installer.test.ts.
+describe.skipIf(process.platform === "win32")("generated installer Core/Full lifecycle conformance (needs a POSIX sh)", () => {
   it.each(lifecycleHarnesses.map((h) => [h.name, h] as const))("keeps Core intact across the %s lifecycle", (_name, harness) => {
     const result = makeSandbox(`lifecycle-${harness.id}`, [harness]);
     expect(result.status, result.stderr).toBe(0);

@@ -1,0 +1,116 @@
+# PROBE: native Windows and macOS pass (#41)
+
+**Date:** 2026-12-23. **Hosts:** GitHub-hosted runners, not simulations. **Workflow:**
+`.github/workflows/platforms.yml`. **PR:** #335.
+
+**Evidence class:** structural, dry-run and stubbed-launch only. No harness was installed, no
+credential existed, and **no session ran on either OS**. A "launch" below means a door
+`spawn`ed a local stub installed the way npm installs a CLI.
+
+## Runners
+
+| | macOS | Windows |
+|---|---|---|
+| OS | macOS 26.7.3 (25G342), arm64 | Windows Server 2025, 10.0.26100.34034 |
+| Node / npm | v22.24.0 / 10.9.9 | v22.24.0 |
+| git | 2.56.1 | 2.56.1.windows.2 |
+| Shells | `sh` | `cmd.exe`, Windows PowerShell 5.1.26100, PowerShell 7.6.11 (steps: Git Bash) |
+
+`core.autocrlf` is `true` on the Windows runner.
+
+## Runs
+
+| Run | Head | macOS | Windows |
+|---|---|---|---|
+| [51269961646](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51269961646) | `5ab68e3` (tests only) | never acquired a runner | **fail**: 260 tests |
+| [51270898051](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51270898051) | `702957d` | pass | **fail**: 176 tests |
+| [51272553958](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51272553958) | `2b42142` | **pass**: 2352 passed, 20 skipped | **fail**: 6 tests |
+| [51273883882](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51273883882) | `800b80e` | never acquired a runner | **pass**: 2175 passed, 154 skipped |
+| [51298581507](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51298581507) | `fa40726` (with `main` merged in) | **pass**: 2354 passed, 27 skipped | **pass**: 2176 passed, 161 skipped |
+| [51317053777](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51317053777) | `e4b23b3` (first run with the `cmd.exe` route removed) | not started when recorded | **pass**: 2195 passed, 161 skipped, all 24 door launches |
+
+GitHub reported macOS arm64 capacity constraints for the runs it never acquired. `fa40726` is
+the first head with both OSes green on the same code; the skip counts below are its counts.
+
+Commands, both OSes: `npm ci`, `npm run typecheck`, `npm test`, each door's `--print` (six) and
+`skill-zero --posture floor --print`. macOS also: `install.sh` from a `git archive` of the
+checkout into a disposable `HOME` whose path has a space, six doors `--print`, one stubbed
+`claude-zero` launch, `uninstall.sh`, then `install-agent-plugin.sh` stage and uninstall.
+Windows: `test/windows-installer.test.ts` (13 tests, part of `npm test`) runs `install.ps1` and
+`install-agent-plugin.ps1` into disposable profiles under both PowerShell engines, runs the
+installed door `.cmd`, and uninstalls. `test/platform-door-launch.test.ts` (24 tests) launches
+all six doors with hostile arguments, directly and from `cmd.exe`, PowerShell 5.1 and 7.
+
+## The suspect surfaces in #41
+
+| Surface | Result |
+|---|---|
+| Harness discovery | **Windows bug, fixed.** A bare `spawn` finds only `.exe`, so npm `.cmd` shims were "not found" by all six doors, core `exec`, and `grok inspect`. `packages/core/src/spawn.ts` resolves PATH/PATHEXT. |
+| Shell quoting | **Fixed with the above.** A `.cmd` shim written by npm, pnpm or yarn is read, not run: the program it names is started directly, so `cmd.exe` never parses an argument. Spaces, `& | < > ( ) ^ ! %`, quotes, line breaks, trailing backslash and the empty string arrive unchanged. That includes yarn 1's wrapper around the package's own shim and pnpm's path to a Node it manages. Any other batch file (Volta, Scoop scripts, hand-written) is refused with an error that names it. Codex `skills/list` needed `sh`; Windows now uses a Node child. Claude `statusLine.command` was a bare `.mjs` path; it is now `node "..."` on Windows and quoted on POSIX when needed. |
+| Config homes (all OSes) | **Bug, fixed.** `codex-zero` failed with ENOENT for a user with no `~/.codex/auth.json`: `CODEX_HOME` was never created. |
+| Line endings | **Windows bug, fixed.** autocrlf rewrote digest-pinned data, frontmatter and bundles (`.gitattributes`, `eol=lf`), and summoned checkouts (`git -c core.autocrlf=false`), so content pins differed by OS. |
+| Paths | **Windows bug, fixed.** A TEMP holding an 8.3 name (`RUNNER~1`) made session-root validation fail, so the campaign hook found no campaign. A config root blocked by a file read as "not configured" (Windows says ENOENT, not ENOTDIR). |
+| Process liveness, atomic writes | Signal-0 liveness tests pass on both. **Windows bug, fixed:** concurrent re-attach failed with EPERM when renaming `session.json` over a file being read. |
+| Symlink vs copy | macOS installer symlinks installed and removed. Windows installer copies `.cmd` files. `gaia install` is not in this repo. |
+| `MAX_PATH` | **Not probed.** No path near 260 characters was exercised. |
+
+## Windows capability limits found (not changed)
+
+`confined-file.ts` and `tree-cache.ts` need a kernel no-symlink open that they implement for
+Linux and macOS only, and **fail closed** elsewhere. So on Windows:
+
+- the Arbor publication reports `unavailable` (no composition disclosures);
+- a local Tree checkout (`SKILL_TREE_LOCAL_PATH`) is not read, and the persisted tree cache is
+  not written or read; reads fall back to live HTTP or the bundled snapshot;
+- summoning from a **local directory** source is refused as uninspectable.
+
+Remote summon tests pass. Weakening that check is a security decision and was not made here.
+POSIX mode bits (`0600`/`0700`) are not enforced on Windows.
+
+A harness installed as a hand-written `.cmd` or `.bat` is not started (explicit error), and pnpm's
+`NODE_PATH` fallback is not carried over.
+From PowerShell, an argument with a cmd metacharacter and **no space** is interpreted by
+`cmd.exe` before any Skill Heaven code runs.
+
+## Door contract on macOS
+
+The first macOS run of the door contract, at `d3de426`, failed one of 2471 tests:
+`agy-zero` `signal-cleans-session`, waiting for the stub harness to finish on SIGTERM. The
+stub was at fault, not the door: it reported ready and then ran `sleep 30 & wait`, and bash
+3.2 (macOS's `/bin/sh`) can lose a signal that lands just before `wait`. That snippet alone,
+with bash 3.2.57 on Linux, lost the signal in 11 of 2600 runs, and in 28 of 915 in a
+reviewer's separate test. The stub now polls a flag: 0 of 2600. A door that ignores the
+signal still fails the cell. That this is what happened on the runner is inferred.
+
+## Every platform skip and exclusion
+
+macOS (27 skipped): the 18 Windows-shell cells of the door launch test, `windows-installer` 1,
+one confinement-availability test, and `zombie-owner` 7 (Linux-only, arrived from `main`).
+
+Windows, excluded by the workflow (whole file):
+
+| File | Reason |
+|---|---|
+| `packages/skill-summon/test/hermetic-session-env.test.ts` | Two cells fail: a nested run of three session suites that requires zero skips, and POSIX descendant reaping. |
+
+Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
+
+| Tests | Count | Reason |
+|---|---|---|
+| `door-contract` | 126 | Stub harnesses are shebang scripts, which Windows cannot run. Needs `.cmd` stubs |
+| `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
+| `install-profiles` 29, `installer-epilogue` 7, `installer-onboarding` 7, `agent-plugin-installer` 1, `compat-check-cleanup` 1 | 45 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
+| `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |
+| `zombie-owner` | 7 | Linux-only zombie detection; arrived from `main` |
+| `session-ownership` 2, `summon-session` 1, `console-campaign-context` 2 | 5 | POSIX permission bits and file ownership (console ones predate) |
+
+## Still unverified
+
+- Authenticated sessions with any harness on macOS or Windows; whether Claude Code on Windows
+  runs the statusline and plugin hook commands as expected.
+- Real `pi`, `codex`, `hermes`, `grok`, `agy` installs on either OS (their shim layout may not
+  be npm's).
+- `core/src/ultra-stamp/advisory.ts` still spawns `claude` by bare name, so the optional
+  advisory does not start from a `.cmd` install. The installer's own calls to a harness
+  (`scripts/install-profile.ts`) still run `.cmd` files through PowerShell, with fixed arguments.
+- `MAX_PATH`, non-ASCII user names, and macOS Intel.

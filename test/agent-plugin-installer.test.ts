@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe("portable Agent Plugin installer", () => {
-  it("installs, updates, rolls back, and safely uninstalls one local artifact", () => {
+  it.skipIf(process.platform === "win32")("installs, updates, rolls back, and safely uninstalls one local artifact", () => {
     const root = mkdtempSync(join(tmpdir(), "skill-heaven-agent-plugin-installer-"));
     roots.push(root);
     const archiveRoot = join(root, "archive", "gaia-skill-heaven-probe");

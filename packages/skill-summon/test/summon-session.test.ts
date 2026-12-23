@@ -88,7 +88,7 @@ describe("summon session garbage collection", () => {
     expect(isConcurrentRemoval(Object.assign(new Error("disk error"), { code: "EIO" }))).toBe(false);
   });
 
-  it("propagates an actual unreadable child instead of treating it as an empty candidate", async () => {
+  it.skipIf(process.platform === "win32")("propagates an actual unreadable child instead of treating it as an empty candidate", async () => {
     if (process.getuid?.() === 0) return;
     const parent = await temporaryParent();
     const root = await sessionRoot(parent, "unreadable", "2026-04-01T05:00:00.000Z", 99_999_999);

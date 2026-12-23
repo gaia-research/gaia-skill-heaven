@@ -1,0 +1,120 @@
+# Native macOS and Windows acceptance (#41). ci.yml runs the same suite on Linux.
+# No credentials and no harness login anywhere here: every harness is absent or
+# a local stub, so this is structural, dry-run and stubbed-launch evidence only,
+# never a session.
+name: Platforms
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# macOS runners are scarce: a new push replaces the run it makes obsolete.
+concurrency:
+  group: platforms-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  native:
+    name: native (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Record runner versions
+        run: |
+          uname -a
+          node --version && npm --version && git --version
+          if [ "$RUNNER_OS" = "macOS" ]; then sw_vers; sh -c 'echo "sh: $BASH_VERSION"'; fi
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cmd //c ver
+            powershell -NoProfile -Command '"Windows PowerShell " + $PSVersionTable.PSVersion'
+            pwsh -NoProfile -Command '"PowerShell " + $PSVersionTable.PSVersion'
+            git config --get core.autocrlf || echo "core.autocrlf unset"
+          fi
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      # On Windows one file is left out: hermetic-session-env.test.ts reaps POSIX
+      # process groups and requires its nested suites to skip nothing.
+      # door-contract.test.ts skips itself there (its stubs are shebang scripts);
+      # test/platform-door-launch.test.ts covers Windows door launches.
+      - name: Full test suite
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            npm test -- --exclude packages/skill-summon/test/hermetic-session-env.test.ts
+          else
+            npm test
+          fi
+      - name: Door --print compositions (all six, dry run)
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          for door in claude pi codex hermes grok agy; do
+            echo "::group::$door-zero --print"
+            node "packages/$door-zero/bin/$door-zero.mjs" --print || status=1
+            echo "::endgroup::"
+          done
+          echo "::group::skill-zero floor --print"
+          npm run launcher -- --posture floor --print || status=1
+          echo "::endgroup::"
+          exit $status
+
+      # install.sh into a disposable HOME, from an archive of this checkout, with
+      # a stub `claude` that records the registration calls. Windows installers
+      # get the same round trip in test/windows-installer.test.ts (in npm test).
+      - name: install.sh, launcher run, uninstall (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP/sh install"
+          mkdir -p "$T/home" "$T/stubs"
+          git archive --format=tar.gz --prefix=src/ -o "$T/source.tar.gz" HEAD
+          cat >"$T/stubs/claude" <<'STUB'
+          #!/bin/sh
+          printf '%s\n' "$*" >>"$STUB_LOG"
+          case "$*" in
+            --version) echo "0.0.0 (stub)" ;;
+            "plugin list --json") echo '[]' ;;
+          esac
+          STUB
+          chmod +x "$T/stubs/claude"
+          export HOME="$T/home" STUB_LOG="$T/claude.log" PATH="$T/stubs:$PATH"
+          unset XDG_DATA_HOME XDG_BIN_HOME
+          # The URL keeps the space in the path percent-encoded.
+          export SKILL_HEAVEN_ARCHIVE_URL="file://${T// /%20}/source.tar.gz"
+          export SKILL_HEAVEN_HOME="$T/home/.local/share/gaia-skill-heaven"
+          sh install.sh --non-interactive
+          for door in claude pi codex hermes grok agy; do
+            "$HOME/.local/bin/$door-zero" --print >/dev/null
+          done
+          "$HOME/.local/bin/claude-zero" -- "two words" 'a&b'
+          grep -F 'two words a&b' "$STUB_LOG"
+          "$SKILL_HEAVEN_HOME/uninstall.sh"
+          test ! -e "$SKILL_HEAVEN_HOME"
+          for door in claude pi codex hermes grok agy; do
+            test ! -e "$HOME/.local/bin/$door-zero"
+            test ! -L "$HOME/.local/bin/$door-zero"
+          done
+          grep -F 'plugin uninstall skill-heaven@gaia-skill-heaven' "$STUB_LOG"
+
+          export SKILL_HEAVEN_PLUGIN_HOME="$T/home/agent plugin"
+          sh install-agent-plugin.sh --harness claude
+          test -f "$SKILL_HEAVEN_PLUGIN_HOME/marketplace/plugins/skill-heaven/plugin.json"
+          sh install-agent-plugin.sh --uninstall
+          test ! -e "$SKILL_HEAVEN_PLUGIN_HOME"

@@ -1,0 +1,152 @@
+// Harness discovery and invocation that works the same on every OS (#41).
+//
+// Node resolves a bare command name on Windows only to `.exe`. A CLI installed
+// with npm is a `.cmd` shim there, so `spawn("claude")` fails with ENOENT while
+// typing `claude` in a terminal works. This resolves the name over PATH and
+// PATHEXT the way the shell does. A shim is never executed: it is read to find
+// the program it starts, and that program is started directly. So no argument
+// ever reaches cmd.exe, whose quoting rules differ from every other program's.
+// Elsewhere it is a pass-through.
+
+import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { win32 } from "node:path";
+
+export interface HarnessInvocation {
+  command: string;
+  args: string[];
+}
+
+export interface InvocationHost {
+  platform?: NodeJS.Platform;
+  env?: NodeJS.ProcessEnv;
+  exists?: (path: string) => boolean;
+  read?: (path: string) => string;
+}
+
+function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const key = Object.keys(env).find((k) => k.toUpperCase() === name);
+  return key === undefined ? undefined : env[key];
+}
+
+/** PATH x PATHEXT lookup. The current directory is deliberately not searched. */
+function findOnWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (p: string) => boolean): string | undefined {
+  const extensions = (envValue(env, "PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  const names = win32.extname(command) ? [command] : extensions.map((ext) => `${command}${ext.toLowerCase()}`);
+  const dirs = /[\\/]/.test(command)
+    ? [""]
+    : (envValue(env, "PATH") ?? "").split(";").map((d) => d.replace(/^"(.*)"$/, "$1")).filter(Boolean);
+  for (const dir of dirs) {
+    for (const name of names) {
+      const candidate = dir ? win32.join(dir, name) : name;
+      if (exists(candidate)) return candidate;
+    }
+  }
+  return undefined;
+}
+
+/** What a command shim starts, or undefined when it is not a shim this understands. */
+export interface ShimTarget {
+  /** true: a script for node. false: a program of its own. */
+  node: boolean;
+  nodeArgs: string[];
+  /** relative to the shim's directory */
+  target: string;
+  /** the node the shim names by absolute path, if it does */
+  nodePath?: string;
+}
+
+/** Every line, trimmed, that the shim generators write besides the ones that start the program. */
+const SHIM_LINES =
+  /^(?:|@?echo off|goto start|:find_dp0|:start|@?setlocal|endlocal|call :find_dp0|set dp0=%~dp0|exit \/b(?: %errorlevel%)?|@?if exist "(?:%dp0%|%~dp0)\\node\.exe" \(|@if not defined node_path \(|\) else \(|\)|set "_prog=(?:node|%dp0%\\node\.exe)"|@?set pathext=%pathext:;\.js;=;%|@set "node_path=[^"]*"|@set node_path=[^"&|<>^]*)$/i;
+/** npm puts this on the same line as the command. */
+const NPM_PREFIX = /^endlocal & goto #_undefined_# 2>nul \|\| title %comspec% & (?:set pathext=%pathext:;\.js;=;% & )?/i;
+/** `[node [flags]] "<shim dir>\<target>"`, where node is by name, beside the shim, or (pnpm) an absolute path. */
+const START =
+  /^@?(?:(node|"%_prog%"|"(?:%dp0%|%~dp0)\\node\.exe"|"[a-z]:\\(?:[^"%]*\\)?node(?:\.exe)?")((?:\s+-[\w=.,:/-]+)*)\s+)?"(?:%dp0%|%~dp0)\\([^"%]+)"$/i;
+
+/**
+ * Reads the `.cmd` that npm, pnpm and yarn generate for an installed command.
+ * A shim may start the program from more than one line (is node.exe beside it?),
+ * and those must agree. Anything else is refused, not guessed: another
+ * interpreter, variables set by the shebang, any line a generator does not
+ * write. pnpm's NODE_PATH fallback is not carried over.
+ */
+export function parseCommandShim(text: string): ShimTarget | undefined {
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim());
+  let shim: ShimTarget | undefined;
+  for (const [index, line] of lines.entries()) {
+    if (!line.endsWith("%*")) {
+      if (!SHIM_LINES.test(line)) return undefined;
+      // The end of npm's :find_dp0 subroutine; anywhere else it would end the shim early.
+      if (/^exit \/b$/i.test(line) && !/^set dp0=/i.test(lines[index - 1] ?? "")) return undefined;
+      continue;
+    }
+    const match = START.exec(line.slice(0, -2).trim().replace(NPM_PREFIX, ""));
+    if (!match) return undefined;
+    const [, program, flags = "", target = ""] = match;
+    if (!program && !/\.(?:exe|cmd)$/i.test(target)) return undefined;
+    const nodePath = /^"([a-z]:.*?)(?:\.exe)?"$/i.exec(program ?? "")?.[1];
+    const next: ShimTarget = {
+      node: program !== undefined,
+      nodeArgs: flags.split(/\s+/).filter(Boolean),
+      target,
+      ...(nodePath ? { nodePath: `${nodePath}.exe` } : {}),
+    };
+    if (shim && JSON.stringify(shim) !== JSON.stringify(next)) return undefined;
+    shim = next;
+  }
+  return shim;
+}
+
+/**
+ * What to hand `spawn` so that `command args...` runs as it would from a
+ * terminal. A command that is not found is returned as given, so callers keep
+ * their ENOENT handling. Throws for a batch file it cannot see through.
+ */
+export function harnessInvocation(command: string, args: string[], host: InvocationHost = {}): HarnessInvocation {
+  const platform = host.platform ?? process.platform;
+  if (platform !== "win32") return { command, args };
+  const env = host.env ?? process.env;
+  const exists = host.exists ?? existsSync;
+  const read = host.read ?? ((path: string) => readFileSync(path, "utf-8"));
+  const found = findOnWindowsPath(command, env, exists);
+  if (!found) return { command, args };
+  if (!/\.(cmd|bat)$/i.test(found)) return { command: found, args };
+
+  let file = found;
+  let shim = parseCommandShim(read(file));
+  // yarn 1 puts a shim on PATH that starts the package's own shim.
+  if (shim && !shim.node && /\.cmd$/i.test(shim.target)) {
+    file = win32.join(win32.dirname(file), shim.target);
+    shim = exists(file) ? parseCommandShim(read(file)) : undefined;
+    if (shim && !shim.node && /\.cmd$/i.test(shim.target)) shim = undefined;
+  }
+  if (!shim) {
+    throw new Error(
+      `${found} is a batch file and the program it starts could not be determined, so it was not run. ` +
+        `Install ${command} with its own Windows installer, or with npm, pnpm or yarn, and make sure that copy comes first on PATH`,
+    );
+  }
+  const dir = win32.dirname(file);
+  const target = win32.join(dir, shim.target);
+  if (!shim.node) return { command: target, args };
+  const beside = win32.join(dir, "node.exe");
+  const node = shim.nodePath ?? (exists(beside) ? beside : (findOnWindowsPath("node.exe", env, exists) ?? process.execPath));
+  return { command: node, args: [...shim.nodeArgs, target, ...args] };
+}
+
+/** `spawnSync` for a harness found on the user's PATH. */
+export function spawnHarnessSync(
+  command: string,
+  args: string[],
+  options: SpawnSyncOptions = {},
+): SpawnSyncReturns<string | Buffer> {
+  let call: HarnessInvocation;
+  try {
+    call = harnessInvocation(command, args, { env: options.env ?? process.env });
+  } catch (error) {
+    return { pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error: error as Error };
+  }
+  return spawnSync(call.command, call.args, options);
+}

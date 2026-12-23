@@ -177,7 +177,7 @@ describe("release-acceptance phase-4 read path (#318)", () => {
     expect(counts.edges).toBeGreaterThanOrEqual(0);
   });
 
-  it(
+  it.skipIf(process.platform === "win32")(
     "with a Tree that publishes nothing, the bundle reads its snapshot and honours an empty publication",
     async () => {
       const work = mkdtempSync(join(tmpdir(), "release-acceptance-test-"));

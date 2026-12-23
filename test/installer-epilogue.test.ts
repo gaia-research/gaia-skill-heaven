@@ -12,13 +12,19 @@ import { chipText, renderInstallEpilogue } from "../packages/status/src/install-
 import { planProfile } from "../packages/status/src/install-plan.js";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 let root: string, archive: string;
+// POSIX installer: sh, stub shell scripts, symlinks and `tar` with POSIX paths. The
+// Windows installers are covered natively by test/windows-installer.test.ts.
+const NO_POSIX_SH = process.platform === "win32";
 beforeAll(() => {
+  if (NO_POSIX_SH) return;
   root = mkdtempSync(join(tmpdir(), "sh-epilogue-"));
   const source = join(root, "archive", "source"); mkdirSync(source, { recursive: true });
   for (const dir of ["plugins", ".claude-plugin", "scripts"]) cpSync(join(REPO, dir), join(source, dir), { recursive: true });
   archive = join(root, "source.tar.gz"); execFileSync("tar", ["-czf", archive, "-C", join(root, "archive"), "source"]);
 });
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+  if (root) rmSync(root, { recursive: true, force: true });
+});
 // A sealed PATH holds links to the system's own tools. The caller's PATH may put
 // a wrapper script first (an agent harness does that to guard `rm`), and such a
 // wrapper cannot run once linked into a directory with nothing else on it.
@@ -36,7 +42,7 @@ function run(harnesses: string[], args: string[] = []) {
   const r = spawnSync("/bin/sh", [join(REPO, "install-agent-plugin.sh"), ...args], { encoding: "utf8", env: { PATH: bin, HOME: home, SKILL_HEAVEN_PLUGIN_HOME: installed, SKILL_HEAVEN_ARCHIVE_URL: `file://${archive}` } });
   return { ...r, home, installed, marker };
 }
-describe("canonical installer epilogue", () => {
+describe.skipIf(NO_POSIX_SH)("canonical installer epilogue (needs a POSIX sh)", () => {
   it("prints the exact canonical next commands without executing any detected harness", () => {
     const r = run(["claude", "codex", "pi", "grok", "hermes", "agy"]); expect(r.status, r.stderr).toBe(0);
     expect(existsSync(r.marker)).toBe(false);

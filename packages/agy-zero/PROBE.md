@@ -173,3 +173,10 @@ The install mechanics were first exercised under a throwaway HOME (no login need
 **Status change:** Antigravity moves from **Partial** to **Compatible (probed 1.3.1)**. The
 registration command printed is `agy plugin install "<plugin dir>"`, and the first summon is
 `/skill-heaven:summon <what you need>`. A status entry for Antigravity is still not built.
+
+## Windows and macOS (#41, 2026-12-23)
+
+The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
+for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
+only this door's `--print` composition and a launch against a stub harness were exercised:
+no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).

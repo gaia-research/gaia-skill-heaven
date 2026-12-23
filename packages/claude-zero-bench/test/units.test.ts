@@ -23,7 +23,7 @@ const code = (fn: () => unknown) => {
 };
 
 describe("tree-v1 hash", () => {
-  it("is path-independent and sees exec bits and symlinks", () => {
+  it.skipIf(process.platform === "win32")("is path-independent and sees exec bits and symlinks", () => {
     const a = realpathSync(mkdtempSync(join(tmpdir(), "czb-h-")));
     const b = realpathSync(mkdtempSync(join(tmpdir(), "czb-h-")));
     for (const d of [a, b]) writeFileSync(join(d, "f.sh"), "echo hi\n");
@@ -268,7 +268,7 @@ describe("auth broker", () => {
     expect(t.value).toBe(FAKE_TOKEN);
     expect(t.source).toBe("operator-login");
   });
-  it("requires a 0600 token file", () => {
+  it.skipIf(process.platform === "win32")("requires a 0600 token file", () => {
     const d = realpathSync(mkdtempSync(join(tmpdir(), "czb-t-")));
     const f = join(d, "tok");
     writeFileSync(f, `${FAKE_TOKEN}\n`, { mode: 0o644 });

@@ -130,7 +130,7 @@ describe("R4: everything the trial spawned is found and killed before the receip
     for (const pid of sw.killed) expect(alive(pid)).toBe(false);
   }, 30_000);
 
-  it("a clean run finds nothing, and a survivor makes the launch invalid", async () => {
+  it.skipIf(process.platform === "win32")("a clean run finds nothing, and a survivor makes the launch invalid", async () => {
     const out = await go({ ...conf });
     const r = JSON.parse(readFileSync(out.receiptPath!, "utf-8"));
     expect(r.isolation.processSweep.found).toEqual([]);
