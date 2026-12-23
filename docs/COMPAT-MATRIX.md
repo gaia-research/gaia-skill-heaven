@@ -5,7 +5,7 @@
 This is the honest status of what is checked against which harness version (#35). The
 badge above is GitHub's own workflow status for `.github/workflows/harness-compat.yml`; it
 reports whether those CI cells ran green and nothing else. It is one badge for the whole
-workflow (Claude Code, pi, codex, grok, agy jobs together), not one per harness.
+workflow (Claude Code, pi, codex, grok, agy, hermes jobs together), not one per harness.
 
 **CI cannot run authenticated harness sessions.** Every cell below is credential-free. A
 green CI cell is not evidence that a session behaves correctly on that version.
@@ -141,22 +141,32 @@ Caveats, stated rather than hidden:
   the version actually installed and checksum-verified, not those live probes.
 - grok's `inspect --json` runs offline in a fresh `GROK_HOME` but is not used as a CI cell.
 
-## hermes: no CI cell, and why
+## hermes
 
-Installed on the probe host: hermes `0.22.7` (source install from the `v0.22.7` tag). Routes tried:
+Probed 2026-12-23 on Linux x64 as an unprivileged user, throwaway HOME, no login and no model
+call: [evidence/install-acceptance-2026-12-23/PROBE.md](evidence/install-acceptance-2026-12-23/PROBE.md).
+No current package exists (PyPI `hermes-agent` stops at `0.19.0`; the npm package of that name is
+an unofficial bridge), so the cell builds the official release tag from source with the
+repository's own `uv.lock`.
 
-| Route | Result |
-|---|---|
-| PyPI `hermes-agent` | newest is `0.19.0`, behind `0.22.7`: not the same artifact |
-| npm `hermes-agent` | `0.23.0` is an **unofficial bridge** (repo `wyrtensi/hermes-agent-npm`), not the Nous release: not used |
-| `https://github.com/NousResearch/hermes-agent/archive/refs/tags/v0.22.7.tar.gz` | **HTTP 403** from this host (hermes itself reports "Could not resolve the stable source release: HTTP Error 403") |
-| `git clone --depth 1 --branch v0.22.7 https://github.com/NousResearch/hermes-agent.git` | works (about 10 s), but building and installing it into a venv was **not run**: the session's permission classifier denied executing the external package build, so that step is unverified here |
+| Version | Install route | Role in CI | Session-level behaviour |
+|---|---|---|---|
+| `1.0.8` (tag `v1.0.8`, commit `a6a705983d77be85fa50121eb5f7768f4f6c321d`) | `git clone --branch`, commit checked, `uv sync --frozen --no-dev` (uv `0.13.5`, Python 3.14 per the lockfile) | pinned, **blocking** | Not verified in CI |
+| `latest` (the latest published GitHub release at run time) | same, without a commit check | informational (`continue-on-error`) | Unverified |
 
-So hermes stays at **blocked, not passing**. A cell would need the git-tag install proven
-end to end (build into a venv, `hermes --version` equals the pin, door flags `--toolsets`,
-`--ignore-user-config`, `--ignore-rules` present in `hermes --help`; those three do appear in
-the host's installed `0.22.7`). Their `--print` compositions remain covered by
-`packages/core/test/door-ladder.test.ts` and the door contract below.
+```bash
+git clone --depth 1 --branch v1.0.8 https://github.com/NousResearch/hermes-agent.git
+git -C hermes-agent rev-parse HEAD          # a6a705983d77be85fa50121eb5f7768f4f6c321d
+(cd hermes-agent && uv sync --frozen --no-dev)
+node scripts/compat-check.mjs hermes --pin 1.0.8   # with the venv's bin on PATH
+```
+
+The check is the same shape as the others: `--version` equals the pin (structural), the door
+`--print` exits 0 with a plan (dry-run), and `--toolsets`, `--ignore-user-config` and
+`--ignore-rules` are listed by `hermes --help` (structural). It does not show that those flags
+still suppress skills on this version; that needs a model session, and the suppression cells in
+`packages/hermes-zero/PROBE.md` are at `0.20.0`. `hermes --version` also tries to look up the
+newest release over the network and prints a notice when it cannot; the verdict ignores it.
 
 ## Session cells: credentials checked on the probe host
 
@@ -198,5 +208,7 @@ node scripts/compat-check.mjs codex --pin 0.179.0
 # grok / agy (npm i -g @xai-official/grok@1.0.116; agy from the pinned tarball above)
 node scripts/compat-check.mjs grok --pin 1.0.116
 node scripts/compat-check.mjs agy --pin 1.5.2
+# hermes (build the pinned tag first, see the hermes section)
+node scripts/compat-check.mjs hermes --pin 1.0.8
 npx vitest run packages/claude-zero packages/core/test/door-ladder.test.ts test/compat-matrix.test.ts
 ```

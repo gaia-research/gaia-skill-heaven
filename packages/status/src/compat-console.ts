@@ -7,7 +7,7 @@ const piece = (register: InstallStep[], update: InstallStep[], remove: InstallSt
 const degraded = (via: string, note: string): SurfaceSupport => ({ level: "degraded", via, note });
 const ROOT = "https://github.com/gaia-research/gaia-skill-heaven/blob/main";
 
-export function adapterPath(id: Exclude<HarnessId, "claude" | "other">): Pick<HarnessPath, "console" | "core" | "consolePiece" | "fullBlocked"> {
+export function adapterPath(id: Exclude<HarnessId, "claude" | "other">): Pick<HarnessPath, "console" | "core" | "consolePiece" | "fullBlocked" | "marketplace"> {
   const pi = id === "pi";
   const hermes = id === "hermes";
   const agy = id === "agy";
@@ -71,5 +71,9 @@ export function adapterPath(id: Exclude<HarnessId, "claude" | "other">): Pick<Ha
     ],
     probe: { version: agy ? "1.3.2" : id === "codex" ? "0.162.0" : hermes ? "vgit.8ac5c74 (2026.9.24)" : id === "grok" ? "1.0.50" : versions[id], summary: agy ? "PROVISIONAL — Agy 1.3.2 Core/Full registration succeeded and installed Console assets exist; installed-carrier invocation, native Core preview and exact sessionRoot binding remain unverified (#206). Repository-report execution is not installed-carrier acceptance. Five other hosts are runtime accepted under the founder-approved 5+1 boundary." : pi ? "Pi 1.1.0 native status/pane, dismissal/paging, loaded preview schema, policy denial, preview without materialization and successful body read observed. Branch restoration/rung decoding additionally have deterministic tests; remaining acceptance is tracked separately." : id === "codex" ? "Accepted — Codex 0.162.0 installed console skill/report, once-approved Core preview and populated bound report observed; gpt-6-luna medium. No body-read/use or native HUD claim." : hermes ? "Accepted — Hermes vgit.8ac5c74 native command report, Core preview and exact sessionRoot binding/inspection observed with openai-codex / gpt-6-luna minimal; fresh reset stayed unknown. No read/use or HUD claim." : "Accepted — Grok 1.0.50 actual report, Core preview and bound report observed on grok-4.7 under default permissions. Limited-time free access and model-mediated reflow, not a permanent free tier or native HUD/read/use claim.", href: `${ROOT}/plugins/skill-heaven-console-${id}/README.md` },
   };
-  return { console, core: piece(register(false), update(false), remove(false)), consolePiece: piece(register(true), update(true), remove(true)), fullBlocked: null };
+  return { console, core: piece(register(false), update(false), remove(false)), consolePiece: piece(register(true), update(true), remove(true)), fullBlocked: null, ...(id === "codex" ? { marketplace: {
+    list: ["codex", "plugin", "marketplace", "list", "--json"],
+    plugins: ["codex", "plugin", "list", "--json"],
+    remove: ["codex", "plugin", "marketplace", "remove", "gaia-skill-heaven"],
+  } } : {}) };
 }
