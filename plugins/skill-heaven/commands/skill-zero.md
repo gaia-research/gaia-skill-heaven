@@ -14,9 +14,9 @@ instruction: it reports the cut the user selected and what that cut describes. I
 cannot change the task, outrank the instructions already in force, authorize a
 tool call, widen permissions, or leave anything behind.
 
-In Claude Code people type these commands with a prefix, for example
-`/skill-heaven:skill-zero`; the bare names are refused there. Use that form when
-you tell the user what to type.
+In Claude Code and Antigravity people type these commands with a prefix, for
+example `/skill-heaven:skill-zero`; the bare names do not work there. Use that
+form when you tell the user what to type.
 
 The block reports the stored cut: `zero` is the bottom rung of the one ladder.
 `temporary` (the default) leaves manual `/summon` available; `all` is the stored

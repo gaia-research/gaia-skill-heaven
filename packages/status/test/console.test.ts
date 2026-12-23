@@ -115,15 +115,22 @@ describe("Ultra with no campaign reported", () => {
   });
 });
 
-// Claude Code and Antigravity refuse the bare names (#357), so no surface may print one there.
+// Claude Code and Antigravity refuse the bare names (#357), and Codex every `/` spelling (#360),
+// so no surface may print one there.
 describe("commands are spelled the way the host accepts them", () => {
-  for (const h of HOSTS.filter((host) => host.console.commandPrefix !== "" || host.console.commandMention)) {
-    it(`${h.id}: no surface, in any state, names one of our commands by its bare name`, () => {
-      for (const [name, fixture] of Object.entries(consoleFixtures(h.console.observes))) {
+  for (const h of HOSTS.filter((host) => ["claude", "agy", "codex"].includes(host.id))) {
+    it(`${h.id}: no surface, in any state, names one of our commands in a spelling it refuses`, () => {
+      const refused = h.id === "codex"
+        ? /(?<![\w:/.-])\/(?:skill-heaven:)?(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w-]).{0,40}/g
+        : /(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w:-]).{0,40}/g;
+      const states = { ...consoleFixtures(h.console.observes), untouched: { state: initialConsoleState() } };
+      for (const [name, fixture] of Object.entries(states)) {
         for (const surface of CONSOLE_SURFACES) {
-          // "observed from …" repeats what the person typed, as they typed it.
-          const text = renderConsoleText(buildConsoleView(fixture.state, h), { surface, details: true }).replace(/observed from \S+/g, "");
-          expect(text.match(/(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w:-]).{0,40}/g) ?? [], `${name} ${surface}`).toEqual([]);
+          for (const details of [true, false]) {
+            // "observed from …" repeats what the person typed, as they typed it.
+            const text = renderConsoleText(buildConsoleView(fixture.state, h), { surface, details }).replace(/observed from \S+/g, "");
+            expect(text.match(refused) ?? [], `${name} ${surface} details=${details}`).toEqual([]);
+          }
         }
       }
     });

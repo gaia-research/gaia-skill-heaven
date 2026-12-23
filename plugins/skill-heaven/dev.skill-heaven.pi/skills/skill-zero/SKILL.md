@@ -9,7 +9,7 @@ user-invocable: false
 
 The user selected the `zero` rung. A session sits at exactly one rung.
 
-In Codex people type these as `$skill-heaven:<name>`, for example
+In Codex people type these commands as `$skill-heaven:<name>`, for example
 `$skill-heaven:skill-zero`; a leading `/` is refused there.
 
 ```text

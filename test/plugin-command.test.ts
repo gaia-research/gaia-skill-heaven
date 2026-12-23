@@ -454,14 +454,23 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
   it("every command file tells the model which spelling to give a person in Claude Code (#357)", () => {
     for (const file of readdirSync(join(PLUGIN, "commands"))) {
       const text = readFileSync(join(PLUGIN, "commands", file), "utf-8").replace(/\s+/g, " ");
-      expect(text, file).toContain("In Claude Code people type these commands with a prefix, for example `/skill-heaven:skill-zero`");
+      expect(text, file).toContain("In Claude Code and Antigravity people type these commands with a prefix, for example `/skill-heaven:skill-zero`");
+    }
+  });
+
+  // fillPrompt() spells what it is given, too.
+  it("the Claude pane prints our commands only through qualifyCommand (#357)", () => {
+    for (const file of ["views.tsx", "register.tsx"]) {
+      const source = readFileSync(join(PLUGIN, "..", "skill-heaven-console", "hooks", file), "utf-8");
+      const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "").replace(/(?:qualifyCommand\(|fillPrompt\(\$, )(['"`])[^'"`]*\1\)/g, "");
+      expect(code.match(/(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w:-]).{0,40}/g) ?? [], file).toEqual([]);
     }
   });
 
   it("every portable skill tells the model how a person types it in Codex (#360)", () => {
     for (const name of readdirSync(join(PLUGIN, "skills"))) {
       const text = readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf-8").replace(/\s+/g, " ");
-      expect(text, name).toContain("In Codex people type these as `$skill-heaven:<name>`");
+      expect(text, name).toContain("In Codex people type these commands as `$skill-heaven:<name>`");
     }
   });
 
