@@ -54,7 +54,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   // the failed-registration receipt path to be asserted deterministically.
   for (const executable of binaries) {
     if (executable.includes("/")) continue;
-    writeFileSync(join(bin, executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
+    writeFileSync(join(bin, executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nif(process.argv.includes('--json')){const f=process.env[process.argv.includes('marketplace')?'FAKE_MARKETPLACES':'FAKE_PLUGINS'];if(f){const done=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8');const v=JSON.parse(f);process.stdout.write(JSON.stringify(Array.isArray(v)?v.filter(r=>!r.id||!done.includes('"uninstall","'+r.id+'"')):v));}process.exit(0);}\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
   }
 
   const paths: PlanPaths = {
@@ -496,4 +496,84 @@ require('node:module').syncBuiltinESMExports();`);
       expect(readdirSync(dirname(result.home))).not.toContain(harness.bin);
     }
   }, 120_000);
+});
+
+// #34: claude `plugin uninstall` deletes stored options; a marketplace left
+// behind points at a deleted folder (and breaks `codex plugin list`).
+describe("re-runs keep host options and uninstall cleans up its marketplace", () => {
+  const claude = HARNESS_PATHS.find((h) => h.id === "claude")!;
+  const codex = HARNESS_PATHS.find((h) => h.id === "codex")!;
+  const CORE = "skill-heaven@gaia-skill-heaven";
+  const CONSOLE = "skill-heaven-console@gaia-skill-heaven";
+  const flat = (log: string) => lines(log).map((l) => `${l.exe} ${l.argv.join(" ")}`);
+  const entry = (path: string) => JSON.stringify([{ name: "gaia-skill-heaven", source: "directory", path }]);
+  const run = (r: RunResult, args: string[], env: Record<string, string> = {}) => {
+    const result = call(r, args, undefined, env);
+    expect(result.status, result.stderr).toBe(0);
+    return result;
+  };
+
+  it("never uninstalls a Claude plugin on a re-run or a profile switch", () => {
+    const r = makeSandbox("claude-options", [claude], false);
+    run(r, ["--profile", "full", "--harness", "claude", "--register"]);
+    const before = lines(r.log).length;
+    for (const profile of ["full", "core", "core", "full"]) run(r, ["--profile", profile, "--register"]);
+    const after = flat(r.log).slice(before);
+    expect(after.filter((c) => c.includes("uninstall"))).toEqual([]);
+    expect(after).toContain(`claude plugin update ${CORE}`);
+    expect(after).toContain(`claude plugin update ${CONSOLE}`);
+    expect(after).toContain(`claude plugin disable --scope user ${CONSOLE}`);
+  }, 120_000);
+
+  it("removes a parked console and then the marketplace on uninstall", () => {
+    const r = makeSandbox("claude-parked", [claude], false);
+    run(r, ["--profile", "full", "--harness", "claude", "--register"]);
+    run(r, ["--profile", "core", "--register"]);
+    const before = lines(r.log).length;
+    run(r, ["--uninstall", "--register"], { FAKE_MARKETPLACES: entry(r.paths.marketplaceDir), FAKE_PLUGINS: JSON.stringify([{ id: CONSOLE }]) });
+    expect(flat(r.log).slice(before)).toEqual([`claude plugin uninstall ${CORE}`, `claude plugin uninstall ${CONSOLE}`, "claude plugin marketplace remove gaia-skill-heaven"]);
+    expect(existsSync(r.home)).toBe(false);
+  }, 120_000);
+
+  it.each([["claude", claude], ["codex", codex]] as const)("removes only the %s marketplace entry it added", (id, h) => {
+    const rows = (path: string) => h === codex
+      ? JSON.stringify({ marketplaces: [{ name: "gaia-skill-heaven", root: path, marketplaceSource: { sourceType: "local", source: path } }] })
+      : entry(path);
+    const own = makeSandbox(`market-own-${id}`, [h]);
+    run(own, ["--uninstall", "--register"], { FAKE_MARKETPLACES: rows(own.paths.marketplaceDir), FAKE_PLUGINS: "[]" });
+    expect(flat(own.log).at(-1)).toBe(`${id} plugin marketplace remove gaia-skill-heaven`);
+
+    const other = makeSandbox(`market-other-${id}`, [h]);
+    run(other, ["--uninstall", "--register"], { FAKE_MARKETPLACES: rows(join(root, "somewhere-else")), FAKE_PLUGINS: "[]" });
+    expect(flat(other.log).join("\n")).not.toContain("marketplace remove");
+
+    // Another plugin of ours still served: keep the entry AND the folder it reads.
+    const serving = makeSandbox(`market-serving-${id}`, [h]);
+    const env = { FAKE_MARKETPLACES: rows(serving.paths.marketplaceDir), FAKE_PLUGINS: JSON.stringify([{ id: CONSOLE }]) };
+    const kept = call(serving, ["--uninstall", "--register"], undefined, env);
+    expect(kept.status).not.toBe(0);
+    expect(kept.stderr).toContain(CONSOLE);
+    expect(flat(serving.log).join("\n")).not.toContain("marketplace remove");
+    expect(existsSync(serving.paths.pluginDir)).toBe(true);
+    run(serving, ["--uninstall", "--register"], { ...env, FAKE_PLUGINS: "[]" });
+    expect(existsSync(serving.home)).toBe(false);
+  }, 120_000);
+
+  it("restores a Claude marketplace source that registration replaced", () => {
+    const url = "https://example.invalid/gaia-skill-heaven.git";
+    const r = makeSandbox("market-prior", [claude], false);
+    run(r, ["--profile", "core", "--harness", "claude", "--register"], { FAKE_MARKETPLACES: JSON.stringify([{ name: "gaia-skill-heaven", source: "git", url }]) });
+    run(r, ["--profile", "core", "--register"], { FAKE_MARKETPLACES: entry(r.paths.marketplaceDir) });
+    run(r, ["--uninstall", "--register"], { FAKE_MARKETPLACES: entry(r.paths.marketplaceDir), FAKE_PLUGINS: "[]" });
+    expect(flat(r.log).slice(-2)).toEqual(["claude plugin marketplace remove gaia-skill-heaven", `claude plugin marketplace add ${url}`]);
+  }, 120_000);
+
+  it("prints grok and hermes update commands the installer itself would run", () => {
+    for (const id of ["grok", "hermes"] as const) {
+      const h = HARNESS_PATHS.find((h) => h.id === id)!;
+      const steps = planProfile(h, "core", "update");
+      if (steps.kind !== "steps") throw new Error("blocked");
+      expect(h.update).toBe(`Re-run the installer, then ${steps.steps.map((s) => s.run).join(" && ")}`);
+    }
+  });
 });

@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HARNESS_PATHS, type HarnessId, type HarnessPath, type ProfileId } from "../packages/status/src/compat.js";
+import { HARNESS_PATHS, MARKETPLACE_NAME, type HarnessId, type HarnessPath, type ProfileId } from "../packages/status/src/compat.js";
 import { planProfile, planSwitch, renderRun, type PlanPaths, type RenderedStep } from "../packages/status/src/install-plan.js";
 import { renderInstallEpilogue, type RanStep } from "../packages/status/src/install-epilogue.js";
 
@@ -15,7 +15,13 @@ interface Transaction {
   operation: Operation; previousProfile: ProfileId | null; target: ProfileId;
   steps: string[]; completed: string[]; staged: boolean; pending?: string;
 }
-interface Receipt { schema: "skill-heaven/install@1"; profile: ProfileId; harness: HarnessId | null; registered: boolean; incomplete?: boolean; transaction?: Transaction; }
+interface Receipt {
+  schema: "skill-heaven/install@1"; profile: ProfileId; harness: HarnessId | null; registered: boolean; incomplete?: boolean; transaction?: Transaction;
+  /** A console switched off by Full → Core but left installed, to keep its options. */
+  consoleParked?: boolean;
+  /** Marketplace source our registration replaced; restored on uninstall. */
+  priorMarketplace?: string;
+}
 interface Options { home: string; source?: string; profile?: ProfileId; harness?: HarnessId; register: boolean; uninstall: boolean; quiet: boolean; printPath: boolean; }
 
 export function parseOptions(args: string[], env = process.env): Options {
@@ -119,7 +125,8 @@ function gitRepository(path: string, emptyConfig: string, emptyHooks: string): v
 }
 // Each host owns registration. These argv templates are repository-controlled;
 // paths are substituted AFTER tokenization, never interpreted as shell syntax.
-function spawnHostStep(bin: string, args: readonly string[], input: string) {
+function spawnHostStep(bin: string, args: readonly string[], input: string, capture = false) {
+  const stdio: ("pipe" | "inherit")[] = ["pipe", capture ? "pipe" : "inherit", capture ? "pipe" : "inherit"];
   if (process.platform === "win32") {
     for (const dir of (process.env.PATH ?? "").split(";")) {
       if (!dir) continue;
@@ -136,12 +143,12 @@ function spawnHostStep(bin: string, args: readonly string[], input: string) {
             "-Command",
             "$a = @(for ($i = 0; $i -lt [int]$env:__SH_ARGC; $i++) { [Environment]::GetEnvironmentVariable('__SH_ARG_' + $i) }); & $env:__SH_CMD @a; exit $LASTEXITCODE",
           ],
-          { env, stdio: ["pipe", "inherit", "inherit"], input, shell: false },
+          { env, stdio, input, shell: false, encoding: "utf8" },
         );
       }
     }
   }
-  return spawnSync(bin, args, { stdio: ["pipe", "inherit", "inherit"], input, shell: false });
+  return spawnSync(bin, args, { stdio, input, shell: false, encoding: "utf8" });
 }
 export function executeSteps(steps: readonly RenderedStep[], paths: PlanPaths): void {
   for (const s of steps) {
@@ -150,6 +157,54 @@ export function executeSteps(steps: readonly RenderedStep[], paths: PlanPaths): 
     const argv = data.argv.map(v => renderRun(v, paths));
     const result = spawnHostStep(argv[0]!, argv.slice(1), data.stdin ?? "");
     if (result.status !== 0 || result.error) throw new Error(`host registration failed: ${argv[0]} (exit ${result.status ?? "unknown"}); keep the artifact and retry, do not assume the host cache refreshed`);
+  }
+}
+type HostRow = Record<string, any>;
+/** A read-only host query. `null` = the host could not answer, which is not "none". */
+function hostRows(argv: readonly string[]): HostRow[] | null {
+  const result = spawnHostStep(argv[0]!, argv.slice(1), "", true);
+  if (result.status !== 0 || result.error) return null;
+  try {
+    const value = JSON.parse(String(result.stdout));
+    const rows = Array.isArray(value) ? value : value.marketplaces ?? value.installed;
+    return Array.isArray(rows) ? rows : null;
+  } catch { return null; }
+}
+function canonicalPath(path: string): string { try { return realpathSync(path); } catch { return resolve(path); } }
+/** The local directory a marketplace entry is read from, if it is one. */
+function marketplacePath(row: HostRow): string | undefined {
+  return row.path ?? (row.marketplaceSource?.sourceType === "local" ? row.marketplaceSource.source : undefined);
+}
+function ownsMarketplace(row: HostRow, paths: PlanPaths): boolean {
+  const path = marketplacePath(row);
+  return typeof path === "string" && canonicalPath(path) === canonicalPath(paths.marketplaceDir);
+}
+/** The source registered before ours, on a host where adding ours replaces it. */
+function replacedSource(h: HarnessPath, paths: PlanPaths): string | undefined {
+  if (!h.marketplace?.add) return undefined;
+  const row = hostRows(h.marketplace.list)?.find(r => r.name === MARKETPLACE_NAME);
+  if (!row || ownsMarketplace(row, paths)) return undefined;
+  const source = row.url ?? row.repo ?? row.path;
+  return typeof source === "string" && !source.startsWith("-") ? source : undefined;
+}
+/** Runs after the plugin removals. Idempotent, so a re-run finishes a partial one. */
+function removeMarketplace(h: HarnessPath, receipt: Receipt, paths: PlanPaths): void {
+  const m = h.marketplace;
+  if (!m) return;
+  const ours = () => hostRows(m.plugins)?.map(p => String(p.id ?? p.pluginId)).filter(id => id.endsWith(`@${MARKETPLACE_NAME}`)) ?? null;
+  if (receipt.consoleParked && h.consolePiece && ours()?.includes(`skill-heaven-console@${MARKETPLACE_NAME}`)) executeSteps(h.consolePiece.remove.map(s => ({ ...s, piece: "console" as const })), paths);
+  const rows = hostRows(m.list);
+  const manual = `${m.remove.join(" ")}`;
+  if (rows === null) { console.error(`Could not read ${h.name}'s marketplace list. If ${MARKETPLACE_NAME} still points at ${paths.marketplaceDir}, remove it with: ${manual}`); return; }
+  const row = rows.find(r => r.name === MARKETPLACE_NAME);
+  if (!row || !ownsMarketplace(row, paths)) return; // not the entry this installer added
+  const installed = ours();
+  if (installed === null || installed.length > 0) throw new Error(`keeping the marketplace and ${paths.marketplaceDir}: ${installed === null ? `${h.name} could not list its plugins` : `${installed.join(", ")} still installed from it`}. Remove the plugin, then re-run the uninstall.`);
+  executeSteps([{ where: "shell", run: manual, argv: m.remove, effect: "", piece: "core" }], paths);
+  if (receipt.priorMarketplace && m.add) {
+    const argv = [...m.add, receipt.priorMarketplace];
+    const result = spawnHostStep(argv[0]!, argv.slice(1), "");
+    if (result.status !== 0 || result.error) console.error(`Could not restore your earlier marketplace source. Run: ${argv.join(" ")}`);
   }
 }
 function consoleSource(h: HarnessPath): string { return h.id === "claude" ? "skill-heaven-console" : `skill-heaven-console-${h.id}`; }
@@ -197,6 +252,7 @@ export function install(o: Options): void {
         previous.transaction = t; previous.incomplete = true; saveReceipt(o.home, previous);
       }
       checkpoint(o.home, previous);
+      removeMarketplace(h, previous, paths);
     }
     rmSync(o.home, { recursive: true, force: true });
     console.log(`Removed the local Skill Heaven Agent Plugin artifact from ${o.home}`);
@@ -237,7 +293,9 @@ export function install(o: Options): void {
     gitRepository(staged.pluginDir, emptyConfig, emptyHooks); if (profile === "full") gitRepository(staged.consoleDir, emptyConfig, emptyHooks);
     cpSync(join(source, "scripts", "install-profile.mjs"), join(next, "install-profile.mjs"));
     writeFileSync(join(next, MARKER), "skill-heaven/install@1\n"); uninstallScripts(next);
-    const receipt: Receipt = { schema: "skill-heaven/install@1", profile, harness, registered: previous?.registered ?? false, incomplete: false };
+    const consoleParked = profile === "core" && (previous?.consoleParked || (o.register && previous?.profile === "full" && h?.consolePiece?.park !== undefined));
+    const priorMarketplace = previous?.priorMarketplace ?? (o.register && h && !previous?.registered && !previous?.transaction ? replacedSource(h, paths) : undefined);
+    const receipt: Receipt = { schema: "skill-heaven/install@1", profile, harness, registered: previous?.registered ?? false, incomplete: false, ...(consoleParked ? { consoleParked } : {}), ...(priorMarketplace ? { priorMarketplace } : {}) };
     if (o.register && h) {
       const t: Transaction = previous?.transaction ?? {
         operation: !previous?.registered ? "register" : previous.profile === profile ? "update" : "switch",

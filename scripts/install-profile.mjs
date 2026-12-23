@@ -74,7 +74,11 @@ function adapterPath(id) {
     ],
     probe: { version: agy ? "1.3.2" : id === "codex" ? "0.162.0" : hermes ? "vgit.8ac5c74 (2026.9.24)" : id === "grok" ? "1.0.50" : versions[id], summary: agy ? "PROVISIONAL \u2014 Agy 1.3.2 Core/Full registration succeeded and installed Console assets exist; installed-carrier invocation, native Core preview and exact sessionRoot binding remain unverified (#206). Repository-report execution is not installed-carrier acceptance. Five other hosts are runtime accepted under the founder-approved 5+1 boundary." : pi ? "Pi 1.1.0 native status/pane, dismissal/paging, loaded preview schema, policy denial, preview without materialization and successful body read observed. Branch restoration/rung decoding additionally have deterministic tests; remaining acceptance is tracked separately." : id === "codex" ? "Accepted \u2014 Codex 0.162.0 installed console skill/report, once-approved Core preview and populated bound report observed; gpt-6-luna medium. No body-read/use or native HUD claim." : hermes ? "Accepted \u2014 Hermes vgit.8ac5c74 native command report, Core preview and exact sessionRoot binding/inspection observed with openai-codex / gpt-6-luna minimal; fresh reset stayed unknown. No read/use or HUD claim." : "Accepted \u2014 Grok 1.0.50 actual report, Core preview and bound report observed on grok-4.7 under default permissions. Limited-time free access and model-mediated reflow, not a permanent free tier or native HUD/read/use claim.", href: `${ROOT}/plugins/skill-heaven-console-${id}/README.md` }
   };
-  return { console: console2, core: piece(register(false), update(false), remove(false)), consolePiece: piece(register(true), update(true), remove(true)), fullBlocked: null };
+  return { console: console2, core: piece(register(false), update(false), remove(false)), consolePiece: piece(register(true), update(true), remove(true)), fullBlocked: null, ...id === "codex" ? { marketplace: {
+    list: ["codex", "plugin", "marketplace", "list", "--json"],
+    plugins: ["codex", "plugin", "list", "--json"],
+    remove: ["codex", "plugin", "marketplace", "remove", "gaia-skill-heaven"]
+  } } : {} };
 }
 
 // packages/status/src/compat.ts
@@ -86,6 +90,7 @@ var AGENT_PLUGIN_INSTALL = {
   plugin: "$HOME/.local/share/gaia-skill-heaven-agent-plugin/marketplace/plugins/skill-heaven",
   uninstall: "$HOME/.local/share/gaia-skill-heaven-agent-plugin/uninstall.sh"
 };
+var MARKETPLACE_NAME = "gaia-skill-heaven";
 var PROFILE_PITCH = {
   core: { name: "Core", line: "The Skill Heaven runtime. Summon and the entropy controls. No extra console UI." },
   full: {
@@ -195,10 +200,10 @@ var HARNESS_PATHS = [
         { where: "shell", run: 'claude plugin marketplace add "{{MARKETPLACE_DIR}}"', argv: ["claude", "plugin", "marketplace", "add", "{{MARKETPLACE_DIR}}"], effect: "adds the reviewed staged local marketplace to Claude Code's plugin registry" },
         { where: "harness", run: "/plugin install skill-heaven@gaia-skill-heaven", shell: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "installs the skill-heaven plugin (runtime only)" }
       ],
+      // `uninstall` deletes the plugin's stored options, so an update never runs it.
       update: [
-        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the marketplace listing" },
-        { where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes only the old cached runtime registration before reinstall" },
-        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "installs the staged candidate even when the version string is unchanged" }
+        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin update skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven@gaia-skill-heaven"], effect: "updates the runtime and keeps its stored options" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes the plugin" }]
     },
@@ -207,13 +212,23 @@ var HARNESS_PATHS = [
         { where: "harness", run: "/plugin install skill-heaven-console@gaia-skill-heaven", shell: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "installs the console plugin beside skill-heaven" }
       ],
       update: [
-        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered local marketplace" },
-        { where: "shell", run: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven-console@gaia-skill-heaven"], effect: "removes only the old cached console before reinstall" },
-        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "installs the staged console even when its version string is unchanged" }
+        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin update skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven-console@gaia-skill-heaven"], effect: "updates the console and keeps its stored options" }
+      ],
+      // `install` first: it re-enables an already disabled console, so `disable` cannot fail on one.
+      park: [
+        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "no-op on an installed console; keeps its stored options" },
+        { where: "shell", run: "claude plugin disable --scope user skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "disable", "--scope", "user", "skill-heaven-console@gaia-skill-heaven"], effect: "turns the console off and keeps its options; skill-heaven is unchanged" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven-console@gaia-skill-heaven"], effect: "removes only the console; skill-heaven is unchanged" }]
     },
-    fullBlocked: null
+    fullBlocked: null,
+    marketplace: {
+      list: ["claude", "plugin", "marketplace", "list", "--json"],
+      plugins: ["claude", "plugin", "list", "--json"],
+      remove: ["claude", "plugin", "marketplace", "remove", MARKETPLACE_NAME],
+      add: ["claude", "plugin", "marketplace", "add"]
+    }
   },
   {
     id: "codex",
@@ -271,7 +286,8 @@ var HARNESS_PATHS = [
     commands: [`grok plugin install "${AGENT_PLUGIN_INSTALL.plugin}" --trust`],
     inHarness: false,
     blocked: null,
-    update: "Re-run the installer, then grok plugin update.",
+    // `grok plugin update` does not refresh a local-path install (probed on 1.0.116).
+    update: `Re-run the installer, then ${[...adapterPath("grok").core.remove, ...adapterPath("grok").core.register].map((s) => s.run.replaceAll("{{PLUGIN_DIR}}", AGENT_PLUGIN_INSTALL.plugin)).join(" && ")}`,
     remove: ["grok plugin uninstall skill-heaven", AGENT_PLUGIN_INSTALL.uninstall],
     statusIntegration: "UNSUPPORTED",
     statusNote: "Core + Console carries Status in an explicit command-backed report, not a persistent HUD.",
@@ -291,7 +307,8 @@ var HARNESS_PATHS = [
     commands: [`hermes plugins install "file://${AGENT_PLUGIN_INSTALL.plugin}" --enable`],
     inHarness: false,
     blocked: null,
-    update: "Re-run the installer, then reinstall in Hermes. Remove the Hermes registration with Hermes's own plugin manager.",
+    // A second plain `install` refuses and `plugins update` cannot fast-forward a re-staged copy (probed on 1.0.8).
+    update: `Re-run the installer, then ${adapterPath("hermes").core.update[0].run.replaceAll("{{PLUGIN_DIR}}", AGENT_PLUGIN_INSTALL.plugin)}`,
     // Hermes's own removal command was not verified on the machine that wrote
     // this table (its `--help` could not run), so none is printed.
     remove: [AGENT_PLUGIN_INSTALL.uninstall],
@@ -386,7 +403,7 @@ function planSwitch(harness, from, to, paths = DEFAULT_PLAN_PATHS) {
   }
   return {
     kind: "steps",
-    steps: render(to === "full" ? harness.consolePiece.register : harness.consolePiece.remove, "console", paths)
+    steps: render(to === "full" ? harness.consolePiece.register : harness.consolePiece.park ?? harness.consolePiece.remove, "console", paths)
   };
 }
 
@@ -591,7 +608,8 @@ function gitRepository(path, emptyConfig, emptyHooks) {
     if (r.status !== 0) throw new Error("could not prepare the complete local plugin repository");
   }
 }
-function spawnHostStep(bin, args, input) {
+function spawnHostStep(bin, args, input, capture = false) {
+  const stdio = ["pipe", capture ? "pipe" : "inherit", capture ? "pipe" : "inherit"];
   if (process.platform === "win32") {
     for (const dir of (process.env.PATH ?? "").split(";")) {
       if (!dir) continue;
@@ -610,12 +628,12 @@ function spawnHostStep(bin, args, input) {
             "-Command",
             "$a = @(for ($i = 0; $i -lt [int]$env:__SH_ARGC; $i++) { [Environment]::GetEnvironmentVariable('__SH_ARG_' + $i) }); & $env:__SH_CMD @a; exit $LASTEXITCODE"
           ],
-          { env, stdio: ["pipe", "inherit", "inherit"], input, shell: false }
+          { env, stdio, input, shell: false, encoding: "utf8" }
         );
       }
     }
   }
-  return spawnSync(bin, args, { stdio: ["pipe", "inherit", "inherit"], input, shell: false });
+  return spawnSync(bin, args, { stdio, input, shell: false, encoding: "utf8" });
 }
 function executeSteps(steps, paths) {
   for (const s of steps) {
@@ -624,6 +642,60 @@ function executeSteps(steps, paths) {
     const argv = data.argv.map((v) => renderRun(v, paths));
     const result = spawnHostStep(argv[0], argv.slice(1), data.stdin ?? "");
     if (result.status !== 0 || result.error) throw new Error(`host registration failed: ${argv[0]} (exit ${result.status ?? "unknown"}); keep the artifact and retry, do not assume the host cache refreshed`);
+  }
+}
+function hostRows(argv) {
+  const result = spawnHostStep(argv[0], argv.slice(1), "", true);
+  if (result.status !== 0 || result.error) return null;
+  try {
+    const value = JSON.parse(String(result.stdout));
+    const rows = Array.isArray(value) ? value : value.marketplaces ?? value.installed;
+    return Array.isArray(rows) ? rows : null;
+  } catch {
+    return null;
+  }
+}
+function canonicalPath(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+function marketplacePath(row) {
+  return row.path ?? (row.marketplaceSource?.sourceType === "local" ? row.marketplaceSource.source : void 0);
+}
+function ownsMarketplace(row, paths) {
+  const path = marketplacePath(row);
+  return typeof path === "string" && canonicalPath(path) === canonicalPath(paths.marketplaceDir);
+}
+function replacedSource(h, paths) {
+  if (!h.marketplace?.add) return void 0;
+  const row = hostRows(h.marketplace.list)?.find((r) => r.name === MARKETPLACE_NAME);
+  if (!row || ownsMarketplace(row, paths)) return void 0;
+  const source = row.url ?? row.repo ?? row.path;
+  return typeof source === "string" && !source.startsWith("-") ? source : void 0;
+}
+function removeMarketplace(h, receipt, paths) {
+  const m = h.marketplace;
+  if (!m) return;
+  const ours = () => hostRows(m.plugins)?.map((p) => String(p.id ?? p.pluginId)).filter((id) => id.endsWith(`@${MARKETPLACE_NAME}`)) ?? null;
+  if (receipt.consoleParked && h.consolePiece && ours()?.includes(`skill-heaven-console@${MARKETPLACE_NAME}`)) executeSteps(h.consolePiece.remove.map((s) => ({ ...s, piece: "console" })), paths);
+  const rows = hostRows(m.list);
+  const manual = `${m.remove.join(" ")}`;
+  if (rows === null) {
+    console.error(`Could not read ${h.name}'s marketplace list. If ${MARKETPLACE_NAME} still points at ${paths.marketplaceDir}, remove it with: ${manual}`);
+    return;
+  }
+  const row = rows.find((r) => r.name === MARKETPLACE_NAME);
+  if (!row || !ownsMarketplace(row, paths)) return;
+  const installed = ours();
+  if (installed === null || installed.length > 0) throw new Error(`keeping the marketplace and ${paths.marketplaceDir}: ${installed === null ? `${h.name} could not list its plugins` : `${installed.join(", ")} still installed from it`}. Remove the plugin, then re-run the uninstall.`);
+  executeSteps([{ where: "shell", run: manual, argv: m.remove, effect: "", piece: "core" }], paths);
+  if (receipt.priorMarketplace && m.add) {
+    const argv = [...m.add, receipt.priorMarketplace];
+    const result = spawnHostStep(argv[0], argv.slice(1), "");
+    if (result.status !== 0 || result.error) console.error(`Could not restore your earlier marketplace source. Run: ${argv.join(" ")}`);
   }
 }
 function consoleSource(h) {
@@ -693,6 +765,7 @@ ${paths2.marketplaceDir}`);
         saveReceipt(o.home, previous);
       }
       checkpoint(o.home, previous);
+      removeMarketplace(h2, previous, paths);
     }
     rmSync(o.home, { recursive: true, force: true });
     console.log(`Removed the local Skill Heaven Agent Plugin artifact from ${o.home}`);
@@ -736,7 +809,9 @@ ${paths2.marketplaceDir}`);
     cpSync(join(source, "scripts", "install-profile.mjs"), join(next, "install-profile.mjs"));
     writeFileSync(join(next, MARKER), "skill-heaven/install@1\n");
     uninstallScripts(next);
-    const receipt = { schema: "skill-heaven/install@1", profile, harness, registered: previous?.registered ?? false, incomplete: false };
+    const consoleParked = profile === "core" && (previous?.consoleParked || o.register && previous?.profile === "full" && h?.consolePiece?.park !== void 0);
+    const priorMarketplace = previous?.priorMarketplace ?? (o.register && h && !previous?.registered && !previous?.transaction ? replacedSource(h, paths) : void 0);
+    const receipt = { schema: "skill-heaven/install@1", profile, harness, registered: previous?.registered ?? false, incomplete: false, ...consoleParked ? { consoleParked } : {}, ...priorMarketplace ? { priorMarketplace } : {} };
     if (o.register && h) {
       const t = previous?.transaction ?? {
         operation: !previous?.registered ? "register" : previous.profile === profile ? "update" : "switch",
