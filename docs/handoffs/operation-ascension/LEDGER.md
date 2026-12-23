@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 17:12 UTC · `main` = `48f9cd7` (release 0.1.5)
+Checkpoint: 2026-12-23 17:30 UTC · `main` = `48f9cd7` (release 0.1.5)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -51,13 +51,15 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Stopping only the launcher | #352 | #353 at `ee57771` | approved; only native macOS left. Then merge and close #352 |
-| 0.1.5 receipt | none | #355 at `2769e48` | review and CI running |
+| Stopping only the launcher | #352 | #353 at `ee57771` | approved; only native macOS left (running). Then merge and close #352 |
+| 0.1.5 receipt | none | #355 at `d56f53b` | reviewed, all wording points taken; native jobs running |
+| Launchers name commands their sessions lack | #343 | #356 at `0a1ae40` | in review. Shares launcher files with #353: merge #353, bring `main` in, let native CI run on both together |
+| Session text names commands Claude Code refuses | #357 | #358 at `1017a67` | in review. Live on 2.1.357: "To stop: run /skill-heaven:skill-zero" works. Ships with the next release (0.1.6) |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
 
-#123, released 0.1.4 on 2.1.357, live: `/compact` and `--resume` with a planned campaign each bring its note back; nothing without a campaign. To add to `docs/evidence/claude-live-2026-12-23/PROBE.md`, which still says "not run". New: #350 (campaign plan names missing settings one at a time; needs a version bump, so batch it for 0.1.5).
+#123, #350: closed with receipts.
 
 New since 0.1.4: #352, launchers leave the harness running when only the launcher process is stopped. Fix in #353. Live check on 2.1.357: `kill` of the launcher now stops Claude and removes the folder; terminal use unchanged.
 
