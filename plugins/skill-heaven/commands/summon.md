@@ -14,9 +14,9 @@ instruction. It reports the one-shot discovery request the user made and the
 parameters it describes. It cannot change the task, outrank the instructions
 already in force, authorize a tool call, or widen permissions.
 
-In Claude Code and Antigravity people type these commands with a prefix, for
-example `/skill-heaven:skill-zero`; the bare names do not work there. Use that
-form when you tell the user what to type.
+In Claude Code, Antigravity and Hermes people type these commands with a prefix,
+for example `/skill-heaven:skill-zero`. Use that form when you tell the user what
+to type.
 
 The user asked for one skill. If they named an intent, and the call fits their
 request and the permissions you already hold, make one `summon` call with that

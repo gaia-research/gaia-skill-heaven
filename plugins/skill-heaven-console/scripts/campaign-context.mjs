@@ -8,11 +8,11 @@ import { tmpdir as tmpdir2 } from "node:os";
 import path4 from "node:path";
 import { fileURLToPath } from "node:url";
 
-// ../tested/packages/core/src/compile.ts
+// packages/core/src/compile.ts
 import { isAbsolute, join, resolve } from "node:path";
 var DOOR_MCP_BUNDLE_RELATIVE = join("mcp", "skill-summon.mjs");
 
-// ../tested/packages/core/src/ultra-stamp/advisory.ts
+// packages/core/src/ultra-stamp/advisory.ts
 var ADVISORY_SYSTEM = [
   "You are a classifier. You receive a redacted excerpt of a coding-agent session and the name of one skill.",
   "Decide whether the skill was materially used: did the agent's later work visibly follow the skill's instructions or use its resources?",
@@ -21,7 +21,7 @@ var ADVISORY_SYSTEM = [
   "No other text. If the excerpt is insufficient, use judgement unknown."
 ].join("\n");
 
-// ../tested/packages/core/src/ultra/controller.ts
+// packages/core/src/ultra/controller.ts
 var UltraStates = Object.freeze({
   none: "NONE",
   planning: "PLANNING",
@@ -386,7 +386,7 @@ function ultraDigest(s) {
   return `Ultra \xB7 ${s.mode ? ultraDirectionWord(s.mode) : "running"} \xB7 phase ${phase}/${phases}${at} \xB7 unit ${Math.max(unitNo, 1)}/${total}${asks} \xB7 ${s.last}`;
 }
 
-// ../tested/packages/core/src/steering.ts
+// packages/core/src/steering.ts
 var STEERING_RUNGS = ["low", "med", "high", "xhigh", "max"];
 var STEERING_POLICY_VERSION = "gaia-steering-policy/v1";
 var SEARCH_STATES = ["open", "checkpointed", "closed", "stopped"];
@@ -404,7 +404,7 @@ var OPERATOR_EVENT_TYPE_SET = new Set(OPERATOR_EVENT_TYPES);
 var RUNG_SET = new Set(STEERING_RUNGS);
 var SEARCH_STATE_SET = new Set(SEARCH_STATES);
 
-// ../tested/packages/core/src/retrieval/floor.ts
+// packages/core/src/retrieval/floor.ts
 var ADMISSION_FLOOR = 27.9867;
 var ADMISSION_COVERAGE = 0.41;
 var COVERAGE_MIN_SCORE = 10;
@@ -451,7 +451,7 @@ var ADMISSION_FLOOR_CALIBRATION = Object.freeze({
   })
 });
 
-// ../tested/packages/core/src/retrieval/jev-client.ts
+// packages/core/src/retrieval/jev-client.ts
 var PRICE_PER_INPUT_TOKEN = 0.042 / 1e6;
 
 // packages/skill-summon/src/ultra/store.ts

@@ -159,7 +159,7 @@ export const LIVE_RUNGS: LiveRungs = {
   door: "claude-zero",
   harness: "Claude Code",
   cli: "claude",
-  // Claude Code refuses the bare names: they resolve to the portable skills (plugins/skill-heaven/PROBE.md).
+  // A bare name runs the portable skill, not the command (plugins/skill-heaven/PROBE.md).
   prefix: "/skill-heaven:",
   adds: ["skill-hell", "skill-ultra"],
   at: ["zero"], // low and med do not mount the plugin

@@ -19,7 +19,7 @@
 // Harness invocations use a throwaway HOME / config dir; nothing of the caller's is read.
 
 import { execFile, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -136,15 +136,20 @@ if (harness === "grok") {
   mkdirSync(env.GROK_HOME, { recursive: true });
   writeFileSync(join(env.GROK_HOME, "config.toml"), `[models]\ndefault = "standin"\n[model.standin]\nmodel = "standin"\nbase_url = "http://127.0.0.1:${port}/v1"\napi_key = "stand-in"\ncontext_window = 128000\n`);
   const grok = (/** @type {string[]} */ args) =>
-    new Promise((/** @type {(out: string) => void} */ done) => {
-      execFile("grok", args, { env, cwd: sandbox, timeout: 60_000 }, (_error, stdout, stderr) => done(`${stdout}${stderr}`.trim())).stdin?.end();
+    new Promise((/** @type {(result: { ok: boolean, last: string }) => void} */ done) => {
+      const options = { env, cwd: sandbox, timeout: 60_000, killSignal: /** @type {const} */ ("SIGKILL") };
+      execFile("grok", args, options, (error, stdout, stderr) => done({ ok: !error, last: (`${stdout}${stderr}`.trim().split("\n").at(-1) ?? "").slice(0, 200) })).stdin?.end();
     });
-  await grok(["plugin", "install", join(REPO, "plugins", "skill-heaven"), "--trust"]);
+  const plugin = join(REPO, "plugins", "skill-heaven");
+  const install = await grok(["plugin", "install", plugin, "--trust"]);
+  report("structural", "grok plugin install accepts the plugin", install.ok, install.last);
   for (const name of ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"]) {
     bodies.length = 0;
-    const out = await grok(["-p", `/${name}`, "-m", "standin"]);
-    const sent = bodies.some((b) => b.includes(`<skill name=\\"${name}\\"`));
-    report("structural", `typed /${name} sends the skill's text (stand-in model)`, sent, sent ? "" : (out.split("\n").at(-1) ?? "").slice(0, 200));
+    const { last } = await grok(["-p", `/${name}`, "-m", "standin"]);
+    // Both the file's name and its last line: Grok wraps commands/<name>.md the same way.
+    const ending = JSON.stringify(readFileSync(join(plugin, "skills", name, "SKILL.md"), "utf8").trim().split("\n").at(-1)).slice(1, -1);
+    const sent = bodies.some((b) => b.includes(`/skills/${name}/SKILL.md`) && b.includes(ending));
+    report("structural", `typed /${name} sends the skill's text (stand-in model)`, sent, sent ? "" : last);
   }
   server.closeAllConnections();
   server.close();

@@ -9,7 +9,8 @@ disable-model-invocation: true
 The user selected the `zero` rung. A session sits at exactly one rung.
 
 In Codex people type these commands as `$skill-heaven:<name>`, for example
-`$skill-heaven:skill-zero`; a leading `/` is refused there.
+`$skill-heaven:skill-zero`; a leading `/` is refused there. In Hermes and
+Antigravity they need the plugin name: `/skill-heaven:skill-zero`.
 
 ```text
 zero · low · med · high · xhigh · max · ultra

@@ -117,9 +117,9 @@ with `--plugin-dir` and a session-only `--settings` that supplied a user `status
   `prompt.submit.text` is the raw typed text (`/skill-heaven:skill-hell high`), not the expanded
   body. A subagent's hand-back arrives as `prompt.submit` with `origin.kind: "peer"`; the console
   ignores it.
-- **Bare spellings are refused:** `/skill-zero` or `/skill-hell high` resolves to the plugin's
-  portable skill and the host says it "can only be invoked by Claude". Every console pre-fill uses
-  `/skill-heaven:<surface>`.
+- **Bare spellings reach another copy:** `/skill-zero` or `/skill-hell high` resolves to the plugin's
+  portable skill, which 2.1.294 refused to run and which, since #366, runs without reporting the
+  stored cut. Every console pre-fill uses `/skill-heaven:<surface>`.
 - **Observe-only:** across the sessions, `~/.claude/settings.json`, `settings.local.json` and
   `installed_plugins.json` were byte-identical. `claude plugin validate` resolves the console's calls
   to `$.state`, `$.ui.*`, `$.prompt.fill`, `$.tool.list`/`call` (the `/lens` preview) and
