@@ -636,7 +636,12 @@ function gitRepository(path, emptyConfig, emptyHooks) {
   const env = cleanGitEnv(emptyConfig);
   for (const args of [["init", "-q"], ["add", "--all"], ["-c", "commit.gpgsign=false", "-c", "user.name=Skill Heaven installer", "-c", "user.email=installer@skill-heaven.invalid", "commit", "--no-gpg-sign", "-qm", "Install Skill Heaven Agent Plugin"]]) {
     const r = spawnSync("git", ["-c", "core.longpaths=true", "-c", `core.hooksPath=${emptyHooks}`, ...args], { cwd: path, env, encoding: "utf8" });
-    if (r.status !== 0) throw new Error("could not prepare the complete local plugin repository");
+    if (r.status !== 0) {
+      const why = (r.error?.message ?? r.stderr ?? "").trim();
+      const deep = process.platform === "win32" && path.length > 240 ? `
+The install folder's path is probably too long for Git on Windows (${path.length} characters while installing); set SKILL_HEAVEN_PLUGIN_HOME to a shorter folder.` : "";
+      throw new Error(`could not prepare the complete local plugin repository: git ${args.find((a) => !a.startsWith("-") && !a.includes("="))} failed${why ? `: ${why}` : ""}${deep}`);
+    }
   }
 }
 function spawnHostStep(bin, args, input, capture = false) {

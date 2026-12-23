@@ -52,7 +52,7 @@ all six doors with hostile arguments, directly and from `cmd.exe`, PowerShell 5.
 | Paths | **Windows bug, fixed.** A TEMP holding an 8.3 name (`RUNNER~1`) made session-root validation fail, so the campaign hook found no campaign. A config root blocked by a file read as "not configured" (Windows says ENOENT, not ENOTDIR). |
 | Process liveness, atomic writes | Signal-0 liveness tests pass on both. **Windows bug, fixed:** concurrent re-attach failed with EPERM when renaming `session.json` over a file being read. |
 | Symlink vs copy | macOS installer symlinks installed and removed. Windows installer copies `.cmd` files. `gaia install` is not in this repo. |
-| `MAX_PATH` | **Not probed.** No path near 260 characters was exercised. |
+| `MAX_PATH` | **Partly probed.** The plugin installer: see the lifecycle note below. Other surfaces were not tried near 260 characters. |
 
 ## Windows capability limits found (not changed)
 
@@ -93,13 +93,18 @@ Windows, excluded by the workflow (whole file):
 |---|---|
 | `packages/skill-summon/test/hermetic-session-env.test.ts` | Two cells fail: a nested run of three session suites that requires zero skips, and POSIX descendant reaping. |
 
+Installer lifecycle on Windows: the tests added with #339 (re-runs, unfinished operations, removals
+that cannot be confirmed) run there with `.cmd` stub hosts. They showed a limit: Git for Windows
+cannot make the local plugin repository when its working folder is 244 characters or longer (243
+worked). A default install is near 130. The installer now names that cause.
+
 Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 
 | Tests | Count | Reason |
 |---|---|---|
 | `door-contract` | 126 | Stub harnesses are shebang scripts, which Windows cannot run. Needs `.cmd` stubs |
 | `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
-| `install-profiles` 29, `installer-epilogue` 7, `installer-onboarding` 7, `agent-plugin-installer` 1, `compat-check-cleanup` 1 | 45 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
+| `install-profiles` 30, `installer-epilogue` 7, `installer-onboarding` 10, `agent-plugin-installer` 9, `compat-check-cleanup` 1 | 57 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
 | `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |
 | `zombie-owner` | 7 | Linux-only zombie detection; arrived from `main` |
 | `session-ownership` 2, `summon-session` 1, `console-campaign-context` 2 | 5 | POSIX permission bits and file ownership (console ones predate) |
@@ -113,4 +118,4 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 - `core/src/ultra-stamp/advisory.ts` still spawns `claude` by bare name, so the optional
   advisory does not start from a `.cmd` install. The installer's own calls to a harness
   (`scripts/install-profile.ts`) still run `.cmd` files through PowerShell, with fixed arguments.
-- `MAX_PATH`, non-ASCII user names, and macOS Intel.
+- `MAX_PATH` outside the plugin installer, non-ASCII user names, and macOS Intel.

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HARNESS_PATHS, type HarnessPath } from "../packages/status/src/compat.js";
@@ -10,7 +10,16 @@ import { planProfile, planSwitch, type Plan, type PlanPaths } from "../packages/
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GENERATED_INSTALLER = join(REPO, "scripts/install-profile.mjs");
 const SENTINEL = "user config must remain byte-for-byte unchanged\n";
+const WINDOWS = process.platform === "win32";
 let root: string;
+
+/** Stub hosts first. Windows cannot symlink `node` and `git` in, so their folders follow, with PowerShell's. */
+function sandboxPath(bin: string): string {
+  if (!WINDOWS) return bin;
+  const system = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+  const git = spawnSync("where.exe", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]!;
+  return [bin, dirname(process.execPath), dirname(git), system, join(system, "WindowsPowerShell", "v1.0")].join(delimiter);
+}
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "sh-profile-lifecycle-"));
@@ -20,10 +29,12 @@ afterAll(() => rmSync(root, { recursive: true, force: true }), 30_000);
 type RunResult = { status: number | null; stdout: string; stderr: string; home: string; log: string; marker: string; paths: PlanPaths };
 
 function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore = true): RunResult {
-  const dir = mkdtempSync(join(root, `${label}-`));
+  // Git for Windows cannot work in a folder of about 244 characters or more.
+  const dir = mkdtempSync(join(root, `${WINDOWS ? label.slice(0, 8) : label}-`));
   const bin = join(dir, "sealed PATH");
   const marker = join(dir, "SHELL_INJECTION_RAN");
-  const home = join(dir, `user home 'quoted' ; touch ${marker} ; echo '`);
+  // A Windows name cannot hold the colon in the marker's path.
+  const home = join(dir, WINDOWS ? `user home 'quoted' ; ni SHELL_INJECTION_RAN ; '` : `user home 'quoted' ; touch ${marker} ; echo '`);
   const installHome = join(home, "local data", "Skill Heaven's install");
   const userConfig = join(home, ".config", "agent", "settings.json");
   const log = join(dir, "host argv.jsonl");
@@ -31,9 +42,11 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   mkdirSync(dirname(userConfig), { recursive: true });
   writeFileSync(userConfig, SENTINEL);
   writeFileSync(log, "");
-  const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  symlinkSync(git, join(bin, "git"));
-  symlinkSync(process.execPath, join(bin, "node"));
+  if (!WINDOWS) {
+    const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    symlinkSync(git, join(bin, "git"));
+    symlinkSync(process.execPath, join(bin, "node"));
+  }
 
   const binaries = new Set<string>();
   for (const harness of harnesses) {
@@ -54,7 +67,8 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   // the failed-registration receipt path to be asserted deterministically.
   for (const executable of binaries) {
     if (executable.includes("/")) continue;
-    writeFileSync(join(bin, executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nif(process.argv.includes('--json')){const f=process.env[process.argv.includes('marketplace')?'FAKE_MARKETPLACES':'FAKE_PLUGINS']||'[]';{if(f==='FAIL'){process.stderr.write('failed to load marketplace(s)');process.exit(1);}const done=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8');const v=JSON.parse(f);process.stdout.write(JSON.stringify(Array.isArray(v)?v.filter(r=>!r.id||!done.includes('"uninstall","'+r.id+'"')):v));}process.exit(0);}\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
+    if (WINDOWS) writeFileSync(join(bin, `${executable}.cmd`), `@"${process.execPath}" "%~dp0${executable}.cjs" %*\r\n`);
+    writeFileSync(join(bin, WINDOWS ? `${executable}.cjs` : executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nif(process.argv.includes('--json')){const f=process.env[process.argv.includes('marketplace')?'FAKE_MARKETPLACES':'FAKE_PLUGINS']||'[]';{if(f==='FAIL'){process.stderr.write('failed to load marketplace(s)');process.exit(1);}const done=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8');const v=JSON.parse(f);process.stdout.write(JSON.stringify(Array.isArray(v)?v.filter(r=>!r.id||!done.includes('"uninstall","'+r.id+'"')):v));}process.exit(0);}\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
   }
 
   const paths: PlanPaths = {
@@ -64,7 +78,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   };
   const env = {
     ...process.env,
-    PATH: bin,
+    PATH: sandboxPath(bin),
     HOME: home,
     USERPROFILE: home,
     HOST_ARGV_LOG: log,
@@ -85,8 +99,11 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
 
 function call(result: RunResult, args: string[], failHost?: string, extraEnv: Record<string, string> = {}) {
   const bin = dirname(result.log);
-  const env = { ...process.env, PATH: join(bin, "sealed PATH"), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
-  return spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
+  const env = { ...process.env, PATH: sandboxPath(join(bin, "sealed PATH")), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
+  const done = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
+  // The command hidden in the folder name would leave its file where the installer runs (Windows) or in the sandbox.
+  expect(existsSync(result.marker) || existsSync(join(REPO, "SHELL_INJECTION_RAN"))).toBe(false);
+  return done;
 }
 function receipt(home: string): { profile: string; harness: string | null; registered: boolean; incomplete?: boolean } {
   return JSON.parse(readFileSync(join(home, "profile.json"), "utf8"));
@@ -508,6 +525,10 @@ describe("re-runs keep host options and uninstall cleans up its marketplace", ()
   it("never uninstalls a Claude plugin on a re-run or a profile switch", () => {
     const r = makeSandbox("claude-options", [claude], false);
     run(r, ["--profile", "full", "--harness", "claude", "--register"]);
+    // The path with quotes, spaces and a semicolon reaches the host as one argument.
+    const added = lines(r.log).find((l) => l.argv.slice(0, 3).join(" ") === "plugin marketplace add")!.argv;
+    expect(added).toHaveLength(4);
+    expect(realpathSync.native(added[3]!)).toBe(realpathSync.native(r.paths.marketplaceDir));
     const before = lines(r.log).length;
     for (const profile of ["full", "core", "core", "full"]) run(r, ["--profile", profile, "--register"]);
     const after = flat(r.log).slice(before);
@@ -611,7 +632,7 @@ describe("unfinished operations and marketplace edge cases", () => {
       expect(flat(r.log).slice(before).filter((s) => s.includes("uninstall"))).toEqual([]);
       expect(read(r)).toMatchObject({ profile: c.to, registered: true, incomplete: false });
     }
-  }, 120_000);
+  }, WINDOWS ? 400_000 : 120_000); // up to seven rounds, each about 20 s on Windows
 
   it.each(checkpoints)("uninstalls out of the previous installer's unfinished $name", (c) => {
     const r = interrupted(c, c.steps.length - 1);
@@ -627,7 +648,7 @@ describe("unfinished operations and marketplace edge cases", () => {
     const before = lines(r.log).length;
     const refused = call(r, ["--register"]);
     expect(refused.status).not.toBe(0);
-    expect(refused.stderr).toContain("--uninstall --register");
+    expect(refused.stderr).toContain(WINDOWS ? "-Uninstall -Register" : "--uninstall --register");
     expect(refused.stderr).toContain("SKILL_HEAVEN_PLUGIN_HOME=");
     expect(lines(r.log)).toHaveLength(before);
     ok(r, ["--uninstall", "--register"]);
@@ -692,6 +713,26 @@ describe("unfinished operations and marketplace edge cases", () => {
     expect(switched).toContain("turned off, not uninstalled");
     expect(switched).toContain("claude plugin uninstall " + CONSOLE);
   }, 60_000);
+});
+
+it.runIf(WINDOWS)("says when the install folder is too deep for Git on Windows, and leaves nothing there", () => {
+  const parent = join(mkdtempSync(join(root, "deep-")), "d".repeat(60), "e".repeat(60));
+  const home = join(parent, "install");
+  const result = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", home, "--profile", "core"], { encoding: "utf8", timeout: 30_000 });
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("too long for Git on Windows");
+  expect(readdirSync(parent)).toEqual([]);
+}, 60_000);
+
+it.skipIf(WINDOWS)("says what git reported when the local plugin repository cannot be made", () => {
+  const r = makeSandbox("git-fails", [], false);
+  const git = join(dirname(r.log), "sealed PATH", "git");
+  rmSync(git);
+  writeFileSync(git, '#!/bin/sh\ncase "$*" in *" add "*) echo "fatal: simulated" >&2; exit 128 ;; esac\n', { mode: 0o755 });
+  const result = call(r, ["--profile", "core"]);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("git add failed: fatal: simulated");
+  expect(existsSync(r.home)).toBe(false);
 });
 
 // Review round 2 of #339: hosts with no plugin query.
