@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Credential-free harness compatibility checks (#35).
 //
-//   node scripts/compat-check.mjs <pi|codex|grok|agy> [--pin <version>]
+//   node scripts/compat-check.mjs <pi|codex|grok|agy|hermes> [--pin <version>]
 //
-// Runs against whatever `pi` / `codex` / `grok` / `agy` is on PATH. Every line it prints is tagged with
+// Runs against whatever `pi` / `codex` / `grok` / `agy` / `hermes` is on PATH. Every line it prints is tagged with
 // the evidence level it actually reaches:
 //
 //   [structural] reads the installed harness binary (version / --help / a local
@@ -28,13 +28,13 @@ const [, , harness, ...rest] = process.argv;
 const pinAt = rest.indexOf("--pin");
 const pin = pinAt >= 0 ? rest[pinAt + 1] : undefined;
 
-if (!["pi", "codex", "grok", "agy"].includes(harness ?? "")) {
-  console.error("usage: compat-check.mjs <pi|codex|grok|agy> [--pin <version>]");
+if (!["pi", "codex", "grok", "agy", "hermes"].includes(harness ?? "")) {
+  console.error("usage: compat-check.mjs <pi|codex|grok|agy|hermes> [--pin <version>]");
   process.exit(2);
 }
 
 const sandbox = mkdtempSync(join(tmpdir(), "compat-check-"));
-const env = { ...process.env, HOME: sandbox, USERPROFILE: sandbox, CODEX_HOME: join(sandbox, "codex"), PI_CODING_AGENT_DIR: join(sandbox, "pi"), GROK_HOME: join(sandbox, "grok"), XDG_CONFIG_HOME: join(sandbox, "xdg") };
+const env = { ...process.env, HOME: sandbox, USERPROFILE: sandbox, CODEX_HOME: join(sandbox, "codex"), PI_CODING_AGENT_DIR: join(sandbox, "pi"), GROK_HOME: join(sandbox, "grok"), HERMES_HOME: join(sandbox, "hermes"), XDG_CONFIG_HOME: join(sandbox, "xdg") };
 mkdirSync(env.CODEX_HOME, { recursive: true });
 mkdirSync(env.PI_CODING_AGENT_DIR, { recursive: true });
 let failed = 0;
@@ -46,7 +46,8 @@ const report = (level, name, ok, detail = "") => {
 
 // 1. installed version (and equality with the pin, when pinned)
 const ver = spawnSync(harness, ["--version"], { env, encoding: "utf8" });
-const installed = /\d+\.\d+\.\d+(?:[-.\w]*)?/.exec(`${ver.stdout}${ver.stderr}`)?.[0];
+// hermes prints other numbers too (release date, update notices): anchor on its own banner.
+const installed = (harness === "hermes" ? /Hermes Agent v(\d+\.\d+\.\d+(?:[-.\w]*)?)/ : /(\d+\.\d+\.\d+(?:[-.\w]*)?)/).exec(`${ver.stdout}${ver.stderr}`)?.[1];
 report("structural", `${harness} --version`, ver.status === 0 && !!installed, (ver.stdout || ver.stderr).trim());
 if (pin) report("structural", `installed version equals pin ${pin}`, installed === pin, `installed ${installed}`);
 
