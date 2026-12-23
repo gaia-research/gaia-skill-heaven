@@ -70,9 +70,19 @@ const TALL: Record<SceneId, Frame> = {
   door: { x: 0.5, y: 0.19, h: 0.48, scrim: 0.3, scrimFade: 0.3, scrimTop: 0.1 },
 }
 
+/**
+ * On the cover two states stand higher and a little further away than the others, so that what makes them is seen above
+ * the type: Hell's blade in all its colours, and both of Ultra's katanas.
+ */
+const OWN: Record<'wide' | 'tall', Partial<Record<SurfaceId, Partial<Frame>>>> = {
+  wide: { hell: { x: 0.69, y: 0.53, h: 1.32, wordX: 0.43 }, ultra: { x: 0.635, y: 0.505, h: 1.25, wordBase: 0.53 } },
+  tall: { ultra: { y: 0.365 } },
+}
+
 export function viewFor(scene: SceneId, surface: SurfaceId, aspect: number): View {
-  const frame = (aspect > 1 ? WIDE : TALL)[scene]
-  return { ...frame, word: wordFor(scene, surface) }
+  const wide = aspect > 1
+  const own = scene === 'cover' ? OWN[wide ? 'wide' : 'tall'][surface] : undefined
+  return { ...(wide ? WIDE : TALL)[scene], ...own, word: wordFor(scene, surface) }
 }
 
 export const bandOf = (rung: RungId): SurfaceId => RUNG_BAND[rung]

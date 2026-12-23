@@ -645,7 +645,7 @@ export function Front() {
             <span>Skill Heaven</span>
           </Link>
           <nav className="bar__links" aria-label="Primary">
-            <Link className="bar__live" to="/live"><i aria-hidden="true" />Live · v{RELEASE.pluginVersion}</Link>
+            <Link className="bar__live" to="/live"><i aria-hidden="true" /><span>Live · </span>v{RELEASE.pluginVersion}</Link>
             <a className="bar__doc" href="#/landing" onClick={enter()}>The document</a>
             <Link className="plate plate--small" to="/start">Install</Link>
           </nav>
@@ -658,7 +658,7 @@ export function Front() {
             <p className="dock__wip">
               {bandOf(shown) === 'ultra' ? <b>Provisioned · supervised run to come.</b> : <b>Provisional.</b>}{' '}
               <span>{LADDER_WIP}</span>
-              <span>{bandOf(shown) === 'ultra' ? 'What the rungs mean is provisional.' : 'What a rung means is still being gathered.'}</span>
+              <span>{bandOf(shown) === 'ultra' ? 'Rungs provisional.' : 'What a rung means is still being gathered.'}</span>
             </p>
             {tools}
             <button type="button" className="dock__down" onClick={() => document.getElementById('summon')?.scrollIntoView({ behavior: glide() })}>

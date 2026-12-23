@@ -65,6 +65,7 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 .bar__mark img { width: 28px; height: 28px; object-fit: contain; }
 .bar__links { display: flex; align-items: center; gap: clamp(14px, 2vw, 30px); font-size: 14.5px; }
 .bar__links a:not(.plate) { padding: 12px 0; }
+.bar__mark span, .bar__links a { white-space: nowrap; }
 .bar__links a:not(.plate):hover { color: var(--accent); }
 .bar__live i { display: inline-block; width: 7px; height: 7px; margin-right: 9px; background: #71ccae; transform: rotate(45deg); }
 
@@ -100,12 +101,12 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 /* a ground of their own for type that lies on the picture, whatever she does behind it; it has no edge to see */
 :is(.cover__say, .cover__run, .bar__links) { position: relative; isolation: isolate; }
 :is(.cover__say, .cover__run, .bar__links)::before {
-  content: ''; position: absolute; z-index: -1; inset: -130px -190px -120px calc(-1 * var(--gutter) - 90px); pointer-events: none; opacity: 0.9; background: var(--ground);
+  content: ''; position: absolute; z-index: -1; inset: -120px -90px -120px calc(-1 * var(--gutter) - 170px); pointer-events: none; opacity: 0.9; background: var(--ground);
   -webkit-mask-image: radial-gradient(closest-side, #000 34%, rgb(0 0 0 / 0.72) 58%, rgb(0 0 0 / 0.26) 80%, transparent);
   mask-image: radial-gradient(closest-side, #000 34%, rgb(0 0 0 / 0.72) 58%, rgb(0 0 0 / 0.26) 80%, transparent);
 }
 .cover__run::before { inset: -110px calc(-1 * var(--gutter) - 60px) -100px -130px; }
-.bar__links::before { inset: -34px 90px -34px -60px; }
+.bar__links::before { inset: -44px 60px -40px -90px; opacity: 0.74; }
 .cover__line { margin-top: 12px !important; color: var(--ink-2); font-size: 17.5px; }
 .cover__do { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; }
 .cover__run { grid-column: 3; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
@@ -339,6 +340,7 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 /* ------------------------------------------------------------------ phones */
 @media (max-aspect-ratio: 1/1) {
   .fall { --dock: 100px; --bar: 58px; font-size: 16px; }
+  .fall h1 { font-size: clamp(22px, 7vw, 48px); }
   .fall h2 { font-size: clamp(26px, 7.4vw, 44px); }
   .bar__doc { display: none; }
   .bar__mark span { font-size: 15.5px; }
@@ -382,6 +384,9 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   .names ul { grid-template-columns: 1fr; }
   .names li + li { border-left: 0; border-top: 1px solid var(--hair); }
   .names li > *, .names li + li > * { padding: 20px 0; }
+}
+@media (max-width: 379px) {
+  .bar__live span { display: none; }
 }
 @media (min-aspect-ratio: 1/1) and (max-height: 620px) {
   .cover__line, .dock__wip span { display: none; }
