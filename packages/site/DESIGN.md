@@ -5,7 +5,7 @@ system of its own; the document and the pages behind it share the older one:
 
 | Route | Surface | Register |
 |---|---|---|
-| `/` | **The front page** — one fall through the seven readings | film that ends as an operable cover; then six scenes down to the door |
+| `/` | **The front page** — one fall through the seven readings | film that ends as an operable cover; then six scenes down to the door, and the open sky behind it |
 | `/landing` | **The document** | scannable; numbered sections, ledger density |
 | `/instrument` | **The instrument** — the sampler | secondary; operate the line |
 | `/live` | **The production update** — what shipped, the clean-install receipt, what stays provisional | ledger; one column of proof per claim |
@@ -71,6 +71,12 @@ in one radio group, no in-between and no number. The mouth of the sheath stands
 at the reading. It is the only control for the state, on every scene, and it
 says on every surface that what a rung means is provisional.
 
+The sword is painted like she is: hilt, guard, mouth and end cap in one tone per
+world, blade and sheath stretched to the window, one glint down the steel when
+the reading changes. Those pieces come with her pictures; without them the same
+sword is drawn in code (`DrawnSword`). Rung names keep their distance from the
+steel and from the small print under them.
+
 ### One shape
 
 A corner is cut, never rounded. The solid action is a plate with one slanted
@@ -88,7 +94,10 @@ WebGL2 without a scene library (`src/front/stage/`).
 - **Glass is clear.** Hairline edges, next to no body, the ground bent a little
   behind it. Colour is an accent on one piece in five. It lights up at a blow,
   and then once in a while when light passes; it never glitters. At rest it
-  stands behind her as wings of drawn panes.
+  stands behind her as wings of drawn panes: each feather a tone of its own, the
+  edge that meets the light drawn with weight, the one below it only scratched,
+  nothing behind it bent. A pane seen from its edge fades, it does not break
+  into dots.
 - **The cut.** One blow: 120 ms of breath, one inked frame of 46 ms, a slit, and
   the old world parts along the blade's own line over 0.72 s. Hell opens
   outward, Heaven and Zero close in, Ultra crosses two blades. The type flips as
@@ -99,8 +108,13 @@ WebGL2 without a scene library (`src/front/stage/`).
   on them: bar, type and line step back, and return with the blow.
 - **She is never there twice.** A filmed shot becomes the resting picture behind
   one front of light, not in a cross-fade.
-- **At rest she lives.** Hair and cloth move slowly; she blinks now and then,
-  never by the clock.
+- **At rest she lives.** The painting itself moves: a small map says which way
+  each lock and each hem swings and how far along the wave it is. Skin, face,
+  hands and steel hold still. She blinks with painted lids, now and then, never
+  by the clock.
+- **A body has to be possible.** Every picture of her passes an anatomy check in
+  its private source before it reaches the page: one skeleton takes the pose,
+  the build is hers, every limb has been looked at.
 - **The visitor can cut.** On the cover a line drawn across her with finger or
   pointer is a blow of its own. It is an extra: every state is on the line.
 
@@ -116,11 +130,21 @@ WebGL2 without a scene library (`src/front/stage/`).
 3. **The cover**: the promise and the door bottom left, one install command
    bottom right, the line along the bottom edge. On phones the same order in one
    column, and she keeps the upper half.
-4. **Five scenes** (summon, converge, explore, ultra, zero): one thought each,
-   type on one side, her on the other. On phones the ground rises with the type,
-   so nothing is read across her face, and sinks again behind it: between two
-   scenes she fills the screen, and the change of state is seen on a full picture.
-5. **The door**: what is behind it, then the document.
+4. **Five scenes**, one thought each, type on one side, her on the other, and no
+   two with the same frame: *summon* is close on the open hand the skill comes
+   to; *converge* is her eyes from edge to edge, the narrowest gap there is, with
+   the type on the dark below; *explore* and *ultra* show the whole figure;
+   *zero* sits still between two columns. On phones the ground rises with the
+   type, so nothing is read across her face, and sinks again behind it: between
+   two scenes she fills the screen, and the change of state is seen on a full
+   picture.
+5. **The door** is a blade of light standing ajar in the dark beside her. It opens
+   a little under the pointer or the focus of what leads through it. One heading,
+   the six harnesses, one command.
+6. **The end** is the open sky behind that door: Heaven again, the word whole, the
+   links of the page on the ground below. No footer in another style.
+
+The bar has no ground of its own until type runs under it.
 
 ### Motion and its absence
 
@@ -137,6 +161,8 @@ WebGL2 without a scene library (`src/front/stage/`).
 - fade between worlds: a world changes on a cut or not at all
 - animate layout, or anything that has no cause in the picture
 - show a count, a slot, a cap or a percentage anywhere on the line
+- frame two scenes alike, or let a bar suggest a comparison the figures do not
+  make: doses share one track
 
 ## The older world: the document and the pages behind it
 
