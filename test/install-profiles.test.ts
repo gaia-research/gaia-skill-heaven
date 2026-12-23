@@ -100,7 +100,10 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
 function call(result: RunResult, args: string[], failHost?: string, extraEnv: Record<string, string> = {}) {
   const bin = dirname(result.log);
   const env = { ...process.env, PATH: sandboxPath(join(bin, "sealed PATH")), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
-  return spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
+  const done = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
+  // The command hidden in the folder name would leave its file where the installer runs (Windows) or in the sandbox.
+  expect(existsSync(result.marker) || existsSync(join(REPO, "SHELL_INJECTION_RAN"))).toBe(false);
+  return done;
 }
 function receipt(home: string): { profile: string; harness: string | null; registered: boolean; incomplete?: boolean } {
   return JSON.parse(readFileSync(join(home, "profile.json"), "utf8"));
@@ -522,6 +525,10 @@ describe("re-runs keep host options and uninstall cleans up its marketplace", ()
   it("never uninstalls a Claude plugin on a re-run or a profile switch", () => {
     const r = makeSandbox("claude-options", [claude], false);
     run(r, ["--profile", "full", "--harness", "claude", "--register"]);
+    // The path with quotes, spaces and a semicolon reaches the host as one argument.
+    const added = lines(r.log).find((l) => l.argv.slice(0, 3).join(" ") === "plugin marketplace add")!.argv;
+    expect(added).toHaveLength(4);
+    expect(realpathSync.native(added[3]!)).toBe(realpathSync.native(r.paths.marketplaceDir));
     const before = lines(r.log).length;
     for (const profile of ["full", "core", "core", "full"]) run(r, ["--profile", profile, "--register"]);
     const after = flat(r.log).slice(before);
@@ -709,11 +716,12 @@ describe("unfinished operations and marketplace edge cases", () => {
 });
 
 it.runIf(WINDOWS)("says when the install folder is too deep for Git on Windows, and leaves nothing there", () => {
-  const home = join(mkdtempSync(join(root, "deep-")), "d".repeat(60), "e".repeat(60), "install");
+  const parent = join(mkdtempSync(join(root, "deep-")), "d".repeat(60), "e".repeat(60));
+  const home = join(parent, "install");
   const result = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", home, "--profile", "core"], { encoding: "utf8", timeout: 30_000 });
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("too long for Git on Windows");
-  expect(existsSync(home)).toBe(false);
+  expect(readdirSync(parent)).toEqual([]);
 }, 60_000);
 
 it.skipIf(WINDOWS)("says what git reported when the local plugin repository cannot be made", () => {

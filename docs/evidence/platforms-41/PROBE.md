@@ -104,7 +104,7 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 |---|---|---|
 | `door-contract` | 126 | Stub harnesses are shebang scripts, which Windows cannot run. Needs `.cmd` stubs |
 | `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
-| `install-profiles` 29, `installer-epilogue` 7, `installer-onboarding` 10, `agent-plugin-installer` 1, `compat-check-cleanup` 1 | 48 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
+| `install-profiles` 30, `installer-epilogue` 7, `installer-onboarding` 10, `agent-plugin-installer` 9, `compat-check-cleanup` 1 | 57 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
 | `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |
 | `zombie-owner` | 7 | Linux-only zombie detection; arrived from `main` |
 | `session-ownership` 2, `summon-session` 1, `console-campaign-context` 2 | 5 | POSIX permission bits and file ownership (console ones predate) |
