@@ -26,7 +26,7 @@ const stage = await load<{
   CUT: Record<string, number>;
   parted(since: number, mode?: number): number;
   reach(cut: readonly number[], mode: number, aspect: number): number;
-  filmFrame(k: number, t: { wind: number; tail: number }, film: { contact: number; dir: 1 | -1; rate: number }, n: number): number;
+  filmFrame(k: number, t: { wind: number; tail: number }, film: { contact: number; dir: 1 | -1; rate: number; span: readonly [number, number] }): number;
 }>("stage/stage.ts");
 const glass = await load<{
   MAX_SHARDS: number;
@@ -127,13 +127,24 @@ describe("the cut", () => {
   it("travels filmed moves both ways and lands on the contact frame", () => {
     const t = { wind: 0.44, tail: 1 };
     for (const dir of [1, -1] as const) {
-      const film = { contact: 30, dir, rate: 0 };
-      const at = (k: number) => stage.filmFrame(k, t, film, 73);
+      const film = { contact: 30, dir, rate: 0, span: [0, 72] as const };
+      const at = (k: number) => stage.filmFrame(k, t, film);
       expect(at(0)).toBe(dir > 0 ? 0 : 72);
       expect(at(t.wind)).toBeCloseTo(30, 5);
       expect(at(5)).toBe(dir > 0 ? 72 : 0);
       for (let k = 0.02; k < 1.6; k += 0.02) expect((at(k) - at(k - 0.02)) * dir).toBeGreaterThanOrEqual(-1e-9);
     }
+  });
+
+  it("uses only the live part of a move in the opening, at an even speed", () => {
+    const film = { contact: 30, dir: 1 as const, rate: 1, span: [8, 58] as const };
+    const t = { wind: 22 / 24, tail: 28 / 24 + stage.CUT.filmHold };
+    const at = (k: number) => stage.filmFrame(k, t, film);
+    expect(at(0)).toBeCloseTo(8, 5);
+    expect(at(t.wind / 2)).toBeCloseTo(19, 5);
+    expect(at(t.wind)).toBeCloseTo(30, 5);
+    expect(at(t.wind + stage.CUT.filmHold)).toBeCloseTo(30, 5);
+    expect(at(t.wind + t.tail)).toBeCloseTo(58, 5);
   });
 });
 

@@ -71,6 +71,8 @@ export function reelsSupported(): boolean {
 
 export class Reel {
   dead = false
+  /** whether the last picture handed out was the very frame that was asked for */
+  exact = false
   private decoder: VideoDecoder | null = null
   private ready = new Map<number, WebGLTexture>()
   private spare: WebGLTexture[] = []
@@ -174,8 +176,12 @@ export class Reel {
     for (const g of next) this.decode(g)
     let best = -1
     for (const i of this.ready.keys()) if (best < 0 || Math.abs(i - at) < Math.abs(best - at)) best = i
-    if (best < 0 || Math.abs(best - at) > gop * 2) return null
+    if (best < 0 || Math.abs(best - at) > gop * 2) {
+      this.exact = false
+      return null
+    }
     this.shown = best
+    this.exact = best === at
     return this.ready.get(best) ?? null
   }
 

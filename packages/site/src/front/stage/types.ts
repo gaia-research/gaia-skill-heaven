@@ -53,6 +53,8 @@ export interface Move {
   contact: number
   /** where and at what angle it lands: a point of her stage, and radians */
   cut?: readonly [number, number, number]
+  /** the part of it the opening uses, first and last frame: a performance has no pauses */
+  opening?: readonly [number, number]
 }
 
 export interface LucyPack {
@@ -63,6 +65,8 @@ export interface LucyPack {
   moves?: readonly Move[]
   /** the living rest of a state: a seamless loop that starts and ends on its still */
   loops?: Partial<Record<SurfaceId, Lighter & { small?: Lighter }>>
+  /** the film, with sound; nothing of it is fetched until somebody asks to see it */
+  trailer?: { wide: Lighter; tall: Lighter; seconds: number }
 }
 
 /** How a scene frames her. Fractions of the viewport unless noted. */

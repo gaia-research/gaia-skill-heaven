@@ -105,26 +105,29 @@ layout(location=4) in vec3 iPos;
 layout(location=5) in vec4 iTurn;
 layout(location=6) in vec3 iInfo;
 uniform float uAspect;
-out vec3 vN, vCorner, vAt; out vec2 vRim; flat out vec3 vInfo;
+out vec3 vN, vCorner, vAt; out vec2 vRim, vFlat; flat out vec3 vInfo;
 vec3 turn(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main(){
   vec3 p = turn(iTurn, aPos * iInfo.x) + iPos;
   float k = 1. / (1. - p.z * .32);
-  vN = turn(iTurn, aNormal); vCorner = aCorner; vRim = vec2(aInfo.y, aPos.y); vAt = vec3(p.xy * k, p.z);
+  vN = turn(iTurn, aNormal); vCorner = aCorner; vRim = vec2(aInfo.y, aPos.y); vAt = vec3(p.xy * k, p.z); vFlat = p.xy * k;
   vInfo = vec3(aInfo.x, iInfo.y, iInfo.z);
   gl_Position = vec4(p.xy * k / vec2(uAspect, 1.), 0., iInfo.x < .002 ? -1. : 1.);
 }
 `
 
 /** Cut crystal: every facet is one flat decision between shadow, colour and white-hot. */
-export const GLASS_FS = `${HEAD}
+export const GLASS_FS = `${HEAD}${PARTING}
+in vec2 vFlat; uniform vec2 uWorlds;
 in vec3 vN, vCorner, vAt; in vec2 vRim; flat in vec3 vInfo; out vec4 o;
 uniform sampler2D uPic; uniform vec2 uRes, uLight; uniform vec3 uGlass[5]; uniform float uTime, uInvert, uSpark;
 void main(){
   vec3 n = normalize(vN); if (n.z < 0.) n = -n;
   vec2 at = gl_FragCoord.xy / uRes;
   vec2 bend = n.xy * vec2(uRes.y / uRes.x, 1.) * .085;
-  vec3 through = vec3(texture(uPic, at + bend * .86).r, texture(uPic, at + bend).g, texture(uPic, at + bend * 1.16).b);
+  vec4 seen = texture(uPic, at + bend);
+  vec3 through = vec3(texture(uPic, at + bend * .86).r, seen.g, texture(uPic, at + bend * 1.16).b);
+  if (abs(seen.a - uInvert) > .5) through = 1. - through;
   vec3 l = normalize(vec3(uLight - vAt.xy, .55));
   float e = dot(n, l) * .5 + .5;
   float t = e * .72 + (vInfo.x - .5) * .74 + .16 + .1 * vRim.y + .05 * sin(uTime * .7 + vInfo.x * 40. + vInfo.y * 9.);
@@ -140,6 +143,9 @@ void main(){
   c += mix(uGlass[2], uGlass[4], .6) * edge * (.16 + .42 * e) * uSpark;
   float soft = vInfo.z;
   float a = mix(ss(0., fwidth(vRim.x) * 1.4 + .001, vRim.x), ss(0., .9, vRim.x) * .62, soft);
+  c = min(c, 1.);
+  float behind = parting(vFlat) < 0. ? uWorlds.x : uWorlds.y;
+  if (abs(behind - uInvert) > .5) c = 1. - c;
   o = vec4(c * a, a);
 }
 `
@@ -150,7 +156,7 @@ void main(){
  */
 export const RIFT_FS = `${HEAD}${PARTING}
 in vec2 vUv; out vec4 o;
-uniform sampler2D uNew, uOld; uniform float uAspect, uLit; uniform vec3 uEdge;
+uniform sampler2D uNew, uOld; uniform float uAspect, uLit; uniform vec3 uEdge, uEdgeOld;
 vec4 at(sampler2D s, vec2 p){ return texture(s, p / vec2(uAspect, 1.) * .5 + .5); }
 void main(){
   vec2 p = (vUv * 2. - 1.) * vec2(uAspect, 1.);
@@ -169,7 +175,7 @@ void main(){
     else { c = at(uOld, p - (n * s + m * s2) * (g - lip * .045) * .75); c.rgb *= 1. - .35 * lip; }
   }
   vec3 k = abs(vec3(e - .0035, e, e + .0035));
-  c.rgb += (exp(-k * 300.) * 1.1 + uEdge * exp(-abs(e) * 26.) * .5) * uLit;
+  c.rgb += (exp(-k * 300.) * 1.1 + (e < 0. ? uEdge : uEdgeOld) * exp(-abs(e) * 26.) * .5) * uLit;
   o = c;
 }
 `
@@ -195,7 +201,7 @@ void main(){
  */
 export const FIGURE_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv, vAt; out vec4 o;
-uniform sampler2D uRelief; uniform float uShape, uInvert, uBlow; uniform vec4 uReliefBox; uniform vec2 uLean; uniform vec3 uLamp, uLampInk, uEdge, uCalm;
+uniform sampler2D uRelief; uniform vec2 uWorlds; uniform float uShape, uInvert, uBlow; uniform vec4 uReliefBox; uniform vec2 uLean; uniform vec3 uLamp, uLampInk, uEdge, uCalm;
 uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold; uniform vec2 uAtlasMatte;
 uniform vec4 uRoot[3]; uniform vec4 uFlow[3];
 vec4 still(vec2 uv){
@@ -278,6 +284,10 @@ void main(){
   }
   o.rgb += uFlash * o.a;
   o *= uShare;
+  // While two worlds are open at once she may stand in front of the other side of the inversion. There she is
+  // laid down as her own complement, so half-transparent light stays light instead of turning grey.
+  float behind = parting(vAt) < 0. ? uWorlds.x : uWorlds.y;
+  if (abs(behind - uInvert) > .5) o.rgb = vec3(o.a) - o.rgb;
 }
 `
 
@@ -329,7 +339,7 @@ in vec2 vUv; out vec4 o;
 uniform sampler2D uPic, uNear, uFar;
 uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
-uniform float uTrace, uTraceDark; uniform vec4 uTraceAt;
+uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt;
 void main(){
   vec2 uv = vUv + uShake;
   float base = uBase * .5 + .5, below = base - uv.y;
@@ -346,7 +356,8 @@ void main(){
     c = vec4(mix(texture(uPic, uv).rgb, deep + mirror.rgb * keep + vec3(.02, .05, .06) * max(0., wave), uWater), mirror.a);
   } else c = texture(uPic, uv);
   vec3 b = texture(uNear, uv).rgb * .62 + texture(uFar, uv).rgb * .75;
-  b *= uBloom;
+  // glow is measured on the side of the inversion this world is painted on; across the cut it would light her twice
+  b *= uBloom * (1. - .8 * ss(.3, .7, abs(c.a - uSide)));
   vec3 room = max(vec3(0.), 1. - c.rgb); c.rgb += b * room * room;
 
   vec2 v = vUv * 2. - 1.;

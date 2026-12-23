@@ -164,11 +164,12 @@ export function poseIn(surface: SurfaceId, s: Shard, i: number, { t, aspect, foc
       // Everything at once. It bursts from the cut, opens outward and never comes back.
       const f = (s.phase * 0.5 + 0.24 * (1 - Math.exp(-2.4 * since)) + since * (0.05 + 0.045 * s.seed)) % 1
       const r = lerp(0.18, 2.3, Math.pow(f, 1.2))
-      const a = s.angle + 0.5 * Math.sin(t * 0.2 + s.seed * 20)
+      const a = s.angle + 0.14 * Math.sin(t * 0.2 + s.seed * 20)
       return {
         p: [focus[0] * 0.6 + Math.cos(a) * r * wide, focus[1] * 0.6 + Math.sin(a) * r, (s.front ? 0.5 : -0.3) * f],
         q: mulQuat(axisAngle(s.axis, t * s.spin * 1.6 + s.phase * 6), along(a)),
-        s: s.size * (0.75 + 0.95 * f) * smooth(0, 0.12, f),
+        // the near ones only show once they are clear of her
+        s: s.size * (0.75 + 0.95 * f) * (s.front ? smooth(0.3, 0.5, f) : smooth(0, 0.12, f)),
       }
     }
     case 'ultra': {

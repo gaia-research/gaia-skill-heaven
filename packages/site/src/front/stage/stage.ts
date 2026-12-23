@@ -62,6 +62,8 @@ interface Film {
   dir: 1 | -1
   /** times real speed, for the opening; 0 = fitted to a visitor's patience */
   rate: number
+  /** first and last frame used, in the direction it was shot */
+  span: readonly [number, number]
   cut?: readonly [number, number, number]
 }
 
@@ -140,6 +142,7 @@ export class Stage {
   private view: Required<View>
   private want: Required<View>
   private cam = { zoom: 1, x: 0.5, y: 0.5 }
+  private pace = 4.2
   private word = { text: '', shown: 0 }
   private fall = 0
   private rush = 0
@@ -307,16 +310,17 @@ export class Stage {
     const back = this.moves.get(`${to}-${from}`)
     const m = there ?? back
     if (!m || m.reel.dead) return null
-    return { key: `${m.move.from}-${m.move.to}`, reel: m.reel, contact: m.move.contact, dir: there ? 1 : -1, rate, cut: m.move.cut }
+    const span = (rate && m.move.opening) || [0, m.reel.frames - 1]
+    return { key: `${m.move.from}-${m.move.to}`, reel: m.reel, contact: m.move.contact, dir: there ? 1 : -1, rate, span, cut: m.move.cut }
   }
 
   /** Seconds to the blow and after it when a filmed move is played at real speed; null when it was not filmed. */
   filmed(from: SurfaceId, to: SurfaceId): { wind: number; tail: number } | null {
     const film = this.film(from, to, 1)
     if (!film) return null
-    const { fps, n } = film.reel.data
-    const lead = film.dir > 0 ? film.contact : n - 1 - film.contact
-    return { wind: lead / fps, tail: (n - 1 - lead) / fps }
+    const { fps } = film.reel.data
+    const [lead, rest] = reaches(film)
+    return { wind: lead / fps, tail: rest / fps }
   }
 
   /** true while the ground of another page is held in front of the picture */
@@ -408,8 +412,8 @@ export class Stage {
       return
     }
     const film = this.film(this.surface, surface, rate)
-    const { fps, n } = film?.reel.data ?? { fps: 24, n: 1 }
-    const lead = film ? (film.dir > 0 ? film.contact : n - 1 - film.contact) : 0
+    const { fps } = film?.reel.data ?? { fps: 24 }
+    const [lead, rest] = film ? reaches(film) : [0, 0]
     this.turn = {
       to: surface,
       rung,
@@ -418,7 +422,7 @@ export class Stage {
       soft: false,
       film,
       wind: !film ? CUT.wind : film.rate ? lead / fps / film.rate : CUT.filmWind,
-      tail: !film ? CUT.settle + 0.3 : film.rate ? (n - 1 - lead) / fps / film.rate + CUT.filmHold : CUT.filmTail,
+      tail: !film ? CUT.settle + 0.3 : film.rate ? rest / fps / film.rate + CUT.filmHold : CUT.filmTail,
       ...this.aimed(surface, film),
     }
   }
@@ -438,9 +442,10 @@ export class Stage {
     return { mode: a.mode, cut: [f[0]! * 0.55, y, a.angle], way: a.way }
   }
 
-  /** Frames her. `now` skips the travel. */
-  frame(view: View, now = false): void {
+  /** Frames her. `now` skips the travel; `pace` is how fast the camera closes in (4.2 settles in about a second, below 1 is a slow push). */
+  frame(view: View, now = false, pace = 4.2): void {
     this.want = full(view)
+    this.pace = pace
     if (now) {
       this.view = { ...this.want }
       this.word = { text: this.want.word, shown: this.want.word ? 1 : 0 }
@@ -632,7 +637,7 @@ export class Stage {
         for (const c of due) c.run()
       }
     }
-    const e = approach(4.2, dt)
+    const e = approach(this.pace, dt)
     const { view: v, want: w } = this
     // the camera holds its breath with her, and moves with the blow
     const held = this.turn && this.turn.struck < 0
@@ -774,6 +779,7 @@ export class Stage {
     r.f('uReach', t ? reach(t.cut, t.mode, A) : 1)
     r.fv('uCut', 3, t ? t.cut : [0, 0, 0])
     r.fv('uEdge', 3, W.glass[2])
+    r.fv('uEdgeOld', 3, WORLDS[this.before].invert === W.invert ? W.glass[2] : W.glass[2].map((c) => 1 - c))
     r.tex('uNew', 0, to.world.tex)
     r.tex('uOld', 1, to.old.tex)
     this.full()
@@ -837,6 +843,7 @@ export class Stage {
     f.f('uTrace', drawn)
     if (line) f.f('uTraceAt', ...line.from, ...line.to)
     f.f('uTraceDark', W.invert)
+    f.f('uSide', W.invert)
     f.fv('uDoorLight', 3, W.invert ? W.glass[2].map((c) => 1 - c) : W.glass[2])
     f.tex('uPic', 0, to.front.tex)
     f.tex('uNear', 1, to.near[0].tex)
@@ -850,7 +857,7 @@ export class Stage {
     const now = this.time
     if (t?.film) {
       const { film } = t
-      const tex = film.reel.seek(filmFrame(now - t.at, t, film, film.reel.frames), film.dir)
+      const tex = film.reel.seek(filmFrame(now - t.at, t, film), film.dir)
       if (tex) return (this.held = { key: film.key, tex, reel: film.reel })
       // a late frame holds the one before it; it never falls back to another pose
       if (this.held?.key === film.key && this.used.has(film.reel)) return this.held
@@ -864,6 +871,29 @@ export class Stage {
     }
     const l = this.loaded.get(this.surface)
     return l ? { key: `still-${this.surface}`, tex: l.tex, reel: null } : null
+  }
+
+  /** For whatever is drawn over two worlds at once: the cut, and which side of the inversion lies on each side of it. */
+  private between(p: Program, over: boolean): void {
+    const t = this.turn
+    const now = WORLDS[this.surface].invert
+    const since = t && t.struck >= 0 ? this.time - t.struck - (t.soft ? 0 : CUT.impact) : -1
+    const both = over && t && t.struck >= 0 && since < CUT.hold + CUT.open ? t.mode : 0
+    p.i('uMode', both)
+    p.f('uWorlds', now, both ? WORLDS[this.before].invert : now)
+    if (!t) return
+    p.f('uOpen', parted(since, t.mode))
+    p.f('uReach', reach(t.cut, t.mode, this.aspect))
+    p.fv('uCut', 3, t.cut)
+  }
+
+  /**
+   * Asks for the footage of this very moment without painting, and says whether it has arrived. Recorders wait for
+   * it, so that no frame of a film is ever a held one; the page itself never waits.
+   */
+  prepared(): boolean {
+    const src = this.source()
+    return !src?.reel || src.reel.exact
   }
 
   private figure(into: Target, struck: number, box: [number, number, number, number], invert: number): void {
@@ -927,8 +957,7 @@ export class Stage {
     const oy = 1 - (rect.y + rect.h / 2) * 2
     this.into(into)
     gl.enable(gl.BLEND)
-    gl.blendColor(0, 0, 0, invert)
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
     const p = kit.figure
     p.use()
     p.f('uAspect', A)
@@ -984,9 +1013,8 @@ export class Stage {
     const ink = invert ? W.glass[2].map((c) => 1 - c) : W.glass[2]
     p.fv('uLampInk', 3, ink.map((c) => (c * 0.7 + 0.3) * 0.5))
     p.fv('uEdge', 3, ink)
-    const lit = t && struck >= 0 && t.mode > 0
-    p.i('uMode', lit ? t.mode : 0)
-    if (!lit) {
+    this.between(p, true)
+    if (!t || struck < 0 || !t.mode) {
       p.f('uBlow', 0)
       return
     }
@@ -994,9 +1022,6 @@ export class Stage {
     // two worlds locking together are brightest when they meet; one bursting open, when it bursts
     const shut = CUT.open * 0.82
     p.f('uBlow', t.mode === 2 ? 0.5 + 1.3 * smooth(0.2 * shut, shut, since) * Math.exp(-Math.max(0, since - shut) * 5) : 1.7 * Math.exp(-struck * 2.4))
-    p.f('uOpen', parted(since, t.mode))
-    p.f('uReach', reach(t.cut, t.mode, A))
-    p.fv('uCut', 3, t.cut)
   }
 
   private slash(t: Turn, struck: number, edge: readonly number[]): void {
@@ -1029,10 +1054,11 @@ export class Stage {
     const W = WORLDS[this.surface]
     this.into(into)
     gl.enable(gl.BLEND)
-    gl.blendColor(0, 0, 0, W.invert)
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
     const p = kit.glass
     p.use()
+    // the far glass belongs to its own world and is cut with it; the near glass hangs in front of both
+    this.between(p, front)
     p.f('uAspect', this.aspect)
     p.f('uRes', this.w, this.h)
     p.f('uTime', this.time)
@@ -1089,6 +1115,12 @@ export class Stage {
   }
 }
 
+/** Frames before and after the blow, in the direction it is played. */
+function reaches(film: Pick<Film, 'contact' | 'dir' | 'span'>): [number, number] {
+  const [a, b] = film.span
+  return film.dir > 0 ? [film.contact - a, b - film.contact] : [b - film.contact, film.contact - a]
+}
+
 /**
  * Which frame of a filmed move is on screen `k` seconds after it was asked for.
  * It gathers speed into the blow, holds it, and eases out into the rest. Run
@@ -1097,18 +1129,16 @@ export class Stage {
 export function filmFrame(
   k: number,
   t: { wind: number; tail: number },
-  film: { contact: number; dir: 1 | -1; rate: number },
-  n: number,
+  film: { contact: number; dir: 1 | -1; rate: number; span: readonly [number, number] },
 ): number {
-  const last = n - 1
-  const lead = film.dir > 0 ? film.contact : last - film.contact
+  const [lead, rest] = reaches(film)
   let p: number
-  if (k < t.wind) p = lead * (film.rate ? k / t.wind : Math.pow(k / t.wind, 1.35))
+  if (k < t.wind) p = lead * ((film.rate ? k / t.wind : Math.pow(k / t.wind, 1.35)) - 1)
   else {
     const u = clamp((k - t.wind - CUT.filmHold) / Math.max(0.01, t.tail - CUT.filmHold))
-    p = lead + (last - lead) * (film.rate ? u : 1 - Math.pow(1 - u, 1.7))
+    p = rest * (film.rate ? u : 1 - Math.pow(1 - u, 1.7))
   }
-  return clamp(film.dir > 0 ? p : last - p, 0, last)
+  return clamp(film.contact + film.dir * p, film.span[0], film.span[1])
 }
 
 /** The ground of a world as it reaches the screen, after Hell's inversion. */
