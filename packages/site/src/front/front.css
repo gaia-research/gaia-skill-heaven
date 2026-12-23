@@ -441,6 +441,7 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   .scene--door { padding: 66svh var(--gutter) 34svh; gap: 56px; }
   .door__marks { grid-template-columns: repeat(3, 1fr); }
   .door .cover__do .link { display: inline-flex; }
+  .foot { padding-bottom: calc(var(--dock) + 26px); }
   .foot__say { font-size: 14px; }
   .foot nav { gap: 0 22px; }
 }
