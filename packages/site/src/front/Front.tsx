@@ -13,7 +13,7 @@ import { EntropyLine } from './EntropyLine'
 import { Gateway } from './Gateway'
 import { Arrow, Check, Close, Copy, Down, Picture, Play, Replay } from './icons'
 import { askAgain, loadAround, loadEyes, loadOpening, loadStill, OPENING, PACK, type Progress, type Receiver } from './pack'
-import { SCENES, bandOf, depthOf, readingAt, viewFor, type SceneId } from './scenes'
+import { SCENES, artworkFor, bandOf, depthOf, readingAt, viewFor, type SceneId } from './scenes'
 import { Stage, paper } from './stage/stage'
 import type { LucyPack, Tier, View } from './stage/types'
 import { wordFaces } from './stage/word'
@@ -74,7 +74,11 @@ export function Front() {
   const [reading, setReading] = useState<RungId>(chosenRung)
   const [world, setWorld] = useState<SurfaceId>(mode === 'live' ? 'zero' : bandOf(chosenRung()))
   const [command, setCommand] = useState<Order>({ typed: 0, beat: 'typed' })
+  /** the artwork alone, without the page over it */
   const [bare, setBare] = useState(false)
+  const bareRef = useRef(bare)
+  bareRef.current = bare
+  const framing = useCallback((scene: SceneId, surface: SurfaceId) => (bareRef.current ? artworkFor(PACK.stills[surface], surface, aspect()) : viewFor(scene, surface, aspect())), [])
   const [film, setFilm] = useState(false)
   const [platform, setPlatform] = useState<Platform>('posix')
   const [copied, copy] = useCopy()
@@ -357,7 +361,7 @@ export function Front() {
     const size = () => {
       s.resize(host.clientWidth, host.clientHeight)
       const id = SCENES[sceneRef.current]!.id
-      if (calm || phaseRef.current === 'open') s.frame(viewFor(id, s.surface, aspect()))
+      if (calm || phaseRef.current === 'open') s.frame(framing(id, s.surface))
       settle.current()
       s.pose()
     }
@@ -471,7 +475,11 @@ export function Front() {
       const here = parts[at]!
       const texts = [...here.querySelectorAll<HTMLElement>('[data-flip], .tools')]
       const say = here.querySelector<HTMLElement>('[data-say]')
-      if (say && aspect() < 1) {
+      if (bareRef.current) {
+        // nothing is written on the artwork: it needs no ground
+        stage.current?.tide(0, 0, at)
+        for (const k of ['--from', '--end']) root.current?.style.setProperty(k, '0')
+      } else if (say && aspect() < 1) {
         const [, high] = picture()
         const from = 1 - (say.getBoundingClientRect().top + (at === 0 ? 4 : -26)) / high
         const end = 1 - (Math.max(...texts.map((e) => e.getBoundingClientRect().bottom)) + 22) / high
@@ -479,9 +487,9 @@ export function Front() {
         // without a stage the type has a band of ground behind it, and she stands above and below
         root.current?.style.setProperty('--from', from.toFixed(4))
         root.current?.style.setProperty('--end', end.toFixed(4))
-      } else if (say && here.matches('.scene--under')) {
-        const gone = -here.querySelector('.scene__pin')!.getBoundingClientRect().top / h
-        stage.current?.rise(1 - (say.getBoundingClientRect().top - 26) / h, gone, at)
+      } else if (say && here.matches('.scene--under, .foot')) {
+        // type that stands under her has its ground from its first line on, wherever that is, also while it leaves
+        stage.current?.tide(1 - say.getBoundingClientRect().top / h, 0, at)
       } else stage.current?.tide(0, 0, at)
       stage.current?.pose()
       // a text belongs to its picture: the cut that takes the picture away takes the text with it
@@ -507,17 +515,44 @@ export function Front() {
     }
   }, [toCover])
 
+  // a text that is higher than the room between bar and line is not pinned: nobody could read it to its end
+  useEffect(() => {
+    const el = root.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const pins = [...el.querySelectorAll<HTMLElement>('.scene__pin')]
+    const measure = () => {
+      const px = (name: string) => parseFloat(getComputedStyle(el).getPropertyValue(name)) || 0
+      const room = window.innerHeight - px('--bar') - px('--dock') + 24
+      for (const pin of pins) {
+        const tall = Math.max(...[...pin.children].map((e) => (e as HTMLElement).offsetHeight))
+        const scene = pin.parentElement!
+        // what stands under her has to leave her half of the picture
+        const most = scene.matches('.scene--under') ? Math.min(room, window.innerHeight * 0.5) : room
+        scene.toggleAttribute('data-long', aspect() >= 1 && tall > most)
+      }
+      settle.current()
+    }
+    const ro = new ResizeObserver(measure)
+    for (const pin of pins) for (const e of pin.children) ro.observe(e)
+    window.addEventListener('resize', measure)
+    measure()
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
+
   // the stage follows the reading: a new band is a cut, a new scene only a new framing
   useEffect(() => {
     if (phase !== 'open') return
     const surface = bandOf(reading)
-    stage.current?.frame(viewFor(SCENES[scene]!.id, surface, aspect()))
+    stage.current?.frame(framing(SCENES[scene]!.id, surface))
     // on the cover a change of state is filmed; further down she makes room for the type
     stage.current?.go(surface, reading, scene === 0 ? 'shot' : 'cut')
     settle.current()
     stage.current?.pose()
     if (mode === 'still') setWorld(surface)
-  }, [scene, reading, phase, mode])
+  }, [scene, reading, phase, mode, bare, framing])
 
   const pick = useCallback((rung: RungId) => {
     if (phaseRef.current !== 'open') {
@@ -711,7 +746,7 @@ export function Front() {
         {...(gated ? { inert: '' as unknown as boolean, 'aria-hidden': true } : {})}
       >
         {flat ? (
-          <StillStage scene={id} world={world} small={small} />
+          <StillStage view={framing(id, world)} world={world} small={small} />
         ) : (
           <div ref={pane} className="fall__stage" role="img" aria-label={STATE_ALT[world]} />
         )}
@@ -1126,9 +1161,8 @@ function shadeOf({ shade = 0, shadeTo = 0.5 }: View): CSSProperties | null {
 }
 
 /** Without 3D graphics, or after they were lost for good: her picture, the word and a ground for the type, in the framing of the live page. */
-function StillStage({ scene, world, small }: { scene: SceneId; world: SurfaceId; small: boolean }) {
+function StillStage({ view, world, small }: { view: View; world: SurfaceId; small: boolean }) {
   const still = PACK.stills[world]
-  const view = viewFor(scene, world, typeof window === 'undefined' ? 1.6 : window.innerWidth / window.innerHeight)
   const lens = view.face ? { zoom: 1, at: still.face } : still.camera ?? { zoom: 1, at: [0.5, 0.5] as const }
   const eyes = view.eyes ? still.eyes : undefined
   const shade = shadeOf(view)

@@ -1,5 +1,5 @@
 import { RUNG_BAND, type RungId, type SurfaceId } from '../product'
-import type { View } from './stage/types'
+import type { Still, View } from './stage/types'
 
 /**
  * The fall. One continuous take down the page: every scene is a depth, every
@@ -50,11 +50,11 @@ type Frame = Omit<View, 'word'>
 const WIDE: Record<SceneId, Frame> = {
   cover: { x: 0.62, y: 0.62, h: 1.42, wordBase: 0.572, wordH: 0.5, wordW: 0.97, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.12 },
   // the open hand alone: what is summoned comes to it and leaves again
-  summon: { x: 0.288, y: 0.745, h: 3.27, wordX: 0.7, wordBase: 0.47, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: -0.98, shadeTo: 0.42 },
+  summon: { x: 0.288, y: 0.745, h: 3.27, wordX: 0.72, wordBase: 0.47, wordH: 0.36, wordW: 0.52, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: -0.98, shadeTo: 0.38 },
   // the narrowest gap there is: her eyes from edge to edge, and the type on the dark below them
   converge: { x: 0.5, y: 0.3, h: 2.3, face: 1, eyes: true, scrim: 0.375, scrimFade: 0.13, scrimTop: 0.1 },
-  explore: { x: 0.28, y: 0.572, h: 1.25, wordX: 0.3, wordBase: 0.484, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: 0.98, shadeTo: 0.42 },
-  ultra: { x: 0.7, y: 0.548, h: 1.22, wordX: 0.7, wordBase: 0.53, wordH: 0.36, wordW: 0.56, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: -0.98, shadeTo: 0.42 },
+  explore: { x: 0.28, y: 0.572, h: 1.25, wordX: 0.28, wordBase: 0.484, wordH: 0.36, wordW: 0.52, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: 0.98, shadeTo: 0.38 },
+  ultra: { x: 0.7, y: 0.548, h: 1.22, wordX: 0.72, wordBase: 0.53, wordH: 0.36, wordW: 0.52, scrim: 0.06, scrimFade: 0.2, scrimTop: 0.14, shade: -0.98, shadeTo: 0.38 },
   zero: { x: 0.5, y: 0.56, h: 1.12, wordBase: 0.52, wordH: 0.36, wordW: 0.36, scrim: 0.04, scrimFade: 0.16, scrimTop: 0.14, shade: 1.9, shadeTo: 0.56 },
   door: { x: 0.25, y: 0.58, h: 1.06, scrim: 0.04, scrimFade: 0.16, scrimTop: 0.1, shade: 0.94, shadeTo: 0.5, slit: 0.475, ajar: 1 },
   end: { x: 0.52, y: 0.445, h: 0.94, wordBase: 0.64, wordH: 0.56, wordW: 0.97, scrim: 0.05, scrimFade: 0.12, scrimTop: 0.1 },
@@ -88,7 +88,25 @@ const OWN: Record<'wide' | 'tall', Partial<Record<SurfaceId, Partial<Frame>>>> =
 export function viewFor(scene: SceneId, surface: SurfaceId, aspect: number): View {
   const wide = aspect > 1
   const own = scene === 'cover' ? OWN[wide ? 'wide' : 'tall'][surface] : undefined
-  return { ...(wide ? WIDE : TALL)[scene], ...own, word: wordFor(scene, surface) }
+  const view = { ...(wide ? WIDE : TALL)[scene], ...own, word: wordFor(scene, surface) }
+  // the open hand stays at the same place of the picture, whatever its shape: right of the text, or above it
+  if (scene === 'summon') view.x = (wide ? 0.846 : 0.71 - (aspect - 0.46) * 0.31) - (0.273 * view.h) / aspect
+  return view
+}
+
+/** The artwork alone: the whole painting in the middle of the picture, both blades and both feet, nothing darkened for type. */
+export function artworkFor(still: Pick<Still, 'rect' | 'camera'>, surface: SurfaceId, aspect: number): View {
+  const { zoom, at } = still.camera ?? { zoom: 1, at: [0.5, 0.5] as const }
+  const { x, y, w, h } = still.rect
+  // her stage is three wide and four high; this much of the picture's height it may take
+  const size = Math.min(0.95 / h, (0.98 * aspect) / (0.75 * w))
+  return {
+    x: 0.5 + ((at[0] - x - w / 2) * 0.75 * size) / aspect,
+    y: 0.5 + (at[1] - y - h / 2) * size,
+    h: size / zoom,
+    word: wordFor('cover', surface),
+    ...(aspect > 1 ? { wordBase: 0.79, wordH: 0.6, wordW: 0.92 } : { wordBase: 0.31, wordH: 0.2, wordW: 0.95 }),
+  }
 }
 
 export const bandOf = (rung: RungId): SurfaceId => RUNG_BAND[rung]

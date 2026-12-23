@@ -69,12 +69,6 @@ export function mixQuat(a: Quat, b: Quat, t: number): Quat {
   return [q[0]! / l, q[1]! / l, q[2]! / l, q[3]! / l]
 }
 
-/**
- * On a wide screen only the type that stands under her takes its ground along when it leaves. `rest` is where the ground
- * ends while nothing moves, `share` where the type begins, `gone` how far it has risen, in screens.
- */
-export const risen = (rest: number, share: number, gone: number) => (gone > 0 ? lerp(rest, Math.max(rest, share), smooth(0, 0.1, gone)) : 0)
-
 /** A text of more than this share of the screen covers her; past a shorter one she moves. */
 const LONG = 0.72
 

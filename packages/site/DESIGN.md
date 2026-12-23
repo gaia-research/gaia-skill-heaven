@@ -154,6 +154,13 @@ under her eyes in *converge* carries its ground along as it leaves; the two
 blocks of the cover have soft grounds of their own and never darken her. After
 both the cut comes sooner, before the type has crossed her.
 
+Every screen shape gets the same scenes. A text that is higher than the room
+between bar and line is not pinned but scrolls past her, the page measures that
+itself; the column never reaches the middle of the picture; the open hand stays
+at its place in the picture whatever its shape; laptops get the same page in a
+smaller type. *Artwork only* shows the whole painting, both blades and both feet,
+with nothing darkened for type (`artworkFor`).
+
 The bar has no ground of its own until type runs under it.
 
 ### Motion and its absence

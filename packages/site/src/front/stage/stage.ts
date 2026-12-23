@@ -2,7 +2,7 @@ import type { RungId, SurfaceId } from '../../product'
 import { BLUR_FS, BRIGHT_FS, FIGURE_FS, FIGURE_VS, FINAL_FS, FULL_VS, GROUND_FS, RIFT_FS, SLASH_FS } from './glsl'
 import { copy, drop, program, target, texture, upload, type GL, type Program, type Target } from './gl'
 import { FLOATS, Glass, PILLARS, fillShot } from './glass'
-import { approach, clamp, cross, ground, lerp, normalize, outQuart, risen, smooth, springStep, sub, type Quat, type Vec3 } from './math'
+import { approach, clamp, cross, ground, lerp, normalize, outQuart, smooth, springStep, sub, type Quat, type Vec3 } from './math'
 import { Reel, type ReelData } from './reel'
 import { MAX_PIECES, Pile, Room, wordPlace, type Air, type Sweep, type Word } from './room'
 import { STAGE, add, dot, lineOf, mixCamera, onto, project, restCamera, rotate, sees, type Camera, type Place } from './space'
@@ -770,11 +770,6 @@ export class Stage {
     if (this.want.eyes) back.low = (back.under ? 1 - clamp(free) + 0.84 : 0.08 + 1 - clamp(share, 0.34)) / 2 - this.want.y
     if (scene !== back.scene || (back.under !== under && (back.open % 1 === 0 || this.want.eyes))) back.slip = was - back.low
     back.scene = scene
-  }
-
-  /** The same on a wide screen, for the type that stands under her (see `risen` in math.ts). */
-  rise(share: number, gone: number, scene = 0): void {
-    this.tide(risen(this.want.scrim, share, gone), 0, scene)
   }
 
   /** Somebody reaches for the door: it opens a little further. */

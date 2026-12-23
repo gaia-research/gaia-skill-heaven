@@ -106,7 +106,7 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 /* ------------------------------------------------------------------ cover */
 .cover {
   min-height: 100svh; padding: calc(var(--bar) + 12px) var(--gutter) calc(var(--dock) + 42px);
-  display: grid; grid-template-columns: minmax(0, 660px) 1fr minmax(0, 340px); align-items: end; gap: 24px;
+  display: grid; grid-template-columns: minmax(0, 720px) 1fr minmax(0, 340px); align-items: end; gap: 24px;
 }
 /* a ground of their own for type that lies on the picture, whatever she does behind it; it has no edge to see */
 :is(.cover__say, .cover__run, .bar__links) { position: relative; isolation: isolate; }
@@ -478,10 +478,48 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
   .bar__live { display: none; }
   .cover__skill { grid-auto-flow: row; gap: 0; }
 }
+@media (min-aspect-ratio: 1/1) {
+  /* the column never reaches the middle: there she stands, or the word, or the light of the door */
+  .scene__say { width: min(100%, 520px, 40vw); }
+  .scene--under .scene__say { width: 100%; }
+  .scene--door .scene__say { width: min(100%, 580px, 46vw); }
+  .cover__line { max-width: 45vw; }
+  /* higher than the room between bar and line: the text scrolls past her instead of being pinned */
+  .scene[data-long] { min-height: 0; }
+  .scene[data-long] .scene__pin { position: relative; height: auto; min-height: 100svh; align-items: start; padding: calc(var(--bar) + 10px) 0 calc(var(--dock) + 18svh); }
+  .scene--under[data-long] .scene__pin { padding-top: 64svh; }
+}
+/* laptops: the same page in a smaller type, so that every scene still fits between bar and line */
+@media (min-aspect-ratio: 1/1) and (max-height: 800px) {
+  .fall h2 { font-size: clamp(24px, 2.75vw, 40px); }
+  .door h2 { font-size: clamp(30px, 3.6vw, 50px); }
+  .scene__say, .zero__left, .zero__right { gap: 14px; }
+  .scene__say, .scene--zero p { font-size: 15.5px; line-height: 1.5; }
+  .scene--under .scene__say > div { gap: 11px; }
+  .beats button { padding: 8px 0; font-size: 14.5px; }
+  .proof__side { padding: 12px 16px 14px; }
+  .proof__git { padding: 9px 16px; }
+  .dose, .dose dl { gap: 9px; }
+  .scene--door { padding-top: 14svh; }
+}
+/* a phone on its side */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) {
+  .fall { --bar: 54px; --dock: 104px; }
+  .cover { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: calc(var(--dock) + 8px); }
+  .scene--door { padding-top: calc(var(--bar) + 22px); }
+  .dock__foot { align-items: center; margin-top: 7px; }
+  .tools button { margin-bottom: 0; }
+  .foot { padding-bottom: calc(var(--dock) + 14px); }
+  .dock__wip { max-width: 34ch; font-size: 11.5px; line-height: 1.35; }
+  .cover__line, .cover__do .link, .cover__run .copy, .line__note, .dock__down { display: none; }
+  .door .cover__do .link { display: inline-flex; }
+  .cover__do { margin-top: 12px; }
+  .cover__say::before { inset: -46px -70px -60px calc(-1 * var(--gutter) - 90px); opacity: 0.8; }
+  .cover__run::before { inset: -30px calc(-1 * var(--gutter)) -34px -50px; opacity: 0.7; }
+}
 @media (min-aspect-ratio: 1/1) and (max-height: 620px) {
   .cover__line, .dock__wip span { display: none; }
   .dock__wip span + span { display: inline; }
-  .scene__pin { align-items: start; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -100,6 +100,7 @@ const scenes = await load<{
   readingAt(scene: number, through: number): Rung;
   depthOf(r: Rung): { scene: string; through: number };
   viewFor(scene: string, surface: Surface, aspect: number): { word?: string; h: number; x: number; y: number; eyes?: boolean; wordW?: number };
+  artworkFor(still: object, surface: Surface, aspect: number): { h: number; x: number; y: number; scrim?: number; scrimTop?: number; shade?: number };
 }>("scenes.ts");
 const pack = await load<{
   tally(sizes: readonly number[], tell: (p: { have: number; total: number }) => void): (i: number, got: number) => void;
@@ -185,15 +186,40 @@ describe("the line", () => {
     }
   });
 
-  it("lets the type under her carry its ground along when it leaves, and leaves the resting picture alone", async () => {
-    const { risen } = await load<{ risen(rest: number, share: number, gone: number): number }>("stage/math.ts");
-    expect(risen(0.06, 0.45, 0)).toBe(0);
-    let last = 0;
-    for (let gone = 0.005; gone < 0.6; gone += 0.005) {
-      const ground = risen(0.06, 0.45 + gone, gone);
-      expect(ground).toBeGreaterThanOrEqual(last);
-      if (gone >= 0.1) expect(ground).toBeCloseTo(0.45 + gone, 6);
-      last = ground;
+  it("shows the whole painting in the artwork view, in the middle and without a ground for type", () => {
+    const some = [
+      { rect: { x: 0, y: 0, w: 1, h: 1 } },
+      { rect: { x: 0.025, y: 0.025, w: 0.95, h: 0.95 }, camera: { zoom: 1.05, at: [0.5, 0.5] } },
+      { rect: { x: 0.14, y: 0.06, w: 0.72, h: 0.8 } },
+      { rect: { x: 0.22, y: 0.28, w: 0.61, h: 0.61 }, camera: { zoom: 1.15, at: [0.52, 0.62] } },
+    ];
+    for (const still of some) for (const aspect of [0.45, 0.56, 0.75, 1.33, 1.6, 2.2]) {
+      const v = scenes.artworkFor(still, "heaven", aspect);
+      const { zoom, at } = still.camera ?? { zoom: 1, at: [0.5, 0.5] };
+      // the same arithmetic as the stage: a point of her stage in shares of the picture
+      const size = v.h * zoom;
+      const px = (q: number) => v.x + ((q - at[0]!) * 0.75 * size) / aspect;
+      const py = (q: number) => v.y + (q - at[1]!) * size;
+      const { x, y, w, h } = still.rect;
+      const box = [px(x), py(y), px(x + w), py(y + h)] as const;
+      for (const q of box) { expect(q).toBeGreaterThanOrEqual(0.005); expect(q).toBeLessThanOrEqual(0.995); }
+      expect(box[0] + box[2]).toBeCloseTo(1, 6);
+      expect(box[1] + box[3]).toBeCloseTo(1, 6);
+      expect(Math.max(box[2] - box[0], box[3] - box[1])).toBeGreaterThan(0.94);
+      expect([v.scrim, v.shade, v.scrimTop]).toEqual([undefined, undefined, undefined]);
+    }
+  });
+
+  it("keeps the open hand of the summon scene at one place of the picture, whatever its shape", () => {
+    const at = (aspect: number) => {
+      const v = scenes.viewFor("summon", "heaven", aspect);
+      // the hand is at 0.846 of her stage; the lens of the state enlarges it by 1.0526
+      return v.x + (0.346 * 0.75 * v.h * 1.0526) / aspect;
+    };
+    for (const aspect of [1.33, 1.6, 1.78, 2.16, 2.37]) expect(at(aspect), `wide ${aspect}`).toBeCloseTo(0.846, 2);
+    for (const aspect of [0.43, 0.46, 0.56, 0.75]) {
+      expect(at(aspect), `tall ${aspect}`).toBeGreaterThan(0.6);
+      expect(at(aspect), `tall ${aspect}`).toBeLessThan(0.74);
     }
   });
 
