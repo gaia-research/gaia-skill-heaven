@@ -38,7 +38,22 @@ export function tally(sizes: readonly number[], tell: (p: Progress) => void) {
   }
 }
 
-async function receive(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<{ parts: Uint8Array[]; type: string }> {
+/** What this visit has downloaded. A visitor who comes back from the document asks the network for nothing twice. */
+const kept = new Map<string, Blob>()
+
+async function receive(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<Blob> {
+  const had = kept.get(src)
+  if (had) {
+    tell(had.size)
+    return had
+  }
+  const { parts, type } = await download(src, signal, tell)
+  const blob = new Blob(parts as BlobPart[], { type })
+  kept.set(src, blob)
+  return blob
+}
+
+async function download(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<{ parts: Uint8Array[]; type: string }> {
   const res = await fetch(src, { signal })
   if (!res.ok) throw new Error(`${res.status} ${src}`)
   const parts: Uint8Array[] = []
@@ -60,8 +75,7 @@ async function receive(src: string, signal: AbortSignal, tell: (got: number) => 
 }
 
 async function still(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<HTMLImageElement> {
-  const { parts, type } = await receive(src, signal, tell)
-  const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: type || 'image/webp' }))
+  const url = URL.createObjectURL(await receive(src, signal, tell))
   const image = new Image()
   image.src = url
   try {
@@ -74,7 +88,7 @@ async function still(src: string, signal: AbortSignal, tell: (got: number) => vo
 }
 
 async function bytes(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<ArrayBuffer> {
-  return new Blob((await receive(src, signal, tell)).parts as BlobPart[]).arrayBuffer()
+  return (await receive(src, signal, tell)).arrayBuffer()
 }
 
 async function reel(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<ReelData> {

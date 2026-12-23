@@ -83,7 +83,9 @@ async function visit({ size = DESK, touch = false, reduced = false, before, rout
   const page = await context.newPage()
   const asked = []
   const errors = []
+  const arrived = []
   page.on('request', (r) => asked.push(r.url().replace(BASE, '')))
+  page.on('requestfinished', (r) => arrived.push(r.url().replace(BASE, '')))
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(() => {
     const raf = window.requestAnimationFrame.bind(window)
@@ -116,7 +118,7 @@ async function visit({ size = DESK, touch = false, reduced = false, before, rout
     }
     throw new Error('the page never opened')
   }
-  return { page, context, asked, errors, state, until, rung, enter, close: () => context.close() }
+  return { page, context, asked, arrived, errors, state, until, rung, enter, close: () => context.close() }
 }
 
 const heavy = (list) => list.filter((u) => /\.(fpk|riv|wasm|mp4|webm)(\?|$)/.test(u))
@@ -140,9 +142,12 @@ const groups = {
     ok('the page behind it cannot be reached', await v.page.locator('.fall').evaluate((e) => e.hasAttribute('inert') && e.getAttribute('aria-hidden') === 'true'))
     await v.page.keyboard.press('Tab')
     ok('Skip is the first stop of the keyboard', await v.page.evaluate(() => document.activeElement?.textContent) === 'Skip, enter now')
-    ok('it names the total from the first look', / of 3\.9 MB$/.test(await v.page.locator('.gate__read').textContent()), await v.page.locator('.gate__read').textContent())
+    const first = await v.page.locator('.gate__read').textContent()
+    const total = / of (\d+\.\d) MB$/.exec(first ?? '')?.[1]
+    ok('it names the total from the first look', Number(total) > 1, first)
     const read = await v.page.waitForFunction(() => /^(?!0\.0)\d+\.\d of \d+\.\d MB/.exec(document.querySelector('.gate__read')?.textContent ?? '')?.[0])
-    ok('then it counts real bytes', true, await read.jsonValue())
+    const later = await read.jsonValue()
+    ok('then it counts real bytes, towards the same total', later.endsWith(` of ${total} MB`), later)
     await v.until({ phase: 'opening' })
     ok('it leaves by itself and the opening starts', (await v.page.locator('.gate').count()) === 0)
     await v.until({ phase: 'open', world: 'heaven' })
@@ -154,16 +159,17 @@ const groups = {
 
   async 'skip'() {
     const v = await visit({
-      route: (page) => page.route('**/*.webp', async (r) => {
+      route: (page) => page.route(/\.(webp|fpk)(\?|$)/, async (r) => {
         await new Promise((d) => setTimeout(d, 2500))
         await r.continue().catch(() => undefined)
       }),
     })
     await v.page.locator('.gate__skip').click()
+    const before = heavy(v.asked).length
     await v.until({ phase: 'open', world: 'heaven' })
     ok('opens the page while files are still on their way', true)
     await v.page.waitForTimeout(3500)
-    ok('asks for no footage and no second character', heavy(v.asked).length === 0, heavy(v.asked))
+    ok('stops the footage on its way, and asks for none and for no second character later', heavy(v.arrived).length === 0 && heavy(v.asked).length === before, { before, after: heavy(v.asked).length, arrived: heavy(v.arrived) })
     await v.rung('ultra').click()
     await v.until({ world: 'ultra', rung: 'ultra' })
     ok('the states still work, cut between stills', true)
@@ -342,17 +348,20 @@ const groups = {
     await v.page.context().pages().slice(1).reduce((p, extra) => p.then(() => extra.close()), Promise.resolve())
     await v.page.bringToFront()
     await link.focus()
+    const filmed = heavy(v.asked).length
     await v.page.keyboard.press('Enter')
     ok('the type leaves and the picture parts first', (await v.page.locator('.fall[data-leaving]').count()) === 1 || (await v.page.locator('.lp').count()) === 1)
     await v.page.waitForSelector('.lp')
     ok('leads to the document at the chosen state', (await v.page.locator('.lp').getAttribute('data-lucy')) === 'hell')
     await v.page.waitForTimeout(1500)
-    ok('with no second loading screen and no second character file', (await v.page.locator('.ent, .entrance, .gate').count()) === 0 && heavy(v.asked).length === 0, heavy(v.asked))
-    const before = pictures(v.asked).length
+    ok('with no second loading screen and no second character file', (await v.page.locator('.ent, .entrance, .gate').count()) === 0 && heavy(v.asked).length === filmed, heavy(v.asked).slice(filmed))
+    const before = v.asked.length
     await v.page.goBack()
     await v.until({ phase: 'open', world: 'heaven' })
     ok('going back opens at once, without a loading screen', (await v.page.locator('.gate').count()) === 0)
-    note('pictures asked for again on the way back (from the browser cache)', pictures(v.asked).length - before)
+    await v.page.waitForTimeout(1500)
+    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && v.asked.indexOf(u) < before)
+    ok('and nothing is downloaded a second time', twice.length === 0, twice)
     await v.close()
   },
 
