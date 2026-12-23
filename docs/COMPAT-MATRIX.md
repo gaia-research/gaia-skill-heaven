@@ -32,7 +32,27 @@ The Claude Code cells below are structural (`--version`, `plugin validate`) and 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
 `test/compat-matrix.test.ts` fails if the workflow's pinned cell drifts from it. Moving the
 pin is a re-probe, not an edit: re-run `scripts/release-acceptance.mjs` and the #123 probe
-first (the `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` knob is undocumented and version-pinned).
+first (`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` is documented by the vendor since, but its effect is still
+version-pinned here).
+
+### Skill loading, re-checked 2026-12-23
+
+`2.1.318`, `2.1.354` and `2.1.356`, headless on Linux, with no login and no model call: the CLI ran against a
+recording stub of the API, and the listing was read from the request it sent. Full record:
+[evidence/harness-reprobe-2026-12-23/PROBE.md](evidence/harness-reprobe-2026-12-23/PROBE.md) (#326).
+
+| Claim | Status (verified and disproved were both run) | Observed |
+|---|---|---|
+| The knob removes the bundled skills | **verified** | 14 built-in skills in the request drop to 1 (13 to 1 on `2.1.318`) |
+| Benchmark floor (T9b) lists no skill | **verified** | none, on all three versions |
+| Curated route lists only the curated set | **disproved** | `plugin-authoring` is also listed, on all three versions |
+| Turning off the built-in `cc-plugin-plugin-authoring` plugin removes that residual | **verified** | curated set only |
+| `doctor` reaches the model on the curated route | **disproved** | it is in `system:init` only, never in the request |
+| A resumed session drops its first listing | **disproved** | the first turn's listing stays in the history |
+| `claude plugin validate --strict` on `skill-heaven` | **verified** on `2.1.318`, `2.1.356` | passes |
+| `claude plugin validate --strict` on `skill-heaven-console` | **disproved** on `2.1.354`, `2.1.356` | fails on type warnings; passes on `2.1.318` |
+| Skills from MCP servers stay out of the floor and curated routes | **not verified** | the vendor turns them off with a custom API address |
+| Any of this in a signed-in session | **not verified** | no authenticated run |
 
 ## What each CI cell checks
 
