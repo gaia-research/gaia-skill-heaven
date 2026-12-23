@@ -15,6 +15,13 @@ agy-zero --print                                  # print composed launch plan
 agy-zero -p "hello"                               # headless prompt
 ```
 
+## Permission prompts are off
+
+Every posture except `native` starts Antigravity with `--dangerously-skip-permissions`, so it does
+not ask before running commands or editing files, whatever your own setting is. Use
+`agy-zero --level native` to keep your prompts. Whether this stays the default is open in
+[#342](https://github.com/gaia-research/gaia-skill-heaven/issues/342).
+
 ## Postures
 
 - **`floor`** (`--posture floor`): The doorless benchmark floor. Suppresses slash commands and skill expansion (in headless print mode). Runs against real HOME by default (or session HOME with `--isolate-home`).
