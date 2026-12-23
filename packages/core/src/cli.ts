@@ -226,9 +226,10 @@ export function parseArgs(argv: string[]): CliArgs {
   // This is a redirect, not a gate: nothing on the line refuses (N13).
   if (level !== undefined) {
     if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(level)) {
-      const arm = level === "ultra" ? "/skill-ultra" : `/skill-hell ${level}`;
+      // This driver adds no commands; claude-zero does, at its default rung.
       throw new Error(
-        `--level ${level} is a live summon rung, not a boot posture — launch a Heaven rung (zero|low|med), then arm ${arm}`,
+        `--level ${level} is a live summon rung, not a boot posture. skill-zero does not add the command for it: ` +
+          `start claude-zero, then select it in-session with /skill-heaven:${level === "ultra" ? "skill-ultra" : `skill-hell ${level}`}.`,
       );
     }
     const aliased = LEVEL_ALIASES[level];

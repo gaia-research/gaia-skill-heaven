@@ -644,10 +644,10 @@ describe("cli level lane", () => {
   // so --level answers with a redirect to the command that arms it.
   it("routes every summon-line rung to the command that arms it, never as a gate", () => {
     for (const [level, arm] of [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "start claude-zero, then select it in-session with /skill-heaven:skill-hell high"],
+      ["xhigh", "start claude-zero, then select it in-session with /skill-heaven:skill-hell xhigh"],
+      ["max", "start claude-zero, then select it in-session with /skill-heaven:skill-hell max"],
+      ["ultra", "start claude-zero, then select it in-session with /skill-heaven:skill-ultra"],
     ] as const) {
       expect(() => parseArgs(["--level", level])).toThrow(/live summon rung, not a boot posture/i);
       try {
