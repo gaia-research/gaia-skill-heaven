@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { statusModeFrom } from "@gaia-skill-heaven/status/terminal";
 import { LIVE_RUNGS, planLaunch, prepareGrokSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -105,6 +106,9 @@ function* steps(argv: string[]): Steps<number> {
     return 2;
   }
 
+  // `off` sets no status line at all, so the session has no row and runs no script for one.
+  const noStatusLine = statusModeFrom(process.env.SKILL_HEAVEN_STATUS) === "off";
+
   if (args.print) {
     let plan;
     try {
@@ -112,6 +116,7 @@ function* steps(argv: string[]): Steps<number> {
         posture: posture as Posture,
         skillPaths: args.skills,
         model: args.model,
+        noStatusLine,
         sessionDir: "$SESSION",
         grokArgs: args.grokArgs,
       });
@@ -149,6 +154,7 @@ function* steps(argv: string[]): Steps<number> {
         posture: posture as Posture,
         skillPaths: args.skills,
         model: args.model,
+        noStatusLine,
         sessionDir,
         grokArgs: args.grokArgs,
       });

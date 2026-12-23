@@ -18,6 +18,7 @@ import {
   liveRungRoute,
   type LiveRungs,
 } from "skill-zero";
+import { statusLineParts } from "./statusline.js";
 
 // The rungs that are armed LIVE, in-session, and have no boot-posture mapping.
 // They do not refuse: ultra is ratified (N13) and nothing on the line refuses.
@@ -51,6 +52,8 @@ export interface LaunchOptions {
   /** --skill <path>, repeatable. Curated copies each directory into the scoped profile. */
   skillPaths?: string[];
   model?: string;
+  /** SKILL_HEAVEN_STATUS=off: do not set the session's status line at all. */
+  noStatusLine?: boolean;
   /** Pass "$SESSION" for dry-run output. */
   sessionDir: string;
   grokArgs?: string[];
@@ -68,6 +71,8 @@ export interface LaunchPlan {
   skillIds: string[];
   /** The cwd whose project-scope skills must be discovered. */
   workingDirectory: string;
+  /** The `[ui.status_line]` block of the session config, or "" for none. */
+  statusLineToml: string;
   execSupport: CompileResult["execSupport"];
 }
 
@@ -175,14 +180,14 @@ function inspectGrok(home: string, cwd: string): GrokInspectReport {
   }
 }
 
-function writeGrokSessionConfig(home: string, ignores: Set<string>, disabledPlugins: Set<string>): void {
+function writeGrokSessionConfig(home: string, ignores: Set<string>, disabledPlugins: Set<string>, statusLineToml: string): void {
   let config = "[compat.claude]\nskills = false\n\n[compat.cursor]\nskills = false\n\n";
   if (disabledPlugins.size) {
     config += `[plugins]\ndisabled = [${[...disabledPlugins].sort().map((name) => JSON.stringify(name)).join(", ")}]\n\n`;
   }
   config += "[skills]\nignore = [\n";
   for (const path of [...ignores].sort()) config += `  ${JSON.stringify(path)},\n`;
-  config += "]\n";
+  config += `]\n${statusLineToml}`;
   writeFileSync(join(home, "config.toml"), config);
 }
 
@@ -215,7 +220,7 @@ export function prepareGrokSession(plan: LaunchPlan): void {
         if (plugin.enabled) disabledPlugins.add(plugin.name);
       }
     }
-    writeGrokSessionConfig(home, ignores, disabledPlugins);
+    writeGrokSessionConfig(home, ignores, disabledPlugins, plan.statusLineToml);
     const after = `${[...ignores].sort().join("\n")}\0${[...disabledPlugins].sort().join("\n")}`;
     if (before === after) break;
   }
@@ -243,17 +248,27 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
 
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(compiled.env)) env[key] = subst(value, opts.sessionDir);
+  const fsPlan = compiled.fsPlan.map((op) => substituteFsOp(op, opts.sessionDir));
+
+  const statusLine = opts.noStatusLine ? null : statusLineParts(posture, opts.sessionDir);
+  if (statusLine) {
+    Object.assign(env, statusLine.env);
+    const config = join(opts.sessionDir, "grok", "config.toml");
+    for (const op of fsPlan) if (op.kind === "write" && resolve(op.path) === resolve(config)) op.contents += statusLine.toml;
+    fsPlan.push(...statusLine.fsPlan);
+  }
 
   return {
     posture,
     command: compiled.command,
     argv: compiled.argv.map((arg) => subst(arg, opts.sessionDir)),
     env,
-    fsPlan: compiled.fsPlan.map((op) => substituteFsOp(op, opts.sessionDir)),
+    fsPlan,
     notes: compiled.notes,
     skillCount: skills.length,
     skillIds: skills.map((skill) => skill.id),
     workingDirectory: parseWorkingDirectory(opts.grokArgs ?? []),
+    statusLineToml: statusLine?.toml ?? "",
     execSupport: compiled.execSupport,
   };
 }
