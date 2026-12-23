@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 11:15 UTC · `main` = `5f5d249`
+Checkpoint: 2026-12-23 11:42 UTC · `main` = `856bbec`
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -25,6 +25,7 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #337 | `acad275` | #322 #326 #123 (open until the release receipt) | independent review; candidate acceptance 80/80 live on 2.1.357; #123 cells 13/13 on 2.1.352 and 2.1.357; Console strict validation and mod tests pass on 2.1.318, 2.1.352, 2.1.357 |
 | #336 | `f0f4b9a` | none | independent review found a data-loss case (shared outer `/proc`), fixed and re-run; full suite passes as root and non-root |
 | #341 | `5f5d249` | #211 (part) | the model could run `/skill-hell` itself; now refused on 2.1.318, 2.1.352, 2.1.357, typed use works; independent review; live acceptance 80/80 |
+| #340 | `856bbec` | #210 #211 (part) | three review rounds; armed discovery on 2.1.357 after #341: 5 of 5, plus one unexplained reviewer miss; same with the #341 key removed |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -41,11 +42,12 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 | Lane | Issues | Branch / PR | State |
 |---|---|---|---|
-| Native Windows/macOS | #41 | `feat/ascension-platforms-41`, #335 at `000e370` | shims are no longer run through `cmd.exe`, which cleared CodeQL; native runs in progress; needs independent review |
-| Install lifecycle, hermes route, installer defects | #34 #35 #206 | `feat/ascension-install-acceptance`, #339 | worker fixing: a re-run erases Claude plugin options; uninstall leaves a dead marketplace that breaks `codex plugin list` |
-| Door contract cells, signal cleanup, statusline skill count | #33, #137 (part) | `feat/ascension-door-contract-33`, #338 at `e669aec` | 120/120 cells; `? skills` to `1 skill` seen live; full suite and CI green; independent review running |
-| Armed discovery matrix | #210 #211 | `feat/ascension-armed-evidence-210`, #340 | review: numbers recompute, wording too strong; worker correcting. Neither issue can close: Pi and Codex need a login |
-| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | version check written and wired into acceptance (`--release`); bump waits for the lanes above |
+| Door contract, signals, statusline | #33, #137 (part) | #338 at `5a17e3c` | both review blockers fixed; 126/126; CI green; re-review running. **Merge first.** |
+| Native Windows/macOS | #41 | #335 at `6025e41` | approved; Windows green, macOS queued. Conflicts with #338: after it merges, bring `main` in, keep `yield` + caught-signal check and call `spawnHarnessSync`, then wait for both native jobs and have the merge checked |
+| Install lifecycle, hermes route, installer | #34 #35 #206 | #339 at `2dc1b21` | review found three blockers (dead end after an interrupted old update; Codex list still breakable; pinned source restored without its ref); worker fixing |
+| Release 0.1.4 | #34 (part) | `feat/ascension-release-0.1.4`, not pushed | rehearsed on the three PRs combined: full suite, live acceptance 81/81 with `--release`, and a real 0.1.3 to 0.1.4 update on 2.1.357. Repeat on `main` after the merges |
+
+New issues: #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
 **Release plan.** Every plugin has shipped files changed since its version was set (Core: 40), and Claude Code keeps
 the old copy because it updates by version. Reproduced on 2.1.357. After the lanes merge: raise all plugin versions
