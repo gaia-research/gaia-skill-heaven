@@ -269,12 +269,12 @@ async function main() {
   // Claude Code updates a plugin only when its version string changes.
   let stale = "";
   try {
-    stale = pluginDrift(repo).filter((entry) => entry.changed.length).map((entry) => `${entry.plugin} ${entry.version} (${entry.changed.length} files since ${entry.since})`).join(", ");
+    stale = pluginDrift(repo).filter((entry) => entry.problems.length).map((entry) => `${entry.plugin} ${entry.version} (${entry.problems.join("; ")})`).join(", ");
   } catch (error) {
     stale = `not determined: ${error.message}`;
   }
-  fact("shipped files changed under an unchanged version", stale || "none");
-  if (flag("--release")) check("release: no plugin has shipped files changed under an unchanged version", stale === "", stale);
+  fact("plugin versions that need raising", stale || "none");
+  if (flag("--release")) check("release: every plugin's version covers its shipped files", stale === "", stale);
 
   // Operator's real settings: hashed (never printed) so phase 6 can prove they were only read.
   const realSettingsPath = join(homedir(), ".claude", "settings.json");

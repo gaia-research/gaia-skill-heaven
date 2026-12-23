@@ -28,7 +28,10 @@ artifacts — never the working tree:
 **Raise the version first.** Claude Code updates an installed plugin only when its version
 string changes, so files changed under an old version never reach people who already have it.
 Every run records which plugins are in that state (`node scripts/check-plugin-versions.mjs`
-prints the same list). `--release` makes it a check: use it for a receipt that backs a version.
+prints the same list), plus manifests that disagree and numbers used before. `--release` makes it
+a check: use it for a receipt that backs a version. **To roll back, raise the version in the same
+commit as the revert:** a plain revert reuses the old number, and Claude Code then loads its old
+cached copy of it.
 
 **Why phase 5 uses the operator's login.** A throwaway `CLAUDE_CONFIG_DIR` is logged out
 (macOS keys the credential to the config directory), so model calls cannot run there. Phase

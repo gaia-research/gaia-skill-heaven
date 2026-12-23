@@ -4,17 +4,13 @@ All notable changes to the Claude Code Console plugin (`plugins/skill-heaven-con
 
 ## [0.1.3] — 2026-12-23
 
-### Added
-- A running campaign's direction (exploring, converging or on hold) in the compact status entry, the band and the pane.
-
 ### Changed
-- `/skill-ultra` with no campaign now reads "no campaign reported", not "controller unavailable".
-- `resume|compact` hook: the campaign digest is one line and shows the direction. The fixed note after it names the direction and the campaign op to carry on with, and appears for any live campaign. It replaces the 0.1.2 queue note, and still records nothing and grants no permission.
-- Update steps shown for Claude Code no longer uninstall the plugin, so its stored options are kept. Going back to Core turns the console off instead of removing it.
-- Update steps shown for Grok and Hermes are now ones that work on the probed versions (Grok 1.0.116, Hermes 1.0.8).
+- `/skill-ultra` now reads "no campaign reported", not "controller unavailable". The console does not read a campaign's status yet.
+- `resume|compact` hook: the campaign digest is one line and shows the direction (exploring, converging or on hold) once the plan is approved. The fixed note after it names the direction and the campaign op to carry on with, and appears for any live campaign. It replaces the 0.1.2 queue note, and still records nothing and grants no permission.
 
 ### Fixed
 - `claude plugin validate --strict` passes (Claude Code 2.1.357).
+- `resume|compact` hook on Windows: it accepts a session folder under a short (8.3) temp path, and retries a rename that another process briefly blocks.
 
 ## [0.1.2] — 2026-11-22
 
