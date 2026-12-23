@@ -38,7 +38,8 @@ release, so neither has a prerelease cell.
 | `next` | prerelease channel, informational (`continue-on-error`) | No. On 2026-12-23 it was the same build as `latest` (`2.1.357`) | Unverified |
 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
-`test/compat-matrix.test.ts` fails if the workflow's pinned cell drifts from it. Moving the
+`/skill-heaven` prints it in Claude Code, with the session's own version when that differs.
+`test/compat-matrix.test.ts` fails if either the workflow's pinned cell or that line drifts from it. Moving the
 pin is a re-probe, not an edit, and it moves together with the next release receipt: re-run `scripts/release-acceptance.mjs` and the #123 probe
 first (`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` is documented by the vendor since, but its effect is still
 version-pinned here).
