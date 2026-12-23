@@ -33,6 +33,11 @@ Add the marketplace once, then install:
 /plugin install skill-heaven-console@gaia-skill-heaven
 ```
 
+If the marketplace was added before the console was listed, the install answers
+`Plugin "skill-heaven-console" not found in marketplace "gaia-skill-heaven"`: Claude Code is reading
+its older copy of the listing. Run `/plugin marketplace update gaia-skill-heaven` (from a shell:
+`claude plugin marketplace update gaia-skill-heaven`), then install again.
+
 It needs the `skill-heaven` plugin (or the `claude-zero` launcher) to have anything to observe; without
 a summon tool the pane says `summon tool: not connected`.
 
