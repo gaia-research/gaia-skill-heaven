@@ -437,7 +437,8 @@ const groups = {
     await v.until({ phase: 'open', world: 'hell', rung: 'high' })
     ok('going back opens at once, without a loading screen, on the state the visitor chose', (await v.page.locator('.gate').count()) === 0)
     await v.page.waitForTimeout(1500)
-    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && v.asked.indexOf(u) < before)
+    // the logo is an ordinary image and comes out of the browser's own cache
+    const twice = v.asked.slice(before).filter((u) => /\.(webp|fpk|json)(\?|$)/.test(u) && !/skill-heaven-mark/.test(u) && v.asked.indexOf(u) < before)
     ok('and nothing is downloaded a second time', twice.length === 0, twice)
     await v.page.evaluate(() => (location.hash = '#/start'))
     await v.page.waitForSelector('.fall', { state: 'detached' })
@@ -580,17 +581,21 @@ const groups = {
     await v.page.waitForSelector('.gate__skip')
     await v.page.locator('.gate__skip').click()
     await v.until({ phase: 'open', world: 'heaven' })
-    const word = () => v.page.locator('.fall__stage canvas').evaluate((c) => {
-      const o = document.createElement('canvas')
-      o.width = 90
-      o.height = 30
-      const x = o.getContext('2d')
-      x.drawImage(c, 0, c.height * 0.08, c.width * 0.4, c.height * 0.45, 0, 0, 90, 30)
-      return [...x.getImageData(0, 0, 90, 30).data].filter((_, i) => i % 4 === 0)
-    })
+    const word = () => v.page.locator('.fall__stage canvas').evaluate((c) => new Promise((done) => {
+      // in the same frame, right after the stage has painted: later the canvas is empty again
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const o = document.createElement('canvas')
+        o.width = 90
+        o.height = 30
+        const x = o.getContext('2d')
+        x.drawImage(c, 0, c.height * 0.08, c.width * 0.4, c.height * 0.45, 0, 0, 90, 30)
+        done([...x.getImageData(0, 0, 90, 30).data].filter((_, i) => i % 4 === 0))
+      }))
+    }))
     await v.page.getByRole('button', { name: 'Artwork only' }).click()
     await v.page.waitForTimeout(1500)
     const before = await word()
+    ok('the page opens before the faces are there', await v.page.evaluate(() => !document.fonts.check('400 64px Anton')) && Math.max(...before) > 60)
     await v.page.waitForFunction(() => document.fonts.check('400 64px Anton') && document.fonts.check('700 64px Kalam'), null, { timeout: 20_000 })
     await v.page.waitForTimeout(2500)
     const after = await word()
