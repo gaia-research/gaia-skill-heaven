@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 21:47 UTC · `main` = `ba9a099` (release 0.1.6 and its receipt)
+Checkpoint: 2026-12-23 23:16 UTC · `main` = `016d97e` (release 0.1.6 plus #370)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -46,6 +46,7 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #367 | `a31c3bc` | #366, #368 | three review rounds; 20 checks at `303cf20`; from public `main`, real Grok 1.0.116 and 1.0.119 and Hermes 1.0.8 send the commands to a stand-in model |
 | #365 | `a1cc0c6` | **release 0.1.6** | reviewed; 20 checks at `e6a452b` (same files); public `main` 81/81 live, all 21 checks; 0.1.5 updates to 0.1.6 |
 | #369 | `ba9a099` | 0.1.6 receipt | reviewed; 24 checks |
+| #370 | `016d97e` | #41, #35 (part) | reviewed; real Pi, Codex and Grok on Linux, Windows and macOS with a stand-in model; the macOS job passed on `14900f2` and `0d06566`, cancelled on the final head |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -72,15 +73,17 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
 
-#370 (`bf6136c`): real Pi, Codex and Grok on Linux, Windows and macOS with a stand-in model. **Approved**; merge when macOS passes, then retarget #372 to `main`.
+#372 (base now `main`): #371. Approved at `0d06566`; two more Pi handler fixes are being added, then review again. It needs a history join with `main` after the squash of #370.
 
-#372 (`0d06566`, on #370): #371, plus the review points from #370. In review.
+#374 (security): `SKILL_HEAVEN_ZERO_CUTS=all` never reaches the summon server on Grok and Codex. Fix on `fix/zero-cut-grok-codex`, stacked on #372. Merge order: #372, the #374 fix.
 
-#374 (security): `SKILL_HEAVEN_ZERO_CUTS=all` never reaches the summon server on Grok and Codex. Fix on `fix/zero-cut-grok-codex`, stacked on #372. Merge order: #370, #372, the #374 fix.
+#373 (`8e63a83`): `grok-zero` status line (#137). Review asked for one change; do not merge before it.
 
-#373 (`8e63a83`): `grok-zero` status line (#137). In review.
+A launcher fix has priority over all of these. It is a local commit in `/home/user/wt/rel016`, in review.
 
-Next: merge those four, release 0.1.7, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+#375: four launchers do not provide `/summon`. Next after 0.1.7.
+
+Next: merge those, release 0.1.7, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
