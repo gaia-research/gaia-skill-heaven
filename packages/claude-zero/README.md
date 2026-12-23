@@ -233,7 +233,8 @@ invocation doses remain separate.
 Claude Code also ships a built-in plugin whose `plugin-authoring` skill survives
 both the bundled-skill knob and the empty setting-source list. The door turns that
 plugin off in the disposable session settings for `product-floor` and `curated`;
-`native` and your own settings are untouched
+`native` and your own settings are untouched. A `--settings` you pass after `--` replaces
+the door's session settings, this switch and the statusline included
 ([evidence](../../docs/evidence/claude-live-2026-12-23/PROBE.md)).
 
 The statusline is a projection of the Skill Heaven status model: the entropy

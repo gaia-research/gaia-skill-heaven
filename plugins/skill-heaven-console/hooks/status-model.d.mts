@@ -857,3 +857,5 @@ export declare function isRunnable(plan: Plan): plan is Extract<Plan, {
 }>;
 /** The commands a person types, in order, with where each is typed. */
 export declare function commandLines(plan: Plan): string[];
+
+export {};

@@ -394,7 +394,7 @@ async function main() {
   check("malformed settings fail clearly (exit 2, named reason) instead of degrading", bad.code === 2 && /claude-zero:/.test(bad.err) && /settings/i.test(bad.err), `${bad.code} ${bad.err.slice(0, 200)}`);
   check("…and no plan is emitted", bad.json === null);
   const native = plan(["--level", "native"]);
-  check("native reads no user file and injects nothing", native.json?.settings?.permissions === undefined && native.json?.settings?.enabledPlugins === undefined);
+  check("native reads no user file and injects nothing", native.code === 0 && native.json?.posture === "native" && native.json?.settings?.permissions === undefined && native.json?.settings?.enabledPlugins === undefined);
 
   // ── phase 4 ──
   section("4 · installed MCP bundle over stdio (no model)");
@@ -663,7 +663,8 @@ async function main() {
       check("live: exactly one MCP server, connected", servers.length === 1 && /skill-summon:connected$/.test(servers[0]), servers.join(", "));
       check("live: the synthetic ambient MCP server is absent", !JSON.stringify(init).includes("ambient-canary"));
       check("live: the synthetic ambient project skill is absent", !JSON.stringify(init.skills ?? []).includes("ambient-canary-skill") && !JSON.stringify(init.slash_commands ?? []).includes("ambient-canary-skill"));
-      check("live: no skill of a built-in plugin is listed", Array.isArray(init.skills) && !init.skills.includes("plugin-authoring"), JSON.stringify(init.skills));
+      // `doctor` is the known residual; Claude Code up to 2.1.318 also lists `design`.
+      check("live: the session lists no skill beyond the known bundled residuals", Array.isArray(init.skills) && init.skills.every((name) => ["doctor", "design"].includes(name)), JSON.stringify(init.skills));
       fact("live: skills listed at session start", init.skills ?? null);
       const commandNames = JSON.stringify(init.slash_commands ?? []);
       check("live: the five plugin commands are present", ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].every((name) => commandNames.includes(`skill-heaven:${name}`)), commandNames.slice(0, 400));

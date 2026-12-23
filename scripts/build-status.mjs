@@ -84,7 +84,15 @@ function declarations() {
   const { diagnostics } = program.emit(undefined, (file, text) => emitted.set(file.split("/").pop(), text), undefined, true);
   if (diagnostics.length) throw new Error(`status types: ${ts.flattenDiagnosticMessageText(diagnostics[0].messageText, "\n")}`);
 
-  const modules = [...readFileSync(join(srcDir, "index.ts"), "utf8").matchAll(/^export \* from "\.\/([a-z-]+)\.js";$/gm)].map((m) => m[1]);
+  const checker = program.getTypeChecker();
+  const root = program.getSourceFile(entry);
+  const rootSymbol = root && checker.getSymbolAtLocation(root);
+  if (!root || !rootSymbol) throw new Error("status types: the package root is not a module");
+  const modules = root.statements.map((statement) => {
+    const path = ts.isExportDeclaration(statement) && !statement.exportClause && statement.moduleSpecifier?.getText().match(/^"\.\/(.+)\.js"$/)?.[1];
+    if (!path) throw new Error(`status types: index.ts may only hold \`export * from "./x.js"\`, found: ${statement.getText()}`);
+    return path;
+  });
   const names = new Set();
   const parts = modules.map((name) => {
     const text = emitted.get(`${name}.d.ts`);
@@ -108,5 +116,34 @@ function declarations() {
     }
     return `// ${name}.ts\n${kept.map((statement) => statement.getFullText().trim()).join("\n")}\n`;
   });
-  return `\n${parts.join("\n")}`;
+  // `export {}` keeps the names a module did not export private here too.
+  const rolled = `\n${parts.join("\n")}\nexport {};\n`;
+  checkDeclarations(rolled, checker.getExportsOfModule(rootSymbol).map((symbol) => symbol.name));
+  return rolled;
+}
+
+/**
+ * The rolled-up file must stand alone and export exactly what the package root
+ * does. An unresolved name would otherwise read as `any` in the plugin.
+ * @param {string} text @param {string[]} expected
+ */
+function checkDeclarations(text, expected) {
+  if (/\bimport\s*[({"]/.test(text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))) throw new Error("status types: the roll-up still imports another module");
+  const file = "/status-model.d.mts";
+  /** @type {import("typescript").CompilerOptions} */
+  const options = { target: ts.ScriptTarget.ES2022, strict: true, skipLibCheck: false, noEmit: true, types: [], lib: ["lib.es2022.d.ts"] };
+  const host = ts.createCompilerHost(options);
+  const { getSourceFile, fileExists } = host;
+  host.fileExists = (name) => name === file || fileExists(name);
+  host.getSourceFile = (name, ...rest) => (name === file ? ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true) : getSourceFile(name, ...rest));
+  const program = ts.createProgram([file], options, host);
+  const source = program.getSourceFile(file);
+  const [problem] = [...program.getSyntacticDiagnostics(source), ...program.getSemanticDiagnostics(source)];
+  if (problem) throw new Error(`status types: the roll-up does not stand alone: ${ts.flattenDiagnosticMessageText(problem.messageText, "\n")}`);
+  const checker = program.getTypeChecker();
+  const symbol = source && checker.getSymbolAtLocation(source);
+  const actual = symbol ? checker.getExportsOfModule(symbol).map((s) => s.name) : [];
+  const missing = expected.filter((name) => !actual.includes(name));
+  const extra = actual.filter((name) => !expected.includes(name));
+  if (missing.length || extra.length) throw new Error(`status types: exports differ from index.ts (missing: ${missing.join(", ") || "none"}; extra: ${extra.join(", ") || "none"})`);
 }
