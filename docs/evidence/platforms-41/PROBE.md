@@ -45,7 +45,7 @@ all six doors with hostile arguments, directly and from `cmd.exe`, PowerShell 5.
 | Surface | Result |
 |---|---|
 | Harness discovery | **Windows bug, fixed.** A bare `spawn` finds only `.exe`, so npm `.cmd` shims were "not found" by all six doors, core `exec`, and `grok inspect`. `packages/core/src/spawn.ts` resolves PATH/PATHEXT. |
-| Shell quoting | **Fixed with the above.** `.cmd` shims run through `cmd.exe` with arguments escaped twice; spaces, `& | < > ( ) ^ ! %`, quotes, trailing backslash and the empty string arrive unchanged. Codex `skills/list` needed `sh`; Windows now uses a Node child. Claude `statusLine.command` was a bare `.mjs` path; it is now `node "..."` on Windows and quoted on POSIX when needed. |
+| Shell quoting | **Fixed with the above.** A `.cmd` shim written by npm, pnpm or yarn is read, not run: the program it names is started directly, so `cmd.exe` never parses an argument. Spaces, `& | < > ( ) ^ ! %`, quotes, line breaks, trailing backslash and the empty string arrive unchanged. Any other batch file is refused with an error that names it. Codex `skills/list` needed `sh`; Windows now uses a Node child. Claude `statusLine.command` was a bare `.mjs` path; it is now `node "..."` on Windows and quoted on POSIX when needed. |
 | Config homes (all OSes) | **Bug, fixed.** `codex-zero` failed with ENOENT for a user with no `~/.codex/auth.json`: `CODEX_HOME` was never created. |
 | Line endings | **Windows bug, fixed.** autocrlf rewrote digest-pinned data, frontmatter and bundles (`.gitattributes`, `eol=lf`), and summoned checkouts (`git -c core.autocrlf=false`), so content pins differed by OS. |
 | Paths | **Windows bug, fixed.** A TEMP holding an 8.3 name (`RUNNER~1`) made session-root validation fail, so the campaign hook found no campaign. A config root blocked by a file read as "not configured" (Windows says ENOENT, not ENOTDIR). |
@@ -66,7 +66,8 @@ Linux and macOS only, and **fail closed** elsewhere. So on Windows:
 Remote summon tests pass. Weakening that check is a security decision and was not made here.
 POSIX mode bits (`0600`/`0700`) are not enforced on Windows.
 
-A `.cmd` shim cannot receive an argument containing a line break (now an explicit error).
+A harness installed as a hand-written `.cmd` or `.bat` is not started (explicit error), and pnpm's
+`NODE_PATH` fallback is not carried over.
 From PowerShell, an argument with a cmd metacharacter and **no space** is interpreted by
 `cmd.exe` before any Skill Heaven code runs.
 

@@ -23,6 +23,7 @@ const TRICKY = [
   "(paren) ^caret !bang",
   "100% %PATH%",
   'say "hi"',
+  "two\nlines",
   "it's",
   "C:\\dir with space\\",
   "",
@@ -58,7 +59,8 @@ function writeStubs(): void {
   writeFileSync(join(binDir, "stub.mjs"), STUB);
   for (const name of DOORS) {
     if (IS_WINDOWS) {
-      // The shape npm's cmd-shim generates for a global install.
+      // As npm's cmd-shim 9 writes it for a global install.
+      writeFileSync(join(binDir, `${name}.mjs`), `process.argv.splice(2, 0, "${name}");\nawait import("./stub.mjs");\n`);
       writeFileSync(
         join(binDir, `${name}.cmd`),
         [
@@ -70,8 +72,14 @@ function writeStubs(): void {
           ":start",
           "SETLOCAL",
           "CALL :find_dp0",
-          `SET "_prog=${process.execPath}"`,
-          `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\stub.mjs" ${name} %*`,
+          "",
+          'IF EXIST "%dp0%\\node.exe" (',
+          '  SET "_prog=%dp0%\\node.exe"',
+          ") ELSE (",
+          '  SET "_prog=node"',
+          ")",
+          "",
+          `endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & set PATHEXT=%PATHEXT:;.JS;=;% & "%_prog%"  "%dp0%\\${name}.mjs" %*`,
           "",
         ].join("\r\n"),
       );
