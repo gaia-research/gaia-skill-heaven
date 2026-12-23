@@ -682,6 +682,7 @@ export class Stage {
 
   clearCues(): void {
     this.cues = []
+    if (this.shot) this.shot.cues = []
   }
 
   /**

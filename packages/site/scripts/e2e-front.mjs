@@ -215,7 +215,14 @@ const groups = {
         await v.until({ world: 'ultra', rung: 'ultra' })
         await v.page.waitForTimeout(6000)
         ok('a rung chosen mid-opening is kept, never reset', (await v.state()).rung === 'ultra')
-      } else ok(`${name} ends the opening`, true)
+      } else {
+        ok(`${name} ends the opening`, true)
+        const chose = await v.state()
+        await v.page.waitForTimeout(6000)
+        const later = await v.state()
+        const line = await v.page.locator('.cover__skill').evaluate((e) => !e.hasAttribute('data-coming'))
+        ok(`and nothing of it comes back after ${name}`, line && (name === 'the wheel' || (later.rung === chose.rung && later.rung === 'low')), { chose: chose.rung, later: later.rung, line })
+      }
       await v.close()
     }
     const v = await visit()
