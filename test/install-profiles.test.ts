@@ -317,23 +317,18 @@ describe("generated installer Core/Full lifecycle conformance", () => {
     expect(lines(r.log).slice(n)).toEqual(expected.slice(1));
   });
 
-  it("checkpoints partial uninstall and keeps both sources until removal resolves", () => {
+  it("finishes a partial uninstall on a host that cannot be queried, names the unconfirmed step and exits non-zero", () => {
     const h = HARNESS_PATHS.find(h => h.id === "pi")!;
     const r = makeSandbox("checkpoint-remove", [h], false);
     expect(call(r, ["--profile", "full", "--harness", h.id, "--register"]).status).toBe(0);
     const before = lines(r.log).length;
     const expected = planned(h, "full", "remove", r.paths);
-    expect(call(r, ["--uninstall", "--register"], undefined, { FAIL_STEP: String(before + 2) }).status).not.toBe(0);
+    const result = call(r, ["--uninstall", "--register"], undefined, { FAIL_STEP: String(before + 2) });
+    expect(result.status).not.toBe(0);
     expect(lines(r.log).slice(before)).toEqual(expected);
-    expect(existsSync(r.paths.pluginDir)).toBe(true);
-    expect(existsSync(r.paths.consoleDir)).toBe(true);
-    expect(existsSync(join(r.home, "install-profile.mjs"))).toBe(true);
-    const t = JSON.parse(readFileSync(join(r.home, "profile.json"), "utf8")).transaction;
-    expect(t.completed).toEqual(t.steps.slice(0, 1));
-    const n = lines(r.log).length;
-    const retry = call(r, ["--uninstall", "--register"]);
-    expect(retry.status, retry.stderr).toBe(0);
-    expect(lines(r.log).slice(n)).toEqual(expected.slice(1));
+    expect(result.stderr).toContain("could not confirm");
+    expect(result.stderr).toMatch(/pi remove .*marketplace.plugins.skill-heaven/);
+    expect(result.stdout).not.toContain("registrations were removed");
     expect(existsSync(r.home)).toBe(false);
   });
 
@@ -695,4 +690,33 @@ describe("unfinished operations and marketplace edge cases", () => {
     expect(switched).toContain("turned off, not uninstalled");
     expect(switched).toContain("claude plugin uninstall " + CONSOLE);
   }, 60_000);
+});
+
+// Review round 2 of #339: hosts with no plugin query.
+describe("removals that cannot be confirmed", () => {
+  const hosts = ["pi", "grok", "hermes", "agy"].map((id) => HARNESS_PATHS.find((h) => h.id === id)!);
+
+  it.each(hosts)("$id: a finished install whose removal fails lets the person out, with the manual command", (h) => {
+    const r = makeSandbox(`unconfirmed-${h.id}`, [h]);
+    const result = call(r, ["--uninstall", "--register"], undefined, { FAIL_HOST: h.bin! });
+    expect(result.status).not.toBe(0);
+    for (const s of h.core.remove) expect(result.stderr).toContain(`${s.argv![0]} ${s.argv![1]} `);
+    expect(result.stdout).not.toContain("registrations were removed");
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it.each(hosts)("$id: an unfinished registration whose removal fails never reports success", (h) => {
+    const r = makeSandbox(`unconfirmed-unfinished-${h.id}`, [h], false);
+    expect(call(r, ["--profile", "full", "--harness", h.id, "--register"], undefined, { FAIL_STEP: "2" }).status).not.toBe(0);
+    const result = call(r, ["--uninstall", "--register"], undefined, { FAIL_HOST: h.bin! });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("could not confirm");
+    expect(result.stdout).not.toContain("registrations were removed");
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it("does not describe the put-back install step as a no-op", () => {
+    const claude = HARNESS_PATHS.find((h) => h.id === "claude")!;
+    for (const s of [...claude.core.update, ...claude.consolePiece!.update]) expect(s.effect).not.toContain("no-op otherwise");
+  });
 });

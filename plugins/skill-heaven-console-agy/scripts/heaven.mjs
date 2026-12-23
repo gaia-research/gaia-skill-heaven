@@ -787,7 +787,7 @@ var HARNESS_PATHS = [
       // `uninstall` deletes the plugin's stored options, so an update never runs it.
       update: [
         { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
-        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "puts the runtime back if it is missing; no-op otherwise" },
+        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "puts the runtime back if it is missing, and turns it back on if you had disabled it" },
         { where: "shell", run: "claude plugin update skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven@gaia-skill-heaven"], effect: "updates the runtime and keeps its stored options" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes the plugin" }]
@@ -798,7 +798,7 @@ var HARNESS_PATHS = [
       ],
       update: [
         { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
-        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "puts the console back if it is missing; no-op otherwise" },
+        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "puts the console back if it is missing, and turns it back on if you had disabled it" },
         { where: "shell", run: "claude plugin update skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven-console@gaia-skill-heaven"], effect: "updates the console and keeps its stored options" }
       ],
       // Not `uninstall`, and no `install` first: after Core is staged the console is no longer listed.

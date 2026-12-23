@@ -203,7 +203,7 @@ var HARNESS_PATHS = [
       // `uninstall` deletes the plugin's stored options, so an update never runs it.
       update: [
         { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
-        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "puts the runtime back if it is missing; no-op otherwise" },
+        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "puts the runtime back if it is missing, and turns it back on if you had disabled it" },
         { where: "shell", run: "claude plugin update skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven@gaia-skill-heaven"], effect: "updates the runtime and keeps its stored options" }
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes the plugin" }]
@@ -214,7 +214,7 @@ var HARNESS_PATHS = [
       ],
       update: [
         { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
-        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "puts the console back if it is missing; no-op otherwise" },
+        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "puts the console back if it is missing, and turns it back on if you had disabled it" },
         { where: "shell", run: "claude plugin update skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven-console@gaia-skill-heaven"], effect: "updates the console and keeps its stored options" }
       ],
       // Not `uninstall`, and no `install` first: after Core is staged the console is no longer listed.
@@ -602,8 +602,9 @@ function checkpoint(home, receipt) {
   for (let i = t.completed.length; i < steps.length; i++) {
     t.pending = stepIdentity(steps[i]);
     saveReceipt(home, receipt);
+    const h = HARNESS_PATHS.find((h2) => h2.id === receipt.harness);
     try {
-      runStep(HARNESS_PATHS.find((h) => h.id === receipt.harness), steps[i], pathsFor(home));
+      (t.operation === "remove" ? removeStep : runStep)(h, steps[i], pathsFor(home));
     } catch (e) {
       delete t.pending;
       saveReceipt(home, receipt);
@@ -702,6 +703,15 @@ function runStep(h, step2, paths) {
     if (!alreadyDone(h, step2)) throw e;
   }
 }
+var unconfirmed = [];
+function removeStep(h, step2, paths) {
+  try {
+    runStep(h, step2, paths);
+  } catch (e) {
+    if (h.marketplace) throw e;
+    unconfirmed.push(step2.argv.map((a) => quote(renderRun(a, paths))).join(" "));
+  }
+}
 function quote(value) {
   if (/^[A-Za-z0-9_@%+=:,./#-]+$/.test(value)) return value;
   return `'${value.replaceAll("'", process.platform === "win32" ? "''" : "'\\''")}'`;
@@ -776,13 +786,7 @@ function abandon(h, receipt, paths) {
   for (const piece2 of ["console", "core"]) {
     if (!pieces.has(piece2)) continue;
     for (const s of (piece2 === "core" ? h.core : h.consolePiece).remove) {
-      const step2 = { ...s, piece: piece2 };
-      try {
-        runStep(h, step2, paths);
-      } catch (e) {
-        if (h.marketplace || !onPath(h.bin)) throw e;
-        console.error(`Could not confirm removal. If ${h.name} still lists it, run: ${s.argv.map((a) => quote(renderRun(a, paths))).join(" ")}`);
-      }
+      removeStep(h, { ...s, piece: piece2 }, paths);
     }
   }
 }
@@ -794,6 +798,7 @@ function required(path) {
 }
 function uninstallScripts(next) {
   writeFileSync(join(next, "uninstall.sh"), `#!/bin/sh
+# skill-heaven-uninstaller/1
 set -eu
 ROOT=$(CDPATH= cd -P "$(dirname "$0")" && pwd)
 [ -f "$ROOT/${MARKER}" ] && [ -f "$ROOT/marketplace/plugins/skill-heaven/plugin.json" ] || { printf '%s\\n' 'refusing to remove unverified directory' >&2; exit 1; }
@@ -807,6 +812,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Uninstall failed' }
 }
 function install(o) {
   const paths = pathsFor(o.home);
+  unconfirmed = [];
   if (o.printPath) {
     console.log(paths.pluginDir);
     return;
@@ -873,6 +879,11 @@ ${paths2.marketplaceDir}`);
     }
     rmSync(o.home, { recursive: true, force: true });
     console.log(`Removed the local Skill Heaven Agent Plugin artifact from ${o.home}`);
+    if (unconfirmed.length) {
+      const name = HARNESS_PATHS.find((h2) => h2.id === previous.harness).name;
+      throw new Error(`could not confirm that ${name} removed what these commands remove. If ${name} still lists it, run:
+  ${unconfirmed.join("\n  ")}`);
+    }
     console.log(previous?.registered || abandoning ? "Installer-managed host registrations were removed. Other client-managed copies are untouched." : "Client-managed plugin copies and registrations were not removed.");
     return;
   }

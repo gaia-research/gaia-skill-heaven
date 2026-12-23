@@ -115,7 +115,8 @@ function checkpoint(home: string, receipt: Receipt): void {
     // A process interruption or failed post-success write cannot be mistaken
     // for a known failure. Such an ambiguous step requires manual recovery.
     t.pending = stepIdentity(steps[i]!); saveReceipt(home, receipt);
-    try { runStep(HARNESS_PATHS.find(h => h.id === receipt.harness)!, steps[i]!, pathsFor(home)); }
+    const h = HARNESS_PATHS.find(h => h.id === receipt.harness)!;
+    try { (t.operation === "remove" ? removeStep : runStep)(h, steps[i]!, pathsFor(home)); }
     catch (e) { delete t.pending; saveReceipt(home, receipt); throw e; }
     t.completed.push(t.pending); delete t.pending;
     saveReceipt(home, receipt);
@@ -205,6 +206,19 @@ function runStep(h: HarnessPath, step: RenderedStep, paths: PlanPaths): void {
   try { executeSteps([step], paths); }
   catch (e) { if (!alreadyDone(h, step)) throw e; }
 }
+/** Manual commands for removals that could not be confirmed. Non-empty means the run must not succeed. */
+let unconfirmed: string[] = [];
+/**
+ * A removal step. A host with no plugin query cannot tell "failed" from "already gone",
+ * so a failure there is reported with its manual command and the uninstall goes on.
+ */
+function removeStep(h: HarnessPath, step: RenderedStep, paths: PlanPaths): void {
+  try { runStep(h, step, paths); }
+  catch (e) {
+    if (h.marketplace) throw e;
+    unconfirmed.push(step.argv!.map(a => quote(renderRun(a, paths))).join(" "));
+  }
+}
 function quote(value: string): string {
   if (/^[A-Za-z0-9_@%+=:,./#-]+$/.test(value)) return value;
   return `'${value.replaceAll("'", process.platform === "win32" ? "''" : "'\\''")}'`;
@@ -289,24 +303,19 @@ function abandon(h: HarnessPath, receipt: Receipt, paths: PlanPaths): void {
   for (const piece of ["console", "core"] as const) {
     if (!pieces.has(piece)) continue;
     for (const s of (piece === "core" ? h.core : h.consolePiece!).remove) {
-      const step = { ...s, piece };
-      try { runStep(h, step, paths); }
-      catch (e) {
-        // A host with no plugin query cannot say "already gone"; a missing binary can do nothing at all.
-        if (h.marketplace || !onPath(h.bin!)) throw e;
-        console.error(`Could not confirm removal. If ${h.name} still lists it, run: ${s.argv!.map(a => quote(renderRun(a, paths))).join(" ")}`);
-      }
+      removeStep(h, { ...s, piece }, paths);
     }
   }
 }
 function consoleSource(h: HarnessPath): string { return h.id === "claude" ? "skill-heaven-console" : `skill-heaven-console-${h.id}`; }
 function required(path: string): void { if (!existsSync(path) || lstatSync(path).isSymbolicLink()) throw new Error(`source archive is missing or redirects required artifact: ${path}`); }
 function uninstallScripts(next: string): void {
-  writeFileSync(join(next, "uninstall.sh"), `#!/bin/sh\nset -eu\nROOT=$(CDPATH= cd -P "$(dirname "$0")" && pwd)\n[ -f "$ROOT/${MARKER}" ] && [ -f "$ROOT/marketplace/plugins/skill-heaven/plugin.json" ] || { printf '%s\\n' 'refusing to remove unverified directory' >&2; exit 1; }\nexec node "$ROOT/install-profile.mjs" --home "$ROOT" --uninstall --register "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(next, "uninstall.sh"), `#!/bin/sh\n# skill-heaven-uninstaller/1\nset -eu\nROOT=$(CDPATH= cd -P "$(dirname "$0")" && pwd)\n[ -f "$ROOT/${MARKER}" ] && [ -f "$ROOT/marketplace/plugins/skill-heaven/plugin.json" ] || { printf '%s\\n' 'refusing to remove unverified directory' >&2; exit 1; }\nexec node "$ROOT/install-profile.mjs" --home "$ROOT" --uninstall --register "$@"\n`, { mode: 0o755 });
   writeFileSync(join(next, "uninstall.ps1"), `$ErrorActionPreference = 'Stop'\nif (-not (Test-Path (Join-Path $PSScriptRoot '${MARKER}')) -or -not (Test-Path (Join-Path $PSScriptRoot 'marketplace/plugins/skill-heaven/plugin.json'))) { throw 'refusing to remove unverified directory' }\n& node (Join-Path $PSScriptRoot 'install-profile.mjs') --home $PSScriptRoot --uninstall --register @args\nif ($LASTEXITCODE -ne 0) { throw 'Uninstall failed' }\n`);
 }
 export function install(o: Options): void {
   const paths = pathsFor(o.home);
+  unconfirmed = [];
   if (o.printPath) { console.log(paths.pluginDir); return; }
   const read = previousAt(o.home);
   const previous = read?.receipt ?? null;
@@ -365,6 +374,10 @@ export function install(o: Options): void {
     }
     rmSync(o.home, { recursive: true, force: true });
     console.log(`Removed the local Skill Heaven Agent Plugin artifact from ${o.home}`);
+    if (unconfirmed.length) {
+      const name = HARNESS_PATHS.find(h => h.id === previous!.harness)!.name;
+      throw new Error(`could not confirm that ${name} removed what these commands remove. If ${name} still lists it, run:\n  ${unconfirmed.join("\n  ")}`);
+    }
     console.log(previous?.registered || abandoning ? "Installer-managed host registrations were removed. Other client-managed copies are untouched." : "Client-managed plugin copies and registrations were not removed.");
     return;
   }

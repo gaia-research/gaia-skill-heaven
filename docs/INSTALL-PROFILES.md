@@ -118,8 +118,15 @@ its `#ref` or `@ref`) comes back; reinstall the plugin from it yourself.
 
 **Unfinished operations.** A re-run finishes what the previous installer left on Claude Code. An
 unrecognised checkpoint is refused, and the message prints the uninstall command.
-`install-agent-plugin.sh --uninstall --register` (or `-Uninstall -Register`) works from any
-unfinished operation; it fetches the current uninstaller when the installed one is older.
+`install-agent-plugin.sh --uninstall --register` (or `-Uninstall -Register`) also takes an unfinished
+operation. It fetches a newer uninstaller when the installed one is older or an operation is
+unfinished, and uses the installed one when it cannot, or when the download is not newer.
+
+**When a removal cannot be confirmed.** pi, grok, hermes and agy give the installer no plugin query,
+so a failed removal (including one for a plugin you already removed) is unconfirmed: the folder is
+deleted, the manual command is printed and the uninstall exits 1. On Claude Code and Codex the
+installer asks the host; if the plugin is still listed, or the host cannot answer, the folder is kept
+and the uninstall exits 1 so it can be re-run.
 
 Windows: the PowerShell installer shares the same plan data. Native Windows runtime evidence is tracked
 separately in #94 and is **not** claimed here.

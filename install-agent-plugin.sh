@@ -30,6 +30,8 @@ for arg in "$@"; do
         'Registered Full → Core requires --register. It removes the console, except on Claude Code,' \
         'where it is turned off and stays installed so its saved options survive.' \
         'No harness binaries are installed. Launchers are a separate optional install.' \
+        '--uninstall downloads a newer uninstaller when the installed one is older or an operation' \
+        'is unfinished (needs curl and tar); otherwise, or if it cannot, it uses the installed one.' \
         'Environment: SKILL_HEAVEN_PLUGIN_HOME, SKILL_HEAVEN_PROFILE, SKILL_HEAVEN_HARNESS, SKILL_HEAVEN_REF.'
       exit 0 ;;
     *) printf '%s: unknown argument: %s\n' "$PROGRAM" "$arg" >&2; exit 1 ;;
@@ -37,6 +39,18 @@ for arg in "$@"; do
 done
 [ "$EXPECT_VALUE" -eq 0 ] || { printf '%s: missing option value\n' "$PROGRAM" >&2; exit 1; }
 if [ "$PRINT_PATH" -eq 1 ]; then printf '%s\n' "$INSTALL_HOME/marketplace/plugins/skill-heaven"; exit 0; fi
+uninstaller_revision() { sed -n 's/.*skill-heaven-uninstaller\/\([0-9][0-9]*\).*/\1/p' "$1" | head -n 1; }
+# $1 says why the newer uninstaller is not being used; the rest are this script's arguments.
+use_installed() {
+  printf '%s: %s; using the installed uninstaller.\n' "$PROGRAM" "$1" >&2
+  shift
+  if ! grep -q removeMarketplace "$INSTALL_HOME/install-profile.mjs"; then
+    printf '%s\n' 'The older uninstaller may leave the gaia-skill-heaven marketplace entry behind. To remove it:' \
+      '  claude plugin marketplace remove gaia-skill-heaven   (Claude Code)' \
+      '  codex plugin marketplace remove gaia-skill-heaven    (Codex)' >&2
+  fi
+  node "$INSTALL_HOME/install-profile.mjs" --home "$INSTALL_HOME" "$@"
+}
 if [ "$UNINSTALL" -eq 1 ]; then
   if [ ! -e "$INSTALL_HOME" ]; then printf '%s\n' "Skill Heaven Agent Plugin is not installed at $INSTALL_HOME"; exit 0; fi
   [ ! -L "$INSTALL_HOME" ] && [ -f "$INSTALL_HOME/.skill-heaven-agent-plugin-install" ] && [ -f "$INSTALL_HOME/install-profile.mjs" ] || { printf '%s: refusing to remove unverified directory: %s\n' "$PROGRAM" "$INSTALL_HOME" >&2; exit 1; }
@@ -44,8 +58,13 @@ if [ "$UNINSTALL" -eq 1 ]; then
   if grep -q removeMarketplace "$INSTALL_HOME/install-profile.mjs" && ! grep -q '"transaction"' "$INSTALL_HOME/profile.json" 2>/dev/null; then
     exec node "$INSTALL_HOME/install-profile.mjs" --home "$INSTALL_HOME" "$@"
   fi
+  command -v node >/dev/null 2>&1 || { printf '%s: missing prerequisite: node. Nothing was removed.\n' "$PROGRAM" >&2; exit 1; }
+  for tool in curl tar mktemp; do
+    command -v "$tool" >/dev/null 2>&1 || { use_installed "missing $tool, so no newer one can be fetched" "$@"; exit; }
+  done
+  [ "$(node -p 'Number(process.versions.node.split(".")[0]) >= 22')" = true ] || { use_installed 'Node is older than 22' "$@"; exit; }
 fi
-for tool in node curl tar mktemp git; do
+[ "$UNINSTALL" -eq 1 ] || for tool in node curl tar mktemp git; do
   command -v "$tool" >/dev/null 2>&1 || { printf '%s: missing prerequisite: %s. Nothing was installed.\n' "$PROGRAM" "$tool" >&2; exit 1; }
 done
 [ "$(node -p 'Number(process.versions.node.split(".")[0]) >= 22')" = true ] || { printf '%s: Node 22+ is required. Nothing was installed.\n' "$PROGRAM" >&2; exit 1; }
@@ -56,14 +75,19 @@ on_interrupt() {
   exit 130
 }
 trap on_interrupt HUP INT TERM
-[ "$QUIET" -eq 1 ] || printf '%s\n' '[1/4] Checking prerequisites...' "[2/4] Fetching Skill Heaven Agent Plugin ($SOURCE_REF) ..."
-if ! curl -fsSL "$SOURCE_ARCHIVE" -o "$WORK/source.tar.gz"; then
-  if [ "$UNINSTALL" -eq 1 ]; then
-    printf '%s: could not download the current uninstaller; using the installed one.\n' "$PROGRAM" >&2
-    node "$INSTALL_HOME/install-profile.mjs" --home "$INSTALL_HOME" "$@"; exit
-  fi
-  printf '%s: could not download source. Nothing was installed.\n' "$PROGRAM" >&2; exit 1;
+if [ "$UNINSTALL" -eq 1 ]; then
+  [ "$QUIET" -eq 1 ] || printf '%s\n' "Fetching a newer Skill Heaven uninstaller ($SOURCE_REF) ..."
+  mkdir "$WORK/source"
+  curl -fsSL "$SOURCE_ARCHIVE" -o "$WORK/source.tar.gz" &&
+    tar -xzf "$WORK/source.tar.gz" -C "$WORK/source" --strip-components=1 &&
+    [ -f "$WORK/source/scripts/install-profile.mjs" ] || { use_installed 'could not download a newer one' "$@"; exit; }
+  NEW=$(uninstaller_revision "$WORK/source/scripts/install-profile.mjs")
+  OLD=$(uninstaller_revision "$INSTALL_HOME/install-profile.mjs")
+  [ "${NEW:-0}" -gt 0 ] && [ "${NEW:-0}" -ge "${OLD:-0}" ] || { use_installed 'the downloaded one is not newer' "$@"; exit; }
+  node "$WORK/source/scripts/install-profile.mjs" --home "$INSTALL_HOME" "$@"; exit
 fi
+[ "$QUIET" -eq 1 ] || printf '%s\n' '[1/4] Checking prerequisites...' "[2/4] Fetching Skill Heaven Agent Plugin ($SOURCE_REF) ..."
+curl -fsSL "$SOURCE_ARCHIVE" -o "$WORK/source.tar.gz" || { printf '%s: could not download source. Nothing was installed.\n' "$PROGRAM" >&2; exit 1; }
 [ "$QUIET" -eq 1 ] || printf '%s\n' '[3/4] Extracting plugin archive...'
 mkdir "$WORK/source"
 tar -xzf "$WORK/source.tar.gz" -C "$WORK/source" --strip-components=1
