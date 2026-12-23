@@ -421,19 +421,29 @@ export function Front() {
       let through = 0
       parts.forEach((p, i) => {
         const r = p.getBoundingClientRect()
-        if (r.top <= h * 0.5) {
+        // a scene begins when its top reaches the middle; on a wide screen sooner after one with the type under her,
+        // before that type has pushed her off the screen
+        const early = i > 0 && aspect() >= 1 && parts[i - 1]!.matches('.cover, .scene--under')
+        if (r.top <= h * (early ? 0.74 : 0.5)) {
           at = i
-          through = (h * 0.5 - r.top) / Math.max(1, r.height)
+          through = Math.max(0, h * 0.5 - r.top) / Math.max(1, r.height)
         }
       })
-      const say = aspect() < 1 ? parts[at]?.querySelector<HTMLElement>('[data-say]') : null
-      if (say) {
+      const here = parts[at]!
+      const texts = [...here.querySelectorAll<HTMLElement>('[data-flip], .tools')]
+      const say = here.querySelector<HTMLElement>('[data-say]')
+      if (say && aspect() < 1) {
         const [, high] = picture()
-        const ends = [...parts[at]!.querySelectorAll('[data-flip]')].map((e) => e.getBoundingClientRect().bottom)
+        const ends = texts.map((e) => e.getBoundingClientRect().bottom)
         stage.current?.tide(1 - (say.getBoundingClientRect().top + (at === 0 ? 4 : -26)) / high, 1 - (Math.max(...ends) + 22) / high, at)
+      } else if (say && here.matches('.cover, .scene--under')) {
+        const gone = -(here.querySelector('.scene__pin') ?? here).getBoundingClientRect().top / h
+        stage.current?.rise(1 - (say.getBoundingClientRect().top - 26) / h, gone, at)
       } else stage.current?.tide(0, 0, at)
+      // a text belongs to its picture: the cut that takes the picture away takes the text with it
+      parts.forEach((p, i) => p.toggleAttribute('data-off', i !== at))
       // the bar takes a ground of its own while text runs under it
-      root.current?.toggleAttribute('data-under', [...root.current.querySelectorAll('main [data-flip], .foot__say')].some((e) => {
+      root.current?.toggleAttribute('data-under', texts.some((e) => {
         const r = e.getBoundingClientRect()
         return r.top < 62 && r.bottom > 6
       }))

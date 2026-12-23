@@ -174,6 +174,18 @@ describe("the line", () => {
     }
   });
 
+  it("lets the type under her carry its ground along when it leaves, and leaves the resting picture alone", async () => {
+    const { risen } = await load<{ risen(rest: number, share: number, gone: number): number }>("stage/math.ts");
+    expect(risen(0.06, 0.45, 0)).toBe(0);
+    let last = 0;
+    for (let gone = 0.005; gone < 0.6; gone += 0.005) {
+      const ground = risen(0.06, 0.45 + gone, gone);
+      expect(ground).toBeGreaterThanOrEqual(last);
+      if (gone >= 0.1) expect(ground).toBeCloseTo(0.45 + gone, 6);
+      last = ground;
+    }
+  });
+
   it("shows the painted sword only with her pictures, and draws it in code without them", () => {
     const line = code("src/front/EntropyLine.tsx");
     expect(line).toMatch(/import\.meta\.glob[^\n]+pack-v6\/line/);

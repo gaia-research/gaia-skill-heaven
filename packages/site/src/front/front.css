@@ -38,6 +38,10 @@
   color: var(--ink);
   transition: --ground 0s linear var(--flip, 0s), --ink 0s linear var(--flip, 0s), --ink-2 0s linear var(--flip, 0s), --hair 0s linear var(--flip, 0s), --veil 0s linear var(--flip, 0s), --accent 0s linear var(--flip, 0s);
 }
+/* A text belongs to its picture: the cut that takes the picture away takes the text with it. Whoever is in it with the
+   keyboard keeps it. */
+.fall [data-scene] :is([data-flip], .tools) { transition-property: --ground, --ink, --ink-2, --hair, --veil, --accent, opacity; transition-duration: 0s, 0s, 0s, 0s, 0s, 0s, 0.14s; }
+.fall [data-scene][data-off] :is([data-flip], .tools):not(:focus-within) { opacity: 0; pointer-events: none; }
 html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 /* nothing moves behind the loading screen, and nothing jumps sideways when it leaves */
 html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }

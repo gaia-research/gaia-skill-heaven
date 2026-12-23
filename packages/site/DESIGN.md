@@ -148,6 +148,11 @@ WebGL2 without a scene library (`src/front/stage/`).
 6. **The end** is the open sky behind that door: Heaven again, the word whole, the
    links of the page on the ground below. No footer in another style.
 
+A text belongs to its picture: the cut that takes the picture away takes the text
+with it, and the next one comes with the next picture. On a wide screen the type
+that stands under her (the cover, *converge*) carries its ground along as it
+leaves, and the cut comes sooner there, before it has pushed her off the screen.
+
 The bar has no ground of its own until type runs under it.
 
 ### Motion and its absence

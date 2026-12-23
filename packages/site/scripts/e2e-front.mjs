@@ -373,6 +373,37 @@ const groups = {
     await v.close()
   },
 
+  async 'from one scene to the next'() {
+    for (const [name, how] of [['wide', {}], ['phone', { size: PHONE, touch: true }]]) {
+      const v = await visit(how)
+      await v.enter()
+      const [end, high] = await v.page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, innerHeight])
+      const wrong = []
+      for (let y = 0; y <= end; y += high * 0.17) {
+        await v.page.evaluate((to) => window.scrollTo({ top: to, behavior: 'instant' }), y)
+        // what is on the screen although its picture is not, and what is missing although it is; a cut takes a moment
+        const strays = () => v.page.evaluate(() => {
+          const at = document.querySelector('.fall').dataset.at
+          return [...document.querySelectorAll('.fall [data-scene] :is([data-flip], .tools)')].filter((e) => {
+            const r = e.getBoundingClientRect()
+            if (r.bottom < 0 || r.top > innerHeight) return false
+            const seen = Number(getComputedStyle(e).opacity)
+            return e.closest('[data-scene]').id === at ? seen < 0.95 : seen > 0.05
+          }).map((e) => `${Math.round(scrollY)} at ${at}: ${e.closest('[data-scene]').id}`)
+        })
+        let left = []
+        for (let i = 0; i < 24; i++) {
+          await v.page.waitForTimeout(130)
+          left = await strays()
+          if (!left.length) break
+        }
+        wrong.push(...left)
+      }
+      ok(`${name}: every text comes and goes with its picture`, wrong.length === 0, wrong.slice(0, 6))
+      await v.close()
+    }
+  },
+
   async 'a stroke across her'() {
     const v = await visit()
     await v.enter()

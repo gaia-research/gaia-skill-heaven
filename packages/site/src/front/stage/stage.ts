@@ -2,7 +2,7 @@ import type { RungId, SurfaceId } from '../../product'
 import { BLUR_FS, BRIGHT_FS, FIGURE_FS, FIGURE_VS, FINAL_FS, FULL_VS, GROUND_FS, RIFT_FS, SLASH_FS } from './glsl'
 import { copy, drop, program, target, texture, upload, type GL, type Program, type Target } from './gl'
 import { FLOATS, Glass, PILLARS, fillShot } from './glass'
-import { approach, clamp, cross, ground, lerp, normalize, outQuart, smooth, springStep, sub, type Quat, type Vec3 } from './math'
+import { approach, clamp, cross, ground, lerp, normalize, outQuart, risen, smooth, springStep, sub, type Quat, type Vec3 } from './math'
 import { Reel, type ReelData } from './reel'
 import { MAX_PIECES, Pile, Room, wordPlace, type Air, type Sweep, type Word } from './room'
 import { STAGE, add, dot, lineOf, mixCamera, onto, project, restCamera, rotate, sees, type Camera, type Place } from './space'
@@ -769,6 +769,11 @@ export class Stage {
     back.scene = scene
   }
 
+  /** The same on a wide screen, for the type that stands under her (see `risen` in math.ts). */
+  rise(share: number, gone: number, scene = 0): void {
+    this.tide(risen(this.want.scrim, share, gone), 0, scene)
+  }
+
   /** Somebody reaches for the door: it opens a little further. */
   ajar(on: boolean): void {
     this.gap.want = on ? 1 : 0
@@ -1339,7 +1344,8 @@ export class Stage {
     // a shot fills the whole picture; the ground for the type comes back as it lands
     const type = this.shot ? this.landing() : 1
     f.f('uScrim', Math.max(v.scrim, this.tideAt) * type)
-    f.f('uScrimRest', v.scrim * type)
+    // once she is below the text the ground keeps to the strip the page stands on
+    f.f('uScrimRest', lerp(v.scrim, Math.min(v.scrim, 0.12), this.back.open) * type)
     f.f('uScrimOpen', this.back.open)
     f.f('uScrimEnd', this.back.end * type)
     f.f('uLift', (this.back.low + this.back.slip) * type)
