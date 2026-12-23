@@ -2,7 +2,6 @@
 name: skill-heaven-runtime-skill-zero
 description: Report the zero cut — temporary automatic skills are cut, and `all` cuts every skill summon.
 disable-model-invocation: true
-user-invocable: false
 ---
 
 # Skill Zero — reference for the floor
@@ -10,7 +9,8 @@ user-invocable: false
 The user selected the `zero` rung. A session sits at exactly one rung.
 
 In Codex people type these commands as `$skill-heaven:<name>`, for example
-`$skill-heaven:skill-zero`; a leading `/` is refused there.
+`$skill-heaven:skill-zero`; a leading `/` is refused there. In Hermes and
+Antigravity they need the plugin name: `/skill-heaven:skill-zero`.
 
 ```text
 zero · low · med · high · xhigh · max · ultra

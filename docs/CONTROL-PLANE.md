@@ -329,7 +329,7 @@ keep small   /skill-zero cuts temporary skills · claude-zero --level zero start
 ```
 
 Controls are **pre-fills, never silent writes**: *Choose a rung* fills
-`/skill-heaven:skill-heaven low` etc.; *Cut* fills `/skill-heaven:skill-zero` (Claude Code 2.1.294 refuses the bare spellings, §10); *Start clean* copies
+`/skill-heaven:skill-heaven low` etc.; *Cut* fills `/skill-heaven:skill-zero` (the bare spellings skip the stored-cut report, §10); *Start clean* copies
 `claude-zero --level zero`. Repo loadouts are **designed, not built** (§7).
 
 **Flow.** Agents and the skills they summoned, read-only.
@@ -458,8 +458,9 @@ and [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md).
   `text` is the raw typed text. A subagent hand-back is a `prompt.submit` with
   `origin.kind: "peer"`.
 - A bare `/skill-zero` or `/skill-hell …` resolves to the plugin's portable skill
-  (`user-invocable: false`) and is refused; `/skill-heaven:<surface>` reaches the
-  command. Every pre-fill and printed Claude command uses the qualified spelling.
+  and was refused until the skills dropped `user-invocable: false` (#366); it now
+  sends that skill's text. `/skill-heaven:<surface>` reaches the command, which also
+  reports the stored cut. Every pre-fill and printed Claude command uses it.
 - The console wrote nothing to user settings or the plugin registry. Claude Code's
   own background marketplace refresh did touch `known_marketplaces.json`.
 

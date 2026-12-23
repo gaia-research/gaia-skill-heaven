@@ -122,7 +122,7 @@ export const DOORS: DoorSpec[] = [
     manifestFile: null,
     zeroCutEnv: false,
     commands: noDoorSurface("Hermes"),
-    commandPrefix: "/",
+    commandPrefix: "/skill-heaven:",
     noStatusline: NO_STATUSLINE,
     // only the curated rung scopes HERMES_HOME; the floors are flags only
     session: { env: "HERMES_HOME", args: "curated" },

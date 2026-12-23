@@ -116,10 +116,10 @@ describe("Ultra with no campaign reported", () => {
   });
 });
 
-// Claude Code and Antigravity refuse the bare names (#357), and Codex every `/` spelling (#360),
-// so no surface may print one there.
+// Antigravity and Hermes (#368) refuse the bare names, Claude Code runs a different copy for them
+// (#357), and Codex refuses every `/` spelling (#360), so no surface may print one there.
 describe("commands are spelled the way the host accepts them", () => {
-  for (const h of HOSTS.filter((host) => ["claude", "agy", "codex"].includes(host.id))) {
+  for (const h of HOSTS.filter((host) => ["claude", "agy", "codex", "hermes"].includes(host.id))) {
     it(`${h.id}: no surface, in any state, names one of our commands in a spelling it refuses`, () => {
       const refused = h.id === "codex"
         ? /(?<![\w:/.-])\/(?:skill-heaven:)?(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w-]).{0,40}/g

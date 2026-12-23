@@ -2,7 +2,6 @@
 name: skill-heaven-runtime-skill-ultra
 description: Report the ultra crown rung, where the caller chooses convergence or exploration and a depth per gap.
 disable-model-invocation: true
-user-invocable: false
 ---
 
 # Skill Ultra — reference for the crown rung
@@ -11,7 +10,8 @@ The user selected `ultra`, the crown rung of the one line. Ultra is not a
 separate ladder. A session sits at exactly one rung.
 
 In Codex people type these commands as `$skill-heaven:<name>`, for example
-`$skill-heaven:skill-zero`; a leading `/` is refused there.
+`$skill-heaven:skill-zero`; a leading `/` is refused there. In Hermes and
+Antigravity they need the plugin name: `/skill-heaven:skill-zero`.
 
 ```text
 zero · low · med · high · xhigh · max · ultra
