@@ -147,10 +147,12 @@ CI run: [51440035490](https://github.com/gaia-research/gaia-skill-heaven/actions
 | Codex | `skill-zero` renamed; `skill-hell` cut in half | those two |
 | Grok | `user-invocable: false` on `summon` (#366); `skill-hell` cut in half | those two |
 
-**Found:** `pi -p "/summon rust review"` sends no model request and exits 0. `--mode json` does
-the same. `-p "/skill:summon"` and plain text do reach the model, and so does `/summon` over
-`--mode rpc`. The adapter's command handler does not await `sendUserMessage`, so print mode likely
-ends before the message is sent (inferred). Not fixed here.
+**Found, then fixed (#371):** `pi -p "/summon rust review"` and `--mode json` sent no model
+request and exited 0. After the fix, at head `b47997f`
+([run 51447408615](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51447408615)),
+all five commands sent their text and printed the reply in `-p` and `--mode json`, with skills on
+and with `--no-skills`, on Linux, Windows and macOS. The summon server started on Codex and Grok on
+all three. A copy without `mcp/skill-summon.mjs` failed that check (Linux only).
 
 **What the check proves:** CI installs from the same checkout it reads the expected text from.
 So it shows that each program delivers the installed text, not that the text is right.
