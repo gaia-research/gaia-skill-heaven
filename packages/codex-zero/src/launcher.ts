@@ -5,7 +5,7 @@
 // into that disposable home. It never edits shared state or the compiled argv.
 
 import { spawnSync } from "node:child_process";
-import { realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   compile,
@@ -108,6 +108,9 @@ function shellQuote(value: string): string {
 
 function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
   const requestPath = join(home, ".skill-list-request.jsonl");
+  // The plan only creates CODEX_HOME when it has something to copy into it: a
+  // user with no ~/.codex/auth.json and no curated skill would have none.
+  mkdirSync(home, { recursive: true });
   const request = [
     {
       method: "initialize",
