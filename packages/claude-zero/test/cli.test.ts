@@ -720,7 +720,7 @@ describe("refusal honesty (KC6)", () => {
     // the same fact through `notes`, checked below without spawning anything.
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.ts"), "utf-8");
     const noteRefIdx = src.indexOf("process.stderr.write(`${CURATED_DOOR_ABSENCE_NOTE}");
-    const spawnIdx = src.indexOf("= launch();");
+    const spawnIdx = src.indexOf("yield launch");
     expect(noteRefIdx).toBeGreaterThan(-1);
     expect(spawnIdx).toBeGreaterThan(-1);
     expect(noteRefIdx, "disclosure must be printed before claude could spawn").toBeLessThan(spawnIdx);

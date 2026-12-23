@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } fro
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { CompileResult, FsOp } from "./compile.js";
-import { holdSignals } from "./signals.js";
+import { holdSignals, type Steps } from "./signals.js";
 import { prepareHarness, spawnHarnessSync } from "./spawn.js";
 
 export interface ExecResult {
@@ -44,7 +44,7 @@ export function materialize(fsPlan: FsOp[], session: string): void {
 }
 
 /** Steps for `runSteps`, which lets node deliver a signal at each yield. */
-export function* execSteps(compiled: CompileResult, opts: { keepTemp?: boolean } = {}): Generator<void, ExecResult> {
+export function* execSteps(compiled: CompileResult, opts: { keepTemp?: boolean } = {}): Steps<ExecResult> {
   if (compiled.execSupport !== "exec") {
     throw new Error(
       `${compiled.command}: compiled as a recipe (cells not verified for live exec) — use --print`,
@@ -77,7 +77,7 @@ export function* execSteps(compiled: CompileResult, opts: { keepTemp?: boolean }
     const early = signals.caught();
     if (early !== null) return interrupted(early, 0);
     const t0 = Date.now();
-    const res = launch();
+    const res = (yield launch)!;
     const wallClockMs = Date.now() - t0;
     // The output may be partial, whoever got the signal (an out-of-memory kill hits
     // only the harness), so it is never recorded. With `error` set, node itself
