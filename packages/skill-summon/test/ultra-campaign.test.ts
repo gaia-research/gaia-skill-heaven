@@ -169,6 +169,28 @@ describe("Skill Ultra campaign tool", () => {
     expect(bad.isError === true || /needs a rung|Invalid/i.test(text(bad))).toBe(true);
   });
 
+  it("a plan with several gaps gets one refusal naming all of them, and records nothing (#350)", async () => {
+    const { call } = await connect();
+    const { rung: _rung, ...noRung } = PLAN_ARGS.phases[0]!;
+    const { recoverLimit: _a, reopenLimit: _b, sessionRetention: _c, acceptanceCommands: _d, ...rest } = PLAN_ARGS;
+    const r = await call({ ...rest, strategy: "", phases: [noRung, { ...noRung, queries: [] }] });
+    expect(r.isError).toBe(true);
+    const body = text(r);
+    expect(body.split("\n")[0]).toBe("Ultra · no campaign");
+    expect(body.match(/^- .*$/gm)!.map((l) => l.slice(2, 40))).toEqual([
+      "plan needs strategy: how the campaign r",
+      "Phase 2 needs at least one reconnaissan",
+      "Phases 1, 2 each need a rung: low or m",
+      "plan needs recoverLimit, a whole number",
+      "plan needs reopenLimit, a whole number ",
+      "plan needs sessionRetention, a whole nu",
+      "plan needs acceptanceCommands: the chec",
+    ].map((l) => l.slice(0, 38)));
+    await expect(access(path.join(session.root, "campaign", "plan.json"))).rejects.toThrow();
+    // Filling the gaps is enough: the next call is accepted.
+    expect((await call(PLAN_ARGS)).isError).not.toBe(true);
+  });
+
   it("a chosen skill must come from reconnaissance; a human-led pick is marked so in the plan", async () => {
     const { call } = await connect();
     const invented = await call({ ...PLAN_ARGS, phases: [{ ...PLAN_ARGS.phases[0], skills: ["someone/invented"] }] });
