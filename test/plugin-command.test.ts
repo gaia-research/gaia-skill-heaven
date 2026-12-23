@@ -454,7 +454,7 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
   it("every command file tells the model which spelling to give a person in Claude Code (#357)", () => {
     for (const file of readdirSync(join(PLUGIN, "commands"))) {
       const text = readFileSync(join(PLUGIN, "commands", file), "utf-8").replace(/\s+/g, " ");
-      expect(text, file).toContain("In Claude Code and Antigravity people type these commands with a prefix, for example `/skill-heaven:skill-zero`");
+      expect(text, file).toContain("In Claude Code, Antigravity and Hermes people type these commands with a prefix, for example `/skill-heaven:skill-zero`");
     }
   });
 

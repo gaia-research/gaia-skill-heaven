@@ -74,7 +74,7 @@ The clients pinned in the compatibility probe use these registration commands:
 /plugin install skill-heaven@gaia-skill-heaven
 ```
 
-Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. There is no second engine or sibling repository.
+Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. Type them as `/skill-heaven:summon` in Claude Code, Antigravity and Hermes, and as `$skill-heaven:summon` in Codex. There is no second engine or sibling repository.
 
 #### Optional — the console for Claude Code (preview)
 
@@ -224,7 +224,7 @@ Pick how clean you want the *launch* to be with `--level`:
 | `low` | Clean, then only the skills you name with `--skill` |
 | `med` · `native` | Your normal, untouched harness |
 
-The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra`. Claude Code and Antigravity need the prefix (`/skill-heaven:skill-hell`) and Codex a mention (`$skill-heaven:skill-hell`). `claude-zero` adds both commands at `zero`, and `pi-zero` adds `/skill-hell`; for anything else, `/skill-ultra` in `pi-zero` included, install the plugin and start the harness itself. `--level high` tells you which applies.
+The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra`. Claude Code, Antigravity and Hermes need the prefix (`/skill-heaven:skill-hell`) and Codex a mention (`$skill-heaven:skill-hell`). `claude-zero` adds both commands at `zero`, and `pi-zero` adds `/skill-hell`; for anything else, `/skill-ultra` in `pi-zero` included, install the plugin and start the harness itself. `--level high` tells you which applies.
 
 ```bash
 # start clean, then admit exactly one skill

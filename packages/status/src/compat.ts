@@ -190,7 +190,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusNote:
       "The optional console (preview) stays dormant until you use Skill Heaven in a session, then adds a status entry beside yours — it never replaces your statusLine. Probed live in the terminal on 2.1.294; its desktop paint is not probed.",
     launcher: "claude-zero",
-    // 2.1.294 refuses a bare /summon: it resolves to the portable skill, which is user-invocable: false.
+    // The qualified name reaches commands/summon.md; a bare /summon runs the portable skill instead.
     firstRun: "/skill-heaven:summon <what you need>",
     console: {
       kind: "pane",
@@ -368,7 +368,8 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Hermes has no stable public status contribution. Receipts print in the transcript.",
     launcher: "hermes-zero",
-    firstRun: "/summon <what you need>",
+    // Hermes answers a bare /summon with "Unknown command" (#368).
+    firstRun: "/skill-heaven:summon <what you need>",
   },
   {
     id: "agy",

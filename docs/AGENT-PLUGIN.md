@@ -420,7 +420,7 @@ static checks. PR #187 ran the logged-in cells locally (macOS, Herdr panes):
 
 | Client | Version | Result | Evidence |
 |---|---|---|---|
-| Claude Code | 2.1.294 | plugin + console live in the terminal. A bare `/skill-zero` is refused; `/skill-heaven:<surface>` works | [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md) |
+| Claude Code | 2.1.294 | plugin + console live in the terminal. A bare `/skill-zero` was refused until #366; `/skill-heaven:<surface>` works | [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md) |
 | Codex | 0.161.0 | plugin added, summon call completed | same |
 | Pi | 1.0.4 | adapter correct and kept; `skill-zero` frontmatter fixed | [`dev.skill-heaven.pi/PROBE.md`](../plugins/skill-heaven/dev.skill-heaven.pi/PROBE.md) |
 | Grok | 1.0.46 | install + details only (not signed in here) | [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md) |

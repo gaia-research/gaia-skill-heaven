@@ -541,7 +541,7 @@ function adapterPath(id) {
     kind: pi ? "extension-ui" : "command-backed",
     mechanism: pi ? "Separate Pi 1.1+ extension: one compact owned status line and explicit, bounded ctx.ui.custom pane; Escape/q dismiss. Diagnostics require inspect. /lens drafts a preview handoff; /heaven fill prefills only, a human submits through normal tool approval." : `${agy ? "Provisional Console runtime: installed-carrier invocation and native Core preview/session binding are unverified (#206). " : ""}${report}; one canonical renderConsoleText report, no fake HUD or status configuration rewrite.`,
     command,
-    commandPrefix: agy ? "skill-heaven:" : "",
+    commandPrefix: agy || hermes ? "skill-heaven:" : "",
     ...id === "codex" ? { commandMention: "$skill-heaven:" } : {},
     surfaces: {
       status: pi ? { level: "native", via: "ctx.ui.setStatus(skill-heaven-console)", note: "Appends an owned entry; does not replace the footer." } : degraded(report, "Report only, not a persistent status contribution."),
@@ -621,7 +621,7 @@ var HARNESS_PATHS = [
     statusIntegration: "APPEND",
     statusNote: "The optional console (preview) stays dormant until you use Skill Heaven in a session, then adds a status entry beside yours \u2014 it never replaces your statusLine. Probed live in the terminal on 2.1.294; its desktop paint is not probed.",
     launcher: "claude-zero",
-    // 2.1.294 refuses a bare /summon: it resolves to the portable skill, which is user-invocable: false.
+    // The qualified name reaches commands/summon.md; a bare /summon runs the portable skill instead.
     firstRun: "/skill-heaven:summon <what you need>",
     console: {
       kind: "pane",
@@ -794,7 +794,8 @@ var HARNESS_PATHS = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Hermes has no stable public status contribution. Receipts print in the transcript.",
     launcher: "hermes-zero",
-    firstRun: "/summon <what you need>"
+    // Hermes answers a bare /summon with "Unknown command" (#368).
+    firstRun: "/skill-heaven:summon <what you need>"
   },
   {
     id: "agy",

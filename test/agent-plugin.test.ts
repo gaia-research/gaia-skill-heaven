@@ -59,7 +59,7 @@ describe("Agent Plugins 1.0.0 package", () => {
     expect(existsSync(path)).toBe(true);
     const source = readFileSync(path, "utf8");
     expect(source).toMatch(new RegExp(`^---\\nname: ${surface}\\n`));
-    expect(source).toMatch(/\ndescription: .+\ndisable-model-invocation: true\nuser-invocable: false\n---\n/);
+    expect(source).toMatch(/\ndescription: .+\ndisable-model-invocation: true\n---\n/);
   });
 
   // Pi 1.0.4 parses frontmatter as strict YAML and silently drops a skill whose
@@ -77,14 +77,13 @@ describe("Agent Plugins 1.0.0 package", () => {
     }
   });
 
-  // Claude discovers both skills/<x>/SKILL.md and commands/<x>.md and lists
-  // each one as a separate `/skill-heaven:<x>` row. `user-invocable: false`
-  // (with model invocation already off) drops the portable twin from Claude, so
-  // the command is the only entry. Codex and Pi ignore the key.
-  it.each(SURFACES)("keeps exactly one Claude slash entry for %s", (surface) => {
+  // Grok refuses a typed command whose skill says `user-invocable: false`, even
+  // with commands/<x>.md beside it (#366). Claude Code needed the key against
+  // doubled menu rows; 2.1.352 and later list each surface once without it.
+  it.each(SURFACES)("leaves %s typeable on Grok, and shipped as a Claude command", (surface) => {
     expect(existsSync(join(PLUGIN, "commands", `${surface}.md`))).toBe(true);
     const source = readFileSync(join(PLUGIN, "skills", surface, "SKILL.md"), "utf8");
-    expect(source).toMatch(/\nuser-invocable: false\n/);
+    expect(source).not.toMatch(/user-invocable/);
   });
 
   it("keeps Codex compatibility thin and rooted in the same bundled server", () => {
@@ -145,7 +144,7 @@ describe("Agent Plugins 1.0.0 package", () => {
     const copy = readFileSync(join(PLUGIN, "dev.skill-heaven.pi", "skills", surface, "SKILL.md"), "utf8");
     expect(copy).toBe(canonical.replace(`---\nname: ${surface}\n`, `---\nname: skill-heaven-runtime-${surface}\n`));
     expect(copy.split("\n---\n").slice(1).join("\n---\n")).toBe(canonical.split("\n---\n").slice(1).join("\n---\n"));
-    expect(copy).toContain("\ndisable-model-invocation: true\nuser-invocable: false\n");
+    expect(copy).toContain("\ndisable-model-invocation: true\n---\n");
     expect(readdirSync(join(PLUGIN, "dev.skill-heaven.pi", "skills", surface))).toEqual(["SKILL.md"]);
   });
 

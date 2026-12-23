@@ -676,10 +676,10 @@ export declare function summonableName(skill: {
 } | undefined): string | null;
 /**
  * The spelling of a Skill Heaven command this host accepts, for a pre-fill or a
- * printed instruction. Observed on Claude Code 2.1.294 and Antigravity 1.3.1: a
- * bare `/skill-zero` is not a command there (Claude: the portable skill is
- * `user-invocable: false`; Antigravity: plugin skills are namespaced), while
- * the plugin-qualified `/skill-heaven:skill-zero` reaches it. Always the one
+ * printed instruction. Antigravity 1.3.1 namespaces plugin skills, so a bare
+ * `/skill-zero` is not a command there. Claude Code runs the portable skill for
+ * the bare name and the command, which also reports the stored cut, for the
+ * plugin-qualified `/skill-heaven:skill-zero`. Always the one
  * plugin's own name: a look-alike `other:summon` is never produced.
  */
 export declare function qualifyCommand(text: string, prefix?: "" | "skill-heaven:"): string;

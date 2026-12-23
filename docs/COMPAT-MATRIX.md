@@ -139,6 +139,9 @@ listing `--dangerously-skip-permissions`. For grok, `--no-subagents`, `--no-plan
 `--disable-web-search` are listed in `grok --help`, but **`--no-memory` was not listed in
 1.0.77 `--help`** (checked on the pin at the time; `1.0.116` passes the same four-flag check); the parser accepts it (and rejects an unknown flag, used as a negative
 control), so the check reports it as "unlisted in --help but accepted by the parser".
+For grok the script also installs the plugin and types `/summon`, `/skill-zero`, `/skill-heaven`,
+`/skill-hell` and `/skill-ultra`, and requires each skill's text to reach a local stand-in for the
+model (structural, #366). No real model answers.
 
 Caveats, stated rather than hidden:
 

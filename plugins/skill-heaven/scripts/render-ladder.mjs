@@ -380,8 +380,8 @@ const SESSION_RUNG_NOTE = "   A session sits at exactly one rung.";
 // A quoted string (matched first, so it is skipped), or one of our commands by its bare name.
 const COMMAND_NAMES = /"(?:[^"\\]|\\.)*"|(?<![\w:/.-])\/(?=(?:summon|skill-(?:zero|heaven|hell|ultra))\b(?!:))/g;
 
-/** Our commands as the host accepts them (#357). Claude Code refuses the bare names: they
- * resolve to the portable skills, which only the model may invoke (PROBE.md). It sets
+/** Our commands as the host accepts them (#357). In Claude Code a bare name runs the
+ * portable skill, which cannot report the stored cut (PROBE.md). Claude Code sets
  * CLAUDECODE=1 for a command's shell block. Quoted text is the user's own and stays as typed.
  * @param {string} text @param {NodeJS.ProcessEnv} env */
 function spellCommands(text, env) {

@@ -27,7 +27,7 @@ export const LIVE_RUNGS: LiveRungs = {
   door: "hermes-zero",
   harness: "Hermes",
   cli: "hermes",
-  prefix: "/",
+  prefix: "/skill-heaven:", // Hermes answers a bare name with "Unknown command" (#368)
   adds: [],
   at: [],
 };
