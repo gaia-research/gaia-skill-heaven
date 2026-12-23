@@ -76,6 +76,24 @@ describe.skipIf(process.platform === "win32")("skill-zero when interrupted (#344
     }
   }, 30_000);
 
+  it.each(SIGNALS)("passes on a signal that only it got, waits for the harness, then exits (%s, #352)", async (signal, code) => {
+    const run = start([]);
+    try {
+      await until("the harness to start", () => existsSync(join(root, "ready")));
+      process.kill(run.child.pid!, signal);
+      const r = await run.done;
+      expect(r.code, r.stderr).toBe(code);
+      expect(existsSync(join(root, "termed"))).toBe(true);
+      expect(sessions()).toEqual([]);
+    } finally {
+      try {
+        process.kill(-run.child.pid!, "SIGKILL");
+      } catch {
+        // the group has already exited
+      }
+    }
+  }, 30_000);
+
   it.each(SIGNALS)("does not start the harness when signalled first (%s)", async (signal, code) => {
     const hook = join(root, "hook.mjs");
     writeFileSync(

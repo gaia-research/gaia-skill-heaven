@@ -134,7 +134,7 @@ existing door rather than starting fresh — pick by mechanism class, not alphab
 ```
 packages/<name>-heaven/
   package.json          name, bin entry, launch script
-  bin/<name>-heaven.mjs  tsx shim
+  bin/<name>-heaven.mjs  shim over skill-zero/run-cli
   src/launcher.ts       planLaunch()
   src/cli.ts            flag parsing, --print, exec
   PROBE.md              the evidence
@@ -205,6 +205,9 @@ there is no per-door test to copy.
   if `signals.caught()` is set, and run it from the entry point with `runSteps()`. Node
   delivers a signal only when the event loop turns, so without this a Ctrl-C during startup
   is lost and the harness starts anyway (`signal-before-launch`). Copy an existing door.
+- Start the harness with `(yield launch)`, not `launch()`, and the CLI with `runCli()` from
+  `skill-zero/run-cli`. Otherwise `kill <launcher>` leaves the harness running
+  (`signal-to-launcher-only`).
 - Create every session dir your pre-launch code writes into. Do not rely on a
   `copyFileIfExists` step to create it (`absent-user-config-launches`).
 - Regenerate the matrix:

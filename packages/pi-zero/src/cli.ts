@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
 import { planLaunch, resolveLevelAlias } from "./launcher.js";
 
 const PROFILE_ENV = "PI_ZERO_PROFILE";
@@ -116,8 +116,8 @@ function helpText(): string {
   ].join("\n");
 }
 
-/** The launch, yielding once just before the harness starts so a pending signal can be seen. */
-function* steps(argv: string[]): Generator<void, number> {
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
 
   if (args.help) {
@@ -261,7 +261,7 @@ function* steps(argv: string[]): Generator<void, number> {
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const r = launch();
+    const r = (yield launch)!;
     if (r.error) {
       const err = r.error as NodeJS.ErrnoException;
       if (err.code === "ENOENT") {
@@ -271,7 +271,7 @@ function* steps(argv: string[]): Generator<void, number> {
       process.stderr.write(`pi-zero: failed to launch pi: ${err.message}\n`);
       return 1;
     }
-    return r.status ?? 1;
+    return harnessStatus(r);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
     signals.release();
