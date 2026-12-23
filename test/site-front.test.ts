@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AUTHORITY_PHRASES } from "../plugins/skill-heaven/scripts/render-ladder.mjs";
 import { RUNGS, RUNG_BAND } from "../packages/site/src/product.js";
 
@@ -32,6 +32,17 @@ type Run = {
   advance(dt: number): void;
   addLoop(s: Surface, data: object, rest?: object): void;
   dispose(): void;
+  readonly running: boolean;
+  shot: unknown;
+  view: { x: number; y: number; h: number };
+  word: { text: string; shown: number };
+  back: { slip: number; low: number };
+  start(): void;
+  hush(on: boolean): void;
+  pose(): void;
+  draw(): void;
+  frame(view: object, now?: boolean): void;
+  tide(share: number, free?: number, scene?: number): void;
 };
 const stage = await load<{
   CUT: Record<string, number>;
@@ -271,6 +282,37 @@ describe("the cut", () => {
         for (let i = 0; i < 180; i++) s.advance(1 / 60);
         expect([s.surface, s.rung], `${last} after ${gap} s`).toEqual([...last]);
       }
+    }
+  });
+
+  it("with less motion draws one finished picture per change, and never runs by itself", () => {
+    const frames: unknown[] = [];
+    vi.stubGlobal("requestAnimationFrame", (f: unknown) => frames.push(f));
+    vi.stubGlobal("cancelAnimationFrame", nothing);
+    try {
+      const s: Run = new stage.Stage(canvas(), {});
+      let drawn = 0;
+      s.draw = () => void (drawn += 1);
+      s.resize(390, 844, 1);
+      s.hush(true);
+      s.start();
+      expect(s.running).toBe(false);
+      s.frame({ x: 0.3, y: 0.4, h: 0.8, word: "ULTRA", scrim: 0.12 });
+      s.go("ultra", "ultra");
+      s.tide(1.2, 0.5, 4);
+      s.pose();
+      // nothing is left on its way: state, frame, word and the place below the text are already the final ones
+      expect([s.surface, s.rung, s.turn, s.shot]).toEqual(["ultra", "ultra", null, null]);
+      expect([s.view.x, s.view.y, s.view.h, s.word.text, s.word.shown]).toEqual([0.3, 0.4, 0.8, "ULTRA", 1]);
+      expect([s.back.slip, s.back.low]).toEqual([0, 0.5]);
+      expect(drawn).toBe(1);
+      expect(frames).toEqual([]);
+      // and a stage that runs is left alone
+      s.hush(false);
+      s.pose();
+      expect(drawn).toBe(1);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 
@@ -550,11 +592,16 @@ describe("the footage", () => {
 });
 
 describe("what a visit costs and who it serves", () => {
-  it("starts no engine and no footage for a visitor who asks for less motion", () => {
+  it("runs nothing and fetches no footage for a visitor who asks for less motion", () => {
     const front = code("src/front/Front.tsx");
+    const pack = code("src/front/pack.ts");
     expect(front).toMatch(/useState<FrontMode>\(\(\) => \(wantsStill\(\) \? 'still' : 'live'\)\)/);
-    expect(front).toMatch(/if \(mode !== 'live' \|\| !host\) return undefined/);
+    expect(front).toMatch(/const calm = mode === 'still'/);
+    expect(front).toMatch(/s\.hush\(calm\)/);
     expect(front).toMatch(/useVisit\(mode === 'live'/);
+    // what such a visitor is given: a picture, its glass, and her eyes where a scene rests on them
+    const calm = pack.slice(pack.indexOf("export async function loadStill"), pack.indexOf("const missing = new Set"));
+    expect(calm).not.toMatch(/reel\(|loops|moves|her\b/);
     expect(site("src/front/front.css")).toMatch(/@media \(prefers-reduced-motion: reduce\)[^]*animation: none !important/);
   });
 

@@ -12,7 +12,7 @@ import logo from '../assets/brand/skill-heaven-mark.webp'
 import { EntropyLine } from './EntropyLine'
 import { Gateway } from './Gateway'
 import { Arrow, Check, Close, Copy, Down, Picture, Play, Replay } from './icons'
-import { OPENING, PACK, askAgain, loadAround, loadEyes, loadOpening, type Progress, type Receiver } from './pack'
+import { askAgain, loadAround, loadEyes, loadOpening, loadStill, OPENING, PACK, type Progress, type Receiver } from './pack'
 import { SCENES, bandOf, depthOf, readingAt, viewFor, type SceneId } from './scenes'
 import { Stage, paper } from './stage/stage'
 import type { LucyPack, Tier, View } from './stage/types'
@@ -65,6 +65,8 @@ export function Front() {
   const stage = useRef<Stage | null>(null)
 
   const [mode, setMode] = useState<FrontMode>(() => (wantsStill() ? 'still' : 'live'))
+  /** no 3D graphics in this browser, or none any more: her pictures alone */
+  const [flat, setFlat] = useState(false)
   const [phase, setPhase] = useState<'gate' | 'opening' | 'open'>(mode === 'live' ? 'gate' : 'open')
   const [cover, keep] = useState<RungId>(chosenRung)
   const setCover = useCallback((rung: RungId) => keep(choose(rung)), [])
@@ -126,12 +128,15 @@ export function Front() {
   }, [])
 
   const got = useRef(new Set<string>())
+  /** what a stage that stands still has been given */
+  const given = useRef(new Set<string>())
   const receiver = useMemo<Receiver>(() => ({
     still: (surface, image) => {
       const s = stage.current
       s?.setStill(surface, PACK.stills[surface], image)
       // back from the document: the picture closes over its ground as soon as she can be shown
       if (s?.waiting && s.has(s.surface)) void s.door('enter')
+      s?.pose()
     },
     relief: (surface, image) => stage.current?.setRelief(surface, image),
     flow: (surface, image) => stage.current?.setFlow(surface, image),
@@ -146,8 +151,14 @@ export function Front() {
       got.current.add(`eye-${surface}`)
       stage.current?.setEye(surface, data, at, x)
     },
-    portrait: (surface, image, x) => stage.current?.setPortrait(surface, image, x),
-    glass: (surface, track) => stage.current?.setGlass(surface, track),
+    portrait: (surface, image, x) => {
+      stage.current?.setPortrait(surface, image, x)
+      stage.current?.pose()
+    },
+    glass: (surface, track) => {
+      stage.current?.setGlass(surface, track)
+      stage.current?.pose()
+    },
   }), [])
 
   const footage = useRef(new AbortController())
@@ -310,7 +321,13 @@ export function Front() {
 
   useEffect(() => {
     const host = pane.current
-    if (mode !== 'live' || !host) return undefined
+    if (flat || !host) return undefined
+    // less motion: the same stage, but it draws every state once and then stands still
+    const calm = mode === 'still'
+    const without = () => {
+      setFlat(true)
+      setMode('still')
+    }
     // every stage gets a canvas of its own: a released graphics context stays with its element
     const canvas = document.createElement('canvas')
     host.append(canvas)
@@ -320,25 +337,34 @@ export function Front() {
         onStrike: wear,
         onNear: (on: boolean) => root.current?.toggleAttribute('data-near', on),
         onTier: (tier: Tier) => root.current?.setAttribute('data-tier', tier),
-        onLost: () => setMode('still'),
+        onLost: without,
       }, small ? 'mid' : 'high')
     } catch {
       canvas.remove()
-      setMode('still')
+      without()
       return undefined
     }
     stage.current = s
+    given.current = new Set()
+    s.hush(calm)
     s.quiet = coveredRef.current
     // words painted before their faces had arrived are painted again
-    void wordFaces().then(() => stage.current === s && s.reword())
+    void wordFaces().then(() => {
+      if (stage.current !== s) return
+      s.reword()
+      s.pose()
+    })
     const size = () => {
       s.resize(host.clientWidth, host.clientHeight)
       const id = SCENES[sceneRef.current]!.id
-      if (phaseRef.current === 'open') s.frame(viewFor(id, s.surface, aspect()))
+      if (calm || phaseRef.current === 'open') s.frame(viewFor(id, s.surface, aspect()))
       settle.current()
+      s.pose()
     }
     size()
-    if (visit.returning) {
+    if (calm) {
+      // the state and the scene follow at once, with the reading
+    } else if (visit.returning) {
       // back from another page: its ground is held until she can be shown, then the picture closes over it
       const surface = bandOf(coverRef.current)
       s.frame(viewFor('cover', surface, aspect()), true)
@@ -348,10 +374,16 @@ export function Front() {
     s.start()
     const ro = new ResizeObserver(size)
     ro.observe(host)
-    const hidden = () => (document.hidden || filming.current ? s.stop() : s.start())
+    const hidden = () => {
+      if (document.hidden || filming.current) s.stop()
+      else {
+        s.start()
+        s.pose()
+      }
+    }
     document.addEventListener('visibilitychange', hidden)
     const move = (e: PointerEvent) => {
-      if (e.pointerType === 'touch') return
+      if (calm || e.pointerType === 'touch') return
       s.pointer((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1)
     }
     window.addEventListener('pointermove', move, { passive: true })
@@ -364,7 +396,14 @@ export function Front() {
       canvas.remove()
       stage.current = null
     }
-  }, [mode, small, wear, visit.returning])
+  }, [mode, flat, small, wear, visit.returning])
+
+  // less motion: only what the state in front of the visitor needs, the moment they come to it
+  useEffect(() => {
+    if (mode !== 'still' || flat) return undefined
+    // what is on its way still arrives when they have gone on: they may come back
+    void loadStill(PACK, world, small, !!viewFor(SCENES[scene]!.id, world, aspect()).eyes, receiver, given.current, left.current.signal)
+  }, [mode, flat, world, scene, small, receiver])
 
   // the page holds its breath while the film runs
   const filming = useRef(film)
@@ -434,12 +473,17 @@ export function Front() {
       const say = here.querySelector<HTMLElement>('[data-say]')
       if (say && aspect() < 1) {
         const [, high] = picture()
-        const ends = texts.map((e) => e.getBoundingClientRect().bottom)
-        stage.current?.tide(1 - (say.getBoundingClientRect().top + (at === 0 ? 4 : -26)) / high, 1 - (Math.max(...ends) + 22) / high, at)
+        const from = 1 - (say.getBoundingClientRect().top + (at === 0 ? 4 : -26)) / high
+        const end = 1 - (Math.max(...texts.map((e) => e.getBoundingClientRect().bottom)) + 22) / high
+        stage.current?.tide(from, end, at)
+        // without a stage the type has a band of ground behind it, and she stands above and below
+        root.current?.style.setProperty('--from', from.toFixed(4))
+        root.current?.style.setProperty('--end', end.toFixed(4))
       } else if (say && here.matches('.scene--under')) {
         const gone = -here.querySelector('.scene__pin')!.getBoundingClientRect().top / h
         stage.current?.rise(1 - (say.getBoundingClientRect().top - 26) / h, gone, at)
       } else stage.current?.tide(0, 0, at)
+      stage.current?.pose()
       // a text belongs to its picture: the cut that takes the picture away takes the text with it
       parts.forEach((p, i) => p.toggleAttribute('data-off', i !== at))
       // the bar takes a ground of its own while text runs under it
@@ -471,6 +515,7 @@ export function Front() {
     // on the cover a change of state is filmed; further down she makes room for the type
     stage.current?.go(surface, reading, scene === 0 ? 'shot' : 'cut')
     settle.current()
+    stage.current?.pose()
     if (mode === 'still') setWorld(surface)
   }, [scene, reading, phase, mode])
 
@@ -665,10 +710,10 @@ export function Front() {
         onFocus={reach}
         {...(gated ? { inert: '' as unknown as boolean, 'aria-hidden': true } : {})}
       >
-        {mode === 'live' ? (
-          <div ref={pane} className="fall__stage" role="img" aria-label={STATE_ALT[world]} />
+        {flat ? (
+          <StillStage scene={id} world={world} small={small} />
         ) : (
-          <StillStage scene={id} world={world} />
+          <div ref={pane} className="fall__stage" role="img" aria-label={STATE_ALT[world]} />
         )}
 
         <a className="fall__skip" href="#door" onClick={(e) => {
@@ -1072,12 +1117,21 @@ function Command({ state, onHome }: { state: Order; onHome(): void }) {
   )
 }
 
-/** Reduced motion, no WebGL, or a lost graphics context: complete pictures, no engine, nothing to download twice. */
-function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
+/** The side the type stands on, dark in the same places as in the live picture (`uShade`). */
+function shadeOf({ shade = 0, shadeTo = 0.5 }: View): CSSProperties | null {
+  if (!shade) return null
+  const both = Math.abs(shade) > 1.5
+  const from = (side: string) => `linear-gradient(to ${side}, transparent ${shadeTo * 100}%, var(--ground) ${(shadeTo + (both ? 0.2 : 0.24)) * 100}%)`
+  return { background: both ? `${from('left')}, ${from('right')}` : from(shade < 0 ? 'left' : 'right'), opacity: both ? Math.abs(shade) - 1 : Math.abs(shade) }
+}
+
+/** Without 3D graphics, or after they were lost for good: her picture, the word and a ground for the type, in the framing of the live page. */
+function StillStage({ scene, world, small }: { scene: SceneId; world: SurfaceId; small: boolean }) {
   const still = PACK.stills[world]
   const view = viewFor(scene, world, typeof window === 'undefined' ? 1.6 : window.innerWidth / window.innerHeight)
   const lens = view.face ? { zoom: 1, at: still.face } : still.camera ?? { zoom: 1, at: [0.5, 0.5] as const }
   const eyes = view.eyes ? still.eyes : undefined
+  const shade = shadeOf(view)
   const box: CSSProperties = {
     left: `${view.x * 100}%`,
     top: `${view.y * 100}%`,
@@ -1086,7 +1140,7 @@ function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
     translate: `${-lens.at[0] * 100}% ${-lens.at[1] * 100}%`,
   }
   return (
-    <div className="fall__stage still" role="img" aria-label={STATE_ALT[world]}>
+    <div className="fall__stage still" role="img" aria-label={STATE_ALT[world]} style={{ '--scrim': view.scrim ?? 0, '--fade': view.scrimFade ?? 0.1 } as CSSProperties}>
       {view.word && (
         <span
           className="still__word"
@@ -1100,7 +1154,7 @@ function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
       {eyes ? <img className="still__eyes" src={eyes.src} alt="" style={{ '--y': view.y, '--x': eyes.x ?? 0.5 } as CSSProperties} /> : (
       <div className="still__box" style={box}>
         <img
-          src={still.src}
+          src={(small && PACK.small?.[world]?.src) || still.src}
           alt=""
           style={{
             left: `${still.rect.x * 100}%`,
@@ -1112,6 +1166,7 @@ function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
         />
       </div>
       )}
+      {shade && <i className="still__shade" style={shade} />}
     </div>
   )
 }

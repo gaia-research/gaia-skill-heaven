@@ -379,12 +379,26 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 .fall[data-world='ultra'] .still { background: radial-gradient(60% 70% at 62% 38%, #4a3009, #140c03 60%, #070503); }
 .still__word { position: absolute; translate: -50% 13%; font-family: var(--sh-display); font-size: min(calc(228vw * var(--w) / var(--n)), calc(116lvh * var(--h))); line-height: 1; white-space: nowrap; color: var(--ink); opacity: 0.9; }
 .still__box { position: absolute; }
+.still__shade { position: absolute; inset: 0; }
 .still__box img { position: absolute; }
-.still__eyes { position: absolute; left: 50%; top: calc(var(--y) * 100lvh); width: 102vw; translate: -50% -50%; }
+.still__eyes {
+  position: absolute; left: 50%; top: calc(var(--y) * 100lvh); width: 102vw; max-width: none; translate: -50% -50%;
+  -webkit-mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent); mask-image: linear-gradient(transparent, #000 24%, #000 76%, transparent);
+}
 .still__door { position: absolute; top: 10lvh; bottom: 40lvh; width: 18px; margin-left: -9px; background: #eefcff; box-shadow: 0 0 60px 14px rgb(150 215 230 / 0.42), 0 0 220px 60px rgb(77 127 150 / 0.4); }
 /* the ground under type that stands below a picture */
-.still::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 46lvh, var(--ground) 66lvh); opacity: 0; }
-.fall[data-at='converge'] .still::after { opacity: 1; }
+.still::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(to top, var(--ground) calc(var(--scrim) * 100%), transparent calc((var(--scrim) + var(--fade)) * 100%));
+}
+@media (max-aspect-ratio: 1/1) {
+  /* a narrow screen has room for one of them */
+  .still__eyes { width: 256vw; translate: calc(var(--x) * -100%) -50%; }
+  .still::before {
+    content: ''; position: absolute; z-index: 1; inset: 0;
+    background: linear-gradient(to top, transparent calc((var(--end, 0) - 0.08) * 100%), var(--ground) calc(var(--end, 0) * 100%), var(--ground) calc(var(--from, 0) * 100%), transparent calc((var(--from, 0) + 0.1) * 100%));
+  }
+}
 
 @media (max-width: 1240px) {
   .dock__wip { min-height: 0; }

@@ -321,6 +321,7 @@ export class Stage {
     this.build()
     this.resize(this.cssW, this.cssH, this.dpr)
     this.start()
+    this.pose()
   }
 
   dispose(): void {
@@ -816,13 +817,26 @@ export class Stage {
     this.ringAt = this.time
   }
 
-  /** Reduced motion inside a running stage: change by cut, hold still. */
+  /** Less motion: nothing runs and nothing glides. Every change is one finished picture (`pose`). */
   hush(on: boolean): void {
     this.alone = on
+    if (on) this.stop()
+  }
+
+  /** Draws the picture as it comes to rest, once. Does nothing while the stage runs by itself. */
+  pose(): void {
+    if (!this.alone || !this.to) return
+    this.view = { ...this.want }
+    this.word = { text: this.want.word, shown: this.want.word ? 1 : 0 }
+    this.back.slip = 0
+    this.look(1)
+    this.glass.settle(this.glassScene())
+    this.gaze = this.want.eyes && this.portraits.has(this.surface) ? { of: this.surface, at: -9, blink: Infinity } : null
+    this.draw()
   }
 
   start(): void {
-    if (this.raf || !this.to) return
+    if (this.raf || !this.to || this.alone) return
     this.last = 0
     const tick = (ms: number) => {
       this.raf = requestAnimationFrame(tick)

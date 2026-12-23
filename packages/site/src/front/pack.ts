@@ -233,6 +233,23 @@ export async function loadEyes(pack: LucyPack, surface: SurfaceId, small: boolea
   }
 }
 
+/** Less motion: what one state needs to be seen standing still, and nothing else. Her eyes only where a scene rests on them. */
+export async function loadStill(pack: LucyPack, surface: SurfaceId, small: boolean, eyes: boolean, to: Receiver, have: Set<string>, signal: AbortSignal): Promise<void> {
+  const quiet = () => undefined
+  const once = async (key: string, run: () => Promise<void>) => {
+    if (have.has(key)) return
+    have.add(key)
+    await run().catch(() => have.delete(key))
+  }
+  const { src, eyes: close } = pack.stills[surface]
+  const glass = pack.take?.rests[surface]
+  await Promise.all([
+    once(surface, () => picture(surface, (small && pack.small?.[surface]?.src) || src, to, signal, quiet)),
+    glass && once(`glass-${surface}`, async () => to.glass(surface, new GlassTrack(await openTrack(await bytes(glass.src, signal, quiet))))),
+    eyes && close && once(`eyes-${surface}`, async () => to.portrait(surface, await still(close.src, signal, quiet), close.x)),
+  ])
+}
+
 /** Her pictures that could not be had. A visitor may be on the page without one of them, after Skip. */
 const missing = new Set<SurfaceId>()
 

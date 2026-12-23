@@ -161,8 +161,12 @@ The bar has no ground of its own until type runs under it.
 - Everything that answers a press answers in the next frame; the film follows.
 - The stage lowers its own resolution and the number of drawings when a machine
   cannot keep up (`data-tier`). That has nothing to do with the rung `ultra`.
-- Less motion asked for, no WebGL, data saver or Skip: complete stills, the same
-  controls, no footage. Not a lesser page, a quieter one.
+- Less motion asked for: the same stage draws every state once, whole, with its
+  wings, ground, eyes and door, and then stands still. Nothing runs, no footage,
+  and only the state in front of the visitor is fetched.
+- Skip or data saver: the live stage with cuts between paintings, no footage.
+- No 3D graphics: her painting, the word and a ground for the type, in the same
+  framing. None of these is a lesser page, only a quieter one.
 
 ### Do not
 

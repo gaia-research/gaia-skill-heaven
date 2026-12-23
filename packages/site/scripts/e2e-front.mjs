@@ -511,12 +511,25 @@ const groups = {
   async 'reduced motion'() {
     const v = await visit({ reduced: true })
     await v.until({ phase: 'open', world: 'heaven' })
-    ok('no engine, no loading screen', (await v.page.locator('canvas').count()) === 0 && (await v.page.locator('.gate').count()) === 0)
+    ok('no loading screen', (await v.page.locator('.gate').count()) === 0)
     await v.page.waitForTimeout(1200)
-    ok('no footage, no second character, one picture', heavy(v.asked).length === 0 && pictures(v.asked).length === 1, pictures(v.asked))
+    // the glass of one state is a small drawing, not footage
+    const played = () => heavy(v.asked).filter((u) => !/\/glass-(zero|heaven|hell|ultra)\b/.test(u))
+    ok('no footage, no second character, one picture', played().length === 0 && pictures(v.asked).length === 1, [...played(), ...pictures(v.asked)])
+    // the stage alone, without the type over it
+    const seen = async () => {
+      const bare = await v.page.addStyleTag({ content: '.fall > :not(.fall__stage) { visibility: hidden !important }' })
+      const shot = await v.page.screenshot()
+      await bare.evaluate((e) => e.remove())
+      return shot
+    }
+    const first = await seen()
+    await v.page.waitForTimeout(900)
+    ok('the picture is there, and stands still', first.length > 90_000 && first.equals(await seen()), first.length)
     await v.rung('ultra').click()
     await v.until({ world: 'ultra' })
-    ok('a rung changes the picture at once', /ultra/.test(await v.page.locator('.still__box img').getAttribute('src')))
+    await v.page.waitForTimeout(900)
+    ok('a rung changes the picture at once, to a whole one', !first.equals(await seen()) && pictures(v.asked).length === 2, pictures(v.asked))
     const moving = await v.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)
     ok('nothing moves', moving === 0, moving)
     const drift = await v.page.evaluate(async () => {
