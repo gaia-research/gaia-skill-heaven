@@ -14,6 +14,11 @@ const OWN_SIGNAL_MS = 500;
 
 /** `binUrl` is the bin's import.meta.url; its CLI is ../src/cli.ts. */
 export function runCli(name, binUrl) {
+  // Set by the Windows launcher files for their own lookup of node; the harness should not get them.
+  if (process.env.SKILL_HEAVEN_PATH_ONLY) {
+    delete process.env.SKILL_HEAVEN_PATH_ONLY;
+    delete process.env.NoDefaultCurrentDirectoryInExePath;
+  }
   const cli = join(dirname(fileURLToPath(binUrl)), "..", "src", "cli.ts");
   // The loader is used in-process, not the `tsx` CLI: that CLI SIGKILLs its child soon after a
   // signal, which would skip the session-dir cleanup while the harness shuts down (#33, #344).

@@ -7,6 +7,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -670,17 +671,34 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       expect(parsedPlan.posture).toBe("product-floor");
       expect(parsedPlan.command).toBe("claude");
 
-      // A cloned project may contain a node.cmd; typed in cmd.exe, the door must not run it.
+      // A cloned project may contain its own node; typed in cmd.exe, the door must not run it.
       const project = join(sb.dir, "cloned project");
       mkdirSync(project);
-      writeFileSync(join(project, "node.cmd"), "@echo planted\r\n");
-      const fromProject = (line: string) =>
-        runProcess("cmd.exe", ["/d", "/s", "/c", line], { env: sb.baseEnv, cwd: project, timeout: 30_000 });
-      expect((await fromProject("node --version")).stdout, "control: cmd.exe takes the current folder first").toContain("planted");
-      const typed = await fromProject("claude-zero --print");
-      expect(typed.status, typed.stderr || typed.stdout).toBe(0);
-      expect(typed.stdout).not.toContain("planted");
-      expect((JSON.parse(typed.stdout) as { command: string }).command).toBe("claude");
+      const fromProject = (line: string, path = sb.baseEnv.PATH) =>
+        runProcess("cmd.exe", ["/d", "/s", "/c", line], {
+          env: { ...sb.baseEnv, PATH: path, Path: path },
+          cwd: project,
+          timeout: 30_000,
+        });
+      const nodeDir = dirname(process.execPath);
+      const paths = {
+        plain: sb.baseEnv.PATH,
+        "an empty entry first": `;;${sb.baseEnv.PATH}`,
+        "a quoted entry": `${sb.userBin};"${nodeDir}";${process.env.SystemRoot}\\System32`,
+      };
+      for (const planted of ["node.cmd", "node.exe"]) {
+        const file = join(project, planted);
+        if (planted === "node.cmd") writeFileSync(file, "@echo planted\r\n");
+        else copyFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe"), file);
+        const control = await fromProject("node -p 6*7");
+        expect(control.stdout.trim(), `control: cmd.exe runs the folder's ${planted}`).not.toBe("42");
+        for (const [name, path] of Object.entries(paths)) {
+          const typed = await fromProject("claude-zero --print", path);
+          expect(typed.status, `${planted}, ${name}: ${typed.stderr || typed.stdout}`).toBe(0);
+          expect((JSON.parse(typed.stdout) as { command: string }).command).toBe("claude");
+        }
+        rmSync(file);
+      }
       const refused = await fromProject("claude-zero --level nonsense --print");
       expect(refused.status, "the door's exit code is passed on").toBe(2);
 

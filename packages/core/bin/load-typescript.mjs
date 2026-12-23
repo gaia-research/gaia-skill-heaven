@@ -7,11 +7,12 @@
 //   folder. It is used only when nobody else can write to it.
 import { lstatSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 /** Windows and macOS give each user their own temporary folder; `geteuid` is missing on Windows. */
 function cacheIsOurs() {
   if (!process.geteuid) return true;
+  if (!isAbsolute(tmpdir())) return false; // inside the start folder
   const uid = process.geteuid();
   const dir = join(tmpdir(), `tsx-${uid}`); // the name tsx uses
   try {
@@ -33,3 +34,4 @@ const { register } = await import("tsx/esm/api");
 register({ tsconfig: false });
 // The harness we start inherits our environment; leave it as it was.
 if (before === undefined) delete process.env.TSX_DISABLE_CACHE;
+else process.env.TSX_DISABLE_CACHE = before;

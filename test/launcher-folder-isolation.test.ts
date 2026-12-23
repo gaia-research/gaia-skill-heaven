@@ -88,6 +88,22 @@ describe("a launcher started in an untrusted folder", () => {
     expect(actual.stderr).not.toMatch(/SyntaxError|ERR_MODULE|could not resolve tsx/);
   });
 
+  it("unsets what the Windows launcher files set to find node, and nothing the user set", () => {
+    const door = join(base, "door");
+    for (const dir of ["bin", "src"]) mkdirSync(join(door, dir), { recursive: true });
+    const bin = join(door, "bin", "door.mjs");
+    const runCli = pathToFileURL(join(root, "packages/core/bin/run-cli.mjs")).href;
+    writeFileSync(bin, `import { runCli } from ${JSON.stringify(runCli)};\nrunCli("door", import.meta.url);\n`);
+    writeFileSync(
+      join(door, "src", "cli.ts"),
+      "const { env } = process; console.log(env.SKILL_HEAVEN_PATH_ONLY, env.NoDefaultCurrentDirectoryInExePath);\n",
+    );
+    const seen = (env: NodeJS.ProcessEnv) =>
+      spawnSync(process.execPath, [bin], { env: { ...process.env, ...env }, encoding: "utf8", timeout: 60_000 }).stdout.trim();
+    expect(seen({ SKILL_HEAVEN_PATH_ONLY: "1", NoDefaultCurrentDirectoryInExePath: "1" })).toBe("undefined undefined");
+    expect(seen({ SKILL_HEAVEN_PATH_ONLY: undefined, NoDefaultCurrentDirectoryInExePath: "1" })).toBe("undefined 1");
+  });
+
   it("no command loads tsx with its default settings", () => {
     for (const bin of bins) expect(readFileSync(join(root, bin), "utf8")).not.toMatch(/["'`]tsx["'`/]/);
   });
@@ -98,11 +114,12 @@ describe.skipIf(process.platform === "win32")("tsx's cache in the temporary fold
   const loader = pathToFileURL(join(root, "packages/core/bin/load-typescript.mjs")).href;
   let tmp: string;
   let cache: string;
-  const run = () => {
-    const script = join(tmp, "hello.ts");
+  const run = (env: NodeJS.ProcessEnv = {}) => {
+    const script = join(tmp, "hello.mts");
     writeFileSync(script, 'const text: string = "real"; console.log(text, process.env.TSX_DISABLE_CACHE);\n');
     return spawnSync(process.execPath, ["--import", loader, script], {
-      env: { ...process.env, TMPDIR: tmp, TSX_DISABLE_CACHE: undefined },
+      env: { ...process.env, TMPDIR: tmp, TSX_DISABLE_CACHE: undefined, ...env },
+      cwd: tmp,
       encoding: "utf8",
       timeout: 60_000,
     }).stdout.trim();
@@ -133,6 +150,12 @@ describe.skipIf(process.platform === "win32")("tsx's cache in the temporary fold
     plant();
     chmodSync(cache, 0o777);
     expect(run()).toBe("real undefined");
+  });
+
+  it("is ignored when TMPDIR is a path inside the start folder", () => {
+    run();
+    plant();
+    expect(run({ TMPDIR: "." })).toBe("real undefined");
   });
 
   it("is ignored when it is a link to somewhere else", () => {
