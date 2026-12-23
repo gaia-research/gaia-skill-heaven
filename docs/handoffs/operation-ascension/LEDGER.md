@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-23 20:32 UTC · `main` = `2d8811a` (release 0.1.5; 0.1.6 in flight)
+Checkpoint: 2026-12-23 20:23 UTC · `main` = `2d8811a` (release 0.1.5; 0.1.6 in flight)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -60,7 +60,7 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 |---|---|---|---|
 | Checked version in `/skill-heaven` | #35 (part) | #362 at `2a4b9a7`, base `main` | **approved** at `d97df29`; the new head only joins history (same files); macOS queued |
 | Commands on Grok and Hermes | #366, #368 | #367 at `303cf20`, base #362's branch | **approved**; Windows and macOS running. Then retarget to `main` |
-| Release 0.1.6 | none | #365 at `e6a452b`, base #362's branch, contains #367 | acceptance 80/80 live on 2.1.357; final review and CI running |
+| Release 0.1.6 | none | #365 at `e6a452b`, base #362's branch, contains #367 | **approved**; acceptance 80/80 live on 2.1.357; CI running |
 | Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
 
 Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
