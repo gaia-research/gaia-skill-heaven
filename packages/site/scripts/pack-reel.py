@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Pack footage shot on black into a reel the stage can play in both directions.
 
-    python3 scripts/pack-reel.py <colour.mp4> <matte.mp4> <out.fpk> [--width 1080] [--crf 23]
+    python3 scripts/pack-reel.py <colour.mp4> <matte.mp4 or -> <out.fpk> [--width 1080] [--crf 23]
             [--from 0] [--to -1] [--fallback out.mp4]
 
-Colour and matte must have the same number of frames. Each picture of the reel is
+With - instead of a matte the footage fills the whole picture by itself, as a close-up does. Otherwise
+colour and matte must have the same number of frames. Each picture of the reel is
 the colour frame with its matte, at half size, in the lower left corner below it.
 The stream is H.264 without B-frames and with a key frame every five frames, so any
 frame is at most four decodes away and nothing arrives out of order.
@@ -86,21 +87,22 @@ def main():
     fps = st["r_frame_rate"]
     # both inputs onto one clock, frame by frame: containers disagree about time stamps
     cut = f"select='between(n,{a.first},{a.last if a.last >= 0 else 10**9})',settb=1/90000,setpts=N*90000/({fps}),fps={fps}"
-    graph = (
+    plain = a.matte == "-"
+    out_as = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709[v]"
+    graph = f"[0:v]{cut},scale={w}:{h}:flags=lanczos,{out_as}" if plain else (
         f"[0:v]{cut},scale={w}:{h}:flags=lanczos,format=gbrp[c];"
         f"[1:v]{cut},scale={mw}:{mh}:flags=lanczos,format=gray,format=gbrp,pad={w}:{mh}:0:0:black[m];"
-        "[c][m]vstack=shortest=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
-        "setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709[v]"
+        f"[c][m]vstack=shortest=1,{out_as}"
     )
     with tempfile.TemporaryDirectory() as tmp:
         mp4 = Path(a.fallback) if a.fallback else Path(tmp) / "reel.mp4"
         subprocess.run(
-            ["ffmpeg", "-v", "error", "-y", "-i", a.colour, "-i", a.matte, "-filter_complex", graph, "-map", "[v]", "-an",
+            ["ffmpeg", "-v", "error", "-y", "-i", a.colour, *([] if plain else ["-i", a.matte]), "-filter_complex", graph, "-map", "[v]", "-an",
              "-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-bf", "0", "-sc_threshold", "0",
              "-g", str(GOP), "-keyint_min", str(GOP), "-crf", str(a.crf), "-movflags", "+faststart", str(mp4)],
             check=True,
         )
-        head = pack(mp4, a.out, h / total, (mw / w, mh / total))
+        head = pack(mp4, a.out, 1, (1, 1)) if plain else pack(mp4, a.out, h / total, (mw / w, mh / total))
     print(f"{Path(a.out).name}: {head['n']} frames, {head['w']}x{head['h']}, {head['codec']}, {Path(a.out).stat().st_size / 1e6:.2f} MB")
 
 

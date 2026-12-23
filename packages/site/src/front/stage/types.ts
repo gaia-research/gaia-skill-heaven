@@ -113,6 +113,8 @@ export interface StageEvents {
   onStrike?(surface: SurfaceId): void
   /** the move is over and she is at rest */
   onRest?(surface: SurfaceId): void
+  /** a close-up fills the picture, or no longer does */
+  onNear?(on: boolean): void
   onTier?(tier: Tier): void
   /** the graphics context cannot be kept */
   onLost?(): void

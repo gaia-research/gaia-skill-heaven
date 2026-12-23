@@ -641,10 +641,20 @@ void main(){ if (dot((vUv * 2. - 1.) * vec2(uAspect, 1.), vec2(.86, .5)) < uFron
 
 /** A close-up laid over everything, filling the picture. */
 export const INSERT_FS = `${HEAD}
-in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec4 uFit; uniform float uShare, uInvert, uWhite, uSplit;
+in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec4 uFit; uniform vec2 uStep; uniform float uShare, uInvert, uWhite, uSplit;
+vec3 at(vec2 p){ return texture(uTex, vec2(p.x, (1. - p.y) * uSplit)).rgb; }
 void main(){
   vec2 uv = (vUv - .5) * uFit.xy + uFit.zw;
-  vec3 c = texture(uTex, vec2(uv.x, (1. - uv.y) * uSplit)).rgb;
+  // past its own edge the painting runs on as colour alone: skin and hair out of focus, sinking into shade
+  float past = max(-uv.y, uv.y - 1.), near = ss(.1, 0., min(uv.y, 1. - uv.y)); vec3 c = at(clamp(uv, 0., 1.));
+  if (near > 0.) {
+    float r = mix(2., 150., ss(0., .5, near)) + 260. * clamp(past, 0., .5), y = uv.y < .5 ? .1 : .9; vec3 s = vec3(0.);
+    for (int i = 0; i < 28; i++) {
+      float a = float(i) * 2.399963, d = sqrt((float(i) + .5) / 28.) * r;
+      s += at(clamp(vec2(uv.x, mix(uv.y, y, ss(.3, 1., near))) + vec2(cos(a), sin(a) * .55) * d * uStep, vec2(0.), vec2(1.)));
+    }
+    c = mix(c, s / 28. * mix(1., .62, ss(0., .55, past)), near);
+  }
   c = mix(c, vec3(1., .97, .86), uWhite);
   if (uInvert > .5) c = 1. - c;
   o = vec4(c, uInvert) * vec4(uShare, uShare, uShare, 1.);

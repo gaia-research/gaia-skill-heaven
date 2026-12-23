@@ -261,6 +261,7 @@ export function Front() {
     try {
       s = new Stage(canvas, {
         onStrike: wear,
+        onNear: (on: boolean) => root.current?.toggleAttribute('data-near', on),
         onTier: (tier: Tier) => root.current?.setAttribute('data-tier', tier),
         onLost: () => setMode('still'),
       }, small ? 'mid' : 'high')

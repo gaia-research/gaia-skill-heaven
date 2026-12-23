@@ -367,6 +367,16 @@ export class Stage {
     return at < 0 ? e.length : at
   }
 
+  /** For Ultra a visitor first meets her eye: it opens, and through its star the shot goes on to the blow. */
+  private prelude(to: SurfaceId): Edit | null {
+    const file = this.footage?.take.file
+    const blow = file?.events.find((e) => e.kind === to)
+    const rest = file?.stations[to]
+    if (to !== 'ultra' || !this.close || this.close.dead || !blow || !rest) return null
+    const long = this.close.frames / this.close.data.fps
+    return edit({ of: 'eye', from: Math.min(0.3, long / 4), to: long, rate: 1.6 }, { of: 'take', from: blow.t - 0.26, to: rest.t })
+  }
+
   /** How long the shot takes from the blow that opens `to` until she is at rest in it; null when it was not filmed. */
   private arrival(to: SurfaceId): Edit | null {
     const file = this.footage?.take.file
@@ -406,6 +416,14 @@ export class Stage {
       this.turn = { to: shot.to, rung: shot.rung, at: this.time, wind: CUT.wind, struck: -1, soft: false, film: null, shoots: true, tail: CUT.settle + 0.3, ...this.aimed(shot.to, null) }
     } else shot.pace = 2
   }
+
+  /** Tells the page when a close-up fills the picture, and when it no longer does. */
+  private near(on: boolean): void {
+    if (this.isNear === on) return
+    this.isNear = on
+    this.events.onNear?.(on)
+  }
+  private isNear = false
 
   get shooting(): boolean {
     return !!this.shot
@@ -481,6 +499,7 @@ export class Stage {
    */
   go(surface: SurfaceId, rung: RungId, how: 'cut' | 'shot' | 'instant' = 'cut', rate = 0): void {
     if (how === 'instant' || this.alone) {
+      this.near(false)
       this.turn = null
       this.shot = null
       this.queued = null
@@ -505,6 +524,8 @@ export class Stage {
       return
     }
     const shoots = how === 'shot' && !!this.arrival(surface)
+    const before = shoots && surface !== this.surface ? this.prelude(surface) : null
+    if (before) return this.play(before, surface, rung)
     const t = this.turn
     if (t && t.struck < 0) {
       // still winding up: turn the same blow towards the new target
@@ -829,11 +850,15 @@ export class Stage {
     if (waiting) return
     // the close-up is decoded before it is needed, and its last light lies over the shot that goes on
     if (is.of === 'take' && this.close && shot.edit.clips.some((c) => c.of === 'eye') && this.closeAt && is.take > this.closeAt.from - 0.5 && is.take < this.closeAt.from) this.close.warm()
+    if (is.of === 'eye') this.near(true)
     if (was.of === 'eye' && is.of === 'take') {
+      this.near(false)
       if (this.to) copy(this.gl, this.to.front, this.to.old)
       this.ghostAt = this.time
     }
-    for (const e of footage.take.file.events) if (e.t > was.take && e.t <= is.take) this.blow(e.kind, e.planes, e.t)
+    // the blow lands on the very drawing that shows it (Take.drawing rounds the same way)
+    const hair = 1e-4 / take.file.fps
+    for (const e of take.file.events) if (e.t > was.take + hair && e.t <= is.take + hair) this.blow(e.kind, e.planes, e.t)
     if (this.turn && this.time - this.turn.struck > CUT.hold + CUT.open + CUT.impact) this.turn = null
     if (is.done) this.land()
   }
@@ -904,6 +929,7 @@ export class Stage {
   /** The end of a shot: the painted rest takes over from the last drawing, in the same place. */
   private land(): void {
     const s = this.shot!
+    this.near(false)
     if (this.to) copy(this.gl, this.to.front, this.to.old)
     this.ghostAt = this.time
     this.shot = null
@@ -984,6 +1010,7 @@ export class Stage {
     this.shineAt = this.time
     if (this.want.word) this.word = { text: this.want.word, shown: 1 }
     this.events.onStrike?.(t.to)
+    this.near(false)
     this.shot = null
     // the blow a visitor asked for opens onto the take that was filmed for it
     const arrival = this.arrival(t.to)
@@ -1084,7 +1111,7 @@ export class Stage {
     f.f('uGrain', this.tier === 'low' ? 0 : 0.022)
     // a shot fills the whole picture; the ground for the type comes back as it lands
     const type = this.shot ? this.landing() : 1
-    f.f('uScrim', Math.max(v.scrim * type, this.tideAt))
+    f.f('uScrim', Math.max(v.scrim, this.tideAt) * type)
     f.f('uScrimFade', v.scrimFade * type)
     f.f('uScrimTop', v.scrimTop)
     f.f('uShade', Math.abs(v.shade) > 1.5 ? 1 + (v.shade - 1) * type : v.shade * type)
@@ -1241,11 +1268,14 @@ export class Stage {
     this.shards(to.world, to.base, eye, light2(eye, body), false, true)
     this.shards(to.world, to.base, eye, light2(eye, body), false)
 
-    this.parting(struck, opening, open)
+    // the one inked frame is hers alone: the old world is already gone from it
+    this.parting(struck, inked ? 1 : opening, open)
 
     /* her, between the two halves of every arc of light */
     this.arcs(to.scene, eye, middle, 1)
-    if (drawing && her) this.stand(to.scene, eye, card, drawing, her, W.invert, struck)
+    // a drawing that is late may still belong to the world before the blow: it keeps the colours it was made in
+    const own = her && drawing ? WORLDS[take.world((her.showing + 0.01) / take.file.fps, this.shot!.first).surface].invert : 0
+    if (drawing && her) this.stand(to.scene, eye, card, drawing, her, own, struck)
     this.arcs(to.scene, eye, middle, -1)
     this.eyeWas = { p: eye.p, q: eye.q }
   }
@@ -1263,8 +1293,10 @@ export class Stage {
     this.into(to.front)
     const p = kit.room.insert
     p.use()
-    // it fills any screen; a tall one keeps the middle, where the eye is
-    p.f('uFit', Math.min(1, 1 / shape), Math.min(1, shape), 0.5, 0.5)
+    // it fills any screen. A tall one keeps the whole iris in the picture; above and below, the painting runs on out of focus
+    const across = Math.max(Math.min(1, 1 / shape), Math.min(1, 0.47))
+    p.f('uFit', across, Math.min(across * shape, shape > 1 ? 9 : 1), 0.5, shape > 1 ? 0.5 - 0.03 * Math.min(1, shape - 1) : 0.5)
+    p.f('uStep', 1 / w, 1 / (h * split))
     p.f('uSplit', split)
     p.f('uShare', 1)
     p.f('uInvert', 0)
