@@ -226,7 +226,7 @@ export const RECEIPT = {
       title: 'Live Claude Code sessions',
       items: [
         'One MCP server (connected) with its two tools, summon and campaign; the five plugin commands present.',
-        'A synthetic ambient MCP server, project skill and project hook were absent. The test account had no user-enabled plugins, so this run does not test that they stay out.',
+        'A synthetic ambient MCP server, project skill and project hook were absent. The login’s settings.json listed no enabled plugins, so this live run does not test that such plugins stay out.',
         'The door plugin was mounted from the fresh install (Claude’s own built-in plugins aside).',
         'No default mode was configured, so none was injected; the project’s plan mode did not leak.',
         'A real summon call returned a reference card.',

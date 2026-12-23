@@ -79,10 +79,9 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
 | Node · platform | v22.24.0 · Linux (linux x64) |
 | Negotiated MCP protocol | `2025-11-25` (`2026-07-28` is **not** negotiated by the pinned SDK) |
 
-Taken in a Linux cloud container with that container's own login. The account had no
-user-enabled plugins and no configured permission mode, so "user plugins stay out" and "the
-configured mode is inherited" were not exercised in a live session here; phase 3 checks the
-second on the composed plan. Codex, Grok, Hermes, Pi and Antigravity are not part of this script.
+Taken in a Linux cloud container with that container's own login. Its `settings.json` listed no
+enabled plugins and no permission mode, so "such plugins stay out" and "the configured mode is
+inherited" were not exercised in a live session here; phase 3 checks both on the composed plan. Codex, Grok, Hermes, Pi and Antigravity are not part of this script.
 
 **Update from the previous release,** same day and version, in a throwaway config: with both
 plugins installed from `36ea3d7` (`skill-heaven` 0.1.3, console 0.1.2), `claude plugin
@@ -91,7 +90,7 @@ equal `main` apart from Claude Code's own `.in_use` marker, the stored `session_
 still produced its one startup line, and the session listed `summon` and `campaign`.
 
 The native macOS job had not run on this exact commit when it was merged: GitHub had no runner.
-It had passed on the release branch and on #348 separately.
+It had passed on an earlier commit of the release branch (`7b110ee`) and on #348 (`6134142`).
 
 ### Checks
 
