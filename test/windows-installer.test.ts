@@ -702,6 +702,10 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         }
         rmSync(file);
       }
+      // Windows reads a leading empty entry as the current folder. With a node.exe there the door
+      // does not start: it says that node was not found, and runs nothing from the folder.
+      expect(seen["node.exe, an empty entry first"]).toMatch(/^1 {2}.*node.* is not recognized/);
+      delete seen["node.exe, an empty entry first"];
       expect(Object.entries(seen).filter(([, result]) => result !== "ok")).toEqual([]);
       const refused = await fromProject("claude-zero --level nonsense --print");
       expect(refused.status, "the door's exit code is passed on").toBe(2);
