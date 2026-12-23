@@ -625,7 +625,7 @@ describe("unfinished operations and marketplace edge cases", () => {
       expect(flat(r.log).slice(before).filter((s) => s.includes("uninstall"))).toEqual([]);
       expect(read(r)).toMatchObject({ profile: c.to, registered: true, incomplete: false });
     }
-  }, 120_000);
+  }, WINDOWS ? 400_000 : 120_000); // up to seven rounds, each about 20 s on Windows
 
   it.each(checkpoints)("uninstalls out of the previous installer's unfinished $name", (c) => {
     const r = interrupted(c, c.steps.length - 1);
@@ -641,7 +641,7 @@ describe("unfinished operations and marketplace edge cases", () => {
     const before = lines(r.log).length;
     const refused = call(r, ["--register"]);
     expect(refused.status).not.toBe(0);
-    expect(refused.stderr).toContain("--uninstall --register");
+    expect(refused.stderr).toContain(WINDOWS ? "-Uninstall -Register" : "--uninstall --register");
     expect(refused.stderr).toContain("SKILL_HEAVEN_PLUGIN_HOME=");
     expect(lines(r.log)).toHaveLength(before);
     ok(r, ["--uninstall", "--register"]);
