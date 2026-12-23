@@ -141,6 +141,11 @@ const ARRIVAL: Record<SurfaceId, { mode: 1 | 2 | 3; angle: number; way: [number,
   ultra: { mode: 3, angle: 0.72, way: [0, 1] },
 }
 
+/** A reel's length in seconds. */
+const long = (r: Reel): number => r.frames / r.data.fps
+/** The gold eye's, up to the moment its light fills the picture: the shot goes on in that light. */
+const lit = (r: Reel): number => (r.frames - 6) / r.data.fps
+
 export class Stage {
   /** seconds of picture time; it only runs while the stage runs */
   time = 0
@@ -161,8 +166,8 @@ export class Stage {
   private pile = new Pile()
   private footage: Footage | null = null
   private panes: readonly Pane[] = []
-  private close: Reel | null = null
-  private closeAt: { from: number; to: number } | null = null
+  private eyes: Partial<Record<SurfaceId, Reel>> = {}
+  private eyesAt: { from: number; to: number } | null = null
   private shot: Shot | null = null
   /** the last picture of a shot, fading over the rest that takes its place */
   private ghostAt = -10
@@ -249,7 +254,7 @@ export class Stage {
     for (const m of this.moves.values()) m.reel.forget(gl)
     for (const r of this.loops.values()) r.forget(gl)
     this.footage?.her?.forget(gl)
-    this.close?.forget(gl)
+    for (const e of Object.values(this.eyes)) e.forget(gl)
     this.fresh()
     this.held = null
     this.used.clear()
@@ -279,7 +284,7 @@ export class Stage {
     for (const m of this.moves.values()) m.reel.rest()
     for (const r of this.loops.values()) r.rest()
     this.footage?.her?.rest()
-    this.close?.rest()
+    for (const e of Object.values(this.eyes)) e.rest()
     this.loaded.clear()
     this.reliefs.clear()
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
@@ -335,11 +340,16 @@ export class Stage {
     this.kit.room.cut(this.panes)
   }
 
-  /** The close-up a shot can stop the world for. */
-  setClose(data: ReelData, from: number, to: number): void {
-    this.closeAt = { from, to }
-    this.close?.rest()
-    this.close = new Reel(this.gl, data)
+  /** Her eyes, close, for one state. `at` says where the long shot stops for them. */
+  setEye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }): void {
+    this.eyesAt = { from: at.from, to: at.to }
+    this.eyes[surface]?.rest()
+    this.eyes[surface] = new Reel(this.gl, data)
+  }
+
+  private eye(surface: SurfaceId): Reel | null {
+    const e = this.eyes[surface]
+    return e && !e.dead ? e : null
   }
 
   /** The glass that belongs to a rest, as a loop. */
@@ -353,20 +363,22 @@ export class Stage {
     return !!this.footage
   }
 
-  /** The take from its first drawing to her last rest, with the close-up inside it where there is one; null without footage. */
+  /** The take from its first drawing to her last rest, with her eyes inside it where there are any; null without footage. */
   wholeTake(): Edit | null {
     const file = this.footage?.take.file
     const end = file?.stations.heaven
     if (!file || !end || !this.footage?.her) return null
-    const c = this.close && this.closeAt
-    return c
-      ? edit({ of: 'take', from: 0, to: c.from }, { of: 'eye', from: 0, to: this.lit() }, { of: 'take', from: c.to, to: end.t })
-      : edit({ of: 'take', from: 0, to: end.t })
-  }
-
-  /** Length of the close-up up to the moment its light fills the picture; the shot goes on in that light. */
-  private lit(): number {
-    return (this.close!.frames - 6) / this.close!.data.fps
+    const tear = this.eye('hell')
+    const gold = this.eye('ultra')
+    const at = this.eyesAt
+    if (!at || !gold) return edit({ of: 'take', from: 0, to: end.t })
+    // the tear falls from the closed eye, and the other one opens
+    return edit(
+      { of: 'take', from: 0, to: at.from },
+      ...(tear ? [{ of: 'hell', from: 0, to: long(tear) } as const] : []),
+      { of: 'ultra', from: tear ? 0.17 : 0, to: lit(gold) },
+      { of: 'take', from: at.to, to: end.t },
+    )
   }
 
   /** Seconds into an edit at which the blow of a state lands; past its end when it is not in it. */
@@ -376,14 +388,15 @@ export class Stage {
     return at < 0 ? e.length : at
   }
 
-  /** For Ultra a visitor first meets her eye: it opens, and through its star the shot goes on to the blow. */
+  /** A visitor who asks for a state first meets her eyes in it, for the time of a breath; then the blow. */
   private prelude(to: SurfaceId): Edit | null {
     const file = this.footage?.take.file
     const blow = file?.events.find((e) => e.kind === to)
     const rest = file?.stations[to]
-    if (to !== 'ultra' || !this.close || this.close.dead || !blow || !rest) return null
-    const long = this.lit()
-    return edit({ of: 'eye', from: Math.min(0.3, long / 4), to: long, rate: 1.6 }, { of: 'take', from: blow.t - 0.26, to: rest.t })
+    const eye = this.eye(to)
+    if (!eye || !blow || !rest) return null
+    const end = to === 'ultra' ? lit(eye) : long(eye)
+    return edit({ of: to, from: Math.min(0.25, end / 4), to: end, rate: 1.6 }, { of: 'take', from: blow.t - 0.26, to: rest.t })
   }
 
   /** How long the shot takes from the blow that opens `to` until she is at rest in it; null when it was not filmed. */
@@ -857,13 +870,12 @@ export class Stage {
       for (const c of due) c.run()
     }
     if (waiting) return
-    // the close-up is decoded before it is needed, and its last light lies over the shot that goes on
-    if (is.of === 'take' && this.close && shot.edit.clips.some((c) => c.of === 'eye') && this.closeAt && is.take > this.closeAt.from - 0.5 && is.take < this.closeAt.from) this.close.warm()
-    if (is.of === 'eye') this.near(true)
-    if (was.of === 'eye' && is.of === 'take') {
-      this.near(false)
-      this.veilAt = this.time
-    }
+    // her eyes are decoded before they are needed, and the light in the gold one lies over the shot that goes on
+    const next = playhead(shot.edit, shot.t + 0.5).of
+    if (next !== 'take' && next !== is.of) this.eyes[next]?.warm()
+    if (is.of !== was.of) this.near(is.of !== 'take')
+    else if (is.of !== 'take') this.near(true)
+    if (was.of === 'ultra' && is.of === 'take') this.veilAt = this.time
     // the blow lands on the very drawing that shows it (Take.drawing rounds the same way)
     const hair = 1e-4 / take.file.fps
     for (const e of take.file.events) if (e.t > was.take + hair && e.t <= is.take + hair) this.blow(e.kind, e.planes, e.t)
@@ -1071,7 +1083,8 @@ export class Stage {
 
     /* near glass, or the close-up that covers it all */
     const head = this.shot && playhead(this.shot.edit, this.shot.t)
-    if (head?.of === 'eye' && this.close) this.closeUp(this.close, head.at)
+    const eyes = head && head.of !== 'take' ? this.eyes[head.of] : null
+    if (eyes) this.closeUp(eyes, head!.at, head!.of === 'ultra')
     else {
       copy(gl, to.scene, to.front)
       this.shards(to.front, to.scene, eye, light, true)
@@ -1289,8 +1302,8 @@ export class Stage {
     this.eyeWas = { p: eye.p, q: eye.q }
   }
 
-  /** A close-up over the whole picture. It ends in light, and that light is still there when the shot goes on. */
-  private closeUp(reel: Reel, at: number): void {
+  /** Her eyes over the whole picture. The gold one ends in light, and that light is still there when the shot goes on. */
+  private closeUp(reel: Reel, at: number, ends: boolean): void {
     const { gl, kit } = this
     const to = this.to!
     const { w, h, split, fps } = reel.data
@@ -1309,7 +1322,7 @@ export class Stage {
     p.f('uSplit', split)
     p.f('uShare', 1)
     p.f('uInvert', 0)
-    p.f('uWhite', smooth(reel.frames - 9, reel.frames - 6, at * fps))
+    p.f('uWhite', ends ? smooth(reel.frames - 9, reel.frames - 6, at * fps) : 0)
     p.tex('uTex', 0, tex)
     this.full()
   }
@@ -1458,9 +1471,9 @@ export class Stage {
   prepared(): boolean {
     if (this.shot && this.footage) {
       const head = playhead(this.shot.edit, this.shot.t)
-      const reel = head.of === 'eye' ? this.close : this.footage.her
+      const reel = head.of === 'take' ? this.footage.her : this.eyes[head.of]
       if (!reel || reel.dead) return true
-      reel.seek(head.of === 'eye' ? head.at * reel.data.fps : this.footage.take.drawing(head.take), 1)
+      reel.seek(head.of === 'take' ? this.footage.take.drawing(head.take) : head.at * reel.data.fps, 1)
       return reel.exact
     }
     const src = this.source()

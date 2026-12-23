@@ -267,14 +267,16 @@ describe("the long take", () => {
   });
 
   it("stops the world for a close-up and goes on where it left off", () => {
-    const e = take.edit({ of: "take", from: 0, to: 0.5 }, { of: "eye", from: 0, to: 1.2 }, { of: "take", from: 0.6, to: 1, rate: 2 });
+    const e = take.edit({ of: "take", from: 0, to: 0.5 }, { of: "ultra", from: 0, to: 1.2 }, { of: "take", from: 0.6, to: 1, rate: 2 });
     expect(e.length).toBeCloseTo(1.9, 6);
     expect(take.playhead(e, 0.4)).toMatchObject({ of: "take", take: 0.4 });
-    expect(take.playhead(e, 1)).toMatchObject({ of: "eye", at: 0.5, take: 0.5 });
+    expect(take.playhead(e, 1)).toMatchObject({ of: "ultra", at: 0.5, take: 0.5 });
     expect(take.playhead(e, 1.8).take).toBeCloseTo(0.8, 6);
     expect(take.playhead(e, 5).done).toBe(true);
     expect(take.reaches(e, 0.7)).toBeCloseTo(1.75, 6);
     expect(take.reaches(e, 0.55)).toBe(-1);
+    const first = take.edit({ of: "heaven", from: 0, to: 1 }, { of: "take", from: 6.9, to: 8 });
+    expect(take.playhead(first, 0.4).take).toBe(6.9);
   });
 
   it("opens a packed glass track to the very numbers that were packed", async () => {

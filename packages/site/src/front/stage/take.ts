@@ -128,9 +128,9 @@ export class Take {
 
 /* ---------------------------------------------------------------- editing */
 
-/** A piece of the shot, or of a close-up laid over it while the world stands still. */
+/** A piece of the shot, or of the eyes of one state laid over it while the world stands still. */
 export interface Clip {
-  of: 'take' | 'eye'
+  of: 'take' | SurfaceId
   from: number
   to: number
   /** times real speed */
@@ -149,7 +149,8 @@ export function edit(...clips: readonly Clip[]): Edit {
 /** What an edit shows `t` seconds in: the clip, the time inside it, and the time of the shot underneath. */
 export function playhead(e: Edit, t: number): { of: Clip['of']; at: number; take: number; done: boolean } {
   let left = Math.max(0, t)
-  let take = 0
+  // under a close-up that comes first the shot already stands where it will begin: no blow before it is ever struck
+  let take = e.clips.find((c) => c.of === 'take')?.from ?? 0
   for (const [i, c] of e.clips.entries()) {
     const rate = c.rate ?? 1
     const long = (c.to - c.from) / rate

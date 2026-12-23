@@ -72,8 +72,11 @@ export interface LucyPack {
     her: Lighter & { small?: Lighter }
     glass: Lighter
     rests: Partial<Record<SurfaceId, Lighter>>
-    /** a close-up the shot stops the world for: from this second of the shot to that one */
-    close?: Lighter & { small?: Lighter; from: number; to: number }
+    /**
+     * Her eyes, close. The shot stops the world for Hell's tear and Ultra's gold, from one second of it to another.
+     * On the cover each comes before the blow of the state a visitor asks for.
+     */
+    eyes?: { from: number; to: number; of: Partial<Record<SurfaceId, Lighter & { small?: Lighter }>> }
   }
   /** the film, with sound; nothing of it is fetched until somebody asks to see it */
   trailer?: { wide: Lighter; tall: Lighter; seconds: number }
@@ -113,7 +116,7 @@ export interface StageEvents {
   onStrike?(surface: SurfaceId): void
   /** the move is over and she is at rest */
   onRest?(surface: SurfaceId): void
-  /** a close-up fills the picture, or no longer does */
+  /** her eyes fill the picture, or no longer do */
   onNear?(on: boolean): void
   onTier?(tier: Tier): void
   /** the graphics context cannot be kept */

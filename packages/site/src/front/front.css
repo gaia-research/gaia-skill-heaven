@@ -256,9 +256,9 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 /* the shot fills the picture; the ground for the type comes when it has landed */
 .dock::before { transition: opacity 0.4s linear; }
 .fall[data-phase='opening'] .dock::before { opacity: 0; }
-/* while her eye fills the picture nothing lies on it */
-.dock { transition: opacity 0.16s linear; }
-.fall[data-near] .dock { opacity: 0; }
+/* while her eyes fill the picture nothing lies on them */
+:is(.dock, .bar, .fall main) { transition: opacity 0.16s linear; }
+.fall[data-near] :is(.dock, .bar, main) { opacity: 0; }
 .dock .line { pointer-events: auto; }
 .dock__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 26px; }
 .dock__wip { max-width: 118ch; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); pointer-events: auto; }

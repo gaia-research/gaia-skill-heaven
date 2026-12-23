@@ -87,7 +87,7 @@ export interface Receiver {
   move(move: Move, data: ReelData): void
   loop(surface: SurfaceId, data: ReelData): void
   take(take: Take, her: ReelData, glass: GlassTrack): void
-  close(data: ReelData, from: number, to: number): void
+  eye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }): void
   glass(surface: SurfaceId, track: GlassTrack): void
 }
 
@@ -111,6 +111,8 @@ export async function loadOpening(
   const shot = filmed ? pack.take : undefined
   const moves = filmed && !shot ? (pack.moves ?? []).filter(isOpening) : []
   const rests = shot ? (Object.keys(shot.rests) as SurfaceId[]) : []
+  // the opening passes Hell's tear and Ultra's gold; the eyes of the other states follow later
+  const eyes = (['hell', 'ultra'] as const).filter((s) => shot?.eyes?.of[s])
   const shapes = ORDER.filter((s) => pack.stills[s].relief)
   const files: Lighter[] = [
     ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
@@ -118,7 +120,7 @@ export async function loadOpening(
     ...shapes.map((s) => pack.stills[s].relief!),
     ...(shot ? [shot.path, shot.glass, (small && shot.her.small) || shot.her] : []),
     ...rests.map((s) => shot!.rests[s]!),
-    ...(shot?.close ? [(small && shot.close.small) || shot.close] : []),
+    ...eyes.map((s) => (small && shot!.eyes!.of[s]!.small) || shot!.eyes!.of[s]!),
   ]
   const first = ORDER.length + moves.length + shapes.length
   const add = tally(files.map((f) => f.bytes), tell)
@@ -161,7 +163,7 @@ export async function loadOpening(
       if (signal.aborted || film.aborted) return
       to.take(new Take(JSON.parse(new TextDecoder().decode(path)) as TakeFile), parseReel(her!), new GlassTrack(tracks[0]!))
       rests.forEach((surface, i) => to.glass(surface, new GlassTrack(tracks[i + 1]!)))
-      if (shot!.close) to.close(parseReel(more[rests.length]!), shot!.close.from, shot!.close.to)
+      eyes.forEach((surface, i) => to.eye(surface, parseReel(more[rests.length + i]!), shot!.eyes!))
     } catch {
       files.slice(first).forEach((f, k) => add(first + k, f.bytes))
     }
@@ -181,6 +183,11 @@ export async function loadAround(pack: LucyPack, surface: SurfaceId, small: bool
   const jobs: { key: string; run: () => Promise<void> }[] = []
   const l = pack.loops?.[surface]
   if (l) jobs.push({ key: `rest-${surface}`, run: async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet)) })
+  // the eyes a visitor would meet on the way out of here
+  for (const [s, e] of Object.entries(pack.take?.eyes?.of ?? {}) as [SurfaceId, Lighter & { small?: Lighter }][]) {
+    if (s === surface) continue
+    jobs.push({ key: `eye-${s}`, run: async () => to.eye(s, await reel(((small && e.small) || e).src, signal, quiet), pack.take!.eyes!) })
+  }
   for (const m of pack.moves ?? []) {
     if (m.from !== surface && m.to !== surface) continue
     jobs.push({ key: `${m.from}-${m.to}`, run: async () => to.move(m, await reel(((small && m.small) || m).src, signal, quiet)) })
