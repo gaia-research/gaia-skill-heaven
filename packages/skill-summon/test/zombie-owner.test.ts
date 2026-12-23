@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { TreeCache, treeCacheRoot } from "../src/data/tree-cache.js";
 import { PayloadCache } from "../src/summon/payload-cache.js";
-import { openSession, reapSessions } from "../src/summon/session.js";
+import { openSession, reapSessions, resolveSession } from "../src/summon/session.js";
 
 const tempDirs: string[] = [];
 
@@ -67,6 +67,17 @@ describe.skipIf(process.platform !== "linux")("a zombie owner is an exited owner
     await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
+  it("reattaches a resumed conversation to a session whose owner is a zombie", async () => {
+    const tempRoot = await makeTempRoot();
+    const first = await openSession({ tempRoot, harnessSessionId: "zombie-resume" });
+    await setOwner(first.root, zombiePid);
+
+    const resumed = await resolveSession({ tempRoot, harnessSessionId: "zombie-resume" });
+
+    expect(resumed.created).toBe(false);
+    expect(resumed.session.root).toBe(first.root);
+  });
+
   it("still protects a session whose owner is running", async () => {
     const tempRoot = await makeTempRoot();
     const session = await openSession({ tempRoot });
@@ -76,6 +87,16 @@ describe.skipIf(process.platform !== "linux")("a zombie owner is an exited owner
 
     expect(outcome.liveProtected).toEqual([session.root]);
     expect(outcome.candidates).toEqual([]);
+  });
+
+  it("reaps an expired session whose owner is a zombie", async () => {
+    const tempRoot = await makeTempRoot();
+    const session = await openSession({ tempRoot });
+    await setOwner(session.root, zombiePid);
+
+    const outcome = await reapSessions({ tempRoot, ttlHours: 0, now: new Date(Date.now() + 3_600_000) });
+
+    expect(outcome.candidates.map((candidate) => candidate.root)).toEqual([session.root]);
   });
 
   it("evicts a tree-cache write lock left by a zombie", async () => {

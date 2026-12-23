@@ -891,6 +891,20 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path3 from "node:path";
+
+// packages/skill-summon/src/summon/zombie.ts
+import { readFileSync } from "node:fs";
+function isZombie(pid) {
+  if (process.platform !== "linux") return false;
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    return /^State:\s+[ZX]\b/mu.test(status) && /^Threads:\s+1$/mu.test(status);
+  } catch {
+    return false;
+  }
+}
+
+// packages/skill-summon/src/summon/session.ts
 var SESSION_DIR_PREFIX = "skill-summon-session-";
 var SESSION_INDEX_DIR_PREFIX = "skill-summon-index-v1";
 var MANIFEST_FILE = "session.json";
@@ -1567,7 +1581,7 @@ function hasProvenDeadPid(pid) {
   if (!isValidPid(pid)) return false;
   try {
     process.kill(pid, 0);
-    return false;
+    return isZombie(pid);
   } catch (error) {
     return error.code === "ESRCH";
   }
