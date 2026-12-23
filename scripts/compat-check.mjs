@@ -113,5 +113,13 @@ if (harness === "codex") {
   report("structural", "codex app-server skills/list returns skill data (door discovery protocol)", Array.isArray(skills), Array.isArray(skills) ? `${skills.length} skill(s) in a fresh CODEX_HOME` : "no id:2 result");
 }
 
-rmSync(sandbox, { recursive: true, force: true });
+// Cleanup is not a check (#327): `codex app-server` can leave a background writer in
+// $CODEX_HOME/.tmp after it exits. The retries absorb a short-lived writer; a removal
+// that still fails only warns, so the exit code is always the checks' verdict.
+try {
+  rmSync(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+} catch (error) {
+  const code = /** @type {NodeJS.ErrnoException} */ (error).code ?? String(error);
+  console.warn(`WARN could not remove ${sandbox} (${code}); a harness child may still be writing. Verdict unaffected.`);
+}
 process.exit(failed ? 1 : 0);

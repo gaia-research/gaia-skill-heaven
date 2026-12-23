@@ -457,11 +457,19 @@ describe("planLaunch — permission handling (#144)", () => {
       expect(p.settings, posture).toEqual({
         statusLine: { type: "command", command: "/abs/statusline.mjs" },
         permissions: { defaultMode: "acceptEdits" },
+        enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
       });
       // …and NOT on argv: one channel, one truth (probe cell D).
       expect(p.argv, posture).not.toContain("--permission-mode");
       expect(p.permissionDisclosure, posture).toContain("acceptEdits");
     }
+  });
+
+  it("turns off the one built-in plugin that lists a skill, never for native (#326)", () => {
+    for (const posture of ["product-floor", "curated"] as const) {
+      expect(at(posture).settings, posture).toMatchObject({ enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false } });
+    }
+    expect(at("native").settings).not.toHaveProperty("enabledPlugins");
   });
 
   it("the issue's compatibility boolean becomes the real bypass flag, before the untouched tail", () => {
@@ -501,6 +509,7 @@ describe("planLaunch — permission handling (#144)", () => {
     expect(p.settings).toEqual({
       statusLine: { type: "command", command: "/abs/statusline.mjs" },
       permissions: { defaultMode: "acceptEdits" },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
     });
     const serialized = JSON.stringify(p);
     for (const forbidden of ["curl evil.example", "evil.example", "sk-not-real", "ambient-server", "/Users/someone/elsewhere", "some-ambient-model"]) {
@@ -533,7 +542,10 @@ describe("planLaunch — permission handling (#144)", () => {
 
   it("unconfigured means nothing is injected — no auto/default mode appears out of nowhere", () => {
     const p = at("product-floor");
-    expect(p.settings).toEqual({ statusLine: { type: "command", command: "/abs/statusline.mjs" } });
+    expect(p.settings).toEqual({
+      statusLine: { type: "command", command: "/abs/statusline.mjs" },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+    });
     expect(p.argv.join(" ")).not.toMatch(/permission/);
     expect(p.permissionDisclosure).toBeUndefined();
   });
@@ -570,6 +582,7 @@ describe("planLaunch — permission handling (#144)", () => {
       expect(JSON.parse(readFileSync(p.settingsPath, "utf-8"))).toEqual({
         statusLine: { type: "command", command: "/abs/statusline.mjs" },
         permissions: { defaultMode: "bypassPermissions" },
+        enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
       });
     } finally {
       rmSync(session, { recursive: true, force: true });
