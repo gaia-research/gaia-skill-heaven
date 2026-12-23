@@ -154,6 +154,13 @@ syncBuiltinESMExports();
     expect(r.stdout.length).toBeGreaterThan(3_000_000);
   }, 30_000);
 
+  it("refuses an invalid --endpoint-regex before the harness runs", async () => {
+    const r = await start([...recordArgs(), "--endpoint-regex", "("], { STUB_QUICK: "1" }).done;
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("--endpoint-regex: Invalid regular expression");
+    expect(existsSync(join(root, "ready"))).toBe(false);
+  }, 30_000);
+
   it("still records a run that finished", async () => {
     const r = await start(recordArgs(), { STUB_QUICK: "1" }).done;
     expect(r.code, r.stderr).toBe(0);

@@ -244,6 +244,14 @@ export function parseArgs(argv: string[]): CliArgs {
   if (record) {
     if (prompt === undefined) throw new Error("--record is headless-only: -p <text> is required");
     if (!benchmarkId || !task) throw new Error("--record requires --benchmark-id and --task");
+    if (endpointRegex !== undefined) {
+      // Checked here because it is used only after the run, which would then be lost.
+      try {
+        new RegExp(endpointRegex);
+      } catch (error) {
+        throw new Error(`--endpoint-regex: ${(error as Error).message}`);
+      }
+    }
     if (!Number.isInteger(repeat) || repeat < 0) throw new Error("--repeat must be a non-negative integer");
     // B2/V5-5: the placebo-of-record is the DOORLESS floor and only the doorless
     // floor. The product floor keeps a control surface, so it can never stand in
