@@ -378,6 +378,24 @@ export interface PieceSteps {
     register: readonly InstallStep[];
     update: readonly InstallStep[];
     remove: readonly InstallStep[];
+    /**
+     * Full → Core on a host whose uninstall deletes the piece's stored options:
+     * deactivate it and keep them. Absent = the switch runs `remove`.
+     */
+    park?: readonly InstallStep[];
+}
+/** The name our staged marketplace registers under. */
+export declare const MARKETPLACE_NAME = "gaia-skill-heaven";
+/**
+ * The host commands the installer needs to clean up a marketplace it added.
+ * `list` and `plugins` are read-only JSON queries; `add` restores a source the
+ * installer's own registration replaced.
+ */
+export interface MarketplaceCommands {
+    list: readonly string[];
+    plugins: readonly string[];
+    remove: readonly string[];
+    add?: readonly string[];
 }
 /** The two install profiles (#191). Core = runtime only. Full = Core + the native console. */
 export type ProfileId = "core" | "full";
@@ -429,6 +447,8 @@ export interface HarnessPath {
      */
     consolePiece: PieceSteps | null;
     fullBlocked: string | null;
+    /** Set where registration goes through a named marketplace. */
+    marketplace?: MarketplaceCommands;
 }
 export declare const HARNESS_PATHS: readonly HarnessPath[];
 export declare const CHIP_LABEL: Readonly<Record<VerificationChip, string>>;
@@ -847,8 +867,8 @@ export declare function renderRun(run: string, paths: PlanPaths): string;
 export declare function planProfile(harness: HarnessPath, profile: ProfileId, op: PlanOp, paths?: PlanPaths): Plan;
 /**
  * Moving between profiles touches only the console piece:
- * Core → Full adds it; Full → Core removes it. Core is never re-registered or
- * removed by a switch.
+ * Core → Full adds it; Full → Core removes it, or parks it where removal would
+ * delete its stored options. Core is never re-registered or removed by a switch.
  */
 export declare function planSwitch(harness: HarnessPath, from: ProfileId, to: ProfileId, paths?: PlanPaths): Plan;
 /** True when the plan is runnable (not blocked). */
