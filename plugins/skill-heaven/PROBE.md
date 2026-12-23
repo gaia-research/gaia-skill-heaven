@@ -186,3 +186,47 @@ portable skill. That skill has no `allowed-tools`, so its summon may ask for per
 command does not, and it does not print the stored cut; the summon server enforces the cut either way. The rendered text now uses the qualified names too
 (#357): `render-ladder.mjs` switches on `CLAUDECODE=1`, which Claude Code sets for a command's
 shell block (seen on 2.1.318, 2.1.352 and 2.1.357).
+
+### The zero cut in each program (2026-12-23, #374)
+
+Linux. A stand-in model made one real `summon` call with `preview: true`, and the result was read
+from the program's next request. Each program ran in a throwaway home with
+`SKILL_HEAVEN_ZERO_CUTS=all`, and again without it as the control.
+
+| Program | Released 0.1.6, variable `all` | This version, variable `all` | This version, no variable |
+|---|---|---|---|
+| Grok 1.0.116 | **answered**: the server got the text `${user_config.zero_cuts}` | refused | answered |
+| Grok 1.0.119 | not run | refused | answered |
+| Codex 0.179.0 | **answered**: the server got nothing | refused | answered |
+| Codex 0.166.0, 0.181.0-alpha.10 | not run | refused | answered |
+| Pi 1.10.0 | refused | refused | answered |
+| Hermes 1.0.8 | not run | **answered**: the server got nothing | answered |
+| Antigravity | not tested | not tested: it needs a login | not tested |
+
+With this version's server and only the two released `.mcp.json` and `.codex.mcp.json` files put
+back, Grok and Codex answer again, so the wiring is what fixes them.
+
+**Claude Code** 2.1.357, plugin installed from a local marketplace folder, stand-in model. The
+stored setting decided every time, as in 0.1.6:
+
+| Stored setting | variable `all` | `temporary` | unset | `junk` |
+|---|---|---|---|---|
+| `all` | refused | refused | refused | refused |
+| `temporary` | answered | answered | answered | answered |
+| blank (arrives as an empty string) | answered | answered | answered | answered |
+| never configured (arrives as `temporary`) | answered | answered | answered | answered |
+
+The `all` and `temporary` rows gave the same results on 2.1.318 and 2.1.352. A few runs sent their
+only request before the summon server had connected, so no call was made; those were run again.
+Signed in on 2.1.357, with a real model: stored `all` with the variable `temporary` was refused,
+stored `temporary` with the variable `all` was answered, and `claude-zero` was refused with the
+variable `all` and answered without it.
+
+**Hermes** starts a plugin's server with a short list of safe variables plus the `env` in
+`mcp.json`, so the person's variable is dropped. This was seen by calling Hermes's own MCP
+discovery and tool dispatch. The summon tool was not offered in a `hermes -z` run of this build,
+because its background process has no MCP package. Hermes does fill in a `${VAR}` in that `env`,
+which Agent Plugins 1.0.0 (§9.2) says must stay literal; forwarding the variable that way made
+Hermes refuse. It is not shipped: `mcp.json` is shared with other clients, and
+`scripts/check-mcp-config.mjs` rejects such a placeholder. `hermes mcp disable skill-summon` does
+stop the server.
