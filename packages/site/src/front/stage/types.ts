@@ -34,6 +34,8 @@ export interface Still {
   sway: readonly Sway[]
   /** which way her surface faces (red, green) and how near it is (blue): lets light and the pointer move over a drawing */
   relief?: Lighter
+  /** her eyes, close, as one painting: for whoever gets no footage of them */
+  eyes?: Lighter & { x?: number }
 }
 
 export interface Lighter {
@@ -117,6 +119,13 @@ export interface View {
   shade?: number
   /** how far across the shade begins, from the far side (0..1) */
   shadeTo?: number
+  /** 1: `x` and `y` are where her face goes, and `h` is the height of her stage without the lens of the state */
+  face?: number
+  /** the picture is her eyes, where this state has them; `y` is then the line they lie on */
+  eyes?: boolean
+  /** a door of light stands in the room at this place across the picture, open by this much of what it can be */
+  slit?: number
+  ajar?: number
 }
 
 export type Tier = 'high' | 'mid' | 'low'

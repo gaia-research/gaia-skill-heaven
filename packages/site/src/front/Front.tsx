@@ -12,7 +12,7 @@ import logo from '../assets/brand/skill-heaven-mark.webp'
 import { EntropyLine } from './EntropyLine'
 import { Gateway } from './Gateway'
 import { Arrow, Check, Close, Copy, Down, Picture, Play, Replay } from './icons'
-import { OPENING, PACK, askAgain, loadAround, loadOpening, type Progress, type Receiver } from './pack'
+import { OPENING, PACK, askAgain, loadAround, loadEyes, loadOpening, type Progress, type Receiver } from './pack'
 import { SCENES, bandOf, depthOf, readingAt, viewFor, type SceneId } from './scenes'
 import { Stage, paper } from './stage/stage'
 import type { LucyPack, Tier, View } from './stage/types'
@@ -43,6 +43,19 @@ const DOOR: Record<SurfaceId, { label: string; anchor: string; tab?: string }> =
 /** `--sh-void`, the ground of the document: the picture parts onto it and closes over it. */
 const DOCUMENT_GROUND = [27 / 255, 26 / 255, 28 / 255] as const
 
+/** An upright screen, now: a phone may be turned while the page is open. */
+function useTall(): boolean {
+  const [tall, setTall] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.('(max-aspect-ratio: 1/1)').matches)
+  useEffect(() => {
+    const mq = window.matchMedia?.('(max-aspect-ratio: 1/1)')
+    const sync = () => mq && setTall(mq.matches)
+    sync()
+    mq?.addEventListener?.('change', sync)
+    return () => mq?.removeEventListener?.('change', sync)
+  }, [])
+  return tall
+}
+
 const fmt = (n: number) => n.toLocaleString('en-US')
 
 export function Front() {
@@ -64,6 +77,7 @@ export function Front() {
   const [platform, setPlatform] = useState<Platform>('posix')
   const [copied, copy] = useCopy()
 
+  const tall = useTall()
   const small = useMemo(() => typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 700, [])
   const phaseRef = useRef(phase)
   phaseRef.current = phase
@@ -130,6 +144,7 @@ export function Front() {
       got.current.add(`eye-${surface}`)
       stage.current?.setEye(surface, data, at, x)
     },
+    portrait: (surface, image, x) => stage.current?.setPortrait(surface, image, x),
     glass: (surface, track) => stage.current?.setGlass(surface, track),
   }), [])
 
@@ -156,6 +171,11 @@ export function Front() {
     )
     return () => window.clearTimeout(t)
   }, [mode, phase, small, receiver, world])
+
+  // one scene further down rests on her eyes: they are fetched by whoever begins to scroll
+  useEffect(() => {
+    if (mode === 'live' && phase === 'open' && scene > 0) void loadEyes(PACK, 'heaven', small, !choseStills(), receiver, got.current, left.current.signal)
+  }, [mode, phase, small, receiver, scene])
 
   // a picture that was lost on the way is asked for again where it is needed
   useEffect(() => {
@@ -407,10 +427,14 @@ export function Front() {
       const say = aspect() < 1 ? parts[at]?.querySelector<HTMLElement>('[data-say]') : null
       if (say) {
         const [, high] = picture()
-        // the door is followed by plain ground; everywhere else she comes back into view once the text has gone by
-        const ends = at < parts.length - 1 ? [...parts[at]!.querySelectorAll('[data-flip]')].map((e) => e.getBoundingClientRect().bottom) : [high]
-        stage.current?.tide(1 - (say.getBoundingClientRect().top - 26) / high, 1 - (Math.max(...ends) + 34) / high)
-      } else stage.current?.tide(0)
+        const ends = [...parts[at]!.querySelectorAll('[data-flip]')].map((e) => e.getBoundingClientRect().bottom)
+        stage.current?.tide(1 - (say.getBoundingClientRect().top - 26) / high, 1 - (Math.max(...ends) + 22) / high, at)
+      } else stage.current?.tide(0, 0, at)
+      // the bar takes a ground of its own while text runs under it
+      root.current?.toggleAttribute('data-under', [...root.current.querySelectorAll('main [data-flip], .foot__say')].some((e) => {
+        const r = e.getBoundingClientRect()
+        return r.top < 62 && r.bottom > 6
+      }))
       setScene(at)
       setReading(at === 0 ? coverRef.current : readingAt(at, through))
     }
@@ -590,6 +614,9 @@ export function Front() {
     void import('../surfaces/Landing').catch(() => undefined)
   }, [])
 
+  /** A hand on its way to the door is answered by the light behind it. */
+  const ajar = (on: boolean) => () => stage.current?.ajar(on)
+
   const id = SCENES[scene]!.id
   const shown = scene === 0 ? cover : reading
   const door = DOOR[bandOf(cover)]
@@ -607,7 +634,7 @@ export function Front() {
         <button type="button" onClick={playOpening}><Replay /><span>Replay</span></button>
       )}
       <button type="button" aria-pressed={bare} onClick={() => setBare((b) => !b)}>
-        {bare ? <Close /> : <Picture />}<span>{bare ? 'Show the page' : 'Artwork only'}</span>
+        {bare ? <Close /> : <Picture />}<span>{bare ? 'Show the page' : tall ? 'Artwork' : 'Artwork only'}</span>
       </button>
     </div>
   )
@@ -663,9 +690,9 @@ export function Front() {
             <p className="dock__wip">
               {bandOf(shown) === 'ultra' ? <b>Provisioned · supervised run to come.</b> : <b>Provisional.</b>}{' '}
               <span>{LADDER_WIP}</span>
-              <span>{bandOf(shown) === 'ultra' ? 'Rungs provisional.' : 'What a rung means is still being gathered.'}</span>
+              <span>{bandOf(shown) === 'ultra' ? 'Rungs provisional.' : 'Evidence for the rungs is still being gathered.'}</span>
             </p>
-            {tools}
+            {!tall && tools}
             <button type="button" className="dock__down" onClick={() => document.getElementById('summon')?.scrollIntoView({ behavior: glide() })}>
               <span>Fall</span><Down />
             </button>
@@ -690,11 +717,12 @@ export function Front() {
               <p className="cover__skill" data-coming={command.beat !== 'home' || undefined}>
                 <b>{SKILL}</b><span>in this session. Nothing installed.</span>
               </p>
-              <CopyLine sigil={PLATFORM_COMMANDS[platform].sigil} text={PLATFORM_COMMANDS[platform].agentPlugin} what="install" copied={copied} onCopy={copy} />
+              <CopyLine sigil={PLATFORM_COMMANDS[platform].sigil} text={PLATFORM_COMMANDS[platform].agentPlugin} what="install" label="Install the plugin once" copied={copied} onCopy={copy} />
             </div>
+            {tall && tools}
           </section>
 
-          <Scene id="summon" side="right">
+          <Scene id="summon" side="left">
             <h2>Installing is permanent. Summoning is borrowed.</h2>
             <p>
               Installing a skill edits your repo. It becomes a directory, a commit, a thing you maintain, and it loads on
@@ -704,16 +732,20 @@ export function Front() {
             <SessionProof onChange={() => stage.current?.ring()} />
           </Scene>
 
-          <Scene id="converge" side="left" long={2}>
-            <h2>Summon narrowly, one gap at a time.</h2>
-            <p>
-              Fewer skills, chosen tightly against the gap in front of you. The agent may suggest skills; you choose
-              whether to summon one.
-            </p>
-            <CopyLine sigil="›" text="/skill-heaven" what="heaven" copied={copied} onCopy={copy} />
-            <Beats rungs={['low', 'med']} at={reading} onPick={pick} />
-            <Reach rows={['brainstorming', 'grilling sessions', 'iterating', 'human-in-the-loop']} />
-            <a className="link" href="#/landing?section=run&tab=heaven" onClick={enter('run', 'heaven')}>Watch it converge</a>
+          <Scene id="converge" side="under" long={2}>
+            <div>
+              <h2>Summon narrowly, one gap at a time.</h2>
+              <p>
+                Fewer skills, chosen tightly against the gap in front of you. The agent may suggest skills; you choose
+                whether to summon one.
+              </p>
+              <CopyLine sigil="›" text="/skill-heaven" what="heaven" copied={copied} onCopy={copy} />
+            </div>
+            <div>
+              <Beats rungs={['low', 'med']} at={reading} onPick={pick} />
+              <Reach>when you are brainstorming, grilling an idea, iterating, or staying in the loop yourself</Reach>
+              <a className="link" href="#/landing?section=run&tab=heaven" onClick={enter('run', 'heaven')}>Watch it converge</a>
+            </div>
           </Scene>
 
           <Scene id="explore" side="right" long={3}>
@@ -724,7 +756,7 @@ export function Front() {
             </p>
             <CopyLine sigil="›" text="/skill-hell" what="hell" copied={copied} onCopy={copy} />
             <Beats rungs={['high', 'xhigh', 'max']} at={reading} onPick={pick} />
-            <Reach rows={['exploring options', 'yolo-ing', 'let the expert decide', 'full agentic autonomy']} />
+            <Reach>when you are exploring options, yolo-ing, letting the expert decide, or running with full agentic autonomy</Reach>
             <a className="link" href="#/landing?section=run&tab=hell" onClick={enter('run', 'hell')}>Watch it explore</a>
           </Scene>
 
@@ -733,7 +765,7 @@ export function Front() {
             <p>{surfaceById('ultra').blurb}</p>
             <p className="tag">Provisioned · supervised run to come</p>
             <CopyLine sigil="›" text="/skill-ultra" what="ultra" copied={copied} onCopy={copy} />
-            <Reach rows={['controlled autonomy', 'no dial to set', 'maximize quality', 'fully equipped agent']} />
+            <Reach>when you want controlled autonomy, no dial to set, and a fully equipped agent</Reach>
             <a className="link" href="#/landing?section=run&tab=ultra" onClick={enter('run', 'ultra')}>Watch the crown</a>
           </Scene>
 
@@ -754,10 +786,10 @@ export function Front() {
             </div>
           </section>
 
-          <section id="door" data-scene className="door" tabIndex={-1} aria-labelledby="door-h">
-            <div className="door__in" data-say data-flip>
+          <section id="door" data-scene className="scene scene--right scene--door" tabIndex={-1} aria-labelledby="door-h">
+            <div className="scene__say door" data-say data-flip>
               <h2 id="door-h">Open the door.</h2>
-              <p className="door__lede">
+              <p>
                 The plugin goes inside a harness you already use. It puts <code>/summon</code> in your session and never
                 installs the harness itself.
               </p>
@@ -771,13 +803,13 @@ export function Front() {
                   </li>
                 ))}
               </ul>
-              <div className="cover__do">
+              <div className="cover__do" onPointerOver={ajar(true)} onPointerOut={ajar(false)} onFocus={ajar(true)} onBlur={ajar(false)}>
                 <Link className="plate" to="/start">Choose your harness<Arrow /></Link>
                 <a className="link" href="#/landing?section=run" onClick={enter('run')}>Watch a session</a>
                 <a className="link" href="#/landing" onClick={enter()}>Read the document</a>
               </div>
               <div className="door__install">
-                <div className="cover__installhead">
+                <div className="door__head">
                   <span>One portable plugin, any Agent Plugins client</span>
                   <PlatformToggle platform={platform} onToggle={setPlatform} />
                 </div>
@@ -785,42 +817,42 @@ export function Front() {
                 <p>Puts the plugin on disk and registers nothing. Your harness finishes the install with its own command.</p>
               </div>
             </div>
-          </section>
-
-          <section className="names" aria-labelledby="names-h" data-flip>
-            <h2 id="names-h">Where the skills come from</h2>
-            <p>
-              Every summon is drawn from the Gaia Skill Tree, a curated registry where each skill is attributed to the
-              human who authored it and carries whatever trust the Tree has published for it. Behavioural evidence is
-              still sparse, and the runtime says so rather than inventing it. You can also summon straight from any
-              GitHub repo, for this session only.
-            </p>
-            <ul>
-              {HOUSES.map((h) => (
-                <li key={h.id} style={{ '--house': h.hue } as CSSProperties}>
-                  {h.href ? (
-                    <a href={h.href} target="_blank" rel="noreferrer"><b>{h.name}</b><span>{h.blurb}</span><em>{h.action}<Arrow /></em></a>
-                  ) : (
-                    <div><b>{h.name}</b><span>{h.blurb}</span><em>You are here</em></div>
-                  )}
-                </li>
-              ))}
-            </ul>
+            <div className="scene__say names" data-flip>
+              <h2>Where the skills come from</h2>
+              <p>
+                Every summon is drawn from the Gaia Skill Tree, a curated registry where each skill is attributed to the
+                human who authored it and carries whatever trust the Tree has published for it. Behavioural evidence is
+                still sparse, and the runtime says so rather than inventing it. You can also summon straight from any
+                GitHub repo, for this session only.
+              </p>
+              <ul>
+                {HOUSES.map((h) => (
+                  <li key={h.id}>
+                    {h.href ? (
+                      <a href={h.href} target="_blank" rel="noreferrer"><b>{h.name}</b><em>{h.action}<Arrow /></em><span>{h.blurb}</span></a>
+                    ) : (
+                      <div><b>{h.name}</b><em>You are here</em><span>{h.blurb}</span></div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </section>
         </main>
 
-        <footer className="foot" data-flip>
-          <p className="foot__word" aria-hidden="true"><span>SKILL HEAVEN</span><span>SKILL HELL</span></p>
-          <nav aria-label="Footer">
-            <Link to="/landing">The document</Link>
-            <Link to="/start">Install</Link>
-            <Link to="/live">What shipped</Link>
-            <Link to="/console">Console</Link>
-            <Link to="/instrument">Instrument</Link>
-            <a href={SITE.repoUrl} target="_blank" rel="noreferrer">GitHub</a>
-            <a href={SITE.issuesUrl} target="_blank" rel="noreferrer">Issues</a>
-          </nav>
-          <p>{SITE.status} · v{RELEASE.pluginVersion} · portable Agent Plugin · not on npm · {SITE.licence} · Gaia Research</p>
+        <footer id="end" data-scene className="foot">
+          <div className="foot__say" data-say data-flip>
+            <nav aria-label="Footer">
+              <Link to="/landing">The document</Link>
+              <Link to="/start">Install</Link>
+              <Link to="/live">What shipped</Link>
+              <Link to="/console">Console</Link>
+              <Link to="/instrument">Instrument</Link>
+              <a href={SITE.repoUrl} target="_blank" rel="noreferrer">GitHub</a>
+              <a href={SITE.issuesUrl} target="_blank" rel="noreferrer">Issues</a>
+            </nav>
+            <p>{SITE.status} · v{RELEASE.pluginVersion} · portable Agent Plugin · not on npm · {SITE.licence} · Gaia Research</p>
+          </div>
         </footer>
       </div>
       {film && PACK.trailer && <Film {...PACK.trailer} onClose={() => setFilm(false)} />}
@@ -850,10 +882,12 @@ function useCopy(): [string, (text: string, key: string) => void] {
   return [copied, copy]
 }
 
-function CopyLine({ sigil, text, what, copied, onCopy, wrap }: {
+function CopyLine({ sigil, text, what, label, copied, onCopy, wrap }: {
   sigil: string
   text: string
   what: string
+  /** what the line does, where nothing around it says so */
+  label?: string
   copied: string
   onCopy(text: string, key: string): void
   wrap?: boolean
@@ -862,7 +896,7 @@ function CopyLine({ sigil, text, what, copied, onCopy, wrap }: {
   const no = copied === `${what}!`
   return (
     <div className={`copy${wrap ? ' copy--wrap' : ''}`}>
-      <code><i aria-hidden="true">{sigil}</i><span>{text}</span></code>
+      <code>{label && <b>{label}</b>}<i aria-hidden="true">{sigil}</i><span>{text}</span></code>
       <button type="button" onClick={() => onCopy(text, what)} aria-label={`Copy ${text}`}>
         {ok ? <Check /> : <Copy />}
         <span aria-live="polite">{ok ? 'Copied' : no ? 'Select it to copy' : 'Copy'}</span>
@@ -871,7 +905,7 @@ function CopyLine({ sigil, text, what, copied, onCopy, wrap }: {
   )
 }
 
-function Scene({ id, side, long = 1, children }: { id: SceneId; side: 'left' | 'right'; long?: number; children: ReactNode }) {
+function Scene({ id, side, long = 1, children }: { id: SceneId; side: 'left' | 'right' | 'under'; long?: number; children: ReactNode }) {
   return (
     <section id={id} data-scene className={`scene scene--${side}`} style={{ '--long': long } as CSSProperties}>
       <div className="scene__pin">
@@ -899,8 +933,8 @@ function Beats({ rungs, at, onPick }: { rungs: readonly RungId[]; at: RungId; on
   )
 }
 
-function Reach({ rows }: { rows: readonly string[] }) {
-  return <p className="reach"><b>Reach for it when</b> {rows.join(', ')}.</p>
+function Reach({ children }: { children: ReactNode }) {
+  return <p className="reach"><b>Reach for it</b> {children}.</p>
 }
 
 /** The claim as something the visitor does: summon, end the session, look at the tree. */
@@ -942,7 +976,7 @@ function Dose() {
         {rows.map(([name, n]) => (
           <div key={name}>
             <dt>{name}</dt>
-            <dd><i style={{ width: `${(n / DOSES.native) * 100}%` }} aria-hidden="true" /><span>{fmt(n)} tok</span></dd>
+            <dd><i aria-hidden="true"><u style={{ width: `${((n / DOSES.native) * 100).toFixed(1)}%` }} /></i><span>{fmt(n)} tok</span></dd>
           </div>
         ))}
       </dl>
@@ -1030,7 +1064,8 @@ function Command({ state, onHome }: { state: Order; onHome(): void }) {
 function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
   const still = PACK.stills[world]
   const view = viewFor(scene, world, typeof window === 'undefined' ? 1.6 : window.innerWidth / window.innerHeight)
-  const lens = still.camera ?? { zoom: 1, at: [0.5, 0.5] as const }
+  const lens = view.face ? { zoom: 1, at: still.face } : still.camera ?? { zoom: 1, at: [0.5, 0.5] as const }
+  const eyes = view.eyes ? still.eyes : undefined
   const box: CSSProperties = {
     left: `${view.x * 100}%`,
     top: `${view.y * 100}%`,
@@ -1049,6 +1084,8 @@ function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
           {view.word.replace('Skill ', '')}
         </span>
       )}
+      {!!view.ajar && <i className="still__door" style={{ left: `${(view.slit ?? 0.5) * 100}%` }} />}
+      {eyes ? <img className="still__eyes" src={eyes.src} alt="" style={{ '--y': view.y, '--x': eyes.x ?? 0.5 } as CSSProperties} /> : (
       <div className="still__box" style={box}>
         <img
           src={still.src}
@@ -1062,6 +1099,7 @@ function StillStage({ scene, world }: { scene: SceneId; world: SurfaceId }) {
           }}
         />
       </div>
+      )}
     </div>
   )
 }

@@ -58,8 +58,9 @@ export const WORLDS: Record<SurfaceId, World> = {
     streaks: 0.5,
     shafts: 0.5,
     word: hex('#eef3ff'),
-    wordDeep: hex('#2348b8'),
-    wordFloor: 0.32,
+    // light enough at its far end that SKILL stands out of it, dark on light
+    wordDeep: hex('#9db4f0'),
+    wordFloor: 0.66,
     invert: 0,
     bloom: 0.66,
     water: 0,

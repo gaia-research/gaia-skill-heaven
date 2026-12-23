@@ -55,6 +55,7 @@ export const GROUND_FS = `${HEAD}${NOISE}
 in vec2 vUv; out vec4 o;
 uniform float uAspect, uTime, uFall, uPx, uGlow, uStreaks, uShafts, uInvert, uWater, uBase;
 uniform float uWordOn, uWordFloor;
+uniform vec4 uSlit;
 uniform vec3 uGround, uKey, uWordInk, uWordDeep;
 uniform vec2 uLight, uFace, uHush;
 uniform vec4 uWordBox;
@@ -73,6 +74,18 @@ void main(){
   float sea = uWater * ss(far + .004, far - .004, p.y);
   c = mix(c, c * .62 + uKey * .05 * exp(-abs(p.x - uLight.x) * .9), sea);
   c += uKey * uWater * .3 * exp(-abs(p.y - far) * 260.) * exp(-abs(p.x - uLight.x) * 1.1);
+
+  if (uSlit.w > .002) {
+    // a door stands ajar in the dark: a blade of light as tall as the room, its breath on the air, and the path it lays on the water
+    float across = abs(p.x - uSlit.x), foot = far, up = ss(foot - .003, foot + .003, p.y), top = ss(uSlit.z + .004, uSlit.z - .004, p.y);
+    float blade = ss(uSlit.y + .005, uSlit.y - .003, across) * up * top;
+    float tall = up * ss(uSlit.z + .5, uSlit.z - .5, p.y);
+    float air = (.34 * exp(-max(0., across - uSlit.y) * 7.) + .15 * exp(-across * 1.7)) * tall * (.82 + .18 * noise(vec2(p.x * 3., p.y * 2. - uTime * .12)));
+    float deepness = max(0., foot - p.y), wide = uSlit.y + .012 + deepness * .34;
+    float path = ss(wide * 1.5, wide * .35, across) * exp(-deepness * 1.5) * (1. - up) * (.5 + .22 * noise(vec2(p.x * 7., p.y * 34. + uTime * .5)));
+    c += (mix(uKey, vec3(.86, .97, 1.), .45) * air + mix(uKey, vec3(1.), .5) * path) * uSlit.w;
+    c = mix(c, vec3(.93, .99, 1.), blade * uSlit.w);
+  }
 
   // the word stands in the dark and is lit by her
   vec2 w = (p - uWordBox.xy) / (max(uWordBox.zw, vec2(1e-4)) * 2.) + .5;
@@ -143,14 +156,21 @@ void main(){
   c += pass * (mix(pale, hue, .35) * catches * .75 + (edge * .5 + outline * .55) * mix(pale, hue, .25));
 
   if (vPane > .5) {
-    // a pane of the wing: next to no body, a line that was scratched rather than printed, and a fainter one inside
+    // a feather of the wing, as in the drawing: clear glass that takes a little light away, each its own share, so that
+    // one lies visibly over the next. Nothing behind it is bent. The edge that meets the light is drawn with weight, the
+    // one below it only scratched
     float along = vCorner.z, wear = .5 + .5 * sin(along * 23. + own * 40.) * sin(along * 7.3 + own * 11.);
-    float px = max(fwidth(vRim.x), 1e-4), thin = 1. - ss(.7, 1.9, vRim.x / px);
-    float inner = (1. - ss(.5, 1.5, abs(vCorner.x) / max(fwidth(vCorner.x), 1e-4))) * step(abs(vCorner.x), 3.);
-    float body = .028 + .05 * graze + .035 * ss(.9, -.9, along) + .03 * ss(.0, .5, vRim.x) * facet;
-    c = texture(uPic, at + n.xy * vec2(uRes.y / uRes.x, 1.) * .012).rgb; if (abs(seen.a - uInvert) > .5) c = 1. - c;
-    c = mix(c, pale, body) ;
-    c = mix(c, pale, min(1., thin * mix(.42, .95, wear) + inner * .24 * wear));
+    float px = max(fwidth(vRim.x), 1e-4), unit = max(1., uRes.y / 900.);
+    vec2 away = -vec2(dFdx(vRim.x), dFdy(vRim.x)); float lead = ss(-.1, .75, dot(away / max(length(away), 1e-6), vec2(-.17, .985)));
+    float weight = mix(.55, 1.7, lead) * unit, thin = 1. - ss(weight, weight + 1.1, vRim.x / px);
+    float inner = (1. - ss(.4, 1.4, abs(vCorner.x) / max(fwidth(vCorner.x), 1e-4))) * step(abs(vCorner.x), 3.);
+    c = texture(uPic, at).rgb; if (abs(seen.a - uInvert) > .5) c = 1. - c;
+    float lum = dot(c, vec3(.3, .59, .11)), shade = mix(.64, .97, fract(own * 5.31 + .2)) + .06 * ss(-.9, .9, along);
+    // over the letters it darkens, over the dark it glows: either way each feather is a tone of its own
+    c *= mix(vec3(1.), min(vec3(1.), shade * vec3(.93, .97, 1.06)), ss(.08, .5, lum));
+    float body = (.03 + .055 * fract(own * 9.7) + .04 * ss(.9, -.9, along)) * (1. - .8 * ss(.1, .5, lum)) + .03 * graze;
+    c = mix(c, mix(pale, uGlass[2], .22), body);
+    c = mix(c, pale, min(1., thin * mix(mix(.4, .82, lead), 1., wear * .6 + .2 * lead) + inner * .2 * wear));
     c += pass * (body * 3.2 * catches * mix(pale, hue, .4) + thin * .5 * mix(pale, hue, .3));
   }
   if (vTint > .003) {
@@ -371,11 +391,12 @@ void main(){
 export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
 uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe; uniform float uVeil;
-uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimFree, uScrimOpen, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
+uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimRest, uScrimOpen, uLift, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
 uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt;
 void main(){
-  vec2 uv = vUv + uShake;
+  // lifted, the picture hangs lower by that share: on a phone it comes up behind the last line of a text and follows it
+  vec2 uv = vUv + uShake + vec2(0., uLift);
   float base = uBase * .5 + .5, below = base - uv.y;
   vec4 c;
   if (uWater > .001 && below > 0.) {
@@ -421,8 +442,9 @@ void main(){
     // type stands on the ground of whichever world is behind it, after the inversion
     vec3 paper = parting((vUv * 2. - 1.) * vec2(uAspect, 1.)) < 0. ? uPaper : uPaperOld;
     float fade = max(uScrimFade, .002), low = 1. - ss(uScrim, uScrim + fade, vUv.y);
-    // below the end of the type the ground opens again, down to the strip the page always stands on, once there is room for her
-    low *= mix(1., max(ss(uScrimFree - fade, uScrimFree, vUv.y), 1. - ss(uScrimRest, uScrimRest + fade, vUv.y)), uScrimOpen);
+    // when the text has covered her the ground opens again below it, down to the strip the page always stands on
+    low *= mix(1., 1. - ss(uScrimRest, uScrimRest + fade, vUv.y), uScrimOpen);
+    low = max(low, ss(1. - fade, 1., uv.y) * ss(0., .05, uLift));
     c.rgb = mix(c.rgb, paper, low * step(.001, uScrim + uScrimFade));
     float high = ss(1. - max(uScrimTop, .001), 1., vUv.y);
     c.rgb = mix(c.rgb, paper, high * .55 * step(.001, uScrimTop));

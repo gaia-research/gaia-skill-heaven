@@ -102,6 +102,8 @@ export interface Receiver {
   loop(surface: SurfaceId, data: ReelData, rest: Rest): void
   take(take: Take, her: ReelData, glass: GlassTrack): void
   eye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }, x?: number): void
+  /** her eyes as one painting, where there is no footage of them */
+  portrait(surface: SurfaceId, image: HTMLImageElement, x?: number): void
   glass(surface: SurfaceId, track: GlassTrack): void
 }
 
@@ -209,6 +211,22 @@ export async function loadAround(pack: LucyPack, surface: SurfaceId, small: bool
     have.add(key)
     // a file that could not be had may be asked for again the next time she is here
     await run().catch(() => have.delete(key))
+  }
+}
+
+/** A scene further down rests on her eyes: the living ones where footage plays, the painting of them where it does not. */
+export async function loadEyes(pack: LucyPack, surface: SurfaceId, small: boolean, filmed: boolean, to: Receiver, have: Set<string>, signal: AbortSignal): Promise<void> {
+  const key = `eye-${surface}`
+  if (have.has(key)) return
+  have.add(key)
+  const quiet = () => undefined
+  const e = filmed && (await plays(pack)) ? pack.take?.eyes?.of[surface] : undefined
+  const p = pack.stills[surface].eyes
+  try {
+    if (e) to.eye(surface, await reel(((small && e.small) || e).src, signal, quiet), pack.take!.eyes!, e.x)
+    else if (p) to.portrait(surface, await still(p.src, signal, quiet), p.x)
+  } catch {
+    have.delete(key)
   }
 }
 

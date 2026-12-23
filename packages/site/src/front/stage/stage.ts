@@ -120,6 +120,12 @@ interface Relief {
   tex: WebGLTexture
 }
 
+interface Portrait extends Relief {
+  w: number
+  h: number
+  x: number
+}
+
 interface Kit {
   ground: Program
   room: Room
@@ -171,6 +177,9 @@ export class Stage {
   private eyes: Partial<Record<SurfaceId, Reel>> = {}
   private eyeX: Partial<Record<SurfaceId, number>> = {}
   private eyesAt: { from: number; to: number } | null = null
+  private portraits = new Map<SurfaceId, Portrait>()
+  /** her eyes are the picture of a scene: in which state, since when, and when they began to close the last time */
+  private gaze: { of: SurfaceId; at: number; blink: number } | null = null
   private shot: Shot | null = null
   /** the last picture of a shot, fading over the rest that takes its place */
   private ghostAt = -10
@@ -215,7 +224,10 @@ export class Stage {
   private drawnAt = 0
   private sharp: 'no' | 'yes' | 'never' = 'no'
   private tideAt = 0
-  private tideFree = 0
+  /** on a phone: how far she has come back behind the last line of a text, how low the picture hangs to follow it, and what is left of an earlier place */
+  private back = { open: 0, low: 0, slip: 0, scene: 0 }
+  /** the door of light, pushed a little further by a hand on its way to it */
+  private gap = { now: 0, want: 0 }
   private lost = 0
   private giveUp = 0
   private alone = false
@@ -270,6 +282,10 @@ export class Stage {
     for (const r of this.loops.values()) r.forget(gl)
     this.footage?.her?.forget(gl)
     for (const e of Object.values(this.eyes)) e.forget(gl)
+    for (const p of this.portraits.values()) {
+      p.tex = texture(gl)
+      upload(gl, p.tex, p.image)
+    }
     this.fresh()
     this.held = null
     this.used.clear()
@@ -307,13 +323,14 @@ export class Stage {
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored)
     this.free()
-    for (const l of [...this.loaded.values(), ...this.reliefs.values()]) this.gl.deleteTexture(l.tex)
+    for (const l of [...this.loaded.values(), ...this.reliefs.values(), ...this.portraits.values()]) this.gl.deleteTexture(l.tex)
     for (const m of this.moves.values()) m.reel.rest()
     for (const r of this.loops.values()) r.rest()
     this.footage?.her?.rest()
     for (const e of Object.values(this.eyes)) e.rest()
     this.loaded.clear()
     this.reliefs.clear()
+    this.portraits.clear()
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
@@ -374,6 +391,15 @@ export class Stage {
     this.eyeX[surface] = x
     this.eyes[surface]?.rest()
     this.eyes[surface] = new Reel(this.gl, data)
+  }
+
+  /** The same eyes as one painting, for whoever gets no footage of them. */
+  setPortrait(surface: SurfaceId, image: HTMLImageElement, x = 0.5): void {
+    const old = this.portraits.get(surface)
+    if (old) this.gl.deleteTexture(old.tex)
+    const tex = texture(this.gl)
+    upload(this.gl, tex, image)
+    this.portraits.set(surface, { image, tex, w: image.naturalWidth, h: image.naturalHeight, x })
   }
 
   private eye(surface: SurfaceId): Reel | null {
@@ -700,12 +726,24 @@ export class Stage {
   }
 
   /**
-   * The dark rises with the type and sinks again behind it: the shares of the picture, from the bottom, at which the
-   * text on the screen begins and at which it has ended. Not eased, so it stays locked to the scroll.
+   * On a phone the dark rises with the type. When the type has covered her she comes back behind its last line, face
+   * first, and rises with it: `share` and `free` are the places, from the bottom of the picture, at which the text on
+   * the screen begins and at which it has ended. Not eased, so it stays locked to the scroll; only a change of scene,
+   * which measures from another text, lets the picture glide from where it was.
    */
-  tide(share: number, free = 0): void {
+  tide(share: number, free = 0, scene = 0): void {
+    const { back } = this
+    const was = back.low + back.slip
     this.tideAt = clamp(share)
-    this.tideFree = clamp(free)
+    back.open = free > 0 ? smooth(0.94, 1.05, share) : 0
+    back.low = back.open > 0 ? 1 - clamp(free) : 0
+    if (scene !== back.scene) back.slip = was - back.low
+    back.scene = scene
+  }
+
+  /** Somebody reaches for the door: it opens a little further. */
+  ajar(on: boolean): void {
+    this.gap.want = on ? 1 : 0
   }
 
   pointer(x: number, y: number): void {
@@ -812,9 +850,13 @@ export class Stage {
 
   /** Her stage in picture space: centre and half size, through the camera of the state she is in. */
   private box(v: Required<View>): [number, number, number, number] {
-    const { zoom, x, y } = this.cam
-    const hh = v.h * zoom
+    const { cam } = this
+    const face = this.loaded.get(this.surface)?.still.face ?? [cam.x, cam.y]
+    // close to her face the lens of the state no longer matters
+    const hh = v.h * lerp(cam.zoom, 1, v.face)
     const hw = hh * 0.75
+    const x = lerp(cam.x, face[0], v.face)
+    const y = lerp(cam.y, face[1], v.face)
     return [(v.x * 2 - 1) * this.aspect - (x * 2 - 1) * hw, 1 - v.y * 2 - (1 - y * 2) * hh, hw, hh]
   }
 
@@ -856,7 +898,10 @@ export class Stage {
     const { view: v, want: w } = this
     // the camera holds its breath with her, and moves with the blow
     const held = this.turn && this.turn.struck < 0
-    if (!held) for (const k of ['x', 'y', 'h', 'wordX', 'wordBase', 'wordW', 'wordH', 'scrim', 'scrimFade', 'scrimTop', 'shade', 'shadeTo'] as const) v[k] = lerp(v[k], w[k], e)
+    if (!held) for (const k of ['x', 'y', 'h', 'wordX', 'wordBase', 'wordW', 'wordH', 'scrim', 'scrimFade', 'scrimTop', 'shade', 'shadeTo', 'face', 'ajar'] as const) v[k] = lerp(v[k], w[k], e)
+    if (w.ajar > 0) v.slit = w.slit
+    this.gap.now = lerp(this.gap.now, this.gap.want, approach(6, dt))
+    this.back.slip *= Math.exp(-7 * dt)
     if (!held) this.look(e)
     v.word = w.word
     this.aim.x = lerp(this.aim.x, this.aim.tx, approach(3.2, dt))
@@ -864,6 +909,7 @@ export class Stage {
     this.rush *= Math.exp(-3.4 * dt)
     this.fall += (0.11 + this.rush) * dt
     this.roll(dt)
+    this.attend()
 
     const t = this.turn
     if (t && t.struck < 0 && now - t.at >= t.wind) {
@@ -896,6 +942,48 @@ export class Stage {
     }
     this.word.shown = lerp(this.word.shown, text ? 1 : 0, approach(text ? 7 : 5, dt))
     if (!this.shot) this.glass.step(dt, this.glassScene())
+  }
+
+  /** A scene may ask for her eyes. The camera goes close, one front of light passes, and they are the picture; a blow or another scene ends it. */
+  private attend(): void {
+    const { surface, gaze } = this
+    const calm = !this.shot && !(this.turn && this.turn.struck >= 0)
+    const eye = this.eye(surface)
+    const wanted = this.want.eyes && calm && (!!eye || this.portraits.has(surface))
+    if (gaze && (!wanted || gaze.of !== surface)) {
+      if (calm && gaze.of === surface && this.to) {
+        copy(this.gl, this.to.front, this.to.old)
+        this.ghostAt = this.time
+        this.view = { ...this.want }
+        this.look(1)
+        this.glass.settle(this.glassScene())
+        this.word = { text: this.want.word, shown: this.want.word ? 1 : 0 }
+      }
+      this.fresh()
+      this.gaze = null
+    } else if (wanted && !gaze) {
+      if (eye && !eye.seek(0)) return
+      if (this.view.face < 0.86 || !this.to) return
+      copy(this.gl, this.to.front, this.to.old)
+      this.ghostAt = this.time
+      // they are shut while the light passes
+      this.gaze = { of: surface, at: this.time, blink: this.time + 0.34 - 5 / (eye?.data.fps ?? 24) }
+    }
+  }
+
+  /** The drawing of her eyes for this moment: open and still, and a blink now and then. */
+  private lid(eye: Reel): WebGLTexture | null {
+    const g = this.gaze!
+    const { fps } = eye.data
+    const open = eye.frames - 4
+    if (this.time - g.at < 0.34) return eye.seek(0)
+    const k = (this.time - g.blink) * fps
+    // the close-up is cut from shut to open: she shuts them by running back over its first drawings
+    if (k < 0) return eye.seek(open, 1, k > -12 ? 6 : undefined)
+    if (k < 3) return eye.seek(6 - 2 * k, -1)
+    if (k < 5) return eye.seek(0)
+    if (k - 3 >= open) g.blink = this.time + 2.2 + 3.6 * Math.abs(Math.sin(this.time * 91.7))
+    return eye.seek(Math.min(open, k - 3), 1)
   }
 
   /** Whether the picture may change to this world now, however fast somebody asks. A blow that has to wait holds its wind-up. */
@@ -1090,7 +1178,8 @@ export class Stage {
 
   private strike(t: Turn): void {
     const to = this.to
-    if (to) copy(this.gl, to.world, to.old)
+    if (to) copy(this.gl, this.gaze ? to.front : to.world, to.old)
+    this.gaze = null
     t.struck = this.time
     this.flips(t.to)
     this.before = this.surface
@@ -1158,15 +1247,21 @@ export class Stage {
       light = [h[0], h[1]]
     }
     if (t?.plane && struck >= 0) t.cut = lineOf(eye, t.plane.normal, t.plane.through)
+    const held = this.gaze
     if (this.shot) this.roomScene(eye, struck, opening, open)
-    else this.flatScene(eye, light, base, box, struck, opening, open)
+    else if (!held) this.flatScene(eye, light, base, box, struck, opening, open)
 
     /* near glass, or the close-up that covers it all */
     const head = this.shot && playhead(this.shot.edit, this.shot.t)
     const close = head && head.of !== 'take' ? head.of : null
     const eyes = close && this.eyes[close]
-    if (eyes) this.closeUp(eyes, head!.at, this.eyeX[close] ?? 0.5, close === 'ultra')
-    else {
+    if (held) this.behold(held.of)
+    else if (eyes) {
+      const { fps } = eyes.data
+      const f = head!.at * fps
+      this.used.set(eyes, now)
+      this.closeUp(eyes.seek(f, 1), eyes.data, this.eyeX[close] ?? 0.5, close === 'ultra' ? smooth(eyes.frames - 9, eyes.frames - 6, f) : 0)
+    } else {
       copy(gl, to.scene, to.front)
       this.shards(to.front, to.scene, eye, light, true)
     }
@@ -1215,9 +1310,8 @@ export class Stage {
     const type = this.shot ? this.landing() : 1
     f.f('uScrim', Math.max(v.scrim, this.tideAt) * type)
     f.f('uScrimRest', v.scrim * type)
-    f.f('uScrimFree', this.tideFree * type)
-    // she comes back whole, face and all, not from the feet up: only when the text has nearly left the screen
-    f.f('uScrimOpen', smooth(0.64, 0.88, this.tideFree))
+    f.f('uScrimOpen', this.back.open)
+    f.f('uLift', (this.back.low + this.back.slip) * type)
     f.f('uScrimFade', v.scrimFade * type)
     f.f('uScrimTop', v.scrimTop * type)
     f.f('uShade', Math.abs(v.shade) > 1.5 ? 1 + (v.shade - 1) * type : v.shade * type)
@@ -1290,6 +1384,7 @@ export class Stage {
     const near = clamp(A * 0.62, 0.2, 0.46)
     g.f('uFace', light[0] + near * 0.22, light[1] + near * 0.13)
     g.f('uHush', near, A > 1 ? 0.86 : 0.7)
+    g.f('uSlit', (v.slit * 2 - 1) * A, 0.011 + 0.05 * this.gap.now, A > 1 ? 0.8 : 0.74, v.ajar)
     if (this.word.text && this.word.shown > 0.002) {
       const art = this.wordArt(this.word.text)
       const hh = Math.min((v.wordW * A) / art.ratio, v.wordH)
@@ -1388,28 +1483,45 @@ export class Stage {
   }
 
   /** Her eyes over the whole picture. The gold one ends in light, and that light is still there when the shot goes on. */
-  private closeUp(reel: Reel, at: number, x: number, ends: boolean): void {
+  private closeUp(tex: WebGLTexture | null, { w, h, split }: { w: number; h: number; split: number }, x: number, white = 0, rest?: Required<View>): void {
     const { gl, kit } = this
     const to = this.to!
-    const { w, h, split, fps } = reel.data
-    const tex = reel.seek(at * fps, 1)
-    this.used.set(reel, this.time)
-    if (!tex) return copy(gl, to.scene, to.front)
+    if (!tex) return rest ? undefined : copy(gl, to.scene, to.front)
     const shape = w / (h * split) / this.aspect
     gl.disable(gl.BLEND)
     this.into(to.front)
     const p = kit.room.insert
     p.use()
-    // it fills any screen. A tall one keeps the whole iris in the picture; above and below, the painting runs on out of focus
-    const across = Math.max(Math.min(1, 1 / shape), Math.min(1, 0.47))
-    p.f('uFit', across, Math.min(across * shape, shape > 1 ? 9 : 1), clamp(x, across / 2, 1 - across / 2), shape > 1 ? 0.5 - 0.03 * Math.min(1, shape - 1) : 0.5)
+    if (rest) {
+      // as the picture of a scene: both of them from edge to edge, or one on a tall screen, on the line the scene gives them
+      const now = this.time
+      const across = (this.aspect > 1 ? 0.976 : 0.47) - 0.008 * Math.sin(now * 0.34)
+      const tall = across * shape
+      const cx = clamp((this.aspect > 1 ? 0.5 : x) + this.aim.x * 0.006, across / 2, 1 - across / 2)
+      p.f('uFit', across, tall, cx, 0.485 - (0.5 - rest.y) * tall - this.aim.y * 0.004)
+    } else {
+      // it fills any screen. A tall one keeps the whole iris in the picture; above and below, the painting runs on out of focus
+      const across = Math.max(Math.min(1, 1 / shape), Math.min(1, 0.47))
+      p.f('uFit', across, Math.min(across * shape, shape > 1 ? 9 : 1), clamp(x, across / 2, 1 - across / 2), shape > 1 ? 0.5 - 0.03 * Math.min(1, shape - 1) : 0.5)
+    }
     p.f('uStep', 1 / w, 1 / (h * split))
     p.f('uSplit', split)
     p.f('uShare', 1)
     p.f('uInvert', 0)
-    p.f('uWhite', ends ? smooth(reel.frames - 9, reel.frames - 6, at * fps) : 0)
+    p.f('uWhite', white)
     p.tex('uTex', 0, tex)
     this.full()
+  }
+
+  /** Her eyes as the picture of a scene. */
+  private behold(surface: SurfaceId): void {
+    this.idle()
+    const eye = this.eye(surface)
+    const still = this.portraits.get(surface)
+    if (eye) {
+      this.used.set(eye, this.time)
+      this.closeUp(this.lid(eye), eye.data, this.eyeX[surface] ?? 0.5, 0, this.view)
+    } else if (still) this.closeUp(still.tex, { w: still.w, h: still.h, split: 1 }, still.x, 0, this.view)
   }
 
   /** Her drawing, standing in the room. */
@@ -1577,14 +1689,9 @@ export class Stage {
     // two pictures of one pose overlap for a moment; a change of world needs no overlap (see `fresh`)
     if (this.seen && this.seen.key !== src.key) this.swap = { from: this.seen, at: now }
     this.seen = src
-    // a reel nobody has looked at for a while gives its decoder and pictures back
     if (src.reel) this.used.set(src.reel, now)
     if (this.swap?.from.reel) this.used.set(this.swap.from.reel, now)
-    for (const [reel, at] of this.used) {
-      if (now - at < 0.6) continue
-      reel.rest()
-      this.used.delete(reel)
-    }
+    this.idle()
     const k = this.swap ? clamp((now - this.swap.at) / CUT.swap) : 1
     if (k >= 1) this.swap = null
     if (this.swap) this.paint(into, this.swap.from, 1, struck, box, invert)
@@ -1592,6 +1699,15 @@ export class Stage {
   }
 
   private used = new Map<Reel, number>()
+
+  /** A reel nobody has looked at for a while gives its decoder and pictures back. */
+  private idle(): void {
+    for (const [reel, at] of this.used) {
+      if (this.time - at < 0.6) continue
+      reel.rest()
+      this.used.delete(reel)
+    }
+  }
 
   private paint(into: Target, src: Source, share: number, struck: number, box: [number, number, number, number], invert: number): void {
     const l = this.loaded.get(this.surface)
@@ -1683,7 +1799,9 @@ export class Stage {
     )
     const A = this.aspect
     const idle = Math.abs(this.aim.x) + Math.abs(this.aim.y) < 0.02
-    p.f('uLamp', idle ? Math.sin(now * 0.37) * A * 0.9 : this.aim.x * A, idle ? 0.35 + Math.cos(now * 0.29) * 0.5 : -this.aim.y, 0.3)
+    // the light of an open door falls on her from where it stands
+    if (this.view.ajar > 0.5) p.f('uLamp', (this.view.slit * 2 - 1) * A, 0.12, 0.22)
+    else p.f('uLamp', idle ? Math.sin(now * 0.37) * A * 0.9 : this.aim.x * A, idle ? 0.35 + Math.cos(now * 0.29) * 0.5 : -this.aim.y, 0.3)
     const ink = invert ? W.glass[2].map((c) => 1 - c) : W.glass[2]
     p.fv('uLampInk', 3, ink.map((c) => (c * 0.7 + 0.3) * 0.5))
     p.fv('uEdge', 3, ink)
@@ -1849,5 +1967,5 @@ const light2 = (c: Camera, p: Vec3): [number, number] => {
 }
 
 function full(v: View): Required<View> {
-  return { word: '', wordX: 0.5, wordBase: 0.6, wordW: 1, wordH: 1, scrim: 0, scrimFade: 0, scrimTop: 0, shade: 0, shadeTo: 0.5, ...v }
+  return { word: '', wordX: 0.5, wordBase: 0.6, wordW: 1, wordH: 1, scrim: 0, scrimFade: 0, scrimTop: 0, shade: 0, shadeTo: 0.5, face: 0, eyes: false, slit: 0.5, ajar: 0, ...v }
 }
