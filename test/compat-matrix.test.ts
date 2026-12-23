@@ -77,7 +77,10 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
       const cell = new RegExp(`version: '${tag}'[^\\n]*\\n\\s+pinned: (true|false)`).exec(jobBlock(harness));
       expect(cell?.[1], `${harness} ${tag}`).toBe("false");
       expect(jobBlock(harness)).toMatch(/continue-on-error: \$\{\{ !matrix\.pinned \}\}/);
-      expect(doc).toMatch(new RegExp(`\\| \`${tag}\`[^|]*\\| prerelease channel, informational`));
+      expect(jobBlock(harness), `${harness} installs the cell's own version`).toMatch(/npm install -g \S+@\$\{\{ matrix\.version \}\}/);
+      // Claude Code has its own table; the others name the harness in the row.
+      const row = harness === "claude-code" ? "" : `${harness} \\| [^|\\n]*\\| `;
+      expect(doc, `${harness} ${tag} row`).toMatch(new RegExp(`^\\| ${row}\`${tag}\`[^|\\n]*\\| prerelease channel, informational`, "m"));
     }
   });
 

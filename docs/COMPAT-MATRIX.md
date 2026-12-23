@@ -6,6 +6,7 @@ This is the honest status of what is checked against which harness version (#35)
 badge above is GitHub's own workflow status for `.github/workflows/harness-compat.yml`; it
 reports whether those CI cells ran green and nothing else. It is one badge for the whole
 workflow (Claude Code, pi, codex, grok, agy, hermes jobs together), not one per harness.
+It stays green when only an informational cell fails: open the run and read its job list.
 
 **CI cannot run authenticated harness sessions.** Every cell below is credential-free. A
 green CI cell is not evidence that a session behaves correctly on that version.
