@@ -224,7 +224,7 @@ Pick how clean you want the *launch* to be with `--level`:
 | `low` | Clean, then only the skills you name with `--skill` |
 | `med` · `native` | Your normal, untouched harness |
 
-The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra` once the session is running.
+The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra`. Claude Code and Antigravity need the prefix (`/skill-heaven:skill-hell`) and Codex a mention (`$skill-heaven:skill-hell`). `claude-zero` adds both commands at `zero`, and `pi-zero` adds `/skill-hell`; for the others, install the plugin and start the harness itself. `--level high` tells you which applies.
 
 ```bash
 # start clean, then admit exactly one skill

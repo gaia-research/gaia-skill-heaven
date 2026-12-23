@@ -47,6 +47,8 @@ describe("ladder-first door help", () => {
         expect(line, command).toBeDefined();
         const added = commands.kind !== "none" && !commands.absent[command];
         expect(line!.includes("needs the plugin"), line).toBe(!added);
+        // …and where it does, at which rungs: `low` and `med` do not have them in claude-zero.
+        expect(/\(at --level zero/.test(line!), line).toBe(added);
       }
       expect(result.out).toContain("Hell (high|xhigh|max)");
       expect(result.out).toContain("--level native");

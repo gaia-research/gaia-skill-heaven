@@ -169,8 +169,9 @@ root now, and it ships all five surfaces (`/summon`, `/skill-zero`,
 `/skill-heaven`, `/skill-hell`, `/skill-ultra`) plus the summon MCP. See
 `docs/AGENT-PLUGIN.md`.
 
-`/skill-hell` opens on `high` and covers `high · xhigh · max`; `ultra` is the
-crown rung and is reached with `/skill-ultra`. **Nothing on the line refuses**
+In a session, type them with the prefix: `/skill-heaven:skill-hell` opens on
+`high` and covers `high · xhigh · max`; `ultra` is the crown rung and is reached
+with `/skill-heaven:skill-ultra`. **Nothing on the line refuses**
 (N13). No rung carries a count and no summon is capped — what each rung
 reaches for is worked out in use until the benchmark lands; the engine
 publishes no score bands, HH scoring, or routing-eligibility contract.
@@ -253,7 +254,7 @@ arrival. Plain text is used when `NO_COLOR` is set. When the terminal width
 
 - Heaven: `zero|low|med`, boot-time launcher choices.
 - Hell: `high|xhigh|max`, `high` is the default. `ultra` is the crown rung,
-  reached with `/skill-ultra`. Nothing on the line refuses (N13).
+  reached with `/skill-heaven:skill-ultra`. Nothing on the line refuses (N13).
 - The plugin's MCP exposes exactly one tool, `summon`.
 - Hell/Heaven scoring, routing eligibility, and content-hash admission or
   verification are not shipped. What ships is the *reference* to them: parameters

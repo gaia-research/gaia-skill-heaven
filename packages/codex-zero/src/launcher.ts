@@ -33,7 +33,8 @@ export const LIVE_RUNGS: LiveRungs = {
   door: "codex-zero",
   harness: "Codex",
   cli: "codex",
-  prefix: "/",
+  // Codex answers `/skill-hell` with "Unrecognized command" (0.179.0, #360).
+  prefix: "$skill-heaven:",
   adds: [],
   at: [],
 };

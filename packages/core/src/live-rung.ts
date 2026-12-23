@@ -14,7 +14,7 @@ export interface LiveRungs {
   /** the harness as people know it, and its command */
   harness: string;
   cli: string;
-  /** what comes before the command name in this harness: `/`, or `/skill-heaven:` where plugin commands are namespaced */
+  /** what comes before the command name in this harness: `/`, `/skill-heaven:` where plugin commands are namespaced, `$skill-heaven:` in Codex */
   prefix: string;
   /** the commands the launcher adds to a session, and the rungs at which it does */
   adds: readonly LiveCommand[];
@@ -40,7 +40,7 @@ export function liveRungRoute(rungs: LiveRungs, level: string): string {
 export function liveRungHelp(rungs: LiveRungs): string[] {
   const pad = " ".repeat(21);
   const from = (command: LiveCommand): string =>
-    `${rungs.prefix}${command}` + (rungs.adds.includes(command) ? "" : ` (needs the plugin in ${rungs.harness})`);
+    `${rungs.prefix}${command}` + (rungs.adds.includes(command) ? ` (at --level ${rungs.at.join("|")})` : ` (needs the plugin in ${rungs.harness})`);
   return [
     `${pad}Hell (${HELL_LEVELS.join("|")}) is selected in-session with ${from("skill-hell")}`,
     `${pad}ultra is the crown rung, selected in-session with ${from("skill-ultra")}`,

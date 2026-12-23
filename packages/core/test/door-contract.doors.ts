@@ -106,7 +106,7 @@ export const DOORS: DoorSpec[] = [
     manifestFile: null,
     zeroCutEnv: false,
     commands: noDoorSurface("Codex"),
-    commandPrefix: "/",
+    commandPrefix: "$skill-heaven:",
     noStatusline: NO_STATUSLINE,
     session: { env: "CODEX_HOME", args: "default" },
     userSettings: [".codex/config.toml"],
