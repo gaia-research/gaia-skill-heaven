@@ -5,7 +5,7 @@
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { treeHash } from "../src/hash.js";
 import { verifyReceipt } from "../src/receipt.js";
 import { checkContrast } from "../src/contrast.js";
@@ -13,6 +13,19 @@ import { launch, launcherIdentity, type LaunchOptions } from "../src/run.js";
 import { parseArmSpec } from "../src/spec.js";
 import { probeConfinement } from "../src/seatbelt.js";
 import { FAKE_TOKEN, makeFixture } from "./fixture.js";
+
+// Root passes every permission check, so a 0500 directory is writable to it and
+// the product rightly accepts it. Under root only, the denial the kernel would
+// give anyone else is injected for the one path listed here.
+const deniedToRoot = vi.hoisted(() => new Set<string>());
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  const accessSync: typeof fs.accessSync = (path, mode) => {
+    if (deniedToRoot.has(String(path))) throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    fs.accessSync(path, mode);
+  };
+  return { ...fs, accessSync };
+});
 
 const confinementAvailable = probeConfinement().available;
 const fx = makeFixture();
@@ -165,6 +178,7 @@ describe("fail-closed launches", () => {
     const ro = join(fx.base, "ro-root");
     mkdirSync(ro);
     chmodSync(ro, 0o500);
+    if (process.getuid?.() === 0) deniedToRoot.add(ro);
     try {
       expect((await go({ ...conf, trialRoot: ro })).refusal?.code).toBe("TRIAL_ROOT_UNUSABLE");
     } finally {

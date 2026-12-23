@@ -27,37 +27,60 @@ The Claude Code cells below are structural (`--version`, `plugin validate`) and 
 | Version | Role in CI | Live-probed? | Session-level behaviour |
 |---|---|---|---|
 | `2.1.318` | pinned, **blocking** | **Yes.** Probed live 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI |
-| `latest` | informational (`continue-on-error`) | No | Session-level behaviour for `latest` is unverified by CI (and by anything else in this repo) |
+| `stable` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.352`)**: the #123 cells, [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.352` only, not by CI |
+| `latest` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.357`)**: the #123 cells, an interactive session and live release acceptance, [same record](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.357` only. Session-level behaviour for `latest` is unverified by CI, and `latest` moves |
 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
 `test/compat-matrix.test.ts` fails if the workflow's pinned cell drifts from it. Moving the
-pin is a re-probe, not an edit: re-run `scripts/release-acceptance.mjs` and the #123 probe
-first (the `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` knob is undocumented and version-pinned).
+pin is a re-probe, not an edit, and it moves together with the next release receipt: re-run `scripts/release-acceptance.mjs` and the #123 probe
+first (`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` is documented by the vendor since, but its effect is still
+version-pinned here).
+
+### Skill loading, re-checked 2026-12-23
+
+`2.1.318`, `2.1.354` and `2.1.356`, headless on Linux, with no login and no model call: the CLI ran against a
+recording stub of the API, and the listing was read from the request it sent. Full record:
+[evidence/harness-reprobe-2026-12-23/PROBE.md](evidence/harness-reprobe-2026-12-23/PROBE.md) (#326).
+
+| Claim | Status (verified and disproved were both run) | Observed |
+|---|---|---|
+| The knob removes the bundled skills | **verified** | 14 built-in skills in the request drop to 1 (13 to 1 on `2.1.318`) |
+| Benchmark floor (T9b) lists no skill | **verified** | none, on all three versions |
+| Curated route, as core composes it, lists only the curated set | **disproved** | `plugin-authoring` is also listed, on all three versions |
+| Turning off the built-in `cc-plugin-plugin-authoring` plugin removes that residual | **verified** | curated set only; `claude-zero` has sent this setting for `product-floor` and `curated` since 2026-12-23 |
+| `doctor` reaches the model on the curated route | **disproved** | it is in `system:init` only, never in the request |
+| A resumed session drops its first listing | **disproved** | the first turn's listing stays in the history |
+| `claude plugin validate --strict` on `skill-heaven` | **verified** on `2.1.318`, `2.1.356` | passes |
+| `claude plugin validate --strict` on `skill-heaven-console` | **disproved** on `2.1.354`, `2.1.356` | failed on type warnings; passes on `2.1.318`. Fixed later that day: it now passes on `2.1.318`, `2.1.352` and `2.1.357` |
+| Skills from MCP servers stay out of the floor and curated routes | **not verified** | the vendor turns them off with a custom API address |
+| Any of this in a signed-in session | **not verified** in this record | [claude-live-2026-12-23](evidence/claude-live-2026-12-23/PROBE.md) covers the product floor on `2.1.357` |
 
 ## What each CI cell checks
 
 | Cell | Command | Checks | Does not check |
 |---|---|---|---|
 | version | `claude --version` | The requested version installed; for the pinned cell, that it equals the pin | Anything about behaviour |
-| validate core | `claude plugin validate ./plugins/skill-heaven` | Manifest and layout accepted by that CLI's static validator | That the plugin loads or the MCP server starts in a session |
-| validate console | `claude plugin validate ./plugins/skill-heaven-console` | Mods manifest and hooks module read the way the engine reads them | That any hook fires in a session |
+| validate core | `claude plugin validate --strict ./plugins/skill-heaven` | Manifest and layout accepted by that CLI's static validator | That the plugin loads or the MCP server starts in a session |
+| validate console | `claude plugin validate --strict ./plugins/skill-heaven-console` | Mods manifest and hooks module read the way the engine reads them; types resolve from the plugin folder alone (newer versions only) | That any hook fires in a session |
+| mod tests | `claude plugin test ./plugins/skill-heaven-console` | The console mod's own tests, run by that CLI's engine with stand-in tool results | A real session or a real summon |
 | door `--print` | `node packages/claude-zero/bin/claude-zero.mjs --print` | The door composes a plan and exits 0 | The plan is composed by this repo and does not invoke `claude`, so this cell is independent of the installed version |
 | door tests | `vitest run packages/claude-zero packages/core/test/door-ladder.test.ts` | Door composition and ladder tests; the same tests also run in `ci.yml` | Same as above: version-independent |
 
 The last two cells are included for completeness, not because they vary with the matrix.
-What actually varies with the Claude Code version in CI is the first three rows.
+What actually varies with the Claude Code version in CI is the first four rows.
 
 ## pi and codex
 
 Both install from npm, so a pinned install is exact and cheap. The pins are the versions
-recorded in [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md) (Linux, credential-free);
-`test/compat-matrix.test.ts` fails if the workflow pin and that record diverge.
+recorded in [evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md) (Linux, credential-free,
+no model call); `test/compat-matrix.test.ts` fails if the workflow pin and that record diverge.
+The earlier pins (pi `1.5.0`, codex `0.166.0`) are recorded in [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md).
 
 | Harness | npm package | Version | Role in CI | Session-level behaviour |
 |---|---|---|---|---|
-| pi | `@earendil-works/pi-coding-agent` | `1.5.0` | pinned, **blocking** | Not verified in CI |
+| pi | `@earendil-works/pi-coding-agent` | `1.10.0` | pinned, **blocking** | Not verified in CI |
 | pi | same | `latest` | informational (`continue-on-error`) | Unverified |
-| codex | `@openai/codex` | `0.166.0` | pinned, **blocking** | Not verified in CI |
+| codex | `@openai/codex` | `0.179.0` | pinned, **blocking** | Not verified in CI |
 | codex | same | `latest` | informational (`continue-on-error`) | Unverified |
 
 Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HOME):
@@ -69,9 +92,11 @@ Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HO
 | every long flag in the door's argv appears in `<harness> --help` | structural | yes (4 flags) | n/a: the codex door emits no flags | that the flag does what the door needs |
 | `codex app-server --stdio` answers the door's `skills/list` request with skill data | structural | n/a | yes | that the clean-room composition suppresses skills (needs a model session) |
 
-Observed locally on Linux (Node 22, throwaway npm prefix, 2026-11-06): pi `1.5.0` all
-checks pass; codex `0.166.0` all checks pass; codex `latest` (`0.167.0` at the time) passes.
-pi `latest` was `1.5.0`, the same as the pin, so that cell adds nothing until pi releases.
+Observed locally on Linux (Node 22, throwaway npm prefix, 2026-12-21, no model call): pi `1.10.0`
+and codex `0.179.0` pass all checks. codex `0.179.0` lists one more bundled skill than
+`0.166.0` (`create-statusline`); the door's `skills.config` cut disables it like the other five.
+See [evidence/harness-reprobe-2026-12-21/PROBE.md](evidence/harness-reprobe-2026-12-21/PROBE.md)
+for each cell and for what stayed unprobed (pi context drop, a live codex turn).
 
 ## grok and agy
 
@@ -80,17 +105,17 @@ throwaway HOME. The CI cells run the same commands.
 
 | Harness | Install route | Pinned version | Role in CI | Session-level behaviour |
 |---|---|---|---|---|
-| grok | npm `@xai-official/grok` | `1.0.77` | pinned, **blocking** | Not verified in CI |
-| grok | same | `latest` (= `1.0.77` today) | informational | Unverified |
+| grok | npm `@xai-official/grok` | `1.0.116` | pinned, **blocking** | Not verified in CI |
+| grok | same | `latest` (= `1.0.116` on 2026-12-21) | informational | Unverified |
 | agy | vendor release tarball, `sha512sum -c` against the vendor manifest | `1.5.2` | pinned, **blocking** | Not verified in CI |
-| agy | latest per the vendor manifest, same checksum check | `latest` (= `1.5.2` today) | informational | Unverified |
+| agy | latest per the vendor manifest, same checksum check | `latest` (`1.6.1` in the 2026-12-21 CI run; not re-probed locally, see the reprobe record) | informational | Unverified |
 
 Exact probe commands:
 
 ```bash
 # grok
-npm install --prefix "$P/grok-prefix" @xai-official/grok@1.0.77        # 3 packages, ~11 s
-"$P/grok-prefix/node_modules/.bin/grok" --version                       # grok 1.0.77 (50ca579fa996)
+npm install --prefix "$P/grok-prefix" @xai-official/grok@1.0.116       # 3 packages, ~11 s
+"$P/grok-prefix/node_modules/.bin/grok" --version                       # grok 1.0.116 (d45bc0d81417)
 # agy (the route install.sh at https://antigravity.google/cli/install.sh uses; read before use)
 curl -fsSL -o agy.tgz https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.2-4951595792859136/linux-x64/cli_linux_x64.tar.gz
 echo "aa876c08...a05baa  agy.tgz" | sha512sum -c -                      # OK (full digest in the workflow)
@@ -101,8 +126,8 @@ tar -xzf agy.tgz && mv antigravity agy && ./agy --version               # 1.5.2
 `--version` equals the pin (structural), the door `--print` exits 0 with a plan (dry-run), and
 each long flag in the door's argv is accepted (structural). For agy that is `--help`
 listing `--dangerously-skip-permissions`. For grok, `--no-subagents`, `--no-plan` and
-`--disable-web-search` are listed in `grok --help`, but **`--no-memory` is not listed in
-1.0.77 `--help`**; the parser accepts it (and rejects an unknown flag, used as a negative
+`--disable-web-search` are listed in `grok --help`, but **`--no-memory` was not listed in
+1.0.77 `--help`** (checked on the pin at the time; `1.0.116` passes the same four-flag check); the parser accepts it (and rejects an unknown flag, used as a negative
 control), so the check reports it as "unlisted in --help but accepted by the parser".
 
 Caveats, stated rather than hidden:
@@ -140,9 +165,9 @@ Not added to CI. Observed 2026-11-06 on the probe host, each with a 25 to 60 sec
 | Harness | Command | Result |
 |---|---|---|
 | claude `2.1.318` | `claude -p "say ok"` | answered `ok`, using the cloud session's own credentials; those are not available to GitHub Actions |
-| pi `1.5.0` | `pi -p "say ok"` | `UnrecognizedClientException: The security token included in the request is invalid.` |
-| codex `0.166.0` | `codex exec "say ok"` | `401 Unauthorized: Missing bearer or basic authentication` |
-| grok `1.0.77` | `grok -p "say ok"` | `Not signed in` |
+| pi `1.5.0` (observed 2026-11-06; not repeated on `1.10.0`) | `pi -p "say ok"` | `UnrecognizedClientException: The security token included in the request is invalid.` |
+| codex `0.166.0` (observed 2026-11-06; not repeated on `0.179.0`) | `codex exec "say ok"` | `401 Unauthorized: Missing bearer or basic authentication` |
+| grok `1.0.77` (observed 2026-11-06; not repeated on `1.0.116`) | `grok -p "say ok"` | `Not signed in` |
 | agy `1.5.1` | `agy -p "say ok"` | `Authentication required` (OAuth URL) |
 | hermes `0.22.7` | `hermes -z "say ok"` | no output within 25 s (timeout); treated as unauthenticated, not diagnosed |
 
@@ -163,14 +188,15 @@ tests. macOS is not run in CI. A Linux-only record is in
 
 ```bash
 claude --version
-claude plugin validate ./plugins/skill-heaven
-claude plugin validate ./plugins/skill-heaven-console
+claude plugin validate --strict ./plugins/skill-heaven
+claude plugin validate --strict ./plugins/skill-heaven-console
+claude plugin test ./plugins/skill-heaven-console
 node packages/claude-zero/bin/claude-zero.mjs --print > /dev/null
-# pi / codex (install the pin first, e.g. npm i -g @earendil-works/pi-coding-agent@1.5.0)
-node scripts/compat-check.mjs pi --pin 1.5.0
-node scripts/compat-check.mjs codex --pin 0.166.0
-# grok / agy (npm i -g @xai-official/grok@1.0.77; agy from the pinned tarball above)
-node scripts/compat-check.mjs grok --pin 1.0.77
+# pi / codex (install the pin first, e.g. npm i -g @earendil-works/pi-coding-agent@1.10.0)
+node scripts/compat-check.mjs pi --pin 1.10.0
+node scripts/compat-check.mjs codex --pin 0.179.0
+# grok / agy (npm i -g @xai-official/grok@1.0.116; agy from the pinned tarball above)
+node scripts/compat-check.mjs grok --pin 1.0.116
 node scripts/compat-check.mjs agy --pin 1.5.2
 npx vitest run packages/claude-zero packages/core/test/door-ladder.test.ts test/compat-matrix.test.ts
 ```

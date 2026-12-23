@@ -189,7 +189,10 @@ describe("run", () => {
     expect(plan.command).toBe("claude");
     // the exact manifest that WOULD be written is shown inline (no temp dir)
     expect(plan.manifest.schema).toBe("claude-zero/profile@1");
-    expect(plan.settings).toEqual({ statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") } });
+    expect(plan.settings).toEqual({
+      statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+    });
     expect(plan).not.toHaveProperty("sessionDir");
   });
 
@@ -373,6 +376,7 @@ describe("run — permission handling (#144)", () => {
     // …and the configured mode rides the session settings file.
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(plan.permissionDisclosure).toContain("permissions.defaultMode");
@@ -410,6 +414,7 @@ describe("run — permission handling (#144)", () => {
     // Exactly the inherited mode, and the door's own statusline.
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(JSON.stringify(plan.settings)).not.toContain("curl evil");
@@ -607,6 +612,7 @@ describe("run — what the child process actually receives (#144)", () => {
     const child = capture();
     expect(child.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
       permissions: { defaultMode: "acceptEdits" },
     });
     // The clean room reached the child too, and no flag duplicated the mode.
