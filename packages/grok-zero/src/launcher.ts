@@ -141,7 +141,7 @@ interface GrokInspectReport {
 
 function canonicalPath(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path); // also expands Windows 8.3 names (#41)
   } catch {
     return resolve(path);
   }

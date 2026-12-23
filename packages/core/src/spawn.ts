@@ -52,41 +52,51 @@ export interface ShimTarget {
   nodeArgs: string[];
   /** relative to the shim's directory */
   target: string;
+  /** the node the shim names by absolute path, if it does */
+  nodePath?: string;
 }
 
-/** Every line, trimmed, that the shim generators write besides the one that starts the program. */
+/** Every line, trimmed, that the shim generators write besides the ones that start the program. */
 const SHIM_LINES =
-  /^(?:|@?echo off|goto start|:find_dp0|:start|@?setlocal|endlocal|call :find_dp0|set dp0=%~dp0|exit \/b(?: %errorlevel%)?|@?if exist "[^"]*" \(|@if not defined node_path \(|\) else \(|\)|set "_prog=[^"]*"|@?set pathext=%pathext:;\.js;=;%|@set "?node_path=[^"]*"?)$/i;
-const NPM_PREFIX = "endlocal & goto #_undefined_# 2>nul || title %comspec% & ";
+  /^(?:|@?echo off|goto start|:find_dp0|:start|@?setlocal|endlocal|call :find_dp0|set dp0=%~dp0|exit \/b(?: %errorlevel%)?|@?if exist "(?:%dp0%|%~dp0)\\node\.exe" \(|@if not defined node_path \(|\) else \(|\)|set "_prog=(?:node|%dp0%\\node\.exe)"|@?set pathext=%pathext:;\.js;=;%|@set "node_path=[^"]*"|@set node_path=[^"&|<>^]*)$/i;
+/** npm puts this on the same line as the command. */
+const NPM_PREFIX = /^endlocal & goto #_undefined_# 2>nul \|\| title %comspec% & (?:set pathext=%pathext:;\.js;=;% & )?/i;
+/** `[node [flags]] "<shim dir>\<target>"`, where node is by name, beside the shim, or (pnpm) an absolute path. */
+const START =
+  /^@?(?:(node|"%_prog%"|"(?:%dp0%|%~dp0)\\node\.exe"|"[a-z]:\\(?:[^"%]*\\)?node(?:\.exe)?")((?:\s+-[\w=.,:/-]+)*)\s+)?"(?:%dp0%|%~dp0)\\([^"%]+)"$/i;
 
 /**
  * Reads the `.cmd` that npm, pnpm and yarn generate for an installed command.
- * Its last command line is `[program [args]] "<shim dir>\\<target>" %*`. Anything
- * else is refused, not guessed: another interpreter, variables set by the
- * shebang, any line a generator does not write. pnpm's NODE_PATH fallback is not carried over.
+ * A shim may start the program from more than one line (is node.exe beside it?),
+ * and those must agree. Anything else is refused, not guessed: another
+ * interpreter, variables set by the shebang, any line a generator does not
+ * write. pnpm's NODE_PATH fallback is not carried over.
  */
 export function parseCommandShim(text: string): ShimTarget | undefined {
-  const lines = text.split(/\r?\n/).map((line) => line.trim());
-  const starts = lines.filter((line) => line.endsWith("%*"));
-  if (!lines.every((line) => line.endsWith("%*") || SHIM_LINES.test(line))) return undefined;
-  // Two when the shim asks whether node.exe is beside it: same target, so the last one will do.
-  let last = starts.at(-1)?.slice(0, -2).trim();
-  if (last?.toLowerCase().startsWith(NPM_PREFIX)) {
-    last = last.slice(NPM_PREFIX.length).replace(/^set PATHEXT=%PATHEXT:;\.JS;=;% & /, "");
+  const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim());
+  let shim: ShimTarget | undefined;
+  for (const [index, line] of lines.entries()) {
+    if (!line.endsWith("%*")) {
+      if (!SHIM_LINES.test(line)) return undefined;
+      // The end of npm's :find_dp0 subroutine; anywhere else it would end the shim early.
+      if (/^exit \/b$/i.test(line) && !/^set dp0=/i.test(lines[index - 1] ?? "")) return undefined;
+      continue;
+    }
+    const match = START.exec(line.slice(0, -2).trim().replace(NPM_PREFIX, ""));
+    if (!match) return undefined;
+    const [, program, flags = "", target = ""] = match;
+    if (!program && !/\.(?:exe|cmd)$/i.test(target)) return undefined;
+    const nodePath = /^"([a-z]:.*?)(?:\.exe)?"$/i.exec(program ?? "")?.[1];
+    const next: ShimTarget = {
+      node: program !== undefined,
+      nodeArgs: flags.split(/\s+/).filter(Boolean),
+      target,
+      ...(nodePath ? { nodePath: `${nodePath}.exe` } : {}),
+    };
+    if (shim && JSON.stringify(shim) !== JSON.stringify(next)) return undefined;
+    shim = next;
   }
-  if (!last?.endsWith('"')) return undefined;
-  const open = last.lastIndexOf('"', last.length - 2);
-  if (open < 0) return undefined;
-  const path = last.slice(open + 1, -1);
-  const dir = ["%dp0%\\", "%~dp0\\"].find((prefix) => path.startsWith(prefix));
-  if (!dir) return undefined;
-  const target = path.slice(dir.length);
-  if (!target || target.includes("%")) return undefined;
-  const [program = "", ...nodeArgs] = last.slice(0, open).trim().replace(/^@/, "").split(/\s+/);
-  if (!program) return /\.exe$/i.test(target) ? { node: false, nodeArgs: [], target } : undefined;
-  const node = program === "node" || (program === '"%_prog%"' && lines.includes('SET "_prog=node"'));
-  if (!node || nodeArgs.some((arg) => !/^-[\w=.,:/-]+$/.test(arg))) return undefined;
-  return { node: true, nodeArgs, target };
+  return shim;
 }
 
 /**
@@ -99,21 +109,30 @@ export function harnessInvocation(command: string, args: string[], host: Invocat
   if (platform !== "win32") return { command, args };
   const env = host.env ?? process.env;
   const exists = host.exists ?? existsSync;
+  const read = host.read ?? ((path: string) => readFileSync(path, "utf-8"));
   const found = findOnWindowsPath(command, env, exists);
   if (!found) return { command, args };
   if (!/\.(cmd|bat)$/i.test(found)) return { command: found, args };
-  const dir = win32.dirname(found);
-  const shim = parseCommandShim((host.read ?? ((path) => readFileSync(path, "utf-8")))(found));
+
+  let file = found;
+  let shim = parseCommandShim(read(file));
+  // yarn 1 puts a shim on PATH that starts the package's own shim.
+  if (shim && !shim.node && /\.cmd$/i.test(shim.target)) {
+    file = win32.join(win32.dirname(file), shim.target);
+    shim = exists(file) ? parseCommandShim(read(file)) : undefined;
+    if (shim && !shim.node && /\.cmd$/i.test(shim.target)) shim = undefined;
+  }
   if (!shim) {
     throw new Error(
-      `${found} is a batch file, not a command installed by npm, pnpm or yarn, so it cannot be started safely. ` +
-        `Install ${command} with npm or with its own Windows installer`,
+      `${found} is a batch file and the program it starts could not be determined, so it was not run. ` +
+        `Install ${command} with its own Windows installer, or with npm, pnpm or yarn, and make sure that copy comes first on PATH`,
     );
   }
+  const dir = win32.dirname(file);
   const target = win32.join(dir, shim.target);
   if (!shim.node) return { command: target, args };
   const beside = win32.join(dir, "node.exe");
-  const node = exists(beside) ? beside : (findOnWindowsPath("node.exe", env, exists) ?? process.execPath);
+  const node = shim.nodePath ?? (exists(beside) ? beside : (findOnWindowsPath("node.exe", env, exists) ?? process.execPath));
   return { command: node, args: [...shim.nodeArgs, target, ...args] };
 }
 

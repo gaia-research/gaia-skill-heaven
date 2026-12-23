@@ -2,8 +2,8 @@
 // spawn() cannot find. The host is injected, so this runs on every OS; the
 // real round trip is test/platform-door-launch.test.ts on a Windows runner.
 //
-// fixtures/command-shims.json holds the files that the shim generators of npm,
-// yarn 1 and pnpm really write, unedited; each key names generator, version and
+// fixtures/command-shims.json holds the files that the shim generators of npm
+// and pnpm really write, unedited; each key names generator, version and
 // the installed file (a.js: plain node; flags.js: `env -S node --flags`;
 // vars.js: `env FOO=bar node`; c.exe: a program; d.py: python).
 import { readFileSync } from "node:fs";
@@ -58,13 +58,43 @@ describe("harnessInvocation", () => {
     }
   });
 
+  // What `yarn global add` (1.22.22) really puts on PATH: a shim for the package's own shim.
+  const YARN = '@"%~dp0\\..\\..\\gf\\node_modules\\.bin\\codex.cmd"   %*\r\n';
+  const yarnHost = (inner: string) => ({
+    platform: "win32" as const,
+    env: { Path: "C:\\a\\bin;C:\\nodejs", PATHEXT: ".EXE;.CMD" },
+    exists: (p: string) => ["C:\\a\\bin\\claude.cmd", "C:\\gf\\node_modules\\.bin\\codex.cmd", "C:\\nodejs\\node.exe"].includes(p),
+    read: (p: string) => (p.startsWith("C:\\a\\bin") ? YARN : inner),
+  });
+
+  it("follows a yarn global install to the package's own shim, once", () => {
+    const inner = SHIMS["npm cmd-shim 2.0.2 a.js"]!;
+    expect(harnessInvocation("claude", ["a&b"], yarnHost(inner))).toEqual({
+      command: "C:\\nodejs\\node.exe",
+      args: ["C:\\gf\\node_modules\\.bin\\node_modules\\x\\bin\\a.js", "a&b"],
+    });
+    expect(() => harnessInvocation("claude", [], yarnHost(YARN))).toThrow(/could not be determined/);
+  });
+
+  // pnpm 10.34.10 with a Node it manages itself; only the drive and directory were changed.
+  it("uses the node that pnpm names by path", () => {
+    const text =
+      '@SETLOCAL\r\n@IF NOT DEFINED NODE_PATH (\r\n  @SET "NODE_PATH=C:\\pnpm\\global\\5\\.pnpm\\node_modules"\r\n) ELSE (\r\n' +
+      '  @SET "NODE_PATH=C:\\pnpm\\global\\5\\.pnpm\\node_modules;%NODE_PATH%"\r\n)\r\n' +
+      '@"C:\\pnpm\\nodejs\\22\\node"  "%~dp0\\global\\5\\.pnpm\\@openai+codex@0.180.0\\bin\\codex.js" %*\r\n';
+    expect(harnessInvocation("claude", [], host([SHIM, "C:\\nodejs\\node.exe"], text))).toEqual({
+      command: "C:\\pnpm\\nodejs\\22\\node.exe",
+      args: [`${DIR}\\global\\5\\.pnpm\\@openai+codex@0.180.0\\bin\\codex.js`],
+    });
+  });
+
   it("leaves a command that is not on PATH alone, so ENOENT still reaches the caller", () => {
     expect(harnessInvocation("claude", [], host([]))).toEqual({ command: "claude", args: [] });
   });
 
   it("refuses a batch file it cannot see through, naming the file and the way out", () => {
     expect(() => harnessInvocation("claude", [], host([SHIM], "@echo off\r\nclaude-real %*\r\n"))).toThrow(
-      /C:\\npm global\\claude\.cmd is a batch file.*Install claude with npm/,
+      /C:\\npm global\\claude\.cmd is a batch file.*could not be determined.*Install claude with/,
     );
   });
 });
@@ -94,6 +124,12 @@ describe("parseCommandShim", () => {
     ["another command before the program", '@call setup & "%~dp0\\a.exe" %*'],
     ["a second command on the line", '@node "%~dp0\\a.js" & "%~dp0\\b.js" %*'],
     ["a non-program without an interpreter", '@"%~dp0\\a.js" %*'],
+    ["branches that start different scripts", '@IF EXIST "%~dp0\\node.exe" (\r\n"%~dp0\\node.exe" "%~dp0\\a.js" %*\r\n) ELSE (\r\nnode "%~dp0\\b.js" %*\r\n)'],
+    ["another command that takes the arguments", 'del /q x %*\r\n@node "%~dp0\\a.js" %*'],
+    ["_prog changed after node", 'SET "_prog=node"\r\nSET "_prog=deno"\r\n"%_prog%" "%dp0%\\a.js" %*'],
+    ["a command hidden behind NODE_PATH", '@SET NODE_PATH=x & calc\r\n@node "%~dp0\\a.js" %*'],
+    ["an early exit", 'exit /b\r\n@node "%~dp0\\a.js" %*'],
+    ["volta", "volta run %~n0 %*"],
     ["_prog set to something else", 'SET "_prog=deno"\r\n"%_prog%" "%dp0%\\a.js" %*'],
     ["arguments after the target", '@node "%~dp0\\a.js" extra %*'],
   ])("refuses %s", (_what, text) => {

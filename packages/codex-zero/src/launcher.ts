@@ -97,7 +97,7 @@ interface CodexSkillMetadata {
 
 function canonicalPath(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path); // also expands Windows 8.3 names (#41)
   } catch {
     return resolve(path);
   }
@@ -115,7 +115,6 @@ const { readFileSync } = require("node:fs");
 const [call, requestPath] = [JSON.parse(process.argv[1]), process.argv[2]];
 const child = spawn(call.command, call.args, {
   stdio: ["pipe", "inherit", "inherit"],
-  windowsVerbatimArguments: call.windowsVerbatimArguments,
 });
 child.on("error", (e) => { process.stderr.write(e.message); process.exit(127); });
 child.on("exit", (code) => process.exit(code ?? 1));

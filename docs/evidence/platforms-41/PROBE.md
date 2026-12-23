@@ -27,6 +27,7 @@ credential existed, and **no session ran on either OS**. A "launch" below means 
 | [51272553958](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51272553958) | `2b42142` | **pass**: 2352 passed, 20 skipped | **fail**: 6 tests |
 | [51273883882](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51273883882) | `800b80e` | never acquired a runner | **pass**: 2175 passed, 154 skipped |
 | [51298581507](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51298581507) | `fa40726` (with `main` merged in) | **pass**: 2354 passed, 27 skipped | **pass**: 2176 passed, 161 skipped |
+| [51317053777](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51317053777) | `e4b23b3` (first run with the `cmd.exe` route removed) | not started when recorded | **pass**: 2195 passed, 161 skipped, all 24 door launches |
 
 GitHub reported macOS arm64 capacity constraints for the runs it never acquired. `fa40726` is
 the first head with both OSes green on the same code; the skip counts below are its counts.
@@ -45,7 +46,7 @@ all six doors with hostile arguments, directly and from `cmd.exe`, PowerShell 5.
 | Surface | Result |
 |---|---|
 | Harness discovery | **Windows bug, fixed.** A bare `spawn` finds only `.exe`, so npm `.cmd` shims were "not found" by all six doors, core `exec`, and `grok inspect`. `packages/core/src/spawn.ts` resolves PATH/PATHEXT. |
-| Shell quoting | **Fixed with the above.** A `.cmd` shim written by npm, pnpm or yarn is read, not run: the program it names is started directly, so `cmd.exe` never parses an argument. Spaces, `& | < > ( ) ^ ! %`, quotes, line breaks, trailing backslash and the empty string arrive unchanged. Any other batch file is refused with an error that names it. Codex `skills/list` needed `sh`; Windows now uses a Node child. Claude `statusLine.command` was a bare `.mjs` path; it is now `node "..."` on Windows and quoted on POSIX when needed. |
+| Shell quoting | **Fixed with the above.** A `.cmd` shim written by npm, pnpm or yarn is read, not run: the program it names is started directly, so `cmd.exe` never parses an argument. Spaces, `& | < > ( ) ^ ! %`, quotes, line breaks, trailing backslash and the empty string arrive unchanged. That includes yarn 1's wrapper around the package's own shim and pnpm's path to a Node it manages. Any other batch file (Volta, Scoop scripts, hand-written) is refused with an error that names it. Codex `skills/list` needed `sh`; Windows now uses a Node child. Claude `statusLine.command` was a bare `.mjs` path; it is now `node "..."` on Windows and quoted on POSIX when needed. |
 | Config homes (all OSes) | **Bug, fixed.** `codex-zero` failed with ENOENT for a user with no `~/.codex/auth.json`: `CODEX_HOME` was never created. |
 | Line endings | **Windows bug, fixed.** autocrlf rewrote digest-pinned data, frontmatter and bundles (`.gitattributes`, `eol=lf`), and summoned checkouts (`git -c core.autocrlf=false`), so content pins differed by OS. |
 | Paths | **Windows bug, fixed.** A TEMP holding an 8.3 name (`RUNNER~1`) made session-root validation fail, so the campaign hook found no campaign. A config root blocked by a file read as "not configured" (Windows says ENOENT, not ENOTDIR). |
@@ -100,5 +101,6 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 - Real `pi`, `codex`, `hermes`, `grok`, `agy` installs on either OS (their shim layout may not
   be npm's).
 - `core/src/ultra-stamp/advisory.ts` still spawns `claude` by bare name, so the optional
-  advisory does not start from a `.cmd` install.
+  advisory does not start from a `.cmd` install. The installer's own calls to a harness
+  (`scripts/install-profile.ts`) still run `.cmd` files through PowerShell, with fixed arguments.
 - `MAX_PATH`, non-ASCII user names, and macOS Intel.
