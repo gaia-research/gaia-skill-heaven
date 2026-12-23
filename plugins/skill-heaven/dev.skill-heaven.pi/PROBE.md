@@ -191,20 +191,37 @@ A local stand-in model. No real model ran.
 exited 0. `pi.sendUserMessage()` returns before the turn starts and reports no failure, and
 `ctx.waitForIdle()` returns at once while the session is still idle, so print mode exited.
 
-**After:** in those two modes the command waits for `before_agent_start` (by then Pi is busy),
-then for idle. The terminal and RPC take the same path as before.
+**After:** in those two modes the command waits for Pi to be idle, sends, and waits until its own
+message starts, then for idle again. It knows its own turn by Node's async context, which an
+`input` hook that rewrites the text does not change. A message queued behind another turn is
+matched by the skill's name. It sends with `deliverAs: "followUp"`, so another turn that starts
+first delays it instead of refusing it. The terminal and RPC send with `deliverAs: "steer"`.
 
 | Cell | Result |
 |---|---|
 | five commands, `-p` and `--mode json`, skills on and `--no-skills` | request sent, reply printed, exit 0 |
-| `pi -p "/summon a" "/skill-zero"` | two requests |
+| `pi -p "/summon one" "/skill-hell two" "/summon three"`; `-c` | requests in order |
+| another extension sends a message in `session_start`, or starts a turn from its `input` hook | its turn runs, then ours; `-p` and `--mode json` |
+| the same with a hook that replaces the whole text, `session_start` case | our message is sent |
+| another turn that lasts longer than 60 s | ours runs after it, exit 0 |
 | another extension with a 3 s `before_agent_start` or `input` hook; a 3 s model | reply printed |
-| no key for the model, or no model at all | Pi's own message and `/summon started no turn`, exit 1, after about 5 s |
-| another extension's `input` hook takes the message | `/summon started no turn`, exit 1, after 60 s |
-| RPC, with a second command typed during the turn | same events as before the change |
-| interactive terminal, driven through a pty, a command and plain text typed during a turn | same requests as before the change |
+| no key for the model, or no model at all | Pi's own message and `/summon did not reach the model`, exit 1, after about 5 s |
+| another extension's `input` hook takes the message | `/summon did not reach the model`, exit 1, after 60 s |
+| the model fails after the turn starts, `-p` | exit 1 |
+| SIGINT or SIGTERM while waiting | the process ends at once |
+| RPC, a second command during a turn, with or without `streamingBehavior` | queued, `success: true` |
+| terminal through a pty, Enter or Alt+Enter on a command during a turn | queued and sent |
 
-A command typed while a turn is running is still refused with `Agent is already processing`, as
-before. When a turn starts and the model then fails, `--mode json` exits 0, as Pi does for plain
-text.
+Before this change the other-extension cells exited 0 with our message never sent, and the last two
+rows were refused with `Agent is already processing` and the text was lost.
 
+**Limits.** An extension command is not told how the client asked to queue it:
+
+- A command is always queued as `steer`, also after Alt+Enter or `streamingBehavior: "followUp"`.
+- Over RPC without `streamingBehavior`, Pi refuses its own `/skill:` command with `success: false`.
+  Ours is queued and answers `success: true`.
+- A command typed while Pi is compacting was not tried; Pi takes no prompt then.
+- If a hook drops the skill's name from the text **and** our message is queued behind another
+  extension's turn, print mode cannot recognise it and may report failure although it was sent.
+
+When a turn starts and the model then fails, `--mode json` exits 0, as Pi does for plain text.
