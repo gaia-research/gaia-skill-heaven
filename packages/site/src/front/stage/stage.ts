@@ -1287,7 +1287,7 @@ export class Stage {
       const { fps } = eyes.data
       const f = head!.at * fps
       this.used.set(eyes, now)
-      this.closeUp(eyes.seek(f, 1), eyes.data, this.eyeX[close] ?? 0.5, close === 'ultra' ? smooth(eyes.frames - 9, eyes.frames - 6, f) : 0)
+      this.closeUp(eyes.seek(f, 1), eyes.data, this.eyeX[close] ?? 0.5, close === 'ultra' ? smooth(eyes.frames - 11.5, eyes.frames - 6, f) : 0)
     } else {
       copy(gl, to.scene, to.front)
       this.shards(to.front, to.scene, eye, light, true)

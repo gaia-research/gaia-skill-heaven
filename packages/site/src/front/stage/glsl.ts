@@ -195,7 +195,7 @@ void main(){
   // seen from its edge a piece is thinner than the picture is fine: it fades instead of breaking into dots
   float slim = fwidth(vRim.x); a *= vPane > .5 ? ss(.62, .26, slim) : ss(1.15, .6, slim);
   // what comes right at the lens passes through it. Black glass clears all the way to her: a dive through it must neither hide her nor blink
-  if (uFog > .5) { float black = clamp(vTint, 0., 1.); a *= pow(ss(.4, mix(1.55, max(1.55, vHer * .96), black), vFar), 1. + 1.6 * black); }
+  if (uFog > .5) { float black = clamp(vTint, 0., 1.); a *= pow(ss(.4, mix(1.55, max(1.55, vHer * .96), black), vFar), 1. + 3. * black); }
   // it stands in the water: nothing of it is seen below the surface but its picture
   if (uSea > .5) a *= ss(-.004, .004, vHigh);
   if (uMirror > .5) a *= .5 * exp(-vHigh * .22);
