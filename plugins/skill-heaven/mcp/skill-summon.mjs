@@ -18214,6 +18214,18 @@ async function writeProjections(root, state) {
 `);
 }
 
+// packages/skill-summon/src/summon/zombie.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+function isZombie(pid) {
+  if (process.platform !== "linux") return false;
+  try {
+    const status = readFileSync2(`/proc/${pid}/status`, "utf8");
+    return /^State:\s+[ZX]\b/mu.test(status) && /^Threads:\s+1$/mu.test(status);
+  } catch {
+    return false;
+  }
+}
+
 // packages/skill-summon/src/summon/session.ts
 var SESSION_DIR_PREFIX = "skill-summon-session-";
 var SESSION_INDEX_DIR_PREFIX = "skill-summon-index-v1";
@@ -19439,7 +19451,7 @@ function hasProvenDeadPid(pid) {
   if (!isValidPid(pid)) return false;
   try {
     process.kill(pid, 0);
-    return false;
+    return isZombie(pid);
   } catch (error2) {
     return error2.code === "ESRCH";
   }
@@ -19448,7 +19460,7 @@ function isProcessLive(pid) {
   if (!isValidPid(pid)) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isZombie(pid);
   } catch (error2) {
     const code = error2.code;
     if (code === "ESRCH") return false;
@@ -25019,7 +25031,7 @@ function isProcessLive2(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isZombie(pid);
   } catch (error2) {
     return error2.code !== "ESRCH";
   }
@@ -25424,7 +25436,7 @@ function isProcessLive3(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isZombie(pid);
   } catch (error2) {
     return error2.code === "EPERM";
   }
