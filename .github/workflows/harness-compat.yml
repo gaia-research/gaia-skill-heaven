@@ -29,7 +29,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: '2.1.318' # pinned probe version; kept equal to RECEIPT.claude by test/compat-matrix.test.ts
+          - version: '2.1.357' # pinned probe version; kept equal to RECEIPT.claude by test/compat-matrix.test.ts
             pinned: true
           - version: 'stable' # npm dist-tag, trails latest
             pinned: false

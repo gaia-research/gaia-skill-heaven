@@ -22,6 +22,11 @@ describe("harness compat matrix (#35)", () => {
     const doc = read("docs/COMPAT-MATRIX.md");
     expect(doc).toContain(RECEIPT.claude);
     expect(doc).toContain("docs/evidence/hooks-123/PROBE.md");
+    // The pinned row itself must link a probe record for that version.
+    const row = doc.split("\n").find((l) => l.startsWith(`| \`${RECEIPT.claude}\` | pinned`));
+    expect(row, "no pinned row for RECEIPT.claude").toBeDefined();
+    const record = /\]\((evidence\/[^)]+\.md)\)/.exec(row!)?.[1];
+    expect(record && read(`docs/${record}`)).toContain(RECEIPT.claude);
     expect(doc).toMatch(/session-level behaviou?r for `latest` is unverified/i);
   });
 });
