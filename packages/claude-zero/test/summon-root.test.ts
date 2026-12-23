@@ -1,8 +1,8 @@
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openSession } from "../../skill-summon/src/summon/session.js";
 import { findSummonRoot } from "../src/summon-root.js";
 
@@ -41,6 +41,27 @@ describe("findSummonRoot", () => {
     // None running: the newest, which a resume picks up again.
     edit(join(first.root, "session.json"), (json) => void Object.assign(json, { pid: gone, createdAt: "2026-01-01T00:00:00.000Z" }));
     expect(findSummonRoot("mine", temp)).toBe(second.root);
+  });
+
+  // Where PID 1 does not reap, a finished server still answers kill(pid, 0).
+  it.skipIf(process.platform !== "linux")("treats a zombie server as finished, as the engine does", async () => {
+    const child = 'while [ "$(cat /proc/$PPID/comm)" != sleep ]; do sleep 0.01; done';
+    const holder = spawn("/bin/sh", ["-c", `sh -c '${child}' & echo $!; exec sleep 60`], { stdio: ["ignore", "pipe", "ignore"] });
+    try {
+      const zombie = await new Promise<number>((resolve, reject) => {
+        holder.once("error", reject);
+        holder.stdout!.once("data", (chunk) => resolve(Number(String(chunk).trim())));
+      });
+      await vi.waitFor(() => expect(readFileSync(`/proc/${zombie}/status`, "utf-8")).toMatch(/State:\s+Z/), { timeout: 5000 });
+      const older = await openSession({ tempRoot: temp, harnessSessionId: "mine" });
+      const newer = await openSession({ tempRoot: temp, harnessSessionId: "mine" });
+      const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+      edit(join(older.root, "session.json"), (json) => void Object.assign(json, { pid: zombie, createdAt: "2026-01-01T00:00:00.000Z" }));
+      edit(join(newer.root, "session.json"), (json) => void (json.pid = gone));
+      expect(findSummonRoot("mine", temp)).toBe(newer.root);
+    } finally {
+      holder.kill("SIGKILL");
+    }
   });
 
   it("refuses a manifest that names another conversation", async () => {
