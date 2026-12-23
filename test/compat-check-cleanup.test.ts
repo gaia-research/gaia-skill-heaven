@@ -52,7 +52,7 @@ describe("compat-check cleanup (#327)", () => {
 
     const r = spawnSync(
       process.execPath,
-      ["--import", pathToFileURL(join(root, "preload.mjs")).href, join(REPO, "scripts", "compat-check.mjs"), "codex", "--pin", "9.9.9"],
+      ["--import", pathToFileURL(join(root, "preload.mjs")).href, join(REPO, "scripts", "compat-check.mjs"), "codex", "--pin", "9.9.9", "--no-typed"],
       {
         cwd: REPO,
         encoding: "utf8",

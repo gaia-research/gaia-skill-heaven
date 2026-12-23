@@ -2,14 +2,16 @@
 // Credential-free harness compatibility checks (#35).
 //
 //   node scripts/compat-check.mjs <pi|codex|grok|agy|hermes> [--pin <version>]
+//     [--source <dir>]  install the plugin from another copy of this repo (negative controls)
+//     [--no-typed]      skip the typed commands (pi, codex, grok)
 //
 // Runs against whatever `pi` / `codex` / `grok` / `agy` / `hermes` is on PATH. Every line it prints is tagged with
 // the evidence level it actually reaches:
 //
 //   [structural] reads the installed harness binary (version / --help / a local
 //                protocol call) and compares it with what the door composes.
-//                No model call, no credentials. Where a harness must send a prompt, it
-//                talks to a stand-in server in this process that always answers "OK".
+//                No model call, no credentials. For the typed commands, the real program
+//                talks to a stand-in model server in this process that always answers "OK".
 //   [dry-run]    runs the door's `--print` (composes a plan; never execs the harness,
 //                so it does NOT vary with the installed harness version).
 //
@@ -18,17 +20,19 @@
 //
 // Harness invocations use a throwaway HOME / config dir; nothing of the caller's is read.
 
-import { execFile, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkTypedCommands, isolatedEnv, run, TYPED_HARNESSES } from "./compat-real.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const [, , harness, ...rest] = process.argv;
 const pinAt = rest.indexOf("--pin");
 const pin = pinAt >= 0 ? rest[pinAt + 1] : undefined;
+const sourceAt = rest.indexOf("--source");
+const source = sourceAt >= 0 ? resolve(rest[sourceAt + 1]) : REPO;
 
 if (!["pi", "codex", "grok", "agy", "hermes"].includes(harness ?? "")) {
   console.error("usage: compat-check.mjs <pi|codex|grok|agy|hermes> [--pin <version>]");
@@ -36,7 +40,7 @@ if (!["pi", "codex", "grok", "agy", "hermes"].includes(harness ?? "")) {
 }
 
 const sandbox = mkdtempSync(join(tmpdir(), "compat-check-"));
-const env = { ...process.env, HOME: sandbox, USERPROFILE: sandbox, CODEX_HOME: join(sandbox, "codex"), PI_CODING_AGENT_DIR: join(sandbox, "pi"), GROK_HOME: join(sandbox, "grok"), HERMES_HOME: join(sandbox, "hermes"), XDG_CONFIG_HOME: join(sandbox, "xdg") };
+const env = isolatedEnv(sandbox);
 mkdirSync(env.CODEX_HOME, { recursive: true });
 mkdirSync(env.PI_CODING_AGENT_DIR, { recursive: true });
 let failed = 0;
@@ -47,7 +51,7 @@ const report = (level, name, ok, detail = "") => {
 };
 
 // 1. installed version (and equality with the pin, when pinned)
-const ver = spawnSync(harness, ["--version"], { env, encoding: "utf8" });
+const ver = await run(harness, ["--version"], { env });
 // hermes prints other numbers too (release date, update notices): anchor on its own banner.
 const installed = (harness === "hermes" ? /Hermes Agent v(\d+\.\d+\.\d+(?:[-.\w]*)?)/ : /(\d+\.\d+\.\d+(?:[-.\w]*)?)/).exec(`${ver.stdout}${ver.stderr}`)?.[1];
 report("structural", `${harness} --version`, ver.status === 0 && !!installed, (ver.stdout || ver.stderr).trim());
@@ -68,7 +72,7 @@ report("dry-run", `${harness}-zero --print exits 0 and prints a plan`, printed.s
 // 3. every long flag the door puts on the harness argv is known to that harness's --help
 const flags = (plan?.argv ?? []).filter((/** @type {string} */ a) => /^--[a-z][\w-]*$/.test(a));
 if (flags.length) {
-  const help = spawnSync(harness, ["--help"], { env, encoding: "utf8" });
+  const help = await run(harness, ["--help"], { env });
   const text = `${help.stdout}${help.stderr}`;
   let missing = flags.filter((/** @type {string} */ f) => !text.includes(f));
   // grok hides some accepted flags from `--help` (1.0.77: --no-memory is accepted but unlisted).
@@ -77,9 +81,9 @@ if (flags.length) {
   /** @type {string[]} */
   let viaParser = [];
   if (harness === "grok" && missing.length) {
-    const accepts = (/** @type {string} */ f) => spawnSync(harness, [f, "--version"], { env, encoding: "utf8" }).status === 0;
-    if (!accepts("--compat-check-bogus-flag")) {
-      viaParser = missing.filter(accepts);
+    const accepts = async (/** @type {string} */ f) => (await run(harness, [f, "--version"], { env })).status === 0;
+    if (!(await accepts("--compat-check-bogus-flag"))) {
+      for (const f of missing) if (await accepts(f)) viaParser.push(f);
       missing = missing.filter((/** @type {string} */ f) => !viaParser.includes(f));
     }
   }
@@ -101,8 +105,9 @@ if (harness === "codex") {
   ]
     .map((m) => JSON.stringify(m))
     .join("\n");
-  const r = spawnSync("sh", ["-c", "{ cat; sleep 4; } | codex app-server --stdio"], { env, input: `${req}\n`, encoding: "utf8", timeout: 60_000 });
-  const rows = String(r.stdout ?? "")
+  // stdin stays open for a moment: the server stops at end of input.
+  const r = await run("codex", ["app-server", "--stdio"], { env, input: `${req}\n`, endInputAfter: 4000 });
+  const rows = r.stdout
     .split("\n")
     .filter((l) => l.trim().startsWith("{"))
     .map((l) => {
@@ -116,43 +121,11 @@ if (harness === "codex") {
   report("structural", "codex app-server skills/list returns skill data (door discovery protocol)", Array.isArray(skills), Array.isArray(skills) ? `${skills.length} skill(s) in a fresh CODEX_HOME` : "no id:2 result");
 }
 
-// 5. grok: a typed Skill Heaven command reaches the model with the skill's text. Grok refuses a
-//    command whose skill says `user-invocable: false` (#366), which no manifest check can see.
-if (harness === "grok") {
-  /** @type {string[]} */
-  const bodies = [];
-  const server = createServer((req, res) => {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
-      bodies.push(body);
-      res.writeHead(200, { "content-type": "text/event-stream" });
-      const chunk = (/** @type {object} */ choice) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, ...choice }] })}\n\n`;
-      res.end(`${chunk({ delta: { role: "assistant", content: "OK" } })}${chunk({ delta: {}, finish_reason: "stop" })}data: [DONE]\n\n`);
-    });
-  });
-  await new Promise((done) => server.listen(0, "127.0.0.1", () => done(undefined)));
-  const { port } = /** @type {import("node:net").AddressInfo} */ (server.address());
-  mkdirSync(env.GROK_HOME, { recursive: true });
-  writeFileSync(join(env.GROK_HOME, "config.toml"), `[models]\ndefault = "standin"\n[model.standin]\nmodel = "standin"\nbase_url = "http://127.0.0.1:${port}/v1"\napi_key = "stand-in"\ncontext_window = 128000\n`);
-  const grok = (/** @type {string[]} */ args) =>
-    new Promise((/** @type {(result: { ok: boolean, last: string }) => void} */ done) => {
-      const options = { env, cwd: sandbox, timeout: 60_000, killSignal: /** @type {const} */ ("SIGKILL") };
-      execFile("grok", args, options, (error, stdout, stderr) => done({ ok: !error, last: (`${stdout}${stderr}`.trim().split("\n").at(-1) ?? "").slice(0, 200) })).stdin?.end();
-    });
-  const plugin = join(REPO, "plugins", "skill-heaven");
-  const install = await grok(["plugin", "install", plugin, "--trust"]);
-  report("structural", "grok plugin install accepts the plugin", install.ok, install.last);
-  for (const name of ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"]) {
-    bodies.length = 0;
-    const { last } = await grok(["-p", `/${name}`, "-m", "standin"]);
-    // Both the file's name and its last line: Grok wraps commands/<name>.md the same way.
-    const ending = JSON.stringify(readFileSync(join(plugin, "skills", name, "SKILL.md"), "utf8").trim().split("\n").at(-1)).slice(1, -1);
-    const sent = bodies.some((b) => b.includes(`/skills/${name}/SKILL.md`) && b.includes(ending));
-    report("structural", `typed /${name} sends the skill's text (stand-in model)`, sent, sent ? "" : last);
-  }
-  server.closeAllConnections();
-  server.close();
+// 5. pi, codex, grok: install the plugin and type the Skill Heaven commands (compat-real.mjs).
+//    Grok refuses a command whose skill says `user-invocable: false` (#366), and Codex refuses a
+//    leading `/`: no manifest check can see either.
+if (TYPED_HARNESSES.includes(harness) && !rest.includes("--no-typed")) {
+  await checkTypedCommands({ harness, repo: REPO, source, sandbox, env, report });
 }
 
 // Cleanup is not a check (#327): `codex app-server` can leave a background writer in
