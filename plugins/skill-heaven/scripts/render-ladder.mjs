@@ -399,7 +399,7 @@ export const CHECKED_ON = "2.1.357";
  */
 function checkedOn(env) {
   if (env.CLAUDECODE !== "1") return "";
-  const running = /^claude-code_(\d+)-(\d+)-(\d+)(?:_|$)/.exec(env.AI_AGENT ?? "")?.slice(1, 4).join(".");
+  const running = /^claude-code_(\d{1,5})-(\d{1,5})-(\d{1,5})(?:_|$)/.exec(env.AI_AGENT ?? "")?.slice(1, 4).join(".");
   return ` · checked on Claude Code ${CHECKED_ON}${running && running !== CHECKED_ON ? ` (this session: ${running})` : ""}`;
 }
 
