@@ -1,6 +1,7 @@
 import type { SurfaceId } from '../../product'
 import { clamp, lerp, mixQuat, smooth, type Quat, type Vec3 } from './math'
 import { add, mix3, openLens, rotate, type Camera, type Place } from './space'
+import type { Rest } from './types'
 
 /**
  * One continuous shot, filmed once and never cut: her performance, the camera
@@ -174,6 +175,24 @@ export function reaches(e: Edit, moment: number): number {
     before += (c.to - c.from) / rate
   }
   return -1
+}
+
+/* --------------------------------------------------------------- the rests */
+
+/**
+ * The picture of a living rest that is due after `t` seconds. She does not blink every time the loop comes round, and not
+ * by the clock: each blink is thrown for anew, the same way on every machine.
+ */
+export function restFrame(t: number, fps: number, frames: number, blinks: Rest['blinks'] = []): number {
+  const n = Math.floor(Math.max(0, t) * fps)
+  const round = Math.floor(n / frames)
+  const at = n % frames
+  for (const [i, [from, to, long]] of blinks.entries()) {
+    if (at < from || at >= from + long) continue
+    const dice = Math.sin((round * 2 + i + 1) * 78.233) * 43758.5453
+    return dice - Math.floor(dice) < 0.55 ? to + at - from : at
+  }
+  return at
 }
 
 /* -------------------------------------------------------------- the glass */

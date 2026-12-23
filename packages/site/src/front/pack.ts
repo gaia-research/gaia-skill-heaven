@@ -2,7 +2,7 @@ import type { SurfaceId } from '../product'
 import { PACK_V5 } from './packV5'
 import { parseReel, reelsSupported, type ReelData } from './stage/reel'
 import { GlassTrack, Take, openTrack, type TakeFile } from './stage/take'
-import type { Lighter, LucyPack, Move } from './stage/types'
+import type { Lighter, LucyPack, Move, Rest } from './stage/types'
 
 /**
  * Which Lucy the page shows. A newer pack lives in `pack-v6/`, which stays out
@@ -85,7 +85,7 @@ export interface Receiver {
   still(surface: SurfaceId, image: HTMLImageElement): void
   relief(surface: SurfaceId, image: HTMLImageElement): void
   move(move: Move, data: ReelData): void
-  loop(surface: SurfaceId, data: ReelData): void
+  loop(surface: SurfaceId, data: ReelData, rest: Rest): void
   take(take: Take, her: ReelData, glass: GlassTrack): void
   eye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }, x?: number): void
   glass(surface: SurfaceId, track: GlassTrack): void
@@ -182,7 +182,7 @@ export async function loadAround(pack: LucyPack, surface: SurfaceId, small: bool
   const quiet = () => undefined
   const jobs: { key: string; run: () => Promise<void> }[] = []
   const l = pack.loops?.[surface]
-  if (l) jobs.push({ key: `rest-${surface}`, run: async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet)) })
+  if (l) jobs.push({ key: `rest-${surface}`, run: async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet), l) })
   // the eyes a visitor would meet on the way out of here
   for (const [s, e] of Object.entries(pack.take?.eyes?.of ?? {}) as [SurfaceId, Lighter & { small?: Lighter; x?: number }][]) {
     if (s === surface) continue

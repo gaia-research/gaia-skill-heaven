@@ -6,8 +6,8 @@ import { approach, clamp, cross, lerp, normalize, outQuart, smooth, springStep, 
 import { Reel, type ReelData } from './reel'
 import { MAX_PIECES, Pile, Room, wordPlace, type Air, type Sweep, type Word } from './room'
 import { STAGE, add, dot, lineOf, mixCamera, onto, project, restCamera, rotate, sees, type Camera, type Place } from './space'
-import { edit, playhead, reaches, type Card, type Edit, type GlassTrack, type Pane, type Take } from './take'
-import type { Move, StageEvents, Still, Tier, View } from './types'
+import { edit, playhead, reaches, restFrame, type Card, type Edit, type GlassTrack, type Pane, type Take } from './take'
+import type { Move, Rest, StageEvents, Still, Tier, View } from './types'
 import { paintWord } from './word'
 import { WORLDS } from './worlds'
 
@@ -181,6 +181,7 @@ export class Stage {
   private reliefs = new Map<SurfaceId, Relief>()
   private moves = new Map<string, { reel: Reel; move: Move }>()
   private loops = new Map<SurfaceId, Reel>()
+  private lids: Partial<Record<SurfaceId, Pick<Rest, 'frames' | 'blinks'>>> = {}
   private loopFrom = 0
   private seen: Source | null = null
   private swap: { from: Source; at: number } | null = null
@@ -322,8 +323,9 @@ export class Stage {
     this.moves.set(`${move.from}-${move.to}`, { move, reel: new Reel(this.gl, data) })
   }
 
-  addLoop(surface: SurfaceId, data: ReelData): void {
+  addLoop(surface: SurfaceId, data: ReelData, rest: Pick<Rest, 'frames' | 'blinks'> = {}): void {
     this.loops.set(surface, new Reel(this.gl, data))
+    this.lids[surface] = rest
     this.loopFrom = this.time
   }
 
@@ -1439,7 +1441,8 @@ export class Stage {
     } else {
       const loop = this.loops.get(this.surface)
       if (loop && !loop.dead) {
-        const f = Math.floor((now - this.loopFrom) * loop.data.fps) % loop.frames
+        const { frames = loop.frames, blinks } = this.lids[this.surface] ?? {}
+        const f = restFrame(now - this.loopFrom, loop.data.fps, Math.min(frames, loop.frames), blinks)
         const tex = loop.seek(f, 1, true)
         if (tex) return { key: `rest-${this.surface}`, tex, reel: loop }
       }

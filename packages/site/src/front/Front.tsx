@@ -110,7 +110,7 @@ export function Front() {
       got.current.add(`${m.from}-${m.to}`)
       stage.current?.addMove(m, data)
     },
-    loop: (surface, data) => stage.current?.addLoop(surface, data),
+    loop: (surface, data, rest) => stage.current?.addLoop(surface, data, rest),
     take: (take, her, glass) => stage.current?.setTake(take, her, glass),
     eye: (surface, data, at, x) => {
       got.current.add(`eye-${surface}`)

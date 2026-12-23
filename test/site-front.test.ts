@@ -279,6 +279,26 @@ describe("the long take", () => {
     expect(take.playhead(first, 0.4).take).toBe(6.9);
   });
 
+  it("lets her blink now and then at rest, never by the clock, and never leaves the loop", () => {
+    const blinks = [[20, 97, 7], [66, 104, 7]] as const;
+    const shut: number[] = [];
+    for (let n = 0; n < 97 * 40; n++) {
+      const f = take.restFrame((n + 0.5) / 24, 24, 97, blinks);
+      expect(f).toBeLessThan(111);
+      if (f < 97) expect(f).toBe(n % 97);
+      else {
+        const at = n % 97 >= 66 ? 66 : 20;
+        expect(f).toBe((at === 66 ? 104 : 97) + (n % 97) - at);
+        if (f === 97 || f === 104) shut.push(n);
+      }
+    }
+    // 80 chances: some are taken, some are not, and the pauses differ
+    expect(shut.length).toBeGreaterThan(24);
+    expect(shut.length).toBeLessThan(64);
+    expect(new Set(shut.map((n, i) => n - (shut[i - 1] ?? 0))).size).toBeGreaterThan(3);
+    expect(take.restFrame(5, 24, 97)).toBe(120 % 97);
+  });
+
   it("opens a packed glass track to the very numbers that were packed", async () => {
     const steps = 4;
     const head = new TextEncoder().encode(JSON.stringify({ hz: 2, steps, pieces: [{ shape: 0, seed: 0.5, group: "wing", tint: 0 }, { shape: 1, seed: 0.1, group: "crowd2", tint: 1 }], scale: [10, 2], turns: { crowd: [0.5, 1] } }));

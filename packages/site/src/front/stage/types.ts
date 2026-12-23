@@ -57,6 +57,13 @@ export interface Move {
   opening?: readonly [number, number]
 }
 
+/** A living rest: a seamless loop. Behind its own `frames` lie her blinks, each with the picture it replaces, where it starts and how long it is. */
+export interface Rest extends Lighter {
+  small?: Lighter
+  frames?: number
+  blinks?: readonly (readonly [number, number, number])[]
+}
+
 export interface LucyPack {
   id: string
   stills: Record<SurfaceId, Still>
@@ -64,7 +71,7 @@ export interface LucyPack {
   small?: Partial<Record<SurfaceId, Lighter>>
   moves?: readonly Move[]
   /** the living rest of a state: a seamless loop that starts and ends on its still */
-  loops?: Partial<Record<SurfaceId, Lighter & { small?: Lighter }>>
+  loops?: Partial<Record<SurfaceId, Rest>>
   /** the long take: one shot through all four states, with its glass, and the glass of the rests it ends in */
   take?: {
     /** the camera, her place in the room, her blades and every blow */
