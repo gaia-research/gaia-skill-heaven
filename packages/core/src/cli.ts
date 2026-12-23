@@ -427,7 +427,7 @@ function* steps(argv: string[]): Generator<void, number> {
   const result = yield* execSteps(compiled, { keepTemp: args.keepTemp });
   if (result.keptTemp) console.error(`[skill-zero] kept temp dir: ${result.sessionDir}`);
   if (result.interrupted) {
-    console.error(`[skill-zero] interrupted${args.record || args.telemetry ? "; nothing was recorded" : ""}`);
+    console.error(`[skill-zero] interrupted (exit ${result.status})${args.record || args.telemetry ? "; nothing was recorded" : ""}`);
     return result.status;
   }
 

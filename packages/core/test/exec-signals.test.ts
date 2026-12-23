@@ -20,6 +20,7 @@ beforeEach(() => {
 T=; trap 'T=1' TERM INT HUP
 echo '{"type":"result","result":"partial","usage":{"input_tokens":1,"output_tokens":1}}'
 : > "${root}/ready"
+if [ -n "$STUB_HUGE" ]; then exec head -c 70000000 /dev/zero; fi
 if [ -n "$STUB_KILLED" ]; then kill -KILL $$; fi
 n=0; while [ -z "$T" ] && [ -z "$STUB_QUICK" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
 if [ -n "$T" ]; then sleep 0.5; : > "${root}/termed"; fi
@@ -112,7 +113,7 @@ syncBuiltinESMExports();
     await until("the harness to start", () => existsSync(join(root, "ready")));
     process.kill(-run.child.pid!, "SIGINT");
     const r = await run.done;
-    expect(r.stderr).toContain("interrupted; nothing was recorded");
+    expect(r.stderr).toMatch(/interrupted \(exit \d+\); nothing was recorded/);
     expect(r.stdout).toBe("");
     expect(existsSync(join(root, "record.json"))).toBe(false);
     expect(sessions()).toHaveLength(1);
@@ -123,7 +124,7 @@ syncBuiltinESMExports();
     const run = start(["--telemetry-out", out, "-p", "x"]);
     await until("the harness to start", () => existsSync(join(root, "ready")));
     process.kill(-run.child.pid!, "SIGHUP");
-    expect((await run.done).stderr).toContain("interrupted; nothing was recorded");
+    expect((await run.done).stderr).toMatch(/interrupted \(exit \d+\); nothing was recorded/);
     expect(existsSync(out)).toBe(false);
     expect(sessions()).toEqual([]);
   }, 30_000);
@@ -131,6 +132,14 @@ syncBuiltinESMExports();
   it("records nothing when the harness alone is killed after printing a result", async () => {
     const r = await start(recordArgs(), { STUB_KILLED: "1" }).done;
     expect(r.code, r.stderr).toBe(137);
+    expect(existsSync(join(root, "record.json"))).toBe(false);
+    expect(sessions()).toEqual([]);
+  }, 30_000);
+
+  it("reports too much output as that, not as an interruption", async () => {
+    const r = await start(recordArgs(), { STUB_HUGE: "1" }).done;
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("ENOBUFS");
     expect(existsSync(join(root, "record.json"))).toBe(false);
     expect(sessions()).toEqual([]);
   }, 30_000);

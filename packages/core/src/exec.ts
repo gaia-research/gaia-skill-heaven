@@ -80,9 +80,10 @@ export function* execSteps(compiled: CompileResult, opts: { keepTemp?: boolean }
     const res = launch();
     const wallClockMs = Date.now() - t0;
     // The output may be partial, whoever got the signal (an out-of-memory kill hits
-    // only the harness), so it is never recorded.
+    // only the harness), so it is never recorded. With `error` set, node itself
+    // stopped the harness, and that error is thrown below.
     yield;
-    const late = signals.caught() ?? (res.signal ? 128 + constants.signals[res.signal] : null);
+    const late = signals.caught() ?? (res.signal && !res.error ? 128 + constants.signals[res.signal] : null);
     if (late !== null) return interrupted(late, wallClockMs);
     if (res.error) throw res.error;
     return {
