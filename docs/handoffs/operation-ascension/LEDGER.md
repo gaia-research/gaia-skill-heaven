@@ -72,11 +72,15 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
 
-#370 (`test/41-real-harnesses`, `bf6136c`): real Pi, Codex and Grok pass on Linux, Windows and macOS with a stand-in model; in review. It found #371 (`pi -p "/summon …"` sends nothing), being fixed on `fix/pi-print-mode`, stacked on #370.
+#370 (`bf6136c`): real Pi, Codex and Grok on Linux, Windows and macOS with a stand-in model. **Approved**; merge when macOS passes, then retarget #372 to `main`.
 
-Lane started 21:13 UTC: `grok-zero` status line (#137), branch `feat/137-grok-status-line`. Grok 1.0.116 supports `[ui.status_line]` with a command; our docs said no such API existed.
+#372 (`0d06566`, on #370): #371, plus the review points from #370. In review.
 
-Next: merge #370, the #371 fix and the #137 lane, release 0.1.7, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+#374 (security): `SKILL_HEAVEN_ZERO_CUTS=all` never reaches the summon server on Grok and Codex. Fix on `fix/zero-cut-grok-codex`, stacked on #372. Merge order: #370, #372, the #374 fix.
+
+#373 (`8e63a83`): `grok-zero` status line (#137). In review.
+
+Next: merge those four, release 0.1.7, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
