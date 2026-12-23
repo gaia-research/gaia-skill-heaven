@@ -1722,7 +1722,7 @@ function consolePi(pi) {
     paint2(ctx);
   });
   pi.on("input", (event, ctx) => {
-    const own = /^\/skill:skill-heaven-runtime-(skill-zero|skill-heaven|skill-hell|skill-ultra)(?=\s|$)/.exec(event.text);
+    const own = /^\/skill:skill-heaven-runtime-(skill-zero|skill-heaven|skill-hell|skill-ultra)(?=\s|$)/.exec(event.text) ?? /^<skill name="skill-heaven-runtime-(skill-zero|skill-heaven|skill-hell|skill-ultra)" location="[^\n]*">\n[\s\S]*?\n<\/skill>(?=\n\n|$)/.exec(event.text);
     if (!own && !/^\/(skill-zero|skill-heaven|skill-hell|skill-ultra)(?=\s|$)/.test(event.text)) return;
     const typed = own ? `/${own[1]}${event.text.slice(own[0].length)}` : event.text;
     const reading = selectionFromCommand(typed);
