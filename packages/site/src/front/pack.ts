@@ -137,21 +137,29 @@ export async function loadOpening(
   ])
 }
 
-/** The living rests and the remaining moves, one after the other, once the page is open. */
-export async function loadRest(pack: LucyPack, small: boolean, to: Receiver, have: ReadonlySet<string>, signal: AbortSignal): Promise<void> {
+/**
+ * What the state in front of the visitor needs to feel alive: its own living
+ * rest first, then the moves that lead out of it. Nothing is fetched for states
+ * nobody has gone to. `have` is shared by all calls of a visit, so a file is
+ * asked for once. When she moves on (`here` says no) the file on its way still
+ * arrives; the ones after it wait until she is back.
+ */
+export async function loadAround(pack: LucyPack, surface: SurfaceId, small: boolean, to: Receiver, have: Set<string>, here: () => boolean, signal: AbortSignal): Promise<void> {
   if (!filmAllowed()) return
   const quiet = () => undefined
-  const jobs: (() => Promise<void>)[] = []
-  for (const surface of ORDER) {
-    const l = pack.loops?.[surface]
-    if (l) jobs.push(async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet)))
-  }
+  const jobs: { key: string; run: () => Promise<void> }[] = []
+  const l = pack.loops?.[surface]
+  if (l) jobs.push({ key: `rest-${surface}`, run: async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet)) })
   for (const m of pack.moves ?? []) {
-    if (!have.has(`${m.from}-${m.to}`)) jobs.push(async () => to.move(m, await reel(((small && m.small) || m).src, signal, quiet)))
+    if (m.from !== surface && m.to !== surface) continue
+    jobs.push({ key: `${m.from}-${m.to}`, run: async () => to.move(m, await reel(((small && m.small) || m).src, signal, quiet)) })
   }
-  for (const job of jobs) {
-    if (signal.aborted) return
-    await job().catch(quiet)
+  for (const { key, run } of jobs) {
+    if (signal.aborted || !here()) return
+    if (have.has(key)) continue
+    have.add(key)
+    // a file that could not be had may be asked for again the next time she is here
+    await run().catch(() => have.delete(key))
   }
 }
 

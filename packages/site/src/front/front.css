@@ -118,6 +118,14 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 @keyframes hint { 0%, 100% { opacity: 0; } 5%, 88% { opacity: 1; } }
 @keyframes stroke { 0% { transform: scaleX(0); opacity: 1; } 55% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
 
+/* the film */
+.film { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; border: 0; background: #020308; overflow: hidden; }
+.film::backdrop { background: #020308; }
+.film video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.film > button { position: absolute; right: 14px; top: 14px; width: 46px; height: 46px; display: grid; place-items: center; border: 0; background: rgba(8, 11, 24, 0.72); color: #eef2fb; cursor: pointer; }
+.film > button:focus-visible { outline: 2px solid #7fdcff; outline-offset: 3px; }
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
 /* she cuts the command in two */
 .order { position: fixed; z-index: 5; left: 0; right: 0; top: 12svh; display: grid; justify-items: center; pointer-events: none; }
 .order p { grid-area: 1 / 1; padding: 10px 24px; font-family: var(--sh-mono); font-size: clamp(16px, 2.3vw, 34px); color: #eaf6ff; white-space: nowrap; }
@@ -130,6 +138,18 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 .order[data-cut] p:nth-child(1) { --dx: -34px; --dy: -30px; --r: -2.4deg; clip-path: polygon(0 0, 100% 0, 100% 22%, 0 78%); }
 .order[data-cut] p:nth-child(2) { --dx: 34px; --dy: 30px; --r: 1.8deg; clip-path: polygon(0 78%, 100% 22%, 100% 100%, 0 100%); }
 @keyframes halve { 0%, 14% { transform: none; opacity: 1; } 70% { opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+
+/* and one skill comes back out of the halves */
+.order--one { top: 60svh; right: 44%; color: #f4faff; font-family: var(--sh-mono); font-size: clamp(20px, 2.7vw, 42px); font-weight: 500; white-space: nowrap; }
+.order--one > div { position: relative; display: grid; will-change: transform; }
+.order--one b { grid-area: 1 / 1; font-weight: inherit; font-variation-settings: normal; animation: join 0.24s cubic-bezier(0.5, 0, 0.9, 0.5) both; }
+.order--one b:nth-child(1) { --dx: -11vw; --dy: -9vh; --r: -5deg; clip-path: polygon(-5% -20%, 105% -20%, 105% 22%, -5% 78%); }
+.order--one b:nth-child(2) { --dx: 11vw; --dy: 9vh; --r: 5deg; clip-path: polygon(-5% 78%, 105% 22%, 105% 120%, -5% 120%); }
+.order--one i { position: absolute; left: -6%; right: -6%; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, #fff 20%, #9fe8ff 80%, transparent); box-shadow: 0 0 18px 3px rgba(60, 170, 255, 0.8); rotate: -2.2deg; animation: seam 0.5s 0.2s linear both; }
+@keyframes join { from { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--r)); } 40% { opacity: 1; } to { transform: none; } }
+@keyframes seam { 0% { opacity: 0; transform: scaleX(0.2); } 12% { opacity: 1; transform: none; } 100% { opacity: 0; transform: none; } }
+.cover__skill[data-coming] :is(b, span), .cover__skill[data-coming]::before { opacity: 0; }
+.cover__skill :is(b, span) { transition: opacity 0.12s linear; }
 
 /* the page assembles out of the last cut */
 .fall[data-phase='gate'] :is(.bar, .cover, .dock), .fall[data-phase='opening'] :is(.bar, .cover__say, .cover__run) { opacity: 0; visibility: hidden; }
@@ -312,6 +332,7 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
   .tools button { width: 44px; height: 44px; margin: 0; justify-content: center; background: var(--veil); color: var(--ink); }
   .tools button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .order { top: 13svh; }
+  .order--one { top: 60svh; right: 0; font-size: clamp(17px, 5.3vw, 34px); }
   .tools > .hint { display: none; }
   .cover > .hint { display: inline-flex; justify-self: start; margin-bottom: 2px; }
   .dock__down { display: none; }

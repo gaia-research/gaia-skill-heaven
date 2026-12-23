@@ -22,3 +22,6 @@ export const Close = () => (
 export const Down = () => (
   <svg {...base}><path d="M8 2.5v10.4M4.2 9.2 8 13l3.8-3.8" /></svg>
 )
+export const Play = () => (
+  <svg {...base}><path d="M4.5 3.2v9.6l8-4.8z" /></svg>
+)
