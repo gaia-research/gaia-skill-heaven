@@ -22,6 +22,7 @@ describe("harness compat matrix (#35)", () => {
     const doc = read("docs/COMPAT-MATRIX.md");
     expect(doc).toContain(RECEIPT.claude);
     expect(doc).toContain("docs/evidence/hooks-123/PROBE.md");
+    expect(doc).toContain("docs/evidence/claude-live-2026-12-23/PROBE.md");
     expect(doc).toMatch(/session-level behaviou?r for `latest` is unverified/i);
   });
 });

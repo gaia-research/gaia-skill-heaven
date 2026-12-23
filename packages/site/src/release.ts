@@ -22,8 +22,8 @@ const REPO = 'https://github.com/gaia-research/gaia-skill-heaven';
 export const RELEASE = {
   status: 'LIVE',
   /** `plugins/skill-heaven/plugin.json` — read back from a clean install. */
-  pluginVersion: '0.1.3',
-  updated: '2026-11-04',
+  pluginVersion: '0.1.4',
+  updated: '2026-12-23',
   links: {
     program: `${REPO}/issues/116`,
     acceptance: `${REPO}/issues/172`,
@@ -102,7 +102,7 @@ export const SHIPPED: readonly Shipped[] = [
     claim:
       'The summon engine is a single bundled stdio server with two tools, summon and campaign (the Skill Ultra campaign controller). No external package, no build step, and the shipped bundle is byte-identical to a rebuild from source.',
     proof:
-      'Clean-install run: the product floor connected exactly one MCP server; two consecutive rebuilds produced no diff. The acceptance gate now pins the exact tool list, summon and campaign; the 0.1.3 receipt below predates campaign and records one tool.',
+      'Clean-install run: the product floor connected exactly one MCP server; two consecutive rebuilds produced no diff. The acceptance gate now pins the exact tool list, summon and campaign.',
   },
   {
     id: 'reference',
@@ -124,7 +124,7 @@ export const SHIPPED: readonly Shipped[] = [
     id: 'plugin',
     title: 'Portable Agent Plugin · tested install',
     claim:
-      'One portable package with five commands. The marketplace install was verified from scratch on Claude Code 2.1.318. Codex 0.146.0, Grok 1.0.5, Hermes 0.20.0 and Pi 0.84.2 were probed at those versions earlier; they were not re-run for this release.',
+      'One portable package with five commands. The marketplace install was verified from scratch on Claude Code 2.1.357. Codex 0.146.0, Grok 1.0.5, Hermes 0.20.0 and Pi 0.84.2 were probed at those versions earlier; they were not re-run for this release.',
     proof:
       'Clean-install run: install.sh into a disposable home and config directory, then the plugin listed, enabled, with five commands and its bytes equal to the repository.',
   },
@@ -181,21 +181,21 @@ export const NOT_CLAIMED: readonly NotClaimed[] = [
  *  `node scripts/release-acceptance.mjs`; do not edit by hand. */
 export const RECEIPT = {
   /** GitHub `main` at the time of the run — the commit that was installed. */
-  commit: 'f0b2084932d38986c9e4c3d319bb7a684b3e5e2d',
-  date: '2026-11-04',
-  claude: '2.1.318',
-  node: 'v22.23.4',
+  commit: '56c0cac56202893ed22e9ee607d148ea15813b7b',
+  date: '2026-12-23',
+  claude: '2.1.357',
+  node: 'v22.24.0',
   platform: 'Linux (linux x64)',
-  pluginVersion: '0.1.3',
-  liveModel: 'claude-sonnet-5-5',
-  passed: 76,
-  total: 76,
+  pluginVersion: '0.1.4',
+  liveModel: 'claude-sonnet-5-6',
+  passed: 81,
+  total: 81,
   groups: [
     {
       title: 'Fresh install',
       items: [
         'The public installer ran into a throwaway home and config directory, and registered the Claude plugin.',
-        'skill-heaven 0.1.3 is listed and enabled, installed into the throwaway config directory.',
+        'skill-heaven 0.1.4 is listed and enabled, installed into the throwaway config directory.',
         'Five commands, five skills, exactly one MCP server (skill-summon).',
         'Installed bytes equal the repository at the tested commit.',
         'The MCP bundle is current: two consecutive rebuilds from source changed nothing.',
@@ -214,10 +214,10 @@ export const RECEIPT = {
     {
       title: 'The bundled MCP, over stdio, no model',
       items: [
-        'Exactly one tool, summon. Server instructions and tool description state the reference-data boundary; neither carries an authority phrase.',
+        'Exactly two tools, summon and campaign. Server instructions and tool description state the reference-data boundary; neither carries an authority phrase.',
         'A real summon materialized one skill and returned a card: relevance-only ranking, “not a grant”, no authority phrase.',
-        'The Arbor cache loaded; the candidate joined its record by content pin; support is inconclusive, set by the human-curated interpretation c8d6b2cb.',
-        'The band judgment is reported, not applied: no direction, relevance untouched, inconclusive fails closed.',
+        'The Arbor cache loaded with its 22 subjects and 3 declared edges; the candidate joined its record by content pin, and the record was disclosed as not applicable.',
+        'The band judgment is reported, not applied: no direction, relevance untouched, inapplicable evidence fails closed.',
         'Ranking and refusal are identical with and without the Arbor record; a nonsense query is an honest refusal.',
         '20 installed commands, skills and ladder renderings scanned: no authority phrase.',
       ],
@@ -225,10 +225,10 @@ export const RECEIPT = {
     {
       title: 'Live Claude Code sessions',
       items: [
-        'One MCP server (connected) and one MCP tool; the five plugin commands present.',
-        'A synthetic ambient MCP server, project skill and project hook were absent; none of the operator’s three user-enabled plugins loaded.',
+        'One MCP server (connected) with its two tools, summon and campaign; the five plugin commands present.',
+        'A synthetic ambient MCP server, project skill and project hook were absent. The test account had no user-enabled plugins, so this run does not test that they stay out.',
         'The door plugin was mounted from the fresh install (Claude’s own built-in plugins aside).',
-        'The configured default mode (auto) was inherited; the project’s plan mode did not leak.',
+        'No default mode was configured, so none was injected; the project’s plan mode did not leak.',
         'A real summon call returned a reference card.',
         'An explicit --permission-mode plan and an explicit bypass flag each won over the inherited mode.',
       ],
