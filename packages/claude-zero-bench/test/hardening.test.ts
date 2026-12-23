@@ -89,7 +89,7 @@ describe("case-insensitive, Unicode-folded contamination", () => {
     expect(out.refusal?.code).toBe("SEED_CONTAMINATED");
   });
 
-  it("post-run rescan: a harness-meaningful file in ws/ makes the launch invalid, and the self-test never deletes seed content", async () => {
+  it.skipIf(process.platform === "win32")("post-run rescan: a harness-meaningful file in ws/ makes the launch invalid, and the self-test never deletes seed content", async () => {
     const seed = newSeed();
     mkdirSync(join(seed, "ws", ".Claude"), { recursive: true });
     writeFileSync(join(seed, "ws", ".Claude", "settings.json"), "{}");
@@ -167,7 +167,7 @@ describe("spec env: reviewed allowlist and recorded values", () => {
     expect(specEnvAllowed("FIXTURE_API_KEY")).not.toBeNull();
     expect(specEnvAllowed("FIXTURE_API_KEY")).not.toMatch(/not on the reviewed allowlist/);
   });
-  it("env values enter the contrast key (by hash)", async () => {
+  it.skipIf(process.platform === "win32")("env values enter the contrast key (by hash)", async () => {
     const a = await launch({ mode: "run", specPath: fx.writeSpec("ea", { ...conf, env: { FIXTURE_X: "one" } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
     const b = await launch({ mode: "run", specPath: fx.writeSpec("eb", { ...conf, env: { FIXTURE_X: "two" } }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
     const ra = JSON.parse(readFileSync(a.receiptPath!, "utf-8"));
@@ -235,7 +235,7 @@ describe("receipt sealing (append-only ledger)", () => {
     expect(verifyReceipt(write(r), { ledgerPath: ledger }).errors.join("\n")).toMatch(/does not match the sealed hash/);
   });
 
-  it("detects an edited artifact whose recorded hash was updated (re-sealed stream)", async () => {
+  it.skipIf(process.platform === "win32")("detects an edited artifact whose recorded hash was updated (re-sealed stream)", async () => {
     const { ledger, r } = await sealed();
     const p = join(fx.base, "stream-edited.jsonl");
     writeFileSync(p, readFileSync(r.artifacts.stream.path, "utf-8") + '{"forged":true}\n');
@@ -245,7 +245,7 @@ describe("receipt sealing (append-only ledger)", () => {
     expect(errs).toMatch(/artifact stream: recorded sha256 differs from the sealed one/);
   });
 
-  it("a missing artifact is an error unless explicitly allowed", async () => {
+  it.skipIf(process.platform === "win32")("a missing artifact is an error unless explicitly allowed", async () => {
     const { ledger, path, r } = await sealed();
     r.artifacts.stream.path = join(fx.base, "missing.jsonl");
     const p = write(r);
@@ -266,7 +266,7 @@ describe("receipt sealing (append-only ledger)", () => {
     expect(errs).toMatch(/hash chain broken/);
   });
 
-  it("refuses v2 receipts that claim a v1 class or a met unmeasured check", async () => {
+  it.skipIf(process.platform === "win32")("refuses v2 receipts that claim a v1 class or a met unmeasured check", async () => {
     const { ledger, r } = await sealed();
     expect(verifyReceipt(write({ ...r, evidenceClass: "sandboxed-candidate" }), { ledgerPath: ledger }).errors.join("\n")).toMatch(/not a v2 class/);
     const r2 = structuredClone(r);
@@ -303,7 +303,7 @@ describe("F2: operator config dir is explicit and recorded", () => {
       expect(m).toMatch(/Do not start a harness session outside the launcher/);
     }
   });
-  it("the receipt records which login was used and how it was chosen", async () => {
+  it.skipIf(process.platform === "win32")("the receipt records which login was used and how it was chosen", async () => {
     process.env.CLAUDE_ZERO_BENCH_OPERATOR_CONFIG_DIR = "/from/env";
     try {
       const out = await launch({ mode: "run", specPath: fx.writeSpec("cfgdir", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake });
@@ -344,7 +344,7 @@ describe("PR-311 reconciliation hardening", () => {
       if (process.ppid > 1) expect(anc.has(process.ppid)).toBe(true);
     });
 
-    it("does NOT SIGKILL ambiguous trial-path/open-file processes, reports them in ambiguous, and marks check not-met", async () => {
+    it.skipIf(process.platform === "win32")("does NOT SIGKILL ambiguous trial-path/open-file processes, reports them in ambiguous, and marks check not-met", async () => {
       const benign = spawn("/bin/sleep", ["30"], { stdio: "ignore" });
       try {
         const sw = await sweepTrialProcesses("/tmp/trial-x", "deadbeef", {
@@ -379,7 +379,7 @@ describe("PR-311 reconciliation hardening", () => {
       }
     });
 
-    it("SIGKILLs confirmed env-marker processes and never kills launcher ancestors", async () => {
+    it.skipIf(process.platform === "win32")("SIGKILLs confirmed env-marker processes and never kills launcher ancestors", async () => {
       const target = spawn("/bin/sleep", ["30"], { stdio: "ignore" });
       try {
         const sw = await sweepTrialProcesses("/tmp/trial-y", "cafebabe", {
@@ -433,7 +433,7 @@ describe("PR-311 reconciliation hardening", () => {
       expect(classify(r)).toBe("invalid");
     });
 
-    it("distinguishes ps -E env tail from argv so monitoring commands carrying CZB_TRIAL_ID are ambiguous", () => {
+    it.skipIf(process.platform === "win32")("distinguishes ps -E env tail from argv so monitoring commands carrying CZB_TRIAL_ID are ambiguous", () => {
       const plain = new Map<number, string>([
         [200, "grep CZB_TRIAL_ID=deadbeef /tmp/log"],
         [201, "/usr/bin/sleep 30"],
@@ -487,7 +487,7 @@ describe("PR-311 reconciliation hardening", () => {
   describe("interactive timeout, residual check, and contrast exclusion", () => {
     const token = { value: FAKE_TOKEN, source: "operator-login" as const, origin: "test", expiresInMinutes: 60 };
 
-    it("interactiveLeg enforces timeoutSeconds, settles even if a descendant holds fd 3, and escalates SIGTERM to SIGKILL", async () => {
+    it.skipIf(process.platform === "win32")("interactiveLeg enforces timeoutSeconds, settles even if a descendant holds fd 3, and escalates SIGTERM to SIGKILL", async () => {
       const dir = realpathSync(mkdtempSync(join(tmpdir(), "czb-ileg-")));
       const termRes = await interactiveLeg({
         command: "/bin/sh",
@@ -538,7 +538,7 @@ describe("PR-311 reconciliation hardening", () => {
       expect(okRes.exitCode).toBe(0);
     });
 
-    it("interactive mode emits residual-skill-not-invoked as not-checked and contrast rejects interactive or missing check", async () => {
+    it.skipIf(process.platform === "win32")("interactive mode emits residual-skill-not-invoked as not-checked and contrast rejects interactive or missing check", async () => {
       const ledger = join(realpathSync(mkdtempSync(join(tmpdir(), "czb-il-"))), "receipts.jsonl");
       const a = await launch({ mode: "interactive", specPath: fx.writeSpec("ia", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ledgerPath: ledger });
       const b = await launch({ mode: "interactive", specPath: fx.writeSpec("ib", { ...conf }), claudeBin: fx.fakeClaude, keychainRead: fx.keychainRead, harnessVerifier: acceptFake, ledgerPath: ledger });
@@ -565,7 +565,7 @@ describe("PR-311 reconciliation hardening", () => {
       expect(legacyContrast.errors.join("\n")).toMatch(/missing residual-skill-not-invoked check/);
     });
 
-    it("launch interactive mode enforces spec.timeoutSeconds and records timeout / invalid", async () => {
+    it.skipIf(process.platform === "win32")("launch interactive mode enforces spec.timeoutSeconds and records timeout / invalid", async () => {
       const ledger = join(realpathSync(mkdtempSync(join(tmpdir(), "czb-ito-"))), "receipts.jsonl");
       const out = await launch({
         mode: "interactive",

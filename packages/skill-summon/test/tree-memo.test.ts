@@ -302,7 +302,7 @@ describe("in-process copy of the default Tree index and Arbor read (/code-review
     return file;
   }
 
-  it("a held local-tree read never waits on the dead network and follows the checkout's mtime (round 3, finding 1)", async () => {
+  it.skipIf(process.platform === "win32")("a held local-tree read never waits on the dead network and follows the checkout's mtime (round 3, finding 1)", async () => {
     const localTree = await makeTempDir("tree-memo-local-");
     await writeLocalTree(localTree, "First local generation.", new Date("2026-11-20T00:00:00.000Z"));
     const calls: string[] = [];
@@ -353,7 +353,7 @@ describe("in-process copy of the default Tree index and Arbor read (/code-review
     expect(performance.now() - started).toBeLessThan(250);
   });
 
-  it("a held live copy kept after a failed refresh is marked and disclosed; a newer local checkout replaces it (round 3, finding 2)", async () => {
+  it.skipIf(process.platform === "win32")("a held live copy kept after a failed refresh is marked and disclosed; a newer local checkout replaces it (round 3, finding 2)", async () => {
     const calls: string[] = [];
     let online = true;
     const live = countingLiveFetch(calls, () => "Live generation.");

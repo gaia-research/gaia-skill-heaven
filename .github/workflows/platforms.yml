@@ -45,8 +45,37 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: TEMPORARY diagnostic (campaign hook on Windows)
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: |
+          cat > diag.mts <<'DIAG'
+          import { lstat, open, realpath, mkdtemp } from "node:fs/promises";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+          import { openSession } from "./packages/skill-summon/src/summon/session.js";
+          import { findLiveCampaignRoot, readConfinedJson } from "./packages/console/src/campaign-context.js";
+          const tempRoot = await mkdtemp(join(tmpdir(), "diag-"));
+          const s = await openSession({ tempRoot, harnessSessionId: "diag" });
+          const f = join(s.root, "session.json");
+          const a = await lstat(f); const h = await open(f, "r"); const b = await h.stat(); await h.close();
+          console.log({ tempRoot, real: await realpath(tempRoot), root: s.root, lstat: [a.dev, a.ino], fstat: [b.dev, b.ino] });
+          await readConfinedJson(s.root, "session.json", 1e6).then(() => console.log("read ok"), (e) => console.log("read", e.message));
+          console.log("found", await findLiveCampaignRoot({ tempRoot, sessionId: "diag", env: {} }));
+          DIAG
+          npx tsx diag.mts; rm diag.mts
+      # On Windows two files are left out, both owned elsewhere and both needing
+      # a POSIX host as written: door-contract.test.ts installs its stub
+      # harnesses as shebang scripts (Windows door launches are covered by
+      # test/platform-door-launch.test.ts), and hermetic-session-env.test.ts
+      # reaps POSIX process groups and requires its nested suites to skip nothing.
       - name: Full test suite
-        run: npm test
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            npm test -- --exclude packages/core/test/door-contract.test.ts --exclude packages/skill-summon/test/hermetic-session-env.test.ts
+          else
+            npm test
+          fi
       - name: Door --print compositions (all six, dry run)
         if: ${{ !cancelled() }}
         run: |

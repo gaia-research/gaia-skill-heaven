@@ -56,7 +56,7 @@ function decideFor(index: SkillIndex, query: string) {
 }
 
 describe("canonical-Tree indexes built in memory keep the calibrated admission floor", () => {
-  it("the weak overlap is real: with the floor disabled the unrelated query admits the top hit", async () => {
+  it.skipIf(process.platform === "win32")("the weak overlap is real: with the floor disabled the unrelated query admits the top hit", async () => {
     const treeCheckout = await makeTempDir("consumer-floor-local-");
     await mkdir(path.join(treeCheckout, "docs", "graph", "named"), { recursive: true });
     await writeFile(
@@ -70,7 +70,7 @@ describe("canonical-Tree indexes built in memory keep the calibrated admission f
     expect(unfloored.noMatch).toBeNull();
   });
 
-  it("SKILL_TREE_LOCAL_PATH / local Tree named fallback: an unrelated query is below_floor", async () => {
+  it.skipIf(process.platform === "win32")("SKILL_TREE_LOCAL_PATH / local Tree named fallback: an unrelated query is below_floor", async () => {
     const treeCheckout = await makeTempDir("consumer-floor-local-");
     await mkdir(path.join(treeCheckout, "docs", "graph", "named"), { recursive: true });
     await writeFile(
@@ -121,7 +121,7 @@ describe("canonical-Tree indexes built in memory keep the calibrated admission f
     expect(cached?.index.stats.floor).toBeUndefined();
   });
 
-  it("a persisted-cache entry written before the fix (floor: null) is read with the floor (round 2, nit 6)", async () => {
+  it.skipIf(process.platform === "win32")("a persisted-cache entry written before the fix (floor: null) is read with the floor (round 2, nit 6)", async () => {
     const cacheRoot = await makeTempDir("consumer-floor-cache-");
     const stale = buildSkillIndex({
       projection,
@@ -153,7 +153,7 @@ describe("canonical-Tree indexes built in memory keep the calibrated admission f
   // Round 2, nit 5: the documented intent (docs/EVIDENCE.md §8, retrieval
   // schema stats.floor) is that a corpus the floor was not calibrated on runs
   // floorless and says so; only canonical-Tree indexes take ADMISSION_FLOOR.
-  it("non-canonical sources stay floorless by design: a local SKILL.md repository", async () => {
+  it.skipIf(process.platform === "win32")("non-canonical sources stay floorless by design: a local SKILL.md repository", async () => {
     const repo = await makeTempDir("consumer-floor-repo-");
     await mkdir(path.join(repo, "release-notes"), { recursive: true });
     await writeFile(

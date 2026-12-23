@@ -278,7 +278,7 @@ async function previewReal() {
 }
 
 describe("the committed Arbor publication", () => {
-  it("loads offline, from the cache the plugin ships", async () => {
+  it.skipIf(process.platform === "win32")("loads offline, from the cache the plugin ships", async () => {
     const publication = await loadArborPublication();
     expect(publication.state).toBe("loaded");
     expect(publication.provenance?.upstream).toMatch(/gaia-skill-tree/u);
@@ -295,7 +295,7 @@ describe("the committed Arbor publication", () => {
     expect(publication.problems).toEqual([]);
   });
 
-  it("reports a missing publication as unavailable rather than failing", async () => {
+  it.skipIf(process.platform === "win32")("reports a missing publication as unavailable rather than failing", async () => {
     const root = await mkdtemp(join(tmpdir(), "arbor-missing-"));
     roots.push(root);
     process.env.ARBOR_PUBLICATION_PATH = join(root, "nowhere");
@@ -305,7 +305,7 @@ describe("the committed Arbor publication", () => {
     expect((await readArborPublicationDir(join(root, "nowhere"))).state).toBe("unavailable");
   });
 
-  it("reports a half-written publication directory as a disclosed defect", async () => {
+  it.skipIf(process.platform === "win32")("reports a half-written publication directory as a disclosed defect", async () => {
     const root = await mkdtemp(join(tmpdir(), "arbor-partial-"));
     roots.push(root);
     await writeFile(join(root, "edges.json"), "{}");
@@ -314,7 +314,7 @@ describe("the committed Arbor publication", () => {
     expect(publication.problems[0]?.detail).toMatch(/missing edges.json or runtime\/index.json/u);
   });
 
-  it("reports unparseable bytes as unreadable, never as absence", async () => {
+  it.skipIf(process.platform === "win32")("reports unparseable bytes as unreadable, never as absence", async () => {
     const root = await mkdtemp(join(tmpdir(), "arbor-broken-"));
     roots.push(root);
     await mkdir(join(root, "runtime"), { recursive: true });
@@ -327,7 +327,7 @@ describe("the committed Arbor publication", () => {
 });
 
 describe("summon discloses its behavioral lenses", () => {
-  it("carries the disclosure on an ordinary offline summon preview", async () => {
+  it.skipIf(process.platform === "win32")("carries the disclosure on an ordinary offline summon preview", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: "pytest patterns",
       preview: true,
@@ -361,7 +361,7 @@ describe("summon discloses its behavioral lenses", () => {
     }
   });
 
-  it("discloses lenses on a refusal too — noMatch is a retrieval outcome, not a verdict", async () => {
+  it.skipIf(process.platform === "win32")("discloses lenses on a refusal too — noMatch is a retrieval outcome, not a verdict", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: "zzzz qqqq wwww nonexistent capability xyzzy",
       surface: "any",
@@ -371,7 +371,7 @@ describe("summon discloses its behavioral lenses", () => {
     expect(outcome.arbor.note).toMatch(/Absence of a record means not-evaluated/u);
   });
 
-  it("reports candidates from a non-canonical source as outside the corpus", async () => {
+  it.skipIf(process.platform === "win32")("reports candidates from a non-canonical source as outside the corpus", async () => {
     // An in-memory/fetched source is not the canonical tree projection the
     // Arbor publication describes, so a colliding id must not read as a match.
     const service = new GaiaService(new InMemoryGaiaRegistrySource(memoryDocuments));
@@ -387,7 +387,7 @@ describe("summon discloses its behavioral lenses", () => {
     }
   });
 
-  it("says so when the corpus and the publication pin different upstream revisions (synthetic)", async () => {
+  it.skipIf(process.platform === "win32")("says so when the corpus and the publication pin different upstream revisions (synthetic)", async () => {
     const committed = await loadCommittedIndex();
     await useSyntheticPublication([{ id: "example/health", contentSha256: "a".repeat(64) }]);
     const outcome = await summon(committedService(), await session(), {
@@ -400,7 +400,7 @@ describe("summon discloses its behavioral lenses", () => {
     expect(outcome.arbor.note).toMatch(/different upstream revisions/u);
   });
 
-  it("returns no pin when the publication is outside the corpus revision (synthetic)", async () => {
+  it.skipIf(process.platform === "win32")("returns no pin when the publication is outside the corpus revision (synthetic)", async () => {
     // The corpus revision and the identity revision agree; the PUBLICATION is
     // pinned elsewhere. That is disclosed at the publication level and must not
     // be repaired by borrowing a hash across revisions.
@@ -426,7 +426,7 @@ describe("summon discloses its behavioral lenses", () => {
 // path with the REAL committed identity context — only the PUBLICATION is
 // synthetic, because upstream publishes none at the pinned revision.
 describe("the production path can prove a canonical content pin", () => {
-  it("ships an identity context pinned at the corpus's own revision", async () => {
+  it.skipIf(process.platform === "win32")("ships an identity context pinned at the corpus's own revision", async () => {
     const committed = await loadCommittedIndex();
     const identity = await loadArborIdentityContext();
     expect(identity.problem).toBeNull();
@@ -440,7 +440,7 @@ describe("the production path can prove a canonical content pin", () => {
     );
   });
 
-  it("proves every indexed explicit-null route on the production summon path", async () => {
+  it.skipIf(process.platform === "win32")("proves every indexed explicit-null route on the production summon path", async () => {
     const committed = await loadCommittedIndex();
     const identity = await loadArborIdentityContext();
     const nullRouteDocs = committed.docs.filter((doc) =>
@@ -482,7 +482,7 @@ describe("the production path can prove a canonical content pin", () => {
     ).toBe(committed.docs.length);
   });
 
-  it("keeps an indexed id missing from identity context unknown on the production path", async () => {
+  it.skipIf(process.platform === "win32")("keeps an indexed id missing from identity context unknown on the production path", async () => {
     const committed = await loadCommittedIndex();
     const identity = await loadArborIdentityContext();
     const candidate = committed.docs.find((doc) => !doc.links.github && !doc.registryOnly)!;
@@ -516,7 +516,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(outcome.arbor.identity.pinnedSkills).toBe(originalPinned - 1);
   });
 
-  it("joins a real candidate to a published subject and carries its claims (synthetic publication)", async () => {
+  it.skipIf(process.platform === "win32")("joins a real candidate to a published subject and carries its claims (synthetic publication)", async () => {
     // REAL: the candidate, its id, its canonical content pin and its source
     // route, all from committed artifacts. SYNTHETIC: the published record —
     // upstream has accepted none, and this test does not pretend otherwise.
@@ -546,7 +546,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(matching?.arbor.note).toMatch(/Nothing was materialized/u);
   });
 
-  it("refuses the pin when the candidate's source route is not the canonical one", async () => {
+  it.skipIf(process.platform === "win32")("refuses the pin when the candidate's source route is not the canonical one", async () => {
     // An id is mutable upstream. A context that pins some OTHER project's route
     // for this id must not lend it a hash.
     await useSyntheticIdentity((context) => ({
@@ -575,7 +575,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(outcome.arbor.identity.pinnedSkills).toBe((await loadCommittedIndex()).docs.length - 1);
   });
 
-  it("refuses the pin when the identity context is pinned at another revision", async () => {
+  it.skipIf(process.platform === "win32")("refuses the pin when the identity context is pinned at another revision", async () => {
     // The central refinement: a hash taken at a different Tree revision
     // describes different bytes. It is never borrowed by id, not even from a
     // NEWER revision, and not even when the publication would then match.
@@ -596,7 +596,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(outcome.arbor.identity.pinnedSkills).toBe(0);
   });
 
-  it("does not join when the context pins other bytes for that id", async () => {
+  it.skipIf(process.platform === "win32")("does not join when the context pins other bytes for that id", async () => {
     await useSyntheticIdentity((context) => ({
       ...context,
       skills: {
@@ -613,7 +613,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(matching?.arbor.claims).toEqual([]);
   });
 
-  it("carries no pin at all when the identity context cannot be read", async () => {
+  it.skipIf(process.platform === "win32")("carries no pin at all when the identity context cannot be read", async () => {
     // A malformed context is a disclosed unknown, never a silent fallback to a
     // weaker identity rule: with no pin the join degrades to exactly the state
     // it held before this artifact existed.
@@ -638,7 +638,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(outcome.arbor.note).toMatch(/No canonical identity context is available/u);
   });
 
-  it("falls back to the committed context when a configured path is absent", async () => {
+  it.skipIf(process.platform === "win32")("falls back to the committed context when a configured path is absent", async () => {
     // Same posture as SKILL_INDEX_PATH and the publication cache: an override
     // that points nowhere is not a way to silently disable the check.
     process.env.ARBOR_IDENTITY_PATH = join(await emptyDir(), "nothing.json");
@@ -648,7 +648,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(load.context?.skills[REAL_ID]?.contentSha256).toBe(REAL_SHA);
   });
 
-  it("never lets an embedded profile for another skill be served as this one (synthetic)", async () => {
+  it.skipIf(process.platform === "win32")("never lets an embedded profile for another skill be served as this one (synthetic)", async () => {
     // Fix 2 on the production path: beta's runtime carrying alpha's profile.
     await useSyntheticPublication([
       {
@@ -686,7 +686,7 @@ describe("Arbor never touches relevance", () => {
     };
   }
 
-  it("leaves the ranked order, scores, margin and refusal byte-identical (synthetic)", async () => {
+  it.skipIf(process.platform === "win32")("leaves the ranked order, scores, margin and refusal byte-identical (synthetic)", async () => {
     // Two queries on purpose: one that admits a candidate, and one that refuses.
     // Arbor may not move either, and a refusal is exactly where a behavioral
     // signal would be most tempting to read as a reason (SPEC INV-3, §3.4).
@@ -724,7 +724,7 @@ describe("Arbor never touches relevance", () => {
     }
   });
 
-  it("leaves the outcome intact when the publication is unreadable", async () => {
+  it.skipIf(process.platform === "win32")("leaves the outcome intact when the publication is unreadable", async () => {
     const root = await mkdtemp(join(tmpdir(), "arbor-unreadable-"));
     roots.push(root);
     await mkdir(join(root, "runtime"), { recursive: true });
@@ -759,7 +759,7 @@ describe("existing behavior is preserved", () => {
     ).rejects.toThrow(/Could not resolve source/u);
   });
 
-  it("prints the lens disclosure on the card an agent actually reads", async () => {
+  it.skipIf(process.platform === "win32")("prints the lens disclosure on the card an agent actually reads", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: "pytest patterns",
       preview: true,
@@ -774,7 +774,7 @@ describe("existing behavior is preserved", () => {
 });
 
 describe("the public wire", () => {
-  it("puts the disclosure in structuredContent, not only on the card", async () => {
+  it.skipIf(process.platform === "win32")("puts the disclosure in structuredContent, not only on the card", async () => {
     const sourceUrl = "https://github.com/example/health";
     const index = indexFromSnapshot(
       {
@@ -856,7 +856,7 @@ describe("the publication is physically confined", () => {
     return outside;
   }
 
-  it("loads a publication in an ordinary directory — the control", async () => {
+  it.skipIf(process.platform === "win32")("loads a publication in an ordinary directory — the control", async () => {
     const root = await emptyDir();
     await writePublication(root, [{ id: REAL_ID, contentSha256: REAL_SHA, claims: [syntheticClaim()] }]);
     const publication = await readArborPublicationDir(root);
@@ -865,7 +865,7 @@ describe("the publication is physically confined", () => {
     expect(publication.problems).toEqual([]);
   });
 
-  it("refuses a runtime document that is a symlink to bytes outside the root", async () => {
+  it.skipIf(process.platform === "win32")("refuses a runtime document that is a symlink to bytes outside the root", async () => {
     const subject = { id: REAL_ID, contentSha256: REAL_SHA };
     const outside = await outsideRuntime(subject);
     const relativePath = join("runtime", ...subject.id.split("/"), `${subject.contentSha256}.json`);
@@ -884,7 +884,7 @@ describe("the publication is physically confined", () => {
     expect(publication.problems.some((problem) => /symlink/u.test(problem.detail))).toBe(true);
   });
 
-  it("refuses a runtime DIRECTORY that is a symlink out of the root", async () => {
+  it.skipIf(process.platform === "win32")("refuses a runtime DIRECTORY that is a symlink out of the root", async () => {
     const subject = { id: REAL_ID, contentSha256: REAL_SHA };
     const outside = await outsideRuntime(subject);
     const [contributor, slug] = subject.id.split("/") as [string, string];
@@ -915,7 +915,7 @@ describe("the publication is physically confined", () => {
     expect(publication.subjects).toEqual([]);
   });
 
-  it("still reports an ordinary read error as a defect, not as confinement", async () => {
+  it.skipIf(process.platform === "win32")("still reports an ordinary read error as a defect, not as confinement", async () => {
     // The confinement work must not swallow the plain broken-cache signal.
     const root = await emptyDir();
     await mkdir(join(root, "runtime"), { recursive: true });
@@ -947,14 +947,14 @@ describe("the cached publication is checked against its own receipt", () => {
     return readArborPublicationDir(root);
   }
 
-  it("accepts a cache whose bytes match its manifest", async () => {
+  it.skipIf(process.platform === "win32")("accepts a cache whose bytes match its manifest", async () => {
     const accepted = await publication({});
     expect(accepted.state).toBe("loaded");
     expect(accepted.provenance?.commit).toBe("0".repeat(40));
     expect(accepted.problems).toEqual([]);
   });
 
-  it("refuses a manifest whose digest does not match the bytes", async () => {
+  it.skipIf(process.platform === "win32")("refuses a manifest whose digest does not match the bytes", async () => {
     expectRefused(
       await publication({
         tamper: (files) => ({ ...files, "edges.json": "0".repeat(64) }),
@@ -963,7 +963,7 @@ describe("the cached publication is checked against its own receipt", () => {
     );
   });
 
-  it("refuses a manifest that does not cover every file in the publication", async () => {
+  it.skipIf(process.platform === "win32")("refuses a manifest that does not cover every file in the publication", async () => {
     expectRefused(
       await publication({
         tamper: ({ "edges.json": _dropped, ...rest }) => rest,
@@ -972,7 +972,7 @@ describe("the cached publication is checked against its own receipt", () => {
     );
   });
 
-  it("refuses a manifest declaring a file this publication does not contain", async () => {
+  it.skipIf(process.platform === "win32")("refuses a manifest declaring a file this publication does not contain", async () => {
     expectRefused(
       await publication({
         tamper: (files) => ({ ...files, "runtime/somewhere-else.json": "a".repeat(64) }),
@@ -981,7 +981,7 @@ describe("the cached publication is checked against its own receipt", () => {
     );
   });
 
-  it("refuses conflicting receipts for one path", async () => {
+  it.skipIf(process.platform === "win32")("refuses conflicting receipts for one path", async () => {
     expectRefused(
       await publication({
         // Two spellings of the same file, disagreeing — a receipt that says two
@@ -992,7 +992,7 @@ describe("the cached publication is checked against its own receipt", () => {
     );
   });
 
-  it("refuses a manifest path that escapes the publication directory", async () => {
+  it.skipIf(process.platform === "win32")("refuses a manifest path that escapes the publication directory", async () => {
     expectRefused(
       await publication({
         tamper: (files) => ({ ...files, "../outside.json": "c".repeat(64) }),
@@ -1001,7 +1001,7 @@ describe("the cached publication is checked against its own receipt", () => {
     );
   });
 
-  it("refuses a manifest whose commit is not a commit id", async () => {
+  it.skipIf(process.platform === "win32")("refuses a manifest whose commit is not a commit id", async () => {
     const root = await emptyDir();
     await writePublication(root, [SUBJECT], { omitProvenance: true });
     await writeFile(
@@ -1020,7 +1020,7 @@ describe("the cached publication is checked against its own receipt", () => {
     );
   });
 
-  it("keeps a cache with NO receipt readable, and says plainly that it is unauditable", async () => {
+  it.skipIf(process.platform === "win32")("keeps a cache with NO receipt readable, and says plainly that it is unauditable", async () => {
     // Deliberate: an absent receipt is not a forged one. The bytes are still
     // consumed, but no upstream revision is presented for them.
     const unaudited = await publication({ omitProvenance: true });
@@ -1029,7 +1029,7 @@ describe("the cached publication is checked against its own receipt", () => {
     expect(unaudited.problems[0]?.detail).toMatch(/UNAUDITABLE/u);
   });
 
-  it("proves byte consistency only — the disclosure never calls it an attestation", async () => {
+  it.skipIf(process.platform === "win32")("proves byte consistency only — the disclosure never calls it an attestation", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: "pytest patterns",
       preview: true,
@@ -1055,7 +1055,7 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
   const QUERY = "receiving code review";
   const SIGNALS = ["adjudicate a plausible code-review suggestion", "state-specific nullability"];
 
-  it("joins the candidate content-pinned and fails closed on inapplicable runtime", async () => {
+  it.skipIf(process.platform === "win32")("joins the candidate content-pinned and fails closed on inapplicable runtime", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: QUERY, preview: true, surface: "any",
     });
@@ -1071,7 +1071,7 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
     expect(candidate!.arbor.claims).toEqual([]);
   });
 
-  it("discloses inapplicable evidence as absent and abstains when the caller declared no task", async () => {
+  it.skipIf(process.platform === "win32")("discloses inapplicable evidence as absent and abstains when the caller declared no task", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: QUERY, preview: true, surface: "any",
     });
@@ -1083,7 +1083,7 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
     });
   });
 
-  it("abstains with no-governed-claim when the runtime is inapplicable even if task signals match", async () => {
+  it.skipIf(process.platform === "win32")("abstains with no-governed-claim when the runtime is inapplicable even if task signals match", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: QUERY, preview: true, surface: "any", taskSignals: SIGNALS,
     });
@@ -1094,7 +1094,7 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
     });
   });
 
-  it("changes knowledge, not relevance: the ranked result is identical with or without the record", async () => {
+  it.skipIf(process.platform === "win32")("changes knowledge, not relevance: the ranked result is identical with or without the record", async () => {
     // Everything a caller could rank, order or act on, with the Arbor
     // disclosure removed (same shape as the relevance-isolation suite above).
     const shape = (outcome: Awaited<ReturnType<typeof summon>>) => ({

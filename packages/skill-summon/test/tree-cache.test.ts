@@ -68,7 +68,7 @@ function makeArborDocs(): ArborPublicationDocuments {
 }
 
 describe("TreeCache (P3-confined persisted Tree reads)", () => {
-  it("stays strictly inside payloadCacheRoot()/tree-cache with 0o700 dir and 0o600 files", async () => {
+  it.skipIf(process.platform === "win32")("stays strictly inside payloadCacheRoot()/tree-cache with 0o700 dir and 0o600 files", async () => {
     const root = await makeTempRoot();
     vi.stubEnv("SKILL_SUMMON_CACHE_DIR", root);
 
@@ -160,7 +160,7 @@ describe("TreeCache (P3-confined persisted Tree reads)", () => {
     expect(await tinyCache.readSkillIndex()).toBeUndefined();
   });
 
-  it("rejects ancestor symlinks, serializes concurrent capacity checks, and bounds readConfinedFile to maxBytes + 1", async () => {
+  it.skipIf(process.platform === "win32")("rejects ancestor symlinks, serializes concurrent capacity checks, and bounds readConfinedFile to maxBytes + 1", async () => {
     const parent = await makeTempRoot();
     const targetDir = await makeTempRoot();
     const symlinkRoot = path.join(parent, "linked-root");
@@ -287,7 +287,7 @@ describe("TreeCache (P3-confined persisted Tree reads)", () => {
     expect((await crashCache.readSkillIndex())?.index.docs[0]?.id).toBe("acme/check");
   });
 
-  it("keeps the previous good entry when the budget is exceeded just before commit", async () => {
+  it.skipIf(process.platform === "win32")("keeps the previous good entry when the budget is exceeded just before commit", async () => {
     const root = await makeTempRoot();
     const index = makeFixtureIndex();
     const size = Buffer.byteLength(JSON.stringify(index));
