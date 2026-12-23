@@ -714,13 +714,13 @@ describe("refusal honesty (KC6)", () => {
     // A real (non---print) curated launch is NOT exercised here — it would
     // spawn a real `claude` process with stdio: "inherit", which is unsafe to
     // run from an automated test. Instead this pins the SOURCE shape: the
-    // disclosure constant is referenced, and it appears before the spawnSync
+    // disclosure constant is referenced, and it appears before the launch
     // call, so the message is guaranteed to reach the user's terminal while
     // the door still exists to print it (KC6) — and --print's JSON exposes
     // the same fact through `notes`, checked below without spawning anything.
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.ts"), "utf-8");
-    const noteRefIdx = src.indexOf("CURATED_DOOR_ABSENCE_NOTE");
-    const spawnIdx = src.indexOf("spawnHarnessSync(live.command");
+    const noteRefIdx = src.indexOf("process.stderr.write(`${CURATED_DOOR_ABSENCE_NOTE}");
+    const spawnIdx = src.indexOf("= launch();");
     expect(noteRefIdx).toBeGreaterThan(-1);
     expect(spawnIdx).toBeGreaterThan(-1);
     expect(noteRefIdx, "disclosure must be printed before claude could spawn").toBeLessThan(spawnIdx);

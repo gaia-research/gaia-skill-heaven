@@ -79,7 +79,9 @@ The first macOS run of the door contract, at `d3de426`, failed one of 2471 tests
 stub was at fault, not the door: it reported ready and then ran `sleep 30 & wait`, and bash
 3.2 (macOS's `/bin/sh`) can lose a signal that lands just before `wait`. That snippet alone,
 with bash 3.2.57 on Linux, lost the signal in 11 of 2600 runs, and in 28 of 915 in a
-reviewer's separate test. The stub now polls a flag: 0 of 2600. A door that ignores the
+reviewer's separate test. The stub now polls a flag: 0 of 2600 for SIGTERM. A reviewer then found that a
+foreground `sleep` in that loop could still lose a SIGINT (12 of 4000 at the worst moment), so
+it waits on a background `sleep` instead: 0 of 7000. A door that ignores the
 signal still fails the cell. That this is what happened on the runner is inferred.
 
 ## Every platform skip and exclusion

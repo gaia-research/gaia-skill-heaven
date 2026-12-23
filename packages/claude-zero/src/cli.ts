@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, LEVEL_ALIASES, materialize, POSTURES, type Posture, spawnHarnessSync, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, LEVEL_ALIASES, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { CURATED_DOOR_ABSENCE_NOTE, planLaunch } from "./launcher.js";
 import { CLI_PERMISSION_MODES } from "./permissions.js";
 import { CLAUDE_TOOL_FLAGS, resolveToolPolicy, TOOL_PRESETS, ToolPolicyError, type ToolPolicy } from "./tools.js";
@@ -443,13 +443,14 @@ function* steps(argv: string[], opts: RunOptions = {}): Generator<void, number> 
       for (const w of toolPolicy.warnings) process.stderr.write(`claude-zero: WARNING: ${w}\n`);
     }
 
-    yield;
-    const caught = signals.caught();
-    if (caught !== null) return caught;
-    const r = spawnHarnessSync(live.command, live.argv, {
+    const launch = prepareHarness(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
+    const r = launch();
     if (r.error) {
       const err = r.error as NodeJS.ErrnoException;
       if (err.code === "ENOENT") {

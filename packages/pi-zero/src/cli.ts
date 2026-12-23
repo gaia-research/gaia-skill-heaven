@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, spawnHarnessSync, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { planLaunch, resolveLevelAlias } from "./launcher.js";
 
 const PROFILE_ENV = "PI_ZERO_PROFILE";
@@ -254,13 +254,14 @@ function* steps(argv: string[]): Generator<void, number> {
 
     const profileEnv =
       posture === "floor" ? {} : { [PROFILE_ENV]: join(sessionDir, PROFILE_FILE) };
-    yield;
-    const caught = signals.caught();
-    if (caught !== null) return caught;
-    const r = spawnHarnessSync(live.command, live.argv, {
+    const launch = prepareHarness(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env, ...profileEnv },
     });
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
+    const r = launch();
     if (r.error) {
       const err = r.error as NodeJS.ErrnoException;
       if (err.code === "ENOENT") {

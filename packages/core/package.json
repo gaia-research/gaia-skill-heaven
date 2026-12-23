@@ -18,7 +18,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "launcher": "tsx src/cli.ts"
+    "launcher": "node bin/skill-zero.mjs"
   },
   "dependencies": {
     "tsx": "^4.19.0"

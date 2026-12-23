@@ -5,7 +5,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, spawnHarnessSync, holdSignals, runSteps, runStepsSync } from "skill-zero";
+import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
 import { planLaunch, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -204,13 +204,14 @@ function* steps(argv: string[]): Generator<void, number> {
       return 2;
     }
 
-    yield;
-    const caught = signals.caught();
-    if (caught !== null) return caught;
-    const result = spawnHarnessSync(live.command, live.argv, {
+    const launch = prepareHarness(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
+    const result = launch();
     if (result.error) {
       const error = result.error as NodeJS.ErrnoException;
       if (error.code === "ENOENT") {

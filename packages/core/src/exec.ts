@@ -2,12 +2,14 @@
 // mkdtemp dir, substitute "$SESSION", spawn (interactive → inherited stdio;
 // headless → capture stdout), delete the temp dir unless --keep-temp.
 // Crash-safe by construction (AT-H2): the only writes are inside the tmp dir.
+// Ctrl-C, SIGTERM or a closed terminal also delete it (#344).
 
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { CompileResult, FsOp } from "./compile.js";
-import { spawnHarnessSync } from "./spawn.js";
+import { holdSignals } from "./signals.js";
+import { prepareHarness, spawnHarnessSync } from "./spawn.js";
 
 export interface ExecResult {
   status: number;
@@ -15,6 +17,8 @@ export interface ExecResult {
   wallClockMs: number;
   sessionDir: string;
   keptTemp: boolean;
+  /** A signal reached the driver or ended the harness: `status` is 128 + its number, and the run is not a result. */
+  interrupted: boolean;
 }
 
 const subst = (p: string, session: string) =>
@@ -39,13 +43,23 @@ export function materialize(fsPlan: FsOp[], session: string): void {
   }
 }
 
-export function exec(compiled: CompileResult, opts: { keepTemp?: boolean } = {}): ExecResult {
+/** Steps for `runSteps`, which lets node deliver a signal at each yield. */
+export function* execSteps(compiled: CompileResult, opts: { keepTemp?: boolean } = {}): Generator<void, ExecResult> {
   if (compiled.execSupport !== "exec") {
     throw new Error(
       `${compiled.command}: compiled as a recipe (cells not verified for live exec) — use --print`,
     );
   }
+  const signals = holdSignals();
   const session = mkdtempSync(join(tmpdir(), "hh-heaven-"));
+  const interrupted = (status: number, wallClockMs: number): ExecResult => ({
+    status,
+    stdout: null,
+    wallClockMs,
+    sessionDir: session,
+    keptTemp: !!opts.keepTemp,
+    interrupted: true,
+  });
   try {
     materialize(compiled.fsPlan, session);
     const argv = compiled.argv.map((a) => subst(a, session));
@@ -53,14 +67,24 @@ export function exec(compiled: CompileResult, opts: { keepTemp?: boolean } = {})
     for (const [k, v] of Object.entries(compiled.env)) env[k] = subst(v, session);
 
     const headless = compiled.argv.includes("-p");
-    const t0 = Date.now();
-    const res = spawnHarnessSync(compiled.command, argv, {
+    const launch = prepareHarness(compiled.command, argv, {
       env,
       stdio: headless ? ["ignore", "pipe", "inherit"] : "inherit",
       encoding: "utf-8",
       maxBuffer: 64 * 1024 * 1024,
     });
+    yield;
+    const early = signals.caught();
+    if (early !== null) return interrupted(early, 0);
+    const t0 = Date.now();
+    const res = launch();
     const wallClockMs = Date.now() - t0;
+    // The output may be partial, whoever got the signal (an out-of-memory kill hits
+    // only the harness), so it is never recorded. With `error` set, node itself
+    // stopped the harness, and that error is thrown below.
+    yield;
+    const late = signals.caught() ?? (res.signal && !res.error ? 128 + constants.signals[res.signal] : null);
+    if (late !== null) return interrupted(late, wallClockMs);
     if (res.error) throw res.error;
     return {
       status: res.status ?? 1,
@@ -68,9 +92,11 @@ export function exec(compiled: CompileResult, opts: { keepTemp?: boolean } = {})
       wallClockMs,
       sessionDir: session,
       keptTemp: !!opts.keepTemp,
+      interrupted: false,
     };
   } finally {
     if (!opts.keepTemp) rmSync(session, { recursive: true, force: true });
+    signals.release();
   }
 }
 

@@ -13,7 +13,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { compile, DEFAULT_CLAUDE_MECHANISM, HARNESSES, LEVEL_ALIASES, MECHANISMS, POSTURE_ALIASES, POSTURES, SUMMON_ONLY_LEVELS, floorOf, type CompileInput, type Harness, type Mechanism, type Posture } from "./compile.js";
-import { exec, harnessVersion } from "./exec.js";
+import { execSteps, harnessVersion } from "./exec.js";
+import { runSteps, runStepsSync } from "./signals.js";
 import { assembleRecord, type RecordOpts } from "./record.js";
 import { resolveSkill, type ResolvedSkill } from "./skills.js";
 import { contentSha256 } from "./vendor/census-pure.js";
@@ -316,6 +317,10 @@ export function parseArgs(argv: string[]): CliArgs {
 }
 
 export function main(argv: string[]): number {
+  return runStepsSync(steps(argv));
+}
+
+function* steps(argv: string[]): Generator<void, number> {
   const args = parseArgs(argv);
   if (args.steeringVerify !== undefined) {
     const verification = verifySteeringRecord(JSON.parse(readFileSync(args.steeringVerify, "utf8")) as unknown);
@@ -419,8 +424,12 @@ export function main(argv: string[]): number {
     return 0;
   }
 
-  const result = exec(compiled, { keepTemp: args.keepTemp });
+  const result = yield* execSteps(compiled, { keepTemp: args.keepTemp });
   if (result.keptTemp) console.error(`[skill-zero] kept temp dir: ${result.sessionDir}`);
+  if (result.interrupted) {
+    console.error(`[skill-zero] interrupted (exit ${result.status})${args.record || args.telemetry ? "; nothing was recorded" : ""}`);
+    return result.status;
+  }
 
   let usage: AvailableTokenUsage | undefined;
   let resultText: string | undefined;
@@ -490,7 +499,7 @@ export function main(argv: string[]): number {
 export async function mainAsync(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
   const adv = args.ultraStamp?.advisory;
-  if (!args.ultraStamp || !adv) return main(argv);
+  if (!args.ultraStamp || !adv) return runSteps(steps(argv));
   const salt = process.env[args.ultraStamp.saltEnv];
   if (!salt) throw new Error(`environment variable ${args.ultraStamp.saltEnv} is unset or empty; supply a salt (it is never stored)`);
   const skills = args.ultraStamp.skills.map((spec) => {

@@ -136,17 +136,30 @@ export function harnessInvocation(command: string, args: string[], host: Invocat
   return { command: node, args: [...shim.nodeArgs, target, ...args] };
 }
 
+/**
+ * Finds the harness on the user's PATH and returns the call that starts it. The
+ * lookup is separate so a caller can check for a signal between the two: on Windows
+ * it reads the disk, and a signal during it should still stop the launch.
+ */
+export function prepareHarness(
+  command: string,
+  args: string[],
+  options: SpawnSyncOptions = {},
+): () => SpawnSyncReturns<string | Buffer> {
+  let call: HarnessInvocation;
+  try {
+    call = harnessInvocation(command, args, { env: options.env ?? process.env });
+  } catch (error) {
+    return () => ({ pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error: error as Error });
+  }
+  return () => spawnSync(call.command, call.args, options);
+}
+
 /** `spawnSync` for a harness found on the user's PATH. */
 export function spawnHarnessSync(
   command: string,
   args: string[],
   options: SpawnSyncOptions = {},
 ): SpawnSyncReturns<string | Buffer> {
-  let call: HarnessInvocation;
-  try {
-    call = harnessInvocation(command, args, { env: options.env ?? process.env });
-  } catch (error) {
-    return { pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error: error as Error };
-  }
-  return spawnSync(call.command, call.args, options);
+  return prepareHarness(command, args, options)();
 }
