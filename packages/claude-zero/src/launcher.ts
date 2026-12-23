@@ -52,6 +52,14 @@ import type { ProfileManifest } from "./statusline.js";
 // /skill-ultra own the additive summon line.
 export const SUMMON_ONLY: ReadonlySet<string> = new Set(SUMMON_ONLY_LEVELS);
 
+/**
+ * Claude Code's built-in plugins that put a skill in the listing. The session
+ * settings of every non-native posture turn exactly these off.
+ */
+export const SKILL_LISTING_BUILTINS_OFF: Readonly<Record<string, false>> = {
+  "cc-plugin-plugin-authoring@builtin": false,
+};
+
 // KC6 (Issue #12): a refusal must say WHICH of two unlike things it is —
 // withheld by policy (a key exists, and could turn) or incapable in the
 // harness (no key exists at all, the surface would be lying if it acted
@@ -200,8 +208,9 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     ...(opts.home !== undefined ? { home: opts.home } : {}),
   });
 
-  // Session-scoped settings: the statusline command, and — only when a mode was
-  // inherited — `permissions.defaultMode`. Loaded via `--settings <file>`, so
+  // Session-scoped settings: the statusline command, — only when a mode was
+  // inherited — `permissions.defaultMode`, and — never for native — the one
+  // built-in plugin turned off below. Loaded via `--settings <file>`, so
   // ~/.claude is never mutated (P3). `--settings` is an explicit-provision
   // channel, separate from `--setting-sources` (which selects among
   // user/project/local) — so it survives the eviction flags core composes for
@@ -253,6 +262,13 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
       ...(permissions.disclosure ? { permissionDisclosure: permissions.disclosure } : {}),
     };
   }
+
+  // `plugin-authoring` is a skill of a plugin built into Claude Code, so neither
+  // CLAUDE_CODE_DISABLE_BUNDLED_SKILLS nor `--setting-sources ''` removes it from
+  // the listing. Turning that one plugin off in the session settings does (#326,
+  // docs/evidence/claude-live-2026-12-23/PROBE.md). The other built-in plugins
+  // list no skill and stay as Claude Code ships them.
+  settings.enabledPlugins = { ...SKILL_LISTING_BUILTINS_OFF };
 
   // Non-native: core composes it. Skill ids come from frontmatter `name`,
   // falling back to the directory name (core's resolveSkill).

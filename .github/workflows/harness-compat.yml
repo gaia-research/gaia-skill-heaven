@@ -31,6 +31,8 @@ jobs:
         include:
           - version: '2.1.318' # pinned probe version; kept equal to RECEIPT.claude by test/compat-matrix.test.ts
             pinned: true
+          - version: 'stable' # npm dist-tag, trails latest
+            pinned: false
           - version: 'latest'
             pinned: false
     steps:
@@ -48,9 +50,11 @@ jobs:
         if: ${{ matrix.pinned }}
         run: test "$(claude --version | awk '{print $1}')" = "${{ matrix.version }}"
       - name: plugin validate (core plugin)
-        run: claude plugin validate ./plugins/skill-heaven
+        run: claude plugin validate --strict ./plugins/skill-heaven
       - name: plugin validate (console mod)
-        run: claude plugin validate ./plugins/skill-heaven-console
+        run: claude plugin validate --strict ./plugins/skill-heaven-console
+      - name: plugin test (console mod, engine tests, no session)
+        run: claude plugin test ./plugins/skill-heaven-console
       - name: claude-zero door composition (--print, no session)
         run: node packages/claude-zero/bin/claude-zero.mjs --print > /dev/null
       - name: Door composition tests (no auth, no session)

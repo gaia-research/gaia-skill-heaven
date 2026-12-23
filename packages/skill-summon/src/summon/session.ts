@@ -36,6 +36,7 @@ import {
   type CampaignStoreClaimBorrow,
   type SessionClaimPurpose,
 } from "./session-ownership.js";
+import { isZombie } from "./zombie.js";
 
 export { assertConfinedPath };
 
@@ -1858,7 +1859,7 @@ function hasProvenDeadPid(pid: unknown): boolean {
   if (!isValidPid(pid)) return false;
   try {
     process.kill(pid, 0);
-    return false;
+    return isZombie(pid);
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "ESRCH";
   }
@@ -1868,7 +1869,7 @@ function isProcessLive(pid: unknown): boolean {
   if (!isValidPid(pid)) return false;
   try {
     process.kill(pid, 0);
-    return true;
+    return !isZombie(pid);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ESRCH") return false;
