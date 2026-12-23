@@ -264,7 +264,7 @@ export class Glass {
     if (!track) return i < SHARDS_AT[this.rung] || (this.shards[i]!.lens && this.surface !== 'zero') ? 1 : 0
     if (i >= track.count) return 0
     // her wings are always whole; the glass around them follows the line
-    return track.head.pieces[i]!.group === 'wing' || i < track.count * SHARE_AT[this.rung] ? 1 : 0
+    return ['wing', 'one'].includes(track.head.pieces[i]!.group) || i < track.count * SHARE_AT[this.rung] ? 1 : 0
   }
 
   step(dt: number, scene: GlassScene): void {
@@ -286,7 +286,7 @@ export class Glass {
           const piece = track.head.pieces[i]!
           shape = piece.shape
           seed = piece.seed
-          tint = piece.tint
+          tint = track.tint(i, 1e3)
         }
         const o = this.one
         want = here ? { p: [o[0]!, o[1]!, o[2]!], q: [o[3]!, o[4]!, o[5]!, o[6]!], s: o[7]!, w: o[8]! } : { ...this.now[i]!, s: 0, w: 0 }

@@ -86,10 +86,12 @@ export class Take {
   /**
    * Her drawing as a card in the room. It was made from where the camera stood
    * at that drawing; until the next one it moves with her, so the camera can
-   * run at full speed past a figure that is drawn 24 times a second.
+   * run at full speed past a figure that is drawn 24 times a second. `shown`
+   * names the drawing that is really on screen when a decoder runs late: every
+   * drawing has a window of its own, and only its own fits it.
    */
-  card(t: number): Card {
-    const i = this.drawing(t)
+  card(t: number, shown = this.drawing(t)): Card {
+    const i = clamp(shown, 0, this.file.window.length - 1)
     const then = i / this.file.fps
     const c = this.camera(then, 1.78)
     const [cx, cy, hx, hy] = this.file.window[i] as unknown as [number, number, number, number]
@@ -186,6 +188,14 @@ export interface GlassHead {
   scale: readonly [number, number]
   /** when a group changes from black glass to clear, in seconds */
   turns?: Record<string, readonly [number, number]>
+  /** flat panes, for wings: a piece whose shape is 3 or more is pane number shape - 3 */
+  panes?: readonly Pane[]
+}
+
+/** One flat pane of glass: its corners in order, y from the root (-1) to the tip (1), and the faint line inside it. */
+export interface Pane {
+  outline: readonly (readonly [number, number])[]
+  crack?: readonly [readonly [number, number], readonly [number, number]] | null
 }
 
 const MAGIC = 0x31534c47 // "GLS1"
@@ -282,9 +292,10 @@ export class GlassTrack {
     out[o + 8] = lerp(data[p + 8]!, data[q + 8]!, k) * size
   }
 
-  /** 1 black glass, 0 clear, for the group of piece `i` at `t`. */
+  /** 1 black glass, 0 clear, for the group of piece `i` at `t`; -1 for the one crystal that is the summoned skill and shines by itself. */
   tint(i: number, t: number): number {
     const { tint, group } = this.head.pieces[i]!
+    if (group === 'one') return -1
     const turn = this.head.turns?.[group] ?? this.head.turns?.[group.replace(/\d+$/, '')]
     return turn ? tint * (1 - smooth(turn[0], turn[1], t)) : tint
   }

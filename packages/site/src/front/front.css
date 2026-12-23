@@ -253,6 +253,9 @@ html:has(.fall) { scrollbar-color: #3a4666 #05060b; background: #05060b; }
 .dock { position: fixed; z-index: 12; inset: auto 0 0; padding: 0 var(--gutter) max(12px, env(safe-area-inset-bottom)); pointer-events: none; }
 .dock::before { content: ''; position: absolute; inset: -34px 0 0; z-index: -1; background: linear-gradient(transparent, var(--ground) 40%); }
 .fall[data-at='cover'] .dock::before { inset: 26px 0 0; }
+/* the shot fills the picture; the ground for the type comes when it has landed */
+.dock::before { transition: opacity 0.4s linear; }
+.fall[data-phase='opening'] .dock::before { opacity: 0; }
 .dock .line { pointer-events: auto; }
 .dock__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 26px; }
 .dock__wip { max-width: 118ch; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); pointer-events: auto; }

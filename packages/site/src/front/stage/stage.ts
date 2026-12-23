@@ -6,7 +6,7 @@ import { approach, clamp, cross, lerp, normalize, outQuart, smooth, springStep, 
 import { Reel, type ReelData } from './reel'
 import { MAX_PIECES, Pile, Room, wordPlace, type Air, type Sweep, type Word } from './room'
 import { STAGE, add, dot, lineOf, mixCamera, onto, project, restCamera, rotate, sees, type Camera, type Place } from './space'
-import { edit, playhead, reaches, type Card, type Edit, type GlassTrack, type Take } from './take'
+import { edit, playhead, reaches, type Card, type Edit, type GlassTrack, type Pane, type Take } from './take'
 import type { Move, StageEvents, Still, Tier, View } from './types'
 import { paintWord } from './word'
 import { WORLDS } from './worlds'
@@ -31,6 +31,8 @@ export const CUT = {
   filmHold: 0.05,
   /** two pictures of her never swap in one frame */
   swap: 0.09,
+  /** the front of light with which a shot turns into the painting it ends in */
+  wipe: 0.46,
   /** leaving for another page of the site, and coming back from it */
   leave: 0.36,
   arrive: 0.7,
@@ -73,6 +75,9 @@ interface Shot {
   first: SurfaceId
   /** times the speed it was cut for */
   pace?: number
+  /** seconds it has waited for her drawings */
+  waited: number
+  cues: { at: number; run: () => void }[]
 }
 
 /** The long take and everything that was filmed for it. */
@@ -153,6 +158,7 @@ export class Stage {
   private glass = new Glass()
   private pile = new Pile()
   private footage: Footage | null = null
+  private panes: readonly Pane[] = []
   private close: Reel | null = null
   private closeAt: { from: number; to: number } | null = null
   private shot: Shot | null = null
@@ -227,6 +233,7 @@ export class Stage {
       empty,
       words: new Map(),
     }
+    if (this.panes.length) this.kit.room.cut(this.panes)
     for (const l of this.loaded.values()) {
       l.tex = texture(gl, true)
       upload(gl, l.tex, l.image, true)
@@ -314,6 +321,14 @@ export class Stage {
   setTake(take: Take, her: ReelData | null, glass: GlassTrack | null): void {
     this.footage?.her?.rest()
     this.footage = { take, her: her && new Reel(this.gl, her), glass }
+    this.shape(glass)
+  }
+
+  /** The panes of her wings are shapes that come with the glass; every track of a pack brings the same ones. */
+  private shape(track: GlassTrack | null): void {
+    if (!track?.head.panes?.length || this.panes.length) return
+    this.panes = track.head.panes
+    this.kit.room.cut(this.panes)
   }
 
   /** The close-up a shot can stop the world for. */
@@ -326,6 +341,7 @@ export class Stage {
   /** The glass that belongs to a rest, as a loop. */
   setGlass(surface: SurfaceId, track: GlassTrack): void {
     this.glass.bring(surface, track)
+    this.shape(track)
     if (surface === this.surface && !this.turn && !this.shot) this.glass.settle(this.glassScene())
   }
 
@@ -373,7 +389,12 @@ export class Stage {
     this.before = first
     this.eyeWas = null
     this.sweeps = []
-    this.shot = { edit, t: 0, to, rung, first }
+    this.shot = { edit, t: 0, to, rung, first, waited: 0, cues: [] }
+  }
+
+  /** Runs `run` when the shot reaches a moment. It follows the shot, which may wait for its footage, not the clock. */
+  during(at: number, run: () => void): void {
+    this.shot?.cues.push({ at, run })
   }
 
   /** Ends a shot early without losing it: straight to its last blow, or, past that, quickly to its rest. */
@@ -666,16 +687,17 @@ export class Stage {
 
   /** Steps the graphics down when frames keep arriving late. Never tied to the skill line. */
   private watch(dt: number): void {
-    if (dt > 0.25 || this.time < 1.2) return
+    // a tab that was asleep says nothing about the machine
+    if (dt > 1 || this.time < 0.6) return
     this.slow.n += 1
     this.slow.sum += dt
-    if (this.slow.n < 48) return
+    if (this.slow.n < 48 && this.slow.sum < 1.1) return
     const mean = this.slow.sum / this.slow.n
     this.slow = { n: 0, sum: 0 }
     if (this.sharp === 'yes' && mean > 1 / 52) {
       this.sharp = 'never'
       this.resize(this.cssW, this.cssH, this.dpr)
-    } else if (mean > 1 / 38 && this.tier !== 'low') this.setTier(this.tier === 'high' ? 'mid' : 'low')
+    } else if (mean > 1 / 38 && this.tier !== 'low') this.setTier(this.tier === 'high' && mean < 1 / 20 ? 'mid' : 'low')
     else if (this.sharp === 'no' && this.tier === 'high' && mean < 1 / 57 && !this.turn) {
       this.sharp = 'yes'
       this.resize(this.cssW, this.cssH, this.dpr)
@@ -788,8 +810,22 @@ export class Stage {
     if (!shot || !footage) return
     const waiting = this.turn && this.turn.struck < 0
     const was = playhead(shot.edit, shot.t)
+    // it does not fly on without her: for a moment it waits for a drawing that is late
+    const { her, take } = footage
+    const lost = was.of === 'take' && her && !her.dead && (her.showing < 0 || Math.abs(her.showing - take.drawing(was.take)) > 9)
+    if (lost && shot.waited < 2.5) {
+      shot.waited += dt
+      her.seek(take.drawing(was.take), 1)
+      return
+    }
+    if (!lost) shot.waited = Math.max(0, shot.waited - dt * 0.5)
     shot.t += dt * (waiting ? 0.3 : (shot.pace ?? 1))
     const is = playhead(shot.edit, shot.t)
+    if (shot.cues.length) {
+      const due = shot.cues.filter((c) => c.at <= shot.t)
+      shot.cues = shot.cues.filter((c) => c.at > shot.t)
+      for (const c of due) c.run()
+    }
     if (waiting) return
     // the close-up is decoded before it is needed, and its last light lies over the shot that goes on
     if (is.of === 'take' && this.close && shot.edit.clips.some((c) => c.of === 'eye') && this.closeAt && is.take > this.closeAt.from - 0.5 && is.take < this.closeAt.from) this.close.warm()
@@ -958,7 +994,7 @@ export class Stage {
   private lead(edit: Edit, t: Turn): void {
     const { take } = this.footage!
     const blow = take.file.events.find((e) => e.kind === t.to)!
-    this.shot = { edit, t: 0, to: t.to, rung: t.rung, first: t.to }
+    this.shot = { edit, t: 0, to: t.to, rung: t.rung, first: t.to, waited: 0, cues: [] }
     this.eyeWas = null
     this.sweeps = []
     const hips = take.hips(blow.t)
@@ -980,7 +1016,7 @@ export class Stage {
     const A = this.aspect
     const t = this.turn
     const struck = t && t.struck >= 0 ? now - t.struck : -1
-    const since = struck - (t?.soft ? 0 : CUT.impact)
+    const since = t ? this.since(t) : -1
     const opening = t && struck >= 0 ? clamp(since / (CUT.hold + CUT.open)) : 1
     const open = t && struck >= 0 ? parted(since, t.mode) : 1
     const v = this.view
@@ -1004,6 +1040,20 @@ export class Stage {
     else {
       copy(gl, to.scene, to.front)
       this.shards(to.front, to.scene, eye, light, true)
+    }
+
+    /* her last drawing is wiped away by one front of light, and behind it stands the painting: she is never there twice */
+    const wiped = clamp((now - this.ghostAt) / CUT.wipe)
+    const front = lerp(-1, 1, wiped * wiped * (3 - 2 * wiped)) * (A * 0.86 + 0.62)
+    if (wiped < 1) {
+      gl.disable(gl.BLEND)
+      this.into(to.front)
+      const p = kit.room.wipe
+      p.use()
+      p.f('uAspect', A)
+      p.f('uFront', front)
+      p.tex('uTex', 0, to.old.tex)
+      this.full()
     }
 
     /* bloom */
@@ -1062,9 +1112,7 @@ export class Stage {
     f.f('uTraceDark', W.invert)
     f.f('uSide', W.invert)
     f.fv('uDoorLight', 3, W.invert ? W.glass[2].map((c) => 1 - c) : W.glass[2])
-    const ghost = 1 - smooth(0, 0.42, now - this.ghostAt)
-    f.f('uGhost', ghost)
-    f.tex('uGhostPic', 3, ghost > 0 ? to.old.tex : null)
+    f.f('uWipe', wiped < 1 ? 1 : 0, front)
     f.tex('uPic', 0, to.front.tex)
     f.tex('uNear', 1, to.near[0].tex)
     f.tex('uFar', 2, to.far[0].tex)
@@ -1158,7 +1206,6 @@ export class Stage {
     const { room } = kit
     const to = this.to!
     const { take, her, glass } = this.footage!
-    const shot = this.shot!
     const W = WORLDS[this.surface]
     const A = this.aspect
     const at = this.at()
@@ -1172,10 +1219,12 @@ export class Stage {
     this.into(to.base)
     const drawing = her && !her.dead ? her.seek(take.drawing(at), 1) : null
     if (her && drawing) this.used.set(her, now)
-    const card = take.card(at)
-    const air: Air = { ground: W.ground, key: W.key, glow: W.glow, shafts: W.shafts, invert: W.invert, water: 1, ink: W.word, deep: W.wordDeep, floor: W.wordFloor }
+    const card = take.card(at, her && drawing ? her.showing : undefined)
+    const air: Air = { ground: W.ground, key: W.key, glow: W.glow * (this.surface === 'ultra' ? 0.55 : 0.8), shafts: W.shafts, invert: W.invert, water: 1, ink: W.word, deep: W.wordDeep, floor: W.wordFloor }
     const rings = this.rings.map((r) => [r.x, r.z, now - r.at, r.weight])
-    room.paint(eye, A, px, now, air, body, this.words(shot), rings, drawing && her ? { card, tex: drawing, split: her.data.split, matte: her.data.matte } : null)
+    // the one inked frame shows her and the line of the cut, and nothing else
+    const inked = !!t && struck >= 0 && struck < CUT.impact && !t.soft
+    room.paint(eye, A, px, now, inked ? { ...air, glow: 0, shafts: 0, water: 0 } : air, body, inked ? [] : this.words(), rings, drawing && her ? { card, tex: drawing, split: her.data.split, matte: her.data.matte } : null)
 
     /* light hanging in the air, then the glass behind her */
     copy(gl, to.base, to.world)
@@ -1188,7 +1237,7 @@ export class Stage {
     this.pile.raw.set(PILLARS)
     const n = PILLARS.length / FLOATS + (glass ? fillShot(glass, at, this.pile.raw.subarray(PILLARS.length)) : 0)
     this.pile.count = n
-    this.heap(null, n, eye, middle)
+    this.heap(null, inked ? 0 : n, eye, middle)
     this.shards(to.world, to.base, eye, light2(eye, body), false, true)
     this.shards(to.world, to.base, eye, light2(eye, body), false)
 
@@ -1199,7 +1248,6 @@ export class Stage {
     if (drawing && her) this.stand(to.scene, eye, card, drawing, her, W.invert, struck)
     this.arcs(to.scene, eye, middle, -1)
     this.eyeWas = { p: eye.p, q: eye.q }
-    void t
   }
 
   /** A close-up over the whole picture. It ends in light, and that light is still there when the shot goes on. */
@@ -1284,7 +1332,7 @@ export class Stage {
   }
 
   /** The word of the world the shot is in. At the end it stands exactly where the page will write it. */
-  private words(shot: Shot): Word[] {
+  private words(): Word[] {
     const { take } = this.footage!
     const surface = this.surface
     const text = `Skill ${surface.toUpperCase()}`
@@ -1308,16 +1356,13 @@ export class Stage {
       const high = 3.1
       place = { at: [hips[0] - Math.sin(yaw) * 6, 0, hips[2] - Math.cos(yaw) * 6, yaw], half: (high * art.ratio) / 2, high }
     }
-    void shot
     return [{ tex: art.tex, px: this.tier === 'low' ? 1024 : 2048, ...place, on: 1 }]
   }
 
   /** Sorts the glass once for both sides of her. */
   private heap(data: Float32Array | null, n: number, eye: Camera, middle: number): void {
-    if (data) {
-      this.pile.count = Math.min(n, MAX_PIECES)
-      this.pile.raw.set(data.subarray(0, this.pile.count * FLOATS))
-    }
+    this.pile.count = Math.min(n, MAX_PIECES)
+    if (data) this.pile.raw.set(data.subarray(0, this.pile.count * FLOATS))
     this.run = this.pile.sort(eye, middle)
     this.kit.room.hand(this.run.data, this.run.all)
   }
@@ -1346,11 +1391,16 @@ export class Stage {
     return l ? { key: `still-${this.surface}`, tex: l.tex, reel: null } : null
   }
 
+  /** Seconds the parting of the worlds has been going on. In a flying shot it goes faster, because the camera is already on. */
+  private since(t: Turn): number {
+    return t.struck < 0 ? -1 : (this.time - t.struck - (t.soft ? 0 : CUT.impact)) * (this.shot ? 1.55 : 1)
+  }
+
   /** For whatever is drawn over two worlds at once: the cut, and which side of the inversion lies on each side of it. */
   private between(p: Program, over: boolean): void {
     const t = this.turn
     const now = WORLDS[this.surface].invert
-    const since = t && t.struck >= 0 ? this.time - t.struck - (t.soft ? 0 : CUT.impact) : -1
+    const since = t ? this.since(t) : -1
     const both = over && t && t.struck >= 0 && since < CUT.hold + CUT.open ? t.mode : 0
     p.i('uMode', both)
     p.f('uWorlds', now, both ? WORLDS[this.before].invert : now)
@@ -1365,6 +1415,13 @@ export class Stage {
    * it, so that no frame of a film is ever a held one; the page itself never waits.
    */
   prepared(): boolean {
+    if (this.shot && this.footage) {
+      const head = playhead(this.shot.edit, this.shot.t)
+      const reel = head.of === 'eye' ? this.close : this.footage.her
+      if (!reel || reel.dead) return true
+      reel.seek(head.of === 'eye' ? head.at * reel.data.fps : this.footage.take.drawing(head.take), 1)
+      return reel.exact
+    }
     const src = this.source()
     return !src?.reel || src.reel.exact
   }
@@ -1446,7 +1503,7 @@ export class Stage {
     p.f('uPrism', this.surface === 'zero' ? 0.45 : 1)
     p.f('uFlash', flash)
     p.f('uGold', this.surface === 'ultra' ? 1 : 0)
-    this.shape(p, src, l.still, struck, invert)
+    this.modelled(p, src, l.still, struck, invert)
     p.f('uCalm', (l.still.face[0] - rect.x) / rect.w, (l.still.face[1] - rect.y) / rect.h, 0.05 / rect.h)
     const root = new Float32Array(12)
     const flow = new Float32Array(12)
@@ -1463,7 +1520,7 @@ export class Stage {
   }
 
   /** What the relief needs: how far she leans, the lamp that follows the pointer, and the light of the parting worlds. */
-  private shape(p: Program, src: Source, still: Still, struck: number, invert: number): void {
+  private modelled(p: Program, src: Source, still: Still, struck: number, invert: number): void {
     const { turn: t, time: now } = this
     const W = WORLDS[this.surface]
     // a move is drawn frame by frame and carries its own light; a rest is close enough to its still

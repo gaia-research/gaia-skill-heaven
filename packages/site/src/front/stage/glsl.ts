@@ -106,13 +106,14 @@ void main(){
 `
 
 /**
- * Clear crystal. It shows what lies behind it, bent; its edges are hairlines and only a few pieces own a facet with a
+ * Two kinds of glass. The panes of her wings are the approved drawing: a hairline round almost nothing. The crystals
+ * are clear too. It shows what lies behind it, bent; its edges are hairlines and only a few pieces own a facet with a
  * colour of the prism. It shines when light is sent through it (uShine: how much, and where the front stands), and at
  * no other time. Black glass (vTint) is the crowd's.
  */
 export const GLASS_FS = `${HEAD}${PARTING}
 in vec2 vFlat; in float vHigh, vFar; uniform vec2 uWorlds; uniform float uMirror, uFog, uSea;
-in vec3 vN, vCorner, vAt; in vec2 vRim; flat in vec3 vInfo; in float vTint; out vec4 o;
+in vec3 vN, vCorner, vAt; in vec2 vRim; flat in vec3 vInfo; in float vTint; flat in float vPane; out vec4 o;
 uniform sampler2D uPic; uniform vec2 uRes, uLight, uShine; uniform vec3 uGlass[5]; uniform float uTime, uInvert;
 vec3 prism(float x){ return .5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + x)); }
 void main(){
@@ -141,17 +142,38 @@ void main(){
   float catches = ss(.5, .86, e + (facet - .5) * .7);
   c += pass * (mix(pale, hue, .35) * catches * .75 + (edge * .5 + outline * .55) * mix(pale, hue, .25));
 
+  if (vPane > .5) {
+    // a pane of the wing: next to no body, a line that was scratched rather than printed, and a fainter one inside
+    float along = vCorner.z, wear = .5 + .5 * sin(along * 23. + own * 40.) * sin(along * 7.3 + own * 11.);
+    float px = max(fwidth(vRim.x), 1e-4), thin = 1. - ss(.7, 1.9, vRim.x / px);
+    float inner = (1. - ss(.5, 1.5, abs(vCorner.x) / max(fwidth(vCorner.x), 1e-4))) * step(abs(vCorner.x), 3.);
+    float body = .028 + .05 * graze + .035 * ss(.9, -.9, along) + .03 * ss(.0, .5, vRim.x) * facet;
+    c = texture(uPic, at + n.xy * vec2(uRes.y / uRes.x, 1.) * .012).rgb; if (abs(seen.a - uInvert) > .5) c = 1. - c;
+    c = mix(c, pale, body) ;
+    c = mix(c, pale, min(1., thin * mix(.42, .95, wear) + inner * .24 * wear));
+    c += pass * (body * 3.2 * catches * mix(pale, hue, .4) + thin * .5 * mix(pale, hue, .3));
+  }
   if (vTint > .003) {
-    // black glass: almost nothing comes through, and the edge turned to her light burns
+    // black glass: almost nothing comes through, and the edge turned to her light burns. It is black in every
+    // world, so on Hell's paper, which is painted turned over, its colours are turned over first
     float lit = ss(.74, .98, e + (facet - .5) * .3);
-    vec3 dark = through * .2 + uGlass[0] * .4 + uGlass[1] * (.04 + .1 * ss(.35, .85, e)) + mix(uGlass[2], vec3(1.), .55) * lit * lit * .42;
-    dark += mix(uGlass[2], vec3(1.), .6) * max(edge * .32, outline) * (.06 + .8 * ss(.5, .95, e));
+    vec3 cool = uInvert > .5 ? 1. - uGlass[1] : uGlass[1], hot = mix(uInvert > .5 ? 1. - uGlass[2] : uGlass[2], vec3(1.), .62);
+    vec3 dark = (uInvert > .5 ? 1. - through : through) * mix(.2, .05, uInvert) + cool * (.03 + .1 * ss(.35, .85, e)) + hot * lit * lit * .4;
+    dark += hot * max(edge * .28, outline) * (.06 + .8 * ss(.5, .95, e)) * (1. - vInfo.z);
+    if (uInvert > .5) dark = 1. - dark;
     c = mix(c, dark, vTint);
+  }
+  if (vTint < -.5) {
+    // the one crystal everything ends on: lit from within, and the prism turns slowly inside it
+    vec3 inner = mix(pale, prism(facet * .5 + own + uTime * .05), .22);
+    c = through * .3 + inner * (.42 + .5 * ss(.35, .85, e + (facet - .5) * .6)) + pale * (edge * .4 + outline * .5);
   }
   // far things stand in the light that lies between them and the lens
   c = mix(c, texture(uPic, at).rgb, uFog * (1. - exp(-max(vFar - 4., 0.) * .055)));
   float soft = vInfo.z;
   float a = mix(ss(0., fwidth(vRim.x) * 1.4 + .001, vRim.x), ss(0., .9, vRim.x) * .62, soft);
+  // what comes right at the lens passes through it
+  if (uFog > .5) a *= ss(.4, 1.55, vFar);
   // it stands in the water: nothing of it is seen below the surface but its picture
   if (uSea > .5) a *= ss(-.004, .004, vHigh);
   if (uMirror > .5) a *= .5 * exp(-vHigh * .22);
@@ -348,7 +370,7 @@ void main(){
 /** Water, bloom, impact, inversion, grain. The only pass that knows about Hell. */
 export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
-uniform sampler2D uPic, uNear, uFar, uGhostPic; uniform float uGhost;
+uniform sampler2D uPic, uNear, uFar; uniform vec2 uWipe;
 uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
 uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt;
@@ -367,8 +389,6 @@ void main(){
     vec3 deep = uGround * .75;
     c = vec4(mix(texture(uPic, uv).rgb, deep + mirror.rgb * keep + vec3(.02, .05, .06) * max(0., wave), uWater), mirror.a);
   } else c = texture(uPic, uv);
-  // the last picture of a shot lies over the rest that takes its place, and goes
-  if (uGhost > .003) c = mix(c, texture(uGhostPic, uv), uGhost);
   vec3 b = texture(uNear, uv).rgb * .62 + texture(uFar, uv).rgb * .75;
   // glow is measured on the side of the inversion this world is painted on; across the cut it would light her twice
   b *= uBloom * (1. - .8 * ss(.3, .7, abs(c.a - uSide)));
@@ -385,6 +405,13 @@ void main(){
     float ink = max(ss(.27, .31, l), rays);
     c.rgb = vec3(ink) * vec3(.94, .97, 1.);
     c.a = 1. - c.a;
+  }
+  if (uWipe.x > .5) {
+    // the front of light behind which the last drawing of a shot turns into the painting it ends in
+    float wipe = dot((vUv * 2. - 1.) * vec2(uAspect, 1.), vec2(.86, .5)) - uWipe.y;
+    vec3 k = abs(vec3(wipe - .006, wipe, wipe + .006));
+    vec3 beam = exp(-k * 90.) * .9 + uDoorLight * (exp(-abs(wipe) * 9.) * .34 + exp(max(-wipe, 0.) * -3.2) * step(wipe, 0.) * .16);
+    c.rgb += beam;
   }
   c.rgb = mix(c.rgb, 1. - c.rgb, clamp(c.a, 0., 1.));
 
@@ -460,7 +487,7 @@ vec3 letters(vec3 from, vec3 d, vec3 c){
 /** The light in the air round her, gathered along a ray until it meets something. */
 vec3 haze(vec3 from, vec3 d, float end){
   vec3 b = uBody - from; float along = clamp(dot(b, d), 0., end); vec3 off = b - d * along; float h = dot(off, off);
-  return uKey * uGlow * (.5 * exp(-h * .8) + .3 * exp(-sqrt(h) * .62));
+  return uKey * uGlow * (.5 * exp(-h * .95) + .2 * exp(-sqrt(h) * 1.5));
 }
 vec3 air(vec3 from, vec3 d){
   vec3 c = uGround; float low = exp(-abs(d.y) * 5.5);
@@ -468,9 +495,9 @@ vec3 air(vec3 from, vec3 d){
   vec2 round = normalize(d.xz + 1e-5);
   float wide = noise(round * 2.3 + vec2(4., uTime * .04)), thin = noise(round * 11. + vec2(uTime * .05, 9.)), fine = noise(round * 39. + 5.);
   float col = wide * wide * (thin * thin * 1.5 + .5 * fine * thin);
-  c += uKey * uShafts * col * mix(.5, 1.5, low) * ss(1.1, .0, abs(d.y));
+  c += uKey * uShafts * col * mix(.35, 1.6, low) * ss(.9, .0, abs(d.y));
   // the far edge of the water keeps a breath of light
-  c += uKey * (.2 * low * low + .22 * exp(-abs(d.y) * 60.)) * (.35 + .65 * wide);
+  c += uKey * (.11 * low * low * low + .24 * exp(-abs(d.y) * 60.)) * (.3 + .7 * wide);
   return letters(from, d, c);
 }
 vec4 card(vec3 from, vec3 d){
@@ -551,7 +578,7 @@ layout(location=0) in vec4 iPlace;
 layout(location=1) in vec4 iTurn;
 layout(location=2) in vec4 iInfo;
 uniform highp sampler2D uShapes; uniform float uFocus, uMirror; out float vHigh, vFar;
-out vec3 vN, vCorner, vAt; out vec2 vRim, vFlat; flat out vec3 vInfo; out float vTint;
+out vec3 vN, vCorner, vAt; out vec2 vRim, vFlat; flat out vec3 vInfo; out float vTint; flat out float vPane;
 void main(){
   int row = int(iPlace.w + .5), at = gl_VertexID * 3;
   vec4 a = texelFetch(uShapes, ivec2(at, row), 0), b = texelFetch(uShapes, ivec2(at + 1, row), 0), c = texelFetch(uShapes, ivec2(at + 2, row), 0);
@@ -560,7 +587,7 @@ void main(){
   vec3 w = turn(iTurn, a.xyz * size) + iPlace.xyz; vHigh = w.y;
   vec3 v = sees(w * side);
   vN = turn(vec4(-uTurn.xyz, uTurn.w), side * turn(iTurn, normalize(b.xyz / max(size, vec3(1e-4)))));
-  vCorner = c.xyz; vRim = vec2(b.w, a.y); vTint = iInfo.w;
+  vCorner = c.xyz; vPane = c.w; vRim = vec2(b.w, a.y); vTint = iInfo.w;
   vFlat = v.xy * uLens.x / max(v.z, .02) + uLens.yz; vAt = vec3(vFlat, 0.);
   // what passes close to the lens is out of its focus
   float mid = sees(iPlace.xyz).z; vFar = v.z;
@@ -604,6 +631,12 @@ void main(){
   vAt = v.xy * uLens.x / max(v.z, .02) + uLens.yz;
   gl_Position = clip(v);
 }
+`
+
+/** What is left of a shot, ahead of the front of light that wipes it away. */
+export const WIPE_FS = `${HEAD}
+in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform float uAspect, uFront;
+void main(){ if (dot((vUv * 2. - 1.) * vec2(uAspect, 1.), vec2(.86, .5)) < uFront) discard; o = texture(uTex, vUv); }
 `
 
 /** A close-up laid over everything, filling the picture. */

@@ -165,14 +165,16 @@ export function Front() {
       const at = (kind: SurfaceId) => s.blowAt(whole, kind)
       s.frame(close, true)
       s.play(whole, 'heaven', 'low', 'zero')
-      s.cue(at('hell'), () => {
+      wear('zero')
+      s.during(at('hell'), () => {
         setReading('max')
         setCommand((c) => ({ ...c, typed: COMMAND.length, beat: 'cut' }))
       })
-      s.cue(at('ultra'), () => setReading('ultra'))
-      s.cue(at('heaven'), () => setReading('low'))
-      s.cue(at('heaven') + 0.3, () => setCommand((c) => ({ ...c, beat: 'one' })))
-      s.cue(whole.length - 0.42, () => {
+      s.during(at('ultra'), () => setReading('ultra'))
+      s.during(at('heaven'), () => setReading('low'))
+      s.during(at('heaven') + 0.3, () => setCommand((c) => ({ ...c, beat: 'one' })))
+      // the type arrives behind the front of light, on the dark side of it
+      s.during(whole.length - 0.02, () => {
         setCommand((c) => ({ ...c, beat: 'flying' }))
         setPhase('open')
       })
@@ -222,7 +224,7 @@ export function Front() {
       } else s.cue(at + blow + 0.4, () => s.frame({ ...bareView, ...shot.push }, false, 0.8))
       at += f ? (f.wind + f.tail) / rate + 0.02 : shot.for
     })
-  }, [])
+  }, [wear])
 
   const toCover = useCallback((rung: RungId = coverRef.current) => {
     const s = stage.current

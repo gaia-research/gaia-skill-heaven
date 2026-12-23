@@ -1,13 +1,53 @@
-import { CARD_VS, CRYSTAL_VS, FIGURE_FS, FULL_VS, GLASS_FS, INSERT_FS, RAIN_FS, RAIN_VS, SWEEP_FS, WORLD_FS } from './glsl'
+import { CARD_VS, CRYSTAL_VS, FIGURE_FS, FULL_VS, GLASS_FS, INSERT_FS, RAIN_FS, RAIN_VS, SWEEP_FS, WIPE_FS, WORLD_FS } from './glsl'
 import { program, texture, type GL, type Program } from './gl'
 import { FLOATS, VERTEX_FLOATS, shardMesh } from './glass'
 import { type Quat, type Vec3 } from './math'
 import { project, sees, type Camera, type Place } from './space'
-import type { Card } from './take'
+import type { Card, Pane } from './take'
 
 /** Most crystals in the room at once. */
-export const MAX_PIECES = 480
+export const MAX_PIECES = 560
+/** The cut crystals; every pane of a wing is a shape of its own after them. */
 export const SHAPES = 3
+/** Corners of a shape in the table. */
+const CORNERS = 144
+
+/**
+ * A flat pane as triangles, seen from both sides. Each carries how far it is from the outline and from the crack,
+ * so that both can be drawn as hairlines at any size.
+ */
+export function paneMesh(pane: Pane, seed: number): number[] {
+  const { outline, crack } = pane
+  const mx = outline.reduce((n, p) => n + p[0], 0) / outline.length
+  const my = outline.reduce((n, p) => n + p[1], 0) / outline.length
+  // half the width of the pane where it is widest: the unit in which distances to its lines are counted
+  const wide = Math.max(1e-3, (Math.max(...outline.map((p) => p[0])) - Math.min(...outline.map((p) => p[0]))) / 2)
+  const off = (x: number, y: number): number => {
+    if (!crack) return 9
+    const [[ax, ay], [bx, by]] = crack
+    const l = Math.hypot(bx - ax, by - ay) || 1
+    return ((x - ax) * (by - ay) - (y - ay) * (bx - ax)) / l / wide
+  }
+  const out: number[] = []
+  const put = (x: number, y: number, rim: number, back: boolean) =>
+    out.push(x, y, 0, seed, 0, 0, back ? -1 : 1, rim, off(x, y), x / wide, y, 1)
+  const n = Math.min(outline.length, 8)
+  for (const back of [false, true]) {
+    for (let i = 0; i < n; i++) {
+      const a = outline[i]!
+      const b = outline[(i + 1) % n]!
+      put(mx, my, 1, back)
+      if (back) {
+        put(b[0], b[1], 0, true)
+        put(a[0], a[1], 0, true)
+      } else {
+        put(a[0], a[1], 0, false)
+        put(b[0], b[1], 0, false)
+      }
+    }
+  }
+  return out
+}
 
 /** Crystals ready to draw: sorted from the furthest to the nearest, with the place in that order where she stands. */
 export class Pile {
@@ -90,10 +130,10 @@ export class Room {
   readonly sweep: Program
   readonly card: Program
   readonly insert: Program
+  readonly wipe: Program
   private shapes: WebGLTexture
   private pieces: WebGLVertexArrayObject
   private buffer: WebGLBuffer
-  private vertices: number
 
   constructor(private gl: GL, private empty: WebGLVertexArrayObject) {
     this.world = program(gl, FULL_VS, WORLD_FS)
@@ -102,22 +142,12 @@ export class Room {
     this.sweep = program(gl, FULL_VS, SWEEP_FS)
     this.card = program(gl, CARD_VS, FIGURE_FS)
     this.insert = program(gl, FULL_VS, INSERT_FS)
+    this.wipe = program(gl, FULL_VS, WIPE_FS)
 
-    const made = Array.from({ length: SHAPES }, (_, i) => shardMesh(11 + i * 17))
-    this.vertices = made[0]!.length / VERTEX_FLOATS
-    const wide = this.vertices * 3
-    const table = new Float32Array(wide * SHAPES * 4)
-    made.forEach((m, row) => {
-      for (let v = 0; v < this.vertices; v++) {
-        const f = m.subarray(v * VERTEX_FLOATS, (v + 1) * VERTEX_FLOATS)
-        const o = (row * wide + v * 3) * 4
-        table.set([f[0]!, f[1]!, f[2]!, f[9]!, f[3]!, f[4]!, f[5]!, f[10]!, f[6]!, f[7]!, f[8]!, 0], o)
-      }
-    })
     this.shapes = texture(gl)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, wide, SHAPES, 0, gl.RGBA, gl.FLOAT, table)
+    this.cut([])
 
     this.pieces = gl.createVertexArray()!
     this.buffer = gl.createBuffer()!
@@ -130,6 +160,24 @@ export class Room {
       gl.vertexAttribDivisor(i, 1)
     }
     gl.bindVertexArray(null)
+  }
+
+  /** Fills the table of shapes: the crystals first, then the panes a pack brings. */
+  cut(panes: readonly Pane[]): void {
+    const { gl } = this
+    const wide = CORNERS * 3
+    const rows = SHAPES + panes.length
+    const table = new Float32Array(wide * rows * 4)
+    for (let row = 0; row < SHAPES; row++) {
+      const m = shardMesh(11 + row * 17)
+      for (let v = 0; v < m.length / VERTEX_FLOATS; v++) {
+        const f = m.subarray(v * VERTEX_FLOATS, (v + 1) * VERTEX_FLOATS)
+        table.set([f[0]!, f[1]!, f[2]!, f[9]!, f[3]!, f[4]!, f[5]!, f[10]!, f[6]!, f[7]!, f[8]!, 0], (row * wide + v * 3) * 4)
+      }
+    }
+    panes.forEach((p, i) => table.set(paneMesh(p, ((i * 0.618) % 1)), (SHAPES + i) * wide * 4))
+    gl.bindTexture(gl.TEXTURE_2D, this.shapes)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, wide, rows, 0, gl.RGBA, gl.FLOAT, table)
   }
 
   eye(p: Program, c: Camera, aspect: number): void {
@@ -218,7 +266,7 @@ export class Room {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer)
     for (let i = 0; i < 3; i++) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FLOATS * 4, from * FLOATS * 4 + i * 16)
     this.crystal.tex('uShapes', 3, this.shapes)
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, this.vertices, to - from)
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, CORNERS, to - from)
     gl.bindVertexArray(null)
   }
 

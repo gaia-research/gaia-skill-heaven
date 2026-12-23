@@ -11,7 +11,8 @@ import type { GL } from './gl'
  *
  * The caller always has a still to fall back on, so nothing here blocks: when a
  * frame is not ready the nearest one is returned, and when decoding is not
- * possible at all the reel says so once and is never asked again.
+ * possible at all the reel says so once and is never asked again. A decoder that
+ * cannot keep up is asked for less: one picture of each group instead of five.
  */
 
 export interface ReelHeader {
@@ -79,11 +80,19 @@ export class Reel {
   private pending = new Set<number>()
   private want: number[] = []
   private shown = -1
+  private at = 0
+  /** how often the decoder fell behind; from the second time on it only gets the first picture of each group */
+  private behind = 0
 
   constructor(private gl: GL, readonly data: ReelData) {}
 
   get frames(): number {
     return this.data.n
+  }
+
+  /** The number of the picture handed out last, which may lag behind the one asked for on a slow machine. */
+  get showing(): number {
+    return this.shown
   }
 
   private open(): VideoDecoder | null {
@@ -113,7 +122,9 @@ export class Reel {
   private keep(f: VideoFrame): void {
     const { gl } = this
     const i = Math.round((f.timestamp * this.data.fps) / 1e6)
-    if (!this.ready.has(i) && this.want.includes(Math.floor(i / this.data.gop)) && !gl.isContextLost()) {
+    // a late picture is still better than the one on screen when it is nearer to the playhead
+    const near = this.shown < 0 || Math.abs(i - this.at) < Math.abs(this.shown - this.at)
+    if (!this.ready.has(i) && (near || this.want.includes(Math.floor(i / this.data.gop))) && !gl.isContextLost()) {
       let t = this.spare.pop()
       if (t) gl.bindTexture(gl.TEXTURE_2D, t)
       else {
@@ -136,7 +147,7 @@ export class Reel {
   private decode(group: number): void {
     const { gop, n, fps, samples } = this.data
     const from = group * gop
-    const to = Math.min(n, from + gop)
+    const to = this.thin ? from + 1 : Math.min(n, from + gop)
     if (this.pending.has(group)) return
     let whole = true
     for (let i = from; i < to; i++) if (!this.ready.has(i)) whole = false
@@ -148,23 +159,33 @@ export class Reel {
       for (let i = from; i < to; i++) {
         d.decode(new EncodedVideoChunk({ type: i === from ? 'key' : 'delta', timestamp: Math.round((i * 1e6) / fps), data: samples[i]! as BufferSource }))
       }
-      d.flush().then(() => this.pending.delete(group), () => this.pending.delete(group))
+      // work that was dropped reports back later; by then the same group may have been asked for again
+      const over = () => d === this.decoder && this.pending.delete(group)
+      d.flush().then(over, over)
     } catch {
       this.pending.delete(group)
     }
+  }
+
+  private get thin(): boolean {
+    return this.behind > 1
   }
 
   /** The texture closest to `frame`, or null while nothing is decoded yet. */
   seek(frame: number, dir: 1 | -1 = 1, round = false): WebGLTexture | null {
     if (this.dead) return null
     const { gop, n } = this.data
-    const at = Math.max(0, Math.min(n - 1, Math.round(frame)))
+    const at = (this.at = Math.max(0, Math.min(n - 1, Math.round(frame))))
     const next = groupsWanted(at, dir, this.data, round)
     this.want = next
     const d = this.decoder
-    if (d && d.state === 'configured' && !this.ready.has(at) && !this.pending.has(next[0]!) && d.decodeQueueSize > gop) {
-      // the playhead jumped: drop work nobody will see
-      d.reset()
+    const jumped = !this.pending.has(next[0]!) && !!d && d.decodeQueueSize > gop
+    const slow = !!d && d.decodeQueueSize > gop * 2.5
+    if (d && d.state === 'configured' && !this.ready.has(at) && (jumped || slow)) {
+      // the playhead is somewhere else by now: drop work nobody will see
+      if (slow && !jumped) this.behind += 1
+      this.decoder = null
+      d.close()
       this.open()
     }
     for (const [i, t] of this.ready) {
@@ -176,7 +197,7 @@ export class Reel {
     for (const g of next) this.decode(g)
     let best = -1
     for (const i of this.ready.keys()) if (best < 0 || Math.abs(i - at) < Math.abs(best - at)) best = i
-    if (best < 0 || Math.abs(best - at) > gop * 2) {
+    if (best < 0 || Math.abs(best - at) > gop * (this.thin ? 4 : 2)) {
       this.exact = false
       return null
     }
@@ -197,6 +218,7 @@ export class Reel {
     this.pending.clear()
     this.want = []
     this.shown = -1
+    this.behind = 0
     for (const t of [...this.ready.values(), ...this.spare]) this.gl.deleteTexture(t)
     this.ready.clear()
     this.spare = []
