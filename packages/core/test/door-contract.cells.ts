@@ -35,6 +35,7 @@ export const SESSION_CELLS = [
   "statusline-neutralises-untrusted",
   "concurrent-sessions-isolated",
   "signal-cleans-session",
+  "signal-before-launch",
   "harness-missing-fails-closed",
   "harness-exit-propagates",
   "discovery-failure-refuses",
@@ -55,7 +56,9 @@ export const SESSION_CELL_DOCS: Record<SessionCell, string> = {
   "concurrent-sessions-isolated":
     "two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).",
   "signal-cleans-session":
-    "SIGTERM to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.",
+    "SIGINT, SIGTERM or SIGHUP to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.",
+  "signal-before-launch":
+    "each of those signals, arriving after the session dir exists and before the harness starts, ends the door with 128 + its number: no harness, no session dir.",
   "harness-missing-fails-closed": "with no harness on PATH the door exits non-zero, names it, and leaves no session dir.",
   "harness-exit-propagates": "a harness exit status is returned as is (a signal death is non-zero), with one launch and no retry.",
   "discovery-failure-refuses": "a failing pre-launch skill enumeration refuses the launch; the harness is not started unfiltered.",
@@ -363,27 +366,58 @@ const isolated: Check = async (sb, door) => {
   expect(snapshot(sb.home)).toEqual(before);
 };
 
+const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const;
+
 const signalCleans: Check = async (sb, door) => {
-  const run = start(sb, door, [], { STUB_TERM: "1" }, true);
-  const pid = run.child.pid!;
-  try {
-    await until("the harness to start", () => existsSync(record(sb, door, "ready")));
-    expect(sessionDirs(sb, door)).toHaveLength(1);
-    process.kill(-pid, "SIGTERM");
-    await run.done;
-    await until("the harness to finish shutting down", () => existsSync(record(sb, door, "termed")));
-    if (door.termLeak) {
-      await new Promise((r) => setTimeout(r, 2000));
-      expect(sessionDirs(sb, door), `${door.id} now cleans up on SIGTERM: remove its termLeak entry`).toHaveLength(1);
-    } else {
-      await until("the session dir to be removed", () => sessionDirs(sb, door).length === 0, 10_000);
-    }
-  } finally {
+  for (const [signal] of SIGNALS) {
+    forget(sb);
+    const run = start(sb, door, [], { STUB_TERM: "1" }, true);
+    const pid = run.child.pid!;
     try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // the group has already exited
+      await until(`the harness to start (${signal})`, () => existsSync(record(sb, door, "ready")));
+      expect(sessionDirs(sb, door)).toHaveLength(1);
+      process.kill(-pid, signal);
+      await run.done;
+      await until(`the harness to finish shutting down (${signal})`, () => existsSync(record(sb, door, "termed")));
+      await until(`the session dir to be removed (${signal})`, () => sessionDirs(sb, door).length === 0, 10_000);
+    } finally {
+      try {
+        process.kill(-pid, "SIGKILL");
+      } catch {
+        // the group has already exited
+      }
     }
+  }
+};
+
+// The door signals itself as soon as its session dir exists, which is always before
+// the harness starts, so this does not depend on timing.
+const signalBeforeLaunch: Check = async (sb, door) => {
+  const hook = join(sb.root, "signal-hook.mjs");
+  writeFileSync(
+    hook,
+    `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const real = fs.mkdtempSync;
+fs.mkdtempSync = (prefix, ...rest) => {
+  const dir = real(prefix, ...rest);
+  if (String(prefix).endsWith("/${door.id}-")) {
+    fs.writeFileSync(process.env.STUB_SIGNALLED, dir);
+    process.kill(process.pid, process.env.STUB_SIGNAL);
+  }
+  return dir;
+};
+syncBuiltinESMExports();
+`,
+  );
+  for (const [signal, code] of SIGNALS) {
+    forget(sb);
+    const signalled = record(sb, door, "signalled");
+    const r = await runDoor(sb, door, [], { NODE_OPTIONS: `--import ${hook}`, STUB_SIGNAL: signal, STUB_SIGNALLED: signalled });
+    expect(existsSync(signalled), `${signal} was never sent: ${r.stderr}`).toBe(true);
+    expect(launched(sb, door), `harness started after ${signal}`).toBe(false);
+    expect(r.code, r.stderr).toBe(code);
+    expect(sessionDirs(sb, door)).toEqual([]);
   }
 };
 
@@ -525,6 +559,7 @@ export const sessionChecks: Record<SessionCell, Check> = {
   "statusline-neutralises-untrusted": statuslineNeutralises,
   "concurrent-sessions-isolated": isolated,
   "signal-cleans-session": signalCleans,
+  "signal-before-launch": signalBeforeLaunch,
   "harness-missing-fails-closed": harnessMissing,
   "harness-exit-propagates": exitPropagates,
   "discovery-failure-refuses": discoveryRefuses,

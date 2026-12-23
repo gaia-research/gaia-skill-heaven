@@ -247,8 +247,8 @@ describe.skipIf(process.platform === "win32")("door behavioural contract (#33; n
 });
 
 function renderMatrix(): string {
-  const sym = (r: Result | undefined, gap: boolean): string =>
-    !r ? "?" : r.status === "pass" ? (gap ? "GAP" : "pass") : r.status === "fail" ? "FAIL" : "n/a";
+  const sym = (r: Result | undefined): string =>
+    !r ? "?" : r.status === "pass" ? "pass" : r.status === "fail" ? "FAIL" : "n/a";
   const lines: string[] = [
     "# Door behavioural contract matrix",
     "",
@@ -261,14 +261,14 @@ function renderMatrix(): string {
     "structural + dry-run + stubbed-launch evidence. It is **not** an authenticated session and",
     "says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MATRIX.md).",
     "",
-    "`pass` = the behaviour holds. `GAP` = a known defect the cell asserts is still present.",
+    "`pass` = the behaviour holds.",
     "`n/a` = the door does not have the capability; the reason is listed and its absence asserted.",
     "",
     `| Cell | ${DOORS.map((d) => d.id).join(" | ")} |`,
     `|---|${DOORS.map(() => "---").join("|")}|`,
   ];
   for (const cell of CELLS) {
-    lines.push(`| \`${cell}\` | ${DOORS.map((d) => sym(results.get(`${d.id}/${cell}`), cell === "signal-cleans-session" && d.termLeak !== null)).join(" | ")} |`);
+    lines.push(`| \`${cell}\` | ${DOORS.map((d) => sym(results.get(`${d.id}/${cell}`))).join(" | ")} |`);
   }
   lines.push("", "## Not applicable, and why", "");
   for (const d of DOORS) {
@@ -276,10 +276,6 @@ function renderMatrix(): string {
       const r = results.get(`${d.id}/${cell}`);
       if (r?.status === "n/a") lines.push(`- \`${d.id}\` / \`${cell}\`: ${r.reason}`);
     }
-  }
-  lines.push("", "## Known gaps a passing cell asserts", "");
-  for (const d of DOORS) {
-    if (d.termLeak) lines.push(`- \`${d.id}\` / \`signal-cleans-session\`: ${d.termLeak}.`);
   }
   lines.push(
     "",

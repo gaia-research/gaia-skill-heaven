@@ -42,9 +42,6 @@ export interface DoorSpec {
   /** How the harness is pointed into the session dir: the env var to read, and
    * the argv needed for the door to set it (empty = the default launch does). */
   session: { env: string; args: "default" | "curated" | string[] };
-  /** null when a SIGTERM/SIGINT to the process group still removes the session
-   * dir; otherwise the known gap, which the cell asserts is still there. */
-  termLeak: string | null;
   /** user-owned settings files under HOME this harness (or its door) may read */
   userSettings: string[];
   /** null when the door never reads them; otherwise what its refusal must name */
@@ -79,7 +76,6 @@ export const DOORS: DoorSpec[] = [
     commands: { kind: "claude-plugin", absent: {} },
     noStatusline: null,
     session: { env: "CLAUDE_ZERO_PROFILE", args: "default" },
-    termLeak: null,
     userSettings: [".claude/settings.json"],
     settingsRefusal: /settings\.json/,
     missingExit: 127,
@@ -94,7 +90,6 @@ export const DOORS: DoorSpec[] = [
     commands: { kind: "pi-extension", absent: { summon: PI_ABSENT, "skill-heaven": PI_ABSENT, "skill-ultra": PI_ABSENT } },
     noStatusline: NO_STATUSLINE,
     session: { env: "PI_ZERO_PROFILE", args: "default" },
-    termLeak: null,
     userSettings: [".pi/agent/settings.json"],
     settingsRefusal: null,
     missingExit: 127,
@@ -109,7 +104,6 @@ export const DOORS: DoorSpec[] = [
     commands: noDoorSurface("Codex"),
     noStatusline: NO_STATUSLINE,
     session: { env: "CODEX_HOME", args: "default" },
-    termLeak: null,
     userSettings: [".codex/config.toml"],
     settingsRefusal: null,
     // the pre-launch skills/list probe fails first, so this is the door's own refusal
@@ -126,7 +120,6 @@ export const DOORS: DoorSpec[] = [
     noStatusline: NO_STATUSLINE,
     // only the curated rung scopes HERMES_HOME; the floors are flags only
     session: { env: "HERMES_HOME", args: "curated" },
-    termLeak: null,
     userSettings: [".hermes/config.yaml"],
     settingsRefusal: null,
     missingExit: 127,
@@ -141,7 +134,6 @@ export const DOORS: DoorSpec[] = [
     commands: noDoorSurface("Grok"),
     noStatusline: NO_STATUSLINE,
     session: { env: "GROK_HOME", args: "default" },
-    termLeak: null,
     userSettings: [".grok/config.toml"],
     settingsRefusal: null,
     missingExit: 2,
@@ -158,7 +150,6 @@ export const DOORS: DoorSpec[] = [
     noStatusline: NO_STATUSLINE,
     // without --isolate-home the harness is never pointed at the session dir
     session: { env: "HOME", args: ["--isolate-home"] },
-    termLeak: null,
     userSettings: [".gemini/settings.json", ".config/agy/settings.json"],
     settingsRefusal: null,
     missingExit: 127,

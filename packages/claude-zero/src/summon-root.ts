@@ -9,12 +9,14 @@
 //
 // Every answer but a verified match is null, which renders as unknown. In
 // particular "no entry" is not 0: after /clear the id is new while the running
-// server still uses the old one.
+// server still uses the old one. Two running servers for one conversation (the same
+// conversation resumed in a second terminal) are unknown too: nothing on stdin says
+// which of them this statusline belongs to.
 
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 
 const MAX_INDEX_BYTES = 64 * 1024;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
@@ -44,27 +46,41 @@ export function findSummonRoot(sessionId: unknown, tempRoot: string = tmpdir()):
     const entry = readJson(join(index, `${key}.json`), MAX_INDEX_BYTES);
     if (entry?.version !== 1 || !Array.isArray(entry.roots)) return null;
 
-    let newest: { root: string; createdAt: string } | null = null;
-    for (const candidate of entry.roots.slice(0, MAX_ROOTS)) {
-      const createdAt = createdAtOf(candidate, temp, id);
-      if (createdAt !== null && (newest === null || createdAt > newest.createdAt)) newest = { root: candidate as string, createdAt };
-    }
-    return newest?.root ?? null;
+    if (entry.roots.length > MAX_ROOTS) return null;
+    const found = [...new Set(entry.roots)].map((root) => sessionAt(root, temp, id)).filter((s) => s !== null);
+    const running = found.filter((s) => s.running);
+    if (running.length > 1) return null;
+    // With none running, the newest is the one a resume picks up again.
+    const pool = running.length ? running : found;
+    return pool.sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.root ?? null;
   } catch {
     return null;
   }
 }
 
-/** The session's creation time when `root` is a real session dir of ours for `id`, else null. */
-function createdAtOf(root: unknown, temp: string, id: string): string | null {
+/** The session at `root` when it is a real session dir of ours for `id`, else null. */
+function sessionAt(root: unknown, temp: string, id: string): { root: string; createdAt: string; running: boolean } | null {
   try {
     if (typeof root !== "string" || !isAbsolute(root) || !basename(root).startsWith("skill-summon-session-")) return null;
-    if (realpathSync(dirname(root)) !== temp) return null;
+    // Exact, so neither a symlink nor a trailing slash that would follow one gets through.
+    if (realpathSync(root) !== join(temp, basename(root))) return null;
     const stat = lstatSync(root);
     if (!stat.isDirectory() || !owned(stat.uid)) return null;
     const manifest = readJson(join(root, "session.json"), MAX_MANIFEST_BYTES);
-    return manifest?.harnessSessionId === id && typeof manifest.createdAt === "string" ? manifest.createdAt : null;
+    if (manifest?.harnessSessionId !== id || typeof manifest.createdAt !== "string") return null;
+    return { root, createdAt: manifest.createdAt, running: isRunning(manifest.pid) };
   } catch {
     return null;
+  }
+}
+
+/** Only "no such process" means stopped; anything unclear counts as running, which can only make the answer unknown. */
+function isRunning(pid: unknown): boolean {
+  if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0) return true;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== "ESRCH";
   }
 }

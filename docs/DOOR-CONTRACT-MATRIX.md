@@ -9,7 +9,7 @@ recording stub harness on PATH, with a throwaway HOME, config dirs and TMPDIR. T
 structural + dry-run + stubbed-launch evidence. It is **not** an authenticated session and
 says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MATRIX.md).
 
-`pass` = the behaviour holds. `GAP` = a known defect the cell asserts is still present.
+`pass` = the behaviour holds.
 `n/a` = the door does not have the capability; the reason is listed and its absence asserted.
 
 | Cell | claude-zero | pi-zero | codex-zero | hermes-zero | grok-zero | agy-zero |
@@ -28,6 +28,7 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | n/a | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
 | `signal-cleans-session` | pass | pass | pass | pass | pass | pass |
+| `signal-before-launch` | pass | pass | pass | pass | pass | pass |
 | `harness-missing-fails-closed` | pass | pass | pass | pass | pass | pass |
 | `harness-exit-propagates` | pass | pass | pass | pass | pass | pass |
 | `discovery-failure-refuses` | n/a | n/a | pass | n/a | pass | n/a |
@@ -73,9 +74,6 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `agy-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `agy-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
 
-## Known gaps a passing cell asserts
-
-
 ## Cells
 
 - `default-rung-composes`: `--print` with no flags exits 0 and composes `product-floor` (the zero rung).
@@ -91,7 +89,8 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `statusline-from-receipt`: the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.
 - `statusline-neutralises-untrusted`: ANSI, OSC, control and bidi characters in a skill name never reach the statusline.
 - `concurrent-sessions-isolated`: two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).
-- `signal-cleans-session`: SIGTERM to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.
+- `signal-cleans-session`: SIGINT, SIGTERM or SIGHUP to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.
+- `signal-before-launch`: each of those signals, arriving after the session dir exists and before the harness starts, ends the door with 128 + its number: no harness, no session dir.
 - `harness-missing-fails-closed`: with no harness on PATH the door exits non-zero, names it, and leaves no session dir.
 - `harness-exit-propagates`: a harness exit status is returned as is (a signal death is non-zero), with one launch and no retry.
 - `discovery-failure-refuses`: a failing pre-launch skill enumeration refuses the launch; the harness is not started unfiltered.

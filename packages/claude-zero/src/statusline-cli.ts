@@ -76,14 +76,17 @@ function readFileOrReason(path: string, maxBytes?: number): FileRead {
 // A line that does not parse makes the count unknown rather than wrong. A missing log is 0 only when no skill was materialized
 // either; otherwise, and when the log is unreadable or over the size cap, the
 // count is unknown.
-function loadSummonSession(root: string | undefined): SummonSessionFacts {
+//
+// That "0" is only for a root named by SKILL_SUMMON_SESSION. One found through the index had a
+// session.json a moment ago, so a missing one means it is being removed: unknown.
+function loadSummonSession(root: string | undefined, indexed: boolean): SummonSessionFacts {
   if (!root) return { skills: null, summons: null, lastArrival: null };
 
   let skills: number | null = null;
   let lastArrival: string | null = null;
   const manifest = readFileOrReason(join(root, HELL_MANIFEST_FILE));
   if (manifest === "missing") {
-    skills = 0;
+    skills = indexed ? null : 0;
   } else if (typeof manifest === "object") {
     try {
       const parsed: unknown = JSON.parse(manifest.text);
@@ -178,7 +181,8 @@ export function main(): void {
     // Emit nothing so a mis-wired statusline is silent, not noisy/misleading.
     if (!manifest) return;
     const input = parseStatuslineInput(readStdin());
-    const session = loadSummonSession(process.env[SUMMON_SESSION_ENV] ?? findSummonRoot(input?.session_id) ?? undefined);
+    const named = process.env[SUMMON_SESSION_ENV];
+    const session = loadSummonSession(named ?? findSummonRoot(input?.session_id) ?? undefined, named === undefined);
     const line = renderStatusline(manifest, input, session, {
       mode,
       columns: columnsFrom(process.env.COLUMNS),

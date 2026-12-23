@@ -86,9 +86,9 @@ export function makeSandbox(): Sandbox {
       '  n=0; while [ ! -f "$R.release" ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done',
       '  ls "$H" > "$R.$STUB_HOLD.peek"',
       "fi",
-      // A harness that takes a moment to shut down on SIGTERM, as real ones do.
+      // A harness that takes a moment to shut down when signalled, as real ones do.
       'if [ -n "$STUB_TERM" ]; then',
-      `  trap 'sleep 0.7; : > "$R.termed"; exit 0' TERM`,
+      `  trap 'kill $!; sleep 0.7; : > "$R.termed"; exit 0' TERM INT HUP`,
       '  : > "$R.ready"; sleep 30 & wait $!',
       "fi",
       'if [ -n "$STUB_KILL_SELF" ]; then kill -KILL $$; fi',
