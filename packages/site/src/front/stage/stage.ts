@@ -1,9 +1,12 @@
 import type { RungId, SurfaceId } from '../../product'
-import { BLUR_FS, BRIGHT_FS, FIGURE_FS, FIGURE_VS, FINAL_FS, FULL_VS, GLASS_FS, GLASS_VS, GROUND_FS, RIFT_FS, SLASH_FS } from './glsl'
+import { BLUR_FS, BRIGHT_FS, FIGURE_FS, FIGURE_VS, FINAL_FS, FULL_VS, GROUND_FS, RIFT_FS, SLASH_FS } from './glsl'
 import { copy, drop, program, target, texture, upload, type GL, type Program, type Target } from './gl'
-import { Glass, INSTANCE_FLOATS, MAX_SHARDS, VERTEX_FLOATS, shardMesh } from './glass'
-import { approach, clamp, lerp, outQuart, smooth, springStep } from './math'
+import { FLOATS, Glass, PILLARS, fillShot } from './glass'
+import { approach, clamp, cross, lerp, normalize, outQuart, smooth, springStep, sub, type Quat, type Vec3 } from './math'
 import { Reel, type ReelData } from './reel'
+import { MAX_PIECES, Pile, Room, wordPlace, type Air, type Sweep, type Word } from './room'
+import { STAGE, add, dot, lineOf, mixCamera, onto, project, restCamera, rotate, sees, type Camera, type Place } from './space'
+import { edit, playhead, reaches, type Card, type Edit, type GlassTrack, type Take } from './take'
 import type { Move, StageEvents, Still, Tier, View } from './types'
 import { paintWord } from './word'
 import { WORLDS } from './worlds'
@@ -53,6 +56,30 @@ interface Turn {
   /** seconds from the blow to the rest */
   tail: number
   film: Film | null
+  /** the blow opens onto the long take */
+  shoots?: boolean
+  /** the blow is one of a shot: its line follows the camera, and the shot decides what comes next */
+  plane?: { normal: Vec3; through: Vec3 }
+}
+
+/** A piece of the long take, running. */
+interface Shot {
+  edit: Edit
+  /** seconds into the edit */
+  t: number
+  to: SurfaceId
+  rung: RungId
+  /** the world it starts in */
+  first: SurfaceId
+  /** times the speed it was cut for */
+  pace?: number
+}
+
+/** The long take and everything that was filmed for it. */
+interface Footage {
+  take: Take
+  her: Reel | null
+  glass: GlassTrack | null
 }
 
 interface Film {
@@ -86,7 +113,7 @@ interface Relief {
 
 interface Kit {
   ground: Program
-  glass: Program
+  room: Room
   rift: Program
   figure: Program
   slash: Program
@@ -94,15 +121,10 @@ interface Kit {
   blur: Program
   final: Program
   empty: WebGLVertexArrayObject
-  shards: { vao: WebGLVertexArrayObject; count: number; vertices: number; offset: number }[]
-  instances: WebGLBuffer
   words: Map<string, { tex: WebGLTexture; ratio: number }>
 }
 
 interface Targets { base: Target; world: Target; old: Target; scene: Target; front: Target; near: [Target, Target]; far: [Target, Target] }
-
-const SHAPES = 3
-const PER_SHAPE = Math.ceil(MAX_SHARDS / SHAPES)
 
 /** How each world arrives. Hell opens outward, Heaven and Zero close in, Ultra crosses two blades. */
 const ARRIVAL: Record<SurfaceId, { mode: 1 | 2 | 3; angle: number; way: [number, number] }> = {
@@ -129,6 +151,16 @@ export class Stage {
   private cssH = 1
   private dpr = 1
   private glass = new Glass()
+  private pile = new Pile()
+  private footage: Footage | null = null
+  private close: Reel | null = null
+  private closeAt: { from: number; to: number } | null = null
+  private shot: Shot | null = null
+  /** the last picture of a shot, fading over the rest that takes its place */
+  private ghostAt = -10
+  private rings: { x: number; z: number; at: number; weight: number }[] = []
+  private sweeps: { at: number; from: Vec3; normal: Vec3; middle: Vec3; span: number; radius: number; thick: number }[] = []
+  private eyeWas: { p: Vec3; q: Quat } | null = null
   private loaded = new Map<SurfaceId, Loaded>()
   private reliefs = new Map<SurfaceId, Relief>()
   private moves = new Map<string, { reel: Reel; move: Move }>()
@@ -138,7 +170,7 @@ export class Stage {
   private swap: { from: Source; at: number } | null = null
   private held: Source | null = null
   private turn: Turn | null = null
-  private queued: { surface: SurfaceId; rung: RungId } | null = null
+  private queued: { surface: SurfaceId; rung: RungId; how: 'cut' | 'shot' } | null = null
   private view: Required<View>
   private want: Required<View>
   private cam = { zoom: 1, x: 0.5, y: 0.5 }
@@ -149,6 +181,7 @@ export class Stage {
   private aim = { x: 0, y: 0, tx: 0, ty: 0 }
   private lastImpact = -10
   private ringAt = -10
+  private shineAt = -10
   private raf = 0
   private last = 0
   private slow = { n: 0, sum: 0 }
@@ -182,38 +215,9 @@ export class Stage {
     const { gl } = this
     const full = (fs: string) => program(gl, FULL_VS, fs)
     const empty = gl.createVertexArray()!
-    const mesh = gl.createBuffer()!
-    const instances = gl.createBuffer()!
-    const shapes = Array.from({ length: SHAPES }, (_, i) => shardMesh(11 + i * 17))
-    gl.bindBuffer(gl.ARRAY_BUFFER, mesh)
-    gl.bufferData(gl.ARRAY_BUFFER, shapes.reduce((n, s) => n + s.byteLength, 0), gl.STATIC_DRAW)
-    gl.bindBuffer(gl.ARRAY_BUFFER, instances)
-    gl.bufferData(gl.ARRAY_BUFFER, MAX_SHARDS * INSTANCE_FLOATS * 4, gl.DYNAMIC_DRAW)
-    let at = 0
-    const shards = shapes.map((shape, i) => {
-      const vao = gl.createVertexArray()!
-      gl.bindVertexArray(vao)
-      gl.bindBuffer(gl.ARRAY_BUFFER, mesh)
-      gl.bufferSubData(gl.ARRAY_BUFFER, at, shape)
-      const step = VERTEX_FLOATS * 4
-      ;[[0, 3, 0], [1, 3, 12], [2, 3, 24], [3, 2, 36]].forEach(([l, n, o]) => {
-        gl.enableVertexAttribArray(l!)
-        gl.vertexAttribPointer(l!, n!, gl.FLOAT, false, step, at + o!)
-      })
-      gl.bindBuffer(gl.ARRAY_BUFFER, instances)
-      const offset = i * PER_SHAPE * INSTANCE_FLOATS * 4
-      ;[[4, 3, 0], [5, 4, 12], [6, 3, 28]].forEach(([l, n, o]) => {
-        gl.enableVertexAttribArray(l!)
-        gl.vertexAttribPointer(l!, n!, gl.FLOAT, false, INSTANCE_FLOATS * 4, offset + o!)
-        gl.vertexAttribDivisor(l!, 1)
-      })
-      at += shape.byteLength
-      return { vao, count: Math.min(PER_SHAPE, MAX_SHARDS - i * PER_SHAPE), vertices: shape.length / VERTEX_FLOATS, offset: i * PER_SHAPE }
-    })
-    gl.bindVertexArray(null)
     this.kit = {
       ground: full(GROUND_FS),
-      glass: program(gl, GLASS_VS, GLASS_FS),
+      room: new Room(gl, empty),
       rift: full(RIFT_FS),
       figure: program(gl, FIGURE_VS, FIGURE_FS),
       slash: full(SLASH_FS),
@@ -221,8 +225,6 @@ export class Stage {
       blur: full(BLUR_FS),
       final: full(FINAL_FS),
       empty,
-      shards,
-      instances,
       words: new Map(),
     }
     for (const l of this.loaded.values()) {
@@ -235,6 +237,8 @@ export class Stage {
     }
     for (const m of this.moves.values()) m.reel.forget(gl)
     for (const r of this.loops.values()) r.forget(gl)
+    this.footage?.her?.forget(gl)
+    this.close?.forget(gl)
     this.fresh()
     this.held = null
     this.used.clear()
@@ -263,6 +267,8 @@ export class Stage {
     for (const l of [...this.loaded.values(), ...this.reliefs.values()]) this.gl.deleteTexture(l.tex)
     for (const m of this.moves.values()) m.reel.rest()
     for (const r of this.loops.values()) r.rest()
+    this.footage?.her?.rest()
+    this.close?.rest()
     this.loaded.clear()
     this.reliefs.clear()
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
@@ -304,6 +310,86 @@ export class Stage {
     this.loopFrom = this.time
   }
 
+  /** The long take, with her drawings and its glass. */
+  setTake(take: Take, her: ReelData | null, glass: GlassTrack | null): void {
+    this.footage?.her?.rest()
+    this.footage = { take, her: her && new Reel(this.gl, her), glass }
+  }
+
+  /** The close-up a shot can stop the world for. */
+  setClose(data: ReelData, from: number, to: number): void {
+    this.closeAt = { from, to }
+    this.close?.rest()
+    this.close = new Reel(this.gl, data)
+  }
+
+  /** The glass that belongs to a rest, as a loop. */
+  setGlass(surface: SurfaceId, track: GlassTrack): void {
+    this.glass.bring(surface, track)
+    if (surface === this.surface && !this.turn && !this.shot) this.glass.settle(this.glassScene())
+  }
+
+  get canShoot(): boolean {
+    return !!this.footage
+  }
+
+  /** The take from its first drawing to her last rest, with the close-up inside it where there is one; null without footage. */
+  wholeTake(): Edit | null {
+    const file = this.footage?.take.file
+    const end = file?.stations.heaven
+    if (!file || !end || !this.footage?.her) return null
+    const c = this.close && this.closeAt
+    return c
+      ? edit({ of: 'take', from: 0, to: c.from }, { of: 'eye', from: 0, to: this.close!.frames / this.close!.data.fps }, { of: 'take', from: c.to, to: end.t })
+      : edit({ of: 'take', from: 0, to: end.t })
+  }
+
+  /** Seconds into an edit at which the blow of a state lands; past its end when it is not in it. */
+  blowAt(e: Edit, kind: SurfaceId): number {
+    const blow = this.footage?.take.file.events.find((x) => x.kind === kind)
+    const at = blow ? reaches(e, blow.t) : -1
+    return at < 0 ? e.length : at
+  }
+
+  /** How long the shot takes from the blow that opens `to` until she is at rest in it; null when it was not filmed. */
+  private arrival(to: SurfaceId): Edit | null {
+    const file = this.footage?.take.file
+    const blow = file?.events.find((e) => e.kind === to)
+    const rest = file?.stations[to]
+    if (!blow || !rest) return null
+    const from = blow.t + 1e-3
+    // a visitor who asked for a state is not made to wait for all of it
+    const rate = Math.max(1, (rest.t - from) / 1.5)
+    return { clips: [{ of: 'take', from, to: rest.t, rate }], length: (rest.t - from) / rate }
+  }
+
+  /** Runs a piece of the long take. It ends in the rest of `to`; asking for another state interrupts it at any frame. */
+  play(edit: Edit, to: SurfaceId, rung: RungId, first: SurfaceId = this.surface): void {
+    if (!this.footage || this.alone) return this.go(to, rung, 'instant')
+    this.turn = null
+    this.queued = null
+    this.fresh()
+    this.surface = first
+    this.before = first
+    this.eyeWas = null
+    this.sweeps = []
+    this.shot = { edit, t: 0, to, rung, first }
+  }
+
+  /** Ends a shot early without losing it: straight to its last blow, or, past that, quickly to its rest. */
+  hurry(): void {
+    const { shot } = this
+    const last = shot && this.footage?.take.file.events.find((e) => e.kind === shot.to)
+    if (!shot || !last || (this.turn && this.turn.struck < 0)) return
+    if (this.at() < last.t) {
+      this.turn = { to: shot.to, rung: shot.rung, at: this.time, wind: CUT.wind, struck: -1, soft: false, film: null, shoots: true, tail: CUT.settle + 0.3, ...this.aimed(shot.to, null) }
+    } else shot.pace = 2
+  }
+
+  get shooting(): boolean {
+    return !!this.shot
+  }
+
   /** The filmed move between two states, in whichever direction it was shot. */
   private film(from: SurfaceId, to: SurfaceId, rate = 0): Film | null {
     const there = this.moves.get(`${from}-${to}`)
@@ -319,7 +405,7 @@ export class Stage {
     const film = this.film(from, to, 1)
     if (!film) return null
     const { fps } = film.reel.data
-    const [lead, rest] = reaches(film)
+    const [lead, rest] = around(film)
     return { wind: lead / fps, tail: rest / fps }
   }
 
@@ -369,11 +455,13 @@ export class Stage {
    * Take her to a state. A request always wins over the one before it: before
    * the blow lands it only changes where the blow goes; after it, the next
    * blow follows as soon as this one has been read. `rate` plays a filmed move
-   * at that multiple of real speed.
+   * at that multiple of real speed. A `shot` opens onto the part of the long
+   * take that was filmed for the state, where there is one.
    */
-  go(surface: SurfaceId, rung: RungId, how: 'cut' | 'instant' = 'cut', rate = 0): void {
+  go(surface: SurfaceId, rung: RungId, how: 'cut' | 'shot' | 'instant' = 'cut', rate = 0): void {
     if (how === 'instant' || this.alone) {
       this.turn = null
+      this.shot = null
       this.queued = null
       if (surface !== this.surface) this.fresh()
       this.surface = surface
@@ -385,6 +473,17 @@ export class Stage {
       this.events.onRest?.(surface)
       return
     }
+    if (this.shot) {
+      if (surface === this.shot.to) {
+        this.shot.rung = rung
+        if (this.turn && this.turn.struck < 0) this.turn = null
+        return
+      }
+      // a new wish in the middle of a shot: it slows for a breath, and is cut right there
+      this.turn = { to: surface, rung, at: this.turn && this.turn.struck < 0 ? this.turn.at : this.time, wind: CUT.wind, struck: -1, soft: false, film: null, shoots: how === 'shot', tail: CUT.settle + 0.3, ...this.aimed(surface, null) }
+      return
+    }
+    const shoots = how === 'shot' && !!this.arrival(surface)
     const t = this.turn
     if (t && t.struck < 0) {
       // still winding up: turn the same blow towards the new target
@@ -394,11 +493,11 @@ export class Stage {
         this.rung = rung
         return
       }
-      const film = this.film(this.surface, surface)
+      const film = shoots ? null : this.film(this.surface, surface)
       const wind = film ? CUT.filmWind : CUT.wind
       // keep the time already spent winding up, as a share of the new wind-up
       const spent = ((this.time - t.at) / t.wind) * wind
-      Object.assign(t, this.aimed(surface, film), { to: surface, rung, film, wind, at: this.time - spent, tail: film ? CUT.filmTail : CUT.settle + 0.3 })
+      Object.assign(t, this.aimed(surface, film), { to: surface, rung, film, shoots, wind, at: this.time - spent, tail: film ? CUT.filmTail : CUT.settle + 0.3 })
       return
     }
     if (surface === this.surface) {
@@ -408,12 +507,12 @@ export class Stage {
       return
     }
     if (t && this.time - t.struck < 0.2) {
-      this.queued = { surface, rung }
+      this.queued = { surface, rung, how }
       return
     }
-    const film = this.film(this.surface, surface, rate)
+    const film = shoots ? null : this.film(this.surface, surface, rate)
     const { fps } = film?.reel.data ?? { fps: 24 }
-    const [lead, rest] = film ? reaches(film) : [0, 0]
+    const [lead, rest] = film ? around(film) : [0, 0]
     this.turn = {
       to: surface,
       rung,
@@ -421,6 +520,7 @@ export class Stage {
       struck: -1,
       soft: false,
       film,
+      shoots,
       wind: !film ? CUT.wind : film.rate ? lead / fps / film.rate : CUT.filmWind,
       tail: !film ? CUT.settle + 0.3 : film.rate ? rest / fps / film.rate + CUT.filmHold : CUT.filmTail,
       ...this.aimed(surface, film),
@@ -622,7 +722,7 @@ export class Stage {
   private glassScene() {
     const l = this.loaded.get(this.surface)
     const f = l ? this.point(l.still.focus, this.box(this.view)) : ([0, 0] as [number, number])
-    return { t: this.time, aspect: this.aspect, focus: f }
+    return { t: this.time, aspect: this.aspect, focus: f, camera: this.restCamera(false) }
   }
 
   /* ---------------------------------------------------------------- time */
@@ -648,15 +748,16 @@ export class Stage {
     this.aim.y = lerp(this.aim.y, this.aim.ty, approach(3.2, dt))
     this.rush *= Math.exp(-3.4 * dt)
     this.fall += (0.11 + this.rush) * dt
+    this.roll(dt)
 
     const t = this.turn
     if (t && t.struck < 0 && now - t.at >= t.wind) this.strike(t)
-    if (t && t.struck >= 0) {
+    if (t && t.struck >= 0 && !this.shot) {
       if (this.queued && now - t.struck >= 0.2) {
         const q = this.queued
         this.queued = null
         this.turn = null
-        this.go(q.surface, q.rung)
+        this.go(q.surface, q.rung, q.how)
       } else if (now - t.struck > t.tail) {
         this.turn = null
         this.loopFrom = now
@@ -676,7 +777,148 @@ export class Stage {
       this.word = { text, shown: this.word.text ? 0 : this.word.shown }
     }
     this.word.shown = lerp(this.word.shown, text ? 1 : 0, approach(text ? 7 : 5, dt))
-    this.glass.step(dt, this.glassScene())
+    if (!this.shot) this.glass.step(dt, this.glassScene())
+  }
+
+  /* ------------------------------------------------------------- the shot */
+
+  /** Moves the shot on, and strikes every blow it passes. */
+  private roll(dt: number): void {
+    const { shot, footage } = this
+    if (!shot || !footage) return
+    const waiting = this.turn && this.turn.struck < 0
+    const was = playhead(shot.edit, shot.t)
+    shot.t += dt * (waiting ? 0.3 : (shot.pace ?? 1))
+    const is = playhead(shot.edit, shot.t)
+    if (waiting) return
+    // the close-up is decoded before it is needed, and its last light lies over the shot that goes on
+    if (is.of === 'take' && this.close && shot.edit.clips.some((c) => c.of === 'eye') && this.closeAt && is.take > this.closeAt.from - 0.5 && is.take < this.closeAt.from) this.close.warm()
+    if (was.of === 'eye' && is.of === 'take') {
+      if (this.to) copy(this.gl, this.to.front, this.to.old)
+      this.ghostAt = this.time
+    }
+    for (const e of footage.take.file.events) if (e.t > was.take && e.t <= is.take) this.blow(e.kind, e.planes, e.t)
+    if (this.turn && this.time - this.turn.struck > CUT.hold + CUT.open + CUT.impact) this.turn = null
+    if (is.done) this.land()
+  }
+
+  private blow(kind: SurfaceId, planes: readonly (readonly number[])[], at: number): void {
+    const { footage, to, shot } = this
+    if (!footage || !shot) return
+    if (to) copy(this.gl, to.world, to.old)
+    this.ghostAt = -10
+    this.before = this.surface
+    this.surface = kind
+    this.fresh()
+    const hips = footage.take.hips(at)
+    const [nx, ny, nz, d] = planes[0] as unknown as [number, number, number, number]
+    const normal = normalize([nx, ny, nz])
+    // the plane may be written as n.x = d or n.x + d = 0: she always stands next to it
+    const off = [d - dot(normal, hips), -d - dot(normal, hips)].sort((a, b) => Math.abs(a) - Math.abs(b))[0]!
+    const through = add(hips, normal, off)
+    const soft = this.time - this.lastImpact <= CUT.calm
+    if (!soft) this.lastImpact = this.time
+    this.turn = {
+      to: kind, rung: shot.rung, at: this.time, wind: 0, struck: this.time, mode: ARRIVAL[kind].mode, cut: [0, 0, 0], way: ARRIVAL[kind].way,
+      soft, tail: 1e3, film: null, plane: { normal, through },
+    }
+    this.ringAt = this.time
+    this.shineAt = this.time
+    this.ripple(hips[0], hips[2], 1)
+    this.trails(kind, planes, at)
+    this.events.onStrike?.(kind)
+  }
+
+  private ripple(x: number, z: number, weight: number): void {
+    this.rings = [{ x, z, at: this.time, weight }, ...this.rings].slice(0, 3)
+  }
+
+  /** The light her blades leave: read off the path of each point through the plane of its cut. */
+  private trails(kind: SurfaceId, planes: readonly (readonly number[])[], at: number): void {
+    const { take } = this.footage!
+    planes.forEach((p, i) => {
+      const normal = normalize([p[0]!, p[1]!, p[2]!])
+      const middle = take.hips(at)
+      const flat = (v: Vec3): Vec3 => add(v, normal, -dot(v, normal))
+      let turned = 0
+      let far = 1.2
+      let from: Vec3 | null = null
+      let last: Vec3 | null = null
+      for (let t = at - 0.2; t <= at + 0.24; t += 1 / 120) {
+        const b = take.blade(i ? 'L' : 'R', t)
+        if (!b) break
+        const arm = flat(sub(b.tip, middle))
+        const r = Math.hypot(...arm)
+        if (r < 0.3) continue
+        const v = normalize(arm)
+        far = Math.max(far, r)
+        if (last) turned += Math.atan2(dot(cross(last, v), normal), dot(last, v))
+        from ??= v
+        last = v
+      }
+      const side = Math.abs(normal[1]) < 0.9 ? ([0, 1, 0] as Vec3) : ([0, 0, 1] as Vec3)
+      from ??= normalize(cross(normal, side))
+      if (Math.abs(turned) < 1.2) turned = kind === 'hell' ? -Math.PI * 2 : -3.4
+      const long = clamp(Math.abs(turned) * 1.12, 2.4, Math.PI * 2 - 0.02) * Math.sign(turned)
+      const level = kind === 'hell' ? this.turn!.plane!.through : add(middle, [0, 1, 0], 0.25)
+      this.sweeps.push({ at: this.time, from, normal, middle: level, span: long, radius: far * (kind === 'hell' ? 1.5 : 1.35), thick: kind === 'hell' ? 0.3 : 0.42 })
+    })
+  }
+
+  /** The end of a shot: the painted rest takes over from the last drawing, in the same place. */
+  private land(): void {
+    const s = this.shot!
+    if (this.to) copy(this.gl, this.to.front, this.to.old)
+    this.ghostAt = this.time
+    this.shot = null
+    this.turn = null
+    this.sweeps = []
+    this.fresh()
+    if (this.surface !== s.to) this.before = this.surface
+    this.surface = s.to
+    this.rung = s.rung
+    this.view = { ...this.want }
+    this.look(1)
+    this.loopFrom = this.time
+    this.glass.go(s.to, s.rung)
+    this.glass.settle(this.glassScene())
+    this.word = { text: this.want.word, shown: this.want.word ? 1 : 0 }
+    this.events.onRest?.(s.to)
+  }
+
+  /** How far the end of the shot has begun to become the page's own framing: 0 not at all, 1 there. */
+  private landing(): number {
+    const end = this.shot && this.footage?.take.file.stations[this.shot.to]
+    return end ? smooth(end.t - 1.05, end.t, this.at()) : 0
+  }
+
+  /** Where the camera is right now, wherever the picture comes from. */
+  private camera(): Camera {
+    const { shot, footage } = this
+    if (!shot || !footage) return this.restCamera(true)
+    const { take } = footage
+    const at = playhead(shot.edit, shot.t).take
+    const c = take.camera(at, this.aspect)
+    // the last stretch hands the lens over to the framing of the page
+    const k = this.landing()
+    if (k <= 0) return c
+    const r = this.restCamera(false, shot.to)
+    return { ...mixCamera(c, { ...c, s: r.s, x: r.x, y: r.y }, k) }
+  }
+
+  /** Her stage and the camera in front of it. `alive` lets the pointer and the time walk it about. */
+  private restCamera(alive: boolean, surface = this.surface): Camera {
+    const kept = this.cam
+    if (surface !== this.surface || !alive) this.cam = this.lens(surface)
+    const box = this.box(alive ? this.view : this.want)
+    this.cam = kept
+    const now = this.time
+    const calm = surface === 'zero' ? 0.35 : 1
+    // it moves against the lean of her relief, so near glass and near folds travel together
+    const sway: Vec3 = alive
+      ? [-this.aim.x * 0.085 - Math.sin(now * 0.43) * 0.03 * calm, this.aim.y * 0.05 + Math.cos(now * 0.31) * 0.016 * calm + clamp(this.rush * 0.02, -0.06, 0.06), Math.sin(now * 0.23) * 0.02 * calm]
+      : [0, 0, 0]
+    return restCamera(box, STAGE.eye[surface], [0, 0, 0, 0], sway)
   }
 
   /** The next picture replaces the last one outright: they belong to different worlds. */
@@ -699,11 +941,33 @@ export class Stage {
     }
     this.rung = t.rung
     this.glass.go(t.to, t.rung)
+    this.ghostAt = -10
     if (this.time - this.lastImpact > CUT.calm) this.lastImpact = this.time
     else t.soft = true
     this.ringAt = this.time
+    this.shineAt = this.time
     if (this.want.word) this.word = { text: this.want.word, shown: 1 }
     this.events.onStrike?.(t.to)
+    this.shot = null
+    // the blow a visitor asked for opens onto the take that was filmed for it
+    const arrival = this.arrival(t.to)
+    if (arrival && t.shoots) this.lead(arrival, t)
+  }
+
+  /** From the blow straight into the long take, up to the rest of the state. */
+  private lead(edit: Edit, t: Turn): void {
+    const { take } = this.footage!
+    const blow = take.file.events.find((e) => e.kind === t.to)!
+    this.shot = { edit, t: 0, to: t.to, rung: t.rung, first: t.to }
+    this.eyeWas = null
+    this.sweeps = []
+    const hips = take.hips(blow.t)
+    const [nx, ny, nz] = blow.planes[0] as unknown as Vec3
+    if (!this.hand || this.time - this.hand.at >= 0.9) t.plane = { normal: normalize([nx, ny, nz]), through: hips }
+    else t.plane = undefined
+    t.tail = 1e3
+    this.ripple(hips[0], hips[2], 1)
+    this.trails(t.to, blow.planes, blow.t)
   }
 
   /* ------------------------------------------------------------- picture */
@@ -722,10 +986,104 @@ export class Stage {
     const v = this.view
     const box = this.box(v)
     const l = this.loaded.get(this.surface)
-    const light = l ? this.point(l.still.face, box) : ([box[0], box[1] + 0.3] as [number, number])
+    let light = l ? this.point(l.still.face, box) : ([box[0], box[1] + 0.3] as [number, number])
     const base = l?.still.ground ? this.point([0.5, l.still.ground], box)[1]! : -2
 
-    /* ground, word, far glass */
+    const eye = this.camera()
+    if (this.shot) {
+      const h = project(eye, add(this.footage!.take.hips(this.at()), [0, 1, 0], 0.4))
+      light = [h[0], h[1]]
+    }
+    if (t?.plane && struck >= 0) t.cut = lineOf(eye, t.plane.normal, t.plane.through)
+    if (this.shot) this.roomScene(eye, struck, opening, open)
+    else this.flatScene(eye, light, base, box, struck, opening, open)
+
+    /* near glass, or the close-up that covers it all */
+    const head = this.shot && playhead(this.shot.edit, this.shot.t)
+    if (head?.of === 'eye' && this.close) this.closeUp(this.close, head.at)
+    else {
+      copy(gl, to.scene, to.front)
+      this.shards(to.front, to.scene, eye, light, true)
+    }
+
+    /* bloom */
+    gl.disable(gl.BLEND)
+    this.filter(kit.bright, to.front, to.near[0], 1.2, 1.2)
+    this.filter(kit.blur, to.near[0], to.near[1], 1, 0)
+    this.filter(kit.blur, to.near[1], to.near[0], 0, 1)
+    this.filter(kit.blur, to.near[0], to.far[0], 1.6, 0)
+    this.filter(kit.blur, to.far[0], to.far[1], 0, 1.6)
+    this.filter(kit.blur, to.far[1], to.far[0], 1.6, 0)
+
+    /* the last pass */
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.viewport(0, 0, this.w, this.h)
+    const f = kit.final
+    f.use()
+    const hit = t && struck >= 0 && !t.soft ? Math.exp(-struck * 9) : 0
+    const shake = Math.min(0.0085, 0.0085 * hit)
+    f.f('uAspect', A)
+    f.f('uTime', now)
+    f.f('uRes', this.w, this.h)
+    f.f('uBloom', W.bloom)
+    f.f('uWater', this.shot ? 0 : W.water * (t && struck >= 0 && opening < 1 ? smooth(0.75, 1, opening) : 1))
+    f.f('uBase', base)
+    f.f('uRing', Math.min(9, now - this.ringAt))
+    f.f('uImpact', t && struck >= 0 && !t.soft && struck < CUT.impact ? 1 : 0)
+    f.f('uShake', Math.sin(struck * 97) * shake, Math.cos(struck * 83) * shake)
+    f.f('uGrain', this.tier === 'low' ? 0 : 0.022)
+    // a shot fills the whole picture; the ground for the type comes back as it lands
+    const type = this.shot ? this.landing() : 1
+    f.f('uScrim', Math.max(v.scrim * type, this.tideAt))
+    f.f('uScrimFade', v.scrimFade * type)
+    f.f('uScrimTop', v.scrimTop)
+    f.f('uShade', Math.abs(v.shade) > 1.5 ? 1 + (v.shade - 1) * type : v.shade * type)
+    f.f('uShadeTo', v.shadeTo)
+    f.fv('uGround', 3, W.ground)
+    f.fv('uPaper', 3, paper(this.surface))
+    f.fv('uPaperOld', 3, paper(this.before))
+    f.i('uMode', t && struck >= 0 && opening < 1 ? t.mode : 0)
+    f.f('uOpen', open)
+    f.f('uReach', t ? reach(t.cut, t.mode, A) : 1)
+    f.fv('uCut', 3, t ? t.cut : [box[0], base, 0])
+    const way = this.way
+    if (way) {
+      const k = clamp((now - way.at) / (way.out ? CUT.leave : CUT.arrive))
+      f.f('uDoor', way.out ? Math.max(0.0001, k * k * (3 - 2 * k)) : Math.max(0.0001, 1 - outQuart(k)))
+      f.f('uDoorReach', reach(way.cut, 1, A))
+      f.fv('uDoorCut', 3, way.cut)
+      f.fv('uDoorInk', 3, way.ink)
+    } else f.f('uDoor', 0)
+    const line = this.trace
+    const drawn = !line ? 0 : line.let < 0 ? 1 : 1 - smooth(0, 0.34, now - line.let)
+    if (line && drawn <= 0) this.trace = null
+    f.f('uTrace', drawn)
+    if (line) f.f('uTraceAt', ...line.from, ...line.to)
+    f.f('uTraceDark', W.invert)
+    f.f('uSide', W.invert)
+    f.fv('uDoorLight', 3, W.invert ? W.glass[2].map((c) => 1 - c) : W.glass[2])
+    const ghost = 1 - smooth(0, 0.42, now - this.ghostAt)
+    f.f('uGhost', ghost)
+    f.tex('uGhostPic', 3, ghost > 0 ? to.old.tex : null)
+    f.tex('uPic', 0, to.front.tex)
+    f.tex('uNear', 1, to.near[0].tex)
+    f.tex('uFar', 2, to.far[0].tex)
+    this.full()
+  }
+
+  /* ----------------------------------------------------------- two scenes */
+
+  private at(): number {
+    return this.shot ? playhead(this.shot.edit, this.shot.t).take : 0
+  }
+
+  /** A rest: the ground is a flat picture behind her, the glass hangs in the room. */
+  private flatScene(eye: Camera, light: readonly [number, number], base: number, box: [number, number, number, number], struck: number, opening: number, open: number): void {
+    const { gl, kit, turn: t, time: now } = this
+    const to = this.to!
+    const W = WORLDS[this.surface]
+    const A = this.aspect
+    const v = this.view
     gl.disable(gl.BLEND)
     this.into(to.base)
     const g = kit.ground
@@ -763,11 +1121,20 @@ export class Stage {
     this.full()
 
     copy(gl, to.base, to.world)
-    gl.bindBuffer(gl.ARRAY_BUFFER, kit.instances)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.glass.data)
-    this.shards(to.world, to.base, light, false)
+    this.heap(this.glass.data, this.glass.count, eye, STAGE.distance)
+    this.shards(to.world, to.base, eye, light, false)
 
-    /* the cut opens one world through the other */
+    this.parting(struck, opening, open)
+    this.figure(to.scene, struck, box, W.invert)
+    if (t && struck >= 0 && struck < 0.5 && !t.film) this.slash(t, struck, W.glass[2])
+  }
+
+  /** The cut opens one world through the other. */
+  private parting(struck: number, opening: number, open: number): void {
+    const { gl, kit, turn: t } = this
+    const to = this.to!
+    const W = WORLDS[this.surface]
+    const A = this.aspect
     gl.disable(gl.BLEND)
     this.into(to.scene)
     const r = kit.rift
@@ -783,73 +1150,179 @@ export class Stage {
     r.tex('uNew', 0, to.world.tex)
     r.tex('uOld', 1, to.old.tex)
     this.full()
+  }
 
-    this.figure(to.scene, struck, box, W.invert)
-    if (t && struck >= 0 && struck < 0.5 && !t.film) this.slash(t, struck, W.glass[2])
+  /** The shot: one camera in one room, with her drawing standing in it as a card. */
+  private roomScene(eye: Camera, struck: number, opening: number, open: number): void {
+    const { gl, kit, turn: t, time: now } = this
+    const { room } = kit
+    const to = this.to!
+    const { take, her, glass } = this.footage!
+    const shot = this.shot!
+    const W = WORLDS[this.surface]
+    const A = this.aspect
+    const at = this.at()
+    const hips = take.hips(at)
+    const body = add(hips, [0, 1, 0], 0.45)
+    const middle = sees(eye, hips)[2]
+    const px = 2 / this.h
 
-    /* near glass */
-    copy(gl, to.scene, to.front)
-    this.shards(to.front, to.scene, light, true)
-
-    /* bloom */
+    /* air, letters, water */
     gl.disable(gl.BLEND)
-    this.filter(kit.bright, to.front, to.near[0], 1.2, 1.2)
-    this.filter(kit.blur, to.near[0], to.near[1], 1, 0)
-    this.filter(kit.blur, to.near[1], to.near[0], 0, 1)
-    this.filter(kit.blur, to.near[0], to.far[0], 1.6, 0)
-    this.filter(kit.blur, to.far[0], to.far[1], 0, 1.6)
-    this.filter(kit.blur, to.far[1], to.far[0], 1.6, 0)
+    this.into(to.base)
+    const drawing = her && !her.dead ? her.seek(take.drawing(at), 1) : null
+    if (her && drawing) this.used.set(her, now)
+    const card = take.card(at)
+    const air: Air = { ground: W.ground, key: W.key, glow: W.glow, shafts: W.shafts, invert: W.invert, water: 1, ink: W.word, deep: W.wordDeep, floor: W.wordFloor }
+    const rings = this.rings.map((r) => [r.x, r.z, now - r.at, r.weight])
+    room.paint(eye, A, px, now, air, body, this.words(shot), rings, drawing && her ? { card, tex: drawing, split: her.data.split, matte: her.data.matte } : null)
 
-    /* the last pass */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-    gl.viewport(0, 0, this.w, this.h)
-    const f = kit.final
-    f.use()
-    const hit = t && struck >= 0 && !t.soft ? Math.exp(-struck * 9) : 0
-    const shake = Math.min(0.0085, 0.0085 * hit)
-    f.f('uAspect', A)
-    f.f('uTime', now)
-    f.f('uRes', this.w, this.h)
-    f.f('uBloom', W.bloom)
-    f.f('uWater', W.water * (t && struck >= 0 && opening < 1 ? smooth(0.75, 1, opening) : 1))
-    f.f('uBase', base)
-    f.f('uRing', Math.min(9, now - this.ringAt))
-    f.f('uImpact', t && struck >= 0 && !t.soft && struck < CUT.impact ? 1 : 0)
-    f.f('uShake', Math.sin(struck * 97) * shake, Math.cos(struck * 83) * shake)
-    f.f('uGrain', this.tier === 'low' ? 0 : 0.022)
-    f.f('uScrim', Math.max(v.scrim, this.tideAt))
-    f.f('uScrimFade', v.scrimFade)
-    f.f('uScrimTop', v.scrimTop)
-    f.f('uShade', v.shade)
-    f.f('uShadeTo', v.shadeTo)
-    f.fv('uGround', 3, W.ground)
-    f.fv('uPaper', 3, paper(this.surface))
-    f.fv('uPaperOld', 3, paper(this.before))
-    f.i('uMode', t && struck >= 0 && opening < 1 ? t.mode : 0)
-    f.f('uOpen', open)
-    f.f('uReach', t ? reach(t.cut, t.mode, A) : 1)
-    f.fv('uCut', 3, t ? t.cut : [box[0], base, 0])
-    const way = this.way
-    if (way) {
-      const k = clamp((now - way.at) / (way.out ? CUT.leave : CUT.arrive))
-      f.f('uDoor', way.out ? Math.max(0.0001, k * k * (3 - 2 * k)) : Math.max(0.0001, 1 - outQuart(k)))
-      f.f('uDoorReach', reach(way.cut, 1, A))
-      f.fv('uDoorCut', 3, way.cut)
-      f.fv('uDoorInk', 3, way.ink)
-    } else f.f('uDoor', 0)
-    const line = this.trace
-    const drawn = !line ? 0 : line.let < 0 ? 1 : 1 - smooth(0, 0.34, now - line.let)
-    if (line && drawn <= 0) this.trace = null
-    f.f('uTrace', drawn)
-    if (line) f.f('uTraceAt', ...line.from, ...line.to)
-    f.f('uTraceDark', W.invert)
-    f.f('uSide', W.invert)
-    f.fv('uDoorLight', 3, W.invert ? W.glass[2].map((c) => 1 - c) : W.glass[2])
-    f.tex('uPic', 0, to.front.tex)
-    f.tex('uNear', 1, to.near[0].tex)
-    f.tex('uFar', 2, to.far[0].tex)
+    /* light hanging in the air, then the glass behind her */
+    copy(gl, to.base, to.world)
+    this.into(to.world)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
+    const many = this.tier === 'high' ? 420 : this.tier === 'mid' ? 260 : 140
+    room.streaks(eye, this.eyeWas ?? eye, A, px, this.fall * 2.2, 0.02 + W.streaks * 0.05, this.surface === 'zero' ? 0.5 : 0.85, W.key, many)
+    // the pillars never move, so they are written once and the pieces of the shot after them
+    this.pile.raw.set(PILLARS)
+    const n = PILLARS.length / FLOATS + (glass ? fillShot(glass, at, this.pile.raw.subarray(PILLARS.length)) : 0)
+    this.pile.count = n
+    this.heap(null, n, eye, middle)
+    this.shards(to.world, to.base, eye, light2(eye, body), false, true)
+    this.shards(to.world, to.base, eye, light2(eye, body), false)
+
+    this.parting(struck, opening, open)
+
+    /* her, between the two halves of every arc of light */
+    this.arcs(to.scene, eye, middle, 1)
+    if (drawing && her) this.stand(to.scene, eye, card, drawing, her, W.invert, struck)
+    this.arcs(to.scene, eye, middle, -1)
+    this.eyeWas = { p: eye.p, q: eye.q }
+    void t
+  }
+
+  /** A close-up over the whole picture. It ends in light, and that light is still there when the shot goes on. */
+  private closeUp(reel: Reel, at: number): void {
+    const { gl, kit } = this
+    const to = this.to!
+    const { w, h, split, fps } = reel.data
+    const tex = reel.seek(at * fps, 1)
+    this.used.set(reel, this.time)
+    if (!tex) return copy(gl, to.scene, to.front)
+    const shape = w / (h * split) / this.aspect
+    gl.disable(gl.BLEND)
+    this.into(to.front)
+    const p = kit.room.insert
+    p.use()
+    // it fills any screen; a tall one keeps the middle, where the eye is
+    p.f('uFit', Math.min(1, 1 / shape), Math.min(1, shape), 0.5, 0.5)
+    p.f('uSplit', split)
+    p.f('uShare', 1)
+    p.f('uInvert', 0)
+    p.f('uWhite', smooth(reel.frames - 5, reel.frames - 1, at * fps))
+    p.tex('uTex', 0, tex)
     this.full()
   }
+
+  /** Her drawing, standing in the room. */
+  private stand(into: Target, eye: Camera, card: Card, tex: WebGLTexture, her: Reel, invert: number, struck: number): void {
+    const { gl, kit } = this
+    this.into(into)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
+    const p = kit.room.card
+    p.use()
+    kit.room.eye(p, eye, this.aspect)
+    kit.room.stand(p, card)
+    p.f('uTime', this.time)
+    p.f('uShare', 1)
+    p.i('uAtlas', 1)
+    p.f('uAtlasSplit', her.data.split)
+    p.f('uAtlasMatte', her.data.matte[0], her.data.matte[1])
+    p.f('uPre', 0)
+    p.f('uShape', 0)
+    p.f('uInvert', invert)
+    p.f('uFlash', struck >= 0 ? 0.22 * Math.exp(-struck * 16) : 0)
+    p.tex('uRelief', 1, null)
+    this.between(p, true)
+    p.tex('uTex', 0, tex)
+    gl.bindVertexArray(kit.empty)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+  }
+
+  /** The half of every arc that lies behind her (1) or in front of her (-1). */
+  private arcs(into: Target, eye: Camera, middle: number, side: 1 | -1): void {
+    const now = this.time
+    this.sweeps = this.sweeps.filter((s) => now - s.at < 0.75)
+    if (!this.sweeps.length) return
+    const { gl, kit } = this
+    const p = kit.room.sweep
+    const W = WORLDS[this.surface]
+    this.into(into)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
+    p.use()
+    kit.room.eye(p, eye, this.aspect)
+    p.fv('uEdge', 3, W.glass[2])
+    p.f('uPx', 2 / this.h)
+    p.f('uDeep', middle)
+    p.f('uSide', side)
+    for (const s of this.sweeps) {
+      const age = now - s.at
+      const w: Sweep = { at: s.middle, normal: s.normal, from: s.from, span: s.span, head: 0.3 + outQuart(age / 0.13) * 1.25, fade: 1 - smooth(0.2, 0.75, age), thick: s.thick * (1 - 0.8 * smooth(0.05, 0.6, age)), radius: s.radius * (1 + 0.22 * smooth(0, 0.7, age)) }
+      p.fv('uAt', 3, w.at)
+      p.fv('uN', 3, w.normal)
+      p.fv('uFrom', 3, w.from)
+      p.f('uSpan', w.span)
+      p.f('uHead', w.head)
+      p.f('uFade', w.fade)
+      p.f('uThick', w.thick)
+      p.f('uRadius', w.radius)
+      this.full()
+    }
+  }
+
+  /** The word of the world the shot is in. At the end it stands exactly where the page will write it. */
+  private words(shot: Shot): Word[] {
+    const { take } = this.footage!
+    const surface = this.surface
+    const text = `Skill ${surface.toUpperCase()}`
+    const art = this.wordArt(text)
+    const rest = take.file.stations[surface]
+    const v = this.want
+    const A = this.aspect
+    const hh = Math.min((v.wordW * A) / art.ratio, v.wordH)
+    const box: [number, number, number, number] = [(v.wordX * 2 - 1) * A, 1 - v.wordBase * 2 + hh, hh * art.ratio, hh]
+    let place: { at: Place; half: number; high: number }
+    if (rest) {
+      const r = this.restCamera(false, surface)
+      const c: Camera = { ...r, p: onto(rest.stage, [0, STAGE.eye[surface], STAGE.distance]), q: [0, Math.sin(rest.stage[3] / 2), 0, Math.cos(rest.stage[3] / 2)] }
+      place = wordPlace(c, box, STAGE.distance + 5.2, rest.stage[3])
+    } else {
+      // where nothing was painted, the letters stand in the water, across from where the shot first settles
+      const c = take.camera(1.1, A)
+      const ahead = rotate(c.q, [0, 0, -1])
+      const yaw = Math.atan2(-ahead[0], -ahead[2])
+      const hips = take.hips(1.1)
+      const high = 3.1
+      place = { at: [hips[0] - Math.sin(yaw) * 6, 0, hips[2] - Math.cos(yaw) * 6, yaw], half: (high * art.ratio) / 2, high }
+    }
+    void shot
+    return [{ tex: art.tex, px: this.tier === 'low' ? 1024 : 2048, ...place, on: 1 }]
+  }
+
+  /** Sorts the glass once for both sides of her. */
+  private heap(data: Float32Array | null, n: number, eye: Camera, middle: number): void {
+    if (data) {
+      this.pile.count = Math.min(n, MAX_PIECES)
+      this.pile.raw.set(data.subarray(0, this.pile.count * FLOATS))
+    }
+    this.run = this.pile.sort(eye, middle)
+    this.kit.room.hand(this.run.data, this.run.all)
+  }
+
+  private run: { data: Float32Array; far: number; all: number } = { data: new Float32Array(0), far: 0, all: 0 }
 
   /** What she looks like right now: the move, the living rest, or the still. */
   private source(): Source | null {
@@ -1048,52 +1521,44 @@ export class Stage {
     if (t.mode === 3) draw(-a, 1)
   }
 
-  private shards(into: Target, from: Target, light: readonly number[], front: boolean): void {
-    if (this.rung === 'zero' && this.surface === 'zero' && !this.turn) return
+  /** The light that passes through the glass: with every blow, and now and then while she rests. How much, and where its front stands. */
+  private shine(): [number, number] {
+    const wide = this.aspect + 1
+    const blow = this.time - this.shineAt
+    if (blow < 1.1) return [1 - smooth(0.7, 1.1, blow), lerp(-wide, wide, blow / 0.95)]
+    const rest = (this.time - this.shineAt) % 11
+    return rest > 7.5 && rest < 10 && !this.shot ? [0.55 * smooth(7.5, 8, rest) * (1 - smooth(9.4, 10, rest)), lerp(-wide, wide, (rest - 7.5) / 2.4)] : [0, 9]
+  }
+
+  /** The glass on one side of her, or, with `mirror`, all of it as the water shows it. */
+  private shards(into: Target, from: Target, eye: Camera, light: readonly number[], front: boolean, mirror = false): void {
+    const { far, all } = this.run
+    if (mirror ? !all : front ? all <= far : far <= 0) return
     const { gl, kit } = this
     const W = WORLDS[this.surface]
     this.into(into)
     gl.enable(gl.BLEND)
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE)
-    const p = kit.glass
+    gl.enable(gl.CULL_FACE)
+    gl.cullFace(mirror ? gl.FRONT : gl.BACK)
+    const p = kit.room.crystal
     p.use()
+    kit.room.eye(p, eye, this.aspect)
     // the far glass belongs to its own world and is cut with it; the near glass hangs in front of both
     this.between(p, front)
-    p.f('uAspect', this.aspect)
+    p.f('uMirror', mirror ? 1 : 0)
+    p.f('uSea', this.shot ? 1 : 0)
+    p.f('uFog', this.shot ? 1 : 0)
+    p.f('uFocus', this.shot ? sees(eye, this.footage!.take.hips(this.at()))[2] : STAGE.distance)
     p.f('uRes', this.w, this.h)
     p.f('uTime', this.time)
     p.f('uInvert', W.invert)
-    p.f('uSpark', 1)
+    p.f('uShine', ...this.shine())
     p.f('uLight', light[0]!, light[1]!)
     p.fv('uGlass', 3, W.glass.flat())
     p.tex('uPic', 0, from.tex)
-    // each shape owns a run of instances; the side of her they are on is decided per shard
-    const split = this.sides(front)
-    kit.shards.forEach((s, i) => {
-      const n = split.counts[i]!
-      if (!n) return
-      gl.bindVertexArray(s.vao)
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, s.vertices, n)
-    })
-    gl.bindVertexArray(null)
-  }
-
-  private packed = new Float32Array(MAX_SHARDS * INSTANCE_FLOATS)
-  private sides(front: boolean): { counts: number[] } {
-    const counts = Array.from({ length: SHAPES }, () => 0)
-    const src = this.glass.data
-    this.glass.shards.forEach((s, i) => {
-      if (s.front !== front || src[i * INSTANCE_FLOATS + 7]! < 0.003) return
-      const shape = i % SHAPES
-      const slot = shape * PER_SHAPE + counts[shape]!
-      if (counts[shape]! >= PER_SHAPE) return
-      this.packed.set(src.subarray(i * INSTANCE_FLOATS, (i + 1) * INSTANCE_FLOATS), slot * INSTANCE_FLOATS)
-      counts[shape]! += 1
-    })
-    const { gl } = this
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.kit.instances)
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.packed)
-    return { counts }
+    kit.room.draw(front && !mirror ? far : 0, front || mirror ? all : far)
+    gl.disable(gl.CULL_FACE)
   }
 
   private filter(p: Program, from: Target, to: Target, sx: number, sy: number): void {
@@ -1116,7 +1581,7 @@ export class Stage {
 }
 
 /** Frames before and after the blow, in the direction it is played. */
-function reaches(film: Pick<Film, 'contact' | 'dir' | 'span'>): [number, number] {
+function around(film: Pick<Film, 'contact' | 'dir' | 'span'>): [number, number] {
   const [a, b] = film.span
   return film.dir > 0 ? [film.contact - a, b - film.contact] : [b - film.contact, film.contact - a]
 }
@@ -1131,7 +1596,7 @@ export function filmFrame(
   t: { wind: number; tail: number },
   film: { contact: number; dir: 1 | -1; rate: number; span: readonly [number, number] },
 ): number {
-  const [lead, rest] = reaches(film)
+  const [lead, rest] = around(film)
   let p: number
   if (k < t.wind) p = lead * ((film.rate ? k / t.wind : Math.pow(k / t.wind, 1.35)) - 1)
   else {
@@ -1175,6 +1640,11 @@ export function parted(since: number, mode = 1): number {
   }
   if (since < CUT.hold) return 0.004 + 0.02 * (since / CUT.hold)
   return lerp(0.024, 1, 1 - Math.pow(1 - clamp((since - CUT.hold) / CUT.open), 3))
+}
+
+const light2 = (c: Camera, p: Vec3): [number, number] => {
+  const q = project(c, p)
+  return [q[0], q[1]]
 }
 
 function full(v: View): Required<View> {

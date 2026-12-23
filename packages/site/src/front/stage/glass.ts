@@ -3,6 +3,8 @@ import {
   approach, axisAngle, clamp, cross, lerp, mixQuat, mulQuat, normalize, seeded, smooth, sub,
   type Quat, type Vec3,
 } from './math'
+import { STAGE, about, onto, rotate, type Camera, type Place } from './space'
+import type { GlassTrack } from './take'
 
 /**
  * The glass. Canon: Lucy's wings are separate floating shards, never a solid
@@ -11,8 +13,8 @@ import {
  * a number, because a rung never does.
  */
 
-/** Most shards alive at once, on any rung. */
-export const MAX_SHARDS = 60
+/** Most shards of a rest alive at once, on any rung. */
+export const MAX_SHARDS = 180
 
 /** How much glass each rung puts in the air. */
 export const SHARDS_AT: Record<RungId, number> = {
@@ -75,8 +77,8 @@ export function shardMesh(seed: number): Float32Array {
 
 /* ------------------------------------------------------------------ motion */
 
-/** Floats per instance: position 3, turn 4, size 1, seed 1, soft 1. */
-export const INSTANCE_FLOATS = 10
+/** Floats per crystal: position 3, shape 1, turn 4, length, width, seed, tint. */
+export const FLOATS = 12
 
 interface Shard {
   angle: number
@@ -93,9 +95,11 @@ interface Shard {
 }
 
 interface Pose {
-  p: [number, number, number]
+  p: Vec3
   q: Quat
+  /** length and width */
   s: number
+  w: number
 }
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5))
@@ -124,6 +128,8 @@ const along = (angle: number): Quat => axisAngle([0, 0, 1], angle - Math.PI / 2)
 export interface GlassScene {
   /** seconds */
   t: number
+  /** the camera of the rest, before it is walked about */
+  camera: Camera
   /** half-width of the picture when its half-height is 1 */
   aspect: number
   /** what the glass gathers around, in picture units */
@@ -132,8 +138,18 @@ export interface GlassScene {
   since?: number
 }
 
-/** Where a shard belongs in each world. */
-export function poseIn(surface: SurfaceId, s: Shard, i: number, { t, aspect, focus, since = 1e3 }: GlassScene): Pose {
+interface Flat { p: readonly [number, number, number]; q: Quat; s: number }
+
+/** From a place in the picture, with a depth, to the room behind it. */
+function stood(f: Flat, c: Camera): Pose {
+  const d = STAGE.distance * (1 - f.p[2] * 0.32)
+  const k = d / c.s
+  const v = rotate(c.q, [(f.p[0] - c.x) * k, (f.p[1] - c.y) * k, -d])
+  return { p: [c.p[0] + v[0], c.p[1] + v[1], c.p[2] + v[2]], q: mulQuat(c.q, f.q), s: f.s * k, w: f.s * k }
+}
+
+/** Where a shard belongs in each world, for a pack that brings no glass of its own. */
+export function poseIn(surface: SurfaceId, s: Shard, i: number, { t, aspect, focus, since = 1e3 }: GlassScene): Flat {
   const wide = Math.min(1.35, Math.max(0.62, aspect * 0.92))
   if (s.lens && surface !== 'zero') {
     const side = s.phase > 0.5 ? 1 : -1
@@ -188,6 +204,9 @@ export function poseIn(surface: SurfaceId, s: Shard, i: number, { t, aspect, foc
   }
 }
 
+/** How much of a world's own glass each rung shows. */
+const SHARE_AT: Record<RungId, number> = { zero: 0, low: 0.62, med: 1, high: 0.6, xhigh: 0.8, max: 1, ultra: 1 }
+
 /**
  * Moves every shard from wherever it is to where the current world wants it.
  * A change of world can arrive at any time: the present pose is always the
@@ -200,49 +219,139 @@ export class Glass {
   private from: Pose[]
   private live: number[]
   private surface: SurfaceId = 'zero'
+  private rung: RungId = 'zero'
   private since = 1e3
-  private target = 0
+  private started = 0
+  private tracks = new Map<SurfaceId, GlassTrack>()
+  private one = new Float32Array(9)
 
   constructor(count = MAX_SHARDS) {
     this.shards = makeShards(count)
-    this.data = new Float32Array(count * INSTANCE_FLOATS)
-    this.now = this.shards.map(() => ({ p: [0, -2, 0], q: [0, 0, 0, 1], s: 0 }))
+    this.data = new Float32Array(count * FLOATS)
+    this.now = this.shards.map(() => ({ p: [0, -1, 0], q: [0, 0, 0, 1], s: 0, w: 0 }))
     this.from = this.now.map((p) => ({ ...p }))
     this.live = this.shards.map(() => 0)
   }
 
+  get count(): number {
+    return this.shards.length
+  }
+
+  /** The glass that was made for a world, as a loop. */
+  bring(surface: SurfaceId, track: GlassTrack): void {
+    this.tracks.set(surface, track)
+  }
+
   go(surface: SurfaceId, rung: RungId): void {
-    this.target = SHARDS_AT[rung]
+    this.rung = rung
     if (surface === this.surface) return
     this.surface = surface
     this.since = 0
-    this.from = this.now.map((p) => ({ p: [...p.p], q: p.q, s: p.s }))
+    this.started = -1
+    this.from = this.now.map((p) => ({ ...p }))
   }
 
   /** Jump straight to the settled picture. */
   settle(scene: GlassScene): void {
     this.since = 1e3
-    this.live = this.shards.map((_, i) => (i < this.target ? 1 : 0))
+    this.started = scene.t
+    this.live = this.shards.map((_, i) => this.wanted(i))
     this.step(0, scene)
+  }
+
+  private wanted(i: number): number {
+    const track = this.tracks.get(this.surface)
+    if (!track) return i < SHARDS_AT[this.rung] || (this.shards[i]!.lens && this.surface !== 'zero') ? 1 : 0
+    if (i >= track.count) return 0
+    // her wings are always whole; the glass around them follows the line
+    return track.head.pieces[i]!.group === 'wing' || i < track.count * SHARE_AT[this.rung] ? 1 : 0
   }
 
   step(dt: number, scene: GlassScene): void {
     this.since += dt
+    if (this.started < 0) this.started = scene.t
     const ease = approach(5, dt)
+    const track = this.tracks.get(this.surface)
+    const settled = this.since > 2
     this.shards.forEach((s, i) => {
-      const live = (this.live[i] = lerp(this.live[i]!, i < this.target || s.lens && this.target > 0 ? 1 : 0, ease))
-      const want = poseIn(this.surface, s, i, { ...scene, since: this.since })
-      const from = this.from[i]!
-      // nearest to the cut moves first
-      const wait = 0.05 + 0.16 * Math.min(1, Math.hypot(from.p[0], from.p[1]) / 1.8)
-      const pace = this.surface === 'hell' ? 2.1 : this.surface === 'ultra' ? 1.7 : 1.15
-      const k = clamp((this.since - wait) * pace)
-      const b = 1 - Math.pow(1 - k, 4)
+      const live = (this.live[i] = lerp(this.live[i]!, this.wanted(i), ease))
+      let want: Pose
+      let shape = i % 3
+      let seed = s.seed
+      let tint = 0
+      if (track) {
+        const here = i < track.count
+        if (here) {
+          track.read(i, scene.t - this.started, this.one, 0, true)
+          const piece = track.head.pieces[i]!
+          shape = piece.shape
+          seed = piece.seed
+          tint = piece.tint
+        }
+        const o = this.one
+        want = here ? { p: [o[0]!, o[1]!, o[2]!], q: [o[3]!, o[4]!, o[5]!, o[6]!], s: o[7]!, w: o[8]! } : { ...this.now[i]!, s: 0, w: 0 }
+      } else want = stood(poseIn(this.surface, s, i, { ...scene, since: this.since }), scene.camera)
       const pose = this.now[i]!
-      for (let a = 0; a < 3; a++) pose.p[a] = lerp(from.p[a]!, want.p[a]!, b)
-      pose.q = b >= 1 ? want.q : mixQuat(from.q, want.q, b)
-      pose.s = lerp(from.s, want.s * live, b)
-      this.data.set([...pose.p, ...pose.q, pose.s, s.seed, s.lens ? 1 : 0], i * INSTANCE_FLOATS)
+      if (settled) {
+        pose.p = want.p
+        pose.q = want.q
+        pose.s = want.s * live
+        pose.w = want.w * live
+      } else {
+        const from = this.from[i]!
+        // nearest to the cut moves first
+        const wait = 0.05 + 0.16 * Math.min(1, Math.hypot(from.p[0], from.p[1] - 1.15) / 1.4)
+        const pace = this.surface === 'hell' ? 2.1 : this.surface === 'ultra' ? 1.7 : 1.15
+        const k = clamp((this.since - wait) * pace)
+        const b = 1 - Math.pow(1 - k, 4)
+        pose.p = [lerp(from.p[0], want.p[0], b), lerp(from.p[1], want.p[1], b), lerp(from.p[2], want.p[2], b)]
+        pose.q = b >= 1 ? want.q : mixQuat(from.q, want.q, b)
+        pose.s = lerp(from.s, want.s * live, b)
+        pose.w = lerp(from.w, want.w * live, b)
+      }
+      const at = i * FLOATS
+      this.data.set(pose.p, at)
+      this.data[at + 3] = shape
+      this.data.set(pose.q, at + 4)
+      this.data[at + 8] = pose.s
+      this.data[at + 9] = pose.w
+      this.data[at + 10] = seed
+      this.data[at + 11] = tint
     })
   }
+}
+
+/** Glass that stands in the water all round her, so that a flying camera has something to fly past. */
+export const PILLARS: Float32Array = (() => {
+  const rnd = seeded(23)
+  const out: number[] = []
+  for (let i = 0; i < 46; i++) {
+    const a = i * GOLDEN + rnd() * 0.5
+    const far = 7.5 + rnd() * 15
+    const x = Math.sin(a) * far
+    const z = Math.cos(a) * far
+    const tall = 0.7 + Math.pow(rnd(), 1.6) * 3.6 * (0.5 + far / 18)
+    // the letters stand on this side
+    if (z < -3 && Math.abs(x) < 6.5) continue
+    const q = mulQuat(about(rnd() * 6), mulQuat(axisAngle([1, 0, 0], (rnd() - 0.5) * 0.34), axisAngle([0, 0, 1], (rnd() - 0.5) * 0.34)))
+    out.push(x, tall * 0.55, z, i % 3, ...q, tall, tall * (0.34 + rnd() * 0.3), rnd(), 0.94)
+  }
+  return new Float32Array(out)
+})()
+
+/** Every crystal of a shot at `t`, standing where the shot was filmed. Returns how many were written. */
+export function fillShot(track: GlassTrack, t: number, out: Float32Array, one = new Float32Array(9)): number {
+  const n = Math.min(track.count, Math.floor(out.length / FLOATS))
+  for (let i = 0; i < n; i++) {
+    track.read(i, t, one)
+    const { shape, seed } = track.head.pieces[i]!
+    const at = i * FLOATS
+    out.set([one[0]!, one[1]!, one[2]!, shape, one[3]!, one[4]!, one[5]!, one[6]!, one[7]!, one[8]!, seed, track.tint(i, t)], at)
+  }
+  return n
+}
+
+/** The same crystal, standing somewhere else in the room. */
+export function moved(at: Place, p: Pose): Pose {
+  return { ...p, p: onto(at, p.p), q: mulQuat(about(at[3]), p.q) }
 }

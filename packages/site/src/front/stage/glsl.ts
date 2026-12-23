@@ -23,6 +23,15 @@ float noise(vec2 p){
 }
 `
 
+/** One camera for everything that stands in the room (see space.ts): where it is, how it is turned, and its lens. */
+const ROOM = `
+uniform vec3 uEye, uLens; uniform vec4 uTurn; uniform float uAspect;
+vec3 turn(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+vec3 sees(vec3 p){ vec3 v = turn(vec4(-uTurn.xyz, uTurn.w), p - uEye); return vec3(v.xy, -v.z); }
+vec4 clip(vec3 v){ return vec4((v.xy * uLens.x + uLens.yz * v.z) / vec2(uAspect, 1.), v.z * 1.0015 - .12, v.z); }
+vec3 ray(vec2 p){ return turn(uTurn, normalize(vec3((p - uLens.yz) / uLens.x, -1.))); }
+`
+
 /** Signed distance to the edge of the new world: below zero the new one shows. Shared, so type and picture agree. */
 const PARTING = `
 uniform int uMode; uniform vec3 uCut; uniform float uOpen, uReach;
@@ -96,31 +105,16 @@ void main(){
 }
 `
 
-export const GLASS_VS = `${HEAD}
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec3 aNormal;
-layout(location=2) in vec3 aCorner;
-layout(location=3) in vec2 aInfo;
-layout(location=4) in vec3 iPos;
-layout(location=5) in vec4 iTurn;
-layout(location=6) in vec3 iInfo;
-uniform float uAspect;
-out vec3 vN, vCorner, vAt; out vec2 vRim, vFlat; flat out vec3 vInfo;
-vec3 turn(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
-void main(){
-  vec3 p = turn(iTurn, aPos * iInfo.x) + iPos;
-  float k = 1. / (1. - p.z * .32);
-  vN = turn(iTurn, aNormal); vCorner = aCorner; vRim = vec2(aInfo.y, aPos.y); vAt = vec3(p.xy * k, p.z); vFlat = p.xy * k;
-  vInfo = vec3(aInfo.x, iInfo.y, iInfo.z);
-  gl_Position = vec4(p.xy * k / vec2(uAspect, 1.), 0., iInfo.x < .002 ? -1. : 1.);
-}
-`
-
-/** Cut crystal: every facet is one flat decision between shadow, colour and white-hot. */
+/**
+ * Clear crystal. It shows what lies behind it, bent; its edges are hairlines and only a few pieces own a facet with a
+ * colour of the prism. It shines when light is sent through it (uShine: how much, and where the front stands), and at
+ * no other time. Black glass (vTint) is the crowd's.
+ */
 export const GLASS_FS = `${HEAD}${PARTING}
-in vec2 vFlat; uniform vec2 uWorlds;
-in vec3 vN, vCorner, vAt; in vec2 vRim; flat in vec3 vInfo; out vec4 o;
-uniform sampler2D uPic; uniform vec2 uRes, uLight; uniform vec3 uGlass[5]; uniform float uTime, uInvert, uSpark;
+in vec2 vFlat; in float vHigh, vFar; uniform vec2 uWorlds; uniform float uMirror, uFog, uSea;
+in vec3 vN, vCorner, vAt; in vec2 vRim; flat in vec3 vInfo; in float vTint; out vec4 o;
+uniform sampler2D uPic; uniform vec2 uRes, uLight, uShine; uniform vec3 uGlass[5]; uniform float uTime, uInvert;
+vec3 prism(float x){ return .5 + .5 * cos(6.2831 * (vec3(0., .33, .67) + x)); }
 void main(){
   vec3 n = normalize(vN); if (n.z < 0.) n = -n;
   vec2 at = gl_FragCoord.xy / uRes;
@@ -129,20 +123,38 @@ void main(){
   vec3 through = vec3(texture(uPic, at + bend * .86).r, seen.g, texture(uPic, at + bend * 1.16).b);
   if (abs(seen.a - uInvert) > .5) through = 1. - through;
   vec3 l = normalize(vec3(uLight - vAt.xy, .55));
-  float e = dot(n, l) * .5 + .5;
-  float t = e * .72 + (vInfo.x - .5) * .74 + .16 + .1 * vRim.y + .05 * sin(uTime * .7 + vInfo.x * 40. + vInfo.y * 9.);
-  float fw = fwidth(t) + .03;
-  vec3 c = mix(through * .72 + uGlass[0], through * .4 + uGlass[1] * .72, ss(.38 - fw, .38 + fw, t));
-  c = mix(c, through * .22 + uGlass[2] * .86, ss(.6 - fw, .6 + fw, t));
-  c = mix(c, uGlass[3], ss(.75 - fw, .75 + fw, t) * .92);
-  c = mix(c, uGlass[4] * 1.15, ss(.87 - fw, .87 + fw, t));
-  c *= .84 + .3 * vRim.y * n.y + .12 * n.x;
-  // the cut edges catch the light
+  float e = dot(n, l) * .5 + .5, graze = 1. - n.z, own = vInfo.y, facet = vInfo.x;
   vec3 b = vCorner / max(fwidth(vCorner), 1e-4);
-  float edge = 1. - ss(.4, 1.5, min(b.x, min(b.y, b.z)));
-  c += mix(uGlass[2], uGlass[4], .6) * edge * (.16 + .42 * e) * uSpark;
+  float edge = 1. - ss(.4, 1.5, min(b.x, min(b.y, b.z))), outline = 1. - ss(0., 2.4, vRim.x / max(fwidth(vRim.x), 1e-4));
+  vec3 pale = mix(vec3(1.), uGlass[3], .45);
+
+  // clear: a little dimmer inside, a little brighter where a facet turns away
+  vec3 c = through * (.88 + .1 * e) + pale * (.018 + .055 * graze * graze + .03 * ss(.62, .8, e + (facet - .5) * .5));
+  c += pale * (edge * (.035 + .09 * graze) + outline * .16);
+  // the accent: one facet or two, on one piece in five
+  float has = step(.8, fract(own * 7.31 + .11)) * step(.62, fract(facet * 5.7 + own * 3.));
+  vec3 hue = mix(prism(facet * 1.7 + own * 2.3 + dot(n.xy, vec2(.35, .5)) + uTime * .02), uGlass[2], .3);
+  c = mix(c, c * .55 + hue * .5, has * .62);
+  // light passing through: it catches facet by facet, and splits at the cut
+  float front = dot(vFlat, vec2(.86, .5)) - uShine.y + (own - .5) * .5;
+  float pass = uShine.x * exp(-front * front * 5.5);
+  float catches = ss(.5, .86, e + (facet - .5) * .7);
+  c += pass * (mix(pale, hue, .35) * catches * .75 + (edge * .5 + outline * .55) * mix(pale, hue, .25));
+
+  if (vTint > .003) {
+    // black glass: almost nothing comes through, and the edge turned to her light burns
+    float lit = ss(.74, .98, e + (facet - .5) * .3);
+    vec3 dark = through * .2 + uGlass[0] * .4 + uGlass[1] * (.04 + .1 * ss(.35, .85, e)) + mix(uGlass[2], vec3(1.), .55) * lit * lit * .42;
+    dark += mix(uGlass[2], vec3(1.), .6) * max(edge * .32, outline) * (.06 + .8 * ss(.5, .95, e));
+    c = mix(c, dark, vTint);
+  }
+  // far things stand in the light that lies between them and the lens
+  c = mix(c, texture(uPic, at).rgb, uFog * (1. - exp(-max(vFar - 4., 0.) * .055)));
   float soft = vInfo.z;
   float a = mix(ss(0., fwidth(vRim.x) * 1.4 + .001, vRim.x), ss(0., .9, vRim.x) * .62, soft);
+  // it stands in the water: nothing of it is seen below the surface but its picture
+  if (uSea > .5) a *= ss(-.004, .004, vHigh);
+  if (uMirror > .5) a *= .5 * exp(-vHigh * .22);
   c = min(c, 1.);
   float behind = parting(vFlat) < 0. ? uWorlds.x : uWorlds.y;
   if (abs(behind - uInvert) > .5) c = 1. - c;
@@ -336,7 +348,7 @@ void main(){
 /** Water, bloom, impact, inversion, grain. The only pass that knows about Hell. */
 export const FINAL_FS = `${HEAD}${NOISE}${PARTING}
 in vec2 vUv; out vec4 o;
-uniform sampler2D uPic, uNear, uFar;
+uniform sampler2D uPic, uNear, uFar, uGhostPic; uniform float uGhost;
 uniform float uAspect, uTime, uBloom, uWater, uBase, uImpact, uGrain, uRing, uScrim, uScrimFade, uScrimTop, uShade, uShadeTo; uniform vec2 uShake, uRes; uniform vec3 uGround, uPaper, uPaperOld;
 uniform float uDoor, uDoorReach; uniform vec3 uDoorCut, uDoorInk, uDoorLight;
 uniform float uTrace, uTraceDark, uSide; uniform vec4 uTraceAt;
@@ -355,6 +367,8 @@ void main(){
     vec3 deep = uGround * .75;
     c = vec4(mix(texture(uPic, uv).rgb, deep + mirror.rgb * keep + vec3(.02, .05, .06) * max(0., wave), uWater), mirror.a);
   } else c = texture(uPic, uv);
+  // the last picture of a shot lies over the rest that takes its place, and goes
+  if (uGhost > .003) c = mix(c, texture(uGhostPic, uv), uGhost);
   vec3 b = texture(uNear, uv).rgb * .62 + texture(uFar, uv).rgb * .75;
   // glow is measured on the side of the inversion this world is painted on; across the cut it would light her twice
   b *= uBloom * (1. - .8 * ss(.3, .7, abs(c.a - uSide)));
@@ -406,5 +420,200 @@ void main(){
     c.rgb += (exp(-k * 260.) + uDoorLight * exp(-abs(d) * 22.) * .6) * ss(1., .7, uDoor);
   }
   o = vec4(c.rgb, 1.);
+}
+`
+
+/* -------------------------------------------------------------- the room */
+
+/**
+ * The room the shot is filmed in: black still water, air that holds her light,
+ * and letters the size of buildings. Everything is hit by one ray per pixel,
+ * so the camera may stand and look anywhere above the water.
+ */
+export const WORLD_FS = `${HEAD}${NOISE}${ROOM}
+in vec2 vUv; out vec4 o;
+uniform float uTime, uGlow, uShafts, uInvert, uWater, uPx;
+uniform vec3 uGround, uKey, uBody, uWordInk, uWordDeep; uniform float uWordFloor;
+uniform sampler2D uWordA, uWordB; uniform vec4 uWordAt[2], uWordSize[2];
+uniform sampler2D uCard; uniform vec3 uCardAt, uCardU, uCardV; uniform float uCardOn, uCardSplit; uniform vec2 uCardMatte;
+uniform vec4 uRings[3];
+vec3 letters(vec3 from, vec3 d, vec3 c){
+  for (int i = 0; i < 2; i++) {
+    float on = uWordSize[i].w; if (on < .004) continue;
+    vec3 n = vec3(sin(uWordAt[i].w), 0., cos(uWordAt[i].w)), side = vec3(n.z, 0., -n.x);
+    float facing = -dot(d, n), t = dot(uWordAt[i].xyz - from, n) / min(dot(d, n), -1e-4);
+    if (facing < .02 || t < 0.) continue;
+    vec3 q = from + d * t; vec3 r = q - uWordAt[i].xyz;
+    float x = dot(r, side), y = r.y;
+    vec2 uv = vec2(x / uWordSize[i].x * .5 + .5, 1. - y / uWordSize[i].y);
+    if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) continue;
+    float lod = log2(max(1., t * uPx / uLens.x * uWordSize[i].z / facing));
+    float a = (i == 0 ? textureLod(uWordA, uv, lod) : textureLod(uWordB, uv, lod)).r * on * ss(.02, .3, facing);
+    // they rise out of her light into the dark
+    vec3 b = q - uBody; float lit = exp(-dot(b, b) * .016), up = clamp(y / uWordSize[i].y, 0., 1.);
+    lit *= mix(1.25, .42, ss(.1, 1., up)) * (.86 + .22 * noise(vec2(x * 1.7, y * .6 + uTime * .05)));
+    vec3 ink = mix(uWordDeep, uWordInk, ss(.12, .7, lit));
+    c = mix(c, ink * (uWordFloor + (1. - uWordFloor) * min(1., lit * 1.45)), a);
+  }
+  return c;
+}
+/** The light in the air round her, gathered along a ray until it meets something. */
+vec3 haze(vec3 from, vec3 d, float end){
+  vec3 b = uBody - from; float along = clamp(dot(b, d), 0., end); vec3 off = b - d * along; float h = dot(off, off);
+  return uKey * uGlow * (.5 * exp(-h * .8) + .3 * exp(-sqrt(h) * .62));
+}
+vec3 air(vec3 from, vec3 d){
+  vec3 c = uGround; float low = exp(-abs(d.y) * 5.5);
+  // columns of light standing far out on the water, all the way round
+  vec2 round = normalize(d.xz + 1e-5);
+  float wide = noise(round * 2.3 + vec2(4., uTime * .04)), thin = noise(round * 11. + vec2(uTime * .05, 9.)), fine = noise(round * 39. + 5.);
+  float col = wide * wide * (thin * thin * 1.5 + .5 * fine * thin);
+  c += uKey * uShafts * col * mix(.5, 1.5, low) * ss(1.1, .0, abs(d.y));
+  // the far edge of the water keeps a breath of light
+  c += uKey * (.2 * low * low + .22 * exp(-abs(d.y) * 60.)) * (.35 + .65 * wide);
+  return letters(from, d, c);
+}
+vec4 card(vec3 from, vec3 d){
+  if (uCardOn < .5) return vec4(0.);
+  vec3 n = cross(uCardU, uCardV); float t = dot(uCardAt - from, n) / dot(d, n);
+  if (t < 0.) return vec4(0.);
+  vec3 q = from + d * t - uCardAt;
+  vec2 uv = vec2(dot(q, uCardU) / dot(uCardU, uCardU), -dot(q, uCardV) / dot(uCardV, uCardV)) * .5 + .5;
+  if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) return vec4(0.);
+  vec3 c = textureLod(uCard, vec2(uv.x, uv.y * uCardSplit), 0.).rgb;
+  float a = textureLod(uCard, vec2(uv.x * uCardMatte.x, uCardSplit + uv.y * uCardMatte.y), 0.).r;
+  return vec4(c, a);
+}
+void main(){
+  vec2 p = (vUv * 2. - 1.) * vec2(uAspect, 1.);
+  vec3 d = ray(p), c = air(uEye, d); float t = 1e3;
+  if (uWater > .001 && d.y < 0.) {
+    t = uEye.y / max(-d.y, 1e-4); vec3 at = uEye + d * t;
+    // still, but alive: long slow swells and the rings of every blow
+    vec2 w = at.xz; float calm = exp(-t * .06);
+    vec2 slope = vec2(noise(w * vec2(.8, 2.6) + uTime * .21) - .5, noise(w * vec2(1.1, 3.1) - uTime * .17 + 7.) - .5) * .05 * calm;
+    slope += (vec2(noise(w * 6.3 + uTime * .5), noise(w * 6.1 - uTime * .43 + 3.)) - .5) * .02 * calm;
+    float crest = 0.;
+    for (int i = 0; i < 3; i++) {
+      vec2 r = w - uRings[i].xy; float l = length(r), age = uRings[i].z;
+      float wave = sin(l * 9. - age * 26.) * exp(-abs(l - age * 3.) * 2.1) * exp(-age * 1.1) * uRings[i].w;
+      slope += r / max(l, .05) * wave * .13; crest += max(0., wave);
+    }
+    vec3 n = normalize(vec3(slope.x, 1., slope.y)), r = reflect(d, n); r.y = abs(r.y) + .001;
+    float glance = pow(1. - clamp(-d.y, 0., 1.), 3.);
+    vec3 m = air(at, r) + haze(at, r, 1e3) * .8; vec4 her = card(at, r);
+    m = mix(m, her.rgb, her.a);
+    vec3 deep = uGround * .7 + m * mix(.3, .92, glance) + uKey * crest * .6 * calm;
+    // glitter where the swell turns towards her light
+    vec3 to = normalize(uBody - at); float g = max(dot(r, to), 0.);
+    float spark = ss(.72, .9, noise(w * vec2(9., 21.) + vec2(uTime * .6, -uTime * .35))) * pow(g, 24.) * calm;
+    deep += mix(uKey, vec3(1.), .5) * spark * .9;
+    c = mix(c, mix(deep, c, 1. - exp(-t * .022)), uWater);
+  }
+  c += haze(uEye, d, t);
+  o = vec4(c, uInvert);
+}
+`
+
+/** Light hanging in the air. Each streak is as long as the lens moved past it, so speed draws itself. */
+export const RAIN_VS = `${HEAD}${ROOM}
+uniform vec3 uEyeWas; uniform vec4 uTurnWas; uniform float uFall, uPx, uAmount, uRise; out vec3 vIt;
+vec3 rnd(float n){ return fract(sin(vec3(n * 12.9898, n * 78.233 + 4., n * 37.719 + 9.)) * 43758.5453); }
+void main(){
+  float id = float(gl_InstanceID); vec3 h = rnd(id + 1.), box = vec3(13., 8., 13.);
+  float speed = uRise * (.35 + h.x * h.x * 1.5);
+  vec3 p = h * box; p.y += uFall * (.35 + h.x * h.x * 1.5);
+  p = mod(p - uEye + box * .5, box) - box * .5 + uEye;
+  vec3 now = sees(p), v = turn(vec4(-uTurnWas.xyz, uTurnWas.w), p - vec3(0., speed, 0.) - uEyeWas), was = vec3(v.xy, -v.z);
+  was.z = max(was.z, .12);
+  vec2 a = now.xy * uLens.x / max(now.z, .12), b = was.xy * uLens.x / was.z, along = b - a; float l = length(along);
+  along = l > 1e-4 ? along / l : vec2(0., 1.);
+  float wide = uPx * mix(1.1, 3.2, exp(-now.z * .5)), k = float(gl_VertexID >> 1), s = float(gl_VertexID & 1) * 2. - 1.;
+  l = min(max(l, wide * 2.), 1.1);
+  vec2 q = a + along * l * k + vec2(-along.y, along.x) * s * wide + uLens.yz;
+  vec3 rel = abs(p - uEye) / box; float edge = max(rel.x, max(rel.y, rel.z));
+  float show = step(h.z, uAmount) * step(.16, now.z) * step(0., p.y) * (1. - ss(.36, .5, edge)) * exp(-now.z * .12);
+  vIt = vec3(k, s, show * (.35 + .65 * h.y) * min(1., .3 + wide * 9. / (l + .02)));
+  gl_Position = show < .004 ? vec4(2., 2., 2., 1.) : vec4(q / vec2(uAspect, 1.), 0., 1.);
+}
+`
+export const RAIN_FS = `${HEAD}
+in vec3 vIt; out vec4 o; uniform vec3 uKey;
+void main(){ float a = (1. - vIt.x) * (1. - abs(vIt.y)) * vIt.z; o = vec4(mix(uKey, vec3(1.), .55) * a, 0.); }
+`
+
+/**
+ * A crystal in the room. Its facets are cut as on the page (GLASS_FS). All shapes lie in one table, so every
+ * piece of glass can be drawn in one go, the furthest first.
+ */
+export const CRYSTAL_VS = `${HEAD}${ROOM}
+layout(location=0) in vec4 iPlace;
+layout(location=1) in vec4 iTurn;
+layout(location=2) in vec4 iInfo;
+uniform highp sampler2D uShapes; uniform float uFocus, uMirror; out float vHigh, vFar;
+out vec3 vN, vCorner, vAt; out vec2 vRim, vFlat; flat out vec3 vInfo; out float vTint;
+void main(){
+  int row = int(iPlace.w + .5), at = gl_VertexID * 3;
+  vec4 a = texelFetch(uShapes, ivec2(at, row), 0), b = texelFetch(uShapes, ivec2(at + 1, row), 0), c = texelFetch(uShapes, ivec2(at + 2, row), 0);
+  vec3 size = vec3(iInfo.y, iInfo.x, iInfo.y), side = vec3(1., mix(1., -1., uMirror), 1.);
+  // in the water it stands on its head
+  vec3 w = turn(iTurn, a.xyz * size) + iPlace.xyz; vHigh = w.y;
+  vec3 v = sees(w * side);
+  vN = turn(vec4(-uTurn.xyz, uTurn.w), side * turn(iTurn, normalize(b.xyz / max(size, vec3(1e-4)))));
+  vCorner = c.xyz; vRim = vec2(b.w, a.y); vTint = iInfo.w;
+  vFlat = v.xy * uLens.x / max(v.z, .02) + uLens.yz; vAt = vec3(vFlat, 0.);
+  // what passes close to the lens is out of its focus
+  float mid = sees(iPlace.xyz).z; vFar = v.z;
+  vInfo = vec3(a.w, iInfo.z, clamp((uFocus / max(mid, .05) - 2.1) * .45, 0., 1.));
+  gl_Position = iInfo.x < .001 ? vec4(2., 2., 2., 1.) : clip(v);
+}
+`
+
+/** The path of a blow: light lying in the plane the blade went through. It is seen from wherever the camera is. */
+export const SWEEP_FS = `${HEAD}${ROOM}${PARTING}
+in vec2 vUv; out vec4 o;
+uniform vec3 uAt, uN, uFrom, uEdge; uniform float uSpan, uHead, uFade, uThick, uRadius, uPx, uDeep, uSide; uniform vec2 uWorlds; uniform float uInvert;
+void main(){
+  vec2 p = (vUv * 2. - 1.) * vec2(uAspect, 1.); vec3 d = ray(p);
+  float k = dot(d, uN), t = dot(uAt - uEye, uN) / (abs(k) < 1e-4 ? 1e-4 : k);
+  if (t < .05) { o = vec4(0.); return; }
+  vec3 q = uEye + d * t - uAt;
+  float depth = -turn(vec4(-uTurn.xyz, uTurn.w), q + uAt - uEye).z;
+  if ((depth - uDeep) * uSide < 0.) { o = vec4(0.); return; }
+  float x = dot(q, uFrom), y = dot(q, cross(uN, uFrom)), r = length(q);
+  float a = mod(atan(y, x) * sign(uSpan) + 6.28318, 6.28318) / abs(uSpan);
+  float on = step(a, min(uHead, 1.)) * ss(uHead - .9, uHead - .05, a);
+  // an arc seen from its own level still has the width of a line
+  float px = t * uPx / uLens.x / max(abs(k), .03), th = max(uThick * sin(3.14159 * clamp(a, 0., 1.)) + .004, px * 1.6);
+  float e = r - uRadius; vec3 s = vec3(e + th * .12, e, e - th * .12);
+  vec3 f = max(vec3(0.), 1. - abs(s + th * .5) / th);
+  vec3 c = f * f * (3. - 2. * f) * on;
+  float core = ss(.5, 1., 1. - abs(e + th * .18) / (th * .5)) * on;
+  c = c * mix(uEdge, vec3(1.), .35) * .85 + vec3(core);
+  o = vec4(c * uFade, 0.);
+}
+`
+
+/** Her drawing as a card in the room. */
+export const CARD_VS = `${HEAD}${ROOM}
+uniform vec3 uCardAt, uCardU, uCardV; out vec2 vUv, vAt;
+void main(){
+  vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vUv = vec2(q.x, 1. - q.y); q = q * 2. - 1.;
+  vec3 v = sees(uCardAt + uCardU * q.x + uCardV * q.y);
+  vAt = v.xy * uLens.x / max(v.z, .02) + uLens.yz;
+  gl_Position = clip(v);
+}
+`
+
+/** A close-up laid over everything, filling the picture. */
+export const INSERT_FS = `${HEAD}
+in vec2 vUv; out vec4 o; uniform sampler2D uTex; uniform vec4 uFit; uniform float uShare, uInvert, uWhite, uSplit;
+void main(){
+  vec2 uv = (vUv - .5) * uFit.xy + uFit.zw;
+  vec3 c = texture(uTex, vec2(uv.x, (1. - uv.y) * uSplit)).rgb;
+  c = mix(c, vec3(1., .97, .86), uWhite);
+  if (uInvert > .5) c = 1. - c;
+  o = vec4(c, uInvert) * vec4(uShare, uShare, uShare, 1.);
 }
 `

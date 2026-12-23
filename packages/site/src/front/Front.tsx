@@ -111,6 +111,9 @@ export function Front() {
       stage.current?.addMove(m, data)
     },
     loop: (surface, data) => stage.current?.addLoop(surface, data),
+    take: (take, her, glass) => stage.current?.setTake(take, her, glass),
+    close: (data, from, to) => stage.current?.setClose(data, from, to),
+    glass: (surface, track) => stage.current?.setGlass(surface, track),
   }), [])
 
   const footage = useRef(new AbortController())
@@ -154,12 +157,33 @@ export function Front() {
     setCover('low')
     setReading('zero')
     setCommand({ typed: 0, beat: 'typed' })
+    for (let i = 1; i <= COMMAND.length; i++) s.cue(0.3 + i * 0.028, () => setCommand((c) => ({ ...c, typed: i })))
+
+    const whole = s.wholeTake()
+    if (whole) {
+      // one shot, one camera: the page only answers what happens in it
+      const at = (kind: SurfaceId) => s.blowAt(whole, kind)
+      s.frame(close, true)
+      s.play(whole, 'heaven', 'low', 'zero')
+      s.cue(at('hell'), () => {
+        setReading('max')
+        setCommand((c) => ({ ...c, typed: COMMAND.length, beat: 'cut' }))
+      })
+      s.cue(at('ultra'), () => setReading('ultra'))
+      s.cue(at('heaven'), () => setReading('low'))
+      s.cue(at('heaven') + 0.3, () => setCommand((c) => ({ ...c, beat: 'one' })))
+      s.cue(whole.length - 0.42, () => {
+        setCommand((c) => ({ ...c, beat: 'flying' }))
+        setPhase('open')
+      })
+      return
+    }
+
     const alone = { ...viewFor('zero', 'zero', A), word: '', scrim: 0, scrimFade: 0, shade: 0 }
     // she sits low in the frame: the dark above her is where the command is typed
     s.frame({ ...alone, y: wide ? 0.57 : 0.48, h: wide ? 0.84 : 0.66 }, true)
     s.go('zero', 'zero', 'instant')
     s.cue(0.05, () => s.frame({ ...alone, y: wide ? 0.57 : 0.48, h: wide ? 0.96 : 0.74 }, false, 1.1))
-    for (let i = 1; i <= COMMAND.length; i++) s.cue(0.3 + i * 0.028, () => setCommand((c) => ({ ...c, typed: i })))
     // Filmed moves set the pace; without them the live cuts keep the same beats.
     const films = OPENING.map(([a, b]) => s.filmed(a, b))
     const long = films.every(Boolean) ? films.reduce((n, f) => n + f!.wind + f!.tail, 0) : 0
@@ -209,7 +233,9 @@ export function Front() {
     s.clearCues()
     const surface = bandOf(rung)
     s.frame(viewFor('cover', surface, aspect()))
-    s.go(surface, rung)
+    s.go(surface, rung, 'shot')
+    // whoever ends the opening wants the page: what is left of the shot runs out quickly
+    s.hurry()
   }, [])
 
   const visit = useVisit(mode === 'live', load, (how) => {
@@ -359,7 +385,8 @@ export function Front() {
     if (phase !== 'open') return
     const surface = bandOf(reading)
     stage.current?.frame(viewFor(SCENES[scene]!.id, surface, aspect()))
-    stage.current?.go(surface, reading)
+    // on the cover a change of state is filmed; further down she makes room for the type
+    stage.current?.go(surface, reading, scene === 0 ? 'shot' : 'cut')
     settle.current()
     if (mode === 'still') setWorld(surface)
   }, [scene, reading, phase, mode])

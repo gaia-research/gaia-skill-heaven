@@ -38,7 +38,7 @@ const glass = await load<{
     settle(s: object): void;
     step(dt: number, s: object): void;
   };
-  INSTANCE_FLOATS: number;
+  FLOATS: number;
   VERTEX_FLOATS: number;
   shardMesh(seed: number): Float32Array;
 }>("stage/glass.ts");
@@ -46,6 +46,30 @@ const reel = await load<{
   parseReel(b: ArrayBuffer): { samples: Uint8Array[]; n: number; split: number; matte: number[] };
   groupsWanted(frame: number, dir: 1 | -1, head: { n: number; gop: number }, round: boolean, ahead?: number): number[];
 }>("stage/reel.ts");
+type V3 = readonly [number, number, number];
+type Cam = { p: V3; q: readonly [number, number, number, number]; s: number; x: number; y: number };
+const space = await load<{
+  STAGE: { distance: number; half: number; eye: Record<Surface, number> };
+  restCamera(box: readonly number[], eye: number, at?: readonly number[], sway?: V3): Cam;
+  project(c: Cam, p: V3): V3;
+  lineOf(c: Cam, normal: V3, through: V3): [number, number, number];
+  openLens(fov: number, aspect: number): { s: number };
+}>("stage/space.ts");
+const take = await load<{
+  Take: new (f: object) => {
+    length: number;
+    camera(t: number, aspect: number): Cam;
+    drawing(t: number): number;
+    card(t: number): { at: V3; u: V3; v: V3 };
+    blade(side: "R" | "L", t: number): { hilt: V3; tip: V3 } | null;
+    world(t: number): { surface: Surface; before: Surface };
+  };
+  GlassTrack: new (b: ArrayBuffer) => { count: number; read(i: number, t: number, out: Float32Array, o?: number, round?: boolean): void; tint(i: number, t: number): number };
+  openTrack(b: ArrayBuffer): Promise<ArrayBuffer>;
+  edit(...c: object[]): { length: number };
+  playhead(e: object, t: number): { of: string; at: number; take: number; done: boolean };
+  reaches(e: object, moment: number): number;
+}>("stage/take.ts");
 const scenes = await load<{
   SCENES: { id: string; rungs: Rung[] }[];
   readingAt(scene: number, through: number): Rung;
@@ -121,7 +145,7 @@ describe("the cut", () => {
   it("turns the same blow towards the newest request while it is still winding up", () => {
     const src = code("src/front/stage/stage.ts");
     expect(src).toMatch(/if \(t && t\.struck < 0\)/);
-    expect(src).toMatch(/this\.queued = \{ surface, rung \}/);
+    expect(src).toMatch(/this\.queued = \{ surface, rung, how \}/);
   });
 
   it("travels filmed moves both ways and lands on the contact frame", () => {
@@ -159,7 +183,8 @@ describe("the glass", () => {
 
   it("never jumps when a visitor changes their mind mid-air", () => {
     const g = new glass.Glass();
-    const scene = { t: 0, aspect: 1.6, focus: [0.2, 0.1] as const };
+    const camera = space.restCamera([0.38, -0.24, 1.065, 1.42], 1.15);
+    const scene = { t: 0, aspect: 1.6, focus: [0.2, 0.1] as const, camera };
     g.go("heaven", "med");
     g.settle(scene);
     const order: [Surface, Rung][] = [["hell", "max"], ["ultra", "ultra"], ["heaven", "low"], ["zero", "zero"], ["hell", "high"]];
@@ -171,17 +196,118 @@ describe("the glass", () => {
         t += 1 / 60;
         g.step(1 / 60, { ...scene, t });
         for (let k = 0; k < g.shards.length; k++) {
-          const o = k * glass.INSTANCE_FLOATS;
-          const size = Math.max(before[o + 7]!, g.data[o + 7]!);
+          const o = k * glass.FLOATS;
+          const size = Math.max(before[o + 8]!, g.data[o + 8]!);
+          const at = space.project(camera, [before[o]!, before[o + 1]!, before[o + 2]!]);
           // Hell sends its shards outward for good: one that has left the picture may start again at the middle
-          const gone = Math.abs(before[o]!) > scene.aspect + size || Math.abs(before[o + 1]!) > 1 + size;
+          const gone = Math.abs(at[0]) > scene.aspect + size * 2 || Math.abs(at[1]) > 1 + size * 2;
           if (size < 0.02 || gone) continue;
-          const moved = Math.hypot(g.data[o]! - before[o]!, g.data[o + 1]! - before[o + 1]!);
-          expect(moved, `shard ${k} towards ${s}`).toBeLessThan(0.6);
+          const moved = Math.hypot(g.data[o]! - before[o]!, g.data[o + 1]! - before[o + 1]!, g.data[o + 2]! - before[o + 2]!);
+          expect(moved, `shard ${k} towards ${s}`).toBeLessThan(0.5);
         }
         before = g.data.slice();
       }
     }
+  });
+});
+
+// The long take: one camera in one room. What must never drift is geometry: the shot ends exactly in the
+// framing of the page, and everything in it can be asked for at any moment.
+describe("the long take", () => {
+  const E = 1.15;
+  const D = 3.704;
+  const level = (x: number, y: number, z: number) => [x, y, z, 0, 0, 0, 1, 30];
+  const file = {
+    hz: 10, fps: 5, length: 1,
+    camera: Array.from({ length: 11 }, (_, i) => level(i * 0.1 - 1, E, D)),
+    hips: Array.from({ length: 11 }, () => [0, 1, 0]),
+    blades: { R: Array.from({ length: 11 }, (_, i) => (i < 4 ? null : [0, 1, 0, 1, 1, 0])) },
+    window: Array.from({ length: 6 }, () => [0, 0, 0.2, 0.27]),
+    events: [{ t: 0.3, kind: "hell", planes: [[0, 1, 0, 1.15]] }, { t: 0.7, kind: "heaven", planes: [[0, 0, 1, 0]] }],
+    stations: { heaven: { t: 1, stage: [0, 0, 0, 0] } },
+  };
+
+  it("sees her stage through the camera of a rest exactly where the page frames it", () => {
+    for (const box of [[0.38, -0.24, 1.065, 1.42], [0, 0.1, 0.6, 0.8]]) {
+      const c = space.restCamera(box, E);
+      const top = space.project(c, [0, E + D * space.STAGE.half, 0]);
+      expect(top[0]).toBeCloseTo(box[0]!, 6);
+      expect(top[1]).toBeCloseTo(box[1]! + box[3]!, 6);
+      // walking round her moves what is near and far, and leaves her where she is
+      const walked = space.project(space.restCamera(box, E, [0, 0, 0, 0], [0.1, 0.05, 0.02]), [0, E, 0]);
+      expect(walked[0]).toBeCloseTo(box[0]!, 6);
+      expect(walked[1]).toBeCloseTo(box[1]!, 6);
+    }
+  });
+
+  it("opens the lens on a narrow screen, so that she stays in the picture", () => {
+    expect(space.openLens(30, 0.46).s).toBeLessThan(space.openLens(30, 1.78).s);
+  });
+
+  it("reads a level cut as a level line, tilted only by the roll of the camera", () => {
+    const flat = space.lineOf({ p: [0, 1.15, 3], q: [0, 0, 0, 1], s: 3.7, x: 0, y: 0 }, [0, 1, 0], [0, 1.15, 0]);
+    expect(flat[2]).toBeCloseTo(0, 6);
+    const r = 0.2;
+    const rolled = space.lineOf({ p: [0, 1.15, 3], q: [0, 0, Math.sin(r / 2), Math.cos(r / 2)], s: 3.7, x: 0, y: 0 }, [0, 1, 0], [0, 1.15, 0]);
+    expect(rolled[2]).toBeCloseTo(-r, 6);
+  });
+
+  it("stands her drawing at her own distance and holds it there until the next one", () => {
+    const t = new take.Take(file);
+    expect(t.drawing(0.39)).toBe(1);
+    const card = t.card(0.2);
+    // straight ahead of where the camera stood at that drawing, as far away as she is
+    expect(card.at[0]).toBeCloseTo(-0.8, 5);
+    expect(card.at[2]).toBeCloseTo(0, 5);
+    expect(card.u[0]).toBeCloseTo(0.2 * D, 5);
+    expect(t.blade("R", 0.1)).toBeNull();
+    expect(t.blade("R", 0.8)?.tip[0]).toBe(1);
+    expect(t.world(0.5)).toMatchObject({ surface: "hell", before: "zero" });
+    expect(t.world(0.9)).toMatchObject({ surface: "heaven", before: "hell" });
+  });
+
+  it("stops the world for a close-up and goes on where it left off", () => {
+    const e = take.edit({ of: "take", from: 0, to: 0.5 }, { of: "eye", from: 0, to: 1.2 }, { of: "take", from: 0.6, to: 1, rate: 2 });
+    expect(e.length).toBeCloseTo(1.9, 6);
+    expect(take.playhead(e, 0.4)).toMatchObject({ of: "take", take: 0.4 });
+    expect(take.playhead(e, 1)).toMatchObject({ of: "eye", at: 0.5, take: 0.5 });
+    expect(take.playhead(e, 1.8).take).toBeCloseTo(0.8, 6);
+    expect(take.playhead(e, 5).done).toBe(true);
+    expect(take.reaches(e, 0.7)).toBeCloseTo(1.75, 6);
+    expect(take.reaches(e, 0.55)).toBe(-1);
+  });
+
+  it("opens a packed glass track to the very numbers that were packed", async () => {
+    const steps = 4;
+    const head = new TextEncoder().encode(JSON.stringify({ hz: 2, steps, pieces: [{ shape: 0, seed: 0.5, group: "wing", tint: 0 }, { shape: 1, seed: 0.1, group: "crowd2", tint: 1 }], scale: [10, 2], turns: { crowd: [0.5, 1] } }));
+    const at = (p: number, s: number, c: number) => (c === 6 ? 32767 : c > 2 && c < 6 ? 0 : (p * 700 + s * 311 + c * 97) % 5000 - 900);
+    const plain = new DataView(new ArrayBuffer(8 + head.length + 2 * steps * 9 * 2));
+    plain.setUint32(0, 0x31534c47, true);
+    plain.setUint32(4, head.length, true);
+    new Uint8Array(plain.buffer).set(head, 8);
+    const low: number[] = [];
+    const high: number[] = [];
+    for (let c = 0; c < 9; c++) for (let p = 0; p < 2; p++) for (let s = 0; s < steps; s++) {
+      plain.setInt16(8 + head.length + ((p * steps + s) * 9 + c) * 2, at(p, s, c), true);
+      const d = (at(p, s, c) - (s ? at(p, s - 1, c) : 0)) & 0xffff;
+      low.push(d & 255);
+      high.push(d >> 8);
+    }
+    const body = new Uint8Array(await new Response(new Blob([new Uint8Array([...low, ...high])]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+    const packed = new Uint8Array(8 + head.length + body.length);
+    packed.set(new TextEncoder().encode("GLZ1"));
+    new DataView(packed.buffer).setUint32(4, head.length, true);
+    packed.set(head, 8);
+    packed.set(body, 8 + head.length);
+    expect(new Uint8Array(await take.openTrack(packed.buffer))).toEqual(new Uint8Array(plain.buffer));
+    const track = new take.GlassTrack(plain.buffer as ArrayBuffer);
+    const out = new Float32Array(9);
+    track.read(1, 0.5, out);
+    expect(out[0]).toBeCloseTo((at(1, 1, 0) / 32767) * 10, 5);
+    // black glass turns clear when its group is freed
+    expect(track.tint(1, 0)).toBe(1);
+    expect(track.tint(1, 1)).toBe(0);
+    expect(() => new take.GlassTrack(new ArrayBuffer(32))).toThrow();
   });
 });
 
@@ -238,7 +364,7 @@ describe("what a visit costs and who it serves", () => {
 
   it("keeps Skip on stills: footage in flight is stopped and none is asked for later", () => {
     const front = code("src/front/Front.tsx");
-    expect(front).toContain("if (how === 'skip') film.current.abort()");
+    expect(front).toContain("if (how === 'skip') footage.current.abort()");
     expect(front).toMatch(/phase !== 'open' \|\| choseStills\(\)\) return undefined/);
   });
 

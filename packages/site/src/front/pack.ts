@@ -1,6 +1,7 @@
 import type { SurfaceId } from '../product'
 import { PACK_V5 } from './packV5'
 import { parseReel, reelsSupported, type ReelData } from './stage/reel'
+import { GlassTrack, Take, openTrack, type TakeFile } from './stage/take'
 import type { Lighter, LucyPack, Move } from './stage/types'
 
 /**
@@ -72,9 +73,12 @@ async function still(src: string, signal: AbortSignal, tell: (got: number) => vo
   return image
 }
 
+async function bytes(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<ArrayBuffer> {
+  return new Blob((await receive(src, signal, tell)).parts as BlobPart[]).arrayBuffer()
+}
+
 async function reel(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<ReelData> {
-  const { parts } = await receive(src, signal, tell)
-  return parseReel(await new Blob(parts as BlobPart[]).arrayBuffer())
+  return parseReel(await bytes(src, signal, tell))
 }
 
 export interface Receiver {
@@ -82,11 +86,14 @@ export interface Receiver {
   relief(surface: SurfaceId, image: HTMLImageElement): void
   move(move: Move, data: ReelData): void
   loop(surface: SurfaceId, data: ReelData): void
+  take(take: Take, her: ReelData, glass: GlassTrack): void
+  close(data: ReelData, from: number, to: number): void
+  glass(surface: SurfaceId, track: GlassTrack): void
 }
 
 /**
- * Everything the opening needs: her four pictures and, where they can be
- * played, its three moves. Each picture is handed over the moment it is
+ * Everything the opening needs: her four pictures and, where footage can be
+ * played, the long take with its glass, or the three moves of an older pack. Each picture is handed over the moment it is
  * decoded, so a visitor who skips sees her as early as the network allows.
  * Rejects on the first picture that cannot be had; a missing move is only a
  * missing move, because the stage can cut without footage. Aborting `film`
@@ -100,13 +107,20 @@ export async function loadOpening(
   tell: (p: Progress) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const moves = filmAllowed() && !film.aborted ? (pack.moves ?? []).filter(isOpening) : []
+  const filmed = filmAllowed() && !film.aborted
+  const shot = filmed ? pack.take : undefined
+  const moves = filmed && !shot ? (pack.moves ?? []).filter(isOpening) : []
+  const rests = shot ? (Object.keys(shot.rests) as SurfaceId[]) : []
   const shapes = ORDER.filter((s) => pack.stills[s].relief)
   const files: Lighter[] = [
     ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
     ...moves.map((m) => (small && m.small) || m),
     ...shapes.map((s) => pack.stills[s].relief!),
+    ...(shot ? [shot.path, shot.glass, (small && shot.her.small) || shot.her] : []),
+    ...rests.map((s) => shot!.rests[s]!),
+    ...(shot?.close ? [(small && shot.close.small) || shot.close] : []),
   ]
+  const first = ORDER.length + moves.length + shapes.length
   const add = tally(files.map((f) => f.bytes), tell)
   add(0, 0)
   await Promise.all([
@@ -134,7 +148,24 @@ export async function loadOpening(
         add(i, files[i]!.bytes)
       }
     }),
+    ...(shot ? [bring()] : []),
   ])
+
+  /** The take is one thing: without any of its parts the opening is cut from her pictures instead. */
+  async function bring(): Promise<void> {
+    const stop = AbortSignal.any([signal, film])
+    const part = (k: number) => bytes(files[first + k]!.src, stop, (got) => add(first + k, got))
+    try {
+      const [path, glass, her, ...more] = await Promise.all(files.slice(first).map((_, k) => part(k)))
+      const tracks = await Promise.all([glass!, ...more.slice(0, rests.length)].map(openTrack))
+      if (signal.aborted || film.aborted) return
+      to.take(new Take(JSON.parse(new TextDecoder().decode(path)) as TakeFile), parseReel(her!), new GlassTrack(tracks[0]!))
+      rests.forEach((surface, i) => to.glass(surface, new GlassTrack(tracks[i + 1]!)))
+      if (shot!.close) to.close(parseReel(more[rests.length]!), shot!.close.from, shot!.close.to)
+    } catch {
+      files.slice(first).forEach((f, k) => add(first + k, f.bytes))
+    }
+  }
 }
 
 /**

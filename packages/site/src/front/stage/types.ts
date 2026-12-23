@@ -65,6 +65,16 @@ export interface LucyPack {
   moves?: readonly Move[]
   /** the living rest of a state: a seamless loop that starts and ends on its still */
   loops?: Partial<Record<SurfaceId, Lighter & { small?: Lighter }>>
+  /** the long take: one shot through all four states, with its glass, and the glass of the rests it ends in */
+  take?: {
+    /** the camera, her place in the room, her blades and every blow */
+    path: Lighter
+    her: Lighter & { small?: Lighter }
+    glass: Lighter
+    rests: Partial<Record<SurfaceId, Lighter>>
+    /** a close-up the shot stops the world for: from this second of the shot to that one */
+    close?: Lighter & { small?: Lighter; from: number; to: number }
+  }
   /** the film, with sound; nothing of it is fetched until somebody asks to see it */
   trailer?: { wide: Lighter; tall: Lighter; seconds: number }
 }
