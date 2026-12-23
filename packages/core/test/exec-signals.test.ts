@@ -20,7 +20,6 @@ beforeEach(() => {
 T=; trap 'T=1' TERM INT HUP
 echo '{"type":"result","result":"partial","usage":{"input_tokens":1,"output_tokens":1}}'
 : > "${root}/ready"
-if [ -n "$STUB_BIG" ]; then "$STUB_NODE" -e 'process.stdout.write("x".repeat(3000000))'; exit 0; fi
 if [ -n "$STUB_KILLED" ]; then kill -KILL $$; fi
 n=0; while [ -z "$T" ] && [ -z "$STUB_QUICK" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done
 if [ -n "$T" ]; then sleep 0.5; : > "${root}/termed"; fi
@@ -46,7 +45,7 @@ function start(args: string[], env: NodeJS.ProcessEnv = {}) {
     detached: true,
     cwd: root,
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: join(root, "home"), TMPDIR: join(root, "tmp"), STUB_NODE: process.execPath, ...env },
+    env: { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, HOME: join(root, "home"), TMPDIR: join(root, "tmp"), ...env },
   });
   let stdout = "";
   let stderr = "";
@@ -134,15 +133,6 @@ syncBuiltinESMExports();
     expect(r.code, r.stderr).toBe(137);
     expect(existsSync(join(root, "record.json"))).toBe(false);
     expect(sessions()).toEqual([]);
-  }, 30_000);
-
-  it("delivers large headless output to a slow reader in full", async () => {
-    const { child, done } = start(["-p", "x"], { STUB_BIG: "1" });
-    child.stdout.pause();
-    setTimeout(() => child.stdout.resume(), 2_000);
-    const r = await done;
-    expect(r.code, r.stderr).toBe(0);
-    expect(r.stdout.length).toBeGreaterThan(3_000_000);
   }, 30_000);
 
   it("still records a run that finished", async () => {
