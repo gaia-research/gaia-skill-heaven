@@ -1,5 +1,6 @@
 ---
 description: "Ultra crown rung: one long campaign with the best skills, planned once and approved once."
+disable-model-invocation: true
 allowed-tools: Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon, mcp__skill-summon__campaign, mcp__plugin_skill-heaven_skill-summon__campaign
 ---
 

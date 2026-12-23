@@ -1,5 +1,6 @@
 ---
 description: "Zero cut reference: temporary skills cut, or `all` cuts every summon."
+disable-model-invocation: true
 allowed-tools: Bash(node:*)
 ---
 
