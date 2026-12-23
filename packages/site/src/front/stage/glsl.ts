@@ -134,7 +134,8 @@ void main(){
   vec2 at = gl_FragCoord.xy / uRes;
   vec2 bend = n.xy * vec2(uRes.y / uRes.x, 1.) * .085;
   vec4 seen = texture(uPic, at + bend);
-  vec3 through = vec3(texture(uPic, at + bend * .86).r, seen.g, texture(uPic, at + bend * 1.16).b);
+  // clear glass: the light splits by a hair, not into a rainbow along every edge behind it
+  vec3 through = vec3(texture(uPic, at + bend * .98).r, seen.g, texture(uPic, at + bend * 1.02).b);
   if (abs(seen.a - uInvert) > .5) through = 1. - through;
   vec3 l = normalize(vec3(uLight - vAt.xy, .55));
   float e = dot(n, l) * .5 + .5, graze = 1. - n.z, own = vInfo.y, facet = vInfo.x;
