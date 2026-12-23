@@ -34,6 +34,10 @@ export interface Still {
   sway: readonly Sway[]
   /** which way her surface faces (red, green) and how near it is (blue): lets light and the pointer move over a drawing */
   relief?: Lighter
+  /** how the painting moves by itself (film/flow.py): which way each lock and hem swings and how far along the wave it is */
+  flow?: Lighter & { amp: number; waves: number; pace: number }
+  /** her lids coming down, painted, side by side in one strip; `box` is where they lie on the picture (x, y, width, height) */
+  lids?: Lighter & { box: readonly [number, number, number, number]; frames: number }
   /** her eyes, close, as one painting: for whoever gets no footage of them */
   eyes?: Lighter & { x?: number }
 }

@@ -258,6 +258,7 @@ in vec2 vUv, vAt; out vec4 o;
 uniform sampler2D uRelief; uniform vec2 uWorlds; uniform float uShape, uInvert, uBlow; uniform vec4 uReliefBox; uniform vec2 uLean; uniform vec3 uLamp, uLampInk, uEdge, uCalm;
 uniform sampler2D uTex; uniform int uAtlas; uniform float uPre, uTime, uAlive, uPrism, uFlash, uAtlasSplit, uShare, uGold; uniform vec2 uAtlasMatte;
 uniform vec4 uRoot[3]; uniform vec4 uFlow[3];
+uniform sampler2D uMap, uLids; uniform vec4 uMove, uLidBox; uniform vec2 uLid;
 vec4 still(vec2 uv){
   vec4 c = texture(uTex, uv);
   if (uPre > .5) c.rgb = vec3(c.a) - c.rgb;
@@ -305,7 +306,11 @@ void main(){
   if (uAtlas == 1) { o = film(uv); if (uShape > .5) o = light(o, uv); }
   else {
     vec2 off = vec2(0.);
-    for (int i = 0; i < 3; i++) {
+    if (uMove.x > 0.) {
+      // the painting's own map: which way each lock and each hem swings, how far, and how far along the wave it is
+      vec3 m = texture(uMap, uv).rgb; float ph = m.b * uMove.y * 6.2831 - uTime * uMove.z;
+      off = (m.rg - .50196) * 2. * uMove.x * vec2(uMove.w, 1.) * (sin(ph) * .7 + sin(ph * 1.73 + 1.1 - uTime * .41) * .38);
+    } else for (int i = 0; i < 3; i++) {
       vec2 d = (uv - uRoot[i].xy) * vec2(.75, 1.);
       float r = length(d), reach = uRoot[i].z;
       vec2 f = uFlow[i].xy;
@@ -315,6 +320,10 @@ void main(){
       off += vec2(-f.y, f.x) * (noise(uv * 9. + uTime * .5) - .5) * w * .7;
     }
     vec4 c = still(uv - off * uAlive);
+    vec2 eye = (uv - uLidBox.xy) / max(uLidBox.zw, vec2(1e-5));
+    if (uLid.x > -.5 && eye.x > 0. && eye.x < 1. && eye.y > 0. && eye.y < 1.) {
+      vec4 l = texture(uLids, vec2((eye.x + uLid.x) / uLid.y, eye.y)); c.rgb = mix(c.rgb, l.rgb * c.a, l.a);
+    }
     // painted glow is light, not paint: it may add to what is behind her, never grey it
     float bright = max(c.r, max(c.g, c.b));
     c.a = mix(min(c.a, bright * 1.06), c.a, ss(.72, .97, c.a));

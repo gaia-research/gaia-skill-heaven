@@ -149,6 +149,9 @@ const ARRIVAL: Record<SurfaceId, { mode: 1 | 2 | 3; angle: number; way: [number,
   ultra: { mode: 3, angle: 0.72, way: [0, 1] },
 }
 
+/** A blink, picture by picture at 24 a second: down in two, up more slowly. Steps of the painted strip. */
+const WINK = [1, 3, 3, 2, 1, 0]
+
 /** A reel's length in seconds. */
 const long = (r: Reel): number => r.frames / r.data.fps
 /** The gold eye's, up to the moment its light fills the picture: the shot goes on in that light. */
@@ -178,6 +181,10 @@ export class Stage {
   private eyeX: Partial<Record<SurfaceId, number>> = {}
   private eyesAt: { from: number; to: number } | null = null
   private portraits = new Map<SurfaceId, Portrait>()
+  /** how each painting moves by itself, and her painted lids */
+  private flows = new Map<SurfaceId, Relief>()
+  private lidArt = new Map<SurfaceId, Relief>()
+  private winkAt = 3
   /** her eyes are the picture of a scene: in which state, since when, and when they began to close the last time */
   private gaze: { of: SurfaceId; at: number; blink: number } | null = null
   private shot: Shot | null = null
@@ -282,7 +289,7 @@ export class Stage {
     for (const r of this.loops.values()) r.forget(gl)
     this.footage?.her?.forget(gl)
     for (const e of Object.values(this.eyes)) e.forget(gl)
-    for (const p of this.portraits.values()) {
+    for (const p of [...this.portraits.values(), ...this.flows.values(), ...this.lidArt.values()]) {
       p.tex = texture(gl)
       upload(gl, p.tex, p.image)
     }
@@ -323,7 +330,7 @@ export class Stage {
     this.canvas.removeEventListener('webglcontextlost', this.onLost)
     this.canvas.removeEventListener('webglcontextrestored', this.onRestored)
     this.free()
-    for (const l of [...this.loaded.values(), ...this.reliefs.values(), ...this.portraits.values()]) this.gl.deleteTexture(l.tex)
+    for (const l of [...this.loaded.values(), ...this.reliefs.values(), ...this.portraits.values(), ...this.flows.values(), ...this.lidArt.values()]) this.gl.deleteTexture(l.tex)
     for (const m of this.moves.values()) m.reel.rest()
     for (const r of this.loops.values()) r.rest()
     this.footage?.her?.rest()
@@ -331,6 +338,8 @@ export class Stage {
     this.loaded.clear()
     this.reliefs.clear()
     this.portraits.clear()
+    this.flows.clear()
+    this.lidArt.clear()
     this.gl.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
@@ -359,6 +368,24 @@ export class Stage {
     const tex = texture(this.gl)
     upload(this.gl, tex, image)
     this.reliefs.set(surface, { image, tex })
+  }
+
+  /** How a painting moves by itself. */
+  setFlow(surface: SurfaceId, image: TexImageSource): void {
+    this.keep(this.flows, surface, image)
+  }
+
+  /** Her painted lids, for a blink now and then. */
+  setLids(surface: SurfaceId, image: TexImageSource): void {
+    this.keep(this.lidArt, surface, image)
+  }
+
+  private keep(where: Map<SurfaceId, Relief>, surface: SurfaceId, image: TexImageSource): void {
+    const old = where.get(surface)
+    if (old) this.gl.deleteTexture(old.tex)
+    const tex = texture(this.gl)
+    upload(this.gl, tex, image)
+    where.set(surface, { image, tex })
   }
 
   addMove(move: Move, data: ReelData): void {
@@ -1698,6 +1725,16 @@ export class Stage {
     this.paint(into, src, k, struck, box, invert)
   }
 
+  /** Which of her painted lids lies over her eyes in this moment; below zero while they are open. */
+  private wink(): number {
+    if (!this.lidArt.has(this.surface)) return -1
+    const k = Math.floor((this.time - this.winkAt) * 24)
+    if (k < 0) return -1
+    if (k < WINK.length) return WINK[k]!
+    this.winkAt = this.time + 2.4 + 4.2 * Math.abs(Math.sin(this.time * 57.3))
+    return -1
+  }
+
   private used = new Map<Reel, number>()
 
   /** A reel nobody has looked at for a while gives its decoder and pictures back. */
@@ -1772,6 +1809,14 @@ export class Stage {
       const n = Math.hypot(z.dir[0], z.dir[1]) || 1
       flow.set([z.dir[0] / n, z.dir[1] / n, z.waves, z.pace], i * 4)
     })
+    const { flow: moves, lids } = l.still
+    const map = !src.reel && moves ? this.flows.get(this.surface) : undefined
+    p.f('uMove', map ? moves!.amp : 0, moves?.waves ?? 0, moves?.pace ?? 0, (rect.h * hh) / Math.max(1e-6, rect.w * hw))
+    p.tex('uMap', 2, map?.tex ?? null)
+    const step = !src.reel && lids ? this.wink() : -1
+    p.f('uLid', step, lids?.frames ?? 1)
+    p.f('uLidBox', ...(lids?.box ?? ([0, 0, 1, 1] as const)))
+    p.tex('uLids', 3, step < 0 ? null : (this.lidArt.get(this.surface)?.tex ?? null))
     p.fv('uRoot', 4, root)
     p.fv('uFlow', 4, flow)
     p.tex('uTex', 0, src.tex)

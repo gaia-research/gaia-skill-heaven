@@ -134,6 +134,8 @@ export function Front() {
       if (s?.waiting && s.has(s.surface)) void s.door('enter')
     },
     relief: (surface, image) => stage.current?.setRelief(surface, image),
+    flow: (surface, image) => stage.current?.setFlow(surface, image),
+    lids: (surface, image) => stage.current?.setLids(surface, image),
     move: (m, data) => {
       got.current.add(`${m.from}-${m.to}`)
       stage.current?.addMove(m, data)

@@ -98,6 +98,8 @@ async function reel(src: string, signal: AbortSignal, tell: (got: number) => voi
 export interface Receiver {
   still(surface: SurfaceId, image: HTMLImageElement): void
   relief(surface: SurfaceId, image: HTMLImageElement): void
+  flow(surface: SurfaceId, image: HTMLImageElement): void
+  lids(surface: SurfaceId, image: HTMLImageElement): void
   move(move: Move, data: ReelData): void
   loop(surface: SurfaceId, data: ReelData, rest: Rest): void
   take(take: Take, her: ReelData, glass: GlassTrack): void
@@ -129,11 +131,12 @@ export async function loadOpening(
   const rests = shot ? (Object.keys(shot.rests) as SurfaceId[]) : []
   // the opening passes Hell's tear and Ultra's gold; the eyes of the other states follow later
   const eyes = (['hell', 'ultra'] as const).filter((s) => shot?.eyes?.of[s])
-  const shapes = ORDER.filter((s) => pack.stills[s].relief)
+  // the small pictures that go with a painting: its shape, how it moves, her lids
+  const shapes = ORDER.flatMap((s) => (['relief', 'flow', 'lids'] as const).filter((k) => pack.stills[s][k]).map((k) => [s, k] as const))
   const files: Lighter[] = [
     ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
     ...moves.map((m) => (small && m.small) || m),
-    ...shapes.map((s) => pack.stills[s].relief!),
+    ...shapes.map(([s, k]) => pack.stills[s][k]!),
     ...(shot ? [shot.path, shot.glass, (small && shot.her.small) || shot.her] : []),
     ...rests.map((s) => shot!.rests[s]!),
     ...eyes.map((s) => (small && shot!.eyes!.of[s]!.small) || shot!.eyes!.of[s]!),
@@ -153,13 +156,13 @@ export async function loadOpening(
         add(i, files[i]!.bytes)
       }
     }),
-    ...shapes.map(async (surface, k) => {
+    ...shapes.map(async ([surface, kind], k) => {
       const i = ORDER.length + moves.length + k
       try {
         const image = await still(files[i]!.src, signal, (got) => add(i, got))
-        if (!signal.aborted) to.relief(surface, image)
+        if (!signal.aborted) to[kind](surface, image)
       } catch {
-        // she is then lit exactly as painted
+        // she is then lit exactly as painted, or holds still
         add(i, files[i]!.bytes)
       }
     }),
