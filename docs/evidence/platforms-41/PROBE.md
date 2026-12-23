@@ -26,9 +26,10 @@ credential existed, and **no session ran on either OS**. A "launch" below means 
 | [51270898051](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51270898051) | `702957d` | pass | **fail**: 176 tests |
 | [51272553958](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51272553958) | `2b42142` | **pass**: 2352 passed, 20 skipped | **fail**: 6 tests |
 | [51273883882](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51273883882) | `800b80e` | never acquired a runner | **pass**: 2175 passed, 154 skipped |
+| [51298581507](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51298581507) | `fa40726` (with `main` merged in) | **pass**: 2354 passed, 27 skipped | **pass**: 2176 passed, 161 skipped |
 
-GitHub reported macOS arm64 capacity constraints for the runs it never acquired. The PR's
-checks show the result for the final head.
+GitHub reported macOS arm64 capacity constraints for the runs it never acquired. `fa40726` is
+the first head with both OSes green on the same code; the skip counts below are its counts.
 
 Commands, both OSes: `npm ci`, `npm run typecheck`, `npm test`, each door's `--print` (six) and
 `skill-zero --posture floor --print`. macOS also: `install.sh` from a `git archive` of the
@@ -71,8 +72,8 @@ From PowerShell, an argument with a cmd metacharacter and **no space** is interp
 
 ## Every platform skip and exclusion
 
-macOS (20 skipped): the 18 Windows-shell cells of the door launch test, `windows-installer`,
-and one confinement-availability test.
+macOS (27 skipped): the 18 Windows-shell cells of the door launch test, `windows-installer` 1,
+one confinement-availability test, and `zombie-owner` 7 (Linux-only, arrived from `main`).
 
 Windows, excluded by the workflow (whole files, both owned by other work):
 
@@ -88,6 +89,7 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 | `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
 | `install-profiles` 29, `installer-epilogue` 7, `installer-onboarding` 7, `agent-plugin-installer` 1, `compat-check-cleanup` 1 | 45 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
 | `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |
+| `zombie-owner` | 7 | Linux-only zombie detection; arrived from `main` |
 | `session-ownership` 2, `summon-session` 1, `console-campaign-context` 2 | 5 | POSIX permission bits and file ownership (console ones predate) |
 
 ## Still unverified
