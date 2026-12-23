@@ -18,7 +18,8 @@ zero · low · med · high · xhigh · max · ultra
 
 The default `temporary` cut means temporary automatic summoning is cut while
 manual `/summon` remains available. When the user explicitly selects the `all`
-cut, every skill summon, manual `/summon` included, is cut.
+cut, every skill summon, manual `/summon` included, is cut. In Grok, Codex and
+Pi, people set it by starting the program with `SKILL_HEAVEN_ZERO_CUTS=all`.
 
 ## What this output is
 
