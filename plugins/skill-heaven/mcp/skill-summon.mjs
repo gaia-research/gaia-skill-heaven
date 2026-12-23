@@ -29092,7 +29092,7 @@ function zeroCutFromEnv(env = process.env) {
 function normalizeZeroCut(raw) {
   return typeof raw === "string" && raw.trim().toLowerCase() === "all" ? "all" : "temporary";
 }
-var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is configured, which cuts every skill summon, including manual /summon and previews. Summoning is available again in a new session once zero_cuts is temporary: in Claude Code that is the user's plugin setting; for claude-zero and in other programs it is the SKILL_HEAVEN_ZERO_CUTS environment variable.";
+var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is configured, which cuts every skill summon, including manual /summon and previews. Summoning is available again in a new session once zero_cuts is temporary: in Claude Code, and for claude-zero at med or native, that is the user's plugin setting; for claude-zero at zero and in other programs it is the SKILL_HEAVEN_ZERO_CUTS environment variable.";
 
 // packages/skill-summon/src/ultra/plan.ts
 import { createHash as createHash10 } from "node:crypto";

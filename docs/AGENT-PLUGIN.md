@@ -189,8 +189,10 @@ is not in use is bloat). With `all`:
 - `skills/list` and `resources/list` are empty.
 
 The server reads two variables at start (`packages/skill-summon/src/zero-cut.ts`):
-- `SKILL_HEAVEN_ZERO_CUTS_SETTING` is the stored plugin setting. Only `.mcp.json` sets it, from
-  `${user_config.zero_cuts}`. When a client filled it in, it decides.
+- `SKILL_HEAVEN_ZERO_CUTS_SETTING` is not for people to set. The plugin's `.mcp.json` sets it from
+  `${user_config.zero_cuts}`, and `claude-zero` writes its own decision there. When it is filled in,
+  it decides, so no program may pass on a value it merely inherited
+  (`test/zero-cut-clients.test.ts`).
 - `SKILL_HEAVEN_ZERO_CUTS` is the person's own variable. It decides when the setting is missing or
   is still a `${…}` placeholder.
 
@@ -207,10 +209,11 @@ What reaches the server in each program (#374; records in the
 | Program | Where the cut comes from | Enforced |
 |---|---|---|
 | Claude Code, installed plugin | the stored setting, always filled in (default `temporary`) | yes |
-| `claude-zero` | the door writes `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default, as a literal into `door-mcp.json` | yes |
+| `claude-zero` at `zero` | the door takes `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default, and writes it into `door-mcp.json` as the setting | yes |
+| `claude-zero` at `med` or `native` | the stored setting of the installed plugin: the door mounts no server of its own there, and the variable does not count | yes |
 | Grok | the variable: Grok reads `.mcp.json` but leaves the placeholder as it is | yes, since #374 |
 | Codex | the variable: `.codex.mcp.json` names it in `env_vars`, and Codex passes on no others | yes, since #374 |
-| Pi | the variable: the adapter passes its environment on | yes |
+| Pi | the variable: the adapter passes its environment on, without the setting | yes |
 | Hermes | nothing: Hermes starts a plugin's server without the person's variables | **no** |
 | Antigravity | not tested: it needs a login | unknown |
 

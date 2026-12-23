@@ -267,7 +267,7 @@ describe("run", () => {
       const plan = JSON.parse(out);
       expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
         SKILL_SOURCE: "https://github.com/example/skills",
-        SKILL_HEAVEN_ZERO_CUTS: "temporary",
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       // and the plan says where the answer came from
       expect(plan.notes.join(" ")).toContain("explicit SKILL_SOURCE override");
@@ -279,7 +279,7 @@ describe("run", () => {
       const clean = JSON.parse(captureStdout(() => run(["--print", "--posture", "product-floor"])).out);
       expect(JSON.parse(clean.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
         SKILL_SOURCE: "https://gaiaskilltree.com",
-        SKILL_HEAVEN_ZERO_CUTS: "temporary",
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       expect(clean.notes.join(" ")).toContain("userConfig.skill_url.default");
     } finally {
@@ -300,7 +300,7 @@ describe("run", () => {
       for (const [given, expected] of [["all", "all"], [" ALL ", "all"], ["temporary", "temporary"], ["junk", "temporary"], ["", "temporary"]]) {
         process.env.SKILL_HEAVEN_ZERO_CUTS = given;
         const plan = JSON.parse(captureStdout(() => run(["--print", "--posture", "product-floor"])).out);
-        expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env.SKILL_HEAVEN_ZERO_CUTS).toBe(expected);
+        expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env.SKILL_HEAVEN_ZERO_CUTS_SETTING).toBe(expected);
       }
     } finally {
       if (previous === undefined) delete process.env.SKILL_HEAVEN_ZERO_CUTS;

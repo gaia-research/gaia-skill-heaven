@@ -181,6 +181,9 @@ class SkillSummonClient {
       cwd: resolveCwd(config.cwd, pluginData),
       env: {
         ...process.env,
+        // The stored setting of other clients. Pi has none, and an inherited one
+        // would override the user's SKILL_HEAVEN_ZERO_CUTS (#374).
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: undefined,
         ...env,
         PLUGIN_ROOT,
         PLUGIN_DATA: pluginData,
