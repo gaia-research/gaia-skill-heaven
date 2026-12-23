@@ -303,9 +303,9 @@ function readMember(
   matchesConditions?: (claim: ArborClaim) => boolean,
 ): BandMemberEvidence {
   const report = member.report;
-  // Only a canonical, content-pinned join carries published claims. An
-  // unpinned or version-mismatched member contributes absence, not a guess.
-  const source = report.join === "content-pinned" ? report.claims : [];
+  // Only a canonical, pinned join (exact or behavior-equivalent) carries
+  // published claims. An unpinned or stale-pinned member contributes absence.
+  const source = report.join === "content-pinned" || report.join === "behavior-equivalent" ? report.claims : [];
   const claims: BandClaimEvidence[] = source.map((claim) => {
     const governed = claim.interpretationSource !== null;
     return {

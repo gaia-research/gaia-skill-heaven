@@ -382,7 +382,7 @@ function arborOf(result, summoned) {
   if (!arbor) return "unknown";
   if (arbor.publicationState === "unavailable" || arbor.publicationState === "unreadable") return "unavailable";
   if (arbor.publicationState !== "loaded") return "unknown";
-  return summoned.some((s) => isRec(s.arbor) && s.arbor.join === "content-pinned") ? "governed-record" : "no-record";
+  return summoned.some((s) => isRec(s.arbor) && (s.arbor.join === "content-pinned" || s.arbor.join === "behavior-equivalent")) ? "governed-record" : "no-record";
 }
 var NO_MATCH_REASON = {
   no_candidates: "no candidates in the source",

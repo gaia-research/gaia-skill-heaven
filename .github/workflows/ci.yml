@@ -56,11 +56,18 @@ jobs:
       # The bundled last-resort index is a pinned copy of the Tree-published
       # gaia.skill-index/v2 file, no longer rebuilt here (c96a26d). Check what
       # the runtime relies on instead: the reader's contract, a revision the
-      # reader accepts as a pin, the bundled identity context pinned at that
-      # same revision, and the bundled Arbor publication matching its
-      # provenance digests (its upstream commit is reported, not required).
+      # reader accepts as a pin, the vendored Tree-published identity
+      # (gaia.arbor-identity/v1, founder ruling H1) with its receipt (a
+      # revision lag is disclosed STALE, not a failure), and the bundled Arbor
+      # publication matching its provenance digests (its upstream commit is
+      # reported, not required).
       - name: Bundled skill index is consistent
         run: npx tsx packages/skill-summon/scripts/check-bundled-index.ts
+
+      # The bundled identity is a VERBATIM copy of the Tree's file: its bytes
+      # must match the sha256 its vendoring receipt records.
+      - name: Vendored Arbor identity matches its receipt
+        run: npx tsx packages/core/scripts/vendor-arbor-identity.ts --check
 
       # #40: every MCP declaration the plugin ships is checked against the Agent
       # Plugins 1.0.0 MCP rules (and each client shim against its probed stdio

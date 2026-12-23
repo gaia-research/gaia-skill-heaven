@@ -28,13 +28,11 @@ import { dirname, join, isAbsolute, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  assertArborIdentityContext,
+  ARBOR_IDENTITY_TREE_PATH,
+  ARBOR_IDENTITY_URL_PATH,
   assertArborRuntimeIndex,
-  assertSkillIndex,
   readArborPublication,
   unavailableArborPublication,
-  type ArborIdentityContext,
-  type ArborIdentityEntry,
   type ArborProblem,
   type ArborPublication,
   type ArborPublicationDocuments,
@@ -43,8 +41,12 @@ import {
 } from "skill-zero";
 
 import {
+  classifyArborIdentityBytes,
+  identityFromRecord,
   loadArborIdentityContext,
+  missingIdentity,
   type ArborIdentityLoad,
+  type CachedIdentityRecord,
 } from "./arbor-identity-source.js";
 import {
   DEFAULT_SKILL_SOURCE,
@@ -53,6 +55,7 @@ import {
 import { readConfinedFile } from "./confined-file.js";
 import {
   fetchJsonWithTimeout,
+  fetchTextWithTimeout,
   parseTreeTimeoutMs,
   sameSource,
   type ResolvedIndex,
@@ -376,17 +379,19 @@ export type ResolveArborOptions = {
 };
 
 /**
- * Load a local Tree checkout's Arbor publication and derive canonical content
- * pins from confined `registry/named/<id>.md` bound to the Tree's index revision.
+ * Load a local Tree checkout's Arbor publication and the identity the Tree
+ * published beside it (`docs/graph/arbor/identity.json`).
+ *
+ * The checkout is read, never derived from: when the Tree build predates the
+ * identity artifact, the identity is `missing` and every join stays unknown. A
+ * consumer that hashed `registry/named/<id>.md` itself here would be a second
+ * canonical identity source, which founder ruling H1 forbids.
  */
 export async function loadLocalTreeArbor(
   treeRoot: string,
-  index: SkillIndex,
-  now: () => Date = () => new Date(),
-  corpusSource: string = index.source,
-  options: { trustedLocalIndex?: boolean | undefined } = {},
 ): Promise<{ publication: ArborPublication; identity: ArborIdentityLoad }> {
   const arborDir = join(treeRoot, "docs", "graph", "arbor");
+  const identityPath = join(treeRoot, ...ARBOR_IDENTITY_TREE_PATH.split("/"));
   const traversalCheck = await checkRegularDirectoryChain(treeRoot, [
     "docs",
     "graph",
@@ -395,7 +400,7 @@ export async function loadLocalTreeArbor(
   if (traversalCheck === "missing") {
     return {
       publication: unavailableArborPublication(),
-      identity: { context: null, problem: null, sha256: null },
+      identity: missingIdentity(identityPath),
     };
   }
   if (traversalCheck === "invalid") {
@@ -409,85 +414,28 @@ export async function loadLocalTreeArbor(
         ]),
         state: "unreadable",
       },
-      identity: { context: null, problem: null, sha256: null },
+      identity: missingIdentity(identityPath),
     };
   }
 
   const publication = await readArborPublicationDir(arborDir);
-  if (publication.state !== "loaded") {
-    return {
-      publication,
-      identity: { context: null, problem: null, sha256: null },
-    };
-  }
+  return { publication, identity: await readLocalTreeIdentity(treeRoot, identityPath) };
+}
 
-  const verifiedLocalIndex = await readVerifiedLocalCheckoutIndex(
-    treeRoot,
-    index,
-    options.trustedLocalIndex === true,
-  );
-  const revision = verifiedLocalIndex ? resolvePinRevision(verifiedLocalIndex) : null;
-  if (!revision || !verifiedLocalIndex) {
-    return {
-      publication,
-      identity: { context: null, problem: null, sha256: null },
-    };
-  }
-
-  const docById = new Map(verifiedLocalIndex.docs.map((doc) => [doc.id, doc]));
-  const skills: Record<string, ArborIdentityEntry> = Object.create(null);
-  let resolvedCount = 0;
-  let unresolvedCount = 0;
-
-  for (const subject of publication.subjects) {
-    if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u.test(subject.id)) {
-      unresolvedCount++;
-      continue;
+async function readLocalTreeIdentity(treeRoot: string, identityPath: string): Promise<ArborIdentityLoad> {
+  try {
+    const bytes = await readConfinedFile(treeRoot, identityPath);
+    return classifyArborIdentityBytes(bytes, identityPath, "Local Tree Arbor identity");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") {
+      return missingIdentity(
+        identityPath,
+        "this Tree checkout publishes no docs/graph/arbor/identity.json (a build before the identity artifact); no pin is derived in its place",
+      );
     }
-    const parts = subject.id.split("/");
-    const canonicalPath = `registry/named/${parts[0]}/${parts[1]}.md`;
-    const filePath = join(treeRoot, "registry", "named", parts[0]!, `${parts[1]!}.md`);
-    try {
-      const bytes = await readConfinedFile(treeRoot, filePath);
-      const contentSha256 = createHash("sha256").update(bytes).digest("hex");
-      const doc = docById.get(subject.id);
-      const sourceUrl = doc?.links.github ?? extractNamedMdGithubUrl(bytes.toString("utf8")) ?? null;
-      skills[subject.id] = {
-        contentSha256,
-        sourceUrl,
-        canonicalPath,
-      };
-      resolvedCount++;
-    } catch {
-      unresolvedCount++;
-    }
+    return { ...missingIdentity(identityPath, describe(error)), state: "malformed" };
   }
-
-  const context: ArborIdentityContext = {
-    schema: "skill-heaven.arbor-identity-context/v1",
-    upstream: "https://github.com/gaia-research/gaia-skill-tree",
-    commit: revision,
-    corpusSource,
-    derivation: "sha256 of confined local Tree registry/named/<id>.md bytes",
-    routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
-    capturedAt: now().toISOString(),
-    counts: {
-      indexed: verifiedLocalIndex.docs.length,
-      resolved: resolvedCount,
-      unresolved: unresolvedCount,
-    },
-    skills,
-  };
-  assertArborIdentityContext(context, "Local Tree Arbor identity");
-  const digest = createHash("sha256").update(JSON.stringify(context)).digest("hex");
-  return {
-    publication,
-    identity: {
-      context,
-      problem: null,
-      sha256: digest,
-    },
-  };
 }
 
 /**
@@ -496,7 +444,8 @@ export async function loadLocalTreeArbor(
  *
  * Non-canonical sources (external URLs, GitHub fleets, `local-repo`) receive the
  * publication without any canonical identity context so joins stay `source-not-canonical`.
- * Live HTTP / persisted cache reads NEVER borrow the bundled `arbor-identity.json`.
+ * Every path reads the Tree-published identity that travelled with ITS publication:
+ * live and persisted-cache reads never borrow the bundled `arbor-identity.json`.
  */
 export async function resolveArborForIndex(
   resolved: ResolvedIndex,
@@ -519,20 +468,14 @@ export async function resolveArborForIndex(
 
   if (!isDefaultCanonicalSource) {
     if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
-      const local = await loadLocalTreeArbor(
-        resolved.localTreeRoot,
-        resolved.index,
-        options.now,
-        resolved.source,
-        { trustedLocalIndex: true },
-      );
+      const local = await loadLocalTreeArbor(resolved.localTreeRoot);
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
       }
     }
     return {
       publication: await loadArborPublication(),
-      identity: { context: null, problem: null, sha256: null },
+      identity: missingIdentity(null, "not consulted: this corpus is not the canonical Tree"),
       readPath: resolved.readPath ?? "explicit-source",
     };
   }
@@ -570,17 +513,7 @@ export async function resolveArborForIndex(
       (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
     if (!localTreePath) return null;
     try {
-      const trustedLocalIndex =
-        resolved.readPath === "local-tree" &&
-        resolved.localTreeRoot !== undefined &&
-        resolved.localTreeRoot === localTreePath;
-      const local = await loadLocalTreeArbor(
-        localTreePath,
-        resolved.index,
-        now,
-        resolved.source,
-        { trustedLocalIndex },
-      );
+      const local = await loadLocalTreeArbor(localTreePath);
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
       }
@@ -602,13 +535,7 @@ export async function resolveArborForIndex(
       ) {
         return {
           publication: cached.publication,
-          identity: cached.identity
-            ? {
-                context: cached.identity,
-                problem: null,
-                sha256: createHash("sha256").update(JSON.stringify(cached.identity)).digest("hex"),
-              }
-            : { context: null, problem: null, sha256: null },
+          identity: cached.identity,
           readPath: "persisted-cache",
         };
       }
@@ -697,17 +624,15 @@ async function fetchLiveArborPublication(
     // Non-conforming runtime index is handled below by readArborPublication.
   }
 
-  const identityRes = await fetchJsonWithTimeout(`${arborBase}/identity.json`, fetchFn, timeoutMs);
-  let identity: ArborIdentityLoad = { context: null, problem: null, sha256: null };
-  if (identityRes && identityRes.status === 200) {
-    const digest = createHash("sha256").update(identityRes.raw).digest("hex");
-    try {
-      assertArborIdentityContext(identityRes.json, "Live Tree Arbor identity");
-      identity = { context: identityRes.json, problem: null, sha256: digest };
-    } catch (error) {
-      identity = { context: null, problem: describe(error), sha256: digest };
-    }
-  }
+  const identityUrl = `${baseUrl}${ARBOR_IDENTITY_URL_PATH}`;
+  const identityRes = await fetchTextWithTimeout(identityUrl, fetchFn, timeoutMs);
+  const identityRecord: CachedIdentityRecord =
+    identityRes === null
+      ? { status: "unreachable", url: identityUrl }
+      : identityRes.status >= 200 && identityRes.status < 300
+        ? { status: "fetched", url: identityUrl, raw: identityRes.raw }
+        : { status: "not-published", url: identityUrl, httpStatus: identityRes.status };
+  const identity = identityFromRecord(identityRecord);
 
   const documents: ArborPublicationDocuments = {
     provenance: null,
@@ -723,25 +648,9 @@ async function fetchLiveArborPublication(
   if (fullPublication.state !== "loaded") return null;
 
   await cache
-    .writeArborPublication(documents, baseUrl, identity.context)
+    .writeArborPublication(documents, baseUrl, identityRecord)
     .catch(() => false);
   return { publication: fullPublication, identity };
-}
-
-function resolvePinRevision(index: SkillIndex): string | null {
-  if (
-    typeof index.sourceRevision === "string" &&
-    /^(?:[a-f0-9]{40}|sha256:[a-f0-9]{64})$/u.test(index.sourceRevision)
-  ) {
-    return index.sourceRevision;
-  }
-  if (/^sha256:[a-f0-9]{64}$/u.test(index.sourceDigest)) {
-    return index.sourceDigest;
-  }
-  if (/^[a-f0-9]{64}$/u.test(index.sourceDigest)) {
-    return `sha256:${index.sourceDigest}`;
-  }
-  return null;
 }
 
 async function checkRegularDirectoryChain(
@@ -773,48 +682,5 @@ async function checkRegularDirectoryChain(
     }
   }
   return "ok";
-}
-
-async function readVerifiedLocalCheckoutIndex(
-  treeRoot: string,
-  fallbackIndex: SkillIndex,
-  trustedLocalIndex: boolean,
-): Promise<SkillIndex | null> {
-  if (trustedLocalIndex) {
-    return fallbackIndex;
-  }
-  const indexPath = join(treeRoot, "docs", "graph", "arbor", "skill-index.json");
-  try {
-    const raw = await readConfinedFile(treeRoot, indexPath);
-    const parsed = JSON.parse(raw.toString("utf8")) as unknown;
-    assertSkillIndex(parsed);
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function extractNamedMdGithubUrl(markdown: string): string | null {
-  const lines = markdown.split(/\r?\n/u);
-  if (lines[0]?.trim() !== "---") return null;
-  let inLinks = false;
-  for (let index = 1; index < lines.length; index++) {
-    const line = lines[index] ?? "";
-    if (line.trim() === "---") break;
-    if (/^links:\s*$/u.test(line)) {
-      inLinks = true;
-      continue;
-    }
-    if (inLinks) {
-      const match = /^\s+github:\s*(.+?)\s*$/u.exec(line);
-      if (match?.[1]) {
-        return match[1].replace(/^['"]|['"]$/gu, "").trim() || null;
-      }
-      if (/^[A-Za-z_]/u.test(line)) {
-        inLinks = false;
-      }
-    }
-  }
-  return null;
 }
 

@@ -341,6 +341,46 @@ surface that made the decision says which lens it had.
 The smallest valid implementation consumes existing profiles and nothing else.
 That is *preferable* to a richer schema this layer invented.
 
+### 4.4 Identity — consumed, never authored
+
+**Founder ruling H1 (2026-12-03).** The Tree publishes the canonical identity
+that binds an Arbor subject to a named skill's canonical bytes:
+`gaia.arbor-identity/v1`, defined in
+`gaia-skill-tree/registry/arbor/contracts/identity.schema.json`, committed at
+`docs/graph/arbor/identity.json` and served at `/graph/arbor/identity.json`.
+Per §0.2 its fields are not restated. Skill Heaven consumes it and keeps **no
+competing identity**: nothing here derives a pin, rebuilds the file, or
+falls back to a Heaven-built schema (the retired
+`skill-heaven.arbor-identity-context/v1` reads as incompatible).
+
+Every read path reads the identity that travelled with its own publication:
+
+| Path | Identity read from |
+|---|---|
+| live HTTP | `<corpus>/graph/arbor/identity.json` |
+| local Tree | `<checkout>/docs/graph/arbor/identity.json`; absent → `missing`, no pin derived in its place |
+| persisted cache | the bytes (or the absence) the live read recorded |
+| bundled last resort | `plugins/skill-heaven/data/arbor-identity.json`, a **verbatim** vendored copy whose receipt (`arbor-identity.provenance.json`) names the source URL, Tree commit, `sourceRevision` and sha256; bytes that disagree with the receipt are `malformed` |
+
+**INV-17 — An identity that cannot be used grants nothing, and says why.** Each
+state is disclosed on the summon and on every candidate's Arbor report:
+
+- `missing` — not published or not present.
+- `malformed` — unparseable, schema-invalid, pins that fail the Tree's own
+  `sourceDigest`, or vendored bytes that fail their receipt.
+- `incompatible` — another schema id or major version.
+- `stale` — its `sourceRevision` is not the retrieval index's `sourceRevision`
+  (the pairing is with the index, not with a git commit).
+
+None of them is negative (INV-4): no lane is granted, and no restriction is
+claimed. A loaded identity at the corpus revision joins each subject as
+**content-pinned** (the runtime subject's `contentSha256` equals the identity's),
+**behavior-equivalent** (they differ but `behavioralSha256` matches; curation
+edits must not make a claim disappear, applicability still comes from the
+runtime record), a **stale pin** (neither matches) or a **missing subject** (no
+entry). Only the first two may carry claims into runtime steering. Stale-pin and
+missing-subject counts are disclosed, never reported as "unknown identity".
+
 ---
 
 ## 5. The Arbor interaction graph
@@ -481,6 +521,17 @@ jitter is not a behavioral signal (INV-3).
 **INV-12 — Ultra must not convert Arbor into a single optimization target.** A
 controller that maximizes an Arbor-derived scalar has reintroduced the master
 score INV-1 forbids.
+
+**Gate disclosure of claims not applied (founder ruling H3, 2026-12-03).** The
+Ultra gate reads a human-led Arbor claim only from a content-pinned or
+behavior-equivalent join (§4.4). When a human-led claim is published for a
+candidate but cannot be applied (inapplicable subject, stale pin, or unproven
+identity), the gate's decision carries a disclosure line naming the claim and
+the reason, and saying that it did not restrict the decision and nothing
+enforces it. The MCP reply prints it as `Ultra gate disclosure: …` and as
+`gate.disclosures`. The disclosure never changes the decision: the restriction is
+not restored from it, and explicit invocation flags (`invocation: human`)
+restrict exactly as before.
 
 ### 7.3 Success
 

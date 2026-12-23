@@ -13,10 +13,14 @@
 //    sha256:<64 hex>). The current bundle carries a legacy git-SHA
 //    sourceRevision and a stats.floor; both are accepted here because the
 //    reader accepts them.
-// 3. The bundled identity context (arbor-identity.json), which is the only
-//    content-pin source on the bundled read path, is pinned at that same
-//    revision and the same corpus source. Otherwise no bundled candidate
-//    could ever be content-pinned.
+// 3. The bundled identity (arbor-identity.json) is a VERBATIM vendored copy of
+//    the Tree-published gaia.arbor-identity/v1 file (founder ruling H1): it
+//    conforms, its bytes match the receipt beside it
+//    (arbor-identity.provenance.json), and it describes the same corpus. Its
+//    revision is REPORTED against the bundled index, not required to match: a
+//    vendored identity that lags the bundled corpus is disclosed `stale` on
+//    every bundled summon and its pins are refused, which is the correct
+//    refusal, not a defect.
 // 4. The bundled Arbor publication loads with every file matching the digest
 //    its provenance.json records. Its upstream commit is REPORTED against the
 //    corpus revision, not required to match: the summon disclosure already
@@ -29,11 +33,11 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { assertSkillIndex, type SkillIndex } from "skill-zero";
+import { ARBOR_IDENTITY_TREE_PATH, assertSkillIndex, subjectKey, type SkillIndex } from "skill-zero";
 
 import { readArborIdentityFile } from "../src/data/arbor-identity-source.js";
 import { readArborPublicationDir } from "../src/data/arbor-source.js";
-import { isCanonicalTreeIndex } from "../src/data/skill-index-source.js";
+import { isCanonicalTreeIndex, sameSource } from "../src/data/skill-index-source.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const DATA_DIR = path.join(REPO_ROOT, "plugins", "skill-heaven", "data");
@@ -94,18 +98,27 @@ export async function checkBundledSkillIndex(
 
   const identity = await readArborIdentityFile(paths.identityPath);
   if (identity.context === null) {
-    errors.push(`arbor-identity.json is unusable: ${identity.problem ?? "absent"}`);
+    errors.push(`arbor-identity.json is ${identity.state}: ${identity.problem ?? "absent"}`);
   } else {
-    if (identity.context.commit !== revision) {
+    if (identity.provenance === null) {
       errors.push(
-        `arbor-identity.json is pinned at ${identity.context.commit} but the bundled index is at ${revision ?? "none"}; no bundled candidate could be content-pinned.`,
+        "arbor-identity.json carries no vendoring receipt (arbor-identity.provenance.json); vendor it with packages/core/scripts/vendor-arbor-identity.ts.",
+      );
+    } else if (identity.provenance.path !== ARBOR_IDENTITY_TREE_PATH) {
+      errors.push(
+        `arbor-identity.json was vendored from ${identity.provenance.path}, not the Tree-published ${ARBOR_IDENTITY_TREE_PATH}.`,
       );
     }
-    if (identity.context.corpusSource !== index.source) {
+    if (!sameSource(identity.context.corpus, index.source)) {
       errors.push(
-        `arbor-identity.json names corpus ${identity.context.corpusSource}, the bundled index ${index.source}.`,
+        `arbor-identity.json describes corpus ${identity.context.corpus}, the bundled index ${index.source}.`,
       );
     }
+    notes.push(
+      identity.context.sourceRevision === revision
+        ? `identity: ${identity.context.counts.skills} pins at the bundled corpus revision ${revision}.`
+        : `identity: ${identity.context.counts.skills} pins at ${identity.context.sourceRevision}, bundled corpus at ${revision ?? "none"}: the vendored identity is STALE for the bundled corpus (disclosed on every bundled summon; its pins are refused there, not a failure).`,
+    );
   }
 
   const publication = await readArborPublicationDir(paths.arborDir);
@@ -114,6 +127,24 @@ export async function checkBundledSkillIndex(
   }
   for (const problem of publication.problems) {
     errors.push(`bundled Arbor publication: ${problem.where}: ${problem.detail}`);
+  }
+  if (identity.context !== null && publication.state === "loaded") {
+    let equivalent = 0;
+    let stale = 0;
+    let missing = 0;
+    for (const subject of publication.subjects) {
+      const entry = Object.hasOwn(identity.context.skills, subject.id) ? identity.context.skills[subject.id] : undefined;
+      if (entry === undefined) missing++;
+      else if (entry.contentSha256 === subject.contentSha256) continue;
+      else if (
+        typeof entry.behavioralSha256 === "string" &&
+        publication.runtimes.get(subjectKey(subject))?.applicability.behavioralSha256 === entry.behavioralSha256
+      ) equivalent++;
+      else stale++;
+    }
+    notes.push(
+      `identity vs bundled Arbor publication (${publication.subjects.length} subjects): ${equivalent} behavior-equivalent, ${stale} stale pin(s), ${missing} missing from identity (reported, not required).`,
+    );
   }
   const arborCommit = publication.provenance?.commit ?? null;
   if (arborCommit === null) {

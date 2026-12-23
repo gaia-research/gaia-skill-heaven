@@ -92,6 +92,7 @@ export {
   type ElicitationResponse,
 } from "./ultra/operator.js";
 export {
+  arborNotAppliedLines,
   classifyCardLane,
   evaluateUltraGate,
   isExternalUnreviewedSource,

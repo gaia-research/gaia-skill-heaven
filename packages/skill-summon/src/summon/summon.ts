@@ -9,19 +9,21 @@ import {
   createDecisionBackend,
   decide,
   describeArborIdentityMiss,
+  describeArborIdentityState,
   describeArborPublication,
   getSharedJevClient,
   indexAgeDays,
   isStale,
   normalize,
   resolveArborIdentity,
+  subjectKey,
   conditionMatcher,
   withholdReason,
   type ArborCompositionReport,
   type ArborDeliveryContext,
   type CompositionMember,
   type ArborDisclosure,
-  type ArborIdentityContext,
+  type ArborIdentityState,
   type ArborPublication,
   type ArborSubjectReport,
   type Decision,
@@ -34,6 +36,7 @@ import {
 } from "skill-zero";
 
 import type { NamedSkill } from "../domain/types.js";
+import type { ArborIdentityLoad, VendoredIdentityProvenance } from "../data/arbor-identity-source.js";
 import { resolveArborForIndex } from "../data/arbor-source.js";
 import { readConfinedFile } from "../data/confined-file.js";
 import { readSkillFrontmatter } from "../data/fleet-source.js";
@@ -247,22 +250,48 @@ export type SummonArborDisclosure = ArborDisclosure & {
     sameUpstreamRevision: boolean | null;
   };
   /**
-   * The canonical identity context this summon could prove candidates against.
-   * Separate from the publication on purpose: one answers "which subject is
-   * this candidate", the other "what has been published about that subject".
+   * The Tree-published identity (`gaia.arbor-identity/v1`) this summon could
+   * prove candidates against. Separate from the publication on purpose: one
+   * answers "which subject is this candidate", the other "what has been
+   * published about that subject". Every state but `loaded` proves no pin, and
+   * none of them is a negative (SPEC INV-4).
    */
-  identity: {
-    /** Present only when a usable context was loaded. */
-    commit: string | null;
-    /** True when the context is pinned at the corpus's own revision. */
-    matchesCorpusRevision: boolean;
-    /** How many ids the context pins at that revision. */
-    pinnedSkills: number;
-    /** sha256 of the exact context bytes consulted. */
-    sha256: string | null;
-    /** Set when a context was found but could not be used. */
-    problem: string | null;
-  };
+  identity: SummonIdentityDisclosure;
+};
+
+/** The identity state as this summon used it; `not-applicable` outside the canonical corpus. */
+export type SummonIdentityState = ArborIdentityState | "not-applicable";
+
+export type SummonIdentityDisclosure = {
+  state: SummonIdentityState;
+  /** The identity's `sourceRevision`, present whenever a conforming identity was read. */
+  commit: string | null;
+  /** True when the identity was published at the corpus's own revision. */
+  matchesCorpusRevision: boolean;
+  /**
+   * Published Arbor subjects whose content pin differs from the identity's pin
+   * for the same id but whose behavioral identity matches it: read as pinned.
+   */
+  subjectsBehaviorEquivalent: number;
+  /**
+   * Published Arbor subjects whose content pin differs from the identity's pin
+   * with no behavioral equivalence shown: stale pins, refused and disclosed.
+   */
+  subjectsStalePins: number;
+  /** Published Arbor subjects the identity has no entry for (missing subjects). */
+  subjectsMissingFromIdentity: number;
+  /** How many indexed ids the identity actually pinned for this corpus. */
+  pinnedSkills: number;
+  /** sha256 of the exact identity bytes consulted. */
+  sha256: string | null;
+  /** Where the identity was read from (URL, Tree path, cache, bundled file). */
+  location: string | null;
+  /** The vendoring receipt of the bundled copy, when this is the bundled copy. */
+  vendored: VendoredIdentityProvenance | null;
+  /** Why an identity that was found could not be used, or why none was found. */
+  problem: string | null;
+  /** One sentence for a human surface. */
+  note: string;
 };
 
 /** Retrieval disclosure attached to every result (SPEC §5.2 `ranking`). */
@@ -476,10 +505,7 @@ export async function summon(
     isCanonicalCorpus &&
     resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") &&
     resolved.index.sourceRevision !== undefined &&
-    identity.context !== null &&
-    (identity.context.corpusSource === resolved.index.source ||
-      sameSource(identity.context.corpusSource, resolved.source)) &&
-    identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree"
+    identityDescribesCorpus(identity, resolved)
       ? identity.context
       : null;
   const knownContentSha256: Record<string, string> = Object.create(null);
@@ -512,6 +538,7 @@ export async function summon(
     return consumeArbor(publication, {
       skillId,
       contentSha256: resolution.pinned ? resolution.contentSha256 : null,
+      behavioralSha256: resolution.pinned ? resolution.entry.behavioralSha256 ?? null : null,
       canonicalSource: arbor.corpus.canonical,
       ...(resolution.pinned
         ? {}
@@ -858,10 +885,109 @@ function readPathLabel(readPath: TreeReadPath): string {
  * candidates are correctly reported as outside the corpus the canonical Arbor
  * projection describes — an id that collides there proves nothing.
  */
+function identityDescribesCorpus(identity: ArborIdentityLoad, resolved: ResolvedIndex): boolean {
+  return (
+    identity.context !== null &&
+    (identity.context.corpus === resolved.index.source ||
+      sameSource(identity.context.corpus, resolved.source) ||
+      sameSource(identity.context.corpus, resolved.index.source))
+  );
+}
+
+/**
+ * Decide the identity state this summon actually used, and say it in one
+ * sentence. `stale` covers both ways a conforming identity can fail to describe
+ * what it is joined against: another Tree revision than the corpus, or content
+ * pins that disagree with the published Arbor subjects for the same ids.
+ */
+function identityDisclosure(
+  identity: ArborIdentityLoad,
+  publication: ArborPublication,
+  resolved: ResolvedIndex,
+  canonical: boolean,
+  revision: string | null,
+  pinnedSkills: number,
+): SummonIdentityDisclosure {
+  const context = identity.context;
+  const matchesCorpusRevision =
+    context !== null && revision !== null && context.sourceRevision === revision;
+  let subjectsBehaviorEquivalent = 0;
+  let subjectsStalePins = 0;
+  let subjectsMissingFromIdentity = 0;
+  if (context !== null) {
+    const publishedById = new Map<string, { pins: Set<string>; behavioral: Set<string> }>();
+    for (const subject of publication.subjects) {
+      const seen = publishedById.get(subject.id) ?? { pins: new Set<string>(), behavioral: new Set<string>() };
+      seen.pins.add(subject.contentSha256);
+      const behavioral = publication.runtimes.get(subjectKey(subject))?.applicability.behavioralSha256;
+      if (typeof behavioral === "string") seen.behavioral.add(behavioral);
+      publishedById.set(subject.id, seen);
+    }
+    for (const [id, seen] of publishedById) {
+      const entry = Object.hasOwn(context.skills, id) ? context.skills[id] : undefined;
+      if (entry === undefined) subjectsMissingFromIdentity++;
+      else if (seen.pins.has(entry.contentSha256)) continue;
+      else if (typeof entry.behavioralSha256 === "string" && seen.behavioral.has(entry.behavioralSha256)) subjectsBehaviorEquivalent++;
+      else subjectsStalePins++;
+    }
+  }
+
+  let state: SummonIdentityState;
+  let note: string;
+  if (!canonical) {
+    state = "not-applicable";
+    note = "not consulted: these candidates are outside the canonical corpus the Tree-published identity describes.";
+  } else if (identity.state !== "loaded" || context === null) {
+    state = identity.state === "loaded" ? "missing" : identity.state;
+    note = `${capitalize(describeArborIdentityState(state))}.`;
+  } else if (!identityDescribesCorpus(identity, resolved)) {
+    state = "stale";
+    note = `The Tree-published identity describes corpus ${context.corpus}, not ${resolved.source}, so no content pin was used.`;
+  } else if (!matchesCorpusRevision) {
+    state = "stale";
+    note =
+      `The Tree-published identity is at ${context.sourceRevision}, but this corpus was built at ${revision ?? "an unpublished revision"};` +
+      " a hash from another revision describes other bytes, so no content pin was used.";
+  } else {
+    state = "loaded";
+    note = `${pinnedSkills} canonical content pin(s) from the Tree-published identity at ${context.sourceRevision}, the revision this corpus was built from.`;
+    const parts: string[] = [];
+    if (subjectsBehaviorEquivalent > 0) {
+      parts.push(`${subjectsBehaviorEquivalent} published Arbor subject(s) are pinned at bytes that differ only in non-behavioral fields and are read as behavior-equivalent`);
+    }
+    if (subjectsStalePins > 0) {
+      parts.push(`${subjectsStalePins} carry STALE pins (other bytes, no behavioral equivalence shown) and are refused`);
+    }
+    if (subjectsMissingFromIdentity > 0) {
+      parts.push(`${subjectsMissingFromIdentity} have no entry in the identity (missing subjects) and are refused`);
+    }
+    if (parts.length > 0) note += ` Of the published Arbor subjects, ${parts.join("; ")}.`;
+  }
+
+  return {
+    state,
+    commit: context?.sourceRevision ?? null,
+    matchesCorpusRevision,
+    subjectsBehaviorEquivalent,
+    subjectsStalePins,
+    subjectsMissingFromIdentity,
+    pinnedSkills,
+    sha256: identity.sha256,
+    location: identity.location,
+    vendored: identity.provenance,
+    problem: identity.problem,
+    note,
+  };
+}
+
+function capitalize(text: string): string {
+  return text.length === 0 ? text : `${text[0]!.toUpperCase()}${text.slice(1)}`;
+}
+
 function summonArborDisclosure(
   publication: ArborPublication,
   resolved: ResolvedIndex,
-  identity: { context: ArborIdentityContext | null; problem: string | null; sha256: string | null },
+  identity: ArborIdentityLoad,
   pinnedSkills: number,
   arborReadPath?: TreeReadPath | undefined,
 ): SummonArborDisclosure {
@@ -900,26 +1026,16 @@ function summonArborDisclosure(
       " so the two may describe different upstream revisions; a shared id across the two is not evidence of shared content.";
   }
 
-  const identityMatches =
-    identity.context !== null && revision !== null && identity.context.commit === revision;
-  if (canonical && !identityMatches) {
-    note +=
-      identity.context === null
-        ? " No canonical identity context is available, so no candidate's content pin could be proven."
-        : " The canonical identity context is pinned at a different Tree revision than this corpus, so no content pin was used.";
+  const identityReport = identityDisclosure(identity, publication, resolved, canonical, revision, pinnedSkills);
+  if (canonical && identityReport.state !== "loaded") {
+    note += ` Arbor identity ${identityReport.state.toUpperCase()}: ${identityReport.note}`;
   }
 
   return {
     ...base,
     note,
     corpus: { source: resolved.source, revision, canonical, sameUpstreamRevision },
-    identity: {
-      commit: identity.context?.commit ?? null,
-      matchesCorpusRevision: identityMatches,
-      pinnedSkills,
-      sha256: identity.sha256,
-      problem: identity.problem,
-    },
+    identity: identityReport,
   };
 }
 

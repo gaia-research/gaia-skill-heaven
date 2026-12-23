@@ -14,10 +14,9 @@ import {
 import path from "node:path";
 
 import {
-  assertArborIdentityContext,
+  parseArborIdentity,
   assertSkillIndex,
   readArborPublication,
-  type ArborIdentityContext,
   type ArborPublication,
   type ArborPublicationDocuments,
   type SkillIndex,
@@ -27,6 +26,12 @@ import {
   payloadCacheMaxBytes,
   payloadCacheRoot,
 } from "../summon/payload-cache.js";
+import {
+  identityFromRecord,
+  missingIdentity,
+  type ArborIdentityLoad,
+  type CachedIdentityRecord,
+} from "./arbor-identity-source.js";
 import { readConfinedFile } from "./confined-file.js";
 
 const TREE_CACHE_DIR_NAME = "tree-cache";
@@ -50,7 +55,8 @@ export type CachedArborPublication = Readonly<{
   source: string;
   documents: ArborPublicationDocuments;
   publication: ArborPublication;
-  identity: ArborIdentityContext | null;
+  /** The identity state the live read that wrote this entry observed, re-classified on read. */
+  identity: ArborIdentityLoad;
 }>;
 
 export type TreeCacheOptions = {
@@ -80,7 +86,10 @@ type SerializedArborEntry = {
   cachedAt: string;
   source: string;
   documents: ArborPublicationDocuments;
-  identity?: ArborIdentityContext | null;
+  /** What the live read learned about `/graph/arbor/identity.json`. */
+  identityRecord?: CachedIdentityRecord;
+  /** Entries written before the Tree published its identity carried a parsed object here. */
+  identity?: unknown;
 };
 
 /**
@@ -147,7 +156,7 @@ export class TreeCache {
   async writeArborPublication(
     documents: ArborPublicationDocuments,
     source: string,
-    identity: ArborIdentityContext | null = null,
+    identityRecord: CachedIdentityRecord | null = null,
   ): Promise<boolean> {
     if (this.maxBytes === 0) return false;
     const payload: SerializedArborEntry = {
@@ -155,7 +164,7 @@ export class TreeCache {
       cachedAt: this.#now().toISOString(),
       source,
       documents,
-      ...(identity ? { identity } : {}),
+      ...(identityRecord ? { identityRecord } : {}),
     };
     return await this.#writeAtomic(
       ARBOR_CACHE_FILE,
@@ -177,11 +186,7 @@ export class TreeCache {
       }
       if (!isValidArborDocuments(parsed.documents)) return undefined;
       const publication = readArborPublication(parsed.documents);
-      let identity: ArborIdentityContext | null = null;
-      if (parsed.identity !== undefined && parsed.identity !== null) {
-        assertArborIdentityContext(parsed.identity, "Cached Arbor identity");
-        identity = parsed.identity;
-      }
+      const identity = cachedIdentity(parsed);
       return {
         cachedAt: parsed.cachedAt,
         source: parsed.source,
@@ -543,6 +548,35 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function isValidIsoTimestamp(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && Number.isFinite(Date.parse(value));
+}
+
+/**
+ * The identity a cache entry recorded. An unusable identity never discards the
+ * publication beside it: it is classified and disclosed like any other read.
+ */
+function cachedIdentity(entry: Record<string, unknown>): ArborIdentityLoad {
+  const location = "persisted tree-cache";
+  const record = entry.identityRecord;
+  if (isPlainObject(record) && typeof record.url === "string") {
+    if (record.status === "fetched" && typeof record.raw === "string") {
+      return { ...identityFromRecord({ status: "fetched", url: record.url, raw: record.raw }), location: `${location} (${record.url})` };
+    }
+    if (record.status === "not-published" && typeof record.httpStatus === "number") {
+      return { ...identityFromRecord({ status: "not-published", url: record.url, httpStatus: record.httpStatus }), location: `${location} (${record.url})` };
+    }
+    if (record.status === "unreachable") {
+      return { ...identityFromRecord({ status: "unreachable", url: record.url }), location: `${location} (${record.url})` };
+    }
+    return { ...missingIdentity(location, "the cached identity record does not conform"), state: "malformed" };
+  }
+  if (entry.identity !== undefined && entry.identity !== null) {
+    // Written by a build that cached a parsed object: classify it as it is.
+    const parsed = parseArborIdentity(entry.identity, "Cached Arbor identity");
+    return parsed.ok
+      ? { state: "loaded", context: parsed.context, problem: null, sha256: null, location, provenance: null }
+      : { state: parsed.state, context: null, problem: parsed.problem, sha256: null, location, provenance: null };
+  }
+  return missingIdentity(location, "the cached publication was stored without an identity");
 }
 
 function isValidArborDocuments(value: unknown): value is ArborPublicationDocuments {

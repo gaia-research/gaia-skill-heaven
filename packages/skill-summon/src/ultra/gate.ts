@@ -6,7 +6,10 @@
 //   SKILL.md could not be read, is not delivered (D-047);
 // - everything else is allowed. A model-led skill the plan does not name is an
 //   unplanned summon: allowed and recorded, never refused.
-import type { ArborSubjectReport, IndexedSkill } from "skill-zero";
+// - H3: a human-led Arbor claim that exists but was not applied (an
+//   inapplicable subject, other canonical bytes, an unproven pin) is disclosed
+//   on the decision, never silently dropped, and never presented as enforced.
+import type { ArborSubjectReport, ArborWithheldClaim, IndexedSkill } from "skill-zero";
 
 import { DEFAULT_SKILL_SOURCE } from "../data/configured-source.js";
 import type { NamedSkill } from "../domain/types.js";
@@ -21,11 +24,22 @@ export type SummonGateCard = Readonly<{
   externalUnreviewedSource?: boolean;
   /** Set when the skill's own SKILL.md had to be read and could not be: a short, path-free reason. */
   payloadUninspectable?: string;
+  /**
+   * H3: human-led Arbor claims published for this id that were NOT applied, one
+   * line each, saying the claim exists, that it was not applied, and why.
+   * Disclosure only: the lane above never reads it.
+   */
+  arborNotApplied?: readonly string[];
 }>;
 
 export type UltraGateDecision =
-  | Readonly<{ allowed: true; planned: boolean }>
-  | Readonly<{ allowed: false; code: "human-led" | "external-source" | "payload-uninspectable"; reason: string }>;
+  | Readonly<{ allowed: true; planned: boolean; disclosures?: readonly string[] }>
+  | Readonly<{
+      allowed: false;
+      code: "human-led" | "external-source" | "payload-uninspectable";
+      reason: string;
+      disclosures?: readonly string[];
+    }>;
 
 export function evaluateUltraGate(input: {
   card: SummonGateCard;
@@ -34,28 +48,57 @@ export function evaluateUltraGate(input: {
   plannedSkills: readonly string[];
 }): UltraGateDecision {
   const { card, requestPath } = input;
+  // The disclosure rides every decision, allowed or refused, and changes none.
+  const disclosed = card.arborNotApplied !== undefined && card.arborNotApplied.length > 0
+    ? { disclosures: card.arborNotApplied }
+    : {};
   if (requestPath === "automatic") {
     if (card.lane === "human-led" && !input.humanLedAllowed.includes(card.skillId)) {
       return {
         allowed: false,
         code: "human-led",
         reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`,
+        ...disclosed,
       };
     }
     if (card.payloadUninspectable !== undefined) {
-      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
+      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.`, ...disclosed };
     }
     if (card.externalUnreviewedSource === true) {
-      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
+      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.`, ...disclosed };
     }
   }
-  return { allowed: true, planned: input.plannedSkills.includes(card.skillId) };
+  return { allowed: true, planned: input.plannedSkills.includes(card.skillId), ...disclosed };
 }
 
 type GateArborReport = Readonly<{
   lenses: { claims: Pick<ArborSubjectReport["lenses"]["claims"], "availability"> };
   claims: readonly Pick<ArborSubjectReport["claims"][number], "facet">[];
+  withheldClaims?: readonly Pick<ArborWithheldClaim, "claimId" | "facet" | "reason" | "detail">[] | undefined;
 }>;
+
+/**
+ * H3: one gate line per human-led claim that exists for this id but was not
+ * applied. It says the claim exists, that it was not applied, and why — and
+ * that the gate did not enforce it. It never restores the restriction.
+ */
+export function arborNotAppliedLines(
+  skillId: string,
+  arbor: GateArborReport | null | undefined,
+): string[] {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const withheld of arbor?.withheldClaims ?? []) {
+    if (withheld.facet !== "human-led") continue;
+    const line =
+      `${skillId}: a human-led Arbor claim (${withheld.claimId}) is published for this skill but was NOT applied at this gate ` +
+      `(${withheld.reason}: ${withheld.detail}). It did not restrict this decision, and no restriction from it is enforced.`;
+    if (seen.has(line)) continue;
+    seen.add(line);
+    lines.push(line);
+  }
+  return lines;
+}
 
 /**
  * A skill's own `disable-model-invocation` flag, read as YAML would read a
@@ -190,6 +233,7 @@ export function resolveGateCard(params: {
     params.source,
     params.canonicalTree,
   );
+  const arborNotApplied = arborNotAppliedLines(params.skillId, params.arbor);
   return Object.freeze({
     skillId: params.skillId,
     lane: classifyCardLane({
@@ -201,5 +245,6 @@ export function resolveGateCard(params: {
     ...(params.payloadUninspectable !== undefined
       ? { payloadUninspectable: params.payloadUninspectable }
       : {}),
+    ...(arborNotApplied.length > 0 ? { arborNotApplied } : {}),
   });
 }

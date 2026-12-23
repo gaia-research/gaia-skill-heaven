@@ -15,15 +15,23 @@ import type {
   ArborDisclosure,
   ArborInteractionReport,
   ArborSubjectReport,
+  ArborWithheldClaim,
 } from "./consume.js";
 import type { ArborClaim } from "./contract.js";
 
 /** What a caller could prove about candidate identity, if anything. */
 export type ArborIdentityDisclosure = {
+  /** loaded · missing · malformed · stale · incompatible · not-applicable */
+  state: string;
+  /** The identity's `sourceRevision`, when a conforming identity was read. */
   commit: string | null;
   matchesCorpusRevision: boolean;
   pinnedSkills: number;
+  location?: string | null | undefined;
+  vendored?: { sourceUrl: string; commit: string | null; sha256: string; capturedAt: string } | null | undefined;
   problem: string | null;
+  /** One sentence naming what was and was not proven. */
+  note: string;
 };
 
 /** Publication-level lines, printed once per summon. */
@@ -51,14 +59,24 @@ export function arborPublicationLines(
     `  Arbor contracts: ${disclosure.contracts.runtime} · ${disclosure.contracts.profile} · ${disclosure.contracts.edgeIndex}`,
   );
   if (identity) {
+    // Every state but `loaded` is printed by name: an identity that proved no
+    // pin is unknown, and a surface must not let it read as a clean pass.
     lines.push(
-      identity.matchesCorpusRevision
-        ? `  Arbor identity: ${identity.pinnedSkills} canonical content pin(s) at ${identity.commit}, the same revision this corpus was built from.`
-        : identity.commit === null
-          ? "  Arbor identity: NONE — no candidate's canonical content pin could be proven, so every join is unknown."
-          : `  Arbor identity: UNUSABLE — pinned at ${identity.commit}, which is not the revision this corpus was built from; a hash from another revision describes other bytes.`,
+      identity.state === "loaded"
+        ? `  Arbor identity: ${identity.note}`
+        : `  Arbor identity: ${identity.state.toUpperCase()} — ${identity.note}${identity.state === "not-applicable" ? "" : " Every join it would have proven is unknown."}`,
     );
-    if (identity.problem) lines.push(`  Arbor identity defect: ${identity.problem}`);
+    if (identity.location) lines.push(`  Arbor identity source: ${identity.location}`);
+    if (identity.vendored) {
+      lines.push(
+        `  Arbor identity receipt: vendored verbatim from ${identity.vendored.sourceUrl}` +
+          `${identity.vendored.commit ? ` at ${identity.vendored.commit}` : ""} (captured ${identity.vendored.capturedAt}, sha256 ${identity.vendored.sha256.slice(0, 12)}) — byte consistency with its receipt only.`,
+      );
+    }
+    if (identity.problem) {
+      const label = identity.state === "malformed" || identity.state === "incompatible" ? "defect" : "detail";
+      lines.push(`  Arbor identity ${label}: ${identity.problem}`);
+    }
   }
   for (const problem of disclosure.problems) {
     lines.push(`  Arbor defect: ${problem.where} — ${problem.detail}`);
@@ -70,6 +88,12 @@ export function arborPublicationLines(
 export function arborSubjectLines(report: ArborSubjectReport): string[] {
   const lines = [`  Arbor: ${report.note}`];
   for (const claim of report.claims) lines.push(`  Arbor claim: ${claimLine(claim)}`);
+  // H3: a human-led claim that exists but was not applied is said out loud, so
+  // its absence from the lane cannot be read as "nothing restricts this skill".
+  for (const withheld of report.withheldClaims ?? []) {
+    if (withheld.facet !== "human-led") continue;
+    lines.push(`  Arbor claim NOT APPLIED: ${withheldClaimLine(withheld)}`);
+  }
   for (const interaction of report.interactions) {
     lines.push(`  Arbor edge: ${interactionLine(interaction)}`);
   }
@@ -94,6 +118,18 @@ export function claimLine(claim: ArborClaim): string {
     (claim.benchmarkSources.length > 0
       ? ` · ${claim.benchmarkSources.length} benchmark receipt(s), which are observations and never verdicts`
       : "")
+  );
+}
+
+/**
+ * One withheld claim: that it exists, that it was not applied, and why. It never
+ * says the restriction it describes was enforced, because it was not.
+ */
+export function withheldClaimLine(withheld: ArborWithheldClaim): string {
+  return (
+    `${withheld.facet} claim ${withheld.claimId} (support ${withheld.support}, ONLY UNDER: ${withheld.conditions}) ` +
+    `is published for ${withheld.subject.id} but was not applied here: ${withheld.detail}. ` +
+    "It does not restrict this skill on this path; nothing enforced it."
   );
 }
 

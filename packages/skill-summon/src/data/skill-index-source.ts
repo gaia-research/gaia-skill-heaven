@@ -286,6 +286,28 @@ export async function fetchJsonWithTimeout(
   fetchFn: typeof fetch,
   timeoutMs: number,
 ): Promise<{ status: number; raw: string; json: unknown } | null> {
+  const fetched = await fetchTextWithTimeout(url, fetchFn, timeoutMs);
+  if (fetched === null || fetched.status === 404) {
+    return fetched === null ? null : { status: 404, raw: "", json: undefined };
+  }
+  if (fetched.status < 200 || fetched.status >= 300) return null;
+  try {
+    return { status: fetched.status, raw: fetched.raw, json: JSON.parse(fetched.raw) as unknown };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch one URL as text, keeping a non-2xx status rather than collapsing it, so
+ * a caller can tell "not published" (404) from "published and unparseable"
+ * from "could not be reached" (null). The body is read only on a 2xx.
+ */
+export async function fetchTextWithTimeout(
+  url: string,
+  fetchFn: typeof fetch,
+  timeoutMs: number,
+): Promise<{ status: number; raw: string } | null> {
   const controller = new AbortController();
   const timeoutSignal = AbortSignal.timeout(timeoutMs);
   const onAbort = () => controller.abort();
@@ -299,13 +321,8 @@ export async function fetchJsonWithTimeout(
           signal: controller.signal,
         });
         if (!response) return null;
-        if (response.status === 404) {
-          return { status: 404, raw: "", json: undefined };
-        }
-        if (!response.ok) return null;
-        const raw = await response.text();
-        const json = JSON.parse(raw) as unknown;
-        return { status: response.status, raw, json };
+        if (!response.ok) return { status: response.status, raw: "" };
+        return { status: response.status, raw: await response.text() };
       })(),
       new Promise<null>((_, reject) => {
         timer = setTimeout(() => {

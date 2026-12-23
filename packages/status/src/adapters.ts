@@ -154,7 +154,7 @@ function arborOf(result: Rec, summoned: Rec[]): "governed-record" | "no-record" 
   if (!arbor) return "unknown";
   if (arbor.publicationState === "unavailable" || arbor.publicationState === "unreadable") return "unavailable";
   if (arbor.publicationState !== "loaded") return "unknown";
-  return summoned.some((s) => isRec(s.arbor) && s.arbor.join === "content-pinned") ? "governed-record" : "no-record";
+  return summoned.some((s) => isRec(s.arbor) && (s.arbor.join === "content-pinned" || s.arbor.join === "behavior-equivalent")) ? "governed-record" : "no-record";
 }
 
 const NO_MATCH_REASON: Readonly<Record<string, string>> = {

@@ -336,6 +336,7 @@ export {
 } from "./arbor/publication.js";
 export {
   consumeArbor,
+  isPinnedJoin,
   describeArborPublication,
   type ArborCandidate,
   type ArborDeliveryContext,
@@ -345,19 +346,29 @@ export {
   type ArborLensAvailability,
   type ArborLensReport,
   type ArborSubjectReport,
+  type ArborWithheldClaim,
   type ConsumeArborOptions,
 } from "./arbor/consume.js";
 export {
   ARBOR_IDENTITY_SCHEMA,
+  ARBOR_IDENTITY_TREE_PATH,
+  ARBOR_IDENTITY_URL_PATH,
+  RETIRED_HEAVEN_IDENTITY_SCHEMA,
   ArborIdentityError,
+  arborIdentitySkillsDigest,
   assertArborIdentityContext,
   describeArborIdentityMiss,
+  describeArborIdentityState,
+  parseArborIdentity,
+  parseArborIdentityBytes,
   resolveArborIdentity,
   type ArborIdentityContext,
   type ArborIdentityEntry,
   type ArborIdentityMiss,
+  type ArborIdentityParse,
   type ArborIdentityQuery,
   type ArborIdentityResolution,
+  type ArborIdentityState,
 } from "./arbor/identity.js";
 export {
   inspectArborComposition,
@@ -387,5 +398,6 @@ export {
   arborSubjectLines,
   claimLine,
   interactionLine,
+  withheldClaimLine,
   type ArborIdentityDisclosure,
 } from "./arbor/disclose.js";
