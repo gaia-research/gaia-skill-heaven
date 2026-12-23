@@ -74,6 +74,8 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 
 Lane started 21:15 UTC: real Pi, Codex and Grok on Windows and macOS runners with a stand-in model (#41, #35), branch `test/41-real-harnesses`.
 
+Lane started 21:20 UTC: `grok-zero` status line (#137), branch `feat/137-grok-status-line`. Grok 1.0.116 supports `[ui.status_line]` with a command; our docs said no such API existed.
+
 Next: merge #369, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
