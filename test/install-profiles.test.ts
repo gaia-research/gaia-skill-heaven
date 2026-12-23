@@ -29,7 +29,8 @@ afterAll(() => rmSync(root, { recursive: true, force: true }), 30_000);
 type RunResult = { status: number | null; stdout: string; stderr: string; home: string; log: string; marker: string; paths: PlanPaths };
 
 function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore = true): RunResult {
-  const dir = mkdtempSync(join(root, `${label}-`));
+  // Git for Windows cannot work in a folder of about 244 characters or more.
+  const dir = mkdtempSync(join(root, `${WINDOWS ? label.slice(0, 8) : label}-`));
   const bin = join(dir, "sealed PATH");
   const marker = join(dir, "SHELL_INJECTION_RAN");
   // A Windows name cannot hold the colon in the marker's path.
@@ -705,6 +706,25 @@ describe("unfinished operations and marketplace edge cases", () => {
     expect(switched).toContain("turned off, not uninstalled");
     expect(switched).toContain("claude plugin uninstall " + CONSOLE);
   }, 60_000);
+});
+
+it.runIf(WINDOWS)("says when the install folder is too deep for Git on Windows, and leaves nothing there", () => {
+  const home = join(mkdtempSync(join(root, "deep-")), "d".repeat(60), "e".repeat(60), "install");
+  const result = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", home, "--profile", "core"], { encoding: "utf8", timeout: 30_000 });
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("too long for Git on Windows");
+  expect(existsSync(home)).toBe(false);
+}, 60_000);
+
+it.skipIf(WINDOWS)("says what git reported when the local plugin repository cannot be made", () => {
+  const r = makeSandbox("git-fails", [], false);
+  const git = join(dirname(r.log), "sealed PATH", "git");
+  rmSync(git);
+  writeFileSync(git, '#!/bin/sh\ncase "$*" in *" add "*) echo "fatal: simulated" >&2; exit 128 ;; esac\n', { mode: 0o755 });
+  const result = call(r, ["--profile", "core"]);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("git add failed: fatal: simulated");
+  expect(existsSync(r.home)).toBe(false);
 });
 
 // Review round 2 of #339: hosts with no plugin query.

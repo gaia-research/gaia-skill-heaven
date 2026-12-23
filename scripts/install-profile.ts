@@ -142,6 +142,8 @@ function gitRepository(path: string, emptyConfig: string, emptyHooks: string): v
   for (const args of [["init", "-q"], ["add", "--all"], ["-c", "commit.gpgsign=false", "-c", "user.name=Skill Heaven installer", "-c", "user.email=installer@skill-heaven.invalid", "commit", "--no-gpg-sign", "-qm", "Install Skill Heaven Agent Plugin"]]) {
     const r = spawnSync("git", ["-c", "core.longpaths=true", "-c", `core.hooksPath=${emptyHooks}`, ...args], { cwd: path, env, encoding: "utf8" });
     if (r.status !== 0) {
+      // Git for Windows needs its working folder below about 244 characters, and can fail without a message.
+      if (process.platform === "win32" && path.length > 240) throw new Error(`the install folder's path is too long for Git on Windows (${path.length} characters while installing); set SKILL_HEAVEN_PLUGIN_HOME to a shorter folder`);
       const why = (r.error?.message ?? r.stderr ?? "").trim();
       throw new Error(`could not prepare the complete local plugin repository: git ${args.find(a => !a.startsWith("-") && !a.includes("="))} failed${why ? `: ${why}` : ""}`);
     }
