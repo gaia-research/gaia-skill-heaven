@@ -101,7 +101,7 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 
 /* ------------------------------------------------------------------ cover */
 .cover {
-  min-height: 100svh; padding: calc(var(--bar) + 12px) var(--gutter) calc(var(--dock) + 26px);
+  min-height: 100svh; padding: calc(var(--bar) + 12px) var(--gutter) calc(var(--dock) + 42px);
   display: grid; grid-template-columns: minmax(0, 660px) 1fr minmax(0, 340px); align-items: end; gap: 24px;
 }
 /* a ground of their own for type that lies on the picture, whatever she does behind it; it has no edge to see */
@@ -306,23 +306,48 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 .fall:not([data-at='cover']) .dock__wip span + span { display: inline; }
 
 .line { position: relative; }
-.line__box { position: relative; margin-left: 18px; }
-.line__sword { display: block; overflow: visible; transition: filter 0s linear var(--flip, 0s); }
-.line__blade { transition: filter 0s linear var(--flip, 0s); }
-.line__drawn { transform-origin: 0 0; transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
-.line__sheath { transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s linear 0.16s; }
-.line__glint { animation: glint 0.9s cubic-bezier(0.3, 0, 0.2, 1) both; opacity: 0.85; }
-@keyframes glint { from { transform: skewX(-32deg) translateX(0); } to { transform: skewX(-32deg) translateX(3200px); } }
-.line__prism { animation: drift 16s ease-in-out infinite alternate; }
+.line__box { position: relative; height: 64px; margin-left: 18px; container-type: inline-size; }
+/* The painted sword. Up and down every piece has its painted size; blade and sheath take
+   the width of the line, hilt and mouth keep their own. The four worlds lie on top of each other. */
+.line__sword { position: absolute; inset: -4px 0 4px; pointer-events: none; }
+.line__sword img { position: absolute; max-width: none; opacity: 0; transition: opacity 0s linear var(--flip, 0s); }
+.fall[data-world='zero'] .line__sword [data-in~='zero'],
+.fall[data-world='heaven'] .line__sword [data-in~='heaven'],
+.fall[data-world='hell'] .line__sword [data-in~='hell'],
+.fall[data-world='ultra'] .line__sword [data-in~='ultra'] { opacity: 1; }
+.line__blade { left: 0; top: 12px; width: 100%; height: 38px; }
+.line__hilt { left: -96px; top: -6px; width: 126px; height: 76px; }
+.line__lacquer { left: 0; top: 13px; width: calc(100% + 34px); height: 39px; }
+.line__mouth { left: -6px; top: 12.7px; width: 66px; height: 38px; }
+/* The sheath slides along the curve of the blade: half the lean, the way, the other half. That is the
+   parabola of bow() moved along itself, so it covers the steel exactly at every moment of the way. */
+.line__sheath {
+  position: absolute; inset: 0; transform-origin: 45% 0;
+  --lean: atan2(-25.2px * var(--drawn), 100cqw);
+  transform: skewY(var(--lean)) translateX(calc(var(--drawn) * 100%)) skewY(var(--lean));
+  transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.line__steel { position: absolute; inset: 0; }
+.line__glint { position: absolute; inset: 0 auto 0 0; width: 26px; transform: translateX(-80px); background: linear-gradient(90deg, transparent, var(--ink) 62%, transparent); animation: glint 0.6s 0.05s cubic-bezier(0.3, 0, 0.3, 1) both; }
+@keyframes glint { from { transform: translateX(-60px) skewX(-34deg); } to { transform: translateX(calc(100cqw + 60px)) skewX(-34deg); } }
+/* the same sword drawn in code, for a page without her painted pieces */
+.drawn { position: absolute; inset: 0; pointer-events: none; }
+.drawn__sword { display: block; overflow: visible; transition: filter 0s linear var(--flip, 0s); }
+.drawn__blade { transition: filter 0s linear var(--flip, 0s); }
+.drawn__drawn { transform-origin: 0 0; transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1); }
+.drawn__sheath { transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s linear 0.16s; }
+.drawn__glint { animation: drawn-glint 0.9s cubic-bezier(0.3, 0, 0.2, 1) both; opacity: 0.85; }
+@keyframes drawn-glint { from { transform: skewX(-32deg) translateX(0); } to { transform: skewX(-32deg) translateX(3200px); } }
+.drawn__prism { animation: drift 16s ease-in-out infinite alternate; }
 @keyframes drift { from { transform: translateX(-26px); } to { transform: translateX(34px); } }
-.fall[data-world='hell'] .line__sword { filter: invert(1); }
-.fall[data-world='ultra'] .line__blade { filter: sepia(0.75) saturate(2.1) hue-rotate(-12deg) brightness(1.06); }
+.fall[data-world='hell'] .drawn__sword { filter: invert(1); }
+.fall[data-world='ultra'] .drawn__blade { filter: sepia(0.75) saturate(2.1) hue-rotate(-12deg) brightness(1.06); }
 .line__rungs { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, 1fr); }
 .line__rung { position: relative; display: flex; align-items: flex-end; justify-content: center; padding: 0 0 0; border: 0; background: none; cursor: pointer; }
 .line__name { transform: translateY(8px); font-family: var(--sh-mono); font-variation-settings: normal; font-size: 13.5px; color: var(--ink-2); }
 .line__rung:hover .line__name { color: var(--ink); }
 .line__rung.is-on .line__name { color: var(--ink); font-weight: 500; }
-.line__rung.is-on .line__name::before { content: ''; position: absolute; left: 50%; top: -9px; width: 7px; height: 7px; margin-left: -3.5px; rotate: 45deg; background: var(--accent); }
+.line__rung.is-on .line__name::before { content: ''; position: absolute; left: 50%; top: -3.5px; width: 5px; height: 5px; margin-left: -2.5px; rotate: 45deg; background: var(--accent); }
 .line__rung:focus-visible { outline-offset: -6px; }
 .line__note { margin-top: 15px !important; min-height: 24px; font-size: 14.5px; color: var(--ink-2); }
 .line__note b { margin-right: 12px; color: var(--accent); font-family: var(--sh-mono); font-variation-settings: normal; font-weight: 500; }
@@ -415,6 +440,9 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 /* a short phone keeps her in the picture before it repeats itself */
 @media (max-aspect-ratio: 1/1) and (max-height: 720px) {
   .cover__line { display: none; }
+}
+@media (max-width: 640px) {
+  .line__hilt { left: -28px; width: 58px; }
 }
 @media (max-width: 379px) {
   .bar__live span { display: none; }

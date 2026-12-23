@@ -192,6 +192,8 @@ void main(){
   c = mix(c, texture(uPic, at).rgb, uFog * (1. - exp(-max(vFar - 4., 0.) * .055)));
   float soft = vInfo.z;
   float a = mix(ss(0., fwidth(vRim.x) * 1.4 + .001, vRim.x), ss(0., .9, vRim.x) * .62, soft);
+  // seen from its edge a piece is thinner than the picture is fine: it fades instead of breaking into dots
+  float slim = fwidth(vRim.x); a *= vPane > .5 ? ss(.62, .26, slim) : ss(1.15, .6, slim);
   // what comes right at the lens passes through it. Black glass clears all the way to her: a dive through it must neither hide her nor blink
   if (uFog > .5) { float black = clamp(vTint, 0., 1.); a *= pow(ss(.4, mix(1.55, max(1.55, vHer * .96), black), vFar), 1. + 1.6 * black); }
   // it stands in the water: nothing of it is seen below the surface but its picture

@@ -1705,6 +1705,11 @@ export class Stage {
       reel.seek(head.of === 'take' ? this.footage.take.drawing(head.take) : head.at * reel.data.fps, 1)
       return reel.exact
     }
+    const eye = this.gaze && this.eyes[this.gaze.of]
+    if (eye && !eye.dead) {
+      this.lid(eye)
+      return eye.exact
+    }
     const src = this.source()
     return !src?.reel || src.reel.exact
   }
