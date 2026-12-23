@@ -6,6 +6,7 @@ import {
   CONSOLE_SURFACES,
   HARNESS_PATHS,
   buildConsoleView,
+  lensCommand,
   eventFromSummonResult,
   eventsFromLedger,
   initialConsoleState,
@@ -135,6 +136,24 @@ describe("commands are spelled the way the host accepts them", () => {
       }
     });
   }
+});
+
+// Where the console is one command, Lens is a word after it (`$skill-heaven-console:heaven lens`), not `/lens`.
+describe("Lens is named the way the host opens it", () => {
+  const hosts = HOSTS.filter((h) => ["agy", "codex", "grok"].includes(h.id));
+  it.each(HOSTS.map((h) => [h.id, h] as const))("%s: the hint is the command its Lens needs", (id, h) => {
+    const command = { agy: "/skill-heaven-console:heaven lens", codex: "$skill-heaven-console:heaven lens", grok: "/heaven lens" }[id as string] ?? "/lens";
+    expect(lensCommand(h.console)).toBe(command);
+    expect(renderConsoleText(buildConsoleView(initialConsoleState(), h), { surface: "trust", details: true })).toContain(`first summon or ${command}`);
+  });
+  it.each(hosts.map((h) => [h.id, h] as const))("%s never offers a bare /lens", (_id, h) => {
+    for (const surface of CONSOLE_SURFACES) {
+      for (const details of [true, false]) {
+        const text = renderConsoleText(buildConsoleView(initialConsoleState(), h), { surface, details });
+        expect(text.match(/(?<![\w:/.-])\/lens(?![\w-]).{0,40}/g) ?? [], `${surface} details=${details}`).toEqual([]);
+      }
+    }
+  });
 });
 
 describe("the console is never an authority channel", () => {
