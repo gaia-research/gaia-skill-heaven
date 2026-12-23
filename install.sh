@@ -360,20 +360,36 @@ fi
 
 if claude_is_working; then
   say "Claude Code detected and functional; installing its /summon, /skill-zero, /skill-heaven, /skill-hell, and /skill-ultra plugin ..."
+  # A failed step must not end in "plugin ready": the copy Claude already has
+  # stays in place, stale. Ownership markers are written only on success.
+  plugin_failed=
   if marketplace_is_configured; then
-    claude plugin marketplace update "$MARKETPLACE" || true
-  else
-    claude plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git || true
+    claude plugin marketplace update "$MARKETPLACE" || plugin_failed=1
+  elif claude plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git; then
     touch "$MARKETPLACE_MANAGED"
+  else
+    plugin_failed=1
   fi
 
   if plugin_is_installed; then
-    claude plugin update "$PLUGIN_ID" || true
-  else
-    claude plugin install --scope user "$PLUGIN_ID" || true
+    claude plugin update "$PLUGIN_ID" || plugin_failed=1
+  elif claude plugin install --scope user "$PLUGIN_ID"; then
     touch "$PLUGIN_MANAGED"
+  else
+    plugin_failed=1
   fi
-  say "Claude plugin ready: type /skill-heaven:summon <what you need> (also /skill-heaven:skill-zero, :skill-heaven, :skill-hell, :skill-ultra)."
+
+  if [ -z "$plugin_failed" ]; then
+    say "Claude plugin ready: type /skill-heaven:summon <what you need> (also /skill-heaven:skill-zero, :skill-heaven, :skill-hell, :skill-ultra)."
+  else
+    say "WARNING: the Claude plugin was NOT installed or updated; a claude plugin command failed above."
+    say "The Skill Zero doors were installed. Claude Code keeps whatever plugin copy it already had."
+    say "Re-run this installer, or run these yourself:"
+    say "  claude plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git"
+    say "  claude plugin marketplace update $MARKETPLACE"
+    say "  claude plugin install --scope user $PLUGIN_ID"
+    say "  claude plugin update $PLUGIN_ID"
+  fi
 elif command -v claude >/dev/null 2>&1; then
   say "Claude Code binary detected at $(command -v claude), but 'claude --version' failed."
   say "This typically indicates missing platform-native binaries (e.g. on Android/Termux or unsupported Linux architectures)."

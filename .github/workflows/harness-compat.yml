@@ -1,11 +1,11 @@
 name: Harness compat
 
-# Credential-free harness compatibility checks (#35): Claude Code, pi, codex, grok, agy. This
+# Credential-free harness compatibility checks (#35): Claude Code, pi, codex, grok, agy, hermes. This
 # does NOT run an authenticated session and proves nothing about session-level
 # behaviour; see docs/COMPAT-MATRIX.md for exactly what each cell checks and at which
 # evidence level (structural / dry-run / session). There is no session cell: CI holds
-# no harness credentials. hermes has no cell because there is no verified pinned install
-# route that works without building external source (docs/COMPAT-MATRIX.md).
+# no harness credentials. hermes publishes no current package, so its cell builds the official
+# release tag from source with its own lockfile (docs/COMPAT-MATRIX.md).
 
 on:
   push:
@@ -192,3 +192,59 @@ jobs:
       - name: agy checks (latest, no pin)
         if: ${{ !matrix.pinned }}
         run: node scripts/compat-check.mjs agy
+
+  hermes:
+    name: hermes ${{ matrix.version }}${{ matrix.pinned && ' (pinned, blocking)' || ' (informational)' }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ !matrix.pinned }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '1.0.8' # pinned official release tag v1.0.8; the commit below must match the tag
+            commit: 'a6a705983d77be85fa50121eb5f7768f4f6c321d'
+            pinned: true
+          - version: 'latest'
+            pinned: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # the next steps build third-party source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Resolve the hermes release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          if [ "$VERSION" = latest ]; then
+            tag=$(gh api repos/NousResearch/hermes-agent/releases/latest --jq .tag_name)
+          else
+            tag="v$VERSION"
+          fi
+          echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "unexpected tag: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Build hermes ${{ matrix.version }} from the official tag (uv.lock, frozen)
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          git clone --depth 1 --branch "$TAG" https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes-src"
+          if [ -n "$COMMIT" ]; then
+            test "$(git -C "$RUNNER_TEMP/hermes-src" rev-parse HEAD)" = "$COMMIT"
+          fi
+          python3 -m venv "$RUNNER_TEMP/uvtool"
+          "$RUNNER_TEMP/uvtool/bin/pip" install uv==0.13.5 # the version hermes's own pm/lock.json pins at v1.0.8
+          cd "$RUNNER_TEMP/hermes-src"
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/hermes-venv" "$RUNNER_TEMP/uvtool/bin/uv" sync --frozen --no-dev
+          echo "$RUNNER_TEMP/hermes-venv/bin" >> "$GITHUB_PATH"
+      - name: hermes checks (version pin, door --print, door flags vs hermes --help)
+        if: ${{ matrix.pinned }}
+        run: node scripts/compat-check.mjs hermes --pin ${{ matrix.version }}
+      - name: hermes checks (latest, no pin)
+        if: ${{ !matrix.pinned }}
+        run: node scripts/compat-check.mjs hermes

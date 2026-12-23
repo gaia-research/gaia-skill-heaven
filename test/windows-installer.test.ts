@@ -279,12 +279,17 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         "  process.stdout.write(JSON.stringify(state.plugin ? [{ id: 'skill-heaven@gaia-skill-heaven', enabled: true }] : []) + '\\n');",
         "  process.exit(0);",
         "}",
+        "if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list' && args[3] === '--json') {",
+        "  process.stdout.write(JSON.stringify(state.marketplace ? [{ name: 'gaia-skill-heaven', source: 'directory', path: state.source }] : []) + '\\n');",
+        "  process.exit(0);",
+        "}",
         "if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'list') {",
         "  process.stdout.write(state.marketplace ? 'gaia-skill-heaven\\n' : '');",
         "  process.exit(0);",
         "}",
         "if (args[0] === 'plugin' && args[1] === 'marketplace' && args[2] === 'add') {",
         "  state.marketplace = true;",
+        "  state.source = args[3];",
         "  if (stateFile) fs.writeFileSync(stateFile, JSON.stringify(state));",
         "  process.exit(0);",
         "}",
@@ -475,6 +480,22 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       expect(existsSync(sb.pluginHome)).toBe(false);
     }, 120_000);
 
+    it("2b. -Uninstall uses the installed helper when no newer one can be had", async () => {
+      const sb = makeSandbox(`${engine.id}-fallback`);
+      const ps = (args: string[], env: NodeJS.ProcessEnv) =>
+        runProcess(engine.bin, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", INSTALL_PLUGIN_PS1, ...args], { env });
+      const env = { ...sb.baseEnv, SKILL_HEAVEN_ARCHIVE_URL: new URL(`file:///${archiveZip.replace(/\\/g, "/")}`).href };
+      expect((await ps(["-Quiet"], env)).status).toBe(0);
+      const home = sb.pluginHome;
+      writeFileSync(join(home, "install-profile.mjs"), "require('node:fs').rmSync(process.argv[3], { recursive: true });\nconsole.log('installed helper ran');\n".replace("require('node:fs')", "(await import('node:fs'))"));
+      const out = await ps(["-Uninstall"], { ...env, SKILL_HEAVEN_ARCHIVE_URL: join(home, "no-such-archive.zip") });
+      expect(out.status, out.stderr).toBe(0);
+      expect(out.stdout).toContain("installed helper ran");
+      // Windows PowerShell 5.1 wraps warnings at the console width.
+      expect((out.stdout + out.stderr).replace(/\s+/g, " ")).toContain("claude plugin marketplace remove gaia-skill-heaven");
+      expect(out.stdout).not.toContain("Staging");
+    }, 120_000);
+
     it("3. Hermes local Git repository initialization & hostile global gitconfig isolation on Windows", async () => {
       const sb = makeSandbox(`hermes-git-${engine.id}`);
       const hooksDir = join(sb.dir, "hostile-hooks");
@@ -583,6 +604,7 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         expect(reg.status, reg.stderr || reg.stdout).toBe(0);
         const marketplaceDir = join(sb.pluginHome, "marketplace");
         expect(readClaudeLog(sb.claudeLog)).toEqual([
+          { argv: ["plugin", "marketplace", "list", "--json"] },
           { argv: ["plugin", "marketplace", "add", marketplaceDir] },
           { argv: ["plugin", "install", "skill-heaven@gaia-skill-heaven"] },
         ]);
@@ -595,9 +617,13 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         );
         expect(unreg.status, unreg.stderr || unreg.stdout).toBe(0);
         expect(existsSync(sb.pluginHome)).toBe(false);
-        expect(readClaudeLog(sb.claudeLog).at(-1)).toEqual({
-          argv: ["plugin", "uninstall", "skill-heaven@gaia-skill-heaven"],
-        });
+        // The JSON queries read through claude.cmd: the entry is ours, so it goes too.
+        expect(readClaudeLog(sb.claudeLog).slice(-4).map((entry) => entry.argv.join(" "))).toEqual([
+          "plugin uninstall skill-heaven@gaia-skill-heaven",
+          "plugin marketplace list --json",
+          "plugin list --json",
+          "plugin marketplace remove gaia-skill-heaven",
+        ]);
       }
     }, 180_000);
 
