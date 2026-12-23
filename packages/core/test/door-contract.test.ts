@@ -54,6 +54,13 @@ const results = new Map<string, Result>();
 // Cell implementations. Each throws on failure; n/a is decided by `applicable`.
 // ---------------------------------------------------------------------------
 
+/** Whether a `--print` plan mounts the door's own commands (the curated rung mounts another plugin dir). */
+const mountsCommands = (kind: "claude-plugin" | "pi-extension", stdout: string): boolean => {
+  const { argv } = JSON.parse(stdout) as { argv: string[] };
+  const at = argv.indexOf(kind === "claude-plugin" ? "--plugin-dir" : "--extension");
+  return at >= 0 && (kind === "claude-plugin" ? /\/plugins\/skill-heaven$/ : /\/pi-zero\.ts$/).test(argv[at + 1] ?? "");
+};
+
 type Check = (sb: Sandbox, door: DoorSpec) => Promise<void>;
 
 const parse = (r: Run): { posture: string } & Record<string, unknown> => {
@@ -86,19 +93,35 @@ const checks: Record<Cell, Check> = {
 
   "upper-rungs-route-live": async (sb, door) => {
     // N13: nothing refuses. high..max and ultra are live summon rungs: exit 2 with
-    // the in-session command, never gate/policy language.
+    // the in-session command, never gate/policy language. The command must be one the
+    // door mounts at every rung it names; otherwise it points at the plugin (#343).
     const rungs = [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "skill-hell", " high"],
+      ["xhigh", "skill-hell", " xhigh"],
+      ["max", "skill-hell", " max"],
+      ["ultra", "skill-ultra", ""],
     ] as const;
+    const { commands } = door;
     const runs = await Promise.all(rungs.map(([level]) => runDoor(sb, door, ["--level", level, "--print"])));
-    for (const [i, [level, arm]] of rungs.entries()) {
+    for (const [i, [level, command, arg]] of rungs.entries()) {
       const r = runs[i]!;
       expect(r.code, `${door.id} --level ${level}`).toBe(2);
       expect(r.stderr).toContain("live summon rung, not a boot posture");
-      expect(r.stderr).toContain(arm);
+      expect(r.stderr).toContain(`select it in-session with ${door.commandPrefix}${command}${arg}.`);
+      const start = new RegExp(`Start ${door.id} at ([a-z|]+), then`).exec(r.stderr);
+      if (commands.kind === "none" || commands.absent[command]) {
+        expect(start, "names a rung of a door without the command").toBeNull();
+        expect(r.stderr).toContain(`${door.id} does not add the command for it`);
+        expect(r.stderr).toContain(`start plain \`${door.harness}\``);
+      } else {
+        expect(start, "no rung named").not.toBeNull();
+        const named = start![1]!.split("|");
+        for (const rung of ["zero", "low", "med"]) {
+          const plan = await runDoor(sb, door, ["--level", rung, ...(rung === "low" ? ["--skill", SKILL_FIXTURE] : []), "--print"]);
+          expect(plan.code, plan.stderr).toBe(0);
+          expect(mountsCommands(commands.kind, plan.stdout), `${door.id} --level ${rung}`).toBe(named.includes(rung));
+        }
+      }
       expect(r.stderr).not.toMatch(/UNRATIFIED|P2|gated|policy/i);
     }
   },

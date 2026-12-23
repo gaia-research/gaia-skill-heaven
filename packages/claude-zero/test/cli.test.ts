@@ -704,7 +704,7 @@ describe("refusal honesty (KC6)", () => {
     const hell = captureStderr(() => run(["--level", "max"])).err;
     const floor = captureStderr(() => run(["--posture", "floor"])).err;
     expect(hell).toContain("live summon rung");
-    expect(hell).toContain("/skill-hell max");
+    expect(hell).toContain("/skill-heaven:skill-hell max");
     expect(hell).not.toMatch(/policy|P2|gated/i);
     expect(floor).toContain("not a policy hold");
     expect(floor).toContain("F6");

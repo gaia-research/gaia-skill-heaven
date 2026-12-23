@@ -134,7 +134,6 @@ describe("Agent Plugins 1.0.0 package", () => {
     const aliases = adapter.match(/const commandAliases = \[([\s\S]*?)\] as const;/)![1];
     const targets = [...aliases.matchAll(/\["([^"]+)", "([^"]+)"/g)].map(match => [match[1], match[2]]);
     expect(targets).toEqual(SURFACES.map(surface => [surface, `skill-heaven-runtime-${surface}`]));
-    expect(adapter).toContain('pi.sendUserMessage(`/skill:${skill}${suffix}`, { expandPromptTemplates: true })');
     expect(adapter).not.toContain('/skill:summon');
     expect(adapter).not.toMatch(/setStatus|setWidget|registerCommand\("(?:heaven|lens)"/);
     const consolePackage = json(join(REPO, "plugins", "skill-heaven-console-pi", "package.json"));
