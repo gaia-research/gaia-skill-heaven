@@ -1,0 +1,156 @@
+// Sandbox for the door contract (#33): throwaway HOME, config dirs and TMPDIR,
+// plus a recording stub per harness on PATH. Nothing here touches a real home.
+
+import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { DOORS, type DoorSpec } from "./door-contract.doors.js";
+
+const exec = promisify(execFile);
+export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+export const SKILL_FIXTURE = join(REPO, "packages/core/test/fixtures/impeccable-skill");
+export const doorBin = (door: DoorSpec): string => join(REPO, "packages", door.id, "bin", `${door.id}.mjs`);
+
+// ---------------------------------------------------------------------------
+// Sandbox: temp HOME + config dirs + TMPDIR + a recording stub per harness.
+// ---------------------------------------------------------------------------
+
+export interface Sandbox {
+  root: string;
+  home: string;
+  tmp: string;
+  stubs: string;
+  records: string;
+  env: NodeJS.ProcessEnv;
+}
+
+export const HOME_SEED: Record<string, string> = {
+  ".claude/settings.json": '{"permissions":{"defaultMode":"default"}}\n',
+  ".claude/skills/seed/SKILL.md": "---\nname: seed\ndescription: seed\n---\n",
+  ".pi/agent/settings.json": "{}\n",
+  ".codex/auth.json": '{"token":"fixture"}\n',
+  ".codex/config.toml": "# fixture\n",
+  ".grok/auth.json": '{"token":"fixture"}\n',
+  ".hermes/config.yaml": "# fixture\n",
+  ".gemini/settings.json": "{}\n",
+  ".config/agy/settings.json": "{}\n",
+};
+
+export function makeSandbox(): Sandbox {
+  const root = mkdtempSync(join(tmpdir(), "door-contract-"));
+  const home = join(root, "home");
+  const tmp = join(root, "tmp");
+  const stubs = join(root, "stubs");
+  const records = join(root, "records");
+  for (const d of [home, tmp, stubs, records]) mkdirSync(d, { recursive: true });
+  for (const [rel, body] of Object.entries(HOME_SEED)) {
+    mkdirSync(dirname(join(home, rel)), { recursive: true });
+    writeFileSync(join(home, rel), body);
+  }
+  // The stub records argv, a selection of env, the session temp listing (taken
+  // while the "harness" runs, i.e. while the door's session dir must exist) and a
+  // copy of any manifest the door pointed it at. STUB_* variables, which reach it
+  // through the door's env passthrough, drive the failure and lifecycle cells.
+  // It exits 0 unless told otherwise: no model, no auth.
+  for (const d of DOORS) {
+    const manifestEnv = d.manifestEnv ?? "";
+    const probe = ['if [ -n "$STUB_PROBE_FAIL" ]; then echo "stub discovery failure" >&2; exit 3; fi'];
+    const script = [
+      "#!/bin/sh",
+      `R="${records}/${d.harness}"`,
+      `echo "\${1:--}" >> "$R.invocations"`,
+      // Door-internal discovery probes (codex app-server skills/list, grok inspect
+      // --json) answer with an empty skill list and are not recorded as the launch.
+      ...(d.harness === "codex"
+        ? ['if [ "$1" = "app-server" ]; then', ...probe, 'cat >/dev/null; echo \'{"id":2,"result":{"data":[{"skills":[]}]}}\'; exit 0; fi']
+        : []),
+      ...(d.harness === "grok" ? ['if [ "$1" = "inspect" ]; then', ...probe, 'echo \'{"skills":[]}\'; exit 0; fi'] : []),
+      `echo "$@" > "$R.args"`,
+      `env | sort > "$R.env"`,
+      `ls "$TMPDIR" > "$R.tmplist"`,
+      `if [ -n "${manifestEnv}" ]; then eval "M=\\$${manifestEnv}"; if [ -n "$M" ] && [ -f "$M" ]; then cp "$M" "$R.manifest"; fi; fi`,
+      // Run the statusline exactly as the session settings declare it.
+      'if [ -n "$STUB_STATUSLINE" ]; then',
+      '  S=""; while [ $# -gt 0 ]; do if [ "$1" = "--settings" ]; then S="$2"; fi; shift; done',
+      `  C=$("$STUB_NODE" -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).statusLine.command)' "$S")`,
+      `  echo '{"context_window":{"used_percentage":12}}' | SKILL_SUMMON_SESSION="$STUB_STATUSLINE" sh -c "$C" > "$R.statusline"`,
+      "fi",
+      // Stay alive inside the session dir until released, leaving a sentinel.
+      'if [ -n "$STUB_HOLD" ]; then',
+      '  eval "H=\\$$STUB_SESSION_ENV"; if [ -f "$H" ]; then H=$(dirname "$H"); fi',
+      '  : > "$H/sentinel-$STUB_HOLD"; printf %s "$H" > "$R.$STUB_HOLD.home"; : > "$R.$STUB_HOLD.ready"',
+      '  n=0; while [ ! -f "$R.release" ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done',
+      '  ls "$H" > "$R.$STUB_HOLD.peek"',
+      "fi",
+      // A harness that takes a moment to shut down on SIGTERM, as real ones do.
+      'if [ -n "$STUB_TERM" ]; then',
+      `  trap 'sleep 0.7; : > "$R.termed"; exit 0' TERM`,
+      '  : > "$R.ready"; sleep 30 & wait $!',
+      "fi",
+      'if [ -n "$STUB_KILL_SELF" ]; then kill -KILL $$; fi',
+      'exit "${STUB_EXIT:-0}"',
+      "",
+    ].join("\n");
+    const p = join(stubs, d.harness);
+    writeFileSync(p, script);
+    chmodSync(p, 0o755);
+  }
+  const env: NodeJS.ProcessEnv = {
+    PATH: `${stubs}:${process.env.PATH ?? ""}`,
+    HOME: home,
+    USERPROFILE: home,
+    TMPDIR: tmp,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    XDG_DATA_HOME: join(home, ".local/share"),
+    XDG_CACHE_HOME: join(root, "cache"),
+    CLAUDE_CONFIG_DIR: join(home, ".claude"),
+    CODEX_HOME: join(home, ".codex"),
+    LANG: "C",
+  };
+  return { root, home, tmp, stubs, records, env };
+}
+
+/** Deterministic content snapshot of a tree (relative path -> sha256 | "dir"). */
+export function snapshot(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (d: string): void => {
+    for (const name of readdirSync(d).sort()) {
+      const full = join(d, name);
+      const rel = relative(dir, full);
+      if (statSync(full).isDirectory()) {
+        out[rel] = "dir";
+        walk(full);
+      } else out[rel] = createHash("sha256").update(readFileSync(full)).digest("hex");
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+export interface Run {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+export async function runDoor(sb: Sandbox, door: DoorSpec, args: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<Run> {
+  try {
+    const r = await exec(process.execPath, [doorBin(door), ...args], {
+      env: { ...sb.env, ...extraEnv },
+      cwd: sb.root,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    return { code: 0, stdout: r.stdout, stderr: r.stderr };
+  } catch (e) {
+    const err = e as { code?: number; stdout?: string; stderr?: string };
+    return { code: typeof err.code === "number" ? err.code : 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
+  }
+}
+
+export const sessionDirs = (sb: Sandbox, door: DoorSpec): string[] =>
+  readdirSync(sb.tmp).filter((n) => n.startsWith(`${door.id}-`));
