@@ -144,9 +144,9 @@ export interface Run {
   stderr: string;
 }
 
-export async function runDoor(sb: Sandbox, door: DoorSpec, args: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<Run> {
+export async function runDoor(sb: Sandbox, door: DoorSpec, args: string[], extraEnv: NodeJS.ProcessEnv = {}, bin = doorBin(door)): Promise<Run> {
   try {
-    const r = await exec(process.execPath, [doorBin(door), ...args], {
+    const r = await exec(process.execPath, [bin, ...args], {
       env: { ...sb.env, ...extraEnv },
       cwd: sb.root,
       encoding: "utf8",

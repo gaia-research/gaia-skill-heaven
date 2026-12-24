@@ -288,6 +288,7 @@ With the Skill Heaven plugin installed by `grok plugin install`, Grok reported n
 servers under `product-floor`, `floor` and `curated`: the session's `GROK_HOME` is not where the plugin
 is installed. Only `native`, or `-- --plugin-dir`, gave a session `/summon`. This does not match the
 product-floor result of WP14 above (0.2.118, other plugins), and it is not changed here.
+**Since #375** `product-floor` has `/summon` from the launcher's own copy; see below.
 
 ### Not covered
 
@@ -307,3 +308,42 @@ The harness findings above were not re-run on Windows or macOS as part of #41 an
 for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
 only this door's `--print` composition and a launch against a stub harness were exercised:
 no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+
+## The plugin at `zero` (#375, 2026-12-24)
+
+Grok **1.0.116** and **1.0.119** (alpha), Linux x64, throwaway homes, a local stand-in model that
+records every request and calls the summon tool as Grok offers it. No login and no real model, so
+this shows what Grok sends and runs, not how a model behaves. All launches went through
+`grok-zero.mjs`; both versions gave the same result in every row.
+
+| Case | Command text reaches the model | Summon |
+|---|---|---|
+| before #375, `grok -p "/summon rust review"` | no: `Unknown command: /summon` | none |
+| now, `grok -p`, nothing allowed | yes | not run: "a headless run cannot ask for approval" |
+| now, `grok -p` with `--allow 'MCPTool(skill-summon__summon)'`, or with `--always-approve` | yes | answered |
+| now, with `--always-approve` and `SKILL_HEAVEN_ZERO_CUTS=all` | yes | refused |
+| now, interactive UI in a pty, "Yes" at Grok's own question | yes | answered; the status line goes from `0 skills` to `1 skill` |
+| the same with the cut and an inherited `SKILL_HEAVEN_ZERO_CUTS_SETTING=temporary` (1.0.116) | yes | refused; the status line stays at `0 skills` |
+| no plugin folder beside the launcher | no, and the launcher says so | none |
+
+**Other skills.** The home held ten personal skills, in `.agents`, `.claude`, `.grok`, `.codex` and
+`.cursor`. Plain `grok` (1.0.116) listed six of them to the model. `grok-zero` listed none, before and after.
+The model's first real request for `hello` differed in one block only: the connected `skill-summon`
+server. The five plugin commands are not in the model's list.
+
+**One copy only.** With the plugin also installed in Claude Code (which Grok reads), each copy's
+server wrote its name to a file at start: only the session's copy started, with the Claude Code copy
+turned on and turned off. With an extra `-- --plugin-dir <dir>`, only that folder's server started.
+
+**A project's own copy.** With `skill-heaven` in the project's `.grok/plugins` or `.claude/plugins`,
+`grok inspect --json` shows that copy instead of ours, and `enabled = ["skill-heaven"]` would turn it
+on once the folder is trusted. The launcher sees this in its inspect pass, leaves the name off and
+says that it added nothing.
+
+**Why a copy and not `--plugin-dir`.** The hidden flag works, but Grok refuses it together with a
+subcommand (`grok-zero -- models` would break), documents that it is ignored in leader mode, and does not load a
+plugin whose name is turned off in Claude Code's settings. A copy in `GROK_HOME/plugins` has none of
+these limits. It stays off until `[plugins] enabled` names it.
+
+**Open: Windows.** The plugin starts its server as `node`, without a path. Whether Grok on Windows
+looks for it in the current folder before `PATH` was not checked.

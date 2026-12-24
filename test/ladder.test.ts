@@ -210,10 +210,19 @@ describe("the floor", () => {
     expect(render("zero", "", { SKILL_HEAVEN_ZERO_CUTS: "all" }).text).toContain(
       "no manual /summon either",
     );
-    expect(render("zero", "", { CLAUDE_PLUGIN_OPTION_ZERO_CUTS: "all" }).text).toContain(
-      "no manual /summon either",
-    );
     expect(renderConcise("zero", "", {}, "all").text).toContain("stored cut: all skills");
+  });
+
+  // #379: the plugin's setting does not reach the server claude-zero mounts at zero.
+  it("says how to change the cut in both kinds of session", () => {
+    for (const manifest of [productFloor, null]) {
+      const text = (mode: string, target: string, detail: "full" | "concise", storedCut: string) =>
+        renderLadder({ mode, target, data, env: {}, detail, storedCut, manifest }).text;
+      for (const [target, detail] of [["", "full"], ["all", "full"], ["all", "concise"]] as const) {
+        expect(text("zero", target, detail, "temporary")).toMatch(/plugin configure [^]*SKILL_HEAVEN_ZERO_CUTS=all for a claude-zero launch at zero/);
+      }
+      expect(text("summon", "x", "full", "all")).toMatch(/plugin's settings [^]*claude-zero without[^]*SKILL_HEAVEN_ZERO_CUTS=all/);
+    }
   });
 
   it("labels a typed `/skill-zero all` as not stored while the setting is temporary (#228)", () => {
@@ -379,8 +388,7 @@ describe("launch-manifest helpers carried over from the posture renderer", () =>
     expect(zeroCuts({}, " ALL ")).toBe("all");
     // A substituted value wins over the environment in both directions.
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, "temporary")).toBe("temporary");
-    // Unsubstituted (claude-zero --plugin-dir leaves the placeholder) or empty:
-    // fall back to the launch environment.
+    // Not filled in, or stored as blank: the variable decides, as in the server (#379).
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, STORED_CUT_PLACEHOLDER)).toBe("all");
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, "")).toBe("all");
     expect(zeroCuts({}, STORED_CUT_PLACEHOLDER)).toBe("temporary");

@@ -14,6 +14,7 @@ import {
 
 import { flattenNamedSkills, type GaiaRegistrySnapshot, type NamedSkill } from "../domain/types.js";
 import {
+  configuredSkillSource,
   DEFAULT_SKILL_SOURCE,
   resolveCanonicalTreeBaseUrl,
   resolveSkillSource,
@@ -21,7 +22,7 @@ import {
 } from "./configured-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
-import { namedRegistrySchema } from "./schemas.js";
+import { jsonProblem, namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
 import { TreeCache } from "./tree-cache.js";
 
@@ -69,7 +70,7 @@ async function readCommittedIndex(): Promise<SkillIndex> {
       parsed = JSON.parse(raw);
     } catch (error) {
       throw new SkillIndexError(
-        `Bundled last-resort retrieval index is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+        `Bundled last-resort retrieval index is not valid JSON: ${jsonProblem(error)}`,
       );
     }
     assertSkillIndex(parsed);
@@ -170,10 +171,8 @@ export async function resolveIndex(
   }
 
   if (source === undefined) {
-    const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
-    if (rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)) {
-      assertNoHttpQueryOrFragment(rawConfiguredSource);
-    }
+    const configuredSource = configuredSkillSource(environment);
+    if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
     const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
     const configured = resolveSkillSource({
       env: environment,
@@ -483,7 +482,7 @@ async function fetchIndex(
   fetchFn: typeof fetch | undefined,
 ): Promise<ResolvedIndex> {
   const resolution = resolveSkillSource({
-    env: { ...env, SKILL_SOURCE: sourceUrl },
+    env: { ...env, SKILL_SOURCE_SETTING: sourceUrl },
     ...(fetchFn ? { fetchFn } : {}),
   });
   return loadResolvedSource(resolution, sourceUrl);

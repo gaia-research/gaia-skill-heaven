@@ -52,7 +52,7 @@ const ZERO_CUTS_PLACEHOLDER = "${user_config.zero_cuts}";
 const BUNDLE_RELATIVE = DOOR_MCP_BUNDLE_RELATIVE;
 /** The env keys the door's server may carry: the source (required) and the
  * configured zero cut (optional, #123). */
-const SKILL_SOURCE_ENV_KEY = DOOR_MCP_SOURCE_ENV_KEY;
+const SOURCE_ENV_KEY = DOOR_MCP_SOURCE_ENV_KEY;
 const ZERO_CUTS_ENV_KEY = DOOR_MCP_ZERO_CUTS_ENV_KEY;
 
 export interface ResolveDoorMcpOptions {
@@ -186,9 +186,9 @@ export function resolveDoorMcpConfig(options: ResolveDoorMcpOptions): DoorMcpCon
 
   const env = asRecord(server.env) ?? {};
   const envKeys = Object.keys(env);
-  if (envKeys.some((k) => k !== SKILL_SOURCE_ENV_KEY && k !== ZERO_CUTS_ENV_KEY)) {
+  if (envKeys.some((k) => k !== SOURCE_ENV_KEY && k !== ZERO_CUTS_ENV_KEY)) {
     throw new Error(
-      `the door's "${DOOR_MCP_SERVER_NAME}" server may carry only ${SKILL_SOURCE_ENV_KEY} and ${ZERO_CUTS_ENV_KEY} (got ${envKeys.join(", ")})`,
+      `the door's "${DOOR_MCP_SERVER_NAME}" server may carry only ${SOURCE_ENV_KEY} and ${ZERO_CUTS_ENV_KEY} (got ${envKeys.join(", ")})`,
     );
   }
   const declaresZeroCuts = ZERO_CUTS_ENV_KEY in env;
@@ -198,10 +198,10 @@ export function resolveDoorMcpConfig(options: ResolveDoorMcpOptions): DoorMcpCon
         `so the door resolves it explicitly (got ${JSON.stringify(env[ZERO_CUTS_ENV_KEY])})`,
     );
   }
-  const declaredSource = env[SKILL_SOURCE_ENV_KEY];
+  const declaredSource = env[SOURCE_ENV_KEY];
   if (declaredSource !== SKILL_URL_PLACEHOLDER) {
     throw new Error(
-      `the door's "${DOOR_MCP_SERVER_NAME}" ${SKILL_SOURCE_ENV_KEY} must be the ` +
+      `the door's "${DOOR_MCP_SERVER_NAME}" ${SOURCE_ENV_KEY} must be the ` +
         `${SKILL_URL_PLACEHOLDER} placeholder so the door resolves it explicitly (got ${JSON.stringify(declaredSource)})`,
     );
   }
@@ -245,7 +245,7 @@ export function resolveDoorMcpConfig(options: ResolveDoorMcpOptions): DoorMcpCon
     // this is an argv array, never a shell string.
     args: [bundlePath],
     env: {
-      [SKILL_SOURCE_ENV_KEY]: skillSource,
+      [SOURCE_ENV_KEY]: skillSource,
       // Claude does not interpolate ${user_config.*} in an explicit
       // --mcp-config, so the cut is resolved here to a literal, like the source.
       ...(declaresZeroCuts ? { [ZERO_CUTS_ENV_KEY]: resolveZeroCuts(options.zeroCuts, manifest) } : {}),

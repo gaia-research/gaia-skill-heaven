@@ -123,7 +123,7 @@ if (harness === "codex") {
 }
 
 // 5. pi, codex, grok: install the plugin, type the Skill Heaven commands, and summon with and
-//    without SKILL_HEAVEN_ZERO_CUTS=all (compat-real.mjs).
+//    without SKILL_HEAVEN_ZERO_CUTS=all, and with SKILL_SOURCE (compat-real.mjs).
 //    Grok refuses a command whose skill says `user-invocable: false` (#366), and Codex refuses a
 //    leading `/`: no manifest check can see either.
 if (TYPED_HARNESSES.includes(harness)) {

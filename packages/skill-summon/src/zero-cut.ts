@@ -11,7 +11,8 @@
 // 2026-11-04: `/skill-zero all` is stored, and its store is the setting):
 //   - Claude marketplace: `.mcp.json` passes `${user_config.zero_cuts}` as
 //     SKILL_HEAVEN_ZERO_CUTS_SETTING. A filled-in setting decides, whatever
-//     SKILL_HEAVEN_ZERO_CUTS says.
+//     SKILL_HEAVEN_ZERO_CUTS says. One stored as blank is not set, so the variable
+//     decides (#379), a project's before the shell's. Before that a blank cut nothing.
 //   - claude-zero at `zero`: the door resolves SKILL_HEAVEN_ZERO_CUTS (explicit
 //     env, else the manifest default) and writes the result into door-mcp.json as
 //     SKILL_HEAVEN_ZERO_CUTS_SETTING, so nothing in the environment overrides it.
@@ -31,9 +32,9 @@ export const ZERO_CUT_SETTING_ENV = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 
 export function zeroCutFromEnv(env: NodeJS.ProcessEnv = process.env): ZeroCut {
   const setting = env[ZERO_CUT_SETTING_ENV];
-  // A setting stored as blank was filled in too: Claude Code passes it as "", and
-  // it reads as temporary, as it always has.
-  const filledIn = setting !== undefined && !setting.includes("${");
+  // `storedCut` in the plugin's render-ladder.mjs, which prints the cut, reads it the same way;
+  // test/zero-cut-clients.test.ts holds the two together.
+  const filledIn = setting !== undefined && setting.trim() !== "" && !setting.includes("${");
   return normalizeZeroCut(filledIn ? setting : env[ZERO_CUT_ENV]);
 }
 

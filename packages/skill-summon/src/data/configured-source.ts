@@ -12,8 +12,15 @@ export const DEFAULT_SKILL_SOURCE = "https://gaiaskilltree.com";
 const GENERIC_PROJECTION_PATH = "graph/gaia.json";
 const NAMED_PROJECTION_PATH = "graph/named/index.json";
 
+/** The person's own variable. */
+export const SKILL_SOURCE_ENV = "SKILL_SOURCE";
+
+/** Set by the plugin's config files and by claude-zero; not a variable for people to set. */
+export const SKILL_SOURCE_SETTING_ENV = "SKILL_SOURCE_SETTING";
+
 type SourceEnvironment = {
   SKILL_SOURCE?: string | undefined;
+  SKILL_SOURCE_SETTING?: string | undefined;
   GAIASKILLTREE_BASE_URL?: string | undefined;
   TREE_URL?: string | undefined;
   TREE_NAMED_URL?: string | undefined;
@@ -34,12 +41,26 @@ export type ResolveSkillSourceOptions = {
   fleetFactory?: ((sourceUrl: string) => GaiaRegistrySource) | undefined;
 };
 
+/**
+ * The configured source address, or undefined for the default (#378).
+ *
+ * A setting that reached the server decides, and SKILL_SOURCE counts only when there is none.
+ * Grok leaves the setting as a `${…}` placeholder, which is none. A setting stored as blank is
+ * one: it means the default. There SKILL_SOURCE must not count, because a project can set it in
+ * Claude Code (`.claude/settings.json` `env`), and the address decides where skills come from.
+ */
+export function configuredSkillSource(env: SourceEnvironment = process.env): string | undefined {
+  const setting = env[SKILL_SOURCE_SETTING_ENV];
+  const passed = setting !== undefined && !isPlaceholder(setting.trim());
+  return configuredValue(passed ? setting : env[SKILL_SOURCE_ENV]);
+}
+
 /** Resolve one public source link, retaining the two-URL pair only as migration compatibility. */
 export function resolveSkillSource(
   options: ResolveSkillSourceOptions = {},
 ): SkillSourceResolution {
   const env = options.env ?? process.env;
-  const configuredSource = configuredValue(env.SKILL_SOURCE);
+  const configuredSource = configuredSkillSource(env);
   if (configuredSource) {
     const localPath = parseLocalSourcePath(configuredSource);
     if (localPath !== null) {
@@ -130,8 +151,12 @@ export function treeProjectionUrls(rootUrl: string): {
 
 function configuredValue(value: string | undefined): string | undefined {
   const configured = value?.trim();
-  if (!configured || /^\$\{[^}]+\}$/u.test(configured)) return undefined;
+  if (!configured || isPlaceholder(configured)) return undefined;
   return configured;
+}
+
+function isPlaceholder(value: string): boolean {
+  return /^\$\{[^}]+\}$/u.test(value);
 }
 
 function normalizeTreeRoot(value: string): string {

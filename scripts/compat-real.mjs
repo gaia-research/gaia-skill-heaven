@@ -175,6 +175,14 @@ export function summonProblem(/** @type {string | undefined} */ cut, /** @type {
   return results.some((text) => /"previewed"\s*:|"error"\s*:\s*\{\s*"name"/.test(text)) ? "" : "no answer from the summon server";
 }
 
+/** An address nothing listens on: the server names it when it cannot be reached. */
+export const PERSONS_SOURCE = "http://127.0.0.1:9";
+
+/** What is wrong with one summon run whose person had set SKILL_SOURCE, or "" when the server used it. */
+export function sourceProblem(/** @type {string[]} */ results) {
+  return results.some((text) => text.includes(PERSONS_SOURCE)) ? "" : `the server did not use it; it answered: ${(results.at(-1) ?? "nothing").replace(/\s+/g, " ").slice(0, 160)}`;
+}
+
 /** How a person types a command in each harness. Codex refuses a leading `/`. */
 export function typedLine(/** @type {string} */ harness, /** @type {string} */ name, /** @type {string} */ args) {
   return `${harness === "codex" ? "$skill-heaven:" : "/"}${name}${args ? ` ${args}` : ""}`;
@@ -390,6 +398,11 @@ export async function checkTypedCommands({ harness, repo, source, sandbox, env, 
         const problem = summonProblem(cut, model.requests.flatMap(toolResults));
         report("structural", `real ${harness}, stand-in model: SKILL_HEAVEN_ZERO_CUTS ${cut ? `= ${cut}: the server refuses` : "unset: the server answers"} a summon`, !problem, problem && `${problem}; ${lastLine(r)}`);
       }
+      // The same for the address it reads skills from (#378).
+      model.next();
+      const r = await run(harness, spec.callTools, { env: { ...env, SKILL_SOURCE: PERSONS_SOURCE }, cwd, timeout: 90_000 });
+      const problem = sourceProblem(model.requests.flatMap(toolResults));
+      report("structural", `real ${harness}, stand-in model: SKILL_SOURCE is the address the server reads`, !problem, problem && `${problem}; ${lastLine(r)}`);
     }
   } finally {
     model.close();

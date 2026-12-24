@@ -85,7 +85,7 @@ const RENDER_CASES: {
     name: "summon · refused by config · full",
     mode: "summon",
     target: "audit the parser",
-    env: { CLAUDE_PLUGIN_OPTION_ZERO_CUTS: "all" },
+    env: { SKILL_HEAVEN_ZERO_CUTS: "all" },
     detail: "full",
   },
   { name: "summon · usage · full", mode: "summon", target: "", detail: "full" },
