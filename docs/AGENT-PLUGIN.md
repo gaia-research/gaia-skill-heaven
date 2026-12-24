@@ -98,7 +98,7 @@ unarmed model knows of them comes from the server instructions.
 
 | State | What the agent may do | Surface |
 |---|---|---|
-| **Hell armed** (`/skill-hell`, `high`·`xhigh`·`max`) | discover relevant skills, safety-check them before use, and summon and use appropriate ones without a separate request per skill; avoid redundant summons | `hell` |
+| **Hell armed** (`/skill-hell`, `high`·`xhigh`·`max`) | discover relevant skills before each new piece of work with its own result (not trivial work) or at a real capability gap, safety-check them before use, and summon and use appropriate ones without a separate request per skill; avoid redundant summons | `hell` |
 | **Heaven armed** (`/skill-heaven`, `low`·`med`) | identify and suggest relevant skills; `preview: true` (materializes nothing) counts as identifying. The user explicitly chooses whether to summon or use one; a suggestion is not authorization | `heaven`, `preview: true` |
 | **Unarmed** | skill use stays user-initiated; suggestions allowed; no autonomous materializing summon or execution | n/a |
 | **The cut** (`zero_cuts = all`, `/skill-zero all`) | overrides everything: the server refuses every route, preview included | n/a |
