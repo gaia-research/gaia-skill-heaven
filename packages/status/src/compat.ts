@@ -213,7 +213,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           id: "skill-heaven",
           profile: "core",
           kind: "Claude Code plugin",
-          version: "0.1.7",
+          version: "0.1.8",
           summary: "The runtime: five commands and one bundled MCP server (skill-summon).",
           reads: ["the skill source you configure (network, by the summon tool)"],
           writes: ["a disposable session directory under your temp dir"],
@@ -224,7 +224,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.6",
+          version: "0.1.7",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",

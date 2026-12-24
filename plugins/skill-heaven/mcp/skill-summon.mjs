@@ -417,11 +417,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants8);
+          this.rhs = optimizeExpr(this.rhs, names, constants9);
         return this;
       }
       get names() {
@@ -438,10 +438,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants8);
+        this.rhs = optimizeExpr(this.rhs, names, constants9);
         return this;
       }
       get names() {
@@ -502,8 +502,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants8) {
-        this.code = optimizeExpr(this.code, names, constants8);
+      optimizeNames(names, constants9) {
+        this.code = optimizeExpr(this.code, names, constants9);
         return this;
       }
       get names() {
@@ -532,12 +532,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants8))
+          if (n.optimizeNames(names, constants9))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -590,12 +590,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         var _a;
-        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants8);
-        if (!(super.optimizeNames(names, constants8) || this.else))
+        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants9);
+        if (!(super.optimizeNames(names, constants9) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants8);
+        this.condition = optimizeExpr(this.condition, names, constants9);
         return this;
       }
       get names() {
@@ -618,10 +618,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants8) {
-        if (!super.optimizeNames(names, constants8))
+      optimizeNames(names, constants9) {
+        if (!super.optimizeNames(names, constants9))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants8);
+        this.iteration = optimizeExpr(this.iteration, names, constants9);
         return this;
       }
       get names() {
@@ -657,10 +657,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants8) {
-        if (!super.optimizeNames(names, constants8))
+      optimizeNames(names, constants9) {
+        if (!super.optimizeNames(names, constants9))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants8);
+        this.iterable = optimizeExpr(this.iterable, names, constants9);
         return this;
       }
       get names() {
@@ -702,11 +702,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         var _a, _b;
-        super.optimizeNames(names, constants8);
-        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants8);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants8);
+        super.optimizeNames(names, constants9);
+        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants9);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants9);
         return this;
       }
       get names() {
@@ -1007,7 +1007,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants8) {
+    function optimizeExpr(expr, names, constants9) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1022,14 +1022,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants8[n.str];
+        const c = constants9[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants8[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants9[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -19642,7 +19642,8 @@ import path5 from "node:path";
 
 // packages/skill-summon/src/summon/clone.ts
 import { execFile } from "node:child_process";
-import { mkdir as mkdir4, rm as rm4, stat } from "node:fs/promises";
+import { constants as constants6 } from "node:fs";
+import { access, mkdir as mkdir4, rm as rm4, stat } from "node:fs/promises";
 import path4 from "node:path";
 import { promisify } from "node:util";
 
@@ -19739,12 +19740,26 @@ async function cloneRepo(repoUrl, branch, dest) {
   args.push(repoUrl, dest);
   await runGit(args);
 }
+async function gitProgram(searchPath = process.env.PATH || (process.platform === "win32" ? "" : "/usr/bin:/bin")) {
+  const name = process.platform === "win32" ? "git.exe" : "git";
+  for (const entry of searchPath.split(path4.delimiter)) {
+    const dir = entry.replace(/^"(.*)"$/u, "$1");
+    if (!path4.isAbsolute(dir)) continue;
+    const candidate = path4.join(dir, name);
+    try {
+      await access(candidate, constants6.X_OK);
+      if ((await stat(candidate)).isFile()) return candidate;
+    } catch {
+    }
+  }
+  throw new Error("git was not found on PATH.");
+}
 async function runGit(args, cwd) {
   await gitOutput(args, cwd);
 }
 async function gitOutput(args, cwd) {
   try {
-    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
+    const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
       timeout: GIT_TIMEOUT_MS
     });
@@ -24866,7 +24881,7 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/skill-summon/src/data/tree-cache.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { constants as constants6 } from "node:fs";
+import { constants as constants7 } from "node:fs";
 import {
   lstat as lstat7,
   mkdir as mkdir6,
@@ -25198,7 +25213,7 @@ var TreeCache = class {
           const tmpName = `.tmp-${process.pid}-${randomUUID4()}`;
           const openTarget = descriptorChildPath(dirHandle, dirStat, tmpName);
           const renameTo = descriptorChildPath(dirHandle, dirStat, fileName);
-          const openFlags = constants6.O_WRONLY | constants6.O_CREAT | constants6.O_EXCL | noFollowOpenFlag();
+          const openFlags = constants7.O_WRONLY | constants7.O_CREAT | constants7.O_EXCL | noFollowOpenFlag();
           try {
             const handle = await open5(openTarget, openFlags, 384);
             try {
@@ -25239,7 +25254,7 @@ var TreeCache = class {
       throw new Error(`Invalid tree cache root: ${this.root}`);
     }
     const allParts = [...rootParts, TREE_CACHE_DIR_NAME];
-    const dirFlags = constants6.O_RDONLY | constants6.O_DIRECTORY | noFollowOpenFlag();
+    const dirFlags = constants7.O_RDONLY | constants7.O_DIRECTORY | noFollowOpenFlag();
     const handles = [];
     try {
       let currentPath = "";
@@ -25303,7 +25318,7 @@ var TreeCache = class {
     const markerName = `pid-${process.pid}-${token}`;
     const stagingName = `.lock-${process.pid}-${token}`;
     const stagingDirPath = descriptorChildPath(dirHandle, dirStat, stagingName);
-    const createFlags = constants6.O_WRONLY | constants6.O_CREAT | constants6.O_EXCL | noFollowOpenFlag();
+    const createFlags = constants7.O_WRONLY | constants7.O_CREAT | constants7.O_EXCL | noFollowOpenFlag();
     await mkdir6(stagingDirPath, { mode: 448 });
     try {
       const mh = await open5(`${stagingDirPath}/${markerName}`, createFlags, 384);
@@ -25399,7 +25414,7 @@ var TreeCache = class {
   }
 };
 function noFollowOpenFlag() {
-  return process.platform === "darwin" ? DARWIN_O_NOFOLLOW_ANY : constants6.O_NOFOLLOW;
+  return process.platform === "darwin" ? DARWIN_O_NOFOLLOW_ANY : constants7.O_NOFOLLOW;
 }
 function descriptorDirPath(dirHandle, dirStat) {
   if (process.platform === "linux") {
@@ -33993,7 +34008,7 @@ var EMPTY_COMPLETION_RESULT = {
 };
 
 // packages/skill-summon/src/mcp/skills.ts
-import { constants as constants7 } from "node:fs";
+import { constants as constants8 } from "node:fs";
 import { createHash as createHash11 } from "node:crypto";
 import { mkdtemp as mkdtemp3, lstat as lstat11, open as open6, rm as rm9 } from "node:fs/promises";
 import { tmpdir as tmpdir4 } from "node:os";
@@ -34271,7 +34286,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
     const filePath = path13.resolve(skillRoot, resourceSubpath);
     assertInside(skillRoot, filePath);
     await assertNoSymlinkPath(skillRoot, resourceSubpath);
-    const flags = constants7.O_RDONLY | (constants7.O_NOFOLLOW ?? 0);
+    const flags = constants8.O_RDONLY | (constants8.O_NOFOLLOW ?? 0);
     const handle = await open6(filePath, flags);
     try {
       const fileStat = await handle.stat();
