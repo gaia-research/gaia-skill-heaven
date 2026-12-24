@@ -52,8 +52,8 @@ jobs:
         run: npm run typecheck
       # On Windows one file is left out: hermetic-session-env.test.ts reaps POSIX
       # process groups and requires its nested suites to skip nothing.
-      # door-contract.test.ts skips itself there (its stubs are shebang scripts);
-      # test/platform-door-launch.test.ts covers Windows door launches.
+      # door-contract.test.ts runs there with a node stub behind a `.cmd` file and
+      # names the cells that cannot apply.
       - name: Full test suite
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then

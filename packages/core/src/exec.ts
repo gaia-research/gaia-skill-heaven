@@ -4,7 +4,7 @@
 // Crash-safe by construction (AT-H2): the only writes are inside the tmp dir.
 // Ctrl-C, SIGTERM or a closed terminal also delete it (#344).
 
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import type { CompileResult, FsOp } from "./compile.js";
@@ -52,6 +52,9 @@ function target(path: string): Stats | undefined {
  * to, so nothing written into the copy later can reach the original, and a read-only original
  * gives a writable copy. Left out: links that lead nowhere, and any folder that contains the copy
  * itself or a folder being copied, which would never end. `copy` is for the inner calls.
+ *
+ * Not `cpSync`: on Windows it ends Node 22.24.0 without a word when the folder's path has a letter
+ * outside ASCII, such as an accented user name (#41).
  */
 function copyReal(from: string, to: string, parents: string[] = [], copy = { from, to: "", left: COPY_LIMIT_MB * 1024 * 1024 }): void {
   mkdirSync(to, { recursive: true });
@@ -92,7 +95,7 @@ export function materialize(fsPlan: FsOp[], session: string): void {
       if (existsSync(from)) {
         const to = planPath(op.to, session);
         mkdirSync(dirname(to), { recursive: true });
-        cpSync(from, to);
+        copyFileSync(from, to);
       }
     }
   }
