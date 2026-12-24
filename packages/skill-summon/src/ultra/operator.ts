@@ -6,6 +6,8 @@
 // test driver is labelled so and is never counted as the person's.
 import type { UltraAttribution, UltraWidenKind } from "skill-zero";
 
+import { displayField } from "../summon/card.js";
+
 export type ElicitationRequest = Readonly<{ message: string; requestedSchema: Record<string, unknown> }>;
 export type ElicitationResponse = Readonly<{ action: "accept" | "decline" | "cancel"; content?: Record<string, unknown> }>;
 export type ElicitationClient = (request: ElicitationRequest) => Promise<ElicitationResponse>;
@@ -90,16 +92,28 @@ export function askWiden(elicit: ElicitationClient | undefined, kind: UltraWiden
   );
 }
 
-const PICK_REASONS = {
-  "human-led": "It is a human-led skill the plan does not name.",
-  "local-folder": "It comes from a local folder, not from the canonical Skill Tree.",
-  "human-led-local-folder": "It is a human-led skill, and it comes from a local folder, not from the canonical Skill Tree.",
-} as const;
+/** Why the person is asked about a skill: it is human-led, or its files are from a folder, or both. */
+export type PickReason = {
+  humanLed: boolean;
+  /** The folder or file. A yes covers only the one named here. */
+  folder?: string | undefined;
+  /** The skill whose live copy could not be fetched, when the folder holds a saved one of it. */
+  savedCopyOf?: string | undefined;
+};
 
-export function askPick(elicit: ElicitationClient | undefined, skill: string, reason: keyof typeof PICK_REASONS) {
+function pickReason({ humanLed, folder, savedCopyOf }: PickReason): string {
+  if (folder === undefined) return "It is a human-led skill the plan does not name.";
+  const place = `the ${savedCopyOf === undefined ? "local " : ""}folder ${displayField(folder)}`;
+  if (savedCopyOf === undefined) {
+    return `${humanLed ? "It is a human-led skill, and it" : "It"} comes from ${place}, not from the canonical Skill Tree.`;
+  }
+  return `${humanLed ? "It is a human-led skill. " : ""}The live copy of ${savedCopyOf} could not be fetched. The copy saved in ${place} would be used, and it is not canonical.`;
+}
+
+export function askPick(elicit: ElicitationClient | undefined, skill: string, reason: PickReason) {
   return ask(
     elicit,
-    `Use ${skill} now? ${PICK_REASONS[reason]}`,
+    `Use ${skill} now? ${pickReason(reason)}`,
     `Use ${skill}?`,
     { Yes: "yes", No: "no" } as const,
     "Anything to add?",

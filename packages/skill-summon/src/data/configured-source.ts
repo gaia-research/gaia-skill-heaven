@@ -5,6 +5,7 @@ import {
   LocalDirectoryGaiaRegistrySource,
   parseLocalSourcePath,
 } from "./local-source.js";
+import { displayUrl } from "./safe-url.js";
 import {
   HttpGaiaRegistrySource,
   type GaiaRegistrySource,
@@ -86,9 +87,9 @@ export function sourceNote(env: SourceEnvironment = process.env): string | undef
   const named = configuredValue(env.TREE_NAMED_URL);
   if (!generic && !named) return undefined;
   if (generic && named) {
-    const [map, skills] = [redactUrlCredentials(generic), redactUrlCredentials(named)];
+    const [map, skills] = [displayUrl(generic), displayUrl(named)];
     return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " +
-      (map === skills ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
+      (generic === named ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
   }
   const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
   return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
@@ -153,8 +154,8 @@ export function resolveSkillSource(
         ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
       }),
       kind: "tree",
-      sourceUrl: redactUrlCredentials(legacyNamed),
-      ...(legacyGeneric === legacyNamed ? {} : { genericUrl: redactUrlCredentials(legacyGeneric) }),
+      sourceUrl: displayUrl(legacyNamed),
+      ...(legacyGeneric === legacyNamed ? {} : { genericUrl: displayUrl(legacyGeneric) }),
       legacy: true,
     };
   }
@@ -196,10 +197,6 @@ export function treeProjectionUrls(rootUrl: string): {
   };
 }
 
-export function redactUrlCredentials(value: string): string {
-  return value.replace(/\b(https?:\/\/)([^/?#\s]+)@/giu, "$1[REDACTED]@");
-}
-
 function configuredValue(value: string | undefined): string | undefined {
   const configured = value?.trim();
   if (!configured || isPlaceholder(configured)) return undefined;
@@ -215,7 +212,7 @@ function normalizeTreeRoot(value: string): string {
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`SKILL_SOURCE must be an absolute website or GitHub URL, got: ${value}`);
+    throw new Error(`SKILL_SOURCE must be an absolute website or GitHub URL, got: ${displayUrl(value)}`);
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error(`SKILL_SOURCE must use http or https, got: ${url.protocol}`);

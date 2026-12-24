@@ -233,7 +233,7 @@ describe.skipIf(process.platform === "win32")("what the result says was read (#3
     expect(outcome.sourceNote).toContain(`the local file ${file} (SKILL_INDEX_PATH)`);
     expect(outcome.sourceNote).toContain("gave no usable answer");
     expect(outcome.arbor.corpus.canonical).toBe(false);
-    expect(resolveGateCard({ skillId: ID, source: outcome.source, canonicalTree: outcome.ranking.canonicalTree }).localFolder).toBe(true);
+    expect(resolveGateCard({ skillId: ID, source: outcome.source, canonicalTree: outcome.ranking.canonicalTree }).localFolder).toBe(outcome.source);
   });
 
   it("the plugin's own copy and the saved copy of the website stay canonical, and say which they are", async () => {
@@ -387,7 +387,7 @@ describe.skipIf(process.platform === "win32")("what is read back from a SKILL_SU
     );
     expect(outcome.ranking.disclosure).toContain(`the copy saved in the folder ${folder} (cached ${outcome.ranking.cachedAt}; NOT the canon Tree)`);
     expect(outcome.arbor.corpus.canonical).toBe(false);
-    expect(resolveGateCard({ skillId: ID, source: outcome.source, canonicalTree: outcome.ranking.canonicalTree }).localFolder).toBe(true);
+    expect(resolveGateCard({ skillId: ID, source: outcome.source, canonicalTree: outcome.ranking.canonicalTree }).localFolder).toBe(outcome.source);
   });
 
   it("the default cache folder stays as it is there", async () => {
@@ -490,17 +490,17 @@ describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMM
     for (const fetchFn of [noNetwork, catalog]) {
       const active = await session();
       const service = createConfiguredService({ env, fetchFn });
-      const outcome = await summon(service, active, { query: ID });
+      const outcome = await summon(service, active, { query: ID, surface: "any" });
       expect(outcome.skipped).toEqual([]);
       const [skill] = outcome.summoned;
-      expect(skill).toMatchObject({ id: ID, source: folder, savedCopy: true, cacheSource: "payload", arbor: { canonicalSource: false, contentSha256: null } });
+      expect(skill).toMatchObject({ id: ID, source: folder, savedCopy: true, canonicalTree: false, cacheSource: "payload", arbor: { canonicalSource: false, contentSha256: null } });
       expect(outcome.sourceNote).toContain(
         `The files of ${ID} were read from the copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`,
       );
       expect(skill!.card).toContain(`Source: ${JSON.stringify(folder)} (the copy of its files saved in this folder, NOT the canonical ones; the live copy could not be fetched)`);
 
       // Asked for again, the live copy is tried again, and takes its place when it is there.
-      expect((await summon(service, active, { query: ID })).summoned[0]).toMatchObject({ savedCopy: true, source: folder });
+      expect((await summon(service, active, { query: ID, surface: "any" })).summoned[0]).toMatchObject({ savedCopy: true, source: folder });
       await writeFile(path.join(skill!.path, "only-saved.md"), "");
       await repository();
       const again = (await summon(service, active, { query: ID })).summoned[0]!;
@@ -540,7 +540,9 @@ describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMM
           `${online ? "The live copy could not be fetched, and the saved one of " : ""}${ID} ${both ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
         );
         expect((await call("summon", { query: ID, surface: "any" })).isError).toBe(true);
-        expect(asked).toEqual([`Use ${ID} now? ${both ? "It is a human-led skill, and it comes" : "It comes"} from a local folder, not from the canonical Skill Tree.`]);
+        expect(asked).toEqual([online
+          ? `Use ${ID} now? ${both ? "It is a human-led skill. " : ""}The live copy of ${ID} could not be fetched. The copy saved in the folder ${JSON.stringify(folder)} would be used, and it is not canonical.`
+          : `Use ${ID} now? It comes from the local folder ${JSON.stringify(folder)}, not from the canonical Skill Tree.`]);
 
         answer = "Yes";
         const byHand = await call("summon", { query: ID, surface: "any" });
@@ -574,7 +576,8 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
   for (const kind of ["Tree folder", "skill repository"] as const) {
     it(`${kind}: refuses an automatic summon in one line, and delivers the one the person asks for, with no network`, async () => {
       if (kind === "Tree folder") await savedRepository();
-      const env = await offlineEnv(kind === "Tree folder" ? { SKILL_TREE_LOCAL_PATH: await treeFolder() } : { SKILL_SOURCE: await skillRepository() });
+      const folder = kind === "Tree folder" ? await treeFolder() : await skillRepository();
+      const env = await offlineEnv(kind === "Tree folder" ? { SKILL_TREE_LOCAL_PATH: folder } : { SKILL_SOURCE: folder });
       const asked: string[] = [];
       let answer = "No";
       const { call, notes } = await campaign(createConfiguredService({ env, fetchFn: noNetwork }), async (request) => {
@@ -590,7 +593,7 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
       expect(asked).toEqual([]);
 
       expect((await call("summon", { query: "release-notes", surface: "any" })).isError).toBe(true);
-      expect(asked).toEqual([`Use ${error.skillId} now? It comes from a local folder, not from the canonical Skill Tree.`]);
+      expect(asked).toEqual([`Use ${error.skillId} now? It comes from the local folder ${JSON.stringify(folder)}, not from the canonical Skill Tree.`]);
 
       answer = "Yes";
       const byHand = await call("summon", { query: "release-notes", surface: "any" });
@@ -650,7 +653,8 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
 
   it("a folder's skill that is also human-led: the one question says both", async () => {
     await savedRepository();
-    const env = await offlineEnv({ SKILL_TREE_LOCAL_PATH: await treeFolder([claim({ facet: "human-led" })]) });
+    const folder = await treeFolder([claim({ facet: "human-led" })]);
+    const env = await offlineEnv({ SKILL_TREE_LOCAL_PATH: folder });
     const asked: string[] = [];
     const { call } = await campaign(createConfiguredService({ env, fetchFn: noNetwork }), async (request) => {
       asked.push(request.message);
@@ -658,7 +662,7 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
     });
     const result = await call("summon", { query: ID, surface: "any" });
     expect((result.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id)).toEqual([ID]);
-    expect(asked).toEqual([`Use ${ID} now? It is a human-led skill, and it comes from a local folder, not from the canonical Skill Tree.`]);
+    expect(asked).toEqual([`Use ${ID} now? It is a human-led skill, and it comes from the local folder ${JSON.stringify(folder)}, not from the canonical Skill Tree.`]);
   });
 
   it("a skill id the plan cleared was cleared for the Tree's skill, not for a folder's", () => {

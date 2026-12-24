@@ -81,8 +81,10 @@ export type SummonGateCandidate = {
    * refusal or a prompt: nothing is being delivered.
    */
   resident?: true;
-  /** With `fromPayload`: the live copy could not be fetched, and this one is from a local folder (#391). */
-  savedCopy?: true;
+  /** With `fromPayload`: the live copy could not be fetched, and this one is from this local folder (#391). */
+  savedCopy?: string;
+  /** The ranked skill this one is delivered for: itself, or the suite it is a part of. */
+  candidateId?: string;
 };
 
 /** What the gate is told about files that are already at hand. */
@@ -365,6 +367,10 @@ type InstallContext = {
     | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
     | undefined;
   inspectPayloadInvocation?: SummonOptions["inspectPayloadInvocation"];
+  /** The ranked skill being delivered now. */
+  candidateId?: string;
+  /** Skills whose live copy could not be fetched and whose saved copy was not used (#391). */
+  unusedSavedCopies: string[];
 };
 
 type InstallOutcome = {
@@ -705,6 +711,7 @@ export async function summon(
       arborFor,
       canMaterializeSkill,
       inspectPayloadInvocation,
+      unusedSavedCopies: [],
     };
     const summoned: InstalledSkill[] = [];
     const skipped: SkippedCandidate[] = [];
@@ -715,6 +722,7 @@ export async function summon(
       if (successCount >= limit) break;
       if (onlySkillId !== undefined && candidate.id !== onlySkillId) continue;
 
+      ctx.candidateId = candidate.id;
       const outcome = await installSkill(candidate.id, ctx, new Set());
       summoned.push(...outcome.installed);
       suites.push(...outcome.suites);
@@ -731,11 +739,13 @@ export async function summon(
       }
     }
 
-    const sourceNotes = [resolved.sourceNote, savedCopyNote(summoned)].filter((note) => note !== undefined);
+    const fromFolder = savedCopyNote(summoned);
+    const sourceNotes = [resolved.sourceNote, fromFolder, unusedCopyNote(ctx)].filter((note) => note !== undefined);
     const outcome: SummonOutcome = {
       query: trimmedQuery,
       surface,
-      source: resolved.source,
+      // One field for the whole result, so it does not vouch for files that came from a folder (#391).
+      source: summoned.find((skill) => skill.savedCopy)?.source ?? resolved.source,
       ...(sourceNotes.length === 0 ? {} : { sourceNote: sourceNotes.join(" ") }),
       summoned,
       previewed: [],
@@ -746,7 +756,9 @@ export async function summon(
       skipped,
       suites,
       sessionRoot: session.root,
-      ranking,
+      ranking: fromFolder === undefined
+        ? ranking
+        : { ...ranking, canonicalTree: false, disclosure: `${ranking.disclosure} ${fromFolder}` },
       arbor,
       composition: compositionFor(summoned.map((skill) => ({
         role: "materialized", report: skill.arbor ?? arborFor(skill.id, "delivered-unverified"),
@@ -771,6 +783,12 @@ function savedCopyNote(summoned: readonly InstalledSkill[]): string | undefined 
   const saved = summoned.filter((skill) => skill.savedCopy);
   if (saved.length === 0) return undefined;
   return `The files of ${saved.map((skill) => skill.id).join(", ")} were read from the copy saved in the folder ${saved[0]!.source} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`;
+}
+
+/** Which skills have a saved copy that was not used, and how it can be (#391). */
+function unusedCopyNote(ctx: InstallContext): string | undefined {
+  if (ctx.unusedSavedCopies.length === 0) return undefined;
+  return `The live copy of ${ctx.unusedSavedCopies.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) was not used: it is not canonical, and it is used only when the person asks for the skill (surface "any").`;
 }
 
 function disclose(
@@ -1012,6 +1030,7 @@ function checkMaterializeGate(
     doc,
     skill,
     arbor: ctx.arborFor(skill.id, "not-materialized"),
+    ...(ctx.candidateId === undefined ? {} : { candidateId: ctx.candidateId }),
     ...facts,
   });
   if (check.allow) return null;
@@ -1626,8 +1645,18 @@ async function runSingleSkillFlow(
             reason: `Could not clone ${repoUrl}: ${errorMessage(error)}`,
           };
         }
-        const refused = await checkPayloadInvocation(saved, skill, doc, ctx, saved, { savedCopy: true });
-        if (refused) return refused;
+        // A rule for callers, not a lock: the surface is what the caller says it is.
+        const refused = (await checkPayloadInvocation(saved, skill, doc, ctx, saved, { savedCopy: ctx.payloadCache.uncheckedFolder! })) ??
+          (ctx.surface === "any" ? null : {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `The live copy of ${skill.id} could not be fetched (${errorMessage(error)}). A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`,
+          });
+        if (refused) {
+          ctx.unusedSavedCopies.push(skill.id);
+          return refused;
+        }
         savedPath = saved;
         savedCopy = true;
         cacheState = "warm";
@@ -1716,12 +1745,13 @@ async function runSingleSkillFlow(
     }
 
     const base: Omit<InstalledSkill, "card"> = {
-      ...installedTrust(skill),
+      // What the Tree says about its skill is not said about files nobody checked against it (#391).
+      ...(savedCopy ? {} : installedTrust(skill)),
       id: skill.id,
       name: skill.name,
       contributor: skill.contributor,
       ...(skill.invocation ? { invocation: skill.invocation } : {}),
-      ...(skill.installability ? { installability: skill.installability } : {}),
+      ...(skill.installability && !savedCopy ? { installability: skill.installability } : {}),
       ...(skill.origin ? { origin: skill.origin } : {}),
       sourceUrl: githubUrl,
       repoUrl,
@@ -1735,7 +1765,7 @@ async function runSingleSkillFlow(
       cacheSource,
       inspectUrl: inspectUrl(githubUrl, repoUrl),
       source: savedCopy ? ctx.payloadCache.uncheckedFolder : ctx.ranking.source,
-      ...(savedCopy ? { savedCopy } : {}),
+      ...(savedCopy ? { savedCopy, canonicalTree: false as const } : {}),
       ...(ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {}),
       arbor: ctx.arborFor(skill.id, "delivered-unverified", savedCopy),
       cloneSeconds,

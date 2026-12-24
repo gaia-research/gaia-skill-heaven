@@ -117,6 +117,8 @@ export type InstalledSkill = {
   cacheSource: "remote" | "local" | "payload" | "session";
   /** The files are the copy saved in the folder `source` names, not checked against the live one (#391). */
   savedCopy?: true | undefined;
+  /** Set with `savedCopy`: whatever the catalog it was found in, these files are not known to be the Tree's. */
+  canonicalTree?: false | undefined;
   inspectUrl: string;
   /** Where this skill came from — `source` can now vary per call (SPEC §5.4). */
   source?: string | undefined;

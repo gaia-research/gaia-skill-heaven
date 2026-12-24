@@ -22,8 +22,8 @@ export type SummonGateCard = Readonly<{
   lane: GateCardLane;
   /** True when retrieved from an unreviewed external source outside the canonical Skill Tree. */
   externalUnreviewedSource?: boolean;
-  /** Set with `externalUnreviewedSource` when that source is a folder or file on this machine. */
-  localFolder?: boolean;
+  /** Set with `externalUnreviewedSource` when that source is a folder or file on this machine: which one. */
+  localFolder?: string;
   /** Set when the skill's own SKILL.md had to be read and could not be: a short, path-free reason. */
   payloadUninspectable?: string;
 }>;
@@ -43,21 +43,22 @@ export function evaluateUltraGate(input: {
   requestPath: GateRequestPath;
   humanLedAllowed: readonly string[];
   plannedSkills: readonly string[];
-  /** The person asked for a skill from this folder in this call, so the parts of that suite come with it. */
-  folderAllowed?: boolean;
+  /** The folder or file the person said yes to in this call. The parts of a suite can come from it too. */
+  folderAllowed?: string | undefined;
 }): UltraGateDecision {
   const { card, requestPath } = input;
+  // First, and for a skill the person said yes to as well: what the plan or the person cleared by its
+  // id was the Tree's skill, and not a folder's, until the question named that folder (#391).
+  if (card.localFolder !== undefined && card.localFolder !== input.folderAllowed) {
+    const humanLed = card.lane === "human-led";
+    return {
+      allowed: false,
+      code: "local-folder",
+      reason: `${card.skillId} ${humanLed ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
+      ...(humanLed ? { humanLed } : {}),
+    };
+  }
   if (requestPath === "automatic") {
-    // First, because an id the plan cleared was cleared for the Tree's skill, not for a folder's (#391).
-    if (card.localFolder === true && input.folderAllowed !== true) {
-      const humanLed = card.lane === "human-led";
-      return {
-        allowed: false,
-        code: "local-folder",
-        reason: `${card.skillId} ${humanLed ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
-        ...(humanLed ? { humanLed } : {}),
-      };
-    }
     if (card.lane === "human-led" && !input.humanLedAllowed.includes(card.skillId)) {
       return {
         allowed: false,
@@ -68,7 +69,7 @@ export function evaluateUltraGate(input: {
     if (card.payloadUninspectable !== undefined) {
       return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it is not summoned.` };
     }
-    if (card.externalUnreviewedSource === true && card.localFolder !== true) {
+    if (card.externalUnreviewedSource === true && card.localFolder === undefined) {
       return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree, so a campaign does not summon it. The person can ask for it once this campaign is finished or stopped.` };
     }
   }
@@ -207,10 +208,10 @@ export function resolveGateCard(params: {
   source: string;
   canonicalTree?: boolean | undefined;
   payloadUninspectable?: string | undefined;
-  /** The files are a saved copy from a folder nothing vouches for, wherever the catalog came from (#391). */
-  savedCopy?: true | undefined;
+  /** The files are a saved copy from this folder, which nothing vouches for, wherever the catalog came from (#391). */
+  savedCopy?: string | undefined;
 }): SummonGateCard {
-  const externalUnreviewedSource = params.savedCopy === true || isExternalUnreviewedSource(
+  const externalUnreviewedSource = params.savedCopy !== undefined || isExternalUnreviewedSource(
     params.source,
     params.canonicalTree,
   );
@@ -222,7 +223,9 @@ export function resolveGateCard(params: {
       arbor: params.arbor,
     }),
     ...(externalUnreviewedSource ? { externalUnreviewedSource: true } : {}),
-    ...(externalUnreviewedSource && (params.savedCopy === true || isAbsolute(params.source)) ? { localFolder: true } : {}),
+    ...(params.savedCopy !== undefined
+      ? { localFolder: params.savedCopy }
+      : externalUnreviewedSource && isAbsolute(params.source) ? { localFolder: params.source } : {}),
     ...(params.payloadUninspectable !== undefined
       ? { payloadUninspectable: params.payloadUninspectable }
       : {}),

@@ -16,7 +16,6 @@ import { flattenNamedSkills, type GaiaRegistrySnapshot, type NamedSkill } from "
 import {
   configuredSkillSource,
   DEFAULT_SKILL_SOURCE,
-  redactUrlCredentials,
   resolveTreeBaseUrl,
   resolveSkillSource,
   settingPassed,
@@ -26,6 +25,7 @@ import {
 } from "./configured-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
+import { displayUrl, redactUrlCredentials } from "./safe-url.js";
 import { jsonProblem, namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
 import { TreeCache } from "./tree-cache.js";
@@ -557,7 +557,7 @@ async function loadResolvedSource(
   } catch (error) {
     // Never fall back to the configured source: a caller who named a repo and
     // silently got results from somewhere else has been misled (SPEC §5.1).
-    const safeLabel = redactUrlCredentials(requestedLabel);
+    const safeLabel = displayUrl(requestedLabel);
     const safeDetail = redactUrlCredentials(
       error instanceof Error ? error.message : String(error),
     );
