@@ -104,18 +104,18 @@ describe("the session config after discovery", { timeout: 30_000 }, () => {
     if (process.platform === "win32") {
       // As npm installs a CLI there: a `.cmd` file that starts a script with node.
       const script = `import { readFileSync } from "node:fs";
-if (process.argv[2] === "app-server") for await (const _ of process.stdin);
+if (process.argv[2] === "app-server") for await (const _ of process.stdin) break;
 process.stdout.write(readFileSync(${JSON.stringify(join(root, "report.json"))}));
 `;
       writeFileSync(join(root, "bin", `${name}.mjs`), script);
       writeFileSync(join(root, "bin", `${name}.cmd`), `@ECHO off\r\nnode "%~dp0\\${name}.mjs" %*\r\n`);
       return;
     }
-    writeFileSync(join(root, "bin", name), `#!/bin/sh\n[ "$1" = app-server ] && cat > /dev/null\ncat "${join(root, "report.json")}"\n`);
+    writeFileSync(join(root, "bin", name), `#!/bin/sh\n[ "$1" = app-server ] && read -r line\ncat "${join(root, "report.json")}"\n`);
     chmodSync(join(root, "bin", name), 0o755);
   };
 
-  it("Codex: turns the person's skills off and keeps the plugin on, with its skills typed-only", () => {
+  it("Codex: turns the person's skills off and keeps the plugin on, with its skills typed-only", async () => {
     const plan = codex.planLaunch({ sessionDir: session, doorPluginDir: plugin });
     materialize(plan.fsPlan, session);
     const [source] = readdirSync(join(session, "codex/plugins/cache"));
@@ -123,7 +123,7 @@ process.stdout.write(readFileSync(${JSON.stringify(join(root, "report.json"))}))
     const own = join(copy, "skills/summon/SKILL.md");
     const personal = join(root, "home/.agents/skills/mine/SKILL.md");
     stub("codex", { id: 2, result: { data: [{ skills: [own, personal].map((path) => ({ path, enabled: true })) }] } });
-    codex.prepareCodexSession(plan);
+    await codex.prepareCodexSession(plan);
     const config = readFileSync(join(session, "codex/config.toml"), "utf8");
     expect(config).toBe(
       `[plugins."skill-heaven@${source}"]\nenabled = true\n\n[[skills.config]]\npath = ${JSON.stringify(personal)}\nenabled = false\n`,

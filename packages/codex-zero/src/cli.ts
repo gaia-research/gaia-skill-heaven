@@ -14,7 +14,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type HarnessLaunch, type Steps } from "skill-zero";
 import { LIVE_RUNGS, PLUGIN_DIR, planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -74,6 +74,26 @@ function helpText(): string {
     "  -h, --help         Show this help",
     "",
   ].join("\n");
+}
+
+/** A step that waits for `work`. What goes wrong is thrown here, inside the steps, so that they clean up. */
+function* waitFor(work: () => Promise<void>): Steps<void> {
+  const nothing = { pid: 0, output: [], stdout: "", stderr: "", status: 0, signal: null };
+  let failure: unknown;
+  const step: HarnessLaunch = Object.assign(
+    () => {
+      failure = new Error("a launch waits for Codex, so it cannot run synchronously");
+      return nothing;
+    },
+    {
+      run: async () => {
+        await work().catch((error: unknown) => (failure = error));
+        return nothing;
+      },
+    },
+  );
+  yield step;
+  if (failure) throw failure;
 }
 
 /** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
@@ -176,8 +196,16 @@ function* steps(argv: string[]): Steps<number> {
         doorPluginDir: PLUGIN_DIR,
       });
       materialize(live.fsPlan, sessionDir);
-      prepareCodexSession(live);
+      const plan = live;
+      yield* waitFor(() =>
+        prepareCodexSession(plan, {
+          stopped: () => signals.caught() !== null,
+          onSlow: (limitMs) => process.stderr.write(`codex-zero: waiting for Codex to list its skills, for up to ${limitMs / 1000} seconds. A first start can be slow.\n`),
+        }),
+      );
     } catch (e) {
+      const caught = signals.caught();
+      if (caught !== null) return caught;
       process.stderr.write(`codex-zero: ${(e as Error).message}\n`);
       return 2;
     }
@@ -213,6 +241,7 @@ function* steps(argv: string[]): Steps<number> {
   }
 }
 
+/** Without a launch: `--help`, `--print` and refusals. A launch waits for Codex, so it needs `runSteps`. */
 export function run(argv: string[]): number {
   return runStepsSync(steps(argv));
 }

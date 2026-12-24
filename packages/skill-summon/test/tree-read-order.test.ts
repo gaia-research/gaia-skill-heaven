@@ -196,8 +196,17 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     const port = typeof address === "object" && address ? address.port : 0;
 
     try {
-      const stalledFetch: typeof fetch = (_input, init) =>
-        fetch(`http://127.0.0.1:${port}/stalled`, { signal: init?.signal });
+      // Time only the requests. Loading and ranking the bundled index comes on top, and how long
+      // that takes says something about the machine, not about the limit.
+      const waits: number[] = [];
+      const stalledFetch: typeof fetch = async (_input, init) => {
+        const started = performance.now();
+        try {
+          return await fetch(`http://127.0.0.1:${port}/stalled`, { signal: init?.signal });
+        } finally {
+          waits.push(performance.now() - started);
+        }
+      };
 
       const svc = createConfiguredService({
         env: { SKILL_SUMMON_CACHE_DIR: cacheRoot, SKILL_SUMMON_CACHE_MAX_MB: "0" },
@@ -205,15 +214,15 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
         timeoutMs: 120,
       });
 
-      const started = Date.now();
       const outcome = await summon(svc, await openTrackedSession(), {
         query: "systematic-debugging",
         preview: true,
         surface: "any",
       });
-      const elapsed = Date.now() - started;
 
-      expect(elapsed).toBeLessThan(2000);
+      // One request, given up at the 120 ms asked for and not at the usual 4 s.
+      expect(waits).toHaveLength(1);
+      expect(waits[0]).toBeLessThan(2000);
       expect(outcome.ranking.readPath).toBe("bundled-last-resort");
       expect(outcome.ranking.disclosure).toContain("bundled last-resort snapshot");
       expect(outcome.ranking.disclosure).not.toMatch(/the tree publishes/i);

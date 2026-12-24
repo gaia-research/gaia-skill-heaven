@@ -103,7 +103,7 @@ export function makeSandbox(): Sandbox {
       // Door-internal discovery probes (codex app-server skills/list, grok inspect
       // --json) answer with an empty skill list and are not recorded as the launch.
       ...(d.harness === "codex"
-        ? ['if [ "$1" = "app-server" ]; then', ...probe, 'cat >/dev/null; echo \'{"id":2,"result":{"data":[{"skills":[]}]}}\'; exit 0; fi']
+        ? ['if [ "$1" = "app-server" ]; then', ...probe, 'while read -r line; do case "$line" in *skills/list*) break;; esac; done; echo \'{"id":2,"result":{"data":[{"skills":[]}]}}\'; exit 0; fi']
         : []),
       ...(d.harness === "grok" ? ['if [ "$1" = "inspect" ]; then', ...probe, 'echo \'{"skills":[]}\'; exit 0; fi'] : []),
       `echo "$@" > "$R.args"`,
