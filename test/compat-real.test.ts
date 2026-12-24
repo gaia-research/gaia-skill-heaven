@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { isolatedEnv, missing, run, skillBody, summonServerIn, typedLine, userText } from "../scripts/compat-real.mjs";
+import { ZERO_CUT_REFUSAL } from "../packages/skill-summon/src/zero-cut.js";
+import { isolatedEnv, missing, nextSummonCall, REFUSED, run, skillBody, summonProblem, summonServerIn, toolResults, typedLine, userText } from "../scripts/compat-real.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const body = skillBody("---\r\nname: summon\r\n---\r\n\r\n# Summon\r\nEvery line of it.\r\n");
@@ -42,6 +43,41 @@ describe("compat-check typed commands (#41)", () => {
     expect(grok("MCP server connected:\n- skill-summon (2 tools): x")).toBe(true);
     expect(grok("MCP servers connected:\n- other (1 tool): x\n- skill-summon (2 tools): x")).toBe(true);
     expect(grok('MCP servers that failed to connect:\n- skill-summon ("handshake failed")')).toBe(false);
+  });
+
+  // #374: the variable must reach the server, and a missing answer must not pass for either case.
+  it("tells a refusal by the zero cut from any other tool result", () => {
+    expect(ZERO_CUT_REFUSAL).toContain(REFUSED);
+    const answered = '{"query":"rust review","summoned":[],"previewed":[]}';
+    expect(summonProblem("all", ["searching", `Failed to call summon: ${ZERO_CUT_REFUSAL}`])).toBe("");
+    expect(summonProblem("all", [answered])).toMatch(/did not refuse/);
+    expect(summonProblem("all", [])).toMatch(/did not refuse/);
+    expect(summonProblem(undefined, [answered])).toBe("");
+    expect(summonProblem(undefined, ['{ "error": { "name": "FetchError" } }'])).toBe("");
+    expect(summonProblem(undefined, [ZERO_CUT_REFUSAL])).toMatch(/without the cut/);
+    expect(summonProblem(undefined, ["user denied the tool call"])).toMatch(/no answer/);
+  });
+
+  it("reads tool results from both wire formats", () => {
+    expect(toolResults({ messages: [{ role: "user", content: "no" }, { role: "tool", content: "a" }] })).toEqual(["a"]);
+    expect(toolResults({ input: [{ type: "function_call_output", output: "b" }, { type: "function_call_output", output: [{ text: "c" }] }] })).toEqual(["b", "c"]);
+    expect(toolResults({})).toEqual([]);
+  });
+
+  it("has the stand-in make one summon call, after Grok's search shows the tool", () => {
+    const tools = [{ function: { name: "search_tool" } }];
+    const called = (name: string, content: string) => [{ role: "assistant", tool_calls: [{ function: { name } }] }, { role: "tool", content }];
+    const grok = (...messages: object[]) => nextSummonCall("grok", { tools, messages });
+    expect(grok()?.name).toBe("search_tool");
+    expect(grok(...called("search_tool", "partial"))?.name).toBe("search_tool");
+    expect(grok(...called("search_tool", '"skill-summon__summon"'))?.name).toBe("use_tool");
+    expect(grok(...called("search_tool", '"skill-summon__summon"'), ...called("use_tool", "done"))).toBeUndefined();
+    expect(nextSummonCall("grok", { messages: [] })).toBeUndefined();
+
+    const codex = { tools: [{ name: "mcp__skill_summon" }] };
+    expect(nextSummonCall("codex", codex)).toMatchObject({ namespace: "mcp__skill_summon", name: "summon" });
+    expect(nextSummonCall("codex", { ...codex, input: [{ type: "function_call_output", output: "done" }] })).toBeUndefined();
+    expect(nextSummonCall("codex", { tools: [] })).toBeUndefined();
   });
 
   it("types codex commands the only way codex accepts", () => {

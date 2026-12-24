@@ -197,8 +197,10 @@ export const DOOR_MCP_SOURCE_ENV_KEY = "SKILL_SOURCE";
 
 /** The env key that carries the configured zero cut to the door's server
  * (#123). Its value is closed to `all | temporary`, so admitting it cannot
- * change how `node` itself starts. */
-export const DOOR_MCP_ZERO_CUTS_ENV_KEY = "SKILL_HEAVEN_ZERO_CUTS";
+ * change how `node` itself starts. It is the name the server reads first: under
+ * any other name, a value the project or shell sets for this one would override
+ * what the door decided (#374). */
+export const DOOR_MCP_ZERO_CUTS_ENV_KEY = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 export const DOOR_MCP_ZERO_CUTS_VALUES = ["temporary", "all"] as const;
 
 /** A RESOLVED stdio MCP server declaration. "Resolved" is the whole contract:

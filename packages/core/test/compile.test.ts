@@ -270,7 +270,7 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "https://gaiaskilltree.com", SKILL_HEAVEN_ZERO_CUTS: "--require /tmp/evil.js" },
+              env: { SKILL_SOURCE: "https://gaiaskilltree.com", SKILL_HEAVEN_ZERO_CUTS_SETTING: "--require /tmp/evil.js" },
             },
           },
         },

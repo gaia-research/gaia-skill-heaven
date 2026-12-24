@@ -180,7 +180,8 @@ const checks: Record<Cell, Check> = {
       const plan = JSON.parse(out) as { fsPlan: Array<{ kind: string; path?: string; contents?: string }> };
       const mcp = plan.fsPlan.find((op) => op.kind === "write" && op.path?.endsWith("door-mcp.json"));
       const env = mcp?.contents ? JSON.parse(mcp.contents).mcpServers["skill-summon"].env : {};
-      return env.SKILL_HEAVEN_ZERO_CUTS;
+      // The name the server reads first, so nothing the session holds overrides it (#374).
+      return env.SKILL_HEAVEN_ZERO_CUTS_SETTING;
     };
     const [all, unset] = await Promise.all([
       runDoor(sb, door, ["--print"], { SKILL_HEAVEN_ZERO_CUTS: "all" }),

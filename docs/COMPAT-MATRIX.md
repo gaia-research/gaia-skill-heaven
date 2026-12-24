@@ -178,6 +178,12 @@ The same run requires the plugin's summon server to start on codex (its tools ar
 request) and grok (the request says it connected). On pi a missing server cannot be seen this way:
 the adapter lists its `summon` tool without starting it.
 
+Then the stand-in model makes one real `summon` call (a preview, which writes nothing) and the
+script reads the result the program sends back. With `SKILL_HEAVEN_ZERO_CUTS=all` in the program's
+environment the summon server must refuse it; without the variable it must answer (#374). This runs
+on all three systems with the cells above. It needs tool calls to run unasked, so Codex runs with
+`--dangerously-bypass-approvals-and-sandbox` and Grok with `--always-approve`, in the throwaway home.
+
 CI installs from the same checkout it reads the expected text from, so these cells prove delivery,
 not that the text is right.
 

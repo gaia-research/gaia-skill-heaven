@@ -188,13 +188,37 @@ is not in use is bloat). With `all`:
 - `skills/get` and `resources/read` refuse;
 - `skills/list` and `resources/list` are empty.
 
-The server reads `SKILL_HEAVEN_ZERO_CUTS` (`packages/skill-summon/src/zero-cut.ts`):
-- **Claude marketplace:** `.mcp.json` fills it from `${user_config.zero_cuts}`.
-- **`claude-zero` launcher:** the door writes it as a literal into `door-mcp.json`,
-  taken from an explicit `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default.
-- **Pi:** inherits it from the environment.
-- **Other clients:** inherit it if their MCP launch passes the environment through
-  (not probed).
+The server reads two variables at start (`packages/skill-summon/src/zero-cut.ts`):
+- `SKILL_HEAVEN_ZERO_CUTS_SETTING` is not for people to set. The plugin's `.mcp.json` sets it from
+  `${user_config.zero_cuts}`, and `claude-zero` writes its own decision there. When it is filled in,
+  it decides, so no program may pass on a value it merely inherited
+  (`test/zero-cut-clients.test.ts`).
+- `SKILL_HEAVEN_ZERO_CUTS` is the person's own variable. It decides when the setting is missing or
+  is still a `${…}` placeholder.
+
+| Setting as the server gets it | variable `all` | `temporary` | unset | anything else |
+|---|---|---|---|---|
+| `all` | cut | cut | cut | cut |
+| `temporary`, or any other text | no cut | no cut | no cut | no cut |
+| empty (stored as blank in Claude Code) | no cut | no cut | no cut | no cut |
+| a placeholder, or missing | **cut** | no cut | no cut | no cut |
+
+What reaches the server in each program (#374; records in the
+[plugin PROBE](../plugins/skill-heaven/PROBE.md#the-zero-cut-in-each-program-2026-12-23-374)):
+
+| Program | Where the cut comes from | Enforced |
+|---|---|---|
+| Claude Code, installed plugin | the stored setting, always filled in (default `temporary`) | yes |
+| `claude-zero` at `zero` | the door takes `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default, and writes it into `door-mcp.json` as the setting | yes |
+| `claude-zero` at `med` or `native` | the stored setting of the installed plugin: the door mounts no server of its own there, and the variable does not count | yes |
+| `claude-zero` at `low` | no summon server is mounted | nothing to cut |
+| Grok | the variable: Grok reads `.mcp.json` but leaves the placeholder as it is | yes, since #374 |
+| Codex | the variable: `.codex.mcp.json` names it in `env_vars`, and Codex passes on no others | yes, since #374 |
+| Pi | the variable: the adapter passes its environment on, without the setting | yes |
+| Hermes | nothing: Hermes starts a plugin's server without the person's variables | **no** |
+| Antigravity | not tested: it needs a login | unknown |
+
+On Hermes, `hermes mcp disable skill-summon` turns the summon server off instead.
 
 Probed live on Claude Code 2.1.318:
 [`docs/evidence/hooks-123/PROBE.md`](evidence/hooks-123/PROBE.md).

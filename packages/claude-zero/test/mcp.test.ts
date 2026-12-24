@@ -213,18 +213,18 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
   // #123: the server enforces the configured zero cut, so the door resolves it
   // to a literal exactly like the source — explicit override, else the
   // manifest default, closed to all | temporary.
-  describe("SKILL_HEAVEN_ZERO_CUTS", () => {
+  describe("the zero cut", () => {
     const withCut = (value: unknown) => ({
       mcpServers: {
         "skill-summon": {
           command: "node",
           args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-          env: { SKILL_SOURCE: "${user_config.skill_url}", SKILL_HEAVEN_ZERO_CUTS: value },
+          env: { SKILL_SOURCE: "${user_config.skill_url}", SKILL_HEAVEN_ZERO_CUTS_SETTING: value },
         },
       },
     });
     const cutOf = (config: ReturnType<typeof resolveDoorMcpConfig>) =>
-      config.mcpServers["skill-summon"]?.env?.SKILL_HEAVEN_ZERO_CUTS;
+      config.mcpServers["skill-summon"]?.env?.SKILL_HEAVEN_ZERO_CUTS_SETTING;
 
     it("is omitted when the declaration does not carry it", () => {
       expect(cutOf(resolveDoorMcpConfig({ pluginDir: plugin("nocut") }))).toBeUndefined();
