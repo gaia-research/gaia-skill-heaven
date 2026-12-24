@@ -4,6 +4,7 @@
 // here (the Tree owns skill facts). Scores and margins are read by nobody here:
 // the plan and its event carry ids, lanes and plain words only (INV-U3).
 import { createHash } from "node:crypto";
+import { isAbsolute } from "node:path";
 
 import { ULTRA_PHASE_RUNGS, type UltraPhase, type UltraPlan, type UltraRung, type UltraSkill } from "skill-zero";
 
@@ -68,6 +69,9 @@ export async function reconnoitre(
     }
     if (outcome.ranking.readPath === "bundled-last-resort") {
       notes.add("Reconnaissance read the bundled offline snapshot, not the live Tree.");
+    }
+    if (isAbsolute(outcome.ranking.source)) {
+      notes.add(`${outcome.sourceNote ?? `The skills were read from ${outcome.ranking.source}.`} The campaign summons none of them automatically: the person picks each one.`);
     }
     const install = outcome.ranking.installability?.status;
     if (install === "not-configured" || install === "unavailable") {

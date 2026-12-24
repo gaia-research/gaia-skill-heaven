@@ -26,6 +26,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tsImport } from "tsx/esm/api";
 import { checkTypedCommands, isolatedEnv, run, TYPED_HARNESSES } from "./compat-real.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -96,30 +97,17 @@ if (flags.length) {
   );
 }
 
-// 4. codex: the door's dynamic discovery speaks codex's app-server protocol (local stdio,
+// 4. codex: the door's own question for its skills, over codex's app-server protocol (local stdio,
 //    no model call, no auth). This is the one cell where a codex release can break the door.
 if (harness === "codex") {
-  const req = [
-    { method: "initialize", id: 1, params: { clientInfo: { name: "codex-zero", version: "0.0.0" }, capabilities: { experimentalApi: true } } },
-    { method: "initialized" },
-    { method: "skills/list", id: 2, params: { cwds: [sandbox], forceReload: true } },
-  ]
-    .map((m) => JSON.stringify(m))
-    .join("\n");
-  // stdin stays open for a moment: the server stops at end of input.
-  const r = await run("codex", ["app-server", "--stdio"], { env, input: `${req}\n`, endInputAfter: 4000 });
-  const rows = r.stdout
-    .split("\n")
-    .filter((l) => l.trim().startsWith("{"))
-    .map((l) => {
-      try {
-        return JSON.parse(l);
-      } catch {
-        return {};
-      }
-    });
-  const skills = rows.find((x) => x.id === 2)?.result?.data?.flatMap((/** @type {any} */ e) => e.skills ?? []);
-  report("structural", "codex app-server skills/list returns skill data (door discovery protocol)", Array.isArray(skills), Array.isArray(skills) ? `${skills.length} skill(s) in a fresh CODEX_HOME` : "no id:2 result");
+  const { listCodexSkills } = await tsImport("../packages/codex-zero/src/skills-list.ts", import.meta.url);
+  const name = "codex app-server skills/list returns skill data (door discovery protocol)";
+  try {
+    const skills = await listCodexSkills({ home: env.CODEX_HOME, cwd: sandbox, env });
+    report("structural", name, true, `${skills.length} skill(s) in a fresh CODEX_HOME`);
+  } catch (error) {
+    report("structural", name, false, /** @type {Error} */ (error).message);
+  }
 }
 
 // 5. pi, codex, grok: install the plugin, type the Skill Heaven commands, and summon with and

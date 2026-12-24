@@ -14,7 +14,7 @@ import {
 } from "./data/arbor-source.js";
 import {
   DEFAULT_SKILL_SOURCE,
-  resolveCanonicalTreeBaseUrl,
+  resolveTreeBaseUrl,
 } from "./data/configured-source.js";
 import { GithubFleetSource } from "./data/fleet-source.js";
 import {
@@ -24,8 +24,8 @@ import {
 } from "./data/source.js";
 import {
   indexFromSnapshot,
-  isCanonicalTreeIndex,
-  loadCommittedIndex,
+  withSourceNote,
+  resolveCommittedIndex,
   readLocalTreeStep,
   resolveIndex,
   resolveLocalSourceIndex,
@@ -130,6 +130,8 @@ export type GaiaServiceOptions = {
    * build from whatever this source returns".
    */
   sourceUrl?: string | undefined;
+  /** The generic map's address, when the TREE_URL pair reads it from another one than the skills. */
+  genericUrl?: string | undefined;
   legacySource?: boolean | undefined;
   /**
    * Optional Tree installability projection. Never fetched unless supplied.
@@ -165,6 +167,7 @@ export class GaiaService {
   readonly #maxDataAgeMs: number;
   readonly #serverVersion: string;
   readonly #sourceUrl: string | undefined;
+  readonly #genericUrl: string | undefined;
   readonly #legacySource: boolean;
   readonly #installabilityAdapter:
     | Pick<GaiaInstallabilityAdapter, "apply">
@@ -184,6 +187,7 @@ export class GaiaService {
     this.#maxDataAgeMs = options.maxDataAgeMs ?? DEFAULT_MAX_DATA_AGE_MS;
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
+    this.#genericUrl = options.genericUrl;
     this.#legacySource = options.legacySource === true;
     this.#installabilityAdapter = options.installabilityAdapter;
     this.#env = options.env;
@@ -225,7 +229,7 @@ export class GaiaService {
       );
     }
 
-    const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
+    const treeBaseUrl = resolveTreeBaseUrl(this.#env ?? process.env);
     if (
       this.#sourceUrl !== undefined &&
       !this.#legacySource &&
@@ -236,16 +240,7 @@ export class GaiaService {
         this.#source instanceof InMemoryGaiaRegistrySource &&
         this.#fetchFn === undefined
       ) {
-        const committed = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed, treeBaseUrl);
-        return this.#decorateInstallability({
-          index: committed,
-          source: committed.source,
-          origin: "committed",
-          sourceKind: canonicalBundled ? "tree" : "unknown",
-          canonicalTree: canonicalBundled,
-          readPath: "bundled-last-resort",
-        });
+        return this.#decorateInstallability(await resolveCommittedIndex());
       }
       if (this.#source instanceof HttpGaiaRegistrySource) {
         return this.#memoizedTreeIndex(async () =>
@@ -266,20 +261,19 @@ export class GaiaService {
     const snapshot = await this.#source.load();
     const sourceUrl =
       this.#sourceUrl ?? snapshot.source.rootUrl ?? snapshot.source.namedUrl;
-    return this.#decorateInstallability({
+    return this.#decorateInstallability(withSourceNote({
       index: indexFromSnapshot(snapshot, sourceUrl),
       source: sourceUrl,
+      ...(this.#genericUrl === undefined ? {} : { genericSource: this.#genericUrl }),
       origin: "fetched",
       sourceKind: snapshot.source.kind,
       canonicalTree:
-        snapshot.source.kind === "tree" &&
-        (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) ||
-          sameSource(sourceUrl, treeBaseUrl)),
+        !this.#legacySource && snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
       readPath:
         this.#source instanceof InMemoryGaiaRegistrySource
           ? "in-memory"
           : "explicit-source",
-    });
+    }, this.#legacySource ? (this.#env ?? process.env) : {}));
   }
 
   /**
@@ -343,11 +337,14 @@ export class GaiaService {
           try {
             const fresh = await readLocalTreeStep(
               root,
-              resolveCanonicalTreeBaseUrl(this.#env ?? process.env),
+              resolveTreeBaseUrl(this.#env ?? process.env),
               this.#now,
             );
             if (fresh && this.#treeIndexMemo === memo) {
-              this.#holdTreeIndex(await this.#decorateInstallability(fresh), stamp);
+              this.#holdTreeIndex(
+                await this.#decorateInstallability(withSourceNote(fresh, this.#env ?? process.env)),
+                stamp,
+              );
             }
           } finally {
             memo.reloading = undefined;
@@ -441,7 +438,6 @@ export class GaiaService {
       env: this.#env,
       fetchFn: this.#fetchFn,
       timeoutMs: this.#timeoutMs,
-      localTreePath: this.#localTreePath,
       treeCache: this.#treeCache,
       now: this.#now,
       offlineBundledOnly,
@@ -466,7 +462,7 @@ export class GaiaService {
         source: resolved.source,
         sourceKind:
           resolved.sourceKind === "local-tree"
-            ? "tree"
+            ? "unknown"
             : resolved.sourceKind === "local-repo"
               ? "fleet"
               : (resolved.sourceKind ?? "unknown"),

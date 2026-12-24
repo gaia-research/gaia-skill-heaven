@@ -218,6 +218,23 @@ describe("Hell armed", () => {
     expect(text).toMatch(/safety-check/);
     expect(text).toMatch(/summon and use the appropriate ones/);
   });
+  // Wording chosen by the A/B in docs/evidence/armed-discovery-210-211.md, section 12.
+  it.each([
+    "commands/skill-hell.md", "skills/skill-hell/SKILL.md", "dev.skill-heaven.pi/skills/skill-hell/SKILL.md",
+  ])("%s says when to look, as a permission, and not for trivial work", (rel) => {
+    const text = flat(read(rel));
+    expect(text).toContain(
+      "before each new piece of work with its own result (a design, a document, a review, a feature), even when you could do it without a skill, or when a real capability gap appears",
+    );
+    expect(text).toMatch(/you may, without a separate request for each skill/);
+    expect(text).toMatch(/do not search for trivial work that needs none/i);
+  });
+  it("the full rendering says the same, and not for trivial work", () => {
+    const out = flat(execFileSync(process.execPath, [join(PLUGIN, "scripts", "render-ladder.mjs"), "hell", "--full"], { encoding: "utf8" }));
+    expect(out).toContain(
+      "When to look: before each new piece of work with its own result (a design, a document, a review, a feature), even when it could be done without a skill, or when a real capability gap appears; not for trivial work.",
+    );
+  });
   it("keeps existing permission boundaries and outranking instructions binding", () => {
     const text = hellText();
     expect(text).toContain("permission boundaries and security checks already in force");

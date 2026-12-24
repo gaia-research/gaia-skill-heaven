@@ -98,7 +98,7 @@ unarmed model knows of them comes from the server instructions.
 
 | State | What the agent may do | Surface |
 |---|---|---|
-| **Hell armed** (`/skill-hell`, `high`·`xhigh`·`max`) | discover relevant skills, safety-check them before use, and summon and use appropriate ones without a separate request per skill; avoid redundant summons | `hell` |
+| **Hell armed** (`/skill-hell`, `high`·`xhigh`·`max`) | discover relevant skills before each new piece of work with its own result (not trivial work) or at a real capability gap, safety-check them before use, and summon and use appropriate ones without a separate request per skill; avoid redundant summons | `hell` |
 | **Heaven armed** (`/skill-heaven`, `low`·`med`) | identify and suggest relevant skills; `preview: true` (materializes nothing) counts as identifying. The user explicitly chooses whether to summon or use one; a suggestion is not authorization | `heaven`, `preview: true` |
 | **Unarmed** | skill use stays user-initiated; suggestions allowed; no autonomous materializing summon or execution | n/a |
 | **The cut** (`zero_cuts = all`, `/skill-zero all`) | overrides everything: the server refuses every route, preview included | n/a |
@@ -375,7 +375,39 @@ file can set it (#378; runs in the
   environment, so an address there would hide yours. An Agent Plugins client that is not in the
   table and passes its environment on would use `SKILL_SOURCE`, and `SKILL_SOURCE_SETTING` before it.
 - The deprecated `TREE_URL` + `TREE_NAMED_URL` pair works in Grok, and since #378 in Codex and Pi. In
-  Claude Code it counts only when the setting is stored as blank, as before.
+  Claude Code it counts only when the setting is stored as blank; the `summon` result (`sourceNote`)
+  and the server log then say that the pair chose the source. The skills come from `TREE_NAMED_URL`, so
+  `source` names that; `TREE_URL` gives only the generic map, and the card names it too. With only one of
+  the two, that server ignores it, says so, and uses the default (#385). The other programs' servers stop
+  with an error.
+- `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
+  plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
+  counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
+- On Windows no local folder is used as a skill source, because links in it cannot safely be ruled out there
+  ([evidence](evidence/windows-local-files-400/PROBE.md), #400). A folder as the Skill URL, as `SKILL_SOURCE` or
+  as a summon's `source` stops the summon with a message that says so: use the website or a GitHub repository.
+  The downloaded catalog is not saved there either. So when the website does not answer, the copy shipped with
+  the plugin is used, and the result says so, also when `SKILL_TREE_LOCAL_PATH` names a folder. A file named in
+  `SKILL_SUMMON_INSTALLABILITY` is not read. The plugin's own Arbor records are, and so are skill files that
+  an earlier summon saved in `SKILL_SUMMON_CACHE_DIR` or the default cache folder.
+- In Claude Code a project can set `SKILL_SUMMON_CACHE_DIR`, and what that folder holds is not checked
+  against the website. So there a saved catalog in it counts as a local folder, and saved Arbor records are
+  not read back from it. Skill files are fetched live. When that fails, the ones saved in the folder are
+  used only for a summon the person asks for (`surface: "any"`), and the result and the card name them as
+  that folder's copy, without the real skill's level, Trust Magnitude and grade. Any other summon says that
+  a saved copy exists and was not used. The model sets `surface`, so this is a rule for it and not a lock.
+  In an Ultra campaign the server asks the person first and names the folder. The live website and the
+  default cache folder work as before.
+- When a skill's repository cannot be reached, or does not answer within 10 seconds, a summon the person
+  asks for (`surface: "any"`) uses the last commit saved for exactly that link, and the result and the card
+  say which commit and from when. With nothing saved, or for any other summon, git waits up to 60 seconds
+  for the answer. A repository that answers "not found" or refuses access is not replaced. A proxy that
+  answers with an error (403, 407, 502 or 504) counts as an answer too, so behind one the saved copy is not
+  used (#396). Version 0.1.9 and older did not note which branch a saved copy came from. So for a link to a
+  branch, a copy they saved is not used offline until the skill has been summoned once more with a network.
+- A source address that starts with `http://` or `https://` is shown without its login and query string.
+- A project you have trusted in Claude Code can set environment variables for everything started in it, this
+  server and the git it runs included. So the source shown is only as reliable as the project you trusted.
 
 A website root is a tree source. The adapter derives:
 
@@ -395,6 +427,26 @@ only, and out of the model-led lane. Absence means model-led Skill Hell: eligibl
 for that lane's discovery. Either way this is routing eligibility, not
 permission — a call still runs under the request and permissions in force, and a
 human-led skill is never self-invoked by the model. Each summon remains an atomic, session-only materialization.
+
+### Private repositories
+
+A summon never asks for a login (#398). Git uses what it can use without asking: a login saved by
+your credential helper, an SSH agent, or a key without a passphrase. If there is none, the summon is
+refused within seconds and says that the repository was not found or needs a login. GitHub gives the
+same answer for both. With a credential helper, run `git ls-remote <address>` once in a terminal to
+save the login.
+
+The programs in `core.askPass` and `SSH_ASKPASS` are not started, unless your own ssh command starts
+one: Linux desktops set them for everyone, and they open a window. If your login comes from such a
+program, use a credential helper or an SSH agent instead.
+
+`GIT_ASKPASS`, `GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_SSH_COMMAND`, `GIT_SSH` and git's
+`core.sshCommand` are used as you set them. If one of them asks, git waits for up to 60 seconds and is
+then stopped; on Windows the window that asks can stay open. VS Code sets `GIT_ASKPASS` in its
+terminal, so a harness started there can still ask. A client certificate whose key has a passphrase
+can also still ask, unless git's `http.sslCertPasswordProtected` is set.
+
+A skill link that needs an extra git helper program (such as `name::address`) is refused, unless you allowed that helper with `git config --global protocol.name.allow always`.
 
 ## Install and client delivery
 

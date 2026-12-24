@@ -91,7 +91,7 @@ describe("shared CLI/MCP service configuration", () => {
     expect(resolved.index.docs.every((doc) => doc.installability?.state === "unknown")).toBe(true);
   });
 
-  it.skipIf(process.platform === "win32")("fetches only an explicitly requested HTTP projection", async () => {
+  it("fetches only an explicitly requested HTTP projection", async () => {
     const f = await negativeFixture();
     const url = "https://evidence.invalid/projection.json";
     const response = new Response(JSON.stringify(f.projection));

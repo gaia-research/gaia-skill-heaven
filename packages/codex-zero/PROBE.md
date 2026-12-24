@@ -240,6 +240,31 @@ entries (for example `Audit`, `Build Report`). They come from
 syncs at startup, after the launcher's pre-spawn `skills/list` scan. This applies to both routes
 and is newer than the 0.146.0 WP14 probe. It needs its own probe before any disable is composed.
 
+## How long the `skills/list` answer takes (#399, 2026-12-24)
+
+Linux x64, 4 cores, `codex-zero` with a personal skill and the plugin in place, throwaway home, no login.
+Time from the start of the launcher to the launch of `codex` itself. "Cold": Codex's program files dropped
+from the disk cache before each start, with 60 busy processes.
+
+| Codex | Until #399: input closed after 3 s | Since: closed at the answer |
+|---|---|---|
+| `0.179.0` | 3.1 to 3.3 s (5 runs) | 0.27 to 0.36 s (5 runs) |
+| `0.181.0-alpha.10` | 3.1 to 3.5 s (5 runs) | 0.29 to 0.33 s (5 runs) |
+| `0.179.0`, cold | **no launch, 6 of 6**: `codex skills/list returned no skill data` | 2.3 to 3.3 s (5 runs) |
+| `0.181.0-alpha.10`, cold | not run | 2.9 to 3.5 s (5 runs) |
+
+- **Cause.** `codex app-server` stops at the end of its input, answered or not. A Codex that needed longer
+  than the fixed 3 seconds never answered.
+- The answer did not change: both routes wrote the same `config.toml`, on both versions.
+- After its answer Codex ended by itself about 10 ms after its input closed, with exit code 0.
+- **The limit is 60 s.** The slowest answer from Codex we have seen took about 3 s. Another harness needed
+  24 to 33 s for its first start on a new Windows host (Grok,
+  [record](../../docs/evidence/platforms-41/PROBE.md#summons-through-the-launchers-real-programs-2026-12-24)),
+  so the limit is about twice that.
+- On `windows-latest` and `macos-latest` the real 0.179.0 also started and summoned through `codex-zero`
+  this way ([run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51596261437), stand-in model).
+- **Not covered:** a slow first start on Windows or macOS, a signed-in home.
+
 ## Windows and macOS (#41, 2026-12-23)
 
 The harness findings above were not re-run on Windows or macOS as part of #41 and hold only

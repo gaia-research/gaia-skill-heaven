@@ -3,6 +3,7 @@ import type {
   GaiaRegistrySnapshot,
 } from "../domain/types.js";
 import { TREE_CONTRACT_VERSION } from "../domain/types.js";
+import { displayUrl, displayUrlText } from "./safe-url.js";
 import { genericRegistrySchema, jsonProblem, namedRegistrySchema, validationSummary } from "./schemas.js";
 
 export const DEFAULT_GENERIC_REGISTRY_URL =
@@ -74,18 +75,18 @@ export class HttpGaiaRegistrySource implements GaiaRegistrySource {
     const generic = genericRegistrySchema.safeParse(genericJson);
     if (!generic.success) {
       throw new GaiaDataError(
-        `Generic Gaia projection at ${this.#genericUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(generic.error)}`,
+        `Generic Gaia projection at ${displayUrl(this.#genericUrl)} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(generic.error)}`,
       );
     }
     const named = namedRegistrySchema.safeParse(namedJson);
     if (!named.success) {
       throw new GaiaDataError(
-        `Named Gaia projection at ${this.#namedUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(named.error)}`,
+        `Named Gaia projection at ${displayUrl(this.#namedUrl)} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(named.error)}`,
       );
     }
     if (generic.data.skills.length === 0) {
       throw new GaiaDataError(
-        `Generic Gaia projection at ${this.#genericUrl} contains no skills. Restore/regenerate the projection, then retry.`,
+        `Generic Gaia projection at ${displayUrl(this.#genericUrl)} contains no skills. Restore/regenerate the projection, then retry.`,
       );
     }
     const genericIds = new Set(generic.data.skills.map((skill) => skill.id));
@@ -95,7 +96,7 @@ export class HttpGaiaRegistrySource implements GaiaRegistrySource {
     ];
     if (namedSkills.length === 0) {
       throw new GaiaDataError(
-        `Named Gaia projection at ${this.#namedUrl} contains no Named Skills. Restore/regenerate the projection, then retry.`,
+        `Named Gaia projection at ${displayUrl(this.#namedUrl)} contains no Named Skills. Restore/regenerate the projection, then retry.`,
       );
     }
     const orphanedNamedSkills = namedSkills.filter(
@@ -136,8 +137,8 @@ export class HttpGaiaRegistrySource implements GaiaRegistrySource {
         kind: "tree",
         ...(this.#rootUrl ? { rootUrl: this.#rootUrl } : {}),
         ...(this.#legacy ? { legacy: true } : {}),
-        genericUrl: this.#genericUrl,
-        namedUrl: this.#namedUrl,
+        genericUrl: displayUrl(this.#genericUrl),
+        namedUrl: displayUrl(this.#namedUrl),
         fetchedAt: now.toISOString(),
       },
     };
@@ -157,19 +158,19 @@ export class HttpGaiaRegistrySource implements GaiaRegistrySource {
       });
     } catch (error) {
       throw new GaiaDataError(
-        `Could not fetch Gaia projection ${url}: ${errorMessage(error)}`,
+        `Could not fetch Gaia projection ${displayUrl(url)}: ${displayUrlText(errorMessage(error), url)}`,
       );
     }
     if (!response.ok) {
       throw new GaiaDataError(
-        `Could not fetch Gaia projection ${url}: HTTP ${response.status}`,
+        `Could not fetch Gaia projection ${displayUrl(url)}: HTTP ${response.status}`,
       );
     }
     try {
       return await response.json();
     } catch (error) {
       throw new GaiaDataError(
-        `Gaia projection ${url} is not valid JSON: ${jsonProblem(error)}`,
+        `Gaia projection ${displayUrl(url)} is not valid JSON: ${jsonProblem(error)}`,
       );
     }
   }
@@ -206,7 +207,7 @@ function assertSupportedContract(value: unknown, url: string): void {
   if (advertised === undefined) return;
   if (advertised !== TREE_CONTRACT_VERSION) {
     throw new GaiaDataError(
-      `Gaia projection ${url} advertises unsupported contract ${String(advertised)}. This server supports ${TREE_CONTRACT_VERSION}; install a compatible skill-summon version or restore a supported projection.`,
+      `Gaia projection ${displayUrl(url)} advertises unsupported contract ${String(advertised)}. This server supports ${TREE_CONTRACT_VERSION}; install a compatible skill-summon version or restore a supported projection.`,
     );
   }
 }

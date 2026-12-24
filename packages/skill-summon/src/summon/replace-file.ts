@@ -1,6 +1,6 @@
 import { rename } from "node:fs/promises";
 
-const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
+export const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
 
 /**
  * Atomic replace of `target` by `source`. Windows refuses the rename while

@@ -131,7 +131,7 @@ describe("local skill sources & summon session persistence", () => {
 
     const preferred = await resolveIndex({ source: treeCheckout });
     expect(preferred.sourceKind).toBe("local-tree");
-    expect(preferred.canonicalTree).toBe(true);
+    expect(preferred.canonicalTree).toBe(false);
     expect(preferred.index.builder.version).toContain("skill-index-builder");
 
     // Remove arbor skill-index.json -> falls back cleanly to docs/graph/named/index.json in memory.
@@ -140,7 +140,7 @@ describe("local skill sources & summon session persistence", () => {
       source: pathToFileURL(treeCheckout).href,
     });
     expect(fallback.sourceKind).toBe("local-tree");
-    expect(fallback.canonicalTree).toBe(true);
+    expect(fallback.canonicalTree).toBe(false);
     expect(fallback.index.builder.version).toBe("local-tree-named");
     expect(fallback.index.docs.some((doc) => doc.invocation === undefined)).toBe(true);
   });

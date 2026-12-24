@@ -19,7 +19,7 @@ if ((harness === "codex" && argv[0] === "app-server") || (harness === "grok" && 
     process.stderr.write("stub discovery failure\n");
     process.exit(3);
   }
-  if (harness === "codex") for await (const _ of process.stdin); // until the door closes it
+  if (harness === "codex") for await (const _ of process.stdin) break; // the request
   process.stdout.write(harness === "codex" ? '{"id":2,"result":{"data":[{"skills":[]}]}}\n' : '{"skills":[]}\n');
 } else {
   record("args", `${argv.join(" ")}\n`);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseGithubUrl } from "../src/summon/giturl.js";
+import { hostOf, parseGithubUrl } from "../src/summon/giturl.js";
 
 describe("parseGithubUrl", () => {
   it("decodes valid GitHub subpaths without changing explicit source behavior", () => {
@@ -20,6 +20,10 @@ describe("parseGithubUrl", () => {
     });
   });
 
+  it("refuses an address that starts with a dash", () => {
+    expect(() => parseGithubUrl("--quiet")).toThrow("an address cannot start with a dash");
+  });
+
   it.each([
     "https://github.com/example/skills/tree/main/../outside",
     "https://github.com/example/skills/tree/main/%2e%2e/outside",
@@ -27,5 +31,21 @@ describe("parseGithubUrl", () => {
     "https://github.com/example/skills/tree/main/skills%2F..%2F..%2Foutside",
   ])("rejects URL-decoded repository traversal: %s", (url) => {
     expect(() => parseGithubUrl(url)).toThrow(/escapes the repository/u);
+  });
+});
+
+describe("hostOf", () => {
+  it.each([
+    ["https://GitHub.com/acme/skills.git", "github.com"],
+    ["https://git.example:8443/a/b.git", "git.example:8443"],
+    ["ssh://git@git.example/a/b.git", "git.example"],
+    ["git@One.example:acme/skills", "one.example"],
+    ["git.example:acme/skills", "git.example"],
+    ["https://example.invalid:99999/a/b.git", "https://example.invalid:99999/a/b.git"],
+    ["https://example.invalid:zz/a/b.git", "https://example.invalid:zz/a/b.git"],
+    ["../skills", "../skills"],
+    ["", ""],
+  ])("%s", (address, host) => {
+    expect(hostOf(address)).toBe(host);
   });
 });

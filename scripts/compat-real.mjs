@@ -53,7 +53,7 @@ export function isolatedEnv(/** @type {string} */ sandbox, /** @type {NodeJS.Pro
 /**
  * Runs a program found on PATH. It never hangs: at the timeout, and when `until` resolves, the
  * running program is killed with its children (Linux and macOS: its process group, SIGKILL;
- * Windows: `taskkill /t /f`). `endInputAfter` keeps stdin open that long.
+ * Windows: `taskkill /t /f`). With `until`, stdin stays open.
  *
  * What a program leaves behind when it exits by itself is only partly cleared. On Linux and
  * macOS, what is still in its group is killed; a child that started its own session survives.
@@ -62,10 +62,10 @@ export function isolatedEnv(/** @type {string} */ sandbox, /** @type {NodeJS.Pro
  *
  * @param {string} command
  * @param {string[]} args
- * @param {{ env: Record<string, string>, cwd?: string, timeout?: number, input?: string, endInputAfter?: number, until?: Promise<unknown> }} options
+ * @param {{ env: Record<string, string>, cwd?: string, timeout?: number, input?: string, until?: Promise<unknown> }} options
  * @returns {Promise<{ status: number | null, stdout: string, stderr: string, timedOut: boolean }>}
  */
-export function run(command, args, { env, cwd, timeout = 60_000, input, endInputAfter = 0, until }) {
+export function run(command, args, { env, cwd, timeout = 60_000, input, until }) {
   return new Promise((done) => {
     let stdout = "";
     let stderr = "";
@@ -94,7 +94,6 @@ export function run(command, args, { env, cwd, timeout = 60_000, input, endInput
       if (settled) return;
       settled = true;
       clearTimeout(limit);
-      clearTimeout(closeInput);
       killTree();
       for (const stream of [child.stdin, child.stdout, child.stderr]) stream.destroy();
       done({ status, stdout, stderr, timedOut });
@@ -108,7 +107,7 @@ export function run(command, args, { env, cwd, timeout = 60_000, input, endInput
     child.stderr.on("data", (chunk) => (stderr += chunk));
     child.stdin.on("error", () => {});
     if (input) child.stdin.write(input);
-    const closeInput = until ? undefined : setTimeout(() => child.stdin.end(), endInputAfter);
+    if (!until) child.stdin.end();
     until?.then(() => {
       if (settled) return;
       killTree();

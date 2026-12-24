@@ -27,8 +27,9 @@ discovery. From here until the end of the conversation, or until the user picks
 another rung or runs `/skill-zero`, you may, without a separate request for each
 skill:
 
-- discover relevant skills with the `summon` tool, before substantial new work or
-  when a real capability gap appears;
+- discover relevant skills with the `summon` tool, before each new piece of work
+  with its own result (a design, a document, a review, a feature), even when you
+  could do it without a skill, or when a real capability gap appears;
 - safety-check each returned card before using it;
 - summon and use the appropriate ones.
 

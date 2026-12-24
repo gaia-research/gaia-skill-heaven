@@ -12,15 +12,19 @@ import { expect, it } from "vitest";
 const REPO = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 const STARTS: Record<string, string[]> = {
-  "packages/codex-zero/src/launcher.ts": [
-    "spawn(call.command", // in a node child; `call` is harnessInvocation's
-    "spawnSync(process.execPath",
-    'spawnSync("sh"', // not on Windows
+  "packages/codex-zero/src/skills-list.ts": [
+    "spawn(call.command", // harnessInvocation's
+    'spawnSync(join(process.env.SystemRoot ?? "C:\\\\Windows", "System32", "taskkill.exe")', // taskkill.exe by its full path, only on Windows
   ],
   "packages/core/bin/run-cli.mjs": ["spawn(process.execPath"],
   "packages/core/src/spawn.ts": ["spawnSync(call.command", "spawn(call.command"],
   "packages/core/src/ultra-stamp/advisory.ts": ["spawn(bin"], // in a new, empty folder
-  "packages/skill-summon/src/summon/clone.ts": ["promisify(execFile", "execFileAsync(await gitProgram()"],
+  "packages/skill-summon/src/summon/clone.ts": ["promisify(execFile", "execFileAsync(git"], // gitProgram's
+  "packages/skill-summon/src/summon/git-login.ts": [
+    "promisify(execFile",
+    "execFileAsync(git", // clone.ts passes gitProgram's
+    'execFileAsync("/bin/ps"',
+  ],
   "plugins/skill-heaven/dev.skill-heaven.pi/skill-heaven.ts": ["spawn(resolveCommand(config.command)"], // in the plugin's own folder
   "plugins/skill-heaven-console-hermes/__init__.py": ["subprocess.run([node"], // _find_node's
   "scripts/install-profile.ts": ["spawnSync(call.command"], // harnessInvocation's, or PowerShell by full path

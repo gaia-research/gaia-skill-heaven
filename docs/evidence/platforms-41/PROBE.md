@@ -67,6 +67,9 @@ Linux and macOS only, and **fail closed** elsewhere. So on Windows:
 - summoning from a **local directory** source is refused as uninspectable.
 
 Remote summon tests pass. Weakening that check is a security decision and was not made here.
+Later (#400, [study](../windows-local-files-400/PROBE.md)) the server got plain messages for the last two
+points, and the check stayed. The first point no longer holds: the plugin's own Arbor records are read on
+Windows, because they ship beside the server's code.
 POSIX mode bits (`0600`/`0700`) are not enforced on Windows.
 
 A harness installed as a hand-written `.cmd` or `.bat` is not started (explicit error), and pnpm's
