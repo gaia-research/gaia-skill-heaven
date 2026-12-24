@@ -250,7 +250,7 @@ if ($missing.Count -gt 0) {
 $NODE_MAJOR = 0
 try {
   $ErrorActionPreference = 'Continue'
-  $nodeVerRaw = (node --version 2>$null) -replace '^v', ''
+  $nodeVerRaw = (Invoke-FromPath node --version 2>$null) -replace '^v', ''
   $ErrorActionPreference = 'Stop'
   $nodeVerParts = $nodeVerRaw -split '\.'
   if ($nodeVerParts[0] -match '^\d+$') {
@@ -262,7 +262,7 @@ try {
 }
 
 if ($NODE_MAJOR -lt 22) {
-  $currentVersion = try { $ErrorActionPreference = 'Continue'; node --version 2>$null } catch { "an unreadable Node install" }
+  $currentVersion = try { $ErrorActionPreference = 'Continue'; Invoke-FromPath node --version 2>$null } catch { "an unreadable Node install" }
   $ErrorActionPreference = 'Stop'
   Fail-Installation "Node 22+ is required; found $currentVersion. Install Node 22+ from https://nodejs.org/ and run this command again. Nothing was installed."
 }
@@ -440,15 +440,18 @@ Write-Host "Removed the doors and installer-managed Claude plugin state."
   # (staging -> install home) would leave those symlinks dangling.
   Push-Location (Join-Path $INSTALL_HOME "source")
   try {
-    npm ci --omit=dev --ignore-scripts --no-audit --no-fund `
-      --workspace=skill-zero `
-      --workspace=claude-zero `
-      --workspace=pi-zero `
-      --workspace=codex-zero `
-      --workspace=hermes-zero `
-      --workspace=grok-zero `
-      --workspace=agy-zero `
-      --include-workspace-root
+    # In a block: npm.ps1 reads its arguments from the text of the command that called it.
+    Invoke-FromPath {
+      npm ci --omit=dev --ignore-scripts --no-audit --no-fund `
+        --workspace=skill-zero `
+        --workspace=claude-zero `
+        --workspace=pi-zero `
+        --workspace=codex-zero `
+        --workspace=hermes-zero `
+        --workspace=grok-zero `
+        --workspace=agy-zero `
+        --include-workspace-root
+    }
     $npmExitCode = $LASTEXITCODE
   } finally {
     Pop-Location

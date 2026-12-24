@@ -700,6 +700,11 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       writeNpmClaude(sb.mockBin);
       // Only the batch file, as yarn installs it: PowerShell then goes through cmd.exe.
       for (const name of ["claude", "claude.ps1"]) rmSync(join(sb.mockBin, name));
+      // An npm that npm itself updated has no node.exe beside it, so it starts node by name.
+      writeFileSync(
+        join(sb.mockBin, "npm.cmd"),
+        `@if not "%NoDefaultCurrentDirectoryInExePath%"=="1" exit /b 9\r\n@node "${join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js")}" %*\r\n`,
+      );
       const ps = (file: string, ...args: string[]) =>
         runProcess(harnessInvocation(engine.bin, []).command, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file, ...args], {
           env: sb.baseEnv,
