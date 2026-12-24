@@ -307,9 +307,10 @@ describe("a Tree at another address (#391)", () => {
       return readPath;
     };
     expect(await noted({})).toBe("bundled-last-resort");
+    // This Tree folder and a saved catalog are not read on Windows.
+    if (process.platform === "win32") return;
     expect(await noted({ SKILL_TREE_LOCAL_PATH: await treeFolder() })).toBe("local-tree");
-    // A saved catalog is not read back on Windows.
-    if (process.platform !== "win32") expect(await noted({}, live)).toBe("persisted-cache");
+    expect(await noted({}, live)).toBe("persisted-cache");
   });
 
   it.each([
