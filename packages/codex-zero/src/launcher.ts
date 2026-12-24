@@ -4,14 +4,12 @@
 // codex app-server for exact discovered skill paths and writes the disable set
 // into that disposable home. It never edits shared state or the compiled argv.
 
-import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import {
   bundledPluginDir,
   compile,
-  harnessInvocation,
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
@@ -23,6 +21,7 @@ import {
   liveRungRoute,
   type LiveRungs,
 } from "skill-zero";
+import { listCodexSkills, type SkillsListOptions } from "./skills-list.js";
 
 // The rungs that are armed LIVE, in-session, and have no boot-posture mapping.
 // They do not refuse: ultra is ratified (N13) and nothing on the line refuses.
@@ -106,96 +105,11 @@ function parseWorkingDirectory(args: string[]): string {
   return process.cwd();
 }
 
-interface CodexSkillMetadata {
-  path: string;
-  enabled: boolean;
-}
-
 function canonicalPath(path: string): string {
   try {
     return realpathSync.native(path); // also expands Windows 8.3 names (#41)
   } catch {
     return resolve(path);
-  }
-}
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
-// Windows has no `sh` pipeline to hold app-server's stdin open, so a child Node
-// does the same thing: send the request, wait, close.
-const PIPE_HELPER = `
-const { spawn } = require("node:child_process");
-const { readFileSync } = require("node:fs");
-const [call, requestPath] = [JSON.parse(process.argv[1]), process.argv[2]];
-const child = spawn(call.command, call.args, {
-  stdio: ["pipe", "inherit", "inherit"],
-});
-child.on("error", (e) => { process.stderr.write(e.message); process.exit(127); });
-child.on("exit", (code) => process.exit(code ?? 1));
-child.stdin.write(readFileSync(requestPath));
-setTimeout(() => child.stdin.end(), 3000);
-`;
-
-function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
-  const requestPath = join(home, ".skill-list-request.jsonl");
-  const request = [
-    {
-      method: "initialize",
-      id: 1,
-      params: {
-        clientInfo: { name: "codex-zero", version: "0.0.0" },
-        capabilities: { experimentalApi: true },
-      },
-    },
-    { method: "initialized" },
-    { method: "skills/list", id: 2, params: { cwds: [cwd], forceReload: true } },
-  ]
-    .map((message) => JSON.stringify(message))
-    .join("\n");
-  writeFileSync(requestPath, `${request}\n`);
-
-  try {
-    // app-server performs the disk scan asynchronously. Keep stdin open long
-    // enough for the response, while keeping every write under CODEX_HOME.
-    const options = {
-      cwd,
-      env: { ...process.env, CODEX_HOME: home },
-      encoding: "utf8" as const,
-      maxBuffer: 64 * 1024 * 1024,
-    };
-    const shell = `{ cat ${shellQuote(requestPath)}; sleep 3; } | codex app-server --stdio`;
-    const result =
-      process.platform === "win32"
-        ? spawnSync(
-            process.execPath,
-            ["-e", PIPE_HELPER, JSON.stringify(harnessInvocation("codex", ["app-server", "--stdio"])), requestPath],
-            options,
-          )
-        : spawnSync("sh", ["-c", shell], options);
-    if (result.error) throw new Error(`could not run codex skills/list: ${result.error.message}`);
-    if (result.status !== 0) {
-      const detail = String(result.stderr || "").trim();
-      throw new Error(`codex skills/list failed${detail ? `: ${detail}` : ""}`);
-    }
-
-    const rows = String(result.stdout || "")
-      .split("\n")
-      .filter((line) => line.trim())
-      .map((line) => JSON.parse(line) as { id?: number; result?: { data?: Array<{ skills?: CodexSkillMetadata[] }> } });
-    const response = rows.find((row) => row.id === 2)?.result;
-    const skills = response?.data?.flatMap((entry) => entry.skills ?? []);
-    if (!skills) throw new Error("codex skills/list returned no skill data");
-    return skills;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-      throw new Error(`could not run codex skills/list: ${(error as Error).message}`);
-    }
-    if (error instanceof SyntaxError) throw new Error(`codex skills/list returned invalid JSON: ${error.message}`);
-    throw error;
-  } finally {
-    rmSync(requestPath, { force: true });
   }
 }
 
@@ -205,7 +119,7 @@ function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
  * --print remains a dry plan, while a real door launch discovers the exact roots
  * present in this session and writes only the disposable CODEX_HOME config.
  */
-export function prepareCodexSession(plan: LaunchPlan): void {
+export async function prepareCodexSession(plan: LaunchPlan, wait: Pick<SkillsListOptions, "stopped" | "onSlow"> = {}): Promise<void> {
   if (plan.command !== "codex" || plan.posture === "native") return;
   const home = plan.env.CODEX_HOME;
   if (!home) throw new Error("codex session is missing CODEX_HOME");
@@ -220,7 +134,7 @@ export function prepareCodexSession(plan: LaunchPlan): void {
   const configPath = join(home, "config.toml");
   const base = existsSync(configPath) ? readFileSync(configPath, "utf8") : "";
   const plugins = canonicalPath(join(home, "plugins")) + sep;
-  const discovered = discoverCodexSkills(home, plan.workingDirectory);
+  const discovered = await listCodexSkills({ ...wait, home, cwd: plan.workingDirectory });
   const config = discovered
     .filter((skill) => {
       const path = canonicalPath(skill.path);

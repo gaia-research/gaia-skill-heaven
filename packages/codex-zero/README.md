@@ -25,6 +25,10 @@ skills. It then spawns the interactive `codex` TUI, or `codex exec` when a
 prompt or other trailing arguments are given; no shared Codex state is edited.
 `--print` shows this composition without starting Codex. See [PROBE.md](PROBE.md).
 
+Codex usually answers in under a second, and the session starts then. A first start can be slow, so
+the launcher waits up to 60 seconds and says so after 5. If there is no answer by then, or Codex ends
+or reports an error, it prints why and starts no session.
+
 ## `$skill-heaven:summon` at `zero`
 
 `codex-zero` adds `$skill-heaven:summon`, its four sibling commands and the summon server to a
