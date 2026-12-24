@@ -3,10 +3,10 @@
 // the version in its plugin.json.
 
 /** plugins/skill-heaven/.claude-plugin/plugin.json `version`. */
-export const SKILL_HEAVEN_VERSION = '0.1.6'
+export const SKILL_HEAVEN_VERSION = '0.1.7'
 
 /** plugins/skill-heaven-console/.claude-plugin/plugin.json `version`. */
-export const CONSOLE_VERSION = '0.1.5'
+export const CONSOLE_VERSION = '0.1.6'
 
 /** The pane's id, the status values' plugin name. */
 export const PANE_ID = 'skill-heaven'
