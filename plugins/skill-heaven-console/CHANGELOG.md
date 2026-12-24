@@ -2,6 +2,12 @@
 
 All notable changes to the Claude Code Console plugin (`plugins/skill-heaven-console`) are recorded here.
 
+## [0.1.8] — 2026-12-24
+
+### Changed
+- Reports Skill Heaven 0.1.9 in its compatibility details. No change in behaviour.
+- The Hermes console (0.1.7) starts Node.js by its full path, and says so when Node.js is not on PATH.
+
 ## [0.1.7] — 2026-12-24
 
 ### Changed

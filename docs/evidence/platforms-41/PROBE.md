@@ -120,8 +120,10 @@ here with 126 tests and now [runs there](#second-windows-pass-2026-12-24):
 - Real `hermes` and `agy` installs on either OS (their shim layout may not be npm's). Real npm
   installs of `pi`, `codex` and `grok` were run later, below; other install routes were not.
 - `core/src/ultra-stamp/advisory.ts` still spawns `claude` by bare name, so the optional
-  advisory does not start from a `.cmd` install. The installer's own calls to a harness
-  (`scripts/install-profile.ts`) still run `.cmd` files through PowerShell, with fixed arguments.
+  advisory does not start from a `.cmd` install. The installer (`scripts/install-profile.ts`) uses the
+  launchers' lookup since 2026-12-24 ([run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51501191337):
+  Claude Code `2.1.357` and Codex `0.179.0` from npm, register, update and uninstall, both PowerShells).
+  Only a `.cmd` it cannot read through still goes through PowerShell, with fixed arguments.
 - macOS Intel.
 
 ## Real Pi, Codex and Grok (2026-12-23)

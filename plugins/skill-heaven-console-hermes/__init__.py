@@ -2,6 +2,7 @@
 buffer, database scan, injected context, permission decisions or shared writes.
 The Node painter is bundled from packages/status, not a second semantic model.
 """
+import os
 import shlex
 import subprocess
 from pathlib import Path
@@ -10,12 +11,28 @@ _SCRIPT = Path(__file__).parent / "scripts" / "heaven.mjs"
 _SECTIONS = {"all", "status", "lens", "session", "scope", "flow", "trust"}
 
 
+def _find_node():
+    """Full path of node from the absolute folders on PATH, or None. A bare name could also be
+    taken from the current folder: always on Windows, elsewhere with "." on PATH.
+    """
+    name = "node.exe" if os.name == "nt" else "node"
+    for entry in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        folder = entry.strip('"') if os.name == "nt" else entry
+        candidate = os.path.join(folder, name)
+        if os.path.isabs(folder) and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
 def _run(argv):
+    node = _find_node()
+    if node is None:
+        return "Skill Heaven console: node was not found on PATH. Install Node.js 22 or newer, then restart Hermes."
     try:
         out = subprocess.run(
-            ["node", str(_SCRIPT), "--host", "hermes", *argv],
+            [node, str(_SCRIPT), "--host", "hermes", *argv],
             input="",
-            text=True, capture_output=True, timeout=15, check=False,
+            encoding="utf-8", errors="replace", capture_output=True, timeout=15, check=False,
         )
         return out.stdout if out.returncode == 0 else "Skill Heaven console: session source unavailable; no session guessed."
     except (OSError, subprocess.TimeoutExpired):

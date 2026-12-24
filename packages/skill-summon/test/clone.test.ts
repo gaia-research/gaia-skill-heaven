@@ -109,6 +109,29 @@ describe("which git runs", () => {
   });
 });
 
+describe("asking a remote for its commit", () => {
+  const here = process.cwd();
+  afterEach(() => process.chdir(here));
+
+  it("does not depend on the project the server was started in", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "skill-summon-clone-test-"));
+    roots.push(root);
+    const [origin, project] = [path.join(root, "origin"), path.join(root, "project")];
+    for (const dir of [origin, project]) {
+      await mkdir(dir);
+      await git(dir, "init");
+    }
+    await git(origin, "-c", "user.email=fixture@example.test", "-c", "user.name=Fixture", "commit", "--allow-empty", "-m", "one");
+    const commit = (await git(origin, "rev-parse", "HEAD")).trim();
+    // A setting of the project that sends every git command in it to another address.
+    await git(project, "config", `url.${path.join(root, "elsewhere")}.insteadOf`, origin);
+    process.chdir(project);
+    await expect(git(project, "ls-remote", origin)).rejects.toThrow();
+    vi.stubEnv("GIT_DIR", path.join(project, ".git"));
+    expect(await resolveRemoteCommit(origin, null)).toBe(commit);
+  });
+});
+
 async function git(cwd: string, ...args: string[]): Promise<string> {
   return (await exec("git", args, { cwd })).stdout;
 }

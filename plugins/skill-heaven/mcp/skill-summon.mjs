@@ -23771,14 +23771,15 @@ function describe2(error2) {
 }
 
 // packages/skill-summon/src/data/fleet-source.ts
-import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
+import { lstat as lstat4, mkdtemp as mkdtemp3, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
+import { tmpdir as tmpdir3 } from "node:os";
 import path5 from "node:path";
 
 // packages/skill-summon/src/summon/clone.ts
 import { execFile } from "node:child_process";
 import { constants as constants6 } from "node:fs";
-import { access, mkdir as mkdir4, rm as rm4, stat } from "node:fs/promises";
+import { access, mkdir as mkdir4, mkdtemp as mkdtemp2, realpath as realpath3, rm as rm4, stat } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
 import path4 from "node:path";
 import { promisify } from "node:util";
 
@@ -23836,12 +23837,17 @@ async function ensureCachedRepo(cacheDir, repoUrl, branch) {
 async function resolveRemoteCommit(repoUrl, branch) {
   if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
   const refs = branch ? [`refs/heads/${branch}`, `refs/tags/${branch}^{}`, `refs/tags/${branch}`] : ["HEAD"];
-  const output = await gitOutput([
-    "ls-remote",
-    "--exit-code",
-    repoUrl,
-    ...refs
-  ]);
+  const empty = await realpath3(await mkdtemp2(path4.join(tmpdir2(), "skill-summon-git-")));
+  let output;
+  try {
+    output = await gitOutput(["ls-remote", "--exit-code", repoUrl, ...refs], empty, {
+      GIT_CEILING_DIRECTORIES: path4.dirname(empty),
+      GIT_DIR: void 0
+    });
+  } finally {
+    await rm4(empty, { recursive: true, force: true }).catch(() => {
+    });
+  }
   const lines2 = output.split("\n").filter(Boolean);
   const preferred = branch ? lines2.find((line) => line.endsWith(`refs/heads/${branch}`)) ?? lines2.find((line) => line.endsWith(`refs/tags/${branch}^{}`)) ?? lines2[0] : lines2[0];
   const commit = preferred?.split(/\s+/u)[0];
@@ -23892,10 +23898,11 @@ async function gitProgram(searchPath = process.env.PATH || (process.platform ===
 async function runGit(args, cwd) {
   await gitOutput(args, cwd);
 }
-async function gitOutput(args, cwd) {
+async function gitOutput(args, cwd, env) {
   try {
     const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
+      env: { ...process.env, ...env },
       timeout: GIT_TIMEOUT_MS
     });
     return stdout.trim();
@@ -24029,7 +24036,7 @@ async function checkoutGithubFleet(sourceUrl) {
   if (!/^https:\/\/github\.com\//u.test(sourceUrl) || !parsed.repoUrl.endsWith(".git")) {
     throw new Error(`Skill fleet source must be a GitHub repository URL, got: ${sourceUrl}`);
   }
-  const root = await mkdtemp2(path5.join(tmpdir2(), "skill-summon-fleet-"));
+  const root = await mkdtemp3(path5.join(tmpdir3(), "skill-summon-fleet-"));
   const repoPath = path5.join(root, "repo");
   try {
     const clone2 = await ensureCachedRepo(repoPath, parsed.repoUrl, parsed.branch);
@@ -24934,7 +24941,7 @@ import {
   utimes,
   writeFile as writeFile2
 } from "node:fs/promises";
-import { tmpdir as tmpdir3 } from "node:os";
+import { tmpdir as tmpdir4 } from "node:os";
 import path7 from "node:path";
 var DEFAULT_CACHE_MAX_MB = 16;
 var CACHE_DIR_NAME = "skill-summon-payload-cache-v1";
@@ -25057,7 +25064,7 @@ var PayloadCache = class {
   }
 };
 function payloadCacheRoot() {
-  return process.env.SKILL_SUMMON_CACHE_DIR ?? path7.join(tmpdir3(), CACHE_DIR_NAME);
+  return process.env.SKILL_SUMMON_CACHE_DIR ?? path7.join(tmpdir4(), CACHE_DIR_NAME);
 }
 function payloadCacheMaxBytes(env = process.env) {
   const configured = env.SKILL_SUMMON_CACHE_MAX_MB;
@@ -34038,8 +34045,8 @@ var EMPTY_COMPLETION_RESULT = {
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants8 } from "node:fs";
 import { createHash as createHash11 } from "node:crypto";
-import { mkdtemp as mkdtemp3, lstat as lstat11, open as open6, rm as rm9 } from "node:fs/promises";
-import { tmpdir as tmpdir4 } from "node:os";
+import { mkdtemp as mkdtemp4, lstat as lstat11, open as open6, rm as rm9 } from "node:fs/promises";
+import { tmpdir as tmpdir5 } from "node:os";
 import path13 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
 var SKILL_RESOURCE_TEMPLATE = "skill://{+resourcePath}";
@@ -34091,7 +34098,7 @@ function skillUriForSkill(skill) {
     SKILL_MD
   ]);
 }
-async function readSkillResource(entries, rawUri, reader, tempRoot = tmpdir4()) {
+async function readSkillResource(entries, rawUri, reader, tempRoot = tmpdir5()) {
   const parsed = parseSkillUri(rawUri);
   const resolved = resolveResource(entries, parsed);
   if (!resolved) {
@@ -34303,7 +34310,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
   }
   const sourceSubpath = safeRelativePath(parsed.subpath, "skill source", true);
   const resourceSubpath = safeRelativePath(relativePath, "resource");
-  const root = await mkdtemp3(path13.join(tempRoot, "skill-summon-resource-"));
+  const root = await mkdtemp4(path13.join(tempRoot, "skill-summon-resource-"));
   const repoPath = path13.join(root, "repo");
   try {
     const commit = await resolveRemoteCommit(parsed.repoUrl, parsed.branch);
