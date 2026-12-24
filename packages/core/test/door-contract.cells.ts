@@ -20,11 +20,14 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect } from "vitest";
 import { SURFACES, type DoorSpec } from "./door-contract.doors.js";
+import { skillSource } from "./door-contract.source.js";
 import {
   HOME_SEED,
   REPO,
   SKILL_FIXTURE,
+  WINDOWS,
   doorBin,
+  posixShell,
   runDoor,
   sessionDirs,
   snapshot,
@@ -59,7 +62,7 @@ export const SESSION_CELL_DOCS: Record<SessionCell, string> = {
   "session-commands-mcp-tools":
     "tools declared by the mounted commands equal the `tools/list` of the bundled MCP server the plan admits.",
   "session-copy-is-real":
-    "with the installed plugin folder, a folder and a file inside it being links, read-only files, and `$HOME` in the install path, the session gets real, writable files, and the installed files stay as they were.",
+    "with the installed plugin folder, a folder and a file inside it being links, read-only files, and `$HOME` in the install path, the session gets real, writable files, and the installed files stay as they were. On Windows no file is a link: making one needs a privilege there.",
   "session-commands-only-at-zero":
     "the plugin copy is in the `zero` plan and in no other: not at `floor` (the benchmark arm), `low` or `native`, and not without the argv it needs.",
   "summon-missing-is-said":
@@ -243,19 +246,19 @@ function copiedServer(sb: Sandbox, spec: SessionCopy, session: string, file: str
 /** The server's answer to a summon, for each file the harness may read it from. */
 export async function summonInSession(sb: Sandbox, door: DoorSpec, person: Record<string, string>): Promise<string[]> {
   const spec = door.commands as SessionCopy;
-  const source = localSource(sb);
+  const source = await skillSource(sb);
   return withSession(sb, door, spec.args, person, (session) =>
     Promise.all(
       spec.mcpFiles.map(async (file) => {
         const { server, env } = copiedServer(sb, spec, session, file, person);
-        const result = await mcp(sb, server, { ...env, SKILL_SOURCE_SETTING: source }, "tools/call", {
+        const result = await mcp(sb, server, { ...env, ...source.env }, "tools/call", {
           name: "summon",
           arguments: { query: "review code changes", surface: "any", preview: true },
         });
         return result.content[0].text as string;
       }),
     ),
-  );
+  ).finally(source.close);
 }
 
 /** Load the mounted extension against a recording host whose session already has `present`. */
@@ -335,7 +338,7 @@ const commandsMounted: Check = async (sb, door) => {
       const shell = /!`([\s\S]*?)`/.exec(body);
       expect(shell, `/${name} has no render line`).not.toBeNull();
       const script = shell![1]!.replace("${user_config.zero_cuts}", "temporary").replace("$ARGUMENTS", "");
-      const out = execFileSync("sh", ["-c", script], {
+      const out = execFileSync(posixShell(), ["-c", script], {
         env: { ...sb.env, CLAUDE_PLUGIN_ROOT: root },
         cwd: sb.root,
         encoding: "utf8",
@@ -387,7 +390,8 @@ const commandsMcpTools: Check = async (sb, door) => {
   expect([...declared].sort(), "a bundled tool no command declares").toEqual(real);
 };
 
-const pluginInPlan = (plan: Plan): boolean => JSON.stringify([plan.argv, plan.fsPlan]).includes("plugins/skill-heaven");
+/** JSON writes a Windows separator as two backslashes. */
+const pluginInPlan = (plan: Plan): boolean => JSON.stringify([plan.argv, plan.fsPlan]).replaceAll("\\\\", "/").includes("plugins/skill-heaven");
 
 const onlyAtZero: Check = async (sb, door) => {
   const spec = door.commands;
@@ -398,14 +402,17 @@ const onlyAtZero: Check = async (sb, door) => {
   for (const args of others) expect(pluginInPlan(await printPlan(sb, door, args)), args.join(" ")).toBe(false);
 };
 
+/** Link to a folder. Windows lets anyone make a junction; any other link there needs a privilege. */
+const linkFolder = (to: string, at: string): void => symlinkSync(to, at, "junction");
+
 /** The door and core alone, as a bare `npm i <door>` has them: no plugins/ folder beside them. */
 function withoutPluginFolder(sb: Sandbox, door: DoorSpec, folder = "npm"): string {
   const root = join(sb.root, folder);
   for (const id of ["core", "status", door.id]) cpSync(join(REPO, "packages", id), join(root, "packages", id), { recursive: true });
   mkdirSync(join(root, "node_modules", "@gaia-skill-heaven"), { recursive: true });
-  symlinkSync(join(root, "packages", "status"), join(root, "node_modules", "@gaia-skill-heaven", "status"));
-  symlinkSync(join(root, "packages", "core"), join(root, "node_modules", "skill-zero"));
-  symlinkSync(join(REPO, "node_modules", "tsx"), join(root, "node_modules", "tsx"));
+  linkFolder(join(root, "packages", "status"), join(root, "node_modules", "@gaia-skill-heaven", "status"));
+  linkFolder(join(root, "packages", "core"), join(root, "node_modules", "skill-zero"));
+  linkFolder(join(REPO, "node_modules", "tsx"), join(root, "node_modules", "tsx"));
   return join(root, "packages", door.id, "bin", `${door.id}.mjs`);
 }
 
@@ -424,17 +431,19 @@ const copyIsReal: Check = async (sb, door) => {
   const real = join(sb.root, "real");
   cpSync(PLUGIN, join(real, "plugin"), { recursive: true });
   renameSync(join(real, "plugin", "skills", "summon"), join(real, "summon"));
-  symlinkSync(join(real, "summon"), join(real, "plugin", "skills", "summon"));
+  linkFolder(join(real, "summon"), join(real, "plugin", "skills", "summon"));
   for (const file of ["mcp.json", "mcp_config.json"]) {
-    renameSync(join(real, "plugin", file), join(real, file));
-    symlinkSync(join(real, file), join(real, "plugin", file));
-    chmodSync(join(real, file), 0o444);
+    if (!WINDOWS) {
+      renameSync(join(real, "plugin", file), join(real, file));
+      symlinkSync(join(real, file), join(real, "plugin", file));
+    }
+    chmodSync(join(real, "plugin", file), 0o444); // through the link, if it is one
   }
-  symlinkSync(real, join(real, "plugin", "back")); // a loop
-  symlinkSync(join(real, "gone"), join(real, "plugin", "dangling"));
+  linkFolder(real, join(real, "plugin", "back")); // a loop
+  linkFolder(join(real, "gone"), join(real, "plugin", "dangling"));
   const bin = withoutPluginFolder(sb, door, "an $HOME and $SESSION folder");
   mkdirSync(join(bin, "..", "..", "..", "..", "plugins"));
-  symlinkSync(join(real, "plugin"), join(bin, "..", "..", "..", "..", "plugins", "skill-heaven"));
+  linkFolder(join(real, "plugin"), join(bin, "..", "..", "..", "..", "plugins", "skill-heaven"));
   const state = () => Object.fromEntries(entries(real).map((e) => [e.path, e.link ? "link" : lstatSync(join(real, e.path)).isDirectory() ? "dir" : read(join(real, e.path))]));
   const before = state();
 
@@ -481,24 +490,17 @@ const missingIsSaid: Check = async (sb, door) => {
 
 const SESSION_ID = "door-contract-session";
 
-/** A skill source with one skill, so no summon here needs the network. */
-function localSource(sb: Sandbox): string {
-  const source = join(sb.root, "source");
-  mkdirSync(join(source, "skills", "review"), { recursive: true });
-  writeFileSync(join(source, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: review code changes\n---\nbody\n");
-  return source;
-}
-
-/** A receipt written by the bundled engine itself, from a local skill source. */
+/** A receipt written by the bundled engine itself, from a skill source on this machine. */
 async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
-  const source = localSource(sb);
+  const source = await skillSource(sb);
   // The bundle is the same file in a session copy, so it can run from here.
   const server = door.commands.kind === "claude-plugin" ? mountedServer(await printPlan(sb, door)) : { command: process.execPath, args: [PLUGIN_SERVER] };
   const id = door.statusline!.from === "grok-config" ? { GROK_SESSION_ID: SESSION_ID } : { CLAUDE_CODE_SESSION_ID: SESSION_ID };
-  const result = await mcp(sb, server, { SKILL_SOURCE_SETTING: source, ...id }, "tools/call", {
+  const result = await mcp(sb, server, { ...source.env, ...id }, "tools/call", {
     name: "summon",
     arguments: { query: "review code changes", surface: "any" },
-  });
+  }).finally(source.close);
+  expect(result.isError ?? false, result.content[0].text).toBe(false);
   const body = JSON.parse(result.content[0].text) as { summoned: Array<{ path: string }> };
   const root = dirname(dirname(body.summoned[0]!.path));
   expect(root.startsWith(sb.tmp), "the engine wrote outside the sandbox").toBe(true);
@@ -601,6 +603,36 @@ const isolated: Check = async (sb, door) => {
   expect(snapshot(sb.home)).toEqual(before);
 };
 
+const NO_SIGNALS =
+  "Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; " +
+  "Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)";
+export const WINDOWS_NOT_APPLICABLE: Partial<Record<string, string>> = {
+  "signal-cleans-session": NO_SIGNALS,
+  "signal-to-launcher-only": NO_SIGNALS,
+  "signal-before-launch": NO_SIGNALS,
+};
+
+/** Keeps that reason true: a program that listens for a signal ends without hearing it. */
+export async function noSignalsOnWindows(sb: Sandbox): Promise<void> {
+  const [ready, heard] = [join(sb.root, "ready"), join(sb.root, "heard")];
+  const script = `const { writeFileSync } = require("node:fs");
+for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(name, () => writeFileSync(${JSON.stringify(heard)}, name));
+writeFileSync(${JSON.stringify(ready)}, "");
+setInterval(() => {}, 1000);`;
+  for (const [signal] of SIGNALS) {
+    rmSync(ready, { force: true });
+    const child = spawn(process.execPath, ["-e", script], { env: sb.env, cwd: sb.root, stdio: "ignore" });
+    const ended = new Promise((resolve) => child.on("exit", (code, name) => resolve([code, name])));
+    await until("the listener", () => existsSync(ready));
+    if (signal === "SIGHUP") {
+      expect(() => process.kill(child.pid!, signal)).toThrow("ENOSYS");
+      process.kill(child.pid!, "SIGKILL");
+    } else process.kill(child.pid!, signal);
+    expect(await ended, `${signal} no longer ends a Windows program at once: promote the signal cells`).toEqual([1, null]);
+    expect(existsSync(heard), `${signal} was heard on Windows: promote the signal cells`).toBe(false);
+  }
+}
+
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const;
 
 const signalCleans: Check = async (sb, door) => {
@@ -687,10 +719,10 @@ syncBuiltinESMExports();
 
 const harnessMissing: Check = async (sb, door) => {
   // PATH holds node and the POSIX tools the codex probe shells out to, nothing else,
-  // so a real harness installed on this machine cannot be picked up.
+  // so a real harness installed on this machine cannot be picked up. On Windows the probe needs none.
   const bare = join(sb.root, "bare");
   mkdirSync(bare);
-  for (const tool of ["sh", "cat", "sleep"]) {
+  for (const tool of WINDOWS ? [] : ["sh", "cat", "sleep"]) {
     const found = (process.env.PATH ?? "").split(delimiter).map((d) => join(d, tool)).find((p) => existsSync(p));
     symlinkSync(found!, join(bare, tool));
   }
@@ -708,7 +740,8 @@ const harnessMissing: Check = async (sb, door) => {
 const exitPropagates: Check = async (sb, door) => {
   for (const [env, check] of [
     [{ STUB_EXIT: "7" }, (c: number) => expect(c).toBe(7)],
-    [{ STUB_KILL_SELF: "1" }, (c: number) => expect(c).toBe(137)],
+    // Windows has no signal deaths: a killed program ends with exit code 1.
+    [{ STUB_KILL_SELF: "1" }, (c: number) => expect(c).toBe(WINDOWS ? 1 : 137)],
   ] as const) {
     forget(sb);
     const r = await runDoor(sb, door, [], env);

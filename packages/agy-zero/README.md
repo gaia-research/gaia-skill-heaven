@@ -19,7 +19,8 @@ agy-zero -p "hello"                               # headless prompt
 
 `agy-zero --isolate-home` copies the plugin folder beside the launcher into the session's own HOME,
 at the place where `agy plugin install` puts it. That adds `/skill-heaven:summon`, its four sibling
-commands and the summon server for that session. With `SKILL_HEAVEN_ZERO_CUTS=all` the server
+commands and the summon server for that session. The flag sets `HOME` and `USERPROFILE`, which
+Antigravity reads instead of `HOME` on Windows (seen on 1.6.3). With `SKILL_HEAVEN_ZERO_CUTS=all` the server
 refuses every summon. A real session needs a login, so only the plan and `agy plugin list` were
 checked (agy 1.5.2, [PROBE.md](PROBE.md)).
 

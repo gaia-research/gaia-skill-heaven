@@ -54,6 +54,7 @@ describe("planLaunch", () => {
     expect(plan.posture).toBe("product-floor");
     expect(plan.command).toBe("agy");
     expect(plan.env.HOME).toBe("/tmp/sess-test");
+    expect(plan.env.USERPROFILE).toBe("/tmp/sess-test"); // agy reads this one on Windows
     expect(plan.argv).toEqual(["--dangerously-skip-permissions"]);
     expect(plan.execSupport).toBe("exec");
     expect(plan.fsPlan.some((op) => op.kind === "copyFileIfExists" && op.to.includes("oauth"))).toBe(true);
