@@ -211,6 +211,7 @@ What reaches the server in each program (#374; records in the
 | Claude Code, installed plugin | the stored setting, always filled in (default `temporary`) | yes |
 | `claude-zero` at `zero` | the door takes `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default, and writes it into `door-mcp.json` as the setting | yes |
 | `claude-zero` at `med` or `native` | the stored setting of the installed plugin: the door mounts no server of its own there, and the variable does not count | yes |
+| `claude-zero` at `low` | no summon server is mounted | nothing to cut |
 | Grok | the variable: Grok reads `.mcp.json` but leaves the placeholder as it is | yes, since #374 |
 | Codex | the variable: `.codex.mcp.json` names it in `env_vars`, and Codex passes on no others | yes, since #374 |
 | Pi | the variable: the adapter passes its environment on, without the setting | yes |

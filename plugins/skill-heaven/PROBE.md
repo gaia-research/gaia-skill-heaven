@@ -222,6 +222,26 @@ Signed in on 2.1.357, with a real model: stored `all` with the variable `tempora
 stored `temporary` with the variable `all` was answered, and `claude-zero` was refused with the
 variable `all` and answered without it.
 
+**A value the program did not decide.** The server prefers `SKILL_HEAVEN_ZERO_CUTS_SETTING`, so an
+inherited one must not reach it. Same stand-in model; that name was set by the shell, or by the
+project (`env` in `.claude/settings.json`, `.env` files, and each program's own project folder).
+
+| Program | variable or stored setting `all`, inherited `temporary` | no variable or stored `temporary`, inherited `all` |
+|---|---|---|
+| `claude-zero` at `zero`, 2.1.357 (also 2.1.318 and 2.1.352, first column only) | refused | answered |
+| Claude Code 2.1.357, installed plugin | refused | answered |
+| Grok 1.0.116, 1.0.119 | refused | answered |
+| Codex 0.179.0 | refused | answered |
+| Pi 1.10.0 | refused | answered |
+
+The `claude-zero` runs passed `--setting-sources user,project`, without which it reads no project
+settings. Its variable was `all`, `temporary`, `junk` and unset, against three projects and three
+shells: 36 runs, all as decided at launch. Before the door wrote the name the server prefers, the
+first column was answered. Only Claude Code took a variable from the project files. Grok does fill in
+the placeholder from a variable literally named `user_config.zero_cuts`; a shell cannot export that
+name, and no project file tried here reached it. At `med`, with the variable `all` and the stored
+setting `temporary`, the installed plugin's server answered.
+
 **Hermes** starts a plugin's server with a short list of safe variables plus the `env` in
 `mcp.json`, so the person's variable is dropped. This was seen by calling Hermes's own MCP
 discovery and tool dispatch. The summon tool was not offered in a `hermes -z` run of this build,
