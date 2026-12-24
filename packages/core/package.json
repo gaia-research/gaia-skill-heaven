@@ -12,6 +12,7 @@
     ".": "./src/index.ts",
     "./telemetry-schema.json": "./schema/runtime-observation-v1.schema.json",
     "./run-cli": "./bin/run-cli.mjs",
+    "./load-typescript": "./bin/load-typescript.mjs",
     "./package.json": "./package.json"
   },
   "engines": {

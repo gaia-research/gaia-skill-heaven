@@ -7,6 +7,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -669,6 +670,45 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       const parsedPlan = JSON.parse(doorPrint.stdout) as { posture: string; command: string };
       expect(parsedPlan.posture).toBe("product-floor");
       expect(parsedPlan.command).toBe("claude");
+
+      // A cloned project may contain its own node; typed in cmd.exe, the door must not run it.
+      const project = join(sb.dir, "cloned project");
+      mkdirSync(project);
+      const fromProject = (line: string, path = sb.baseEnv.PATH) =>
+        runProcess("cmd.exe", ["/d", "/s", "/c", line], {
+          env: { ...sb.baseEnv, PATH: path, Path: path },
+          cwd: project,
+          timeout: 30_000,
+        });
+      const nodeDir = dirname(process.execPath);
+      const paths = {
+        plain: sb.baseEnv.PATH,
+        "an empty entry first": `;;${sb.baseEnv.PATH}`,
+        "an empty entry before node": `${sb.userBin};;${sb.baseEnv.PATH}`,
+        "a quoted entry": `${sb.userBin};"${nodeDir}";${process.env.SystemRoot}\\System32`,
+      };
+      const seen: Record<string, string> = {};
+      for (const planted of ["node.cmd", "node.exe"]) {
+        const file = join(project, planted);
+        if (planted === "node.cmd") writeFileSync(file, "@echo planted\r\n");
+        else copyFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe"), file);
+        const control = await fromProject("node -p 6*7");
+        expect(control.stdout.trim(), `control: cmd.exe runs the folder's ${planted}`).not.toBe("42");
+        for (const [name, path] of Object.entries(paths)) {
+          const typed = await fromProject("claude-zero --print", path);
+          // Only the real node prints the plan.
+          const ok = typed.status === 0 && typed.stdout.includes('"command": "claude"');
+          seen[`${planted}, ${name}`] = ok ? "ok" : `${typed.status} ${typed.stdout.slice(0, 200)} ${typed.stderr.slice(0, 200)}`;
+        }
+        rmSync(file);
+      }
+      // Windows reads a leading empty entry as the current folder. With a node.exe there the door
+      // does not start: it says that node was not found, and runs nothing from the folder.
+      expect(seen["node.exe, an empty entry first"]).toMatch(/^1 {2}.*node.* is not recognized/);
+      delete seen["node.exe, an empty entry first"];
+      expect(Object.entries(seen).filter(([, result]) => result !== "ok")).toEqual([]);
+      const refused = await fromProject("claude-zero --level nonsense --print");
+      expect(refused.status, "the door's exit code is passed on").toBe(2);
 
       const firstCalls = readClaudeLog(sb.claudeLog).map((entry) => entry.argv.join(" "));
       expect(firstCalls).toContain("plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git");
