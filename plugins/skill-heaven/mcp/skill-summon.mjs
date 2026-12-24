@@ -24206,6 +24206,12 @@ var namedRegistrySchema = external_exports.object({
   buckets: external_exports.record(external_exports.array(namedSkillSchema)),
   awaitingClassification: external_exports.array(namedSkillSchema).optional()
 }).passthrough();
+function validationSummary(error2, shown = 3) {
+  const quoted = (text) => JSON.stringify(text.slice(0, 200));
+  const first = error2.issues.slice(0, shown).map(({ path: path14, message }) => `${quoted(path14.join("."))}: ${quoted(message)}`);
+  const more = error2.issues.length - first.length;
+  return first.join("; ") + (more > 0 ? `; and ${more} more` : "");
+}
 
 // packages/skill-summon/src/domain/types.ts
 var TREE_CONTRACT_VERSION = "gaia-public-v1";
@@ -24271,13 +24277,13 @@ var HttpGaiaRegistrySource = class {
     const generic = genericRegistrySchema.safeParse(genericJson);
     if (!generic.success) {
       throw new GaiaDataError(
-        `Generic Gaia projection at ${this.#genericUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${generic.error.message}`
+        `Generic Gaia projection at ${this.#genericUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(generic.error)}`
       );
     }
     const named = namedRegistrySchema.safeParse(namedJson);
     if (!named.success) {
       throw new GaiaDataError(
-        `Named Gaia projection at ${this.#namedUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${named.error.message}`
+        `Named Gaia projection at ${this.#namedUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(named.error)}`
       );
     }
     if (generic.data.skills.length === 0) {
@@ -24500,7 +24506,7 @@ async function loadLocalSource(rawPath, options = {}) {
     const validated = namedRegistrySchema.safeParse(parsedJson);
     if (!validated.success) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`
+        `Local Tree named projection at ${namedIndexPath} is invalid: ${validationSummary(validated.error)}`
       );
     }
     const index2 = withConsumerAdmissionFloor(buildSkillIndex({

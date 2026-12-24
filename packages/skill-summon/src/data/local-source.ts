@@ -24,7 +24,7 @@ import {
   words,
 } from "./fleet-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
-import { namedRegistrySchema } from "./schemas.js";
+import { namedRegistrySchema, validationSummary } from "./schemas.js";
 import { GaiaDataError, type GaiaRegistrySource } from "./source.js";
 
 export type LocalSourceResolution =
@@ -189,7 +189,7 @@ export async function loadLocalSource(
     const validated = namedRegistrySchema.safeParse(parsedJson);
     if (!validated.success) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`,
+        `Local Tree named projection at ${namedIndexPath} is invalid: ${validationSummary(validated.error)}`,
       );
     }
     const index = withConsumerAdmissionFloor(buildSkillIndex({

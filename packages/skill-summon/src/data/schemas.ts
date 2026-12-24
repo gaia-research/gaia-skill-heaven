@@ -94,3 +94,12 @@ export const namedRegistrySchema = z
     awaitingClassification: z.array(namedSkillSchema).optional(),
   })
   .passthrough();
+
+/** The first few problems and how many more there are: a damaged catalog can have millions. */
+export function validationSummary(error: z.ZodError, shown = 3): string {
+  // Paths hold names from the catalog, so they stay quoted and short.
+  const quoted = (text: string): string => JSON.stringify(text.slice(0, 200));
+  const first = error.issues.slice(0, shown).map(({ path, message }) => `${quoted(path.join("."))}: ${quoted(message)}`);
+  const more = error.issues.length - first.length;
+  return first.join("; ") + (more > 0 ? `; and ${more} more` : "");
+}

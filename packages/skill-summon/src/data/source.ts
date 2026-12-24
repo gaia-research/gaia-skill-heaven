@@ -3,7 +3,7 @@ import type {
   GaiaRegistrySnapshot,
 } from "../domain/types.js";
 import { TREE_CONTRACT_VERSION } from "../domain/types.js";
-import { genericRegistrySchema, namedRegistrySchema } from "./schemas.js";
+import { genericRegistrySchema, namedRegistrySchema, validationSummary } from "./schemas.js";
 
 export const DEFAULT_GENERIC_REGISTRY_URL =
   "https://gaiaskilltree.com/graph/gaia.json";
@@ -74,13 +74,13 @@ export class HttpGaiaRegistrySource implements GaiaRegistrySource {
     const generic = genericRegistrySchema.safeParse(genericJson);
     if (!generic.success) {
       throw new GaiaDataError(
-        `Generic Gaia projection at ${this.#genericUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${generic.error.message}`,
+        `Generic Gaia projection at ${this.#genericUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(generic.error)}`,
       );
     }
     const named = namedRegistrySchema.safeParse(namedJson);
     if (!named.success) {
       throw new GaiaDataError(
-        `Named Gaia projection at ${this.#namedUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${named.error.message}`,
+        `Named Gaia projection at ${this.#namedUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(named.error)}`,
       );
     }
     if (generic.data.skills.length === 0) {

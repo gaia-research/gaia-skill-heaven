@@ -114,6 +114,27 @@ describe("HttpGaiaRegistrySource", () => {
     );
   });
 
+  it("names the first problems of a damaged projection, not all of them", async () => {
+    const name = `line\nbreak${"x".repeat(5000)}`;
+    const load = (named: object): Promise<unknown> =>
+      new HttpGaiaRegistrySource({
+        genericUrl: "https://example.test/generic.json",
+        namedUrl: "https://example.test/named.json",
+        fetchFn: async (input) =>
+          new Response(JSON.stringify(String(input).endsWith("named.json") ? named : { generatedAt: "2026-07-16", skills: [] })),
+      }).load();
+    const reason = (named: object): Promise<string> => load(named).then(() => "loaded", (error: Error) => error.message);
+
+    const many = await reason({ generatedAt: "2026-07-16", buckets: { a: Array(2000).fill(0) } });
+    expect(many).toMatch(/"buckets\.a\.0": .*"buckets\.a\.1": .*"buckets\.a\.2": .*; and 1997 more$/);
+    expect(many.length).toBeLessThan(1000);
+
+    const hostile = await reason({ generatedAt: "2026-07-16", buckets: { [name]: [0] } });
+    expect(hostile).toContain("line\\nbreak");
+    expect(hostile).not.toMatch(/\n|more$/);
+    expect(hostile.length).toBeLessThan(1000);
+  });
+
   it("rejects cross-projection references from different builds", async () => {
     const source = new HttpGaiaRegistrySource({
       genericUrl: "https://example.test/generic.json",
