@@ -272,12 +272,15 @@ came from starting Grok without the launcher, so that is Grok's own.
   directory is the session's. `COLUMNS` is the row's width.
 - Grok fills `$NAME` in `command` when it loads the config. The command is fixed text and the script's
   path is in the environment, so no path is ever in it.
-- A repository cannot redirect it: a project `[env]` that set `GROK_ZERO_STATUSLINE` and `NODE_OPTIONS`,
-  in a trusted folder, did not reach the script.
+- The script loads only its own settings, through the same loader as the launchers. In a folder with its
+  own `package.json` and `tsconfig.json`, real Grok (1.0.116 and 1.0.119) painted the normal row before
+  and after a summon. A project's `[env]` in `.grok/config.toml` does not reach the script.
 - Before the first message stdin has no `transcript_path` and no `session_usage`, and both `session_*`
   token counts are `0` (the guide says they are left out when unknown). That is the one case where the
   row says `0 skills` without a record. Grok paints no status line on its welcome screen.
-- One run of the script took about 0.1 s. Grok runs it repeatedly during a turn.
+- **Cost.** The script reads the whole session record each time. One run took 0.08 s for a tiny record,
+  0.12 to 0.15 s at 10 MB and 0.2 to 0.3 s at 31 MB, on Linux. During a turn Grok ran it about 2.5 times
+  a second. A record over 32 MB is not read, and the row says `? skills`.
 
 ### What these sessions offer for summoning
 
@@ -287,6 +290,11 @@ is installed. Only `native`, or `-- --plugin-dir`, gave a session `/summon`. Thi
 product-floor result of WP14 above (0.2.118, other plugins), and it is not changed here.
 
 ### Not covered
+
+**Open limit, Windows:** the command names `node` without a path. Grok's guide says it runs under "the
+detected shell"; its hooks page lists pwsh, Windows PowerShell and Git Bash for that. Whether Grok ever
+uses a shell that also looks for `node` in the current folder, as `cmd.exe` does by default, cannot be
+seen on Linux and was not checked.
 
 macOS and Windows with the real program; a real model; Grok's daemon (it sends no `transcript_path`, so
 the row should say `? skills` after the first message); a summon made by a subagent; resume, fork and rewind; an organization's

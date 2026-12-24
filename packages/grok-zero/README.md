@@ -35,6 +35,8 @@ Grok's prompt, from the first message on:
 - `SKILL_HEAVEN_STATUS=off|compact|full` works as on `claude-zero`. `off` sets no
   status line at all.
 - `? skills` means the count could not be read. It is never shown as `0`.
+- The line reads Grok's record of the session about 2.5 times a second during a turn, which takes 0.08 s
+  when it is small and up to about 0.3 s near 32 MB; above 32 MB it shows `? skills`.
 - There is no standing-dose figure: that has not been measured for Grok.
 - `floor` has no row, because it is the bare benchmark arm. `native` is your own
   Grok, with your own status line if you have one.
