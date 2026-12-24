@@ -385,9 +385,13 @@ file can set it (#378; runs in the
   counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
 - In Claude Code a project can set `SKILL_SUMMON_CACHE_DIR`, and what that folder holds is not checked
   against the website. So there a saved catalog in it counts as a local folder, and saved Arbor records are
-  not read back from it. Skill files are fetched live. Only when that fails are the ones saved in the folder
-  used, and the result and the card name them as that folder's copy; an Ultra campaign uses them only when
-  the person asks. The live website and the default cache folder work as before.
+  not read back from it. Skill files are fetched live. When that fails, the ones saved in the folder are
+  used only for a summon the person asks for (`surface: "any"`), and the result and the card name them as
+  that folder's copy, without the real skill's level, Trust Magnitude and grade. Any other summon says that
+  a saved copy exists. The model sets `surface`, so this is a rule for it and not a lock. In an Ultra
+  campaign the server asks the person first and names the folder. The live website and the default cache
+  folder work as before.
+- Source addresses are shown without a login and without their query string.
 - A project you have trusted in Claude Code can set environment variables for everything started in it, this
   server and the git it runs included. So the source shown is only as reliable as the project you trusted.
 
