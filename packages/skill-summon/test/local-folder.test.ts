@@ -29,13 +29,14 @@ import { resetArborIdentityCache } from "../src/data/arbor-identity-source.js";
 import { loadArborPublication, resetArborPublicationCache } from "../src/data/arbor-source.js";
 import { DEFAULT_SKILL_SOURCE, sourceNote } from "../src/data/configured-source.js";
 import { displayUrl, displayUrlText } from "../src/data/safe-url.js";
-import { resetCommittedIndexCache, resolveIndex } from "../src/data/skill-index-source.js";
+import { resetCommittedIndexCache, resolveCommittedIndex, resolveIndex } from "../src/data/skill-index-source.js";
 import { TreeCache } from "../src/data/tree-cache.js";
 import { createSkillSummonMcpServer, type ElicitationClient, type GaiaService } from "../src/index.js";
 import { PayloadCache } from "../src/summon/payload-cache.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon } from "../src/summon/summon.js";
 import { classifyCardLane, evaluateUltraGate, resolveGateCard } from "../src/ultra/gate.js";
+import { loadUltra } from "../src/ultra/store.js";
 
 const ID = "acme/release-notes";
 const SUITE = "acme/launch-pack";
@@ -220,6 +221,12 @@ describe.skipIf(process.platform === "win32")("what the result says was read (#3
       const resolved = await resolveIndex({ ...options, fetchFn: noNetwork });
       expect(resolved).toMatchObject({ source: folder, canonicalTree: false, readPath: "local-tree" });
     }
+  });
+
+  it("an unreadable SKILL_INDEX_PATH falls through to the plugin's copy, which is not labelled as the file (from #393)", async () => {
+    vi.stubEnv("SKILL_INDEX_PATH", path.join(await tempDir(), "missing.json"));
+    resetCommittedIndexCache();
+    expect(await resolveCommittedIndex()).toMatchObject({ source: DEFAULT_SKILL_SOURCE, readPath: "bundled-last-resort", canonicalTree: true });
   });
 
   it("names the SKILL_INDEX_PATH file, which cannot declare itself canonical", async () => {
@@ -478,7 +485,7 @@ describe.skipIf(process.platform === "win32")("what is read back from a SKILL_SU
 type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
 
 /** A session with a live campaign, and what the person was asked. */
-async function campaign(service: GaiaService, elicit: ElicitationClient) {
+async function campaign(service: GaiaService, elicit: ElicitationClient, skills: string[] = []) {
   const active = await session();
   vi.stubEnv("SKILL_SUMMON_SESSION", active.root);
   const notes: string[] = [];
@@ -493,14 +500,14 @@ async function campaign(service: GaiaService, elicit: ElicitationClient) {
     op: "plan",
     goal: "Ship",
     strategy: "Write, check.",
-    phases: [{ name: "Write", rung: "high", queries: ["release notes"], skills: [], units: ["Notes"] }],
+    phases: [{ name: "Write", rung: "high", queries: ["release notes"], skills, units: ["Notes"] }],
     acceptanceCommands: ["npm test"],
     recoverLimit: 1,
     reopenLimit: 1,
     sessionRetention: 1,
   });
   expect(planned.isError).not.toBe(true);
-  return { call, notes };
+  return { call, notes, recorded: async () => (await loadUltra(active.root)).state };
 }
 
 describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMMON_CACHE_DIR folder, with no network (#391, SPEC 3.3)", () => {
@@ -822,6 +829,41 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
     const result = await call("summon", { query: ID, surface: "any" });
     expect((result.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id)).toEqual([ID]);
     expect(asked).toEqual([`Use ${ID} now? It is a human-led skill, and it comes from the local folder ${JSON.stringify(folder)}, not from the canonical Skill Tree.`]);
+  });
+
+  // The next three are from #393.
+  it.each([false, true])("a yes holds for that one summon, and nothing is recorded as a pick (human-led: %s)", async (humanLed) => {
+    await savedRepository();
+    const env = await offlineEnv({ SKILL_TREE_LOCAL_PATH: await treeFolder(humanLed ? [claim({ facet: "human-led" })] : []) });
+    let questions = 0;
+    const { call, recorded } = await campaign(createConfiguredService({ env, fetchFn: noNetwork }), async () => {
+      questions += 1;
+      return { action: "accept", content: { answer: "Yes" } };
+    });
+    for (const summons of [1, 2]) {
+      expect((await call("summon", { query: ID, surface: "any" })).isError).not.toBe(true);
+      expect(questions).toBe(summons);
+      expect(JSON.stringify((await recorded()).summoned)).toContain(ID);
+      expect((await recorded()).humanLedAllowed).toEqual([]);
+    }
+  });
+
+  it("closing the form is not a yes, and a plan that names the skill does not summon it from a folder", async () => {
+    await savedRepository();
+    const env = await offlineEnv({ SKILL_TREE_LOCAL_PATH: await treeFolder() });
+    const asked: string[] = [];
+    const { call, recorded } = await campaign(createConfiguredService({ env, fetchFn: noNetwork }), async (request) => {
+      asked.push(request.message);
+      return request.message.startsWith("Use ") ? { action: "cancel" } : { action: "accept", content: { answer: "Approve" } };
+    }, [ID]);
+    await call("campaign", { op: "approve" });
+    expect((await recorded()).state).toBe("RUNNING");
+    asked.length = 0;
+    for (const surface of ["hell", "any"]) {
+      expect((await call("summon", { query: ID, surface })).structuredContent!.error).toMatchObject({ code: "local-folder", skillId: ID });
+    }
+    expect(asked).toHaveLength(1);
+    expect((await recorded()).summoned).toEqual([]);
   });
 
   it("a yes covers the folder the question named, and no other", () => {
