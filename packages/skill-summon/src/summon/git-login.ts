@@ -64,11 +64,19 @@ const NOT_FOUND_OR_LOGIN = new RegExp(
   "mu",
 );
 
-/** Why a git command failed, for the person: one line when the reason is known. */
+/** Text that git or a server wrote, as one line without control characters. */
+export function oneLine(text: string): string {
+  return text
+    .trim()
+    .replace(/\s*[\r\n\u2028\u2029]+\s*/gu, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/** Why a git command failed, for the person, in one line. */
 export function gitFailure(args: readonly string[], error: unknown): string {
   const { killed, stderr = "", message } = error as { killed?: boolean; stderr?: string; message?: string };
   const line = NOT_FOUND_OR_LOGIN.exec(stderr)?.[0];
-  return withoutLogin(
+  return withoutLogin(oneLine(
     killed === true
       ? `git ${args.join(" ")} was stopped: it got no answer in time`
       : /^@ +WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! +@/mu.test(stderr)
@@ -76,7 +84,7 @@ export function gitFailure(args: readonly string[], error: unknown): string {
         : line === undefined
           ? `git ${args.join(" ")} failed: ${message ?? String(error)}`
           : `the repository was not found, or it needs a login that git does not have (${line.replace(/^fatal: /u, "").trim()})`,
-  );
+  ));
 }
 
 /**

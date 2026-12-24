@@ -20,6 +20,10 @@ describe("parseGithubUrl", () => {
     });
   });
 
+  it("refuses an address that starts with a dash", () => {
+    expect(() => parseGithubUrl("--quiet")).toThrow("an address cannot start with a dash");
+  });
+
   it.each([
     "https://github.com/example/skills/tree/main/../outside",
     "https://github.com/example/skills/tree/main/%2e%2e/outside",

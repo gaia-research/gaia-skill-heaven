@@ -18,6 +18,20 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
+describe("an address that starts with a dash", () => {
+  it.each([
+    ["the question for the commit", () => resolveRemoteCommit("--bogus", "main")],
+    ["a clone", (dest: string) => ensureCachedRepo(dest, "--bogus", "main")],
+    ["a fixed commit", (dest: string) => ensureCachedRepo(dest, "--bogus", "a".repeat(40))],
+  ])("is an address for git, not an option: %s", async (_name, run) => {
+    const root = await mkdtemp(path.join(tmpdir(), "skill-summon-clone-test-"));
+    roots.push(root);
+    const error = await run(path.join(root, "checkout")).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toMatch(/unknown option|usage:/u);
+  });
+});
+
 describe("commit-pinned fleet materialization", () => {
   it("accepts an exact SHA without resolving a moving ref and checks out that commit", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "skill-summon-clone-test-"));

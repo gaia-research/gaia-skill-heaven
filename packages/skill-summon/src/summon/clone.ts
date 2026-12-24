@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { gitFailure, withinTime, withoutAsking, withoutLogin } from "./git-login.js";
+import { gitFailure, oneLine, withinTime, withoutAsking, withoutLogin } from "./git-login.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
 
 const execFileAsync = promisify(execFile);
@@ -121,7 +121,7 @@ export async function resolveRemoteCommit(
   const empty = await realpath(await mkdtemp(path.join(tmpdir(), "skill-summon-git-")));
   let output: string;
   try {
-    const args = ["ls-remote", "--exit-code", repoUrl, ...refs];
+    const args = ["ls-remote", "--exit-code", "--", repoUrl, ...refs];
     const env = { GIT_CEILING_DIRECTORIES: path.dirname(empty), GIT_DIR: undefined };
     try {
       // First with no sign-in, which can wait for the person, so that a wait is the network's; and in
@@ -133,7 +133,7 @@ export async function resolveRemoteCommit(
       const { killed, stderr } = (error as Error).cause as { killed?: boolean; stderr?: string } ?? {};
       if (killed === true) throw new RepositoryUnreachableError(`no answer within ${waitMs / 1000} seconds`, waitMs / 1000);
       const reason = UNREACHABLE.exec(stderr ?? "")?.[0];
-      if (reason !== undefined) throw new RepositoryUnreachableError(withoutLogin(reason.replace(/^\n?(?:fatal: )?/u, "")));
+      if (reason !== undefined) throw new RepositoryUnreachableError(withoutLogin(oneLine(reason.replace(/^\n?(?:fatal: )?/u, ""))));
       // It answered. Git may need the person to sign in, so it is asked as git asks on its own.
       output = await gitOutput(args, empty, env);
     }
@@ -177,14 +177,14 @@ async function cloneRepo(
   if (branch && COMMIT_SHA.test(branch)) {
     await mkdir(dest, { recursive: true });
     await runGit(["init"], dest);
-    await runGit(["remote", "add", "origin", repoUrl], dest);
+    await runGit(["remote", "add", "--", "origin", repoUrl], dest);
     await runGit(["fetch", "--depth", "1", "origin", branch], dest);
     await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
     return;
   }
   const args = ["clone", "--single-branch", "--depth", "1"];
   if (branch) args.push("-b", branch);
-  args.push(repoUrl, dest);
+  args.push("--", repoUrl, dest);
   await runGit(args);
 }
 

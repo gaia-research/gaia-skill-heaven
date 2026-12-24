@@ -19702,12 +19702,15 @@ var NOT_FOUND_OR_LOGIN = new RegExp(
   ].join("|") + ")[^\\r\\n]*",
   "mu"
 );
+function oneLine2(text) {
+  return text.trim().replace(/\s*[\r\n\u2028\u2029]+\s*/gu, " ").replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
 function gitFailure(args, error2) {
   const { killed, stderr = "", message } = error2;
   const line = NOT_FOUND_OR_LOGIN.exec(stderr)?.[0];
-  return withoutLogin(
+  return withoutLogin(oneLine2(
     killed === true ? `git ${args.join(" ")} was stopped: it got no answer in time` : /^@ +WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! +@/mu.test(stderr) ? "the server's host key is not the one this computer knows, so ssh did not trust it" : line === void 0 ? `git ${args.join(" ")} failed: ${message ?? String(error2)}` : `the repository was not found, or it needs a login that git does not have (${line.replace(/^fatal: /u, "").trim()})`
-  );
+  ));
 }
 async function withinTime(running, ms) {
   const { child } = running;
@@ -19820,7 +19823,7 @@ async function resolveRemoteCommit(repoUrl, branch, waitMs = GIT_TIMEOUT_MS) {
   const empty = await realpath3(await mkdtemp2(path4.join(tmpdir2(), "skill-summon-git-")));
   let output;
   try {
-    const args = ["ls-remote", "--exit-code", repoUrl, ...refs];
+    const args = ["ls-remote", "--exit-code", "--", repoUrl, ...refs];
     const env = { GIT_CEILING_DIRECTORIES: path4.dirname(empty), GIT_DIR: void 0 };
     try {
       output = await gitOutput(["-c", "credential.helper=", ...args], empty, {
@@ -19834,7 +19837,7 @@ async function resolveRemoteCommit(repoUrl, branch, waitMs = GIT_TIMEOUT_MS) {
       const { killed, stderr } = error2.cause ?? {};
       if (killed === true) throw new RepositoryUnreachableError(`no answer within ${waitMs / 1e3} seconds`, waitMs / 1e3);
       const reason = UNREACHABLE.exec(stderr ?? "")?.[0];
-      if (reason !== void 0) throw new RepositoryUnreachableError(withoutLogin(reason.replace(/^\n?(?:fatal: )?/u, "")));
+      if (reason !== void 0) throw new RepositoryUnreachableError(withoutLogin(oneLine2(reason.replace(/^\n?(?:fatal: )?/u, ""))));
       output = await gitOutput(args, empty, env);
     }
   } finally {
@@ -19864,14 +19867,14 @@ async function cloneRepo(repoUrl, branch, dest) {
   if (branch && COMMIT_SHA.test(branch)) {
     await mkdir4(dest, { recursive: true });
     await runGit(["init"], dest);
-    await runGit(["remote", "add", "origin", repoUrl], dest);
+    await runGit(["remote", "add", "--", "origin", repoUrl], dest);
     await runGit(["fetch", "--depth", "1", "origin", branch], dest);
     await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
     return;
   }
   const args = ["clone", "--single-branch", "--depth", "1"];
   if (branch) args.push("-b", branch);
-  args.push(repoUrl, dest);
+  args.push("--", repoUrl, dest);
   await runGit(args);
 }
 async function gitProgram(searchPath = process.env.PATH || (process.platform === "win32" ? "" : "/usr/bin:/bin")) {
@@ -19919,6 +19922,7 @@ var REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
 function parseGithubUrl(url) {
   let trimmed = url;
   while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
+  if (trimmed.startsWith("-")) throw new Error("an address cannot start with a dash");
   const blobMatch = BLOB_URL.exec(trimmed);
   if (blobMatch) {
     const [, owner, repo, branch, filePath] = blobMatch;

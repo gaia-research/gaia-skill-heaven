@@ -241,7 +241,7 @@ describe("what a refusal says", () => {
     "ssh: connect to host github.com port 22: Connection timed out\nfatal: Could not read from remote repository.",
     "remote: fatal: Authentication failed for you\nfatal: Remote branch x not found in upstream origin",
   ])("not a missing login: %j", (stderr) => {
-    expect(gitFailure(["clone", "x"], { stderr, message: `Command failed\n${stderr}` })).toBe(`git clone x failed: Command failed\n${stderr}`);
+    expect(gitFailure(["clone", "x"], { stderr, message: `Command failed\n${stderr}` })).toBe(`git clone x failed: Command failed ${stderr.replace("\n", " ")}`);
   });
 
   it("a changed host key, without advice to remove the known one", () => {
@@ -260,10 +260,17 @@ describe("what a refusal says", () => {
     );
   });
 
+  it("no control characters and no lines of a server's own", () => {
+    const stderr = "remote: \u001b[31mred\u0007\r\nremote: next\u2028last\nfatal: no";
+    expect(gitFailure(["clone", "x"], { stderr, message: stderr })).toBe(
+      "git clone x failed: remote: \\u001b[31mred\\u0007 remote: next last fatal: no",
+    );
+  });
+
   it("no login from an address", () => {
     for (const password of ["it's", 'a"b', "a/b?c#d", "p@ss", "%27x"]) {
       const said = gitFailure(["clone", `https://me:${password}@h.invalid/x`], { stderr: "", message: `Command failed: git clone https://me:${password}@h.invalid/x\nfatal: unable to access 'https://me:${password}@h.invalid/x/': no` });
-      expect(said).toBe("git clone https://h.invalid/x failed: Command failed: git clone https://h.invalid/x\nfatal: unable to access 'https://h.invalid/x/': no");
+      expect(said).toBe("git clone https://h.invalid/x failed: Command failed: git clone https://h.invalid/x fatal: unable to access 'https://h.invalid/x/': no");
     }
     expect(withoutLogin("https://h:8080/a@b, https://h/a:b@c")).toBe("https://h:8080/a@b, https://h/a:b@c");
     expect(withoutLogin("a https://u:p@h/x, ssh://git@h/y and https://t@h, git@h:z")).toBe("a https://h/x, ssh://h/y and https://h, git@h:z");

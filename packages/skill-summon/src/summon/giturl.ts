@@ -26,6 +26,7 @@ const REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
  * - tree/branch[/path] -> subpath is the path verbatim (tree/ always points
  *   at a directory, never a dirname step).
  * - bare repo URL -> subpath is "".
+ * - an address that starts with a dash -> refused.
  * - anything else -> passed through unchanged as { repoUrl: url, branch:
  *   null, subpath: "" }.
  */
@@ -34,6 +35,7 @@ export function parseGithubUrl(url: string): ParsedGithubUrl {
   // quadratically on a string of many `/` that does not end the match.
   let trimmed = url;
   while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
+  if (trimmed.startsWith("-")) throw new Error("an address cannot start with a dash");
 
   const blobMatch = BLOB_URL.exec(trimmed);
   if (blobMatch) {
