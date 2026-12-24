@@ -2,6 +2,7 @@ import { isAbsolute } from "node:path";
 
 import { arborSubjectLines } from "skill-zero";
 
+import { platformLabel } from "../data/platform.js";
 import { displayTrustFields } from "../trust.js";
 import type { RankingDisclosure } from "./summon.js";
 import type { InstalledSkill, OfflineCopy } from "./session.js";
@@ -155,6 +156,10 @@ export function renderSummonCard(
       : `  Ranking: trust then relevance — ${displayField(ranking.trustFields.join(", "))}`,
   );
 
+  if (ranking.unreadFolder !== undefined) {
+    lines.push(`  Local folder: ${displayField(ranking.unreadFolder)} (SKILL_TREE_LOCAL_PATH) was not read; not supported on ${platformLabel()}`);
+  }
+
   if (skill.retrieval) {
     lines.push(
       `  Match: ${displayField(skill.retrieval.matchKind)} · score ${skill.retrieval.score.toFixed(2)} · margin ${skill.retrieval.margin.toFixed(2)}`,
@@ -206,7 +211,7 @@ export function renderSummonCard(
   const otherTree = ranking.canonicalTree === false;
   const indexPrefix =
     ranking.readPath === "bundled-last-resort"
-      ? "bundled last-resort snapshot (NOT live Tree) · built"
+      ? `bundled last-resort snapshot (NOT live Tree${ranking.catalogNotSavedOn === undefined ? "" : `; the downloaded catalog is not saved on ${ranking.catalogNotSavedOn}`}) · built`
       : ranking.readPath === "persisted-cache" && isAbsolute(ranking.source)
         ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) · built`
       : ranking.readPath === "persisted-cache" && otherTree

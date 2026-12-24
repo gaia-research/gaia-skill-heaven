@@ -3,6 +3,7 @@ import { open, type FileHandle } from "node:fs/promises";
 import { resolve } from "node:path";
 
 import { assertConfinedPath } from "../summon/session.js";
+import { localFilesUnsupported } from "./platform.js";
 
 export type ReadConfinedFileOptions = {
   maxBytes?: number | undefined;
@@ -46,7 +47,7 @@ export async function readConfinedFile(
         constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
       handles.push(file);
     } else {
-      throw new Error("Secure evidence file opening is unavailable on this platform");
+      throw new Error(localFilesUnsupported());
     }
     const fileStat = await file.stat();
     if (!fileStat.isFile()) throw new Error("Evidence file is not a regular file");

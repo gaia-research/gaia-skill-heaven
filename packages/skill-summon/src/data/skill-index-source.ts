@@ -25,6 +25,7 @@ import {
 } from "./configured-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
+import { confinedFilesSupported, localFolderUnsupported, platformLabel } from "./platform.js";
 import { displayUrl, redactUrlCredentials } from "./safe-url.js";
 import { jsonProblem, namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
@@ -153,6 +154,10 @@ export type ResolvedIndex = {
   genericSource?: string | undefined;
   /** Why this source was read, when it was not simply the configured one answering (#391). */
   sourceNote?: string | undefined;
+  /** The SKILL_TREE_LOCAL_PATH folder, when the website did not answer and this platform cannot read it (#400). */
+  unreadFolder?: string | undefined;
+  /** Set when the catalog could have come from a saved copy, but this platform saves none (#400). */
+  catalogNotSavedOn?: string | undefined;
   /** "committed" needed no network; "fetched" reached the named source. */
   origin: "committed" | "fetched";
   /** Source class gates Tree-only installability evidence. */
@@ -384,10 +389,28 @@ export function isCanonicalTreeIndex(index: SkillIndex): boolean {
   );
 }
 
+/** The default Tree, and what a folder named beside it has to do with the answer (#400). */
 async function resolveDefaultTreeIndex(
   options: ResolveIndexOptions,
   environment: NodeJS.ProcessEnv,
   treeBaseUrl: string = resolveTreeBaseUrl(environment),
+): Promise<ResolvedIndex> {
+  const resolved = await readDefaultTreeIndex(options, environment, treeBaseUrl);
+  const folder = (options.localTreePath ?? environment.SKILL_TREE_LOCAL_PATH)?.trim();
+  // The folder stands in only for a website that does not answer, here as elsewhere.
+  if (!folder || confinedFilesSupported() || resolved.readPath === "live-http") return resolved;
+  const unread = `The local folder ${folder} (SKILL_TREE_LOCAL_PATH) was not read. ${localFolderUnsupported()}`;
+  return {
+    ...resolved,
+    unreadFolder: folder,
+    sourceNote: resolved.sourceNote === undefined ? unread : `${resolved.sourceNote} ${unread}`,
+  };
+}
+
+async function readDefaultTreeIndex(
+  options: ResolveIndexOptions,
+  environment: NodeJS.ProcessEnv,
+  treeBaseUrl: string,
 ): Promise<ResolvedIndex> {
   const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
   const fetchFn = options.fetchFn ?? fetch;
@@ -497,9 +520,12 @@ async function resolveDefaultTreeIndex(
 
   // (d) Bundled last-resort snapshot (explicitly labeled last-resort, never "the Tree").
   const last = await resolveCommittedIndex();
-  const why = `The live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`;
+  const notSavedOn = confinedFilesSupported() ? undefined : platformLabel();
+  const why = `The live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.` +
+    (notSavedOn === undefined ? "" : ` The downloaded catalog is not saved on ${notSavedOn}, so there was no newer copy to use.`);
   return {
     ...last,
+    ...(notSavedOn === undefined ? {} : { catalogNotSavedOn: notSavedOn }),
     sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`,
   };
 }

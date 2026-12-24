@@ -383,6 +383,12 @@ file can set it (#378; runs in the
 - `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
   plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
   counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
+- On Windows no local folder is read, because links in it cannot safely be ruled out there
+  ([evidence](evidence/windows-local-files-400/PROBE.md), #400). A folder as the Skill URL, as `SKILL_SOURCE` or
+  as a summon's `source` stops the summon with a message that says so: use the website or a GitHub repository.
+  The downloaded catalog is not saved there either. So when the website does not answer, the copy shipped with
+  the plugin is used, and the result says so, also when `SKILL_TREE_LOCAL_PATH` names a folder. A file named in
+  `SKILL_SUMMON_INSTALLABILITY` is not read. The plugin's own Arbor records are.
 - In Claude Code a project can set `SKILL_SUMMON_CACHE_DIR`, and what that folder holds is not checked
   against the website. So there a saved catalog in it counts as a local folder, and saved Arbor records are
   not read back from it. Skill files are fetched live. When that fails, the ones saved in the folder are

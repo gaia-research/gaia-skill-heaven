@@ -13,6 +13,7 @@ import {
 
 import type { GaiaRegistrySnapshot, NamedSkill } from "../domain/types.js";
 import { readConfinedFile } from "./confined-file.js";
+import { confinedFilesSupported, localFolderUnsupported } from "./platform.js";
 import {
   MAX_DISCOVERY_DEPTH,
   MAX_DISCOVERED_SKILLS,
@@ -114,6 +115,12 @@ export async function loadLocalSource(
   } catch (error) {
     throw new GaiaDataError(
       `Local skill source does not exist (${resolvedRoot}): ${errorMessage(error)}`,
+    );
+  }
+  // Before the link check: a person told to use a real folder would only be refused again (#400).
+  if (!confinedFilesSupported()) {
+    throw new GaiaDataError(
+      `${localFolderUnsupported()} Use the website source or a GitHub repository instead. Folder: ${resolvedRoot}`,
     );
   }
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
