@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 03:45 UTC · `main` = `b969387` (release 0.1.8)
+Checkpoint: 2026-12-24 07:20 UTC · `main` = `b04d770` (release 0.1.8 and its receipt)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -81,16 +81,15 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 #371, #374: closed by their merges.
 
 **0.1.8 is released** (#387, `b969387`): a security fix for Windows. Acceptance on public `main` 81/81, update from 0.1.7 checked,
-real Pi, Codex and Grok pass. The owner has the text for a private advisory. #388: its receipt (`03f4398`), in CI.
+real Pi, Codex and Grok pass. The owner has the text for a private advisory. Its receipt is merged (#388).
 
 For 0.1.9, in this order:
-- `fix/start-by-full-path` in `/home/user/wt/sec`: same kind of fix for the Hermes console and the installer. In work.
-- #382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: approved at `2ae2b1b`; four small points fixed in `dcd680e`, not yet reviewed.
-- #383 (#378, #379), `/home/user/wt/rel016`: approved at `e061e53`. #382 and 0.1.8 are being joined into it; that head gets the CI run for both.
-- #386 (#41, Windows), `/home/user/wt/win`: `1db1d85`, all checks green, approved. Join with #382 after that merges.
+- #390 (`62e1cd0`, `/home/user/wt/sec`): same kind of fix for the Hermes console and the installer, plus #389. CI green; in review.
+- #383 (`4707d95`, `/home/user/wt/rel016`): now holds #382 (#375), #378, #379 and 0.1.8. Final review running; one macOS job left. Close #382 as contained after the merge.
+- #386 (#41, Windows), `/home/user/wt/win`: approved at `1db1d85`; being joined on top of #383, merge not committed yet.
 Version bump: see the changes in #387.
 
-#385, `/home/user/wt/tree`: the pair keeps working, gets a notice; half a pair no longer stops the server. In work. Removing the pair is an owner decision.
+#385 and #391 (true source name), `/home/user/wt/tree`, `cb0b953`: two small points left, then review; PR after #383 is on `main`. Removing the pair is an owner decision; so is any objection to the change in #391.
 The branch `tmp/41-windows-check` holds nothing; deleting it was refused, so the owner has to.
 
 Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
