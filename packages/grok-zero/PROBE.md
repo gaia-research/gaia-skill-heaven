@@ -292,9 +292,9 @@ product-floor result of WP14 above (0.2.118, other plugins), and it is not chang
 ### Not covered
 
 **Open limit, Windows:** the command names `node` without a path. Grok's guide says it runs under "the
-detected shell"; its hooks page lists pwsh, Windows PowerShell and Git Bash for that. Whether Grok ever
-uses a shell that also looks for `node` in the current folder, as `cmd.exe` does by default, cannot be
-seen on Linux and was not checked.
+detected shell"; its hooks page lists pwsh, Windows PowerShell and Git Bash, and also describes
+behaviour "under cmd". `cmd.exe` looks for a program in the current folder before PATH, so until this
+has been checked on a real Windows machine, start `grok-zero` there only in folders you trust.
 
 macOS and Windows with the real program; a real model; Grok's daemon (it sends no `transcript_path`, so
 the row should say `? skills` after the first message); a summon made by a subagent; resume, fork and rewind; an organization's
