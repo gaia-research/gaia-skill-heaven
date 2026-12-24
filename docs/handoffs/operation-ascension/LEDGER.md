@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 03:25 UTC · `main` = `ac478de` (release 0.1.7)
+Checkpoint: 2026-12-24 03:45 UTC · `main` = `b969387` (release 0.1.8)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -80,20 +80,17 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 
 #371, #374: closed by their merges.
 
-#384: 0.1.7 receipt, approved at `103955a`; waits for one macOS job.
-
-**#387: release 0.1.8**, a security fix for Windows (`e4aa5b7`, `/home/user/wt/piprint`). Approved; candidate acceptance 81/81;
-25 of 26 checks, one macOS job queued. Then: merge, acceptance `--release` on `main`, update test from 0.1.7, receipt PR.
-Details are private: the owner has the text for an advisory.
+**0.1.8 is released** (#387, `b969387`): a security fix for Windows. Acceptance on public `main` 81/81, update from 0.1.7 checked,
+real Pi, Codex and Grok pass. The owner has the text for a private advisory. #388: its receipt (`03f4398`), in CI.
 
 For 0.1.9, in this order:
 - `fix/start-by-full-path` in `/home/user/wt/sec`: same kind of fix for the Hermes console and the installer. In work.
-- #382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: approved at `2ae2b1b`; four small points being fixed.
-- #383 (#378, #379), `/home/user/wt/rel016`: one text blocker from review being fixed. Conflicts with #382 in `docs/AGENT-PLUGIN.md` and `door-plugin.test.ts`.
-- #386 (#41, Windows), `/home/user/wt/win`: `1db1d85`, all checks green, in review. Join with #382 after that merges.
+- #382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: approved at `2ae2b1b`; four small points fixed in `dcd680e`, not yet reviewed.
+- #383 (#378, #379), `/home/user/wt/rel016`: approved at `e061e53`. #382 and 0.1.8 are being joined into it; that head gets the CI run for both.
+- #386 (#41, Windows), `/home/user/wt/win`: `1db1d85`, all checks green, approved. Join with #382 after that merges.
 Version bump: see the changes in #387.
 
-#385: old `TREE_URL` pair with a blank setting. Not started.
+#385, `/home/user/wt/tree`: the pair keeps working, gets a notice; half a pair no longer stops the server. In work. Removing the pair is an owner decision.
 The branch `tmp/41-windows-check` holds nothing; deleting it was refused, so the owner has to.
 
 Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
