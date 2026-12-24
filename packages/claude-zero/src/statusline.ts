@@ -47,6 +47,9 @@ export interface ProfileManifest {
   /** true when launched via the claude-zero launcher (the subtractive floor is
    * reachable); false under vanilla claude. Consumed by the WS4-step-2 picker. */
   launcherLocked: boolean;
+  /** The zero cut written into door-mcp.json for this launch, so `/skill-zero` and
+   * `/summon` print what the server enforces (#379). Absent when the door mounts no server. */
+  zeroCuts?: string;
   /** #147: present only when the launch reduced the tool surface. */
   toolPolicy?: ToolPolicyDisclosure;
   createdAt?: string;

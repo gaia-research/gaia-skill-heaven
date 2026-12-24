@@ -491,10 +491,23 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
     expect(run("summon.md", "temporary", "frontend code review")).toContain('query: "frontend code review"');
   });
 
-  it("claude-zero launch: the unsubstituted placeholder falls back to SKILL_HEAVEN_ZERO_CUTS", () => {
-    expect(run("skill-zero.md", null, "", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("stored cut: all skills");
-    expect(run("summon.md", null, "x", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("⛔");
-    expect(run("summon.md", null, "x")).not.toContain("⛔");
+  it.each([null, ""])("setting not filled in or blank (%j): SKILL_HEAVEN_ZERO_CUTS decides, as in the server (#379)", (stored) => {
+    expect(run("skill-zero.md", stored, "", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("stored cut: all skills");
+    expect(run("summon.md", stored, "x", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("⛔");
+    expect(run("summon.md", stored, "x")).not.toContain("⛔");
+  });
+
+  // Claude Code fills the placeholder with the default there; the door gave its server another cut.
+  it("claude-zero launch: the cut in the launch manifest is the one printed (#379)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sh379-"));
+    const launched = (zeroCuts: string) => {
+      const path = join(dir, `${zeroCuts}.json`);
+      writeFileSync(path, JSON.stringify({ schema: "claude-zero/profile@1", posture: "product-floor", standingTokens: 0, skillCount: 0, scope: "session", launcherLocked: true, zeroCuts }));
+      return { CLAUDE_ZERO_PROFILE: path };
+    };
+    expect(run("skill-zero.md", "temporary", "", launched("all"))).toContain("stored cut: all skills");
+    expect(run("summon.md", "temporary", "x", launched("all"))).toContain("⛔");
+    expect(run("skill-zero.md", "all", "", launched("temporary"))).toContain("stored cut: temporary");
   });
 
   it("a single-line hostile stored value stays inert data and reads as temporary", () => {

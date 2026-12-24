@@ -32,6 +32,7 @@ import {
   DOOR_MCP_CONFIG_PATH,
   DOOR_MCP_SERVER_NAME,
   DOOR_MCP_SOURCE_ENV_KEY,
+  DOOR_MCP_ZERO_CUTS_ENV_KEY,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
   type FsOp,
@@ -300,6 +301,8 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
         })
       : undefined;
 
+  const doorZeroCuts = doorMcpConfig?.mcpServers[DOOR_MCP_SERVER_NAME]?.env?.[DOOR_MCP_ZERO_CUTS_ENV_KEY];
+
   const compiled = compile({
     posture,
     harness: "claude",
@@ -349,6 +352,7 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     // below still call out the measured bundled `doctor` residual.
     standingTokens: compiled.doseSummary.standingTotal,
     skillCount: skills.length,
+    ...(doorZeroCuts === undefined ? {} : { zeroCuts: doorZeroCuts }),
     // "session" — the profile is the session's explicitly selected skill SET,
     // enumerated exactly rather than censused. The session listing can still
     // include the bundled `doctor` residual; src/statusline.ts `scopeCaveat`

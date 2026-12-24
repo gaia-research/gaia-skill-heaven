@@ -210,10 +210,22 @@ describe("the floor", () => {
     expect(render("zero", "", { SKILL_HEAVEN_ZERO_CUTS: "all" }).text).toContain(
       "no manual /summon either",
     );
-    expect(render("zero", "", { CLAUDE_PLUGIN_OPTION_ZERO_CUTS: "all" }).text).toContain(
-      "no manual /summon either",
-    );
     expect(renderConcise("zero", "", {}, "all").text).toContain("stored cut: all skills");
+  });
+
+  // #379: a claude-zero launch mounts its own server, and the plugin's setting does not reach it.
+  it("reports the cut a claude-zero launch gave its server, and how to change that one", () => {
+    const launched = (zeroCuts: string, mode: string, target: string, detail: "full" | "concise") =>
+      renderLadder({ mode, target, data, env: {}, detail, storedCut: "temporary", manifest: { ...productFloor, zeroCuts } }).text;
+    expect(launched("all", "zero", "", "concise")).toContain("stored cut: all skills");
+    expect(launched("all", "summon", "x", "concise")).toContain("⛔ manual /summon is cut");
+    expect(launched("all", "summon", "x", "full")).toContain("start claude-zero without SKILL_HEAVEN_ZERO_CUTS=all");
+    for (const [target, detail] of [["", "full"], ["all", "full"], ["all", "concise"]] as const) {
+      const text = launched("temporary", "zero", target, detail);
+      expect(text).toContain("stored cut");
+      expect(text).toContain("start claude-zero with SKILL_HEAVEN_ZERO_CUTS=all");
+      expect(text).not.toContain("/plugin configure");
+    }
   });
 
   it("labels a typed `/skill-zero all` as not stored while the setting is temporary (#228)", () => {
@@ -379,8 +391,7 @@ describe("launch-manifest helpers carried over from the posture renderer", () =>
     expect(zeroCuts({}, " ALL ")).toBe("all");
     // A substituted value wins over the environment in both directions.
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, "temporary")).toBe("temporary");
-    // Unsubstituted (claude-zero --plugin-dir leaves the placeholder) or empty:
-    // fall back to the launch environment.
+    // Not filled in, or stored as blank: the variable decides, as in the server (#379).
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, STORED_CUT_PLACEHOLDER)).toBe("all");
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, "")).toBe("all");
     expect(zeroCuts({}, STORED_CUT_PLACEHOLDER)).toBe("temporary");

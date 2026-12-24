@@ -29100,7 +29100,7 @@ var ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
 var ZERO_CUT_SETTING_ENV = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 function zeroCutFromEnv(env = process.env) {
   const setting = env[ZERO_CUT_SETTING_ENV];
-  const filledIn = setting !== void 0 && !setting.includes("${");
+  const filledIn = setting !== void 0 && setting.trim() !== "" && !setting.includes("${");
   return normalizeZeroCut(filledIn ? setting : env[ZERO_CUT_ENV]);
 }
 function normalizeZeroCut(raw) {

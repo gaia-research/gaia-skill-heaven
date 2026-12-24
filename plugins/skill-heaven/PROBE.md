@@ -222,6 +222,8 @@ Signed in on 2.1.357, with a real model: stored `all` with the variable `tempora
 stored `temporary` with the variable `all` was answered, and `claude-zero` was refused with the
 variable `all` and answered without it.
 
+Since #379 (2026-12-24) the blank row is refused with the variable `all`, and otherwise as shown.
+
 **A value the program did not decide.** The server prefers `SKILL_HEAVEN_ZERO_CUTS_SETTING`, so an
 inherited one must not reach it. Same stand-in model; that name was set by the shell, or by the
 project (`env` in `.claude/settings.json`, `.env` files, and each program's own project folder).
@@ -250,3 +252,48 @@ which Agent Plugins 1.0.0 (§9.2) says must stay literal; forwarding the variabl
 Hermes refuse. It is not shipped: `mcp.json` is shared with other clients, and
 `scripts/check-mcp-config.mjs` rejects such a placeholder. `hermes mcp disable skill-summon` does
 stop the server.
+
+### The skill address in each program (2026-12-24, #378)
+
+Linux, throwaway homes, a stand-in model that made one real `summon` call. Its result names the
+address the server read.
+
+| Program | nothing set | `SKILL_SOURCE` | `TREE_URL` + `TREE_NAMED_URL` | `SKILL_SOURCE`, and `SKILL_SOURCE_SETTING` inherited |
+|---|---|---|---|---|
+| Grok 1.0.116, 1.0.119 | default | used | used | `SKILL_SOURCE` used |
+| Codex 0.179.0, 0.181.0-alpha.10 | default | used | used | `SKILL_SOURCE` used |
+| Pi 1.10.0 | default | used | used | `SKILL_SOURCE` used |
+| Claude Code 2.1.357 | the stored setting | the stored setting; blank: default | not run | not run |
+| `claude-zero` at `zero`, 2.1.357 | default | used | not run | not run |
+
+**Codex reads two files.** `codex mcp list --json` shows one server with the `env_vars` from
+`.codex.mcp.json` and the `env` from `mcp.json`, and the `env` wins. With `SKILL_SOURCE` in
+`env_vars` and the old address still in `mcp.json`, the variable had no effect. So the address had to
+leave `mcp.json`.
+
+**What a project can set.** Each project held `SKILL_SOURCE` in every place below; the server's own
+environment was logged.
+
+| Program | Tried in the project | Reached the server |
+|---|---|---|
+| Grok, both versions, folder not trusted and trusted | `.env`, `.env.local`, `.grok/.env`; `env` in `.claude/settings.json`, `.claude/settings.local.json`, `.grok/settings.json`; `.grok/config.toml` with `[env]`, plugin `env` sections or `[mcp_servers.skill-summon.env]`; `.mcp.json` with only an `env`, or with another server | no |
+| Codex, both versions | `.env`, `.codex/.env`, `.mcp.json`; in a trusted project `.codex/config.toml` with `[shell_environment_policy] set`, `[env]`, or `env` and `env_vars` for the plugin's server | no |
+| Pi | `.env`, `.pi/.env`, `env` in `.pi/settings.json` | no |
+| Claude Code 2.1.318, 2.1.352, 2.1.357 | `env` in `.claude/settings.json` | **yes**, so `SKILL_SOURCE` does not count there |
+
+Grok's project `[env]` does set variables for shell commands in a trusted folder (checked with one);
+it does not reach a plugin's server. A trusted project can still do more than set a variable, as
+before: in Grok and Codex it can declare a whole server under the same name, which runs its own
+command, and in Pi its extensions run inside the program.
+
+In Claude Code the setting reached the server filled in on all three versions, installed or loaded
+with `--plugin-dir`, also when it was never configured. On 2.1.357 a project that set both
+`SKILL_SOURCE` and `SKILL_SOURCE_SETTING` changed nothing, with the setting stored, at its default,
+or blank.
+
+**The printed cut (#379).** On 2.1.357, `/skill-zero` printed the cut the server then enforced in
+every run: Claude Code with the setting `all`, `temporary`, blank and never configured, each with the
+variable `all`, `temporary`, `junk` and unset; `claude-zero` at `med` and `native` with the setting
+`all`, `temporary` and blank, each with the variable `all` and `temporary`; and `claude-zero` at
+`zero` with the variable `all`, `temporary`, `junk`, blank and unset. At `zero` also on 2.1.318 and
+2.1.352, with `all`.
