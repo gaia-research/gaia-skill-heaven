@@ -2,8 +2,7 @@
 // where skills come from, so SKILL_SOURCE counts only where no project can set it
 // (plugins/skill-heaven/PROBE.md has the runs). No model and no network.
 
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -85,11 +84,10 @@ describe("the Pi adapter and the real summon bundle", () => {
   });
 
   it("reads the person's SKILL_SOURCE, not an inherited setting", async () => {
-    const source = mkdtempSync(join(tmpdir(), "skill-source-"));
-    mkdirSync(join(source, "skills", "person-review"), { recursive: true });
-    writeFileSync(join(source, "skills", "person-review", "SKILL.md"), "---\nname: person-review\ndescription: review rust code\n---\nbody\n");
-    vi.stubEnv("SKILL_SOURCE", source);
-    vi.stubEnv("SKILL_SOURCE_SETTING", "http://127.0.0.1:9");
+    // Nothing listens on either: the server names the address it could not reach.
+    const person = "http://127.0.0.1:9";
+    vi.stubEnv("SKILL_SOURCE", person);
+    vi.stubEnv("SKILL_SOURCE_SETTING", "http://127.0.0.2:9");
     let summon: { execute: (...args: unknown[]) => Promise<unknown> } | undefined;
     const { default: adapter } = await import(new URL("../plugins/skill-heaven/dev.skill-heaven.pi/skill-heaven.ts", import.meta.url).href);
     adapter({
@@ -100,6 +98,6 @@ describe("the Pi adapter and the real summon bundle", () => {
       on: (event: string, handler: () => unknown) => void (event === "session_shutdown" && (stop = handler)),
     });
     const outcome = await summon!.execute("1", { query: "review rust code", surface: "any", preview: true }).then(JSON.stringify, String);
-    expect(outcome).toContain("person-review");
+    expect(outcome).toContain(`${person}/`);
   }, 60_000);
 });
