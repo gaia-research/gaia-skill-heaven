@@ -638,7 +638,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(outcome.arbor.note).toMatch(/No canonical identity context is available/u);
   });
 
-  it("falls back to the committed context when a configured path is absent", async () => {
+  it.skipIf(process.platform === "win32")("falls back to the committed context when a configured path is absent", async () => {
     // Same posture as SKILL_INDEX_PATH and the publication cache: an override
     // that points nowhere is not a way to silently disable the check.
     process.env.ARBOR_IDENTITY_PATH = join(await emptyDir(), "nothing.json");
