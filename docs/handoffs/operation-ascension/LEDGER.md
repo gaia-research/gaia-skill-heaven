@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 20:00 UTC · `main` = `feefbb1` (release 0.1.9 plus the Windows launcher work #386)
+Checkpoint: 2026-12-24 23:25 UTC · `main` = `feefbb1` (release 0.1.9 plus the Windows launcher work #386)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -87,12 +87,14 @@ real Pi, Codex and Grok pass. #375, #378, #379, #389 closed with receipts. #394:
 
 **#386 is merged** (`feefbb1`, launchers only, no version bump); installed launchers checked, 18 of 18. **#41 is closed** with a receipt.
 
-For 0.1.10: draft PR #405 (`release/0.1.10`, `bc170ac`, worktree `/home/user/wt/piprint`) holds all six PRs below. Candidate acceptance 82/82, Pi 37, Codex 14,
-Grok 13. The review of the whole approved it. Merge when CI is green and #401's second review is in; then public acceptance, update from 0.1.9, receipt, closures.
-Branch `fix/summon-texts` (small wording fixes, no PR yet) is for the release after it. Do not merge plugin changes to `main` without a version bump.
+For 0.1.10: draft PR #405 (`release/0.1.10`, `602a69a`, worktree `/home/user/wt/piprint`) holds all six PRs below and four commits from the reviews.
+Every commit is approved by an engineer who did not write it. Candidate acceptance 82/82, Pi 37, Codex 14, Grok 13.
+Merge when CI on `602a69a` is green. Then: PR text from scratch `pr0110-after.md`, public acceptance, update from 0.1.9 (0.1.9 is installed in scratch `upd110`),
+installed launchers, receipt PR, receipts and closures for #391, #396, #398, #399, #400, progress on #385 and #210, close #395, #397, #401, #402, #403, #404 as contained.
+Branch `fix/summon-leftovers` (small, no PR yet) is for the release after it. A private report (`adv4.md`) goes to the owner. Do not merge plugin changes to `main` without a version bump.
 - #395 (#391, part of #385) `e54af32`: approved, 26/26. Contains the three better tests of #393 (another session's PR; closing it is the owner's choice).
 - #397 (#210) `fa27d38`: approved, 26/26. New `/skill-hell` wording: sizeable tasks (first and later) 1 of 10 before, 10 of 10 after; held-out later tasks 9 of 9, small ones 0 of 9.
-- #401 (#396, offline for branch links) `5de5529`: three blockers of the first review fixed, second review running.
+- #401 (#396, offline for branch links) `5de5529`: approved with the review commits in #405.
 - #403 (#398, git never asks for a login) `d555f55`: approved.
 - #404 (#400, plain message for local folders on Windows) `d11759b`: approved. Safe reading there was studied and not built.
 - #402 (#399, `codex-zero` slow start) `e5bb458`: approved.
