@@ -102,8 +102,9 @@ export function parseCommandShim(text: string): ShimTarget | undefined {
 
 /**
  * What to hand `spawn` so that `command args...` runs as it would from a
- * terminal. A command that is not found is returned as given, so callers keep
- * their ENOENT handling. Throws for a batch file it cannot see through.
+ * terminal. Throws ENOENT, as spawn would, for a command that is not on PATH:
+ * given the bare name, Windows would go on to look for it in the current
+ * directory. Also throws for a batch file it cannot see through.
  */
 export function harnessInvocation(command: string, args: string[], host: InvocationHost = {}): HarnessInvocation {
   const platform = host.platform ?? process.platform;
@@ -112,7 +113,7 @@ export function harnessInvocation(command: string, args: string[], host: Invocat
   const exists = host.exists ?? existsSync;
   const read = host.read ?? ((path: string) => readFileSync(path, "utf-8"));
   const found = findOnWindowsPath(command, env, exists);
-  if (!found) return { command, args };
+  if (!found) throw Object.assign(new Error(`spawn ${command} ENOENT`), { code: "ENOENT" });
   if (!/\.(cmd|bat)$/i.test(found)) return { command: found, args };
 
   let file = found;

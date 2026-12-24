@@ -180,6 +180,9 @@ function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
     if (!skills) throw new Error("codex skills/list returned no skill data");
     return skills;
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`could not run codex skills/list: ${(error as Error).message}`);
+    }
     if (error instanceof SyntaxError) throw new Error(`codex skills/list returned invalid JSON: ${error.message}`);
     throw error;
   } finally {

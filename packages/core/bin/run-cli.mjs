@@ -7,19 +7,26 @@ import { spawn } from "node:child_process";
 import { constants } from "node:os";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 /** How long the CLI has to say it got the signal itself. It answers at once while a harness runs. */
 const OWN_SIGNAL_MS = 500;
 
-/** `binUrl` is the bin's import.meta.url; its CLI is ../src/cli.ts and tsx is resolved from there. */
+/** `binUrl` is the bin's import.meta.url; its CLI is ../src/cli.ts. */
 export function runCli(name, binUrl) {
+  // Set by the Windows launcher files for their own lookup of node; the harness should not get them.
+  delete process.env.SKILL_HEAVEN_NODE;
+  if (process.env.SKILL_HEAVEN_PATH_ONLY) {
+    delete process.env.SKILL_HEAVEN_PATH_ONLY;
+    delete process.env.NoDefaultCurrentDirectoryInExePath;
+  }
   const cli = join(dirname(fileURLToPath(binUrl)), "..", "src", "cli.ts");
   // The loader is used in-process, not the `tsx` CLI: that CLI SIGKILLs its child soon after a
   // signal, which would skip the session-dir cleanup while the harness shuts down (#33, #344).
-  let loader;
+  // load-typescript.mjs also keeps the current folder's tsconfig.json out of it.
+  const loader = new URL("./load-typescript.mjs", import.meta.url).href;
   try {
-    loader = pathToFileURL(join(dirname(createRequire(binUrl).resolve("tsx/package.json")), "dist/loader.mjs")).href;
+    createRequire(import.meta.url).resolve("tsx/package.json");
   } catch {
     process.stderr.write(`${name}: could not resolve tsx (is the package installed with its dependencies?)\n`);
     process.exit(1);
