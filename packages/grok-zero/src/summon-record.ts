@@ -7,8 +7,9 @@
 // server. The engine's own index cannot do it: it does not know Grok's session id.
 //
 // The record's format is Grok's own and was read on the versions in ../PROBE.md, so
-// anything unexpected is "unknown". "none" (0 skills) needs a record that belongs to this
-// session and in which no summon call is unaccounted for.
+// anything unexpected is "unknown". "none" (0 skills) is said in two cases only: the record is
+// this session's and no summon in it finished or was cut off (one still running is not counted
+// yet), or there is no record because Grok says that no model has been called.
 
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
