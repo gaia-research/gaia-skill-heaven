@@ -98,10 +98,13 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
   });
 
   // Whether agy hands its environment to a plugin's server is not known, so the cut goes in the file.
+  // agy 1.5.2 reads one of two files, depending on a flag of its own (`agy plugin validate`).
   const fsPlan: FsOp[] = doorPluginDir
     ? [
         ...compiled.fsPlan,
-        { kind: "write", path: `${AGY_DOOR_PLUGIN_PATH}/mcp_config.json`, contents: mcpConfigWithCut(doorPluginDir, "mcp_config.json", opts.zeroCuts) },
+        ...["mcp_config.json", "mcp.json"].map(
+          (file): FsOp => ({ kind: "write", path: `${AGY_DOOR_PLUGIN_PATH}/${file}`, contents: mcpConfigWithCut(doorPluginDir, file, opts.zeroCuts) }),
+        ),
       ]
     : compiled.fsPlan;
 
