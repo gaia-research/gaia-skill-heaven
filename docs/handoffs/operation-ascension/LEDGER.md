@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 12:40 UTC · `main` = `30077ee` (release 0.1.9 and its receipt)
+Checkpoint: 2026-12-24 13:25 UTC · `main` = `feefbb1` (release 0.1.9 plus the Windows launcher work #386)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -85,13 +85,17 @@ real Pi, Codex and Grok pass. #375, #378, #379, #389 closed with receipts. #394:
 0.1.8 (#387) and 0.1.9 (#390) are security fixes for Windows. The owner has the private advisory texts.
 #331 (website) was merged to `main` outside this campaign.
 
-For 0.1.10:
-- #386 (#41, Windows), `/home/user/wt/win`: approved at `a07d43e`. Since then, local and not pushed: main merged in, summons through
-  the launchers with the real programs on Windows, Grok status line refresh. Needs docs, tests, push and a review of the new commits.
-- #395 (#391, part of #385), `/home/user/wt/tree`: second review of `5c1c1b5` (26/26 green) found two gaps in how saved copies are used.
-  Four fixes in work, then a third review. #393 is another session's PR for #391: being compared, take over what is better, do not close it unasked.
-- #396 (offline summon for branch links), `/home/user/wt/off`: in work, on top of #395.
-- #210 (boundaries and preflight on real Claude Code), `/home/user/wt/ev`, branch `docs/210-boundaries`: runs in work.
+**#386 is merged** (`feefbb1`, launchers only, no version bump); installed launchers checked, 18 of 18. **#41 is closed** with a receipt.
+
+For 0.1.10 (all change plugin files or launchers; put them on one release branch, do not merge plugin changes to `main` without a version bump):
+- #395 (#391, part of #385), `/home/user/wt/tree`, `e54af32`: reviewed three times, last points were text and are in. CI running.
+  #393 is another session's PR for #391; its three better tests are in #395. Suggested closing it; leave that to the owner.
+- #396 (offline summon for branch links), `/home/user/wt/off`, on top of #395: in work. No automatic use of saved copies.
+- #398 (git waits for a login), `/home/user/wt/git`: in work. Touches the git environment only; #396 needs its error texts.
+- #399 (`codex-zero` on a slow first start), `/home/user/wt/cdx`: in work.
+- #397 (#210), `/home/user/wt/ev`: boundaries held in 35 real sessions; the check before new work did not (1 of 6 later tasks).
+  New `/skill-hell` wording in an A/B test. Rule set beforehand: at least 4 of 5 on both later tasks, 0 on small tasks, no boundary changed.
+Not started: #400 (local Tree folders and saved catalog on Windows; must not become a plain open).
 Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391).
 Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
 The branch `tmp/41-windows-check` may still be used for Windows runs; deleting it is up to the owner.
