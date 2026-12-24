@@ -19,9 +19,19 @@ import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const { STAND_IN: how = "", RECORDS: records } = process.env;
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const inPieces = async (message) => {
+  const bytes = Buffer.from(JSON.stringify(message) + "\\n");
+  const cut = bytes.indexOf(0xc3) + 1; // inside the two bytes of "é"
+  for (const piece of [bytes.subarray(0, 5), bytes.subarray(5, cut), bytes.subarray(cut, -1), bytes.subarray(-1)]) {
+    process.stdout.write(piece);
+    await new Promise((done) => setTimeout(done, 100));
+  }
+};
 const answer = () => {
   if (how.includes("asks")) send({ id: 2, method: "item/tool/requestUserInput", params: {} });
-  send({ id: 2, result: { data: [{ skills: [{ path: join(records, "é.md"), enabled: true }] }] } });
+  const list = { id: 2, result: { data: [{ skills: [{ path: join(records, "é.md"), enabled: true }] }] } };
+  if (how.includes("pieces")) inPieces(list);
+  else send(list);
   writeFileSync(join(records, "answered"), String(Date.now()));
 };
 if (process.argv[2] !== "app-server") {
@@ -47,6 +57,7 @@ process.stdin.on("data", (chunk) => {
   if (how.includes("late")) setTimeout(answer, 5500);
   else if (how.includes("never")) return;
   else if (how.includes("error")) send({ id: 2, error: { code: -32603, message: "the disk is on fire" } });
+  else if (how.includes("broken")) process.stdout.write('{"id":2,"result":{"data":[\\n');
   else if (how.includes("no list")) send({ id: 2, result: {} });
   else if (how.includes("early")) {
     process.stderr.write("bad config\\n");
@@ -169,6 +180,16 @@ describe("codex-zero, from start to launch", { timeout: 60_000 }, () => {
 describe("listCodexSkills", { timeout: 30_000 }, () => {
   it("returns the answer, and not a request of Codex's own with the same id", async () => {
     expect(await list("asks")).toEqual([{ path: join(records, "é.md"), enabled: true }]);
+    await expectNoProcess(1);
+  });
+
+  it("puts an answer together that comes in pieces", async () => {
+    expect(await list("pieces")).toEqual([{ path: join(records, "é.md"), enabled: true }]);
+    await expectNoProcess(1);
+  });
+
+  it("reports a broken answer at once, not at the limit", async () => {
+    await expect(list("broken")).rejects.toThrow(/^Codex answered with invalid JSON when asked for its skills: /);
     await expectNoProcess(1);
   });
 

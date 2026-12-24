@@ -76,7 +76,6 @@ function helpText(): string {
   ].join("\n");
 }
 
-/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
 /** A step that waits for `work`. What goes wrong is thrown here, inside the steps, so that they clean up. */
 function* waitFor(work: () => Promise<void>): Steps<void> {
   const nothing = { pid: 0, output: [], stdout: "", stderr: "", status: 0, signal: null };
@@ -97,6 +96,7 @@ function* waitFor(work: () => Promise<void>): Steps<void> {
   if (failure) throw failure;
 }
 
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
 function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
 

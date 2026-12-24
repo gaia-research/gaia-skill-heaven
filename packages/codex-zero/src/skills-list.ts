@@ -108,12 +108,14 @@ export function listCodexSkills(options: SkillsListOptions): Promise<CodexSkillM
     };
     const fail = (how: "end" | "kill", message: string): void => settle(how, () => reject(new Error(message)));
 
-    const read = (text: string): void => {
+    const read = (text: string, cutOff = false): void => {
+      if (!text.trim()) return;
       let message: Message | null;
       try {
         message = JSON.parse(text) as Message | null;
-      } catch {
-        return; // not a message
+      } catch (error) {
+        if (cutOff) return; // it ended in the middle of a line; the early end is what is reported
+        return fail("end", `Codex answered with invalid JSON when asked for its skills: ${(error as Error).message}`);
       }
       // Codex's own requests and notices have a `method`.
       if (!message || message.method !== undefined || (message.id !== 1 && message.id !== 2)) return;
@@ -129,8 +131,8 @@ export function listCodexSkills(options: SkillsListOptions): Promise<CodexSkillM
     child.stdout.setEncoding("utf8").on("data", (text: string) => {
       if (result) return;
       const lines = (line + text).split("\n");
-      line = lines.pop()!;
-      lines.forEach(read);
+      line = lines.pop()!; // not complete yet
+      for (const complete of lines) read(complete);
       if (line.length > MAX_LINE) fail("kill", "Codex sent too much when asked for its skills.");
     });
     child.on("error", (error) => {
@@ -143,7 +145,7 @@ export function listCodexSkills(options: SkillsListOptions): Promise<CodexSkillM
       after(1_000, finish); // `close` waits for the pipes, which a process outside the group can hold
     });
     child.on("close", (code, signal) => {
-      read(line);
+      read(line, true);
       const last = errors.trim().split("\n").slice(-5).join("\n");
       fail("end", `Codex ended before it listed its skills (${signal ?? `exit code ${code}`})${last ? `:\n${last}` : "."}`);
       finish();
