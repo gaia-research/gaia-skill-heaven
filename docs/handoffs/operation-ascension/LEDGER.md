@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 02:35 UTC · `main` = `ac478de` (release 0.1.7)
+Checkpoint: 2026-12-24 03:25 UTC · `main` = `ac478de` (release 0.1.7)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -80,18 +80,27 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 
 #371, #374: closed by their merges.
 
-#384: 0.1.7 receipt, approved at `103955a`; merge when CI is green.
+#384: 0.1.7 receipt, approved at `103955a`; waits for one macOS job.
 
-For 0.1.8:
-- #382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: two review blockers being fixed; then review again.
-- #383 (#378, #379, short error for a damaged catalog), `/home/user/wt/rel016`: in work, then review.
-- `feat/41-windows-contract` (#41), `/home/user/wt/win`: which shell Grok uses on Windows; launcher contract tests on Windows.
+**#387: release 0.1.8**, a security fix for Windows (`e4aa5b7`, `/home/user/wt/piprint`). Approved; candidate acceptance 81/81;
+25 of 26 checks, one macOS job queued. Then: merge, acceptance `--release` on `main`, update test from 0.1.7, receipt PR.
+Details are private: the owner has the text for an advisory.
+
+For 0.1.9, in this order:
+- `fix/start-by-full-path` in `/home/user/wt/sec`: same kind of fix for the Hermes console and the installer. In work.
+- #382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: approved at `2ae2b1b`; four small points being fixed.
+- #383 (#378, #379), `/home/user/wt/rel016`: one text blocker from review being fixed. Conflicts with #382 in `docs/AGENT-PLUGIN.md` and `door-plugin.test.ts`.
+- #386 (#41, Windows), `/home/user/wt/win`: `1db1d85`, all checks green, in review. Join with #382 after that merges.
+Version bump: see the changes in #387.
+
+#385: old `TREE_URL` pair with a blank setting. Not started.
+The branch `tmp/41-windows-check` holds nothing; deleting it was refused, so the owner has to.
 
 Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
 
 Follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
 
-Next: the three above, release 0.1.8, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+Next: the above, release 0.1.9, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
