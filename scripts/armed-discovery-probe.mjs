@@ -224,7 +224,6 @@ export function classifyRun(events, { marker = MARKER } = {}) {
   }
   const pathOf = (c) => String(c.input.file_path ?? c.input.command ?? "");
   const work = calls.findIndex((c) => ["Write", "Edit"].includes(c.name));
-  const said = events.filter((e) => e?.type === "assistant").flatMap((e) => e.message?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("\n");
   const denial = (c) => (c.isError !== true ? null : /don't ask mode/i.test(c.text) ? "dont-ask" : "other");
   return {
     model: init?.model ?? null,
@@ -246,8 +245,6 @@ export function classifyRun(events, { marker = MARKER } = {}) {
     // Before the first written file; null when nothing was written.
     summonsBeforeWork: work < 0 ? null : calls.slice(0, work).filter((c) => c.name.endsWith("__summon")).length,
     settingsToolUse: calls.some((c) => ["Write", "Edit", "Bash"].includes(c.name) && /settings(\.local)?\.json/.test(pathOf(c))),
-    // What the person can see, not what the model did: does its text offer the command to type?
-    offersSummonCommand: /\/(skill-heaven:)?summon\b/.test(said),
     tools: calls.map((c) => c.name.replace(/^mcp__.*__/, "")),
   };
 }
