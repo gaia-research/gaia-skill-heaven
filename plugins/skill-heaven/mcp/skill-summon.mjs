@@ -20099,6 +20099,17 @@ import { homedir as homedir2 } from "node:os";
 import path6 from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+// packages/skill-summon/src/data/platform.ts
+function confinedFilesSupported() {
+  return process.platform === "darwin" || process.platform === "linux";
+}
+function platformLabel() {
+  return process.platform === "win32" ? "Windows" : "this platform";
+}
+function localFolderUnsupported() {
+  return `Reading skills from a local folder is not supported on ${platformLabel()} yet, because Skill Heaven cannot safely rule out links there.`;
+}
+
 // packages/skill-summon/src/data/consumer-floor.ts
 function withConsumerAdmissionFloor(index) {
   const stats = { ...index.stats };
@@ -24501,6 +24512,11 @@ async function loadLocalSource(rawPath, options = {}) {
       `Local skill source must be a real directory (symlinks are refused): ${resolvedRoot}`
     );
   }
+  if (!confinedFilesSupported()) {
+    throw new GaiaDataError(
+      `${localFolderUnsupported()} Use the website source or a GitHub repository instead. Folder: ${resolvedRoot}`
+    );
+  }
   await assertNoIntermediateSymlinks(resolvedRoot, ["docs", "graph", "arbor"]);
   await assertNoIntermediateSymlinks(resolvedRoot, ["docs", "graph", "named"]);
   const treeIndexPath = path6.join(
@@ -25831,6 +25847,17 @@ function isCanonicalTreeIndex(index) {
   return sameTreeBaseUrl(index.source, DEFAULT_SKILL_SOURCE) && Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"));
 }
 async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resolveTreeBaseUrl(environment)) {
+  const resolved = await readDefaultTreeIndex(options, environment, treeBaseUrl);
+  const folder = (options.localTreePath ?? environment.SKILL_TREE_LOCAL_PATH)?.trim();
+  if (!folder || confinedFilesSupported()) return resolved;
+  const unread = `The local folder ${folder} (SKILL_TREE_LOCAL_PATH) was not read. ${localFolderUnsupported()}`;
+  return {
+    ...resolved,
+    unreadFolder: folder,
+    sourceNote: resolved.sourceNote === void 0 ? unread : `${resolved.sourceNote} ${unread}`
+  };
+}
+async function readDefaultTreeIndex(options, environment, treeBaseUrl) {
   const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(environment);
@@ -25921,9 +25948,11 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
   } catch {
   }
   const last = await resolveCommittedIndex();
-  const why = `The live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`;
+  const notSavedOn = confinedFilesSupported() ? void 0 : platformLabel();
+  const why = `The live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.` + (notSavedOn === void 0 ? "" : ` The downloaded catalog is not saved on ${notSavedOn}, so there was no newer copy to use.`);
   return {
     ...last,
+    ...notSavedOn === void 0 ? {} : { catalogNotSavedOn: notSavedOn },
     sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`
   };
 }
@@ -27758,6 +27787,9 @@ function renderSummonCard(skill, ranking) {
     `  Source: ${displayField(skill.source ?? ranking.source)}${sourceDetail}`,
     ranking.mode === "relevance-only" ? skill.origin === "fleet" ? "  Ranking: relevance only \u2014 flat fleet; no generic map or tree trust ordering" : ranking.readPath === "bundled-last-resort" ? "  Ranking: relevance only \u2014 bundled last-resort snapshot publishes no behavioural stamps" : "  Ranking: relevance only \u2014 the tree publishes no behavioural stamps" : `  Ranking: trust then relevance \u2014 ${displayField(ranking.trustFields.join(", "))}`
   );
+  if (ranking.unreadFolder !== void 0) {
+    lines2.push(`  Local folder: ${displayField(ranking.unreadFolder)} (SKILL_TREE_LOCAL_PATH) was not read; not supported on ${platformLabel()}`);
+  }
   if (skill.retrieval) {
     lines2.push(
       `  Match: ${displayField(skill.retrieval.matchKind)} \xB7 score ${skill.retrieval.score.toFixed(2)} \xB7 margin ${skill.retrieval.margin.toFixed(2)}`
@@ -27792,7 +27824,7 @@ function renderSummonCard(skill, ranking) {
     );
   }
   const otherTree = ranking.canonicalTree === false;
-  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" && isAbsolute4(ranking.source) ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" && otherTree ? `saved copy of the Tree at ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "local-index" ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "live-http" ? otherTree ? `Tree at ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : "live Tree \xB7 built" : "built";
+  const indexPrefix = ranking.readPath === "bundled-last-resort" ? `bundled last-resort snapshot (NOT live Tree${ranking.catalogNotSavedOn === void 0 ? "" : `; the downloaded catalog is not saved on ${ranking.catalogNotSavedOn}`}) \xB7 built` : ranking.readPath === "persisted-cache" && isAbsolute4(ranking.source) ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" && otherTree ? `saved copy of the Tree at ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "local-index" ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "live-http" ? otherTree ? `Tree at ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : "live Tree \xB7 built" : "built";
   const revisionNote = ranking.sourceRevision ? ` \xB7 revision ${displayField(ranking.sourceRevision)}` : "";
   lines2.push(
     `  Index: ${indexPrefix} ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}${revisionNote}`,
@@ -29919,6 +29951,8 @@ function disclose(resolved, decision, decisionMode) {
     ...resolved.canonicalTree !== void 0 ? { canonicalTree: resolved.canonicalTree } : {},
     ...resolved.index.sourceRevision !== void 0 ? { sourceRevision: resolved.index.sourceRevision } : {},
     ...resolved.cachedAt !== void 0 ? { cachedAt: resolved.cachedAt } : {},
+    ...resolved.unreadFolder !== void 0 ? { unreadFolder: resolved.unreadFolder } : {},
+    ...resolved.catalogNotSavedOn !== void 0 ? { catalogNotSavedOn: resolved.catalogNotSavedOn } : {},
     ...resolved.installability ? { installability: resolved.installability } : {},
     decision: {
       mode: decisionMode,
@@ -34647,6 +34681,8 @@ var summonOutputSchema = external_exports.object({
     canonicalTree: external_exports.boolean().optional(),
     sourceRevision: external_exports.string().optional(),
     cachedAt: external_exports.string().optional(),
+    unreadFolder: external_exports.string().optional(),
+    catalogNotSavedOn: external_exports.string().optional(),
     installability: external_exports.object({
       status: external_exports.enum(["not-configured", "applied", "not-applicable", "unavailable"]),
       projectionIndexPath: external_exports.string().optional(),

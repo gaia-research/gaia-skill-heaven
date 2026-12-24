@@ -156,6 +156,8 @@ const summonOutputSchema = z.object({
     canonicalTree: z.boolean().optional(),
     sourceRevision: z.string().optional(),
     cachedAt: z.string().optional(),
+    unreadFolder: z.string().optional(),
+    catalogNotSavedOn: z.string().optional(),
     installability: z
       .object({
         status: z.enum(["not-configured", "applied", "not-applicable", "unavailable"]),

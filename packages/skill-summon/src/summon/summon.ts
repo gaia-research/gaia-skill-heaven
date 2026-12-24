@@ -286,6 +286,10 @@ export type RankingDisclosure = RankingSummary & {
   canonicalTree?: boolean | undefined;
   sourceRevision?: string | undefined;
   cachedAt?: string | undefined;
+  /** The SKILL_TREE_LOCAL_PATH folder, where this platform cannot read it (#400). */
+  unreadFolder?: string | undefined;
+  /** The platform that keeps no saved catalog, when a saved one could have been read (#400). */
+  catalogNotSavedOn?: string | undefined;
   installability?: {
     status: "not-configured" | "applied" | "not-applicable" | "unavailable";
     projectionIndexPath?: string | undefined;
@@ -885,6 +889,8 @@ function disclose(
       ? { sourceRevision: resolved.index.sourceRevision }
       : {}),
     ...(resolved.cachedAt !== undefined ? { cachedAt: resolved.cachedAt } : {}),
+    ...(resolved.unreadFolder !== undefined ? { unreadFolder: resolved.unreadFolder } : {}),
+    ...(resolved.catalogNotSavedOn !== undefined ? { catalogNotSavedOn: resolved.catalogNotSavedOn } : {}),
     ...(resolved.installability ? { installability: resolved.installability } : {}),
     decision: {
       mode: decisionMode,

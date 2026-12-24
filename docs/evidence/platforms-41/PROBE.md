@@ -66,6 +66,8 @@ Linux and macOS only, and **fail closed** elsewhere. So on Windows:
 - summoning from a **local directory** source is refused as uninspectable.
 
 Remote summon tests pass. Weakening that check is a security decision and was not made here.
+Later the server got plain messages for the last two points, and the check stayed (#400,
+[study](../windows-local-files-400/PROBE.md)).
 POSIX mode bits (`0600`/`0700`) are not enforced on Windows.
 
 A harness installed as a hand-written `.cmd` or `.bat` is not started (explicit error), and pnpm's
