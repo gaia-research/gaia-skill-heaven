@@ -74,9 +74,9 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 
 ## Not applicable on Windows, and why
 
-- `signal-cleans-session`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send
-- `signal-to-launcher-only`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send
-- `signal-before-launch`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send
+- `signal-cleans-session`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
+- `signal-to-launcher-only`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
+- `signal-before-launch`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
 
 ## Cells
 

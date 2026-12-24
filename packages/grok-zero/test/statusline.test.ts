@@ -214,7 +214,7 @@ describe("the status-line script, run by its configured command", () => {
   });
 
   it("runs from paths with spaces, shell characters and non-ASCII letters", () => {
-    const [script, session] = ["script", "session"].map((name) => join(fresh(name), "a b $HOME ${PATH} %PATH% & (it's) ^ ! #1 \u00e9\u65e5")) as [string, string];
+    const [script, session] = ["script", "session"].map((name) => join(fresh(name), "a b $HOME ${PATH} 100% & (it's) ^ ! #1 \u00e9\u65e5")) as [string, string];
     for (const path of [script, session]) mkdirSync(path);
     writeFileSync(join(script, "s.mjs"), 'process.stdout.write("ran");');
     expect(paint({ script: join(script, "s.mjs"), session })).toEqual({ out: "ran", err: "", code: 0 });

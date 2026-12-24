@@ -17,6 +17,7 @@
 // checked; regenerate with `UPDATE_DOOR_MATRIX=1 npx vitest run packages/core/test/door-contract.test.ts`.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { SESSION_ABSENCE_GUARDS, SESSION_CELLS, SESSION_CELL_DOCS, WINDOWS_NOT_APPLICABLE, noSignalsOnWindows, sessionChecks, sessionNotApplicable } from "./door-contract.cells.js";
@@ -253,8 +254,9 @@ describe("door behavioural contract (#33)", () => {
             results.set(key, { status: "fail", error: (e as Error).message.split("\n")[0] });
             throw e;
           } finally {
-            // Windows keeps a folder for a moment after the last program in it has ended.
-            rmSync(sb.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+            // Windows keeps a folder for a moment after the last program in it has ended, and only
+            // the asynchronous rm tries again there (Node 22.24.0).
+            await rm(sb.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
           }
         }, 120_000);
       }

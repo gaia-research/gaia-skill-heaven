@@ -3,7 +3,7 @@
 // CLI, as a `.cmd` file that starts this with node.
 //   node door-contract.stub.mjs <harness> <records dir> <manifest env or -> <argv...>
 import { spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 const [harness, records, manifestEnv, ...argv] = process.argv.slice(2);
@@ -26,7 +26,8 @@ if ((harness === "codex" && argv[0] === "app-server") || (harness === "grok" && 
   record("env", Object.entries(env).map(([key, value]) => `${key}=${value}\n`).sort().join(""));
   record("tmplist", list(env.TEMP));
   const manifest = env[manifestEnv];
-  if (manifest && existsSync(manifest)) copyFileSync(manifest, join(records, `${harness}.manifest`));
+  // Not copyFileSync: two sessions at once write this file, and Windows lets only one copy to it.
+  if (manifest && existsSync(manifest)) record("manifest", readFileSync(manifest, "utf8"));
   if (env.STUB_STATUSLINE) record("statusline", statusline());
   if (env.STUB_HOLD) await hold(env.STUB_HOLD);
   // Windows has no signals: this is TerminateProcess, and the parent sees exit code 1.

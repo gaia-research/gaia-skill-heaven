@@ -16,6 +16,7 @@ import { delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect } from "vitest";
 import { SURFACES, type DoorSpec } from "./door-contract.doors.js";
+import { skillSource } from "./door-contract.source.js";
 import {
   HOME_SEED,
   REPO,
@@ -296,16 +297,15 @@ const SESSION_ID = "door-contract-session";
 
 /** A receipt written by the bundled engine itself, from a local skill source. */
 async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
-  const source = join(sb.root, "source");
-  mkdirSync(join(source, "skills", "review"), { recursive: true });
-  writeFileSync(join(source, "skills", "review", "SKILL.md"), "---\nname: review\ndescription: review code changes\n---\nbody\n");
+  const source = await skillSource(sb);
   // A door that mounts no server still shows what a separately installed plugin's server did.
   const server = door.commands.kind === "none" ? { command: process.execPath, args: [PLUGIN_SERVER] } : mountedServer(await printPlan(sb, door));
   const id = door.statusline!.from === "grok-config" ? { GROK_SESSION_ID: SESSION_ID } : { CLAUDE_CODE_SESSION_ID: SESSION_ID };
-  const result = await mcp(sb, server, { SKILL_SOURCE: source, ...id }, "tools/call", {
+  const result = await mcp(sb, server, { ...source.env, ...id }, "tools/call", {
     name: "summon",
     arguments: { query: "review code changes", surface: "any" },
-  });
+  }).finally(source.close);
+  expect(result.isError ?? false, result.content[0].text).toBe(false);
   const body = JSON.parse(result.content[0].text) as { summoned: Array<{ path: string }> };
   const root = dirname(dirname(body.summoned[0]!.path));
   expect(root.startsWith(sb.tmp), "the engine wrote outside the sandbox").toBe(true);
@@ -410,7 +410,7 @@ const isolated: Check = async (sb, door) => {
 
 const NO_SIGNALS =
   "Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; " +
-  "Ctrl-C and closing the window are console events, which this contract does not send";
+  "Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)";
 export const WINDOWS_NOT_APPLICABLE: Partial<Record<string, string>> = {
   "signal-cleans-session": NO_SIGNALS,
   "signal-to-launcher-only": NO_SIGNALS,
