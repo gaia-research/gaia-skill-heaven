@@ -2,23 +2,22 @@
 // private one, by asking for a login, and git then waits for a person: on the terminal the harness
 // runs in, or in a window. A login that git can use without asking still works.
 
-import { execFile } from "node:child_process";
+import { execFile, type PromiseWithChild } from "node:child_process";
+import path from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
-const REMOTE_COMMANDS = new Set(["ls-remote", "clone", "fetch", "pull"]);
 
 /**
- * What to add to `env` for a git command that reaches a repository. A variable the person set stays
- * as it is. LANGUAGE only chooses the language of git's messages, which `gitFailure` reads.
+ * `env` for a git command, with which it asks nothing. For every command: a checkout can reach a
+ * server too, through a filter such as git-lfs. A variable the person set stays as it is. LANGUAGE
+ * only chooses the language of git's messages, which `gitFailure` reads.
  */
 export async function withoutAsking(
   git: string,
-  args: readonly string[],
   env: NodeJS.ProcessEnv,
   cwd?: string,
 ): Promise<NodeJS.ProcessEnv> {
-  if (!REMOTE_COMMANDS.has(args[0] ?? "")) return env;
   const added: NodeJS.ProcessEnv = { LANGUAGE: "C" };
   const unlessSet = (name: string, value: string): void => {
     if (process.env[name] === undefined) added[name] = value;
@@ -43,9 +42,12 @@ async function sshCommand(git: string, env: NodeJS.ProcessEnv, cwd?: string): Pr
   }
 }
 
-/** An address without the login in it. */
+/**
+ * An address without the login in it. A password can hold a quote, and one typed as it is also `/`,
+ * `?` or `#`; `:` and digits before a `/` are a port.
+ */
 export function withoutLogin(text: string): string {
-  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/?#\s'"]*@/giu, "$1");
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)(?:[^/?#\s]*:(?!\d+[/?#])\S*|[^/?#\s]*)@/giu, "$1");
 }
 
 /** git's own line when the repository answered, and it is not there or it wants a login. */
@@ -54,7 +56,7 @@ const NOT_FOUND_OR_LOGIN = new RegExp(
     [
       "fatal: could not read (?:Username|Password) for ",
       "fatal: Authentication failed for ",
-      "fatal: repository '[^'\\n]*' not found",
+      "fatal: repository '[^\\n]*' not found",
       "ERROR: Repository not found", // GitHub, over ssh
       "(?:\\S+: )?Permission denied \\(",
       "Host key verification failed",
@@ -63,13 +65,67 @@ const NOT_FOUND_OR_LOGIN = new RegExp(
   "mu",
 );
 
-/** Why a git command failed, for the person: one line when git's reason is a missing login. */
+/** Why a git command failed, for the person: one line when the reason is known. */
 export function gitFailure(args: readonly string[], error: unknown): string {
-  const { stderr, message } = error as { stderr?: string; message?: string };
-  const line = NOT_FOUND_OR_LOGIN.exec(stderr ?? "")?.[0];
+  const { killed, stderr = "", message } = error as { killed?: boolean; stderr?: string; message?: string };
+  const line = NOT_FOUND_OR_LOGIN.exec(stderr)?.[0];
   return withoutLogin(
-    line === undefined
-      ? `git ${args.join(" ")} failed: ${message ?? String(error)}`
-      : `the repository was not found, or it needs a login that git does not have (${line.replace(/^fatal: /u, "").trim()})`,
+    killed === true
+      ? `git ${args.join(" ")} was stopped: it got no answer in time`
+      : /^@ +WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! +@/mu.test(stderr)
+        ? "the server's host key is not the one this computer knows, so ssh did not trust it"
+        : line === undefined
+          ? `git ${args.join(" ")} failed: ${message ?? String(error)}`
+          : `the repository was not found, or it needs a login that git does not have (${line.replace(/^fatal: /u, "").trim()})`,
   );
+}
+
+/**
+ * Stops git after `ms`, with the programs it started: one that asks for a login outlives git
+ * otherwise, and its window stays open. A git that was stopped fails with `killed`, as with
+ * execFile's own time limit.
+ */
+export async function withinTime<T>(running: PromiseWithChild<T>, ms: number): Promise<T> {
+  const { child } = running;
+  let late = false;
+  const timer = setTimeout(() => {
+    late = true;
+    void startedBy(child.pid!).then((pids) => {
+      child.kill();
+      for (const pid of pids) {
+        try {
+          process.kill(pid);
+        } catch {
+          // It has ended.
+        }
+      }
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    });
+  }, ms);
+  try {
+    return await running;
+  } catch (error) {
+    throw late ? Object.assign(error as Error, { killed: true }) : error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The programs a program started, and those they started. On Windows they are ended here. */
+async function startedBy(pid: number): Promise<number[]> {
+  try {
+    if (process.platform === "win32") {
+      const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+      await execFileAsync(taskkill, ["/pid", String(pid), "/t", "/f"], { timeout: 10_000 });
+      return [];
+    }
+    const { stdout } = await execFileAsync("/bin/ps", ["-A", "-o", "pid=,ppid="], { timeout: 10_000 });
+    const rows = stdout.trim().split("\n").map((row) => row.trim().split(/\s+/u).map(Number));
+    const found = [pid];
+    for (const parent of found) found.push(...rows.filter((row) => row[1] === parent).map((row) => row[0]!));
+    return found.slice(1);
+  } catch {
+    return []; // Then only git itself is stopped.
+  }
 }

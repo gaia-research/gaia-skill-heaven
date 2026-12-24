@@ -401,12 +401,16 @@ human-led skill is never self-invoked by the model. Each summon remains an atomi
 A summon never asks for a login (#398). Git uses what it can use without asking: a login saved by
 your credential helper, an SSH agent, or a key without a passphrase. If there is none, the summon is
 refused within seconds and says that the repository was not found or needs a login. GitHub gives the
-same answer for both. To save a login, run `git ls-remote <address>` once in a terminal.
+same answer for both. With a credential helper, run `git ls-remote <address>` once in a terminal to
+save the login.
+
+The programs in `core.askPass` and `SSH_ASKPASS` are not started, unless your own ssh command starts
+one: Linux desktops set them for everyone, and they open a window. If your login comes from such a
+program, use a credential helper or an SSH agent instead.
 
 `GIT_ASKPASS`, `GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_SSH_COMMAND`, `GIT_SSH` and git's
-`core.sshCommand` are used as you set them. If one of them asks, git waits for up to 60 seconds. An
-editor can set `GIT_ASKPASS` in its terminal too. The programs in `core.askPass` and `SSH_ASKPASS`
-usually open a window, so they are not started, unless your own ssh command starts one.
+`core.sshCommand` are used as you set them. If one of them asks, git waits for up to 60 seconds and is
+then stopped. VS Code sets `GIT_ASKPASS` in its terminal, so a harness started there can still ask.
 
 ## Install and client delivery
 

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { gitFailure, withoutAsking } from "./git-login.js";
+import { gitFailure, withinTime, withoutAsking } from "./git-login.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
 
 const execFileAsync = promisify(execFile);
@@ -178,11 +178,10 @@ async function gitOutput(args: string[], cwd?: string, env?: NodeJS.ProcessEnv):
     // Summoned bytes are content-pinned, so a checkout must be the committed
     // bytes on every OS: Git for Windows would otherwise write CRLF (#41).
     const git = await gitProgram();
-    const { stdout } = await execFileAsync(git, ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
+    const { stdout } = await withinTime(execFileAsync(git, ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
-      env: await withoutAsking(git, args, { ...process.env, ...env }, cwd),
-      timeout: GIT_TIMEOUT_MS,
-    });
+      env: await withoutAsking(git, { ...process.env, ...env }, cwd),
+    }), GIT_TIMEOUT_MS);
     return stdout.trim();
   } catch (error) {
     throw new Error(gitFailure(args, error), { cause: error });

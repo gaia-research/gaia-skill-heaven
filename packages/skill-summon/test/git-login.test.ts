@@ -2,7 +2,7 @@
 
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,7 +11,7 @@ import { promisify } from "node:util";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resolveRemoteCommit } from "../src/summon/clone.js";
+import { ensureCachedRepo, resolveRemoteCommit } from "../src/summon/clone.js";
 import { gitFailure, withoutLogin } from "../src/summon/git-login.js";
 
 const exec = promisify(execFile);
@@ -71,6 +71,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   await new Promise((done) => server.close(done));
   await rm(root, { recursive: true, force: true });
@@ -96,6 +97,25 @@ describe("a repository that asks for a login", () => {
     expect(existsSync(file("asked"))).toBe(false);
   });
 
+  it("is not asked about by a checkout filter either, as git-lfs is one", async () => {
+    const window = await script("window", `echo asked >> '${sh(file("asked"))}'\necho x`);
+    const filter = await script("filter", `git ls-remote '${address}' >&2 2>> '${sh(file("filter-said"))}'\ncat`);
+    const repo = file("repo");
+    await writeFile(path.join(repo, ".gitattributes"), "*.bin filter=large\n");
+    await writeFile(path.join(repo, "a.bin"), "a");
+    await exec("git", ["add", "-A"], { cwd: repo });
+    await exec("git", ["-c", "user.name=x", "-c", "user.email=x@example.invalid", "commit", "-q", "-m", "two"], { cwd: repo });
+    const two = (await exec("git", ["rev-parse", "HEAD"], { cwd: repo })).stdout.trim();
+    await settings(`[core]\n\taskPass = ${window}\n[filter "large"]\n\tsmudge = "'${filter}'"\n`);
+    // A link to a fixed commit: the files are written by `git checkout`, and by `git clone` for a branch.
+    for (const [name, ref] of [["by-commit", two], ["by-branch", "main"]] as const) {
+      await rm(file("filter-said"), { force: true });
+      expect((await ensureCachedRepo(file(name), repo, ref)).commit).toBe(two);
+      expect(await readFile(file("filter-said"), "utf8")).toContain("terminal prompts disabled");
+    }
+    expect(existsSync(file("asked"))).toBe(false);
+  });
+
   it("works with a saved login", async () => {
     await writeFile(file("saved"), `${address.replace("//", `//${LOGIN}@`).replace("/team/private.git", "")}\n`);
     await settings(`[credential]\n\thelper = "store --file='${sh(file("saved"))}'"\n`);
@@ -115,6 +135,24 @@ describe("a repository that asks for a login", () => {
       expect((error as Error).message).toMatch(problem);
       expect((error as Error).message).not.toMatch(/wr0ng|s3cret/u);
     }
+  });
+});
+
+describe("a program that waits for the person all the same", () => {
+  it("is stopped with git after the time limit, and the refusal says so", async () => {
+    const wait = (ms: number): Promise<void> => new Promise((done) => realTimeout(done, ms));
+    const realTimeout = setTimeout;
+    vi.stubEnv("GIT_ASKPASS", await script("waits", `while :; do echo x >> '${sh(file("alive"))}'; sleep 0.1; done`));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const refused = resolveRemoteCommit(address, "main").catch((e: Error) => e);
+    while (!existsSync(file("alive"))) await wait(50);
+    vi.advanceTimersByTime(60_000);
+    expect(((await refused) as Error).message).toMatch(/^git ls-remote \S.* was stopped: it got no answer in time$/u);
+    expect(((await refused) as Error).cause).toMatchObject({ killed: true });
+    await wait(500);
+    const { size } = await stat(file("alive"));
+    await wait(700);
+    expect((await stat(file("alive"))).size).toBe(size);
   });
 });
 
@@ -169,7 +207,28 @@ describe("what a refusal says", () => {
     expect(gitFailure(["clone", "x"], { stderr, message: `Command failed\n${stderr}` })).toBe(`git clone x failed: Command failed\n${stderr}`);
   });
 
+  it("a changed host key, without advice to remove the known one", () => {
+    const stderr = [
+      "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+      "@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
+      "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+      "IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!",
+      "Offending ED25519 key in /home/x/.ssh/known_hosts:1",
+      "Host key for github.com has changed and you have requested strict checking.",
+      "Host key verification failed.",
+      "fatal: Could not read from remote repository.",
+    ].join("\r\n");
+    expect(gitFailure(["clone", "x"], { stderr, message: "Command failed" })).toBe(
+      "the server's host key is not the one this computer knows, so ssh did not trust it",
+    );
+  });
+
   it("no login from an address", () => {
+    for (const password of ["it's", 'a"b', "a/b?c#d", "p@ss", "%27x"]) {
+      const said = gitFailure(["clone", `https://me:${password}@h.invalid/x`], { stderr: "", message: `Command failed: git clone https://me:${password}@h.invalid/x\nfatal: unable to access 'https://me:${password}@h.invalid/x/': no` });
+      expect(said).toBe("git clone https://h.invalid/x failed: Command failed: git clone https://h.invalid/x\nfatal: unable to access 'https://h.invalid/x/': no");
+    }
+    expect(withoutLogin("https://h:8080/a@b, https://h/a:b@c")).toBe("https://h:8080/a@b, https://h/a:b@c");
     expect(withoutLogin("a https://u:p@h/x, ssh://git@h/y and https://t@h, git@h:z")).toBe("a https://h/x, ssh://h/y and https://h, git@h:z");
   });
 });
