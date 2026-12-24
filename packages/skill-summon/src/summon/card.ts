@@ -131,8 +131,13 @@ export function renderSummonCard(
     }
   }
 
+  const sourceDetail = skill.savedCopy
+    ? " (the copy of its files saved in this folder, NOT the canonical ones; the live copy could not be fetched)"
+    : ranking.genericSource === undefined
+      ? ""
+      : ` (TREE_NAMED_URL; the generic map from ${displayField(ranking.genericSource)}, TREE_URL)`;
   lines.push(
-    `  Source: ${displayField(skill.source ?? ranking.source)}`,
+    `  Source: ${displayField(skill.source ?? ranking.source)}${sourceDetail}`,
     ranking.mode === "relevance-only"
       ? skill.origin === "fleet"
         ? "  Ranking: relevance only — flat fleet; no generic map or tree trust ordering"
@@ -189,11 +194,15 @@ export function renderSummonCard(
     );
   }
 
+  // GAIASKILLTREE_BASE_URL: read the way the website is, from another address (#391).
+  const otherTree = ranking.canonicalTree === false;
   const indexPrefix =
     ranking.readPath === "bundled-last-resort"
       ? "bundled last-resort snapshot (NOT live Tree) · built"
       : ranking.readPath === "persisted-cache" && isAbsolute(ranking.source)
         ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) · built`
+      : ranking.readPath === "persisted-cache" && otherTree
+        ? `saved copy of the Tree at ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) · built`
       : ranking.readPath === "persisted-cache"
         ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) · built`
         : ranking.readPath === "local-tree"
@@ -201,7 +210,9 @@ export function renderSummonCard(
           : ranking.readPath === "local-index"
             ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) · built`
           : ranking.readPath === "live-http"
-            ? "live Tree · built"
+            ? otherTree
+              ? `Tree at ${displayField(ranking.source)} (NOT the canon Tree) · built`
+              : "live Tree · built"
             : "built";
   const revisionNote = ranking.sourceRevision
     ? ` · revision ${displayField(ranking.sourceRevision)}`

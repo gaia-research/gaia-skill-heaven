@@ -31,7 +31,10 @@ type SourceEnvironment = {
 export type SkillSourceResolution = {
   source: GaiaRegistrySource;
   kind: "tree" | "fleet" | "local";
+  /** Where the skills are read from. */
   sourceUrl: string;
+  /** Only for the TREE_URL pair, when the generic map is read from another address than the skills. */
+  genericUrl?: string | undefined;
   localPath?: string | undefined;
   legacy: boolean;
 };
@@ -83,7 +86,9 @@ export function sourceNote(env: SourceEnvironment = process.env): string | undef
   const named = configuredValue(env.TREE_NAMED_URL);
   if (!generic && !named) return undefined;
   if (generic && named) {
-    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank.";
+    const [map, skills] = [redactUrlCredentials(generic), redactUrlCredentials(named)];
+    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " +
+      (map === skills ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
   }
   const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
   return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
@@ -148,7 +153,8 @@ export function resolveSkillSource(
         ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
       }),
       kind: "tree",
-      sourceUrl: legacyGeneric,
+      sourceUrl: redactUrlCredentials(legacyNamed),
+      ...(legacyGeneric === legacyNamed ? {} : { genericUrl: redactUrlCredentials(legacyGeneric) }),
       legacy: true,
     };
   }
@@ -188,6 +194,10 @@ export function treeProjectionUrls(rootUrl: string): {
     genericUrl: `${normalized}/${GENERIC_PROJECTION_PATH}`,
     namedUrl: `${normalized}/${NAMED_PROJECTION_PATH}`,
   };
+}
+
+export function redactUrlCredentials(value: string): string {
+  return value.replace(/\b(https?:\/\/)([^/?#\s]+)@/giu, "$1[REDACTED]@");
 }
 
 function configuredValue(value: string | undefined): string | undefined {

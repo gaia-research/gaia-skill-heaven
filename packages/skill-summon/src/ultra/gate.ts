@@ -30,7 +30,13 @@ export type SummonGateCard = Readonly<{
 
 export type UltraGateDecision =
   | Readonly<{ allowed: true; planned: boolean }>
-  | Readonly<{ allowed: false; code: "human-led" | "external-source" | "local-folder" | "payload-uninspectable"; reason: string }>;
+  | Readonly<{
+      allowed: false;
+      code: "human-led" | "external-source" | "local-folder" | "payload-uninspectable";
+      reason: string;
+      /** With `local-folder`: the skill is human-led as well, so the person's question says both. */
+      humanLed?: true;
+    }>;
 
 export function evaluateUltraGate(input: {
   card: SummonGateCard;
@@ -44,7 +50,13 @@ export function evaluateUltraGate(input: {
   if (requestPath === "automatic") {
     // First, because an id the plan cleared was cleared for the Tree's skill, not for a folder's (#391).
     if (card.localFolder === true && input.folderAllowed !== true) {
-      return { allowed: false, code: "local-folder", reason: `${card.skillId} comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.` };
+      const humanLed = card.lane === "human-led";
+      return {
+        allowed: false,
+        code: "local-folder",
+        reason: `${card.skillId} ${humanLed ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
+        ...(humanLed ? { humanLed } : {}),
+      };
     }
     if (card.lane === "human-led" && !input.humanLedAllowed.includes(card.skillId)) {
       return {
@@ -195,8 +207,10 @@ export function resolveGateCard(params: {
   source: string;
   canonicalTree?: boolean | undefined;
   payloadUninspectable?: string | undefined;
+  /** The files are a saved copy from a folder nothing vouches for, wherever the catalog came from (#391). */
+  savedCopy?: true | undefined;
 }): SummonGateCard {
-  const externalUnreviewedSource = isExternalUnreviewedSource(
+  const externalUnreviewedSource = params.savedCopy === true || isExternalUnreviewedSource(
     params.source,
     params.canonicalTree,
   );
@@ -208,7 +222,7 @@ export function resolveGateCard(params: {
       arbor: params.arbor,
     }),
     ...(externalUnreviewedSource ? { externalUnreviewedSource: true } : {}),
-    ...(externalUnreviewedSource && isAbsolute(params.source) ? { localFolder: true } : {}),
+    ...(externalUnreviewedSource && (params.savedCopy === true || isAbsolute(params.source)) ? { localFolder: true } : {}),
     ...(params.payloadUninspectable !== undefined
       ? { payloadUninspectable: params.payloadUninspectable }
       : {}),

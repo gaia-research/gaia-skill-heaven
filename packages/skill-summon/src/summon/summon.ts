@@ -81,7 +81,12 @@ export type SummonGateCandidate = {
    * refusal or a prompt: nothing is being delivered.
    */
   resident?: true;
+  /** With `fromPayload`: the live copy could not be fetched, and this one is from a local folder (#391). */
+  savedCopy?: true;
 };
+
+/** What the gate is told about files that are already at hand. */
+type PayloadFacts = Pick<SummonGateCandidate, "fromPayload" | "payloadUninspectable" | "resident" | "savedCopy">;
 
 export type SummonBeforeMaterializeContext = {
   preview: boolean;
@@ -273,6 +278,8 @@ export type RankingDisclosure = RankingSummary & {
   /** "committed" needed no network to rank; "fetched" reached the named source. */
   indexOrigin: "committed" | "fetched";
   source: string;
+  /** The generic map's address, when it was read from another one than the skills (the TREE_URL pair). */
+  genericSource?: string | undefined;
   readPath?: TreeReadPath | undefined;
   canonicalTree?: boolean | undefined;
   sourceRevision?: string | undefined;
@@ -353,7 +360,7 @@ type InstallContext = {
   localRepoRoot?: string | undefined;
   localSkillPaths?: ReadonlyMap<string, string> | undefined;
   /** Arbor disclosure for one candidate id. Never affects what is installed. */
-  arborFor: (skillId: string, delivery?: ArborDeliveryContext) => ArborSubjectReport;
+  arborFor: (skillId: string, delivery?: ArborDeliveryContext, savedCopy?: true) => ArborSubjectReport;
   canMaterializeSkill?:
     | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
     | undefined;
@@ -505,7 +512,12 @@ export async function summon(
   const arborFor = (
     skillId: string,
     delivery: ArborDeliveryContext = "not-materialized",
+    savedCopy?: true,
   ): ArborSubjectReport => {
+    // The records describe the canonical skill, and these files are not known to be it (#391).
+    if (savedCopy) {
+      return consumeArbor(publication, { skillId, contentSha256: null, canonicalSource: false, delivery });
+    }
     // The canonical content pin comes from the identity context, and ONLY when
     // it was pinned at the same Tree revision this corpus was built from. A hash
     // borrowed across revisions — including from a newer Arbor publication —
@@ -719,11 +731,12 @@ export async function summon(
       }
     }
 
+    const sourceNotes = [resolved.sourceNote, savedCopyNote(summoned)].filter((note) => note !== undefined);
     const outcome: SummonOutcome = {
       query: trimmedQuery,
       surface,
       source: resolved.source,
-      ...(resolved.sourceNote === undefined ? {} : { sourceNote: resolved.sourceNote }),
+      ...(sourceNotes.length === 0 ? {} : { sourceNote: sourceNotes.join(" ") }),
       summoned,
       previewed: [],
       noMatch: null,
@@ -751,6 +764,13 @@ export async function summon(
   return withMaterializationLock
     ? withMaterializationLock(executeMaterializePhase)
     : executeMaterializePhase();
+}
+
+/** Which skills were delivered from a saved copy, and from which folder (#391). */
+function savedCopyNote(summoned: readonly InstalledSkill[]): string | undefined {
+  const saved = summoned.filter((skill) => skill.savedCopy);
+  if (saved.length === 0) return undefined;
+  return `The files of ${saved.map((skill) => skill.id).join(", ")} were read from the copy saved in the folder ${saved[0]!.source} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`;
 }
 
 function disclose(
@@ -791,6 +811,10 @@ function disclose(
             ? resolved.heldAfterFailedRefresh
               ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)`
               : "the live canon Tree"
+          : resolved.readPath === "explicit-source"
+            ? resolved.genericSource === undefined
+              ? `the skills read from ${resolved.source}`
+              : `the skills read from ${resolved.source} (TREE_NAMED_URL; the generic map from ${resolved.genericSource}, TREE_URL)`
             : "the committed retrieval index";
   const stampNote =
     resolved.readPath === "bundled-last-resort"
@@ -826,6 +850,7 @@ function disclose(
     stale: isStale(index),
     indexOrigin: resolved.origin,
     source: resolved.source,
+    ...(resolved.genericSource !== undefined ? { genericSource: resolved.genericSource } : {}),
     ...(resolved.readPath !== undefined ? { readPath: resolved.readPath } : {}),
     ...(resolved.canonicalTree !== undefined ? { canonicalTree: resolved.canonicalTree } : {}),
     ...(resolved.index.sourceRevision !== undefined
@@ -980,18 +1005,14 @@ function checkMaterializeGate(
   skill: NamedSkill,
   doc: IndexedSkill | undefined,
   ctx: InstallContext,
-  fromPayload?: true,
-  payloadUninspectable?: string,
-  resident?: true,
+  facts: PayloadFacts = {},
 ): InstallOutcome | null {
   if (!ctx.canMaterializeSkill) return null;
   const check = ctx.canMaterializeSkill({
     doc,
     skill,
     arbor: ctx.arborFor(skill.id, "not-materialized"),
-    ...(fromPayload ? { fromPayload } : {}),
-    ...(payloadUninspectable !== undefined ? { payloadUninspectable } : {}),
-    ...(resident ? { resident } : {}),
+    ...facts,
   });
   if (check.allow) return null;
   return {
@@ -1009,7 +1030,7 @@ async function checkPayloadInvocation(
   doc: IndexedSkill | undefined,
   ctx: InstallContext,
   confinedRoot = payloadPath,
-  resident?: true,
+  facts: Pick<PayloadFacts, "resident" | "savedCopy"> = {},
 ): Promise<InstallOutcome | null> {
   const skillFile = path.join(payloadPath, "SKILL.md");
   let frontmatter: Record<string, string>;
@@ -1035,9 +1056,7 @@ async function checkPayloadInvocation(
     { ...skill, frontmatter },
     doc,
     ctx,
-    true,
-    uninspectable,
-    resident,
+    { fromPayload: true, ...(uninspectable === undefined ? {} : { payloadUninspectable: uninspectable }), ...facts },
   );
   if (outcome === null && uninspectable !== undefined) {
     // Fail closed even if the gate did not refuse: nothing unread is delivered.
@@ -1481,10 +1500,11 @@ async function runSingleSkillFlow(
   const resident = [...ctx.session.skills]
     .reverse()
     .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
-  if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+  // A saved copy in the session does not stand in for the live one: that is tried again (#391).
+  if (resident && !resident.savedCopy && (await isResidentPayload(ctx.session, resident.path))) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
       const payloadGate = await checkPayloadInvocation(
-        resident.path, skill, doc, ctx, ctx.session.root, true,
+        resident.path, skill, doc, ctx, ctx.session.root, { resident: true },
       );
       if (payloadGate) {
         // Already in this session from an earlier summon: not re-refused (the
@@ -1558,6 +1578,7 @@ async function runSingleSkillFlow(
   let cacheState: "cold" | "warm" = "warm";
   let cacheSource: "remote" | "payload" = "payload";
   let transientClone: string | undefined;
+  let savedCopy: true | undefined;
 
   try {
     if (!sourceSkillPath) {
@@ -1570,6 +1591,7 @@ async function runSingleSkillFlow(
       );
       const cacheDir = path.join(ctx.session.cacheRoot, cacheOwner, repoName);
       let cloneOutcome;
+      let savedPath = "";
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
         transientClone = cacheDir;
@@ -1595,26 +1617,39 @@ async function runSingleSkillFlow(
           cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
         }
       } catch (error) {
-        return {
-          ok: false,
-          installed: [],
-          suites: [],
-          reason: `Could not clone ${repoUrl}: ${errorMessage(error)}`,
-        };
+        const saved = await ctx.payloadCache.savedCopy(requestedIdentity);
+        if (saved === undefined) {
+          return {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `Could not clone ${repoUrl}: ${errorMessage(error)}`,
+          };
+        }
+        const refused = await checkPayloadInvocation(saved, skill, doc, ctx, saved, { savedCopy: true });
+        if (refused) return refused;
+        savedPath = saved;
+        savedCopy = true;
+        cacheState = "warm";
+        cacheSource = "payload";
       }
-      try {
-        const candidatePath = path.resolve(cloneOutcome.path, subpath);
-        await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
-        sourceSkillPath = candidatePath;
-      } catch (error) {
-        return {
-          ok: false,
-          installed: [],
-          suites: [],
-          reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage(error)}`,
-        };
+      if (cloneOutcome) {
+        try {
+          const candidatePath = path.resolve(cloneOutcome.path, subpath);
+          await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
+          sourceSkillPath = candidatePath;
+        } catch (error) {
+          return {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage(error)}`,
+          };
+        }
+        retainedIdentity = { repoUrl, commit: cloneOutcome.commit, subpath };
+      } else {
+        sourceSkillPath = savedPath;
       }
-      retainedIdentity = { repoUrl, commit: cloneOutcome.commit, subpath };
     }
 
     let sourceStat;
@@ -1662,6 +1697,8 @@ async function runSingleSkillFlow(
     let materializeOutcome;
     try {
       await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
+      // Files of a saved copy delivered earlier do not mix with the ones that take its place.
+      if (resident?.savedCopy) await rm(destDir, { recursive: true, force: true });
       materializeOutcome = await materializeSkillDir(sourceSkillPath, destDir);
     } catch (error) {
       return {
@@ -1697,9 +1734,10 @@ async function runSingleSkillFlow(
       cache: cacheState,
       cacheSource,
       inspectUrl: inspectUrl(githubUrl, repoUrl),
-      source: ctx.ranking.source,
+      source: savedCopy ? ctx.payloadCache.uncheckedFolder : ctx.ranking.source,
+      ...(savedCopy ? { savedCopy } : {}),
       ...(ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {}),
-      arbor: ctx.arborFor(skill.id, "delivered-unverified"),
+      arbor: ctx.arborFor(skill.id, "delivered-unverified", savedCopy),
       cloneSeconds,
       materializeSeconds: materializeOutcome.materializeSeconds,
       totalSeconds: elapsedSeconds(skillStartedAt),
@@ -2021,9 +2059,11 @@ function checkPayloadInvocationFromSnapshot(
     { ...skill, frontmatter },
     doc,
     ctx,
-    true,
-    uninspectable,
-    resident,
+    {
+      fromPayload: true,
+      ...(uninspectable === undefined ? {} : { payloadUninspectable: uninspectable }),
+      ...(resident ? { resident } : {}),
+    },
   );
   if (outcome === null && uninspectable !== undefined) {
     return { ok: false, installed: [], suites: [], reason: uninspectable };

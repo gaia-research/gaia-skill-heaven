@@ -24804,7 +24804,8 @@ function sourceNote(env = process.env) {
   const named = configuredValue(env.TREE_NAMED_URL);
   if (!generic && !named) return void 0;
   if (generic && named) {
-    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank.";
+    const [map, skills] = [redactUrlCredentials(generic), redactUrlCredentials(named)];
+    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " + (map === skills ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
   }
   const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
   return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
@@ -24860,7 +24861,8 @@ function resolveSkillSource(options = {}) {
         ...options.fetchFn ? { fetchFn: options.fetchFn } : {}
       }),
       kind: "tree",
-      sourceUrl: legacyGeneric,
+      sourceUrl: redactUrlCredentials(legacyNamed),
+      ...legacyGeneric === legacyNamed ? {} : { genericUrl: redactUrlCredentials(legacyGeneric) },
       legacy: true
     };
   }
@@ -24887,6 +24889,9 @@ function treeProjectionUrls(rootUrl) {
     genericUrl: `${normalized}/${GENERIC_PROJECTION_PATH}`,
     namedUrl: `${normalized}/${NAMED_PROJECTION_PATH}`
   };
+}
+function redactUrlCredentials(value) {
+  return value.replace(/\b(https?:\/\/)([^/?#\s]+)@/giu, "$1[REDACTED]@");
 }
 function configuredValue(value) {
   const configured = value?.trim();
@@ -25023,10 +25028,11 @@ var PayloadCache = class {
   root;
   maxBytes;
   #entriesRoot;
-  #readBack;
+  /** Set when nothing vouches for what this folder holds: a project can have chosen it (#391). */
+  uncheckedFolder;
   constructor(opts = {}) {
     this.root = opts.root ?? payloadCacheRoot();
-    this.#readBack = opts.root !== void 0 || uncheckedCacheFolder() === void 0;
+    this.uncheckedFolder = opts.root === void 0 ? uncheckedCacheFolder() : void 0;
     this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes();
     if (!Number.isFinite(this.maxBytes) || this.maxBytes < 0) {
       throw new Error(
@@ -25035,9 +25041,20 @@ var PayloadCache = class {
     }
     this.#entriesRoot = path8.join(this.root, "entries");
   }
+  /** The saved files, or undefined. An unchecked folder never answers here, so the skill is fetched. */
   async lookup(identity) {
     await this.prune();
-    if (!this.#readBack) return void 0;
+    return this.uncheckedFolder === void 0 ? this.#read(identity) : void 0;
+  }
+  /**
+   * The files an unchecked folder holds, for a skill whose live copy could not be fetched (SPEC 3.3:
+   * a summoned skill persists locally). An entry's key is checked and its files are not, so the
+   * caller must ask the gate first and name the folder.
+   */
+  async savedCopy(identity) {
+    return this.uncheckedFolder === void 0 ? void 0 : this.#read(identity);
+  }
+  async #read(identity) {
     const entryRoot = this.#entryRoot(identity);
     const payload = path8.join(entryRoot, PAYLOAD_DIR);
     try {
@@ -25929,6 +25946,7 @@ async function loadResolvedSource(resolution, requestedLabel) {
   return {
     index: indexFromSnapshot(snapshot, resolution.sourceUrl),
     source: resolution.sourceUrl,
+    ...resolution.genericUrl === void 0 ? {} : { genericSource: resolution.genericUrl },
     origin: "fetched",
     sourceKind: resolution.kind === "local" ? "unknown" : resolution.kind,
     canonicalTree: false,
@@ -25994,9 +26012,6 @@ function assertNoHttpQueryOrFragment(rawValue) {
       `Could not resolve source '${safeLabel}': source URL must not include query or fragment.`
     );
   }
-}
-function redactUrlCredentials(value) {
-  return value.replace(/\b(https?:\/\/)([^/?#\s]+)@/giu, "$1[REDACTED]@");
 }
 function canonical(value) {
   const trimmed = expandSource(value).trim();
@@ -26548,6 +26563,7 @@ var GaiaService = class {
   #maxDataAgeMs;
   #serverVersion;
   #sourceUrl;
+  #genericUrl;
   #legacySource;
   #installabilityAdapter;
   #env;
@@ -26564,6 +26580,7 @@ var GaiaService = class {
     this.#maxDataAgeMs = options.maxDataAgeMs ?? DEFAULT_MAX_DATA_AGE_MS;
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
+    this.#genericUrl = options.genericUrl;
     this.#legacySource = options.legacySource === true;
     this.#installabilityAdapter = options.installabilityAdapter;
     this.#env = options.env;
@@ -26626,9 +26643,10 @@ var GaiaService = class {
     return this.#decorateInstallability(withSourceNote({
       index: indexFromSnapshot(snapshot, sourceUrl),
       source: sourceUrl,
+      ...this.#genericUrl === void 0 ? {} : { genericSource: this.#genericUrl },
       origin: "fetched",
       sourceKind: snapshot.source.kind,
-      canonicalTree: snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
+      canonicalTree: !this.#legacySource && snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
       readPath: this.#source instanceof InMemoryGaiaRegistrySource ? "in-memory" : "explicit-source"
     }, this.#legacySource ? this.#env ?? process.env : {}));
   }
@@ -27423,11 +27441,12 @@ function errorMessage6(error2) {
 
 // packages/skill-summon/src/configured-service.ts
 function createConfiguredService(options = {}) {
-  const { source, sourceUrl, legacy } = resolveSkillSource(options);
+  const { source, sourceUrl, genericUrl, legacy } = resolveSkillSource(options);
   const value = (options.env ?? process.env).SKILL_SUMMON_INSTALLABILITY?.trim();
   const configured = value && !/^\$\{[^}]+\}$/u.test(value) ? value : void 0;
   return new GaiaService(source, {
     sourceUrl,
+    ...genericUrl === void 0 ? {} : { genericUrl },
     legacySource: legacy,
     ...options.env ? { env: options.env } : {},
     ...options.fetchFn ? { fetchFn: options.fetchFn } : {},
@@ -27489,7 +27508,13 @@ function evaluateUltraGate(input) {
   const { card, requestPath } = input;
   if (requestPath === "automatic") {
     if (card.localFolder === true && input.folderAllowed !== true) {
-      return { allowed: false, code: "local-folder", reason: `${card.skillId} comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.` };
+      const humanLed = card.lane === "human-led";
+      return {
+        allowed: false,
+        code: "local-folder",
+        reason: `${card.skillId} ${humanLed ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
+        ...humanLed ? { humanLed } : {}
+      };
     }
     if (card.lane === "human-led" && !input.humanLedAllowed.includes(card.skillId)) {
       return {
@@ -27566,7 +27591,7 @@ function isExternalUnreviewedSource(source, canonicalTree) {
   return true;
 }
 function resolveGateCard(params) {
-  const externalUnreviewedSource = isExternalUnreviewedSource(
+  const externalUnreviewedSource = params.savedCopy === true || isExternalUnreviewedSource(
     params.source,
     params.canonicalTree
   );
@@ -27578,7 +27603,7 @@ function resolveGateCard(params) {
       arbor: params.arbor
     }),
     ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {},
-    ...externalUnreviewedSource && isAbsolute3(params.source) ? { localFolder: true } : {},
+    ...externalUnreviewedSource && (params.savedCopy === true || isAbsolute3(params.source)) ? { localFolder: true } : {},
     ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {}
   });
 }
@@ -27653,10 +27678,15 @@ function askWiden(elicit, kind, what, why, skill) {
     "Anything to add? (with Change the plan)"
   );
 }
+var PICK_REASONS = {
+  "human-led": "It is a human-led skill the plan does not name.",
+  "local-folder": "It comes from a local folder, not from the canonical Skill Tree.",
+  "human-led-local-folder": "It is a human-led skill, and it comes from a local folder, not from the canonical Skill Tree."
+};
 function askPick(elicit, skill, reason) {
   return ask2(
     elicit,
-    `Use ${skill} now? ${reason === "human-led" ? "It is a human-led skill the plan does not name." : "It comes from a local folder, not from the canonical Skill Tree."}`,
+    `Use ${skill} now? ${PICK_REASONS[reason]}`,
     `Use ${skill}?`,
     { Yes: "yes", No: "no" },
     "Anything to add?"
@@ -29336,8 +29366,9 @@ function renderSummonCard(skill, ranking) {
       );
     }
   }
+  const sourceDetail = skill.savedCopy ? " (the copy of its files saved in this folder, NOT the canonical ones; the live copy could not be fetched)" : ranking.genericSource === void 0 ? "" : ` (TREE_NAMED_URL; the generic map from ${displayField(ranking.genericSource)}, TREE_URL)`;
   lines2.push(
-    `  Source: ${displayField(skill.source ?? ranking.source)}`,
+    `  Source: ${displayField(skill.source ?? ranking.source)}${sourceDetail}`,
     ranking.mode === "relevance-only" ? skill.origin === "fleet" ? "  Ranking: relevance only \u2014 flat fleet; no generic map or tree trust ordering" : ranking.readPath === "bundled-last-resort" ? "  Ranking: relevance only \u2014 bundled last-resort snapshot publishes no behavioural stamps" : "  Ranking: relevance only \u2014 the tree publishes no behavioural stamps" : `  Ranking: trust then relevance \u2014 ${displayField(ranking.trustFields.join(", "))}`
   );
   if (skill.retrieval) {
@@ -29373,7 +29404,8 @@ function renderSummonCard(skill, ranking) {
       )
     );
   }
-  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" && isAbsolute4(ranking.source) ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "local-index" ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "live-http" ? "live Tree \xB7 built" : "built";
+  const otherTree = ranking.canonicalTree === false;
+  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" && isAbsolute4(ranking.source) ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" && otherTree ? `saved copy of the Tree at ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "local-index" ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "live-http" ? otherTree ? `Tree at ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : "live Tree \xB7 built" : "built";
   const revisionNote = ranking.sourceRevision ? ` \xB7 revision ${displayField(ranking.sourceRevision)}` : "";
   lines2.push(
     `  Index: ${indexPrefix} ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}${revisionNote}`,
@@ -29588,7 +29620,10 @@ async function summon(service, session, {
     Object.keys(knownContentSha256).length,
     arborReadPath
   );
-  const arborFor = (skillId, delivery = "not-materialized") => {
+  const arborFor = (skillId, delivery = "not-materialized", savedCopy) => {
+    if (savedCopy) {
+      return consumeArbor(publication, { skillId, contentSha256: null, canonicalSource: false, delivery });
+    }
     const resolution = resolveArborIdentity(canonicalIdentity, {
       skillId,
       sourceUrl: linkById.get(skillId),
@@ -29768,11 +29803,12 @@ async function summon(service, session, {
         if (outcome2.terminal === true) break;
       }
     }
+    const sourceNotes = [resolved.sourceNote, savedCopyNote(summoned)].filter((note) => note !== void 0);
     const outcome = {
       query: trimmedQuery,
       surface,
       source: resolved.source,
-      ...resolved.sourceNote === void 0 ? {} : { sourceNote: resolved.sourceNote },
+      ...sourceNotes.length === 0 ? {} : { sourceNote: sourceNotes.join(" ") },
       summoned,
       previewed: [],
       noMatch: null,
@@ -29799,11 +29835,16 @@ async function summon(service, session, {
   };
   return withMaterializationLock ? withMaterializationLock(executeMaterializePhase) : executeMaterializePhase();
 }
+function savedCopyNote(summoned) {
+  const saved = summoned.filter((skill) => skill.savedCopy);
+  if (saved.length === 0) return void 0;
+  return `The files of ${saved.map((skill) => skill.id).join(", ")} were read from the copy saved in the folder ${saved[0].source} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`;
+}
 function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
   const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.coverage !== null && decision.coverage !== void 0 ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(decision.coverage * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
-  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "local-tree" ? `the local Tree folder ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "local-index" ? `the local index file ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "persisted-cache" && path13.isAbsolute(resolved.source) ? `the copy saved in the folder ${resolved.source} (cached ${resolved.cachedAt ?? "unknown"}; NOT the canon Tree)` : resolved.canonicalTree === false && resolved.readPath !== void 0 && TREE_READ_PATHS.has(resolved.readPath) ? "a Tree at another address than the canon Tree's" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
+  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "local-tree" ? `the local Tree folder ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "local-index" ? `the local index file ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "persisted-cache" && path13.isAbsolute(resolved.source) ? `the copy saved in the folder ${resolved.source} (cached ${resolved.cachedAt ?? "unknown"}; NOT the canon Tree)` : resolved.canonicalTree === false && resolved.readPath !== void 0 && TREE_READ_PATHS.has(resolved.readPath) ? "a Tree at another address than the canon Tree's" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : resolved.readPath === "explicit-source" ? resolved.genericSource === void 0 ? `the skills read from ${resolved.source}` : `the skills read from ${resolved.source} (TREE_NAMED_URL; the generic map from ${resolved.genericSource}, TREE_URL)` : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
   let disclosureText = `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ${stampNote} ` + installabilityNote;
   if (decisionMode === "jev") {
@@ -29829,6 +29870,7 @@ function disclose(resolved, decision, decisionMode) {
     stale: isStale(index),
     indexOrigin: resolved.origin,
     source: resolved.source,
+    ...resolved.genericSource !== void 0 ? { genericSource: resolved.genericSource } : {},
     ...resolved.readPath !== void 0 ? { readPath: resolved.readPath } : {},
     ...resolved.canonicalTree !== void 0 ? { canonicalTree: resolved.canonicalTree } : {},
     ...resolved.index.sourceRevision !== void 0 ? { sourceRevision: resolved.index.sourceRevision } : {},
@@ -29914,15 +29956,13 @@ function disclosureById(decision, query) {
     })
   );
 }
-function checkMaterializeGate(skill, doc, ctx, fromPayload, payloadUninspectable, resident) {
+function checkMaterializeGate(skill, doc, ctx, facts = {}) {
   if (!ctx.canMaterializeSkill) return null;
   const check2 = ctx.canMaterializeSkill({
     doc,
     skill,
     arbor: ctx.arborFor(skill.id, "not-materialized"),
-    ...fromPayload ? { fromPayload } : {},
-    ...payloadUninspectable !== void 0 ? { payloadUninspectable } : {},
-    ...resident ? { resident } : {}
+    ...facts
   });
   if (check2.allow) return null;
   return {
@@ -29933,7 +29973,7 @@ function checkMaterializeGate(skill, doc, ctx, fromPayload, payloadUninspectable
     ...check2.terminal === true ? { terminal: true } : {}
   };
 }
-async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath, resident) {
+async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath, facts = {}) {
   const skillFile = path13.join(payloadPath, "SKILL.md");
   let frontmatter;
   let uninspectable;
@@ -29955,9 +29995,7 @@ async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot
     { ...skill, frontmatter },
     doc,
     ctx,
-    true,
-    uninspectable,
-    resident
+    { fromPayload: true, ...uninspectable === void 0 ? {} : { payloadUninspectable: uninspectable }, ...facts }
   );
   if (outcome === null && uninspectable !== void 0) {
     return { ok: false, installed: [], suites: [], reason: uninspectable };
@@ -30262,7 +30300,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
   }
   const { repoUrl, branch, subpath } = parseGithubUrl(githubUrl);
   const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === githubUrl);
-  if (resident && await isResidentPayload(ctx.session, resident.path)) {
+  if (resident && !resident.savedCopy && await isResidentPayload(ctx.session, resident.path)) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
       const payloadGate = await checkPayloadInvocation(
         resident.path,
@@ -30270,7 +30308,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
         doc,
         ctx,
         ctx.session.root,
-        true
+        { resident: true }
       );
       if (payloadGate) {
         return {
@@ -30339,6 +30377,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
   let cacheState = "warm";
   let cacheSource = "payload";
   let transientClone;
+  let savedCopy;
   try {
     if (!sourceSkillPath) {
       cacheState = "cold";
@@ -30350,6 +30389,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       );
       const cacheDir = path13.join(ctx.session.cacheRoot, cacheOwner, repoName);
       let cloneOutcome;
+      let savedPath = "";
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
         transientClone = cacheDir;
@@ -30375,26 +30415,39 @@ async function runSingleSkillFlow(skill, ctx, mode) {
           cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
         }
       } catch (error2) {
-        return {
-          ok: false,
-          installed: [],
-          suites: [],
-          reason: `Could not clone ${repoUrl}: ${errorMessage7(error2)}`
-        };
+        const saved = await ctx.payloadCache.savedCopy(requestedIdentity);
+        if (saved === void 0) {
+          return {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `Could not clone ${repoUrl}: ${errorMessage7(error2)}`
+          };
+        }
+        const refused = await checkPayloadInvocation(saved, skill, doc, ctx, saved, { savedCopy: true });
+        if (refused) return refused;
+        savedPath = saved;
+        savedCopy = true;
+        cacheState = "warm";
+        cacheSource = "payload";
       }
-      try {
-        const candidatePath = path13.resolve(cloneOutcome.path, subpath);
-        await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
-        sourceSkillPath = candidatePath;
-      } catch (error2) {
-        return {
-          ok: false,
-          installed: [],
-          suites: [],
-          reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage7(error2)}`
-        };
+      if (cloneOutcome) {
+        try {
+          const candidatePath = path13.resolve(cloneOutcome.path, subpath);
+          await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
+          sourceSkillPath = candidatePath;
+        } catch (error2) {
+          return {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage7(error2)}`
+          };
+        }
+        retainedIdentity = { repoUrl, commit: cloneOutcome.commit, subpath };
+      } else {
+        sourceSkillPath = savedPath;
       }
-      retainedIdentity = { repoUrl, commit: cloneOutcome.commit, subpath };
     }
     let sourceStat;
     try {
@@ -30437,6 +30490,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
     let materializeOutcome;
     try {
       await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
+      if (resident?.savedCopy) await rm8(destDir, { recursive: true, force: true });
       materializeOutcome = await materializeSkillDir(sourceSkillPath, destDir);
     } catch (error2) {
       return {
@@ -30468,9 +30522,10 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       cache: cacheState,
       cacheSource,
       inspectUrl: inspectUrl(githubUrl, repoUrl),
-      source: ctx.ranking.source,
+      source: savedCopy ? ctx.payloadCache.uncheckedFolder : ctx.ranking.source,
+      ...savedCopy ? { savedCopy } : {},
       ...ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {},
-      arbor: ctx.arborFor(skill.id, "delivered-unverified"),
+      arbor: ctx.arborFor(skill.id, "delivered-unverified", savedCopy),
       cloneSeconds,
       materializeSeconds: materializeOutcome.materializeSeconds,
       totalSeconds: elapsedSeconds(skillStartedAt)
@@ -30742,9 +30797,11 @@ function checkPayloadInvocationFromSnapshot(snapshot, skill, doc, ctx, resident)
     { ...skill, frontmatter },
     doc,
     ctx,
-    true,
-    uninspectable,
-    resident
+    {
+      fromPayload: true,
+      ...uninspectable === void 0 ? {} : { payloadUninspectable: uninspectable },
+      ...resident ? { resident } : {}
+    }
   );
   if (outcome === null && uninspectable !== void 0) {
     return { ok: false, installed: [], suites: [], reason: uninspectable };
@@ -34523,6 +34580,7 @@ var summonOutputSchema = external_exports.object({
     stale: external_exports.boolean(),
     indexOrigin: external_exports.enum(["committed", "fetched"]),
     source: external_exports.string(),
+    genericSource: external_exports.string().optional(),
     readPath: external_exports.enum([
       "live-http",
       "local-tree",
@@ -34846,7 +34904,8 @@ function createSkillSummonMcpServer({
               arbor: candidate.arbor,
               source: tx.source,
               canonicalTree: tx.canonicalTree,
-              ...candidate.payloadUninspectable !== void 0 ? { payloadUninspectable: candidate.payloadUninspectable } : {}
+              ...candidate.payloadUninspectable !== void 0 ? { payloadUninspectable: candidate.payloadUninspectable } : {},
+              ...candidate.savedCopy === true ? { savedCopy: true } : {}
             });
             let decision2 = evaluateUltraGate({
               card,
@@ -34862,8 +34921,11 @@ function createSkillSummonMcpServer({
                 reason: `${skillId} is human-led, and this session's campaign record cannot be read, so nothing can clear it. The person can end the session and start a new campaign.`
               };
             }
+            if (candidate.savedCopy === true && decision2.code === "local-folder") {
+              decision2 = { ...decision2, reason: `The live copy could not be fetched, and the saved one of ${decision2.reason}` };
+            }
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
-              tx.refused = { skillId, reason: decision2.reason, code: decision2.code };
+              tx.refused = { skillId, reason: decision2.reason, code: decision2.code, ...decision2.humanLed ? { humanLed: true } : {} };
             }
             return { allow: false, reason: decision2.reason, ...isPrimary && candidate.fromPayload === true ? { terminal: true } : {} };
           };
@@ -34923,7 +34985,7 @@ function createSkillSummonMcpServer({
         const refusedCode = attempt.refused?.code;
         if (attempt.refused !== null && (refusedCode === "human-led" || refusedCode === "local-folder") && !attempt.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
           const skillId = attempt.refused.skillId;
-          const form = await askPick(effectiveElicit, skillId, refusedCode);
+          const form = await askPick(effectiveElicit, skillId, refusedCode === "local-folder" && attempt.refused.humanLed ? "human-led-local-folder" : refusedCode);
           if (form.answer === "yes") {
             const picked = refusedCode === "local-folder" || (await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() })).ok;
             if (picked) attempt = await runGated(skillId);

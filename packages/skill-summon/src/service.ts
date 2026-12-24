@@ -130,6 +130,8 @@ export type GaiaServiceOptions = {
    * build from whatever this source returns".
    */
   sourceUrl?: string | undefined;
+  /** The generic map's address, when the TREE_URL pair reads it from another one than the skills. */
+  genericUrl?: string | undefined;
   legacySource?: boolean | undefined;
   /**
    * Optional Tree installability projection. Never fetched unless supplied.
@@ -165,6 +167,7 @@ export class GaiaService {
   readonly #maxDataAgeMs: number;
   readonly #serverVersion: string;
   readonly #sourceUrl: string | undefined;
+  readonly #genericUrl: string | undefined;
   readonly #legacySource: boolean;
   readonly #installabilityAdapter:
     | Pick<GaiaInstallabilityAdapter, "apply">
@@ -184,6 +187,7 @@ export class GaiaService {
     this.#maxDataAgeMs = options.maxDataAgeMs ?? DEFAULT_MAX_DATA_AGE_MS;
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
+    this.#genericUrl = options.genericUrl;
     this.#legacySource = options.legacySource === true;
     this.#installabilityAdapter = options.installabilityAdapter;
     this.#env = options.env;
@@ -260,10 +264,11 @@ export class GaiaService {
     return this.#decorateInstallability(withSourceNote({
       index: indexFromSnapshot(snapshot, sourceUrl),
       source: sourceUrl,
+      ...(this.#genericUrl === undefined ? {} : { genericSource: this.#genericUrl }),
       origin: "fetched",
       sourceKind: snapshot.source.kind,
       canonicalTree:
-        snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
+        !this.#legacySource && snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
       readPath:
         this.#source instanceof InMemoryGaiaRegistrySource
           ? "in-memory"

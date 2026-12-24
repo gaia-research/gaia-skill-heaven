@@ -172,14 +172,16 @@ describe("skill-summon-mcp stdio executable", () => {
       client = new Client({ name: "stdio-test", version: "1.0.0" });
       await client.connect(transport);
       const call = async (args: object) =>
-        (await client!.callTool({ name: "summon", arguments: { query: "automated testing", preview: true, ...args } })).structuredContent as { source: string; sourceNote?: string };
+        (await client!.callTool({ name: "summon", arguments: { query: "automated testing", preview: true, ...args } })).structuredContent as { source: string; sourceNote?: string; ranking: object };
       return { call, log: () => log };
     };
 
     const whole = await start({ TREE_URL: `${baseUrl}/generic.json`, TREE_NAMED_URL: `${baseUrl}/named.json` });
     const chosen = await whole.call({});
-    expect(chosen.source).toBe(`${baseUrl}/generic.json`);
+    expect(chosen.source).toBe(`${baseUrl}/named.json`);
+    expect(chosen.ranking).toMatchObject({ genericSource: `${baseUrl}/generic.json`, canonicalTree: false });
     expect(chosen.sourceNote).toContain("TREE_URL and TREE_NAMED_URL in the environment chose this source");
+    expect(chosen.sourceNote).toContain(`Skills are read from ${baseUrl}/named.json (TREE_NAMED_URL), the generic map from ${baseUrl}/generic.json (TREE_URL).`);
     expect(whole.log().split(chosen.sourceNote!)).toHaveLength(2);
     // A source named in the call was not chosen by the pair.
     expect((await whole.call({ source: "https://gaiaskilltree.com" })).sourceNote ?? "").not.toContain("TREE_URL");

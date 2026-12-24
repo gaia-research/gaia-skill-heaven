@@ -50,7 +50,7 @@ describe("the address each program's summon server reads", () => {
       return [address(env), sourceNote(env)];
     };
     for (const blank of ["", " "]) {
-      expect(start(blank, { ...TREE, SKILL_SOURCE: PERSON })).toEqual([TREE_URL, expect.stringMatching(/^TREE_URL and TREE_NAMED_URL .* chose this source/)]);
+      expect(start(blank, { ...TREE, SKILL_SOURCE: PERSON })).toEqual([TREE_NAMED_URL, expect.stringMatching(/^TREE_URL and TREE_NAMED_URL .* chose this source.*b\.json \(TREE_NAMED_URL\).*a\.json \(TREE_URL\)/)]);
       expect(start(blank, { TREE_URL })).toEqual([DEFAULT_SKILL_SOURCE, expect.stringMatching(/^TREE_URL is set without TREE_NAMED_URL, so it was ignored/)]);
       expect(start(blank, { TREE_NAMED_URL, TREE_URL: " " })).toEqual([DEFAULT_SKILL_SOURCE, expect.stringMatching(/^TREE_NAMED_URL is set without TREE_URL, so it was ignored/)]);
       expect(start(blank, {})).toEqual([DEFAULT_SKILL_SOURCE, undefined]);
@@ -60,7 +60,7 @@ describe("the address each program's summon server reads", () => {
 
   it("without a setting only the person can set the pair, and half of it stops the server", () => {
     for (const setting of [{}, { SKILL_SOURCE_SETTING: "${user_config.skill_url}" }] as Env[]) {
-      expect([address({ ...TREE, ...setting }), sourceNote({ ...TREE, ...setting })]).toEqual([TREE.TREE_URL, undefined]);
+      expect([address({ ...TREE, ...setting }), sourceNote({ ...TREE, ...setting })]).toEqual([TREE.TREE_NAMED_URL, undefined]);
       for (const [name, value] of Object.entries(TREE)) expect(() => address({ [name]: value, ...setting })).toThrow(/must be configured together/);
     }
   });
@@ -79,7 +79,7 @@ describe("the address each program's summon server reads", () => {
   it("Grok leaves the placeholder, so the person's variable decides", () => {
     const { env } = declared(".mcp.json");
     for (const held of environments) expect(address({ ...held, ...env }), JSON.stringify(held)).toBe(variableOr(held, DEFAULT_SKILL_SOURCE));
-    expect(address({ ...TREE, ...env })).toBe(TREE.TREE_URL);
+    expect(address({ ...TREE, ...env })).toBe(TREE.TREE_NAMED_URL);
   });
 
   it("Codex passes on the person's variables, and nothing there or in mcp.json hides them", () => {
@@ -87,7 +87,7 @@ describe("the address each program's summon server reads", () => {
     const { env_vars: names, env } = declared(".codex.mcp.json");
     const passed = (held: Env) => ({ ...Object.fromEntries(Object.entries(held).filter(([key]) => names.includes(key))), ...declared("mcp.json").env, ...env });
     for (const held of environments) expect(address(passed(held)), JSON.stringify(held)).toBe(variableOr(held, DEFAULT_SKILL_SOURCE));
-    expect(address(passed(TREE))).toBe(TREE.TREE_URL);
+    expect(address(passed(TREE))).toBe(TREE.TREE_NAMED_URL);
   });
 
   it("Hermes passes on only mcp.json's own values, so the address is the default", () => {

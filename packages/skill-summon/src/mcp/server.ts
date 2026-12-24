@@ -141,6 +141,7 @@ const summonOutputSchema = z.object({
     stale: z.boolean(),
     indexOrigin: z.enum(["committed", "fetched"]),
     source: z.string(),
+    genericSource: z.string().optional(),
     readPath: z
       .enum([
         "live-http",
@@ -534,7 +535,7 @@ export function createSkillSummonMcpServer({
             : undefined);
 
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
-        type Refusal = { skillId: string; reason: string; code: string };
+        type Refusal = { skillId: string; reason: string; code: string; humanLed?: true };
         const runGated = async (confirmedSkillId: string | null) => {
           const tx: {
             state: UltraState | null;
@@ -562,6 +563,7 @@ export function createSkillSummonMcpServer({
               source: tx.source,
               canonicalTree: tx.canonicalTree,
               ...(candidate.payloadUninspectable !== undefined ? { payloadUninspectable: candidate.payloadUninspectable } : {}),
+              ...(candidate.savedCopy === true ? { savedCopy: true } : {}),
             });
             let decision = evaluateUltraGate({
               card,
@@ -577,9 +579,12 @@ export function createSkillSummonMcpServer({
                 reason: `${skillId} is human-led, and this session's campaign record cannot be read, so nothing can clear it. The person can end the session and start a new campaign.`,
               };
             }
+            if (candidate.savedCopy === true && decision.code === "local-folder") {
+              decision = { ...decision, reason: `The live copy could not be fetched, and the saved one of ${decision.reason}` };
+            }
             // A copy already in the session is evaluated but never reported: nothing is delivered.
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
-              tx.refused = { skillId, reason: decision.reason, code: decision.code };
+              tx.refused = { skillId, reason: decision.reason, code: decision.code, ...(decision.humanLed ? { humanLed: true } : {}) };
             }
             return { allow: false, reason: decision.reason, ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}) };
           };
@@ -661,7 +666,7 @@ export function createSkillSummonMcpServer({
           effectiveElicit !== undefined
         ) {
           const skillId = attempt.refused.skillId;
-          const form = await askPick(effectiveElicit, skillId, refusedCode);
+          const form = await askPick(effectiveElicit, skillId, refusedCode === "local-folder" && attempt.refused.humanLed ? "human-led-local-folder" : refusedCode);
           if (form.answer === "yes") {
             // A pick clears the id for the whole campaign, so it is recorded only for a human-led
             // skill: an answer about a folder's skill holds for this one summon.

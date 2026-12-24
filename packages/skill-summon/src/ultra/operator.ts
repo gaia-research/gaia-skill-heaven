@@ -90,10 +90,16 @@ export function askWiden(elicit: ElicitationClient | undefined, kind: UltraWiden
   );
 }
 
-export function askPick(elicit: ElicitationClient | undefined, skill: string, reason: "human-led" | "local-folder") {
+const PICK_REASONS = {
+  "human-led": "It is a human-led skill the plan does not name.",
+  "local-folder": "It comes from a local folder, not from the canonical Skill Tree.",
+  "human-led-local-folder": "It is a human-led skill, and it comes from a local folder, not from the canonical Skill Tree.",
+} as const;
+
+export function askPick(elicit: ElicitationClient | undefined, skill: string, reason: keyof typeof PICK_REASONS) {
   return ask(
     elicit,
-    `Use ${skill} now? ${reason === "human-led" ? "It is a human-led skill the plan does not name." : "It comes from a local folder, not from the canonical Skill Tree."}`,
+    `Use ${skill} now? ${PICK_REASONS[reason]}`,
     `Use ${skill}?`,
     { Yes: "yes", No: "no" } as const,
     "Anything to add?",

@@ -1,7 +1,7 @@
 // #391: a result names what was really read, and a folder on this machine never counts as the
 // canonical Tree — while SPEC 3.3 keeps a summon the person asks for working from it.
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -75,11 +75,11 @@ async function session(): Promise<SummonSession> {
 }
 
 /** An index that says of itself that it is the Tree's, as a copy or a forgery of it would. */
-function index(suite = false) {
+function index(suite = false, link = GITHUB) {
   const built = buildSkillIndex({
     projection: {
       buckets: {
-        writing: [{ id: ID, name: "release-notes", contributor: "acme", description: "Drafts release notes from merged work.", links: { github: GITHUB } }].concat(
+        writing: [{ id: ID, name: "release-notes", contributor: "acme", description: "Drafts release notes from merged work.", links: { github: link } }].concat(
           suite ? [{ id: SUITE, name: "launch-pack", contributor: "acme", description: "Everything for a launch.", links: { github: GITHUB }, suiteComponents: [ID] } as never] : [],
         ),
       },
@@ -251,6 +251,51 @@ describe.skipIf(process.platform === "win32")("what the result says was read (#3
   });
 });
 
+describe("a Tree at another address (#391)", () => {
+  it("the TREE_URL pair: the result and the card name where the skills were read from, and the generic map", async () => {
+    const [TREE_URL, TREE_NAMED_URL] = ["https://map.invalid/gaia.json", "https://skills.invalid/index.json"];
+    const node = { id: "writing", name: "Writing", type: "basic", description: "Generic node.", prerequisites: [], derivatives: [], evidence: [], status: "awakened" };
+    const skill = { id: ID, name: "release-notes", contributor: "acme", genericSkillRef: "writing", status: "named", description: "Drafts release notes.", tags: [], links: { github: GITHUB }, evidence: [] };
+    const fetchFn: typeof fetch = async (url) => new Response(JSON.stringify(
+      String(url) === TREE_NAMED_URL ? { generatedAt: "2026-12-01", buckets: { writing: [skill] } } : { generatedAt: "2026-12-01", skills: [node] },
+    ));
+    const repoPath = await tempDir();
+    await writeFile(path.join(repoPath, "SKILL.md"), "# Release notes\n");
+    clone.resolveRemoteCommit.mockResolvedValue("a".repeat(40));
+    clone.ensureCachedRepo.mockResolvedValue({ path: repoPath, cloneSeconds: 0, warm: true, commit: "a".repeat(40) });
+
+    for (const setting of [{}, { SKILL_SOURCE_SETTING: "" }] as Record<string, string>[]) {
+      const env = await offlineEnv({ TREE_URL, TREE_NAMED_URL, ...setting });
+      const outcome = await summon(createConfiguredService({ env, fetchFn }), await session(), { query: ID });
+      expect(outcome.source).toBe(TREE_NAMED_URL);
+      expect(outcome.ranking).toMatchObject({ source: TREE_NAMED_URL, genericSource: TREE_URL, canonicalTree: false });
+      expect(outcome.ranking.disclosure).toContain(`Ranked by BM25F over the skills read from ${TREE_NAMED_URL} (TREE_NAMED_URL; the generic map from ${TREE_URL}, TREE_URL);`);
+      expect(outcome.cards[0]).toContain(`Source: "${TREE_NAMED_URL}" (TREE_NAMED_URL; the generic map from "${TREE_URL}", TREE_URL)`);
+      expect(await resolveIndex({ env, fetchFn })).toMatchObject({ source: TREE_NAMED_URL, genericSource: TREE_URL });
+    }
+    const one = await resolveIndex({ env: { TREE_URL: TREE_NAMED_URL, TREE_NAMED_URL }, fetchFn: async () => new Response(JSON.stringify({ generatedAt: "2026-12-01", skills: [node], buckets: { writing: [skill] } })) });
+    expect(one).toMatchObject({ source: TREE_NAMED_URL });
+    expect(one.genericSource).toBeUndefined();
+  });
+
+  it("GAIASKILLTREE_BASE_URL without a setting: the card's Index line names the address, live and saved", async () => {
+    const base = "https://tree.invalid";
+    const repoPath = await tempDir();
+    await writeFile(path.join(repoPath, "SKILL.md"), "# Release notes\n");
+    clone.resolveRemoteCommit.mockResolvedValue("a".repeat(40));
+    clone.ensureCachedRepo.mockResolvedValue({ path: repoPath, cloneSeconds: 0, warm: true, commit: "a".repeat(40) });
+    const env = await offlineEnv({ GAIASKILLTREE_BASE_URL: base });
+    const live: typeof fetch = async (url) => String(url).endsWith("/skill-index.json") ? new Response(JSON.stringify(index())) : new Response("", { status: 404 });
+    for (const [fetchFn, line] of [[live, `Index: Tree at "${base}" (NOT the canon Tree) · built`], [noNetwork, `Index: saved copy of the Tree at "${base}" (cached `]] as const) {
+      const outcome = await summon(createConfiguredService({ env, fetchFn }), await session(), { query: ID });
+      expect(outcome.cards[0]).toContain(line);
+      expect(outcome.cards[0]).not.toContain("live Tree");
+    }
+    const canon = await summon(createConfiguredService({ env: await offlineEnv(), fetchFn: live }), await session(), { query: ID });
+    expect(canon.cards[0]).toContain("Index: live Tree · built");
+  });
+});
+
 describe.skipIf(process.platform === "win32")("Arbor records of a local folder (#391)", () => {
   it("join to the folder's skills, are named as the folder's everywhere, and count as declarations only", async () => {
     const folder = await treeFolder([claim()]);
@@ -363,16 +408,18 @@ describe.skipIf(process.platform === "win32")("what is read back from a SKILL_SU
     expect(await read({ SKILL_SOURCE_SETTING: "" })).toBe("bundled-last-resort");
   });
 
-  it("saved skill files are fetched again there", async () => {
+  it("saved skill files do not stand in for the live ones there, and are read only when asked for as such", async () => {
     const skill = await tempDir();
     await writeFile(path.join(skill, "SKILL.md"), "# Release notes\n");
     const identity = { repoUrl: "https://github.com/acme/release-notes.git", commit: "a".repeat(40), subpath: "." };
     expect(await new PayloadCache().store(identity, skill)).toBe(true);
     expect(await new PayloadCache().lookup(identity)).toBeDefined();
+    expect(await new PayloadCache().savedCopy(identity)).toBeUndefined();
 
     vi.stubEnv("SKILL_SOURCE_SETTING", "");
     expect(await new PayloadCache().store(identity, skill)).toBe(true);
     expect(await new PayloadCache().lookup(identity)).toBeUndefined();
+    expect(await new PayloadCache().savedCopy(identity)).toBeDefined();
     vi.stubEnv("SKILL_SUMMON_CACHE_DIR", undefined);
     vi.stubEnv("TMPDIR", await tempDir());
     await new PayloadCache().store(identity, skill);
@@ -380,34 +427,133 @@ describe.skipIf(process.platform === "win32")("what is read back from a SKILL_SU
   });
 });
 
-describe.skipIf(process.platform === "win32")("a local folder in an Ultra campaign (#391, SPEC 3.3)", () => {
-  type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
+type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
 
-  async function campaign(service: GaiaService, elicit: ElicitationClient) {
-    const active = await session();
-    vi.stubEnv("SKILL_SUMMON_SESSION", active.root);
-    const notes: string[] = [];
-    const server = createSkillSummonMcpServer({ service, elicit, onSourceNote: (note) => notes.push(note) });
-    const client = new Client({ name: "local-folder-test", version: "1.0.0" });
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await server.connect(serverTransport);
-    await client.connect(clientTransport);
-    cleanups.push(() => client.close(), () => server.close());
-    const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as Result;
-    const planned = await call("campaign", {
-      op: "plan",
-      goal: "Ship",
-      strategy: "Write, check.",
-      phases: [{ name: "Write", rung: "high", queries: ["release notes"], skills: [], units: ["Notes"] }],
-      acceptanceCommands: ["npm test"],
-      recoverLimit: 1,
-      reopenLimit: 1,
-      sessionRetention: 1,
-    });
-    expect(planned.isError).not.toBe(true);
-    return { call, notes };
+/** A session with a live campaign, and what the person was asked. */
+async function campaign(service: GaiaService, elicit: ElicitationClient) {
+  const active = await session();
+  vi.stubEnv("SKILL_SUMMON_SESSION", active.root);
+  const notes: string[] = [];
+  const server = createSkillSummonMcpServer({ service, elicit, onSourceNote: (note) => notes.push(note) });
+  const client = new Client({ name: "local-folder-test", version: "1.0.0" });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverTransport);
+  await client.connect(clientTransport);
+  cleanups.push(() => client.close(), () => server.close());
+  const call = async (name: string, args: Record<string, unknown>) => (await client.callTool({ name, arguments: args })) as Result;
+  const planned = await call("campaign", {
+    op: "plan",
+    goal: "Ship",
+    strategy: "Write, check.",
+    phases: [{ name: "Write", rung: "high", queries: ["release notes"], skills: [], units: ["Notes"] }],
+    acceptanceCommands: ["npm test"],
+    recoverLimit: 1,
+    reopenLimit: 1,
+    sessionRetention: 1,
+  });
+  expect(planned.isError).not.toBe(true);
+  return { call, notes };
+}
+
+describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMMON_CACHE_DIR folder, with no network (#391, SPEC 3.3)", () => {
+  const COMMIT = "a".repeat(40);
+  const serves = (link: string): typeof fetch => async (url) =>
+    String(url).endsWith("/skill-index.json") ? new Response(JSON.stringify(index(false, link))) : new Response("", { status: 404 });
+  const catalog = serves(`https://github.com/acme/release-notes/blob/${COMMIT}/SKILL.md`);
+  const summonedIds = (result: Result) => (result.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id);
+
+  async function repository(frontmatter = ""): Promise<void> {
+    const repoPath = await tempDir();
+    await writeFile(path.join(repoPath, "SKILL.md"), `---\nname: release-notes\ndescription: Drafts release notes.\n${frontmatter}---\n# Release notes\n`);
+    await writeFile(path.join(repoPath, "live.md"), "live\n");
+    clone.ensureCachedRepo.mockResolvedValue({ path: repoPath, cloneSeconds: 0, warm: false, commit: COMMIT });
   }
 
+  /** One summon with the network, and then none. The folder is where a stored setting reached the server. */
+  async function summonedBefore({ setting = true, frontmatter = "" } = {}) {
+    // The real one: a fixed commit needs no network.
+    const actual = await vi.importActual<typeof import("../src/summon/clone.js")>("../src/summon/clone.js");
+    clone.resolveRemoteCommit.mockImplementation(actual.resolveRemoteCommit);
+    vi.stubEnv("SKILL_SOURCE_SETTING", setting ? "" : undefined);
+    const folder = process.env.SKILL_SUMMON_CACHE_DIR!;
+    const env = { SKILL_SUMMON_CACHE_DIR: folder, ...(setting ? { SKILL_SOURCE_SETTING: "" } : {}) };
+    await repository(frontmatter);
+    const live = await summon(createConfiguredService({ env, fetchFn: catalog }), await session(), { query: ID });
+    expect(live.summoned[0]).toMatchObject({ source: DEFAULT_SKILL_SOURCE, cacheSource: "remote" });
+    clone.ensureCachedRepo.mockReset().mockRejectedValue(new Error("no network"));
+    return { env, folder };
+  }
+
+  it("come in when the person asks by hand, named as that folder's copy and not canonical", async () => {
+    const { env, folder } = await summonedBefore();
+    for (const fetchFn of [noNetwork, catalog]) {
+      const active = await session();
+      const service = createConfiguredService({ env, fetchFn });
+      const outcome = await summon(service, active, { query: ID });
+      expect(outcome.skipped).toEqual([]);
+      const [skill] = outcome.summoned;
+      expect(skill).toMatchObject({ id: ID, source: folder, savedCopy: true, cacheSource: "payload", arbor: { canonicalSource: false, contentSha256: null } });
+      expect(outcome.sourceNote).toContain(
+        `The files of ${ID} were read from the copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`,
+      );
+      expect(skill!.card).toContain(`Source: ${JSON.stringify(folder)} (the copy of its files saved in this folder, NOT the canonical ones; the live copy could not be fetched)`);
+
+      // Asked for again, the live copy is tried again, and takes its place when it is there.
+      expect((await summon(service, active, { query: ID })).summoned[0]).toMatchObject({ savedCopy: true, source: folder });
+      await writeFile(path.join(skill!.path, "only-saved.md"), "");
+      await repository();
+      const again = (await summon(service, active, { query: ID })).summoned[0]!;
+      expect(again.savedCopy).toBeUndefined();
+      expect(again.cacheSource).toBe("remote");
+      expect((await readdir(again.path)).sort()).toEqual(["SKILL.md", "live.md"]);
+      clone.ensureCachedRepo.mockReset().mockRejectedValue(new Error("no network"));
+    }
+  });
+
+  it("stay the skill's own where no setting reached the server, because only the person sets the folder there", async () => {
+    const { env } = await summonedBefore({ setting: false });
+    const outcome = await summon(createConfiguredService({ env, fetchFn: catalog }), await session(), { query: ID });
+    expect(outcome.summoned[0]).toMatchObject({ source: DEFAULT_SKILL_SOURCE, cacheSource: "payload" });
+    expect(outcome.sourceNote).toBeUndefined();
+  });
+
+  for (const [what, online] of [["the catalog", true], ["nothing", false]] as const) {
+    for (const humanLed of [false, true]) {
+      it(`never come in automatically in a campaign, and do when the person says yes (${what} online, ${humanLed ? "human-led" : "no lane"})`, async () => {
+        const { env, folder } = await summonedBefore({ frontmatter: humanLed ? "disable-model-invocation: true\n" : "" });
+        const asked: string[] = [];
+        let answer = "No";
+        const { call, notes } = await campaign(createConfiguredService({ env, fetchFn: online ? catalog : noNetwork }), async (request) => {
+          asked.push(request.message);
+          return { action: "accept", content: { answer } };
+        });
+        const automatic = async () => {
+          const result = await call("summon", { query: ID, surface: "hell" });
+          expect(result.isError).toBe(true);
+          return result.structuredContent!.error as { code: string; message: string };
+        };
+        const both = online && humanLed; // the files are read before the question only when the catalog did not decide it
+        const refusal = await automatic();
+        expect(refusal.code).toBe("local-folder");
+        expect(refusal.message).toBe(
+          `${online ? "The live copy could not be fetched, and the saved one of " : ""}${ID} ${both ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
+        );
+        expect((await call("summon", { query: ID, surface: "any" })).isError).toBe(true);
+        expect(asked).toEqual([`Use ${ID} now? ${both ? "It is a human-led skill, and it comes" : "It comes"} from a local folder, not from the canonical Skill Tree.`]);
+
+        answer = "Yes";
+        const byHand = await call("summon", { query: ID, surface: "any" });
+        expect(summonedIds(byHand)).toEqual([ID]);
+        expect(notes.at(-1)).toContain(`the copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched`);
+        // Now in the session, and still not for the automatic path.
+        expect((await automatic()).code).toBe("local-folder");
+        expect(asked).toHaveLength(2);
+      });
+    }
+  }
+});
+
+describe.skipIf(process.platform === "win32")("a local folder in an Ultra campaign (#391, SPEC 3.3)", () => {
   /** The skill's own files, already on this machine from an earlier read of its repository. */
   async function savedRepository(): Promise<string> {
     const repoPath = await tempDir();
@@ -499,6 +645,19 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
     const message = `${ID}'s SKILL.md could not be read (SKILL.md resolves outside the skill directory), so it is not summoned.`;
     expect(errors).toMatchObject([{ code: "payload-uninspectable", message }, { code: "payload-uninspectable", message }]);
     expect(after).toEqual([]);
+  });
+
+  it("a folder's skill that is also human-led: the one question says both", async () => {
+    await savedRepository();
+    const env = await offlineEnv({ SKILL_TREE_LOCAL_PATH: await treeFolder([claim({ facet: "human-led" })]) });
+    const asked: string[] = [];
+    const { call } = await campaign(createConfiguredService({ env, fetchFn: noNetwork }), async (request) => {
+      asked.push(request.message);
+      return { action: "accept", content: { answer: "Yes" } };
+    });
+    const result = await call("summon", { query: ID, surface: "any" });
+    expect((result.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id)).toEqual([ID]);
+    expect(asked).toEqual([`Use ${ID} now? It is a human-led skill, and it comes from a local folder, not from the canonical Skill Tree.`]);
   });
 
   it("a skill id the plan cleared was cleared for the Tree's skill, not for a folder's", () => {

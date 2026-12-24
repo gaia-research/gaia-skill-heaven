@@ -16,6 +16,7 @@ import { flattenNamedSkills, type GaiaRegistrySnapshot, type NamedSkill } from "
 import {
   configuredSkillSource,
   DEFAULT_SKILL_SOURCE,
+  redactUrlCredentials,
   resolveTreeBaseUrl,
   resolveSkillSource,
   settingPassed,
@@ -148,6 +149,8 @@ export type ResolvedIndex = {
   index: SkillIndex;
   /** Where these candidates came from, echoed on every card (SPEC §5.4). */
   source: string;
+  /** The generic map's address, when it was read from another one than the skills (the TREE_URL pair). */
+  genericSource?: string | undefined;
   /** Why this source was read, when it was not simply the configured one answering (#391). */
   sourceNote?: string | undefined;
   /** "committed" needed no network; "fetched" reached the named source. */
@@ -566,6 +569,7 @@ async function loadResolvedSource(
   return {
     index: indexFromSnapshot(snapshot, resolution.sourceUrl),
     source: resolution.sourceUrl,
+    ...(resolution.genericUrl === undefined ? {} : { genericSource: resolution.genericUrl }),
     origin: "fetched",
     sourceKind: resolution.kind === "local" ? "unknown" : resolution.kind,
     canonicalTree: false,
@@ -644,10 +648,6 @@ function assertNoHttpQueryOrFragment(rawValue: string): void {
       `Could not resolve source '${safeLabel}': source URL must not include query or fragment.`,
     );
   }
-}
-
-function redactUrlCredentials(value: string): string {
-  return value.replace(/\b(https?:\/\/)([^/?#\s]+)@/giu, "$1[REDACTED]@");
 }
 
 function canonical(value: string): string {

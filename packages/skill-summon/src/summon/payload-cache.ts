@@ -44,12 +44,12 @@ export class PayloadCache {
   readonly root: string;
   readonly maxBytes: number;
   readonly #entriesRoot: string;
-  readonly #readBack: boolean;
+  /** Set when nothing vouches for what this folder holds: a project can have chosen it (#391). */
+  readonly uncheckedFolder: string | undefined;
 
   constructor(opts: PayloadCacheOptions = {}) {
     this.root = opts.root ?? payloadCacheRoot();
-    // An entry's key is checked, its files are not, so there the skill is fetched again (#391).
-    this.#readBack = opts.root !== undefined || uncheckedCacheFolder() === undefined;
+    this.uncheckedFolder = opts.root === undefined ? uncheckedCacheFolder() : undefined;
     this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes();
     if (!Number.isFinite(this.maxBytes) || this.maxBytes < 0) {
       throw new Error(
@@ -59,9 +59,22 @@ export class PayloadCache {
     this.#entriesRoot = path.join(this.root, "entries");
   }
 
+  /** The saved files, or undefined. An unchecked folder never answers here, so the skill is fetched. */
   async lookup(identity: PayloadIdentity): Promise<string | undefined> {
     await this.prune();
-    if (!this.#readBack) return undefined;
+    return this.uncheckedFolder === undefined ? this.#read(identity) : undefined;
+  }
+
+  /**
+   * The files an unchecked folder holds, for a skill whose live copy could not be fetched (SPEC 3.3:
+   * a summoned skill persists locally). An entry's key is checked and its files are not, so the
+   * caller must ask the gate first and name the folder.
+   */
+  async savedCopy(identity: PayloadIdentity): Promise<string | undefined> {
+    return this.uncheckedFolder === undefined ? undefined : this.#read(identity);
+  }
+
+  async #read(identity: PayloadIdentity): Promise<string | undefined> {
     const entryRoot = this.#entryRoot(identity);
     const payload = path.join(entryRoot, PAYLOAD_DIR);
     try {
