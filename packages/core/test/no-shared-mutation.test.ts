@@ -241,7 +241,8 @@ describe("KC5 dynamic: before/after fixture diff across every posture and every 
             // subst() only rewrites the literal string "$HOME"; passing the resolved
             // path here means materialize() never falls back to the process's real
             // homedir() no matter what harness/posture is exercised.
-            ...(posture === "product-floor" ? { doorPluginDir: doorDir } : {}),
+            // Hermes has no session-only route for the plugin, and agy only with its own HOME (#375).
+            ...(posture === "product-floor" && harness !== "hermes" ? { doorPluginDir: doorDir, isolateHome: harness === "agy" } : {}),
           };
           const r = compile(input);
           const sessionDir = mkdtempSync(join(tmpdir(), "kc5-session-"));

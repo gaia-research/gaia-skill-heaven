@@ -236,9 +236,10 @@ export interface CompileInput {
   homeDir?: string; // for config-dir credential copy; "$HOME" placeholder default
   // product-floor only: the caller's own door plugin dir. Claude mounts it with
   // --plugin-dir; Codex, Grok and agy (with isolateHome) get a copy in the session's
-  // own profile, where the program looks for installed plugins (#375). Caller-supplied on purpose — core does not know, and must not
-  // assume, which package the door ships in (the package topology is
-  // deliberately open; V5-4). Omit it and product-floor still compiles: the
+  // own profile, where the program looks for installed plugins (#375).
+  // Caller-supplied on purpose — core does not know, and must not assume,
+  // which package the door ships in (the package topology is deliberately
+  // open; V5-4). Omit it and product-floor still compiles: the
   // route permits a door, mounting one is the door package's business.
   doorPluginDir?: string;
   // product-floor on claude only: the door's OWN bundled summon MCP server,
@@ -409,12 +410,6 @@ export function compile(input: CompileInput): CompileResult {
         "the benchmark floor is doorless by ruling (V5-5/B2) and curated mounts its own set",
     );
   }
-  if (input.doorPluginDir && (harness === "hermes" || (harness === "agy" && !input.isolateHome))) {
-    throw new Error(
-      `doorPluginDir has no session-only route on ${harness}${harness === "agy" ? " without isolateHome" : ""}: ` +
-        "the plugin would have to be written into the person's own profile (P3)",
-    );
-  }
   if (input.doorMcpConfig) {
     if (input.harness !== "claude") {
       throw new Error(
@@ -435,6 +430,12 @@ export function compile(input: CompileInput): CompileResult {
       );
     }
     assertDoorMcpConfig(input.doorMcpConfig, input.doorPluginDir);
+  }
+  if (input.doorPluginDir && (harness === "hermes" || (harness === "agy" && !input.isolateHome))) {
+    throw new Error(
+      `doorPluginDir has no session-only route on ${harness}${harness === "agy" ? " without isolateHome" : ""}: ` +
+        "the plugin would have to be written into the person's own profile (P3)",
+    );
   }
   // M0 discipline: the doorful floor exists as a measured cell on claude (F7,
   // 2.1.216) and, as of WP2 (PROBE.md, pi 0.83.0, probed 2026-08-07), pi. No
