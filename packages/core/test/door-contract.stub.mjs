@@ -49,7 +49,7 @@ async function hold(id) {
 /**
  * Runs the status line as the session settings declare it. Like Grok, it fills in `$NAME` in the
  * config's command, and starts a command that is only the path of a batch file itself. Any other
- * command goes to each shell a Windows host may use, and all must print the same.
+ * command goes to each shell a Windows host may use, and all must print the same text.
  */
 function statusline() {
   const at = argv.indexOf("--settings");
@@ -70,8 +70,11 @@ function statusline() {
     ["cmd.exe", env.ComSpec, cmd(command)],
   ];
   const lines = shells.map(([name, file, args]) => run(name, file, args));
+  // Git Bash sets TERM, so there may be more colours in it: compare the text and every other escape.
+  // eslint-disable-next-line no-control-regex
+  const text = (/** @type {string} */ line) => line.replace(/\u001b\[[0-9;]*m/g, "");
   for (const [i, line] of lines.entries()) {
-    if (line !== lines[0]) throw new Error(`${shells[i][0]} printed ${JSON.stringify(line)}, ${shells[0][0]} ${JSON.stringify(lines[0])}`);
+    if (text(line) !== text(lines[0])) throw new Error(`${shells[i][0]} printed ${JSON.stringify(line)}, ${shells[0][0]} ${JSON.stringify(lines[0])}`);
   }
   return lines[0];
 }
