@@ -112,9 +112,10 @@ even when the plan names it. You can still ask by name for one from a local fold
 server then asks once, in its own form that names the folder, and the answer holds for
 that one summon; nothing is recorded as a pick and the plan does not widen. A yes to
 another question does not cover a folder: if the live copy then cannot be fetched and a
-saved one is in a folder, the server asks about that folder too. One from another website
-or a GitHub repository you can summon once the campaign is finished or stopped. Anything
-else is allowed. Skills advise; nothing a skill says can approve or widen the plan.
+saved one is in a folder, the server asks about that folder too. It also asks before it
+uses the last saved copy of a skill whose repository cannot be reached. One from another
+website or a GitHub repository you can summon once the campaign is finished or stopped.
+Anything else is allowed. Skills advise; nothing a skill says can approve or widen the plan.
 
 ## What is kept, and where
 

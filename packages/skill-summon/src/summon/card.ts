@@ -4,7 +4,12 @@ import { arborSubjectLines } from "skill-zero";
 
 import { displayTrustFields } from "../trust.js";
 import type { RankingDisclosure } from "./summon.js";
-import type { InstalledSkill } from "./session.js";
+import type { InstalledSkill, OfflineCopy } from "./session.js";
+
+/** What is known about a repository whose saved copy is used or offered. */
+export function notReached({ waitedSeconds }: Pick<OfflineCopy, "waitedSeconds">): string {
+  return waitedSeconds === undefined ? "could not be reached" : `did not answer within ${waitedSeconds} seconds`;
+}
 
 type CardSkill = Omit<InstalledSkill, "card">;
 
@@ -138,6 +143,9 @@ export function renderSummonCard(
       : ` (TREE_NAMED_URL; the generic map from ${displayField(ranking.genericSource)}, TREE_URL)`;
   lines.push(
     `  Source: ${displayField(skill.source ?? ranking.source)}${sourceDetail}`,
+    ...(skill.offlineCopy
+      ? [`  Commit: ${displayField(skill.offlineCopy.commit)}, where ${skill.branch === null ? "the default branch" : displayField(skill.branch)} was on ${displayField(skill.offlineCopy.at)}. Its repository ${notReached(skill.offlineCopy)}, so this is the copy saved then; the skill can have changed since.`]
+      : []),
     ranking.mode === "relevance-only"
       ? skill.origin === "fleet"
         ? "  Ranking: relevance only — flat fleet; no generic map or tree trust ordering"

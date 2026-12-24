@@ -91,6 +91,13 @@ export type RetrievalDisclosure = {
   enrichmentStatus: "enriched" | "unenriched" | "stale";
 };
 
+export type OfflineCopy = {
+  commit: string;
+  at: string;
+  /** Set when the repository gave no answer within this time: it may be slow, and not out of reach. */
+  waitedSeconds?: number;
+};
+
 export type InstalledSkill = {
   id: string;
   name: string;
@@ -119,6 +126,8 @@ export type InstalledSkill = {
   savedCopy?: true | undefined;
   /** Set with `savedCopy`: whatever the catalog it was found in, these files are not known to be the Tree's. */
   canonicalTree?: false | undefined;
+  /** The repository could not be reached, or did not answer in time: the files are those saved from the commit the link was last seen at (#396). */
+  offlineCopy?: OfflineCopy | undefined;
   inspectUrl: string;
   /** Where this skill came from — `source` can now vary per call (SPEC §5.4). */
   source?: string | undefined;

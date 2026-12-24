@@ -388,9 +388,15 @@ file can set it (#378; runs in the
   not read back from it. Skill files are fetched live. When that fails, the ones saved in the folder are
   used only for a summon the person asks for (`surface: "any"`), and the result and the card name them as
   that folder's copy, without the real skill's level, Trust Magnitude and grade. Any other summon says that
-  a saved copy exists and was not used. The model sets `surface`, so this is a rule for it and not a lock. In an Ultra
-  campaign the server asks the person first and names the folder. The live website and the default cache
-  folder work as before.
+  a saved copy exists and was not used. The model sets `surface`, so this is a rule for it and not a lock.
+  In an Ultra campaign the server asks the person first and names the folder. The live website and the
+  default cache folder work as before.
+- When a skill's repository cannot be reached, or does not answer within 10 seconds, a summon the person
+  asks for (`surface: "any"`) uses the last commit saved for exactly that link, and the result and the card
+  say which commit and from when. With nothing saved, or for any other summon, git waits up to 60 seconds
+  for the answer. A repository that answers "not found" or refuses access is not replaced. A proxy that
+  answers with an error (403, 407, 502 or 504) counts as an answer too, so behind one the saved copy is not
+  used (#396).
 - A source address that starts with `http://` or `https://` is shown without its login and query string.
 - A project you have trusted in Claude Code can set environment variables for everything started in it, this
   server and the git it runs included. So the source shown is only as reliable as the project you trusted.
@@ -413,6 +419,24 @@ only, and out of the model-led lane. Absence means model-led Skill Hell: eligibl
 for that lane's discovery. Either way this is routing eligibility, not
 permission — a call still runs under the request and permissions in force, and a
 human-led skill is never self-invoked by the model. Each summon remains an atomic, session-only materialization.
+
+### Private repositories
+
+A summon never asks for a login (#398). Git uses what it can use without asking: a login saved by
+your credential helper, an SSH agent, or a key without a passphrase. If there is none, the summon is
+refused within seconds and says that the repository was not found or needs a login. GitHub gives the
+same answer for both. With a credential helper, run `git ls-remote <address>` once in a terminal to
+save the login.
+
+The programs in `core.askPass` and `SSH_ASKPASS` are not started, unless your own ssh command starts
+one: Linux desktops set them for everyone, and they open a window. If your login comes from such a
+program, use a credential helper or an SSH agent instead.
+
+`GIT_ASKPASS`, `GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_SSH_COMMAND`, `GIT_SSH` and git's
+`core.sshCommand` are used as you set them. If one of them asks, git waits for up to 60 seconds and is
+then stopped; on Windows the window that asks can stay open. VS Code sets `GIT_ASKPASS` in its
+terminal, so a harness started there can still ask. A client certificate whose key has a passphrase
+can also still ask, unless git's `http.sslCertPasswordProtected` is set.
 
 ## Install and client delivery
 
