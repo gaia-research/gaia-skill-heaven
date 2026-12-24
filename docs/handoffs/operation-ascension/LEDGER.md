@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 02:00 UTC · `main` = `8d4d066` (release 0.1.6 plus #370, #380, #372, #376, #373)
+Checkpoint: 2026-12-24 02:35 UTC · `main` = `ac478de` (release 0.1.7)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -51,6 +51,7 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #372 | `f6339ec` | #371 | reviewed; 26 checks at `c6aa2a0` |
 | #376 | `ea4caf8` | #374 | reviewed; its files passed all 26 checks at `b666180`; `main` then equalled the tested files |
 | #373 | `8d4d066` | #137 (part) | reviewed; 26 checks at `b666180`; `packages/grok-zero` after that tested in #381; no status line on Windows yet (#41) |
+| #381 | `ac478de` | **release 0.1.7** | reviewed; 26 checks at `58e1990` (same files); public `main` 81/81 live; 0.1.6 updates to 0.1.7; real Pi, Codex, Grok with a stand-in model |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -79,19 +80,18 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 
 #371, #374: closed by their merges.
 
-**#381: release 0.1.7**, `release/0.1.7` in `/home/user/wt/piprint`, head `58e1990` (same files as the reviewed `8c3b6d3`).
-Candidate acceptance 81/81 on `162d4bd`; 0.1.6 update and fresh install checked at `8c3b6d3`. Waits for CI.
-After merge: acceptance `--release` on public `main`, update test, receipt PR.
+#384: 0.1.7 receipt, approved at `103955a`; merge when CI is green.
 
-#382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: review found two blockers at `c0dad6d` (Codex marketplace
-name a project can take over; a linked plugin folder is written through). Being fixed, with #373 merged in. For 0.1.8.
+For 0.1.8:
+- #382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: two review blockers being fixed; then review again.
+- #383 (#378, #379, short error for a damaged catalog), `/home/user/wt/rel016`: in work, then review.
+- `feat/41-windows-contract` (#41), `/home/user/wt/win`: which shell Grok uses on Windows; launcher contract tests on Windows.
 
-`fix/zod-advisory` in `/home/user/wt/rel016` (`51eae25`, **not pushed**): short error for a damaged catalog. Open its PR after 0.1.7.
-Do not upgrade zod to 4.6.7: measured three times the memory on the same bad catalog.
+Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
 
 Follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
 
-Next: 0.1.7, #382, #378, #379, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+Next: the three above, release 0.1.8, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
