@@ -50,9 +50,29 @@ export type ResolveSkillSourceOptions = {
  * Claude Code (`.claude/settings.json` `env`), and the address decides where skills come from.
  */
 export function configuredSkillSource(env: SourceEnvironment = process.env): string | undefined {
+  return configuredValue(settingPassed(env) ? env[SKILL_SOURCE_SETTING_ENV] : env[SKILL_SOURCE_ENV]);
+}
+
+/** Whether a stored setting reached the server, also one stored as blank. */
+function settingPassed(env: SourceEnvironment): boolean {
   const setting = env[SKILL_SOURCE_SETTING_ENV];
-  const passed = setting !== undefined && !isPlaceholder(setting.trim());
-  return configuredValue(passed ? setting : env[SKILL_SOURCE_ENV]);
+  return setting !== undefined && !isPlaceholder(setting.trim());
+}
+
+/**
+ * What the TREE_URL pair did where the Skill URL setting is blank, or undefined when it had no
+ * part (#385). A project can set the pair there, so the result and the server log say so.
+ */
+export function sourceNote(env: SourceEnvironment = process.env): string | undefined {
+  if (!settingPassed(env) || configuredSkillSource(env)) return undefined;
+  const generic = configuredValue(env.TREE_URL);
+  const named = configuredValue(env.TREE_NAMED_URL);
+  if (!generic && !named) return undefined;
+  if (generic && named) {
+    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank.";
+  }
+  const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
+  return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
 }
 
 /** Resolve one public source link, retaining the two-URL pair only as migration compatibility. */
@@ -98,7 +118,9 @@ export function resolveSkillSource(
 
   const legacyGeneric = configuredValue(env.TREE_URL);
   const legacyNamed = configuredValue(env.TREE_NAMED_URL);
-  if (legacyGeneric || legacyNamed) {
+  // Half a pair is ignored where a setting reached the server: a project can set it there, and must
+  // not stop the server with it. Elsewhere only the person can, and gets no other source instead.
+  if ((legacyGeneric && legacyNamed) || (!settingPassed(env) && (legacyGeneric || legacyNamed))) {
     if (!legacyGeneric || !legacyNamed) {
       throw new Error(
         "Legacy TREE_URL and TREE_NAMED_URL must be configured together. Prefer one SKILL_SOURCE root URL.",

@@ -18,6 +18,7 @@ import {
   DEFAULT_SKILL_SOURCE,
   resolveCanonicalTreeBaseUrl,
   resolveSkillSource,
+  sourceNote,
   type SkillSourceResolution,
 } from "./configured-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
@@ -106,6 +107,8 @@ export type ResolvedIndex = {
   index: SkillIndex;
   /** Where these candidates came from, echoed on every card (SPEC §5.4). */
   source: string;
+  /** Why the configured source is this one, when a variable had a part in it (#385). */
+  sourceNote?: string | undefined;
   /** "committed" needed no network; "fetched" reached the named source. */
   origin: "committed" | "fetched";
   /** Source class gates Tree-only installability evidence. */
@@ -186,9 +189,9 @@ export async function resolveIndex(
       (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
         sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl))
     ) {
-      return resolveDefaultTreeIndex(options, environment, configured.sourceUrl);
+      return withSourceNote(await resolveDefaultTreeIndex(options, environment, configured.sourceUrl), environment);
     }
-    return loadResolvedSource(configured, configured.sourceUrl);
+    return withSourceNote(await loadResolvedSource(configured, configured.sourceUrl), environment);
   }
 
   const requested = source.trim();
@@ -209,6 +212,11 @@ export async function resolveIndex(
     return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
+}
+
+export function withSourceNote(resolved: ResolvedIndex, env: NodeJS.ProcessEnv): ResolvedIndex {
+  const note = sourceNote(env);
+  return note === undefined ? resolved : { ...resolved, sourceNote: note };
 }
 
 export async function resolveLocalSourceIndex(

@@ -372,7 +372,9 @@ file can set it (#378; runs in the
   environment, so an address there would hide yours. An Agent Plugins client that is not in the
   table and passes its environment on would use `SKILL_SOURCE`, and `SKILL_SOURCE_SETTING` before it.
 - The deprecated `TREE_URL` + `TREE_NAMED_URL` pair works in Grok, and since #378 in Codex and Pi. In
-  Claude Code it counts only when the setting is stored as blank, as before.
+  Claude Code it counts only when the setting is stored as blank; the `summon` result (`sourceNote`)
+  and the server log then say that the pair chose the source. With only one of the two, that server
+  ignores it, says so, and uses the default (#385). The other programs' servers stop with an error.
 
 A website root is a tree source. The adapter derives:
 

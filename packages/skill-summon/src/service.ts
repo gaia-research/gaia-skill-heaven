@@ -25,6 +25,7 @@ import {
 import {
   indexFromSnapshot,
   isCanonicalTreeIndex,
+  withSourceNote,
   loadCommittedIndex,
   readLocalTreeStep,
   resolveIndex,
@@ -266,7 +267,7 @@ export class GaiaService {
     const snapshot = await this.#source.load();
     const sourceUrl =
       this.#sourceUrl ?? snapshot.source.rootUrl ?? snapshot.source.namedUrl;
-    return this.#decorateInstallability({
+    return this.#decorateInstallability(withSourceNote({
       index: indexFromSnapshot(snapshot, sourceUrl),
       source: sourceUrl,
       origin: "fetched",
@@ -279,7 +280,7 @@ export class GaiaService {
         this.#source instanceof InMemoryGaiaRegistrySource
           ? "in-memory"
           : "explicit-source",
-    });
+    }, this.#legacySource ? (this.#env ?? process.env) : {}));
   }
 
   /**

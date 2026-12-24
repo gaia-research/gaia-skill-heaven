@@ -113,6 +113,7 @@ const summonOutputSchema = z.object({
   query: z.string(),
   surface: z.enum(["any", "heaven", "hell"]),
   source: z.string(),
+  sourceNote: z.string().optional(),
   summoned: z.array(z.unknown()),
   previewed: z.array(z.unknown()),
   noMatch: z.unknown().nullable(),

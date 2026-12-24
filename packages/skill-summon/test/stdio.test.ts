@@ -150,4 +150,45 @@ describe("skill-summon-mcp stdio executable", () => {
       ],
     });
   });
+
+  // #385: Claude Code with the Skill URL stored as blank.
+  it("says in the result and the log what the TREE_URL pair did there, and starts with half of it", async () => {
+    const start = async (env: Record<string, string>) => {
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [tsxCli, skillSummonMcpEntry],
+        env: {
+          PATH: process.env.PATH ?? "",
+          HOME: process.env.HOME ?? "",
+          TMPDIR: process.env.TMPDIR ?? "",
+          SKILL_SUMMON_SESSION: session.root,
+          SKILL_SOURCE_SETTING: "",
+          ...env,
+        },
+        stderr: "pipe",
+      });
+      let log = "";
+      transport.stderr?.on("data", (chunk) => (log += String(chunk)));
+      client = new Client({ name: "stdio-test", version: "1.0.0" });
+      await client.connect(transport);
+      const call = async (args: object) =>
+        (await client!.callTool({ name: "summon", arguments: { query: "automated testing", preview: true, ...args } })).structuredContent as { source: string; sourceNote?: string };
+      return { call, log: () => log };
+    };
+
+    const whole = await start({ TREE_URL: `${baseUrl}/generic.json`, TREE_NAMED_URL: `${baseUrl}/named.json` });
+    const chosen = await whole.call({});
+    expect(chosen.source).toBe(`${baseUrl}/generic.json`);
+    expect(chosen.sourceNote).toContain("TREE_URL and TREE_NAMED_URL in the environment chose this source");
+    expect(whole.log().split(chosen.sourceNote!)).toHaveLength(2);
+    // A source named in the call was not chosen by the pair.
+    expect((await whole.call({ source: "https://gaiaskilltree.com" })).sourceNote).toBeUndefined();
+    await client?.close();
+
+    const half = await start({ TREE_URL: `${baseUrl}/generic.json`, SKILL_TREE_TIMEOUT_MS: "1" });
+    const ignored = await half.call({});
+    expect(ignored.source).toBe("https://gaiaskilltree.com");
+    expect(ignored.sourceNote).toContain("TREE_URL is set without TREE_NAMED_URL, so it was ignored");
+    expect(half.log().split(ignored.sourceNote!)).toHaveLength(2);
+  }, 60_000);
 });

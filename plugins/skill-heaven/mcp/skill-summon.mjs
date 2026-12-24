@@ -24769,9 +24769,22 @@ var NAMED_PROJECTION_PATH = "graph/named/index.json";
 var SKILL_SOURCE_ENV = "SKILL_SOURCE";
 var SKILL_SOURCE_SETTING_ENV = "SKILL_SOURCE_SETTING";
 function configuredSkillSource(env = process.env) {
+  return configuredValue(settingPassed(env) ? env[SKILL_SOURCE_SETTING_ENV] : env[SKILL_SOURCE_ENV]);
+}
+function settingPassed(env) {
   const setting = env[SKILL_SOURCE_SETTING_ENV];
-  const passed = setting !== void 0 && !isPlaceholder(setting.trim());
-  return configuredValue(passed ? setting : env[SKILL_SOURCE_ENV]);
+  return setting !== void 0 && !isPlaceholder(setting.trim());
+}
+function sourceNote(env = process.env) {
+  if (!settingPassed(env) || configuredSkillSource(env)) return void 0;
+  const generic = configuredValue(env.TREE_URL);
+  const named = configuredValue(env.TREE_NAMED_URL);
+  if (!generic && !named) return void 0;
+  if (generic && named) {
+    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank.";
+  }
+  const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
+  return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
 }
 function resolveSkillSource(options = {}) {
   const env = options.env ?? process.env;
@@ -24810,7 +24823,7 @@ function resolveSkillSource(options = {}) {
   }
   const legacyGeneric = configuredValue(env.TREE_URL);
   const legacyNamed = configuredValue(env.TREE_NAMED_URL);
-  if (legacyGeneric || legacyNamed) {
+  if (legacyGeneric && legacyNamed || !settingPassed(env) && (legacyGeneric || legacyNamed)) {
     if (!legacyGeneric || !legacyNamed) {
       throw new Error(
         "Legacy TREE_URL and TREE_NAMED_URL must be configured together. Prefer one SKILL_SOURCE root URL."
@@ -25552,9 +25565,9 @@ async function resolveIndex(options = {}) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
     if (!configured.legacy && (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl2))) {
-      return resolveDefaultTreeIndex(options, environment, configured.sourceUrl);
+      return withSourceNote(await resolveDefaultTreeIndex(options, environment, configured.sourceUrl), environment);
     }
-    return loadResolvedSource(configured, configured.sourceUrl);
+    return withSourceNote(await loadResolvedSource(configured, configured.sourceUrl), environment);
   }
   const requested = source.trim();
   if (requested.length === 0) {
@@ -25574,6 +25587,10 @@ async function resolveIndex(options = {}) {
     return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
+}
+function withSourceNote(resolved, env) {
+  const note = sourceNote(env);
+  return note === void 0 ? resolved : { ...resolved, sourceNote: note };
 }
 async function resolveLocalSourceIndex(localPath2, now) {
   const local = await loadLocalSource(localPath2, { ...now ? { now } : {} });
@@ -26541,14 +26558,14 @@ var GaiaService = class {
     }
     const snapshot = await this.#source.load();
     const sourceUrl = this.#sourceUrl ?? snapshot.source.rootUrl ?? snapshot.source.namedUrl;
-    return this.#decorateInstallability({
+    return this.#decorateInstallability(withSourceNote({
       index: indexFromSnapshot(snapshot, sourceUrl),
       source: sourceUrl,
       origin: "fetched",
       sourceKind: snapshot.source.kind,
       canonicalTree: snapshot.source.kind === "tree" && (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(sourceUrl, treeBaseUrl)),
       readPath: this.#source instanceof InMemoryGaiaRegistrySource ? "in-memory" : "explicit-source"
-    });
+    }, this.#legacySource ? this.#env ?? process.env : {}));
   }
   /**
    * Resolve Arbor publication & identity context following the same
@@ -29527,6 +29544,7 @@ async function summon(service, session, {
     query: trimmedQuery,
     surface,
     source: resolved.source,
+    ...resolved.sourceNote === void 0 ? {} : { sourceNote: resolved.sourceNote },
     summoned: [],
     previewed: [],
     noMatch: decision.noMatch,
@@ -29552,6 +29570,7 @@ async function summon(service, session, {
       query: trimmedQuery,
       surface,
       source: resolved.source,
+      ...resolved.sourceNote === void 0 ? {} : { sourceNote: resolved.sourceNote },
       summoned: [],
       previewed: decision.admitted.slice(0, limit).map((hit) => ({
         id: hit.doc.id,
@@ -29679,6 +29698,7 @@ async function summon(service, session, {
       query: trimmedQuery,
       surface,
       source: resolved.source,
+      ...resolved.sourceNote === void 0 ? {} : { sourceNote: resolved.sourceNote },
       summoned,
       previewed: [],
       noMatch: null,
@@ -34402,6 +34422,7 @@ var summonOutputSchema = external_exports.object({
   query: external_exports.string(),
   surface: external_exports.enum(["any", "heaven", "hell"]),
   source: external_exports.string(),
+  sourceNote: external_exports.string().optional(),
   summoned: external_exports.array(external_exports.unknown()),
   previewed: external_exports.array(external_exports.unknown()),
   noMatch: external_exports.unknown().nullable(),
@@ -35075,6 +35096,9 @@ function startSessionReaper(opts = {}) {
 // packages/skill-summon/src/bin/skill-summon-mcp.ts
 async function main() {
   const service = createConfiguredService();
+  const note = sourceNote();
+  if (note) process.stderr.write(`skill-summon-mcp: ${note}
+`);
   const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv() });
   const transport = new StdioServerTransport();
   const reaper = startSessionReaper({

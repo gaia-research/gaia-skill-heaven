@@ -3,6 +3,7 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
 import { createConfiguredService } from "../configured-service.js";
+import { sourceNote } from "../data/configured-source.js";
 import { createSkillSummonMcpServer } from "../mcp/server.js";
 import { startSessionReaper } from "../summon/background-reap.js";
 import { reattachableSessionRoots } from "../summon/session.js";
@@ -10,6 +11,8 @@ import { zeroCutFromEnv } from "../zero-cut.js";
 
 async function main(): Promise<void> {
   const service = createConfiguredService();
+  const note = sourceNote();
+  if (note) process.stderr.write(`skill-summon-mcp: ${note}\n`);
   const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv() });
   const transport = new StdioServerTransport();
 

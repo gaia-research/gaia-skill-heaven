@@ -311,6 +311,8 @@ export type SummonOutcome = {
   query: string;
   surface: SummonSurface;
   source: string;
+  /** Why the source is this one, when a variable had a part in it (#385). */
+  sourceNote?: string | undefined;
   summoned: InstalledSkill[];
   /** Populated only for `preview: true`. Nothing was written to disk. */
   previewed: PreviewedSkill[];
@@ -537,6 +539,7 @@ export async function summon(
     query: trimmedQuery,
     surface,
     source: resolved.source,
+    ...(resolved.sourceNote === undefined ? {} : { sourceNote: resolved.sourceNote }),
     summoned: [],
     previewed: [],
     noMatch: decision.noMatch,
@@ -566,6 +569,7 @@ export async function summon(
       query: trimmedQuery,
       surface,
       source: resolved.source,
+      ...(resolved.sourceNote === undefined ? {} : { sourceNote: resolved.sourceNote }),
       summoned: [],
       previewed: decision.admitted.slice(0, limit).map((hit) => ({
         id: hit.doc.id,
@@ -714,6 +718,7 @@ export async function summon(
       query: trimmedQuery,
       surface,
       source: resolved.source,
+      ...(resolved.sourceNote === undefined ? {} : { sourceNote: resolved.sourceNote }),
       summoned,
       previewed: [],
       noMatch: null,

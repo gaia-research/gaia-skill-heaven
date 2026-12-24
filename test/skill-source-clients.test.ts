@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveDoorMcpConfig } from "../packages/claude-zero/src/mcp.js";
-import { DEFAULT_SKILL_SOURCE, resolveSkillSource } from "../packages/skill-summon/src/data/configured-source.js";
+import { DEFAULT_SKILL_SOURCE, resolveSkillSource, sourceNote } from "../packages/skill-summon/src/data/configured-source.js";
 
 // Pi supplies typebox when it loads the adapter.
 vi.mock("typebox", () => ({ Type: new Proxy({}, { get: () => () => ({}) }) }));
@@ -18,7 +18,7 @@ const declared = (file: string) => JSON.parse(readFileSync(join(PLUGIN, file), "
 type Env = Record<string, string>;
 const STORED = "https://stored.example";
 const PERSON = "https://person.example";
-const TREE = { TREE_URL: "https://tree.example/a.json", TREE_NAMED_URL: "https://tree.example/b.json" };
+const TREE: Record<"TREE_URL" | "TREE_NAMED_URL", string> = { TREE_URL: "https://tree.example/a.json", TREE_NAMED_URL: "https://tree.example/b.json" };
 const HELD = [undefined, "", PERSON, "${x}"];
 /** What a shell can hold, and in Claude Code a project too. */
 const environments: Env[] = HELD.flatMap((variable) =>
@@ -40,6 +40,29 @@ describe("the address each program's summon server reads", () => {
   ])("Claude Code, stored setting %j: %s, whatever the environment holds", (stored, expected) => {
     const env = Object.fromEntries(Object.entries(declared(".mcp.json").env as Env).map(([key, value]) => [key, value.replace("${user_config.skill_url}", stored)]));
     for (const held of environments) expect(address({ ...held, ...env }), JSON.stringify(held)).toBe(expected);
+  });
+
+  // #385: the pair does what one Skill URL cannot, so it stays, and the result says who chose.
+  it("Claude Code, setting stored as blank: the whole TREE_URL pair still counts, half of it does not", () => {
+    const { TREE_URL, TREE_NAMED_URL } = TREE;
+    const start = (stored: string, held: Env) => {
+      const env = { ...held, ...declared(".mcp.json").env, SKILL_SOURCE_SETTING: stored };
+      return [address(env), sourceNote(env)];
+    };
+    for (const blank of ["", " "]) {
+      expect(start(blank, { ...TREE, SKILL_SOURCE: PERSON })).toEqual([TREE_URL, expect.stringMatching(/^TREE_URL and TREE_NAMED_URL .* chose this source/)]);
+      expect(start(blank, { TREE_URL })).toEqual([DEFAULT_SKILL_SOURCE, expect.stringMatching(/^TREE_URL is set without TREE_NAMED_URL, so it was ignored/)]);
+      expect(start(blank, { TREE_NAMED_URL, TREE_URL: " " })).toEqual([DEFAULT_SKILL_SOURCE, expect.stringMatching(/^TREE_NAMED_URL is set without TREE_URL, so it was ignored/)]);
+      expect(start(blank, {})).toEqual([DEFAULT_SKILL_SOURCE, undefined]);
+    }
+    for (const held of [TREE, { TREE_URL }, { TREE_NAMED_URL }] as Env[]) expect(start(STORED, held)).toEqual([STORED, undefined]);
+  });
+
+  it("without a setting only the person can set the pair, and half of it stops the server", () => {
+    for (const setting of [{}, { SKILL_SOURCE_SETTING: "${user_config.skill_url}" }] as Env[]) {
+      expect([address({ ...TREE, ...setting }), sourceNote({ ...TREE, ...setting })]).toEqual([TREE.TREE_URL, undefined]);
+      for (const [name, value] of Object.entries(TREE)) expect(() => address({ [name]: value, ...setting })).toThrow(/must be configured together/);
+    }
   });
 
   it.each([
