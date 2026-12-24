@@ -6,8 +6,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
-import { LIVE_RUNGS, planLaunch, prepareGrokSession, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, PLUGIN_DIR, planLaunch, prepareGrokSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -57,6 +57,7 @@ function helpText(): string {
     "Usage: grok-zero [--level <level>] [options] [-- <grok args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
+    ...summonHelp(LIVE_RUNGS),
     ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
@@ -105,6 +106,8 @@ function* steps(argv: string[]): Steps<number> {
     return 2;
   }
 
+  if (posture === "product-floor" && !PLUGIN_DIR) process.stderr.write(`grok-zero: ${summonMissing(LIVE_RUNGS)}\n`);
+
   if (args.print) {
     let plan;
     try {
@@ -114,6 +117,7 @@ function* steps(argv: string[]): Steps<number> {
         model: args.model,
         sessionDir: "$SESSION",
         grokArgs: args.grokArgs,
+        doorPluginDir: PLUGIN_DIR,
       });
     } catch (error) {
       process.stderr.write(`grok-zero: ${(error as Error).message}\n`);
@@ -151,9 +155,11 @@ function* steps(argv: string[]): Steps<number> {
         model: args.model,
         sessionDir,
         grokArgs: args.grokArgs,
+        doorPluginDir: PLUGIN_DIR,
       });
       materialize(live.fsPlan, sessionDir);
-      prepareGrokSession(live);
+      const problem = prepareGrokSession(live);
+      if (problem) process.stderr.write(`grok-zero: ${problem}\n`);
     } catch (error) {
       process.stderr.write(`grok-zero: ${(error as Error).message}\n`);
       return 2;

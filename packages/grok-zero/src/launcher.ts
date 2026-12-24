@@ -4,9 +4,12 @@
 
 import { readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import {
+  bundledPluginDir,
   compile,
+  DOOR_PLUGIN_NAME,
+  GROK_DOOR_PLUGIN_PATH,
   spawnHarnessSync,
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
@@ -26,14 +29,18 @@ import {
 // /skill-ultra own the additive summon line.
 export const SUMMON_ONLY: ReadonlySet<string> = new Set(SUMMON_ONLY_LEVELS);
 
+/** The plugin this launcher adds at `zero`, or undefined when its folder is not there. */
+export const PLUGIN_DIR = bundledPluginDir(import.meta.url);
+
 /** The commands behind the live rungs, as this launcher's sessions have them (#343). */
 export const LIVE_RUNGS: LiveRungs = {
   door: "grok-zero",
   harness: "Grok",
   cli: "grok",
   prefix: "/",
-  adds: [],
-  at: [],
+  // Added with the plugin, so only when its folder is beside this launcher (#375).
+  adds: PLUGIN_DIR ? ["skill-hell", "skill-ultra"] : [],
+  at: PLUGIN_DIR ? ["zero"] : [],
 };
 
 /** A summon-line rung is not a boot posture. This is a redirect, not a gate. */
@@ -53,6 +60,8 @@ export interface LaunchOptions {
   model?: string;
   /** Pass "$SESSION" for dry-run output. */
   sessionDir: string;
+  /** The plugin folder to add at `zero`; left out, the launch goes without /summon. */
+  doorPluginDir?: string;
   grokArgs?: string[];
 }
 
@@ -137,6 +146,7 @@ interface GrokSkillMetadata {
 
 interface GrokPluginMetadata {
   name: string;
+  path?: string;
   enabled: boolean;
 }
 
@@ -175,8 +185,9 @@ function inspectGrok(home: string, cwd: string): GrokInspectReport {
   }
 }
 
-function writeGrokSessionConfig(home: string, ignores: Set<string>, disabledPlugins: Set<string>): void {
+function writeGrokSessionConfig(home: string, ignores: Set<string>, disabledPlugins: Set<string>, doorPlugin: boolean): void {
   let config = "[compat.claude]\nskills = false\n\n[compat.cursor]\nskills = false\n\n";
+  if (doorPlugin) config += `[plugins]\nenabled = ["${DOOR_PLUGIN_NAME}"]\n\n`;
   if (disabledPlugins.size) {
     config += `[plugins]\ndisabled = [${[...disabledPlugins].sort().map((name) => JSON.stringify(name)).join(", ")}]\n\n`;
   }
@@ -191,9 +202,11 @@ function writeGrokSessionConfig(home: string, ignores: Set<string>, disabledPlug
  * `grok inspect --json` is the hard disk enumerator. A few passes are needed:
  * disabling Claude compatibility can expose a second user root, and plugin
  * skills require the observed plugin names in addition to path ignores.
+ *
+ * Returns why the door's own plugin does not load after all, or undefined.
  */
-export function prepareGrokSession(plan: LaunchPlan): void {
-  if (plan.command !== "grok" || plan.posture === "native") return;
+export function prepareGrokSession(plan: LaunchPlan): string | undefined {
+  if (plan.command !== "grok" || plan.posture === "native") return undefined;
   const home = plan.env.GROK_HOME;
   if (!home) throw new Error("grok session is missing GROK_HOME");
 
@@ -202,11 +215,24 @@ export function prepareGrokSession(plan: LaunchPlan): void {
   );
   const ignores = new Set<string>();
   const disabledPlugins = new Set<string>();
+  const doorPath = canonicalPath(subst(GROK_DOOR_PLUGIN_PATH, dirname(home)));
+  let doorPlugin = plan.fsPlan.some((op) => op.kind === "copyDir" && canonicalPath(op.to) === doorPath);
+  let problem: string | undefined;
   for (let round = 0; round < 4; round++) {
-    const before = `${[...ignores].sort().join("\n")}\0${[...disabledPlugins].sort().join("\n")}`;
+    const before = `${[...ignores].sort().join("\n")}\0${[...disabledPlugins].sort().join("\n")}\0${doorPlugin}`;
     const report = inspectGrok(home, plan.workingDirectory);
+    // Grok loads one plugin per name. A project's copy wins over ours, and enabling the name
+    // would turn that copy on, which is not for a launcher to decide.
+    const named = doorPlugin ? (report.plugins ?? []).filter((plugin) => plugin.name === DOOR_PLUGIN_NAME) : [];
+    if (named.some((plugin) => plugin.path && canonicalPath(plugin.path) !== doorPath)) {
+      doorPlugin = false;
+      problem = "/summon is not added to this session: this project has its own skill-heaven plugin, and Grok loads that one once you turn it on.";
+    } else if (named.some((plugin) => !plugin.enabled)) {
+      problem = "/summon is not in this session: a Grok setting for this project or machine turns the skill-heaven plugin off.";
+    }
     for (const skill of report.skills) {
-      if (readmitted.has(canonicalPath(skill.source.path))) continue;
+      const path = canonicalPath(skill.source.path);
+      if (readmitted.has(path) || (doorPlugin && path.startsWith(doorPath + sep))) continue;
       ignores.add(skill.source.path);
       ignores.add(dirname(skill.source.path));
     }
@@ -215,10 +241,11 @@ export function prepareGrokSession(plan: LaunchPlan): void {
         if (plugin.enabled) disabledPlugins.add(plugin.name);
       }
     }
-    writeGrokSessionConfig(home, ignores, disabledPlugins);
-    const after = `${[...ignores].sort().join("\n")}\0${[...disabledPlugins].sort().join("\n")}`;
+    writeGrokSessionConfig(home, ignores, disabledPlugins, doorPlugin);
+    const after = `${[...ignores].sort().join("\n")}\0${[...disabledPlugins].sort().join("\n")}\0${doorPlugin}`;
     if (before === after) break;
   }
+  return problem;
 }
 
 function substituteFsOp(op: FsOp, sessionDir: string): FsOp {
@@ -237,6 +264,7 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     posture,
     harness: "grok",
     skills,
+    ...(posture === "product-floor" && opts.doorPluginDir ? { doorPluginDir: opts.doorPluginDir } : {}),
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.grokArgs?.length ? { passthrough: opts.grokArgs } : {}),
   });

@@ -5,9 +5,11 @@
 // into that disposable home. It never edits shared state or the compiled argv.
 
 import { spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import {
+  bundledPluginDir,
+  CODEX_DOOR_PLUGIN_PATH,
   compile,
   harnessInvocation,
   LEVEL_ALIASES,
@@ -28,6 +30,9 @@ import {
 // /skill-ultra own the additive summon line.
 export const SUMMON_ONLY: ReadonlySet<string> = new Set(SUMMON_ONLY_LEVELS);
 
+/** The plugin this launcher adds at `zero`, or undefined when its folder is not there. */
+export const PLUGIN_DIR = bundledPluginDir(import.meta.url);
+
 /** The commands behind the live rungs, as this launcher's sessions have them (#343). */
 export const LIVE_RUNGS: LiveRungs = {
   door: "codex-zero",
@@ -35,8 +40,9 @@ export const LIVE_RUNGS: LiveRungs = {
   cli: "codex",
   // Codex answers `/skill-hell` with "Unrecognized command" (0.179.0, #360).
   prefix: "$skill-heaven:",
-  adds: [],
-  at: [],
+  // Added with the plugin, so only when its folder is beside this launcher (#375).
+  adds: PLUGIN_DIR ? ["skill-hell", "skill-ultra"] : [],
+  at: PLUGIN_DIR ? ["zero"] : [],
 };
 
 /** A summon-line rung is not a boot posture. This is a redirect, not a gate. */
@@ -60,6 +66,8 @@ export interface LaunchOptions {
    * dry run — nothing is written, and the printed plan then carries core's
    * own placeholder rather than a fake path. */
   sessionDir: string;
+  /** The plugin folder to add at `zero`; left out, the launch goes without /summon. */
+  doorPluginDir?: string;
   codexArgs?: string[]; // passthrough to codex (after our flags, e.g. the prompt)
 }
 
@@ -207,15 +215,22 @@ export function prepareCodexSession(plan: LaunchPlan): void {
   const readmitted = new Set(
     plan.skillIds.map((id) => canonicalPath(join(home, "skills", id, "SKILL.md"))),
   );
+  // The plan's own config turns the door's plugin on; its skills are the only others kept.
+  const configPath = join(home, "config.toml");
+  const base = existsSync(configPath) ? readFileSync(configPath, "utf8") : "";
+  const plugin = canonicalPath(substSession(CODEX_DOOR_PLUGIN_PATH, join(home, ".."))) + sep;
   const discovered = discoverCodexSkills(home, plan.workingDirectory);
   const config = discovered
-    .filter((skill) => !readmitted.has(canonicalPath(skill.path)))
+    .filter((skill) => {
+      const path = canonicalPath(skill.path);
+      return !readmitted.has(path) && !path.startsWith(plugin);
+    })
     .map(
       (skill) =>
         `[[skills.config]]\npath = ${JSON.stringify(skill.path)}\nenabled = false\n`,
     )
     .join("\n");
-  writeFileSync(join(home, "config.toml"), config);
+  writeFileSync(configPath, base && config ? `${base}\n${config}` : base + config);
 }
 
 /** Plan a launch at any posture core composes for codex (see ../PROBE.md for what was verified). */
@@ -227,6 +242,7 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     posture,
     harness: "codex",
     skills,
+    ...(posture === "product-floor" && opts.doorPluginDir ? { doorPluginDir: opts.doorPluginDir } : {}),
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.codexArgs?.length ? { passthrough: opts.codexArgs } : {}),
   });
