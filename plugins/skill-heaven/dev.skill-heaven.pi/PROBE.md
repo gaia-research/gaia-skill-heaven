@@ -235,5 +235,10 @@ refusals the text was lost, and RPC still answered `success: true`.
   as `steer`, also after Alt+Enter or `streamingBehavior: "followUp"`.
 - Over RPC without `streamingBehavior`, Pi refuses its own `/skill:` command with `success: false`.
   Ours is queued and answers `success: true`.
+- The wait for a compaction also covers a slow `before_agent_start` hook and Pi's automatic
+  retries: a command typed then is sent after that turn, no longer into it.
+- Plain text typed after a waiting command, during a compaction in the terminal, is sent first.
+- `new_session` over RPC while a command waits: the command is dropped without an error, and the
+  old session sends one more request without our text.
 
 When a turn starts and the model then fails, `--mode json` exits 0, as Pi does for plain text.
