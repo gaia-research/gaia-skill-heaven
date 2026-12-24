@@ -248,7 +248,7 @@ export async function summonInSession(sb: Sandbox, door: DoorSpec, person: Recor
     Promise.all(
       spec.mcpFiles.map(async (file) => {
         const { server, env } = copiedServer(sb, spec, session, file, person);
-        const result = await mcp(sb, server, { ...env, SKILL_SOURCE: source }, "tools/call", {
+        const result = await mcp(sb, server, { ...env, SKILL_SOURCE_SETTING: source }, "tools/call", {
           name: "summon",
           arguments: { query: "review code changes", surface: "any", preview: true },
         });

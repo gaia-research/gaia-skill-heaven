@@ -136,7 +136,7 @@ export const DOORS: DoorSpec[] = [
       to: "codex/plugins/cache/skill-heaven-$RANDOM/skill-heaven/local",
       args: [],
       mcpFiles: [".codex.mcp.json"],
-      passes: ["SKILL_HEAVEN_ZERO_CUTS"], // its env_vars, and no others (#374)
+      passes: ["SKILL_SOURCE", "TREE_URL", "TREE_NAMED_URL", "SKILL_HEAVEN_ZERO_CUTS"], // its env_vars, and no others (#374, #378)
       enabledBy: { file: "codex/config.toml", line: '[plugins."skill-heaven@skill-heaven-$RANDOM"]\nenabled = true' },
     },
     commandPrefix: "$skill-heaven:",

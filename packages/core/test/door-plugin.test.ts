@@ -25,8 +25,9 @@ describe("the plugin folder beside a launcher", () => {
     (given, written) => {
       for (const file of ["mcp_config.json", "mcp.json"]) {
         const env = JSON.parse(mcpConfigWithCut(plugin, file, given)).mcpServers["skill-summon"].env;
-        expect(env.SKILL_HEAVEN_ZERO_CUTS_SETTING).toBe(written);
-        expect(env.SKILL_SOURCE).toBe("https://gaiaskilltree.com");
+        // The rest is as shipped: mcp.json sets no address, and the server's own default is the same one.
+        const address = file === "mcp.json" ? {} : { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com" };
+        expect(env).toEqual({ ...address, SKILL_HEAVEN_ZERO_CUTS_SETTING: written });
       }
     },
   );
