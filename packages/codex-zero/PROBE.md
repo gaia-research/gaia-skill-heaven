@@ -295,5 +295,7 @@ the plugin's five skills in the model's list. The session's copy gets `agents/op
 **The cut** comes from `env_vars` in `.codex.mcp.json` (#374). An `env` entry in that file did not
 reach the server on either version, so the launcher relies on `env_vars` alone.
 
-**Open: Windows.** The plugin starts its server as `node`, without a path. Whether Codex on Windows
-looks for it in the current folder before `PATH` was not checked.
+**Windows.** The plugin starts its server as `node`, without a path. Codex 0.179.0 on Windows takes the
+`node` from `PATH`, also with another `node.exe` or `node.cmd` in the current folder (#41,
+[record](../../docs/evidence/platforms-41/PROBE.md#second-windows-pass-2026-12-24)). That was an
+installed plugin; a session of the real `codex-zero` with this copy was not run there.
