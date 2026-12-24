@@ -283,11 +283,12 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - name: Install pi 1.10.0, codex 0.179.0 and grok 1.0.116
+      - name: Install pi 1.10.0, codex 0.179.0, grok 1.0.116 and Claude Code 2.1.357
         run: |
           npm install -g @earendil-works/pi-coding-agent@1.10.0
           npm install -g @openai/codex@0.179.0
           npm install -g @xai-official/grok@1.0.116
+          npm install -g @anthropic-ai/claude-code@2.1.357
       - name: pi, real program and stand-in model
         if: ${{ !cancelled() }}
         run: node scripts/compat-check.mjs pi --pin 1.10.0
@@ -297,3 +298,8 @@ jobs:
       - name: grok, real program and stand-in model
         if: ${{ !cancelled() }}
         run: node scripts/compat-check.mjs grok --pin 1.0.116
+      # One real summon at `zero` and one under SKILL_HEAVEN_ZERO_CUTS=all, from a user folder with a
+      # space and letters outside ASCII.
+      - name: claude-zero, codex-zero and grok-zero, real programs and stand-in model
+        if: ${{ !cancelled() }}
+        run: node scripts/compat-launchers.mjs

@@ -110,8 +110,7 @@ function* steps(argv: string[]): Steps<number> {
   if (posture === "product-floor" && !PLUGIN_DIR) process.stderr.write(`grok-zero: ${summonMissing(LIVE_RUNGS)}\n`);
 
   // `off` sets no status line at all, so the session has no row and runs no script for one.
-  // Windows has none yet: how Grok starts the command there decides how to write it safely (PROBE.md).
-  const noStatusLine = process.platform === "win32" || statusModeFrom(process.env.SKILL_HEAVEN_STATUS) === "off";
+  const noStatusLine = statusModeFrom(process.env.SKILL_HEAVEN_STATUS) === "off";
 
   if (args.print) {
     let plan;

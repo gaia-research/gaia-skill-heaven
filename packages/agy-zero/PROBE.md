@@ -28,7 +28,7 @@ When `HOME` is redirected:
 
 **agy-zero must never redirect HOME unless the operator explicitly opts in.**
 - **Default route (`isolateHome: false`):** runs against the user's real `HOME`. No `env.HOME` override, no auth copying. Existing vanilla credentials and the macOS login keychain remain completely intact.
-- **Opt-in route (`--isolate-home` / `isolateHome: true`):** directs `HOME` to `$SESSION` with auth file copying. On Darwin, a warning is emitted noting that the login keychain is unreachable and execution runs as a distinct account.
+- **Opt-in route (`--isolate-home` / `isolateHome: true`):** directs `HOME` and `USERPROFILE` to `$SESSION` with auth file copying. On Windows Antigravity 1.6.3 reads `USERPROFILE` and not `HOME` (#41). On Darwin, a warning is emitted noting that the login keychain is unreachable and execution runs as a distinct account.
 - **Curated (`--level low`):** Writing into the user's real `~/.gemini/config/skills` is forbidden by P3 (never mutate shared state). Therefore, curated without `--isolate-home` is rejected with exit code 2, instructing the operator to either pass `--isolate-home` (accepting the keychain trade-off) or use an in-session summon rung.
 
 ---
