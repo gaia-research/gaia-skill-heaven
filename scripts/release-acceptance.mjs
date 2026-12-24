@@ -37,11 +37,14 @@
 // receipt. Skip it with --no-live.
 //
 // Usage:
-//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>]
+//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>] [--release]
 //
 // <checkout> must be a clean checkout at the commit under test (default: the
 // repository this script lives in) with `npm ci` done. Exit code 1 on any
 // failed check; the receipt is printed either way.
+//
+// --release: the run backs a version, so every plugin's version must have been raised
+// since its shipped files last changed. Without it the state is recorded, not required.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -52,6 +55,7 @@ import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pluginDrift } from "./check-plugin-versions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -261,6 +265,16 @@ async function main() {
   fact("install.sh sha256", sha256(readFileSync(join(repo, "install.sh"))).slice(0, 16));
   check("repo checkout is clean", dirty === "", dirty);
   check("the checkout's shipped paths are identical to GitHub main", sameProduct, `HEAD ${head} differs from main ${remote} under: ${shipped.join(" ")}`);
+
+  // Claude Code updates a plugin only when its version string changes.
+  let stale = "";
+  try {
+    stale = pluginDrift(repo).filter((entry) => entry.problems.length).map((entry) => `${entry.plugin} ${entry.version} (${entry.problems.join("; ")})`).join(", ");
+  } catch (error) {
+    stale = `not determined: ${error.message}`;
+  }
+  fact("plugin versions that need raising", stale || "none");
+  if (flag("--release")) check("release: every plugin's version covers its shipped files", stale === "", stale);
 
   // Operator's real settings: hashed (never printed) so phase 6 can prove they were only read.
   const realSettingsPath = join(homedir(), ".claude", "settings.json");
@@ -663,8 +677,10 @@ async function main() {
       check("live: exactly one MCP server, connected", servers.length === 1 && /skill-summon:connected$/.test(servers[0]), servers.join(", "));
       check("live: the synthetic ambient MCP server is absent", !JSON.stringify(init).includes("ambient-canary"));
       check("live: the synthetic ambient project skill is absent", !JSON.stringify(init.skills ?? []).includes("ambient-canary-skill") && !JSON.stringify(init.slash_commands ?? []).includes("ambient-canary-skill"));
-      // `doctor` is the known residual; Claude Code up to 2.1.318 also lists `design`.
-      check("live: the session lists no skill beyond the known bundled residuals", Array.isArray(init.skills) && init.skills.every((name) => ["doctor", "design"].includes(name)), JSON.stringify(init.skills));
+      // `doctor` is the known residual; Claude Code up to 2.1.318 also lists `design`. This list also
+      // names commands only the user can run; the model is not shown those.
+      const knownSkills = ["doctor", "design", ...["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].map((name) => `skill-heaven:${name}`)];
+      check("live: the session lists no skill beyond the known bundled residuals and the door's own commands", Array.isArray(init.skills) && init.skills.every((name) => knownSkills.includes(name)), JSON.stringify(init.skills));
       fact("live: skills listed at session start", init.skills ?? null);
       const commandNames = JSON.stringify(init.slash_commands ?? []);
       check("live: the five plugin commands are present", ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].every((name) => commandNames.includes(`skill-heaven:${name}`)), commandNames.slice(0, 400));

@@ -73,7 +73,8 @@ does.
    never falls back to Core and calls it Core + Console.
 2. **Core never depends on the console. The console depends on Core.** Core works with the console absent,
    disabled or removed.
-3. **Switching touches only the console.** Core → Core + Console adds the console piece. Core + Console → Core removes it.
+3. **Switching touches only the console.** Core → Core + Console adds the console piece. Core + Console → Core removes it
+   (on Claude Code: turns it off and leaves it installed, to keep its options).
    Neither re-registers or removes Core.
 4. **No surprise Core + Console.** With no `--profile` and no terminal to ask on, the profile is **Core**. A re-run
    without `--profile` keeps the profile the last run recorded.
@@ -95,10 +96,40 @@ does.
 | none → Core | Core's register steps. | No console file or registration exists. |
 | none → Core + Console | Core's register steps, then the console's. | |
 | Core → Core + Console | The console's register steps only. | Core is untouched. |
-| Core + Console → Core | The console's remove steps only. | Core keeps working. |
+| Core + Console → Core | The console's remove steps only. Claude Code: `plugin disable`, because `uninstall` deletes the console's options. The console stays installed, turned off; `claude plugin uninstall skill-heaven-console@gaia-skill-heaven` removes it. | Core keeps working. |
 | Core → Core, Core + Console → Core + Console (re-run) | Update steps; idempotent. | Nothing is added or removed. |
-| Core + Console → none | The console's remove steps, then Core's. | Launchers are not touched. |
-| Core → none | Core's remove steps. | Launchers are not touched. |
+| Core + Console → none | The console's remove steps, then Core's, then the marketplace entry. | Launchers are not touched. |
+| Core → none | Core's remove steps (and a turned-off Claude console), then the marketplace entry. | Launchers are not touched. |
+
+**Re-runs keep options.** On Claude Code an update is `plugin marketplace update` + `plugin install`
+(puts a missing plugin back) + `plugin update`, never `uninstall`. Its local marketplace is read in place from the staged folder, so new bytes load
+with or without a new version string (probed on 2.1.318, 2.1.352 and 2.1.357).
+
+**Uninstall and the marketplace (Claude Code, Codex).** The uninstall removes the
+`gaia-skill-heaven` entry only when it reads from this install's folder. An entry pointing elsewhere
+stays. If the host cannot list its marketplaces or plugins, the folder is kept and the error says why.
+If another `@gaia-skill-heaven` plugin is still installed from the entry, the folder is kept too,
+unless there is an earlier source to point the entry back to.
+
+**If you registered over your own git marketplace (Claude Code).** Registration points the
+`gaia-skill-heaven` entry at the install folder, and the plugin you had from your marketplace is then
+served from there. Uninstalling removes that plugin with the rest. Only the marketplace source (with
+its `#ref` or `@ref`) comes back; reinstall the plugin from it yourself.
+
+**Unfinished operations.** A re-run finishes what the previous installer left on Claude Code. An
+unrecognised checkpoint is refused, and the message prints the uninstall command.
+`install-agent-plugin.sh --uninstall --register` (or `-Uninstall -Register`) also takes an unfinished
+operation. It fetches a newer uninstaller when the installed one is older or an operation is
+unfinished, and uses the installed one when it cannot, or when the download is not newer.
+An operation left unfinished by an installer older than 0.1.4 needs that download, so it needs `curl`,
+`tar`, `mktemp` and Node 22 or newer.
+
+**When a removal cannot be confirmed.** pi, grok, hermes and agy give the installer no plugin query,
+so a failed removal (including one for a plugin you already removed) is unconfirmed: the folder is
+deleted, the manual command is printed and the uninstall exits 1. The plugin may stay active until
+you run that command. On Claude Code and Codex the
+installer asks the host; if the plugin is still listed, or the host cannot answer, the folder is kept
+and the uninstall exits 1 so it can be re-run.
 
 Windows: the PowerShell installer shares the same plan data. Native Windows runtime evidence is tracked
 separately in #94 and is **not** claimed here.

@@ -12,7 +12,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "launch": "tsx src/cli.ts"
+    "launch": "node bin/claude-zero.mjs"
   },
   "dependencies": {
     "@gaia-skill-heaven/status": "*",

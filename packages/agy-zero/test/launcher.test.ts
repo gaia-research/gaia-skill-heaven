@@ -25,10 +25,10 @@ describe("resolveLevelAlias", () => {
 
 describe("assertLevelAllowed", () => {
   it("throws for live summon rungs", () => {
-    expect(() => assertLevelAllowed("high")).toThrow("/skill-hell high");
-    expect(() => assertLevelAllowed("xhigh")).toThrow("/skill-hell xhigh");
-    expect(() => assertLevelAllowed("max")).toThrow("/skill-hell max");
-    expect(() => assertLevelAllowed("ultra")).toThrow("/skill-ultra");
+    expect(() => assertLevelAllowed("high")).toThrow("/skill-heaven:skill-hell high");
+    expect(() => assertLevelAllowed("xhigh")).toThrow("/skill-heaven:skill-hell xhigh");
+    expect(() => assertLevelAllowed("max")).toThrow("/skill-heaven:skill-hell max");
+    expect(() => assertLevelAllowed("ultra")).toThrow("/skill-heaven:skill-ultra");
   });
 
   it("permits undefined or non-summon-only levels", () => {

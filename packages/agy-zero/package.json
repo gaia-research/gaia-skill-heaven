@@ -10,7 +10,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "launch": "tsx src/cli.ts"
+    "launch": "node bin/agy-zero.mjs"
   },
   "dependencies": {
     "skill-zero": "^0.1.0",

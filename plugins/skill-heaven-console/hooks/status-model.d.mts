@@ -378,6 +378,24 @@ export interface PieceSteps {
     register: readonly InstallStep[];
     update: readonly InstallStep[];
     remove: readonly InstallStep[];
+    /**
+     * Full → Core on a host whose uninstall deletes the piece's stored options:
+     * deactivate it and keep them. Absent = the switch runs `remove`.
+     */
+    park?: readonly InstallStep[];
+}
+/** The name our staged marketplace registers under. */
+export declare const MARKETPLACE_NAME = "gaia-skill-heaven";
+/**
+ * The host commands the installer needs to clean up a marketplace it added.
+ * `list` and `plugins` are read-only JSON queries; `add` restores a source the
+ * installer's own registration replaced.
+ */
+export interface MarketplaceCommands {
+    list: readonly string[];
+    plugins: readonly string[];
+    remove: readonly string[];
+    add?: readonly string[];
 }
 /** The two install profiles (#191). Core = runtime only. Full = Core + the native console. */
 export type ProfileId = "core" | "full";
@@ -429,6 +447,8 @@ export interface HarnessPath {
      */
     consolePiece: PieceSteps | null;
     fullBlocked: string | null;
+    /** Set where registration goes through a named marketplace. */
+    marketplace?: MarketplaceCommands;
 }
 export declare const HARNESS_PATHS: readonly HarnessPath[];
 export declare const CHIP_LABEL: Readonly<Record<VerificationChip, string>>;
@@ -510,6 +530,8 @@ export interface ConsoleProjection {
     command: string | null;
     /** How a pre-fill or printed command spells a Skill Heaven surface on this host. */
     commandPrefix: "" | "skill-heaven:";
+    /** Set where the host has no slash form for a plugin's skill: the characters typed before its name. */
+    commandMention?: "$skill-heaven:";
     surfaces: Record<ConsoleSurface, SurfaceSupport>;
     observes: ObservationMap;
     /** Exact tool names of the summon tool as this host spells them. Matched whole, never by suffix. */
@@ -654,13 +676,22 @@ export declare function summonableName(skill: {
 } | undefined): string | null;
 /**
  * The spelling of a Skill Heaven command this host accepts, for a pre-fill or a
- * printed instruction. Observed on Claude Code 2.1.294 and Antigravity 1.3.1: a
- * bare `/skill-zero` is not a command there (Claude: the portable skill is
- * `user-invocable: false`; Antigravity: plugin skills are namespaced), while
- * the plugin-qualified `/skill-heaven:skill-zero` reaches it. Always the one
+ * printed instruction. Antigravity 1.3.1 namespaces plugin skills, so a bare
+ * `/skill-zero` is not a command there. Claude Code runs the portable skill for
+ * the bare name and the command, which also reports the stored cut, for the
+ * plugin-qualified `/skill-heaven:skill-zero`. Always the one
  * plugin's own name: a look-alike `other:summon` is never produced.
  */
 export declare function qualifyCommand(text: string, prefix?: "" | "skill-heaven:"): string;
+/**
+ * `text` as a person types it on this host. Codex 0.179.0 answers a leading `/`
+ * with "Unrecognized command" and attaches the skill only for
+ * `$skill-heaven:<name>` (#360).
+ */
+export declare function commandOnHost(text: string, host: {
+    commandPrefix: "" | "skill-heaven:";
+    commandMention?: "$skill-heaven:";
+}): string;
 
 // console-view.ts
 /** The four classes a runtime row can carry. `fixture` is a banner, never a row class. */
@@ -721,7 +752,7 @@ export declare const EVIDENCE_LEGEND = "Evidence: observed = this console saw it
 export declare function sessionView(state: ConsoleCoreState, projection: ConsoleProjection): SessionView;
 /** The Lens entry point as this host spells it. */
 export declare function lensCommand(projection: ConsoleProjection): string;
-export declare const ULTRA_COPY = "Skill Ultra \u00B7 no campaign reported. Ultra is the rung you selected; each summon is still judged per use. /skill-ultra <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.";
+export declare const ultraIdleCopy: (command: string) => string;
 export interface Control {
     label: string;
     /** `prefill`: a command a person submits; `copy`: a shell command they run before a session. Neither runs anything. */
@@ -743,7 +774,7 @@ export interface ScopeView {
 }
 export declare function scopeView(state: ConsoleCoreState, harness: HarnessPath): ScopeView;
 /** The command a rung selector fills for `text`, spelled for the host. */
-export declare function commandForRung(rung: Rung, projection: Pick<ConsoleProjection, "commandPrefix">): string;
+export declare function commandForRung(rung: Rung, projection: Pick<ConsoleProjection, "commandPrefix" | "commandMention">): string;
 export declare const FLOW_VISIBLE_LIMIT = 12;
 export interface FlowAgentView {
     label: string;
@@ -847,8 +878,8 @@ export declare function renderRun(run: string, paths: PlanPaths): string;
 export declare function planProfile(harness: HarnessPath, profile: ProfileId, op: PlanOp, paths?: PlanPaths): Plan;
 /**
  * Moving between profiles touches only the console piece:
- * Core → Full adds it; Full → Core removes it. Core is never re-registered or
- * removed by a switch.
+ * Core → Full adds it; Full → Core removes it, or parks it where removal would
+ * delete its stored options. Core is never re-registered or removed by a switch.
  */
 export declare function planSwitch(harness: HarnessPath, from: ProfileId, to: ProfileId, paths?: PlanPaths): Plan;
 /** True when the plan is runnable (not blocked). */

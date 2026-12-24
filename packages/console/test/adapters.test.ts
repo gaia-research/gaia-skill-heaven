@@ -1,7 +1,7 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -23,7 +23,7 @@ const { default: consolePi } = await import(`data:text/javascript;base64,${Buffe
 const dirs: string[] = [];
 const temp = () => { const path = mkdtempSync(join(tmpdir(), "console-test-")); dirs.push(path); return path; };
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-const result = { query: "synthetic", surface: "any", summoned: [{ id: "synthetic", name: "Synthetic Skill", path: "/synthetic/skill" }], previewed: [], noMatch: null };
+const result = { query: "synthetic", surface: "any", summoned: [{ id: "synthetic", name: "Synthetic Skill", path: resolve("/synthetic/skill") }], previewed: [], noMatch: null };
 
 describe("bounded, exact-session readers", () => {
   it("does not confuse unknown with zero", () => {
@@ -71,7 +71,7 @@ describe("bounded, exact-session readers", () => {
     const path = join(logs, "transcript_full.jsonl"); writeFileSync(path, rows.map(x => JSON.stringify(x)).join("\n")); return { root, path };
   };
   const summon = { type: "PLANNER_RESPONSE", tool_calls: [{ name: "call_mcp_tool", args: { ServerName: "skill-heaven_skill-summon", ToolName: "summon", Arguments: { query: "synthetic" } } }] };
-  const read = { type: "PLANNER_RESPONSE", tool_calls: [{ name: "view_file", args: { AbsolutePath: "/synthetic/skill/SKILL.md" } }] };
+  const read = { type: "PLANNER_RESPONSE", tool_calls: [{ name: "view_file", args: { AbsolutePath: resolve("/synthetic/skill/SKILL.md") } }] };
   it("requires an exact Agy tool and successful read result", () => {
     const { path } = transcript([summon, { type: "GENERIC", status: "DONE", content: JSON.stringify(result) }, read, { type: "VIEW_FILE", status: "FAILED", content: "error" }]);
     let state = agyState(path);
@@ -430,6 +430,23 @@ describe("separate Pi extension", () => {
     expect(f.widgets).toHaveLength(widgets); expect(f.overlays).toEqual([]);
     f.handlers.input({ text: "/skill-heaven med" }, f.ctx);
     expect(f.statuses.at(-1)[1]).toContain("MED");
+  });
+
+  it("reads the rung from the text the Core adapter sends when skills are off (#363)", async () => {
+    vi.doMock("typebox", () => ({ Type: new Proxy({}, { get: () => () => ({}) }) })); // Pi supplies it
+    const { skillText } = await import(new URL("../../../plugins/skill-heaven/dev.skill-heaven.pi/skill-heaven.ts", import.meta.url).href);
+    const text = (name: string, args = "") => skillText(name, `skill-heaven-runtime-${name}`, args) as string;
+    const f = piFixture();
+    for (const [name, args, label] of [["skill-zero", "", "ZERO"], ["skill-heaven", "med", "MED"], ["skill-hell", "xhigh", "XHIGH"], ["skill-hell", "", "HIGH"], ["skill-ultra", "", "ULTRA"]]) {
+      f.handlers.input({ text: text(name!, args) }, f.ctx);
+      expect(f.statuses.at(-1)[1], `${name} ${args}`).toContain(`[${label}]`);
+    }
+    const statuses = f.statuses.length;
+    const hell = text("skill-hell", "high");
+    for (const other of [text("summon", "x"), hell.replace("runtime-skill-hell", "runtime-skill-hellish"), hell.replace("skill-heaven-runtime-", ""), `quoted: ${hell}`, hell.replace("</skill>", ""), text("skill-hell", "nonsense")]) {
+      f.handlers.input({ text: other }, f.ctx);
+      expect(f.statuses, other.slice(0, 60)).toHaveLength(statuses);
+    }
   });
 
   it("does not mark failed or proposed reads as in context; no lookalike summon", async () => {

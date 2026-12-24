@@ -57,10 +57,10 @@ describe("assertLevelAllowed", () => {
   // posture. So this guard is a REDIRECT, and it must not read as a gate.
   it("redirects every summon-line rung to the command that arms it, never as a gate", () => {
     for (const [level, arm] of [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "/skill-heaven:skill-hell high"],
+      ["xhigh", "/skill-heaven:skill-hell xhigh"],
+      ["max", "/skill-heaven:skill-hell max"],
+      ["ultra", "/skill-heaven:skill-ultra"],
     ] as const) {
       let message = "";
       try {
@@ -285,7 +285,7 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
     expect(p.argv).toContain("--strict-mcp-config");
     // exactly one --mcp-config, pointing at the session-local file
     expect(p.argv.filter((a) => a === "--mcp-config")).toHaveLength(1);
-    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(join(sessionDir, "door-mcp.json"));
+    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(`${sessionDir}/door-mcp.json`);
     // the ambient inline empty config is GONE from argv…
     expect(p.argv).not.toContain('{"mcpServers":{}}');
     // …and the admitted set is exactly the door's own server, on plain node,
@@ -600,9 +600,9 @@ describe("planLaunch — permission handling (#144)", () => {
     // and the ONLY server admitted is the door's own bundled summon server,
     // through a single session-local config file — never the user's settings.
     expect(p.argv.filter((a) => a === "--mcp-config")).toHaveLength(1);
-    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(join(sessionDir, "door-mcp.json"));
+    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(`${sessionDir}/door-mcp.json`);
     expect(p.argv).not.toContain('{"mcpServers":{}}');
-    const doorWrite = p.fsPlan.find((op) => op.kind === "write" && op.path === join(sessionDir, "door-mcp.json"));
+    const doorWrite = p.fsPlan.find((op) => op.kind === "write" && op.path === `${sessionDir}/door-mcp.json`);
     const doorServers = JSON.parse((doorWrite as { contents: string }).contents).mcpServers;
     expect(Object.keys(doorServers)).toEqual(["skill-summon"]);
     // The inherited mode rides the session settings file, never the MCP config.
@@ -611,7 +611,7 @@ describe("planLaunch — permission handling (#144)", () => {
     expect(p.argv).toContain("--plugin-dir");
     expect(p.env.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS).toBe("1");
     // The only filesystem write is the session-local door MCP declaration.
-    expect(p.fsPlan.map((op) => (op.kind === "write" ? op.path : op.to))).toEqual([join(sessionDir, "door-mcp.json")]);
+    expect(p.fsPlan.map((op) => (op.kind === "write" ? op.path : op.to))).toEqual([`${sessionDir}/door-mcp.json`]);
     // Skill selection is unaffected by the permission choice: still zero.
     expect(p.manifest.skillCount).toBe(0);
     expect(p.manifest.standingTokens).toBe(0);

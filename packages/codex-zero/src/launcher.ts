@@ -5,10 +5,11 @@
 // into that disposable home. It never edits shared state or the compiled argv.
 
 import { spawnSync } from "node:child_process";
-import { realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
   compile,
+  harnessInvocation,
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
@@ -16,6 +17,8 @@ import {
   type FsOp,
   type Posture,
   type ResolvedSkill,
+  liveRungRoute,
+  type LiveRungs,
 } from "skill-zero";
 
 // The rungs that are armed LIVE, in-session, and have no boot-posture mapping.
@@ -25,15 +28,20 @@ import {
 // /skill-ultra own the additive summon line.
 export const SUMMON_ONLY: ReadonlySet<string> = new Set(SUMMON_ONLY_LEVELS);
 
+/** The commands behind the live rungs, as this launcher's sessions have them (#343). */
+export const LIVE_RUNGS: LiveRungs = {
+  door: "codex-zero",
+  harness: "Codex",
+  cli: "codex",
+  // Codex answers `/skill-hell` with "Unrecognized command" (0.179.0, #360).
+  prefix: "$skill-heaven:",
+  adds: [],
+  at: [],
+};
+
 /** A summon-line rung is not a boot posture. This is a redirect, not a gate. */
 export function assertLevelAllowed(level: string | undefined): void {
-  if (level && SUMMON_ONLY.has(level)) {
-    const arm = level === "ultra" ? "/skill-ultra" : `/skill-hell ${level}`;
-    throw new Error(
-      `level "${level}" is a live summon rung, not a boot posture. ` +
-        `Launch codex-zero at zero|low|med, then select it in-session with ${arm}.`,
-    );
-  }
+  if (level && SUMMON_ONLY.has(level)) throw new Error(liveRungRoute(LIVE_RUNGS, level));
 }
 
 /** Resolve a Heaven --level alias to its posture, or undefined. */
@@ -96,7 +104,7 @@ interface CodexSkillMetadata {
 
 function canonicalPath(path: string): string {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path); // also expands Windows 8.3 names (#41)
   } catch {
     return resolve(path);
   }
@@ -105,6 +113,21 @@ function canonicalPath(path: string): string {
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
+
+// Windows has no `sh` pipeline to hold app-server's stdin open, so a child Node
+// does the same thing: send the request, wait, close.
+const PIPE_HELPER = `
+const { spawn } = require("node:child_process");
+const { readFileSync } = require("node:fs");
+const [call, requestPath] = [JSON.parse(process.argv[1]), process.argv[2]];
+const child = spawn(call.command, call.args, {
+  stdio: ["pipe", "inherit", "inherit"],
+});
+child.on("error", (e) => { process.stderr.write(e.message); process.exit(127); });
+child.on("exit", (code) => process.exit(code ?? 1));
+child.stdin.write(readFileSync(requestPath));
+setTimeout(() => child.stdin.end(), 3000);
+`;
 
 function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
   const requestPath = join(home, ".skill-list-request.jsonl");
@@ -127,13 +150,21 @@ function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
   try {
     // app-server performs the disk scan asynchronously. Keep stdin open long
     // enough for the response, while keeping every write under CODEX_HOME.
-    const shell = `{ cat ${shellQuote(requestPath)}; sleep 3; } | codex app-server --stdio`;
-    const result = spawnSync("sh", ["-c", shell], {
+    const options = {
       cwd,
       env: { ...process.env, CODEX_HOME: home },
-      encoding: "utf8",
+      encoding: "utf8" as const,
       maxBuffer: 64 * 1024 * 1024,
-    });
+    };
+    const shell = `{ cat ${shellQuote(requestPath)}; sleep 3; } | codex app-server --stdio`;
+    const result =
+      process.platform === "win32"
+        ? spawnSync(
+            process.execPath,
+            ["-e", PIPE_HELPER, JSON.stringify(harnessInvocation("codex", ["app-server", "--stdio"])), requestPath],
+            options,
+          )
+        : spawnSync("sh", ["-c", shell], options);
     if (result.error) throw new Error(`could not run codex skills/list: ${result.error.message}`);
     if (result.status !== 0) {
       const detail = String(result.stderr || "").trim();
@@ -149,6 +180,9 @@ function discoverCodexSkills(home: string, cwd: string): CodexSkillMetadata[] {
     if (!skills) throw new Error("codex skills/list returned no skill data");
     return skills;
   } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new Error(`could not run codex skills/list: ${(error as Error).message}`);
+    }
     if (error instanceof SyntaxError) throw new Error(`codex skills/list returned invalid JSON: ${error.message}`);
     throw error;
   } finally {
@@ -166,6 +200,9 @@ export function prepareCodexSession(plan: LaunchPlan): void {
   if (plan.command !== "codex" || plan.posture === "native") return;
   const home = plan.env.CODEX_HOME;
   if (!home) throw new Error("codex session is missing CODEX_HOME");
+  // The plan only creates this dir as a side effect of copying auth.json (or
+  // curated skills). A user who signs in without that file must still launch.
+  mkdirSync(home, { recursive: true });
 
   const readmitted = new Set(
     plan.skillIds.map((id) => canonicalPath(join(home, "skills", id, "SKILL.md"))),

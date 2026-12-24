@@ -59,6 +59,26 @@ export interface PieceSteps {
   register: readonly InstallStep[];
   update: readonly InstallStep[];
   remove: readonly InstallStep[];
+  /**
+   * Full → Core on a host whose uninstall deletes the piece's stored options:
+   * deactivate it and keep them. Absent = the switch runs `remove`.
+   */
+  park?: readonly InstallStep[];
+}
+
+/** The name our staged marketplace registers under. */
+export const MARKETPLACE_NAME = "gaia-skill-heaven";
+
+/**
+ * The host commands the installer needs to clean up a marketplace it added.
+ * `list` and `plugins` are read-only JSON queries; `add` restores a source the
+ * installer's own registration replaced.
+ */
+export interface MarketplaceCommands {
+  list: readonly string[];
+  plugins: readonly string[];
+  remove: readonly string[];
+  add?: readonly string[];
 }
 
 /** The two install profiles (#191). Core = runtime only. Full = Core + the native console. */
@@ -117,6 +137,8 @@ export interface HarnessPath {
    */
   consolePiece: PieceSteps | null;
   fullBlocked: string | null;
+  /** Set where registration goes through a named marketplace. */
+  marketplace?: MarketplaceCommands;
 }
 
 // TEMPORARY (removed once the per-harness recon lands): keeps the table typed while entries are authored.
@@ -168,7 +190,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusNote:
       "The optional console (preview) stays dormant until you use Skill Heaven in a session, then adds a status entry beside yours — it never replaces your statusLine. Probed live in the terminal on 2.1.294; its desktop paint is not probed.",
     launcher: "claude-zero",
-    // 2.1.294 refuses a bare /summon: it resolves to the portable skill, which is user-invocable: false.
+    // The qualified name reaches commands/summon.md; a bare /summon runs the portable skill instead.
     firstRun: "/skill-heaven:summon <what you need>",
     console: {
       kind: "pane",
@@ -191,7 +213,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           id: "skill-heaven",
           profile: "core",
           kind: "Claude Code plugin",
-          version: "0.1.3",
+          version: "0.1.7",
           summary: "The runtime: five commands and one bundled MCP server (skill-summon).",
           reads: ["the skill source you configure (network, by the summon tool)"],
           writes: ["a disposable session directory under your temp dir"],
@@ -202,7 +224,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.2",
+          version: "0.1.6",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
@@ -226,10 +248,11 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
         { where: "shell", run: 'claude plugin marketplace add "{{MARKETPLACE_DIR}}"', argv: ["claude", "plugin", "marketplace", "add", "{{MARKETPLACE_DIR}}"], effect: "adds the reviewed staged local marketplace to Claude Code's plugin registry" },
         { where: "harness", run: "/plugin install skill-heaven@gaia-skill-heaven", shell: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "installs the skill-heaven plugin (runtime only)" },
       ],
+      // `uninstall` deletes the plugin's stored options, so an update never runs it.
       update: [
-        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the marketplace listing" },
-        { where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes only the old cached runtime registration before reinstall" },
-        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "installs the staged candidate even when the version string is unchanged" },
+        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin install skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven@gaia-skill-heaven"], effect: "puts the runtime back if it is missing, and turns it back on if you had disabled it" },
+        { where: "shell", run: "claude plugin update skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven@gaia-skill-heaven"], effect: "updates the runtime and keeps its stored options" },
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven@gaia-skill-heaven"], effect: "removes the plugin" }],
     },
@@ -238,13 +261,23 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
         { where: "harness", run: "/plugin install skill-heaven-console@gaia-skill-heaven", shell: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "installs the console plugin beside skill-heaven" },
       ],
       update: [
-        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered local marketplace" },
-        { where: "shell", run: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven-console@gaia-skill-heaven"], effect: "removes only the old cached console before reinstall" },
-        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "installs the staged console even when its version string is unchanged" },
+        { where: "shell", run: "claude plugin marketplace update gaia-skill-heaven", argv: ["claude", "plugin", "marketplace", "update", "gaia-skill-heaven"], effect: "refreshes the registered marketplace" },
+        { where: "shell", run: "claude plugin install skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "install", "skill-heaven-console@gaia-skill-heaven"], effect: "puts the console back if it is missing, and turns it back on if you had disabled it" },
+        { where: "shell", run: "claude plugin update skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "update", "skill-heaven-console@gaia-skill-heaven"], effect: "updates the console and keeps its stored options" },
+      ],
+      // Not `uninstall`, and no `install` first: after Core is staged the console is no longer listed.
+      park: [
+        { where: "shell", run: "claude plugin disable --scope user skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "disable", "--scope", "user", "skill-heaven-console@gaia-skill-heaven"], effect: "turns the console off and keeps its options; skill-heaven is unchanged" },
       ],
       remove: [{ where: "shell", run: "claude plugin uninstall skill-heaven-console@gaia-skill-heaven", argv: ["claude", "plugin", "uninstall", "skill-heaven-console@gaia-skill-heaven"], effect: "removes only the console; skill-heaven is unchanged" }],
     },
     fullBlocked: null,
+    marketplace: {
+      list: ["claude", "plugin", "marketplace", "list", "--json"],
+      plugins: ["claude", "plugin", "list", "--json"],
+      remove: ["claude", "plugin", "marketplace", "remove", MARKETPLACE_NAME],
+      add: ["claude", "plugin", "marketplace", "add"],
+    },
   },
   {
     id: "codex",
@@ -268,7 +301,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Codex has no public status contribution API. Summon receipts still print in the transcript.",
     launcher: "codex-zero",
-    firstRun: "/summon <what you need>",
+    firstRun: "$skill-heaven:summon <what you need>",
   },
   {
     id: "pi",
@@ -306,7 +339,8 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     commands: [`grok plugin install "${AGENT_PLUGIN_INSTALL.plugin}" --trust`],
     inHarness: false,
     blocked: null,
-    update: "Re-run the installer, then grok plugin update.",
+    // `grok plugin update` does not refresh a local-path install (probed on 1.0.116).
+    update: `Re-run the installer, then ${[...adapterPath("grok").core.remove, ...adapterPath("grok").core.register].map((s) => s.run.replaceAll("{{PLUGIN_DIR}}", AGENT_PLUGIN_INSTALL.plugin)).join(" && ")}`,
     remove: ["grok plugin uninstall skill-heaven", AGENT_PLUGIN_INSTALL.uninstall],
     statusIntegration: "UNSUPPORTED",
     statusNote: "Core + Console carries Status in an explicit command-backed report, not a persistent HUD.",
@@ -326,14 +360,16 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     commands: [`hermes plugins install "file://${AGENT_PLUGIN_INSTALL.plugin}" --enable`],
     inHarness: false,
     blocked: null,
-    update: "Re-run the installer, then reinstall in Hermes. Remove the Hermes registration with Hermes's own plugin manager.",
+    // A second plain `install` refuses and `plugins update` cannot fast-forward a re-staged copy (probed on 1.0.8).
+    update: `Re-run the installer, then ${adapterPath("hermes").core.update[0]!.run.replaceAll("{{PLUGIN_DIR}}", AGENT_PLUGIN_INSTALL.plugin)}`,
     // Hermes's own removal command was not verified on the machine that wrote
     // this table (its `--help` could not run), so none is printed.
     remove: [AGENT_PLUGIN_INSTALL.uninstall],
     statusIntegration: "UNSUPPORTED",
     statusNote: "Hermes has no stable public status contribution. Receipts print in the transcript.",
     launcher: "hermes-zero",
-    firstRun: "/summon <what you need>",
+    // Hermes answers a bare /summon with "Unknown command" (#368).
+    firstRun: "/skill-heaven:summon <what you need>",
   },
   {
     id: "agy",

@@ -3,12 +3,12 @@
 // compiled plan without spawning Grok; a real launch discovers exact paths and
 // observed plugin names before spawning the verified route.
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture } from "skill-zero";
-import { planLaunch, prepareGrokSession, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { statusModeFrom } from "@gaia-skill-heaven/status/terminal";
+import { LIVE_RUNGS, planLaunch, prepareGrokSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -58,8 +58,7 @@ function helpText(): string {
     "Usage: grok-zero [--level <level>] [options] [-- <grok args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
-    `                     Hell (${HELL_LEVELS.join("|")}) is selected in-session with /skill-hell`,
-    "                     ultra is the crown rung, selected in-session with /skill-ultra",
+    ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
     "  --posture <name>   Internal/benchmark vocabulary (compatibility)",
@@ -70,7 +69,8 @@ function helpText(): string {
   ].join("\n");
 }
 
-export function run(argv: string[]): number {
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
 
   if (args.help) {
@@ -86,11 +86,7 @@ export function run(argv: string[]): number {
       if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(args.level)) {
         // Not a gate. The upper band is armed LIVE, in-session — a different
         // dial from the launcher's boot posture. Nothing on the line refuses (N13).
-        const arm = args.level === "ultra" ? "/skill-ultra" : `/skill-hell ${args.level}`;
-        process.stderr.write(
-          `grok-zero: --level ${args.level} is a live summon rung, not a boot posture. ` +
-            `Launch a Heaven rung (${HEAVEN_LEVELS.join("|")}), then run ${arm}.\n`,
-        );
+        process.stderr.write(`grok-zero: ${liveRungRoute(LIVE_RUNGS, args.level)}\n`);
       } else {
         process.stderr.write(`grok-zero: unknown --level "${args.level}" — choose ${HEAVEN_LEVELS.join("|")}, or native.\n`);
       }
@@ -110,6 +106,10 @@ export function run(argv: string[]): number {
     return 2;
   }
 
+  // `off` sets no status line at all, so the session has no row and runs no script for one.
+  // Windows has none yet: how Grok starts the command there decides how to write it safely (PROBE.md).
+  const noStatusLine = process.platform === "win32" || statusModeFrom(process.env.SKILL_HEAVEN_STATUS) === "off";
+
   if (args.print) {
     let plan;
     try {
@@ -117,6 +117,7 @@ export function run(argv: string[]): number {
         posture: posture as Posture,
         skillPaths: args.skills,
         model: args.model,
+        noStatusLine,
         sessionDir: "$SESSION",
         grokArgs: args.grokArgs,
       });
@@ -144,6 +145,8 @@ export function run(argv: string[]): number {
     return 0;
   }
 
+  // A signal must neither leave the session dir behind nor be followed by a launch (#33).
+  const signals = holdSignals();
   const sessionDir = mkdtempSync(join(tmpdir(), "grok-zero-"));
   try {
     let live;
@@ -152,6 +155,7 @@ export function run(argv: string[]): number {
         posture: posture as Posture,
         skillPaths: args.skills,
         model: args.model,
+        noStatusLine,
         sessionDir,
         grokArgs: args.grokArgs,
       });
@@ -169,10 +173,14 @@ export function run(argv: string[]): number {
       return 2;
     }
 
-    const result = spawnSync(live.command, live.argv, {
+    const launch = prepareHarness(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
+    const result = (yield launch)!;
     if (result.error) {
       const error = result.error as NodeJS.ErrnoException;
       if (error.code === "ENOENT") {
@@ -182,11 +190,16 @@ export function run(argv: string[]): number {
       process.stderr.write(`grok-zero: failed to launch grok: ${error.message}\n`);
       return 1;
     }
-    return result.status ?? 1;
+    return harnessStatus(result);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    signals.release();
   }
 }
 
+export function run(argv: string[]): number {
+  return runStepsSync(steps(argv));
+}
+
 const isMain = process.argv[1]?.endsWith("cli.ts");
-if (isMain) process.exit(run(process.argv.slice(2)));
+if (isMain) process.exit(await runSteps(steps(process.argv.slice(2))));

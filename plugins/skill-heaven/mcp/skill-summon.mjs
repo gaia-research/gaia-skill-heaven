@@ -17674,8 +17674,23 @@ import path3 from "node:path";
 // packages/skill-summon/src/ultra/store.ts
 import { createHash as createHash3, randomUUID } from "node:crypto";
 import { constants as constants3 } from "node:fs";
-import { lstat as lstat2, mkdir as mkdir2, open as open2, rename, rm as rm2 } from "node:fs/promises";
+import { lstat as lstat2, mkdir as mkdir2, open as open2, rm as rm2 } from "node:fs/promises";
 import path2 from "node:path";
+
+// packages/skill-summon/src/summon/replace-file.ts
+import { rename } from "node:fs/promises";
+var BUSY = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
+async function replaceFile(source, target) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rename(source, target);
+    } catch (error2) {
+      const code = error2.code ?? "";
+      if (process.platform !== "win32" || attempt >= 10 || !BUSY.has(code)) throw error2;
+      await new Promise((resolve3) => setTimeout(resolve3, 10 * attempt));
+    }
+  }
+}
 
 // packages/skill-summon/src/summon/session-ownership.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -18198,7 +18213,7 @@ async function writeAtomic(dir, name, content) {
     } catch (error2) {
       if (error2.code !== "ENOENT") throw error2;
     }
-    await rename(tmp, path2.join(dir, name));
+    await replaceFile(tmp, path2.join(dir, name));
   } finally {
     await rm2(tmp, { force: true });
   }
@@ -18536,7 +18551,7 @@ var SummonSession = class _SummonSession {
           throw error2;
         }
       }
-      await rename2(tmpPath, this.#manifestPath);
+      await replaceFile(tmpPath, this.#manifestPath);
       renamed = true;
     } finally {
       if (!renamed) {
@@ -18562,7 +18577,7 @@ function isDisposableSessionRoot(root, tempRoot = tmpdir()) {
   if (!name.startsWith(SESSION_DIR_PREFIX)) return false;
   if (path3.dirname(resolved) === path3.resolve(tempRoot)) return true;
   try {
-    return realpathSync(path3.dirname(resolved)) === realpathSync(tempRoot);
+    return realpathSync.native(path3.dirname(resolved)) === realpathSync.native(tempRoot);
   } catch {
     return false;
   }
@@ -18922,7 +18937,7 @@ async function writeIndexEntryAtomically(indexDir, entryPath, key, roots) {
       mode: 384,
       flag: "wx"
     });
-    await rename2(tmpPath, entryPath);
+    await replaceFile(tmpPath, entryPath);
   } finally {
     await rm3(tmpPath, { force: true }).catch(() => {
     });
@@ -19398,7 +19413,7 @@ async function writePauseBoundary(pausePath, pid, ownerGeneration, recordSha256,
         throw error2;
       }
     }
-    await rename2(tmpPath, pausePath);
+    await replaceFile(tmpPath, pausePath);
     renamed = true;
   } finally {
     if (!renamed) {
@@ -19729,7 +19744,7 @@ async function runGit(args, cwd) {
 }
 async function gitOutput(args, cwd) {
   try {
-    const { stdout } = await execFileAsync("git", args, {
+    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
       timeout: GIT_TIMEOUT_MS
     });
@@ -29068,13 +29083,16 @@ function parseWithCompat(schema, data) {
 
 // packages/skill-summon/src/zero-cut.ts
 var ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
+var ZERO_CUT_SETTING_ENV = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 function zeroCutFromEnv(env = process.env) {
-  return normalizeZeroCut(env[ZERO_CUT_ENV]);
+  const setting = env[ZERO_CUT_SETTING_ENV];
+  const filledIn = setting !== void 0 && !setting.includes("${");
+  return normalizeZeroCut(filledIn ? setting : env[ZERO_CUT_ENV]);
 }
 function normalizeZeroCut(raw) {
   return typeof raw === "string" && raw.trim().toLowerCase() === "all" ? "all" : "temporary";
 }
-var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is configured, which cuts every skill summon, including manual /summon and previews. Summoning is available again in a new session once zero_cuts is temporary (the user's plugin setting, or SKILL_HEAVEN_ZERO_CUTS for a claude-zero launch).";
+var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is configured, which cuts every skill summon, including manual /summon and previews. Summoning is available again in a new session once zero_cuts is temporary: in Claude Code, and for claude-zero at med or native, that is the user's plugin setting; for claude-zero at zero and in other programs it is the SKILL_HEAVEN_ZERO_CUTS environment variable.";
 
 // packages/skill-summon/src/ultra/plan.ts
 import { createHash as createHash10 } from "node:crypto";
@@ -30704,38 +30722,55 @@ async function reconnoitre(service, session, queries) {
   }
   return { results, notes: [...notes] };
 }
+var LISTED_PHASES = 10;
 function parsePlanInput(args) {
+  const problems = [];
   const goal = str(args.goal);
-  if (!goal) return { ok: false, error: "plan needs goal: the person's goal in their words." };
+  if (!goal) problems.push("plan needs goal: the person's goal in their words.");
   const strategy = str(args.strategy);
-  if (!strategy) return { ok: false, error: "plan needs strategy: how the campaign runs, the loop it repeats, and the converge/explore swings you expect." };
-  if (!Array.isArray(args.phases) || args.phases.length === 0) return { ok: false, error: "plan needs phases, each with a name and its reconnaissance queries." };
+  if (!strategy) problems.push("plan needs strategy: how the campaign runs, the loop it repeats, and the converge/explore swings you expect.");
+  const rawPhases = Array.isArray(args.phases) ? args.phases : [];
+  if (rawPhases.length === 0) problems.push("plan needs phases, each with a name and its reconnaissance queries.");
   const phases = [];
-  for (const [i, raw] of args.phases.entries()) {
-    if (!raw || typeof raw !== "object") return { ok: false, error: `Phase ${i + 1} must be an object.` };
+  const [notObject, noName, noQuery, noRung] = [[], [], [], []];
+  for (const [i, raw] of rawPhases.entries()) {
+    if (!raw || typeof raw !== "object") {
+      notObject.push(i + 1);
+      continue;
+    }
     const p = raw;
     const name = str(p.name);
-    if (!name) return { ok: false, error: `Phase ${i + 1} needs a name.` };
+    if (!name) noName.push(i + 1);
     const queries = strs(p.queries);
-    if (queries.length === 0) return { ok: false, error: `Phase ${i + 1} needs at least one reconnaissance query (any form: short or a full request).` };
+    if (queries.length === 0) noQuery.push(i + 1);
     const rung = str(p.rung);
-    if (!ULTRA_PHASE_RUNGS.includes(rung)) {
-      return { ok: false, error: `Phase ${i + 1} needs a rung: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.` };
-    }
+    if (!ULTRA_PHASE_RUNGS.includes(rung)) noRung.push(i + 1);
     const units = strs(p.units);
     phases.push({ name, why: str(p.why), rung, queries, skills: Array.isArray(p.skills) ? p.skills : null, units: units.length ? units : [name] });
   }
-  const bound = (key) => {
+  const perPhase = (at, one, many, rest) => {
+    if (at.length === 0) return;
+    const more = at.length > LISTED_PHASES ? ` and ${at.length - LISTED_PHASES} more` : "";
+    problems.push(`${at.length === 1 ? `Phase ${at[0]} ${one}` : `Phases ${at.slice(0, LISTED_PHASES).join(", ")}${more} each ${many}`} ${rest}`);
+  };
+  perPhase(notObject, "must", "must", "be an object.");
+  perPhase(noName, "needs", "need", "a name.");
+  perPhase(noQuery, "needs", "need", "at least one reconnaissance query (any form: short or a full request).");
+  perPhase(noRung, "needs", "need", "a rung: low or med to converge (keep to the named skills and ask the person), high, xhigh or max to explore (summon on your own, up to that rung). The person's approval covers exploring up to the rung you state.");
+  const bound = (key, unit = "") => {
     const v = args[key];
-    return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : `plan needs ${key}, a whole number (0 or more).`;
+    if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return v;
+    problems.push(`plan needs ${key}, a whole number${unit} (0 or more).`);
+    return 0;
   };
   const recoverLimit = bound("recoverLimit");
   const reopenLimit = bound("reopenLimit");
-  const sessionRetention = bound("sessionRetention");
-  for (const b of [recoverLimit, reopenLimit, sessionRetention]) if (typeof b === "string") return { ok: false, error: b };
+  const sessionRetention = bound("sessionRetention", " of hours");
   if (strs(args.acceptanceCommands).length === 0) {
-    return { ok: false, error: "plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened)." };
+    problems.push("plan needs acceptanceCommands: the checks that close each unit, run as written (they are never weakened).");
   }
+  if (problems.length) return { ok: false, error: problems.length === 1 ? problems[0] : `fix all of these, then call plan again:
+${problems.map((p) => `- ${p}`).join("\n")}` };
   return {
     ok: true,
     goal,

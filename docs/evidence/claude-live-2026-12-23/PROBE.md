@@ -28,7 +28,7 @@ one closes the cells they left open. The evidence is the harness's own events (`
 | L5 | console uninstalled | no hook event and no console hook left in the config |
 
 Interactive terminal, 2.1.357, Core only: `/hooks` reads "no hooks yet"; `/skills` lists the five Skill Heaven
-commands, all user-only; `/skill-heaven:summon …` made one `tools/call` and reported a below-floor no-match without
+commands, all labelled user-only (a label only: until #341 the model could still run them); `/skill-heaven:summon …` made one `tools/call` and reported a below-floor no-match without
 loading anything.
 
 Interactive terminal, 2.1.357, Core + Console with `session_context=on`, *with this change*: `/hooks` lists the two
@@ -36,7 +36,11 @@ console hooks (`startup|clear`, `resume|compact`) and nothing from Core; startup
 opened the pane and the status entry (Claude Code itself draws a `⚠ skill-heaven-console:` prefix; the console sends
 plain text); a live `/compact` added no hook context, as there was no campaign.
 
-**Not run:** compacting or resuming a session with a live campaign, on this version.
+Added later the same day, on the released 0.1.4 and Console 0.1.3 installed from public `main` (`56c0cac`), 2.1.357, signed
+in, headless: with a planned campaign waiting for approval, `/compact` and `--resume` each brought its status note back.
+Without a campaign both added nothing.
+
+**Not run:** the same with an approved, running campaign. Only a person can approve one; tests cover that note.
 
 ## Listing and built-in plugins (#322, #326)
 

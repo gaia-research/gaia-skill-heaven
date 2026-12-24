@@ -4,13 +4,12 @@
 // far (../PROBE.md), so nothing is written there today. `--print` shows the
 // plan without spawning pi (and without needing pi installed).
 
-import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture } from "skill-zero";
-import { planLaunch, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, planLaunch, resolveLevelAlias } from "./launcher.js";
 
 const PROFILE_ENV = "PI_ZERO_PROFILE";
 const PROFILE_FILE = "pi-zero-profile.json";
@@ -105,8 +104,7 @@ function helpText(): string {
     "Usage: pi-zero [--level <level>] [options] [-- <pi args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
-    `                     Hell (${HELL_LEVELS.join("|")}) is selected in-session with /skill-hell`,
-    "                     ultra is the crown rung, selected in-session with /skill-ultra",
+    ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
     "  --posture <name>   Internal/benchmark vocabulary (compatibility)",
@@ -117,7 +115,8 @@ function helpText(): string {
   ].join("\n");
 }
 
-export function run(argv: string[]): number {
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
 
   if (args.help) {
@@ -144,11 +143,7 @@ export function run(argv: string[]): number {
       if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(args.level)) {
         // Not a gate. The upper band is armed LIVE, in-session — a different
         // dial from the launcher's boot posture. Nothing on the line refuses (N13).
-        const arm = args.level === "ultra" ? "/skill-ultra" : `/skill-hell ${args.level}`;
-        process.stderr.write(
-          `pi-zero: --level ${args.level} is a live summon rung, not a boot posture. ` +
-            `Launch a Heaven rung (${HEAVEN_LEVELS.join("|")}), then run ${arm}.\n`,
-        );
+        process.stderr.write(`pi-zero: ${liveRungRoute(LIVE_RUNGS, args.level)}\n`);
       } else {
         process.stderr.write(`pi-zero: unknown --level "${args.level}" — choose ${HEAVEN_LEVELS.join("|")}, or native.\n`);
       }
@@ -214,8 +209,10 @@ export function run(argv: string[]): number {
   }
 
   // Real launch: materialize the (currently always empty) fsPlan into a fresh
-  // temp dir, spawn pi, then remove it once pi exits (spawnSync is
-  // synchronous). Nothing touches the user's real pi config (P3).
+  // temp dir, spawn pi, then remove it once pi exits (the launch step
+  // waits for it). Nothing touches the user's real pi config (P3).
+  // A signal must neither leave the session dir behind nor be followed by a launch (#33).
+  const signals = holdSignals();
   const sessionDir = mkdtempSync(join(tmpdir(), "pi-zero-"));
   try {
     let live;
@@ -252,10 +249,14 @@ export function run(argv: string[]): number {
 
     const profileEnv =
       posture === "floor" ? {} : { [PROFILE_ENV]: join(sessionDir, PROFILE_FILE) };
-    const r = spawnSync(live.command, live.argv, {
+    const launch = prepareHarness(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env, ...profileEnv },
     });
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
+    const r = (yield launch)!;
     if (r.error) {
       const err = r.error as NodeJS.ErrnoException;
       if (err.code === "ENOENT") {
@@ -265,11 +266,16 @@ export function run(argv: string[]): number {
       process.stderr.write(`pi-zero: failed to launch pi: ${err.message}\n`);
       return 1;
     }
-    return r.status ?? 1;
+    return harnessStatus(r);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    signals.release();
   }
 }
 
+export function run(argv: string[]): number {
+  return runStepsSync(steps(argv));
+}
+
 const isMain = process.argv[1]?.endsWith("cli.ts");
-if (isMain) process.exit(run(process.argv.slice(2)));
+if (isMain) process.exit(await runSteps(steps(process.argv.slice(2))));

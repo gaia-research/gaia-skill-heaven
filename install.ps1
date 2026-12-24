@@ -310,7 +310,19 @@ try {
     # An absolute path to the final install location, not a %~dp0-relative one:
     # this same .cmd file gets copied into $USER_BIN below, which is not a
     # sibling of "source", so a relative path would resolve to the wrong place.
-    $cmdContent = "@echo off`r`nnode `"$INSTALL_HOME\source\packages\$door-zero\bin\$door-zero.mjs`" %*"
+    # Given a bare name, cmd.exe takes a node.* in the current folder before PATH,
+    # and doors are started inside freshly cloned projects. So: node.exe from PATH,
+    # unless that is the current folder's; else (node.cmd, quoted PATH entries) by
+    # name with that habit turned off. The door unsets all three variables again.
+    $cmdContent = @(
+      '@echo off'
+      'setlocal'
+      'set "SKILL_HEAVEN_NODE=node"'
+      'for %%I in (node.exe) do if not "%%~$PATH:I"=="" if /i not "%%~$PATH:I"=="%%~fI" set "SKILL_HEAVEN_NODE=%%~$PATH:I"'
+      'if not defined NoDefaultCurrentDirectoryInExePath set "SKILL_HEAVEN_PATH_ONLY=1"'
+      'set "NoDefaultCurrentDirectoryInExePath=1"'
+      "`"%SKILL_HEAVEN_NODE%`" `"$INSTALL_HOME\source\packages\$door-zero\bin\$door-zero.mjs`" %*"
+    ) -join "`r`n"
     Set-Content -Path (Join-Path $STAGE "bin\$door-zero.cmd") -Value $cmdContent -Encoding ASCII
   }
 
@@ -452,20 +464,39 @@ Write-Host "Removed the doors and installer-managed Claude plugin state."
 
   if (Test-ClaudeWorking) {
     Say-Message "Claude Code detected and functional; installing its /summon, /skill-zero, /skill-heaven, /skill-hell, and /skill-ultra plugin ..."
+    # A failed step must not end in "plugin ready": the copy Claude already has
+    # stays in place, stale. Ownership markers are written only on success.
+    $pluginFailed = $false
     if (Marketplace-Is-Configured) {
       claude plugin marketplace update $MARKETPLACE
+      if ($LASTEXITCODE -ne 0) { $pluginFailed = $true }
     } else {
       claude plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git
-      New-Item -ItemType File -Force -Path (Join-Path $INSTALL_HOME ".claude-marketplace-managed") | Out-Null
+      if ($LASTEXITCODE -eq 0) {
+        New-Item -ItemType File -Force -Path (Join-Path $INSTALL_HOME ".claude-marketplace-managed") | Out-Null
+      } else { $pluginFailed = $true }
     }
 
     if (Plugin-Is-Installed) {
       claude plugin update $PLUGIN_ID
+      if ($LASTEXITCODE -ne 0) { $pluginFailed = $true }
     } else {
       claude plugin install --scope user $PLUGIN_ID
-      New-Item -ItemType File -Force -Path (Join-Path $INSTALL_HOME ".claude-plugin-managed") | Out-Null
+      if ($LASTEXITCODE -eq 0) {
+        New-Item -ItemType File -Force -Path (Join-Path $INSTALL_HOME ".claude-plugin-managed") | Out-Null
+      } else { $pluginFailed = $true }
     }
-    Say-Message "Claude plugin ready: type /skill-heaven:summon <what you need> (also /skill-heaven:skill-zero, :skill-heaven, :skill-hell, :skill-ultra)."
+    if (-not $pluginFailed) {
+      Say-Message "Claude plugin ready: type /skill-heaven:summon <what you need> (also /skill-heaven:skill-zero, :skill-heaven, :skill-hell, :skill-ultra)."
+    } else {
+      Say-Message "WARNING: the Claude plugin was NOT installed or updated; a claude plugin command failed above."
+      Say-Message "The Skill Zero doors were installed. Claude Code keeps whatever plugin copy it already had."
+      Say-Message "Re-run this installer, or run these yourself:"
+      Say-Message "  claude plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git"
+      Say-Message "  claude plugin marketplace update $MARKETPLACE"
+      Say-Message "  claude plugin install --scope user $PLUGIN_ID"
+      Say-Message "  claude plugin update $PLUGIN_ID"
+    }
   } elseif (Get-Command claude -ErrorAction SilentlyContinue) {
     Say-Message "Claude Code binary detected, but 'claude --version' failed."
     Say-Message "This typically indicates missing platform-native binaries or an unsupported architecture."

@@ -16,57 +16,23 @@
 // The pass/n/a matrix is rendered to docs/DOOR-CONTRACT-MATRIX.md and drift-
 // checked; regenerate with `UPDATE_DOOR_MATRIX=1 npx vitest run packages/core/test/door-contract.test.ts`.
 
-import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { SESSION_ABSENCE_GUARDS, SESSION_CELLS, SESSION_CELL_DOCS, sessionChecks, sessionNotApplicable } from "./door-contract.cells.js";
+import { DOORS, type DoorSpec } from "./door-contract.doors.js";
+import {
+  REPO,
+  SKILL_FIXTURE,
+  makeSandbox,
+  runDoor,
+  sessionDirs,
+  snapshot,
+  type Run,
+  type Sandbox,
+} from "./door-contract.sandbox.js";
 
-const exec = promisify(execFile);
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const SKILL_FIXTURE = join(REPO, "packages/core/test/fixtures/impeccable-skill");
 const MATRIX_DOC = join(REPO, "docs/DOOR-CONTRACT-MATRIX.md");
-
-// ---------------------------------------------------------------------------
-// The door table: the single place a new door declares what it exposes.
-// ---------------------------------------------------------------------------
-
-interface DoorSpec {
-  /** package dir name and bin: packages/<id>/bin/<id>.mjs */
-  id: string;
-  /** the harness binary the door execs (stubbed on PATH here) */
-  harness: string;
-  /** env var naming the in-session manifest, or null when the door writes none */
-  manifestEnv: string | null;
-  /** manifest file basename inside the session dir */
-  manifestFile: string | null;
-  /** true when the door mounts the summon MCP itself and honours SKILL_HEAVEN_ZERO_CUTS */
-  zeroCutEnv: boolean;
-  /** extra argv the curated (`low`) rung needs beyond --skill (agy refuses without it) */
-  lowArgs?: string[];
-}
-
-const DOORS: DoorSpec[] = [
-  { id: "claude-zero", harness: "claude", manifestEnv: "CLAUDE_ZERO_PROFILE", manifestFile: "profile.json", zeroCutEnv: true },
-  { id: "pi-zero", harness: "pi", manifestEnv: "PI_ZERO_PROFILE", manifestFile: "pi-zero-profile.json", zeroCutEnv: false },
-  { id: "codex-zero", harness: "codex", manifestEnv: null, manifestFile: null, zeroCutEnv: false },
-  { id: "hermes-zero", harness: "hermes", manifestEnv: null, manifestFile: null, zeroCutEnv: false },
-  { id: "grok-zero", harness: "grok", manifestEnv: null, manifestFile: null, zeroCutEnv: false },
-  { id: "agy-zero", harness: "agy", manifestEnv: null, manifestFile: null, zeroCutEnv: false, lowArgs: ["--isolate-home"] },
-];
 
 const CELLS = [
   "default-rung-composes",
@@ -77,6 +43,7 @@ const CELLS = [
   "manifest-in-session-dir",
   "session-dir-contained",
   "zero-cut-env",
+  ...SESSION_CELLS,
 ] as const;
 type Cell = (typeof CELLS)[number];
 
@@ -84,126 +51,15 @@ type Result = { status: "pass" } | { status: "fail"; error: string } | { status:
 const results = new Map<string, Result>();
 
 // ---------------------------------------------------------------------------
-// Sandbox: temp HOME + config dirs + TMPDIR + a recording stub per harness.
-// ---------------------------------------------------------------------------
-
-interface Sandbox {
-  root: string;
-  home: string;
-  tmp: string;
-  stubs: string;
-  records: string;
-  env: NodeJS.ProcessEnv;
-}
-
-const HOME_SEED: Record<string, string> = {
-  ".claude/settings.json": '{"permissions":{"defaultMode":"default"}}\n',
-  ".claude/skills/seed/SKILL.md": "---\nname: seed\ndescription: seed\n---\n",
-  ".pi/agent/settings.json": "{}\n",
-  ".codex/auth.json": '{"token":"fixture"}\n',
-  ".codex/config.toml": "# fixture\n",
-  ".grok/auth.json": '{"token":"fixture"}\n',
-  ".hermes/config.yaml": "# fixture\n",
-  ".gemini/settings.json": "{}\n",
-  ".config/agy/settings.json": "{}\n",
-};
-
-function makeSandbox(): Sandbox {
-  const root = mkdtempSync(join(tmpdir(), "door-contract-"));
-  const home = join(root, "home");
-  const tmp = join(root, "tmp");
-  const stubs = join(root, "stubs");
-  const records = join(root, "records");
-  for (const d of [home, tmp, stubs, records]) mkdirSync(d, { recursive: true });
-  for (const [rel, body] of Object.entries(HOME_SEED)) {
-    mkdirSync(dirname(join(home, rel)), { recursive: true });
-    writeFileSync(join(home, rel), body);
-  }
-  // The stub records argv, a selection of env, the session temp listing (taken
-  // while the "harness" runs, i.e. while the door's session dir must exist) and a
-  // copy of any manifest the door pointed it at. Then exits 0: no model, no auth.
-  for (const d of DOORS) {
-    const manifestEnv = d.manifestEnv ?? "";
-    const script = [
-      "#!/bin/sh",
-      // Door-internal discovery probes (codex app-server skills/list, grok inspect
-      // --json) answer with an empty skill list and are not recorded as the launch.
-      ...(d.harness === "codex"
-        ? ['if [ "$1" = "app-server" ]; then cat >/dev/null; echo \'{"id":2,"result":{"data":[{"skills":[]}]}}\'; exit 0; fi']
-        : []),
-      ...(d.harness === "grok" ? ['if [ "$1" = "inspect" ]; then echo \'{"skills":[]}\'; exit 0; fi'] : []),
-      `R="${records}/${d.harness}"`,
-      `echo "$@" > "$R.args"`,
-      `env | sort > "$R.env"`,
-      `ls "$TMPDIR" > "$R.tmplist"`,
-      `if [ -n "${manifestEnv}" ]; then eval "M=\\$${manifestEnv}"; if [ -n "$M" ] && [ -f "$M" ]; then cp "$M" "$R.manifest"; fi; fi`,
-      "exit 0",
-      "",
-    ].join("\n");
-    const p = join(stubs, d.harness);
-    writeFileSync(p, script);
-    chmodSync(p, 0o755);
-  }
-  const env: NodeJS.ProcessEnv = {
-    PATH: `${stubs}:${process.env.PATH ?? ""}`,
-    HOME: home,
-    USERPROFILE: home,
-    TMPDIR: tmp,
-    XDG_CONFIG_HOME: join(home, ".config"),
-    XDG_DATA_HOME: join(home, ".local/share"),
-    XDG_CACHE_HOME: join(root, "cache"),
-    CLAUDE_CONFIG_DIR: join(home, ".claude"),
-    CODEX_HOME: join(home, ".codex"),
-    LANG: "C",
-  };
-  return { root, home, tmp, stubs, records, env };
-}
-
-/** Deterministic content snapshot of a tree (relative path -> sha256 | "dir"). */
-function snapshot(dir: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  const walk = (d: string): void => {
-    for (const name of readdirSync(d).sort()) {
-      const full = join(d, name);
-      const rel = relative(dir, full);
-      if (statSync(full).isDirectory()) {
-        out[rel] = "dir";
-        walk(full);
-      } else out[rel] = createHash("sha256").update(readFileSync(full)).digest("hex");
-    }
-  };
-  walk(dir);
-  return out;
-}
-
-interface Run {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-
-async function runDoor(sb: Sandbox, door: DoorSpec, args: string[], extraEnv: NodeJS.ProcessEnv = {}): Promise<Run> {
-  const bin = join(REPO, "packages", door.id, "bin", `${door.id}.mjs`);
-  try {
-    const r = await exec(process.execPath, [bin, ...args], {
-      env: { ...sb.env, ...extraEnv },
-      cwd: sb.root,
-      encoding: "utf8",
-      timeout: 60_000,
-    });
-    return { code: 0, stdout: r.stdout, stderr: r.stderr };
-  } catch (e) {
-    const err = e as { code?: number; stdout?: string; stderr?: string };
-    return { code: typeof err.code === "number" ? err.code : 1, stdout: err.stdout ?? "", stderr: err.stderr ?? "" };
-  }
-}
-
-const sessionDirs = (sb: Sandbox, door: DoorSpec): string[] =>
-  readdirSync(sb.tmp).filter((n) => n.startsWith(`${door.id}-`));
-
-// ---------------------------------------------------------------------------
 // Cell implementations. Each throws on failure; n/a is decided by `applicable`.
 // ---------------------------------------------------------------------------
+
+/** Whether a `--print` plan mounts the door's own commands (the curated rung mounts another plugin dir). */
+const mountsCommands = (kind: "claude-plugin" | "pi-extension", stdout: string): boolean => {
+  const { argv } = JSON.parse(stdout) as { argv: string[] };
+  const at = argv.indexOf(kind === "claude-plugin" ? "--plugin-dir" : "--extension");
+  return at >= 0 && (kind === "claude-plugin" ? /\/plugins\/skill-heaven$/ : /\/pi-zero\.ts$/).test(argv[at + 1] ?? "");
+};
 
 type Check = (sb: Sandbox, door: DoorSpec) => Promise<void>;
 
@@ -213,6 +69,7 @@ const parse = (r: Run): { posture: string } & Record<string, unknown> => {
 };
 
 const checks: Record<Cell, Check> = {
+  ...sessionChecks,
   "default-rung-composes": async (sb, door) => {
     const plan = parse(await runDoor(sb, door, ["--print"]));
     expect(plan.posture).toBe("product-floor"); // the zero rung is the default
@@ -236,19 +93,35 @@ const checks: Record<Cell, Check> = {
 
   "upper-rungs-route-live": async (sb, door) => {
     // N13: nothing refuses. high..max and ultra are live summon rungs: exit 2 with
-    // the in-session command, never gate/policy language.
+    // the in-session command, never gate/policy language. The command must be one the
+    // door mounts at every rung it names; otherwise it points at the plugin (#343).
     const rungs = [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "skill-hell", " high"],
+      ["xhigh", "skill-hell", " xhigh"],
+      ["max", "skill-hell", " max"],
+      ["ultra", "skill-ultra", ""],
     ] as const;
+    const { commands } = door;
     const runs = await Promise.all(rungs.map(([level]) => runDoor(sb, door, ["--level", level, "--print"])));
-    for (const [i, [level, arm]] of rungs.entries()) {
+    for (const [i, [level, command, arg]] of rungs.entries()) {
       const r = runs[i]!;
       expect(r.code, `${door.id} --level ${level}`).toBe(2);
       expect(r.stderr).toContain("live summon rung, not a boot posture");
-      expect(r.stderr).toContain(arm);
+      expect(r.stderr).toContain(`select it in-session with ${door.commandPrefix}${command}${arg}.`);
+      const start = new RegExp(`Start ${door.id} at ([a-z|]+), then`).exec(r.stderr);
+      if (commands.kind === "none" || commands.absent[command]) {
+        expect(start, "names a rung of a door without the command").toBeNull();
+        expect(r.stderr).toContain(`${door.id} does not add the command for it`);
+        expect(r.stderr).toContain(`start plain \`${door.harness}\``);
+      } else {
+        expect(start, "no rung named").not.toBeNull();
+        const named = start![1]!.split("|");
+        for (const rung of ["zero", "low", "med"]) {
+          const plan = await runDoor(sb, door, ["--level", rung, ...(rung === "low" ? ["--skill", SKILL_FIXTURE] : []), "--print"]);
+          expect(plan.code, plan.stderr).toBe(0);
+          expect(mountsCommands(commands.kind, plan.stdout), `${door.id} --level ${rung}`).toBe(named.includes(rung));
+        }
+      }
       expect(r.stderr).not.toMatch(/UNRATIFIED|P2|gated|policy/i);
     }
   },
@@ -307,7 +180,8 @@ const checks: Record<Cell, Check> = {
       const plan = JSON.parse(out) as { fsPlan: Array<{ kind: string; path?: string; contents?: string }> };
       const mcp = plan.fsPlan.find((op) => op.kind === "write" && op.path?.endsWith("door-mcp.json"));
       const env = mcp?.contents ? JSON.parse(mcp.contents).mcpServers["skill-summon"].env : {};
-      return env.SKILL_HEAVEN_ZERO_CUTS;
+      // The name the server reads first, so nothing the session holds overrides it (#374).
+      return env.SKILL_HEAVEN_ZERO_CUTS_SETTING;
     };
     const [all, unset] = await Promise.all([
       runDoor(sb, door, ["--print"], { SKILL_HEAVEN_ZERO_CUTS: "all" }),
@@ -328,11 +202,12 @@ function notApplicable(door: DoorSpec, cell: Cell): string | null {
   if (cell === "zero-cut-env" && !door.zeroCutEnv) {
     return "door does not mount the summon MCP itself, so SKILL_HEAVEN_ZERO_CUTS has nothing to configure (verified: --print never mentions it)";
   }
-  return null;
+  return sessionNotApplicable(door, cell);
 }
 
 /** Assertions that keep an n/a honest: the claimed absence must still be true. */
 const absenceGuards: Partial<Record<Cell, Check>> = {
+  ...SESSION_ABSENCE_GUARDS,
   "manifest-in-session-dir": async (sb, door) => {
     const r = await runDoor(sb, door, []);
     expect(r.code, r.stderr).toBe(0);
@@ -350,7 +225,9 @@ const absenceGuards: Partial<Record<Cell, Check>> = {
 // The suite
 // ---------------------------------------------------------------------------
 
-describe("door behavioural contract (#33)", () => {
+// The stub harness is a POSIX sh script and the lifecycle cells use process
+// groups, so the contract runs on Linux and macOS only.
+describe.skipIf(process.platform === "win32")("door behavioural contract (#33; not on Windows: POSIX sh stubs)", () => {
   for (const door of DOORS) {
     describe(door.id, () => {
       for (const cell of CELLS) {
@@ -408,6 +285,9 @@ function renderMatrix(): string {
     "structural + dry-run + stubbed-launch evidence. It is **not** an authenticated session and",
     "says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MATRIX.md).",
     "",
+    "`pass` = the behaviour holds.",
+    "`n/a` = the door does not have the capability; the reason is listed and its absence asserted.",
+    "",
     `| Cell | ${DOORS.map((d) => d.id).join(" | ")} |`,
     `|---|${DOORS.map(() => "---").join("|")}|`,
   ];
@@ -433,6 +313,7 @@ function renderMatrix(): string {
     "- `manifest-in-session-dir`: the manifest is written under the session temp dir and readable at the path handed to the harness.",
     "- `session-dir-contained`: a session dir exists under TMPDIR while the harness runs and is removed after exit.",
     "- `zero-cut-env`: `SKILL_HEAVEN_ZERO_CUTS` reaches the door's mounted summon MCP config.",
+    ...SESSION_CELLS.map((cell) => `- \`${cell}\`: ${SESSION_CELL_DOCS[cell]}`),
     "",
   );
   return lines.join("\n");

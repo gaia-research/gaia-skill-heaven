@@ -377,6 +377,32 @@ function moveLine(data) {
 
 const SESSION_RUNG_NOTE = "   A session sits at exactly one rung.";
 
+// A quoted string (matched first, so it is skipped), or one of our commands by its bare name.
+const COMMAND_NAMES = /"(?:[^"\\]|\\.)*"|(?<![\w:/.-])\/(?=(?:summon|skill-(?:zero|heaven|hell|ultra))\b(?!:))/g;
+
+/** Our commands as the host accepts them (#357). In Claude Code a bare name runs the
+ * portable skill, which cannot report the stored cut (PROBE.md). Claude Code sets
+ * CLAUDECODE=1 for a command's shell block. Quoted text is the user's own and stays as typed.
+ * @param {string} text @param {NodeJS.ProcessEnv} env */
+function spellCommands(text, env) {
+  if (env.CLAUDECODE !== "1") return text;
+  return text.replace(COMMAND_NAMES, (match) => (match === "/" ? "/skill-heaven:" : match));
+}
+
+/** The Claude Code version this plugin was last checked on, signed in (docs/COMPAT-MATRIX.md). */
+export const CHECKED_ON = "2.1.357";
+
+/**
+ * ` · checked on Claude Code X`, plus this session's version when that is known and
+ * different (#35). `AI_AGENT` is undocumented, so a value of another shape says nothing.
+ * @param {NodeJS.ProcessEnv} env
+ */
+function checkedOn(env) {
+  if (env.CLAUDECODE !== "1") return "";
+  const running = /^claude-code_(\d{1,5})-(\d{1,5})-(\d{1,5})(?:_|$)/.exec(env.AI_AGENT ?? "")?.slice(1, 4).join(".");
+  return ` · checked on Claude Code ${CHECKED_ON}${running && running !== CHECKED_ON ? ` (this session: ${running})` : ""}`;
+}
+
 /**
  * @param {object} options
  * @param {string} options.mode
@@ -390,6 +416,12 @@ const SESSION_RUNG_NOTE = "   A session sits at exactly one rung.";
  * @returns {{ text: string, refused: boolean }}
  */
 export function renderLadder(options) {
+  const { text, refused } = render(options);
+  return { text: spellCommands(text, options.env ?? process.env), refused };
+}
+
+/** @param {Parameters<typeof renderLadder>[0]} options @returns {{ text: string, refused: boolean }} */
+function render(options) {
   const data = options.data === undefined ? readLadderData() : options.data;
   if (!data) {
     return { text: "⛔ ladder policy data is unavailable; refusing to render invented numbers (fail-closed).\n", refused: true };
@@ -411,7 +443,7 @@ export function renderLadder(options) {
       return renderUltraCampaign(data, rawTarget, options.manifest ?? null, detail);
     }
   }
-  return renderBand(data, mode, target, options.manifest ?? null, detail);
+  return renderBand(data, mode, target, options.manifest ?? null, detail, checkedOn(env));
 }
 
 /** `/summon <intent>` — the manual path, present at every rung including `zero`. */
@@ -620,6 +652,7 @@ function renderBand(
   /** @type {string | null} */ target,
   /** @type {LaunchManifest | null} */ manifest,
   /** @type {"concise" | "full"} */ detail = "concise",
+  /** @type {string} */ checked = "",
 ) {
   const info = data.bands[band];
   if (!info) {
@@ -655,7 +688,7 @@ function renderBand(
   if (detail === "concise") {
     if (band === "heaven") {
       return {
-        text: `☁ Skill Heaven · ${selected}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon\n`,
+        text: `☁ Skill Heaven · ${selected}${checked}\nconverge · human-led discovery · band: heaven · ${REFERENCE_TAG}\nsuggest-only: the agent may suggest skills (preview: true); you choose whether to summon, with /summon <intent>\n`,
         refused: false,
       };
     }

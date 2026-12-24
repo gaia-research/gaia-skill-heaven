@@ -222,6 +222,15 @@ describe("MCP config validation — unsupported declarations are rejected (synth
     expect(found.some((m) => m.includes('undeclared userConfig option "missing"'))).toBe(true);
   });
 
+  it("codex: env_vars takes variable names only, and no other client takes env_vars", () => {
+    const server = (env_vars: unknown) => ({ mcpServers: { s: { command: "node", args: ["./mcp/server.mjs"], cwd: ".", env_vars } } });
+    expect(messages(server(["SKILL_HEAVEN_ZERO_CUTS"]), { flavor: "codex" })).toEqual([]);
+    for (const bad of ["SKILL_HEAVEN_ZERO_CUTS", [1], ["A=all"], ["${HOME}"], [FAKE.github]]) {
+      expect(messages(server(bad), { flavor: "codex" }).join("\n"), JSON.stringify(bad)).toMatch(/env_vars/);
+    }
+    for (const flavor of ["claude", "agy"] as const) expect(messages(server(["A"]), { flavor }).join("\n")).toMatch(/env_vars: unsupported key/);
+  });
+
   it("codex: rejects placeholders it does not expand", () => {
     const found = messages({ mcpServers: { s: { command: "node", args: ["${PLUGIN_ROOT}/server.mjs"] } } }, { flavor: "codex" });
     expect(found.some((m) => m.includes("not expanded"))).toBe(true);

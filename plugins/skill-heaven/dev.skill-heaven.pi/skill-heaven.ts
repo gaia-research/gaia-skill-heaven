@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Text, truncateToWidth } from "@earendil-works/pi-tui";
 
@@ -26,6 +26,14 @@ const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MCP_CONFIG = join(PLUGIN_ROOT, "mcp.json");
 const REQUEST_TIMEOUT_MS = 180_000;
 const SESSION_ROOT_PREFIX = "skill-summon-session-";
+/**
+ * How long a print-mode command waits for its own message to start (#371). Only Pi's steps
+ * before the turn count: other extensions' `input` hooks and the key check. While Pi is busy,
+ * with a slow `before_agent_start` hook or another turn, the command goes on waiting.
+ */
+const TURN_START_MS = 60_000;
+/** The same wait when Pi has no model or key, so it is about to refuse and say why. */
+const REFUSED_MS = 5_000;
 
 type JsonObject = Record<string, unknown>;
 type McpResult = {
@@ -173,6 +181,9 @@ class SkillSummonClient {
       cwd: resolveCwd(config.cwd, pluginData),
       env: {
         ...process.env,
+        // The stored setting of other clients. Pi has none, and an inherited one
+        // would override the user's SKILL_HEAVEN_ZERO_CUTS (#374).
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: undefined,
         ...env,
         PLUGIN_ROOT,
         PLUGIN_DATA: pluginData,
@@ -375,13 +386,67 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
     },
   });
 
+  // Which turn is ours (#371). Another extension can start one of its own around the same time.
+  // Print mode takes a turn for ours only when its user message starts with our skill block.
+  // Nothing else tells it apart: another extension's `input` hook can start a turn inside our
+  // send, so async context and `before_agent_start` would both take that turn for ours.
+  let waiting: { block: string; arrived: () => void } | undefined;
+  pi.on("message_start", ({ message }) => {
+    if (!waiting || message.role !== "user") return;
+    const { content } = message;
+    const first = typeof content === "string" ? content : content[0]?.type === "text" ? content[0].text : "";
+    if (first.startsWith(waiting.block)) waiting.arrived();
+  });
+
+  /**
+   * `pi -p` and `--mode json` exit when the command returns. `sendUserMessage` returns before
+   * the turn starts and reports no failure, and `waitForIdle` returns at once until it has
+   * started. So wait for our message here, then for the end (#371).
+   */
+  async function send(command: string, skill: string, message: string, expand: boolean, ctx: ExtensionCommandContext) {
+    // While a turn runs, Pi refuses a message that does not say how to queue it, and it is lost.
+    const deliver = (deliverAs: "steer" | "followUp") =>
+      pi.sendUserMessage(message, { ...(expand ? { expandPromptTemplates: true } : {}), deliverAs });
+    // The terminal and RPC stay up, so their turn needs no holding. Waiting for its start there
+    // would also delay the RPC reply. "steer" is what Pi does with its own command on Enter.
+    if (ctx.mode !== "print" && ctx.mode !== "json") {
+      // Pi takes no prompt while it compacts: busy, but with no agent running to abort.
+      if (!ctx.isIdle() && ctx.signal === undefined) await ctx.waitForIdle();
+      deliver("steer");
+      await ctx.waitForIdle();
+      return;
+    }
+    // Another extension's turn goes first.
+    await ctx.waitForIdle();
+    const ready = ctx.model !== undefined && ctx.modelRegistry.hasConfiguredAuth(ctx.model);
+    let timer: NodeJS.Timeout | undefined;
+    let arrived = false;
+    await new Promise<void>((done) => {
+      waiting = { block: `<skill name="${skill}" `, arrived: () => ((arrived = true), done()) };
+      timer = setTimeout(done, ready ? TURN_START_MS : REFUSED_MS);
+      // "followUp": if another turn starts first, ours runs after it instead of being refused.
+      deliver("followUp");
+    });
+    clearTimeout(timer);
+    await ctx.waitForIdle();
+    waiting = undefined;
+    if (!arrived) {
+      // Pi prints what a command throws, but still exits 0.
+      process.exitCode = 1;
+      throw new Error(`/${command} did not reach the model`);
+    }
+  }
+
   for (const [command, skill, description] of commandAliases) {
     pi.registerCommand(command, {
       description,
       handler: async (args, ctx) => {
-        const suffix = args.trim() ? ` ${args.trim()}` : "";
-        pi.sendUserMessage(`/skill:${skill}${suffix}`, { expandPromptTemplates: true });
-        await ctx.waitForIdle();
+        const typed = args.trim();
+        if (pi.getCommands().some(({ name }) => name === `skill:${skill}`)) {
+          await send(command, skill, `/skill:${skill}${typed ? ` ${typed}` : ""}`, true, ctx);
+        } else {
+          await send(command, skill, skillText(command, skill, typed), false, ctx);
+        }
       },
     });
   }
@@ -391,4 +456,16 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
   });
 }
 
-export { PLUGIN_ROOT, SkillSummonClient, readServerConfig };
+/**
+ * What Pi sends for `/skill:<name> <args>`. `--no-skills` drops this plugin's skills too, so
+ * there Pi would pass the bare `/skill:…` line to the model (probed on 1.10.0).
+ */
+function skillText(surface: string, skill: string, args: string): string {
+  const dir = join(PLUGIN_ROOT, "dev.skill-heaven.pi", "skills", surface);
+  const file = join(dir, "SKILL.md");
+  const body = readFileSync(file, "utf8").replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+  const block = `<skill name="${skill}" location="${file}">\nReferences are relative to ${dir}.\n\n${body}\n</skill>`;
+  return args ? `${block}\n\n${args}` : block;
+}
+
+export { PLUGIN_ROOT, SkillSummonClient, readServerConfig, skillText };

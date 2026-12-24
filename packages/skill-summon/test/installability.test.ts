@@ -593,7 +593,7 @@ describe("Tree installability projection adapter", () => {
     expect(outcome.previewed).toHaveLength(1);
   });
 
-  it("rejects symlinked physical parents for file projections", async () => {
+  it.skipIf(process.platform === "win32")("rejects symlinked physical parents for file projections", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "skill-heaven-r1-file-"));
     const outside = await mkdtemp(path.join(tmpdir(), "skill-heaven-r1-outside-"));
     const outsideFile = path.join(outside, "projection.json");

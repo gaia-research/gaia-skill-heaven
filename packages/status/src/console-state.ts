@@ -366,14 +366,27 @@ const SURFACE_COMMANDS = new Set(["summon", "skill-zero", "skill-heaven", "skill
 
 /**
  * The spelling of a Skill Heaven command this host accepts, for a pre-fill or a
- * printed instruction. Observed on Claude Code 2.1.294 and Antigravity 1.3.1: a
- * bare `/skill-zero` is not a command there (Claude: the portable skill is
- * `user-invocable: false`; Antigravity: plugin skills are namespaced), while
- * the plugin-qualified `/skill-heaven:skill-zero` reaches it. Always the one
+ * printed instruction. Antigravity 1.3.1 namespaces plugin skills, so a bare
+ * `/skill-zero` is not a command there. Claude Code runs the portable skill for
+ * the bare name and the command, which also reports the stored cut, for the
+ * plugin-qualified `/skill-heaven:skill-zero`. Always the one
  * plugin's own name: a look-alike `other:summon` is never produced.
  */
 export function qualifyCommand(text: string, prefix: "" | "skill-heaven:" = "skill-heaven:"): string {
   const m = /^\/([a-z-]+)(\s.*)?$/.exec(text);
   if (!m || !SURFACE_COMMANDS.has(m[1]!)) return text;
   return `/${prefix}${m[1]!}${m[2] ?? ""}`;
+}
+
+/**
+ * `text` as a person types it on this host. Codex 0.179.0 answers a leading `/`
+ * with "Unrecognized command" and attaches the skill only for
+ * `$skill-heaven:<name>` (#360).
+ */
+export function commandOnHost(
+  text: string,
+  host: { commandPrefix: "" | "skill-heaven:"; commandMention?: "$skill-heaven:" },
+): string {
+  const spelled = qualifyCommand(text, host.commandMention ? "skill-heaven:" : host.commandPrefix);
+  return host.commandMention && spelled !== text ? `${host.commandMention}${spelled.slice("/skill-heaven:".length)}` : spelled;
 }

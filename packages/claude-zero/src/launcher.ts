@@ -36,6 +36,8 @@ import {
   type FsOp,
   type Posture,
   type ResolvedSkill,
+  liveRungRoute,
+  type LiveRungs,
 } from "skill-zero";
 import { censusStandingDose, nativeSkillRoots } from "./census.js";
 import { resolveDoorMcpConfig } from "./mcp.js";
@@ -152,15 +154,20 @@ export interface LaunchPlan {
   permissionDisclosure?: string;
 }
 
+/** The commands behind the live rungs, as this launcher's sessions have them (#343). */
+export const LIVE_RUNGS: LiveRungs = {
+  door: "claude-zero",
+  harness: "Claude Code",
+  cli: "claude",
+  // A bare name runs the portable skill, not the command (plugins/skill-heaven/PROBE.md).
+  prefix: "/skill-heaven:",
+  adds: ["skill-hell", "skill-ultra"],
+  at: ["zero"], // low and med do not mount the plugin
+};
+
 /** A summon-line rung is not a boot posture. This is a redirect, not a gate. */
 export function assertLevelAllowed(level: string | undefined): void {
-  if (level && SUMMON_ONLY.has(level)) {
-    const arm = level === "ultra" ? "/skill-ultra" : `/skill-hell ${level}`;
-    throw new Error(
-      `level "${level}" is a live summon rung, not a boot posture. ` +
-        `Launch claude-zero at zero|low|med, then select it in-session with ${arm}.`,
-    );
-  }
+  if (level && SUMMON_ONLY.has(level)) throw new Error(liveRungRoute(LIVE_RUNGS, level));
 }
 
 const toolsField = (p: ToolPolicy | undefined) => {

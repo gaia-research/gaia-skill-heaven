@@ -106,6 +106,8 @@ export interface ConsoleProjection {
   command: string | null;
   /** How a pre-fill or printed command spells a Skill Heaven surface on this host. */
   commandPrefix: "" | "skill-heaven:";
+  /** Set where the host has no slash form for a plugin's skill: the characters typed before its name. */
+  commandMention?: "$skill-heaven:";
   surfaces: Record<ConsoleSurface, SurfaceSupport>;
   observes: ObservationMap;
   /** Exact tool names of the summon tool as this host spells them. Matched whole, never by suffix. */

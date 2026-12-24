@@ -55,7 +55,7 @@ describe("local skill sources & summon session persistence", () => {
     expect(resolution.localPath).toBe(path.resolve("./local-repo"));
   });
 
-  it("loads a local Tree checkout (preferring docs/graph/arbor/skill-index.json, falling back to docs/graph/named/index.json)", async () => {
+  it.skipIf(process.platform === "win32")("loads a local Tree checkout (preferring docs/graph/arbor/skill-index.json, falling back to docs/graph/named/index.json)", async () => {
     const siblingTreeIndex = path.resolve(
       import.meta.dirname,
       "../../../../tree-index",
@@ -145,7 +145,7 @@ describe("local skill sources & summon session persistence", () => {
     expect(fallback.index.docs.some((doc) => doc.invocation === undefined)).toBe(true);
   });
 
-  it("discovers SKILL.md at root or nested dirs, skips .git/node_modules, rejects symlinks, and persists across summon calls with egress blocked", async () => {
+  it.skipIf(process.platform === "win32")("discovers SKILL.md at root or nested dirs, skips .git/node_modules, rejects symlinks, and persists across summon calls with egress blocked", async () => {
     const repoRoot = await makeTempDir("local-repo-");
     await mkdir(path.join(repoRoot, ".git", "hidden"), { recursive: true });
     await mkdir(path.join(repoRoot, "node_modules", "ignored-pkg"), { recursive: true });

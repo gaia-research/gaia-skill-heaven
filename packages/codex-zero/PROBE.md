@@ -239,3 +239,10 @@ entries (for example `Audit`, `Build Report`). They come from
 `$CODEX_HOME/plugins/cache/openai-curated-remote/**`, 66 `SKILL.md` files that Codex 0.154.0
 syncs at startup, after the launcher's pre-spawn `skills/list` scan. This applies to both routes
 and is newer than the 0.146.0 WP14 probe. It needs its own probe before any disable is composed.
+
+## Windows and macOS (#41, 2026-12-23)
+
+The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
+for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
+only this door's `--print` composition and a launch against a stub harness were exercised:
+no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
