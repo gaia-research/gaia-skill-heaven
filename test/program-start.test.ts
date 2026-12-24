@@ -24,7 +24,6 @@ const STARTS: Record<string, string[]> = {
   "packages/skill-summon/src/summon/git-login.ts": [
     "promisify(execFile",
     "execFileAsync(git", // clone.ts passes gitProgram's
-    "execFileAsync(taskkill", // by full path
     'execFileAsync("/bin/ps"',
   ],
   "plugins/skill-heaven/dev.skill-heaven.pi/skill-heaven.ts": ["spawn(resolveCommand(config.command)"], // in the plugin's own folder

@@ -1,6 +1,6 @@
 // A summon never asks for a login, and one that git can use without asking still works (#398).
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
@@ -12,7 +12,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ensureCachedRepo, resolveRemoteCommit } from "../src/summon/clone.js";
-import { gitFailure, withoutLogin } from "../src/summon/git-login.js";
+import { gitFailure, withinTime, withoutLogin } from "../src/summon/git-login.js";
 
 const exec = promisify(execFile);
 const LOGIN = "someone:s3cret";
@@ -139,10 +139,11 @@ describe("a repository that asks for a login", () => {
 });
 
 describe("a program that waits for the person all the same", () => {
+  const realTimeout = setTimeout;
+  const wait = (ms: number): Promise<void> => new Promise((done) => realTimeout(done, ms));
+
   it("is stopped with git after the time limit, and the refusal says so", async () => {
-    const wait = (ms: number): Promise<void> => new Promise((done) => realTimeout(done, ms));
-    const realTimeout = setTimeout;
-    vi.stubEnv("GIT_ASKPASS", await script("waits", `while :; do echo x >> '${sh(file("alive"))}'; sleep 0.1; done`));
+    vi.stubEnv("GIT_ASKPASS", await script("waits", `while [ ! -e '${sh(file("stop"))}' ]; do echo x >> '${sh(file("alive"))}'; sleep 0.1; done`));
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const refused = resolveRemoteCommit(address, "main").catch((e: Error) => e);
     while (!existsSync(file("alive"))) await wait(50);
@@ -152,7 +153,42 @@ describe("a program that waits for the person all the same", () => {
     await wait(500);
     const { size } = await stat(file("alive"));
     await wait(700);
-    expect((await stat(file("alive"))).size).toBe(size);
+    // On Windows only git itself is stopped.
+    if (process.platform !== "win32") expect((await stat(file("alive"))).size).toBe(size);
+    await writeFile(file("stop"), "");
+    await wait(500);
+  });
+
+  it("is let go when git has ended, and nothing is stopped by git's old id", async () => {
+    const waits = "setTimeout(() => {}, 60000)";
+    // It starts a program that keeps its output open, says that one's id, and does what `then` says.
+    const starts = (then: string): string[] => [
+      "-e", `const c = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(waits)}], { stdio: "inherit" }); console.log(c.pid); ${then}`,
+    ];
+    const alive = (pid: number): boolean => {
+      try {
+        return process.kill(pid, 0);
+      } catch {
+        return false;
+      }
+    };
+    const stranger = spawn(process.execPath, starts(waits), { stdio: ["ignore", "pipe", "ignore"] });
+    const strangers = Number(await new Promise((done) => stranger.stdout.once("data", done)));
+    let left = 0;
+    try {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const running = exec(process.execPath, starts("process.exit(0)"));
+      const ended = new Promise((done) => running.child.once("exit", done));
+      const result = withinTime(running, 60_000);
+      await ended;
+      Object.defineProperty(running.child, "pid", { value: stranger.pid }); // The system gave the id away again.
+      vi.advanceTimersByTime(60_000);
+      left = Number((await result).stdout);
+      await wait(500);
+      expect([stranger.pid!, strangers, left].map(alive)).toEqual([true, true, true]);
+    } finally {
+      for (const pid of [stranger.pid!, strangers, left]) if (pid > 0 && alive(pid)) process.kill(pid);
+    }
   });
 });
 
