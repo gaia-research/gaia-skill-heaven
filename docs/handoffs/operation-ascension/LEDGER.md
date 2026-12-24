@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 00:25 UTC · `main` = `d31e1dd` (release 0.1.6 plus #370, #380)
+Checkpoint: 2026-12-24 02:00 UTC · `main` = `8d4d066` (release 0.1.6 plus #370, #380, #372, #376, #373)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -48,6 +48,9 @@ The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session
 | #369 | `ba9a099` | 0.1.6 receipt | reviewed; 24 checks |
 | #370 | `016d97e` | #41, #35 (part) | reviewed; real Pi, Codex and Grok on Linux, Windows and macOS with a stand-in model; the macOS job passed on `14900f2` and `0d06566`, cancelled on the final head |
 | #380 | `d31e1dd` | launcher security fix | reviewed four times; 26 checks; public `install.sh` from `main` in an empty home, all six launchers and the status line load only their own code; installed launchers need the installer again |
+| #372 | `f6339ec` | #371 | reviewed; 26 checks at `c6aa2a0` |
+| #376 | `ea4caf8` | #374 | reviewed; its files passed all 26 checks at `b666180`; `main` then equalled the tested files |
+| #373 | `8d4d066` | #137 (part) | reviewed; 26 checks at `b666180`; `packages/grok-zero` after that tested in #381; no status line on Windows yet (#41) |
 
 Verification of the first seven: they were stacked and tested as one tree before merging, and `main` equals that
 tree byte for byte. Non-root Linux: 2331 passed, 2 failed (the known zombie-reaping pair, same on old `main`).
@@ -74,19 +77,21 @@ Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2)
 
 Website, not ours to change: the Start page gives Hermes and Codex users a bare `/summon` until they pick a harness.
 
-#372 (`c6aa2a0`): #371. Approved; waits for macOS.
+#371, #374: closed by their merges.
 
-#376 (`f23883f`; own code approved at `88e722d`): #374. Waits for macOS. Merge order: #372, #376, #373.
+**#381: release 0.1.7**, `release/0.1.7` in `/home/user/wt/piprint`, head `58e1990` (same files as the reviewed `8c3b6d3`).
+Candidate acceptance 81/81 on `162d4bd`; 0.1.6 update and fresh install checked at `8c3b6d3`. Waits for CI.
+After merge: acceptance `--release` on public `main`, update test, receipt PR.
 
-New follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
+#382 (#375, `/summon` in the launchers), `/home/user/wt/tested`: review found two blockers at `c0dad6d` (Codex marketplace
+name a project can take over; a linked plugin folder is written through). Being fixed, with #373 merged in. For 0.1.8.
 
-#373: `grok-zero` status line (#137). Being moved to the shared loader in `/home/user/wt/rel016`; then review again.
+`fix/zod-advisory` in `/home/user/wt/rel016` (`51eae25`, **not pushed**): short error for a damaged catalog. Open its PR after 0.1.7.
+Do not upgrade zod to 4.6.7: measured three times the memory on the same bad catalog.
 
-Combined run of #380, #372 and #376 on all platforms: `f23883f` (the head of #376).
+Follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
 
-#375: four launchers do not provide `/summon`. Started on `feat/375-doors-summon` in `/home/user/wt/tested`; may land after 0.1.7.
-
-Next: merge those, release 0.1.7, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+Next: 0.1.7, #382, #378, #379, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
