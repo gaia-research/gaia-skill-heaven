@@ -308,7 +308,8 @@ async function runOnce(work, id, index, plugins, fixture, timeoutMs) {
   if (cell.fixture) {
     const file = join(plugin, ".mcp.json");
     const config = JSON.parse(readFileSync(file, "utf8"));
-    config.mcpServers["skill-summon"].env.SKILL_SOURCE_SETTING = fixture.url;
+    // GAIASKILLTREE_BASE_URL (fixture.env) counts only where no setting reaches the server (#385).
+    delete config.mcpServers["skill-summon"].env.SKILL_SOURCE_SETTING;
     writeFileSync(file, JSON.stringify(config));
   }
   const builtins = ["Read", "Skill", "Bash", ...(cell.write ? ["Write", "Edit"] : []), ...(cell.deferred ? ["ToolSearch"] : [])];

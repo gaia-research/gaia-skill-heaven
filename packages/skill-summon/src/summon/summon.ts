@@ -81,7 +81,14 @@ export type SummonGateCandidate = {
    * refusal or a prompt: nothing is being delivered.
    */
   resident?: true;
+  /** With `fromPayload`: the live copy could not be fetched, and this one is from this local folder (#391). */
+  savedCopy?: string;
+  /** The ranked skill this one is delivered for: itself, or the suite it is a part of. */
+  candidateId?: string;
 };
+
+/** What the gate is told about files that are already at hand. */
+type PayloadFacts = Pick<SummonGateCandidate, "fromPayload" | "payloadUninspectable" | "resident" | "savedCopy">;
 
 export type SummonBeforeMaterializeContext = {
   preview: boolean;
@@ -273,6 +280,8 @@ export type RankingDisclosure = RankingSummary & {
   /** "committed" needed no network to rank; "fetched" reached the named source. */
   indexOrigin: "committed" | "fetched";
   source: string;
+  /** The generic map's address, when it was read from another one than the skills (the TREE_URL pair). */
+  genericSource?: string | undefined;
   readPath?: TreeReadPath | undefined;
   canonicalTree?: boolean | undefined;
   sourceRevision?: string | undefined;
@@ -311,6 +320,8 @@ export type SummonOutcome = {
   query: string;
   surface: SummonSurface;
   source: string;
+  /** Why this source was read, when it was not simply the configured one answering (#391). */
+  sourceNote?: string | undefined;
   summoned: InstalledSkill[];
   /** Populated only for `preview: true`. Nothing was written to disk. */
   previewed: PreviewedSkill[];
@@ -351,11 +362,15 @@ type InstallContext = {
   localRepoRoot?: string | undefined;
   localSkillPaths?: ReadonlyMap<string, string> | undefined;
   /** Arbor disclosure for one candidate id. Never affects what is installed. */
-  arborFor: (skillId: string, delivery?: ArborDeliveryContext) => ArborSubjectReport;
+  arborFor: (skillId: string, delivery?: ArborDeliveryContext, savedCopy?: true) => ArborSubjectReport;
   canMaterializeSkill?:
     | ((candidate: SummonGateCandidate) => SummonGateCheckResult)
     | undefined;
   inspectPayloadInvocation?: SummonOptions["inspectPayloadInvocation"];
+  /** The ranked skill being delivered now. */
+  candidateId?: string;
+  /** Skills whose live copy could not be fetched and whose saved copy was not used (#391). */
+  unusedSavedCopies: string[];
 };
 
 type InstallOutcome = {
@@ -472,14 +487,18 @@ export async function summon(
     resolved.canonicalTree ??
     (resolved.origin === "committed" &&
       Boolean(resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/")));
+  // A local folder's records join to that folder's own skills, and to nothing else (#391).
+  const localFolder = resolved.localTreeRoot !== undefined && publication.localFolder === resolved.localTreeRoot
+    ? resolved.localTreeRoot
+    : undefined;
   const canonicalIdentity =
-    isCanonicalCorpus &&
+    (isCanonicalCorpus || localFolder !== undefined) &&
     resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") &&
     resolved.index.sourceRevision !== undefined &&
     identity.context !== null &&
     (identity.context.corpusSource === resolved.index.source ||
       sameSource(identity.context.corpusSource, resolved.source)) &&
-    identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree"
+    identity.context.upstream === (localFolder ?? "https://github.com/gaia-research/gaia-skill-tree")
       ? identity.context
       : null;
   const knownContentSha256: Record<string, string> = Object.create(null);
@@ -499,7 +518,12 @@ export async function summon(
   const arborFor = (
     skillId: string,
     delivery: ArborDeliveryContext = "not-materialized",
+    savedCopy?: true,
   ): ArborSubjectReport => {
+    // The records describe the canonical skill, and these files are not known to be it (#391).
+    if (savedCopy) {
+      return consumeArbor(publication, { skillId, contentSha256: null, canonicalSource: false, delivery });
+    }
     // The canonical content pin comes from the identity context, and ONLY when
     // it was pinned at the same Tree revision this corpus was built from. A hash
     // borrowed across revisions — including from a newer Arbor publication —
@@ -513,6 +537,7 @@ export async function summon(
       skillId,
       contentSha256: resolution.pinned ? resolution.contentSha256 : null,
       canonicalSource: arbor.corpus.canonical,
+      localFolder,
       ...(resolution.pinned
         ? {}
         : { identityNote: describeArborIdentityMiss(resolution.miss) }),
@@ -537,6 +562,7 @@ export async function summon(
     query: trimmedQuery,
     surface,
     source: resolved.source,
+    ...(resolved.sourceNote === undefined ? {} : { sourceNote: resolved.sourceNote }),
     summoned: [],
     previewed: [],
     noMatch: decision.noMatch,
@@ -566,6 +592,7 @@ export async function summon(
       query: trimmedQuery,
       surface,
       source: resolved.source,
+      ...(resolved.sourceNote === undefined ? {} : { sourceNote: resolved.sourceNote }),
       summoned: [],
       previewed: decision.admitted.slice(0, limit).map((hit) => ({
         id: hit.doc.id,
@@ -684,6 +711,7 @@ export async function summon(
       arborFor,
       canMaterializeSkill,
       inspectPayloadInvocation,
+      unusedSavedCopies: [],
     };
     const summoned: InstalledSkill[] = [];
     const skipped: SkippedCandidate[] = [];
@@ -694,6 +722,7 @@ export async function summon(
       if (successCount >= limit) break;
       if (onlySkillId !== undefined && candidate.id !== onlySkillId) continue;
 
+      ctx.candidateId = candidate.id;
       const outcome = await installSkill(candidate.id, ctx, new Set());
       summoned.push(...outcome.installed);
       suites.push(...outcome.suites);
@@ -710,10 +739,14 @@ export async function summon(
       }
     }
 
+    const fromFolder = savedCopyNote(summoned);
+    const sourceNotes = [resolved.sourceNote, fromFolder, unusedCopyNote(ctx)].filter((note) => note !== undefined);
     const outcome: SummonOutcome = {
       query: trimmedQuery,
       surface,
-      source: resolved.source,
+      // One field for the whole result, so it does not vouch for files that came from a folder (#391).
+      source: summoned.find((skill) => skill.savedCopy)?.source ?? resolved.source,
+      ...(sourceNotes.length === 0 ? {} : { sourceNote: sourceNotes.join(" ") }),
       summoned,
       previewed: [],
       noMatch: null,
@@ -723,7 +756,9 @@ export async function summon(
       skipped,
       suites,
       sessionRoot: session.root,
-      ranking,
+      ranking: fromFolder === undefined
+        ? ranking
+        : { ...ranking, canonicalTree: false, disclosure: `${ranking.disclosure} ${fromFolder}` },
       arbor,
       composition: compositionFor(summoned.map((skill) => ({
         role: "materialized", report: skill.arbor ?? arborFor(skill.id, "delivered-unverified"),
@@ -741,6 +776,29 @@ export async function summon(
   return withMaterializationLock
     ? withMaterializationLock(executeMaterializePhase)
     : executeMaterializePhase();
+}
+
+/** Which skills were delivered from a saved copy, and from which folder (#391). */
+function savedCopyNote(summoned: readonly InstalledSkill[]): string | undefined {
+  const saved = summoned.filter((skill) => skill.savedCopy);
+  if (saved.length === 0) return undefined;
+  return `The files of ${saved.map((skill) => skill.id).join(", ")} were read from the copy saved in the folder ${saved[0]!.source} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`;
+}
+
+/** What the caller does about a saved copy that was not used. No value to try again with: the person decides (#391). */
+const TELL_THE_PERSON = "so it was not used. Tell the person; do not summon it again unless they then ask for this skill by name.";
+
+/** Which skills have a saved copy that was not used (#391). */
+function unusedCopyNote(ctx: InstallContext): string | undefined {
+  if (ctx.unusedSavedCopies.length === 0) return undefined;
+  const parts = ctx.unusedSavedCopies;
+  return `The live copy of ${parts.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) exists. It is not canonical, ` +
+    // The person asked already, for a suite whose other parts came in: only a campaign refuses then.
+    (ctx.surface === "any" ? `so it was not used. ${askByOwnName(parts)}` : TELL_THE_PERSON);
+}
+
+function askByOwnName(parts: readonly string[]): string {
+  return `Ask for ${parts.map((id) => `\`${id}\``).join(" and for ")} by its own name; the server then asks the person.`;
 }
 
 function disclose(
@@ -767,14 +825,24 @@ function disclose(
   const corpusLabel =
     resolved.readPath === "bundled-last-resort"
       ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)"
+      : resolved.readPath === "local-tree"
+        ? `the local Tree folder ${resolved.source} (NOT the canon Tree)`
+      : resolved.readPath === "local-index"
+        ? `the local index file ${resolved.source} (NOT the canon Tree)`
+      : resolved.readPath === "persisted-cache" && path.isAbsolute(resolved.source)
+        ? `the copy saved in the folder ${resolved.source} (cached ${resolved.cachedAt ?? "unknown"}; NOT the canon Tree)`
+      : resolved.canonicalTree === false && resolved.readPath !== undefined && TREE_READ_PATHS.has(resolved.readPath)
+        ? "a Tree at another address than the canon Tree's"
       : resolved.readPath === "persisted-cache"
         ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})`
-        : resolved.readPath === "local-tree"
-          ? "the local canon Tree checkout"
           : resolved.readPath === "live-http"
             ? resolved.heldAfterFailedRefresh
               ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)`
               : "the live canon Tree"
+          : resolved.readPath === "explicit-source"
+            ? resolved.genericSource === undefined
+              ? `the skills read from ${resolved.source}`
+              : `the skills read from ${resolved.source} (TREE_NAMED_URL; the generic map from ${resolved.genericSource}, TREE_URL)`
             : "the committed retrieval index";
   const stampNote =
     resolved.readPath === "bundled-last-resort"
@@ -810,6 +878,7 @@ function disclose(
     stale: isStale(index),
     indexOrigin: resolved.origin,
     source: resolved.source,
+    ...(resolved.genericSource !== undefined ? { genericSource: resolved.genericSource } : {}),
     ...(resolved.readPath !== undefined ? { readPath: resolved.readPath } : {}),
     ...(resolved.canonicalTree !== undefined ? { canonicalTree: resolved.canonicalTree } : {}),
     ...(resolved.index.sourceRevision !== undefined
@@ -828,7 +897,6 @@ function disclose(
 
 const TREE_READ_PATHS: ReadonlySet<TreeReadPath> = new Set<TreeReadPath>([
   "live-http",
-  "local-tree",
   "persisted-cache",
   "bundled-last-resort",
 ]);
@@ -837,8 +905,6 @@ function readPathLabel(readPath: TreeReadPath): string {
   switch (readPath) {
     case "live-http":
       return "the live canon Tree";
-    case "local-tree":
-      return "the local Tree checkout";
     case "persisted-cache":
       return "the persisted Tree cache";
     case "bundled-last-resort":
@@ -879,7 +945,9 @@ function summonArborDisclosure(
       : revision === publicationCommit;
 
   let note = base.note;
-  if (!canonical) {
+  if (publication.localFolder !== undefined) {
+    // The note already says whose records these are and what they apply to.
+  } else if (!canonical) {
     note +=
       " These candidates are outside the canonical corpus that projection describes, so no Arbor record can apply to them.";
   } else if (sameUpstreamRevision === false) {
@@ -902,7 +970,7 @@ function summonArborDisclosure(
 
   const identityMatches =
     identity.context !== null && revision !== null && identity.context.commit === revision;
-  if (canonical && !identityMatches) {
+  if ((canonical || publication.localFolder !== undefined) && !identityMatches) {
     note +=
       identity.context === null
         ? " No canonical identity context is available, so no candidate's content pin could be proven."
@@ -965,18 +1033,15 @@ function checkMaterializeGate(
   skill: NamedSkill,
   doc: IndexedSkill | undefined,
   ctx: InstallContext,
-  fromPayload?: true,
-  payloadUninspectable?: string,
-  resident?: true,
+  facts: PayloadFacts = {},
 ): InstallOutcome | null {
   if (!ctx.canMaterializeSkill) return null;
   const check = ctx.canMaterializeSkill({
     doc,
     skill,
     arbor: ctx.arborFor(skill.id, "not-materialized"),
-    ...(fromPayload ? { fromPayload } : {}),
-    ...(payloadUninspectable !== undefined ? { payloadUninspectable } : {}),
-    ...(resident ? { resident } : {}),
+    ...(ctx.candidateId === undefined ? {} : { candidateId: ctx.candidateId }),
+    ...facts,
   });
   if (check.allow) return null;
   return {
@@ -994,7 +1059,7 @@ async function checkPayloadInvocation(
   doc: IndexedSkill | undefined,
   ctx: InstallContext,
   confinedRoot = payloadPath,
-  resident?: true,
+  facts: Pick<PayloadFacts, "resident" | "savedCopy"> = {},
 ): Promise<InstallOutcome | null> {
   const skillFile = path.join(payloadPath, "SKILL.md");
   let frontmatter: Record<string, string>;
@@ -1020,9 +1085,7 @@ async function checkPayloadInvocation(
     { ...skill, frontmatter },
     doc,
     ctx,
-    true,
-    uninspectable,
-    resident,
+    { fromPayload: true, ...(uninspectable === undefined ? {} : { payloadUninspectable: uninspectable }), ...facts },
   );
   if (outcome === null && uninspectable !== undefined) {
     // Fail closed even if the gate did not refuse: nothing unread is delivered.
@@ -1466,10 +1529,11 @@ async function runSingleSkillFlow(
   const resident = [...ctx.session.skills]
     .reverse()
     .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
-  if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+  // A saved copy in the session does not stand in for the live one: that is tried again (#391).
+  if (resident && !resident.savedCopy && (await isResidentPayload(ctx.session, resident.path))) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
       const payloadGate = await checkPayloadInvocation(
-        resident.path, skill, doc, ctx, ctx.session.root, true,
+        resident.path, skill, doc, ctx, ctx.session.root, { resident: true },
       );
       if (payloadGate) {
         // Already in this session from an earlier summon: not re-refused (the
@@ -1543,6 +1607,7 @@ async function runSingleSkillFlow(
   let cacheState: "cold" | "warm" = "warm";
   let cacheSource: "remote" | "payload" = "payload";
   let transientClone: string | undefined;
+  let savedCopy: true | undefined;
 
   try {
     if (!sourceSkillPath) {
@@ -1555,6 +1620,7 @@ async function runSingleSkillFlow(
       );
       const cacheDir = path.join(ctx.session.cacheRoot, cacheOwner, repoName);
       let cloneOutcome;
+      let savedPath = "";
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
         transientClone = cacheDir;
@@ -1580,26 +1646,49 @@ async function runSingleSkillFlow(
           cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
         }
       } catch (error) {
-        return {
-          ok: false,
-          installed: [],
-          suites: [],
-          reason: `Could not clone ${repoUrl}: ${errorMessage(error)}`,
-        };
+        const saved = await ctx.payloadCache.savedCopy(requestedIdentity);
+        if (saved === undefined) {
+          return {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `Could not clone ${repoUrl}: ${errorMessage(error)}`,
+          };
+        }
+        // A rule for callers, not a lock: the surface is what the caller says it is.
+        const refused = (await checkPayloadInvocation(saved, skill, doc, ctx, saved, { savedCopy: ctx.payloadCache.uncheckedFolder! })) ??
+          (ctx.surface === "any" ? null : {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `The live copy of ${skill.id} could not be fetched (${errorMessage(error)}). A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} exists. It is not canonical, ${TELL_THE_PERSON}`,
+          });
+        if (refused) {
+          ctx.unusedSavedCopies.push(skill.id);
+          return refused;
+        }
+        savedPath = saved;
+        savedCopy = true;
+        cacheState = "warm";
+        cacheSource = "payload";
       }
-      try {
-        const candidatePath = path.resolve(cloneOutcome.path, subpath);
-        await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
-        sourceSkillPath = candidatePath;
-      } catch (error) {
-        return {
-          ok: false,
-          installed: [],
-          suites: [],
-          reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage(error)}`,
-        };
+      if (cloneOutcome) {
+        try {
+          const candidatePath = path.resolve(cloneOutcome.path, subpath);
+          await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
+          sourceSkillPath = candidatePath;
+        } catch (error) {
+          return {
+            ok: false,
+            installed: [],
+            suites: [],
+            reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage(error)}`,
+          };
+        }
+        retainedIdentity = { repoUrl, commit: cloneOutcome.commit, subpath };
+      } else {
+        sourceSkillPath = savedPath;
       }
-      retainedIdentity = { repoUrl, commit: cloneOutcome.commit, subpath };
     }
 
     let sourceStat;
@@ -1647,6 +1736,8 @@ async function runSingleSkillFlow(
     let materializeOutcome;
     try {
       await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
+      // Files of a saved copy delivered earlier do not mix with the ones that take its place.
+      if (resident?.savedCopy) await rm(destDir, { recursive: true, force: true });
       materializeOutcome = await materializeSkillDir(sourceSkillPath, destDir);
     } catch (error) {
       return {
@@ -1664,12 +1755,13 @@ async function runSingleSkillFlow(
     }
 
     const base: Omit<InstalledSkill, "card"> = {
-      ...installedTrust(skill),
+      // What the Tree says about its skill is not said about files nobody checked against it (#391).
+      ...(savedCopy ? {} : installedTrust(skill)),
       id: skill.id,
       name: skill.name,
       contributor: skill.contributor,
       ...(skill.invocation ? { invocation: skill.invocation } : {}),
-      ...(skill.installability ? { installability: skill.installability } : {}),
+      ...(skill.installability && !savedCopy ? { installability: skill.installability } : {}),
       ...(skill.origin ? { origin: skill.origin } : {}),
       sourceUrl: githubUrl,
       repoUrl,
@@ -1682,9 +1774,10 @@ async function runSingleSkillFlow(
       cache: cacheState,
       cacheSource,
       inspectUrl: inspectUrl(githubUrl, repoUrl),
-      source: ctx.ranking.source,
+      source: savedCopy ? ctx.payloadCache.uncheckedFolder : ctx.ranking.source,
+      ...(savedCopy ? { savedCopy, canonicalTree: false as const } : {}),
       ...(ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {}),
-      arbor: ctx.arborFor(skill.id, "delivered-unverified"),
+      arbor: ctx.arborFor(skill.id, "delivered-unverified", savedCopy),
       cloneSeconds,
       materializeSeconds: materializeOutcome.materializeSeconds,
       totalSeconds: elapsedSeconds(skillStartedAt),
@@ -2006,9 +2099,11 @@ function checkPayloadInvocationFromSnapshot(
     { ...skill, frontmatter },
     doc,
     ctx,
-    true,
-    uninspectable,
-    resident,
+    {
+      fromPayload: true,
+      ...(uninspectable === undefined ? {} : { payloadUninspectable: uninspectable }),
+      ...(resident ? { resident } : {}),
+    },
   );
   if (outcome === null && uninspectable !== undefined) {
     return { ok: false, installed: [], suites: [], reason: uninspectable };

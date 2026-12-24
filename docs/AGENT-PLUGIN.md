@@ -375,7 +375,25 @@ file can set it (#378; runs in the
   environment, so an address there would hide yours. An Agent Plugins client that is not in the
   table and passes its environment on would use `SKILL_SOURCE`, and `SKILL_SOURCE_SETTING` before it.
 - The deprecated `TREE_URL` + `TREE_NAMED_URL` pair works in Grok, and since #378 in Codex and Pi. In
-  Claude Code it counts only when the setting is stored as blank, as before.
+  Claude Code it counts only when the setting is stored as blank; the `summon` result (`sourceNote`)
+  and the server log then say that the pair chose the source. The skills come from `TREE_NAMED_URL`, so
+  `source` names that; `TREE_URL` gives only the generic map, and the card names it too. With only one of
+  the two, that server ignores it, says so, and uses the default (#385). The other programs' servers stop
+  with an error.
+- `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
+  plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
+  counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
+- In Claude Code a project can set `SKILL_SUMMON_CACHE_DIR`, and what that folder holds is not checked
+  against the website. So there a saved catalog in it counts as a local folder, and saved Arbor records are
+  not read back from it. Skill files are fetched live. When that fails, the ones saved in the folder are
+  used only for a summon the person asks for (`surface: "any"`), and the result and the card name them as
+  that folder's copy, without the real skill's level, Trust Magnitude and grade. Any other summon says that
+  a saved copy exists and was not used. The model sets `surface`, so this is a rule for it and not a lock. In an Ultra
+  campaign the server asks the person first and names the folder. The live website and the default cache
+  folder work as before.
+- A source address that starts with `http://` or `https://` is shown without its login and query string.
+- A project you have trusted in Claude Code can set environment variables for everything started in it, this
+  server and the git it runs included. So the source shown is only as reliable as the project you trusted.
 
 A website root is a tree source. The adapter derives:
 

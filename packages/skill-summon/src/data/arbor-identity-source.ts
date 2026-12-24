@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { assertArborIdentityContext, type ArborIdentityContext } from "skill-zero";
 
 import { readConfinedFile } from "./confined-file.js";
+import { settingPassed } from "./configured-source.js";
 import { jsonProblem } from "./schemas.js";
 
 /** Where the committed identity context lives relative to the repository root. */
@@ -71,7 +72,8 @@ async function readIdentityFromDisk(): Promise<ArborIdentityLoad> {
 }
 
 function candidatePaths(): string[] {
-  const configured = process.env.ARBOR_IDENTITY_PATH?.trim();
+  // For our own scripts and tests, like ARBOR_PUBLICATION_PATH: not where a stored setting reached the server (#391).
+  const configured = settingPassed(process.env) ? undefined : process.env.ARBOR_IDENTITY_PATH?.trim();
   const here = dirname(fileURLToPath(import.meta.url));
   const paths = configured ? [configured] : [];
 

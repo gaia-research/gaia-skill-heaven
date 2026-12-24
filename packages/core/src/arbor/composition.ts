@@ -103,7 +103,10 @@ export function inspectArborComposition(
     matchedEdges: interactions.length,
     problems: publication.problems,
   };
-  const note = compositionNote(compositionPublication);
+  const note = compositionNote(compositionPublication) +
+    (publication.localFolder === undefined
+      ? ""
+      : ` The records are those of the local folder ${publication.localFolder}, not the canonical Tree's.`);
   return {
     mode: "relevance-only", selectionChanged: false,
     conditionsEvaluated: false, deliveryVerified: false,
@@ -145,7 +148,7 @@ function compositionNote(publication: ArborCompositionPublication): string {
 }
 
 function matches(report: ArborSubjectReport, subject: ArborSubjectRef): boolean {
-  return report.canonicalSource && report.join === "content-pinned" &&
+  return (report.canonicalSource || report.localFolder !== undefined) && report.join === "content-pinned" &&
     report.skillId === subject.id && report.contentSha256 === subject.contentSha256 &&
     report.matchedSubject?.id === subject.id &&
     report.matchedSubject.contentSha256 === subject.contentSha256;

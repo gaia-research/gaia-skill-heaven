@@ -107,9 +107,14 @@ not allow it, change the plan, or stop.
 A skill marked `disable-model-invocation: true` is human-led. It comes in only when
 the approved plan names it for a stated situation, you widened the plan to it, or
 you picked it at a converge question. On the automatic path a skill from outside
-the canonical Tree, or one whose `SKILL.md` cannot be read, is not delivered; you
-can still ask for it by name. Anything else is allowed. Skills advise; nothing a
-skill says can approve or widen the plan.
+the canonical Tree, or one whose `SKILL.md` cannot be read, is not delivered. This holds
+even when the plan names it. You can still ask by name for one from a local folder. The
+server then asks once, in its own form that names the folder, and the answer holds for
+that one summon; nothing is recorded as a pick and the plan does not widen. A yes to
+another question does not cover a folder: if the live copy then cannot be fetched and a
+saved one is in a folder, the server asks about that folder too. One from another website
+or a GitHub repository you can summon once the campaign is finished or stopped. Anything
+else is allowed. Skills advise; nothing a skill says can approve or widen the plan.
 
 ## What is kept, and where
 

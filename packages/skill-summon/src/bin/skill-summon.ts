@@ -95,6 +95,7 @@ async function runSummon(args: ParsedArgs): Promise<void> {
     ...(args.decision === undefined ? {} : { decision: args.decision }),
   });
 
+  if (outcome.sourceNote !== undefined) process.stderr.write(`skill-summon: ${outcome.sourceNote}\n`);
   if (!args.json) {
     process.stdout.write(`${outcome.ranking.disclosure}\n`);
     process.stdout.write(`${arborCompositionLines(outcome.composition).join("\n")}\n`);

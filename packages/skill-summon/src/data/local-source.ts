@@ -33,7 +33,7 @@ export type LocalSourceResolution =
       source: string;
       treeRoot: string;
       index: SkillIndex;
-      canonicalTree: true;
+      canonicalTree: false;
     }
   | {
       kind: "local-repo";
@@ -157,7 +157,7 @@ export async function loadLocalSource(
       source: resolvedRoot,
       treeRoot: resolvedRoot,
       index: parsed,
-      canonicalTree: true,
+      canonicalTree: false,
     };
   }
 
@@ -211,7 +211,7 @@ export async function loadLocalSource(
       source: resolvedRoot,
       treeRoot: resolvedRoot,
       index,
-      canonicalTree: true,
+      canonicalTree: false,
     };
   }
 

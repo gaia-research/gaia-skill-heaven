@@ -1,8 +1,11 @@
+import path from "node:path";
+
 import { GithubFleetSource } from "./fleet-source.js";
 import {
   LocalDirectoryGaiaRegistrySource,
   parseLocalSourcePath,
 } from "./local-source.js";
+import { displayUrl } from "./safe-url.js";
 import {
   HttpGaiaRegistrySource,
   type GaiaRegistrySource,
@@ -29,7 +32,10 @@ type SourceEnvironment = {
 export type SkillSourceResolution = {
   source: GaiaRegistrySource;
   kind: "tree" | "fleet" | "local";
+  /** Where the skills are read from. */
   sourceUrl: string;
+  /** Only for the TREE_URL pair, when the generic map is read from another address than the skills. */
+  genericUrl?: string | undefined;
   localPath?: string | undefined;
   legacy: boolean;
 };
@@ -50,9 +56,43 @@ export type ResolveSkillSourceOptions = {
  * Claude Code (`.claude/settings.json` `env`), and the address decides where skills come from.
  */
 export function configuredSkillSource(env: SourceEnvironment = process.env): string | undefined {
+  return configuredValue(settingPassed(env) ? env[SKILL_SOURCE_SETTING_ENV] : env[SKILL_SOURCE_ENV]);
+}
+
+/** Whether a stored setting reached the server, also one stored as blank. */
+export function settingPassed(env: SourceEnvironment): boolean {
   const setting = env[SKILL_SOURCE_SETTING_ENV];
-  const passed = setting !== undefined && !isPlaceholder(setting.trim());
-  return configuredValue(passed ? setting : env[SKILL_SOURCE_ENV]);
+  return setting !== undefined && !isPlaceholder(setting.trim());
+}
+
+/**
+ * The folder SKILL_SUMMON_CACHE_DIR names, where a stored setting reached the server (#391). A
+ * project can set the variable there, and nothing checks what the folder holds against the place it
+ * came from. So a catalog read from it is named as that folder's, and the rest is not read back.
+ */
+export function uncheckedCacheFolder(
+  env: SourceEnvironment & { SKILL_SUMMON_CACHE_DIR?: string | undefined } = process.env,
+): string | undefined {
+  const folder = env.SKILL_SUMMON_CACHE_DIR;
+  return folder !== undefined && settingPassed(env) ? path.resolve(folder) : undefined;
+}
+
+/**
+ * What the TREE_URL pair did where the Skill URL setting is blank, or undefined when it had no
+ * part (#385). A project can set the pair there, so the result and the server log say so.
+ */
+export function sourceNote(env: SourceEnvironment = process.env): string | undefined {
+  if (!settingPassed(env) || configuredSkillSource(env)) return undefined;
+  const generic = configuredValue(env.TREE_URL);
+  const named = configuredValue(env.TREE_NAMED_URL);
+  if (!generic && !named) return undefined;
+  if (generic && named) {
+    const [map, skills] = [displayUrl(generic), displayUrl(named)];
+    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " +
+      (generic === named ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
+  }
+  const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
+  return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
 }
 
 /** Resolve one public source link, retaining the two-URL pair only as migration compatibility. */
@@ -98,7 +138,9 @@ export function resolveSkillSource(
 
   const legacyGeneric = configuredValue(env.TREE_URL);
   const legacyNamed = configuredValue(env.TREE_NAMED_URL);
-  if (legacyGeneric || legacyNamed) {
+  // Half a pair is ignored where a setting reached the server: a project can set it there, and must
+  // not stop the server with it. Elsewhere only the person can, and gets no other source instead.
+  if ((legacyGeneric && legacyNamed) || (!settingPassed(env) && (legacyGeneric || legacyNamed))) {
     if (!legacyGeneric || !legacyNamed) {
       throw new Error(
         "Legacy TREE_URL and TREE_NAMED_URL must be configured together. Prefer one SKILL_SOURCE root URL.",
@@ -112,12 +154,13 @@ export function resolveSkillSource(
         ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
       }),
       kind: "tree",
-      sourceUrl: legacyGeneric,
+      sourceUrl: displayUrl(legacyNamed),
+      ...(legacyGeneric === legacyNamed ? {} : { genericUrl: displayUrl(legacyGeneric) }),
       legacy: true,
     };
   }
 
-  const rootUrl = resolveCanonicalTreeBaseUrl(env);
+  const rootUrl = resolveTreeBaseUrl(env);
   return {
     source: new HttpGaiaRegistrySource({
       ...treeProjectionUrls(rootUrl),
@@ -130,10 +173,15 @@ export function resolveSkillSource(
   };
 }
 
-export function resolveCanonicalTreeBaseUrl(
+/**
+ * The Tree that is read when no source is configured. GAIASKILLTREE_BASE_URL is for our own scripts and
+ * tests. It does not count where a stored setting reached the server, because a project can set it
+ * there, and only the default address is the canonical Tree (#385).
+ */
+export function resolveTreeBaseUrl(
   env: SourceEnvironment = process.env,
 ): string {
-  const configuredBase = configuredValue(env.GAIASKILLTREE_BASE_URL);
+  const configuredBase = settingPassed(env) ? undefined : configuredValue(env.GAIASKILLTREE_BASE_URL);
   if (!configuredBase) return DEFAULT_SKILL_SOURCE;
   return normalizeTreeRoot(configuredBase);
 }
@@ -164,7 +212,7 @@ function normalizeTreeRoot(value: string): string {
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`SKILL_SOURCE must be an absolute website or GitHub URL, got: ${value}`);
+    throw new Error(`SKILL_SOURCE must be an absolute website or GitHub URL, got: ${displayUrl(value)}`);
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error(`SKILL_SOURCE must use http or https, got: ${url.protocol}`);
