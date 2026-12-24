@@ -6,8 +6,8 @@ import type { LucyPack } from './stage/types'
 
 /**
  * The approved v5 masters, placed on one shared 3:4 stage so she is the same
- * size in all four states. This is what the page shows until a newer pack has
- * been approved and imported (see pack.ts).
+ * size in all four states. This is what the page shows where the
+ * folder of newer pictures is missing (see pack.ts).
  */
 export const PACK_V5: LucyPack = {
   id: 'v5',

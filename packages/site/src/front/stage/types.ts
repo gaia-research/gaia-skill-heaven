@@ -80,14 +80,15 @@ export interface LucyPack {
   moves?: readonly Move[]
   /** the living rest of a state: a seamless loop that starts and ends on its still */
   loops?: Partial<Record<SurfaceId, Rest>>
-  /** Footage the stage can play and the page does not ask for at present; of `take` it uses `rests` alone. */
-  /** the long take: one shot through all four states, with its glass, and the glass of the rests it ends in */
+  /** the glass behind her in each state, drawn: a small file of lines, not footage */
+  wings?: Partial<Record<SurfaceId, Lighter>>
+  /** Footage the stage can play and the page does not ask for at present. */
+  /** the long take: one shot through all four states, with its glass */
   take?: {
     /** the camera, her place in the room, her blades and every blow */
     path: Lighter
     her: Lighter & { small?: Lighter }
     glass: Lighter
-    rests: Partial<Record<SurfaceId, Lighter>>
     /**
      * Her eyes, close. The shot stops the world for Hell's tear and Ultra's gold, from one second of it to another.
      * On the cover each comes before the blow of the state a visitor asks for. `x` is what a narrow screen must keep in

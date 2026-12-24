@@ -4,10 +4,10 @@ import { GlassTrack, openTrack } from './stage/take'
 import type { Lighter, LucyPack } from './stage/types'
 
 /**
- * Which Lucy the page shows. A newer pack lives in `pack-v6/`, which stays out
- * of this repository until her pictures are approved; when the folder is
- * absent the glob is empty and the approved v5 masters are used. Nothing else
- * in the page knows the difference.
+ * Which Lucy the page shows: the paintings in `pack-v6/`. Without that folder
+ * the glob is empty and the v5 masters take their place; nothing else in the
+ * page knows the difference. A film joins the pack as `trailer`, and brings its
+ * button with it.
  */
 const found = import.meta.glob<{ default: LucyPack }>('./pack-v6/index.ts', { eager: true })
 
@@ -105,11 +105,11 @@ export interface Receiver {
  */
 export async function loadPage(pack: LucyPack, small: boolean, to: Receiver, tell: (p: Progress) => void, signal: AbortSignal): Promise<void> {
   const shapes = ORDER.flatMap((s) => (['relief', 'flow', 'lids'] as const).filter((k) => pack.stills[s][k]).map((k) => [s, k] as const))
-  const wings = ORDER.filter((s) => pack.take?.rests[s])
+  const wings = ORDER.filter((s) => pack.wings?.[s])
   const files: Lighter[] = [
     ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
     ...shapes.map(([s, k]) => pack.stills[s][k]!),
-    ...wings.map((s) => pack.take!.rests[s]!),
+    ...wings.map((s) => pack.wings![s]!),
   ]
   const add = tally(files.map((f) => f.bytes), tell)
   add(0, 0)
@@ -148,7 +148,7 @@ export async function loadStill(pack: LucyPack, surface: SurfaceId, small: boole
     await run().catch(() => have.delete(key))
   }
   const { src, eyes: close } = pack.stills[surface]
-  const glass = pack.take?.rests[surface]
+  const glass = pack.wings?.[surface]
   await Promise.all([
     once(surface, () => picture(surface, (small && pack.small?.[surface]?.src) || src, to, signal, quiet)),
     glass && once(`glass-${surface}`, async () => to.glass(surface, new GlassTrack(await openTrack(await bytes(glass.src, signal, quiet))))),

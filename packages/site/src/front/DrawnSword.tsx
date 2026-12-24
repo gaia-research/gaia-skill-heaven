@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { RUNGS } from '../product'
 
 /**
- * Her katana drawn in code. The page shows it until the painted one (EntropyLine) has been approved with the rest of
+ * Her katana drawn in code. The page shows it where the painted one (EntropyLine) is missing, with the rest of
  * her pictures.
  */
 

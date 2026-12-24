@@ -97,6 +97,9 @@ WebGL2 without a scene library (`src/front/stage/`).
   edge that meets the light drawn with weight, the one below it only scratched,
   nothing behind it bent. A pane seen from its edge fades, it does not break
   into dots.
+- **Her pictures** are `src/front/pack-v6/`: four paintings with what moves them,
+  her eyes, the drawn wings and the sword of the line. The owner approved them for
+  this page on 24 December 2026. The character canon stays v5.
 - **The cut.** One blow: 120 ms of breath, one inked frame of 46 ms, a slit, and
   the old world parts along the blade's own line over 0.72 s. Hell opens
   outward, Heaven and Zero lock shut over her in 0.38 s, Ultra crosses two blades.

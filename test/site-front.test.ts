@@ -674,7 +674,7 @@ describe("what a visit costs and who it serves", () => {
   });
 });
 
-describe("rollback and private art", () => {
+describe("rollback and approved art", () => {
   it("keeps the previous poster whole and one constant away", () => {
     const cover = code("src/front/Cover.tsx");
     expect(cover).toMatch(/export const FRONT_PAGE: 'fall' \| 'gold' = '(fall|gold)'/);
@@ -683,10 +683,26 @@ describe("rollback and private art", () => {
     expect(code("src/main.tsx")).toContain('<Route path="/" element={<Cover />} />');
   });
 
-  it("carries no unapproved picture or clip", () => {
+  it("carries the approved pictures and nothing else: no film, no footage, no model", () => {
+    const at = "packages/site/src/front/pack-v6/";
     const tracked = execFileSync("git", ["ls-files", "packages/site/src/front"], { cwd: REPO, encoding: "utf8" }).split("\n").filter(Boolean);
-    expect(tracked.filter((f) => /\.(png|jpe?g|webp|avif|mp4|webm|mov|fpk|glb)$/i.test(f))).toEqual([]);
-    expect(tracked.some((f) => f.includes("pack-v6"))).toBe(false);
+    const media = tracked.filter((f) => !/\.(tsx?|css)$/.test(f));
+    const states = ["zero", "heaven", "hell", "ultra"];
+    const allowed = [
+      ...states.flatMap((s) => ["", "-s", "-flow", "-relief"].map((k) => `lucy-${s}${k}.webp`)),
+      "lucy-heaven-eyes.webp", "lucy-heaven-lids.webp", "lucy-ultra-lids.webp",
+      // drawn wings: lines, not pictures
+      "glass-heaven.fpk", "glass-hell.fpk", "glass-ultra.fpk",
+    ].map((f) => at + f);
+    expect(media.filter((f) => !f.startsWith(`${at}line/`)).sort()).toEqual(allowed.sort());
+    expect(media.filter((f) => f.startsWith(`${at}line/`)).every((f) => /\/(blade|hilt|lacquer|mouth)-\w+(-s)?\.webp$/.test(f))).toBe(true);
+    const index = site("src/front/pack-v6/index.ts");
+    expect(index).not.toMatch(/trailer|\btake\b|\bmoves\b|\bloops\b|\.mp4/);
+    // the loading screen names a true total only if every size is true
+    const from = new Map([...index.matchAll(/^import (\w+) from '\.\/([^'?]+)/gm)].map(([, name, file]) => [name!, file!]));
+    const declared = [...index.matchAll(/src: (\w+), bytes: (\d+)/g)];
+    expect(declared).toHaveLength(from.size);
+    for (const [, name, bytes] of declared) expect(statSync(join(FRONT, "pack-v6", from.get(name!)!)).size, name).toBe(Number(bytes));
   });
 });
 
