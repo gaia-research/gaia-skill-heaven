@@ -1142,6 +1142,15 @@ async function refuseSavedCopy(
       ? stale
       : "the live copy could not be fetched, and the saved copy was not used, because it is not canonical",
   });
+  // Another server can remove it at this moment. Then there is none to offer, whatever was refused.
+  if (refused && !(await pathExists(path.join(saved, "SKILL.md")))) {
+    const why = offlineCopy ? notReached(offlineCopy) : "could not be fetched";
+    return {
+      ...refused,
+      reason: `The ${offlineCopy ? "repository" : "live copy"} of ${skill.id} ${why}${offlineCopy?.waitedSeconds === undefined ? ` (${errorMessage(error)})` : ""}, and the saved copy was removed at that moment.`,
+      partReason: `the ${offlineCopy ? "repository" : "live copy"} ${why}, and the saved copy was removed at that moment`,
+    };
+  }
   if (refused && folder === undefined && offlineCopy) ctx.unusedOfflineCopies.push({ id: skill.id, offlineCopy });
   else if (refused) ctx.unusedSavedCopies.push(skill.id);
   // The gate's sentence about an old copy has this skill's own date. Its other refusals stay as they are.
@@ -1163,7 +1172,8 @@ async function checkPayloadInvocation(
   try {
     try {
       await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw error;
       throw new Error("SKILL.md resolves outside the skill directory");
     }
     if (!(await lstat(skillFile)).isFile()) {
@@ -1570,15 +1580,14 @@ async function runSingleSkillFlow(
 ): Promise<InstallOutcome | null> {
   const used: UsedEntry = {};
   const outcome = await tryInstallSingle(skill, ctx, mode, used);
-  if (outcome === null || outcome.ok || used.entry === undefined || (await pathExists(path.join(used.entry.path, "SKILL.md")))) {
-    return outcome;
-  }
+  if (outcome === null || outcome.ok || used.entry === undefined) return outcome;
+  if (!used.entry.incomplete && (await pathExists(path.join(used.entry.path, "SKILL.md")))) return outcome;
   // Another server made room in the cache between the check and the copy. The same commit is fetched instead.
   return tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
 }
 
 /** The saved files a try used, and whether it must do without them. */
-type UsedEntry = { entry?: { path: string; commit: string }; fetch?: true };
+type UsedEntry = { entry?: { path: string; commit: string; incomplete?: true }; fetch?: true };
 
 async function tryInstallSingle(
   skill: NamedSkill,
@@ -1871,6 +1880,7 @@ async function tryInstallSingle(
       }
     }
 
+    const goneMeanwhile = `The saved files of '${skill.id}' were changed or removed while they were copied.`;
     let sourceStat;
     try {
       sourceStat = await stat(sourceSkillPath);
@@ -1879,7 +1889,7 @@ async function tryInstallSingle(
         ok: false,
         installed: [],
         suites: [],
-        reason: `subpath '${subpath}' not found in ${repoUrl}; the link may be stale.`,
+        reason: cacheSource === "payload" ? goneMeanwhile : `subpath '${subpath}' not found in ${repoUrl}; the link may be stale.`,
       };
     }
     if (!sourceStat.isDirectory()) {
@@ -1901,7 +1911,7 @@ async function tryInstallSingle(
         ok: false,
         installed: [],
         suites: [],
-        reason: `no SKILL.md at ${sourceSkillPath}.`,
+        reason: cacheSource === "payload" ? goneMeanwhile : `no SKILL.md at ${sourceSkillPath}.`,
       };
     }
 
@@ -1925,6 +1935,15 @@ async function tryInstallSingle(
         installed: [],
         suites: [],
         reason: `Could not materialize ${sourceSkillPath}: ${errorMessage(error)}`,
+      };
+    }
+    if (cacheSource === "payload" && !(await ctx.payloadCache.copiedWhole(sourceSkillPath, destDir))) {
+      if (used.entry) used.entry.incomplete = true;
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: goneMeanwhile,
       };
     }
 

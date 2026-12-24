@@ -18,6 +18,9 @@ const BLOB_URL =
 const TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
 const REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
 
+/** No link needs more, and a longer one takes long to check and helps nobody in a message. */
+const LINK_LIMIT = 2000;
+
 /**
  * Parse a GitHub URL into { repoUrl, branch, subpath }.
  *
@@ -26,11 +29,12 @@ const REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
  * - tree/branch[/path] -> subpath is the path verbatim (tree/ always points
  *   at a directory, never a dirname step).
  * - bare repo URL -> subpath is "".
- * - an address that starts with a dash -> refused.
+ * - an address that starts with a dash, or of more than 2,000 characters -> refused.
  * - anything else -> passed through unchanged as { repoUrl: url, branch:
  *   null, subpath: "" }.
  */
 export function parseGithubUrl(url: string): ParsedGithubUrl {
+  if (url.length > LINK_LIMIT) throw new Error("an address cannot be longer than 2,000 characters");
   // Stripped with a loop rather than `/\/+$/`: that regex backtracks
   // quadratically on a string of many `/` that does not end the match.
   let trimmed = url;
@@ -93,9 +97,9 @@ export function hostOf(repoUrl: string): string {
     const { host } = new URL(repoUrl);
     if (host !== "") return host.toLowerCase();
   } catch {
-    // For instance git@host:path, or a port that is none.
+    // For instance git@host:path or git@[::1]:path, or a port that is none.
   }
-  return /^(?:[^/@:\s]+@)?([^/@:\s]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
+  return /^(?:[^/@:\s[\]]+@)?(\[[^/\s[\]]+\]|[^/@:\s[\]]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
 }
 
 function dirname(filePath: string): string {

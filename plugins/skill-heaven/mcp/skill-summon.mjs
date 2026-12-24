@@ -19703,13 +19703,15 @@ var NOT_FOUND_OR_LOGIN = new RegExp(
   "mu"
 );
 var TEXT_LIMIT = 4e3;
+var END_LIMIT = 1e3;
 function oneLine2(text) {
   return shortened(text).trim().replace(/\s*[\r\n\u2028\u2029]+\s*/gu, " ").replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 function shortened(text) {
   if (text.length <= TEXT_LIMIT) return text;
-  const start = text.slice(0, TEXT_LIMIT);
-  return `${start.slice(0, Math.max(start.lastIndexOf(" "), start.lastIndexOf("\n")) + 1)}\u2026`;
+  const start = /^[^]*[ \n]/u.exec(text.slice(0, TEXT_LIMIT - END_LIMIT))?.[0] ?? "";
+  const end = /[ \n][^]*$/u.exec(text.slice(-END_LIMIT))?.[0] ?? "";
+  return `${start}\u2026${end}`;
 }
 function gitFailure(args, error2) {
   const { killed, stderr = "", message } = error2;
@@ -19929,7 +19931,9 @@ async function pathExists(target) {
 var BLOB_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.*)/;
 var TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
 var REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
+var LINK_LIMIT = 2e3;
 function parseGithubUrl(url) {
+  if (url.length > LINK_LIMIT) throw new Error("an address cannot be longer than 2,000 characters");
   let trimmed = url;
   while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
   if (trimmed.startsWith("-")) throw new Error("an address cannot start with a dash");
@@ -19970,7 +19974,7 @@ function hostOf(repoUrl) {
     if (host !== "") return host.toLowerCase();
   } catch {
   }
-  return /^(?:[^/@:\s]+@)?([^/@:\s]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
+  return /^(?:[^/@:\s[\]]+@)?(\[[^/\s[\]]+\]|[^/@:\s[\]]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
 }
 function dirname(filePath) {
   const index = filePath.lastIndexOf("/");
@@ -25240,6 +25244,8 @@ var PayloadCache = class {
   #entriesRoot;
   /** Set when nothing vouches for what this folder holds: a project can have chosen it (#391). */
   uncheckedFolder;
+  /** What was in each folder of saved files when it was given out. */
+  #given = /* @__PURE__ */ new Map();
   constructor(opts = {}) {
     this.root = opts.root ?? payloadCacheRoot();
     this.uncheckedFolder = opts.root === void 0 ? uncheckedCacheFolder() : void 0;
@@ -25264,6 +25270,14 @@ var PayloadCache = class {
    */
   async savedCopy(identity) {
     return this.uncheckedFolder === void 0 ? void 0 : this.#read(identity);
+  }
+  /**
+   * Whether a copy has every file that the saved ones had when they were given out. Another server can
+   * remove them while they are copied, and a copy of what was left looks like a small skill.
+   */
+  async copiedWhole(saved, copy) {
+    const files = new Set(await payloadFiles(copy));
+    return (this.#given.get(saved) ?? []).every((file) => files.has(file));
   }
   /**
    * Remember that this link's branch is at this commit now, if its files are saved. Of two branches
@@ -25317,9 +25331,11 @@ var PayloadCache = class {
       if (metadata.key !== cacheKey(identity)) return void 0;
       if (!(await stat3(path8.join(payload, "SKILL.md"))).isFile())
         return void 0;
-      if (metadata.digest !== void 0 && metadata.digest !== await payloadDigest(payload)) {
+      const files = await payloadFiles(payload);
+      if (metadata.digest !== void 0 && metadata.digest !== digestOf(files)) {
         throw new Error("The saved files were changed.");
       }
+      this.#given.set(payload, files);
       const now = /* @__PURE__ */ new Date();
       await utimes(entryRoot, now, now);
       return payload;
@@ -25460,7 +25476,16 @@ function seenLinks(metadata) {
   return (Array.isArray(metadata.links) ? metadata.links : []).flatMap((link) => typeof link?.at === "string" && !Number.isNaN(Date.parse(link.at)) && (link.branch === null || typeof link.branch === "string") ? [{ branch: link.branch, at: new Date(link.at).toISOString() }] : []);
 }
 async function payloadDigest(root) {
+  return digestOf(await payloadFiles(root));
+}
+function digestOf(files) {
   const hash = createHash6("sha256");
+  for (const file of files) hash.update(`${file}
+`);
+  return hash.digest("hex");
+}
+async function payloadFiles(root) {
+  const files = [];
   const walk = async (dir, prefix) => {
     const entries = (await readdir4(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
     for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
@@ -25468,13 +25493,12 @@ async function payloadDigest(root) {
       if (entry.isDirectory()) await walk(path8.join(dir, entry.name), `${place}/`);
       else if (entry.isFile()) {
         const bytes = createHash6("sha256").update(await readFile3(path8.join(dir, entry.name))).digest("hex");
-        hash.update(`${JSON.stringify(place)} ${bytes}
-`);
+        files.push(`${JSON.stringify(place)} ${bytes}`);
       } else throw new Error(`${place} is not a regular file.`);
     }
   };
   await walk(root, "");
-  return hash.digest("hex");
+  return files;
 }
 function isProcessLive2(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
@@ -30368,6 +30392,14 @@ async function refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy) {
     reason: folder === void 0 && offlineCopy !== void 0 ? `The repository of ${skill.id} ${notReached(offlineCopy)}${offlineCopy.waitedSeconds === void 0 ? ` (${errorMessage6(error2)})` : ""}. A copy saved from commit ${offlineCopy.commit} exists, last seen on ${offlineCopy.at}. It can be out of date, ${TELL_THE_PERSON}` : `The live copy of ${skill.id} could not be fetched (${errorMessage6(error2)}). A copy saved in the folder ${folder} exists. It is not canonical, ${TELL_THE_PERSON}`,
     partReason: folder === void 0 && stale !== void 0 ? stale : "the live copy could not be fetched, and the saved copy was not used, because it is not canonical"
   });
+  if (refused && !await pathExists3(path13.join(saved, "SKILL.md"))) {
+    const why = offlineCopy ? notReached(offlineCopy) : "could not be fetched";
+    return {
+      ...refused,
+      reason: `The ${offlineCopy ? "repository" : "live copy"} of ${skill.id} ${why}${offlineCopy?.waitedSeconds === void 0 ? ` (${errorMessage6(error2)})` : ""}, and the saved copy was removed at that moment.`,
+      partReason: `the ${offlineCopy ? "repository" : "live copy"} ${why}, and the saved copy was removed at that moment`
+    };
+  }
   if (refused && folder === void 0 && offlineCopy) ctx.unusedOfflineCopies.push({ id: skill.id, offlineCopy });
   else if (refused) ctx.unusedSavedCopies.push(skill.id);
   if (stale !== void 0 && refused?.reason?.includes(offlineCopy.at)) refused.partReason = stale;
@@ -30380,7 +30412,8 @@ async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot
   try {
     try {
       await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
-    } catch {
+    } catch (error2) {
+      if (error2.code === "ENOENT") throw error2;
       throw new Error("SKILL.md resolves outside the skill directory");
     }
     if (!(await lstat10(skillFile)).isFile()) {
@@ -30646,9 +30679,8 @@ async function installSingle(skill, ctx, viaSuite, pinned) {
 async function runSingleSkillFlow(skill, ctx, mode) {
   const used = {};
   const outcome = await tryInstallSingle(skill, ctx, mode, used);
-  if (outcome === null || outcome.ok || used.entry === void 0 || await pathExists3(path13.join(used.entry.path, "SKILL.md"))) {
-    return outcome;
-  }
+  if (outcome === null || outcome.ok || used.entry === void 0) return outcome;
+  if (!used.entry.incomplete && await pathExists3(path13.join(used.entry.path, "SKILL.md"))) return outcome;
   return tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
 }
 async function tryInstallSingle(skill, ctx, mode, used) {
@@ -30917,6 +30949,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         sourceSkillPath = savedPath;
       }
     }
+    const goneMeanwhile = `The saved files of '${skill.id}' were changed or removed while they were copied.`;
     let sourceStat;
     try {
       sourceStat = await stat5(sourceSkillPath);
@@ -30925,7 +30958,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         ok: false,
         installed: [],
         suites: [],
-        reason: `subpath '${subpath}' not found in ${repoUrl}; the link may be stale.`
+        reason: cacheSource === "payload" ? goneMeanwhile : `subpath '${subpath}' not found in ${repoUrl}; the link may be stale.`
       };
     }
     if (!sourceStat.isDirectory()) {
@@ -30945,7 +30978,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         ok: false,
         installed: [],
         suites: [],
-        reason: `no SKILL.md at ${sourceSkillPath}.`
+        reason: cacheSource === "payload" ? goneMeanwhile : `no SKILL.md at ${sourceSkillPath}.`
       };
     }
     if (!mode.materialize) {
@@ -30966,6 +30999,15 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         installed: [],
         suites: [],
         reason: `Could not materialize ${sourceSkillPath}: ${errorMessage6(error2)}`
+      };
+    }
+    if (cacheSource === "payload" && !await ctx.payloadCache.copiedWhole(sourceSkillPath, destDir)) {
+      if (used.entry) used.entry.incomplete = true;
+      return {
+        ok: false,
+        installed: [],
+        suites: [],
+        reason: goneMeanwhile
       };
     }
     if (cacheState === "cold") {

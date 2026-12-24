@@ -446,7 +446,10 @@ then stopped; on Windows the window that asks can stay open. VS Code sets `GIT_A
 terminal, so a harness started there can still ask. A client certificate whose key has a passphrase
 can also still ask, unless git's `http.sslCertPasswordProtected` is set.
 
-A skill link that needs an extra git helper program (such as `name::address`) is refused, unless you allowed that helper with `git config --global protocol.name.allow always`.
+A skill link that needs an extra git helper program (such as `name::address`) is refused, unless you
+allowed that helper with `git config --global protocol.<name>.allow always`. The same goes for a link
+that one of your own `insteadOf` rules turns into a folder or a helper's address, if the rule's prefix
+looks like a scheme (`work://`): a folder needs `protocol.file.allow` set to `always`, a helper its own.
 
 ## Install and client delivery
 

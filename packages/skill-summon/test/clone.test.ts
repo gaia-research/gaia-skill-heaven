@@ -4,6 +4,7 @@ import { createServer as createHttpServer } from "node:http";
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,6 +54,24 @@ describe.skipIf(process.platform === "win32")("an address that needs a helper pr
     vi.stubEnv("GIT_CONFIG_VALUE_0", "always");
     await expect(ways[0]!()).rejects.toThrow();
     expect(await readFile(marker, "utf8")).toContain("x");
+  });
+});
+
+describe("a person's own insteadOf rule whose prefix looks like a scheme", () => {
+  it("reaches a folder only with protocol.file.allow = always, as the docs say", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "skill-summon-clone-test-"));
+    roots.push(root);
+    const origin = path.join(root, "origin");
+    await mkdir(origin);
+    await git(origin, "init");
+    await git(origin, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-m", "one");
+    const config = path.join(root, "gitconfig");
+    vi.stubEnv("GIT_CONFIG_GLOBAL", config);
+    const rule = `[url "${pathToFileURL(root).href}/"]\n\tinsteadOf = work://\n`;
+    await writeFile(config, rule);
+    await expect(resolveRemoteCommit("work://origin", null)).rejects.toThrow("transport 'file' not allowed");
+    await writeFile(config, `${rule}[protocol "file"]\n\tallow = always\n`);
+    expect(await resolveRemoteCommit("work://origin", null)).toMatch(/^[0-9a-f]{40}$/u);
   });
 });
 

@@ -242,7 +242,8 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     ["https://example.invalid:99999/a/b.git", "not a valid port"],
     ["https://example.invalid:zz/a/b.git", "not a valid port"],
     ["https://github.com/acme/skills/blob/main/%zz/SKILL.md", "has a source link that cannot be used"],
-  ])("one part with a bad address (%s) does not keep the others of its suite out", async (address, why) => {
+    [`https://example.test/${"a".repeat(3000)}`, "an address cannot be longer than 2,000 characters"],
+  ])("one part with a bad address (%.60s) does not keep the others of its suite out", async (address, why) => {
     await online();
     clone.resolveRemoteCommit.mockImplementation(async (url: string) => {
       if (url.includes("example.invalid")) throw new Error("not a valid port");
@@ -253,6 +254,7 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     const { reason } = outcome.skipped.find((skip) => skip.id === SUITE)!;
     expect(reason).toContain(`Suite ${SUITE}: 2/3 installed. Failed: ${PART} (`);
     expect(reason).toContain(why);
+    expect(reason).not.toContain("a".repeat(100));
   });
 
   it("asks every ssh host for itself, also after another one did not answer", async () => {
@@ -267,25 +269,66 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     expect(clone.resolveRemoteCommit.mock.calls.map((call) => call[0])).toEqual(["git@one.invalid:acme/a", "git@two.invalid:acme/b"]);
   });
 
+  /** Another server removes something of the saved files at the moment they are given out. */
+  async function whenGivenOut(remove: (saved: string) => Promise<void>, act: () => Promise<void>): Promise<void> {
+    const { lookup } = PayloadCache.prototype;
+    const spy = vi.spyOn(PayloadCache.prototype, "lookup").mockImplementation(async function (this: PayloadCache, identity) {
+      const saved = await lookup.call(this, identity);
+      if (saved !== undefined) await remove(saved);
+      return saved;
+    });
+    try {
+      await act();
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  /** The summon has asked the server: what it looks up from now on is what it uses. */
+  const askedAlready = () => clone.resolveRemoteCommit.mock.calls.length > 0;
+
+  it("fetches the files when one that is not SKILL.md is gone, and does not deliver what is left", async () => {
+    const one = (saved: string) => rm(path.join(saved, "aaaa.md"));
+    await online();
+    await ask();
+    await online();
+    await whenGivenOut(one, async () => {
+      const [skill] = (await ask({ surface: "hell" })).summoned;
+      expect(skill).toMatchObject({ id: ID, cacheSource: "remote", fileCount: 2 });
+      expect((await readdir(skill!.path)).sort()).toEqual(["SKILL.md", "aaaa.md"]);
+    });
+    await ask();
+    offline();
+    await whenGivenOut(async (saved) => (askedAlready() ? one(saved) : undefined), async () => {
+      const outcome = await ask();
+      expect(outcome.summoned).toEqual([]);
+      expect(outcome.skipped[0]!.reason).toBe(`The saved files of '${ID}' were changed or removed while they were copied.`);
+    });
+  });
+
+  it.each([undefined, "hell", "any"] as const)("says that a saved copy is gone when it vanishes, and offers none (surface %s)", async (surface) => {
+    await online();
+    await ask({ query: SUITE });
+    offline();
+    await whenGivenOut(async (saved) => (askedAlready() ? rm(path.dirname(saved), { recursive: true }) : undefined), async () => {
+      const outcome = await ask({ surface });
+      expect(outcome.summoned).toEqual([]);
+      expect(outcome.skipped[0]!.reason).toBe(`The repository of ${ID} could not be reached (Could not resolve host: github.com), and the saved copy was removed at that moment.`);
+      expect(JSON.stringify(outcome)).not.toMatch(/resolves outside|saved copy exists/u);
+    });
+  });
+
   it.each([true, false])("fetches the files when another server removes the saved ones before they are copied (their folder: %s)", async (all) => {
     await online();
     await ask();
     await online();
-    const { lookup } = PayloadCache.prototype;
-    const spy = vi.spyOn(PayloadCache.prototype, "lookup").mockImplementation(async function (this: PayloadCache, identity) {
-      const saved = await lookup.call(this, identity);
-      if (saved !== undefined) await rm(all ? path.dirname(saved) : path.join(saved, "SKILL.md"), { recursive: true });
-      return saved;
-    });
-    try {
+    await whenGivenOut((saved) => rm(all ? path.dirname(saved) : path.join(saved, "SKILL.md"), { recursive: true }), async () => {
       // With the ordinary wait: the short one looks for the files first.
       const outcome = await ask({ surface: "hell" });
       expect(outcome.summoned).toMatchObject([{ id: ID, cacheSource: "remote" }]);
       expect(outcome.skipped).toEqual([]);
       expect(clone.ensureCachedRepo.mock.calls.map((call) => call[2])).toEqual([COMMIT]);
-    } finally {
-      spy.mockRestore();
-    }
+    });
   });
 
   it("asks again for a suite's part that has no saved copy, also when the host gave no answer for another part", async () => {

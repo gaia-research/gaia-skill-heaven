@@ -269,10 +269,25 @@ describe("what a refusal says", () => {
 
   it("a long text quickly, cut short and without half a login", () => {
     const started = Date.now();
-    expect(gitFailure(["clone", "x"], { stderr: "", message: `no${" ".repeat(500_000)}end` })).toMatch(/^git clone x failed: no {3900,4000}…$/u);
+    expect(gitFailure(["clone", "x"], { stderr: "", message: `no${" ".repeat(500_000)}end` })).toMatch(/^git clone x failed: no {2900,3000}… {900,1000}end$/u);
     expect(gitFailure(["clone", "x"], { stderr: "", message: `no ${"x://:::".repeat(70_000)}` })).toBe("git clone x failed: no …");
     expect(gitFailure(["clone", "x"], { stderr: "", message: `no https://me:${"p".repeat(5000)}@h.invalid/x` })).toBe("git clone x failed: no …");
     expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("a long text with its end, where git says why, and no login cut off from its @ on either side", () => {
+    const said = (message: string) => gitFailure(["clone", "x"], { stderr: "", message });
+    expect(said(`remote: ${"word ".repeat(100_000)}\nfatal: the reason`)).toMatch(/^git clone x failed: remote: (?:word )+…(?: word)+ fatal: the reason$/u);
+    const login = `https://me:${"p".repeat(300)}@h.invalid/x`;
+    // The login at every place around both cuts: whole, and then taken out, or not there at all.
+    for (const [before, after] of [[2500, 5000], [5000, 700]] as const) {
+      for (let shift = 0; shift < 600; shift += 1) {
+        const text = said(`${"a ".repeat(before / 2)}${"b".repeat(shift)} ${login} ${"c ".repeat(after / 2)}`);
+        expect(text).not.toContain("pp");
+        expect(text.length).toBeLessThan(4100);
+      }
+    }
+    expect(said(`${"a ".repeat(5000)}${login} no`)).toMatch(/ https:\/\/h\.invalid\/x no$/u);
   });
 
   it("no login from an address", () => {

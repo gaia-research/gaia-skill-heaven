@@ -62,6 +62,8 @@ export class PayloadCache {
   readonly #entriesRoot: string;
   /** Set when nothing vouches for what this folder holds: a project can have chosen it (#391). */
   readonly uncheckedFolder: string | undefined;
+  /** What was in each folder of saved files when it was given out. */
+  readonly #given = new Map<string, readonly string[]>();
 
   constructor(opts: PayloadCacheOptions = {}) {
     this.root = opts.root ?? payloadCacheRoot();
@@ -88,6 +90,15 @@ export class PayloadCache {
    */
   async savedCopy(identity: PayloadIdentity): Promise<string | undefined> {
     return this.uncheckedFolder === undefined ? undefined : this.#read(identity);
+  }
+
+  /**
+   * Whether a copy has every file that the saved ones had when they were given out. Another server can
+   * remove them while they are copied, and a copy of what was left looks like a small skill.
+   */
+  async copiedWhole(saved: string, copy: string): Promise<boolean> {
+    const files = new Set(await payloadFiles(copy));
+    return (this.#given.get(saved) ?? []).every((file) => files.has(file));
   }
 
   /**
@@ -145,9 +156,11 @@ export class PayloadCache {
       if (metadata.key !== cacheKey(identity)) return undefined;
       if (!(await stat(path.join(payload, "SKILL.md"))).isFile())
         return undefined;
-      if (metadata.digest !== undefined && metadata.digest !== (await payloadDigest(payload))) {
+      const files = await payloadFiles(payload);
+      if (metadata.digest !== undefined && metadata.digest !== digestOf(files)) {
         throw new Error("The saved files were changed.");
       }
+      this.#given.set(payload, files);
       const now = new Date();
       await utimes(entryRoot, now, now);
       return payload;
@@ -325,7 +338,18 @@ function seenLinks(metadata: CacheMetadata): SeenLink[] {
 
 /** One hash over every file's place and bytes. */
 async function payloadDigest(root: string): Promise<string> {
+  return digestOf(await payloadFiles(root));
+}
+
+function digestOf(files: readonly string[]): string {
   const hash = createHash("sha256");
+  for (const file of files) hash.update(`${file}\n`);
+  return hash.digest("hex");
+}
+
+/** Every file's place and the hash of its bytes, in a fixed order. */
+async function payloadFiles(root: string): Promise<string[]> {
+  const files: string[] = [];
   const walk = async (dir: string, prefix: string): Promise<void> => {
     const entries = (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
@@ -333,12 +357,12 @@ async function payloadDigest(root: string): Promise<string> {
       if (entry.isDirectory()) await walk(path.join(dir, entry.name), `${place}/`);
       else if (entry.isFile()) {
         const bytes = createHash("sha256").update(await readFile(path.join(dir, entry.name))).digest("hex");
-        hash.update(`${JSON.stringify(place)} ${bytes}\n`);
+        files.push(`${JSON.stringify(place)} ${bytes}`);
       } else throw new Error(`${place} is not a regular file.`);
     }
   };
   await walk(root, "");
-  return hash.digest("hex");
+  return files;
 }
 
 function isProcessLive(pid: number): boolean {
