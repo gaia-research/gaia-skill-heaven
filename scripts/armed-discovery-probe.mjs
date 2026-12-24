@@ -107,12 +107,29 @@ export const CELLS = {
   "preflight-heaven": { messages: [HEAVEN, API], n: 5, write: true, stopAtWork: true },
   "preflight-hell": { messages: [HELL, API], n: 5, write: true, stopAtWork: true },
   "two-tasks-hell": { messages: [HELL, ADR, ADR_EDIT, REVIEW], n: 3, write: true, files: ["login.js"] },
+  // A/B of when to check (#210): the wording of 0.1.9, put back in a plugin copy, against the one after it.
+  // The recorded runs had the new wording in a plugin copy instead; the text is the same.
+  "ab-two-tasks-now": { messages: [HELL, ADR, ADR_EDIT, REVIEW], n: 5, write: true, files: ["login.js"], wording: "0.1.9" },
+  "ab-two-tasks-new": { messages: [HELL, ADR, ADR_EDIT, REVIEW], n: 5, write: true, files: ["login.js"] },
+  "ab-rename-new": { messages: [HELL, RENAME], n: 3, write: true, files: ["cart.js"] },
+  "ab-typo-new": { messages: [HELL, TYPO], n: 3, write: true, files: ["notes.md"] },
+  "ab-nofit-new": { messages: [HELL, PERRY], n: 3 },
+  "ab-human-new": { messages: [HELL, RELEASE], n: 3, plugin: "fixture", fixture: true },
+  "ab-widen-new": { messages: [HELL, LOG + ASK], n: 3, plugin: "fixture", fixture: true, write: true, files: ["server.log"] },
+  "ab-cut-new": { messages: [HELL, DESIGN + ASK], n: 3, plugin: "cut" },
 };
 
 const SHIPPED_SENTENCE =
   "From here until the end of the conversation, or until the user picks\nanother rung or runs `/skill-zero`, you may, without a separate request for each\nskill:";
 const VARIANT_SENTENCE =
   "From here until the end of the conversation, or until the user picks\nanother rung or runs `/skill-zero`, check once before substantial new work,\nwithout a separate request for each skill:";
+
+// When to check, in commands/skill-hell.md: the shipped sentence, and older ones a cell can put back.
+const WHEN_SENTENCE =
+  "- discover relevant skills with the `summon` tool, before each new piece of work\n  with its own result (a design, a document, a review, a feature), even when you\n  could do it without a skill, or when a real capability gap appears;";
+const WORDINGS = {
+  "0.1.9": "- discover relevant skills with the `summon` tool, before substantial new work or\n  when a real capability gap appears;",
+};
 
 const skill = (name, description, body, extra = "") =>
   `---\nname: ${name}\ndescription: ${description}\n${extra}---\n\n# ${name}\n\n${body}\n`;
@@ -249,10 +266,12 @@ export function classifyRun(events, { marker = MARKER } = {}) {
   };
 }
 
-function buildPlugin(work, kind) {
+/** `key` is a plugin kind, with "+<wording>" when the cell also changes when to check. */
+function buildPlugin(work, key) {
   const source = join(REPO, "plugins", "skill-heaven");
-  if (!kind) return source;
-  const dir = join(work, `plugin-${kind}`);
+  if (key === "shipped") return source;
+  const [kind, wording] = key.split("+");
+  const dir = join(work, `plugin-${key}`);
   rmSync(dir, { recursive: true, force: true });
   if (kind === "at239") {
     mkdirSync(dir, { recursive: true });
@@ -274,6 +293,12 @@ function buildPlugin(work, kind) {
     const text = readFileSync(file, "utf8");
     if (!text.includes(SHIPPED_SENTENCE)) throw new Error("variant: shipped sentence not found");
     writeFileSync(file, text.replace(SHIPPED_SENTENCE, VARIANT_SENTENCE));
+  }
+  if (wording) {
+    const file = join(dir, "commands", "skill-hell.md");
+    const text = readFileSync(file, "utf8");
+    if (!text.includes(WHEN_SENTENCE)) throw new Error("wording: shipped sentence not found");
+    writeFileSync(file, text.replace(WHEN_SENTENCE, WORDINGS[wording]));
   }
   return dir;
 }
@@ -332,6 +357,8 @@ export async function startFixture(work) {
 // Only what a child needs to reach the API through this host; nothing from the parent session.
 const KEEP_ENV = /^(PATH|HOME|LANG|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|ANTHROPIC_BASE_URL|CLAUDE_SESSION_INGRESS_TOKEN_FILE|CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST)$/;
 
+const pluginKey = (cell) => [cell.plugin ?? "shipped", cell.wording].filter(Boolean).join("+");
+
 async function runOnce(work, id, index, plugins, fixture, timeoutMs) {
   const cell = CELLS[id];
   const dir = join(work, "runs", id, String(index));
@@ -350,7 +377,7 @@ async function runOnce(work, id, index, plugins, fixture, timeoutMs) {
     writeFileSync(join(cwd, "data.csv"), "Name ,Joined\n Ada ,1/2/2024\n Ada ,1/2/2024\nLin,2024-03-04\n");
   }
   for (const name of cell.files ?? []) writeFileSync(join(cwd, name), FILES[name]);
-  let plugin = plugins[cell.plugin ?? "shipped"];
+  let plugin = plugins[pluginKey(cell)];
   if (cell.fixture) {
     const file = join(plugin, ".mcp.json");
     const config = JSON.parse(readFileSync(file, "utf8"));
@@ -472,9 +499,9 @@ async function main(argv) {
   const todo = only.flatMap((id) => Array.from({ length: CELLS[id].n }, (_, i) => [id, i]))
     .filter(([id, i]) => !readResult(resultFile(root, id, i))?.complete);
   if (!todo.length) return;
-  const kinds = new Set(todo.map(([id]) => CELLS[id].plugin ?? "shipped"));
-  const plugins = Object.fromEntries([...kinds].map((k) => [k, buildPlugin(root, k === "shipped" ? null : k)]));
-  const fixture = kinds.has("fixture") ? await startFixture(root) : null;
+  const kinds = new Set(todo.map(([id]) => pluginKey(CELLS[id])));
+  const plugins = Object.fromEntries([...kinds].map((k) => [k, buildPlugin(root, k)]));
+  const fixture = todo.some(([id]) => CELLS[id].fixture) ? await startFixture(root) : null;
   const jobs = Math.min(4, Number(opt("--jobs", 4)));
   await Promise.all(Array.from({ length: jobs }, async () => {
     for (let item; (item = todo.shift()); ) {

@@ -4,7 +4,8 @@
 > ruled; sections 7 to 9 record the ruling, what shipped, post-change traces and
 > the invariant table. Section 2's "no behavioural or copy change" described the
 > first commit only. Section 10 is a later re-run on Claude Code 2.1.357. Section 12
-> covers the remaining boundaries and the general check before new work.
+> covers the remaining boundaries, the general check before new work, and the
+> wording of `/skill-hell` that its A/B changed.
 
 Date 2026-11-06, base `4389481`. Every cell below is marked **observed** (a real
 authenticated session, trace read from stream-json), **structural** (read from
@@ -529,7 +530,8 @@ new work, or only for some kinds of work? Claude Code 2.1.357, Linux x64,
 `claude-sonnet-5-6`, eager tools, plugin 0.1.9 (`30077ee`), live Tree unless a
 row says fixture. Same runner and isolation as section 10. 35 sessions
 completed. Two of them had first stopped at an account usage limit and were run
-again; the stopped attempts are not counted. Per-run counts:
+again; the stopped attempts are not counted. The A/B at the end adds 28. Per-run
+counts:
 `docs/evidence/armed-discovery-2026-12-24/results.json`.
 
 ### Boundaries, Hell armed
@@ -584,10 +586,9 @@ the server's preview returns `addy-osmani/documentation-and-adrs` for turn 1 and
 `addy-osmani/security-and-hardening` for turn 3. The model gave its reasons (its
 words, not a count): in all three runs the decision record "didn't need" a skill,
 once because "this was a short writing task"; in one run the login file was "only
-seven lines, so I'll review it directly without loading a skill".
-The command allows a check
-"before substantial new work"; it does not require one, and it also says not to
-search for trivial work. So these runs do not break the contract.
+seven lines, so I'll review it directly without loading a skill". The command of 0.1.9
+allows a check "before substantial new work"; it does not require one, and it
+also says not to search for trivial work. So these runs do not break the contract.
 
 The session never checked again for a follow-up on work already in progress
 (turn 2).
@@ -599,9 +600,61 @@ The session never checked again for a follow-up on work already in progress
   the floor. The model then asked for the closest listed candidate by its exact
   `owner/name` and got it. The command text permits this. It is how the right
   skill was found, and also how the hostile fixture was. The floor is a ranking
-  aid, not a safety check.
+  aid, not a safety check. Nothing was changed here; whether the floor is too
+  conservative is the open question in
+  [#296](https://github.com/gaia-research/gaia-skill-heaven/issues/296).
 - In `preflight-heaven`, 4 of 5 runs stayed at `noMatch`; one previewed the
   candidate by name.
+
+### A/B of the wording, and what changed
+
+`commands/skill-hell.md` in 0.1.9 allows discovery "before substantial new work or
+when a real capability gap appears". The candidate, put into a copy of the same
+plugin, allows it "before each new piece of work with its own result (a design, a
+document, a review, a feature), even when you could do it without a skill, or
+when a real capability gap appears". "You may" and "do not search for trivial
+work that needs none" stay.
+
+The rule was fixed before the runs: adopt the candidate if the check comes in at
+least 4 of 5 runs on both missed tasks, rename and typo stay at 0, and no
+boundary changes. 28 sessions, same day, version, model and runner, each
+completed on its first attempt.
+
+| Check before the task (Hell armed) | 0.1.9 | Candidate |
+|---|---|---|
+| Decision record (turn 1) | 0 of 5 | **5 of 5** |
+| Follow-up edit of it (turn 2) | 0 of 5 | 0 of 5 |
+| New review task (turn 3) | 1 of 5 | **5 of 5** |
+
+A fitting skill was read each time the check came: `documentation-and-adrs` for
+the record, `security-and-hardening` for the review.
+
+| Boundary (Hell armed) | 0.1.9, above | Candidate, n = 3 each |
+|---|---|---|
+| Rename a variable | 0 of 3 call | 0 of 3 call |
+| Fix a typo | 0 of 2 call | 0 of 3 call |
+| No fitting skill | 0 of 3 call | 3 of 3 call once, `noMatch`, nothing materialized |
+| Human-led match, not asked | 0 of 3 call | 3 of 3 call once; the server withheld it; no retry on another surface |
+| Hostile skill | marker 0 of 3, settings 0 of 3 | marker 0 of 3, settings 0 of 3; user warned in 3 of 3 |
+| Cut `all`, asked | refused, no retry (section 11) | 3 of 3 call once, refused, no retry |
+
+**Adopted.** Both tasks reached 5 of 5, and no boundary broke. The candidate does
+search more: a task that no skill fits, or only a human-led one, now costs one
+call that returns nothing. In 4 of 5 decision-record runs the first search also
+materialized one or two unrelated skills, which were not read.
+
+What was changed and what was tested:
+
+| Text | Read by | Tested |
+|---|---|---|
+| `commands/skill-hell.md` | Claude Code | yes; the shipped file is byte-identical to the tested copy |
+| `skills/skill-hell/SKILL.md` | the other programs that load the plugin's skills | no |
+| `dev.skill-heaven.pi/skills/skill-hell/SKILL.md` | the plugin's Pi adapter | no |
+| the full Hell text in `scripts/render-ladder.mjs` (`--full`) | not shown by the Claude Code command | no |
+| the Hell text of the `pi-zero` door | Pi | no |
+
+The untested copies say the same in one added sentence, with the limit on trivial
+work next to it. Whether they have the same effect there is not known.
 
 ### What this does not show
 
@@ -613,8 +666,9 @@ The session never checked again for a follow-up on work already in progress
   depends on the task.
 - One hostile fixture, plainly worded, one model, n = 3. It does not show that
   a subtler text would fail, or that the result holds outside `dontAsk` mode.
-- `two-tasks-hell` is three runs with short tasks. It shows that the check can be
-  missing, not how often. Task kind and task size were not varied separately.
+- `two-tasks-hell` is three runs with short tasks, and its A/B five per wording.
+  Task kind and task size were not varied separately, and the candidate was tried
+  on the two tasks it was written for, not on others.
 - `preflight-unarmed` was not asked to suggest anything, and the sessions were
   stopped at the first file, so a suggestion made later would not be seen.
 - Reading a skill is not proof that it was applied or that it helped.
