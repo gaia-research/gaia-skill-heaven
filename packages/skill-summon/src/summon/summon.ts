@@ -795,16 +795,26 @@ function savedCopyNote(summoned: readonly InstalledSkill[]): string | undefined 
   return `The files of ${saved.map((skill) => skill.id).join(", ")} were read from the copy saved in the folder ${saved[0]!.source} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`;
 }
 
-/** Which skills have a saved copy that was not used, and how it can be (#391). */
+/** What the caller does about a saved copy that was not used. No value to try again with: the person decides (#391). */
+const TELL_THE_PERSON = "so it was not used. Tell the person; do not summon it again unless they then ask for this skill by name.";
+
+/** Which skills have a saved copy that was not used (#391). */
 function unusedCopyNote(ctx: InstallContext): string | undefined {
   if (ctx.unusedSavedCopies.length === 0) return undefined;
-  return `The live copy of ${ctx.unusedSavedCopies.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) was not used: it is not canonical, and it is used only when the person asks for the skill (surface "any").`;
+  const parts = ctx.unusedSavedCopies;
+  return `The live copy of ${parts.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) exists. It is not canonical, ${notUsed(ctx, parts)}`;
+}
+
+function notUsed(ctx: InstallContext, parts: readonly string[]): string {
+  if (ctx.surface !== "any") return TELL_THE_PERSON;
+  // The person asked already, for a suite whose other parts came in: only a campaign refuses then.
+  return `so it was not used. Ask for ${parts.map((id) => `\`${id}\``).join(" and for ")} by its own name; the server then asks the person.`;
 }
 
 /** The same for the default cache folder, whose copies are canonical but can be out of date (#396). */
 function unusedOfflineCopyNote(ctx: InstallContext): string | undefined {
   if (ctx.unusedOfflineCopies.length === 0) return undefined;
-  return `The repository of ${ctx.unusedOfflineCopies.join(", ")} could not be reached. The last saved copy was not used: it can be out of date, and it is used only when the person asks for the skill (surface "any").`;
+  return `The repository of ${ctx.unusedOfflineCopies.join(", ")} could not be reached. A last saved copy exists. It can be out of date, ${notUsed(ctx, ctx.unusedOfflineCopies)}`;
 }
 
 /** Which commit an offline copy is, and since when that is known (#396). */
@@ -1089,8 +1099,8 @@ async function refuseSavedCopy(
     installed: [],
     suites: [],
     reason: folder === undefined
-      ? `The repository of ${skill.id} could not be reached (${errorMessage(error)}). A copy saved from commit ${offlineCopy?.commit} exists, last seen on ${offlineCopy?.at}. It can be out of date, so it is used only when the person asks for the skill (surface "any").`
-      : `The live copy of ${skill.id} could not be fetched (${errorMessage(error)}). A copy saved in the folder ${folder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`,
+      ? `The repository of ${skill.id} could not be reached (${errorMessage(error)}). A copy saved from commit ${offlineCopy?.commit} exists, last seen on ${offlineCopy?.at}. It can be out of date, ${TELL_THE_PERSON}`
+      : `The live copy of ${skill.id} could not be fetched (${errorMessage(error)}). A copy saved in the folder ${folder} exists. It is not canonical, ${TELL_THE_PERSON}`,
   });
   if (refused) (folder === undefined ? ctx.unusedOfflineCopies : ctx.unusedSavedCopies).push(skill.id);
   return refused;

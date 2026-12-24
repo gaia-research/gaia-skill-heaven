@@ -26007,7 +26007,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
         // (live-named / local-named fallbacks), which must not run floorless.
         index: cached4.index.stats.floor === null ? withConsumerAdmissionFloor(cached4.index) : cached4.index,
         source: folder ?? treeBaseUrl,
-        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
+        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
         origin: "committed",
         sourceKind: folder === void 0 ? "tree" : "unknown",
         canonicalTree: folder === void 0 && canonicalTree,
@@ -26018,7 +26018,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
   } catch {
   }
   const last = await resolveCommittedIndex();
-  const why = `The live catalog at ${treeBaseUrl} gave no usable answer.`;
+  const why = `The live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`;
   return {
     ...last,
     sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`
@@ -26031,7 +26031,7 @@ async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__P
     return {
       index: local.index,
       source: local.source,
-      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${treeBaseUrl} gave no usable answer.`,
+      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
       origin: "committed",
       sourceKind: "local-tree",
       canonicalTree: false,
@@ -29988,13 +29988,19 @@ function savedCopyNote(summoned) {
   if (saved.length === 0) return void 0;
   return `The files of ${saved.map((skill) => skill.id).join(", ")} were read from the copy saved in the folder ${saved[0].source} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`;
 }
+var TELL_THE_PERSON = "so it was not used. Tell the person; do not summon it again unless they then ask for this skill by name.";
 function unusedCopyNote(ctx) {
   if (ctx.unusedSavedCopies.length === 0) return void 0;
-  return `The live copy of ${ctx.unusedSavedCopies.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) was not used: it is not canonical, and it is used only when the person asks for the skill (surface "any").`;
+  const parts = ctx.unusedSavedCopies;
+  return `The live copy of ${parts.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) exists. It is not canonical, ${notUsed(ctx, parts)}`;
+}
+function notUsed(ctx, parts) {
+  if (ctx.surface !== "any") return TELL_THE_PERSON;
+  return `so it was not used. Ask for ${parts.map((id) => `\`${id}\``).join(" and for ")} by its own name; the server then asks the person.`;
 }
 function unusedOfflineCopyNote(ctx) {
   if (ctx.unusedOfflineCopies.length === 0) return void 0;
-  return `The repository of ${ctx.unusedOfflineCopies.join(", ")} could not be reached. The last saved copy was not used: it can be out of date, and it is used only when the person asks for the skill (surface "any").`;
+  return `The repository of ${ctx.unusedOfflineCopies.join(", ")} could not be reached. A last saved copy exists. It can be out of date, ${notUsed(ctx, ctx.unusedOfflineCopies)}`;
 }
 function offlineCopyNote(skill) {
   if (!skill.offlineCopy) return void 0;
@@ -30145,7 +30151,7 @@ async function refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy) {
     ok: false,
     installed: [],
     suites: [],
-    reason: folder === void 0 ? `The repository of ${skill.id} could not be reached (${errorMessage7(error2)}). A copy saved from commit ${offlineCopy?.commit} exists, last seen on ${offlineCopy?.at}. It can be out of date, so it is used only when the person asks for the skill (surface "any").` : `The live copy of ${skill.id} could not be fetched (${errorMessage7(error2)}). A copy saved in the folder ${folder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`
+    reason: folder === void 0 ? `The repository of ${skill.id} could not be reached (${errorMessage7(error2)}). A copy saved from commit ${offlineCopy?.commit} exists, last seen on ${offlineCopy?.at}. It can be out of date, ${TELL_THE_PERSON}` : `The live copy of ${skill.id} could not be fetched (${errorMessage7(error2)}). A copy saved in the folder ${folder} exists. It is not canonical, ${TELL_THE_PERSON}`
   });
   if (refused) (folder === void 0 ? ctx.unusedOfflineCopies : ctx.unusedSavedCopies).push(skill.id);
   return refused;

@@ -483,7 +483,7 @@ async function resolveDefaultTreeIndex(
             ? withConsumerAdmissionFloor(cached.index)
             : cached.index,
         source: folder ?? treeBaseUrl,
-        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
+        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
         origin: "committed",
         sourceKind: folder === undefined ? "tree" : "unknown",
         canonicalTree: folder === undefined && canonicalTree,
@@ -497,7 +497,7 @@ async function resolveDefaultTreeIndex(
 
   // (d) Bundled last-resort snapshot (explicitly labeled last-resort, never "the Tree").
   const last = await resolveCommittedIndex();
-  const why = `The live catalog at ${treeBaseUrl} gave no usable answer.`;
+  const why = `The live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`;
   return {
     ...last,
     sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`,
@@ -519,7 +519,7 @@ export async function readLocalTreeStep(
     return {
       index: local.index,
       source: local.source,
-      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${treeBaseUrl} gave no usable answer.`,
+      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
       origin: "committed",
       sourceKind: "local-tree",
       canonicalTree: false,

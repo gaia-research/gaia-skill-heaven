@@ -125,8 +125,9 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     offline();
     const outcome = await ask({ surface });
     expect(outcome.summoned).toEqual([]);
-    expect(outcome.skipped[0]!.reason).toMatch(new RegExp(`^The repository of ${ID} could not be reached \\(Could not resolve host: github.com\\)\\. A copy saved from commit ${COMMIT} exists, last seen on .*Z\\. It can be out of date, so it is used only when the person asks for the skill \\(surface "any"\\)\\.$`, "u"));
-    expect(outcome.sourceNote).toContain(`The repository of ${ID} could not be reached. The last saved copy was not used`);
+    expect(outcome.skipped[0]!.reason).toMatch(new RegExp(`^The repository of ${ID} could not be reached \\(Could not resolve host: github.com\\)\\. A copy saved from commit ${COMMIT} exists, last seen on .*Z\\. It can be out of date, so it was not used\\. Tell the person; do not summon it again unless they then ask for this skill by name\\.$`, "u"));
+    expect(outcome.sourceNote).toContain(`The repository of ${ID} could not be reached. A last saved copy exists. It can be out of date, so it was not used. Tell the person;`);
+    expect(JSON.stringify([outcome.sourceNote, outcome.skipped])).not.toMatch(/surface|\bany\b/u);
   });
 
   it("is the last commit seen, not the last one saved", async () => {
@@ -267,6 +268,28 @@ describe("the same in an Ultra campaign (#396)", () => {
     const result = await call("summon", { query: SUITE, surface: "any" });
     expect((result.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id).sort()).toEqual([PART, SUITE, ID].sort());
     expect(asked).toEqual([`Use ${SUITE} now? ${saved(SUITE)} So would the saved copies of the suite's other parts that cannot be reached.`]);
+  });
+
+  it("a suite that is partly live says how the person is asked about the other part", async () => {
+    await online();
+    await ask({ query: SUITE });
+    // The suite's own files and the first part are reached, and then the network goes.
+    clone.resolveRemoteCommit.mockReset()
+      .mockResolvedValueOnce(COMMIT).mockResolvedValueOnce(COMMIT)
+      .mockRejectedValue(new RepositoryUnreachableError("Could not resolve host: github.com", false));
+    const asked: string[] = [];
+    const call = await campaign(catalog(), async (request) => {
+      asked.push(request.message);
+      return { action: "accept", content: { answer: "Yes" } };
+    });
+    const partly = await call("summon", { query: SUITE, surface: "any" });
+    expect((partly.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id).sort()).toEqual([SUITE, ID].sort());
+    expect(partly.structuredContent!.sourceNote).toContain(
+      `The repository of ${PART} could not be reached. A last saved copy exists. It can be out of date, so it was not used. Ask for \`${PART}\` by its own name; the server then asks the person.`,
+    );
+    expect(asked).toEqual([]);
+    expect((await call("summon", { query: PART, surface: "any" })).isError).not.toBe(true);
+    expect(asked).toEqual([`Use ${PART} now? ${saved(PART)}`]);
   });
 
   it("a folder nothing vouches for and an old commit are one question", async () => {
