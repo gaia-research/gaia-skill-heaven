@@ -153,6 +153,7 @@ describe("skill-summon-mcp stdio executable", () => {
 
   // #385: Claude Code with the Skill URL stored as blank.
   it("says in the result and the log what the TREE_URL pair did there, and starts with half of it", async () => {
+    let starts = 0;
     const start = async (env: Record<string, string>) => {
       const transport = new StdioClientTransport({
         command: process.execPath,
@@ -163,6 +164,8 @@ describe("skill-summon-mcp stdio executable", () => {
           TMPDIR: process.env.TMPDIR ?? "",
           SKILL_SUMMON_SESSION: session.root,
           SKILL_SOURCE_SETTING: "",
+          // Empty at each start, so a catalog the machine has saved does not answer instead.
+          SKILL_SUMMON_CACHE_DIR: join(session.root, `cache-${(starts += 1)}`),
           ...env,
         },
         stderr: "pipe",
