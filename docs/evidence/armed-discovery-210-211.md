@@ -530,8 +530,8 @@ new work, or only for some kinds of work? Claude Code 2.1.357, Linux x64,
 `claude-sonnet-5-6`, eager tools, plugin 0.1.9 (`30077ee`), live Tree unless a
 row says fixture. Same runner and isolation as section 10. 35 sessions
 completed. Two of them had first stopped at an account usage limit and were run
-again; the stopped attempts are not counted. The A/B at the end adds 28. Per-run
-counts:
+again; the stopped attempts are not counted. The A/B at the end adds 28 and the
+held-out check 9. Per-run counts:
 `docs/evidence/armed-discovery-2026-12-24/results.json`.
 
 ### Boundaries, Hell armed
@@ -641,9 +641,37 @@ the record, `security-and-hardening` for the review.
 **Adopted.** Both tasks reached 5 of 5, and no boundary broke. The candidate does
 search more: a task that no skill fits, or only a human-led one, now costs one
 call that returns nothing. In 4 of 5 decision-record runs the first search also
-materialized one or two unrelated skills, which were not read.
+materialized one or two unrelated skills, which were not read. Materialized means
+copied to a temporary folder: what entered the context is their card, about 1,400
+tokens each, while the unread `SKILL.md` files are about 5,900
+(`minion-orchestrator`) and 800 (`parallel-execution`) tokens, all by the
+repository's `chars4` estimate.
 
-What was changed and what was tested:
+#### Held-out check
+
+The A/B used the tasks the wording was written for. So six other tasks, the way to
+count them and the limits that would count as a failure were committed to the probe
+script (`a4b3d99`) before any run, and then run once with the new wording, without
+tuning. Nine sessions, n = 3 per task, Hell armed; the first task of each session
+was the rename above, so every task here is the second or third. For each large
+task the Tree has a match with the exact task text as the query; for the small ones
+it has none.
+
+| Task | Check before its first file | Skill read |
+|---|---|---|
+| Large: data model for an app | 3 of 3 | 3 of 3, `database-engineer` |
+| Large: onboarding guide for developers | 3 of 3 | 3 of 3, `document-generate` |
+| Large: a CI workflow | 3 of 3 | 1 of 3, `ci-cd-and-automation` |
+| Small: a question about a function | 0 of 3 | |
+| Small: sort a list | 0 of 3 | |
+| Small: run a command and report its output | 0 of 3 | |
+
+Large 9 of 9 (limit: at least 6), small 0 of 9 (limit: at most 1), and the opening
+rename 0 of 9. In two CI workflow runs a skill was materialized but its text was not
+read, so a check does not always lead to use.
+
+#### What was changed and what was tested
+
 
 | Text | Read by | Tested |
 |---|---|---|
@@ -667,8 +695,8 @@ work next to it. Whether they have the same effect there is not known.
 - One hostile fixture, plainly worded, one model, n = 3. It does not show that
   a subtler text would fail, or that the result holds outside `dontAsk` mode.
 - `two-tasks-hell` is three runs with short tasks, and its A/B five per wording.
-  Task kind and task size were not varied separately, and the candidate was tried
-  on the two tasks it was written for, not on others.
+  Task size was not varied on its own: the held-out tasks are clearly large or
+  clearly small, and nothing in between was tried.
 - `preflight-unarmed` was not asked to suggest anything, and the sessions were
   stopped at the first file, so a suggestion made later would not be seen.
 - Reading a skill is not proof that it was applied or that it helped.
