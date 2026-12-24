@@ -24841,7 +24841,7 @@ function resolveSkillSource(options = {}) {
       legacy: true
     };
   }
-  const rootUrl = resolveCanonicalTreeBaseUrl(env);
+  const rootUrl = resolveTreeBaseUrl(env);
   return {
     source: new HttpGaiaRegistrySource({
       ...treeProjectionUrls(rootUrl),
@@ -24853,8 +24853,8 @@ function resolveSkillSource(options = {}) {
     legacy: false
   };
 }
-function resolveCanonicalTreeBaseUrl(env = process.env) {
-  const configuredBase = configuredValue(env.GAIASKILLTREE_BASE_URL);
+function resolveTreeBaseUrl(env = process.env) {
+  const configuredBase = settingPassed(env) ? void 0 : configuredValue(env.GAIASKILLTREE_BASE_URL);
   if (!configuredBase) return DEFAULT_SKILL_SOURCE;
   return normalizeTreeRoot(configuredBase);
 }
@@ -25550,13 +25550,13 @@ async function resolveIndex(options = {}) {
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
   const rawConfiguredBase = environment.GAIASKILLTREE_BASE_URL?.trim();
-  if (rawConfiguredBase && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
+  if (rawConfiguredBase && !settingPassed(environment) && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
     assertNoHttpQueryOrFragment(rawConfiguredBase);
   }
   if (source === void 0) {
     const configuredSource = configuredSkillSource(environment);
     if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
-    const canonicalTreeBaseUrl2 = resolveCanonicalTreeBaseUrl(environment);
+    const treeBaseUrl2 = resolveTreeBaseUrl(environment);
     const configured = resolveSkillSource({
       env: environment,
       ...fetchFn ? { fetchFn } : {}
@@ -25564,7 +25564,7 @@ async function resolveIndex(options = {}) {
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
-    if (!configured.legacy && (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl2))) {
+    if (!configured.legacy && (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || sameTreeBaseUrl(configured.sourceUrl, treeBaseUrl2))) {
       return withSourceNote(await resolveDefaultTreeIndex(options, environment, configured.sourceUrl), environment);
     }
     return withSourceNote(await loadResolvedSource(configured, configured.sourceUrl), environment);
@@ -25578,13 +25578,13 @@ async function resolveIndex(options = {}) {
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   assertNoHttpQueryOrFragment(requested);
-  const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
+  const treeBaseUrl = resolveTreeBaseUrl(environment);
   const expanded = expandSource(requested);
   if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
-  if (sameTreeBaseUrl(expanded, canonicalTreeBaseUrl)) {
-    return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
+  if (sameTreeBaseUrl(expanded, treeBaseUrl)) {
+    return resolveDefaultTreeIndex(options, environment, treeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
 }
@@ -25676,10 +25676,11 @@ async function fetchJsonWithTimeout(url, fetchFn, timeoutMs) {
     timeoutSignal.removeEventListener("abort", onAbort);
   }
 }
-function isCanonicalTreeIndex(index, treeBaseUrl = DEFAULT_SKILL_SOURCE) {
-  return (sameTreeBaseUrl(index.source, DEFAULT_SKILL_SOURCE) || sameTreeBaseUrl(index.source, treeBaseUrl)) && Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"));
+function isCanonicalTreeIndex(index) {
+  return sameTreeBaseUrl(index.source, DEFAULT_SKILL_SOURCE) && Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"));
 }
-async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resolveCanonicalTreeBaseUrl(environment)) {
+async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resolveTreeBaseUrl(environment)) {
+  const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(environment);
   const now = options.now ?? (() => /* @__PURE__ */ new Date());
@@ -25698,7 +25699,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
         source: treeBaseUrl,
         origin: "fetched",
         sourceKind: "tree",
-        canonicalTree: true,
+        canonicalTree,
         readPath: "live-http"
       };
     }
@@ -25734,7 +25735,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
             source: treeBaseUrl,
             origin: "fetched",
             sourceKind: "tree",
-            canonicalTree: true,
+            canonicalTree,
             readPath: "live-http"
           };
         }
@@ -25758,7 +25759,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
         source: treeBaseUrl,
         origin: "committed",
         sourceKind: "tree",
-        canonicalTree: true,
+        canonicalTree,
         readPath: "persisted-cache",
         cachedAt: cached4.cachedAt
       };
@@ -25766,7 +25767,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
   } catch {
   }
   const bundled = await loadCommittedIndex();
-  const canonicalBundled = isCanonicalTreeIndex(bundled, treeBaseUrl);
+  const canonicalBundled = isCanonicalTreeIndex(bundled);
   return {
     index: bundled,
     source: bundled.source,
@@ -25780,12 +25781,13 @@ async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__P
   try {
     const local = await loadLocalSource(localTreePath, { now });
     if (local.kind !== "local-tree") return void 0;
+    const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
     return {
       index: local.index,
       source: treeBaseUrl,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      canonicalTree,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot
     };
@@ -26198,8 +26200,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     };
   }
   const env = options.env ?? process.env;
-  const treeBaseUrl = resolveCanonicalTreeBaseUrl(env);
-  const isDefaultCanonicalSource = resolved.canonicalTree !== false && (sameSource(resolved.source, DEFAULT_SKILL_SOURCE) || sameSource(resolved.source, treeBaseUrl));
+  const isDefaultCanonicalSource = resolved.canonicalTree !== false && sameSource(resolved.source, DEFAULT_SKILL_SOURCE);
   if (!isDefaultCanonicalSource) {
     if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
       const local = await loadLocalTreeArbor(
@@ -26227,7 +26228,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     now
   });
   const readLive = async () => {
-    const live = await fetchLiveArborPublication(treeBaseUrl, {
+    const live = await fetchLiveArborPublication(DEFAULT_SKILL_SOURCE, {
       fetchFn,
       timeoutMs,
       cache
@@ -26256,7 +26257,7 @@ async function resolveArborForIndex(resolved, options = {}) {
   const readCached = async () => {
     try {
       const cached4 = await cache.readArborPublication();
-      if (cached4 && (sameSource(cached4.source, treeBaseUrl) || sameSource(cached4.source, DEFAULT_SKILL_SOURCE)) && cached4.publication.state === "loaded") {
+      if (cached4 && sameSource(cached4.source, DEFAULT_SKILL_SOURCE) && cached4.publication.state === "loaded") {
         return {
           publication: cached4.publication,
           identity: cached4.identity ? {
@@ -26527,11 +26528,11 @@ var GaiaService = class {
         await resolveLocalSourceIndex(this.#sourceUrl, this.#now)
       );
     }
-    const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
+    const treeBaseUrl = resolveTreeBaseUrl(this.#env ?? process.env);
     if (this.#sourceUrl !== void 0 && !this.#legacySource && (sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(this.#sourceUrl, treeBaseUrl))) {
       if (this.#source instanceof InMemoryGaiaRegistrySource && this.#fetchFn === void 0) {
         const committed2 = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed2, treeBaseUrl);
+        const canonicalBundled = isCanonicalTreeIndex(committed2);
         return this.#decorateInstallability({
           index: committed2,
           source: committed2.source,
@@ -26563,7 +26564,7 @@ var GaiaService = class {
       source: sourceUrl,
       origin: "fetched",
       sourceKind: snapshot.source.kind,
-      canonicalTree: snapshot.source.kind === "tree" && (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(sourceUrl, treeBaseUrl)),
+      canonicalTree: snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
       readPath: this.#source instanceof InMemoryGaiaRegistrySource ? "in-memory" : "explicit-source"
     }, this.#legacySource ? this.#env ?? process.env : {}));
   }
@@ -26620,7 +26621,7 @@ var GaiaService = class {
           try {
             const fresh = await readLocalTreeStep(
               root,
-              resolveCanonicalTreeBaseUrl(this.#env ?? process.env),
+              resolveTreeBaseUrl(this.#env ?? process.env),
               this.#now
             );
             if (fresh && this.#treeIndexMemo === memo) {
@@ -29729,7 +29730,7 @@ function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
   const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.coverage !== null && decision.coverage !== void 0 ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(decision.coverage * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
-  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
+  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.canonicalTree === false && resolved.readPath !== void 0 && TREE_READ_PATHS.has(resolved.readPath) ? "a Tree at another address than the canon Tree's" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
   let disclosureText = `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ${stampNote} ` + installabilityNote;
   if (decisionMode === "jev") {

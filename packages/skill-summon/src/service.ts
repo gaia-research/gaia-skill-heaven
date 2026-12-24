@@ -14,7 +14,7 @@ import {
 } from "./data/arbor-source.js";
 import {
   DEFAULT_SKILL_SOURCE,
-  resolveCanonicalTreeBaseUrl,
+  resolveTreeBaseUrl,
 } from "./data/configured-source.js";
 import { GithubFleetSource } from "./data/fleet-source.js";
 import {
@@ -226,7 +226,7 @@ export class GaiaService {
       );
     }
 
-    const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
+    const treeBaseUrl = resolveTreeBaseUrl(this.#env ?? process.env);
     if (
       this.#sourceUrl !== undefined &&
       !this.#legacySource &&
@@ -238,7 +238,7 @@ export class GaiaService {
         this.#fetchFn === undefined
       ) {
         const committed = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed, treeBaseUrl);
+        const canonicalBundled = isCanonicalTreeIndex(committed);
         return this.#decorateInstallability({
           index: committed,
           source: committed.source,
@@ -273,9 +273,7 @@ export class GaiaService {
       origin: "fetched",
       sourceKind: snapshot.source.kind,
       canonicalTree:
-        snapshot.source.kind === "tree" &&
-        (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) ||
-          sameSource(sourceUrl, treeBaseUrl)),
+        snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
       readPath:
         this.#source instanceof InMemoryGaiaRegistrySource
           ? "in-memory"
@@ -344,7 +342,7 @@ export class GaiaService {
           try {
             const fresh = await readLocalTreeStep(
               root,
-              resolveCanonicalTreeBaseUrl(this.#env ?? process.env),
+              resolveTreeBaseUrl(this.#env ?? process.env),
               this.#now,
             );
             if (fresh && this.#treeIndexMemo === memo) {

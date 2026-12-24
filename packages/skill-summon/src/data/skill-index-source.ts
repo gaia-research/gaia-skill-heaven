@@ -16,8 +16,9 @@ import { flattenNamedSkills, type GaiaRegistrySnapshot, type NamedSkill } from "
 import {
   configuredSkillSource,
   DEFAULT_SKILL_SOURCE,
-  resolveCanonicalTreeBaseUrl,
+  resolveTreeBaseUrl,
   resolveSkillSource,
+  settingPassed,
   sourceNote,
   type SkillSourceResolution,
 } from "./configured-source.js";
@@ -169,14 +170,14 @@ export async function resolveIndex(
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
   const rawConfiguredBase = environment.GAIASKILLTREE_BASE_URL?.trim();
-  if (rawConfiguredBase && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
+  if (rawConfiguredBase && !settingPassed(environment) && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
     assertNoHttpQueryOrFragment(rawConfiguredBase);
   }
 
   if (source === undefined) {
     const configuredSource = configuredSkillSource(environment);
     if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
-    const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
+    const treeBaseUrl = resolveTreeBaseUrl(environment);
     const configured = resolveSkillSource({
       env: environment,
       ...(fetchFn ? { fetchFn } : {}),
@@ -187,7 +188,7 @@ export async function resolveIndex(
     if (
       !configured.legacy &&
       (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
-        sameTreeBaseUrl(configured.sourceUrl, canonicalTreeBaseUrl))
+        sameTreeBaseUrl(configured.sourceUrl, treeBaseUrl))
     ) {
       return withSourceNote(await resolveDefaultTreeIndex(options, environment, configured.sourceUrl), environment);
     }
@@ -203,13 +204,13 @@ export async function resolveIndex(
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   assertNoHttpQueryOrFragment(requested);
-  const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
+  const treeBaseUrl = resolveTreeBaseUrl(environment);
   const expanded = expandSource(requested);
   if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
-  if (sameTreeBaseUrl(expanded, canonicalTreeBaseUrl)) {
-    return resolveDefaultTreeIndex(options, environment, canonicalTreeBaseUrl);
+  if (sameTreeBaseUrl(expanded, treeBaseUrl)) {
+    return resolveDefaultTreeIndex(options, environment, treeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
 }
@@ -329,13 +330,9 @@ export async function fetchJsonWithTimeout(
   }
 }
 
-export function isCanonicalTreeIndex(
-  index: SkillIndex,
-  treeBaseUrl: string = DEFAULT_SKILL_SOURCE,
-): boolean {
+export function isCanonicalTreeIndex(index: SkillIndex): boolean {
   return (
-    (sameTreeBaseUrl(index.source, DEFAULT_SKILL_SOURCE) ||
-      sameTreeBaseUrl(index.source, treeBaseUrl)) &&
+    sameTreeBaseUrl(index.source, DEFAULT_SKILL_SOURCE) &&
     Boolean(index.sourceWorkflow?.startsWith("gaia-skill-tree/"))
   );
 }
@@ -343,8 +340,9 @@ export function isCanonicalTreeIndex(
 async function resolveDefaultTreeIndex(
   options: ResolveIndexOptions,
   environment: NodeJS.ProcessEnv,
-  treeBaseUrl: string = resolveCanonicalTreeBaseUrl(environment),
+  treeBaseUrl: string = resolveTreeBaseUrl(environment),
 ): Promise<ResolvedIndex> {
+  const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(environment);
   const now = options.now ?? (() => new Date());
@@ -367,7 +365,7 @@ async function resolveDefaultTreeIndex(
         source: treeBaseUrl,
         origin: "fetched",
         sourceKind: "tree",
-        canonicalTree: true,
+        canonicalTree,
         readPath: "live-http",
       };
     }
@@ -403,7 +401,7 @@ async function resolveDefaultTreeIndex(
             source: treeBaseUrl,
             origin: "fetched",
             sourceKind: "tree",
-            canonicalTree: true,
+            canonicalTree,
             readPath: "live-http",
           };
         }
@@ -436,7 +434,7 @@ async function resolveDefaultTreeIndex(
         source: treeBaseUrl,
         origin: "committed",
         sourceKind: "tree",
-        canonicalTree: true,
+        canonicalTree,
         readPath: "persisted-cache",
         cachedAt: cached.cachedAt,
       };
@@ -447,7 +445,7 @@ async function resolveDefaultTreeIndex(
 
   // (d) Bundled last-resort snapshot (explicitly labeled last-resort, never "the Tree").
   const bundled = await loadCommittedIndex();
-  const canonicalBundled = isCanonicalTreeIndex(bundled, treeBaseUrl);
+  const canonicalBundled = isCanonicalTreeIndex(bundled);
   return {
     index: bundled,
     source: bundled.source,
@@ -470,12 +468,13 @@ export async function readLocalTreeStep(
   try {
     const local = await loadLocalSource(localTreePath, { now });
     if (local.kind !== "local-tree") return undefined;
+    const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
     return {
       index: local.index,
       source: treeBaseUrl,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      canonicalTree,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot,
     };

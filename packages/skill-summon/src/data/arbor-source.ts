@@ -48,7 +48,6 @@ import {
 } from "./arbor-identity-source.js";
 import {
   DEFAULT_SKILL_SOURCE,
-  resolveCanonicalTreeBaseUrl,
 } from "./configured-source.js";
 import { readConfinedFile } from "./confined-file.js";
 import {
@@ -511,11 +510,8 @@ export async function resolveArborForIndex(
   }
 
   const env = options.env ?? process.env;
-  const treeBaseUrl = resolveCanonicalTreeBaseUrl(env);
   const isDefaultCanonicalSource =
-    resolved.canonicalTree !== false &&
-    (sameSource(resolved.source, DEFAULT_SKILL_SOURCE) ||
-      sameSource(resolved.source, treeBaseUrl));
+    resolved.canonicalTree !== false && sameSource(resolved.source, DEFAULT_SKILL_SOURCE);
 
   if (!isDefaultCanonicalSource) {
     if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
@@ -555,7 +551,7 @@ export async function resolveArborForIndex(
   // Arbor read would both add a second timeout and pair an offline corpus with
   // a newer publication the disclosure could not tell apart.
   const readLive = async (): Promise<ResolveArborResult | null> => {
-    const live = await fetchLiveArborPublication(treeBaseUrl, {
+    const live = await fetchLiveArborPublication(DEFAULT_SKILL_SOURCE, {
       fetchFn,
       timeoutMs,
       cache,
@@ -596,8 +592,7 @@ export async function resolveArborForIndex(
       const cached = await cache.readArborPublication();
       if (
         cached &&
-        (sameSource(cached.source, treeBaseUrl) ||
-          sameSource(cached.source, DEFAULT_SKILL_SOURCE)) &&
+        sameSource(cached.source, DEFAULT_SKILL_SOURCE) &&
         cached.publication.state === "loaded"
       ) {
         return {

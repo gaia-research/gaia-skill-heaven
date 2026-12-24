@@ -772,6 +772,8 @@ function disclose(
   const corpusLabel =
     resolved.readPath === "bundled-last-resort"
       ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)"
+      : resolved.canonicalTree === false && resolved.readPath !== undefined && TREE_READ_PATHS.has(resolved.readPath)
+        ? "a Tree at another address than the canon Tree's"
       : resolved.readPath === "persisted-cache"
         ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})`
         : resolved.readPath === "local-tree"

@@ -291,6 +291,17 @@ with `--plugin-dir`, also when it was never configured. On 2.1.357 a project tha
 `SKILL_SOURCE` and `SKILL_SOURCE_SETTING` changed nothing, with the setting stored, at its default,
 or blank.
 
+**A blank Skill URL and variables from a project (#385).** On Claude Code 2.1.318, 2.1.352 and 2.1.357,
+with the setting stored as blank and the variables in `env` of the project's `.claude/settings.json`:
+
+| In the project | Source of the result | `sourceNote` |
+|---|---|---|
+| `TREE_URL` + `TREE_NAMED_URL`, two hosts | the pair; one file read from each host | the pair chose it |
+| only `TREE_URL` | default (before: the server did not start) | ignored |
+| `GAIASKILLTREE_BASE_URL` (not a user setting) | default (before: that address, reported as the canonical Tree) | none |
+
+With the default address stored, neither the pair nor `GAIASKILLTREE_BASE_URL` counted (2.1.357).
+
 **The printed cut (#379).** On 2.1.357, `/skill-zero` printed the cut the server then enforced in
 every run: Claude Code with the setting `all`, `temporary`, blank and never configured, each with the
 variable `all`, `temporary`, `junk` and unset; `claude-zero` at `med` and `native` with the setting

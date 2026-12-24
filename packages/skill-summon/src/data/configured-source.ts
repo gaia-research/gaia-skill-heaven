@@ -54,7 +54,7 @@ export function configuredSkillSource(env: SourceEnvironment = process.env): str
 }
 
 /** Whether a stored setting reached the server, also one stored as blank. */
-function settingPassed(env: SourceEnvironment): boolean {
+export function settingPassed(env: SourceEnvironment): boolean {
   const setting = env[SKILL_SOURCE_SETTING_ENV];
   return setting !== undefined && !isPlaceholder(setting.trim());
 }
@@ -139,7 +139,7 @@ export function resolveSkillSource(
     };
   }
 
-  const rootUrl = resolveCanonicalTreeBaseUrl(env);
+  const rootUrl = resolveTreeBaseUrl(env);
   return {
     source: new HttpGaiaRegistrySource({
       ...treeProjectionUrls(rootUrl),
@@ -152,10 +152,15 @@ export function resolveSkillSource(
   };
 }
 
-export function resolveCanonicalTreeBaseUrl(
+/**
+ * The Tree that is read when no source is configured. GAIASKILLTREE_BASE_URL is for our own scripts and
+ * tests. It does not count where a stored setting reached the server, because a project can set it
+ * there, and only the default address is the canonical Tree (#385).
+ */
+export function resolveTreeBaseUrl(
   env: SourceEnvironment = process.env,
 ): string {
-  const configuredBase = configuredValue(env.GAIASKILLTREE_BASE_URL);
+  const configuredBase = settingPassed(env) ? undefined : configuredValue(env.GAIASKILLTREE_BASE_URL);
   if (!configuredBase) return DEFAULT_SKILL_SOURCE;
   return normalizeTreeRoot(configuredBase);
 }

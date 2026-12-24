@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isExternalUnreviewedSource, resolveGateCard } from "../src/ultra/gate.js";
 import { createConfiguredService } from "../src/configured-service.js";
+import { resolveArborForIndex } from "../src/data/arbor-source.js";
 import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { resolveIndex } from "../src/data/skill-index-source.js";
 import { TreeCache } from "../src/data/tree-cache.js";
@@ -456,6 +457,40 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
     expect(resolvedMirror.readPath).toBe("live-http");
     expect(resolvedMirror.source).toBe(customBase);
+    // Another address is not the canonical Tree, whatever its index says about itself (#385).
+    expect(resolvedMirror.canonicalTree).toBe(false);
+    const cachedMirror = await resolveIndex({
+      env: { GAIASKILLTREE_BASE_URL: customBase, SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: async () => new Response("", { status: 503 }),
+      timeoutMs: 300,
+    });
+    expect([cachedMirror.readPath, cachedMirror.canonicalTree]).toEqual(["persisted-cache", false]);
+    const arborUrls: string[] = [];
+    await resolveArborForIndex(resolvedMirror, {
+      env: { GAIASKILLTREE_BASE_URL: customBase, SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: async (input) => {
+        arborUrls.push(String(input));
+        return new Response("", { status: 404 });
+      },
+    });
+    expect(arborUrls).toEqual([]);
+
+    // Where a stored setting reaches the server, also a blank one, a project can set the variable: it does not count.
+    for (const setting of ["", " ", DEFAULT_SKILL_SOURCE]) {
+      for (const base of [customBase, "not a url", `${customBase}?x`]) {
+        const urls: string[] = [];
+        const resolved = await resolveIndex({
+          env: { SKILL_SOURCE_SETTING: setting, GAIASKILLTREE_BASE_URL: base, SKILL_SUMMON_CACHE_DIR: await makeTempDir("tree-setting-") },
+          fetchFn: async (input) => {
+            urls.push(String(input));
+            return new Response("", { status: 503 });
+          },
+          timeoutMs: 300,
+        });
+        expect(urls).toEqual([`${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`]);
+        expect([resolved.source, resolved.readPath]).toEqual([DEFAULT_SKILL_SOURCE, "bundled-last-resort"]);
+      }
+    }
     expect(seenUrls).toContain(`${customBase}/graph/arbor/skill-index.json`);
 
     // Explicit per-call `source: "https://gaiaskilltree.com"` must resolve against DEFAULT_SKILL_SOURCE,
