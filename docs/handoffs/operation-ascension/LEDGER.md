@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 08:05 UTC · `main` = `3a6ce4e` (release 0.1.9)
+Checkpoint: 2026-12-24 12:40 UTC · `main` = `30077ee` (release 0.1.9 and its receipt)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -81,14 +81,18 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 #371, #374: closed by their merges.
 
 **0.1.9 is released** (#392, `3a6ce4e`): #383 with #382, and #390. Acceptance on public `main` 82/82, update from 0.1.8 checked,
-real Pi, Codex and Grok pass. #375, #378, #379, #389 closed with receipts. #394: its receipt (`83929f9`), in CI.
+real Pi, Codex and Grok pass. #375, #378, #379, #389 closed with receipts. #394: its receipt, merged.
 0.1.8 (#387) and 0.1.9 (#390) are security fixes for Windows. The owner has the private advisory texts.
 #331 (website) was merged to `main` outside this campaign.
 
 For 0.1.10:
-- #386 (#41, Windows), `/home/user/wt/win`: approved at `a07d43e`. Runs with the real programs on Windows in work, then merge `main` in.
-- #385 and #391 (true source name), `/home/user/wt/tree`, `12d07cf`: in review, no PR yet. Then merge `main` in and open the PR.
-  Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391).
+- #386 (#41, Windows), `/home/user/wt/win`: approved at `a07d43e`. Since then, local and not pushed: main merged in, summons through
+  the launchers with the real programs on Windows, Grok status line refresh. Needs docs, tests, push and a review of the new commits.
+- #395 (#391, part of #385), `/home/user/wt/tree`: second review of `5c1c1b5` (26/26 green) found two gaps in how saved copies are used.
+  Four fixes in work, then a third review. #393 is another session's PR for #391: being compared, take over what is better, do not close it unasked.
+- #396 (offline summon for branch links), `/home/user/wt/off`: in work, on top of #395.
+- #210 (boundaries and preflight on real Claude Code), `/home/user/wt/ev`, branch `docs/210-boundaries`: runs in work.
+Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391).
 Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
 The branch `tmp/41-windows-check` may still be used for Windows runs; deleting it is up to the owner.
 
