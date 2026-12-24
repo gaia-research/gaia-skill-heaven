@@ -6,7 +6,8 @@
 **Evidence class:** structural, dry-run and stubbed-launch only. No credential existed and **no
 session ran on either OS**. The first pass, down to "Still unverified", installed no harness: a
 "launch" there means a door `spawn`ed a local stub installed the way npm installs a CLI. Real Pi,
-Codex and Grok were installed later ([below](#real-pi-codex-and-grok-2026-12-23)).
+Codex and Grok were installed later ([below](#real-pi-codex-and-grok-2026-12-23)), and a second
+Windows pass followed ([below](#second-windows-pass-2026-12-24)).
 
 ## Runners
 
@@ -53,7 +54,7 @@ all six doors with hostile arguments, directly and from `cmd.exe`, PowerShell 5.
 | Paths | **Windows bug, fixed.** A TEMP holding an 8.3 name (`RUNNER~1`) made session-root validation fail, so the campaign hook found no campaign. A config root blocked by a file read as "not configured" (Windows says ENOENT, not ENOTDIR). |
 | Process liveness, atomic writes | Signal-0 liveness tests pass on both. **Windows bug, fixed:** concurrent re-attach failed with EPERM when renaming `session.json` over a file being read. |
 | Symlink vs copy | macOS installer symlinks installed and removed. Windows installer copies `.cmd` files. `gaia install` is not in this repo. |
-| `MAX_PATH` | **Partly probed.** The plugin installer: see the lifecycle note below. Other surfaces were not tried near 260 characters. |
+| `MAX_PATH` | The plugin installer: see the lifecycle note below. The launchers: see the [second Windows pass](#second-windows-pass-2026-12-24). |
 
 ## Windows capability limits found (not changed)
 
@@ -101,11 +102,11 @@ that cannot be confirmed) run there with `.cmd` stub hosts. They showed a limit:
 cannot make the local plugin repository when its working folder is 244 characters or longer (243
 worked). A default install is near 130. The installer now names that cause.
 
-Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
+Windows, skipped in the tests (`skipIf(win32)` unless it predates this change). `door-contract` was
+here with 126 tests and now [runs there](#second-windows-pass-2026-12-24):
 
 | Tests | Count | Reason |
 |---|---|---|
-| `door-contract` | 126 | Stub harnesses are shebang scripts, which Windows cannot run. Needs `.cmd` stubs |
 | `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
 | `install-profiles` 30, `installer-epilogue` 7, `installer-onboarding` 10, `agent-plugin-installer` 9, `compat-check-cleanup` 1 | 57 | POSIX `sh` installer or `sh` stub hosts |
 | `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |
@@ -121,7 +122,7 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 - `core/src/ultra-stamp/advisory.ts` still spawns `claude` by bare name, so the optional
   advisory does not start from a `.cmd` install. The installer's own calls to a harness
   (`scripts/install-profile.ts`) still run `.cmd` files through PowerShell, with fixed arguments.
-- `MAX_PATH` outside the plugin installer, non-ASCII user names, and macOS Intel.
+- macOS Intel.
 
 ## Real Pi, Codex and Grok (2026-12-23)
 
@@ -160,3 +161,41 @@ So it shows that each program delivers the installed text, not that the text is 
 **Not covered:** the interactive terminal interfaces, a summon tool call, signed-in sessions,
 Claude Code, Hermes and Antigravity, Intel Macs, Windows on arm64.
 
+## Second Windows pass (2026-12-24)
+
+**Host:** `windows-latest`, Windows Server 2025, Node 22.24.0. **Runs:** a temporary workflow on this
+change's branch, removed again:
+[first](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51488811912),
+[second](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51491618997),
+[third](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51494119800).
+
+**Which `node` starts an MCP server whose command is `node`.** Real programs, stand-in model, each cell
+twice, with nothing, another `node.exe`, or another `node.cmd` in the current folder. In all 30 runs the
+program started the `node` from `PATH` itself, with no shell between.
+
+| Program | Server set in its config | Server of the installed plugin | The server's current folder |
+|---|---|---|---|
+| Grok `1.0.116`, `grok -p` | 6 of 6 | 6 of 6 | the session's |
+| Codex `0.179.0`, `codex exec` | 6 of 6 | 6 of 6 | the session's; for the plugin, the plugin's |
+| Pi `1.10.0`, `pi -p` | not tried | 6 of 6 | the plugin's |
+
+**Status line of `grok-zero`:** now on, see [its record](../../../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24).
+
+**Launcher contract.** `door-contract.test.ts` runs on Windows with a node stub behind a `.cmd` file as npm
+writes it. Three cells per launcher are n/a there: Windows has no signals. A guard keeps that reason
+true. What Windows has instead was read with `claude-zero`, `grok-zero` and `hermes-zero` in a pseudo
+console, each twice, with a stub that needs 0.7 s to stop. Ctrl-C reached the stub once as SIGINT, and
+closing the console as SIGHUP. Each time the launcher waited for it and left no session dir.
+
+**Bugs found and fixed:**
+
+- With a non-ASCII letter in the user folder (`José` and `日本` were tried), a launch with `--skill`
+  ended without a message (exit 3221226505) for every launcher but `pi-zero`. `fs.cpSync` of a folder
+  ends Node 22.24.0 there; `copyFileSync`, `rmSync` and `mkdtempSync` do not. The launchers no longer
+  use `cpSync`.
+- `agy-zero --isolate-home` set only `HOME`. Antigravity `1.6.3` on Windows made its `.gemini` folder in
+  `USERPROFILE` and nothing in `HOME`. Both are now set. Whether a login then works was not tried.
+
+**Folders** (all six launchers, stub harness, `zero` and `low`): a user folder with spaces, `& ( ) ' %` and
+non-ASCII letters works, and so do session files whose paths pass 260 characters. When the session dir
+itself would pass 260, Node cannot make it: the launcher stops with `ENOENT ... mkdtemp` and starts nothing.

@@ -261,7 +261,7 @@ describe("what each posture sets", () => {
   });
 });
 
-// The stub harness is a POSIX sh script.
+// The stub harness is a POSIX sh script. On Windows door-contract.test.ts checks the row at launch.
 describe.skipIf(process.platform === "win32")("a launch with a stub Grok", () => {
   function tree(root: string): string[] {
     return (readdirSync(root, { recursive: true }) as string[])

@@ -291,19 +291,35 @@ product-floor result of WP14 above (0.2.118, other plugins), and it is not chang
 
 ### Not covered
 
-**No status line on Windows yet.** The command names `node` without a path. Grok's guide says it runs
-under "the detected shell"; its hooks page lists pwsh, Windows PowerShell and Git Bash, and also
-describes behaviour "under cmd". Each needs the path to `node` written differently, and `cmd.exe` looks
-for a program in the current folder first. `grok-zero` therefore sets no status line on Windows until
-this has been checked on a real machine (#41).
-
-macOS and Windows with the real program; a real model; Grok's daemon (it sends no `transcript_path`, so
+macOS with the real program; on Windows, a summon with the real program; a real model; Grok's daemon (it sends no `transcript_path`, so
 the row should say `? skills` after the first message); a summon made by a subagent; resume, fork and rewind; an organization's
 managed policy. The record's format is Grok's own: **re-check on every Grok upgrade.**
 
+## Status line on Windows (#41, 2026-12-24)
+
+Real Grok 1.0.116 from npm in a pseudo console on Windows Server 2025, stand-in model, throwaway home.
+Runs: [first](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51488811912),
+[second](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51491618997),
+[third](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51494119800).
+
+- **Shell.** Grok gives a command line to pwsh, also from a Git Bash terminal. `GROK_SHELL` set to
+  `pwsh`, `powershell`, `bash` or `cmd` changes that. PowerShell 7 and Git Bash were installed; without
+  them the choice was not read.
+- **`node -e "..."`**, the command used on Linux and macOS, painted in pwsh, Windows PowerShell and Git
+  Bash, and not in `cmd`. `cmd` may also look in the current folder before `PATH`.
+- **A quoted path to `node`** with an argument failed with every shell setting (os error 123).
+- **Only the path of a batch file** worked with every shell setting, with and without a space in it.
+  Grok starts it itself (`cmd.exe /e:ON /v:OFF /d /c <path>`), with none of those shells between.
+
+So on Windows the session dir has a `grok-zero-statusline.cmd` that starts `node` by its full path, and
+the command is `$GROK_ZERO_STATUSLINE_CMD`, which Grok fills in with the path of that file. No program is
+looked up by name. The real `grok-zero` painted the row with that in all five shell settings, twice each,
+with another `node.exe` and `node.cmd` in the current folder; ours ran. It also painted from a user folder
+with spaces, `& ( ) ' %` and non-ASCII letters, and after `/exit` no session dir was left (7 of 7).
+A folder name with a variable between percent signs (`%PATH%`) gave `[status line: exit 1]`, 2 of 2.
+
 ## Windows and macOS (#41, 2026-12-23)
 
-The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
-for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
-only this door's `--print` composition and a launch against a stub harness were exercised:
-no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+Apart from the status line, the harness findings above were not re-run on Windows or macOS as part of
+#41 and hold only for the hosts and versions they name. For the rest, only this door's `--print`
+composition and a launch against a stub harness were exercised there: no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
