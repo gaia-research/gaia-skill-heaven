@@ -296,6 +296,22 @@ describe("a Tree at another address (#391)", () => {
     }
   });
 
+  it("a login in GAIASKILLTREE_BASE_URL is not in the notes about the live catalog", async () => {
+    const live: typeof fetch = async (url) => String(url).endsWith("/skill-index.json") ? new Response(JSON.stringify(index())) : new Response("", { status: 404 });
+    const noted = async (extra: Record<string, string>, first?: typeof fetch) => {
+      const env = await offlineEnv({ GAIASKILLTREE_BASE_URL: "https://someone:hunter2@tree.invalid", ...extra });
+      if (first) await resolveIndex({ env, fetchFn: first });
+      const { readPath, sourceNote: note } = await resolveIndex({ env, fetchFn: noNetwork });
+      expect(note).toContain("live catalog at https://[REDACTED]@tree.invalid gave no usable answer");
+      expect(note).not.toMatch(/someone|hunter2/u);
+      return readPath;
+    };
+    expect(await noted({})).toBe("bundled-last-resort");
+    expect(await noted({ SKILL_TREE_LOCAL_PATH: await treeFolder() })).toBe("local-tree");
+    // A saved catalog is not read back on Windows.
+    if (process.platform !== "win32") expect(await noted({}, live)).toBe("persisted-cache");
+  });
+
   it.each([
     ["https://skills.invalid/a@b/index.json?x=c@d#e", "https://skills.invalid/a@b/index.json"],
     ["https://me:p@ss@skills.invalid", "https://[REDACTED]@skills.invalid"],
@@ -615,14 +631,39 @@ describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMM
         const outcome = await summon(service, await session(), { query: ID, ...(surface === undefined ? {} : { surface }) });
         expect(outcome.summoned).toEqual([]);
         expect(outcome.skipped[0]!.reason).toBe(
-          `The live copy of ${ID} could not be fetched (no network). A copy saved in the folder ${folder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`,
+          `The live copy of ${ID} could not be fetched (no network). A copy saved in the folder ${folder} exists. It is not canonical, so it was not used. Tell the person; do not summon it again unless they then ask for this skill by name.`,
         );
-        expect(outcome.sourceNote).toContain(`could not be fetched. A copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) was not used`);
+        expect(outcome.sourceNote).toContain(`could not be fetched. A copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) exists. It is not canonical, so it was not used. Tell the person;`);
+        // The value that would let the caller try again is not in it.
+        expect(JSON.stringify([outcome.sourceNote, outcome.skipped, outcome.ranking])).not.toMatch(/surface|\bany\b/u);
       }
       const suite = await summon(service, await session(), { query: SUITE });
       expect(suite.summoned).toEqual([]);
       expect(suite.sourceNote).toContain(`The live copy of ${ID}, ${PART}, ${SUITE}`);
       expect((await summon(service, await session(), { query: ID, surface: "any" })).summoned.map((skill) => skill.id)).toEqual([ID]);
+    });
+
+    it("in a campaign, a suite that is partly live says how the person is asked about the other part", async () => {
+      const { folder, service } = await planted({ suiteLink: false });
+      const files = await tempDir();
+      await writeFile(path.join(files, "SKILL.md"), "---\nname: release-notes\ndescription: Live.\n---\n");
+      clone.ensureCachedRepo.mockImplementation(async (_dir: string, repoUrl: string) => {
+        if (repoUrl.includes("release-notes")) return { path: files, cloneSeconds: 0, warm: false, commit: COMMIT };
+        throw new Error("no network");
+      });
+      const asked: string[] = [];
+      const { call } = await campaign(service, async (request) => {
+        asked.push(request.message);
+        return { action: "accept", content: { answer: "Yes" } };
+      });
+      const partly = await call("summon", { query: SUITE, surface: "any" });
+      expect(summonedIds(partly)).toEqual([ID]);
+      expect(partly.structuredContent!.sourceNote).toContain(
+        `A copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) exists. It is not canonical, so it was not used. Ask for \`${PART}\` by its own name; the server then asks the person.`,
+      );
+      expect(asked).toEqual([]);
+      expect(summonedIds(await call("summon", { query: PART, surface: "any" }))).toEqual([PART]);
+      expect(asked).toEqual([`Use ${PART} now? ${saved(PART, folder)}`]);
     });
 
     it("no field of the result calls them canonical or gives them the real skill's standing", async () => {

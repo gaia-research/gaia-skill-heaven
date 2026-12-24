@@ -785,10 +785,20 @@ function savedCopyNote(summoned: readonly InstalledSkill[]): string | undefined 
   return `The files of ${saved.map((skill) => skill.id).join(", ")} were read from the copy saved in the folder ${saved[0]!.source} (SKILL_SUMMON_CACHE_DIR), because the live copy could not be fetched. That copy is not canonical.`;
 }
 
-/** Which skills have a saved copy that was not used, and how it can be (#391). */
+/** What the caller does about a saved copy that was not used. No value to try again with: the person decides (#391). */
+const TELL_THE_PERSON = "so it was not used. Tell the person; do not summon it again unless they then ask for this skill by name.";
+
+/** Which skills have a saved copy that was not used (#391). */
 function unusedCopyNote(ctx: InstallContext): string | undefined {
   if (ctx.unusedSavedCopies.length === 0) return undefined;
-  return `The live copy of ${ctx.unusedSavedCopies.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) was not used: it is not canonical, and it is used only when the person asks for the skill (surface "any").`;
+  const parts = ctx.unusedSavedCopies;
+  return `The live copy of ${parts.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) exists. It is not canonical, ` +
+    // The person asked already, for a suite whose other parts came in: only a campaign refuses then.
+    (ctx.surface === "any" ? `so it was not used. ${askByOwnName(parts)}` : TELL_THE_PERSON);
+}
+
+function askByOwnName(parts: readonly string[]): string {
+  return `Ask for ${parts.map((id) => `\`${id}\``).join(" and for ")} by its own name; the server then asks the person.`;
 }
 
 function disclose(
@@ -1651,7 +1661,7 @@ async function runSingleSkillFlow(
             ok: false,
             installed: [],
             suites: [],
-            reason: `The live copy of ${skill.id} could not be fetched (${errorMessage(error)}). A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`,
+            reason: `The live copy of ${skill.id} could not be fetched (${errorMessage(error)}). A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} exists. It is not canonical, ${TELL_THE_PERSON}`,
           });
         if (refused) {
           ctx.unusedSavedCopies.push(skill.id);
