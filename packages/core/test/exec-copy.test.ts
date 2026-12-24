@@ -96,9 +96,13 @@ describe("copying a folder into the session", () => {
   }, 60_000);
 
   it("stops at the limit when only empty folders repeat", () => {
+    // One file takes most of the limit: 50,000 folders take two minutes on Windows.
+    writeFileSync(join(skill, "file"), "");
+    truncateSync(join(skill, "file"), 195 * 1024 * 1024);
     doubled(40);
     expect(() => copy()).toThrow(/200 MB/);
-  }, 120_000);
+    expect(existsSync(join(session, "skills", "one", "file"))).toBe(true);
+  }, 60_000);
 
   it("does not start copying a file that is over the limit", () => {
     writeFileSync(join(skill, "z"), "");
