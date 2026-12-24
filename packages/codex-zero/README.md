@@ -24,3 +24,17 @@ path disables into the disposable session. Curated mode readmits only the named
 skills. It then spawns the interactive `codex` TUI, or `codex exec` when a
 prompt or other trailing arguments are given; no shared Codex state is edited.
 `--print` shows this composition without starting Codex. See [PROBE.md](PROBE.md).
+
+## `$skill-heaven:summon` at `zero`
+
+`codex-zero` adds `$skill-heaven:summon`, its four sibling commands and the summon server to a
+`zero` session. It copies the plugin folder beside the launcher into the session's own `CODEX_HOME`
+and turns it on there. Your own Codex profile is not touched, and the copy goes when the session
+ends. The model's skill list stays empty: the five commands run only when you type them.
+
+- Codex asks before the summon tool runs. `codex exec` cannot ask, so it cancels the call. To allow
+  this one tool in a headless run, pass
+  `-c 'plugins.skill-heaven@gaia-skill-heaven.mcp_servers.skill-summon.default_tools_approval_mode="approve"'`
+  after `--`. The launcher does not do this for you.
+- `SKILL_HEAVEN_ZERO_CUTS=all codex-zero` keeps the server, but every summon is refused.
+- `floor`, `low`, `med` and `native` do not get the copy.

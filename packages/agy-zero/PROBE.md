@@ -180,3 +180,21 @@ The harness findings above were not re-run on Windows or macOS as part of #41 an
 for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
 only this door's `--print` composition and a launch against a stub harness were exercised:
 no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+
+## 5. The plugin at `zero` (#375, 2026-12-24)
+
+agy **1.5.2**, Linux x64 (checksum checked), empty throwaway home, **no login**. So no session ran
+and no summon was made.
+
+- `agy --help` has no flag for a plugin folder.
+- `agy plugin install` writes an exact copy to `~/.gemini/config/plugins/skill-heaven`. A copy put
+  there by hand is listed the same way.
+- `agy-zero --isolate-home -- plugin list` showed `skill-heaven (enabled, 0.1.6)`, `5 skills, 1 MCP
+  server`, and `agy plugin validate` passed on that copy. The real home got no plugin.
+- `agy-zero -- plugin list`, without `--isolate-home`, showed no plugins, and the launcher said that
+  `/summon` was not added.
+- `validate` says that `mcp_config.json` is used instead of `mcp.json` only while a flag inside agy
+  is off. The launcher writes the zero cut into both. Started from either file, the server refuses
+  under `SKILL_HEAVEN_ZERO_CUTS=all` (door contract, stub harness).
+
+Still open, for someone with a login: a live `/skill-heaven:summon` in `agy-zero --isolate-home`.
