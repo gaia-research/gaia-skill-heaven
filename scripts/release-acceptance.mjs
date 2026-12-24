@@ -388,7 +388,8 @@ async function main() {
 
   check("inherited permissions.defaultMode is carried on the session settings", floor.json?.settings?.permissions?.defaultMode === "acceptEdits");
   check("…and is the ONLY permissions key", JSON.stringify(Object.keys(floor.json?.settings?.permissions ?? {})) === '["defaultMode"]');
-  check("…and the session settings hold nothing else but the statusline and the built-in switch", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["enabledPlugins","permissions","statusLine"]');
+  check("…and the session settings hold nothing else but the statusline, the built-in switch and the summon cut", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["enabledPlugins","permissions","pluginConfigs","statusLine"]');
+  check("…and that cut is the only plugin setting, the same value the server gets", doorServers["skill-summon"]?.env?.SKILL_HEAVEN_ZERO_CUTS_SETTING === "temporary" && JSON.stringify(floor.json?.settings?.pluginConfigs) === '{"skill-heaven@inline":{"options":{"zero_cuts":"temporary"}}}');
   check("…and that switch only turns off Claude Code's built-in plugin-authoring plugin", JSON.stringify(floor.json?.settings?.enabledPlugins) === '{"cc-plugin-plugin-authoring@builtin":false}');
   const planText = JSON.stringify(floor.json ?? {});
   check("allow/deny rules, hooks, env, MCP, plugins and directories do not leak", !planText.includes(SENTINEL));
