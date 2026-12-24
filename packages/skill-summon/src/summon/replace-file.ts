@@ -1,11 +1,6 @@
 import { rename } from "node:fs/promises";
 
-const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
-
-/** Windows says so of a file while another process replaces or reads it. */
-export function isBusy(error: unknown): boolean {
-  return process.platform === "win32" && BUSY.has((error as NodeJS.ErrnoException).code ?? "");
-}
+export const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
 
 /**
  * Atomic replace of `target` by `source`. Windows refuses the rename while
@@ -17,7 +12,8 @@ export async function replaceFile(source: string, target: string): Promise<void>
     try {
       return await rename(source, target);
     } catch (error) {
-      if (attempt >= 10 || !isBusy(error)) throw error;
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (process.platform !== "win32" || attempt >= 10 || !BUSY.has(code)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
     }
   }

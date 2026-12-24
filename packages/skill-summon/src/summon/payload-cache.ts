@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { uncheckedCacheFolder } from "../data/configured-source.js";
-import { isBusy, replaceFile } from "./replace-file.js";
+import { BUSY, replaceFile } from "./replace-file.js";
 import { isZombie } from "./zombie.js";
 
 const DEFAULT_CACHE_MAX_MB = 16;
@@ -153,7 +153,8 @@ export class PayloadCache {
       return payload;
     } catch (error) {
       // On Windows a file that another server is replacing cannot be read for a moment. It is not damaged.
-      if (!isBusy(error)) await rm(entryRoot, { recursive: true, force: true }).catch(() => {});
+      const replaced = process.platform === "win32" && BUSY.has((error as NodeJS.ErrnoException).code ?? "");
+      if (!replaced) await rm(entryRoot, { recursive: true, force: true }).catch(() => {});
       return undefined;
     }
   }

@@ -17732,15 +17732,13 @@ import path2 from "node:path";
 // packages/skill-summon/src/summon/replace-file.ts
 import { rename } from "node:fs/promises";
 var BUSY = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
-function isBusy(error2) {
-  return process.platform === "win32" && BUSY.has(error2.code ?? "");
-}
 async function replaceFile(source, target) {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await rename(source, target);
     } catch (error2) {
-      if (attempt >= 10 || !isBusy(error2)) throw error2;
+      const code = error2.code ?? "";
+      if (process.platform !== "win32" || attempt >= 10 || !BUSY.has(code)) throw error2;
       await new Promise((resolve3) => setTimeout(resolve3, 10 * attempt));
     }
   }
@@ -25253,7 +25251,8 @@ var PayloadCache = class {
       await utimes(entryRoot, now, now);
       return payload;
     } catch (error2) {
-      if (!isBusy(error2)) await rm6(entryRoot, { recursive: true, force: true }).catch(() => {
+      const replaced = process.platform === "win32" && BUSY.has(error2.code ?? "");
+      if (!replaced) await rm6(entryRoot, { recursive: true, force: true }).catch(() => {
       });
       return void 0;
     }
