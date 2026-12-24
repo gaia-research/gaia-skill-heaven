@@ -54,10 +54,10 @@ export function evaluateUltraGate(input: {
       };
     }
     if (card.payloadUninspectable !== undefined) {
-      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
+      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it is not summoned.` };
     }
     if (card.externalUnreviewedSource === true && card.localFolder !== true) {
-      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
+      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree, so a campaign does not summon it. The person can ask for it once this campaign is finished or stopped.` };
     }
   }
   return { allowed: true, planned: input.plannedSkills.includes(card.skillId) };

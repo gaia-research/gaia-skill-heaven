@@ -20,6 +20,7 @@ import {
   resolveSkillSource,
   settingPassed,
   sourceNote,
+  uncheckedCacheFolder,
   type SkillSourceResolution,
 } from "./configured-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
@@ -466,6 +467,10 @@ async function resolveDefaultTreeIndex(
   try {
     const cached = await cache.readSkillIndex();
     if (cached && sameTreeBaseUrl(cached.source, treeBaseUrl)) {
+      const folder = uncheckedCacheFolder(environment);
+      const copy = folder === undefined
+        ? `copy saved on this machine at ${cached.cachedAt}`
+        : `copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) at ${cached.cachedAt}`;
       return {
         // The Tree never publishes `floor: null`; on this canonical path a null
         // can only be an entry our own in-memory build wrote before 058ba72
@@ -474,11 +479,11 @@ async function resolveDefaultTreeIndex(
           cached.index.stats.floor === null
             ? withConsumerAdmissionFloor(cached.index)
             : cached.index,
-        source: treeBaseUrl,
-        sourceNote: `The skills were read from the copy saved on this machine at ${cached.cachedAt}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
+        source: folder ?? treeBaseUrl,
+        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
         origin: "committed",
-        sourceKind: "tree",
-        canonicalTree,
+        sourceKind: folder === undefined ? "tree" : "unknown",
+        canonicalTree: folder === undefined && canonicalTree,
         readPath: "persisted-cache",
         cachedAt: cached.cachedAt,
       };

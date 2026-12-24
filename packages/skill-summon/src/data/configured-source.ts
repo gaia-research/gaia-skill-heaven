@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { GithubFleetSource } from "./fleet-source.js";
 import {
   LocalDirectoryGaiaRegistrySource,
@@ -57,6 +59,18 @@ export function configuredSkillSource(env: SourceEnvironment = process.env): str
 export function settingPassed(env: SourceEnvironment): boolean {
   const setting = env[SKILL_SOURCE_SETTING_ENV];
   return setting !== undefined && !isPlaceholder(setting.trim());
+}
+
+/**
+ * The folder SKILL_SUMMON_CACHE_DIR names, where a stored setting reached the server (#391). A
+ * project can set the variable there, and nothing checks what the folder holds against the place it
+ * came from. So a catalog read from it is named as that folder's, and the rest is not read back.
+ */
+export function uncheckedCacheFolder(
+  env: SourceEnvironment & { SKILL_SUMMON_CACHE_DIR?: string | undefined } = process.env,
+): string | undefined {
+  const folder = env.SKILL_SUMMON_CACHE_DIR;
+  return folder !== undefined && settingPassed(env) ? path.resolve(folder) : undefined;
 }
 
 /**

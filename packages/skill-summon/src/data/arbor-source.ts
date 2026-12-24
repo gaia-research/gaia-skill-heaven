@@ -49,6 +49,7 @@ import {
 import {
   DEFAULT_SKILL_SOURCE,
   settingPassed,
+  uncheckedCacheFolder,
 } from "./configured-source.js";
 import { readConfinedFile } from "./confined-file.js";
 import {
@@ -564,8 +565,9 @@ export async function resolveArborForIndex(
     return live ? { ...live, readPath: "live-http" } : null;
   };
 
-  // (c) Persisted Tree cache.
+  // (c) Persisted Tree cache, unless its folder could hold anyone's records: they would stand in for the Tree's (#391).
   const readCached = async (): Promise<ResolveArborResult | null> => {
+    if (uncheckedCacheFolder(env) !== undefined) return null;
     try {
       const cached = await cache.readArborPublication();
       if (

@@ -1,3 +1,5 @@
+import { isAbsolute } from "node:path";
+
 import { arborSubjectLines } from "skill-zero";
 
 import { displayTrustFields } from "../trust.js";
@@ -190,6 +192,8 @@ export function renderSummonCard(
   const indexPrefix =
     ranking.readPath === "bundled-last-resort"
       ? "bundled last-resort snapshot (NOT live Tree) · built"
+      : ranking.readPath === "persisted-cache" && isAbsolute(ranking.source)
+        ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) · built`
       : ranking.readPath === "persisted-cache"
         ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) · built`
         : ranking.readPath === "local-tree"

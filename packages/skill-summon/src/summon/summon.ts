@@ -781,6 +781,8 @@ function disclose(
         ? `the local Tree folder ${resolved.source} (NOT the canon Tree)`
       : resolved.readPath === "local-index"
         ? `the local index file ${resolved.source} (NOT the canon Tree)`
+      : resolved.readPath === "persisted-cache" && path.isAbsolute(resolved.source)
+        ? `the copy saved in the folder ${resolved.source} (cached ${resolved.cachedAt ?? "unknown"}; NOT the canon Tree)`
       : resolved.canonicalTree === false && resolved.readPath !== undefined && TREE_READ_PATHS.has(resolved.readPath)
         ? "a Tree at another address than the canon Tree's"
       : resolved.readPath === "persisted-cache"

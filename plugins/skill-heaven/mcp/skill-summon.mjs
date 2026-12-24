@@ -3269,8 +3269,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path14) {
-      let input = path14;
+    function removeDotSegments(path15) {
+      let input = path15;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3344,11 +3344,11 @@ var require_utils = __commonJS({
       }
       return output.join("");
     }
-    function removeDotSegmentsRelative(path14) {
-      if (path14 === "" || path14[0] === "/") {
-        return removeDotSegments(path14);
+    function removeDotSegmentsRelative(path15) {
+      if (path15 === "" || path15[0] === "/") {
+        return removeDotSegments(path15);
       }
-      const segments = path14.split("/");
+      const segments = path15.split("/");
       const last = segments.length - 1;
       const output = [];
       let trailingDirectory = false;
@@ -3711,8 +3711,8 @@ var require_schemes = __commonJS({
       }
       if (wsComponent.resourceName) {
         const queryIndex = wsComponent.resourceName.indexOf("?");
-        const path14 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
-        wsComponent.path = path14 && path14 !== "/" ? path14 : void 0;
+        const path15 = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+        wsComponent.path = path15 && path15 !== "/" ? path15 : void 0;
         wsComponent.query = queryIndex === -1 ? void 0 : wsComponent.resourceName.slice(queryIndex + 1);
         wsComponent.resourceName = void 0;
       }
@@ -7460,10 +7460,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path14) {
-  if (!path14)
+function getElementAtPath(obj, path15) {
+  if (!path15)
     return obj;
-  return path14.reduce((acc, key) => acc?.[key], obj);
+  return path15.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -7783,11 +7783,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path14, issues) {
+function prefixIssues(path15, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path14);
+    iss.path.unshift(path15);
     return iss;
   });
 }
@@ -17055,18 +17055,18 @@ function readArborPublication(documents) {
     };
   }
   const runtimes = /* @__PURE__ */ new Map();
-  for (const { path: path14, document } of documents.runtimes) {
+  for (const { path: path15, document } of documents.runtimes) {
     try {
-      assertArborRuntime(document, path14);
+      assertArborRuntime(document, path15);
     } catch (error2) {
-      problems.push({ where: path14, detail: describe(error2) });
+      problems.push({ where: path15, detail: describe(error2) });
       continue;
     }
     const claimsLens = document.lenses.claims;
     if (claimsLens.profile !== null) {
       let quarantine = null;
       try {
-        assertArborProfile(claimsLens.profile, `${path14} lenses.claims.profile`);
+        assertArborProfile(claimsLens.profile, `${path15} lenses.claims.profile`);
         const embedded = claimsLens.profile.skill;
         if (embedded.id !== document.subject.id) {
           quarantine = `embedded profile is for skill '${embedded.id}' but the aggregate's subject is '${document.subject.id}'; the lens was quarantined and no claim was consumed`;
@@ -17077,7 +17077,7 @@ function readArborPublication(documents) {
         quarantine = describe(error2);
       }
       if (quarantine !== null) {
-        problems.push({ where: `${path14} lenses.claims.profile`, detail: quarantine });
+        problems.push({ where: `${path15} lenses.claims.profile`, detail: quarantine });
         runtimes.set(subjectKey(document.subject), {
           ...document,
           lenses: {
@@ -17092,7 +17092,7 @@ function readArborPublication(documents) {
       const governed = claim.interpretationSource !== null;
       if (governed === (claim.support === "expert-declared")) {
         problems.push({
-          where: `${path14} lenses.claims.profile claim '${claim.id}'`,
+          where: `${path15} lenses.claims.profile claim '${claim.id}'`,
           detail: governed ? "support is 'expert-declared' but a governed interpretationSource is present" : `support is '${claim.support}' with no interpretationSource; only a governed interpretation may set it`
         });
       }
@@ -19629,6 +19629,9 @@ function darwinAlias(value) {
   return value;
 }
 
+// packages/skill-summon/src/data/configured-source.ts
+import path7 from "node:path";
+
 // packages/skill-summon/src/data/fleet-source.ts
 import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
 import { tmpdir as tmpdir2 } from "node:os";
@@ -20560,8 +20563,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path14, errorMaps, issueData } = params;
-  const fullPath = [...path14, ...issueData.path || []];
+  const { data, path: path15, errorMaps, issueData } = params;
+  const fullPath = [...path15, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -20677,11 +20680,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path14, key) {
+  constructor(parent, value, path15, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path14;
+    this._path = path15;
     this._key = key;
   }
   get path() {
@@ -24212,7 +24215,7 @@ function jsonProblem(error2) {
 function validationSummary(error2, shown = 3) {
   const short3 = (text, most) => text.length > most ? `${text.slice(0, most)}\u2026` : text;
   const quoted = (text) => visible(JSON.stringify(text));
-  const first = error2.issues.slice(0, shown).map(({ path: path14, message }) => `${quoted(path14.map((part) => short3(String(part), 60)).join("."))}: ${quoted(short3(message, 200))}`);
+  const first = error2.issues.slice(0, shown).map(({ path: path15, message }) => `${quoted(path15.map((part) => short3(String(part), 60)).join("."))}: ${quoted(short3(message, 200))}`);
   const more = error2.issues.length - first.length;
   return first.join("; ") + (more > 0 ? `; and ${more} more` : "");
 }
@@ -24769,6 +24772,10 @@ function settingPassed(env) {
   const setting = env[SKILL_SOURCE_SETTING_ENV];
   return setting !== void 0 && !isPlaceholder(setting.trim());
 }
+function uncheckedCacheFolder(env = process.env) {
+  const folder = env.SKILL_SUMMON_CACHE_DIR;
+  return folder !== void 0 && settingPassed(env) ? path7.resolve(folder) : void 0;
+}
 function sourceNote(env = process.env) {
   if (!settingPassed(env) || configuredSkillSource(env)) return void 0;
   const generic = configuredValue(env.TREE_URL);
@@ -24899,10 +24906,10 @@ function loadArborIdentityContext() {
   cached2 ??= readIdentityFromDisk();
   return cached2;
 }
-async function readArborIdentityFile(path14) {
-  const directory = dirname2(path14);
+async function readArborIdentityFile(path15) {
+  const directory = dirname2(path15);
   try {
-    const bytes = await readConfinedFile(directory, path14);
+    const bytes = await readConfinedFile(directory, path15);
     const digest = createHash5("sha256").update(bytes).digest("hex");
     let parsed;
     try {
@@ -24968,7 +24975,7 @@ import {
   rmdir,
   unlink as unlink2
 } from "node:fs/promises";
-import path8 from "node:path";
+import path9 from "node:path";
 
 // packages/skill-summon/src/summon/payload-cache.ts
 import { createHash as createHash6, randomUUID as randomUUID3 } from "node:crypto";
@@ -24985,7 +24992,7 @@ import {
   writeFile as writeFile2
 } from "node:fs/promises";
 import { tmpdir as tmpdir3 } from "node:os";
-import path7 from "node:path";
+import path8 from "node:path";
 var DEFAULT_CACHE_MAX_MB = 16;
 var CACHE_DIR_NAME = "skill-summon-payload-cache-v1";
 var METADATA_FILE = "metadata.json";
@@ -24994,26 +25001,29 @@ var PayloadCache = class {
   root;
   maxBytes;
   #entriesRoot;
+  #readBack;
   constructor(opts = {}) {
     this.root = opts.root ?? payloadCacheRoot();
+    this.#readBack = opts.root !== void 0 || uncheckedCacheFolder() === void 0;
     this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes();
     if (!Number.isFinite(this.maxBytes) || this.maxBytes < 0) {
       throw new Error(
         `Payload cache size must be non-negative, got: ${this.maxBytes}`
       );
     }
-    this.#entriesRoot = path7.join(this.root, "entries");
+    this.#entriesRoot = path8.join(this.root, "entries");
   }
   async lookup(identity) {
     await this.prune();
+    if (!this.#readBack) return void 0;
     const entryRoot = this.#entryRoot(identity);
-    const payload = path7.join(entryRoot, PAYLOAD_DIR);
+    const payload = path8.join(entryRoot, PAYLOAD_DIR);
     try {
       const metadata = JSON.parse(
-        await readFile3(path7.join(entryRoot, METADATA_FILE), "utf8")
+        await readFile3(path8.join(entryRoot, METADATA_FILE), "utf8")
       );
       if (metadata.key !== cacheKey(identity)) return void 0;
-      if (!(await stat3(path7.join(payload, "SKILL.md"))).isFile())
+      if (!(await stat3(path8.join(payload, "SKILL.md"))).isFile())
         return void 0;
       const now = /* @__PURE__ */ new Date();
       await utimes(entryRoot, now, now);
@@ -25029,23 +25039,23 @@ var PayloadCache = class {
     if (payloadBytes > this.maxBytes || this.maxBytes === 0) return false;
     await mkdir5(this.#entriesRoot, { recursive: true });
     const key = cacheKey(identity);
-    const entryRoot = path7.join(this.#entriesRoot, key);
+    const entryRoot = path8.join(this.#entriesRoot, key);
     if (await pathExists2(entryRoot)) {
       const now = /* @__PURE__ */ new Date();
       await utimes(entryRoot, now, now);
       await this.prune();
       return true;
     }
-    const temporaryRoot = path7.join(
+    const temporaryRoot = path8.join(
       this.#entriesRoot,
       `.tmp-${process.pid}-${randomUUID3()}`
     );
     try {
-      const payload = path7.join(temporaryRoot, PAYLOAD_DIR);
+      const payload = path8.join(temporaryRoot, PAYLOAD_DIR);
       await mkdir5(temporaryRoot, { recursive: true });
       await cp(sourceDir, payload, {
         recursive: true,
-        filter: (source) => path7.basename(source) !== ".git"
+        filter: (source) => path8.basename(source) !== ".git"
       });
       const metadata = {
         ...identity,
@@ -25054,7 +25064,7 @@ var PayloadCache = class {
         bytes: payloadBytes
       };
       await writeFile2(
-        path7.join(temporaryRoot, METADATA_FILE),
+        path8.join(temporaryRoot, METADATA_FILE),
         JSON.stringify(metadata, null, 2),
         "utf8"
       );
@@ -25079,7 +25089,7 @@ var PayloadCache = class {
     const retained = [];
     for (const entry of entries) {
       if (!entry.isDirectory()) continue;
-      const entryRoot = path7.join(this.#entriesRoot, entry.name);
+      const entryRoot = path8.join(this.#entriesRoot, entry.name);
       if (entry.name.startsWith(".tmp-")) {
         const pid = Number(/^\.tmp-(\d+)-/u.exec(entry.name)?.[1]);
         if (!isProcessLive2(pid)) {
@@ -25103,11 +25113,11 @@ var PayloadCache = class {
     }
   }
   #entryRoot(identity) {
-    return path7.join(this.#entriesRoot, cacheKey(identity));
+    return path8.join(this.#entriesRoot, cacheKey(identity));
   }
 };
 function payloadCacheRoot() {
-  return process.env.SKILL_SUMMON_CACHE_DIR ?? path7.join(tmpdir3(), CACHE_DIR_NAME);
+  return process.env.SKILL_SUMMON_CACHE_DIR ?? path8.join(tmpdir3(), CACHE_DIR_NAME);
 }
 function payloadCacheMaxBytes(env = process.env) {
   const configured = env.SKILL_SUMMON_CACHE_MAX_MB;
@@ -25130,7 +25140,7 @@ async function directorySize2(root) {
   if (!target.isDirectory()) return target.size;
   let bytes = 0;
   for (const entry of await readdir4(root)) {
-    bytes += await directorySize2(path7.join(root, entry));
+    bytes += await directorySize2(path8.join(root, entry));
   }
   return bytes;
 }
@@ -25170,7 +25180,7 @@ var TreeCache = class {
   constructor(opts = {}) {
     this.#beforeCommit = opts.beforeCommitForTest;
     this.root = opts.root ?? opts.env?.SKILL_SUMMON_CACHE_DIR ?? payloadCacheRoot();
-    this.cacheDir = path8.join(this.root, TREE_CACHE_DIR_NAME);
+    this.cacheDir = path9.join(this.root, TREE_CACHE_DIR_NAME);
     this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes(opts.env);
     if (!Number.isFinite(this.maxBytes) || this.maxBytes < 0) {
       throw new Error(
@@ -25261,7 +25271,7 @@ var TreeCache = class {
     }
   }
   async #readValidatedBytes(fileName) {
-    const target = path8.join(this.cacheDir, fileName);
+    const target = path9.join(this.cacheDir, fileName);
     try {
       return await readConfinedFile(this.cacheDir, target, {
         maxBytes: this.maxBytes,
@@ -25275,7 +25285,7 @@ var TreeCache = class {
     if (this.maxBytes === 0 || content.byteLength > this.maxBytes) {
       return false;
     }
-    const resolvedCacheDir = darwinAlias2(path8.resolve(this.cacheDir));
+    const resolvedCacheDir = darwinAlias2(path9.resolve(this.cacheDir));
     return await serializeInProcess(resolvedCacheDir, async () => {
       const dirHandle = await this.#ensureVerifiedCacheDir();
       try {
@@ -25324,7 +25334,7 @@ var TreeCache = class {
     if (process.platform !== "darwin" && process.platform !== "linux") {
       throw new Error("Secure tree-cache directory traversal is unavailable on this platform");
     }
-    const canonicalRoot = darwinAlias2(path8.resolve(this.root));
+    const canonicalRoot = darwinAlias2(path9.resolve(this.root));
     const rootParts = canonicalRoot.split("/").filter(Boolean);
     if (rootParts.length === 0) {
       throw new Error(`Invalid tree cache root: ${this.root}`);
@@ -25828,16 +25838,18 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
   try {
     const cached4 = await cache.readSkillIndex();
     if (cached4 && sameTreeBaseUrl(cached4.source, treeBaseUrl)) {
+      const folder = uncheckedCacheFolder(environment);
+      const copy = folder === void 0 ? `copy saved on this machine at ${cached4.cachedAt}` : `copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) at ${cached4.cachedAt}`;
       return {
         // The Tree never publishes `floor: null`; on this canonical path a null
         // can only be an entry our own in-memory build wrote before 058ba72
         // (live-named / local-named fallbacks), which must not run floorless.
         index: cached4.index.stats.floor === null ? withConsumerAdmissionFloor(cached4.index) : cached4.index,
-        source: treeBaseUrl,
-        sourceNote: `The skills were read from the copy saved on this machine at ${cached4.cachedAt}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
+        source: folder ?? treeBaseUrl,
+        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
         origin: "committed",
-        sourceKind: "tree",
-        canonicalTree,
+        sourceKind: folder === void 0 ? "tree" : "unknown",
+        canonicalTree: folder === void 0 && canonicalTree,
         readPath: "persisted-cache",
         cachedAt: cached4.cachedAt
       };
@@ -26099,7 +26111,7 @@ async function verifyProvenance(root, expected, digests, problems) {
   const record3 = file.value;
   const upstream = record3.upstream;
   const commit = record3.commit;
-  const path14 = record3.path;
+  const path15 = record3.path;
   const capturedAt = record3.capturedAt;
   if (typeof upstream !== "string" || upstream.length === 0) {
     return reject("provenance.upstream must be a non-empty string");
@@ -26107,7 +26119,7 @@ async function verifyProvenance(root, expected, digests, problems) {
   if (typeof commit !== "string" || !/^[a-f0-9]{40}$/u.test(commit)) {
     return reject("provenance.commit must be a 40-character commit id");
   }
-  if (typeof path14 !== "string" || path14.length === 0) {
+  if (typeof path15 !== "string" || path15.length === 0) {
     return reject("provenance.path must be a non-empty string");
   }
   if (typeof capturedAt !== "string" || capturedAt.length === 0) {
@@ -26155,7 +26167,7 @@ async function verifyProvenance(root, expected, digests, problems) {
     }
   }
   return {
-    provenance: { upstream, commit, path: path14, capturedAt, files: Object.fromEntries(declared) },
+    provenance: { upstream, commit, path: path15, capturedAt, files: Object.fromEntries(declared) },
     rejected: false
   };
 }
@@ -26307,6 +26319,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     return live ? { ...live, readPath: "live-http" } : null;
   };
   const readCached = async () => {
+    if (uncheckedCacheFolder(env) !== void 0) return null;
     try {
       const cached4 = await cache.readArborPublication();
       if (cached4 && sameSource(cached4.source, DEFAULT_SKILL_SOURCE) && cached4.publication.state === "loaded") {
@@ -27048,7 +27061,7 @@ function isInstallable(skill) {
 }
 
 // packages/skill-summon/src/data/installability.ts
-import path9 from "node:path";
+import path10 from "node:path";
 var PROJECTION_KEYS = /* @__PURE__ */ new Set(["schema", "indexPath", "observations", "skills"]);
 var OBSERVATION_REF_KEYS = /* @__PURE__ */ new Set(["digest", "checkedAt", "runId"]);
 var SKILL_KEYS = /* @__PURE__ */ new Set([
@@ -27078,8 +27091,8 @@ var FileInstallabilitySource = class {
     this.#path = filePath;
   }
   async load() {
-    const target = path9.resolve(this.#path);
-    const bytes = await readConfinedFile(path9.dirname(target), target);
+    const target = path10.resolve(this.#path);
+    const bytes = await readConfinedFile(path10.dirname(target), target);
     try {
       return JSON.parse(bytes.toString("utf8"));
     } catch (error2) {
@@ -27464,10 +27477,10 @@ function evaluateUltraGate(input) {
       };
     }
     if (card.payloadUninspectable !== void 0) {
-      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
+      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it is not summoned.` };
     }
     if (card.externalUnreviewedSource === true && card.localFolder !== true) {
-      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
+      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree, so a campaign does not summon it. The person can ask for it once this campaign is finished or stopped.` };
     }
   }
   return { allowed: true, planned: input.plannedSkills.includes(card.skillId) };
@@ -27758,11 +27771,11 @@ function normalizeObjectSchema(schema) {
   }
   return void 0;
 }
-function getDotPath(path14) {
-  if (path14.length === 0) {
+function getDotPath(path15) {
+  if (path15.length === 0) {
     return "object root";
   }
-  return path14.reduce((acc, seg, index) => {
+  return path15.reduce((acc, seg, index) => {
     if (index === 0) {
       return String(seg);
     }
@@ -29175,11 +29188,12 @@ var ZERO_CUT_REFUSAL = "Skill Heaven: nothing was summoned. zero_cuts = all is c
 
 // packages/skill-summon/src/ultra/plan.ts
 import { createHash as createHash10 } from "node:crypto";
+import { isAbsolute as isAbsolute5 } from "node:path";
 
 // packages/skill-summon/src/summon/summon.ts
 import { createHash as createHash9 } from "node:crypto";
 import { lstat as lstat10, readFile as readFile6, readdir as readdir7, rm as rm8, stat as stat5 } from "node:fs/promises";
-import path12 from "node:path";
+import path13 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 
 // packages/skill-summon/src/trust.ts
@@ -29220,6 +29234,7 @@ function humanizeTrustKey(key) {
 }
 
 // packages/skill-summon/src/summon/card.ts
+import { isAbsolute as isAbsolute4 } from "node:path";
 var ESCAPES = /* @__PURE__ */ new Map([
   ["\\", "\\\\"],
   ['"', '\\"'],
@@ -29336,7 +29351,7 @@ function renderSummonCard(skill, ranking) {
       )
     );
   }
-  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "local-index" ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "live-http" ? "live Tree \xB7 built" : "built";
+  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" && isAbsolute4(ranking.source) ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) \xB7 built` : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "local-index" ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "live-http" ? "live Tree \xB7 built" : "built";
   const revisionNote = ranking.sourceRevision ? ` \xB7 revision ${displayField(ranking.sourceRevision)}` : "";
   lines2.push(
     `  Index: ${indexPrefix} ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}${revisionNote}`,
@@ -29372,7 +29387,7 @@ function sessionComposition(publication, source, links, before, reportFor, addit
 // packages/skill-summon/src/summon/materialize.ts
 import { createHash as createHash8 } from "node:crypto";
 import { cp as cp2, lstat as lstat9, readFile as readFile5, readdir as readdir6 } from "node:fs/promises";
-import path10 from "node:path";
+import path11 from "node:path";
 async function materializeSkillDir(sourceDir, destDir) {
   const startedAt = startTiming();
   await rejectSymlinks(sourceDir);
@@ -29380,13 +29395,13 @@ async function materializeSkillDir(sourceDir, destDir) {
     recursive: true,
     dereference: false,
     filter: (source) => {
-      if (path10.basename(source) === ".git") return false;
+      if (path11.basename(source) === ".git") return false;
       return true;
     }
   });
   await rejectSymlinks(destDir);
   const materializeSeconds = elapsedSeconds(startedAt);
-  const skillContent = await readFile5(path10.join(destDir, "SKILL.md"));
+  const skillContent = await readFile5(path11.join(destDir, "SKILL.md"));
   const sha2563 = createHash8("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2563 };
@@ -29399,7 +29414,7 @@ async function rejectSymlinks(dir) {
     );
   }
   for (const entry of await readdir6(dir, { withFileTypes: true })) {
-    const full = path10.join(dir, entry.name);
+    const full = path11.join(dir, entry.name);
     if (entry.isSymbolicLink()) {
       throw new Error(
         `refusing to materialize skill: '${full}' is a symlink, which could redirect reads outside the summoned payload.`
@@ -29411,7 +29426,7 @@ async function rejectSymlinks(dir) {
 async function countFiles(dir) {
   let count = 0;
   for (const entry of await readdir6(dir, { withFileTypes: true })) {
-    const full = path10.join(dir, entry.name);
+    const full = path11.join(dir, entry.name);
     if (entry.isDirectory()) count += await countFiles(full);
     else count += 1;
   }
@@ -29420,10 +29435,10 @@ async function countFiles(dir) {
 
 // packages/skill-summon/src/summon/log.ts
 import { appendFile } from "node:fs/promises";
-import path11 from "node:path";
+import path12 from "node:path";
 var SUMMON_LOG_FILE = "summon-log.jsonl";
 function summonLogPath(session) {
-  return path11.join(session.root, SUMMON_LOG_FILE);
+  return path12.join(session.root, SUMMON_LOG_FILE);
 }
 async function appendSummonLog(session, outcome) {
   const chosen = [
@@ -29766,7 +29781,7 @@ function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
   const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.coverage !== null && decision.coverage !== void 0 ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(decision.coverage * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
-  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "local-tree" ? `the local Tree folder ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "local-index" ? `the local index file ${resolved.source} (NOT the canon Tree)` : resolved.canonicalTree === false && resolved.readPath !== void 0 && TREE_READ_PATHS.has(resolved.readPath) ? "a Tree at another address than the canon Tree's" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
+  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "local-tree" ? `the local Tree folder ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "local-index" ? `the local index file ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "persisted-cache" && path13.isAbsolute(resolved.source) ? `the copy saved in the folder ${resolved.source} (cached ${resolved.cachedAt ?? "unknown"}; NOT the canon Tree)` : resolved.canonicalTree === false && resolved.readPath !== void 0 && TREE_READ_PATHS.has(resolved.readPath) ? "a Tree at another address than the canon Tree's" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
   let disclosureText = `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ${stampNote} ` + installabilityNote;
   if (decisionMode === "jev") {
@@ -29897,7 +29912,7 @@ function checkMaterializeGate(skill, doc, ctx, fromPayload, payloadUninspectable
   };
 }
 async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath, resident) {
-  const skillFile = path12.join(payloadPath, "SKILL.md");
+  const skillFile = path13.join(payloadPath, "SKILL.md");
   let frontmatter;
   let uninspectable;
   try {
@@ -30311,7 +30326,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
         /\.git$/,
         ""
       );
-      const cacheDir = path12.join(ctx.session.cacheRoot, cacheOwner, repoName);
+      const cacheDir = path13.join(ctx.session.cacheRoot, cacheOwner, repoName);
       let cloneOutcome;
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
@@ -30346,7 +30361,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
         };
       }
       try {
-        const candidatePath = path12.resolve(cloneOutcome.path, subpath);
+        const candidatePath = path13.resolve(cloneOutcome.path, subpath);
         await assertConfinedPath(cloneOutcome.path, candidatePath, "Skill source path");
         sourceSkillPath = candidatePath;
       } catch (error2) {
@@ -30382,7 +30397,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       const payloadGate = await checkPayloadInvocation(sourceSkillPath, skill, doc, ctx);
       if (payloadGate) return payloadGate;
     }
-    if (!await pathExists3(path12.join(sourceSkillPath, "SKILL.md"))) {
+    if (!await pathExists3(path13.join(sourceSkillPath, "SKILL.md"))) {
       return {
         ok: false,
         installed: [],
@@ -30396,7 +30411,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
     }
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
     const safeId = skill.id.replaceAll("/", "__");
-    const destDir = path12.join(ctx.session.skillsRoot, safeId);
+    const destDir = path13.join(ctx.session.skillsRoot, safeId);
     let materializeOutcome;
     try {
       await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
@@ -30451,8 +30466,8 @@ async function runSingleSkillFlow(skill, ctx, mode) {
 async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skillStartedAt) {
   const localUrl = pathToFileURL2(localSkillDir).href;
   const repoUrl = ctx.localRepoRoot ? pathToFileURL2(ctx.localRepoRoot).href : localUrl;
-  const subpath = ctx.localRepoRoot ? path12.relative(ctx.localRepoRoot, localSkillDir).split(path12.sep).join("/") || "." : ".";
-  const inspectFileUrl = pathToFileURL2(path12.join(localSkillDir, "SKILL.md")).href;
+  const subpath = ctx.localRepoRoot ? path13.relative(ctx.localRepoRoot, localSkillDir).split(path13.sep).join("/") || "." : ".";
+  const inspectFileUrl = pathToFileURL2(path13.join(localSkillDir, "SKILL.md")).href;
   const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === localUrl);
   if (resident && await isResidentPayload(ctx.session, resident.path)) {
     const residentSnapshot = await snapshotLocalSkillDirectory(
@@ -30552,7 +30567,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
     return null;
   }
   const safeId = skill.id.replaceAll("/", "__");
-  const destDir = path12.join(ctx.session.skillsRoot, safeId);
+  const destDir = path13.join(ctx.session.skillsRoot, safeId);
   let materializeOutcome;
   try {
     await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
@@ -30616,7 +30631,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   return { ok: true, installed: [installedSkill], suites: [] };
 }
 async function snapshotLocalSkillDirectory(confinedRoot, skillDir) {
-  const skillFile = path12.join(skillDir, "SKILL.md");
+  const skillFile = path13.join(skillDir, "SKILL.md");
   try {
     await assertConfinedPath(confinedRoot, skillDir, "Local skill directory");
     const dirStat = await lstat10(skillDir);
@@ -30660,7 +30675,7 @@ async function snapshotLocalSkillDirectory(confinedRoot, skillDir) {
       );
       for (const entry of entries) {
         if (entry.name === ".git") continue;
-        const fullPath = path12.join(currentDir, entry.name);
+        const fullPath = path13.join(currentDir, entry.name);
         const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
         if (entry.isSymbolicLink()) {
           throw new Error(`Refusing symlink in skill directory: ${fullPath}`);
@@ -30725,12 +30740,12 @@ function installedTrust(skill) {
   };
 }
 async function isResidentPayload(session, payloadPath) {
-  const relative2 = path12.relative(
-    path12.resolve(session.skillsRoot),
-    path12.resolve(payloadPath)
+  const relative2 = path13.relative(
+    path13.resolve(session.skillsRoot),
+    path13.resolve(payloadPath)
   );
-  if (relative2.startsWith("..") || path12.isAbsolute(relative2)) return false;
-  return pathExists3(path12.join(payloadPath, "SKILL.md"));
+  if (relative2.startsWith("..") || path13.isAbsolute(relative2)) return false;
+  return pathExists3(path13.join(payloadPath, "SKILL.md"));
 }
 async function pathExists3(target) {
   try {
@@ -30783,7 +30798,7 @@ async function reconnoitre(service, session, queries) {
     if (outcome.ranking.readPath === "bundled-last-resort") {
       notes.add("Reconnaissance read the bundled offline snapshot, not the live Tree.");
     }
-    if (outcome.ranking.readPath === "local-tree" || outcome.ranking.readPath === "local-index") {
+    if (isAbsolute5(outcome.ranking.source)) {
       notes.add(`${outcome.sourceNote ?? `The skills were read from ${outcome.ranking.source}.`} The campaign summons none of them automatically: the person picks each one.`);
     }
     const install = outcome.ranking.installability?.status;
@@ -34083,7 +34098,7 @@ import { constants as constants7 } from "node:fs";
 import { createHash as createHash11 } from "node:crypto";
 import { mkdtemp as mkdtemp3, lstat as lstat11, open as open6, rm as rm9 } from "node:fs/promises";
 import { tmpdir as tmpdir4 } from "node:os";
-import path13 from "node:path";
+import path14 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
 var SKILL_RESOURCE_TEMPLATE = "skill://{+resourcePath}";
 var SKILL_MD = "SKILL.md";
@@ -34346,15 +34361,15 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
   }
   const sourceSubpath = safeRelativePath(parsed.subpath, "skill source", true);
   const resourceSubpath = safeRelativePath(relativePath, "resource");
-  const root = await mkdtemp3(path13.join(tempRoot, "skill-summon-resource-"));
-  const repoPath = path13.join(root, "repo");
+  const root = await mkdtemp3(path14.join(tempRoot, "skill-summon-resource-"));
+  const repoPath = path14.join(root, "repo");
   try {
     const commit = await resolveRemoteCommit(parsed.repoUrl, parsed.branch);
     const checkout = await ensureCachedRepo(repoPath, parsed.repoUrl, commit);
-    const skillRoot = path13.resolve(checkout.path, sourceSubpath);
+    const skillRoot = path14.resolve(checkout.path, sourceSubpath);
     assertInside(checkout.path, skillRoot);
     await assertNoSymlinkPath(checkout.path, sourceSubpath);
-    const filePath = path13.resolve(skillRoot, resourceSubpath);
+    const filePath = path14.resolve(skillRoot, resourceSubpath);
     assertInside(skillRoot, filePath);
     await assertNoSymlinkPath(skillRoot, resourceSubpath);
     const flags = constants7.O_RDONLY | (constants7.O_NOFOLLOW ?? 0);
@@ -34384,21 +34399,21 @@ function safeRelativePath(value, label, allowEmpty = false) {
   )) {
     throw new Error(`Unsafe ${label} path.`);
   }
-  return segments.join(path13.sep);
+  return segments.join(path14.sep);
 }
 function assertInside(root, target) {
-  const relative2 = path13.relative(path13.resolve(root), path13.resolve(target));
-  if (relative2.startsWith("..") || path13.isAbsolute(relative2)) {
+  const relative2 = path14.relative(path14.resolve(root), path14.resolve(target));
+  if (relative2.startsWith("..") || path14.isAbsolute(relative2)) {
     throw new Error("Skill resource path escapes its source root.");
   }
 }
 async function assertNoSymlinkPath(root, relative2) {
-  const segments = relative2 ? relative2.split(path13.sep) : [];
-  let current = path13.resolve(root);
+  const segments = relative2 ? relative2.split(path14.sep) : [];
+  let current = path14.resolve(root);
   const rootStat = await lstat11(current);
   if (rootStat.isSymbolicLink()) throw new Error("Refusing symlinked skill resource root.");
   for (const segment of segments) {
-    current = path13.join(current, segment);
+    current = path14.join(current, segment);
     const entry = await lstat11(current);
     if (entry.isSymbolicLink()) {
       throw new Error(`Refusing symlinked skill resource path: ${relative2}.`);
@@ -34416,7 +34431,7 @@ function mimeTypeFor(relativePath) {
   if (relativePath === SKILL_MD || relativePath.toLocaleLowerCase("en-US").endsWith(".md")) {
     return "text/markdown";
   }
-  const extension = path13.extname(relativePath).toLocaleLowerCase("en-US");
+  const extension = path14.extname(relativePath).toLocaleLowerCase("en-US");
   return {
     ".json": "application/json",
     ".txt": "text/plain",

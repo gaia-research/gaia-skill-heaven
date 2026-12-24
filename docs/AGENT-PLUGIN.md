@@ -378,6 +378,9 @@ file can set it (#378; runs in the
 - `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
   plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
   counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
+- In Claude Code a project can set `SKILL_SUMMON_CACHE_DIR`, and what that folder holds is not checked
+  against the website. So there a saved catalog in it counts as a local folder, and saved skill files and
+  Arbor records are not read back from it. The live website and the default cache folder work as before.
 
 A website root is a tree source. The adapter derives:
 

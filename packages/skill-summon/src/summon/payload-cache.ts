@@ -14,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { uncheckedCacheFolder } from "../data/configured-source.js";
 import { isZombie } from "./zombie.js";
 
 const DEFAULT_CACHE_MAX_MB = 16;
@@ -43,9 +44,12 @@ export class PayloadCache {
   readonly root: string;
   readonly maxBytes: number;
   readonly #entriesRoot: string;
+  readonly #readBack: boolean;
 
   constructor(opts: PayloadCacheOptions = {}) {
     this.root = opts.root ?? payloadCacheRoot();
+    // An entry's key is checked, its files are not, so there the skill is fetched again (#391).
+    this.#readBack = opts.root !== undefined || uncheckedCacheFolder() === undefined;
     this.maxBytes = opts.maxBytes ?? payloadCacheMaxBytes();
     if (!Number.isFinite(this.maxBytes) || this.maxBytes < 0) {
       throw new Error(
@@ -57,6 +61,7 @@ export class PayloadCache {
 
   async lookup(identity: PayloadIdentity): Promise<string | undefined> {
     await this.prune();
+    if (!this.#readBack) return undefined;
     const entryRoot = this.#entryRoot(identity);
     const payload = path.join(entryRoot, PAYLOAD_DIR);
     try {

@@ -1,7 +1,7 @@
 // #391: a result names what was really read, and a folder on this machine never counts as the
 // canonical Tree — while SPEC 3.3 keeps a summon the person asks for working from it.
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -31,6 +31,7 @@ import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { resetCommittedIndexCache, resolveIndex } from "../src/data/skill-index-source.js";
 import { TreeCache } from "../src/data/tree-cache.js";
 import { createSkillSummonMcpServer, type ElicitationClient, type GaiaService } from "../src/index.js";
+import { PayloadCache } from "../src/summon/payload-cache.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon } from "../src/summon/summon.js";
 import { classifyCardLane, evaluateUltraGate, resolveGateCard } from "../src/ultra/gate.js";
@@ -47,8 +48,9 @@ const noNetwork: typeof fetch = async () => {
 };
 
 const cleanups: Array<() => Promise<unknown>> = [];
-beforeEach(() => {
+beforeEach(async () => {
   vi.stubEnv("SKILL_SUMMON_SESSION", undefined);
+  vi.stubEnv("SKILL_SUMMON_CACHE_DIR", await tempDir()); // saved skill files of one test never serve another
   clone.resolveRemoteCommit.mockReset().mockRejectedValue(new Error("no network"));
   clone.ensureCachedRepo.mockReset().mockRejectedValue(new Error("no network"));
 });
@@ -319,6 +321,65 @@ describe.skipIf(process.platform === "win32")("Arbor records of a local folder (
   });
 });
 
+describe.skipIf(process.platform === "win32")("what is read back from a SKILL_SUMMON_CACHE_DIR folder (#391)", () => {
+  const liveIndex: typeof fetch = async (url) => {
+    if (String(url).endsWith("/skill-index.json")) return new Response(JSON.stringify(index()));
+    throw new Error("ECONNREFUSED");
+  };
+
+  it("a saved catalog is named as that folder's and is not canonical where a stored setting reached the server", async () => {
+    const env = await offlineEnv({ SKILL_SOURCE_SETTING: "" });
+    const folder = env.SKILL_SUMMON_CACHE_DIR!;
+    // The live catalog, and saving it there, stay as they are.
+    expect(await resolveIndex({ env, fetchFn: liveIndex })).toMatchObject({ source: DEFAULT_SKILL_SOURCE, readPath: "live-http", canonicalTree: true });
+
+    const outcome = await summon(createConfiguredService({ env, fetchFn: noNetwork }), await session(), { query: ID, preview: true });
+    expect(outcome.source).toBe(folder);
+    expect(outcome.ranking).toMatchObject({ source: folder, readPath: "persisted-cache", canonicalTree: false });
+    expect(outcome.sourceNote).toBe(
+      `The skills were read from the copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) at ${outcome.ranking.cachedAt}, because the live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer.`,
+    );
+    expect(outcome.ranking.disclosure).toContain(`the copy saved in the folder ${folder} (cached ${outcome.ranking.cachedAt}; NOT the canon Tree)`);
+    expect(outcome.arbor.corpus.canonical).toBe(false);
+    expect(resolveGateCard({ skillId: ID, source: outcome.source, canonicalTree: outcome.ranking.canonicalTree }).localFolder).toBe(true);
+  });
+
+  it("the default cache folder stays as it is there", async () => {
+    vi.stubEnv("SKILL_SUMMON_CACHE_DIR", undefined);
+    vi.stubEnv("TMPDIR", await tempDir());
+    const env = { SKILL_SOURCE_SETTING: "" };
+    await resolveIndex({ env, fetchFn: liveIndex });
+    expect(await resolveIndex({ env, fetchFn: noNetwork })).toMatchObject({ source: DEFAULT_SKILL_SOURCE, readPath: "persisted-cache", canonicalTree: true });
+  });
+
+  it("saved Arbor records do not stand in for the Tree's there", async () => {
+    const env = await offlineEnv();
+    await new TreeCache({ env }).writeArborPublication(arborDocuments([]), DEFAULT_SKILL_SOURCE, null);
+    const read = async (extra: Record<string, string>) => {
+      const service = createConfiguredService({ env: { ...env, ...extra }, fetchFn: liveIndex });
+      return (await service.resolveArbor(await service.skillIndex())).readPath;
+    };
+    expect(await read({})).toBe("persisted-cache");
+    expect(await read({ SKILL_SOURCE_SETTING: "" })).toBe("bundled-last-resort");
+  });
+
+  it("saved skill files are fetched again there", async () => {
+    const skill = await tempDir();
+    await writeFile(path.join(skill, "SKILL.md"), "# Release notes\n");
+    const identity = { repoUrl: "https://github.com/acme/release-notes.git", commit: "a".repeat(40), subpath: "." };
+    expect(await new PayloadCache().store(identity, skill)).toBe(true);
+    expect(await new PayloadCache().lookup(identity)).toBeDefined();
+
+    vi.stubEnv("SKILL_SOURCE_SETTING", "");
+    expect(await new PayloadCache().store(identity, skill)).toBe(true);
+    expect(await new PayloadCache().lookup(identity)).toBeUndefined();
+    vi.stubEnv("SKILL_SUMMON_CACHE_DIR", undefined);
+    vi.stubEnv("TMPDIR", await tempDir());
+    await new PayloadCache().store(identity, skill);
+    expect(await new PayloadCache().lookup(identity)).toBeDefined();
+  });
+});
+
 describe.skipIf(process.platform === "win32")("a local folder in an Ultra campaign (#391, SPEC 3.3)", () => {
   type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
 
@@ -348,11 +409,12 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
   }
 
   /** The skill's own files, already on this machine from an earlier read of its repository. */
-  async function savedRepository(): Promise<void> {
+  async function savedRepository(): Promise<string> {
     const repoPath = await tempDir();
     await writeFile(path.join(repoPath, "SKILL.md"), "---\nname: release-notes\ndescription: Drafts release notes.\n---\n# Release notes\n");
     clone.resolveRemoteCommit.mockResolvedValue("a".repeat(40));
     clone.ensureCachedRepo.mockResolvedValue({ path: repoPath, cloneSeconds: 0, warm: true, commit: "a".repeat(40) });
+    return repoPath;
   }
 
   async function skillRepository(): Promise<string> {
@@ -407,6 +469,36 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
     const service = createConfiguredService({ env: await offlineEnv({ SKILL_TREE_LOCAL_PATH: await treeFolder() }), fetchFn: noNetwork });
     const outcome = await summon(service, await session(), { query: ID });
     expect(outcome.summoned.map((skill) => skill.id)).toEqual([ID]);
+  });
+
+  /** Two refusals in a campaign, then the same summon after the person stopped it from the form. */
+  async function beforeAndAfterStop(base: string) {
+    const fetchFn: typeof fetch = async (url) => String(url) === `${base}/graph/arbor/skill-index.json` ? new Response(JSON.stringify(index())) : new Response("", { status: 404 });
+    const service = createConfiguredService({ env: await offlineEnv({ GAIASKILLTREE_BASE_URL: base }), fetchFn });
+    const { call } = await campaign(service, async () => ({ action: "accept", content: { answer: "Stop" } }));
+    const errors: unknown[] = [];
+    for (const surface of ["hell", "any"]) errors.push((await call("summon", { query: ID, surface })).structuredContent?.error);
+    await call("campaign", { op: "approve" });
+    const after = await call("summon", { query: ID, surface: "any" });
+    return { errors, after: (after.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id) };
+  }
+
+  it("a skill from another website comes in once the campaign is stopped, as the refusal says", async () => {
+    await savedRepository();
+    const { errors, after } = await beforeAndAfterStop("https://tree.invalid");
+    const message = `${ID} comes from a source outside the canonical Skill Tree, so a campaign does not summon it. The person can ask for it once this campaign is finished or stopped.`;
+    expect(errors).toMatchObject([{ code: "external-source", message }, { code: "external-source", message }]);
+    expect(after).toEqual([ID]);
+  });
+
+  it("a skill whose SKILL.md cannot be read comes in neither way, and the refusal promises nothing", async () => {
+    const repoPath = await savedRepository();
+    await rename(path.join(repoPath, "SKILL.md"), path.join(repoPath, "other.md"));
+    await symlink("other.md", path.join(repoPath, "SKILL.md"));
+    const { errors, after } = await beforeAndAfterStop(DEFAULT_SKILL_SOURCE);
+    const message = `${ID}'s SKILL.md could not be read (SKILL.md resolves outside the skill directory), so it is not summoned.`;
+    expect(errors).toMatchObject([{ code: "payload-uninspectable", message }, { code: "payload-uninspectable", message }]);
+    expect(after).toEqual([]);
   });
 
   it("a skill id the plan cleared was cleared for the Tree's skill, not for a folder's", () => {
