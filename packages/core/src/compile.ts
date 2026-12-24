@@ -973,6 +973,7 @@ function compileAgy(
     notes.push("agy native posture is untouched: no session HOME override, auth copy, or suppression flags.");
   } else if (isolateHome) {
     env.HOME = "$SESSION";
+    env.USERPROFILE = "$SESSION"; // what agy reads instead of HOME on Windows (1.6.3)
     const home = input.homeDir ?? "$HOME";
     fsPlan.push(
       {
