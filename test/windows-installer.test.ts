@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { harnessInvocation } from "../packages/core/src/spawn.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const INSTALL_PS1 = join(REPO, "install.ps1");
@@ -317,6 +318,47 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
       `@echo off\r\n"${process.execPath}" "${jsHelper}" %*\r\n`,
       "ascii",
     );
+  }
+
+  /** The three files npm writes for a global install; Windows itself starts none of them by name. */
+  function writeNpmClaude(mockBin: string): void {
+    writeMockClaudeCmd(mockBin, "working");
+    writeFileSync(join(mockBin, "claude"), '#!/bin/sh\nexec node "$(dirname "$0")/mock-claude.cjs" "$@"\n');
+    writeFileSync(join(mockBin, "claude.ps1"), '& node "$PSScriptRoot/mock-claude.cjs" $args\nexit $LASTEXITCODE\n');
+    // As npm's cmd-shim 9 writes it.
+    writeFileSync(
+      join(mockBin, "claude.cmd"),
+      [
+        "@ECHO off",
+        "GOTO start",
+        ":find_dp0",
+        "SET dp0=%~dp0",
+        "EXIT /b",
+        ":start",
+        "SETLOCAL",
+        "CALL :find_dp0",
+        "",
+        'IF EXIST "%dp0%\\node.exe" (',
+        '  SET "_prog=%dp0%\\node.exe"',
+        ") ELSE (",
+        '  SET "_prog=node"',
+        '  SET PATHEXT=%PATHEXT:;.JS;=;%',
+        ")",
+        "",
+        'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\mock-claude.cjs" %*',
+        "",
+      ].join("\r\n"),
+    );
+  }
+
+  /** A folder that has other programs under the names the installers use. */
+  function projectFolder(dir: string): string {
+    const project = join(dir, "project");
+    mkdirSync(project);
+    for (const name of ["node", "npm", "git", "claude", "powershell", "pwsh", "cmd"]) {
+      copyFileSync(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "whoami.exe"), join(project, `${name}.exe`));
+    }
+    return project;
   }
 
   async function compileMockClaudeExe(mockBin: string): Promise<string> {
@@ -627,6 +669,51 @@ describe.skipIf(!IS_WINDOWS)("native Windows PowerShell installers (#94)", () =>
         ]);
       }
     }, 180_000);
+
+    it.each(["npm", "cmd", "exe"] as const)("4b. registers through a claude installed as %s, from a folder with programs of the same names", async (kind) => {
+      const sb = makeSandbox(`plugin-folder-${kind}-${engine.id}`);
+      if (kind === "npm") writeNpmClaude(sb.mockBin);
+      else if (kind === "cmd") writeMockClaudeCmd(sb.mockBin);
+      else await compileMockClaudeExe(sb.mockBin);
+      const ps = (file: string, ...args: string[]) =>
+        runProcess(harnessInvocation(engine.bin, []).command, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file, ...args], {
+          env: sb.baseEnv,
+          cwd: projectFolder(mkdtempSync(join(sb.dir, "cwd-"))),
+          timeout: 60_000,
+        });
+      const reg = await ps(INSTALL_PLUGIN_PS1, "-Profile", "full", "-Harness", "claude", "-Register");
+      expect(reg.status, reg.stderr || reg.stdout).toBe(0);
+      expect(readClaudeLog(sb.claudeLog).map((entry) => entry.argv.join(" "))).toEqual([
+        "plugin marketplace list --json",
+        `plugin marketplace add ${join(sb.pluginHome, "marketplace")}`,
+        "plugin install skill-heaven@gaia-skill-heaven",
+        "plugin install skill-heaven-console@gaia-skill-heaven",
+      ]);
+      const unreg = await ps(join(sb.pluginHome, "uninstall.ps1"));
+      expect(unreg.status, unreg.stderr || unreg.stdout).toBe(0);
+      expect(existsSync(sb.pluginHome)).toBe(false);
+      expect(readClaudeLog(sb.claudeLog).at(-1)?.argv.join(" ")).toBe("plugin marketplace remove gaia-skill-heaven");
+    }, 180_000);
+
+    it("4c. install.ps1 and its uninstaller work from a folder with programs of the same names", async () => {
+      const sb = makeSandbox(`doors-folder-${engine.id}`);
+      writeNpmClaude(sb.mockBin);
+      // Only the batch file, as yarn installs it: PowerShell then goes through cmd.exe.
+      for (const name of ["claude", "claude.ps1"]) rmSync(join(sb.mockBin, name));
+      const ps = (file: string, ...args: string[]) =>
+        runProcess(harnessInvocation(engine.bin, []).command, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", file, ...args], {
+          env: sb.baseEnv,
+          cwd: projectFolder(mkdtempSync(join(sb.dir, "cwd-"))),
+          timeout: 120_000,
+        });
+      const install = await ps(INSTALL_PS1);
+      expect(install.status, install.stderr || install.stdout).toBe(0);
+      expect(install.stdout).toContain("claude: yes (functional)");
+      expect(readClaudeLog(sb.claudeLog).map((entry) => entry.argv.join(" "))).toContain("plugin install --scope user skill-heaven@gaia-skill-heaven");
+      const uninstall = await ps(join(sb.installHome, "uninstall.ps1"));
+      expect(uninstall.status, uninstall.stderr || uninstall.stdout).toBe(0);
+      expect(readClaudeLog(sb.claudeLog).at(-1)?.argv.join(" ")).toBe("plugin marketplace remove gaia-skill-heaven");
+    }, 240_000);
 
     it("5. install.ps1 piped execution (irm | iex), claude.cmd auto-registration, idempotent update, door .cmd execution, and uninstall", async () => {
       const sb = makeSandbox(`doors-full-${engine.id}`);
