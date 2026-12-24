@@ -581,9 +581,11 @@ Several tasks in one Hell-armed session (`two-tasks-hell`, n = 3):
 the API design, never for the decision record, and once in three for the review.
 A missing match does not explain the gap: with the exact task text as the query,
 the server's preview returns `addy-osmani/documentation-and-adrs` for turn 1 and
-`addy-osmani/security-and-hardening` for turn 3. In two runs the model gave its
-reason: the record "didn't need one", and the login file is "only seven lines, so
-I'll review it directly without loading a skill". The command allows a check
+`addy-osmani/security-and-hardening` for turn 3. The model gave its reasons (its
+words, not a count): in all three runs the decision record "didn't need" a skill,
+once because "this was a short writing task"; in one run the login file was "only
+seven lines, so I'll review it directly without loading a skill".
+The command allows a check
 "before substantial new work"; it does not require one, and it also says not to
 search for trivial work. So these runs do not break the contract.
 
