@@ -1,0 +1,14 @@
+/* Review strip: only in builds made with VITE_PREVIEW=1. */
+.pv { position: fixed; z-index: 200; left: 50%; top: 0; translate: -50% 0; max-width: calc(100vw - 24px); font: 500 13px/1.45 'Archivo', system-ui, sans-serif; color: #10131a; }
+.pv__row { display: flex; justify-content: center; }
+.pv button { min-height: 32px; padding: 0 14px; border: 0; background: #ffe45c; color: #10131a; font: inherit; cursor: pointer; }
+.pv button + button { border-left: 1px solid rgba(16, 19, 26, 0.25); }
+.pv button:focus-visible { outline: 2px solid #10131a; outline-offset: -4px; }
+.pv__sheet { padding: 14px 16px 16px; width: min(380px, calc(100vw - 24px)); background: #fff8d2; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4); }
+.pv__sheet dl { margin: 0; display: grid; gap: 7px; }
+.pv__sheet dt { color: #5a5638; }
+.pv__sheet dd { margin: 0; font-variant-numeric: tabular-nums; }
+.pv__sheet ul { margin: 12px 0 0; padding: 10px 0 0 16px; border-top: 1px solid rgba(16, 19, 26, 0.2); }
+.pv__sheet p { margin: 12px 0; color: #5a5638; }
+/* on phones the bar needs its corners: the strip hangs just under it */
+@media (max-width: 860px) { .pv { top: 58px; left: 12px; translate: none; } .pv__row { justify-content: flex-start; } }
