@@ -181,9 +181,10 @@ class SkillSummonClient {
       cwd: resolveCwd(config.cwd, pluginData),
       env: {
         ...process.env,
-        // The stored setting of other clients. Pi has none, and an inherited one
-        // would override the user's SKILL_HEAVEN_ZERO_CUTS (#374).
+        // The stored settings of other clients. Pi has none, and an inherited one
+        // would override the user's SKILL_HEAVEN_ZERO_CUTS (#374) or SKILL_SOURCE (#378).
         SKILL_HEAVEN_ZERO_CUTS_SETTING: undefined,
+        SKILL_SOURCE_SETTING: undefined,
         ...env,
         PLUGIN_ROOT,
         PLUGIN_DATA: pluginData,
@@ -387,8 +388,6 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
   });
 
   // Which turn is ours (#371). Another extension can start one of its own around the same time.
-  // Pi runs our turn in the async context of our send, whatever an `input` hook makes of the
-  // text. A message queued behind another turn has lost that context, but still names the skill.
   // Print mode takes a turn for ours only when its user message starts with our skill block.
   // Nothing else tells it apart: another extension's `input` hook can start a turn inside our
   // send, so async context and `before_agent_start` would both take that turn for ours.

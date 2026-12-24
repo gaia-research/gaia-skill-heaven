@@ -22,6 +22,22 @@ mode. Product-floor intentionally retains the observed plugin surface so the
 door remains available; it is not the doorless benchmark floor. `--print` shows
 the inspect-derived composition without starting Grok. See [PROBE.md](PROBE.md).
 
+## `/summon` at `zero`
+
+`grok-zero` adds `/summon`, its four sibling commands and the summon server to a `zero` session.
+It copies the plugin folder beside the launcher into the session's own `GROK_HOME` and turns it on
+there. Your own Grok profile is not touched, and the copy goes when the session ends.
+
+- Grok asks before the summon tool runs. A headless run (`-p`) cannot ask, so the summon does not run
+  unless you allow that one tool: `grok-zero -- --allow 'MCPTool(skill-summon__summon)' -p "/summon …"`.
+  Grok matches the rule by name, so it also allows a project's own server with that name. The
+  launcher does not add the rule for you.
+- A copy you installed for Claude Code is not loaded beside it: Grok loads one plugin per name.
+- If the project you start in has its own `skill-heaven` plugin, Grok prefers that one. The launcher
+  then adds nothing and says so. Whether that plugin runs stays your decision.
+- `SKILL_HEAVEN_ZERO_CUTS=all grok-zero` keeps the server, but every summon is refused.
+- `floor`, `low`, `med` and `native` do not get the copy.
+
 ## Status line
 
 A `product-floor` or `curated` session shows the same line as `claude-zero`, under
@@ -48,7 +64,7 @@ Grok's prompt, from the first message on:
 - If your organization allows only managed hooks, Grok does not run the script and
   shows its own message in the row. `SKILL_HEAVEN_STATUS=off` removes it.
 
-A plugin installed with `grok plugin install` was not loaded in these sessions on
-1.0.116, so there is no `/summon` in them unless you pass the plugin yourself:
-`grok-zero -- --plugin-dir <path to plugins/skill-heaven>`. See
+A plugin installed with `grok plugin install` was not loaded in these sessions on 1.0.116. At
+`zero` the launcher's own copy gives `/summon`; at `low` there is none unless you pass the plugin
+yourself: `grok-zero --level low --skill <path> -- --plugin-dir <path to plugins/skill-heaven>`. See
 [PROBE.md](PROBE.md#status-line-137-2026-12-23).

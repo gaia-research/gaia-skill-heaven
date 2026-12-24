@@ -24,7 +24,7 @@ import {
   words,
 } from "./fleet-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
-import { namedRegistrySchema } from "./schemas.js";
+import { jsonProblem, namedRegistrySchema, validationSummary } from "./schemas.js";
 import { GaiaDataError, type GaiaRegistrySource } from "./source.js";
 
 export type LocalSourceResolution =
@@ -148,7 +148,7 @@ export async function loadLocalSource(
       parsed = JSON.parse(raw.toString("utf8"));
     } catch (error) {
       throw new GaiaDataError(
-        `Local Tree index at ${treeIndexPath} is not valid JSON: ${errorMessage(error)}`,
+        `Local Tree index at ${treeIndexPath} is not valid JSON: ${jsonProblem(error)}`,
       );
     }
     assertSkillIndex(parsed);
@@ -183,13 +183,13 @@ export async function loadLocalSource(
       parsedJson = JSON.parse(raw.toString("utf8"));
     } catch (error) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is not valid JSON: ${errorMessage(error)}`,
+        `Local Tree named projection at ${namedIndexPath} is not valid JSON: ${jsonProblem(error)}`,
       );
     }
     const validated = namedRegistrySchema.safeParse(parsedJson);
     if (!validated.success) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`,
+        `Local Tree named projection at ${namedIndexPath} is invalid: ${validationSummary(validated.error)}`,
       );
     }
     const index = withConsumerAdmissionFloor(buildSkillIndex({

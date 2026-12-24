@@ -4,7 +4,7 @@
       "command": "node",
       "args": ["./mcp/skill-summon.mjs"],
       "cwd": ".",
-      "env_vars": ["SKILL_HEAVEN_ZERO_CUTS"]
+      "env_vars": ["SKILL_SOURCE", "TREE_URL", "TREE_NAMED_URL", "SKILL_HEAVEN_ZERO_CUTS"]
     }
   }
 }

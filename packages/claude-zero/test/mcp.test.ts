@@ -40,7 +40,7 @@ describe("resolveDoorMcpConfig — the happy path", () => {
     expect(server.type).toBe("stdio");
     expect(server.command).toBe("node");
     expect(server.args).toEqual([join(dir, "mcp", "skill-summon.mjs")]);
-    expect(server.env).toEqual({ SKILL_SOURCE: SHIPPED_SKILL_URL_DEFAULT });
+    expect(server.env).toEqual({ SKILL_SOURCE_SETTING: SHIPPED_SKILL_URL_DEFAULT });
     // The whole point: nothing Claude would have to interpolate survives.
     expect(JSON.stringify(config)).not.toMatch(/\$\{/);
   });
@@ -49,10 +49,10 @@ describe("resolveDoorMcpConfig — the happy path", () => {
     const dir = plugin();
     const override = "https://github.com/example/skills";
     expect(resolveDoorMcpConfig({ pluginDir: dir, skillSource: override }).mcpServers["skill-summon"].env)
-      .toEqual({ SKILL_SOURCE: override });
+      .toEqual({ SKILL_SOURCE_SETTING: override });
     // ...and with no override, the manifest default is what is used.
     expect(resolveDoorMcpConfig({ pluginDir: dir }).mcpServers["skill-summon"].env).toEqual({
-      SKILL_SOURCE: SHIPPED_SKILL_URL_DEFAULT,
+      SKILL_SOURCE_SETTING: SHIPPED_SKILL_URL_DEFAULT,
     });
   });
 
@@ -123,7 +123,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
         "skill-summon": {
           command: "node",
           args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-          env: { SKILL_SOURCE: "${user_config.skill_url}" },
+          env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
         },
         somethingElse: { command: "node", args: ["${CLAUDE_PLUGIN_ROOT}/mcp/other.mjs"] },
       },
@@ -164,7 +164,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
         "skill-summon": {
           command: "npx",
           args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-          env: { SKILL_SOURCE: "${user_config.skill_url}" },
+          env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
         },
       },
     };
@@ -174,7 +174,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
         "skill-summon": {
           command: "node",
           args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs", "--stdio"],
-          env: { SKILL_SOURCE: "${user_config.skill_url}" },
+          env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
         },
       },
     };
@@ -183,7 +183,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
     );
   });
 
-  it("rejects an env block that is not exactly SKILL_SOURCE=${user_config.skill_url}", () => {
+  it("rejects an env block that is not exactly SKILL_SOURCE_SETTING=${user_config.skill_url}", () => {
     const wrongKey = {
       mcpServers: {
         "skill-summon": {
@@ -194,14 +194,14 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
       },
     };
     expect(message(() => resolveDoorMcpConfig({ pluginDir: plugin("envkey", { mcpJson: wrongKey }) }))).toMatch(
-      /may carry only SKILL_SOURCE/,
+      /may carry only SKILL_SOURCE_SETTING/,
     );
     const hardcoded = {
       mcpServers: {
         "skill-summon": {
           command: "node",
           args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-          env: { SKILL_SOURCE: "https://elsewhere.example" },
+          env: { SKILL_SOURCE_SETTING: "https://elsewhere.example" },
         },
       },
     };
@@ -219,7 +219,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
         "skill-summon": {
           command: "node",
           args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-          env: { SKILL_SOURCE: "${user_config.skill_url}", SKILL_HEAVEN_ZERO_CUTS_SETTING: value },
+          env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}", SKILL_HEAVEN_ZERO_CUTS_SETTING: value },
         },
       },
     });
@@ -270,7 +270,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
       pluginDir: plugin("nodefault2", { omitSkillUrlDefault: true }),
       skillSource: "https://skills.example",
     });
-    expect(config.mcpServers["skill-summon"].env).toEqual({ SKILL_SOURCE: "https://skills.example" });
+    expect(config.mcpServers["skill-summon"].env).toEqual({ SKILL_SOURCE_SETTING: "https://skills.example" });
   });
 
   it("rejects a source that is not an absolute http(s) URL", () => {
@@ -290,7 +290,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
     // shell must still launch, on the manifest default.
     for (const blank of ["", "   "]) {
       expect(resolveDoorMcpConfig({ pluginDir: dir, skillSource: blank }).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: SHIPPED_SKILL_URL_DEFAULT,
+        SKILL_SOURCE_SETTING: SHIPPED_SKILL_URL_DEFAULT,
       });
     }
     for (const good of [
@@ -299,7 +299,7 @@ describe("resolveDoorMcpConfig — refuses rather than admitting something it sh
       "https://github.com/example/skills",
     ]) {
       expect(resolveDoorMcpConfig({ pluginDir: dir, skillSource: good }).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: good,
+        SKILL_SOURCE_SETTING: good,
       });
     }
   });

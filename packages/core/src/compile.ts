@@ -192,8 +192,9 @@ export const DOOR_MCP_CONFIG_PATH = "$SESSION/door-mcp.json";
  * against the mount so an admitted entry can only ever be that program. */
 export const DOOR_MCP_BUNDLE_RELATIVE = join("mcp", "skill-summon.mjs");
 
-/** The env key that carries the door server's summon source. */
-export const DOOR_MCP_SOURCE_ENV_KEY = "SKILL_SOURCE";
+/** The env key that carries the door server's summon source. It is the name the
+ * server reads first, for the same reason as DOOR_MCP_ZERO_CUTS_ENV_KEY (#378). */
+export const DOOR_MCP_SOURCE_ENV_KEY = "SKILL_SOURCE_SETTING";
 
 /** The env key that carries the configured zero cut to the door's server
  * (#123). Its value is closed to `all | temporary`, so admitting it cannot
@@ -234,12 +235,19 @@ export interface CompileInput {
   jsonOutput?: boolean; // force --output-format json (record mode)
   passthrough?: string[];
   homeDir?: string; // for config-dir credential copy; "$HOME" placeholder default
-  // product-floor only: the caller's own door plugin dir, mounted with
-  // --plugin-dir. Caller-supplied on purpose — core does not know, and must not
-  // assume, which package the door ships in (the package topology is
-  // deliberately open; V5-4). Omit it and product-floor still compiles: the
+  // product-floor only: the caller's own door plugin dir. Claude mounts it with
+  // --plugin-dir; Codex, Grok and agy (with isolateHome) get a copy in the session's
+  // own profile, where the program looks for installed plugins (#375).
+  // Caller-supplied on purpose — core does not know, and must not assume,
+  // which package the door ships in (the package topology is deliberately
+  // open; V5-4). Omit it and product-floor still compiles: the
   // route permits a door, mounting one is the door package's business.
   doorPluginDir?: string;
+  // Codex only, and required there with doorPluginDir: the marketplace name the copy is filed
+  // under. It has to be random for each session. Codex replaces an installed plugin with the
+  // one from a project's marketplace of the same name, so a name that a project can know
+  // lets that project's plugin in (#375).
+  doorPluginSource?: string;
   // product-floor on claude only: the door's OWN bundled summon MCP server,
   // already resolved by the door package into one explicit stdio declaration.
   //
@@ -428,6 +436,12 @@ export function compile(input: CompileInput): CompileResult {
       );
     }
     assertDoorMcpConfig(input.doorMcpConfig, input.doorPluginDir);
+  }
+  if (input.doorPluginDir && (harness === "hermes" || (harness === "agy" && !input.isolateHome))) {
+    throw new Error(
+      `doorPluginDir has no session-only route on ${harness}${harness === "agy" ? " without isolateHome" : ""}: ` +
+        "the plugin would have to be written into the person's own profile (P3)",
+    );
   }
   // M0 discipline: the doorful floor exists as a measured cell on claude (F7,
   // 2.1.216) and, as of WP2 (PROBE.md, pi 0.83.0, probed 2026-08-07), pi. No
@@ -742,7 +756,8 @@ function compileHermes(
   } else if (input.posture === "product-floor") {
     argv.push("--toolsets", skillsLessToolsets, "--ignore-user-config", "--ignore-rules");
     notes.push(
-      "Hermes 0.20.0 product floor: the verified terminal,web,file allowlist omits the skills toolset/index; --ignore-user-config --ignore-rules suppresses behavioral config and context files/memory while leaving plugins/MCP available as the door-capable control surface. Repeated authenticated probes answered successfully. No priced dose is claimed.",
+      "/summon is not in this session (#375, Hermes 1.0.8): Hermes has no way to load a plugin for one session, and --ignore-user-config, which keeps this rung clean, also turns off a Skill Heaven plugin you installed. Use plain `hermes` or --level native for it.",
+      "Hermes 0.20.0 product floor: the verified terminal,web,file allowlist omits the skills toolset/index; --ignore-user-config --ignore-rules suppresses behavioral config and context files/memory. Repeated authenticated probes answered successfully. No priced dose is claimed.",
     );
   } else if (input.posture === "curated") {
     env.HERMES_HOME = "$SESSION/hermes";
@@ -779,6 +794,16 @@ function compileHermes(
     execSupport: "exec",
   };
 }
+
+// Where the door's plugin goes in a session's own profile (#375).
+export const DOOR_PLUGIN_NAME = "skill-heaven";
+/** Codex keeps installed plugins at plugins/cache/<marketplace>/<plugin>/<version>; any version name
+ * works, and no marketplace entry is needed (probed on 0.179.0 and 0.181.0-alpha.10). */
+const codexDoorPluginPath = (source: string): string => `$SESSION/codex/plugins/cache/${source}/${DOOR_PLUGIN_NAME}/local`;
+export const GROK_DOOR_PLUGIN_PATH = "$SESSION/grok/plugins/skill-heaven";
+export const AGY_DOOR_PLUGIN_PATH = "$SESSION/.gemini/config/plugins/skill-heaven";
+/** The plugin's skills, which are its commands. */
+export const DOOR_PLUGIN_SKILLS = ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"] as const;
 
 // Codex 0.146.0 — config-home scoping plus a session-local exact-path disable
 // set. The older flag-only negative remains important: CODEX_HOME alone does
@@ -830,8 +855,30 @@ function compileCodex(
         fsPlan.push({ kind: "copyDir", from: skill.dir, to: `$SESSION/codex/skills/${skill.id}` });
       }
     }
+    if (input.doorPluginDir) {
+      if (!input.doorPluginSource) throw new Error("doorPluginDir on codex needs doorPluginSource, a name that is random for each session");
+      const pluginPath = codexDoorPluginPath(input.doorPluginSource);
+      fsPlan.push({ kind: "copyDir", from: input.doorPluginDir, to: pluginPath });
+      // Codex does not read `disable-model-invocation`. This is its own way to keep a skill
+      // typed-only, so that the model's skill list stays empty at zero.
+      for (const skill of DOOR_PLUGIN_SKILLS) {
+        fsPlan.push({
+          kind: "write",
+          path: `${pluginPath}/skills/${skill}/agents/openai.yaml`,
+          contents: "policy:\n  allow_implicit_invocation: false\n",
+        });
+      }
+      fsPlan.push({
+        kind: "write",
+        path: "$SESSION/codex/config.toml",
+        contents: `[plugins."${DOOR_PLUGIN_NAME}@${input.doorPluginSource}"]\nenabled = true\n`,
+      });
+      notes.push(
+        "codex door plugin (#375, codex-cli 0.179.0 and 0.181.0-alpha.10): a copy of the Skill Heaven plugin in the session's own CODEX_HOME adds $skill-heaven:summon, its four sibling commands and the skill-summon server for this session only. Its marketplace name is random for each session, so no project can replace it. Codex asks before the summon tool runs; `codex exec` cannot ask, so it cancels the call (see the README).",
+      );
+    }
     notes.push(
-      `codex-cli 0.146.0 live route: the launcher copies auth.json into session-scoped CODEX_HOME, materializes curated skills when requested, asks app-server skills/list for exact discovered SKILL.md paths, and writes a session-local skills.config disable entry for every non-readmitted path before spawning. The flag-only negative remains true; dynamic exact-path discovery is the WP14 license. ${input.posture === "product-floor" ? "Codex has no separate in-session door/plugin surface, so product-floor uses the same verified clean-room composition as floor." : "No shared ~/.codex state is mutated."}`,
+      `codex-cli 0.146.0 live route: the launcher copies auth.json into session-scoped CODEX_HOME, materializes curated skills when requested, asks app-server skills/list for exact discovered SKILL.md paths, and writes a session-local skills.config disable entry for every non-readmitted path before spawning. The flag-only negative remains true; dynamic exact-path discovery is the WP14 license. ${input.posture === "product-floor" ? "product-floor uses the same verified clean-room composition as floor, plus the door's own plugin when one is supplied." : "No shared ~/.codex state is mutated."}`,
     );
   }
 
@@ -906,7 +953,15 @@ function compileGrok(
       to: "$SESSION/grok/auth.json",
     });
 
-    fsPlan.push({ kind: "write", path: "$SESSION/grok/config.toml", contents: grokBaseConfig });
+    // A plugin in GROK_HOME/plugins is off until it is enabled by name (Grok 1.0.116).
+    const enabled = input.doorPluginDir ? `[plugins]\nenabled = ["${DOOR_PLUGIN_NAME}"]\n\n` : "";
+    if (input.doorPluginDir) {
+      fsPlan.push({ kind: "copyDir", from: input.doorPluginDir, to: GROK_DOOR_PLUGIN_PATH });
+      notes.push(
+        "grok door plugin (#375, Grok 1.0.116 and 1.0.119): a copy of the Skill Heaven plugin in the session's own GROK_HOME adds /summon, its four sibling commands and the skill-summon server for this session only. It is loaded instead of a copy installed for Claude Code, never beside it.",
+      );
+    }
+    fsPlan.push({ kind: "write", path: "$SESSION/grok/config.toml", contents: enabled + grokBaseConfig });
 
     argv = [...grokSkillFlags];
     if (input.posture === "curated") {
@@ -1023,6 +1078,12 @@ function compileAgy(
       );
     } else if (input.posture === "product-floor") {
       argv.push("--dangerously-skip-permissions");
+      if (input.doorPluginDir) {
+        fsPlan.push({ kind: "copyDir", from: input.doorPluginDir, to: AGY_DOOR_PLUGIN_PATH });
+        notes.push(
+          "agy door plugin (#375, agy 1.5.2): a copy of the Skill Heaven plugin in the session HOME, at the place `agy plugin install` uses. `agy plugin list` shows it there with 5 skills and 1 MCP server; no summon was run, because that needs a login.",
+        );
+      }
       notes.push(
         "agy product-floor route with isolateHome (WP14/M0, agy 1.2.13): session-scoped HOME isolates user skills and plugins while leaving native slash commands active. Note: on macOS this drops login keychain access.",
       );

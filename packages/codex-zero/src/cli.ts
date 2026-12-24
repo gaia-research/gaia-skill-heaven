@@ -14,8 +14,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
-import { LIVE_RUNGS, planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, PLUGIN_DIR, planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -64,6 +64,7 @@ function helpText(): string {
     "Usage: codex-zero [--level <level>] [options] [-- <codex args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
+    ...summonHelp(LIVE_RUNGS),
     ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
@@ -117,6 +118,8 @@ function* steps(argv: string[]): Steps<number> {
     return 2;
   }
 
+  if (posture === "product-floor" && !PLUGIN_DIR) process.stderr.write(`codex-zero: ${summonMissing(LIVE_RUNGS)}\n`);
+
   if (args.print) {
     // Dry run: show the plan without touching disk — no temp dir to leak. The
     // session dir stays core's own "$SESSION" placeholder so the printed
@@ -129,6 +132,7 @@ function* steps(argv: string[]): Steps<number> {
         model: args.model,
         sessionDir: "$SESSION",
         codexArgs: args.codexArgs,
+        doorPluginDir: PLUGIN_DIR,
       });
     } catch (e) {
       process.stderr.write(`codex-zero: ${(e as Error).message}\n`);
@@ -169,6 +173,7 @@ function* steps(argv: string[]): Steps<number> {
         model: args.model,
         sessionDir,
         codexArgs: args.codexArgs,
+        doorPluginDir: PLUGIN_DIR,
       });
       materialize(live.fsPlan, sessionDir);
       prepareCodexSession(live);

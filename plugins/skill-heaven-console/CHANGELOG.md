@@ -2,6 +2,16 @@
 
 All notable changes to the Claude Code Console plugin (`plugins/skill-heaven-console`) are recorded here.
 
+## [0.1.7] — 2026-12-24
+
+### Changed
+- Reports Skill Heaven 0.1.8 in its compatibility details. No change in behaviour.
+
+## [0.1.6] — 2026-12-24
+
+### Changed
+- Reports Skill Heaven 0.1.7 in its compatibility details. No change in behaviour.
+
 ## [0.1.5] — 2026-12-23
 
 ### Fixed

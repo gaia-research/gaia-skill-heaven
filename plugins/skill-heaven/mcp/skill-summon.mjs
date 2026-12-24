@@ -417,11 +417,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants8);
+          this.rhs = optimizeExpr(this.rhs, names, constants9);
         return this;
       }
       get names() {
@@ -438,10 +438,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants8);
+        this.rhs = optimizeExpr(this.rhs, names, constants9);
         return this;
       }
       get names() {
@@ -502,8 +502,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants8) {
-        this.code = optimizeExpr(this.code, names, constants8);
+      optimizeNames(names, constants9) {
+        this.code = optimizeExpr(this.code, names, constants9);
         return this;
       }
       get names() {
@@ -532,12 +532,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants8))
+          if (n.optimizeNames(names, constants9))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -590,12 +590,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         var _a;
-        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants8);
-        if (!(super.optimizeNames(names, constants8) || this.else))
+        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants9);
+        if (!(super.optimizeNames(names, constants9) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants8);
+        this.condition = optimizeExpr(this.condition, names, constants9);
         return this;
       }
       get names() {
@@ -618,10 +618,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants8) {
-        if (!super.optimizeNames(names, constants8))
+      optimizeNames(names, constants9) {
+        if (!super.optimizeNames(names, constants9))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants8);
+        this.iteration = optimizeExpr(this.iteration, names, constants9);
         return this;
       }
       get names() {
@@ -657,10 +657,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants8) {
-        if (!super.optimizeNames(names, constants8))
+      optimizeNames(names, constants9) {
+        if (!super.optimizeNames(names, constants9))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants8);
+        this.iterable = optimizeExpr(this.iterable, names, constants9);
         return this;
       }
       get names() {
@@ -702,11 +702,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants8) {
+      optimizeNames(names, constants9) {
         var _a, _b;
-        super.optimizeNames(names, constants8);
-        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants8);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants8);
+        super.optimizeNames(names, constants9);
+        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants9);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants9);
         return this;
       }
       get names() {
@@ -1007,7 +1007,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants8) {
+    function optimizeExpr(expr, names, constants9) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1022,14 +1022,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants8[n.str];
+        const c = constants9[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants8[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants9[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -19577,517 +19577,6 @@ function darwinAlias(value) {
   return value;
 }
 
-// packages/skill-summon/src/data/arbor-identity-source.ts
-var IDENTITY_RELATIVE_PATH = join3("plugins", "skill-heaven", "data", "arbor-identity.json");
-var cached2;
-function loadArborIdentityContext() {
-  cached2 ??= readIdentityFromDisk();
-  return cached2;
-}
-async function readArborIdentityFile(path14) {
-  const directory = dirname(path14);
-  try {
-    const bytes = await readConfinedFile(directory, path14);
-    const digest = createHash5("sha256").update(bytes).digest("hex");
-    let parsed;
-    try {
-      parsed = JSON.parse(bytes.toString("utf8"));
-    } catch (error2) {
-      return { context: null, problem: describe2(error2), sha256: digest };
-    }
-    try {
-      assertArborIdentityContext(parsed);
-    } catch (error2) {
-      return { context: null, problem: describe2(error2), sha256: digest };
-    }
-    return { context: parsed, problem: null, sha256: digest };
-  } catch (error2) {
-    const code = error2.code;
-    if (code === "ENOENT" || code === "ENOTDIR") return absent();
-    return { context: null, problem: describe2(error2), sha256: null };
-  }
-}
-async function readIdentityFromDisk() {
-  for (const candidate of candidatePaths()) {
-    const load = await readArborIdentityFile(candidate);
-    if (load.context !== null || load.problem !== null) return load;
-  }
-  return absent();
-}
-function candidatePaths() {
-  const configured = process.env.ARBOR_IDENTITY_PATH?.trim();
-  const here = dirname(fileURLToPath(import.meta.url));
-  const paths = configured ? [configured] : [];
-  paths.push(join3(here, "..", "data", "arbor-identity.json"));
-  let directory = here;
-  for (let depth = 0; depth < 8; depth++) {
-    paths.push(join3(directory, IDENTITY_RELATIVE_PATH));
-    const parent = dirname(directory);
-    if (parent === directory) break;
-    directory = parent;
-  }
-  return paths;
-}
-function absent() {
-  return { context: null, problem: null, sha256: null };
-}
-function describe2(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
-}
-
-// packages/skill-summon/src/data/fleet-source.ts
-import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
-import path5 from "node:path";
-
-// packages/skill-summon/src/summon/clone.ts
-import { execFile } from "node:child_process";
-import { mkdir as mkdir4, rm as rm4, stat } from "node:fs/promises";
-import path4 from "node:path";
-import { promisify } from "node:util";
-
-// packages/skill-summon/src/summon/timing.ts
-import { performance as performance2 } from "node:perf_hooks";
-function startTiming() {
-  return performance2.now();
-}
-function elapsedSeconds(startedAt) {
-  return Number(((performance2.now() - startedAt) / 1e3).toFixed(3));
-}
-
-// packages/skill-summon/src/summon/clone.ts
-var execFileAsync = promisify(execFile);
-var GIT_TIMEOUT_MS = 6e4;
-var COMMIT_SHA = /^[0-9a-f]{40}$/i;
-async function discardCachedRepo(cacheDir) {
-  await rm4(cacheDir, { recursive: true, force: true });
-}
-async function ensureCachedRepo(cacheDir, repoUrl, branch) {
-  const startedAt = startTiming();
-  const exists = await pathExists(cacheDir);
-  const validRepo = exists && await pathExists(path4.join(cacheDir, ".git"));
-  if (exists && !validRepo) {
-    await rm4(cacheDir, { recursive: true, force: true });
-  }
-  let warm;
-  if (!await pathExists(cacheDir)) {
-    await cloneRepo(repoUrl, branch, cacheDir);
-    warm = false;
-  } else if (branch && COMMIT_SHA.test(branch)) {
-    warm = await tryReuseCommitPinnedCache(cacheDir, branch);
-    if (!warm) {
-      await rm4(cacheDir, { recursive: true, force: true });
-      await cloneRepo(repoUrl, branch, cacheDir);
-    }
-  } else {
-    try {
-      await runGit(["pull"], cacheDir);
-      warm = true;
-    } catch {
-      await rm4(cacheDir, { recursive: true, force: true });
-      await cloneRepo(repoUrl, branch, cacheDir);
-      warm = false;
-    }
-  }
-  const commit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
-  return {
-    path: cacheDir,
-    cloneSeconds: elapsedSeconds(startedAt),
-    warm,
-    commit
-  };
-}
-async function resolveRemoteCommit(repoUrl, branch) {
-  if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
-  const refs = branch ? [`refs/heads/${branch}`, `refs/tags/${branch}^{}`, `refs/tags/${branch}`] : ["HEAD"];
-  const output = await gitOutput([
-    "ls-remote",
-    "--exit-code",
-    repoUrl,
-    ...refs
-  ]);
-  const lines2 = output.split("\n").filter(Boolean);
-  const preferred = branch ? lines2.find((line) => line.endsWith(`refs/heads/${branch}`)) ?? lines2.find((line) => line.endsWith(`refs/tags/${branch}^{}`)) ?? lines2[0] : lines2[0];
-  const commit = preferred?.split(/\s+/u)[0];
-  if (!commit)
-    throw new Error(`git ls-remote returned no commit for ${repoUrl}`);
-  return commit;
-}
-async function tryReuseCommitPinnedCache(cacheDir, commit) {
-  try {
-    const currentCommit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
-    if (currentCommit.toLowerCase() === commit.toLowerCase()) return true;
-    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir);
-    await runGit(["checkout", "--detach", "FETCH_HEAD"], cacheDir);
-    return true;
-  } catch {
-    return false;
-  }
-}
-async function cloneRepo(repoUrl, branch, dest) {
-  await mkdir4(path4.dirname(dest), { recursive: true });
-  if (branch && COMMIT_SHA.test(branch)) {
-    await mkdir4(dest, { recursive: true });
-    await runGit(["init"], dest);
-    await runGit(["remote", "add", "origin", repoUrl], dest);
-    await runGit(["fetch", "--depth", "1", "origin", branch], dest);
-    await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
-    return;
-  }
-  const args = ["clone", "--single-branch", "--depth", "1"];
-  if (branch) args.push("-b", branch);
-  args.push(repoUrl, dest);
-  await runGit(args);
-}
-async function runGit(args, cwd) {
-  await gitOutput(args, cwd);
-}
-async function gitOutput(args, cwd) {
-  try {
-    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
-      cwd,
-      timeout: GIT_TIMEOUT_MS
-    });
-    return stdout.trim();
-  } catch (error2) {
-    throw new Error(`git ${args.join(" ")} failed: ${errorMessage2(error2)}`);
-  }
-}
-async function pathExists(target) {
-  try {
-    await stat(target);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function errorMessage2(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
-}
-
-// packages/skill-summon/src/summon/giturl.ts
-var BLOB_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.*)/;
-var TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
-var REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
-function parseGithubUrl(url) {
-  let trimmed = url;
-  while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
-  const blobMatch = BLOB_URL.exec(trimmed);
-  if (blobMatch) {
-    const [, owner, repo, branch, filePath] = blobMatch;
-    const decodedPath = decodeGithubPath(filePath);
-    const subpath = decodedPath.endsWith(".md") ? dirname2(decodedPath) : decodedPath;
-    return {
-      repoUrl: `https://github.com/${owner}/${repo}.git`,
-      branch,
-      subpath
-    };
-  }
-  const treeMatch = TREE_URL.exec(trimmed);
-  if (treeMatch) {
-    const [, owner, repo, branch, rest] = treeMatch;
-    return {
-      repoUrl: `https://github.com/${owner}/${repo}.git`,
-      branch,
-      subpath: decodeGithubPath(rest.replace(/^\/+/, ""))
-    };
-  }
-  const repoMatch = REPO_URL.exec(trimmed);
-  if (repoMatch) {
-    const [, owner, repo] = repoMatch;
-    return {
-      repoUrl: `https://github.com/${owner}/${repo}.git`,
-      branch: null,
-      subpath: ""
-    };
-  }
-  return { repoUrl: trimmed, branch: null, subpath: "" };
-}
-function dirname2(filePath) {
-  const index = filePath.lastIndexOf("/");
-  return index === -1 ? "" : filePath.slice(0, index);
-}
-function decodeGithubPath(value) {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(value);
-  } catch (error2) {
-    throw new Error(`GitHub URL contains an invalid encoded path: ${errorMessage3(error2)}`);
-  }
-  if (decoded.includes("\0") || decoded.startsWith("/") || decoded.startsWith("\\")) {
-    throw new Error(`GitHub URL contains an absolute subpath: ${value}`);
-  }
-  let depth = 0;
-  for (const segment of decoded.split(/[\\/]/u)) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      if (depth === 0) throw new Error(`GitHub URL subpath escapes the repository: ${value}`);
-      depth--;
-    } else {
-      depth++;
-    }
-  }
-  return decoded;
-}
-function errorMessage3(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
-}
-
-// packages/skill-summon/src/data/fleet-source.ts
-var MAX_DISCOVERY_DEPTH = 8;
-var MAX_DISCOVERED_SKILLS = 1e3;
-var MAX_SKILL_MD_BYTES = 1e6;
-var SKIP_DIRECTORIES = /* @__PURE__ */ new Set([".git", "node_modules", "vendor", "dist", "build"]);
-var GithubFleetSource = class {
-  #sourceUrl;
-  #checkout;
-  #now;
-  constructor(sourceUrl, options = {}) {
-    this.#sourceUrl = sourceUrl;
-    this.#checkout = options.checkout ?? checkoutGithubFleet;
-    this.#now = options.now ?? (() => /* @__PURE__ */ new Date());
-  }
-  async load() {
-    const checkout = await this.#checkout(this.#sourceUrl);
-    try {
-      const skills = await discoverFleetSkills(checkout);
-      if (skills.length === 0) {
-        throw new Error(
-          `GitHub fleet ${this.#sourceUrl} contains no discoverable SKILL.md files within depth ${MAX_DISCOVERY_DEPTH}.`
-        );
-      }
-      const generatedAt = this.#now().toISOString();
-      return {
-        generic: { generatedAt, skills: [] },
-        named: { generatedAt, buckets: { fleet: skills } },
-        source: {
-          kind: "fleet",
-          rootUrl: this.#sourceUrl,
-          genericUrl: this.#sourceUrl,
-          namedUrl: this.#sourceUrl,
-          commit: checkout.commit,
-          fetchedAt: generatedAt
-        }
-      };
-    } finally {
-      await checkout.cleanup();
-    }
-  }
-};
-async function checkoutGithubFleet(sourceUrl) {
-  const parsed = parseGithubUrl(sourceUrl.replace(/\.git\/?$/u, ""));
-  if (!/^https:\/\/github\.com\//u.test(sourceUrl) || !parsed.repoUrl.endsWith(".git")) {
-    throw new Error(`Skill fleet source must be a GitHub repository URL, got: ${sourceUrl}`);
-  }
-  const root = await mkdtemp2(path5.join(tmpdir2(), "skill-summon-fleet-"));
-  const repoPath = path5.join(root, "repo");
-  try {
-    const clone2 = await ensureCachedRepo(repoPath, parsed.repoUrl, parsed.branch);
-    const scanRoot = path5.resolve(clone2.path, parsed.subpath);
-    await assertConfinedPath(clone2.path, scanRoot, "Fleet subpath");
-    const scanStat = await lstat4(scanRoot);
-    if (scanStat.isSymbolicLink() || !scanStat.isDirectory()) {
-      throw new Error(`Fleet path is not a real directory: ${parsed.subpath}`);
-    }
-    const webUrl = parsed.repoUrl.replace(/\.git$/u, "");
-    const contributor = new URL(webUrl).pathname.split("/").filter(Boolean)[0] ?? "fleet";
-    return {
-      path: scanRoot,
-      repoUrl: parsed.repoUrl,
-      webUrl,
-      commit: clone2.commit,
-      contributor,
-      cleanup: async () => {
-        await discardCachedRepo(repoPath);
-        await rm5(root, { recursive: true, force: true });
-      }
-    };
-  } catch (error2) {
-    await rm5(root, { recursive: true, force: true });
-    throw error2;
-  }
-}
-async function discoverFleetSkills(checkout) {
-  const discovered = [];
-  async function walk(directory, depth) {
-    if (depth > MAX_DISCOVERY_DEPTH || discovered.length >= MAX_DISCOVERED_SKILLS) return;
-    const entries = (await readdir2(directory, { withFileTypes: true })).sort(
-      (a, b) => a.name.localeCompare(b.name)
-    );
-    const skillFile = entries.find((entry) => entry.name === "SKILL.md" && entry.isFile());
-    if (skillFile) {
-      const skillPath = path5.join(directory, skillFile.name);
-      const skillStat = await stat2(skillPath);
-      if (skillStat.size > MAX_SKILL_MD_BYTES) {
-        throw new Error(`Fleet SKILL.md exceeds ${MAX_SKILL_MD_BYTES} bytes: ${skillPath}`);
-      }
-      const source = await readFile2(skillPath, "utf8");
-      const legacyFrontmatter = readSkillFrontmatter(source);
-      const verifiedFrontmatter = readVerifiedSkillFrontmatter(source);
-      const relativeDirectory = path5.relative(checkout.path, directory).split(path5.sep).join("/");
-      const fallbackName = path5.basename(directory);
-      const name = legacyFrontmatter.name || fallbackName;
-      const idPath = relativeDirectory || fallbackName;
-      const skillMdPath = relativeDirectory ? `${relativeDirectory}/SKILL.md` : "SKILL.md";
-      const sourceUrl = `${checkout.webUrl}/blob/${checkout.commit}/${encodeGithubPath(skillMdPath)}`;
-      const humanLed = legacyFrontmatter["disable-model-invocation"] === "true";
-      discovered.push({
-        id: `${checkout.contributor}/${slug(idPath)}`,
-        name,
-        contributor: checkout.contributor,
-        invocation: humanLed ? "human" : "model",
-        origin: "fleet",
-        status: "fleet",
-        description: legacyFrontmatter.description || `Skill from ${checkout.webUrl} at ${skillMdPath}.`,
-        ...verifiedFrontmatter ? { frontmatter: verifiedFrontmatter } : {},
-        catalogRef: slug(name),
-        tags: [.../* @__PURE__ */ new Set([...words(name), ...words(relativeDirectory)])],
-        links: { github: sourceUrl },
-        evidence: []
-      });
-      return;
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || SKIP_DIRECTORIES.has(entry.name)) continue;
-      await walk(path5.join(directory, entry.name), depth + 1);
-      if (discovered.length >= MAX_DISCOVERED_SKILLS) break;
-    }
-  }
-  await walk(checkout.path, 0);
-  if (discovered.length >= MAX_DISCOVERED_SKILLS) {
-    throw new Error(`GitHub fleet exceeds the ${MAX_DISCOVERED_SKILLS}-skill discovery limit.`);
-  }
-  return discovered;
-}
-function readSkillFrontmatter(source) {
-  const lines2 = source.split(/\r?\n/u);
-  if (lines2[0]?.trim() !== "---") return {};
-  const out = {};
-  let key;
-  let values = [];
-  const flush = () => {
-    if (key) out[key] = values.join(" ").replace(/\s+/gu, " ").trim();
-    key = void 0;
-    values = [];
-  };
-  for (let index = 1; index < lines2.length; index++) {
-    const line = lines2[index] ?? "";
-    if (line.trim() === "---") break;
-    const match = /^([A-Za-z_][\w-]*):(.*)$/u.exec(line);
-    if (match) {
-      flush();
-      key = match[1];
-      const value = (match[2] ?? "").trim();
-      values = [">-", ">", "|", "|-"].includes(value) ? [] : [stripQuotes(value)];
-    } else if (key && /^\s+\S/u.test(line)) {
-      values.push(line.trim());
-    } else if (!(key && line.trim() === "")) {
-      flush();
-    }
-  }
-  flush();
-  return out;
-}
-function readVerifiedSkillFrontmatter(source) {
-  const lines2 = source.split(/\r?\n/u);
-  if (lines2[0] !== "---") return void 0;
-  const unsupported = /* @__PURE__ */ Symbol("unsupported-yaml-scalar");
-  const parseScalar = (value) => {
-    if (/["'{}\[\]\\|>&*!#%@`]/u.test(value) || value.includes(":") || /^[-?:](?:\s|$)/u.test(value)) {
-      return unsupported;
-    }
-    if (/^(?:true|True|TRUE|false|False|FALSE)$/u.test(value)) {
-      return value.toLocaleLowerCase("en-US") === "true";
-    }
-    if (/^(?:null|Null|NULL|~)$/u.test(value)) return null;
-    if (/^(?:yes|no|on|off|y|n)$/iu.test(value)) return unsupported;
-    if (/^[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(value)) {
-      const number3 = Number(value);
-      return Number.isFinite(number3) && !Object.is(number3, -0) && (!Number.isInteger(number3) || Number.isSafeInteger(number3)) ? number3 : unsupported;
-    }
-    if (/^[+-]?(?:[0-9]|\.)/u.test(value)) return unsupported;
-    return value;
-  };
-  const result = /* @__PURE__ */ Object.create(null);
-  const keys = /* @__PURE__ */ new Set();
-  let closed = false;
-  for (let index = 1; index < lines2.length; index++) {
-    const line = lines2[index] ?? "";
-    if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(line)) {
-      return void 0;
-    }
-    if (line === "---") {
-      closed = true;
-      break;
-    }
-    if (isAsciiBlankLine(line)) continue;
-    const colon = line.indexOf(":");
-    if (colon <= 0) return void 0;
-    const key = line.slice(0, colon);
-    if (!/^[A-Za-z_][\w-]*$/u.test(key) || isAmbiguousYamlKey(key) || keys.has(key)) {
-      return void 0;
-    }
-    const rawValue = line.slice(colon + 1);
-    if (rawValue.includes("	") || rawValue !== "" && rawValue.charCodeAt(0) !== 32) {
-      return void 0;
-    }
-    const value = trimAsciiSpaces(rawValue);
-    const parsed = value === "" ? null : parseScalar(value);
-    if (parsed === unsupported) return void 0;
-    keys.add(key);
-    result[key] = parsed;
-  }
-  return closed ? result : void 0;
-}
-function isAmbiguousYamlKey(value) {
-  return /^(?:true|True|TRUE|false|False|FALSE|null|Null|NULL|~|yes|no|on|off|y|n)$/iu.test(
-    value
-  );
-}
-function isAsciiBlankLine(value) {
-  if (value === "") return true;
-  for (let index = 0; index < value.length; index++) {
-    if (value.charCodeAt(index) !== 32) return false;
-  }
-  return true;
-}
-function trimAsciiSpaces(value) {
-  let start = 0;
-  while (start < value.length && value.charCodeAt(start) === 32) start++;
-  let end = value.length;
-  while (end > start && value.charCodeAt(end - 1) === 32) end--;
-  return value.slice(start, end);
-}
-function stripQuotes(value) {
-  if (value.length >= 2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'"))) {
-    return value.slice(1, -1);
-  }
-  return value;
-}
-function words(value) {
-  return value.toLocaleLowerCase("en-US").split(/[^a-z0-9]+/u).filter(Boolean);
-}
-function slug(value) {
-  return words(value).join("-") || "skill";
-}
-function encodeGithubPath(value) {
-  return value.split("/").map(encodeURIComponent).join("/");
-}
-
-// packages/skill-summon/src/data/local-source.ts
-import { lstat as lstat5, readdir as readdir3 } from "node:fs/promises";
-import { homedir as homedir2 } from "node:os";
-import path6 from "node:path";
-import { fileURLToPath as fileURLToPath2, pathToFileURL } from "node:url";
-
-// packages/skill-summon/src/data/consumer-floor.ts
-function withConsumerAdmissionFloor(index) {
-  const stats = { ...index.stats };
-  delete stats.floor;
-  delete stats.floorCalibration;
-  return { ...index, stats };
-}
-
 // node_modules/zod/v3/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -24206,6 +23695,548 @@ var namedRegistrySchema = external_exports.object({
   buckets: external_exports.record(external_exports.array(namedSkillSchema)),
   awaitingClassification: external_exports.array(namedSkillSchema).optional()
 }).passthrough();
+function visible(text) {
+  return text.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (found) => Array.from({ length: found.length }, (_, i) => `\\u${found.charCodeAt(i).toString(16).padStart(4, "0")}`).join("")
+  );
+}
+function jsonProblem(error2) {
+  return visible(error2 instanceof Error ? error2.message : String(error2));
+}
+function validationSummary(error2, shown = 3) {
+  const short3 = (text, most) => text.length > most ? `${text.slice(0, most)}\u2026` : text;
+  const quoted = (text) => visible(JSON.stringify(text));
+  const first = error2.issues.slice(0, shown).map(({ path: path14, message }) => `${quoted(path14.map((part) => short3(String(part), 60)).join("."))}: ${quoted(short3(message, 200))}`);
+  const more = error2.issues.length - first.length;
+  return first.join("; ") + (more > 0 ? `; and ${more} more` : "");
+}
+
+// packages/skill-summon/src/data/arbor-identity-source.ts
+var IDENTITY_RELATIVE_PATH = join3("plugins", "skill-heaven", "data", "arbor-identity.json");
+var cached2;
+function loadArborIdentityContext() {
+  cached2 ??= readIdentityFromDisk();
+  return cached2;
+}
+async function readArborIdentityFile(path14) {
+  const directory = dirname(path14);
+  try {
+    const bytes = await readConfinedFile(directory, path14);
+    const digest = createHash5("sha256").update(bytes).digest("hex");
+    let parsed;
+    try {
+      parsed = JSON.parse(bytes.toString("utf8"));
+    } catch (error2) {
+      return { context: null, problem: jsonProblem(error2), sha256: digest };
+    }
+    try {
+      assertArborIdentityContext(parsed);
+    } catch (error2) {
+      return { context: null, problem: describe2(error2), sha256: digest };
+    }
+    return { context: parsed, problem: null, sha256: digest };
+  } catch (error2) {
+    const code = error2.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return absent();
+    return { context: null, problem: describe2(error2), sha256: null };
+  }
+}
+async function readIdentityFromDisk() {
+  for (const candidate of candidatePaths()) {
+    const load = await readArborIdentityFile(candidate);
+    if (load.context !== null || load.problem !== null) return load;
+  }
+  return absent();
+}
+function candidatePaths() {
+  const configured = process.env.ARBOR_IDENTITY_PATH?.trim();
+  const here = dirname(fileURLToPath(import.meta.url));
+  const paths = configured ? [configured] : [];
+  paths.push(join3(here, "..", "data", "arbor-identity.json"));
+  let directory = here;
+  for (let depth = 0; depth < 8; depth++) {
+    paths.push(join3(directory, IDENTITY_RELATIVE_PATH));
+    const parent = dirname(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return paths;
+}
+function absent() {
+  return { context: null, problem: null, sha256: null };
+}
+function describe2(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// packages/skill-summon/src/data/fleet-source.ts
+import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
+import path5 from "node:path";
+
+// packages/skill-summon/src/summon/clone.ts
+import { execFile } from "node:child_process";
+import { constants as constants6 } from "node:fs";
+import { access, mkdir as mkdir4, rm as rm4, stat } from "node:fs/promises";
+import path4 from "node:path";
+import { promisify } from "node:util";
+
+// packages/skill-summon/src/summon/timing.ts
+import { performance as performance2 } from "node:perf_hooks";
+function startTiming() {
+  return performance2.now();
+}
+function elapsedSeconds(startedAt) {
+  return Number(((performance2.now() - startedAt) / 1e3).toFixed(3));
+}
+
+// packages/skill-summon/src/summon/clone.ts
+var execFileAsync = promisify(execFile);
+var GIT_TIMEOUT_MS = 6e4;
+var COMMIT_SHA = /^[0-9a-f]{40}$/i;
+async function discardCachedRepo(cacheDir) {
+  await rm4(cacheDir, { recursive: true, force: true });
+}
+async function ensureCachedRepo(cacheDir, repoUrl, branch) {
+  const startedAt = startTiming();
+  const exists = await pathExists(cacheDir);
+  const validRepo = exists && await pathExists(path4.join(cacheDir, ".git"));
+  if (exists && !validRepo) {
+    await rm4(cacheDir, { recursive: true, force: true });
+  }
+  let warm;
+  if (!await pathExists(cacheDir)) {
+    await cloneRepo(repoUrl, branch, cacheDir);
+    warm = false;
+  } else if (branch && COMMIT_SHA.test(branch)) {
+    warm = await tryReuseCommitPinnedCache(cacheDir, branch);
+    if (!warm) {
+      await rm4(cacheDir, { recursive: true, force: true });
+      await cloneRepo(repoUrl, branch, cacheDir);
+    }
+  } else {
+    try {
+      await runGit(["pull"], cacheDir);
+      warm = true;
+    } catch {
+      await rm4(cacheDir, { recursive: true, force: true });
+      await cloneRepo(repoUrl, branch, cacheDir);
+      warm = false;
+    }
+  }
+  const commit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
+  return {
+    path: cacheDir,
+    cloneSeconds: elapsedSeconds(startedAt),
+    warm,
+    commit
+  };
+}
+async function resolveRemoteCommit(repoUrl, branch) {
+  if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
+  const refs = branch ? [`refs/heads/${branch}`, `refs/tags/${branch}^{}`, `refs/tags/${branch}`] : ["HEAD"];
+  const output = await gitOutput([
+    "ls-remote",
+    "--exit-code",
+    repoUrl,
+    ...refs
+  ]);
+  const lines2 = output.split("\n").filter(Boolean);
+  const preferred = branch ? lines2.find((line) => line.endsWith(`refs/heads/${branch}`)) ?? lines2.find((line) => line.endsWith(`refs/tags/${branch}^{}`)) ?? lines2[0] : lines2[0];
+  const commit = preferred?.split(/\s+/u)[0];
+  if (!commit)
+    throw new Error(`git ls-remote returned no commit for ${repoUrl}`);
+  return commit;
+}
+async function tryReuseCommitPinnedCache(cacheDir, commit) {
+  try {
+    const currentCommit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
+    if (currentCommit.toLowerCase() === commit.toLowerCase()) return true;
+    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir);
+    await runGit(["checkout", "--detach", "FETCH_HEAD"], cacheDir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function cloneRepo(repoUrl, branch, dest) {
+  await mkdir4(path4.dirname(dest), { recursive: true });
+  if (branch && COMMIT_SHA.test(branch)) {
+    await mkdir4(dest, { recursive: true });
+    await runGit(["init"], dest);
+    await runGit(["remote", "add", "origin", repoUrl], dest);
+    await runGit(["fetch", "--depth", "1", "origin", branch], dest);
+    await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
+    return;
+  }
+  const args = ["clone", "--single-branch", "--depth", "1"];
+  if (branch) args.push("-b", branch);
+  args.push(repoUrl, dest);
+  await runGit(args);
+}
+async function gitProgram(searchPath = process.env.PATH || (process.platform === "win32" ? "" : "/usr/bin:/bin")) {
+  const name = process.platform === "win32" ? "git.exe" : "git";
+  for (const entry of searchPath.split(path4.delimiter)) {
+    const dir = entry.replace(/^"(.*)"$/u, "$1");
+    if (!path4.isAbsolute(dir)) continue;
+    const candidate = path4.join(dir, name);
+    try {
+      await access(candidate, constants6.X_OK);
+      if ((await stat(candidate)).isFile()) return candidate;
+    } catch {
+    }
+  }
+  throw new Error("git was not found on PATH.");
+}
+async function runGit(args, cwd) {
+  await gitOutput(args, cwd);
+}
+async function gitOutput(args, cwd) {
+  try {
+    const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
+      cwd,
+      timeout: GIT_TIMEOUT_MS
+    });
+    return stdout.trim();
+  } catch (error2) {
+    throw new Error(`git ${args.join(" ")} failed: ${errorMessage2(error2)}`);
+  }
+}
+async function pathExists(target) {
+  try {
+    await stat(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function errorMessage2(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// packages/skill-summon/src/summon/giturl.ts
+var BLOB_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.*)/;
+var TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
+var REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
+function parseGithubUrl(url) {
+  let trimmed = url;
+  while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
+  const blobMatch = BLOB_URL.exec(trimmed);
+  if (blobMatch) {
+    const [, owner, repo, branch, filePath] = blobMatch;
+    const decodedPath = decodeGithubPath(filePath);
+    const subpath = decodedPath.endsWith(".md") ? dirname2(decodedPath) : decodedPath;
+    return {
+      repoUrl: `https://github.com/${owner}/${repo}.git`,
+      branch,
+      subpath
+    };
+  }
+  const treeMatch = TREE_URL.exec(trimmed);
+  if (treeMatch) {
+    const [, owner, repo, branch, rest] = treeMatch;
+    return {
+      repoUrl: `https://github.com/${owner}/${repo}.git`,
+      branch,
+      subpath: decodeGithubPath(rest.replace(/^\/+/, ""))
+    };
+  }
+  const repoMatch = REPO_URL.exec(trimmed);
+  if (repoMatch) {
+    const [, owner, repo] = repoMatch;
+    return {
+      repoUrl: `https://github.com/${owner}/${repo}.git`,
+      branch: null,
+      subpath: ""
+    };
+  }
+  return { repoUrl: trimmed, branch: null, subpath: "" };
+}
+function dirname2(filePath) {
+  const index = filePath.lastIndexOf("/");
+  return index === -1 ? "" : filePath.slice(0, index);
+}
+function decodeGithubPath(value) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch (error2) {
+    throw new Error(`GitHub URL contains an invalid encoded path: ${errorMessage3(error2)}`);
+  }
+  if (decoded.includes("\0") || decoded.startsWith("/") || decoded.startsWith("\\")) {
+    throw new Error(`GitHub URL contains an absolute subpath: ${value}`);
+  }
+  let depth = 0;
+  for (const segment of decoded.split(/[\\/]/u)) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (depth === 0) throw new Error(`GitHub URL subpath escapes the repository: ${value}`);
+      depth--;
+    } else {
+      depth++;
+    }
+  }
+  return decoded;
+}
+function errorMessage3(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// packages/skill-summon/src/data/fleet-source.ts
+var MAX_DISCOVERY_DEPTH = 8;
+var MAX_DISCOVERED_SKILLS = 1e3;
+var MAX_SKILL_MD_BYTES = 1e6;
+var SKIP_DIRECTORIES = /* @__PURE__ */ new Set([".git", "node_modules", "vendor", "dist", "build"]);
+var GithubFleetSource = class {
+  #sourceUrl;
+  #checkout;
+  #now;
+  constructor(sourceUrl, options = {}) {
+    this.#sourceUrl = sourceUrl;
+    this.#checkout = options.checkout ?? checkoutGithubFleet;
+    this.#now = options.now ?? (() => /* @__PURE__ */ new Date());
+  }
+  async load() {
+    const checkout = await this.#checkout(this.#sourceUrl);
+    try {
+      const skills = await discoverFleetSkills(checkout);
+      if (skills.length === 0) {
+        throw new Error(
+          `GitHub fleet ${this.#sourceUrl} contains no discoverable SKILL.md files within depth ${MAX_DISCOVERY_DEPTH}.`
+        );
+      }
+      const generatedAt = this.#now().toISOString();
+      return {
+        generic: { generatedAt, skills: [] },
+        named: { generatedAt, buckets: { fleet: skills } },
+        source: {
+          kind: "fleet",
+          rootUrl: this.#sourceUrl,
+          genericUrl: this.#sourceUrl,
+          namedUrl: this.#sourceUrl,
+          commit: checkout.commit,
+          fetchedAt: generatedAt
+        }
+      };
+    } finally {
+      await checkout.cleanup();
+    }
+  }
+};
+async function checkoutGithubFleet(sourceUrl) {
+  const parsed = parseGithubUrl(sourceUrl.replace(/\.git\/?$/u, ""));
+  if (!/^https:\/\/github\.com\//u.test(sourceUrl) || !parsed.repoUrl.endsWith(".git")) {
+    throw new Error(`Skill fleet source must be a GitHub repository URL, got: ${sourceUrl}`);
+  }
+  const root = await mkdtemp2(path5.join(tmpdir2(), "skill-summon-fleet-"));
+  const repoPath = path5.join(root, "repo");
+  try {
+    const clone2 = await ensureCachedRepo(repoPath, parsed.repoUrl, parsed.branch);
+    const scanRoot = path5.resolve(clone2.path, parsed.subpath);
+    await assertConfinedPath(clone2.path, scanRoot, "Fleet subpath");
+    const scanStat = await lstat4(scanRoot);
+    if (scanStat.isSymbolicLink() || !scanStat.isDirectory()) {
+      throw new Error(`Fleet path is not a real directory: ${parsed.subpath}`);
+    }
+    const webUrl = parsed.repoUrl.replace(/\.git$/u, "");
+    const contributor = new URL(webUrl).pathname.split("/").filter(Boolean)[0] ?? "fleet";
+    return {
+      path: scanRoot,
+      repoUrl: parsed.repoUrl,
+      webUrl,
+      commit: clone2.commit,
+      contributor,
+      cleanup: async () => {
+        await discardCachedRepo(repoPath);
+        await rm5(root, { recursive: true, force: true });
+      }
+    };
+  } catch (error2) {
+    await rm5(root, { recursive: true, force: true });
+    throw error2;
+  }
+}
+async function discoverFleetSkills(checkout) {
+  const discovered = [];
+  async function walk(directory, depth) {
+    if (depth > MAX_DISCOVERY_DEPTH || discovered.length >= MAX_DISCOVERED_SKILLS) return;
+    const entries = (await readdir2(directory, { withFileTypes: true })).sort(
+      (a, b) => a.name.localeCompare(b.name)
+    );
+    const skillFile = entries.find((entry) => entry.name === "SKILL.md" && entry.isFile());
+    if (skillFile) {
+      const skillPath = path5.join(directory, skillFile.name);
+      const skillStat = await stat2(skillPath);
+      if (skillStat.size > MAX_SKILL_MD_BYTES) {
+        throw new Error(`Fleet SKILL.md exceeds ${MAX_SKILL_MD_BYTES} bytes: ${skillPath}`);
+      }
+      const source = await readFile2(skillPath, "utf8");
+      const legacyFrontmatter = readSkillFrontmatter(source);
+      const verifiedFrontmatter = readVerifiedSkillFrontmatter(source);
+      const relativeDirectory = path5.relative(checkout.path, directory).split(path5.sep).join("/");
+      const fallbackName = path5.basename(directory);
+      const name = legacyFrontmatter.name || fallbackName;
+      const idPath = relativeDirectory || fallbackName;
+      const skillMdPath = relativeDirectory ? `${relativeDirectory}/SKILL.md` : "SKILL.md";
+      const sourceUrl = `${checkout.webUrl}/blob/${checkout.commit}/${encodeGithubPath(skillMdPath)}`;
+      const humanLed = legacyFrontmatter["disable-model-invocation"] === "true";
+      discovered.push({
+        id: `${checkout.contributor}/${slug(idPath)}`,
+        name,
+        contributor: checkout.contributor,
+        invocation: humanLed ? "human" : "model",
+        origin: "fleet",
+        status: "fleet",
+        description: legacyFrontmatter.description || `Skill from ${checkout.webUrl} at ${skillMdPath}.`,
+        ...verifiedFrontmatter ? { frontmatter: verifiedFrontmatter } : {},
+        catalogRef: slug(name),
+        tags: [.../* @__PURE__ */ new Set([...words(name), ...words(relativeDirectory)])],
+        links: { github: sourceUrl },
+        evidence: []
+      });
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || SKIP_DIRECTORIES.has(entry.name)) continue;
+      await walk(path5.join(directory, entry.name), depth + 1);
+      if (discovered.length >= MAX_DISCOVERED_SKILLS) break;
+    }
+  }
+  await walk(checkout.path, 0);
+  if (discovered.length >= MAX_DISCOVERED_SKILLS) {
+    throw new Error(`GitHub fleet exceeds the ${MAX_DISCOVERED_SKILLS}-skill discovery limit.`);
+  }
+  return discovered;
+}
+function readSkillFrontmatter(source) {
+  const lines2 = source.split(/\r?\n/u);
+  if (lines2[0]?.trim() !== "---") return {};
+  const out = {};
+  let key;
+  let values = [];
+  const flush = () => {
+    if (key) out[key] = values.join(" ").replace(/\s+/gu, " ").trim();
+    key = void 0;
+    values = [];
+  };
+  for (let index = 1; index < lines2.length; index++) {
+    const line = lines2[index] ?? "";
+    if (line.trim() === "---") break;
+    const match = /^([A-Za-z_][\w-]*):(.*)$/u.exec(line);
+    if (match) {
+      flush();
+      key = match[1];
+      const value = (match[2] ?? "").trim();
+      values = [">-", ">", "|", "|-"].includes(value) ? [] : [stripQuotes(value)];
+    } else if (key && /^\s+\S/u.test(line)) {
+      values.push(line.trim());
+    } else if (!(key && line.trim() === "")) {
+      flush();
+    }
+  }
+  flush();
+  return out;
+}
+function readVerifiedSkillFrontmatter(source) {
+  const lines2 = source.split(/\r?\n/u);
+  if (lines2[0] !== "---") return void 0;
+  const unsupported = /* @__PURE__ */ Symbol("unsupported-yaml-scalar");
+  const parseScalar = (value) => {
+    if (/["'{}\[\]\\|>&*!#%@`]/u.test(value) || value.includes(":") || /^[-?:](?:\s|$)/u.test(value)) {
+      return unsupported;
+    }
+    if (/^(?:true|True|TRUE|false|False|FALSE)$/u.test(value)) {
+      return value.toLocaleLowerCase("en-US") === "true";
+    }
+    if (/^(?:null|Null|NULL|~)$/u.test(value)) return null;
+    if (/^(?:yes|no|on|off|y|n)$/iu.test(value)) return unsupported;
+    if (/^[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(value)) {
+      const number3 = Number(value);
+      return Number.isFinite(number3) && !Object.is(number3, -0) && (!Number.isInteger(number3) || Number.isSafeInteger(number3)) ? number3 : unsupported;
+    }
+    if (/^[+-]?(?:[0-9]|\.)/u.test(value)) return unsupported;
+    return value;
+  };
+  const result = /* @__PURE__ */ Object.create(null);
+  const keys = /* @__PURE__ */ new Set();
+  let closed = false;
+  for (let index = 1; index < lines2.length; index++) {
+    const line = lines2[index] ?? "";
+    if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(line)) {
+      return void 0;
+    }
+    if (line === "---") {
+      closed = true;
+      break;
+    }
+    if (isAsciiBlankLine(line)) continue;
+    const colon = line.indexOf(":");
+    if (colon <= 0) return void 0;
+    const key = line.slice(0, colon);
+    if (!/^[A-Za-z_][\w-]*$/u.test(key) || isAmbiguousYamlKey(key) || keys.has(key)) {
+      return void 0;
+    }
+    const rawValue = line.slice(colon + 1);
+    if (rawValue.includes("	") || rawValue !== "" && rawValue.charCodeAt(0) !== 32) {
+      return void 0;
+    }
+    const value = trimAsciiSpaces(rawValue);
+    const parsed = value === "" ? null : parseScalar(value);
+    if (parsed === unsupported) return void 0;
+    keys.add(key);
+    result[key] = parsed;
+  }
+  return closed ? result : void 0;
+}
+function isAmbiguousYamlKey(value) {
+  return /^(?:true|True|TRUE|false|False|FALSE|null|Null|NULL|~|yes|no|on|off|y|n)$/iu.test(
+    value
+  );
+}
+function isAsciiBlankLine(value) {
+  if (value === "") return true;
+  for (let index = 0; index < value.length; index++) {
+    if (value.charCodeAt(index) !== 32) return false;
+  }
+  return true;
+}
+function trimAsciiSpaces(value) {
+  let start = 0;
+  while (start < value.length && value.charCodeAt(start) === 32) start++;
+  let end = value.length;
+  while (end > start && value.charCodeAt(end - 1) === 32) end--;
+  return value.slice(start, end);
+}
+function stripQuotes(value) {
+  if (value.length >= 2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'"))) {
+    return value.slice(1, -1);
+  }
+  return value;
+}
+function words(value) {
+  return value.toLocaleLowerCase("en-US").split(/[^a-z0-9]+/u).filter(Boolean);
+}
+function slug(value) {
+  return words(value).join("-") || "skill";
+}
+function encodeGithubPath(value) {
+  return value.split("/").map(encodeURIComponent).join("/");
+}
+
+// packages/skill-summon/src/data/local-source.ts
+import { lstat as lstat5, readdir as readdir3 } from "node:fs/promises";
+import { homedir as homedir2 } from "node:os";
+import path6 from "node:path";
+import { fileURLToPath as fileURLToPath2, pathToFileURL } from "node:url";
+
+// packages/skill-summon/src/data/consumer-floor.ts
+function withConsumerAdmissionFloor(index) {
+  const stats = { ...index.stats };
+  delete stats.floor;
+  delete stats.floorCalibration;
+  return { ...index, stats };
+}
 
 // packages/skill-summon/src/domain/types.ts
 var TREE_CONTRACT_VERSION = "gaia-public-v1";
@@ -24271,13 +24302,13 @@ var HttpGaiaRegistrySource = class {
     const generic = genericRegistrySchema.safeParse(genericJson);
     if (!generic.success) {
       throw new GaiaDataError(
-        `Generic Gaia projection at ${this.#genericUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${generic.error.message}`
+        `Generic Gaia projection at ${this.#genericUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(generic.error)}`
       );
     }
     const named = namedRegistrySchema.safeParse(namedJson);
     if (!named.success) {
       throw new GaiaDataError(
-        `Named Gaia projection at ${this.#namedUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${named.error.message}`
+        `Named Gaia projection at ${this.#namedUrl} is incomplete or incompatible with ${TREE_CONTRACT_VERSION}. Restore/regenerate the projection, then retry. Validation: ${validationSummary(named.error)}`
       );
     }
     if (generic.data.skills.length === 0) {
@@ -24357,7 +24388,7 @@ var HttpGaiaRegistrySource = class {
       return await response.json();
     } catch (error2) {
       throw new GaiaDataError(
-        `Gaia projection ${url} is not valid JSON: ${errorMessage4(error2)}`
+        `Gaia projection ${url} is not valid JSON: ${jsonProblem(error2)}`
       );
     }
   }
@@ -24461,7 +24492,7 @@ async function loadLocalSource(rawPath, options = {}) {
       parsed = JSON.parse(raw.toString("utf8"));
     } catch (error2) {
       throw new GaiaDataError(
-        `Local Tree index at ${treeIndexPath} is not valid JSON: ${errorMessage5(error2)}`
+        `Local Tree index at ${treeIndexPath} is not valid JSON: ${jsonProblem(error2)}`
       );
     }
     assertSkillIndex(parsed);
@@ -24494,13 +24525,13 @@ async function loadLocalSource(rawPath, options = {}) {
       parsedJson = JSON.parse(raw.toString("utf8"));
     } catch (error2) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is not valid JSON: ${errorMessage5(error2)}`
+        `Local Tree named projection at ${namedIndexPath} is not valid JSON: ${jsonProblem(error2)}`
       );
     }
     const validated = namedRegistrySchema.safeParse(parsedJson);
     if (!validated.success) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`
+        `Local Tree named projection at ${namedIndexPath} is invalid: ${validationSummary(validated.error)}`
       );
     }
     const index2 = withConsumerAdmissionFloor(buildSkillIndex({
@@ -24750,9 +24781,16 @@ function errorMessage5(error2) {
 var DEFAULT_SKILL_SOURCE = "https://gaiaskilltree.com";
 var GENERIC_PROJECTION_PATH = "graph/gaia.json";
 var NAMED_PROJECTION_PATH = "graph/named/index.json";
+var SKILL_SOURCE_ENV = "SKILL_SOURCE";
+var SKILL_SOURCE_SETTING_ENV = "SKILL_SOURCE_SETTING";
+function configuredSkillSource(env = process.env) {
+  const setting = env[SKILL_SOURCE_SETTING_ENV];
+  const passed = setting !== void 0 && !isPlaceholder(setting.trim());
+  return configuredValue(passed ? setting : env[SKILL_SOURCE_ENV]);
+}
 function resolveSkillSource(options = {}) {
   const env = options.env ?? process.env;
-  const configuredSource = configuredValue(env.SKILL_SOURCE);
+  const configuredSource = configuredSkillSource(env);
   if (configuredSource) {
     const localPath2 = parseLocalSourcePath(configuredSource);
     if (localPath2 !== null) {
@@ -24831,8 +24869,11 @@ function treeProjectionUrls(rootUrl) {
 }
 function configuredValue(value) {
   const configured = value?.trim();
-  if (!configured || /^\$\{[^}]+\}$/u.test(configured)) return void 0;
+  if (!configured || isPlaceholder(configured)) return void 0;
   return configured;
+}
+function isPlaceholder(value) {
+  return /^\$\{[^}]+\}$/u.test(value);
 }
 function normalizeTreeRoot(value) {
   let url;
@@ -24866,7 +24907,7 @@ import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/skill-summon/src/data/tree-cache.ts
 import { randomUUID as randomUUID4 } from "node:crypto";
-import { constants as constants6 } from "node:fs";
+import { constants as constants7 } from "node:fs";
 import {
   lstat as lstat7,
   mkdir as mkdir6,
@@ -25198,7 +25239,7 @@ var TreeCache = class {
           const tmpName = `.tmp-${process.pid}-${randomUUID4()}`;
           const openTarget = descriptorChildPath(dirHandle, dirStat, tmpName);
           const renameTo = descriptorChildPath(dirHandle, dirStat, fileName);
-          const openFlags = constants6.O_WRONLY | constants6.O_CREAT | constants6.O_EXCL | noFollowOpenFlag();
+          const openFlags = constants7.O_WRONLY | constants7.O_CREAT | constants7.O_EXCL | noFollowOpenFlag();
           try {
             const handle = await open5(openTarget, openFlags, 384);
             try {
@@ -25239,7 +25280,7 @@ var TreeCache = class {
       throw new Error(`Invalid tree cache root: ${this.root}`);
     }
     const allParts = [...rootParts, TREE_CACHE_DIR_NAME];
-    const dirFlags = constants6.O_RDONLY | constants6.O_DIRECTORY | noFollowOpenFlag();
+    const dirFlags = constants7.O_RDONLY | constants7.O_DIRECTORY | noFollowOpenFlag();
     const handles = [];
     try {
       let currentPath = "";
@@ -25303,7 +25344,7 @@ var TreeCache = class {
     const markerName = `pid-${process.pid}-${token}`;
     const stagingName = `.lock-${process.pid}-${token}`;
     const stagingDirPath = descriptorChildPath(dirHandle, dirStat, stagingName);
-    const createFlags = constants6.O_WRONLY | constants6.O_CREAT | constants6.O_EXCL | noFollowOpenFlag();
+    const createFlags = constants7.O_WRONLY | constants7.O_CREAT | constants7.O_EXCL | noFollowOpenFlag();
     await mkdir6(stagingDirPath, { mode: 448 });
     try {
       const mh = await open5(`${stagingDirPath}/${markerName}`, createFlags, 384);
@@ -25399,7 +25440,7 @@ var TreeCache = class {
   }
 };
 function noFollowOpenFlag() {
-  return process.platform === "darwin" ? DARWIN_O_NOFOLLOW_ANY : constants6.O_NOFOLLOW;
+  return process.platform === "darwin" ? DARWIN_O_NOFOLLOW_ANY : constants7.O_NOFOLLOW;
 }
 function descriptorDirPath(dirHandle, dirStat) {
   if (process.platform === "linux") {
@@ -25481,7 +25522,7 @@ async function readCommittedIndex() {
       parsed = JSON.parse(raw);
     } catch (error2) {
       throw new SkillIndexError(
-        `Bundled last-resort retrieval index is not valid JSON: ${error2 instanceof Error ? error2.message : String(error2)}`
+        `Bundled last-resort retrieval index is not valid JSON: ${jsonProblem(error2)}`
       );
     }
     assertSkillIndex(parsed);
@@ -25515,10 +25556,8 @@ async function resolveIndex(options = {}) {
     assertNoHttpQueryOrFragment(rawConfiguredBase);
   }
   if (source === void 0) {
-    const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
-    if (rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)) {
-      assertNoHttpQueryOrFragment(rawConfiguredSource);
-    }
+    const configuredSource = configuredSkillSource(environment);
+    if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
     const canonicalTreeBaseUrl2 = resolveCanonicalTreeBaseUrl(environment);
     const configured = resolveSkillSource({
       env: environment,
@@ -25754,7 +25793,7 @@ async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__P
 }
 async function fetchIndex(sourceUrl, env, fetchFn) {
   const resolution = resolveSkillSource({
-    env: { ...env, SKILL_SOURCE: sourceUrl },
+    env: { ...env, SKILL_SOURCE_SETTING: sourceUrl },
     ...fetchFn ? { fetchFn } : {}
   });
   return loadResolvedSource(resolution, sourceUrl);
@@ -27007,7 +27046,11 @@ var FileInstallabilitySource = class {
   async load() {
     const target = path9.resolve(this.#path);
     const bytes = await readConfinedFile(path9.dirname(target), target);
-    return JSON.parse(bytes.toString("utf8"));
+    try {
+      return JSON.parse(bytes.toString("utf8"));
+    } catch (error2) {
+      throw new Error(`Optional installability projection ${target} is not valid JSON: ${jsonProblem(error2)}`);
+    }
   }
 };
 var HttpInstallabilitySource = class {
@@ -27059,7 +27102,7 @@ var HttpInstallabilitySource = class {
       return await response.json();
     } catch (error2) {
       throw new Error(
-        `Optional installability projection ${this.#url} is not valid JSON: ${errorMessage6(error2)}`
+        `Optional installability projection ${this.#url} is not valid JSON: ${jsonProblem(error2)}`
       );
     }
   }
@@ -29086,7 +29129,7 @@ var ZERO_CUT_ENV = "SKILL_HEAVEN_ZERO_CUTS";
 var ZERO_CUT_SETTING_ENV = "SKILL_HEAVEN_ZERO_CUTS_SETTING";
 function zeroCutFromEnv(env = process.env) {
   const setting = env[ZERO_CUT_SETTING_ENV];
-  const filledIn = setting !== void 0 && !setting.includes("${");
+  const filledIn = setting !== void 0 && setting.trim() !== "" && !setting.includes("${");
   return normalizeZeroCut(filledIn ? setting : env[ZERO_CUT_ENV]);
 }
 function normalizeZeroCut(raw) {
@@ -33993,7 +34036,7 @@ var EMPTY_COMPLETION_RESULT = {
 };
 
 // packages/skill-summon/src/mcp/skills.ts
-import { constants as constants7 } from "node:fs";
+import { constants as constants8 } from "node:fs";
 import { createHash as createHash11 } from "node:crypto";
 import { mkdtemp as mkdtemp3, lstat as lstat11, open as open6, rm as rm9 } from "node:fs/promises";
 import { tmpdir as tmpdir4 } from "node:os";
@@ -34271,7 +34314,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
     const filePath = path13.resolve(skillRoot, resourceSubpath);
     assertInside(skillRoot, filePath);
     await assertNoSymlinkPath(skillRoot, resourceSubpath);
-    const flags = constants7.O_RDONLY | (constants7.O_NOFOLLOW ?? 0);
+    const flags = constants8.O_RDONLY | (constants8.O_NOFOLLOW ?? 0);
     const handle = await open6(filePath, flags);
     try {
       const fileStat = await handle.stat();

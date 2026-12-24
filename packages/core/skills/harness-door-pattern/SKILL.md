@@ -199,6 +199,13 @@ there is no per-door test to copy.
   `if (door.id === ...)` to a cell. An n/a cell asserts the absence it claims.
 - Extend the sandbox if the harness needs it: its settings files in `HOME_SEED`, and any
   pre-launch probe it answers in the stub (`door-contract.sandbox.ts`).
+- Add `/summon` at `zero` for that session only (#375): by a flag, or by a copy of
+  `plugins/skill-heaven` in the session's own profile (`bundledPluginDir`, `doorPluginDir`).
+  If the program updates installed plugins from a marketplace by name, as Codex does, give the copy
+  a name that is random in each session, or a trusted project can replace it.
+  Check with the real program that no other skill becomes visible, that an installed copy is not
+  loaded as well, and that `SKILL_HEAVEN_ZERO_CUTS=all` is refused. If the program has no safe
+  way, say so on stderr, in `--help` and in the README (`saysNoSummon`).
 - Hold `SIGINT`, `SIGTERM` and `SIGHUP` around the session dir with core's `holdSignals()`,
   and start the CLI from the bin shim with the `tsx` loader, not the `tsx` CLI, or
   `signal-cleans-session` fails.

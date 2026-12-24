@@ -26,13 +26,13 @@ export async function skillSource(sb: Sandbox): Promise<SkillSource> {
   const folder = join(source, "skills", "review");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "SKILL.md"), `---\nname: review\ndescription: ${DESCRIPTION}\n---\nbody\n`);
-  if (!WINDOWS) return { env: { SKILL_SOURCE: source }, close: () => {} };
+  if (!WINDOWS) return { env: { SKILL_SOURCE_SETTING: source }, close: () => {} };
 
   const git = (...args: string[]) =>
     execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.invalid", ...args], { cwd: source, env: sb.env, stdio: "pipe" });
   git("init", "-q", "-b", "main");
   git("add", ".");
-  git("commit", "-qm", "x");
+  git("commit", "--allow-empty", "-qm", "x"); // a second summon in one cell has nothing new
 
   const generatedAt = "2026-07-16T00:00:00Z";
   const node = { id: "code-review", name: "Code Review", type: "basic", description: DESCRIPTION, prerequisites: [], derivatives: [], evidence: [], status: "active" };
@@ -50,16 +50,15 @@ export async function skillSource(sb: Sandbox): Promise<SkillSource> {
   };
   const named = { generatedAt, buckets: { [node.id]: [skill] } };
   const server = createServer((request, response) => {
-    response.setHeader("content-type", "application/json");
-    response.end(JSON.stringify(request.url === "/named.json" ? named : { generatedAt, skills: [node] }));
+    const body = { "/graph/gaia.json": { generatedAt, skills: [node] }, "/graph/named/index.json": named }[request.url ?? ""];
+    response.writeHead(body ? 200 : 404, { "content-type": "application/json" });
+    response.end(JSON.stringify(body ?? {}));
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     env: {
-      SKILL_SOURCE: "", // the door names the public catalog here, and that would win
-      TREE_URL: `${url}/generic.json`,
-      TREE_NAMED_URL: `${url}/named.json`,
+      SKILL_SOURCE_SETTING: url, // wins over the address in a door's own file (#378)
       GIT_CONFIG_COUNT: "1",
       GIT_CONFIG_KEY_0: `url.${pathToFileURL(join(sb.root, "remotes")).href}/.insteadOf`,
       GIT_CONFIG_VALUE_0: "https://github.com/",

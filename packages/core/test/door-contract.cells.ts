@@ -4,15 +4,19 @@
 
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import {
+  chmodSync,
+  cpSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect } from "vitest";
 import { SURFACES, type DoorSpec } from "./door-contract.doors.js";
@@ -34,6 +38,9 @@ import {
 export const SESSION_CELLS = [
   "session-commands-mounted",
   "session-commands-mcp-tools",
+  "session-commands-only-at-zero",
+  "session-copy-is-real",
+  "summon-missing-is-said",
   "statusline-from-receipt",
   "statusline-neutralises-untrusted",
   "concurrent-sessions-isolated",
@@ -54,6 +61,12 @@ export const SESSION_CELL_DOCS: Record<SessionCell, string> = {
     "the command or extension files the default-rung plan mounts exist at that path, parse and run, and cover the five surfaces the descriptor declares (undeclared ones are asserted absent).",
   "session-commands-mcp-tools":
     "tools declared by the mounted commands equal the `tools/list` of the bundled MCP server the plan admits.",
+  "session-copy-is-real":
+    "with the installed plugin folder, a folder and a file inside it being links, read-only files, and `$HOME` in the install path, the session gets real, writable files, and the installed files stay as they were. On Windows no file is a link: making one needs a privilege there.",
+  "session-commands-only-at-zero":
+    "the plugin copy is in the `zero` plan and in no other: not at `floor` (the benchmark arm), `low` or `native`, and not without the argv it needs.",
+  "summon-missing-is-said":
+    "with no plugin folder beside the launcher, or no way to add it, `zero` still launches, says on stderr that /summon is not there, and `--help` sends people to the harness with the plugin installed; `floor` and `native` say nothing.",
   "statusline-from-receipt":
     "the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.",
   "statusline-neutralises-untrusted": "ANSI, OSC, control and bidi characters in a skill name never reach the statusline.",
@@ -90,7 +103,7 @@ const sessionArgs = (door: DoorSpec): string[] =>
 interface Plan {
   argv: string[];
   env: Record<string, string>;
-  fsPlan: Array<{ kind: string; path?: string; contents?: string; to?: string }>;
+  fsPlan: Array<{ kind: string; path?: string; contents?: string; from?: string; to?: string }>;
   settings?: Record<string, unknown>;
 }
 
@@ -114,8 +127,8 @@ async function until(what: string, test: () => boolean, ms = 30_000): Promise<vo
   }
 }
 
-function start(sb: Sandbox, door: DoorSpec, args: string[], env: NodeJS.ProcessEnv, detached = false) {
-  const child: ChildProcess = spawn(process.execPath, [doorBin(door), ...args], {
+function start(sb: Sandbox, door: DoorSpec, args: string[], env: NodeJS.ProcessEnv, detached = false, bin = doorBin(door)) {
+  const child: ChildProcess = spawn(process.execPath, [bin, ...args], {
     env: { ...sb.env, ...env },
     cwd: sb.root,
     stdio: ["ignore", "ignore", "pipe"],
@@ -186,6 +199,68 @@ async function mcp(sb: Sandbox, server: McpServer, env: NodeJS.ProcessEnv, metho
   }
 }
 
+type SessionCopy = Extract<DoorSpec["commands"], { kind: "session-copy" }>;
+
+const PLUGIN = join(REPO, "plugins", "skill-heaven");
+
+/** Launch the door, and look into its session dir while the stub harness is running. */
+async function withSession<T>(sb: Sandbox, door: DoorSpec, args: string[], env: NodeJS.ProcessEnv, look: (session: string) => Promise<T>, bin?: string): Promise<T> {
+  forget(sb);
+  const run = start(sb, door, args, { ...env, STUB_SESSION_ENV: door.session.env, STUB_HOLD: "look" }, false, bin);
+  try {
+    await until("the session to be live", () => existsSync(record(sb, door, "look.ready")));
+    const [session] = sessionDirs(sb, door);
+    return await look(join(sb.tmp, session!));
+  } finally {
+    writeFileSync(record(sb, door, "release"), "");
+    const r = await run.done;
+    expect(r.code, r.stderr).toBe(0);
+  }
+}
+
+/** Where the copy is in a running session, and the random part of its path, if it has one. */
+function copyIn(spec: SessionCopy, session: string): { root: string; random: string } {
+  const [before, after] = spec.to.split("$RANDOM");
+  if (after === undefined) return { root: join(session, spec.to), random: "" };
+  const parent = join(session, dirname(before!));
+  const names = readdirSync(parent);
+  expect(names, "one plugin source in the session").toHaveLength(1);
+  const prefix = basename(before!);
+  expect(names[0]!.startsWith(prefix), names[0]).toBe(true);
+  const random = names[0]!.slice(prefix.length);
+  expect(random).toMatch(/^[0-9a-f]{32}$/);
+  return { root: join(parent, prefix + random + after), random };
+}
+
+/** The server in the session's plugin copy, with the environment the harness would give it. */
+function copiedServer(sb: Sandbox, spec: SessionCopy, session: string, file: string, person: Record<string, string>): { server: McpServer; env: NodeJS.ProcessEnv } {
+  const { root } = copyIn(spec, session);
+  const servers = (JSON.parse(read(join(root, file))) as { mcpServers: Record<string, McpServer> }).mcpServers;
+  expect(Object.keys(servers)).toEqual(["skill-summon"]);
+  const server = servers["skill-summon"]!;
+  const args = server.args.map((a) => a.replace(/\$\{(?:CLAUDE_)?PLUGIN_ROOT\}/, root)).map((a) => (a.startsWith("./") ? join(root, a) : a));
+  const passed = Object.entries(person).filter(([name]) => spec.passes === "everything" || spec.passes.includes(name));
+  return { server: { ...server, args }, env: { TMPDIR: sb.tmp, ...Object.fromEntries(passed), ...server.env } };
+}
+
+/** The server's answer to a summon, for each file the harness may read it from. */
+export async function summonInSession(sb: Sandbox, door: DoorSpec, person: Record<string, string>): Promise<string[]> {
+  const spec = door.commands as SessionCopy;
+  const source = await skillSource(sb);
+  return withSession(sb, door, spec.args, person, (session) =>
+    Promise.all(
+      spec.mcpFiles.map(async (file) => {
+        const { server, env } = copiedServer(sb, spec, session, file, person);
+        const result = await mcp(sb, server, { ...env, ...source.env }, "tools/call", {
+          name: "summon",
+          arguments: { query: "review code changes", surface: "any", preview: true },
+        });
+        return result.content[0].text as string;
+      }),
+    ),
+  ).finally(source.close);
+}
+
 /** Load the mounted extension against a recording host whose session already has `present`. */
 async function loadPiExtension(path: string, present: string[] = []) {
   const started: Array<(event: unknown, ctx: unknown) => void> = [];
@@ -237,6 +312,19 @@ const commandsMounted: Check = async (sb, door) => {
     return;
   }
 
+  if (spec.kind === "session-copy") {
+    const op = (await printPlan(sb, door, spec.args)).fsPlan.find((o) => o.kind === "copyDir");
+    expect(op).toEqual({ kind: "copyDir", from: PLUGIN, to: `$SESSION/${spec.to}` });
+    await withSession(sb, door, spec.args, {}, async (session) => {
+      const { root, random } = copyIn(spec, session);
+      expect(readdirSync(join(root, "skills")).sort()).toEqual(expected);
+      for (const name of expected) expect(frontmatter(join(root, "skills", name, "SKILL.md")).fields.name).toBe(name);
+      // the config as the harness gets it, after the door's own discovery pass has rewritten it
+      if (spec.enabledBy) expect(read(join(session, spec.enabledBy.file))).toContain(spec.enabledBy.line.replace("$RANDOM", random));
+    });
+    return;
+  }
+
   const root = after(plan.argv, "--plugin-dir");
   const names = readdirSync(join(root, "commands")).filter((n) => n.endsWith(".md")).map((n) => n.slice(0, -3));
   expect(names.sort()).toEqual(expected);
@@ -273,9 +361,22 @@ const commandsMcpTools: Check = async (sb, door) => {
     return;
   }
 
-  const listed = (await mcp(sb, mountedServer(plan), {}, "tools/list", {})) as { tools: Array<{ name: string }> };
-  const real = listed.tools.map((t) => t.name).sort();
-  const root = after(plan.argv, "--plugin-dir");
+  type Tools = { tools: Array<{ name: string }> };
+  const names = (listed: Tools): string[] => listed.tools.map((t) => t.name).sort();
+  let real: string[];
+  if (spec.kind === "session-copy") {
+    const lists = await withSession(sb, door, spec.args, {}, (session) =>
+      Promise.all(
+        spec.mcpFiles.map(async (file) => {
+          const { server, env } = copiedServer(sb, spec, session, file, {});
+          return names((await mcp(sb, server, env, "tools/list", {})) as Tools);
+        }),
+      ),
+    );
+    real = lists[0]!;
+    for (const list of lists) expect(list).toEqual(real);
+  } else real = names((await mcp(sb, mountedServer(plan), {}, "tools/list", {})) as Tools);
+  const root = spec.kind === "session-copy" ? PLUGIN : after(plan.argv, "--plugin-dir");
   const declared = new Set<string>();
   for (const file of readdirSync(join(root, "commands"))) {
     const tools = frontmatter(join(root, "commands", file)).fields["allowed-tools"]!.split(",").map((t) => t.trim());
@@ -289,17 +390,111 @@ const commandsMcpTools: Check = async (sb, door) => {
   expect([...declared].sort(), "a bundled tool no command declares").toEqual(real);
 };
 
+/** JSON writes a Windows separator as two backslashes. */
+const pluginInPlan = (plan: Plan): boolean => JSON.stringify([plan.argv, plan.fsPlan]).replaceAll("\\\\", "/").includes("plugins/skill-heaven");
+
+const onlyAtZero: Check = async (sb, door) => {
+  const spec = door.commands;
+  if (spec.kind !== "session-copy") throw new Error("not applicable");
+  expect(pluginInPlan(await printPlan(sb, door, spec.args))).toBe(true);
+  const others = [["--posture", "floor", ...spec.args], curatedArgs(door), ["--level", "native", ...spec.args]];
+  if (spec.args.length) others.push([]);
+  for (const args of others) expect(pluginInPlan(await printPlan(sb, door, args)), args.join(" ")).toBe(false);
+};
+
+/** Link to a folder. Windows lets anyone make a junction; any other link there needs a privilege. */
+const linkFolder = (to: string, at: string): void => symlinkSync(to, at, "junction");
+
+/** The door and core alone, as a bare `npm i <door>` has them: no plugins/ folder beside them. */
+function withoutPluginFolder(sb: Sandbox, door: DoorSpec, folder = "npm"): string {
+  const root = join(sb.root, folder);
+  for (const id of ["core", "status", door.id]) cpSync(join(REPO, "packages", id), join(root, "packages", id), { recursive: true });
+  mkdirSync(join(root, "node_modules", "@gaia-skill-heaven"), { recursive: true });
+  linkFolder(join(root, "packages", "status"), join(root, "node_modules", "@gaia-skill-heaven", "status"));
+  linkFolder(join(root, "packages", "core"), join(root, "node_modules", "skill-zero"));
+  linkFolder(join(REPO, "node_modules", "tsx"), join(root, "node_modules", "tsx"));
+  return join(root, "packages", door.id, "bin", `${door.id}.mjs`);
+}
+
+/** Every entry below `dir` without following links: is it a link, and can its owner write to it? */
+function entries(dir: string, at = ""): Array<{ path: string; link: boolean; writable: boolean }> {
+  return readdirSync(join(dir, at)).flatMap((name) => {
+    const path = join(at, name);
+    const stat = lstatSync(join(dir, path));
+    const entry = { path, link: stat.isSymbolicLink(), writable: (stat.mode & 0o200) !== 0 };
+    return stat.isDirectory() ? [entry, ...entries(dir, path)] : [entry];
+  });
+}
+
+const copyIsReal: Check = async (sb, door) => {
+  const spec = door.commands as SessionCopy;
+  const real = join(sb.root, "real");
+  cpSync(PLUGIN, join(real, "plugin"), { recursive: true });
+  renameSync(join(real, "plugin", "skills", "summon"), join(real, "summon"));
+  linkFolder(join(real, "summon"), join(real, "plugin", "skills", "summon"));
+  for (const file of ["mcp.json", "mcp_config.json"]) {
+    if (!WINDOWS) {
+      renameSync(join(real, "plugin", file), join(real, file));
+      symlinkSync(join(real, file), join(real, "plugin", file));
+    }
+    chmodSync(join(real, "plugin", file), 0o444); // through the link, if it is one
+  }
+  linkFolder(real, join(real, "plugin", "back")); // a loop
+  linkFolder(join(real, "gone"), join(real, "plugin", "dangling"));
+  const bin = withoutPluginFolder(sb, door, "an $HOME and $SESSION folder");
+  mkdirSync(join(bin, "..", "..", "..", "..", "plugins"));
+  linkFolder(join(real, "plugin"), join(bin, "..", "..", "..", "..", "plugins", "skill-heaven"));
+  const state = () => Object.fromEntries(entries(real).map((e) => [e.path, e.link ? "link" : lstatSync(join(real, e.path)).isDirectory() ? "dir" : read(join(real, e.path))]));
+  const before = state();
+
+  await withSession(
+    sb,
+    door,
+    spec.args,
+    { SKILL_HEAVEN_ZERO_CUTS: "all" },
+    async (session) => {
+      const { root } = copyIn(spec, session);
+      expect(lstatSync(root).isSymbolicLink()).toBe(false);
+      const copied = entries(root);
+      expect(copied.map((e) => e.path)).toContain(join("skills", "summon", "SKILL.md"));
+      expect(copied.filter((e) => e.link || !e.writable)).toEqual([]);
+    },
+    bin,
+  );
+  expect(state()).toEqual(before);
+};
+
+const missingIsSaid: Check = async (sb, door) => {
+  const { commands, saysNoSummon } = door;
+  const bin = commands.kind === "none" ? doorBin(door) : withoutPluginFolder(sb, door);
+  const args = commands.kind === "session-copy" ? commands.args : [];
+  const run = (more: string[]) => runDoor(sb, door, more, {}, bin);
+  for (const more of [args, [...args, "--print"]]) {
+    const r = await run(more);
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stderr).toMatch(saysNoSummon as RegExp);
+    expect(r.stderr).toContain(`\`${door.harness}\``);
+  }
+  expect(launched(sb, door), "the door did not launch without the plugin").toBe(true);
+  for (const quiet of [["--posture", "floor"], ["--level", "native"]]) {
+    expect((await run([...quiet, ...args, "--print"])).stderr).not.toContain("/summon");
+  }
+  const help = (await run(["--help"])).stdout;
+  expect(help).toContain(`${door.commandPrefix}summon <what you need>. ${door.id} cannot add it`);
+  expect(help).toContain(`start plain \`${door.harness}\` with the plugin installed`);
+};
+
 // ---------------------------------------------------------------------------
 // Statusline
 // ---------------------------------------------------------------------------
 
 const SESSION_ID = "door-contract-session";
 
-/** A receipt written by the bundled engine itself, from a local skill source. */
+/** A receipt written by the bundled engine itself, from a skill source on this machine. */
 async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
   const source = await skillSource(sb);
-  // A door that mounts no server still shows what a separately installed plugin's server did.
-  const server = door.commands.kind === "none" ? { command: process.execPath, args: [PLUGIN_SERVER] } : mountedServer(await printPlan(sb, door));
+  // The bundle is the same file in a session copy, so it can run from here.
+  const server = door.commands.kind === "claude-plugin" ? mountedServer(await printPlan(sb, door)) : { command: process.execPath, args: [PLUGIN_SERVER] };
   const id = door.statusline!.from === "grok-config" ? { GROK_SESSION_ID: SESSION_ID } : { CLAUDE_CODE_SESSION_ID: SESSION_ID };
   const result = await mcp(sb, server, { ...source.env, ...id }, "tools/call", {
     name: "summon",
@@ -653,6 +848,9 @@ const unreadableStatus: Check = async (sb, door) => {
 export const sessionChecks: Record<SessionCell, Check> = {
   "session-commands-mounted": commandsMounted,
   "session-commands-mcp-tools": commandsMcpTools,
+  "session-commands-only-at-zero": onlyAtZero,
+  "session-copy-is-real": copyIsReal,
+  "summon-missing-is-said": missingIsSaid,
   "statusline-from-receipt": statuslineFromReceipt,
   "statusline-neutralises-untrusted": statuslineNeutralises,
   "concurrent-sessions-isolated": isolated,
@@ -668,6 +866,11 @@ export const sessionChecks: Record<SessionCell, Check> = {
 };
 
 export function sessionNotApplicable(door: DoorSpec, cell: string): string | null {
+  if (cell === "session-commands-only-at-zero" && door.commands.kind !== "none" && door.commands.kind !== "session-copy") {
+    return "the door mounts its commands by argv and names the rungs that have them; `upper-rungs-route-live` checks that";
+  }
+  if (cell === "session-copy-is-real") return door.commands.kind === "session-copy" ? null : "the door does not copy the plugin folder into the session";
+  if (cell === "summon-missing-is-said") return typeof door.saysNoSummon === "string" ? door.saysNoSummon : null;
   if (cell.startsWith("session-commands-")) return door.commands.kind === "none" ? door.commands.reason : null;
   if (cell.startsWith("statusline-")) return door.noStatusline;
   if (cell === "discovery-failure-refuses" && !door.discoveryProbe) {
@@ -700,6 +903,13 @@ const noStatusline: Check = async (sb, door) => {
 export const SESSION_ABSENCE_GUARDS: Partial<Record<SessionCell, Check>> = {
   "session-commands-mounted": noSurfaceMounted,
   "session-commands-mcp-tools": noSurfaceMounted,
+  "session-copy-is-real": async (sb, door) => {
+    const { fsPlan } = await printPlan(sb, door);
+    expect(fsPlan.filter((op) => op.kind === "copyDir")).toEqual([]);
+  },
+  "session-commands-only-at-zero": async (sb, door) => {
+    if (door.commands.kind === "none") await noSurfaceMounted(sb, door);
+  },
   "statusline-from-receipt": noStatusline,
   "statusline-neutralises-untrusted": noStatusline,
   "discovery-failure-refuses": async (sb, door) => {

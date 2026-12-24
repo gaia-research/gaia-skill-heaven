@@ -36,6 +36,26 @@ export function liveRungRoute(rungs: LiveRungs, level: string): string {
   );
 }
 
+/** The `--help` lines for `/summon` itself, for a launcher that adds the plugin when it can (#375). */
+export function summonHelp(rungs: LiveRungs): string[] {
+  const pad = " ".repeat(21);
+  const typed = `${rungs.prefix}summon <what you need>`;
+  return rungs.at.length
+    ? [`${pad}One skill for this session: ${typed} (at --level ${rungs.at.join("|")})`]
+    : [
+        `${pad}One skill for one session: ${typed}. ${rungs.door} cannot add it:`,
+        `${pad}start plain \`${rungs.cli}\` with the plugin installed in ${rungs.harness}`,
+      ];
+}
+
+/** What a launcher says at `zero` when the plugin folder is not beside it. */
+export function summonMissing(rungs: LiveRungs): string {
+  return (
+    "/summon is not in this session: there is no plugins/skill-heaven folder beside this launcher. " +
+    `With the Skill Heaven plugin installed in ${rungs.harness}, start plain \`${rungs.cli}\` to use it.`
+  );
+}
+
 /** The two `--help` lines for those rungs. */
 export function liveRungHelp(rungs: LiveRungs): string[] {
   const pad = " ".repeat(21);

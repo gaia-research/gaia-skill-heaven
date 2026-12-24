@@ -31,6 +31,8 @@ import {
   compile,
   DOOR_MCP_CONFIG_PATH,
   DOOR_MCP_SERVER_NAME,
+  DOOR_MCP_SOURCE_ENV_KEY,
+  DOOR_MCP_ZERO_CUTS_ENV_KEY,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
   type FsOp,
@@ -299,6 +301,14 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
         })
       : undefined;
 
+  // `/skill-zero` and `/summon` print the plugin's `zero_cuts`, so for this session it is the cut
+  // the server above enforces (#379). `@inline` is how Claude Code names a `--plugin-dir` plugin
+  // (2.1.318 to 2.1.357). A `claude` started inside the session does not get this file.
+  const doorZeroCuts = doorMcpConfig?.mcpServers[DOOR_MCP_SERVER_NAME]?.env?.[DOOR_MCP_ZERO_CUTS_ENV_KEY];
+  if (doorZeroCuts !== undefined) {
+    settings.pluginConfigs = { "skill-heaven@inline": { options: { zero_cuts: doorZeroCuts } } };
+  }
+
   const compiled = compile({
     posture,
     harness: "claude",
@@ -403,8 +413,8 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
             `the door's bundled "${DOOR_MCP_SERVER_NAME}" MCP server is admitted explicitly through a ` +
               `session-local ${DOOR_MCP_CONFIG_PATH.replace("$SESSION", opts.sessionDir)} while ` +
               `--strict-mcp-config stays on, so ambient user/project MCP servers remain suppressed. Summon ` +
-              `source resolved to ${JSON.stringify(doorMcpConfig.mcpServers[DOOR_MCP_SERVER_NAME]?.env?.SKILL_SOURCE)} ` +
-              `from ${opts.skillSource !== undefined ? "the explicit SKILL_SOURCE override" : "the mounted plugin's userConfig.skill_url.default"}.`,
+              `source resolved to ${JSON.stringify(doorMcpConfig.mcpServers[DOOR_MCP_SERVER_NAME]?.env?.[DOOR_MCP_SOURCE_ENV_KEY])} ` +
+              `from ${opts.skillSource?.trim() ? "the explicit SKILL_SOURCE override" : "the mounted plugin's userConfig.skill_url.default"}.`,
           ]
         : []),
     ],

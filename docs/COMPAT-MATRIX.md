@@ -180,7 +180,8 @@ the adapter lists its `summon` tool without starting it.
 
 Then the stand-in model makes one real `summon` call (a preview, which writes nothing) and the
 script reads the result the program sends back. With `SKILL_HEAVEN_ZERO_CUTS=all` in the program's
-environment the summon server must refuse it; without the variable it must answer (#374). This runs
+environment the summon server must refuse it; without the variable it must answer (#374). With
+`SKILL_SOURCE` set, the result must name that address (#378). This runs
 on all three systems with the cells above. It needs tool calls to run unasked, so Codex runs with
 `--dangerously-bypass-approvals-and-sandbox` and Grok with `--always-approve`, in the throwaway home.
 
