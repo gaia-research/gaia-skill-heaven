@@ -91,6 +91,8 @@ export type RetrievalDisclosure = {
   enrichmentStatus: "enriched" | "unenriched" | "stale";
 };
 
+export type OfflineCopy = { commit: string; at: string };
+
 export type InstalledSkill = {
   id: string;
   name: string;
@@ -119,6 +121,8 @@ export type InstalledSkill = {
   savedCopy?: true | undefined;
   /** Set with `savedCopy`: whatever the catalog it was found in, these files are not known to be the Tree's. */
   canonicalTree?: false | undefined;
+  /** The repository could not be reached: the files are those saved from the commit the link was last seen at (#396). */
+  offlineCopy?: OfflineCopy | undefined;
   inspectUrl: string;
   /** Where this skill came from — `source` can now vary per call (SPEC §5.4). */
   source?: string | undefined;

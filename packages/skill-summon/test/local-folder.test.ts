@@ -868,7 +868,7 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
 
   it("a yes covers the folder the question named, and no other", () => {
     const gate = (folderAllowed: string | undefined, card = resolveGateCard({ skillId: ID, source: "/work/tree", canonicalTree: false })) =>
-      evaluateUltraGate({ card, requestPath: "person-requested", humanLedAllowed: [], plannedSkills: [], folderAllowed });
+      evaluateUltraGate({ card, requestPath: "person-requested", humanLedAllowed: [], plannedSkills: [], foldersAllowed: folderAllowed === undefined ? [] : [folderAllowed] });
     expect(gate(undefined)).toMatchObject({ allowed: false, code: "local-folder" });
     expect(gate("/work/tree").allowed).toBe(true);
     const saved = resolveGateCard({ skillId: ID, source: "/work/tree", canonicalTree: false, savedCopy: "/work/cache" });

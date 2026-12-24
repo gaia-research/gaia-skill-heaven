@@ -9,7 +9,26 @@ import { elapsedSeconds, startTiming } from "./timing.js";
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 60_000;
+/** A repository that is there answers in well under a second, so ten mean that the network is not (#396). */
+const REACH_TIMEOUT_MS = 10_000;
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
+
+/** The network did not get us to the repository. One that answers, also with a refusal, is not this. */
+export class RepositoryUnreachableError extends Error {
+  /** It took the whole wait, so asking the same host again would take it again. */
+  readonly timedOut: boolean;
+  constructor(message: string, timedOut: boolean) {
+    super(message);
+    this.timedOut = timedOut;
+  }
+}
+
+/**
+ * What git prints when there was no connection. Anchored at the start of a line, because a server
+ * can send text of its own, which git prints after "remote: ".
+ */
+const UNREACHABLE =
+  /^(?:fatal: unable to access '[^'\n]*': (?:Could not resolve (?:host|proxy)\b|Failed to connect to |Could(?:n't| not) connect to server|(?:Connection|Operation|Resolving) timed out)|ssh: (?:Could not resolve hostname |connect to host \S+ port \d+: ))[^\r\n]*/mu;
 
 export type CloneOutcome = {
   path: string;
@@ -77,10 +96,19 @@ export async function ensureCachedRepo(
   };
 }
 
-/** Resolve the remote commit so cache lookup cannot silently use a stale branch payload. */
+/** Whether a link names a fixed commit instead of a branch or tag. */
+export function isCommit(branch: string | null): branch is string {
+  return branch !== null && COMMIT_SHA.test(branch);
+}
+
+/**
+ * Resolve the remote commit so cache lookup cannot silently use a stale branch payload.
+ * Throws RepositoryUnreachableError when the network does not get there, within `reachTimeoutMs`.
+ */
 export async function resolveRemoteCommit(
   repoUrl: string,
   branch: string | null,
+  reachTimeoutMs = REACH_TIMEOUT_MS,
 ): Promise<string> {
   if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
   const refs = branch
@@ -91,10 +119,22 @@ export async function resolveRemoteCommit(
   const empty = await realpath(await mkdtemp(path.join(tmpdir(), "skill-summon-git-")));
   let output: string;
   try {
-    output = await gitOutput(["ls-remote", "--exit-code", repoUrl, ...refs], empty, {
-      GIT_CEILING_DIRECTORIES: path.dirname(empty),
-      GIT_DIR: undefined,
-    });
+    const args = ["ls-remote", "--exit-code", repoUrl, ...refs];
+    const env = { GIT_CEILING_DIRECTORIES: path.dirname(empty), GIT_DIR: undefined };
+    try {
+      // First with a short wait and with no sign-in, which can wait for the person, so that a wait
+      // is the network's; and in English, so that the reason can be read.
+      output = await gitOutput(["-c", "credential.helper=", ...args], empty, {
+        ...env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", GCM_INTERACTIVE: "never",
+      }, reachTimeoutMs);
+    } catch (error) {
+      const { killed, stderr } = (error as Error).cause as { killed?: boolean; stderr?: string } ?? {};
+      if (killed === true) throw new RepositoryUnreachableError(`no answer within ${reachTimeoutMs / 1000} seconds`, true);
+      const reason = UNREACHABLE.exec(stderr ?? "")?.[0];
+      if (reason !== undefined) throw new RepositoryUnreachableError(reason.replace(/^fatal: /u, ""), false);
+      // It answered. Git may need the person to sign in, so it is asked as git asks on its own.
+      output = await gitOutput(args, empty, env);
+    }
   } finally {
     await rm(empty, { recursive: true, force: true }).catch(() => {});
   }
@@ -172,18 +212,18 @@ async function runGit(args: string[], cwd?: string): Promise<void> {
   await gitOutput(args, cwd);
 }
 
-async function gitOutput(args: string[], cwd?: string, env?: NodeJS.ProcessEnv): Promise<string> {
+async function gitOutput(args: string[], cwd?: string, env?: NodeJS.ProcessEnv, timeout = GIT_TIMEOUT_MS): Promise<string> {
   try {
     // Summoned bytes are content-pinned, so a checkout must be the committed
     // bytes on every OS: Git for Windows would otherwise write CRLF (#41).
     const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
       env: { ...process.env, ...env },
-      timeout: GIT_TIMEOUT_MS,
+      timeout,
     });
     return stdout.trim();
   } catch (error) {
-    throw new Error(`git ${args.join(" ")} failed: ${errorMessage(error)}`);
+    throw new Error(`git ${args.join(" ")} failed: ${errorMessage(error)}`, { cause: error });
   }
 }
 

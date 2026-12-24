@@ -19657,7 +19657,17 @@ function elapsedSeconds(startedAt) {
 // packages/skill-summon/src/summon/clone.ts
 var execFileAsync = promisify(execFile);
 var GIT_TIMEOUT_MS = 6e4;
+var REACH_TIMEOUT_MS = 1e4;
 var COMMIT_SHA = /^[0-9a-f]{40}$/i;
+var RepositoryUnreachableError = class extends Error {
+  /** It took the whole wait, so asking the same host again would take it again. */
+  timedOut;
+  constructor(message, timedOut) {
+    super(message);
+    this.timedOut = timedOut;
+  }
+};
+var UNREACHABLE = /^(?:fatal: unable to access '[^'\n]*': (?:Could not resolve (?:host|proxy)\b|Failed to connect to |Could(?:n't| not) connect to server|(?:Connection|Operation|Resolving) timed out)|ssh: (?:Could not resolve hostname |connect to host \S+ port \d+: ))[^\r\n]*/mu;
 async function discardCachedRepo(cacheDir) {
   await rm4(cacheDir, { recursive: true, force: true });
 }
@@ -19696,16 +19706,32 @@ async function ensureCachedRepo(cacheDir, repoUrl, branch) {
     commit
   };
 }
-async function resolveRemoteCommit(repoUrl, branch) {
+function isCommit(branch) {
+  return branch !== null && COMMIT_SHA.test(branch);
+}
+async function resolveRemoteCommit(repoUrl, branch, reachTimeoutMs = REACH_TIMEOUT_MS) {
   if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
   const refs = branch ? [`refs/heads/${branch}`, `refs/tags/${branch}^{}`, `refs/tags/${branch}`] : ["HEAD"];
   const empty = await realpath3(await mkdtemp2(path4.join(tmpdir2(), "skill-summon-git-")));
   let output;
   try {
-    output = await gitOutput(["ls-remote", "--exit-code", repoUrl, ...refs], empty, {
-      GIT_CEILING_DIRECTORIES: path4.dirname(empty),
-      GIT_DIR: void 0
-    });
+    const args = ["ls-remote", "--exit-code", repoUrl, ...refs];
+    const env = { GIT_CEILING_DIRECTORIES: path4.dirname(empty), GIT_DIR: void 0 };
+    try {
+      output = await gitOutput(["-c", "credential.helper=", ...args], empty, {
+        ...env,
+        LC_ALL: "C",
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_ASKPASS: "",
+        GCM_INTERACTIVE: "never"
+      }, reachTimeoutMs);
+    } catch (error2) {
+      const { killed, stderr } = error2.cause ?? {};
+      if (killed === true) throw new RepositoryUnreachableError(`no answer within ${reachTimeoutMs / 1e3} seconds`, true);
+      const reason = UNREACHABLE.exec(stderr ?? "")?.[0];
+      if (reason !== void 0) throw new RepositoryUnreachableError(reason.replace(/^fatal: /u, ""), false);
+      output = await gitOutput(args, empty, env);
+    }
   } finally {
     await rm4(empty, { recursive: true, force: true }).catch(() => {
     });
@@ -19760,16 +19786,16 @@ async function gitProgram(searchPath = process.env.PATH || (process.platform ===
 async function runGit(args, cwd) {
   await gitOutput(args, cwd);
 }
-async function gitOutput(args, cwd, env) {
+async function gitOutput(args, cwd, env, timeout = GIT_TIMEOUT_MS) {
   try {
     const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
       env: { ...process.env, ...env },
-      timeout: GIT_TIMEOUT_MS
+      timeout
     });
     return stdout.trim();
   } catch (error2) {
-    throw new Error(`git ${args.join(" ")} failed: ${errorMessage2(error2)}`);
+    throw new Error(`git ${args.join(" ")} failed: ${errorMessage2(error2)}`, { cause: error2 });
   }
 }
 async function pathExists(target) {
@@ -25049,6 +25075,7 @@ var DEFAULT_CACHE_MAX_MB = 16;
 var CACHE_DIR_NAME = "skill-summon-payload-cache-v1";
 var METADATA_FILE = "metadata.json";
 var PAYLOAD_DIR = "payload";
+var MAX_LINKS = 8;
 var PayloadCache = class {
   root;
   maxBytes;
@@ -25079,6 +25106,43 @@ var PayloadCache = class {
   async savedCopy(identity) {
     return this.uncheckedFolder === void 0 ? void 0 : this.#read(identity);
   }
+  /** Remember that this link's branch is at this commit now, if its files are saved. */
+  async sawLink(identity, branch) {
+    const entryRoot = this.#entryRoot(identity);
+    const metadata = await readMetadata(entryRoot);
+    if (!metadata) return;
+    const links = [
+      { branch, at: (/* @__PURE__ */ new Date()).toISOString() },
+      ...seenLinks(metadata).filter((link) => link.branch !== branch)
+    ].slice(0, MAX_LINKS);
+    const digest = metadata.digest ?? await payloadDigest(path8.join(entryRoot, PAYLOAD_DIR));
+    const temporary = path8.join(entryRoot, `.${METADATA_FILE}-${process.pid}-${randomUUID3()}`);
+    try {
+      await writeFile2(temporary, JSON.stringify({ ...metadata, digest, links }, null, 2), "utf8");
+      await replaceFile(temporary, path8.join(entryRoot, METADATA_FILE));
+    } finally {
+      await rm6(temporary, { force: true });
+    }
+  }
+  /** The commit this link was last seen at, among those whose files are saved. The files are not checked here. */
+  async lastSaved(link) {
+    let last;
+    for (const name of await readdir4(this.#entriesRoot).catch(() => [])) {
+      if (name.startsWith(".")) continue;
+      const metadata = await readMetadata(path8.join(this.#entriesRoot, name));
+      if (!metadata || metadata.repoUrl !== link.repoUrl || metadata.subpath !== link.subpath) continue;
+      if (!/^[0-9a-f]{40}$/iu.test(metadata.commit)) continue;
+      const at = seenLinks(metadata).find((seen) => seen.branch === link.branch)?.at;
+      if (at === void 0 || last !== void 0 && last.at >= at) continue;
+      last = { identity: { repoUrl: metadata.repoUrl, commit: metadata.commit, subpath: metadata.subpath }, at };
+    }
+    return last;
+  }
+  /**
+   * An entry's files, when they are the ones saved from that commit: the entry is found by the
+   * commit, and one hash over all files must be the one written with them. That shows damage and
+   * later edits. It is no proof against someone who can write to the folder and changes both.
+   */
   async #read(identity) {
     const entryRoot = this.#entryRoot(identity);
     const payload = path8.join(entryRoot, PAYLOAD_DIR);
@@ -25089,6 +25153,9 @@ var PayloadCache = class {
       if (metadata.key !== cacheKey(identity)) return void 0;
       if (!(await stat3(path8.join(payload, "SKILL.md"))).isFile())
         return void 0;
+      if (metadata.digest !== void 0 && metadata.digest !== await payloadDigest(payload)) {
+        throw new Error("The saved files were changed.");
+      }
       const now = /* @__PURE__ */ new Date();
       await utimes(entryRoot, now, now);
       return payload;
@@ -25104,12 +25171,13 @@ var PayloadCache = class {
     await mkdir5(this.#entriesRoot, { recursive: true });
     const key = cacheKey(identity);
     const entryRoot = path8.join(this.#entriesRoot, key);
-    if (await pathExists2(entryRoot)) {
-      const now = /* @__PURE__ */ new Date();
-      await utimes(entryRoot, now, now);
+    const digest = await payloadDigest(sourceDir);
+    const saved = await this.#read(identity);
+    if (saved !== void 0 && await payloadDigest(saved) === digest) {
       await this.prune();
       return true;
     }
+    await rm6(entryRoot, { recursive: true, force: true });
     const temporaryRoot = path8.join(
       this.#entriesRoot,
       `.tmp-${process.pid}-${randomUUID3()}`
@@ -25125,7 +25193,8 @@ var PayloadCache = class {
         ...identity,
         key,
         retainedAt: (/* @__PURE__ */ new Date()).toISOString(),
-        bytes: payloadBytes
+        bytes: payloadBytes,
+        digest
       };
       await writeFile2(
         path8.join(temporaryRoot, METADATA_FILE),
@@ -25207,6 +25276,34 @@ async function directorySize2(root) {
     bytes += await directorySize2(path8.join(root, entry));
   }
   return bytes;
+}
+async function readMetadata(entryRoot) {
+  try {
+    const metadata = JSON.parse(await readFile3(path8.join(entryRoot, METADATA_FILE), "utf8"));
+    return metadata.key === cacheKey(metadata) && metadata.key === path8.basename(entryRoot) ? metadata : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function seenLinks(metadata) {
+  return (Array.isArray(metadata.links) ? metadata.links : []).flatMap((link) => typeof link?.at === "string" && !Number.isNaN(Date.parse(link.at)) && (link.branch === null || typeof link.branch === "string") ? [{ branch: link.branch, at: new Date(link.at).toISOString() }] : []);
+}
+async function payloadDigest(root) {
+  const hash = createHash6("sha256");
+  const walk = async (dir, prefix) => {
+    const entries = (await readdir4(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
+    for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
+      const place = `${prefix}${entry.name}`;
+      if (entry.isDirectory()) await walk(path8.join(dir, entry.name), `${place}/`);
+      else if (entry.isFile()) {
+        const bytes = createHash6("sha256").update(await readFile3(path8.join(dir, entry.name))).digest("hex");
+        hash.update(`${JSON.stringify(place)} ${bytes}
+`);
+      } else throw new Error(`${place} is not a regular file.`);
+    }
+  };
+  await walk(root, "");
+  return hash.digest("hex");
 }
 function isProcessLive2(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
@@ -27531,12 +27628,21 @@ function localPath(value) {
 import { isAbsolute as isAbsolute3 } from "node:path";
 function evaluateUltraGate(input) {
   const { card, requestPath } = input;
-  if (card.localFolder !== void 0 && card.localFolder !== input.folderAllowed) {
+  if (card.localFolder !== void 0 && !input.foldersAllowed?.includes(card.localFolder)) {
     const humanLed = card.lane === "human-led";
     return {
       allowed: false,
       code: "local-folder",
       reason: `${card.skillId} ${humanLed ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
+      ...humanLed ? { humanLed } : {}
+    };
+  }
+  if (card.offlineCopy !== void 0 && input.offlineAllowed !== true) {
+    const humanLed = card.lane === "human-led";
+    return {
+      allowed: false,
+      code: "offline-copy",
+      reason: `The repository of ${card.skillId} could not be reached, and the saved copy (commit ${card.offlineCopy.commit}, last seen on ${card.offlineCopy.at}) can be out of date, so it is not summoned automatically; the person can ask for it by name.`,
       ...humanLed ? { humanLed } : {}
     };
   }
@@ -27629,6 +27735,7 @@ function resolveGateCard(params) {
     }),
     ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {},
     ...params.savedCopy !== void 0 ? { localFolder: params.savedCopy } : externalUnreviewedSource && isAbsolute3(params.source) ? { localFolder: params.source } : {},
+    ...params.offlineCopy !== void 0 ? { offlineCopy: params.offlineCopy } : {},
     ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {}
   });
 }
@@ -27756,6 +27863,7 @@ function renderSummonCard(skill, ranking) {
   const sourceDetail = skill.savedCopy ? " (the copy of its files saved in this folder, NOT the canonical ones; the live copy could not be fetched)" : ranking.genericSource === void 0 ? "" : ` (TREE_NAMED_URL; the generic map from ${displayField(ranking.genericSource)}, TREE_URL)`;
   lines2.push(
     `  Source: ${displayField(skill.source ?? ranking.source)}${sourceDetail}`,
+    ...skill.offlineCopy ? [`  Commit: ${displayField(skill.offlineCopy.commit)}, where ${skill.branch === null ? "the default branch" : displayField(skill.branch)} was on ${displayField(skill.offlineCopy.at)}. Its repository could not be reached, so this is the copy saved then; the skill can have changed since.`] : [],
     ranking.mode === "relevance-only" ? skill.origin === "fleet" ? "  Ranking: relevance only \u2014 flat fleet; no generic map or tree trust ordering" : ranking.readPath === "bundled-last-resort" ? "  Ranking: relevance only \u2014 bundled last-resort snapshot publishes no behavioural stamps" : "  Ranking: relevance only \u2014 the tree publishes no behavioural stamps" : `  Ranking: trust then relevance \u2014 ${displayField(ranking.trustFields.join(", "))}`
   );
   if (skill.retrieval) {
@@ -27876,13 +27984,17 @@ function askWiden(elicit, kind, what, why, skill) {
     "Anything to add? (with Change the plan)"
   );
 }
-function pickReason({ humanLed, folder, savedCopyOf }) {
+function pickReason({ humanLed, folder, savedCopyOf, offlineCopy }) {
+  const commit = offlineCopy && `commit ${offlineCopy.commit.slice(0, 12)}, last seen on ${offlineCopy.at.slice(0, 10)}`;
+  if (folder === void 0 && offlineCopy) {
+    return `${humanLed ? "It is a human-led skill. " : ""}The repository of ${offlineCopy.of} could not be reached. The copy saved from ${commit} would be used, and it can be out of date.` + (offlineCopy.suite ? ` So would the saved copies of the suite's other parts that cannot be reached.` : "");
+  }
   if (folder === void 0) return "It is a human-led skill the plan does not name.";
   const place = `the ${savedCopyOf === void 0 ? "local " : ""}folder ${displayField(folder)}`;
   if (savedCopyOf === void 0) {
     return `${humanLed ? "It is a human-led skill, and it" : "It"} comes from ${place}, not from the canonical Skill Tree.`;
   }
-  return `${humanLed ? "It is a human-led skill. " : ""}The live copy of ${savedCopyOf} could not be fetched. The copy saved in ${place} would be used, and it is not canonical.`;
+  return `${humanLed ? "It is a human-led skill. " : ""}The live copy of ${savedCopyOf} could not be fetched. The copy saved in ${place} would be used, and it is not canonical.${commit ? ` It is from ${commit}.` : ""}`;
 }
 function askPick(elicit, skill, reason) {
   return ask2(
@@ -29802,6 +29914,7 @@ async function summon(service, session, {
       session,
       registry: registry2,
       payloadCache: new PayloadCache(),
+      silentHosts: /* @__PURE__ */ new Set(),
       ranking,
       disclosures,
       surface,
@@ -29811,7 +29924,8 @@ async function summon(service, session, {
       arborFor,
       canMaterializeSkill,
       inspectPayloadInvocation,
-      unusedSavedCopies: []
+      unusedSavedCopies: [],
+      unusedOfflineCopies: []
     };
     const summoned = [];
     const skipped = [];
@@ -29836,7 +29950,7 @@ async function summon(service, session, {
       }
     }
     const fromFolder = savedCopyNote(summoned);
-    const sourceNotes = [resolved.sourceNote, fromFolder, unusedCopyNote(ctx)].filter((note) => note !== void 0);
+    const sourceNotes = [resolved.sourceNote, fromFolder, ...summoned.map(offlineCopyNote), unusedCopyNote(ctx), unusedOfflineCopyNote(ctx)].filter((note) => note !== void 0);
     const outcome = {
       query: trimmedQuery,
       surface,
@@ -29877,6 +29991,16 @@ function savedCopyNote(summoned) {
 function unusedCopyNote(ctx) {
   if (ctx.unusedSavedCopies.length === 0) return void 0;
   return `The live copy of ${ctx.unusedSavedCopies.join(", ")} could not be fetched. A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} (SKILL_SUMMON_CACHE_DIR) was not used: it is not canonical, and it is used only when the person asks for the skill (surface "any").`;
+}
+function unusedOfflineCopyNote(ctx) {
+  if (ctx.unusedOfflineCopies.length === 0) return void 0;
+  return `The repository of ${ctx.unusedOfflineCopies.join(", ")} could not be reached. The last saved copy was not used: it can be out of date, and it is used only when the person asks for the skill (surface "any").`;
+}
+function offlineCopyNote(skill) {
+  if (!skill.offlineCopy) return void 0;
+  const { commit, at } = skill.offlineCopy;
+  const ref = skill.branch === null ? "its default branch" : `"${escapeControlText(skill.branch)}"`;
+  return `The repository of ${skill.id} could not be reached, so its files are the ones saved from commit ${commit}. That is where ${ref} was when it was last asked for, on ${at}, and it can have changed since.`;
 }
 function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
@@ -30011,6 +30135,20 @@ function checkMaterializeGate(skill, doc, ctx, facts = {}) {
     reason: check2.reason ?? `Skill '${skill.id}' refused by campaign gate`,
     ...check2.terminal === true ? { terminal: true } : {}
   };
+}
+async function refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy) {
+  const folder = ctx.payloadCache.uncheckedFolder;
+  const refused = await checkPayloadInvocation(saved, skill, doc, ctx, saved, {
+    ...folder === void 0 ? {} : { savedCopy: folder },
+    ...offlineCopy === void 0 ? {} : { offlineCopy }
+  }) ?? (ctx.surface === "any" ? null : {
+    ok: false,
+    installed: [],
+    suites: [],
+    reason: folder === void 0 ? `The repository of ${skill.id} could not be reached (${errorMessage7(error2)}). A copy saved from commit ${offlineCopy?.commit} exists, last seen on ${offlineCopy?.at}. It can be out of date, so it is used only when the person asks for the skill (surface "any").` : `The live copy of ${skill.id} could not be fetched (${errorMessage7(error2)}). A copy saved in the folder ${folder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`
+  });
+  if (refused) (folder === void 0 ? ctx.unusedOfflineCopies : ctx.unusedSavedCopies).push(skill.id);
+  return refused;
 }
 async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath, facts = {}) {
   const skillFile = path13.join(payloadPath, "SKILL.md");
@@ -30339,7 +30477,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
   }
   const { repoUrl, branch, subpath } = parseGithubUrl(githubUrl);
   const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === githubUrl);
-  if (resident && !resident.savedCopy && await isResidentPayload(ctx.session, resident.path)) {
+  if (resident && !resident.savedCopy && !resident.offlineCopy && await isResidentPayload(ctx.session, resident.path)) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
       const payloadGate = await checkPayloadInvocation(
         resident.path,
@@ -30396,27 +30534,52 @@ async function runSingleSkillFlow(skill, ctx, mode) {
   const sourceStartedAt = startTiming();
   const pinnedCommit = mode.materialize ? mode.pinnedCommit : void 0;
   let resolvedCommit;
+  let sourceSkillPath;
+  let savedCopy;
+  let offlineCopy;
   if (pinnedCommit !== void 0) {
     resolvedCommit = pinnedCommit;
   } else {
+    const host = new URL(repoUrl, "https://unknown.invalid").host;
     try {
+      if (!isCommit(branch) && ctx.silentHosts.has(host)) {
+        throw new RepositoryUnreachableError(`${host} did not answer a moment ago`, false);
+      }
       resolvedCommit = await resolveRemoteCommit(repoUrl, branch);
     } catch (error2) {
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Could not resolve ${repoUrl}: ${errorMessage7(error2)}`
-      };
+      const unreachable = error2 instanceof RepositoryUnreachableError;
+      if (unreachable && error2.timedOut) ctx.silentHosts.add(host);
+      const last = unreachable ? await ctx.payloadCache.lastSaved({ repoUrl, branch, subpath }) : void 0;
+      const saved = last && (await ctx.payloadCache.lookup(last.identity) ?? await ctx.payloadCache.savedCopy(last.identity));
+      if (last === void 0 || saved === void 0) {
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Could not resolve ${repoUrl}: ${errorMessage7(error2)}`
+        };
+      }
+      offlineCopy = { commit: last.identity.commit, at: last.at };
+      if (ctx.payloadCache.uncheckedFolder !== void 0) savedCopy = true;
+      const refused = await refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy);
+      if (refused) return refused;
+      resolvedCommit = last.identity.commit;
+      sourceSkillPath = saved;
     }
   }
   const requestedIdentity = { repoUrl, commit: resolvedCommit, subpath };
-  let sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
+  const sawLink = async (identity) => {
+    if (!isCommit(branch) && !offlineCopy) await ctx.payloadCache.sawLink(identity, branch).catch(() => {
+    });
+  };
+  if (!sourceSkillPath) {
+    sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
+    if (sourceSkillPath) await sawLink(requestedIdentity);
+  }
   let retainedIdentity = requestedIdentity;
   let cacheState = "warm";
   let cacheSource = "payload";
   let transientClone;
-  let savedCopy;
   try {
     if (!sourceSkillPath) {
       cacheState = "cold";
@@ -30463,16 +30626,8 @@ async function runSingleSkillFlow(skill, ctx, mode) {
             reason: `Could not clone ${repoUrl}: ${errorMessage7(error2)}`
           };
         }
-        const refused = await checkPayloadInvocation(saved, skill, doc, ctx, saved, { savedCopy: ctx.payloadCache.uncheckedFolder }) ?? (ctx.surface === "any" ? null : {
-          ok: false,
-          installed: [],
-          suites: [],
-          reason: `The live copy of ${skill.id} could not be fetched (${errorMessage7(error2)}). A copy saved in the folder ${ctx.payloadCache.uncheckedFolder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`
-        });
-        if (refused) {
-          ctx.unusedSavedCopies.push(skill.id);
-          return refused;
-        }
+        const refused = await refuseSavedCopy(saved, skill, doc, ctx, error2);
+        if (refused) return refused;
         savedPath = saved;
         savedCopy = true;
         cacheState = "warm";
@@ -30537,7 +30692,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
     let materializeOutcome;
     try {
       await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
-      if (resident?.savedCopy) await rm8(destDir, { recursive: true, force: true });
+      if (resident?.savedCopy || resident?.offlineCopy) await rm8(destDir, { recursive: true, force: true });
       materializeOutcome = await materializeSkillDir(sourceSkillPath, destDir);
     } catch (error2) {
       return {
@@ -30549,6 +30704,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
     }
     if (cacheState === "cold") {
       await ctx.payloadCache.store(retainedIdentity, materializeOutcome.path).catch(() => false);
+      await sawLink(retainedIdentity);
     }
     const base = {
       // What the Tree says about its skill is not said about files nobody checked against it (#391).
@@ -30572,6 +30728,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       inspectUrl: inspectUrl(githubUrl, repoUrl),
       source: savedCopy ? ctx.payloadCache.uncheckedFolder : ctx.ranking.source,
       ...savedCopy ? { savedCopy, canonicalTree: false } : {},
+      ...offlineCopy ? { offlineCopy } : {},
       ...ctx.disclosures.get(skill.id) ? { retrieval: ctx.disclosures.get(skill.id) } : {},
       arbor: ctx.arborFor(skill.id, "delivered-unverified", savedCopy),
       cloneSeconds,
@@ -34938,8 +35095,8 @@ function createSkillSummonMcpServer({
           };
         } : void 0);
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
-        const runGated = async (confirmed) => {
-          const confirmedSkillId = confirmed?.skillId ?? null;
+        const runGated = async (confirmed2) => {
+          const confirmedSkillId = confirmed2?.skillId ?? null;
           const tx = { gated: false, seq: 0, unrecorded: null, state: null, source: "", canonicalTree: void 0, refused: null, primaryId: void 0, digestState: liveCampaign.state, unreadable: liveCampaign.unreadable };
           const pathFor = (id) => trustedBaseRequestPath === "person-requested" || confirmedSkillId === id ? "person-requested" : "automatic";
           const check2 = (candidate, isPrimary) => {
@@ -34954,14 +35111,16 @@ function createSkillSummonMcpServer({
               source: tx.source,
               canonicalTree: tx.canonicalTree,
               ...candidate.payloadUninspectable !== void 0 ? { payloadUninspectable: candidate.payloadUninspectable } : {},
-              savedCopy: candidate.savedCopy
+              savedCopy: candidate.savedCopy,
+              offlineCopy: candidate.offlineCopy
             });
             let decision2 = evaluateUltraGate({
               card,
               requestPath: pathFor(skillId),
               humanLedAllowed: tx.state.humanLedAllowed,
               // A host that vouches that the person asked is not asked again; its note names the folder.
-              folderAllowed: trustedBaseRequestPath === "person-requested" ? card.localFolder : confirmed?.folder,
+              foldersAllowed: trustedBaseRequestPath !== "person-requested" ? confirmed2?.folders : card.localFolder === void 0 ? [] : [card.localFolder],
+              offlineAllowed: trustedBaseRequestPath === "person-requested" || confirmed2?.offline === true,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id))
             });
             if (decision2.allowed) return { allow: true };
@@ -34980,9 +35139,11 @@ function createSkillSummonMcpServer({
                 reason: decision2.reason,
                 code: decision2.code,
                 candidateId: candidate.candidateId ?? skillId,
+                suite: (candidate.candidateId ?? skillId) !== skillId || (candidate.skill?.suiteComponents?.length ?? 0) > 0,
                 ...decision2.humanLed ? { humanLed: true } : {},
                 ...card.localFolder === void 0 ? {} : { folder: card.localFolder },
-                ...candidate.savedCopy === void 0 ? {} : { savedCopy: true }
+                ...candidate.savedCopy === void 0 ? {} : { savedCopy: true },
+                ...candidate.offlineCopy === void 0 ? {} : { offlineCopy: candidate.offlineCopy }
               };
             }
             return { allow: false, reason: decision2.reason, ...isPrimary && candidate.fromPayload === true ? { terminal: true } : {} };
@@ -35015,7 +35176,7 @@ function createSkillSummonMcpServer({
               const deliverable = confirmedSkillId !== null ? [confirmedSkillId] : candidates.slice(0, limit ?? DEFAULT_LIMIT2).map((c) => c.doc?.id ?? c.skill?.id ?? "").filter(Boolean);
               if (!await ultraTraceHasRoom(session.root, { type: "summoned", skills: deliverable }, tx.seq, ULTRA_SUMMON_HEADROOM)) {
                 const reason = "the campaign record is full, so this summon could not be recorded; nothing was delivered. Finish or stop this campaign.";
-                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full", candidateId: tx.primaryId ?? "" };
+                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full", candidateId: tx.primaryId ?? "", suite: false };
                 return { allow: false, reason };
               }
               return gate;
@@ -35040,19 +35201,27 @@ function createSkillSummonMcpServer({
           return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable };
         };
         let attempt = await runGated(null);
+        let confirmed = { skillId: "", folders: [], offline: false };
         for (let question = 1; question <= 2; question += 1) {
           const refused = attempt.refused;
-          if (refused === null || !(refused.code === "local-folder" || refused.code === "human-led" && question === 1) || attempt.unreadable || attempt.outcome.summoned.length > 0 || surface !== "any" || resolveSummonRequestPath !== void 0 || effectiveElicit === void 0) break;
+          if (refused === null || !(refused.code === "local-folder" || refused.code === "offline-copy" || refused.code === "human-led" && question === 1) || attempt.unreadable || attempt.outcome.summoned.length > 0 || surface !== "any" || resolveSummonRequestPath !== void 0 || effectiveElicit === void 0) break;
+          const pick2 = refused.code === "human-led";
           const folder = refused.code === "local-folder" ? refused.folder : void 0;
-          const skillId = folder === void 0 ? refused.skillId : refused.candidateId;
+          const skillId = pick2 ? refused.skillId : refused.candidateId;
           const form = await askPick(effectiveElicit, skillId, {
-            humanLed: folder === void 0 || refused.humanLed === true && refused.skillId === skillId,
+            humanLed: pick2 || refused.humanLed === true && refused.skillId === skillId,
             folder,
-            savedCopyOf: refused.savedCopy ? refused.skillId : void 0
+            savedCopyOf: refused.savedCopy ? refused.skillId : void 0,
+            offlineCopy: pick2 || !refused.offlineCopy ? void 0 : { of: refused.skillId, suite: refused.suite, ...refused.offlineCopy }
           });
           if (form.answer !== "yes") break;
-          if (folder === void 0 && !(await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() })).ok) break;
-          attempt = await runGated({ skillId, folder });
+          if (pick2 && !(await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() })).ok) break;
+          confirmed = {
+            skillId,
+            folders: folder === void 0 ? confirmed.folders : [...confirmed.folders, folder],
+            offline: confirmed.offline || !pick2 && refused.offlineCopy !== void 0
+          };
+          attempt = await runGated(confirmed);
         }
         const digest = liveAtStart === null && !attempt.gated ? null : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {

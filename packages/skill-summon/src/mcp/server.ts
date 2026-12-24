@@ -27,7 +27,7 @@ import { z } from "zod";
 
 import type { GaiaService } from "../service.js";
 import type { NamedSkill } from "../domain/types.js";
-import { resolveSession, type SummonSession } from "../summon/session.js";
+import { resolveSession, type OfflineCopy, type SummonSession } from "../summon/session.js";
 import {
   DEFAULT_LIMIT,
   summon,
@@ -535,9 +535,12 @@ export function createSkillSummonMcpServer({
             : undefined);
 
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
-        type Refusal = { skillId: string; reason: string; code: string; humanLed?: true; folder?: string; savedCopy?: true; candidateId: string };
-        /** What the person said yes to: a skill, and the folder it is from if the question named one. */
-        type Confirmed = { skillId: string; folder: string | undefined };
+        type Refusal = {
+          skillId: string; reason: string; code: string; humanLed?: true; folder?: string; savedCopy?: true;
+          offlineCopy?: OfflineCopy; candidateId: string; suite: boolean;
+        };
+        /** What the person said yes to: a skill, and the folders and saved copies the questions named. */
+        type Confirmed = { skillId: string; folders: readonly string[]; offline: boolean };
         const runGated = async (confirmed: Confirmed | null) => {
           const confirmedSkillId = confirmed?.skillId ?? null;
           const tx: {
@@ -567,13 +570,15 @@ export function createSkillSummonMcpServer({
               canonicalTree: tx.canonicalTree,
               ...(candidate.payloadUninspectable !== undefined ? { payloadUninspectable: candidate.payloadUninspectable } : {}),
               savedCopy: candidate.savedCopy,
+              offlineCopy: candidate.offlineCopy,
             });
             let decision = evaluateUltraGate({
               card,
               requestPath: pathFor(skillId),
               humanLedAllowed: tx.state.humanLedAllowed,
               // A host that vouches that the person asked is not asked again; its note names the folder.
-              folderAllowed: trustedBaseRequestPath === "person-requested" ? card.localFolder : confirmed?.folder,
+              foldersAllowed: trustedBaseRequestPath !== "person-requested" ? confirmed?.folders : card.localFolder === undefined ? [] : [card.localFolder],
+              offlineAllowed: trustedBaseRequestPath === "person-requested" || confirmed?.offline === true,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
             });
             if (decision.allowed) return { allow: true };
@@ -590,9 +595,11 @@ export function createSkillSummonMcpServer({
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
               tx.refused = {
                 skillId, reason: decision.reason, code: decision.code, candidateId: candidate.candidateId ?? skillId,
+                suite: (candidate.candidateId ?? skillId) !== skillId || (candidate.skill?.suiteComponents?.length ?? 0) > 0,
                 ...(decision.humanLed ? { humanLed: true } : {}),
                 ...(card.localFolder === undefined ? {} : { folder: card.localFolder }),
                 ...(candidate.savedCopy === undefined ? {} : { savedCopy: true }),
+                ...(candidate.offlineCopy === undefined ? {} : { offlineCopy: candidate.offlineCopy }),
               };
             }
             return { allow: false, reason: decision.reason, ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}) };
@@ -633,7 +640,7 @@ export function createSkillSummonMcpServer({
                 .filter(Boolean);
               if (!(await ultraTraceHasRoom(session.root, { type: "summoned", skills: deliverable }, tx.seq, ULTRA_SUMMON_HEADROOM))) {
                 const reason = "the campaign record is full, so this summon could not be recorded; nothing was delivered. Finish or stop this campaign.";
-                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full", candidateId: tx.primaryId ?? "" };
+                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full", candidateId: tx.primaryId ?? "", suite: false };
                 return { allow: false, reason };
               }
               return gate;
@@ -662,34 +669,43 @@ export function createSkillSummonMcpServer({
         };
 
         let attempt = await runGated(null);
-        // The person can still pick a human-led skill the plan does not name, or one from a local
-        // folder (SPEC 3.3): only through the server's own form, on an explicit summon (surface any).
-        // The second question is for a folder that shows only after a yes, when the live copy cannot
-        // be fetched: the first answer was not about it (#391).
+        // The person can still pick a human-led skill the plan does not name, one from a local folder,
+        // or the saved copy of one whose repository cannot be reached (SPEC 3.3): only through the
+        // server's own form, on an explicit summon (surface any). The second question is for a copy
+        // that shows only after a yes, when the live one cannot be fetched: the first answer was not
+        // about it (#391, #396).
+        let confirmed: Confirmed = { skillId: "", folders: [], offline: false };
         for (let question = 1; question <= 2; question += 1) {
           const refused = attempt.refused;
           if (
             refused === null ||
-            !(refused.code === "local-folder" || (refused.code === "human-led" && question === 1)) ||
+            !(refused.code === "local-folder" || refused.code === "offline-copy" || (refused.code === "human-led" && question === 1)) ||
             attempt.unreadable ||
             attempt.outcome.summoned.length > 0 ||
             surface !== "any" ||
             resolveSummonRequestPath !== undefined ||
             effectiveElicit === undefined
           ) break;
+          const pick = refused.code === "human-led";
           const folder = refused.code === "local-folder" ? refused.folder : undefined;
-          // A folder's part of a suite is asked about as the suite, which its files are for.
-          const skillId = folder === undefined ? refused.skillId : refused.candidateId;
+          // A part of a suite is asked about as the suite, which its files are for.
+          const skillId = pick ? refused.skillId : refused.candidateId;
           const form = await askPick(effectiveElicit, skillId, {
-            humanLed: folder === undefined || (refused.humanLed === true && refused.skillId === skillId),
+            humanLed: pick || (refused.humanLed === true && refused.skillId === skillId),
             folder,
             savedCopyOf: refused.savedCopy ? refused.skillId : undefined,
+            offlineCopy: pick || !refused.offlineCopy ? undefined : { of: refused.skillId, suite: refused.suite, ...refused.offlineCopy },
           });
           if (form.answer !== "yes") break;
           // A pick clears the id for the whole campaign, so it is recorded only for a human-led
-          // skill: an answer about a folder's skill holds for this one summon.
-          if (folder === undefined && !(await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() })).ok) break;
-          attempt = await runGated({ skillId, folder });
+          // skill: an answer about a folder's skill or a saved copy holds for this one summon.
+          if (pick && !(await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() })).ok) break;
+          confirmed = {
+            skillId,
+            folders: folder === undefined ? confirmed.folders : [...confirmed.folders, folder],
+            offline: confirmed.offline || (!pick && refused.offlineCopy !== undefined),
+          };
+          attempt = await runGated(confirmed);
         }
         // No campaign at either read: the reply is a plain summon, with no digest.
         const digest = liveAtStart === null && !attempt.gated

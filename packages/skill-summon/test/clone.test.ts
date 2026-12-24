@@ -1,12 +1,14 @@
 import { execFile } from "node:child_process";
 import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
+import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ensureCachedRepo, gitProgram, resolveRemoteCommit } from "../src/summon/clone.js";
+import { ensureCachedRepo, gitProgram, RepositoryUnreachableError, resolveRemoteCommit } from "../src/summon/clone.js";
 
 const exec = promisify(execFile);
 const roots: string[] = [];
@@ -129,6 +131,63 @@ describe("asking a remote for its commit", () => {
     await expect(git(project, "ls-remote", origin)).rejects.toThrow();
     vi.stubEnv("GIT_DIR", path.join(project, ".git"));
     expect(await resolveRemoteCommit(origin, null)).toBe(commit);
+  });
+});
+
+// #396: only a network that does not get there is offline. A repository that says no is not.
+describe("a repository that gives no commit", () => {
+  const servers: Server[] = [];
+  const sockets: Socket[] = [];
+  const listen = async (server: Server): Promise<number> => {
+    servers.push(server);
+    server.on("connection", (socket: Socket) => void sockets.push(socket.on("error", () => {})));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return (server.address() as AddressInfo).port;
+  };
+  let settings: string;
+  beforeEach(async () => {
+    settings = await mkdtemp(path.join(tmpdir(), "skill-summon-no-settings-"));
+    await writeFile(path.join(settings, "gitconfig"), "");
+    for (const name of ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"]) vi.stubEnv(name, undefined);
+    // No sign-in helper of this machine, and no question on its terminal.
+    vi.stubEnv("GIT_CONFIG_GLOBAL", path.join(settings, "gitconfig"));
+    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    vi.stubEnv("GIT_TERMINAL_PROMPT", "0");
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(settings, { recursive: true, force: true });
+    for (const socket of sockets.splice(0)) socket.destroy();
+    for (const server of servers.splice(0)) server.close();
+  });
+  const failure = (url: string, wait?: number) => resolveRemoteCommit(url, "main", wait).then(() => undefined, (error: unknown) => error);
+
+  it("is unreachable when nothing listens there", async () => {
+    const free = createServer();
+    const port = await listen(free);
+    await new Promise((resolve) => free.close(resolve));
+    const error = await failure(`https://127.0.0.1:${port}/a/b.git`);
+    expect(error).toBeInstanceOf(RepositoryUnreachableError);
+    expect(error).toMatchObject({ timedOut: false });
+  });
+
+  it("is unreachable when it does not answer, after a wait that ends", async () => {
+    const port = await listen(createServer());
+    const started = Date.now();
+    const error = await failure(`https://127.0.0.1:${port}/a/b.git`, 500);
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(error).toBeInstanceOf(RepositoryUnreachableError);
+    expect(error).toMatchObject({ timedOut: true, message: "no answer within 0.5 seconds" });
+  });
+
+  it.each([401, 403, 404, 503])("is not unreachable when it answers %i, whatever it writes", async (status) => {
+    const port = await listen(createHttpServer((_request, response) => {
+      response.writeHead(status, { "content-type": "text/plain", ...(status === 401 ? { "www-authenticate": "Basic realm=x" } : {}) });
+      response.end("fatal: unable to access 'x': Could not resolve host: github.com\n");
+    }));
+    const error = await failure(`http://127.0.0.1:${port}/a/b.git`);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(RepositoryUnreachableError);
   });
 });
 
