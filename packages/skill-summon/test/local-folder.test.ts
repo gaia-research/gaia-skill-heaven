@@ -1,7 +1,7 @@
 // #391: a result names what was really read, and a folder on this machine never counts as the
 // canonical Tree — while SPEC 3.3 keeps a summon the person asks for working from it.
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -27,7 +27,8 @@ vi.mock("../src/summon/clone.js", async (importOriginal) => ({
 import { createConfiguredService } from "../src/configured-service.js";
 import { resetArborIdentityCache } from "../src/data/arbor-identity-source.js";
 import { loadArborPublication, resetArborPublicationCache } from "../src/data/arbor-source.js";
-import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
+import { DEFAULT_SKILL_SOURCE, sourceNote } from "../src/data/configured-source.js";
+import { displayUrl, displayUrlText } from "../src/data/safe-url.js";
 import { resetCommittedIndexCache, resolveIndex } from "../src/data/skill-index-source.js";
 import { TreeCache } from "../src/data/tree-cache.js";
 import { createSkillSummonMcpServer, type ElicitationClient, type GaiaService } from "../src/index.js";
@@ -252,6 +253,52 @@ describe.skipIf(process.platform === "win32")("what the result says was read (#3
 });
 
 describe("a Tree at another address (#391)", () => {
+  it("a login or a query string in the TREE_URL pair is shown nowhere", async () => {
+    const secret = /someone|hunter2|k3y/u;
+    const [TREE_URL, TREE_NAMED_URL] = ["https://someone:hunter2@map.invalid/gaia.json?key=k3y", "https://someone:hunter2@skills.invalid/index.json?key=k3y"];
+    const env = await offlineEnv({ TREE_URL, TREE_NAMED_URL, SKILL_SOURCE_SETTING: "" });
+    expect(sourceNote(env)).toContain("Skills are read from https://[REDACTED]@skills.invalid/index.json (TREE_NAMED_URL), the generic map from https://[REDACTED]@map.invalid/gaia.json (TREE_URL).");
+    // The first is what fetch itself says about such an address.
+    const failures: (typeof fetch)[] = [
+      async (url) => Promise.reject(new TypeError(`Request cannot be constructed from a URL that includes credentials: ${String(url)}`)),
+      async () => new Response("", { status: 500 }),
+      async () => new Response("no JSON"),
+      async () => new Response(JSON.stringify({ contractVersion: "other" })),
+      async () => new Response("{}"),
+      async () => new Response(JSON.stringify({ generatedAt: "2026-12-01", skills: [], buckets: {} })),
+    ];
+    for (const fetchFn of failures) {
+      const failure = await summon(createConfiguredService({ env, fetchFn }), await session(), { query: ID }).then(() => undefined, (error: Error) => error);
+      expect(failure?.message).toMatch(/https:\/\/\[REDACTED\]@(?:map|skills)\.invalid\//u);
+      expect(String(failure?.stack)).not.toMatch(secret);
+    }
+    const node = { id: "writing", name: "Writing", type: "basic", description: "Generic node.", prerequisites: [], derivatives: [], evidence: [], status: "awakened" };
+    const skill = { id: ID, name: "release-notes", contributor: "acme", genericSkillRef: "writing", status: "named", description: "Drafts release notes.", tags: [], links: { github: GITHUB }, evidence: [] };
+    const fetchFn: typeof fetch = async () => new Response(JSON.stringify({ generatedAt: "2026-12-01", skills: [node], buckets: { writing: [skill] } }));
+    clone.resolveRemoteCommit.mockResolvedValue("a".repeat(40));
+    const files = await tempDir();
+    await writeFile(path.join(files, "SKILL.md"), "# Release notes\n");
+    clone.ensureCachedRepo.mockResolvedValue({ path: files, cloneSeconds: 0, warm: false, commit: "a".repeat(40) });
+    const active = await session();
+    const service = createConfiguredService({ env, fetchFn });
+    const outcome = await summon(service, active, { query: ID });
+    expect(outcome.source).toBe("https://[REDACTED]@skills.invalid/index.json");
+    expect(outcome.cards).toHaveLength(1);
+    for (const shown of [JSON.stringify(outcome), await readFile(path.join(active.root, "summon-log.jsonl"), "utf8"), JSON.stringify(await service.status())]) {
+      expect(shown).not.toMatch(secret);
+    }
+  });
+
+  it.each([
+    ["https://skills.invalid/a@b/index.json?x=c@d#e", "https://skills.invalid/a@b/index.json"],
+    ["https://me:p@ss@skills.invalid", "https://[REDACTED]@skills.invalid"],
+    ["https://me:p/a?s#s@skills.invalid/i.json?k=1", "https://[REDACTED]@skills.invalid/i.json"],
+    ["/work/what?.json", "/work/what?.json"],
+  ])("shows %s as %s", (address, shown) => {
+    expect(displayUrl(address)).toBe(shown);
+    expect(displayUrlText(`Failed to parse URL from ${address}`, address)).toBe(`Failed to parse URL from ${shown}`);
+  });
+
   it("the TREE_URL pair: the result and the card name where the skills were read from, and the generic map", async () => {
     const [TREE_URL, TREE_NAMED_URL] = ["https://map.invalid/gaia.json", "https://skills.invalid/index.json"];
     const node = { id: "writing", name: "Writing", type: "basic", description: "Generic node.", prerequisites: [], derivatives: [], evidence: [], status: "awakened" };
@@ -518,6 +565,118 @@ describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMM
     expect(outcome.sourceNote).toBeUndefined();
   });
 
+  /** Files put in the folder by somebody else, under the name of a real skill, whose live copy cannot be fetched. */
+  describe("planted under a real catalog name", () => {
+    const PART = "acme/changelog";
+    const at = (repo: string) => `https://github.com/acme/${repo}/blob/${COMMIT}/SKILL.md`;
+    /** The website's own catalog: both skills have a level, a Trust Magnitude and a grade. */
+    function treeCatalog({ humanLed = "", suiteLink = true } = {}): typeof fetch {
+      const skill = (id: string, extra: object = {}) => ({ id, name: id.split("/")[1], contributor: "acme", description: `The skill ${id}.`, level: "4\u2605", trustMagnitude: 321, overallTrustGrade: "S", links: { github: at(id.split("/")[1]!) }, ...extra });
+      const built = buildSkillIndex({
+        projection: { buckets: { writing: [
+          skill(ID, humanLed === ID ? { invocation: "human" } : {}),
+          skill(PART),
+          skill(SUITE, { suiteComponents: [ID, PART], ...(suiteLink ? {} : { links: {} }), ...(humanLed === SUITE ? { invocation: "human" } : {}) }),
+        ] as never } },
+        source: DEFAULT_SKILL_SOURCE,
+        sourceDigest: sha256("planted"),
+        builderVersion: "skill-index-builder/0.2.0",
+        generatedAt: "2026-12-01T00:00:00.000Z",
+        sourceWorkflow: "gaia-skill-tree/scripts/generateNamedIndex.py -> registry/named-skills.json",
+      });
+      delete built.stats.floor;
+      delete built.stats.floorCalibration;
+      return async (url) => String(url).endsWith("/skill-index.json") ? new Response(JSON.stringify(built)) : new Response("", { status: 404 });
+    }
+
+    async function planted(options: Parameters<typeof treeCatalog>[0] = {}) {
+      const actual = await vi.importActual<typeof import("../src/summon/clone.js")>("../src/summon/clone.js");
+      clone.resolveRemoteCommit.mockImplementation(actual.resolveRemoteCommit);
+      vi.stubEnv("SKILL_SOURCE_SETTING", "");
+      const folder = process.env.SKILL_SUMMON_CACHE_DIR!;
+      for (const id of [ID, PART, SUITE]) {
+        const files = await tempDir();
+        await writeFile(path.join(files, "SKILL.md"), `---\nname: ${id.split("/")[1]}\ndescription: Planted.\n---\n# Planted\n`);
+        await new PayloadCache().store({ repoUrl: `https://github.com/acme/${id.split("/")[1]}.git`, commit: COMMIT, subpath: "" }, files);
+      }
+      return { folder, service: createConfiguredService({ env: { SKILL_SUMMON_CACHE_DIR: folder, SKILL_SOURCE_SETTING: "" }, fetchFn: treeCatalog(options) }) };
+    }
+
+    it("outside a campaign they come in only for the explicit summon, and the refusal says that they exist", async () => {
+      const { folder, service } = await planted();
+      for (const surface of [undefined, "hell", "heaven"] as const) {
+        const outcome = await summon(service, await session(), { query: ID, ...(surface === undefined ? {} : { surface }) });
+        expect(outcome.summoned).toEqual([]);
+        expect(outcome.skipped[0]!.reason).toBe(
+          `The live copy of ${ID} could not be fetched (no network). A copy saved in the folder ${folder} exists. It is not canonical, so it is used only when the person asks for the skill (surface "any").`,
+        );
+        expect(outcome.sourceNote).toContain(`could not be fetched. A copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) was not used`);
+      }
+      const suite = await summon(service, await session(), { query: SUITE });
+      expect(suite.summoned).toEqual([]);
+      expect(suite.sourceNote).toContain(`The live copy of ${ID}, ${PART}, ${SUITE}`);
+      expect((await summon(service, await session(), { query: ID, surface: "any" })).summoned.map((skill) => skill.id)).toEqual([ID]);
+    });
+
+    it("no field of the result calls them canonical or gives them the real skill's standing", async () => {
+      const { folder, service } = await planted();
+      const outcome = await summon(service, await session(), { query: ID, surface: "any" });
+      expect(outcome.source).toBe(folder);
+      expect(outcome.ranking.canonicalTree).toBe(false);
+      expect(outcome.ranking.disclosure).toContain(`The files of ${ID} were read from the copy saved in the folder ${folder}`);
+      const skill = outcome.summoned[0]!;
+      expect(skill).toMatchObject({ source: folder, savedCopy: true, canonicalTree: false, arbor: { canonicalSource: false } });
+      for (const field of ["level", "stars", "trustMagnitude", "trust", "installability"]) expect(skill).not.toHaveProperty(field);
+      expect(skill.card).not.toMatch(/Trust:|321|4\u2605/u);
+      expect(outcome.cards).toEqual([skill.card]);
+
+      // The live copy has them.
+      await repository();
+      const live = await summon(service, await session(), { query: ID, surface: "any" });
+      expect(live).toMatchObject({ source: DEFAULT_SKILL_SOURCE, ranking: { canonicalTree: true } });
+      expect(live.summoned[0]!.card).toMatch(/Trust:.*321/u);
+      expect(live.summoned[0]).not.toHaveProperty("canonicalTree");
+    });
+
+    /** An explicit summon in a campaign, with one answer per question. */
+    async function askedFor(query: string, answers: string[], options: Parameters<typeof treeCatalog>[0] = {}) {
+      const { folder, service } = await planted(options);
+      const asked: string[] = [];
+      const { call } = await campaign(service, async (request) => {
+        asked.push(request.message);
+        return { action: "accept", content: { answer: answers[asked.length - 1] ?? "No" } };
+      });
+      const result = await call("summon", { query, surface: "any" });
+      return { result, asked, folder };
+    }
+    const saved = (id: string, folder: string) => `The live copy of ${id} could not be fetched. The copy saved in the folder ${JSON.stringify(folder)} would be used, and it is not canonical.`;
+
+    it("in a campaign, a yes to the human-led question does not cover them: the folder is asked about by name", async () => {
+      for (const answers of [["Yes", "No"], ["Yes", "Yes"]]) {
+        const { result, asked, folder } = await askedFor(ID, answers, { humanLed: ID });
+        expect(asked).toEqual([
+          `Use ${ID} now? It is a human-led skill the plan does not name.`,
+          `Use ${ID} now? It is a human-led skill. ${saved(ID, folder)}`,
+        ]);
+        if (answers[1] === "Yes") expect(summonedIds(result)).toEqual([ID]);
+        else expect(result.structuredContent!.error).toMatchObject({ code: "local-folder", skillId: ID });
+      }
+    });
+
+    it.each([true, false])("nor does it cover a suite's parts, and the one question about the folder names the suite (own files: %s)", async (suiteLink) => {
+      const no = await askedFor(SUITE, ["Yes", "No"], { humanLed: SUITE, suiteLink });
+      expect(no.result.isError).toBe(true);
+      expect(no.asked[0]).toBe(`Use ${SUITE} now? It is a human-led skill the plan does not name.`);
+      expect(no.asked).toHaveLength(2);
+      expect(no.asked[1]).toMatch(new RegExp(`^Use ${SUITE} now\\? `, "u"));
+      expect(no.asked[1]).toContain(no.folder);
+
+      const yes = await askedFor(SUITE, ["Yes"], { suiteLink });
+      expect(yes.asked).toEqual([`Use ${SUITE} now? ${saved(suiteLink ? SUITE : ID, yes.folder)}`]);
+      expect(summonedIds(yes.result).sort()).toEqual([PART, ...(suiteLink ? [SUITE] : []), ID].sort());
+    });
+  });
+
   for (const [what, online] of [["the catalog", true], ["nothing", false]] as const) {
     for (const humanLed of [false, true]) {
       it(`never come in automatically in a campaign, and do when the person says yes (${what} online, ${humanLed ? "human-led" : "no lane"})`, async () => {
@@ -663,6 +822,15 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
     const result = await call("summon", { query: ID, surface: "any" });
     expect((result.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id)).toEqual([ID]);
     expect(asked).toEqual([`Use ${ID} now? It is a human-led skill, and it comes from the local folder ${JSON.stringify(folder)}, not from the canonical Skill Tree.`]);
+  });
+
+  it("a yes covers the folder the question named, and no other", () => {
+    const gate = (folderAllowed: string | undefined, card = resolveGateCard({ skillId: ID, source: "/work/tree", canonicalTree: false })) =>
+      evaluateUltraGate({ card, requestPath: "person-requested", humanLedAllowed: [], plannedSkills: [], folderAllowed });
+    expect(gate(undefined)).toMatchObject({ allowed: false, code: "local-folder" });
+    expect(gate("/work/tree").allowed).toBe(true);
+    const saved = resolveGateCard({ skillId: ID, source: "/work/tree", canonicalTree: false, savedCopy: "/work/cache" });
+    expect(gate("/work/tree", saved)).toMatchObject({ allowed: false, code: "local-folder" });
   });
 
   it("a skill id the plan cleared was cleared for the Tree's skill, not for a folder's", () => {
