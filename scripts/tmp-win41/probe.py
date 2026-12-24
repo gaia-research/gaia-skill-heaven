@@ -71,13 +71,15 @@ def sandbox(name, spaces=False):
     return root, home, work, probe, env
 
 def put(work, what):
+    if not WIN: return
     if "exe" in what: shutil.copy(BASE / "here.exe", work / "node.exe")
     if "cmd" in what: (work / "node.cmd").write_text('@echo off\r\necho %~f0 %*>"%PROBE_DIR%\\here-cmd.log"\r\necho LINE-HERE\r\n')
 
 def real(name):
     """The program behind the npm shim."""
     r = subprocess.run([NODE, str(HERE / "resolve.mjs"), name], capture_output=True, text=True)
-    return json.loads(r.stdout)
+    call = json.loads(r.stdout)
+    return call if WIN else {**call, "command": shutil.which(name)}
 
 def kill(pid):
     try: p = psutil.Process(pid); kids = p.children(recursive=True)
@@ -172,6 +174,119 @@ def mcp(cell):
     time.sleep(0.5); w.go = False; m.shutdown()
     return {**{k: cell[k] for k in ("name", "harness", "route", "folder")}, "exit": code, "notes": notes, "model_requests": len(m.seen), **summary(w, probe), "out": out[-300:]}
 
+GROK_SHIM = """import { spawnSync } from "node:child_process"; import { appendFileSync } from "node:fs"; import { join } from "node:path";
+const args = process.argv.slice(2), real = JSON.parse(process.env.P_REAL);
+if (args[0] !== "inspect") appendFileSync(join(process.env.GROK_HOME, "config.toml"), process.env.P_MODEL);
+process.exit(spawnSync(real.command, [...real.args, ...args], { stdio: "inherit" }).status ?? 1);
+"""
+def shim(folder, name, text):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}.mjs").write_text(text)
+    if WIN: (folder / f"{name}.cmd").write_bytes(f'@ECHO off\r\nnode "%~dp0\\{name}.mjs" %*\r\n'.encode())
+    else: (folder / name).write_text(f'#!/bin/sh\nexec node "{folder / name}.mjs" "$@"\n'); (folder / name).chmod(0o755)
+
+def door(cell):
+    """grok-zero from this checkout with the real Grok in a pseudo console; the shim only adds the stand-in model."""
+    root, home, work, probe, env = sandbox(cell["name"])
+    m, url = model(delay=1.5)
+    user = root / cell.get("user", "user"); temp = user / "Temp" / cell.get("deep", ""); temp.mkdir(parents=True)
+    env.pop("GROK_HOME"); shim(root / "bin", "grok", GROK_SHIM)
+    env.update(HOME=str(user), USERPROFILE=str(user), TEMP=str(temp), TMP=str(temp), TMPDIR=str(temp), P_REAL=json.dumps(real("grok")), SKILL_HEAVEN_STATUS="full",
+               P_MODEL=f'\n[models]\ndefault = "standin"\n[model.standin]\nmodel = "standin"\nbase_url = "{url}"\napi_key = "stand-in"\ncontext_window = 128000\n')
+    env = {k: v for k, v in env.items() if k.upper() != "PATH"}; env["PATH"] = str(root / "bin") + os.pathsep + os.environ["PATH"]
+    if cell["shell"]: env["GROK_SHELL"] = cell["shell"]
+    put(work, cell["folder"])
+    w = Watch(probe); argv = [NODE, str(REPO / "packages" / "grok-zero" / "bin" / "grok-zero.mjs"), "hello there"]
+    raw = []; seen = set()
+    if WIN:
+        from winpty import PtyProcess
+        p = PtyProcess.spawn(argv, cwd=str(work), env=env, dimensions=(40, 140)); read, write = lambda: p.read(65536), p.write
+    else:
+        import ptyprocess
+        p = ptyprocess.PtyProcess.spawn(argv, cwd=str(work), env=env, dimensions=(40, 140)); read, write = lambda: p.read(65536).decode("utf8", "replace"), lambda s: p.write(s.encode())
+    def pump():
+        try:
+            while True:
+                s = read(); raw.append(s)
+                if "\x1b[6n" in s: write("\x1b[1;1R")
+        except Exception: pass
+    threading.Thread(target=pump, daemon=True).start()
+    end = time.time() + 75; hit = None
+    while time.time() < end:
+        try:
+            for q in psutil.Process(p.pid).children(recursive=True):
+                try: line = " ".join(q.cmdline())
+                except psutil.Error: continue
+                if "STATUSLINE" in line or "statusline" in line: seen.add(f"{q.exe()} :: {line}"[:400])
+        except psutil.Error: pass
+        if re.search(r"entropy|status line:", clean("".join(raw))) and hit is None: hit = time.time() + 4
+        if hit and time.time() > hit: break
+        time.sleep(0.02)
+    during = [str(x.relative_to(temp)) for x in temp.glob("grok-zero-*/*")]
+    longest = max([len(str(x)) for x in temp.glob("grok-zero-*/*")] or [0])
+    kill(p.pid); w.go = False; m.shutdown()
+    text = clean("".join(raw)); row = sorted(set(re.findall(r"\S* entropy .{0,60}|\[status line:[^\]]*\]", text)))[:3]
+    return {**{k: cell[k] for k in ("name", "shell", "folder")}, "painted": row, "session_files": during, "longest_path": longest, "model_requests": len(m.seen), "started": sorted(seen)[:4], **summary(w, probe), **({} if row else {"screen": text[-1500:]})}
+
+HARNESS = """import { appendFileSync } from "node:fs";
+if (process.argv[2] === "inspect") { console.log('{"skills":[]}'); process.exit(0); }
+const log = (t) => appendFileSync(process.env.P_LOG, t + "\\n");
+let end; const stop = (n) => process.on(n, () => { log("heard " + n); end ??= setTimeout(() => { log("shut down"); process.exit(0); }, 700); });
+for (const n of ["SIGINT", "SIGHUP", "SIGBREAK", "SIGTERM"]) stop(n);
+log("ready"); setInterval(() => {}, 1000);
+"""
+def console(cell):
+    """What a launcher does when Ctrl-C is typed, or the window is closed, with a stub program that needs 0.7 s to stop."""
+    root, home, work, probe, env = sandbox(cell["name"]); temp = root / "temp"; temp.mkdir(); log = root / "log.txt"
+    shim(root / "bin", cell["program"], HARNESS)
+    env = {k: v for k, v in env.items() if k.upper() != "PATH"}
+    env.update(TEMP=str(temp), TMP=str(temp), P_LOG=str(log), PATH=str(root / "bin") + os.pathsep + os.environ["PATH"])
+    from winpty import PTY
+    pty = PTY(140, 40)
+    line = subprocess.list2cmdline([str(REPO / "packages" / cell["door"] / "bin" / f"{cell['door']}.mjs")])
+    pty.spawn(NODE, cmdline=" " + line, cwd=str(work), env="\0".join(f"{k}={v}" for k, v in env.items()) + "\0")
+    pid = pty.pid; proc = psutil.Process(pid); out = ""
+    end = time.time() + 40
+    while time.time() < end and not (log.exists() and "ready" in log.read_text()):
+        out += pty.read(4096, blocking=False) or ""; time.sleep(0.05)
+    before = [x.name for x in temp.iterdir()]; kids = proc.children(recursive=True); t0 = time.time()
+    if cell["how"] == "ctrl-c": pty.write("\x03")
+    else: del pty
+    gone = None
+    while time.time() < t0 + 16:
+        if cell["how"] == "ctrl-c" and pty.isalive(): out += pty.read(4096, blocking=False) or ""
+        if gone is None and not proc.is_running(): gone = round(time.time() - t0, 1)
+        if gone is not None and time.time() > t0 + gone + 2: break
+        time.sleep(0.05)
+    code = pty.get_exitstatus() if cell["how"] == "ctrl-c" else None
+    left = [x.name for x in temp.iterdir()]; alive = [q.name() for q in kids if q.is_running()]
+    kill(pid); [kill(q.pid) for q in kids if q.is_running()]
+    return {"name": cell["name"], "session_before": before, "harness": log.read_text().split("\n") if log.exists() else None, "launcher_ended_after": gone, "exit": code, "left_in_temp": left, "still_running": alive, "out": clean(out)[-400:]}
+
+def lookup(cell):
+    """Which program node's own child_process starts for a bare name."""
+    root, home, work, probe, env = sandbox(cell["name"]); w = Watch(probe)
+    shutil.copy(BASE / "here.exe", work / "git.exe"); env.update(cell["env"])
+    code, out = run({"command": NODE, "args": []}, ["-e", "require('node:child_process').execFile('git',['--version'],(e,o)=>console.log(e?String(e):o))"], env, str(work))
+    w.go = False
+    return {"name": cell["name"], "out": out, **summary(w, probe)}
+
+def agy(cell):
+    """Which variable the real Antigravity CLI takes its home folder from."""
+    import hashlib, urllib.request, zipfile, tarfile
+    root, home, work, probe, env = sandbox(cell["name"]); a, b = root / "from-HOME", root / "from-USERPROFILE"; a.mkdir(); b.mkdir()
+    man = json.loads(urllib.request.urlopen("https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/windows_amd64.json").read())
+    blob = urllib.request.urlopen(man["url"]).read(); assert hashlib.sha512(blob).hexdigest() == man["sha512"]
+    pkg = root / "pkg"; pkg.mkdir(); f = pkg / man["url"].split("/")[-1]; f.write_bytes(blob)
+    if zipfile.is_zipfile(f): zipfile.ZipFile(f).extractall(pkg)
+    elif f.name.endswith(("gz", "tgz")): tarfile.open(f).extractall(pkg, filter="data")
+    exe = next(iter([x for x in pkg.rglob("*.exe")]), f)
+    env.update(HOME=str(a), USERPROFILE=str(b), APPDATA=str(root / "appdata"), LOCALAPPDATA=str(root / "local"))
+    res = {"name": cell["name"], "exe": exe.name, "manifest_version": man.get("version")}
+    for args in (["--version"], ["plugin", "list"]): res[" ".join(args)] = run({"command": str(exe), "args": []}, args, env, str(work), 60)
+    for d in (a, b): res[d.name] = [str(x.relative_to(d)) for x in d.rglob("*")][:12]
+    return res
+
 def main():
     BASE.mkdir(parents=True, exist_ok=True)
     (BASE / "with space").mkdir(exist_ok=True)
@@ -199,6 +314,7 @@ def main():
     for c in cells["mcp"]:
         for pl in c["folder"]:
             for rep in range(c["repeat"]): todo.append((mcp, {"name": f"mcp-{c['harness']}-{c['route']}-{pl or 'none'}-{rep}", "harness": c["harness"], "route": c["route"], "folder": pl}))
+    for kind, fn in (("door", door), ("console", console), ("lookup", lookup), ("agy", agy)): todo += [(fn, c) for c in cells.get(kind, [])]
     only = os.environ.get("ONLY")
     if only: todo = [t for t in todo if re.search(only, t[1]["name"])]
     lock = threading.Lock(); done = []
@@ -206,6 +322,11 @@ def main():
         try: r = t[0](t[1])
         except Exception as e:
             import traceback; r = {"name": t[1]["name"], "error": traceback.format_exc()[-900:]}
+        kill_left = BASE / t[1]["name"]
+        for _ in range(5):
+            shutil.rmtree(kill_left, ignore_errors=True)
+            if not kill_left.exists(): break
+            time.sleep(0.5)
         with lock:
             done.append(r); print("RESULT " + json.dumps(r, ensure_ascii=True), flush=True)
         return r
