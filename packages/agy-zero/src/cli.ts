@@ -5,8 +5,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
-import { LIVE_RUNGS, planLaunch, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, PLUGIN_DIR, planLaunch, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -66,6 +66,7 @@ function helpText(): string {
     "Usage: agy-zero [--level <level>] [options] [-- <agy args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
+    ...summonHelp(LIVE_RUNGS),
     ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable; requires --isolate-home)",
@@ -135,6 +136,16 @@ function* steps(argv: string[]): Steps<number> {
     );
   }
 
+  if (posture === "product-floor") {
+    if (!PLUGIN_DIR) process.stderr.write(`agy-zero: ${summonMissing(LIVE_RUNGS)}\n`);
+    else if (!args.isolateHome) {
+      process.stderr.write(
+        "agy-zero: /summon is not added without --isolate-home: agy reads plugins only from your profile or the project. " +
+          "A Skill Heaven plugin you installed still works.\n",
+      );
+    }
+  }
+
   if (args.print) {
     let plan;
     try {
@@ -145,6 +156,8 @@ function* steps(argv: string[]): Steps<number> {
         prompt: args.prompt,
         sessionDir: "$SESSION",
         agyArgs: args.agyArgs,
+        doorPluginDir: PLUGIN_DIR,
+        zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
         isolateHome: args.isolateHome,
       });
     } catch (error) {
@@ -184,6 +197,8 @@ function* steps(argv: string[]): Steps<number> {
         prompt: args.prompt,
         sessionDir,
         agyArgs: args.agyArgs,
+        doorPluginDir: PLUGIN_DIR,
+        zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
         isolateHome: args.isolateHome,
       });
       materialize(live.fsPlan, sessionDir);

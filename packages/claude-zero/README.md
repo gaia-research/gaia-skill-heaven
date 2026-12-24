@@ -238,7 +238,8 @@ both the bundled-skill knob and the empty setting-source list. The door turns th
 plugin off in the disposable session settings for `product-floor` and `curated`;
 `native` and your own settings are untouched. A `--settings` you pass after `--` replaces
 the door's session settings, this switch and the statusline included
-([evidence](../../docs/evidence/claude-live-2026-12-23/PROBE.md)).
+([evidence](../../docs/evidence/claude-live-2026-12-23/PROBE.md)). Then `/skill-zero` and `/summon` may
+also print another cut than the one the server enforces.
 
 The statusline is a projection of the Skill Heaven status model: the entropy
 reading first, then the door's own standing dose and ctx%:

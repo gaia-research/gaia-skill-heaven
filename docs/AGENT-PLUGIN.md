@@ -190,8 +190,8 @@ is not in use is bloat). With `all`:
 
 The server reads two variables at start (`packages/skill-summon/src/zero-cut.ts`):
 - `SKILL_HEAVEN_ZERO_CUTS_SETTING` is not for people to set. The plugin's `.mcp.json` sets it from
-  `${user_config.zero_cuts}`, and `claude-zero` writes its own decision there. When it is filled in,
-  it decides; blank counts as not filled in (#379). So no program may pass on a value it merely inherited
+  `${user_config.zero_cuts}`, and `claude-zero` and `agy-zero` write their own decision there. When it is
+  filled in, it decides; blank counts as not filled in (#379). So no program may pass on a value it merely inherited
   (`test/zero-cut-clients.test.ts`).
 - `SKILL_HEAVEN_ZERO_CUTS` is the person's own variable. It decides when the setting is missing,
   blank, or still a `${…}` placeholder.
@@ -215,11 +215,14 @@ What reaches the server in each program (#374; records in the
 | `claude-zero` at `zero` | the door takes `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default, and writes it into `door-mcp.json` as the setting | yes |
 | `claude-zero` at `med` or `native` | the installed plugin, as in the row above: the door mounts no server of its own there | yes |
 | `claude-zero` at `low` | no summon server is mounted | nothing to cut |
+| `grok-zero` and `codex-zero` at `zero` | as for Grok and Codex below: the door adds a copy of the plugin to the session's own profile (#375) | yes |
 | Grok | the variable: Grok reads `.mcp.json` but leaves the placeholder as it is | yes, since #374 |
 | Codex | the variable: `.codex.mcp.json` names it in `env_vars`, and Codex passes on no others | yes, since #374 |
 | Pi | the variable: the adapter passes its environment on, without the setting | yes |
 | Hermes | nothing: Hermes starts a plugin's server without the person's variables | **no** |
+| `hermes-zero` at `zero` | no summon server is there: this rung turns installed plugins off (#375) | nothing to cut |
 | Antigravity | not tested: it needs a login | unknown |
+| `agy-zero --isolate-home` at `zero` | the door writes its decision into both MCP files of the session's plugin copy, as the setting (#375) | the server refuses when started from those files; no live run, it needs a login |
 
 On Hermes, `hermes mcp disable skill-summon` turns the summon server off instead.
 

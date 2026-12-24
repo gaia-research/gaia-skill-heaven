@@ -232,12 +232,17 @@ Pick how clean you want the *launch* to be with `--level`:
 | `low` | Clean, then only the skills you name with `--skill` |
 | `med` · `native` | Your normal, untouched harness |
 
-The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra`. Claude Code, Antigravity and Hermes need the prefix (`/skill-heaven:skill-hell`) and Codex a mention (`$skill-heaven:skill-hell`). `claude-zero` adds both commands at `zero`, and `pi-zero` adds `/skill-hell`; for anything else, `/skill-ultra` in `pi-zero` included, install the plugin and start the harness itself. `--level <rung>` tells you which applies.
+The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra`. Claude Code, Antigravity and Hermes need the prefix (`/skill-heaven:skill-hell`) and Codex a mention (`$skill-heaven:skill-hell`). `claude-zero`, `codex-zero`, `grok-zero` and `agy-zero --isolate-home` add them at `zero`, together with `/summon`; `pi-zero` adds `/skill-hell`. For anything else, and for Hermes, install the plugin and start the harness itself. `--level <rung>` tells you which applies.
 
 ```bash
 # start clean, then admit exactly one skill
 claude-zero --level low --skill ./skills/my-skill
 ```
+
+The folder is copied for the session. Links in it are copied as real files, so changes made in the
+session stay in the copy. A folder of more than 200 MB, counted with what its links point to and
+with at least 4 KB for every file and folder, stops the launch with an error.
+`pi-zero` reads the folder in place instead.
 
 Two things worth knowing:
 

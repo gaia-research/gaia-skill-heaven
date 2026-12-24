@@ -21,6 +21,10 @@ export {
   BAND_INFO,
   LADDER_WIP,
   HARNESSES,
+  AGY_DOOR_PLUGIN_PATH,
+  GROK_DOOR_PLUGIN_PATH,
+  DOOR_PLUGIN_NAME,
+  DOOR_PLUGIN_SKILLS,
   DOOR_MCP_BUNDLE_RELATIVE,
   DOOR_MCP_CONFIG_PATH,
   DOOR_MCP_SERVER_NAME,
@@ -69,9 +73,10 @@ export {
 // its own exit codes. Handing a door core's runner would blur which package owns
 // the process, and would give it a second, competing session dir. Doors call
 // materialize(fsPlan, theirSessionDir) and spawn themselves.
-export { materialize } from "./exec.js";
+export { materialize, sessionPath } from "./exec.js";
 // Doors launch the harness through this so a Windows `.cmd` shim is found (#41).
-export { liveRungHelp, liveRungRoute, type LiveCommand, type LiveRungs } from "./live-rung.js";
+export { bundledPluginDir, mcpConfigWithCut } from "./door-plugin.js";
+export { liveRungHelp, liveRungRoute, summonHelp, summonMissing, type LiveCommand, type LiveRungs } from "./live-rung.js";
 export { harnessInvocation, prepareHarness, spawnHarnessSync, type HarnessInvocation } from "./spawn.js";
 export { harnessStatus, holdSignals, runSteps, runStepsSync, type HarnessLaunch, type HeldSignals, type Steps } from "./signals.js";
 export { tokenize, makeListingLine, readFrontmatter, contentSha256, type TokenizerId } from "./vendor/census-pure.js";

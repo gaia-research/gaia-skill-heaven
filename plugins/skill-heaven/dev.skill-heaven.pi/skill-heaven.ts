@@ -388,8 +388,6 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
   });
 
   // Which turn is ours (#371). Another extension can start one of its own around the same time.
-  // Pi runs our turn in the async context of our send, whatever an `input` hook makes of the
-  // text. A message queued behind another turn has lost that context, but still names the skill.
   // Print mode takes a turn for ours only when its user message starts with our skill block.
   // Nothing else tells it apart: another extension's `input` hook can start a turn inside our
   // send, so async context and `before_agent_start` would both take that turn for ours.
