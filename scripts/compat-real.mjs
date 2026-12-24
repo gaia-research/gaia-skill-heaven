@@ -44,6 +44,9 @@ export function isolatedEnv(/** @type {string} */ sandbox, /** @type {NodeJS.Pro
     HERMES_HOME: join(sandbox, "hermes"),
     NO_PROXY: "127.0.0.1,localhost",
   });
+  // On Windows Node gives a child these two from its own environment when they are missing, and git
+  // looks for its settings there before it looks in USERPROFILE.
+  if (/^[a-z]:/i.test(sandbox)) Object.assign(env, { HOMEDRIVE: sandbox.slice(0, 2), HOMEPATH: sandbox.slice(2) });
   return env;
 }
 
@@ -121,7 +124,7 @@ export function run(command, args, { env, cwd, timeout = 60_000, input, endInput
 }
 
 /** The last line a program printed, for a failure message. */
-const lastLine = (/** @type {{ stdout: string, stderr: string, timedOut: boolean }} */ r) =>
+export const lastLine = (/** @type {{ stdout: string, stderr: string, timedOut: boolean }} */ r) =>
   r.timedOut ? "timed out" : (`${r.stdout}\n${r.stderr}`.trim().split("\n").at(-1) ?? "").slice(0, 300);
 
 /** A SKILL.md without its frontmatter: the text every harness must deliver. */
@@ -144,11 +147,12 @@ export function missing(/** @type {string} */ harness, /** @type {string} */ nam
     pi: `<skill name="skill-heaven-runtime-${name}"`,
     codex: `<name>skill-heaven:${name}</name>`,
     grok: `/skills/${name}/SKILL.md`,
+    claude: `<command-name>${typedLine("claude", name, "")}</command-name>`,
   }[harness];
   if (!(harness === "grok" ? text.replace(/\\+/g, "/") : text).includes(/** @type {string} */ (marker))) return `no ${marker} in the request`;
   if (!body || !text.includes(body)) return "the skill's own text did not arrive";
   // Pi puts the arguments after the skill block; Codex and Grok also send the typed line.
-  const typed = { pi: args && `</skill>\n\n${args}`, codex: typedLine("codex", name, args), grok: typedLine("grok", name, args) }[harness];
+  const typed = { pi: args && `</skill>\n\n${args}`, codex: typedLine("codex", name, args), grok: typedLine("grok", name, args), claude: args && `<command-args>${args}</command-args>` }[harness];
   if (typed && !text.includes(typed)) return "the typed words did not arrive";
   return "";
 }
@@ -185,7 +189,7 @@ export function sourceProblem(/** @type {string[]} */ results) {
 
 /** How a person types a command in each harness. Codex refuses a leading `/`. */
 export function typedLine(/** @type {string} */ harness, /** @type {string} */ name, /** @type {string} */ args) {
-  return `${harness === "codex" ? "$skill-heaven:" : "/"}${name}${args ? ` ${args}` : ""}`;
+  return `${{ codex: "$skill-heaven:", claude: "/skill-heaven:" }[harness] ?? "/"}${name}${args ? ` ${args}` : ""}`;
 }
 
 /** What the stand-in model answers, so print mode can be checked for the reply. */
@@ -193,26 +197,40 @@ const REPLY = "STAND-IN-OK";
 
 /** @typedef {{ name: string, namespace?: string, args: object }} ToolCall */
 
-/** The tool results in one model request, oldest first, in either wire format. */
+/** The tool results in one model request, oldest first, in every wire format. */
 export function toolResults(/** @type {any} */ request) {
   const results = [
     ...(request?.messages ?? []).filter((/** @type {any} */ m) => m?.role === "tool").map((/** @type {any} */ m) => m.content),
     ...(request?.input ?? []).filter((/** @type {any} */ i) => i?.type === "function_call_output").map((/** @type {any} */ i) => i.output),
+    ...(request?.messages ?? []).flatMap((/** @type {any} */ m) => (Array.isArray(m?.content) ? m.content : [])).filter((/** @type {any} */ part) => part?.type === "tool_result").map((/** @type {any} */ part) => part.content),
   ];
   return results.map((content) => (typeof content === "string" ? content : (content ?? []).map((/** @type {any} */ part) => part?.text ?? "").join("\n")));
 }
 
+/** The folders of the skills that one summon result delivered. Codex cuts the middle out of a long result, so it is not read as one JSON text. */
+export function summonedFolders(/** @type {string} */ text) {
+  return [...text.matchAll(/"path"\s*:\s*("(?:[^"\\]|\\.)*")/g)].map((match) => String(JSON.parse(match[1]))).filter((path) => path.includes("skill-summon-session-"));
+}
+
 /**
  * The tool call the stand-in makes next to get one summon out of the program, or undefined when
- * it is done. It asks for a preview, so nothing is written even when the server does answer.
+ * it is done. By default it asks for a preview, so nothing is written even when the server answers.
  * @returns {ToolCall | undefined}
  */
-export function nextSummonCall(/** @type {string} */ harness, /** @type {any} */ request) {
-  const args = { query: "rust review", preview: true };
+export function nextSummonCall(/** @type {string} */ harness, /** @type {any} */ request, /** @type {object} */ args = { query: "rust review", preview: true }) {
   const results = toolResults(request);
   if (harness === "pi") return results.length === 0 ? { name: "summon", args } : undefined;
   if (harness === "codex") {
     return results.length === 0 && summonServerIn("codex", request) ? { name: "summon", namespace: "mcp__skill_summon", args } : undefined;
+  }
+  if (harness === "claude") {
+    // Claude Code shows a server's tool only after ToolSearch, and not before the server has connected.
+    const name = "mcp__skill-summon__summon";
+    const called = (request?.messages ?? []).flatMap((/** @type {any} */ m) => (Array.isArray(m?.content) ? m.content : [])).filter((/** @type {any} */ part) => part?.type === "tool_use").map((/** @type {any} */ part) => part.name);
+    if (called.includes(name)) return undefined;
+    if ((request?.tools ?? []).some((/** @type {any} */ tool) => tool?.name === name)) return { name, args };
+    const offered = (request?.tools ?? []).some((/** @type {any} */ tool) => tool?.name === "ToolSearch");
+    return offered && called.length < 40 ? { name: "ToolSearch", args: { query: `select:${name}`, max_results: 1 } } : undefined;
   }
   // Grok calls a plugin's tool through `use_tool`, once `search_tool` shows it. Its first request
   // can go out before the server has connected, so an empty search is repeated for a while.
@@ -224,10 +242,11 @@ export function nextSummonCall(/** @type {string} */ harness, /** @type {any} */
 }
 
 /**
- * A model that answers REPLY, for Grok and Pi (chat completions) and Codex (responses). While
+ * A model that answers REPLY, for Grok and Pi (chat completions), Codex (responses) and Claude
+ * Code (messages). While
  * `script` is set, it makes the tool calls that function returns first.
  */
-async function standInModel() {
+export async function standInModel() {
   /** @type {any[]} */
   const requests = [];
   /** @type {((request: any) => ToolCall | undefined) | undefined} */
@@ -262,6 +281,17 @@ async function standInModel() {
           { type: "response.created", response: { id: "r" } },
           { type: "response.output_item.done", item },
           { type: "response.completed", response: { id: "r", usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2, input_tokens_details: null, output_tokens_details: null } } },
+        ];
+        res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
+      } else if (req.url?.includes("/messages")) {
+        const message = { id: "m", type: "message", role: "assistant", model: "standin", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
+        const events = [
+          { type: "message_start", message },
+          { type: "content_block_start", index: 0, content_block: call ? { type: "tool_use", id: `tool${id}`, name: call.name, input: {} } : { type: "text", text: "" } },
+          { type: "content_block_delta", index: 0, delta: call ? { type: "input_json_delta", partial_json: JSON.stringify(call.args) } : { type: "text_delta", text: REPLY } },
+          { type: "content_block_stop", index: 0 },
+          { type: "message_delta", delta: { stop_reason: call ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 1 } },
+          { type: "message_stop" },
         ];
         res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
       } else {

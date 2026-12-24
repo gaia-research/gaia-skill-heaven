@@ -18,15 +18,15 @@ export interface SkillSource {
 
 /**
  * A folder with the skill. Windows cannot summon from a folder: the engine refuses, because it
- * cannot check there that a file stays inside it. So there it is a catalog on this machine whose
- * GitHub address git is told to read from a local repository.
+ * cannot check there that a file stays inside it. So there, or when asked for, it is a catalog on
+ * this machine whose GitHub address git is told to read from a local repository.
  */
-export async function skillSource(sb: Sandbox): Promise<SkillSource> {
-  const source = WINDOWS ? join(sb.root, "remotes", "example", "review.git") : join(sb.root, "source");
+export async function skillSource(sb: Pick<Sandbox, "root" | "env">, catalog = WINDOWS): Promise<SkillSource> {
+  const source = catalog ? join(sb.root, "remotes", "example", "review.git") : join(sb.root, "source");
   const folder = join(source, "skills", "review");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "SKILL.md"), `---\nname: review\ndescription: ${DESCRIPTION}\n---\nbody\n`);
-  if (!WINDOWS) return { env: { SKILL_SOURCE_SETTING: source }, close: () => {} };
+  if (!catalog) return { env: { SKILL_SOURCE_SETTING: source }, close: () => {} };
 
   const git = (...args: string[]) =>
     execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.invalid", ...args], { cwd: source, env: sb.env, stdio: "pipe" });
