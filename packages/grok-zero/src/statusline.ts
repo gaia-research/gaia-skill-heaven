@@ -38,13 +38,18 @@ command = 'node -e "import(process.env.${SCRIPT_ENV})"'
 /** On Windows Grok gives a command line to pwsh, Windows PowerShell, Git Bash or cmd.exe, and we
  * found no spelling of "this program, this argument" that works in all four. A command that is only
  * the path of a batch file is started without any of them (PROBE.md), so Windows gets that. Grok
- * fills in the path, and the file starts node by its full path, so no program is looked up by name. */
+ * fills in the path, and the file starts node by its full path, so no program is looked up by name.
+ *
+ * Grok runs the script when something changes, not while it waits for the person. On Windows the row
+ * sometimes still said `0 skills` after the turn that summoned, until the next message (PROBE.md).
+ * So there the script also runs on Grok's own timer, every 5 seconds. */
 export const COMMAND_ENV = "GROK_ZERO_STATUSLINE_CMD";
 export const NODE_ENV = "GROK_ZERO_STATUSLINE_NODE";
 export const WINDOWS_STATUS_LINE_TOML = `
 [ui.status_line]
 type = "command"
 command = '$${COMMAND_ENV}'
+refresh_interval = 5
 `;
 const WINDOWS_BATCH = `@"%${NODE_ENV}%" -e "import(process.env.${SCRIPT_ENV})"\r\n`;
 

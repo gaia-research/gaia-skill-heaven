@@ -53,6 +53,8 @@ Grok's prompt, from the first message on:
 - `? skills` means the count could not be read. It is never shown as `0`.
 - The line reads Grok's record of the session about 2.5 times a second during a turn, which takes 0.08 s
   when it is small and up to about 0.3 s near 32 MB; above 32 MB it shows `? skills`.
+- On Windows the line is also refreshed every 5 seconds while Grok waits for you. Without that it
+  sometimes still said `0 skills` after a summon, until your next message.
 - On Windows the line is not shown if the path of your temporary folder contains a variable name
   between percent signs, such as `%PATH%`. Grok then says `[status line: exit 1]`.
 - There is no standing-dose figure: that has not been measured for Grok.

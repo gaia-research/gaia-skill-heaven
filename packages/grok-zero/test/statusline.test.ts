@@ -325,6 +325,8 @@ describe("the status line on each platform", () => {
     for (const platform of ["linux", "darwin"] as const) expect(printed(platform)).toContain('node -e');
     const plan = JSON.parse(printed("win32")) as { env: Record<string, string>; fsPlan: Array<{ path?: string; contents?: string }> };
     expect(plan.fsPlan.find((op) => op.path?.endsWith("config.toml"))!.contents).toContain(WINDOWS_STATUS_LINE_TOML);
+    // Grok's timer: without it the row can stay on `0 skills` after a summon, until the next message.
+    expect(WINDOWS_STATUS_LINE_TOML).toMatch(/^refresh_interval = 5$/m);
     expect(plan.env.GROK_ZERO_STATUSLINE_NODE).toBe(process.execPath);
     const batch = plan.fsPlan.find((op) => op.path === plan.env.GROK_ZERO_STATUSLINE_CMD)!;
     expect(batch.contents).toBe('@"%GROK_ZERO_STATUSLINE_NODE%" -e "import(process.env.GROK_ZERO_STATUSLINE)"\r\n');
