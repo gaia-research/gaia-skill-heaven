@@ -375,6 +375,9 @@ file can set it (#378; runs in the
   Claude Code it counts only when the setting is stored as blank; the `summon` result (`sourceNote`)
   and the server log then say that the pair chose the source. With only one of the two, that server
   ignores it, says so, and uses the default (#385). The other programs' servers stop with an error.
+- `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
+  plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
+  counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
 
 A website root is a tree source. The adapter derives:
 

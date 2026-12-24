@@ -24,9 +24,8 @@ import {
 } from "./data/source.js";
 import {
   indexFromSnapshot,
-  isCanonicalTreeIndex,
   withSourceNote,
-  loadCommittedIndex,
+  resolveCommittedIndex,
   readLocalTreeStep,
   resolveIndex,
   resolveLocalSourceIndex,
@@ -237,16 +236,7 @@ export class GaiaService {
         this.#source instanceof InMemoryGaiaRegistrySource &&
         this.#fetchFn === undefined
       ) {
-        const committed = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed);
-        return this.#decorateInstallability({
-          index: committed,
-          source: committed.source,
-          origin: "committed",
-          sourceKind: canonicalBundled ? "tree" : "unknown",
-          canonicalTree: canonicalBundled,
-          readPath: "bundled-last-resort",
-        });
+        return this.#decorateInstallability(await resolveCommittedIndex());
       }
       if (this.#source instanceof HttpGaiaRegistrySource) {
         return this.#memoizedTreeIndex(async () =>
@@ -346,7 +336,10 @@ export class GaiaService {
               this.#now,
             );
             if (fresh && this.#treeIndexMemo === memo) {
-              this.#holdTreeIndex(await this.#decorateInstallability(fresh), stamp);
+              this.#holdTreeIndex(
+                await this.#decorateInstallability(withSourceNote(fresh, this.#env ?? process.env)),
+                stamp,
+              );
             }
           } finally {
             memo.reloading = undefined;
@@ -440,7 +433,6 @@ export class GaiaService {
       env: this.#env,
       fetchFn: this.#fetchFn,
       timeoutMs: this.#timeoutMs,
-      localTreePath: this.#localTreePath,
       treeCache: this.#treeCache,
       now: this.#now,
       offlineBundledOnly,
@@ -465,7 +457,7 @@ export class GaiaService {
         source: resolved.source,
         sourceKind:
           resolved.sourceKind === "local-tree"
-            ? "tree"
+            ? "unknown"
             : resolved.sourceKind === "local-repo"
               ? "fleet"
               : (resolved.sourceKind ?? "unknown"),

@@ -33,7 +33,9 @@ export function arborPublicationLines(
 ): string[] {
   const lines = [`  Arbor: ${disclosure.note}`];
   const provenance = disclosure.provenance;
-  if (provenance) {
+  if (disclosure.localFolder !== undefined) {
+    lines.push(`  Arbor source: the local folder ${disclosure.localFolder}, not the canonical Tree.`);
+  } else if (provenance) {
     lines.push(
       `  Arbor source: ${provenance.upstream}@${provenance.commit} ${provenance.path} (captured ${provenance.capturedAt})`,
       // Say exactly what the digest check bought. Hashing files against a
@@ -53,7 +55,7 @@ export function arborPublicationLines(
   if (identity) {
     lines.push(
       identity.matchesCorpusRevision
-        ? `  Arbor identity: ${identity.pinnedSkills} canonical content pin(s) at ${identity.commit}, the same revision this corpus was built from.`
+        ? `  Arbor identity: ${identity.pinnedSkills} ${disclosure.localFolder === undefined ? "canonical content" : "local folder"} pin(s) at ${identity.commit}, the same revision this corpus was built from.`
         : identity.commit === null
           ? "  Arbor identity: NONE — no candidate's canonical content pin could be proven, so every join is unknown."
           : `  Arbor identity: UNUSABLE — pinned at ${identity.commit}, which is not the revision this corpus was built from; a hash from another revision describes other bytes.`,
@@ -69,9 +71,10 @@ export function arborPublicationLines(
 /** Per-candidate lines. Always printed, including when there is nothing to show. */
 export function arborSubjectLines(report: ArborSubjectReport): string[] {
   const lines = [`  Arbor: ${report.note}`];
-  for (const claim of report.claims) lines.push(`  Arbor claim: ${claimLine(claim)}`);
+  const from = report.localFolder === undefined ? "" : ` (from the local folder ${report.localFolder})`;
+  for (const claim of report.claims) lines.push(`  Arbor claim${from}: ${claimLine(claim)}`);
   for (const interaction of report.interactions) {
-    lines.push(`  Arbor edge: ${interactionLine(interaction)}`);
+    lines.push(`  Arbor edge${from}: ${interactionLine(interaction)}`);
   }
   for (const problem of report.problems) {
     lines.push(`  Arbor defect: ${problem.where} — ${problem.detail}`);

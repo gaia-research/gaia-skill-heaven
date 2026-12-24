@@ -329,6 +329,7 @@ export {
   isProjectedSupport,
 } from "./arbor/validate.js";
 export {
+  asLocalFolderPublication,
   readArborPublication,
   subjectKey,
   unavailableArborPublication,

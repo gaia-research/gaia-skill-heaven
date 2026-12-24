@@ -193,7 +193,9 @@ export function renderSummonCard(
       : ranking.readPath === "persisted-cache"
         ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) · built`
         : ranking.readPath === "local-tree"
-          ? "local Tree checkout · built"
+          ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) · built`
+          : ranking.readPath === "local-index"
+            ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) · built`
           : ranking.readPath === "live-http"
             ? "live Tree · built"
             : "built";

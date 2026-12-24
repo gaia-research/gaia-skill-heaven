@@ -182,13 +182,17 @@ describe("skill-summon-mcp stdio executable", () => {
     expect(chosen.sourceNote).toContain("TREE_URL and TREE_NAMED_URL in the environment chose this source");
     expect(whole.log().split(chosen.sourceNote!)).toHaveLength(2);
     // A source named in the call was not chosen by the pair.
-    expect((await whole.call({ source: "https://gaiaskilltree.com" })).sourceNote).toBeUndefined();
+    expect((await whole.call({ source: "https://gaiaskilltree.com" })).sourceNote ?? "").not.toContain("TREE_URL");
     await client?.close();
 
     const half = await start({ TREE_URL: `${baseUrl}/generic.json`, SKILL_TREE_TIMEOUT_MS: "1" });
     const ignored = await half.call({});
     expect(ignored.source).toBe("https://gaiaskilltree.com");
     expect(ignored.sourceNote).toContain("TREE_URL is set without TREE_NAMED_URL, so it was ignored");
-    expect(half.log().split(ignored.sourceNote!)).toHaveLength(2);
+    // Each reason is in the log once, however many summons repeat it: the setting one from the
+    // start, the one for the fallback from the first summon (#391).
+    await half.call({});
+    expect(half.log().match(/TREE_URL is set without TREE_NAMED_URL/gu)).toHaveLength(1);
+    expect(half.log().match(/The skills were read from the copy shipped with the plugin/gu)).toHaveLength(1);
   }, 60_000);
 });

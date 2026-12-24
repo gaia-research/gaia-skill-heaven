@@ -311,7 +311,7 @@ export type SummonOutcome = {
   query: string;
   surface: SummonSurface;
   source: string;
-  /** Why the source is this one, when a variable had a part in it (#385). */
+  /** Why this source was read, when it was not simply the configured one answering (#391). */
   sourceNote?: string | undefined;
   summoned: InstalledSkill[];
   /** Populated only for `preview: true`. Nothing was written to disk. */
@@ -474,14 +474,18 @@ export async function summon(
     resolved.canonicalTree ??
     (resolved.origin === "committed" &&
       Boolean(resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/")));
+  // A local folder's records join to that folder's own skills, and to nothing else (#391).
+  const localFolder = resolved.localTreeRoot !== undefined && publication.localFolder === resolved.localTreeRoot
+    ? resolved.localTreeRoot
+    : undefined;
   const canonicalIdentity =
-    isCanonicalCorpus &&
+    (isCanonicalCorpus || localFolder !== undefined) &&
     resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") &&
     resolved.index.sourceRevision !== undefined &&
     identity.context !== null &&
     (identity.context.corpusSource === resolved.index.source ||
       sameSource(identity.context.corpusSource, resolved.source)) &&
-    identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree"
+    identity.context.upstream === (localFolder ?? "https://github.com/gaia-research/gaia-skill-tree")
       ? identity.context
       : null;
   const knownContentSha256: Record<string, string> = Object.create(null);
@@ -515,6 +519,7 @@ export async function summon(
       skillId,
       contentSha256: resolution.pinned ? resolution.contentSha256 : null,
       canonicalSource: arbor.corpus.canonical,
+      localFolder,
       ...(resolution.pinned
         ? {}
         : { identityNote: describeArborIdentityMiss(resolution.miss) }),
@@ -772,12 +777,14 @@ function disclose(
   const corpusLabel =
     resolved.readPath === "bundled-last-resort"
       ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)"
+      : resolved.readPath === "local-tree"
+        ? `the local Tree folder ${resolved.source} (NOT the canon Tree)`
+      : resolved.readPath === "local-index"
+        ? `the local index file ${resolved.source} (NOT the canon Tree)`
       : resolved.canonicalTree === false && resolved.readPath !== undefined && TREE_READ_PATHS.has(resolved.readPath)
         ? "a Tree at another address than the canon Tree's"
       : resolved.readPath === "persisted-cache"
         ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})`
-        : resolved.readPath === "local-tree"
-          ? "the local canon Tree checkout"
           : resolved.readPath === "live-http"
             ? resolved.heldAfterFailedRefresh
               ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)`
@@ -835,7 +842,6 @@ function disclose(
 
 const TREE_READ_PATHS: ReadonlySet<TreeReadPath> = new Set<TreeReadPath>([
   "live-http",
-  "local-tree",
   "persisted-cache",
   "bundled-last-resort",
 ]);
@@ -844,8 +850,6 @@ function readPathLabel(readPath: TreeReadPath): string {
   switch (readPath) {
     case "live-http":
       return "the live canon Tree";
-    case "local-tree":
-      return "the local Tree checkout";
     case "persisted-cache":
       return "the persisted Tree cache";
     case "bundled-last-resort":
@@ -886,7 +890,9 @@ function summonArborDisclosure(
       : revision === publicationCommit;
 
   let note = base.note;
-  if (!canonical) {
+  if (publication.localFolder !== undefined) {
+    // The note already says whose records these are and what they apply to.
+  } else if (!canonical) {
     note +=
       " These candidates are outside the canonical corpus that projection describes, so no Arbor record can apply to them.";
   } else if (sameUpstreamRevision === false) {
@@ -909,7 +915,7 @@ function summonArborDisclosure(
 
   const identityMatches =
     identity.context !== null && revision !== null && identity.context.commit === revision;
-  if (canonical && !identityMatches) {
+  if ((canonical || publication.localFolder !== undefined) && !identityMatches) {
     note +=
       identity.context === null
         ? " No canonical identity context is available, so no candidate's content pin could be proven."

@@ -69,6 +69,9 @@ export async function reconnoitre(
     if (outcome.ranking.readPath === "bundled-last-resort") {
       notes.add("Reconnaissance read the bundled offline snapshot, not the live Tree.");
     }
+    if (outcome.ranking.readPath === "local-tree" || outcome.ranking.readPath === "local-index") {
+      notes.add(`${outcome.sourceNote ?? `The skills were read from ${outcome.ranking.source}.`} The campaign summons none of them automatically: the person picks each one.`);
+    }
     const install = outcome.ranking.installability?.status;
     if (install === "not-configured" || install === "unavailable") {
       notes.add("Whether each skill installs cleanly is not published; summon checks it when the skill comes in.");

@@ -12,8 +12,16 @@ import { zeroCutFromEnv } from "../zero-cut.js";
 async function main(): Promise<void> {
   const service = createConfiguredService();
   const note = sourceNote();
-  if (note) process.stderr.write(`skill-summon-mcp: ${note}\n`);
-  const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv() });
+  // Each reason is logged once, however many summons repeat it.
+  const logged = new Set<string>();
+  const logSourceNote = (text: string): void => {
+    const rest = note && text !== note && text.startsWith(note) ? text.slice(note.length).trim() : text;
+    if (logged.has(rest)) return;
+    logged.add(rest);
+    process.stderr.write(`skill-summon-mcp: ${rest}\n`);
+  };
+  if (note) logSourceNote(note);
+  const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv(), onSourceNote: logSourceNote });
   const transport = new StdioServerTransport();
 
   // Expired session roots are reaped off the request path (once now, then

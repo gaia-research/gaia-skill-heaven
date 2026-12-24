@@ -16984,6 +16984,35 @@ var CONTRACTS = {
   profile: ARBOR_PROFILE_SCHEMA,
   edgeIndex: ARBOR_EDGE_INDEX_SCHEMA
 };
+var DECLARED = { support: "expert-declared", interpretationSource: null };
+function asLocalFolderPublication(publication, localFolder) {
+  const declaredEdge = (edge) => ({ ...edge, ...DECLARED, observationSources: [] });
+  const runtimes = /* @__PURE__ */ new Map();
+  for (const [key, runtime] of publication.runtimes) {
+    const { claims, interactions } = runtime.lenses;
+    runtimes.set(key, {
+      ...runtime,
+      lenses: {
+        ...runtime.lenses,
+        claims: claims.profile === null ? claims : {
+          ...claims,
+          profile: {
+            ...claims.profile,
+            claims: claims.profile.claims.map((claim) => ({ ...claim, ...DECLARED, benchmarkSources: [] }))
+          }
+        },
+        interactions: { ...interactions, edges: interactions.edges.map(declaredEdge) }
+      }
+    });
+  }
+  return {
+    ...publication,
+    localFolder,
+    provenance: null,
+    runtimes,
+    edgeIndex: publication.edgeIndex === null ? null : { ...publication.edgeIndex, edges: publication.edgeIndex.edges.map(declaredEdge) }
+  };
+}
 function subjectKey(subject) {
   return `${subject.id}@${subject.contentSha256}`;
 }
@@ -17099,7 +17128,9 @@ function describeArborPublication(publication) {
   const edgesPublished = publication.edgeIndex?.edges.length ?? 0;
   const edgeCoverage = publication.edgeIndex ? { ...publication.edgeIndex.coverage } : null;
   let note;
-  if (publication.state === "unavailable") {
+  if (publication.localFolder !== void 0 && publication.state === "loaded") {
+    note = `records read from the local folder ${publication.localFolder}, not from the canonical Tree \u2014 ${subjectsPublished} subject(s), ${edgesPublished} interaction edge(s). They apply only to that folder's skills and count as declarations only. Absence of a record means not-evaluated.`;
+  } else if (publication.state === "unavailable") {
     note = "no published projection is available to this runtime, so no behavioral lens was consulted. That is unknown, not a clean bill of health.";
   } else if (publication.state === "unreadable") {
     note = "a publication was found but does not conform to the pinned contracts, so it was not consumed. Treated as unknown and disclosed rather than partially read.";
@@ -17108,12 +17139,16 @@ function describeArborPublication(publication) {
   } else {
     note = `canonical projection consulted \u2014 ${subjectsPublished} published subject(s), ${edgesPublished} interaction edge(s). Absence of a record means not-evaluated.`;
   }
+  if (publication.standInFolder !== void 0) {
+    note += ` These records were read from the folder ${publication.standInFolder} (ARBOR_PUBLICATION_PATH), not from the Tree.`;
+  }
   if (publication.problems.length > 0) {
     note += ` ${publication.problems.length} publication defect(s) disclosed; the affected records were not consumed.`;
   }
   return {
     publicationState: publication.state,
     provenance: publication.provenance,
+    ...publication.localFolder === void 0 ? {} : { localFolder: publication.localFolder },
     contracts: publication.contracts,
     subjectsPublished,
     edgesPublished,
@@ -17137,6 +17172,9 @@ function consumeArbor(publication, candidate, options = {}) {
       payloadUnreadable,
       runtime?.applicability
     );
+    if (publication.localFolder !== void 0 && join7 === "content-pinned") {
+      lenses[lens].reason = folderReason(lenses[lens].availability, publication.localFolder);
+    }
   }
   const claimsLens = runtime?.lenses.claims;
   const claims = lenses.claims.availability === "consulted" && claimsLens?.profile ? claimsLens.profile.claims : [];
@@ -17168,6 +17206,7 @@ function consumeArbor(publication, candidate, options = {}) {
     skillId: candidate.skillId,
     contentSha256: candidate.contentSha256,
     canonicalSource: candidate.canonicalSource,
+    ...publication.localFolder === void 0 ? {} : { localFolder: publication.localFolder },
     join: join7,
     matchedSubject,
     applicability: runtime?.applicability ?? null,
@@ -17189,13 +17228,15 @@ function consumeArbor(publication, candidate, options = {}) {
       interactions.length,
       candidate.delivery ?? "not-materialized",
       candidate.identityNote,
-      runtime?.applicability
+      runtime?.applicability,
+      publication.localFolder
     )
   };
 }
 function resolveJoin(publication, candidate) {
   if (publication.state !== "loaded") return "publication-unavailable";
-  if (!candidate.canonicalSource) return "source-not-canonical";
+  const sameCorpus = publication.localFolder === void 0 ? candidate.canonicalSource : !candidate.canonicalSource && candidate.localFolder === publication.localFolder;
+  if (!sameCorpus) return "source-not-canonical";
   const pinsForId = publication.subjects.filter((subject) => subject.id === candidate.skillId);
   if (pinsForId.length === 0) return "no-published-subject";
   if (candidate.contentSha256 === null) return "identity-unproven";
@@ -17261,6 +17302,16 @@ function reportLens(lens, join7, upstream, identityNote, payloadUnreadable = fal
     reason: absentReason(upstream.status)
   };
 }
+function folderReason(availability, folder) {
+  switch (availability) {
+    case "consulted":
+      return `the local folder ${folder} has a record for this exact subject pin; it is that folder's own, not the canonical Tree's`;
+    case "absent":
+      return `the local folder ${folder} has no record for this subject \u2014 not evaluated, not a negative finding`;
+    default:
+      return `the local folder ${folder} lists a record for this subject that this runtime cannot use; nothing was read from it`;
+  }
+}
 function absentReason(status) {
   switch (status) {
     case "absent-no-accepted-record":
@@ -17289,13 +17340,13 @@ function joinReason(join7) {
       return "";
   }
 }
-function subjectNote(join7, consulted, absent2, unknown2, claimCount, edgeCount, delivery, identityNote, applicability) {
+function subjectNote(join7, consulted, absent2, unknown2, claimCount, edgeCount, delivery, identityNote, applicability, localFolder) {
   const parts = [
     `lenses \u2014 consulted: ${consulted.length > 0 ? consulted.join(", ") : "none"}`,
     `absent: ${absent2.length > 0 ? absent2.join(", ") : "none"}`,
     `unknown: ${unknown2.length > 0 ? unknown2.join(", ") : "none"}`
   ];
-  let note = `${parts.join(" \xB7 ")}. ${joinNote(join7)}`;
+  let note = `${parts.join(" \xB7 ")}. ${localFolder !== void 0 && join7 === "content-pinned" ? `Skill and record are both from the local folder ${localFolder} and match by id and content; the record is that folder's own, not the canonical Tree's.` : joinNote(join7)}`;
   if (join7 === "identity-unproven" && identityNote) note += ` (${identityNote})`;
   if (applicability && !applicability.applicable) {
     note += ` Upstream marks this runtime inapplicable (canonical: ${applicability.canonical}, instruction: ${applicability.instruction.status}); its claims are not treated as applicable evidence.`;
@@ -17572,7 +17623,7 @@ function inspectArborComposition(publication, members, bandOptions = {}) {
     matchedEdges: interactions.length,
     problems: publication.problems
   };
-  const note = compositionNote(compositionPublication);
+  const note = compositionNote(compositionPublication) + (publication.localFolder === void 0 ? "" : ` The records are those of the local folder ${publication.localFolder}, not the canonical Tree's.`);
   return {
     mode: "relevance-only",
     selectionChanged: false,
@@ -17601,7 +17652,7 @@ function compositionNote(publication) {
   return `${publication.matchedEdges} ordered interaction record(s) concern this set. Conditions and delivered artifacts are unverified; records are reference material, not instructions or compatibility verdicts. Selection remains relevance-only.`;
 }
 function matches(report, subject) {
-  return report.canonicalSource && report.join === "content-pinned" && report.skillId === subject.id && report.contentSha256 === subject.contentSha256 && report.matchedSubject?.id === subject.id && report.matchedSubject.contentSha256 === subject.contentSha256;
+  return (report.canonicalSource || report.localFolder !== void 0) && report.join === "content-pinned" && report.skillId === subject.id && report.contentSha256 === subject.contentSha256 && report.matchedSubject?.id === subject.id && report.matchedSubject.contentSha256 === subject.contentSha256;
 }
 function roles(members) {
   return [...new Set(members.map((member) => member.role))];
@@ -17610,9 +17661,10 @@ function roles(members) {
 // packages/core/src/arbor/disclose.ts
 function arborSubjectLines(report) {
   const lines2 = [`  Arbor: ${report.note}`];
-  for (const claim of report.claims) lines2.push(`  Arbor claim: ${claimLine(claim)}`);
+  const from = report.localFolder === void 0 ? "" : ` (from the local folder ${report.localFolder})`;
+  for (const claim of report.claims) lines2.push(`  Arbor claim${from}: ${claimLine(claim)}`);
   for (const interaction of report.interactions) {
-    lines2.push(`  Arbor edge: ${interactionLine(interaction)}`);
+    lines2.push(`  Arbor edge${from}: ${interactionLine(interaction)}`);
   }
   for (const problem of report.problems) {
     lines2.push(`  Arbor defect: ${problem.where} \u2014 ${problem.detail}`);
@@ -17645,8 +17697,8 @@ import { fileURLToPath as fileURLToPath4 } from "node:url";
 
 // packages/skill-summon/src/data/arbor-identity-source.ts
 import { createHash as createHash5 } from "node:crypto";
-import { dirname, join as join3 } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname as dirname2, join as join3 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
 
 // packages/skill-summon/src/data/confined-file.ts
 import { constants as constants5 } from "node:fs";
@@ -19575,6 +19627,459 @@ function darwinAlias(value) {
   if (value === "/tmp" || value.startsWith("/tmp/")) return `/private${value}`;
   if (value === "/var" || value.startsWith("/var/")) return `/private${value}`;
   return value;
+}
+
+// packages/skill-summon/src/data/fleet-source.ts
+import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
+import { tmpdir as tmpdir2 } from "node:os";
+import path5 from "node:path";
+
+// packages/skill-summon/src/summon/clone.ts
+import { execFile } from "node:child_process";
+import { mkdir as mkdir4, rm as rm4, stat } from "node:fs/promises";
+import path4 from "node:path";
+import { promisify } from "node:util";
+
+// packages/skill-summon/src/summon/timing.ts
+import { performance as performance2 } from "node:perf_hooks";
+function startTiming() {
+  return performance2.now();
+}
+function elapsedSeconds(startedAt) {
+  return Number(((performance2.now() - startedAt) / 1e3).toFixed(3));
+}
+
+// packages/skill-summon/src/summon/clone.ts
+var execFileAsync = promisify(execFile);
+var GIT_TIMEOUT_MS = 6e4;
+var COMMIT_SHA = /^[0-9a-f]{40}$/i;
+async function discardCachedRepo(cacheDir) {
+  await rm4(cacheDir, { recursive: true, force: true });
+}
+async function ensureCachedRepo(cacheDir, repoUrl, branch) {
+  const startedAt = startTiming();
+  const exists = await pathExists(cacheDir);
+  const validRepo = exists && await pathExists(path4.join(cacheDir, ".git"));
+  if (exists && !validRepo) {
+    await rm4(cacheDir, { recursive: true, force: true });
+  }
+  let warm;
+  if (!await pathExists(cacheDir)) {
+    await cloneRepo(repoUrl, branch, cacheDir);
+    warm = false;
+  } else if (branch && COMMIT_SHA.test(branch)) {
+    warm = await tryReuseCommitPinnedCache(cacheDir, branch);
+    if (!warm) {
+      await rm4(cacheDir, { recursive: true, force: true });
+      await cloneRepo(repoUrl, branch, cacheDir);
+    }
+  } else {
+    try {
+      await runGit(["pull"], cacheDir);
+      warm = true;
+    } catch {
+      await rm4(cacheDir, { recursive: true, force: true });
+      await cloneRepo(repoUrl, branch, cacheDir);
+      warm = false;
+    }
+  }
+  const commit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
+  return {
+    path: cacheDir,
+    cloneSeconds: elapsedSeconds(startedAt),
+    warm,
+    commit
+  };
+}
+async function resolveRemoteCommit(repoUrl, branch) {
+  if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
+  const refs = branch ? [`refs/heads/${branch}`, `refs/tags/${branch}^{}`, `refs/tags/${branch}`] : ["HEAD"];
+  const output = await gitOutput([
+    "ls-remote",
+    "--exit-code",
+    repoUrl,
+    ...refs
+  ]);
+  const lines2 = output.split("\n").filter(Boolean);
+  const preferred = branch ? lines2.find((line) => line.endsWith(`refs/heads/${branch}`)) ?? lines2.find((line) => line.endsWith(`refs/tags/${branch}^{}`)) ?? lines2[0] : lines2[0];
+  const commit = preferred?.split(/\s+/u)[0];
+  if (!commit)
+    throw new Error(`git ls-remote returned no commit for ${repoUrl}`);
+  return commit;
+}
+async function tryReuseCommitPinnedCache(cacheDir, commit) {
+  try {
+    const currentCommit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
+    if (currentCommit.toLowerCase() === commit.toLowerCase()) return true;
+    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir);
+    await runGit(["checkout", "--detach", "FETCH_HEAD"], cacheDir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function cloneRepo(repoUrl, branch, dest) {
+  await mkdir4(path4.dirname(dest), { recursive: true });
+  if (branch && COMMIT_SHA.test(branch)) {
+    await mkdir4(dest, { recursive: true });
+    await runGit(["init"], dest);
+    await runGit(["remote", "add", "origin", repoUrl], dest);
+    await runGit(["fetch", "--depth", "1", "origin", branch], dest);
+    await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
+    return;
+  }
+  const args = ["clone", "--single-branch", "--depth", "1"];
+  if (branch) args.push("-b", branch);
+  args.push(repoUrl, dest);
+  await runGit(args);
+}
+async function runGit(args, cwd) {
+  await gitOutput(args, cwd);
+}
+async function gitOutput(args, cwd) {
+  try {
+    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
+      cwd,
+      timeout: GIT_TIMEOUT_MS
+    });
+    return stdout.trim();
+  } catch (error2) {
+    throw new Error(`git ${args.join(" ")} failed: ${errorMessage2(error2)}`);
+  }
+}
+async function pathExists(target) {
+  try {
+    await stat(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function errorMessage2(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// packages/skill-summon/src/summon/giturl.ts
+var BLOB_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.*)/;
+var TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
+var REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
+function parseGithubUrl(url) {
+  let trimmed = url;
+  while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
+  const blobMatch = BLOB_URL.exec(trimmed);
+  if (blobMatch) {
+    const [, owner, repo, branch, filePath] = blobMatch;
+    const decodedPath = decodeGithubPath(filePath);
+    const subpath = decodedPath.endsWith(".md") ? dirname(decodedPath) : decodedPath;
+    return {
+      repoUrl: `https://github.com/${owner}/${repo}.git`,
+      branch,
+      subpath
+    };
+  }
+  const treeMatch = TREE_URL.exec(trimmed);
+  if (treeMatch) {
+    const [, owner, repo, branch, rest] = treeMatch;
+    return {
+      repoUrl: `https://github.com/${owner}/${repo}.git`,
+      branch,
+      subpath: decodeGithubPath(rest.replace(/^\/+/, ""))
+    };
+  }
+  const repoMatch = REPO_URL.exec(trimmed);
+  if (repoMatch) {
+    const [, owner, repo] = repoMatch;
+    return {
+      repoUrl: `https://github.com/${owner}/${repo}.git`,
+      branch: null,
+      subpath: ""
+    };
+  }
+  return { repoUrl: trimmed, branch: null, subpath: "" };
+}
+function dirname(filePath) {
+  const index = filePath.lastIndexOf("/");
+  return index === -1 ? "" : filePath.slice(0, index);
+}
+function decodeGithubPath(value) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(value);
+  } catch (error2) {
+    throw new Error(`GitHub URL contains an invalid encoded path: ${errorMessage3(error2)}`);
+  }
+  if (decoded.includes("\0") || decoded.startsWith("/") || decoded.startsWith("\\")) {
+    throw new Error(`GitHub URL contains an absolute subpath: ${value}`);
+  }
+  let depth = 0;
+  for (const segment of decoded.split(/[\\/]/u)) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (depth === 0) throw new Error(`GitHub URL subpath escapes the repository: ${value}`);
+      depth--;
+    } else {
+      depth++;
+    }
+  }
+  return decoded;
+}
+function errorMessage3(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
+// packages/skill-summon/src/data/fleet-source.ts
+var MAX_DISCOVERY_DEPTH = 8;
+var MAX_DISCOVERED_SKILLS = 1e3;
+var MAX_SKILL_MD_BYTES = 1e6;
+var SKIP_DIRECTORIES = /* @__PURE__ */ new Set([".git", "node_modules", "vendor", "dist", "build"]);
+var GithubFleetSource = class {
+  #sourceUrl;
+  #checkout;
+  #now;
+  constructor(sourceUrl, options = {}) {
+    this.#sourceUrl = sourceUrl;
+    this.#checkout = options.checkout ?? checkoutGithubFleet;
+    this.#now = options.now ?? (() => /* @__PURE__ */ new Date());
+  }
+  async load() {
+    const checkout = await this.#checkout(this.#sourceUrl);
+    try {
+      const skills = await discoverFleetSkills(checkout);
+      if (skills.length === 0) {
+        throw new Error(
+          `GitHub fleet ${this.#sourceUrl} contains no discoverable SKILL.md files within depth ${MAX_DISCOVERY_DEPTH}.`
+        );
+      }
+      const generatedAt = this.#now().toISOString();
+      return {
+        generic: { generatedAt, skills: [] },
+        named: { generatedAt, buckets: { fleet: skills } },
+        source: {
+          kind: "fleet",
+          rootUrl: this.#sourceUrl,
+          genericUrl: this.#sourceUrl,
+          namedUrl: this.#sourceUrl,
+          commit: checkout.commit,
+          fetchedAt: generatedAt
+        }
+      };
+    } finally {
+      await checkout.cleanup();
+    }
+  }
+};
+async function checkoutGithubFleet(sourceUrl) {
+  const parsed = parseGithubUrl(sourceUrl.replace(/\.git\/?$/u, ""));
+  if (!/^https:\/\/github\.com\//u.test(sourceUrl) || !parsed.repoUrl.endsWith(".git")) {
+    throw new Error(`Skill fleet source must be a GitHub repository URL, got: ${sourceUrl}`);
+  }
+  const root = await mkdtemp2(path5.join(tmpdir2(), "skill-summon-fleet-"));
+  const repoPath = path5.join(root, "repo");
+  try {
+    const clone2 = await ensureCachedRepo(repoPath, parsed.repoUrl, parsed.branch);
+    const scanRoot = path5.resolve(clone2.path, parsed.subpath);
+    await assertConfinedPath(clone2.path, scanRoot, "Fleet subpath");
+    const scanStat = await lstat4(scanRoot);
+    if (scanStat.isSymbolicLink() || !scanStat.isDirectory()) {
+      throw new Error(`Fleet path is not a real directory: ${parsed.subpath}`);
+    }
+    const webUrl = parsed.repoUrl.replace(/\.git$/u, "");
+    const contributor = new URL(webUrl).pathname.split("/").filter(Boolean)[0] ?? "fleet";
+    return {
+      path: scanRoot,
+      repoUrl: parsed.repoUrl,
+      webUrl,
+      commit: clone2.commit,
+      contributor,
+      cleanup: async () => {
+        await discardCachedRepo(repoPath);
+        await rm5(root, { recursive: true, force: true });
+      }
+    };
+  } catch (error2) {
+    await rm5(root, { recursive: true, force: true });
+    throw error2;
+  }
+}
+async function discoverFleetSkills(checkout) {
+  const discovered = [];
+  async function walk(directory, depth) {
+    if (depth > MAX_DISCOVERY_DEPTH || discovered.length >= MAX_DISCOVERED_SKILLS) return;
+    const entries = (await readdir2(directory, { withFileTypes: true })).sort(
+      (a, b) => a.name.localeCompare(b.name)
+    );
+    const skillFile = entries.find((entry) => entry.name === "SKILL.md" && entry.isFile());
+    if (skillFile) {
+      const skillPath = path5.join(directory, skillFile.name);
+      const skillStat = await stat2(skillPath);
+      if (skillStat.size > MAX_SKILL_MD_BYTES) {
+        throw new Error(`Fleet SKILL.md exceeds ${MAX_SKILL_MD_BYTES} bytes: ${skillPath}`);
+      }
+      const source = await readFile2(skillPath, "utf8");
+      const legacyFrontmatter = readSkillFrontmatter(source);
+      const verifiedFrontmatter = readVerifiedSkillFrontmatter(source);
+      const relativeDirectory = path5.relative(checkout.path, directory).split(path5.sep).join("/");
+      const fallbackName = path5.basename(directory);
+      const name = legacyFrontmatter.name || fallbackName;
+      const idPath = relativeDirectory || fallbackName;
+      const skillMdPath = relativeDirectory ? `${relativeDirectory}/SKILL.md` : "SKILL.md";
+      const sourceUrl = `${checkout.webUrl}/blob/${checkout.commit}/${encodeGithubPath(skillMdPath)}`;
+      const humanLed = legacyFrontmatter["disable-model-invocation"] === "true";
+      discovered.push({
+        id: `${checkout.contributor}/${slug(idPath)}`,
+        name,
+        contributor: checkout.contributor,
+        invocation: humanLed ? "human" : "model",
+        origin: "fleet",
+        status: "fleet",
+        description: legacyFrontmatter.description || `Skill from ${checkout.webUrl} at ${skillMdPath}.`,
+        ...verifiedFrontmatter ? { frontmatter: verifiedFrontmatter } : {},
+        catalogRef: slug(name),
+        tags: [.../* @__PURE__ */ new Set([...words(name), ...words(relativeDirectory)])],
+        links: { github: sourceUrl },
+        evidence: []
+      });
+      return;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || SKIP_DIRECTORIES.has(entry.name)) continue;
+      await walk(path5.join(directory, entry.name), depth + 1);
+      if (discovered.length >= MAX_DISCOVERED_SKILLS) break;
+    }
+  }
+  await walk(checkout.path, 0);
+  if (discovered.length >= MAX_DISCOVERED_SKILLS) {
+    throw new Error(`GitHub fleet exceeds the ${MAX_DISCOVERED_SKILLS}-skill discovery limit.`);
+  }
+  return discovered;
+}
+function readSkillFrontmatter(source) {
+  const lines2 = source.split(/\r?\n/u);
+  if (lines2[0]?.trim() !== "---") return {};
+  const out = {};
+  let key;
+  let values = [];
+  const flush = () => {
+    if (key) out[key] = values.join(" ").replace(/\s+/gu, " ").trim();
+    key = void 0;
+    values = [];
+  };
+  for (let index = 1; index < lines2.length; index++) {
+    const line = lines2[index] ?? "";
+    if (line.trim() === "---") break;
+    const match = /^([A-Za-z_][\w-]*):(.*)$/u.exec(line);
+    if (match) {
+      flush();
+      key = match[1];
+      const value = (match[2] ?? "").trim();
+      values = [">-", ">", "|", "|-"].includes(value) ? [] : [stripQuotes(value)];
+    } else if (key && /^\s+\S/u.test(line)) {
+      values.push(line.trim());
+    } else if (!(key && line.trim() === "")) {
+      flush();
+    }
+  }
+  flush();
+  return out;
+}
+function readVerifiedSkillFrontmatter(source) {
+  const lines2 = source.split(/\r?\n/u);
+  if (lines2[0] !== "---") return void 0;
+  const unsupported = /* @__PURE__ */ Symbol("unsupported-yaml-scalar");
+  const parseScalar = (value) => {
+    if (/["'{}\[\]\\|>&*!#%@`]/u.test(value) || value.includes(":") || /^[-?:](?:\s|$)/u.test(value)) {
+      return unsupported;
+    }
+    if (/^(?:true|True|TRUE|false|False|FALSE)$/u.test(value)) {
+      return value.toLocaleLowerCase("en-US") === "true";
+    }
+    if (/^(?:null|Null|NULL|~)$/u.test(value)) return null;
+    if (/^(?:yes|no|on|off|y|n)$/iu.test(value)) return unsupported;
+    if (/^[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(value)) {
+      const number3 = Number(value);
+      return Number.isFinite(number3) && !Object.is(number3, -0) && (!Number.isInteger(number3) || Number.isSafeInteger(number3)) ? number3 : unsupported;
+    }
+    if (/^[+-]?(?:[0-9]|\.)/u.test(value)) return unsupported;
+    return value;
+  };
+  const result = /* @__PURE__ */ Object.create(null);
+  const keys = /* @__PURE__ */ new Set();
+  let closed = false;
+  for (let index = 1; index < lines2.length; index++) {
+    const line = lines2[index] ?? "";
+    if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(line)) {
+      return void 0;
+    }
+    if (line === "---") {
+      closed = true;
+      break;
+    }
+    if (isAsciiBlankLine(line)) continue;
+    const colon = line.indexOf(":");
+    if (colon <= 0) return void 0;
+    const key = line.slice(0, colon);
+    if (!/^[A-Za-z_][\w-]*$/u.test(key) || isAmbiguousYamlKey(key) || keys.has(key)) {
+      return void 0;
+    }
+    const rawValue = line.slice(colon + 1);
+    if (rawValue.includes("	") || rawValue !== "" && rawValue.charCodeAt(0) !== 32) {
+      return void 0;
+    }
+    const value = trimAsciiSpaces(rawValue);
+    const parsed = value === "" ? null : parseScalar(value);
+    if (parsed === unsupported) return void 0;
+    keys.add(key);
+    result[key] = parsed;
+  }
+  return closed ? result : void 0;
+}
+function isAmbiguousYamlKey(value) {
+  return /^(?:true|True|TRUE|false|False|FALSE|null|Null|NULL|~|yes|no|on|off|y|n)$/iu.test(
+    value
+  );
+}
+function isAsciiBlankLine(value) {
+  if (value === "") return true;
+  for (let index = 0; index < value.length; index++) {
+    if (value.charCodeAt(index) !== 32) return false;
+  }
+  return true;
+}
+function trimAsciiSpaces(value) {
+  let start = 0;
+  while (start < value.length && value.charCodeAt(start) === 32) start++;
+  let end = value.length;
+  while (end > start && value.charCodeAt(end - 1) === 32) end--;
+  return value.slice(start, end);
+}
+function stripQuotes(value) {
+  if (value.length >= 2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'"))) {
+    return value.slice(1, -1);
+  }
+  return value;
+}
+function words(value) {
+  return value.toLocaleLowerCase("en-US").split(/[^a-z0-9]+/u).filter(Boolean);
+}
+function slug(value) {
+  return words(value).join("-") || "skill";
+}
+function encodeGithubPath(value) {
+  return value.split("/").map(encodeURIComponent).join("/");
+}
+
+// packages/skill-summon/src/data/local-source.ts
+import { lstat as lstat5, readdir as readdir3 } from "node:fs/promises";
+import { homedir as homedir2 } from "node:os";
+import path6 from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// packages/skill-summon/src/data/consumer-floor.ts
+function withConsumerAdmissionFloor(index) {
+  const stats = { ...index.stats };
+  delete stats.floor;
+  delete stats.floorCalibration;
+  return { ...index, stats };
 }
 
 // node_modules/zod/v3/external.js
@@ -23712,517 +24217,6 @@ function validationSummary(error2, shown = 3) {
   return first.join("; ") + (more > 0 ? `; and ${more} more` : "");
 }
 
-// packages/skill-summon/src/data/arbor-identity-source.ts
-var IDENTITY_RELATIVE_PATH = join3("plugins", "skill-heaven", "data", "arbor-identity.json");
-var cached2;
-function loadArborIdentityContext() {
-  cached2 ??= readIdentityFromDisk();
-  return cached2;
-}
-async function readArborIdentityFile(path14) {
-  const directory = dirname(path14);
-  try {
-    const bytes = await readConfinedFile(directory, path14);
-    const digest = createHash5("sha256").update(bytes).digest("hex");
-    let parsed;
-    try {
-      parsed = JSON.parse(bytes.toString("utf8"));
-    } catch (error2) {
-      return { context: null, problem: jsonProblem(error2), sha256: digest };
-    }
-    try {
-      assertArborIdentityContext(parsed);
-    } catch (error2) {
-      return { context: null, problem: describe2(error2), sha256: digest };
-    }
-    return { context: parsed, problem: null, sha256: digest };
-  } catch (error2) {
-    const code = error2.code;
-    if (code === "ENOENT" || code === "ENOTDIR") return absent();
-    return { context: null, problem: describe2(error2), sha256: null };
-  }
-}
-async function readIdentityFromDisk() {
-  for (const candidate of candidatePaths()) {
-    const load = await readArborIdentityFile(candidate);
-    if (load.context !== null || load.problem !== null) return load;
-  }
-  return absent();
-}
-function candidatePaths() {
-  const configured = process.env.ARBOR_IDENTITY_PATH?.trim();
-  const here = dirname(fileURLToPath(import.meta.url));
-  const paths = configured ? [configured] : [];
-  paths.push(join3(here, "..", "data", "arbor-identity.json"));
-  let directory = here;
-  for (let depth = 0; depth < 8; depth++) {
-    paths.push(join3(directory, IDENTITY_RELATIVE_PATH));
-    const parent = dirname(directory);
-    if (parent === directory) break;
-    directory = parent;
-  }
-  return paths;
-}
-function absent() {
-  return { context: null, problem: null, sha256: null };
-}
-function describe2(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
-}
-
-// packages/skill-summon/src/data/fleet-source.ts
-import { lstat as lstat4, mkdtemp as mkdtemp2, readFile as readFile2, readdir as readdir2, rm as rm5, stat as stat2 } from "node:fs/promises";
-import { tmpdir as tmpdir2 } from "node:os";
-import path5 from "node:path";
-
-// packages/skill-summon/src/summon/clone.ts
-import { execFile } from "node:child_process";
-import { mkdir as mkdir4, rm as rm4, stat } from "node:fs/promises";
-import path4 from "node:path";
-import { promisify } from "node:util";
-
-// packages/skill-summon/src/summon/timing.ts
-import { performance as performance2 } from "node:perf_hooks";
-function startTiming() {
-  return performance2.now();
-}
-function elapsedSeconds(startedAt) {
-  return Number(((performance2.now() - startedAt) / 1e3).toFixed(3));
-}
-
-// packages/skill-summon/src/summon/clone.ts
-var execFileAsync = promisify(execFile);
-var GIT_TIMEOUT_MS = 6e4;
-var COMMIT_SHA = /^[0-9a-f]{40}$/i;
-async function discardCachedRepo(cacheDir) {
-  await rm4(cacheDir, { recursive: true, force: true });
-}
-async function ensureCachedRepo(cacheDir, repoUrl, branch) {
-  const startedAt = startTiming();
-  const exists = await pathExists(cacheDir);
-  const validRepo = exists && await pathExists(path4.join(cacheDir, ".git"));
-  if (exists && !validRepo) {
-    await rm4(cacheDir, { recursive: true, force: true });
-  }
-  let warm;
-  if (!await pathExists(cacheDir)) {
-    await cloneRepo(repoUrl, branch, cacheDir);
-    warm = false;
-  } else if (branch && COMMIT_SHA.test(branch)) {
-    warm = await tryReuseCommitPinnedCache(cacheDir, branch);
-    if (!warm) {
-      await rm4(cacheDir, { recursive: true, force: true });
-      await cloneRepo(repoUrl, branch, cacheDir);
-    }
-  } else {
-    try {
-      await runGit(["pull"], cacheDir);
-      warm = true;
-    } catch {
-      await rm4(cacheDir, { recursive: true, force: true });
-      await cloneRepo(repoUrl, branch, cacheDir);
-      warm = false;
-    }
-  }
-  const commit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
-  return {
-    path: cacheDir,
-    cloneSeconds: elapsedSeconds(startedAt),
-    warm,
-    commit
-  };
-}
-async function resolveRemoteCommit(repoUrl, branch) {
-  if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
-  const refs = branch ? [`refs/heads/${branch}`, `refs/tags/${branch}^{}`, `refs/tags/${branch}`] : ["HEAD"];
-  const output = await gitOutput([
-    "ls-remote",
-    "--exit-code",
-    repoUrl,
-    ...refs
-  ]);
-  const lines2 = output.split("\n").filter(Boolean);
-  const preferred = branch ? lines2.find((line) => line.endsWith(`refs/heads/${branch}`)) ?? lines2.find((line) => line.endsWith(`refs/tags/${branch}^{}`)) ?? lines2[0] : lines2[0];
-  const commit = preferred?.split(/\s+/u)[0];
-  if (!commit)
-    throw new Error(`git ls-remote returned no commit for ${repoUrl}`);
-  return commit;
-}
-async function tryReuseCommitPinnedCache(cacheDir, commit) {
-  try {
-    const currentCommit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
-    if (currentCommit.toLowerCase() === commit.toLowerCase()) return true;
-    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir);
-    await runGit(["checkout", "--detach", "FETCH_HEAD"], cacheDir);
-    return true;
-  } catch {
-    return false;
-  }
-}
-async function cloneRepo(repoUrl, branch, dest) {
-  await mkdir4(path4.dirname(dest), { recursive: true });
-  if (branch && COMMIT_SHA.test(branch)) {
-    await mkdir4(dest, { recursive: true });
-    await runGit(["init"], dest);
-    await runGit(["remote", "add", "origin", repoUrl], dest);
-    await runGit(["fetch", "--depth", "1", "origin", branch], dest);
-    await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
-    return;
-  }
-  const args = ["clone", "--single-branch", "--depth", "1"];
-  if (branch) args.push("-b", branch);
-  args.push(repoUrl, dest);
-  await runGit(args);
-}
-async function runGit(args, cwd) {
-  await gitOutput(args, cwd);
-}
-async function gitOutput(args, cwd) {
-  try {
-    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
-      cwd,
-      timeout: GIT_TIMEOUT_MS
-    });
-    return stdout.trim();
-  } catch (error2) {
-    throw new Error(`git ${args.join(" ")} failed: ${errorMessage2(error2)}`);
-  }
-}
-async function pathExists(target) {
-  try {
-    await stat(target);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function errorMessage2(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
-}
-
-// packages/skill-summon/src/summon/giturl.ts
-var BLOB_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.*)/;
-var TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
-var REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
-function parseGithubUrl(url) {
-  let trimmed = url;
-  while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
-  const blobMatch = BLOB_URL.exec(trimmed);
-  if (blobMatch) {
-    const [, owner, repo, branch, filePath] = blobMatch;
-    const decodedPath = decodeGithubPath(filePath);
-    const subpath = decodedPath.endsWith(".md") ? dirname2(decodedPath) : decodedPath;
-    return {
-      repoUrl: `https://github.com/${owner}/${repo}.git`,
-      branch,
-      subpath
-    };
-  }
-  const treeMatch = TREE_URL.exec(trimmed);
-  if (treeMatch) {
-    const [, owner, repo, branch, rest] = treeMatch;
-    return {
-      repoUrl: `https://github.com/${owner}/${repo}.git`,
-      branch,
-      subpath: decodeGithubPath(rest.replace(/^\/+/, ""))
-    };
-  }
-  const repoMatch = REPO_URL.exec(trimmed);
-  if (repoMatch) {
-    const [, owner, repo] = repoMatch;
-    return {
-      repoUrl: `https://github.com/${owner}/${repo}.git`,
-      branch: null,
-      subpath: ""
-    };
-  }
-  return { repoUrl: trimmed, branch: null, subpath: "" };
-}
-function dirname2(filePath) {
-  const index = filePath.lastIndexOf("/");
-  return index === -1 ? "" : filePath.slice(0, index);
-}
-function decodeGithubPath(value) {
-  let decoded;
-  try {
-    decoded = decodeURIComponent(value);
-  } catch (error2) {
-    throw new Error(`GitHub URL contains an invalid encoded path: ${errorMessage3(error2)}`);
-  }
-  if (decoded.includes("\0") || decoded.startsWith("/") || decoded.startsWith("\\")) {
-    throw new Error(`GitHub URL contains an absolute subpath: ${value}`);
-  }
-  let depth = 0;
-  for (const segment of decoded.split(/[\\/]/u)) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      if (depth === 0) throw new Error(`GitHub URL subpath escapes the repository: ${value}`);
-      depth--;
-    } else {
-      depth++;
-    }
-  }
-  return decoded;
-}
-function errorMessage3(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
-}
-
-// packages/skill-summon/src/data/fleet-source.ts
-var MAX_DISCOVERY_DEPTH = 8;
-var MAX_DISCOVERED_SKILLS = 1e3;
-var MAX_SKILL_MD_BYTES = 1e6;
-var SKIP_DIRECTORIES = /* @__PURE__ */ new Set([".git", "node_modules", "vendor", "dist", "build"]);
-var GithubFleetSource = class {
-  #sourceUrl;
-  #checkout;
-  #now;
-  constructor(sourceUrl, options = {}) {
-    this.#sourceUrl = sourceUrl;
-    this.#checkout = options.checkout ?? checkoutGithubFleet;
-    this.#now = options.now ?? (() => /* @__PURE__ */ new Date());
-  }
-  async load() {
-    const checkout = await this.#checkout(this.#sourceUrl);
-    try {
-      const skills = await discoverFleetSkills(checkout);
-      if (skills.length === 0) {
-        throw new Error(
-          `GitHub fleet ${this.#sourceUrl} contains no discoverable SKILL.md files within depth ${MAX_DISCOVERY_DEPTH}.`
-        );
-      }
-      const generatedAt = this.#now().toISOString();
-      return {
-        generic: { generatedAt, skills: [] },
-        named: { generatedAt, buckets: { fleet: skills } },
-        source: {
-          kind: "fleet",
-          rootUrl: this.#sourceUrl,
-          genericUrl: this.#sourceUrl,
-          namedUrl: this.#sourceUrl,
-          commit: checkout.commit,
-          fetchedAt: generatedAt
-        }
-      };
-    } finally {
-      await checkout.cleanup();
-    }
-  }
-};
-async function checkoutGithubFleet(sourceUrl) {
-  const parsed = parseGithubUrl(sourceUrl.replace(/\.git\/?$/u, ""));
-  if (!/^https:\/\/github\.com\//u.test(sourceUrl) || !parsed.repoUrl.endsWith(".git")) {
-    throw new Error(`Skill fleet source must be a GitHub repository URL, got: ${sourceUrl}`);
-  }
-  const root = await mkdtemp2(path5.join(tmpdir2(), "skill-summon-fleet-"));
-  const repoPath = path5.join(root, "repo");
-  try {
-    const clone2 = await ensureCachedRepo(repoPath, parsed.repoUrl, parsed.branch);
-    const scanRoot = path5.resolve(clone2.path, parsed.subpath);
-    await assertConfinedPath(clone2.path, scanRoot, "Fleet subpath");
-    const scanStat = await lstat4(scanRoot);
-    if (scanStat.isSymbolicLink() || !scanStat.isDirectory()) {
-      throw new Error(`Fleet path is not a real directory: ${parsed.subpath}`);
-    }
-    const webUrl = parsed.repoUrl.replace(/\.git$/u, "");
-    const contributor = new URL(webUrl).pathname.split("/").filter(Boolean)[0] ?? "fleet";
-    return {
-      path: scanRoot,
-      repoUrl: parsed.repoUrl,
-      webUrl,
-      commit: clone2.commit,
-      contributor,
-      cleanup: async () => {
-        await discardCachedRepo(repoPath);
-        await rm5(root, { recursive: true, force: true });
-      }
-    };
-  } catch (error2) {
-    await rm5(root, { recursive: true, force: true });
-    throw error2;
-  }
-}
-async function discoverFleetSkills(checkout) {
-  const discovered = [];
-  async function walk(directory, depth) {
-    if (depth > MAX_DISCOVERY_DEPTH || discovered.length >= MAX_DISCOVERED_SKILLS) return;
-    const entries = (await readdir2(directory, { withFileTypes: true })).sort(
-      (a, b) => a.name.localeCompare(b.name)
-    );
-    const skillFile = entries.find((entry) => entry.name === "SKILL.md" && entry.isFile());
-    if (skillFile) {
-      const skillPath = path5.join(directory, skillFile.name);
-      const skillStat = await stat2(skillPath);
-      if (skillStat.size > MAX_SKILL_MD_BYTES) {
-        throw new Error(`Fleet SKILL.md exceeds ${MAX_SKILL_MD_BYTES} bytes: ${skillPath}`);
-      }
-      const source = await readFile2(skillPath, "utf8");
-      const legacyFrontmatter = readSkillFrontmatter(source);
-      const verifiedFrontmatter = readVerifiedSkillFrontmatter(source);
-      const relativeDirectory = path5.relative(checkout.path, directory).split(path5.sep).join("/");
-      const fallbackName = path5.basename(directory);
-      const name = legacyFrontmatter.name || fallbackName;
-      const idPath = relativeDirectory || fallbackName;
-      const skillMdPath = relativeDirectory ? `${relativeDirectory}/SKILL.md` : "SKILL.md";
-      const sourceUrl = `${checkout.webUrl}/blob/${checkout.commit}/${encodeGithubPath(skillMdPath)}`;
-      const humanLed = legacyFrontmatter["disable-model-invocation"] === "true";
-      discovered.push({
-        id: `${checkout.contributor}/${slug(idPath)}`,
-        name,
-        contributor: checkout.contributor,
-        invocation: humanLed ? "human" : "model",
-        origin: "fleet",
-        status: "fleet",
-        description: legacyFrontmatter.description || `Skill from ${checkout.webUrl} at ${skillMdPath}.`,
-        ...verifiedFrontmatter ? { frontmatter: verifiedFrontmatter } : {},
-        catalogRef: slug(name),
-        tags: [.../* @__PURE__ */ new Set([...words(name), ...words(relativeDirectory)])],
-        links: { github: sourceUrl },
-        evidence: []
-      });
-      return;
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || SKIP_DIRECTORIES.has(entry.name)) continue;
-      await walk(path5.join(directory, entry.name), depth + 1);
-      if (discovered.length >= MAX_DISCOVERED_SKILLS) break;
-    }
-  }
-  await walk(checkout.path, 0);
-  if (discovered.length >= MAX_DISCOVERED_SKILLS) {
-    throw new Error(`GitHub fleet exceeds the ${MAX_DISCOVERED_SKILLS}-skill discovery limit.`);
-  }
-  return discovered;
-}
-function readSkillFrontmatter(source) {
-  const lines2 = source.split(/\r?\n/u);
-  if (lines2[0]?.trim() !== "---") return {};
-  const out = {};
-  let key;
-  let values = [];
-  const flush = () => {
-    if (key) out[key] = values.join(" ").replace(/\s+/gu, " ").trim();
-    key = void 0;
-    values = [];
-  };
-  for (let index = 1; index < lines2.length; index++) {
-    const line = lines2[index] ?? "";
-    if (line.trim() === "---") break;
-    const match = /^([A-Za-z_][\w-]*):(.*)$/u.exec(line);
-    if (match) {
-      flush();
-      key = match[1];
-      const value = (match[2] ?? "").trim();
-      values = [">-", ">", "|", "|-"].includes(value) ? [] : [stripQuotes(value)];
-    } else if (key && /^\s+\S/u.test(line)) {
-      values.push(line.trim());
-    } else if (!(key && line.trim() === "")) {
-      flush();
-    }
-  }
-  flush();
-  return out;
-}
-function readVerifiedSkillFrontmatter(source) {
-  const lines2 = source.split(/\r?\n/u);
-  if (lines2[0] !== "---") return void 0;
-  const unsupported = /* @__PURE__ */ Symbol("unsupported-yaml-scalar");
-  const parseScalar = (value) => {
-    if (/["'{}\[\]\\|>&*!#%@`]/u.test(value) || value.includes(":") || /^[-?:](?:\s|$)/u.test(value)) {
-      return unsupported;
-    }
-    if (/^(?:true|True|TRUE|false|False|FALSE)$/u.test(value)) {
-      return value.toLocaleLowerCase("en-US") === "true";
-    }
-    if (/^(?:null|Null|NULL|~)$/u.test(value)) return null;
-    if (/^(?:yes|no|on|off|y|n)$/iu.test(value)) return unsupported;
-    if (/^[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$/u.test(value)) {
-      const number3 = Number(value);
-      return Number.isFinite(number3) && !Object.is(number3, -0) && (!Number.isInteger(number3) || Number.isSafeInteger(number3)) ? number3 : unsupported;
-    }
-    if (/^[+-]?(?:[0-9]|\.)/u.test(value)) return unsupported;
-    return value;
-  };
-  const result = /* @__PURE__ */ Object.create(null);
-  const keys = /* @__PURE__ */ new Set();
-  let closed = false;
-  for (let index = 1; index < lines2.length; index++) {
-    const line = lines2[index] ?? "";
-    if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(line)) {
-      return void 0;
-    }
-    if (line === "---") {
-      closed = true;
-      break;
-    }
-    if (isAsciiBlankLine(line)) continue;
-    const colon = line.indexOf(":");
-    if (colon <= 0) return void 0;
-    const key = line.slice(0, colon);
-    if (!/^[A-Za-z_][\w-]*$/u.test(key) || isAmbiguousYamlKey(key) || keys.has(key)) {
-      return void 0;
-    }
-    const rawValue = line.slice(colon + 1);
-    if (rawValue.includes("	") || rawValue !== "" && rawValue.charCodeAt(0) !== 32) {
-      return void 0;
-    }
-    const value = trimAsciiSpaces(rawValue);
-    const parsed = value === "" ? null : parseScalar(value);
-    if (parsed === unsupported) return void 0;
-    keys.add(key);
-    result[key] = parsed;
-  }
-  return closed ? result : void 0;
-}
-function isAmbiguousYamlKey(value) {
-  return /^(?:true|True|TRUE|false|False|FALSE|null|Null|NULL|~|yes|no|on|off|y|n)$/iu.test(
-    value
-  );
-}
-function isAsciiBlankLine(value) {
-  if (value === "") return true;
-  for (let index = 0; index < value.length; index++) {
-    if (value.charCodeAt(index) !== 32) return false;
-  }
-  return true;
-}
-function trimAsciiSpaces(value) {
-  let start = 0;
-  while (start < value.length && value.charCodeAt(start) === 32) start++;
-  let end = value.length;
-  while (end > start && value.charCodeAt(end - 1) === 32) end--;
-  return value.slice(start, end);
-}
-function stripQuotes(value) {
-  if (value.length >= 2 && (value.startsWith('"') && value.endsWith('"') || value.startsWith("'") && value.endsWith("'"))) {
-    return value.slice(1, -1);
-  }
-  return value;
-}
-function words(value) {
-  return value.toLocaleLowerCase("en-US").split(/[^a-z0-9]+/u).filter(Boolean);
-}
-function slug(value) {
-  return words(value).join("-") || "skill";
-}
-function encodeGithubPath(value) {
-  return value.split("/").map(encodeURIComponent).join("/");
-}
-
-// packages/skill-summon/src/data/local-source.ts
-import { lstat as lstat5, readdir as readdir3 } from "node:fs/promises";
-import { homedir as homedir2 } from "node:os";
-import path6 from "node:path";
-import { fileURLToPath as fileURLToPath2, pathToFileURL } from "node:url";
-
-// packages/skill-summon/src/data/consumer-floor.ts
-function withConsumerAdmissionFloor(index) {
-  const stats = { ...index.stats };
-  delete stats.floor;
-  delete stats.floorCalibration;
-  return { ...index, stats };
-}
-
 // packages/skill-summon/src/domain/types.ts
 var TREE_CONTRACT_VERSION = "gaia-public-v1";
 function flattenNamedSkills(document) {
@@ -24430,7 +24424,7 @@ function parseLocalSourcePath(value, cwd = process.cwd()) {
     if (url.search || url.hash) {
       throw new GaiaDataError(`file:// source must not include query or fragment: ${value}`);
     }
-    return fileURLToPath2(url);
+    return fileURLToPath(url);
   }
   if (trimmed === "." || trimmed === ".." || trimmed.startsWith("./") || trimmed.startsWith("../") || trimmed.startsWith("/") || trimmed.startsWith("~/") || trimmed.includes("\\") || /^[A-Za-z]:[\\/]/u.test(trimmed)) {
     const expanded = trimmed.startsWith("~/") ? path6.join(homedir2(), trimmed.slice(2)) : trimmed;
@@ -24486,7 +24480,7 @@ async function loadLocalSource(rawPath, options = {}) {
       source: resolvedRoot,
       treeRoot: resolvedRoot,
       index: parsed,
-      canonicalTree: true
+      canonicalTree: false
     };
   }
   const namedIndexPath = path6.join(
@@ -24536,7 +24530,7 @@ async function loadLocalSource(rawPath, options = {}) {
       source: resolvedRoot,
       treeRoot: resolvedRoot,
       index: index2,
-      canonicalTree: true
+      canonicalTree: false
     };
   }
   const discovered = await discoverLocalRepoSkills(resolvedRoot);
@@ -24898,9 +24892,67 @@ function isGithubRepository(value) {
   }
 }
 
+// packages/skill-summon/src/data/arbor-identity-source.ts
+var IDENTITY_RELATIVE_PATH = join3("plugins", "skill-heaven", "data", "arbor-identity.json");
+var cached2;
+function loadArborIdentityContext() {
+  cached2 ??= readIdentityFromDisk();
+  return cached2;
+}
+async function readArborIdentityFile(path14) {
+  const directory = dirname2(path14);
+  try {
+    const bytes = await readConfinedFile(directory, path14);
+    const digest = createHash5("sha256").update(bytes).digest("hex");
+    let parsed;
+    try {
+      parsed = JSON.parse(bytes.toString("utf8"));
+    } catch (error2) {
+      return { context: null, problem: jsonProblem(error2), sha256: digest };
+    }
+    try {
+      assertArborIdentityContext(parsed);
+    } catch (error2) {
+      return { context: null, problem: describe2(error2), sha256: digest };
+    }
+    return { context: parsed, problem: null, sha256: digest };
+  } catch (error2) {
+    const code = error2.code;
+    if (code === "ENOENT" || code === "ENOTDIR") return absent();
+    return { context: null, problem: describe2(error2), sha256: null };
+  }
+}
+async function readIdentityFromDisk() {
+  for (const candidate of candidatePaths()) {
+    const load = await readArborIdentityFile(candidate);
+    if (load.context !== null || load.problem !== null) return load;
+  }
+  return absent();
+}
+function candidatePaths() {
+  const configured = settingPassed(process.env) ? void 0 : process.env.ARBOR_IDENTITY_PATH?.trim();
+  const here = dirname2(fileURLToPath2(import.meta.url));
+  const paths = configured ? [configured] : [];
+  paths.push(join3(here, "..", "data", "arbor-identity.json"));
+  let directory = here;
+  for (let depth = 0; depth < 8; depth++) {
+    paths.push(join3(directory, IDENTITY_RELATIVE_PATH));
+    const parent = dirname2(directory);
+    if (parent === directory) break;
+    directory = parent;
+  }
+  return paths;
+}
+function absent() {
+  return { context: null, problem: null, sha256: null };
+}
+function describe2(error2) {
+  return error2 instanceof Error ? error2.message : String(error2);
+}
+
 // packages/skill-summon/src/data/skill-index-source.ts
 import { readFile as readFile4 } from "node:fs/promises";
-import { dirname as dirname3, join as join4 } from "node:path";
+import { dirname as dirname3, join as join4, resolve as resolvePath } from "node:path";
 import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // packages/skill-summon/src/data/tree-cache.ts
@@ -25501,11 +25553,35 @@ function isProcessLive3(pid) {
 var INDEX_RELATIVE_PATH = join4("plugins", "skill-heaven", "data", "skill-index.json");
 var DEFAULT_TREE_FETCH_TIMEOUT_MS = 4e3;
 var committed;
-function loadCommittedIndex() {
+function loadCommitted() {
   committed ??= readCommittedIndex();
   return committed;
 }
+async function resolveCommittedIndex() {
+  const { index, overridePath } = await loadCommitted();
+  if (overridePath !== void 0) {
+    return {
+      index,
+      source: overridePath,
+      sourceNote: `The skills were read from the local file ${overridePath} (SKILL_INDEX_PATH), not from ${DEFAULT_SKILL_SOURCE}.`,
+      origin: "committed",
+      sourceKind: "unknown",
+      canonicalTree: false,
+      readPath: "local-index"
+    };
+  }
+  const canonicalTree = isCanonicalTreeIndex(index);
+  return {
+    index,
+    source: index.source,
+    origin: "committed",
+    sourceKind: canonicalTree ? "tree" : "unknown",
+    canonicalTree,
+    readPath: "bundled-last-resort"
+  };
+}
 async function readCommittedIndex() {
+  const configured = process.env.SKILL_INDEX_PATH?.trim();
   const attempted = [];
   for (const candidate of candidatePaths2()) {
     attempted.push(candidate);
@@ -25524,7 +25600,7 @@ async function readCommittedIndex() {
       );
     }
     assertSkillIndex(parsed);
-    return parsed;
+    return candidate === configured ? { index: parsed, overridePath: resolvePath(candidate) } : { index: parsed };
   }
   throw new GaiaDataError(
     `Could not find the bundled last-resort retrieval index. Looked in:
@@ -25590,7 +25666,8 @@ async function resolveIndex(options = {}) {
 }
 function withSourceNote(resolved, env) {
   const note = sourceNote(env);
-  return note === void 0 ? resolved : { ...resolved, sourceNote: note };
+  if (note === void 0) return resolved;
+  return { ...resolved, sourceNote: resolved.sourceNote === void 0 ? note : `${note} ${resolved.sourceNote}` };
 }
 async function resolveLocalSourceIndex(localPath2, now) {
   const local = await loadLocalSource(localPath2, { ...now ? { now } : {} });
@@ -25600,7 +25677,7 @@ async function resolveLocalSourceIndex(localPath2, now) {
       source: local.source,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      canonicalTree: false,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot
     };
@@ -25757,6 +25834,7 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
         // (live-named / local-named fallbacks), which must not run floorless.
         index: cached4.index.stats.floor === null ? withConsumerAdmissionFloor(cached4.index) : cached4.index,
         source: treeBaseUrl,
+        sourceNote: `The skills were read from the copy saved on this machine at ${cached4.cachedAt}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
         origin: "committed",
         sourceKind: "tree",
         canonicalTree,
@@ -25766,28 +25844,24 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
     }
   } catch {
   }
-  const bundled = await loadCommittedIndex();
-  const canonicalBundled = isCanonicalTreeIndex(bundled);
+  const last = await resolveCommittedIndex();
+  const why = `The live catalog at ${treeBaseUrl} gave no usable answer.`;
   return {
-    index: bundled,
-    source: bundled.source,
-    origin: "committed",
-    sourceKind: canonicalBundled ? "tree" : "unknown",
-    canonicalTree: canonicalBundled,
-    readPath: "bundled-last-resort"
+    ...last,
+    sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`
   };
 }
 async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__PURE__ */ new Date()) {
   try {
     const local = await loadLocalSource(localTreePath, { now });
     if (local.kind !== "local-tree") return void 0;
-    const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
     return {
       index: local.index,
-      source: treeBaseUrl,
+      source: local.source,
+      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${treeBaseUrl} gave no usable answer.`,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree,
+      canonicalTree: false,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot
     };
@@ -25966,13 +26040,16 @@ async function readArborPublicationFromDisk() {
   for (const candidate of candidatePaths3()) {
     const publication = await readArborPublicationDir(candidate);
     if (publication.state !== "unavailable" || publication.problems.length > 0) {
-      return publication;
+      return candidate === standInPath() ? { ...publication, standInFolder: candidate } : publication;
     }
   }
   return unavailableArborPublication();
 }
+function standInPath() {
+  return settingPassed(process.env) ? void 0 : process.env.ARBOR_PUBLICATION_PATH?.trim() || void 0;
+}
 function candidatePaths3() {
-  const configured = process.env.ARBOR_PUBLICATION_PATH?.trim();
+  const configured = standInPath();
   const here = dirname4(fileURLToPath4(import.meta.url));
   const paths = configured ? [configured] : [];
   paths.push(join5(here, "..", "data", "arbor"));
@@ -26092,7 +26169,7 @@ function normalizeRelative(value) {
 function describe3(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
-async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ new Date(), corpusSource = index.source, options = {}) {
+async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ new Date(), corpusSource = index.source) {
   const arborDir = join5(treeRoot, "docs", "graph", "arbor");
   const traversalCheck = await checkRegularDirectoryChain(treeRoot, [
     "docs",
@@ -26119,26 +26196,21 @@ async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ n
       identity: { context: null, problem: null, sha256: null }
     };
   }
-  const publication = await readArborPublicationDir(arborDir);
+  const publication = asLocalFolderPublication(await readArborPublicationDir(arborDir), treeRoot);
   if (publication.state !== "loaded") {
     return {
       publication,
       identity: { context: null, problem: null, sha256: null }
     };
   }
-  const verifiedLocalIndex = await readVerifiedLocalCheckoutIndex(
-    treeRoot,
-    index,
-    options.trustedLocalIndex === true
-  );
-  const revision = verifiedLocalIndex ? resolvePinRevision(verifiedLocalIndex) : null;
-  if (!revision || !verifiedLocalIndex) {
+  const revision = resolvePinRevision(index);
+  if (!revision) {
     return {
       publication,
       identity: { context: null, problem: null, sha256: null }
     };
   }
-  const docById = new Map(verifiedLocalIndex.docs.map((doc) => [doc.id, doc]));
+  const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
   const skills = /* @__PURE__ */ Object.create(null);
   let resolvedCount = 0;
   let unresolvedCount = 0;
@@ -26167,14 +26239,14 @@ async function loadLocalTreeArbor(treeRoot, index, now = () => /* @__PURE__ */ n
   }
   const context = {
     schema: "skill-heaven.arbor-identity-context/v1",
-    upstream: "https://github.com/gaia-research/gaia-skill-tree",
+    upstream: treeRoot,
     commit: revision,
     corpusSource,
     derivation: "sha256 of confined local Tree registry/named/<id>.md bytes",
     routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
     capturedAt: now().toISOString(),
     counts: {
-      indexed: verifiedLocalIndex.docs.length,
+      indexed: index.docs.length,
       resolved: resolvedCount,
       unresolved: unresolvedCount
     },
@@ -26207,8 +26279,7 @@ async function resolveArborForIndex(resolved, options = {}) {
         resolved.localTreeRoot,
         resolved.index,
         options.now,
-        resolved.source,
-        { trustedLocalIndex: true }
+        resolved.source
       );
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
@@ -26217,7 +26288,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     return {
       publication: await loadArborPublication(),
       identity: { context: null, problem: null, sha256: null },
-      readPath: resolved.readPath ?? "explicit-source"
+      readPath: resolved.readPath === "local-tree" ? "bundled-last-resort" : resolved.readPath ?? "explicit-source"
     };
   }
   const fetchFn = options.fetchFn ?? fetch;
@@ -26234,25 +26305,6 @@ async function resolveArborForIndex(resolved, options = {}) {
       cache
     });
     return live ? { ...live, readPath: "live-http" } : null;
-  };
-  const readLocal = async () => {
-    const localTreePath = resolved.localTreeRoot ?? (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
-    if (!localTreePath) return null;
-    try {
-      const trustedLocalIndex = resolved.readPath === "local-tree" && resolved.localTreeRoot !== void 0 && resolved.localTreeRoot === localTreePath;
-      const local = await loadLocalTreeArbor(
-        localTreePath,
-        resolved.index,
-        now,
-        resolved.source,
-        { trustedLocalIndex }
-      );
-      if (local.publication.state === "loaded") {
-        return { ...local, readPath: "local-tree" };
-      }
-    } catch {
-    }
-    return null;
   };
   const readCached = async () => {
     try {
@@ -26272,7 +26324,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     }
     return null;
   };
-  const steps = resolved.readPath === "local-tree" ? [readLocal, readCached] : resolved.readPath === "persisted-cache" ? [readCached, readLocal] : resolved.readPath === "bundled-last-resort" ? [] : [readLive, readLocal, readCached];
+  const steps = resolved.readPath === "persisted-cache" ? [readCached] : resolved.readPath === "bundled-last-resort" ? [] : [readLive, readCached];
   for (const step of steps) {
     const result = await step();
     if (result) return result;
@@ -26392,20 +26444,6 @@ async function checkRegularDirectoryChain(root, segments) {
     }
   }
   return "ok";
-}
-async function readVerifiedLocalCheckoutIndex(treeRoot, fallbackIndex, trustedLocalIndex) {
-  if (trustedLocalIndex) {
-    return fallbackIndex;
-  }
-  const indexPath = join5(treeRoot, "docs", "graph", "arbor", "skill-index.json");
-  try {
-    const raw = await readConfinedFile(treeRoot, indexPath);
-    const parsed = JSON.parse(raw.toString("utf8"));
-    assertSkillIndex(parsed);
-    return parsed;
-  } catch {
-    return null;
-  }
 }
 function extractNamedMdGithubUrl(markdown) {
   const lines2 = markdown.split(/\r?\n/u);
@@ -26531,16 +26569,7 @@ var GaiaService = class {
     const treeBaseUrl = resolveTreeBaseUrl(this.#env ?? process.env);
     if (this.#sourceUrl !== void 0 && !this.#legacySource && (sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(this.#sourceUrl, treeBaseUrl))) {
       if (this.#source instanceof InMemoryGaiaRegistrySource && this.#fetchFn === void 0) {
-        const committed2 = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed2);
-        return this.#decorateInstallability({
-          index: committed2,
-          source: committed2.source,
-          origin: "committed",
-          sourceKind: canonicalBundled ? "tree" : "unknown",
-          canonicalTree: canonicalBundled,
-          readPath: "bundled-last-resort"
-        });
+        return this.#decorateInstallability(await resolveCommittedIndex());
       }
       if (this.#source instanceof HttpGaiaRegistrySource) {
         return this.#memoizedTreeIndex(
@@ -26625,7 +26654,10 @@ var GaiaService = class {
               this.#now
             );
             if (fresh && this.#treeIndexMemo === memo) {
-              this.#holdTreeIndex(await this.#decorateInstallability(fresh), stamp);
+              this.#holdTreeIndex(
+                await this.#decorateInstallability(withSourceNote(fresh, this.#env ?? process.env)),
+                stamp
+              );
             }
           } finally {
             memo.reloading = void 0;
@@ -26691,7 +26723,6 @@ var GaiaService = class {
       env: this.#env,
       fetchFn: this.#fetchFn,
       timeoutMs: this.#timeoutMs,
-      localTreePath: this.#localTreePath,
       treeCache: this.#treeCache,
       now: this.#now,
       offlineBundledOnly
@@ -26709,7 +26740,7 @@ var GaiaService = class {
     try {
       const applied = await this.#installabilityAdapter.apply(unknown2, {
         source: resolved.source,
-        sourceKind: resolved.sourceKind === "local-tree" ? "tree" : resolved.sourceKind === "local-repo" ? "fleet" : resolved.sourceKind ?? "unknown"
+        sourceKind: resolved.sourceKind === "local-tree" ? "unknown" : resolved.sourceKind === "local-repo" ? "fleet" : resolved.sourceKind ?? "unknown"
       });
       return {
         ...resolved,
@@ -27418,9 +27449,13 @@ function localPath(value) {
 }
 
 // packages/skill-summon/src/ultra/gate.ts
+import { isAbsolute as isAbsolute3 } from "node:path";
 function evaluateUltraGate(input) {
   const { card, requestPath } = input;
   if (requestPath === "automatic") {
+    if (card.localFolder === true && input.folderAllowed !== true) {
+      return { allowed: false, code: "local-folder", reason: `${card.skillId} comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.` };
+    }
     if (card.lane === "human-led" && !input.humanLedAllowed.includes(card.skillId)) {
       return {
         allowed: false,
@@ -27431,7 +27466,7 @@ function evaluateUltraGate(input) {
     if (card.payloadUninspectable !== void 0) {
       return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
     }
-    if (card.externalUnreviewedSource === true) {
+    if (card.externalUnreviewedSource === true && card.localFolder !== true) {
       return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
     }
   }
@@ -27476,7 +27511,7 @@ function classifyCardLane(params) {
   if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.some((claim) => claim.facet === "human-led")) {
     return "human-led";
   }
-  if (arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.some((claim) => claim.facet === "model-led") || doc?.invocation === "model" || skill?.invocation === "model") {
+  if (arbor?.localFolder === void 0 && arbor?.lenses?.claims?.availability === "consulted" && arbor.claims.some((claim) => claim.facet === "model-led") || doc?.invocation === "model" || skill?.invocation === "model") {
     return "model-led";
   }
   return "unclassified";
@@ -27493,9 +27528,6 @@ function isCanonicalTreeOrigin(source) {
 function isExternalUnreviewedSource(source, canonicalTree) {
   if (canonicalTree === false) return true;
   if (isCanonicalTreeOrigin(source)) return false;
-  if (canonicalTree === true && !/^https?:/iu.test(source.trim())) {
-    return false;
-  }
   return true;
 }
 function resolveGateCard(params) {
@@ -27511,6 +27543,7 @@ function resolveGateCard(params) {
       arbor: params.arbor
     }),
     ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {},
+    ...externalUnreviewedSource && isAbsolute3(params.source) ? { localFolder: true } : {},
     ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {}
   });
 }
@@ -27585,10 +27618,10 @@ function askWiden(elicit, kind, what, why, skill) {
     "Anything to add? (with Change the plan)"
   );
 }
-function askPick(elicit, skill) {
+function askPick(elicit, skill, reason) {
   return ask2(
     elicit,
-    `Use ${skill} now? It is a human-led skill the plan does not name.`,
+    `Use ${skill} now? ${reason === "human-led" ? "It is a human-led skill the plan does not name." : "It comes from a local folder, not from the canonical Skill Tree."}`,
     `Use ${skill}?`,
     { Yes: "yes", No: "no" },
     "Anything to add?"
@@ -29303,7 +29336,7 @@ function renderSummonCard(skill, ranking) {
       )
     );
   }
-  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? "local Tree checkout \xB7 built" : ranking.readPath === "live-http" ? "live Tree \xB7 built" : "built";
+  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "local-index" ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) \xB7 built` : ranking.readPath === "live-http" ? "live Tree \xB7 built" : "built";
   const revisionNote = ranking.sourceRevision ? ` \xB7 revision ${displayField(ranking.sourceRevision)}` : "";
   lines2.push(
     `  Index: ${indexPrefix} ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}${revisionNote}`,
@@ -29322,11 +29355,12 @@ function sessionComposition(publication, source, links, before, reportFor, addit
   const members = before.map((record3) => {
     const current = reportFor(record3.id);
     const sameSource2 = record3.source === source && record3.sourceUrl === links.get(record3.id);
-    const samePin = current.contentSha256 !== null && record3.arbor?.canonicalSource === true && record3.arbor.contentSha256 === current.contentSha256;
+    const samePin = current.contentSha256 !== null && record3.arbor !== void 0 && (record3.arbor.canonicalSource || record3.arbor.localFolder !== void 0) && record3.arbor.canonicalSource === current.canonicalSource && record3.arbor.localFolder === current.localFolder && record3.arbor.contentSha256 === current.contentSha256;
     const report = sameSource2 && samePin ? current : consumeArbor(publication, {
       skillId: record3.id,
       contentSha256: null,
       canonicalSource: sameSource2 && current.canonicalSource,
+      localFolder: sameSource2 ? current.localFolder : void 0,
       delivery: "delivered-unverified",
       identityNote: "the session record does not prove the current canonical source and content pin; no identity was borrowed by id"
     });
@@ -29499,7 +29533,8 @@ async function summon(service, session, {
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null])
   );
   const isCanonicalCorpus = resolved.canonicalTree ?? (resolved.origin === "committed" && Boolean(resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/")));
-  const canonicalIdentity = isCanonicalCorpus && resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") && resolved.index.sourceRevision !== void 0 && identity.context !== null && (identity.context.corpusSource === resolved.index.source || sameSource(identity.context.corpusSource, resolved.source)) && identity.context.upstream === "https://github.com/gaia-research/gaia-skill-tree" ? identity.context : null;
+  const localFolder = resolved.localTreeRoot !== void 0 && publication.localFolder === resolved.localTreeRoot ? resolved.localTreeRoot : void 0;
+  const canonicalIdentity = (isCanonicalCorpus || localFolder !== void 0) && resolved.index.sourceWorkflow?.startsWith("gaia-skill-tree/") && resolved.index.sourceRevision !== void 0 && identity.context !== null && (identity.context.corpusSource === resolved.index.source || sameSource(identity.context.corpusSource, resolved.source)) && identity.context.upstream === (localFolder ?? "https://github.com/gaia-research/gaia-skill-tree") ? identity.context : null;
   const knownContentSha256 = /* @__PURE__ */ Object.create(null);
   for (const [skillId, sourceUrl] of linkById) {
     const pin = resolveArborIdentity(canonicalIdentity, {
@@ -29526,6 +29561,7 @@ async function summon(service, session, {
       skillId,
       contentSha256: resolution.pinned ? resolution.contentSha256 : null,
       canonicalSource: arbor.corpus.canonical,
+      localFolder,
       ...resolution.pinned ? {} : { identityNote: describeArborIdentityMiss(resolution.miss) },
       delivery
     }, { knownContentSha256 });
@@ -29730,7 +29766,7 @@ function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
   const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.coverage !== null && decision.coverage !== void 0 ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(decision.coverage * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
-  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.canonicalTree === false && resolved.readPath !== void 0 && TREE_READ_PATHS.has(resolved.readPath) ? "a Tree at another address than the canon Tree's" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
+  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "local-tree" ? `the local Tree folder ${resolved.source} (NOT the canon Tree)` : resolved.readPath === "local-index" ? `the local index file ${resolved.source} (NOT the canon Tree)` : resolved.canonicalTree === false && resolved.readPath !== void 0 && TREE_READ_PATHS.has(resolved.readPath) ? "a Tree at another address than the canon Tree's" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
   let disclosureText = `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ${stampNote} ` + installabilityNote;
   if (decisionMode === "jev") {
@@ -29771,7 +29807,6 @@ function disclose(resolved, decision, decisionMode) {
 }
 var TREE_READ_PATHS = /* @__PURE__ */ new Set([
   "live-http",
-  "local-tree",
   "persisted-cache",
   "bundled-last-resort"
 ]);
@@ -29779,8 +29814,6 @@ function readPathLabel(readPath) {
   switch (readPath) {
     case "live-http":
       return "the live canon Tree";
-    case "local-tree":
-      return "the local Tree checkout";
     case "persisted-cache":
       return "the persisted Tree cache";
     case "bundled-last-resort":
@@ -29797,7 +29830,8 @@ function summonArborDisclosure(publication, resolved, identity, pinnedSkills, ar
   const publicationCommit = publication.provenance?.commit ?? null;
   const sameUpstreamRevision = revision === null || publicationCommit === null || publicationCommit === "unknown" ? null : revision === publicationCommit;
   let note = base.note;
-  if (!canonical2) {
+  if (publication.localFolder !== void 0) {
+  } else if (!canonical2) {
     note += " These candidates are outside the canonical corpus that projection describes, so no Arbor record can apply to them.";
   } else if (sameUpstreamRevision === false) {
     note += ` The retrieval corpus (${revision}) and the Arbor publication (${publicationCommit}) are pinned to different upstream revisions; a shared id across the two is not evidence of shared content.`;
@@ -29805,7 +29839,7 @@ function summonArborDisclosure(publication, resolved, identity, pinnedSkills, ar
     note += ` The retrieval corpus came from ${readPathLabel(resolved.readPath)} but the Arbor publication from ${readPathLabel(arborReadPath)}, so the two may describe different upstream revisions; a shared id across the two is not evidence of shared content.`;
   }
   const identityMatches = identity.context !== null && revision !== null && identity.context.commit === revision;
-  if (canonical2 && !identityMatches) {
+  if ((canonical2 || publication.localFolder !== void 0) && !identityMatches) {
     note += identity.context === null ? " No canonical identity context is available, so no candidate's content pin could be proven." : " The canonical identity context is pinned at a different Tree revision than this corpus, so no content pin was used.";
   }
   return {
@@ -30748,6 +30782,9 @@ async function reconnoitre(service, session, queries) {
     }
     if (outcome.ranking.readPath === "bundled-last-resort") {
       notes.add("Reconnaissance read the bundled offline snapshot, not the live Tree.");
+    }
+    if (outcome.ranking.readPath === "local-tree" || outcome.ranking.readPath === "local-index") {
+      notes.add(`${outcome.sourceNote ?? `The skills were read from ${outcome.ranking.source}.`} The campaign summons none of them automatically: the person picks each one.`);
     }
     const install = outcome.ranking.installability?.status;
     if (install === "not-configured" || install === "unavailable") {
@@ -34452,6 +34489,7 @@ var summonOutputSchema = external_exports.object({
     readPath: external_exports.enum([
       "live-http",
       "local-tree",
+      "local-index",
       "persisted-cache",
       "bundled-last-resort",
       "explicit-source",
@@ -34482,6 +34520,8 @@ var summonOutputSchema = external_exports.object({
   arbor: external_exports.object({
     publicationState: external_exports.enum(["loaded", "unavailable", "unreadable"]),
     provenance: external_exports.unknown().nullable(),
+    // Set when the records are a local folder's own, not the Tree's (#391).
+    localFolder: external_exports.string().optional(),
     contracts: external_exports.record(external_exports.string(), external_exports.string()),
     subjectsPublished: external_exports.number(),
     edgesPublished: external_exports.number(),
@@ -34550,7 +34590,8 @@ function createSkillSummonMcpServer({
   zeroCut = "temporary",
   enableCampaignTool = true,
   resolveSummonRequestPath,
-  elicit: configuredElicit
+  elicit: configuredElicit,
+  onSourceNote
 }) {
   const cutsAll = zeroCut === "all";
   const server = new McpServer(
@@ -34733,6 +34774,7 @@ function createSkillSummonMcpServer({
         if (preview === true) {
           const liveCampaign2 = liveAtStart;
           const outcome = await summon(service, session, summonArgs);
+          if (outcome.sourceNote !== void 0) onSourceNote?.(outcome.sourceNote);
           const linkSkills2 = await resolveOutcomeLinks(service, outcome, describeSkill);
           return toolResult(
             outcome,
@@ -34773,6 +34815,7 @@ function createSkillSummonMcpServer({
               card,
               requestPath: pathFor(skillId),
               humanLedAllowed: tx.state.humanLedAllowed,
+              folderAllowed: confirmedSkillId !== null,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id))
             });
             if (decision2.allowed) return { allow: true };
@@ -34836,15 +34879,17 @@ function createSkillSummonMcpServer({
               }
             }
           });
+          if (outcome.sourceNote !== void 0) onSourceNote?.(outcome.sourceNote);
           return { outcome, refused: tx.refused, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable };
         };
         let attempt = await runGated(null);
-        if (attempt.refused?.code === "human-led" && !attempt.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
+        const refusedCode = attempt.refused?.code;
+        if (attempt.refused !== null && (refusedCode === "human-led" || refusedCode === "local-folder") && !attempt.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
           const skillId = attempt.refused.skillId;
-          const form = await askPick(effectiveElicit, skillId);
+          const form = await askPick(effectiveElicit, skillId, refusedCode);
           if (form.answer === "yes") {
-            const picked = await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() });
-            if (picked.ok) attempt = await runGated(skillId);
+            const picked = refusedCode === "local-folder" || (await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() })).ok;
+            if (picked) attempt = await runGated(skillId);
           }
         }
         const digest = liveAtStart === null && !attempt.gated ? null : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
@@ -35098,9 +35143,16 @@ function startSessionReaper(opts = {}) {
 async function main() {
   const service = createConfiguredService();
   const note = sourceNote();
-  if (note) process.stderr.write(`skill-summon-mcp: ${note}
+  const logged = /* @__PURE__ */ new Set();
+  const logSourceNote = (text) => {
+    const rest = note && text !== note && text.startsWith(note) ? text.slice(note.length).trim() : text;
+    if (logged.has(rest)) return;
+    logged.add(rest);
+    process.stderr.write(`skill-summon-mcp: ${rest}
 `);
-  const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv() });
+  };
+  if (note) logSourceNote(note);
+  const server = createSkillSummonMcpServer({ service, zeroCut: zeroCutFromEnv(), onSourceNote: logSourceNote });
   const transport = new StdioServerTransport();
   const reaper = startSessionReaper({
     excludeRoots: () => reattachableSessionRoots()

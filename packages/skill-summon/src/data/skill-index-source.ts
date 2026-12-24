@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -36,20 +36,56 @@ export const DEFAULT_TREE_FETCH_TIMEOUT_MS = 4_000;
 export type TreeReadPath =
   | "live-http"
   | "local-tree"
+  | "local-index"
   | "persisted-cache"
   | "bundled-last-resort"
   | "explicit-source"
   | "in-memory";
 
-let committed: Promise<SkillIndex> | undefined;
+type CommittedIndex = {
+  index: SkillIndex;
+  /** The file `SKILL_INDEX_PATH` names, when the index was read from it and not from the plugin. */
+  overridePath?: string | undefined;
+};
+
+let committed: Promise<CommittedIndex> | undefined;
 
 /**
  * Load the bundled last-resort retrieval index from the plugin package.
  * Cached for the process because the bundled snapshot is static.
  */
-export function loadCommittedIndex(): Promise<SkillIndex> {
+export async function loadCommittedIndex(): Promise<SkillIndex> {
+  return (await loadCommitted()).index;
+}
+
+function loadCommitted(): Promise<CommittedIndex> {
   committed ??= readCommittedIndex();
   return committed;
+}
+
+/** The last step of the read order: the plugin's own copy, or the file `SKILL_INDEX_PATH` names (#391). */
+export async function resolveCommittedIndex(): Promise<ResolvedIndex> {
+  const { index, overridePath } = await loadCommitted();
+  if (overridePath !== undefined) {
+    return {
+      index,
+      source: overridePath,
+      sourceNote: `The skills were read from the local file ${overridePath} (SKILL_INDEX_PATH), not from ${DEFAULT_SKILL_SOURCE}.`,
+      origin: "committed",
+      sourceKind: "unknown",
+      canonicalTree: false,
+      readPath: "local-index",
+    };
+  }
+  const canonicalTree = isCanonicalTreeIndex(index);
+  return {
+    index,
+    source: index.source,
+    origin: "committed",
+    sourceKind: canonicalTree ? "tree" : "unknown",
+    canonicalTree,
+    readPath: "bundled-last-resort",
+  };
 }
 
 /** Test seam — drops the process-level cache. */
@@ -57,7 +93,8 @@ export function resetCommittedIndexCache(): void {
   committed = undefined;
 }
 
-async function readCommittedIndex(): Promise<SkillIndex> {
+async function readCommittedIndex(): Promise<CommittedIndex> {
+  const configured = process.env.SKILL_INDEX_PATH?.trim();
   const attempted: string[] = [];
   for (const candidate of candidatePaths()) {
     attempted.push(candidate);
@@ -76,7 +113,9 @@ async function readCommittedIndex(): Promise<SkillIndex> {
       );
     }
     assertSkillIndex(parsed);
-    return parsed;
+    return candidate === configured
+      ? { index: parsed, overridePath: resolvePath(candidate) }
+      : { index: parsed };
   }
   throw new GaiaDataError(
     `Could not find the bundled last-resort retrieval index. Looked in:\n  ${attempted.join("\n  ")}\n` +
@@ -108,13 +147,16 @@ export type ResolvedIndex = {
   index: SkillIndex;
   /** Where these candidates came from, echoed on every card (SPEC §5.4). */
   source: string;
-  /** Why the configured source is this one, when a variable had a part in it (#385). */
+  /** Why this source was read, when it was not simply the configured one answering (#391). */
   sourceNote?: string | undefined;
   /** "committed" needed no network; "fetched" reached the named source. */
   origin: "committed" | "fetched";
   /** Source class gates Tree-only installability evidence. */
   sourceKind?: "tree" | "fleet" | "local-tree" | "local-repo" | "unknown" | undefined;
-  /** True only when the resolved index is a canon Gaia Tree corpus. */
+  /**
+   * True only when the index came from https://gaiaskilltree.com (now, or saved from an earlier read)
+   * or is the copy shipped with the plugin. A local folder or file is never canonical (#391).
+   */
   canonicalTree?: boolean | undefined;
   /** Which read path supplied this index. */
   readPath?: TreeReadPath | undefined;
@@ -217,7 +259,8 @@ export async function resolveIndex(
 
 export function withSourceNote(resolved: ResolvedIndex, env: NodeJS.ProcessEnv): ResolvedIndex {
   const note = sourceNote(env);
-  return note === undefined ? resolved : { ...resolved, sourceNote: note };
+  if (note === undefined) return resolved;
+  return { ...resolved, sourceNote: resolved.sourceNote === undefined ? note : `${note} ${resolved.sourceNote}` };
 }
 
 export async function resolveLocalSourceIndex(
@@ -231,7 +274,7 @@ export async function resolveLocalSourceIndex(
       source: local.source,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      canonicalTree: false,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot,
     };
@@ -432,6 +475,7 @@ async function resolveDefaultTreeIndex(
             ? withConsumerAdmissionFloor(cached.index)
             : cached.index,
         source: treeBaseUrl,
+        sourceNote: `The skills were read from the copy saved on this machine at ${cached.cachedAt}, because the live catalog at ${treeBaseUrl} gave no usable answer.`,
         origin: "committed",
         sourceKind: "tree",
         canonicalTree,
@@ -444,15 +488,11 @@ async function resolveDefaultTreeIndex(
   }
 
   // (d) Bundled last-resort snapshot (explicitly labeled last-resort, never "the Tree").
-  const bundled = await loadCommittedIndex();
-  const canonicalBundled = isCanonicalTreeIndex(bundled);
+  const last = await resolveCommittedIndex();
+  const why = `The live catalog at ${treeBaseUrl} gave no usable answer.`;
   return {
-    index: bundled,
-    source: bundled.source,
-    origin: "committed",
-    sourceKind: canonicalBundled ? "tree" : "unknown",
-    canonicalTree: canonicalBundled,
-    readPath: "bundled-last-resort",
+    ...last,
+    sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`,
   };
 }
 
@@ -468,13 +508,13 @@ export async function readLocalTreeStep(
   try {
     const local = await loadLocalSource(localTreePath, { now });
     if (local.kind !== "local-tree") return undefined;
-    const canonicalTree = sameTreeBaseUrl(treeBaseUrl, DEFAULT_SKILL_SOURCE);
     return {
       index: local.index,
-      source: treeBaseUrl,
+      source: local.source,
+      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${treeBaseUrl} gave no usable answer.`,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree,
+      canonicalTree: false,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot,
     };
