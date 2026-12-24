@@ -173,6 +173,19 @@ const docs: GaiaRegistryDocuments = {
           evidence: [],
           invocation: "model",
         },
+        {
+          id: "example/human-tester",
+          name: "human-tester",
+          contributor: "example",
+          genericSkillRef: "automated-testing",
+          status: "named",
+          description: "Runs automated tests with human review.",
+          catalogRef: "example-human-tester",
+          tags: [],
+          links: { github: "https://github.invalid/example/human-tester/blob/main/SKILL.md" },
+          evidence: [],
+          invocation: "human",
+        },
       ],
     },
   },
@@ -290,6 +303,17 @@ describe("a campaign over a local Tree folder (#391)", () => {
     expect(JSON.stringify(r)).toContain("model-tester");
     expect(forms.filter((m) => m.startsWith("Use "))).toHaveLength(1);
     expect((await loadUltra(session.root)).state.humanLedAllowed).toEqual([]);
+  });
+
+  it("a human-led skill from the folder is asked about once, and the form says where it comes from", async () => {
+    const { call, forms } = await connect((message) => (message.startsWith("Use ") ? { answer: "No" } : { answer: "Approve" }));
+    await startCampaign(call);
+    const r = await call({ query: "example/human-tester", surface: "any" });
+    expect(r.isError).toBe(true);
+    expect(forms.filter((m) => m.startsWith("Use "))).toEqual([
+      "Use example/human-tester now? It is a human-led skill the plan does not name. It also comes from a local folder, not from the canonical Skill Tree.",
+    ]);
+    expect((await loadUltra(session.root)).state.summoned).toEqual([]);
   });
 
   it("is not asked when the client cannot show the form, and nothing is delivered", async () => {

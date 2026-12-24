@@ -27420,6 +27420,7 @@ function evaluateUltraGate(input) {
       return {
         allowed: false,
         code: "human-led",
+        ...card.externalUnreviewedSource === true && card.localSource === true ? { local: true } : {},
         reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`
       };
     }
@@ -27593,10 +27594,10 @@ function askLocalSource(elicit, skill) {
     "Anything to add?"
   );
 }
-function askPick(elicit, skill) {
+function askPick(elicit, skill, local = false) {
   return ask2(
     elicit,
-    `Use ${skill} now? It is a human-led skill the plan does not name.`,
+    `Use ${skill} now? It is a human-led skill the plan does not name.${local ? " It also comes from a local folder, not from the canonical Skill Tree." : ""}`,
     `Use ${skill}?`,
     { Yes: "yes", No: "no" },
     "Anything to add?"
@@ -34848,7 +34849,7 @@ function createSkillSummonMcpServer({
         let attempt = await runGated(null);
         if (attempt.refused?.code === "human-led" && !attempt.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
           const skillId = attempt.refused.skillId;
-          const form = await askPick(effectiveElicit, skillId);
+          const form = await askPick(effectiveElicit, skillId, attempt.refused.local === true);
           if (form.answer === "yes") {
             const picked = await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() });
             if (picked.ok) attempt = await runGated(skillId);

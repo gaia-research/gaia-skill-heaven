@@ -41,6 +41,7 @@ export function evaluateUltraGate(input: {
       return {
         allowed: false,
         code: "human-led",
+        ...(card.externalUnreviewedSource === true && card.localSource === true ? { local: true as const } : {}),
         reason: `${card.skillId} is human-led, and the approved plan does not name it. Ask the person at a converge question; if they pick it, pass it with their answer (step answers[].skill), or ask to widen the plan.`,
       };
     }

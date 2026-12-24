@@ -100,10 +100,10 @@ export function askLocalSource(elicit: ElicitationClient | undefined, skill: str
   );
 }
 
-export function askPick(elicit: ElicitationClient | undefined, skill: string) {
+export function askPick(elicit: ElicitationClient | undefined, skill: string, local = false) {
   return ask(
     elicit,
-    `Use ${skill} now? It is a human-led skill the plan does not name.`,
+    `Use ${skill} now? It is a human-led skill the plan does not name.${local ? " It also comes from a local folder, not from the canonical Skill Tree." : ""}`,
     `Use ${skill}?`,
     { Yes: "yes", No: "no" } as const,
     "Anything to add?",

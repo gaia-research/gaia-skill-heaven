@@ -650,7 +650,7 @@ export function createSkillSummonMcpServer({
           effectiveElicit !== undefined
         ) {
           const skillId = attempt.refused.skillId;
-          const form = await askPick(effectiveElicit, skillId);
+          const form = await askPick(effectiveElicit, skillId, attempt.refused.local === true);
           if (form.answer === "yes") {
             const picked = await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() });
             if (picked.ok) attempt = await runGated(skillId);
