@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { mkdir, rm, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { access, mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -138,6 +139,28 @@ async function cloneRepo(
   await runGit(args);
 }
 
+/**
+ * The full path of the person's git, from the absolute folders on PATH. A bare name can also be
+ * looked up in the folder the command runs in: always on Windows, elsewhere with "." on PATH.
+ */
+export async function gitProgram(
+  searchPath = process.env.PATH || (process.platform === "win32" ? "" : "/usr/bin:/bin"),
+): Promise<string> {
+  const name = process.platform === "win32" ? "git.exe" : "git";
+  for (const entry of searchPath.split(path.delimiter)) {
+    const dir = entry.replace(/^"(.*)"$/u, "$1");
+    if (!path.isAbsolute(dir)) continue;
+    const candidate = path.join(dir, name);
+    try {
+      await access(candidate, constants.X_OK);
+      if ((await stat(candidate)).isFile()) return candidate;
+    } catch {
+      // Not in this folder.
+    }
+  }
+  throw new Error("git was not found on PATH.");
+}
+
 async function runGit(args: string[], cwd?: string): Promise<void> {
   await gitOutput(args, cwd);
 }
@@ -146,7 +169,7 @@ async function gitOutput(args: string[], cwd?: string): Promise<string> {
   try {
     // Summoned bytes are content-pinned, so a checkout must be the committed
     // bytes on every OS: Git for Windows would otherwise write CRLF (#41).
-    const { stdout } = await execFileAsync("git", ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
+    const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
       timeout: GIT_TIMEOUT_MS,
     });
