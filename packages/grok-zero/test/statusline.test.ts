@@ -3,20 +3,21 @@
 // lines have the shape read from the real program (../PROBE.md); the row as Grok paints it
 // is evidence there, not here.
 
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { run } from "../src/cli.js";
 import { planLaunch } from "../src/launcher.js";
-import { STATUS_LINE_TOML, statusLineParts } from "../src/statusline.js";
+import { STATUS_LINE_TOML, WINDOWS_STATUS_LINE_TOML, statusLineParts } from "../src/statusline.js";
 import { findSummonTie, rootFromResult, tieFromRecord } from "../src/summon-record.js";
 
 const PACKAGE = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ID = "019f-session";
-const COMMAND = /^command = '(.*)'$/m.exec(STATUS_LINE_TOML)![1]!;
+const WINDOWS = process.platform === "win32";
+const TOML = WINDOWS ? WINDOWS_STATUS_LINE_TOML : STATUS_LINE_TOML;
 
 let dir: string;
 let n = 0;
@@ -114,18 +115,29 @@ const record = (text: string): string => {
 };
 const summoned = (root: string): string => record(CHAT + call("1") + result("1", okay(root)) + DONE);
 
-/** Runs the exact command from the config, through the platform's shell, as Grok does. */
-function paint(opts: { stdin?: object | string; temp?: string; env?: Record<string, string>; posture?: "product-floor" | "curated"; profile?: string | null; script?: string; shell?: string | true }) {
-  const session = fresh("session");
+/** Runs the exact command from the config as Grok does: through sh, or, on Windows, by starting the
+ * batch file whose path Grok fills in for `$NAME` (read on real Grok 1.0.116, ../PROBE.md). */
+function runCommand(toml: string, options: { cwd: string; env: NodeJS.ProcessEnv; input: string }): SpawnSyncReturns<string> {
+  const written = /^command = '(.*)'$/m.exec(toml)![1]!;
+  const rest = { ...options, encoding: "utf8", timeout: 30_000 } as const;
+  if (!WINDOWS) return spawnSync("/bin/sh", ["-c", written], rest);
+  const batch = written.replace(/\$(\w+)/g, (_, name: string) => options.env[name] ?? "");
+  return spawnSync(process.env.ComSpec!, ["/e:ON", "/v:OFF", "/d", "/c", `""${batch}""`], { ...rest, windowsVerbatimArguments: true });
+}
+
+function paint(opts: { stdin?: object | string; temp?: string; env?: Record<string, string>; posture?: "product-floor" | "curated"; profile?: string | null; script?: string; session?: string; cwd?: string }) {
+  const session = opts.session ?? fresh("session");
   const parts = statusLineParts(opts.posture ?? "product-floor", session, opts.script)!;
-  for (const op of parts.fsPlan) if (op.kind === "write") writeFileSync(op.path, opts.profile ?? op.contents);
-  if (opts.profile === null) for (const op of parts.fsPlan) if (op.kind === "write") rmSync(op.path);
+  for (const op of parts.fsPlan) if (op.kind === "write") writeFileSync(op.path, op.contents);
+  const profile = parts.env.GROK_ZERO_PROFILE!;
+  if (opts.profile === null) rmSync(profile);
+  else if (opts.profile !== undefined) writeFileSync(profile, opts.profile);
   const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1", ...parts.env };
   for (const key of ["COLUMNS", "FORCE_COLOR", "SKILL_HEAVEN_STATUS", "SKILL_SUMMON_SESSION"]) delete env[key];
   if (opts.temp) Object.assign(env, { TMPDIR: opts.temp, TEMP: opts.temp, TMP: opts.temp });
   Object.assign(env, opts.env);
   const input = typeof opts.stdin === "string" ? opts.stdin : JSON.stringify(opts.stdin ?? {});
-  const r = spawnSync(COMMAND, { shell: opts.shell ?? true, cwd: fresh("cwd"), env, input, encoding: "utf8", timeout: 30_000 });
+  const r = runCommand(parts.toml, { cwd: opts.cwd ?? fresh("cwd"), env, input });
   return { out: r.stdout, err: r.stderr, code: r.status };
 }
 
@@ -201,12 +213,24 @@ describe("the status-line script, run by its configured command", () => {
     expect(out.length).toBeLessThanOrEqual(34);
   });
 
-  // `node -e` text with quotes is what a shell can break, so run it in each shell Grok may use.
-  const shells = process.platform === "win32" ? ["powershell.exe", "cmd.exe"] : ["/bin/sh"];
-  it.each(shells)("runs from a path with spaces, a dollar, a quote and a hash (%s)", (shell) => {
-    const script = join(fresh("a b $HOME ${PATH} it's #1"), "s.mjs");
-    writeFileSync(script, 'process.stdout.write("ran");');
-    expect(paint({ script, shell }).out).toBe("ran");
+  it("runs from paths with spaces, shell characters and non-ASCII letters", () => {
+    const [script, session] = ["script", "session"].map((name) => join(fresh(name), "a b $HOME ${PATH} %PATH% & (it's) ^ ! #1 \u00e9\u65e5")) as [string, string];
+    for (const path of [script, session]) mkdirSync(path);
+    writeFileSync(join(script, "s.mjs"), 'process.stdout.write("ran");');
+    expect(paint({ script: join(script, "s.mjs"), session })).toEqual({ out: "ran", err: "", code: 0 });
+  });
+
+  // What cmd.exe does with a bare `node` is why the Windows command is not one.
+  it.runIf(WINDOWS)("on Windows, starts our node, not a node.exe or node.cmd in the current folder", () => {
+    const cwd = fresh("project");
+    copyFileSync(join(process.env.SystemRoot!, "System32", "whoami.exe"), join(cwd, "node.exe"));
+    writeFileSync(join(cwd, "node.cmd"), "@echo the folder's node\r\n");
+    const script = join(fresh("script"), "s.mjs");
+    writeFileSync(script, "process.stdout.write(process.execPath);");
+    expect(paint({ script, cwd })).toEqual({ out: process.execPath, err: "", code: 0 });
+    // Control: by name, this shell would start the folder's own.
+    const byName = spawnSync(process.env.ComSpec!, ["/d", "/c", "node -p 1"], { cwd, encoding: "utf8" });
+    expect(byName.stdout.trim()).not.toBe("1");
   });
 });
 
@@ -224,7 +248,7 @@ describe("what each posture sets", () => {
 
   it.each(["product-floor", "curated"] as const)("%s: a row, in the session's own config", (posture) => {
     const p = plan(posture);
-    expect(config(p)).toContain(STATUS_LINE_TOML);
+    expect(config(p)).toContain(TOML);
     expect(p.env.GROK_ZERO_PROFILE).toBe(join("$SESSION", "grok-zero-profile.json"));
     expect(p.env.GROK_ZERO_STATUSLINE).toBe(pathToFileURL(join(PACKAGE, "bin", "statusline.mjs")).href);
   });
@@ -280,7 +304,7 @@ describe.skipIf(process.platform === "win32")("a launch with a stub Grok", () =>
   }, 60_000);
 });
 
-describe("which platforms get a status line", () => {
+describe("the status line on each platform", () => {
   const printed = (platform: NodeJS.Platform): string => {
     const real = Object.getOwnPropertyDescriptor(process, "platform")!;
     let out = "";
@@ -297,8 +321,12 @@ describe("which platforms get a status line", () => {
     return out;
   };
 
-  it("Linux and macOS do; Windows has none until its shell has been checked (#41)", () => {
-    for (const platform of ["linux", "darwin"] as const) expect(printed(platform)).toContain("status_line");
-    expect(printed("win32")).not.toMatch(/status_line|statusline/);
+  it("all do; on Windows the command is a file that starts node by its full path (#41)", () => {
+    for (const platform of ["linux", "darwin"] as const) expect(printed(platform)).toContain('node -e');
+    const plan = JSON.parse(printed("win32")) as { env: Record<string, string>; fsPlan: Array<{ path?: string; contents?: string }> };
+    expect(plan.fsPlan.find((op) => op.path?.endsWith("config.toml"))!.contents).toContain(WINDOWS_STATUS_LINE_TOML);
+    expect(plan.env.GROK_ZERO_STATUSLINE_NODE).toBe(process.execPath);
+    const batch = plan.fsPlan.find((op) => op.path === plan.env.GROK_ZERO_STATUSLINE_CMD)!;
+    expect(batch.contents).toBe('@"%GROK_ZERO_STATUSLINE_NODE%" -e "import(process.env.GROK_ZERO_STATUSLINE)"\r\n');
   });
 });

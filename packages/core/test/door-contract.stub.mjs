@@ -45,7 +45,11 @@ async function hold(id) {
   record(`${id}.peek`, list(home));
 }
 
-/** Runs the status line as the session settings declare it, in each shell a Windows host may use. */
+/**
+ * Runs the status line as the session settings declare it. Like Grok, it fills in `$NAME` in the
+ * config's command, and starts a command that is only the path of a batch file itself. Any other
+ * command goes to each shell a Windows host may use, and all must print the same.
+ */
 function statusline() {
   const at = argv.indexOf("--settings");
   const block = /^\[ui\.status_line\][^[]*?^command = '(.*)'$/ms;
@@ -53,22 +57,27 @@ function statusline() {
   const command =
     at >= 0
       ? JSON.parse(readFileSync(argv[at + 1], "utf8")).statusLine.command
-      : (block.exec(readFileSync(join(env.GROK_HOME, "config.toml"), "utf8")) ?? [])[1] ?? "";
-  const PowerShell = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command];
+      : (block.exec(readFileSync(join(env.GROK_HOME, "config.toml"), "utf8"))?.[1] ?? "").replace(/\$(\w+)/g, (_, name) => env[name] ?? "");
+  const cmd = (/** @type {string} */ line) => ["/d", "/s", "/c", `"${line}"`];
+  if (existsSync(command)) return run("the batch file", env.ComSpec, cmd(`"${command}"`));
+  const PowerShell =["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command];
   /** @type {[string, string, string[]][]} */
   const shells = [
     ["Git Bash", env.STUB_BASH, ["-c", command]],
     ["PowerShell 7", "pwsh.exe", PowerShell],
     ["Windows PowerShell", "powershell.exe", PowerShell],
-    ["cmd.exe", env.ComSpec, ["/d", "/s", "/c", `"${command}"`]],
+    ["cmd.exe", env.ComSpec, cmd(command)],
   ];
-  const lines = shells.map(([name, file, args]) => {
-    const run = spawnSync(file, args, { input: env.STUB_STATUSLINE, encoding: "utf8", windowsVerbatimArguments: name === "cmd.exe" });
-    if (run.error || run.status !== 0) throw new Error(`${name}: ${run.error ?? run.stderr}`);
-    return run.stdout.replace(/\r?\n$/, ""); // PowerShell ends its output with a line break
-  });
+  const lines = shells.map(([name, file, args]) => run(name, file, args));
   for (const [i, line] of lines.entries()) {
     if (line !== lines[0]) throw new Error(`${shells[i][0]} printed ${JSON.stringify(line)}, ${shells[0][0]} ${JSON.stringify(lines[0])}`);
   }
   return lines[0];
+}
+
+/** @param {string} name @param {string} file @param {string[]} args */
+function run(name, file, args) {
+  const r = spawnSync(file, args, { input: env.STUB_STATUSLINE, encoding: "utf8", windowsVerbatimArguments: file === env.ComSpec });
+  if (r.error || r.status !== 0) throw new Error(`${name}: ${r.error ?? r.stderr}`);
+  return r.stdout.replace(/\r?\n$/, ""); // PowerShell ends its output with a line break
 }
