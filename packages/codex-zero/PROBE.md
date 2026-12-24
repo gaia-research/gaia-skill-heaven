@@ -259,8 +259,8 @@ from the disk cache before each start, with 60 busy processes.
 - After its answer Codex ended by itself about 10 ms after its input closed, with exit code 0.
 - **The limit is 60 s.** The slowest answer from Codex we have seen took about 3 s. Another harness needed
   24 to 33 s for its first start on a new Windows host (Grok,
-  [run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51545538362)), so the limit is
-  about twice that.
+  [record](../../docs/evidence/platforms-41/PROBE.md#summons-through-the-launchers-real-programs-2026-12-24)),
+  so the limit is about twice that.
 - **Not covered:** real Codex on Windows or macOS, a slow first start there, a signed-in home.
 
 ## Windows and macOS (#41, 2026-12-23)
