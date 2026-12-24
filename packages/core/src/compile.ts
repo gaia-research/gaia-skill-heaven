@@ -192,8 +192,9 @@ export const DOOR_MCP_CONFIG_PATH = "$SESSION/door-mcp.json";
  * against the mount so an admitted entry can only ever be that program. */
 export const DOOR_MCP_BUNDLE_RELATIVE = join("mcp", "skill-summon.mjs");
 
-/** The env key that carries the door server's summon source. */
-export const DOOR_MCP_SOURCE_ENV_KEY = "SKILL_SOURCE";
+/** The env key that carries the door server's summon source. It is the name the
+ * server reads first, for the same reason as DOOR_MCP_ZERO_CUTS_ENV_KEY (#378). */
+export const DOOR_MCP_SOURCE_ENV_KEY = "SKILL_SOURCE_SETTING";
 
 /** The env key that carries the configured zero cut to the door's server
  * (#123). Its value is closed to `all | temporary`, so admitting it cannot

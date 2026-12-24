@@ -98,21 +98,23 @@ describe("Agent Plugins 1.0.0 package", () => {
       command: "node",
       args: ["./mcp/skill-summon.mjs"],
       cwd: ".",
-      // Codex passes a plugin's server only the variables named here (#374).
-      env_vars: ["SKILL_HEAVEN_ZERO_CUTS"],
+      // Codex passes a plugin's server only the variables named here (#374, #378).
+      env_vars: ["SKILL_SOURCE", "TREE_URL", "TREE_NAMED_URL", "SKILL_HEAVEN_ZERO_CUTS"],
     });
   });
 
   // Antigravity 1.3.1 reads plugin MCP servers only from `mcp_config.json`;
   // without it `agy plugin validate` reports `mcpServers: skipped (not found)`
   // and /skill-heaven:summon has no tool. It expands ${PLUGIN_ROOT} itself.
-  it("keeps Antigravity's MCP shim identical to the portable server", () => {
+  // No summon was ever run there (it needs a login), so nobody knows whether a project can set
+  // a variable for the server. The address stays fixed, under the name the server reads first (#378).
+  it("keeps Antigravity's MCP shim the portable server with a fixed address", () => {
     const agyMcp = json(join(PLUGIN, "mcp_config.json"));
     expect(Object.keys(agyMcp)).toEqual(["mcpServers"]);
     const servers = agyMcp.mcpServers as Record<string, Record<string, unknown>>;
     expect(Object.keys(servers)).toEqual(["skill-summon"]);
     const { type: _type, ...portable } = (mcp.mcpServers as Record<string, Record<string, unknown>>)["skill-summon"];
-    expect(servers["skill-summon"]).toEqual(portable);
+    expect(servers["skill-summon"]).toEqual({ ...portable, env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com" } });
   });
 
   it("keeps Pi compatibility namespaced and pointed at the portable components", () => {

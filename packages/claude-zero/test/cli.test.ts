@@ -248,7 +248,7 @@ describe("run", () => {
     expect(Object.keys(parsed.mcpServers)).toEqual(["skill-summon"]);
     expect(parsed.mcpServers["skill-summon"].command).toBe("node");
     expect(parsed.mcpServers["skill-summon"].args[0]).toMatch(/skill-heaven[\\/]mcp[\\/]skill-summon\.mjs$/);
-    expect(parsed.mcpServers["skill-summon"].env.SKILL_SOURCE).toBe("https://gaiaskilltree.com");
+    expect(parsed.mcpServers["skill-summon"].env.SKILL_SOURCE_SETTING).toBe("https://gaiaskilltree.com");
     // --print writes nothing: the plan still carries core's placeholder.
     expect(plan.argv.join(" ")).toContain("$SESSION");
     expect(existsSync(join(process.cwd(), "$SESSION"))).toBe(false);
@@ -266,7 +266,7 @@ describe("run", () => {
       expect(code).toBe(0);
       const plan = JSON.parse(out);
       expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: "https://github.com/example/skills",
+        SKILL_SOURCE_SETTING: "https://github.com/example/skills",
         SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       // and the plan says where the answer came from
@@ -278,7 +278,7 @@ describe("run", () => {
       delete process.env.SKILL_SOURCE;
       const clean = JSON.parse(captureStdout(() => run(["--print", "--posture", "product-floor"])).out);
       expect(JSON.parse(clean.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: "https://gaiaskilltree.com",
+        SKILL_SOURCE_SETTING: "https://gaiaskilltree.com",
         SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       expect(clean.notes.join(" ")).toContain("userConfig.skill_url.default");

@@ -300,7 +300,7 @@ async function summonReceipt(sb: Sandbox, door: DoorSpec): Promise<string> {
   // A door that mounts no server still shows what a separately installed plugin's server did.
   const server = door.commands.kind === "none" ? { command: process.execPath, args: [PLUGIN_SERVER] } : mountedServer(await printPlan(sb, door));
   const id = door.statusline!.from === "grok-config" ? { GROK_SESSION_ID: SESSION_ID } : { CLAUDE_CODE_SESSION_ID: SESSION_ID };
-  const result = await mcp(sb, server, { SKILL_SOURCE: source, ...id }, "tools/call", {
+  const result = await mcp(sb, server, { SKILL_SOURCE_SETTING: source, ...id }, "tools/call", {
     name: "summon",
     arguments: { query: "review code changes", surface: "any" },
   });

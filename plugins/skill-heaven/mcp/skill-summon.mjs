@@ -24756,9 +24756,16 @@ function errorMessage5(error2) {
 var DEFAULT_SKILL_SOURCE = "https://gaiaskilltree.com";
 var GENERIC_PROJECTION_PATH = "graph/gaia.json";
 var NAMED_PROJECTION_PATH = "graph/named/index.json";
+var SKILL_SOURCE_ENV = "SKILL_SOURCE";
+var SKILL_SOURCE_SETTING_ENV = "SKILL_SOURCE_SETTING";
+function configuredSkillSource(env = process.env) {
+  const setting = env[SKILL_SOURCE_SETTING_ENV];
+  const passed = setting !== void 0 && !isPlaceholder(setting.trim());
+  return configuredValue(passed ? setting : env[SKILL_SOURCE_ENV]);
+}
 function resolveSkillSource(options = {}) {
   const env = options.env ?? process.env;
-  const configuredSource = configuredValue(env.SKILL_SOURCE);
+  const configuredSource = configuredSkillSource(env);
   if (configuredSource) {
     const localPath2 = parseLocalSourcePath(configuredSource);
     if (localPath2 !== null) {
@@ -24837,8 +24844,11 @@ function treeProjectionUrls(rootUrl) {
 }
 function configuredValue(value) {
   const configured = value?.trim();
-  if (!configured || /^\$\{[^}]+\}$/u.test(configured)) return void 0;
+  if (!configured || isPlaceholder(configured)) return void 0;
   return configured;
+}
+function isPlaceholder(value) {
+  return /^\$\{[^}]+\}$/u.test(value);
 }
 function normalizeTreeRoot(value) {
   let url;
@@ -25521,10 +25531,8 @@ async function resolveIndex(options = {}) {
     assertNoHttpQueryOrFragment(rawConfiguredBase);
   }
   if (source === void 0) {
-    const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
-    if (rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)) {
-      assertNoHttpQueryOrFragment(rawConfiguredSource);
-    }
+    const configuredSource = configuredSkillSource(environment);
+    if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
     const canonicalTreeBaseUrl2 = resolveCanonicalTreeBaseUrl(environment);
     const configured = resolveSkillSource({
       env: environment,
@@ -25760,7 +25768,7 @@ async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__P
 }
 async function fetchIndex(sourceUrl, env, fetchFn) {
   const resolution = resolveSkillSource({
-    env: { ...env, SKILL_SOURCE: sourceUrl },
+    env: { ...env, SKILL_SOURCE_SETTING: sourceUrl },
     ...fetchFn ? { fetchFn } : {}
   });
   return loadResolvedSource(resolution, sourceUrl);

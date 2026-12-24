@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ZERO_CUT_REFUSAL } from "../packages/skill-summon/src/zero-cut.js";
-import { isolatedEnv, missing, nextSummonCall, REFUSED, run, skillBody, summonProblem, summonServerIn, toolResults, typedLine, userText } from "../scripts/compat-real.mjs";
+import { isolatedEnv, missing, nextSummonCall, PERSONS_SOURCE, REFUSED, run, skillBody, sourceProblem, summonProblem, summonServerIn, toolResults, typedLine, userText } from "../scripts/compat-real.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const body = skillBody("---\r\nname: summon\r\n---\r\n\r\n# Summon\r\nEvery line of it.\r\n");
@@ -56,6 +56,13 @@ describe("compat-check typed commands (#41)", () => {
     expect(summonProblem(undefined, ['{ "error": { "name": "FetchError" } }'])).toBe("");
     expect(summonProblem(undefined, [ZERO_CUT_REFUSAL])).toMatch(/without the cut/);
     expect(summonProblem(undefined, ["user denied the tool call"])).toMatch(/no answer/);
+  });
+
+  // #378
+  it("sees whether the server used the person's address", () => {
+    expect(sourceProblem(["searching", `Could not fetch Gaia projection ${PERSONS_SOURCE}/graph/gaia.json`])).toBe("");
+    expect(sourceProblem(['{"source":"https://gaiaskilltree.com","summoned":[]}'])).toMatch(/did not use it/);
+    expect(sourceProblem([])).toMatch(/nothing/);
   });
 
   it("reads tool results from both wire formats", () => {

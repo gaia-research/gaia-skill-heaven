@@ -147,14 +147,22 @@ Nothing you summon is installed, and nothing is left behind when the session end
 
 ### One Skill URL
 
-The plugin reads one `skill_url` (`SKILL_SOURCE` outside Claude settings):
+The plugin reads skills from one address. Where you set it:
+
+| Program | Set |
+|---|---|
+| Claude Code, also when started with `claude-zero --level med` | `skill_url` in the plugin's settings |
+| `claude-zero`, Grok, Codex, Pi | `SKILL_SOURCE` in your shell |
+| Hermes, Antigravity | nothing yet: they always use `https://gaiaskilltree.com` |
+
+The address can be:
 
 - A Skill Tree website root such as `https://gaiaskilltree.com` derives its generic and named projections.
 - A GitHub repository such as `https://github.com/mattpocock/skills` is a flat fleet: directories containing `SKILL.md` become relevance-routed summon candidates, with no generic map required.
 
 Fleet invocation follows Matt Pocock's convention. `disable-model-invocation: true` marks a human-led **Skill Heaven** skill that requires explicit authorization. A fleet skill without that flag is model-led **Skill Hell** and may be reached automatically. Manual `/summon` is explicit and may reach either; materialization remains atomic and session-only.
 
-The old `TREE_URL` + `TREE_NAMED_URL` pair remains a deprecated migration fallback. Configure one Skill URL for new installs.
+The old `TREE_URL` + `TREE_NAMED_URL` pair remains a deprecated migration fallback in Grok, Codex and Pi. Configure one Skill URL for new installs.
 
 With the launchers, from your shell:
 

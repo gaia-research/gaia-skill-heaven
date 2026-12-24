@@ -380,6 +380,19 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     ).toBeUndefined();
   });
 
+  // #378: the plugin's setting outranks SKILL_SOURCE, never the source a summon asks for.
+  it("reads the source a summon names, whatever address is configured", async () => {
+    const asked: string[] = [];
+    const fetchFn: typeof fetch = async (input) => {
+      asked.push(new URL(String(input)).host);
+      throw new Error("Connection refused");
+    };
+    await expect(
+      resolveIndex({ source: "https://asked.invalid", env: { SKILL_SOURCE: "https://person.invalid", SKILL_SOURCE_SETTING: "https://setting.invalid" }, fetchFn }),
+    ).rejects.toThrow(/Could not resolve source 'https:\/\/asked\.invalid'/);
+    expect(new Set(asked)).toEqual(new Set(["asked.invalid"]));
+  });
+
   it("refuses fallback on non-default explicit source and marks non-Tree / local-repo sources non-canonical", async () => {
     const failingFetch: typeof fetch = async () => {
       throw new Error("Connection refused");

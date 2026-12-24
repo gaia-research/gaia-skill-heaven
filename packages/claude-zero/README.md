@@ -143,7 +143,9 @@ admits the door's **own** server explicitly:
 Source precedence is explicit and narrow: the `SKILL_SOURCE` environment
 override first, then the mounted plugin's own
 `userConfig.skill_url.default`. No other preference file — installed-plugin
-config, ambient settings, project config — is ever read.
+config, ambient settings, project config — is ever read. The launcher hands the
+address to the server as `SKILL_SOURCE_SETTING`, the name the server reads first,
+so a value from the project or the shell cannot replace it (#378).
 
 The admission is a hard failure, not a silent downgrade: if the mounted plugin
 cannot produce a valid one-server declaration, the launch stops with a specific

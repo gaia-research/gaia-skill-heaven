@@ -14,6 +14,7 @@ import {
 
 import { flattenNamedSkills, type GaiaRegistrySnapshot, type NamedSkill } from "../domain/types.js";
 import {
+  configuredSkillSource,
   DEFAULT_SKILL_SOURCE,
   resolveCanonicalTreeBaseUrl,
   resolveSkillSource,
@@ -170,10 +171,8 @@ export async function resolveIndex(
   }
 
   if (source === undefined) {
-    const rawConfiguredSource = environment.SKILL_SOURCE?.trim();
-    if (rawConfiguredSource && !/^\$\{[^}]+\}$/u.test(rawConfiguredSource)) {
-      assertNoHttpQueryOrFragment(rawConfiguredSource);
-    }
+    const configuredSource = configuredSkillSource(environment);
+    if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
     const canonicalTreeBaseUrl = resolveCanonicalTreeBaseUrl(environment);
     const configured = resolveSkillSource({
       env: environment,
@@ -483,7 +482,7 @@ async function fetchIndex(
   fetchFn: typeof fetch | undefined,
 ): Promise<ResolvedIndex> {
   const resolution = resolveSkillSource({
-    env: { ...env, SKILL_SOURCE: sourceUrl },
+    env: { ...env, SKILL_SOURCE_SETTING: sourceUrl },
     ...(fetchFn ? { fetchFn } : {}),
   });
   return loadResolvedSource(resolution, sourceUrl);

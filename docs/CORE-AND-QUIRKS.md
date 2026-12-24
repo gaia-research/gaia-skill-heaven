@@ -123,7 +123,8 @@ materialize the whole skill directory → session lock → GC → payload cache.
 produces a directory on disk; what a harness can do with that directory is a
 quirk and needs its own evidence.
 
-One `SKILL_SOURCE` URL selects the source. A website root derives the tree's
+One URL selects the source: `skill_url` in Claude Code, `SKILL_SOURCE` elsewhere
+([which program uses which](AGENT-PLUGIN.md#one-skill-url)). A website root derives the tree's
 generic and named projections; a GitHub repository becomes a flat `SKILL.md`
 fleet. The paired `TREE_URL` and `TREE_NAMED_URL` variables are deprecated
 migration compatibility.

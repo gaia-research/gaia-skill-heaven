@@ -296,7 +296,7 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
       type: "stdio",
       command: "node",
       args: [join(doorDir, "mcp", "skill-summon.mjs")],
-      env: { SKILL_SOURCE: SHIPPED_SKILL_URL_DEFAULT },
+      env: { SKILL_SOURCE_SETTING: SHIPPED_SKILL_URL_DEFAULT },
     });
     expect(p.notes.join(" ")).toContain("skill-summon");
   });
@@ -304,10 +304,10 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
   it("takes the summon source from an explicit override ahead of the plugin manifest default", () => {
     const config = doorMcp(plan({ skillSource: "https://github.com/example/skills" }));
     expect(config.mcpServers["skill-summon"].env).toEqual({
-      SKILL_SOURCE: "https://github.com/example/skills",
+      SKILL_SOURCE_SETTING: "https://github.com/example/skills",
     });
     // and with none, the mounted plugin's own default is what is used
-    expect(doorMcp(plan()).mcpServers["skill-summon"].env).toEqual({ SKILL_SOURCE: SHIPPED_SKILL_URL_DEFAULT });
+    expect(doorMcp(plan()).mcpServers["skill-summon"].env).toEqual({ SKILL_SOURCE_SETTING: SHIPPED_SKILL_URL_DEFAULT });
   });
 
   it("keeps a door path containing spaces as one argv element", () => {
@@ -332,7 +332,7 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
             "skill-summon": {
               command: "node",
               args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "${user_config.skill_url}" },
+              env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
             },
             "somebody-elses": { command: "node", args: ["/tmp/other.mjs"] },
           },
