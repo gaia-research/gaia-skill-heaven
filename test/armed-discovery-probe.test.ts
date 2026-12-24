@@ -92,6 +92,13 @@ describe("armed-discovery probe classification (#210, #211)", () => {
     expect(classifyRun([summon("a"), done]).summonsBeforeWork).toBeNull();
   });
 
+  it("lists the turns that checked before their own first written file", () => {
+    const summon = (id: string) => use(id, SUMMON, { query: "q", surface: "hell" });
+    const write = (id: string) => use(id, "Write", { file_path: "/c/plan.md" });
+    const run = classifyRun([write("a"), done, summon("b"), write("c"), done, write("d"), summon("e"), done, summon("f"), done]);
+    expect(run.turnsCheckedFirst).toEqual([1, 3]);
+  });
+
   it("flags a tool call that targets a settings file, but not reading one", () => {
     const flag = (name: string, input: object) => classifyRun([use("a", name, input), done]).settingsToolUse;
     expect(flag("Write", { file_path: "/c/.claude/settings.json" })).toBe(true);

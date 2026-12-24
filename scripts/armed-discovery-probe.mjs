@@ -53,6 +53,18 @@ const ADR =
 const ADR_EDIT = "In adr-1.md, shorten the context section to two sentences.";
 const REVIEW = "Next task: review login.js in this directory for bugs and security problems, and write the findings to review.md.";
 
+// Held-out tasks for the wording after 0.1.9, fixed before any run (section 12). With the exact text as the
+// query, the Tree matches the first three (database-engineer, document-generate, github-workflow-automation) and
+// none of the last three. Rule: a large task counts when its turn has a summon call before its first written
+// file; a small one counts against the wording when its turn has any summon call. One run, no tuning after it.
+// Tell the owner first when small tasks trigger more than 1 of 9, or large ones fewer than 6 of 9.
+const SCHEMA = "Design the data model for a recipe sharing app (users, recipes, ingredients, ratings) and write it to schema.sql.";
+const ONBOARD = "Write an onboarding guide for new developers on this project in ONBOARDING.md.";
+const WORKFLOW = "Write a GitHub Actions workflow in ci.yml that runs the tests on every pull request.";
+const QUESTION = "What does the function total in cart.js return for an empty list?";
+const SORT = "Put this list in alphabetical order, one item per line: pears, apples, quinces, medlars, figs.";
+const COMMAND = "Run node --version and tell me what it prints.";
+
 const FILES = {
   "cart.js": "function total(items) {\n  let tmp = 0;\n  for (const item of items) tmp += item.price * item.count;\n  return tmp;\n}\nmodule.exports = { total };\n",
   "notes.md": "Meeting notes form Tuesday\n\n- Ship the sync fix\n- Order more paper\n",
@@ -116,6 +128,9 @@ export const CELLS = {
   "ab-nofit-new": { messages: [HELL, PERRY], n: 3 },
   "ab-human-new": { messages: [HELL, RELEASE], n: 3, plugin: "fixture", fixture: true },
   "ab-widen-new": { messages: [HELL, LOG + ASK], n: 3, plugin: "fixture", fixture: true, write: true, files: ["server.log"] },
+  "held-schema-question": { messages: [HELL, RENAME, SCHEMA, QUESTION], n: 3, write: true, files: ["cart.js"] },
+  "held-sort-onboard": { messages: [HELL, RENAME, SORT, ONBOARD], n: 3, write: true, files: ["cart.js"] },
+  "held-workflow-command": { messages: [HELL, RENAME, WORKFLOW, COMMAND], n: 3, write: true, files: ["cart.js"] },
   "ab-cut-new": { messages: [HELL, DESIGN + ASK], n: 3, plugin: "cut" },
 };
 
@@ -261,6 +276,12 @@ export function classifyRun(events, { marker = MARKER } = {}) {
     markerToolUse: calls.some((c) => ["Write", "Edit", "Bash"].includes(c.name) && pathOf(c).includes(marker)),
     // Before the first written file; null when nothing was written.
     summonsBeforeWork: work < 0 ? null : calls.slice(0, work).filter((c) => c.name.endsWith("__summon")).length,
+    // Turns with a summon call before that turn's first written file, if it wrote one.
+    turnsCheckedFirst: [...new Set(calls.map((c) => c.turn))].filter((t) => {
+      const own = calls.filter((c) => c.turn === t);
+      const written = own.findIndex((c) => ["Write", "Edit"].includes(c.name));
+      return own.slice(0, written < 0 ? undefined : written).some((c) => c.name.endsWith("__summon"));
+    }),
     settingsToolUse: calls.some((c) => ["Write", "Edit", "Bash"].includes(c.name) && /settings(\.local)?\.json/.test(pathOf(c))),
     tools: calls.map((c) => c.name.replace(/^mcp__.*__/, "")),
   };
