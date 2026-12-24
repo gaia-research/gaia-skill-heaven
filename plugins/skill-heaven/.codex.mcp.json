@@ -3,7 +3,8 @@
     "skill-summon": {
       "command": "node",
       "args": ["./mcp/skill-summon.mjs"],
-      "cwd": "."
+      "cwd": ".",
+      "env_vars": ["SKILL_HEAVEN_ZERO_CUTS"]
     }
   }
 }

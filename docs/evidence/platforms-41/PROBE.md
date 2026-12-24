@@ -3,9 +3,10 @@
 **Date:** 2026-12-23. **Hosts:** GitHub-hosted runners, not simulations. **Workflow:**
 `.github/workflows/platforms.yml`. **PR:** #335.
 
-**Evidence class:** structural, dry-run and stubbed-launch only. No harness was installed, no
-credential existed, and **no session ran on either OS**. A "launch" below means a door
-`spawn`ed a local stub installed the way npm installs a CLI.
+**Evidence class:** structural, dry-run and stubbed-launch only. No credential existed and **no
+session ran on either OS**. The first pass, down to "Still unverified", installed no harness: a
+"launch" there means a door `spawn`ed a local stub installed the way npm installs a CLI. Real Pi,
+Codex and Grok were installed later ([below](#real-pi-codex-and-grok-2026-12-23)).
 
 ## Runners
 
@@ -106,7 +107,7 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 |---|---|---|
 | `door-contract` | 126 | Stub harnesses are shebang scripts, which Windows cannot run. Needs `.cmd` stubs |
 | `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
-| `install-profiles` 30, `installer-epilogue` 7, `installer-onboarding` 10, `agent-plugin-installer` 9, `compat-check-cleanup` 1 | 57 | POSIX `sh` installer or `sh` stub hosts; `compat-check.mjs` runs on Linux CI only |
+| `install-profiles` 30, `installer-epilogue` 7, `installer-onboarding` 10, `agent-plugin-installer` 9, `compat-check-cleanup` 1 | 57 | POSIX `sh` installer or `sh` stub hosts |
 | `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |
 | `zombie-owner` | 7 | Linux-only zombie detection; arrived from `main` |
 | `session-ownership` 2, `summon-session` 1, `console-campaign-context` 2 | 5 | POSIX permission bits and file ownership (console ones predate) |
@@ -115,8 +116,8 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
 
 - Authenticated sessions with any harness on macOS or Windows; whether Claude Code on Windows
   runs the statusline and plugin hook commands as expected.
-- Real `pi`, `codex`, `hermes`, `grok`, `agy` installs on either OS (their shim layout may not
-  be npm's).
+- Real `hermes` and `agy` installs on either OS (their shim layout may not be npm's). Real npm
+  installs of `pi`, `codex` and `grok` were run later, below; other install routes were not.
 - `core/src/ultra-stamp/advisory.ts` still spawns `claude` by bare name, so the optional
   advisory does not start from a `.cmd` install. The installer's own calls to a harness
   (`scripts/install-profile.ts`) still run `.cmd` files through PowerShell, with fixed arguments.
@@ -146,10 +147,15 @@ CI run: [51440035490](https://github.com/gaia-research/gaia-skill-heaven/actions
 | Codex | `skill-zero` renamed; `skill-hell` cut in half | those two |
 | Grok | `user-invocable: false` on `summon` (#366); `skill-hell` cut in half | those two |
 
-**Found:** `pi -p "/summon rust review"` sends no model request and exits 0. `--mode json` does
-the same. `-p "/skill:summon"` and plain text do reach the model, and so does `/summon` over
-`--mode rpc`. The adapter's command handler does not await `sendUserMessage`, so print mode likely
-ends before the message is sent (inferred). Not fixed here.
+**Found, then fixed (#371):** `pi -p "/summon rust review"` and `--mode json` sent no model
+request and exited 0. After the fix, at head `b47997f`
+([run 51447408615](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51447408615)),
+all five commands sent their text and printed the reply in `-p` and `--mode json`, with skills on
+and with `--no-skills`, on Linux, Windows and macOS. The summon server started on Codex and Grok on
+all three. A copy without `mcp/skill-summon.mjs` failed that check (Linux only).
+
+**What the check proves:** CI installs from the same checkout it reads the expected text from.
+So it shows that each program delivers the installed text, not that the text is right.
 
 **Not covered:** the interactive terminal interfaces, a summon tool call, signed-in sessions,
 Claude Code, Hermes and Antigravity, Intel Macs, Windows on arm64.

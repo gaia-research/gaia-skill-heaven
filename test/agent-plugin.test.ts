@@ -98,6 +98,8 @@ describe("Agent Plugins 1.0.0 package", () => {
       command: "node",
       args: ["./mcp/skill-summon.mjs"],
       cwd: ".",
+      // Codex passes a plugin's server only the variables named here (#374).
+      env_vars: ["SKILL_HEAVEN_ZERO_CUTS"],
     });
   });
 

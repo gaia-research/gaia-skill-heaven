@@ -11,7 +11,8 @@
 //   [structural] reads the installed harness binary (version / --help / a local
 //                protocol call) and compares it with what the door composes.
 //                No model call, no credentials. For the typed commands, the real program
-//                talks to a stand-in model server in this process that always answers "OK".
+//                talks to a stand-in model server in this process, which answers with a fixed
+//                line or, for the zero cut (#374), with one summon call.
 //   [dry-run]    runs the door's `--print` (composes a plan; never execs the harness,
 //                so it does NOT vary with the installed harness version).
 //
@@ -121,11 +122,13 @@ if (harness === "codex") {
   report("structural", "codex app-server skills/list returns skill data (door discovery protocol)", Array.isArray(skills), Array.isArray(skills) ? `${skills.length} skill(s) in a fresh CODEX_HOME` : "no id:2 result");
 }
 
-// 5. pi, codex, grok: install the plugin and type the Skill Heaven commands (compat-real.mjs).
+// 5. pi, codex, grok: install the plugin, type the Skill Heaven commands, and summon with and
+//    without SKILL_HEAVEN_ZERO_CUTS=all (compat-real.mjs).
 //    Grok refuses a command whose skill says `user-invocable: false` (#366), and Codex refuses a
 //    leading `/`: no manifest check can see either.
-if (TYPED_HARNESSES.includes(harness) && !rest.includes("--no-typed")) {
-  await checkTypedCommands({ harness, repo: REPO, source, sandbox, env, report });
+if (TYPED_HARNESSES.includes(harness)) {
+  if (rest.includes("--no-typed")) console.log("SKIP [structural] typed commands -- --no-typed");
+  else await checkTypedCommands({ harness, repo: REPO, source, sandbox, env, report });
 }
 
 // Cleanup is not a check (#327): `codex app-server` can leave a background writer in
