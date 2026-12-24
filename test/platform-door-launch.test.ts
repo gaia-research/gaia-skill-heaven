@@ -149,17 +149,29 @@ describe("door launch against a stub harness", () => {
 
 /** Every file a launch writes is below the temporary folder, which is in the user's own folder on Windows. */
 describe("door launch with an unusual user folder", () => {
-  const FOLDERS = {
-    "spaces, shell characters and non-ASCII letters": ["Jos\u00e9 \u65e5\u672c & (x) %PATH% it's"],
-    "a session path over 260 characters": Array.from({ length: 5 }, () => "d".repeat(50)),
+  /** A folder below `home` whose path has `length` characters. */
+  const deep = (home: string, length: number): string => {
+    let path = home;
+    while (path.length < length) path = join(path, "d".repeat(Math.max(1, Math.min(50, length - path.length - 1))));
+    return path;
   };
-  describe.each(Object.entries(FOLDERS))("%s", (_, parts) => {
+  const FOLDERS: Record<string, (home: string) => string> = {
+    "spaces, shell characters and non-ASCII letters": (home) => join(home, "Jos\u00e9 \u65e5\u672c & (x) 100% it's"),
+    "session files past 260 characters": (home) => deep(home, 200),
+    "a session folder past 260 characters": (home) => deep(home, 300),
+  };
+  describe.each(Object.entries(FOLDERS))("%s", (name, folder) => {
     it.each(DOORS)("%s-zero", (door) => {
       const { env, out, home } = sandboxEnv(door);
-      const user = join(home, ...parts);
+      const user = folder(home);
       const skill = join(user, "my skill");
       mkdirSync(skill, { recursive: true });
       writeFileSync(join(skill, "SKILL.md"), "---\nname: review\ndescription: review code\n---\nbody\n");
+      writeFileSync(join(skill, `${"long".repeat(25)}.md`), "a reference");
+      for (const token of [".codex/auth.json", ".grok/auth.json", ".hermes/auth.json", ".gemini/oauth_creds.json"]) {
+        mkdirSync(dirname(join(user, token)), { recursive: true });
+        writeFileSync(join(user, token), "{}");
+      }
       const temp = join(user, "Temp");
       mkdirSync(temp);
       Object.assign(env, { HOME: user, USERPROFILE: user, TMPDIR: temp, TEMP: temp, TMP: temp });
@@ -167,6 +179,13 @@ describe("door launch with an unusual user folder", () => {
       for (const args of [[], low]) {
         rmSync(out, { force: true });
         const run = spawnSync(process.execPath, [doorBin(door), ...args, "--", "hello"], { cwd: home, env, encoding: "utf8", timeout: 60_000 });
+        if (process.platform === "win32" && name.startsWith("a session folder")) {
+          // Node itself cannot make the folder there. The launch must stop, not run without a session.
+          expect(run.status).toBe(1);
+          expect(run.stderr).toContain("mkdtemp");
+          expect(existsSync(out), "launched without a session").toBe(false);
+          continue;
+        }
         expect(run.status, `${run.stderr}\n${run.stdout}`).toBe(0);
         const got = received(out);
         expectRun(got.argv, ["hello"]);
