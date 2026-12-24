@@ -360,6 +360,8 @@ async function main() {
       env: { [SENTINEL]: "1" },
       mcpServers: { [SENTINEL]: { command: "node" } },
       enabledPlugins: { [`${SENTINEL}@x`]: true },
+      // The first is the name the launcher itself writes, with the other value.
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "all" } }, [`${SENTINEL}@x`]: { options: { zero_cuts: "all" } } },
     }),
   );
   const plan = (extra = [], configDir = syntheticConfig) => {
