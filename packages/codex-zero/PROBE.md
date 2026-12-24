@@ -261,7 +261,9 @@ from the disk cache before each start, with 60 busy processes.
   24 to 33 s for its first start on a new Windows host (Grok,
   [record](../../docs/evidence/platforms-41/PROBE.md#summons-through-the-launchers-real-programs-2026-12-24)),
   so the limit is about twice that.
-- **Not covered:** real Codex on Windows or macOS, a slow first start there, a signed-in home.
+- On `windows-latest` and `macos-latest` the real 0.179.0 also started and summoned through `codex-zero`
+  this way ([run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51596261437), stand-in model).
+- **Not covered:** a slow first start on Windows or macOS, a signed-in home.
 
 ## Windows and macOS (#41, 2026-12-23)
 
