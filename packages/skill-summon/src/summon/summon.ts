@@ -56,7 +56,7 @@ import {
   SHORT_WAIT_MS,
 } from "./clone.js";
 import { withoutLogin } from "./git-login.js";
-import { parseGithubUrl } from "./giturl.js";
+import { hostOf, parseGithubUrl, type ParsedGithubUrl } from "./giturl.js";
 import { materializeSkillDir } from "./materialize.js";
 import { PayloadCache, type BranchLink, type LastSaved, type PayloadIdentity } from "./payload-cache.js";
 import { type RankingSummary, type SummonSurface } from "./rank.js";
@@ -1568,6 +1568,24 @@ async function runSingleSkillFlow(
   ctx: InstallContext,
   mode: FlowMode,
 ): Promise<InstallOutcome | null> {
+  const used: UsedEntry = {};
+  const outcome = await tryInstallSingle(skill, ctx, mode, used);
+  if (outcome === null || outcome.ok || used.entry === undefined || (await pathExists(path.join(used.entry.path, "SKILL.md")))) {
+    return outcome;
+  }
+  // Another server made room in the cache between the check and the copy. The same commit is fetched instead.
+  return tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
+}
+
+/** The saved files a try used, and whether it must do without them. */
+type UsedEntry = { entry?: { path: string; commit: string }; fetch?: true };
+
+async function tryInstallSingle(
+  skill: NamedSkill,
+  ctx: InstallContext,
+  mode: FlowMode,
+  used: UsedEntry,
+): Promise<InstallOutcome | null> {
   const skillStartedAt = startTiming();
   const doc = ctx.index.docs.find((d) => d.id === skill.id);
   if (doc) {
@@ -1649,7 +1667,14 @@ async function runSingleSkillFlow(
     };
   }
 
-  const { repoUrl, branch, subpath } = parseGithubUrl(githubUrl);
+  let link: ParsedGithubUrl;
+  try {
+    link = parseGithubUrl(githubUrl);
+  } catch (error) {
+    // One bad link fails this skill, not the whole suite it is a part of.
+    return { ok: false, installed: [], suites: [], reason: `Skill '${skill.id}' has a source link that cannot be used: ${errorMessage(error)}` };
+  }
+  const { repoUrl, branch, subpath } = link;
   const resident = [...ctx.session.skills]
     .reverse()
     .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
@@ -1723,13 +1748,12 @@ async function runSingleSkillFlow(
       if (sourceSkillPath !== undefined && ctx.payloadCache.uncheckedFolder !== undefined) savedCopy = true;
     }
   } else {
-    const host = new URL(repoUrl, "https://unknown.invalid").host;
-    const link = { repoUrl, branch, subpath };
+    const host = hostOf(repoUrl);
     // A server can be slow, so the short wait is only for a summon that has something to use instead.
     const short = !isCommit(branch) && ctx.surface === "any" && ctx.canUseOfflineCopy() && (await savedForLink(ctx, link)) !== undefined;
     try {
       if (short && ctx.silentHosts.has(host)) {
-        throw new RepositoryUnreachableError(`${host} did not answer a moment ago`, SHORT_WAIT_MS / 1000);
+        throw new RepositoryUnreachableError(`${withoutLogin(host)} did not answer a moment ago`, SHORT_WAIT_MS / 1000);
       }
       resolvedCommit = await resolveRemoteCommit(repoUrl, branch, short ? SHORT_WAIT_MS : undefined);
     } catch (error) {
@@ -1763,9 +1787,12 @@ async function runSingleSkillFlow(
   const sawLink = async (identity: PayloadIdentity) => {
     if (!isCommit(branch) && !offlineCopy) await ctx.payloadCache.sawLink(identity, branch).catch(() => {});
   };
-  if (!sourceSkillPath) {
+  if (!sourceSkillPath && !used.fetch) {
     sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
-    if (sourceSkillPath) await sawLink(requestedIdentity);
+    if (sourceSkillPath) {
+      used.entry = { path: sourceSkillPath, commit: resolvedCommit };
+      await sawLink(requestedIdentity);
+    }
   }
   let retainedIdentity = requestedIdentity;
   let cacheState: "cold" | "warm" = "warm";

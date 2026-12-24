@@ -82,6 +82,20 @@ export function parseGithubUrl(url: string): ParsedGithubUrl {
   return { repoUrl: trimmed, branch: null, subpath: "" };
 }
 
+/**
+ * The server an address names, to remember that it did not answer. Never throws: git takes addresses
+ * that are no URL, and one that is wrong is for git to refuse. Without a host it is the address itself.
+ */
+export function hostOf(repoUrl: string): string {
+  try {
+    const { host } = new URL(repoUrl);
+    if (host !== "") return host.toLowerCase();
+  } catch {
+    // For instance git@host:path, or a port that is none.
+  }
+  return /^(?:[^/@:\s]+@)?([^/@:\s]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
+}
+
 function dirname(filePath: string): string {
   const index = filePath.lastIndexOf("/");
   return index === -1 ? "" : filePath.slice(0, index);

@@ -19950,6 +19950,14 @@ function parseGithubUrl(url) {
   }
   return { repoUrl: trimmed, branch: null, subpath: "" };
 }
+function hostOf(repoUrl) {
+  try {
+    const { host } = new URL(repoUrl);
+    if (host !== "") return host.toLowerCase();
+  } catch {
+  }
+  return /^(?:[^/@:\s]+@)?([^/@:\s]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
+}
 function dirname(filePath) {
   const index = filePath.lastIndexOf("/");
   return index === -1 ? "" : filePath.slice(0, index);
@@ -30622,6 +30630,14 @@ async function installSingle(skill, ctx, viaSuite, pinned) {
   return runSingleSkillFlow(skill, ctx, { materialize: true, viaSuite, pinned });
 }
 async function runSingleSkillFlow(skill, ctx, mode) {
+  const used = {};
+  const outcome = await tryInstallSingle(skill, ctx, mode, used);
+  if (outcome === null || outcome.ok || used.entry === void 0 || await pathExists3(path13.join(used.entry.path, "SKILL.md"))) {
+    return outcome;
+  }
+  return tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
+}
+async function tryInstallSingle(skill, ctx, mode, used) {
   const skillStartedAt = startTiming();
   const doc = ctx.index.docs.find((d) => d.id === skill.id);
   if (doc) {
@@ -30691,7 +30707,13 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       reason: `Skill '${skill.id}' has no source repository link.`
     };
   }
-  const { repoUrl, branch, subpath } = parseGithubUrl(githubUrl);
+  let link;
+  try {
+    link = parseGithubUrl(githubUrl);
+  } catch (error2) {
+    return { ok: false, installed: [], suites: [], reason: `Skill '${skill.id}' has a source link that cannot be used: ${errorMessage6(error2)}` };
+  }
+  const { repoUrl, branch, subpath } = link;
   const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === githubUrl);
   if (resident && !resident.savedCopy && !resident.offlineCopy && await isResidentPayload(ctx.session, resident.path)) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
@@ -30763,12 +30785,11 @@ async function runSingleSkillFlow(skill, ctx, mode) {
       if (sourceSkillPath !== void 0 && ctx.payloadCache.uncheckedFolder !== void 0) savedCopy = true;
     }
   } else {
-    const host = new URL(repoUrl, "https://unknown.invalid").host;
-    const link = { repoUrl, branch, subpath };
+    const host = hostOf(repoUrl);
     const short3 = !isCommit(branch) && ctx.surface === "any" && ctx.canUseOfflineCopy() && await savedForLink(ctx, link) !== void 0;
     try {
       if (short3 && ctx.silentHosts.has(host)) {
-        throw new RepositoryUnreachableError(`${host} did not answer a moment ago`, SHORT_WAIT_MS / 1e3);
+        throw new RepositoryUnreachableError(`${withoutLogin(host)} did not answer a moment ago`, SHORT_WAIT_MS / 1e3);
       }
       resolvedCommit = await resolveRemoteCommit(repoUrl, branch, short3 ? SHORT_WAIT_MS : void 0);
     } catch (error2) {
@@ -30800,9 +30821,12 @@ async function runSingleSkillFlow(skill, ctx, mode) {
     if (!isCommit(branch) && !offlineCopy) await ctx.payloadCache.sawLink(identity, branch).catch(() => {
     });
   };
-  if (!sourceSkillPath) {
+  if (!sourceSkillPath && !used.fetch) {
     sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
-    if (sourceSkillPath) await sawLink(requestedIdentity);
+    if (sourceSkillPath) {
+      used.entry = { path: sourceSkillPath, commit: resolvedCommit };
+      await sawLink(requestedIdentity);
+    }
   }
   let retainedIdentity = requestedIdentity;
   let cacheState = "warm";

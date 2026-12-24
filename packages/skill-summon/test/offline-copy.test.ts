@@ -19,7 +19,7 @@ import { createConfiguredService } from "../src/configured-service.js";
 import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { createSkillSummonMcpServer, type ElicitationClient } from "../src/index.js";
 import { RepositoryUnreachableError, SHORT_WAIT_MS } from "../src/summon/clone.js";
-import { payloadCacheRoot } from "../src/summon/payload-cache.js";
+import { PayloadCache, payloadCacheRoot } from "../src/summon/payload-cache.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon, type SummonOptions } from "../src/summon/summon.js";
 
@@ -30,10 +30,10 @@ const OUTER = "acme/whole-year";
 const COMMIT = "a".repeat(40);
 const NEWER = "b".repeat(40);
 
-function catalog({ branch = "main", humanLed = false } = {}): typeof fetch {
+function catalog({ branch = "main", humanLed = false, links = {} as Record<string, string> } = {}): typeof fetch {
   const skill = (name: string, extra: object = {}) => ({
     id: `acme/${name}`, name, contributor: "acme", description: `The ${name} skill.`, level: "3★", trustMagnitude: 321, overallTrustGrade: "A",
-    links: { github: `https://github.com/acme/skills/blob/${branch}/${name}/SKILL.md` }, ...extra,
+    links: { github: `https://github.com/acme/skills/blob/${branch}/${name}/SKILL.md` }, ...(links[name] ? { links: { github: links[name] } } : {}), ...extra,
   });
   const index = buildSkillIndex({
     projection: { buckets: { writing: [skill("release-notes", humanLed ? { invocation: "human" } : {}), skill("changelog"), skill("launch-pack", { suiteComponents: [ID, PART] }), skill("whole-year", { suiteComponents: [SUITE] })] as never } },
@@ -236,6 +236,56 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     await online();
     await ask();
     expect(waits()).toEqual([undefined]);
+  });
+
+  it.each([
+    ["https://example.invalid:99999/a/b.git", "not a valid port"],
+    ["https://example.invalid:zz/a/b.git", "not a valid port"],
+    ["https://github.com/acme/skills/blob/main/%zz/SKILL.md", "has a source link that cannot be used"],
+  ])("one part with a bad address (%s) does not keep the others of its suite out", async (address, why) => {
+    await online();
+    clone.resolveRemoteCommit.mockImplementation(async (url: string) => {
+      if (url.includes("example.invalid")) throw new Error("not a valid port");
+      return COMMIT;
+    });
+    const outcome = await ask({ query: SUITE, fetchFn: catalog({ links: { changelog: address } }) });
+    expect(outcome.summoned.map((skill) => skill.id).sort()).toEqual([SUITE, ID].sort());
+    const { reason } = outcome.skipped.find((skip) => skip.id === SUITE)!;
+    expect(reason).toContain(`Suite ${SUITE}: 2/3 installed. Failed: ${PART} (`);
+    expect(reason).toContain(why);
+  });
+
+  it("asks every ssh host for itself, also after another one did not answer", async () => {
+    const root = await tempDir();
+    await writeFile(path.join(root, "SKILL.md"), "---\nname: any\ndescription: Fixture.\n---\n");
+    const fetchFn = catalog({ links: { "release-notes": "git@one.invalid:acme/a", changelog: "git@two.invalid:acme/b", "launch-pack": "git@one.invalid:acme/c" } });
+    await online();
+    clone.ensureCachedRepo.mockResolvedValue({ path: root, cloneSeconds: 0, warm: false, commit: COMMIT });
+    await ask({ query: SUITE, fetchFn });
+    offline(new RepositoryUnreachableError("no answer within 10 seconds", 10));
+    expect((await ask({ query: SUITE, fetchFn })).summoned).toHaveLength(3);
+    expect(clone.resolveRemoteCommit.mock.calls.map((call) => call[0])).toEqual(["git@one.invalid:acme/a", "git@two.invalid:acme/b"]);
+  });
+
+  it.each([true, false])("fetches the files when another server removes the saved ones before they are copied (their folder: %s)", async (all) => {
+    await online();
+    await ask();
+    await online();
+    const { lookup } = PayloadCache.prototype;
+    const spy = vi.spyOn(PayloadCache.prototype, "lookup").mockImplementation(async function (this: PayloadCache, identity) {
+      const saved = await lookup.call(this, identity);
+      if (saved !== undefined) await rm(all ? path.dirname(saved) : path.join(saved, "SKILL.md"), { recursive: true });
+      return saved;
+    });
+    try {
+      // With the ordinary wait: the short one looks for the files first.
+      const outcome = await ask({ surface: "hell" });
+      expect(outcome.summoned).toMatchObject([{ id: ID, cacheSource: "remote" }]);
+      expect(outcome.skipped).toEqual([]);
+      expect(clone.ensureCachedRepo.mock.calls.map((call) => call[2])).toEqual([COMMIT]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("asks again for a suite's part that has no saved copy, also when the host gave no answer for another part", async () => {
