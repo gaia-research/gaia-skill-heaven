@@ -231,6 +231,11 @@ The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings —
 claude-zero --level low --skill ./skills/my-skill
 ```
 
+The folder is copied for the session. Links in it are copied as real files, so changes made in the
+session stay in the copy. A folder of more than 200 MB, counted with what its links point to and
+with at least 4 KB for every file and folder, stops the launch with an error.
+`pi-zero` reads the folder in place instead.
+
 Two things worth knowing:
 
 - **Your config is never touched.** Each launch composes a temporary session and deletes it on exit. Your real `~/.claude`, settings, and skills are left exactly as they were.

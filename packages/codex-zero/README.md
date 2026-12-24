@@ -40,5 +40,7 @@ ends. The model's skill list stays empty: the five commands run only when you ty
   interactive session.
 - The copy's marketplace name is new and random in each session. With a fixed name, a project that
   you trust could replace the copy with a plugin of its own.
+- If a project you trust defines `[mcp_servers.skill-summon]` in its `.codex/config.toml`, that server
+  takes the place of our summon tool.
 - `SKILL_HEAVEN_ZERO_CUTS=all codex-zero` keeps the server, but every summon is refused.
 - `floor`, `low`, `med` and `native` do not get the copy.

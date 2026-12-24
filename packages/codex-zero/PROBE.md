@@ -279,6 +279,10 @@ project's server ran. This happened on both versions. With a random name (128 bi
 session) the same steps on both versions listed no command, the project's server did not start, and
 our copy answered.
 
+**A project's own server still wins.** A trusted project whose `.codex/config.toml` defines
+`[mcp_servers.skill-summon]` with a command: its server started, and the model got its `summon` tool
+and not ours. Not trusted, ours was there (0.179.0). Both 0.179.0 and 0.181.0-alpha.10, `codex exec`.
+
 **Other skills.** The home held ten personal skills, in `.agents`, `.claude`, `.grok`, `.codex` and
 `.cursor`, and an installed, enabled copy of the plugin. Plain `codex` (0.179.0) listed four of the
 personal skills, its own four and the plugin's five. `codex-zero` listed none, before and after. The request
