@@ -446,6 +446,8 @@ then stopped; on Windows the window that asks can stay open. VS Code sets `GIT_A
 terminal, so a harness started there can still ask. A client certificate whose key has a passphrase
 can also still ask, unless git's `http.sslCertPasswordProtected` is set.
 
+A skill link that needs an extra git helper program (such as `name::address`) is refused, unless you allowed that helper with `git config --global protocol.name.allow always`.
+
 ## Install and client delivery
 
 Agent Plugins standardizes the package, not one universal client-registration

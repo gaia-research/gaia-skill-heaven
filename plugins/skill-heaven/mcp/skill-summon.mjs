@@ -19702,8 +19702,14 @@ var NOT_FOUND_OR_LOGIN = new RegExp(
   ].join("|") + ")[^\\r\\n]*",
   "mu"
 );
+var TEXT_LIMIT = 4e3;
 function oneLine2(text) {
-  return text.trim().replace(/\s*[\r\n\u2028\u2029]+\s*/gu, " ").replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return shortened(text).trim().replace(/\s*[\r\n\u2028\u2029]+\s*/gu, " ").replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+function shortened(text) {
+  if (text.length <= TEXT_LIMIT) return text;
+  const start = text.slice(0, TEXT_LIMIT);
+  return `${start.slice(0, Math.max(start.lastIndexOf(" "), start.lastIndexOf("\n")) + 1)}\u2026`;
 }
 function gitFailure(args, error2) {
   const { killed, stderr = "", message } = error2;
@@ -19776,6 +19782,10 @@ var RepositoryUnreachableError = class extends Error {
   }
 };
 var UNREACHABLE = /(?:^|\n)(?:fatal: unable to access '[^'\n]*': (?:Could not resolve (?:host|proxy)\b|Failed to connect to |Could(?:n't| not) connect to server|(?:Connection|Operation|Resolving) timed out)|ssh: (?:Could not resolve hostname |connect to host \S+ port \d+: ))[^\r\n]*/u;
+var PLAIN_ADDRESS = /^(?:(?:https?|ftps?|ssh|git|git\+ssh|ssh\+git|file):\/\/|(?![a-z0-9+.-]*::)(?![a-z0-9+.-]*:\/\/))/iu;
+function addressRule(repoUrl) {
+  return PLAIN_ADDRESS.test(repoUrl) ? {} : { GIT_PROTOCOL_FROM_USER: "0" };
+}
 async function discardCachedRepo(cacheDir) {
   await rm4(cacheDir, { recursive: true, force: true });
 }
@@ -19791,14 +19801,14 @@ async function ensureCachedRepo(cacheDir, repoUrl, branch) {
     await cloneRepo(repoUrl, branch, cacheDir);
     warm = false;
   } else if (branch && COMMIT_SHA.test(branch)) {
-    warm = await tryReuseCommitPinnedCache(cacheDir, branch);
+    warm = await tryReuseCommitPinnedCache(cacheDir, repoUrl, branch);
     if (!warm) {
       await rm4(cacheDir, { recursive: true, force: true });
       await cloneRepo(repoUrl, branch, cacheDir);
     }
   } else {
     try {
-      await runGit(["pull"], cacheDir);
+      await runGit(["pull"], cacheDir, addressRule(repoUrl));
       warm = true;
     } catch {
       await rm4(cacheDir, { recursive: true, force: true });
@@ -19824,7 +19834,7 @@ async function resolveRemoteCommit(repoUrl, branch, waitMs = GIT_TIMEOUT_MS) {
   let output;
   try {
     const args = ["ls-remote", "--exit-code", "--", repoUrl, ...refs];
-    const env = { GIT_CEILING_DIRECTORIES: path4.dirname(empty), GIT_DIR: void 0 };
+    const env = { ...addressRule(repoUrl), GIT_CEILING_DIRECTORIES: path4.dirname(empty), GIT_DIR: void 0 };
     try {
       output = await gitOutput(["-c", "credential.helper=", ...args], empty, {
         ...env,
@@ -19851,11 +19861,11 @@ async function resolveRemoteCommit(repoUrl, branch, waitMs = GIT_TIMEOUT_MS) {
     throw new Error(`git ls-remote returned no commit for ${repoUrl}`);
   return commit;
 }
-async function tryReuseCommitPinnedCache(cacheDir, commit) {
+async function tryReuseCommitPinnedCache(cacheDir, repoUrl, commit) {
   try {
     const currentCommit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
     if (currentCommit.toLowerCase() === commit.toLowerCase()) return true;
-    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir);
+    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir, addressRule(repoUrl));
     await runGit(["checkout", "--detach", "FETCH_HEAD"], cacheDir);
     return true;
   } catch {
@@ -19868,14 +19878,14 @@ async function cloneRepo(repoUrl, branch, dest) {
     await mkdir4(dest, { recursive: true });
     await runGit(["init"], dest);
     await runGit(["remote", "add", "--", "origin", repoUrl], dest);
-    await runGit(["fetch", "--depth", "1", "origin", branch], dest);
+    await runGit(["fetch", "--depth", "1", "origin", branch], dest, addressRule(repoUrl));
     await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
     return;
   }
   const args = ["clone", "--single-branch", "--depth", "1"];
   if (branch) args.push("-b", branch);
   args.push("--", repoUrl, dest);
-  await runGit(args);
+  await runGit(args, void 0, addressRule(repoUrl));
 }
 async function gitProgram(searchPath = process.env.PATH || (process.platform === "win32" ? "" : "/usr/bin:/bin")) {
   const name = process.platform === "win32" ? "git.exe" : "git";
@@ -19891,8 +19901,8 @@ async function gitProgram(searchPath = process.env.PATH || (process.platform ===
   }
   throw new Error("git was not found on PATH.");
 }
-async function runGit(args, cwd) {
-  await gitOutput(args, cwd);
+async function runGit(args, cwd, env) {
+  await gitOutput(args, cwd, env);
 }
 async function gitOutput(args, cwd, env, timeout = GIT_TIMEOUT_MS) {
   try {

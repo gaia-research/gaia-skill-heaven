@@ -64,12 +64,22 @@ const NOT_FOUND_OR_LOGIN = new RegExp(
   "mu",
 );
 
+/** More than this of what git or a server wrote helps nobody, and long text takes long to clean. */
+const TEXT_LIMIT = 4000;
+
 /** Text that git or a server wrote, as one line without control characters. */
 export function oneLine(text: string): string {
-  return text
+  return shortened(text)
     .trim()
     .replace(/\s*[\r\n\u2028\u2029]+\s*/gu, " ")
     .replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/** Cut between two words, so that a login is never cut off from the "@" it is recognised by. */
+function shortened(text: string): string {
+  if (text.length <= TEXT_LIMIT) return text;
+  const start = text.slice(0, TEXT_LIMIT);
+  return `${start.slice(0, Math.max(start.lastIndexOf(" "), start.lastIndexOf("\n")) + 1)}…`;
 }
 
 /** Why a git command failed, for the person, in one line. */

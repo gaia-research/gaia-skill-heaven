@@ -32,6 +32,30 @@ describe("an address that starts with a dash", () => {
   });
 });
 
+describe.skipIf(process.platform === "win32")("an address that needs a helper program", () => {
+  it.each(["probe::x", "probe://x"])("does not start one that the person has not allowed for it: %s", async (address) => {
+    const root = await mkdtemp(path.join(tmpdir(), "skill-summon-clone-test-"));
+    roots.push(root);
+    const marker = path.join(root, "started");
+    await writeFile(path.join(root, "git-remote-probe"), `#!/bin/sh\necho x >> '${marker}'\n`);
+    await chmod(path.join(root, "git-remote-probe"), 0o755);
+    vi.stubEnv("PATH", `${root}${path.delimiter}${process.env.PATH ?? ""}`);
+    const ways = [
+      () => resolveRemoteCommit(address, "main"),
+      () => ensureCachedRepo(path.join(root, "a"), address, "main"),
+      () => ensureCachedRepo(path.join(root, "b"), address, "a".repeat(40)),
+    ];
+    for (const way of ways) await expect(way()).rejects.toThrow("transport 'probe' not allowed");
+    await expect(readFile(marker, "utf8")).rejects.toThrow("ENOENT");
+
+    vi.stubEnv("GIT_CONFIG_COUNT", "1");
+    vi.stubEnv("GIT_CONFIG_KEY_0", "protocol.probe.allow");
+    vi.stubEnv("GIT_CONFIG_VALUE_0", "always");
+    await expect(ways[0]!()).rejects.toThrow();
+    expect(await readFile(marker, "utf8")).toContain("x");
+  });
+});
+
 describe("commit-pinned fleet materialization", () => {
   it("accepts an exact SHA without resolving a moving ref and checks out that commit", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "skill-summon-clone-test-"));

@@ -241,7 +241,7 @@ describe("what a refusal says", () => {
     "ssh: connect to host github.com port 22: Connection timed out\nfatal: Could not read from remote repository.",
     "remote: fatal: Authentication failed for you\nfatal: Remote branch x not found in upstream origin",
   ])("not a missing login: %j", (stderr) => {
-    expect(gitFailure(["clone", "x"], { stderr, message: `Command failed\n${stderr}` })).toBe(`git clone x failed: Command failed ${stderr.replace("\n", " ")}`);
+    expect(gitFailure(["clone", "x"], { stderr, message: `Command failed\n${stderr}` })).toBe(`git clone x failed: Command failed ${stderr.replaceAll("\n", " ")}`);
   });
 
   it("a changed host key, without advice to remove the known one", () => {
@@ -265,6 +265,14 @@ describe("what a refusal says", () => {
     expect(gitFailure(["clone", "x"], { stderr, message: stderr })).toBe(
       "git clone x failed: remote: \\u001b[31mred\\u0007 remote: next last fatal: no",
     );
+  });
+
+  it("a long text quickly, cut short and without half a login", () => {
+    const started = Date.now();
+    expect(gitFailure(["clone", "x"], { stderr: "", message: `no${" ".repeat(500_000)}end` })).toMatch(/^git clone x failed: no {3900,4000}…$/u);
+    expect(gitFailure(["clone", "x"], { stderr: "", message: `no ${"x://:::".repeat(70_000)}` })).toBe("git clone x failed: no …");
+    expect(gitFailure(["clone", "x"], { stderr: "", message: `no https://me:${"p".repeat(5000)}@h.invalid/x` })).toBe("git clone x failed: no …");
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("no login from an address", () => {

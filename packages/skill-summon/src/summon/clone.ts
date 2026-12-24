@@ -32,6 +32,18 @@ export class RepositoryUnreachableError extends Error {
 const UNREACHABLE =
   /(?:^|\n)(?:fatal: unable to access '[^'\n]*': (?:Could not resolve (?:host|proxy)\b|Failed to connect to |Could(?:n't| not) connect to server|(?:Connection|Operation|Resolving) timed out)|ssh: (?:Could not resolve hostname |connect to host \S+ port \d+: ))[^\r\n]*/u;
 
+/** Addresses that git reads itself: a path, git@host:path, or one of these schemes. */
+const PLAIN_ADDRESS = /^(?:(?:https?|ftps?|ssh|git|git\+ssh|ssh\+git|file):\/\/|(?![a-z0-9+.-]*::)(?![a-z0-9+.-]*:\/\/))/iu;
+
+/**
+ * For any other address git starts a helper program. A catalog must not choose one, so git is told that
+ * the address did not come from the person: it then uses only helpers they allowed for that case
+ * (protocol.<name>.allow = always).
+ */
+function addressRule(repoUrl: string): NodeJS.ProcessEnv {
+  return PLAIN_ADDRESS.test(repoUrl) ? {} : { GIT_PROTOCOL_FROM_USER: "0" };
+}
+
 export type CloneOutcome = {
   path: string;
   cloneSeconds: number;
@@ -73,14 +85,14 @@ export async function ensureCachedRepo(
     // `git pull` always fails here. Reuse as-is when already at that commit
     // (the common case — no network call needed); otherwise re-fetch the
     // pinned commit into the existing directory rather than re-cloning.
-    warm = await tryReuseCommitPinnedCache(cacheDir, branch);
+    warm = await tryReuseCommitPinnedCache(cacheDir, repoUrl, branch);
     if (!warm) {
       await rm(cacheDir, { recursive: true, force: true });
       await cloneRepo(repoUrl, branch, cacheDir);
     }
   } else {
     try {
-      await runGit(["pull"], cacheDir);
+      await runGit(["pull"], cacheDir, addressRule(repoUrl));
       warm = true;
     } catch {
       await rm(cacheDir, { recursive: true, force: true });
@@ -122,7 +134,7 @@ export async function resolveRemoteCommit(
   let output: string;
   try {
     const args = ["ls-remote", "--exit-code", "--", repoUrl, ...refs];
-    const env = { GIT_CEILING_DIRECTORIES: path.dirname(empty), GIT_DIR: undefined };
+    const env = { ...addressRule(repoUrl), GIT_CEILING_DIRECTORIES: path.dirname(empty), GIT_DIR: undefined };
     try {
       // First with no sign-in, which can wait for the person, so that a wait is the network's; and in
       // English, so that the reason can be read.
@@ -155,12 +167,13 @@ export async function resolveRemoteCommit(
 /** True if cacheDir already holds (or now holds, after a targeted fetch) the pinned commit. */
 async function tryReuseCommitPinnedCache(
   cacheDir: string,
+  repoUrl: string,
   commit: string,
 ): Promise<boolean> {
   try {
     const currentCommit = await gitOutput(["rev-parse", "HEAD"], cacheDir);
     if (currentCommit.toLowerCase() === commit.toLowerCase()) return true;
-    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir);
+    await runGit(["fetch", "--depth", "1", "origin", commit], cacheDir, addressRule(repoUrl));
     await runGit(["checkout", "--detach", "FETCH_HEAD"], cacheDir);
     return true;
   } catch {
@@ -178,14 +191,14 @@ async function cloneRepo(
     await mkdir(dest, { recursive: true });
     await runGit(["init"], dest);
     await runGit(["remote", "add", "--", "origin", repoUrl], dest);
-    await runGit(["fetch", "--depth", "1", "origin", branch], dest);
+    await runGit(["fetch", "--depth", "1", "origin", branch], dest, addressRule(repoUrl));
     await runGit(["checkout", "--detach", "FETCH_HEAD"], dest);
     return;
   }
   const args = ["clone", "--single-branch", "--depth", "1"];
   if (branch) args.push("-b", branch);
   args.push("--", repoUrl, dest);
-  await runGit(args);
+  await runGit(args, undefined, addressRule(repoUrl));
 }
 
 /**
@@ -210,8 +223,8 @@ export async function gitProgram(
   throw new Error("git was not found on PATH.");
 }
 
-async function runGit(args: string[], cwd?: string): Promise<void> {
-  await gitOutput(args, cwd);
+async function runGit(args: string[], cwd?: string, env?: NodeJS.ProcessEnv): Promise<void> {
+  await gitOutput(args, cwd, env);
 }
 
 async function gitOutput(args: string[], cwd?: string, env?: NodeJS.ProcessEnv, timeout = GIT_TIMEOUT_MS): Promise<string> {
