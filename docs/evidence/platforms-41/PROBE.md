@@ -187,6 +187,12 @@ true. What Windows has instead was read with `claude-zero`, `grok-zero` and `her
 console, each twice, with a stub that needs 0.7 s to stop. Ctrl-C reached the stub once as SIGINT, and
 closing the console as SIGHUP. Each time the launcher waited for it and left no session dir.
 
+**`/summon` at `zero` (#375), stub harness.** The same contract starts the summon server from the session's plugin
+copy of `codex-zero`, `grok-zero` and `agy-zero --isolate-home`. On Windows it answered a preview from a catalog
+on that machine, and refused under `SKILL_HEAVEN_ZERO_CUTS=all`. Links to folders in the plugin were copied as real
+folders ([run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51535283324), `bedf52f`).
+No real program made a summon there.
+
 **Bugs found and fixed:**
 
 - With a non-ASCII letter in the user folder (`José` and `日本` were tried), a launch with `--skill`
