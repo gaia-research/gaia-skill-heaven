@@ -67,7 +67,38 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-24, GitHub `main` @ `b969387` (0.1.8, after #387 merged)
+## Receipt — 2026-12-24, GitHub `main` @ `3a6ce4e` (0.1.9, after #392 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `3a6ce4e0919c3a68a23996e27a236a9371d195b8` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.9 · MCP bundle sha256 `07f116fa…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 81 listed under the 0.1.4 receipt below, with the limits noted for 0.1.5, and one
+new one: `claude-zero` now writes the summon cut into its session settings, and the run pins that
+entry exactly.
+
+**Update from 0.1.8,** same day, in a throwaway config: with both plugins installed from
+`b969387`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.9 and console 0.1.8. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker.
+
+**Other harnesses,** from the same commit, with a local stand-in for the model: the checks of
+`scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116, now with
+`SKILL_SOURCE` (#378). `/summon` through `codex-zero` and `grok-zero` was run with the real programs
+on `94166a3` (same product files). In `agy-zero` it was run with a stand-in program only. These are
+not part of the 82.
+
+**Windows:** the plugin installer was run for real with npm-installed Claude Code 2.1.357 and Codex
+0.179.0 on Windows Server 2025, before the last change to `install.ps1` (#390). Native macOS and
+Windows passed on `b43ca27`, whose product files equal those of the tested commit.
+
+## Receipt — 2026-12-24, GitHub `main` @ `b969387` (previous release, 0.1.8, after #387 merged)
 
 | | |
 | --- | --- |
@@ -94,7 +125,7 @@ part of the 81.
 Native macOS and Windows passed on `e4aa5b7`, whose files equal those of the tested commit apart
 from the 0.1.7 receipt.
 
-## Receipt — 2026-12-24, GitHub `main` @ `ac478de` (previous release, 0.1.7, after #381 merged)
+## Receipt — 2026-12-24, GitHub `main` @ `ac478de` (0.1.7, after #381 merged)
 
 | | |
 | --- | --- |
