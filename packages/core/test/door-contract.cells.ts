@@ -20,7 +20,9 @@ import {
   HOME_SEED,
   REPO,
   SKILL_FIXTURE,
+  WINDOWS,
   doorBin,
+  posixShell,
   runDoor,
   sessionDirs,
   snapshot,
@@ -247,7 +249,7 @@ const commandsMounted: Check = async (sb, door) => {
       const shell = /!`([\s\S]*?)`/.exec(body);
       expect(shell, `/${name} has no render line`).not.toBeNull();
       const script = shell![1]!.replace("${user_config.zero_cuts}", "temporary").replace("$ARGUMENTS", "");
-      const out = execFileSync("sh", ["-c", script], {
+      const out = execFileSync(posixShell(), ["-c", script], {
         env: { ...sb.env, CLAUDE_PLUGIN_ROOT: root },
         cwd: sb.root,
         encoding: "utf8",
@@ -406,6 +408,36 @@ const isolated: Check = async (sb, door) => {
   expect(snapshot(sb.home)).toEqual(before);
 };
 
+const NO_SIGNALS =
+  "Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; " +
+  "Ctrl-C and closing the window are console events, which this contract does not send";
+export const WINDOWS_NOT_APPLICABLE: Partial<Record<string, string>> = {
+  "signal-cleans-session": NO_SIGNALS,
+  "signal-to-launcher-only": NO_SIGNALS,
+  "signal-before-launch": NO_SIGNALS,
+};
+
+/** Keeps that reason true: a program that listens for a signal ends without hearing it. */
+export async function noSignalsOnWindows(sb: Sandbox): Promise<void> {
+  const [ready, heard] = [join(sb.root, "ready"), join(sb.root, "heard")];
+  const script = `const { writeFileSync } = require("node:fs");
+for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(name, () => writeFileSync(${JSON.stringify(heard)}, name));
+writeFileSync(${JSON.stringify(ready)}, "");
+setInterval(() => {}, 1000);`;
+  for (const [signal] of SIGNALS) {
+    rmSync(ready, { force: true });
+    const child = spawn(process.execPath, ["-e", script], { env: sb.env, cwd: sb.root, stdio: "ignore" });
+    const ended = new Promise((resolve) => child.on("exit", (code, name) => resolve([code, name])));
+    await until("the listener", () => existsSync(ready));
+    if (signal === "SIGHUP") {
+      expect(() => process.kill(child.pid!, signal)).toThrow("ENOSYS");
+      process.kill(child.pid!, "SIGKILL");
+    } else process.kill(child.pid!, signal);
+    expect(await ended, `${signal} no longer ends a Windows program at once: promote the signal cells`).toEqual([1, null]);
+    expect(existsSync(heard), `${signal} was heard on Windows: promote the signal cells`).toBe(false);
+  }
+}
+
 const SIGNALS = [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const;
 
 const signalCleans: Check = async (sb, door) => {
@@ -492,10 +524,10 @@ syncBuiltinESMExports();
 
 const harnessMissing: Check = async (sb, door) => {
   // PATH holds node and the POSIX tools the codex probe shells out to, nothing else,
-  // so a real harness installed on this machine cannot be picked up.
+  // so a real harness installed on this machine cannot be picked up. On Windows the probe needs none.
   const bare = join(sb.root, "bare");
   mkdirSync(bare);
-  for (const tool of ["sh", "cat", "sleep"]) {
+  for (const tool of WINDOWS ? [] : ["sh", "cat", "sleep"]) {
     const found = (process.env.PATH ?? "").split(delimiter).map((d) => join(d, tool)).find((p) => existsSync(p));
     symlinkSync(found!, join(bare, tool));
   }
@@ -513,7 +545,8 @@ const harnessMissing: Check = async (sb, door) => {
 const exitPropagates: Check = async (sb, door) => {
   for (const [env, check] of [
     [{ STUB_EXIT: "7" }, (c: number) => expect(c).toBe(7)],
-    [{ STUB_KILL_SELF: "1" }, (c: number) => expect(c).toBe(137)],
+    // Windows has no signal deaths: a killed program ends with exit code 1.
+    [{ STUB_KILL_SELF: "1" }, (c: number) => expect(c).toBe(WINDOWS ? 1 : 137)],
   ] as const) {
     forget(sb);
     const r = await runDoor(sb, door, [], env);

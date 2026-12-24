@@ -3,14 +3,15 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { delimiter, dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { DOORS, type DoorSpec } from "./door-contract.doors.js";
 
 const exec = promisify(execFile);
+export const WINDOWS = process.platform === "win32";
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 export const SKILL_FIXTURE = join(REPO, "packages/core/test/fixtures/impeccable-skill");
 export const doorBin = (door: DoorSpec): string => join(REPO, "packages", door.id, "bin", `${door.id}.mjs`);
@@ -40,8 +41,39 @@ export const HOME_SEED: Record<string, string> = {
   ".config/agy/settings.json": "{}\n",
 };
 
+/** Git for Windows' bash, which Claude Code and Grok can both run commands in. */
+function gitBash(): string {
+  const git = (process.env.PATH ?? "").split(delimiter).map((dir) => join(dir, "git.exe")).find((path) => existsSync(path));
+  const found = [git && join(dirname(git), "..", "bin", "bash.exe"), join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "bin", "bash.exe")];
+  const bash = found.find((path) => path && existsSync(path));
+  if (!bash) throw new Error("the door contract needs Git for Windows (bin\\bash.exe)");
+  return bash;
+}
+
+/** The sh to run a POSIX command line with. */
+export const posixShell = (): string => (WINDOWS ? gitBash() : "sh");
+
+/** What a Windows program needs to start at all; everything else in the sandbox's env is ours. */
+const windowsEnv = (tmp: string): NodeJS.ProcessEnv => ({
+  SystemRoot: process.env.SystemRoot,
+  ComSpec: process.env.ComSpec,
+  PATHEXT: process.env.PATHEXT,
+  TEMP: tmp,
+  TMP: tmp,
+  STUB_BASH: gitBash(),
+});
+
+/** The stub as npm installs a CLI on Windows: a `.cmd` file that starts a script with node. */
+function writeWindowsStub(stubs: string, records: string, door: DoorSpec): void {
+  const args = JSON.stringify([door.harness, records, door.manifestEnv ?? "-"]);
+  const stub = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), "door-contract.stub.mjs")).href;
+  writeFileSync(join(stubs, `${door.harness}.mjs`), `process.argv.splice(2, 0, ...${args});\nawait import(${JSON.stringify(stub)});\n`);
+  writeFileSync(join(stubs, `${door.harness}.cmd`), `@ECHO off\r\nnode "%~dp0\\${door.harness}.mjs" %*\r\n`);
+}
+
 export function makeSandbox(): Sandbox {
-  const root = mkdtempSync(join(tmpdir(), "door-contract-"));
+  // The real path: Windows CI has an 8.3 name (RUNNER~1) in TEMP, and programs spell it out.
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "door-contract-")));
   const home = join(root, "home");
   const tmp = join(root, "tmp");
   const stubs = join(root, "stubs");
@@ -56,7 +88,12 @@ export function makeSandbox(): Sandbox {
   // copy of any manifest the door pointed it at. STUB_* variables, which reach it
   // through the door's env passthrough, drive the failure and lifecycle cells.
   // It exits 0 unless told otherwise: no model, no auth.
+  // On Windows door-contract.stub.mjs does the same.
   for (const d of DOORS) {
+    if (WINDOWS) {
+      writeWindowsStub(stubs, records, d);
+      continue;
+    }
     const manifestEnv = d.manifestEnv ?? "";
     const probe = ['if [ -n "$STUB_PROBE_FAIL" ]; then echo "stub discovery failure" >&2; exit 3; fi'];
     const script = [
@@ -107,7 +144,8 @@ export function makeSandbox(): Sandbox {
     chmodSync(p, 0o755);
   }
   const env: NodeJS.ProcessEnv = {
-    PATH: `${stubs}:${process.env.PATH ?? ""}`,
+    ...(WINDOWS ? windowsEnv(tmp) : {}),
+    PATH: `${stubs}${delimiter}${process.env.PATH ?? ""}`,
     HOME: home,
     USERPROFILE: home,
     TMPDIR: tmp,

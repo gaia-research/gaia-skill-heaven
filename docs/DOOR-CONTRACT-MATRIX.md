@@ -10,6 +10,7 @@ structural + dry-run + stubbed-launch evidence. It is **not** an authenticated s
 says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MATRIX.md).
 
 `pass` = the behaviour holds.
+`pass (not Windows)` = it holds on Linux and macOS, and Windows has nothing to check; the reason is below.
 `n/a` = the door does not have the capability; the reason is listed and its absence asserted.
 
 | Cell | claude-zero | pi-zero | codex-zero | hermes-zero | grok-zero | agy-zero |
@@ -27,9 +28,9 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `statusline-from-receipt` | pass | n/a | n/a | n/a | pass | n/a |
 | `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | pass | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
-| `signal-cleans-session` | pass | pass | pass | pass | pass | pass |
-| `signal-to-launcher-only` | pass | pass | pass | pass | pass | pass |
-| `signal-before-launch` | pass | pass | pass | pass | pass | pass |
+| `signal-cleans-session` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
+| `signal-to-launcher-only` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
+| `signal-before-launch` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
 | `harness-missing-fails-closed` | pass | pass | pass | pass | pass | pass |
 | `harness-exit-propagates` | pass | pass | pass | pass | pass | pass |
 | `discovery-failure-refuses` | n/a | n/a | pass | n/a | pass | n/a |
@@ -70,6 +71,12 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `agy-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `agy-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `agy-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
+
+## Not applicable on Windows, and why
+
+- `signal-cleans-session`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send
+- `signal-to-launcher-only`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send
+- `signal-before-launch`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send
 
 ## Cells
 
