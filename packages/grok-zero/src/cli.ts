@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { statusModeFrom } from "@gaia-skill-heaven/status/terminal";
 import { LIVE_RUNGS, PLUGIN_DIR, planLaunch, prepareGrokSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -108,6 +109,10 @@ function* steps(argv: string[]): Steps<number> {
 
   if (posture === "product-floor" && !PLUGIN_DIR) process.stderr.write(`grok-zero: ${summonMissing(LIVE_RUNGS)}\n`);
 
+  // `off` sets no status line at all, so the session has no row and runs no script for one.
+  // Windows has none yet: how Grok starts the command there decides how to write it safely (PROBE.md).
+  const noStatusLine = process.platform === "win32" || statusModeFrom(process.env.SKILL_HEAVEN_STATUS) === "off";
+
   if (args.print) {
     let plan;
     try {
@@ -115,6 +120,7 @@ function* steps(argv: string[]): Steps<number> {
         posture: posture as Posture,
         skillPaths: args.skills,
         model: args.model,
+        noStatusLine,
         sessionDir: "$SESSION",
         grokArgs: args.grokArgs,
         doorPluginDir: PLUGIN_DIR,
@@ -153,6 +159,7 @@ function* steps(argv: string[]): Steps<number> {
         posture: posture as Posture,
         skillPaths: args.skills,
         model: args.model,
+        noStatusLine,
         sessionDir,
         grokArgs: args.grokArgs,
         doorPluginDir: PLUGIN_DIR,

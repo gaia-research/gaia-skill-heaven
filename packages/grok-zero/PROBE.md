@@ -221,6 +221,87 @@ returned:
 GROK_HEAVEN_OK
 ```
 
+## Status line (#137, 2026-12-23)
+
+**Class: real program, stand-in model.** Grok 1.0.116 (`d45bc0d81417`) and 1.0.119, Linux x64,
+Node 22, in a 140x40 pseudo-terminal. There was no Grok login: a small local server answered as the
+model through a `[model.x] base_url`, and asked for the `summon` tool when told to. A `grok` shim on
+`PATH`, used only for the test, added that model to the session's `config.toml` and then started the
+real Grok. The summon server was the bundled plugin, passed with `-- --plugin-dir`, with a local
+folder as its skill source. The test runner pressed Enter on Grok's permission prompt.
+
+### What Grok painted
+
+| Case | Before | After one summon |
+|---|---|---|
+| `product-floor` (1.0.116 and 1.0.119) | `◇ entropy ‹‹ [ZERO] ›› · 0 skills · 1% ctx` | `◇ entropy ‹‹ [ZERO] ›› · 1 skill · 1% ctx` |
+| `SKILL_HEAVEN_STATUS=full` | `… · 0 skills / 0 summons · 1% ctx` | `… · 1 skill / 1 summon · +review · 1% ctx` |
+| `curated`, one skill named | `◇ entropy ‹‹ [CURATED] ›› · 0 skills · 1% ctx` | `… · 1 skill · 1% ctx` |
+| `SKILL_HEAVEN_STATUS=off` | no row | no row |
+| `floor` | no row | no row |
+| `native`, the user has their own status line | the user's row | the user's row |
+| launcher in a folder named ``a b $HOME it's "q" #1`` | as `product-floor` | as `product-floor` |
+| skill name with ANSI, OSC and BEL bytes | | `+evilx`, and no such bytes in the terminal output |
+
+A summon with no match left `0 skills`. `/new` after a summon went back to `0 skills`, and a summon in
+the new conversation made it `1 skill` (both versions).
+
+**Controls.** With the block left out of the config that is written, and nothing else changed, the
+row was gone before and after a summon; put back, it returned. After a `native` run Grok had added
+`[marketplace] default_skills_installs_purged` to the user's config. The same file, byte for byte,
+came from starting Grok without the launcher, so that is Grok's own.
+
+### How the row finds its summon session
+
+- Grok gives the script `session_id` and `transcript_path`, the session's own `updates.jsonl` in the
+  throwaway `GROK_HOME`. A finished summon is a line there with the engine's result, and the result
+  names the summon session folder. The script reads that line, checks the folder, and counts from
+  its `session.json`, as `claude-zero` does.
+- The engine's own session index does not work here. It records a session only under
+  `CLAUDE_CODE_SESSION_ID`. Grok gives its MCP servers `GROK_SESSION_ID`, which equals the stdin
+  `session_id`, but the engine does not read it.
+- `SKILL_SUMMON_SESSION` set by the launcher does reach both the server and the script. It was not
+  used: `/new` starts a second summon server while the first still runs, and both would write one folder.
+- Observed in the record: a refused call and an engine error end as `failed`; a call cancelled while it
+  runs has no result, only the end of the turn (shown as `? skills`); a result over Grok's size limit is
+  cut in the middle of the JSON, and the folder is then read from the first skill's path.
+
+### Other facts the wiring depends on
+
+- The environment of `grok-zero` reaches the script, and so do the two variables it sets. The working
+  directory is the session's. `COLUMNS` is the row's width.
+- Grok fills `$NAME` in `command` when it loads the config. The command is fixed text and the script's
+  path is in the environment, so no path is ever in it.
+- The script loads only its own settings, through the same loader as the launchers. In a folder with its
+  own `package.json` and `tsconfig.json`, real Grok (1.0.116 and 1.0.119) painted the normal row before
+  and after a summon. A project's `[env]` in `.grok/config.toml` does not reach the script.
+- Before the first message stdin has no `transcript_path` and no `session_usage`, and both `session_*`
+  token counts are `0` (the guide says they are left out when unknown). That is the one case where the
+  row says `0 skills` without a record. Grok paints no status line on its welcome screen.
+- **Cost.** The script reads the whole session record each time. One run took 0.08 s for a tiny record,
+  0.12 to 0.15 s at 10 MB and 0.2 to 0.3 s at 31 MB, on Linux. During a turn Grok ran it about 2.5 times
+  a second. A record over 32 MB is not read, and the row says `? skills`.
+
+### What these sessions offer for summoning
+
+With the Skill Heaven plugin installed by `grok plugin install`, Grok reported no plugins and no MCP
+servers under `product-floor`, `floor` and `curated`: the session's `GROK_HOME` is not where the plugin
+is installed. Only `native`, or `-- --plugin-dir`, gave a session `/summon`. This does not match the
+product-floor result of WP14 above (0.2.118, other plugins), and it is not changed here.
+**Since #375** `product-floor` has `/summon` from the launcher's own copy; see below.
+
+### Not covered
+
+**No status line on Windows yet.** The command names `node` without a path. Grok's guide says it runs
+under "the detected shell"; its hooks page lists pwsh, Windows PowerShell and Git Bash, and also
+describes behaviour "under cmd". Each needs the path to `node` written differently, and `cmd.exe` looks
+for a program in the current folder first. `grok-zero` therefore sets no status line on Windows until
+this has been checked on a real machine (#41).
+
+macOS and Windows with the real program; a real model; Grok's daemon (it sends no `transcript_path`, so
+the row should say `? skills` after the first message); a summon made by a subagent; resume, fork and rewind; an organization's
+managed policy. The record's format is Grok's own: **re-check on every Grok upgrade.**
+
 ## Windows and macOS (#41, 2026-12-23)
 
 The harness findings above were not re-run on Windows or macOS as part of #41 and hold only

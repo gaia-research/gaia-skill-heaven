@@ -19,15 +19,15 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `upper-rungs-route-live` | pass | pass | pass | pass | pass | pass |
 | `print-is-dry-run` | pass | pass | pass | pass | pass | pass |
 | `p3-no-shared-writes` | pass | pass | pass | pass | pass | pass |
-| `manifest-in-session-dir` | pass | pass | n/a | n/a | n/a | n/a |
+| `manifest-in-session-dir` | pass | pass | n/a | n/a | pass | n/a |
 | `session-dir-contained` | pass | pass | pass | pass | pass | pass |
 | `zero-cut-env` | pass | n/a | pass | n/a | pass | pass |
 | `session-commands-mounted` | pass | pass | pass | n/a | pass | pass |
 | `session-commands-mcp-tools` | pass | pass | pass | n/a | pass | pass |
 | `session-commands-only-at-zero` | n/a | n/a | pass | n/a | pass | pass |
 | `summon-missing-is-said` | n/a | n/a | pass | pass | pass | pass |
-| `statusline-from-receipt` | pass | n/a | n/a | n/a | n/a | n/a |
-| `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | n/a | n/a |
+| `statusline-from-receipt` | pass | n/a | n/a | n/a | pass | n/a |
+| `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | pass | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
 | `signal-cleans-session` | pass | pass | pass | pass | pass | pass |
 | `signal-to-launcher-only` | pass | pass | pass | pass | pass | pass |
@@ -37,7 +37,7 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `discovery-failure-refuses` | n/a | n/a | pass | n/a | pass | n/a |
 | `malformed-user-settings` | pass | pass | pass | pass | pass | pass |
 | `absent-user-config-launches` | pass | pass | pass | pass | pass | pass |
-| `unreadable-status-file` | pass | pass | n/a | n/a | n/a | n/a |
+| `unreadable-status-file` | pass | pass | n/a | n/a | pass | n/a |
 
 ## Not applicable, and why
 
@@ -63,10 +63,6 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `hermes-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `hermes-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `hermes-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
-- `grok-zero` / `manifest-in-session-dir`: door writes no manifest: its plan carries only env + fsPlan (verified: no *_PROFILE env reaches the harness)
-- `grok-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
-- `grok-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
-- `grok-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
 - `agy-zero` / `manifest-in-session-dir`: door writes no manifest: its plan carries only env + fsPlan (verified: no *_PROFILE env reaches the harness)
 - `agy-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `agy-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host

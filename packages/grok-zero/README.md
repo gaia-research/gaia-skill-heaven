@@ -33,3 +33,33 @@ there. Your own Grok profile is not touched, and the copy goes when the session 
   then adds nothing and says so. Whether that plugin runs stays your decision.
 - `SKILL_HEAVEN_ZERO_CUTS=all grok-zero` keeps the server, but every summon is refused.
 - `floor`, `low`, `med` and `native` do not get the copy.
+
+## Status line
+
+A `product-floor` or `curated` session shows the same line as `claude-zero`, under
+Grok's prompt, from the first message on:
+
+```text
+◇ entropy ‹‹ [ZERO] ›› · 0 skills · 1% ctx
+◇ entropy ‹‹ [ZERO] ›› · 1 skill · 1% ctx        after a summon
+```
+
+- `SKILL_HEAVEN_STATUS=off|compact|full` works as on `claude-zero`. `off` sets no
+  status line at all.
+- `? skills` means the count could not be read. It is never shown as `0`.
+- The line reads Grok's record of the session about 2.5 times a second during a turn, which takes 0.08 s
+  when it is small and up to about 0.3 s near 32 MB; above 32 MB it shows `? skills`.
+- On Windows there is no status line yet.
+- There is no standing-dose figure: that has not been measured for Grok.
+- `floor` has no row, because it is the bare benchmark arm. `native` is your own
+  Grok, with your own status line if you have one.
+- The setting is written only to the session's throwaway config. Your
+  `~/.grok/config.toml` is not read or changed, so a status line you set there
+  does not show in a `product-floor` or `curated` session.
+- If your organization allows only managed hooks, Grok does not run the script and
+  shows its own message in the row. `SKILL_HEAVEN_STATUS=off` removes it.
+
+A plugin installed with `grok plugin install` was not loaded in these sessions on 1.0.116. At
+`zero` the launcher's own copy gives `/summon`; at `low` there is none unless you pass the plugin
+yourself: `grok-zero --level low --skill <path> -- --plugin-dir <path to plugins/skill-heaven>`. See
+[PROBE.md](PROBE.md#status-line-137-2026-12-23).
