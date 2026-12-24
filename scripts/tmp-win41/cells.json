@@ -1,57 +1,40 @@
 {
  "tui": [],
  "mcp": [],
- "door": [
+ "lookup": [
   {
-   "name": "door-user-0",
-   "shell": "",
-   "folder": "exe+cmd",
-   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
+   "name": "lookup-plain-0",
+   "env": {},
+   "sub": false
   },
   {
-   "name": "door-user-1",
-   "shell": "",
-   "folder": "exe+cmd",
-   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
+   "name": "lookup-cwd-option-0",
+   "env": {},
+   "sub": true
   },
   {
-   "name": "door-user-2",
-   "shell": "bash",
-   "folder": "exe+cmd",
-   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
+   "name": "lookup-cwd-option-path-only-0",
+   "env": {
+    "NoDefaultCurrentDirectoryInExePath": "1"
+   },
+   "sub": true
   },
   {
-   "name": "door-user-3",
-   "shell": "cmd",
-   "folder": "exe+cmd",
-   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
+   "name": "lookup-plain-1",
+   "env": {},
+   "sub": false
   },
   {
-   "name": "door-exit-0",
-   "shell": "",
-   "folder": "exe+cmd"
+   "name": "lookup-cwd-option-1",
+   "env": {},
+   "sub": true
   },
   {
-   "name": "door-exit-1",
-   "shell": "",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-deep-0",
-   "shell": "",
-   "folder": "exe+cmd",
-   "user": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-   "deep": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-  }
- ],
- "calls": [
-  {
-   "name": "calls-0"
-  }
- ],
- "agy": [
-  {
-   "name": "agy-home"
+   "name": "lookup-cwd-option-path-only-1",
+   "env": {
+    "NoDefaultCurrentDirectoryInExePath": "1"
+   },
+   "sub": true
   }
  ]
 }

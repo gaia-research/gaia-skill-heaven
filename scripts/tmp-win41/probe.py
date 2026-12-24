@@ -269,8 +269,8 @@ def console(cell):
 def lookup(cell):
     """Which program node's own child_process starts for a bare name."""
     root, home, work, probe, env = sandbox(cell["name"]); w = Watch(probe)
-    shutil.copy(BASE / "here.exe", work / "git.exe"); env.update(cell["env"])
-    code, out = run({"command": NODE, "args": []}, ["-e", "require('node:child_process').execFile('git',['--version'],(e,o)=>console.log(e?String(e):o))"], env, str(work))
+    sub = work / "sub"; sub.mkdir(); shutil.copy(BASE / "here.exe", (sub if cell.get("sub") else work) / "git.exe"); env.update(cell["env"])
+    code, out = run({"command": NODE, "args": []}, ["-e", "require('node:child_process').execFile('git',['--version'],"+("{cwd:'sub'}," if cell.get("sub") else "")+"(e,o)=>console.log(e?String(e):o))"], env, str(work))
     w.go = False
     return {"name": cell["name"], "out": out, **summary(w, probe)}
 
