@@ -83,13 +83,13 @@ describe("compile and doorPluginDir", () => {
   });
 });
 
-describe.skipIf(process.platform === "win32")("the session config after discovery (not on Windows: POSIX sh stubs)", () => {
+describe("the session config after discovery", { timeout: 30_000 }, () => {
   let root: string;
   let session: string;
   const saved = process.env.PATH;
 
   beforeEach(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), "door-plugin-")));
+    root = realpathSync.native(mkdtempSync(join(tmpdir(), "door-plugin-")));
     session = join(root, "session");
     mkdirSync(join(root, "bin"), { recursive: true });
     process.env.PATH = `${join(root, "bin")}${delimiter}${saved}`;
@@ -101,6 +101,16 @@ describe.skipIf(process.platform === "win32")("the session config after discover
 
   const stub = (name: string, report: object): void => {
     writeFileSync(join(root, "report.json"), `${JSON.stringify(report)}\n`);
+    if (process.platform === "win32") {
+      // As npm installs a CLI there: a `.cmd` file that starts a script with node.
+      const script = `import { readFileSync } from "node:fs";
+if (process.argv[2] === "app-server") for await (const _ of process.stdin) break;
+process.stdout.write(readFileSync(${JSON.stringify(join(root, "report.json"))}));
+`;
+      writeFileSync(join(root, "bin", `${name}.mjs`), script);
+      writeFileSync(join(root, "bin", `${name}.cmd`), `@ECHO off\r\nnode "%~dp0\\${name}.mjs" %*\r\n`);
+      return;
+    }
     writeFileSync(join(root, "bin", name), `#!/bin/sh\n[ "$1" = app-server ] && read -r line\ncat "${join(root, "report.json")}"\n`);
     chmodSync(join(root, "bin", name), 0o755);
   };

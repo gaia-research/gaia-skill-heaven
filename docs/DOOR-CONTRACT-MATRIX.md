@@ -10,6 +10,7 @@ structural + dry-run + stubbed-launch evidence. It is **not** an authenticated s
 says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MATRIX.md).
 
 `pass` = the behaviour holds.
+`pass (not Windows)` = it holds on Linux and macOS, and this contract does not check it on Windows; the reason is below.
 `n/a` = the door does not have the capability; the reason is listed and its absence asserted.
 
 | Cell | claude-zero | pi-zero | codex-zero | hermes-zero | grok-zero | agy-zero |
@@ -30,9 +31,9 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `statusline-from-receipt` | pass | n/a | n/a | n/a | pass | n/a |
 | `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | pass | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
-| `signal-cleans-session` | pass | pass | pass | pass | pass | pass |
-| `signal-to-launcher-only` | pass | pass | pass | pass | pass | pass |
-| `signal-before-launch` | pass | pass | pass | pass | pass | pass |
+| `signal-cleans-session` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
+| `signal-to-launcher-only` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
+| `signal-before-launch` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
 | `harness-missing-fails-closed` | pass | pass | pass | pass | pass | pass |
 | `harness-exit-propagates` | pass | pass | pass | pass | pass | pass |
 | `discovery-failure-refuses` | n/a | n/a | pass | n/a | pass | n/a |
@@ -73,6 +74,12 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `agy-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `agy-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
 
+## Not checked on Windows, and why
+
+- `signal-cleans-session`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
+- `signal-to-launcher-only`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
+- `signal-before-launch`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
+
 ## Cells
 
 - `default-rung-composes`: `--print` with no flags exits 0 and composes `product-floor` (the zero rung).
@@ -86,7 +93,7 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `session-commands-mounted`: the command or extension files the default-rung plan mounts exist at that path, parse and run, and cover the five surfaces the descriptor declares (undeclared ones are asserted absent).
 - `session-commands-mcp-tools`: tools declared by the mounted commands equal the `tools/list` of the bundled MCP server the plan admits.
 - `session-commands-only-at-zero`: the plugin copy is in the `zero` plan and in no other: not at `floor` (the benchmark arm), `low` or `native`, and not without the argv it needs.
-- `session-copy-is-real`: with the installed plugin folder, a folder and a file inside it being links, read-only files, and `$HOME` in the install path, the session gets real, writable files, and the installed files stay as they were.
+- `session-copy-is-real`: with the installed plugin folder, a folder and a file inside it being links, read-only files, and `$HOME` in the install path, the session gets real, writable files, and the installed files stay as they were. On Windows no file is a link: making one needs a privilege there.
 - `summon-missing-is-said`: with no plugin folder beside the launcher, or no way to add it, `zero` still launches, says on stderr that /summon is not there, and `--help` sends people to the harness with the plugin installed; `floor` and `native` say nothing.
 - `statusline-from-receipt`: the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.
 - `statusline-neutralises-untrusted`: ANSI, OSC, control and bidi characters in a skill name never reach the statusline.

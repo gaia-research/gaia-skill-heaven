@@ -192,6 +192,10 @@ A program still running at its time limit is killed with its children. A child l
 program that exited by itself is not always cleared: never on Windows, and not on Linux or macOS
 if it started its own session.
 
+On Windows and macOS the same job then runs `scripts/compat-launchers.mjs`: Claude Code, Codex and Grok, each
+started by its launcher at `zero`, make one real summon from a skill on that machine and read it. With
+`SKILL_HEAVEN_ZERO_CUTS=all` the server must refuse. The user folder has a space and letters outside ASCII.
+
 To see a check fail, copy `.claude-plugin/` and `plugins/skill-heaven/` somewhere, break the copy,
 and pass `--source <copy>`. Record:
 [evidence/platforms-41/PROBE.md](evidence/platforms-41/PROBE.md).

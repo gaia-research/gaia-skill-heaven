@@ -6,7 +6,8 @@
 **Evidence class:** structural, dry-run and stubbed-launch only. No credential existed and **no
 session ran on either OS**. The first pass, down to "Still unverified", installed no harness: a
 "launch" there means a door `spawn`ed a local stub installed the way npm installs a CLI. Real Pi,
-Codex and Grok were installed later ([below](#real-pi-codex-and-grok-2026-12-23)).
+Codex and Grok were installed later ([below](#real-pi-codex-and-grok-2026-12-23)), and a second
+Windows pass followed ([below](#second-windows-pass-2026-12-24)).
 
 ## Runners
 
@@ -53,7 +54,7 @@ all six doors with hostile arguments, directly and from `cmd.exe`, PowerShell 5.
 | Paths | **Windows bug, fixed.** A TEMP holding an 8.3 name (`RUNNER~1`) made session-root validation fail, so the campaign hook found no campaign. A config root blocked by a file read as "not configured" (Windows says ENOENT, not ENOTDIR). |
 | Process liveness, atomic writes | Signal-0 liveness tests pass on both. **Windows bug, fixed:** concurrent re-attach failed with EPERM when renaming `session.json` over a file being read. |
 | Symlink vs copy | macOS installer symlinks installed and removed. Windows installer copies `.cmd` files. `gaia install` is not in this repo. |
-| `MAX_PATH` | **Partly probed.** The plugin installer: see the lifecycle note below. Other surfaces were not tried near 260 characters. |
+| `MAX_PATH` | The plugin installer: see the lifecycle note below. The launchers: see the [second Windows pass](#second-windows-pass-2026-12-24). |
 
 ## Windows capability limits found (not changed)
 
@@ -101,11 +102,11 @@ that cannot be confirmed) run there with `.cmd` stub hosts. They showed a limit:
 cannot make the local plugin repository when its working folder is 244 characters or longer (243
 worked). A default install is near 130. The installer now names that cause.
 
-Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
+Windows, skipped in the tests (`skipIf(win32)` unless it predates this change). `door-contract` was
+here with 126 tests and now [runs there](#second-windows-pass-2026-12-24):
 
 | Tests | Count | Reason |
 |---|---|---|
-| `door-contract` | 126 | Stub harnesses are shebang scripts, which Windows cannot run. Needs `.cmd` stubs |
 | `summon-arbor` 40, `consumer-floor` 4, `tree-cache` 3, `tree-read-order` 3, `configured-service` 5, `tree-memo` 2, `local-source` 2, `bundled-index-check` 2, `arbor-file` 1, `installability` 1, `release-acceptance` 1 | 64 | The fail-closed limit above |
 | `install-profiles` 30, `installer-epilogue` 7, `installer-onboarding` 10, `agent-plugin-installer` 9, `compat-check-cleanup` 1 | 57 | POSIX `sh` installer or `sh` stub hosts |
 | `claude-zero-bench`: `fail-closed` 17, `hardening` 14, `acceptance` 6, `units` 2, `install` 1 | 40 | macOS/Linux research instrument: `/bin/sh`, `ps`, POSIX modes, shebang harness (includes skips that already existed) |
@@ -123,7 +124,7 @@ Windows, skipped in the tests (`skipIf(win32)` unless it predates this change):
   launchers' lookup since 2026-12-24 ([run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51501191337):
   Claude Code `2.1.357` and Codex `0.179.0` from npm, register, update and uninstall, both PowerShells).
   Only a `.cmd` it cannot read through still goes through PowerShell, with fixed arguments.
-- `MAX_PATH` outside the plugin installer, non-ASCII user names, and macOS Intel.
+- macOS Intel.
 
 ## Real Pi, Codex and Grok (2026-12-23)
 
@@ -162,3 +163,89 @@ So it shows that each program delivers the installed text, not that the text is 
 **Not covered:** the interactive terminal interfaces, a summon tool call, signed-in sessions,
 Claude Code, Hermes and Antigravity, Intel Macs, Windows on arm64.
 
+## Second Windows pass (2026-12-24)
+
+**Host:** `windows-latest`, Windows Server 2025, Node 22.24.0. **Runs:** a temporary workflow on this
+change's branch, removed again:
+[first](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51488811912),
+[second](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51491618997),
+[third](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51494119800).
+
+**Which `node` starts an MCP server whose command is `node`.** Real programs, stand-in model, each cell
+twice, with nothing, another `node.exe`, or another `node.cmd` in the current folder. In all 30 runs the
+program started the `node` from `PATH` itself, with no shell between.
+
+| Program | Server set in its config | Server of the installed plugin | The server's current folder |
+|---|---|---|---|
+| Grok `1.0.116`, `grok -p` | 6 of 6 | 6 of 6 | the session's |
+| Codex `0.179.0`, `codex exec` | 6 of 6 | 6 of 6 | the session's; for the plugin, the plugin's |
+| Pi `1.10.0`, `pi -p` | not tried | 6 of 6 | the plugin's |
+
+**Status line of `grok-zero`:** now on, see [its record](../../../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24).
+
+**Launcher contract.** `door-contract.test.ts` runs on Windows with a node stub behind a `.cmd` file as npm
+writes it. Three cells per launcher are n/a there: Windows has no signals. A guard keeps that reason
+true. What Windows has instead was read with `claude-zero`, `grok-zero` and `hermes-zero` in a pseudo
+console, each twice, with a stub that needs 0.7 s to stop. Ctrl-C reached the stub once as SIGINT, and
+closing the console as SIGHUP. Each time the launcher waited for it and left no session dir.
+
+**`/summon` at `zero` (#375), stub harness.** The same contract starts the summon server from the session's plugin
+copy of `codex-zero`, `grok-zero` and `agy-zero --isolate-home`. On Windows it answered a preview from a catalog
+on that machine, and refused under `SKILL_HEAVEN_ZERO_CUTS=all`. Links to folders in the plugin were copied as real
+folders ([run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51535283324), `bedf52f`).
+The harness was a stub in those runs. Real Pi, Codex and Grok already made summon calls on Windows, through
+the installed plugin (`scripts/compat-check.mjs`, previews that write nothing). What was missing was a summon
+through a launcher's session copy; it is [below](#summons-through-the-launchers-real-programs-2026-12-24).
+
+**Bugs found and fixed:**
+
+- With a non-ASCII letter in the user folder (`José` and `日本` were tried), a launch with `--skill`
+  ended without a message (exit 3221226505) for every launcher but `pi-zero`. `fs.cpSync` of a folder
+  ends Node 22.24.0 there; `copyFileSync`, `rmSync` and `mkdtempSync` do not. The launchers no longer
+  use `cpSync`.
+- `agy-zero --isolate-home` set only `HOME`. Antigravity `1.6.3` on Windows made its `.gemini` folder in
+  `USERPROFILE` and nothing in `HOME`. Both are now set. Whether a login then works was not tried.
+
+**Folders** (all six launchers, stub harness, `zero` and `low`): a user folder with spaces, `& ( ) ' %` and
+non-ASCII letters works, and so do session files whose paths pass 260 characters. When the session dir
+itself would pass 260, Node cannot make it: the launcher stops with `ENOENT ... mkdtemp` and starts nothing.
+
+## Summons through the launchers, real programs (2026-12-24)
+
+**Evidence class:** real program, stand-in model. No login, no real model, **no session**.
+**Host:** `windows-latest`, Windows Server 2025, throwaway home, a temporary workflow that was removed again:
+[first](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51540057922), [second](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51543130623),
+[third](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51545538362).
+
+`scripts/compat-launchers.mjs` starts each launcher at `zero`, types `/summon review code changes` (`$skill-heaven:summon`
+in Codex, `/skill-heaven:summon` in Claude Code) and lets the stand-in model call the summon tool. The skill comes from
+a catalog and a git repository on that machine. A run passes when the command's text is in the request, the summoned
+`SKILL.md` can be read while the session runs, the program exits 0 and the launcher leaves no session
+dir (the summon server's own temporary folder is not checked). With
+`SKILL_HEAVEN_ZERO_CUTS=all` the server must refuse instead.
+
+| Launcher, program | Summon, plain user folder | Summon, folder `José 日本 …` | The cut `all` refuses |
+|---|---|---|---|
+| `claude-zero`, Claude Code `2.1.357` | 3 of 3 | 5 of 5 | 8 of 8 |
+| `codex-zero`, Codex `0.179.0` | 2 of 2 | 3 of 3 | 8 of 8 |
+| `grok-zero`, Grok `1.0.116` | 3 of 3 | 5 of 5 | 8 of 8 |
+
+Three more Codex summons, in the first run, failed because of the check itself: git looked for its settings in the runner's own
+home (`HOMEDRIVE` and `HOMEPATH`) and not in the throwaway one, so it did not find the local repository. The check now sets both.
+
+**The check fails when it should** (Linux): with a summon server that does not start, both summon checks failed for
+all three launchers.
+
+**Status line of `grok-zero`** in a pseudo console: from `0 skills` to `1 skill` after a summon, and it stayed at `0 skills`
+under the cut (4 of 4). In 3 of 12 summons it still said `0 skills` 25 s later. After the fix it changed in 12 of
+12, none of them late, so the 5-second refresh was not seen correcting a row on Windows. See [its record](../../../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24).
+
+**Grok's first start is slow there.** With a new, empty `GROK_HOME` and without our launcher, Grok sent its first model request after 33 s
+and 24 s; the next starts with the same home took 0.4 s. `grok-zero` makes a new home for every session, so it waited 26 to 37 s each
+time. On Linux a new home took 0.1 s. Why was not read, and a normal Windows PC was not tried.
+
+**Kept:** the Windows and macOS job of `harness-compat.yml` runs `scripts/compat-launchers.mjs`. Its first run passed on
+both (about 64 s on Windows, 17 s on macOS), so there is one such run on macOS.
+
+**Not covered:** Pi, Hermes and Antigravity through their launchers with a real summon on Windows, the interactive
+interfaces of Codex and Claude Code, a signed-in session, a real model.

@@ -267,8 +267,9 @@ from the disk cache before each start, with 60 busy processes.
 
 The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
 for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
-only this door's `--print` composition and a launch against a stub harness were exercised:
-no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+this door's `--print` composition and a launch against a stub harness were exercised. On 2026-12-24
+one summon through the launcher was added with the real program and a stand-in model: no login, no
+real model. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
 
 ## The plugin at `zero` (#375, 2026-12-24)
 
@@ -318,5 +319,8 @@ the plugin's five skills in the model's list. The session's copy gets `agents/op
 **The cut** comes from `env_vars` in `.codex.mcp.json` (#374). An `env` entry in that file did not
 reach the server on either version, so the launcher relies on `env_vars` alone.
 
-**Open: Windows.** The plugin starts its server as `node`, without a path. Whether Codex on Windows
-looks for it in the current folder before `PATH` was not checked.
+**Windows.** The plugin starts its server as `node`, without a path. Codex 0.179.0 on Windows takes the
+`node` from `PATH`, also with another `node.exe` or `node.cmd` in the current folder (#41,
+[record](../../docs/evidence/platforms-41/PROBE.md#second-windows-pass-2026-12-24)). That was an
+installed plugin. The real `codex-zero` then summoned from this copy there too, and refused under the cut
+([real program, stand-in model](../../docs/evidence/platforms-41/PROBE.md#summons-through-the-launchers-real-programs-2026-12-24)).
