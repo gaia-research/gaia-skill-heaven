@@ -4,6 +4,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as codex from "../../codex-zero/src/launcher.js";
 import * as grok from "../../grok-zero/src/launcher.js";
@@ -16,7 +17,7 @@ const plugin = bundledPluginDir(import.meta.url.replace("/test/", "/src/"))!;
 describe("the plugin folder beside a launcher", () => {
   it("is found from a door's own module, and is undefined when it is not there", () => {
     expect(existsSync(join(plugin, "plugin.json"))).toBe(true);
-    expect(bundledPluginDir("file:///nowhere/packages/codex-zero/src/launcher.ts")).toBeUndefined();
+    expect(bundledPluginDir(pathToFileURL(join(tmpdir(), "nowhere/packages/codex-zero/src/launcher.ts")).href)).toBeUndefined();
   });
 
   it.each([["all", "all"], [" ALL ", "all"], ["temporary", "temporary"], [undefined, "temporary"], ["${x}", "temporary"]])(
