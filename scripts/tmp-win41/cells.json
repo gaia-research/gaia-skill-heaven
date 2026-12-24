@@ -1,205 +1,52 @@
 {
  "tui": [],
- "mcp": [
-  {
-   "harness": "codex",
-   "route": "config",
-   "folder": [
-    "cmd"
-   ],
-   "repeat": 2
-  },
-  {
-   "harness": "grok",
-   "route": "plugin",
-   "folder": [
-    "",
-    "exe",
-    "cmd"
-   ],
-   "repeat": 2
-  },
-  {
-   "harness": "codex",
-   "route": "plugin",
-   "folder": [
-    "",
-    "exe",
-    "cmd"
-   ],
-   "repeat": 2
-  },
-  {
-   "harness": "pi",
-   "route": "plugin",
-   "folder": [
-    "",
-    "exe",
-    "cmd"
-   ],
-   "repeat": 2
-  }
- ],
+ "mcp": [],
  "door": [
-  {
-   "name": "door-auto-0",
-   "shell": "",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-auto-1",
-   "shell": "",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-pwsh-0",
-   "shell": "pwsh",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-pwsh-1",
-   "shell": "pwsh",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-powershell-0",
-   "shell": "powershell",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-powershell-1",
-   "shell": "powershell",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-bash-0",
-   "shell": "bash",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-bash-1",
-   "shell": "bash",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-cmd-0",
-   "shell": "cmd",
-   "folder": "exe+cmd"
-  },
-  {
-   "name": "door-cmd-1",
-   "shell": "cmd",
-   "folder": "exe+cmd"
-  },
   {
    "name": "door-user-0",
    "shell": "",
    "folder": "exe+cmd",
-   "user": "Jos\u00e9 \u65e5\u672c & (x) %PATH% it's"
+   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
   },
   {
    "name": "door-user-1",
    "shell": "",
    "folder": "exe+cmd",
-   "user": "Jos\u00e9 \u65e5\u672c & (x) %PATH% it's"
+   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
   },
   {
-   "name": "door-long-0",
+   "name": "door-user-2",
+   "shell": "bash",
+   "folder": "exe+cmd",
+   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
+  },
+  {
+   "name": "door-user-3",
+   "shell": "cmd",
+   "folder": "exe+cmd",
+   "user": "Jos\u00e9 \u65e5\u672c & (x) 100% it's"
+  },
+  {
+   "name": "door-exit-0",
+   "shell": "",
+   "folder": "exe+cmd"
+  },
+  {
+   "name": "door-exit-1",
+   "shell": "",
+   "folder": "exe+cmd"
+  },
+  {
+   "name": "door-deep-0",
    "shell": "",
    "folder": "exe+cmd",
-   "deep": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
-  },
-  {
-   "name": "door-long-1",
-   "shell": "",
-   "folder": "exe+cmd",
-   "deep": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   "user": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+   "deep": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
   }
  ],
- "console": [
+ "calls": [
   {
-   "name": "console-claude-zero-ctrl-c-0",
-   "door": "claude-zero",
-   "program": "claude",
-   "how": "ctrl-c"
-  },
-  {
-   "name": "console-claude-zero-ctrl-c-1",
-   "door": "claude-zero",
-   "program": "claude",
-   "how": "ctrl-c"
-  },
-  {
-   "name": "console-claude-zero-close-0",
-   "door": "claude-zero",
-   "program": "claude",
-   "how": "close"
-  },
-  {
-   "name": "console-claude-zero-close-1",
-   "door": "claude-zero",
-   "program": "claude",
-   "how": "close"
-  },
-  {
-   "name": "console-grok-zero-ctrl-c-0",
-   "door": "grok-zero",
-   "program": "grok",
-   "how": "ctrl-c"
-  },
-  {
-   "name": "console-grok-zero-ctrl-c-1",
-   "door": "grok-zero",
-   "program": "grok",
-   "how": "ctrl-c"
-  },
-  {
-   "name": "console-grok-zero-close-0",
-   "door": "grok-zero",
-   "program": "grok",
-   "how": "close"
-  },
-  {
-   "name": "console-grok-zero-close-1",
-   "door": "grok-zero",
-   "program": "grok",
-   "how": "close"
-  },
-  {
-   "name": "console-hermes-zero-ctrl-c-0",
-   "door": "hermes-zero",
-   "program": "hermes",
-   "how": "ctrl-c"
-  },
-  {
-   "name": "console-hermes-zero-ctrl-c-1",
-   "door": "hermes-zero",
-   "program": "hermes",
-   "how": "ctrl-c"
-  },
-  {
-   "name": "console-hermes-zero-close-0",
-   "door": "hermes-zero",
-   "program": "hermes",
-   "how": "close"
-  },
-  {
-   "name": "console-hermes-zero-close-1",
-   "door": "hermes-zero",
-   "program": "hermes",
-   "how": "close"
-  }
- ],
- "lookup": [
-  {
-   "name": "lookup-plain",
-   "env": {}
-  },
-  {
-   "name": "lookup-path-only",
-   "env": {
-    "NoDefaultCurrentDirectoryInExePath": "1"
-   }
+   "name": "calls-0"
   }
  ],
  "agy": [

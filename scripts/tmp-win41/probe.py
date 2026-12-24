@@ -223,10 +223,13 @@ def door(cell):
         if hit and time.time() > hit: break
         time.sleep(0.02)
     during = [str(x.relative_to(temp)) for x in temp.glob("grok-zero-*/*")]
+    time.sleep(3); write("/exit"); time.sleep(1); write("\r"); t1 = time.time()
+    while time.time() < t1 + 25 and p.isalive(): time.sleep(0.2)
+    left = {"ended": not p.isalive(), "exit": p.exitstatus, "after": round(time.time() - t1, 1), "session_left": [x.name for x in temp.glob("grok-zero-*")]}
     longest = max([len(str(x)) for x in temp.glob("grok-zero-*/*")] or [0])
     kill(p.pid); w.go = False; m.shutdown()
     text = clean("".join(raw)); row = sorted(set(re.findall(r"\S* entropy .{0,60}|\[status line:[^\]]*\]", text)))[:3]
-    return {**{k: cell[k] for k in ("name", "shell", "folder")}, "painted": row, "session_files": during, "longest_path": longest, "model_requests": len(m.seen), "started": sorted(seen)[:4], **summary(w, probe), **({} if row else {"screen": text[-1500:]})}
+    return {**{k: cell[k] for k in ("name", "shell", "folder")}, "painted": row, "session_files": during, "exit": left, "longest_path": longest, "model_requests": len(m.seen), "started": sorted(seen)[:4], **summary(w, probe), **({} if row else {"screen": text[-1500:]})}
 
 HARNESS = """import { appendFileSync } from "node:fs";
 if (process.argv[2] === "inspect") { console.log('{"skills":[]}'); process.exit(0); }
@@ -271,6 +274,16 @@ def lookup(cell):
     w.go = False
     return {"name": cell["name"], "out": out, **summary(w, probe)}
 
+def calls(cell):
+    """Which of node's own file calls end the process for a folder name outside the code page."""
+    root, home, work, probe, env = sandbox(cell["name"]); res = {"name": cell["name"]}
+    for word in ("plain", "Jos\u00e9", "\u65e5\u672c"):
+        for call in ("fs.cpSync(d+'/from',d+'/to1',{recursive:true})", "fs.cpSync(d+'/from/f',d+'/f2')", "fs.copyFileSync(d+'/from/f',d+'/f3')", "fs.rmSync(d+'/from',{recursive:true,force:true})", "fs.mkdtempSync(d+'/x-')"):
+            d = root / f"{word}-{len(res)}"; (d / "from").mkdir(parents=True); (d / "from" / "f").write_text("x")
+            res[f"{word}: {call.split('(')[0]}{' dir' if 'recursive' in call else ''}"] = run({"command": NODE, "args": []}, ["-e", "const fs=require('fs'),d=process.argv[1];" + call, str(d)], env, str(work))[0]
+    res["code_page"] = run({"command": "cmd.exe", "args": []}, ["/c", "chcp"], env, str(work))[1]
+    return res
+
 def agy(cell):
     """Which variable the real Antigravity CLI takes its home folder from."""
     import hashlib, urllib.request, zipfile, tarfile
@@ -284,7 +297,8 @@ def agy(cell):
     env.update(HOME=str(a), USERPROFILE=str(b), APPDATA=str(root / "appdata"), LOCALAPPDATA=str(root / "local"))
     res = {"name": cell["name"], "exe": exe.name, "manifest_version": man.get("version")}
     for args in (["--version"], ["plugin", "list"]): res[" ".join(args)] = run({"command": str(exe), "args": []}, args, env, str(work), 60)
-    for d in (a, b): res[d.name] = [str(x.relative_to(d)) for x in d.rglob("*")][:12]
+    for d in (root / "appdata", root / "local"): d.mkdir(exist_ok=True)
+    for d in (a, b, root / "appdata", root / "local"): res[d.name] = [str(x.relative_to(d)) for x in d.rglob("*")][:12]
     return res
 
 def main():
@@ -314,7 +328,7 @@ def main():
     for c in cells["mcp"]:
         for pl in c["folder"]:
             for rep in range(c["repeat"]): todo.append((mcp, {"name": f"mcp-{c['harness']}-{c['route']}-{pl or 'none'}-{rep}", "harness": c["harness"], "route": c["route"], "folder": pl}))
-    for kind, fn in (("door", door), ("console", console), ("lookup", lookup), ("agy", agy)): todo += [(fn, c) for c in cells.get(kind, [])]
+    for kind, fn in (("door", door), ("console", console), ("lookup", lookup), ("agy", agy), ("calls", calls)): todo += [(fn, c) for c in cells.get(kind, [])]
     only = os.environ.get("ONLY")
     if only: todo = [t for t in todo if re.search(only, t[1]["name"])]
     lock = threading.Lock(); done = []
