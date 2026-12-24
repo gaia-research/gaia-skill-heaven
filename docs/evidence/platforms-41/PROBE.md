@@ -193,7 +193,9 @@ closing the console as SIGHUP. Each time the launcher waited for it and left no 
 copy of `codex-zero`, `grok-zero` and `agy-zero --isolate-home`. On Windows it answered a preview from a catalog
 on that machine, and refused under `SKILL_HEAVEN_ZERO_CUTS=all`. Links to folders in the plugin were copied as real
 folders ([run](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51535283324), `bedf52f`).
-No real program made a summon there.
+The harness was a stub in those runs. Real Pi, Codex and Grok already made summon calls on Windows, through
+the installed plugin (`scripts/compat-check.mjs`, previews that write nothing). What was missing was a summon
+through a launcher's session copy; it is [below](#summons-through-the-launchers-real-programs-2026-12-24).
 
 **Bugs found and fixed:**
 
@@ -207,3 +209,41 @@ No real program made a summon there.
 **Folders** (all six launchers, stub harness, `zero` and `low`): a user folder with spaces, `& ( ) ' %` and
 non-ASCII letters works, and so do session files whose paths pass 260 characters. When the session dir
 itself would pass 260, Node cannot make it: the launcher stops with `ENOENT ... mkdtemp` and starts nothing.
+
+## Summons through the launchers, real programs (2026-12-24)
+
+**Evidence class:** real program, stand-in model. No login, no real model, **no session**.
+**Host:** `windows-latest`, Windows Server 2025, throwaway home, a temporary workflow that was removed again:
+[first](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51540057922), [second](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51543130623),
+[third](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51545538362).
+
+`scripts/compat-launchers.mjs` starts each launcher at `zero`, types `/summon review code changes` (`$skill-heaven:summon`
+in Codex, `/skill-heaven:summon` in Claude Code) and lets the stand-in model call the summon tool. The skill comes from
+a catalog and a git repository on that machine. A run passes when the command's text is in the request, the summoned
+`SKILL.md` can be read while the session runs, the program exits 0 and no session dir is left. With
+`SKILL_HEAVEN_ZERO_CUTS=all` the server must refuse instead.
+
+| Launcher, program | Summon, plain user folder | Summon, folder `José 日本 …` | The cut `all` refuses |
+|---|---|---|---|
+| `claude-zero`, Claude Code `2.1.357` | 3 of 3 | 5 of 5 | 8 of 8 |
+| `codex-zero`, Codex `0.179.0` | 2 of 2 | 3 of 3 | 8 of 8 |
+| `grok-zero`, Grok `1.0.116` | 3 of 3 | 5 of 5 | 8 of 8 |
+
+Three more Codex summons, in the first run, failed because of the check itself: git looked for its settings in the runner's own
+home (`HOMEDRIVE` and `HOMEPATH`) and not in the throwaway one, so it did not find the local repository. The check now sets both.
+
+**The check fails when it should** (Linux): with a summon server that does not start, both summon checks failed for
+all three launchers.
+
+**Status line of `grok-zero`** in a pseudo console: from `0 skills` to `1 skill` after a summon, and it stayed at `0 skills`
+under the cut (4 of 4). In 3 of 12 summons it still said `0 skills` 25 s later. After the fix it changed in 12 of
+12, see [its record](../../../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24).
+
+**Grok's first start is slow there.** With a new, empty `GROK_HOME` and without our launcher, Grok sent its first model request after 33 s
+and 24 s; the next starts with the same home took 0.4 s. `grok-zero` makes a new home for every session, so it waited 26 to 37 s each
+time. On Linux a new home took 0.1 s. Why was not read, and a normal Windows PC was not tried.
+
+**Kept:** the Windows and macOS job of `harness-compat.yml` runs `scripts/compat-launchers.mjs`. It took 65 s on Windows.
+
+**Not covered:** Pi, Hermes and Antigravity through their launchers with a real summon on Windows, the interactive
+interfaces of Codex and Claude Code, a signed-in session, a real model.

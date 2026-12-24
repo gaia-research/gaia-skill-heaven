@@ -292,7 +292,7 @@ product-floor result of WP14 above (0.2.118, other plugins), and it is not chang
 
 ### Not covered
 
-macOS with the real program; on Windows, a summon with the real program; a real model; Grok's daemon (it sends no `transcript_path`, so
+macOS with the real program; a real model; Grok's daemon (it sends no `transcript_path`, so
 the row should say `? skills` after the first message); a summon made by a subagent; resume, fork and rewind; an organization's
 managed policy. The record's format is Grok's own: **re-check on every Grok upgrade.**
 
@@ -318,6 +318,13 @@ looked up by name. The real `grok-zero` painted the row with that in all five sh
 with another `node.exe` and `node.cmd` in the current folder; ours ran. It also painted from a user folder
 with spaces, `& ( ) ' %` and non-ASCII letters, and after `/exit` no session dir was left (7 of 7).
 A folder name with a variable between percent signs (`%PATH%`) gave `[status line: exit 1]`, 2 of 2.
+
+**After a summon** ([first](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51540057922), [second](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51543130623),
+[third](https://github.com/gaia-research/gaia-skill-heaven/actions/runs/51545538362), stand-in model). In 9 of 12 runs the row
+went from `0 skills` to `1 skill`. In the other 3 it stayed at `0 skills` for the 25 s we waited. The one of these that was looked at had
+the finished summon in Grok's record, and the row said `1 skill` after the next message. Grok's guide says that it does not run
+the script while the session is idle, so the last run of the turn probably came before the record was written. That is an
+inference. It was not seen on Linux (10 of 10 correct). On Windows the block now also sets Grok's `refresh_interval = 5`: 12 of 12.
 
 ## Windows and macOS (#41, 2026-12-23)
 
@@ -364,4 +371,5 @@ these limits. It stays off until `[plugins] enabled` names it.
 **Windows.** The plugin starts its server as `node`, without a path. Grok 1.0.116 on Windows takes the
 `node` from `PATH`, also with another `node.exe` or `node.cmd` in the current folder (#41,
 [record](../../docs/evidence/platforms-41/PROBE.md#second-windows-pass-2026-12-24)). That was an
-installed plugin; a session of the real `grok-zero` with this copy was not run there.
+installed plugin. The real `grok-zero` then summoned from this copy there too, and refused under the cut
+([real program, stand-in model](../../docs/evidence/platforms-41/PROBE.md#summons-through-the-launchers-real-programs-2026-12-24)).

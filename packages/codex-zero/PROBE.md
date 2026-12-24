@@ -298,4 +298,5 @@ reach the server on either version, so the launcher relies on `env_vars` alone.
 **Windows.** The plugin starts its server as `node`, without a path. Codex 0.179.0 on Windows takes the
 `node` from `PATH`, also with another `node.exe` or `node.cmd` in the current folder (#41,
 [record](../../docs/evidence/platforms-41/PROBE.md#second-windows-pass-2026-12-24)). That was an
-installed plugin; a session of the real `codex-zero` with this copy was not run there.
+installed plugin. The real `codex-zero` then summoned from this copy there too, and refused under the cut
+([real program, stand-in model](../../docs/evidence/platforms-41/PROBE.md#summons-through-the-launchers-real-programs-2026-12-24)).
