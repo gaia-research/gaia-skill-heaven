@@ -301,7 +301,13 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
         })
       : undefined;
 
+  // `/skill-zero` and `/summon` print the plugin's `zero_cuts`, so for this session it is the cut
+  // the server above enforces (#379). `@inline` is how Claude Code names a `--plugin-dir` plugin
+  // (2.1.318 to 2.1.357). A `claude` started inside the session does not get this file.
   const doorZeroCuts = doorMcpConfig?.mcpServers[DOOR_MCP_SERVER_NAME]?.env?.[DOOR_MCP_ZERO_CUTS_ENV_KEY];
+  if (doorZeroCuts !== undefined) {
+    settings.pluginConfigs = { "skill-heaven@inline": { options: { zero_cuts: doorZeroCuts } } };
+  }
 
   const compiled = compile({
     posture,
@@ -352,7 +358,6 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     // below still call out the measured bundled `doctor` residual.
     standingTokens: compiled.doseSummary.standingTotal,
     skillCount: skills.length,
-    ...(doorZeroCuts === undefined ? {} : { zeroCuts: doorZeroCuts }),
     // "session" — the profile is the session's explicitly selected skill SET,
     // enumerated exactly rather than censused. The session listing can still
     // include the bundled `doctor` residual; src/statusline.ts `scopeCaveat`

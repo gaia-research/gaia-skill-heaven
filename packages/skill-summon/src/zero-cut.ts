@@ -12,7 +12,7 @@
 //   - Claude marketplace: `.mcp.json` passes `${user_config.zero_cuts}` as
 //     SKILL_HEAVEN_ZERO_CUTS_SETTING. A filled-in setting decides, whatever
 //     SKILL_HEAVEN_ZERO_CUTS says. One stored as blank is not set, so the variable
-//     decides (#379); that can only make the cut stricter.
+//     decides (#379), a project's before the shell's. Before that a blank cut nothing.
 //   - claude-zero at `zero`: the door resolves SKILL_HEAVEN_ZERO_CUTS (explicit
 //     env, else the manifest default) and writes the result into door-mcp.json as
 //     SKILL_HEAVEN_ZERO_CUTS_SETTING, so nothing in the environment overrides it.

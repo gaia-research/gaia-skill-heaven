@@ -295,5 +295,11 @@ or blank.
 every run: Claude Code with the setting `all`, `temporary`, blank and never configured, each with the
 variable `all`, `temporary`, `junk` and unset; `claude-zero` at `med` and `native` with the setting
 `all`, `temporary` and blank, each with the variable `all` and `temporary`; and `claude-zero` at
-`zero` with the variable `all`, `temporary`, `junk`, blank and unset. At `zero` also on 2.1.318 and
-2.1.352, with `all`.
+`zero` with the variable `all`, `temporary`, `junk`, blank and unset.
+
+`claude-zero` at `zero` hands its cut to the commands as `pluginConfigs["skill-heaven@inline"]` in the
+session's `--settings` file. On 2.1.318, 2.1.352 and 2.1.357 the printed and the enforced cut agreed,
+with `all` and `temporary`. They also agreed on 2.1.357 in a plain `claude` started inside such a
+session, with the installed plugin's setting `all`, `temporary` and blank. That plugin came from a
+marketplace that is a folder, which Claude Code runs in place: there both sessions run the same plugin
+folder, so the folder cannot tell them apart.

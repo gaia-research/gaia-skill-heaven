@@ -203,8 +203,8 @@ The server reads two variables at start (`packages/skill-summon/src/zero-cut.ts`
 | blank (Claude Code), a placeholder (Grok), or missing (Codex, Pi) | **cut** | no cut | no cut | no cut |
 
 Until #379 a blank setting was no cut whatever the variable said. That is the only case that changed,
-and it can only cut more. A project can set the variable in Claude Code, so with a blank setting it
-can turn summoning off; it cannot turn it on.
+and it can only cut more. A project can set the variable in Claude Code, and its value replaces your
+shell's: with a blank setting it can turn summoning off or on. Store `all` to rule that out.
 
 What reaches the server in each program (#374; records in the
 [plugin PROBE](../plugins/skill-heaven/PROBE.md#the-zero-cut-in-each-program-2026-12-23-374)):
@@ -231,10 +231,11 @@ Probed live on Claude Code 2.1.318:
 Claude marketplace, or `SKILL_HEAVEN_ZERO_CUTS` for a `claude-zero` launch. That is
 what the server enforces. Typing `/skill-zero all` writes nothing (P3), and nothing
 keeps a rung. `/skill-zero` and `/summon` print the cut the server enforces (#228, #379):
-in a `claude-zero` launch at `zero`, the one the launcher wrote for its server, from the
-launch manifest; otherwise the stored setting, which the command passes as the first line
-of the quoted heredoc that already carries `$ARGUMENTS`; and when that is blank or not
-filled in, `SKILL_HEAVEN_ZERO_CUTS`. `test/zero-cut-clients.test.ts` compares the printed
+the stored setting, which the command passes as the first line of the quoted heredoc that
+already carries `$ARGUMENTS`; and when that is blank or not filled in,
+`SKILL_HEAVEN_ZERO_CUTS`. A `claude-zero` launch at `zero` puts the cut it gave its server
+into the session's settings file as the plugin's setting. A `claude` started inside that
+session inherits the environment but not that file, so it prints its own setting. `test/zero-cut-clients.test.ts` compares the printed
 cut with the server's in every case. A typed `/skill-zero all` while the store says
 `temporary` is labelled **not stored** and says where to store it.
 
@@ -369,7 +370,7 @@ file can set it (#378; runs in the
   the setting there, and it wins over `SKILL_SOURCE`.
 - `mcp.json` sets no address. Codex merges that file into its own, and Pi puts it over your
   environment, so an address there would hide yours. An Agent Plugins client that is not in the
-  table and passes its environment on would use `SKILL_SOURCE`.
+  table and passes its environment on would use `SKILL_SOURCE`, and `SKILL_SOURCE_SETTING` before it.
 - The deprecated `TREE_URL` + `TREE_NAMED_URL` pair works in Grok, and since #378 in Codex and Pi. In
   Claude Code it counts only when the setting is stored as blank, as before.
 

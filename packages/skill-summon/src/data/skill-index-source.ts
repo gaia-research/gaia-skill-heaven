@@ -22,7 +22,7 @@ import {
 } from "./configured-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
-import { namedRegistrySchema } from "./schemas.js";
+import { jsonProblem, namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
 import { TreeCache } from "./tree-cache.js";
 
@@ -70,7 +70,7 @@ async function readCommittedIndex(): Promise<SkillIndex> {
       parsed = JSON.parse(raw);
     } catch (error) {
       throw new SkillIndexError(
-        `Bundled last-resort retrieval index is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+        `Bundled last-resort retrieval index is not valid JSON: ${jsonProblem(error)}`,
       );
     }
     assertSkillIndex(parsed);

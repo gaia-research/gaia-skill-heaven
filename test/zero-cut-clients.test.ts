@@ -91,18 +91,17 @@ describe("the cut that /skill-zero and /summon print", () => {
       ...(launched === undefined ? {} : { zeroCuts: launched }),
     } as Parameters<typeof planLaunch>[0]);
     const { env } = resolveDoorMcpConfig({ pluginDir: PLUGIN, zeroCuts: launched }).mcpServers["skill-summon"]!;
-    // Claude Code fills the command's placeholder with the default there (2.1.357), or leaves it.
-    for (const stored of ["temporary", "all", "", STORED_CUT_PLACEHOLDER, null]) {
-      for (const held of environments) {
-        expect(printedCut(held, stored, plan.manifest), JSON.stringify([stored, held])).toBe(zeroCutFromEnv({ ...held, ...env }));
-      }
+    // Claude Code fills the command's placeholder from the session's settings file.
+    const { pluginConfigs } = plan.settings as { pluginConfigs: Record<string, { options: { zero_cuts: string } }> };
+    const stored = pluginConfigs["skill-heaven@inline"]!.options.zero_cuts;
+    for (const held of environments) {
+      expect(printedCut(held, stored), JSON.stringify(held)).toBe(zeroCutFromEnv({ ...held, ...env }));
     }
   });
 
   it("leaves claude-zero at native to the installed plugin's setting", () => {
-    const { manifest } = planLaunch({ posture: "native", sessionDir: "/s", home: "/h", projectDir: "/p", statuslineBin: "/b", zeroCuts: "all" } as Parameters<typeof planLaunch>[0]);
-    expect(printedCut({ SKILL_HEAVEN_ZERO_CUTS: "all" }, "temporary", manifest)).toBe("temporary");
-    expect(printedCut({ SKILL_HEAVEN_ZERO_CUTS: "temporary" }, "all", manifest)).toBe("all");
+    const { settings: session } = planLaunch({ posture: "native", sessionDir: "/s", home: "/h", projectDir: "/p", statuslineBin: "/b", zeroCuts: "all" } as Parameters<typeof planLaunch>[0]);
+    expect(session).not.toHaveProperty("pluginConfigs");
   });
 });
 

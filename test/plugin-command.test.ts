@@ -497,17 +497,19 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
     expect(run("summon.md", stored, "x")).not.toContain("⛔");
   });
 
-  // Claude Code fills the placeholder with the default there; the door gave its server another cut.
-  it("claude-zero launch: the cut in the launch manifest is the one printed (#379)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "sh379-"));
-    const launched = (zeroCuts: string) => {
-      const path = join(dir, `${zeroCuts}.json`);
-      writeFileSync(path, JSON.stringify({ schema: "claude-zero/profile@1", posture: "product-floor", standingTokens: 0, skillCount: 0, scope: "session", launcherLocked: true, zeroCuts }));
+  // A `claude` started inside a claude-zero session inherits the profile, not its server or setting.
+  // A project can name a profile too. Nothing in it counts for the cut.
+  it("an inherited claude-zero profile does not change the printed cut (#379)", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "sh379-")), "profile.json");
+    const inherited = (zeroCuts: string) => {
+      writeFileSync(path, JSON.stringify({ schema: "claude-zero/profile@1", posture: "product-floor", standingTokens: 0, skillCount: 0, scope: "session", launcherLocked: true, zeroCuts, pluginDir: PLUGIN }));
       return { CLAUDE_ZERO_PROFILE: path };
     };
-    expect(run("skill-zero.md", "temporary", "", launched("all"))).toContain("stored cut: all skills");
-    expect(run("summon.md", "temporary", "x", launched("all"))).toContain("⛔");
-    expect(run("skill-zero.md", "all", "", launched("temporary"))).toContain("stored cut: temporary");
+    expect(run("skill-zero.md", "all", "", inherited("temporary"))).toContain("stored cut: all skills");
+    expect(run("summon.md", "all", "x", inherited("temporary"))).toContain("⛔");
+    expect(run("skill-zero.md", "temporary", "", inherited("all"))).toContain("stored cut: temporary");
+    expect(run("summon.md", "temporary", "x", inherited("all"))).not.toContain("⛔");
+    expect(run("summon.md", "", "x", { ...inherited("temporary"), SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("⛔");
   });
 
   it("a single-line hostile stored value stays inert data and reads as temporary", () => {

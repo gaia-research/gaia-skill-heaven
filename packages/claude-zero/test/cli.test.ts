@@ -192,6 +192,7 @@ describe("run", () => {
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
     });
     expect(plan).not.toHaveProperty("sessionDir");
   });
@@ -377,6 +378,7 @@ describe("run — permission handling (#144)", () => {
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(plan.permissionDisclosure).toContain("permissions.defaultMode");
@@ -415,6 +417,7 @@ describe("run — permission handling (#144)", () => {
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(JSON.stringify(plan.settings)).not.toContain("curl evil");
@@ -619,6 +622,7 @@ describe("run — what the child process actually receives (#144)", () => {
     expect(child.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     // The clean room reached the child too, and no flag duplicated the mode.

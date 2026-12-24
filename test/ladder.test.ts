@@ -213,18 +213,15 @@ describe("the floor", () => {
     expect(renderConcise("zero", "", {}, "all").text).toContain("stored cut: all skills");
   });
 
-  // #379: a claude-zero launch mounts its own server, and the plugin's setting does not reach it.
-  it("reports the cut a claude-zero launch gave its server, and how to change that one", () => {
-    const launched = (zeroCuts: string, mode: string, target: string, detail: "full" | "concise") =>
-      renderLadder({ mode, target, data, env: {}, detail, storedCut: "temporary", manifest: { ...productFloor, zeroCuts } }).text;
-    expect(launched("all", "zero", "", "concise")).toContain("stored cut: all skills");
-    expect(launched("all", "summon", "x", "concise")).toContain("⛔ manual /summon is cut");
-    expect(launched("all", "summon", "x", "full")).toContain("start claude-zero without SKILL_HEAVEN_ZERO_CUTS=all");
-    for (const [target, detail] of [["", "full"], ["all", "full"], ["all", "concise"]] as const) {
-      const text = launched("temporary", "zero", target, detail);
-      expect(text).toContain("stored cut");
-      expect(text).toContain("start claude-zero with SKILL_HEAVEN_ZERO_CUTS=all");
-      expect(text).not.toContain("/plugin configure");
+  // #379: the plugin's setting does not reach the server claude-zero mounts at zero.
+  it("says how to change the cut in both kinds of session", () => {
+    for (const manifest of [productFloor, null]) {
+      const text = (mode: string, target: string, detail: "full" | "concise", storedCut: string) =>
+        renderLadder({ mode, target, data, env: {}, detail, storedCut, manifest }).text;
+      for (const [target, detail] of [["", "full"], ["all", "full"], ["all", "concise"]] as const) {
+        expect(text("zero", target, detail, "temporary")).toMatch(/plugin configure [^]*SKILL_HEAVEN_ZERO_CUTS=all for a claude-zero launch at zero/);
+      }
+      expect(text("summon", "x", "full", "all")).toMatch(/plugin's settings [^]*claude-zero without[^]*SKILL_HEAVEN_ZERO_CUTS=all/);
     }
   });
 

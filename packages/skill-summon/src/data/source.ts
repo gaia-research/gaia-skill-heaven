@@ -3,7 +3,7 @@ import type {
   GaiaRegistrySnapshot,
 } from "../domain/types.js";
 import { TREE_CONTRACT_VERSION } from "../domain/types.js";
-import { genericRegistrySchema, namedRegistrySchema, validationSummary } from "./schemas.js";
+import { genericRegistrySchema, jsonProblem, namedRegistrySchema, validationSummary } from "./schemas.js";
 
 export const DEFAULT_GENERIC_REGISTRY_URL =
   "https://gaiaskilltree.com/graph/gaia.json";
@@ -169,7 +169,7 @@ export class HttpGaiaRegistrySource implements GaiaRegistrySource {
       return await response.json();
     } catch (error) {
       throw new GaiaDataError(
-        `Gaia projection ${url} is not valid JSON: ${errorMessage(error)}`,
+        `Gaia projection ${url} is not valid JSON: ${jsonProblem(error)}`,
       );
     }
   }
