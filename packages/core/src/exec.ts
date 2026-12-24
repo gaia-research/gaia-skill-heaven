@@ -4,7 +4,7 @@
 // Crash-safe by construction (AT-H2): the only writes are inside the tmp dir.
 // Ctrl-C, SIGTERM or a closed terminal also delete it (#344).
 
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { CompileResult, FsOp } from "./compile.js";
@@ -24,18 +24,45 @@ export interface ExecResult {
 const subst = (p: string, session: string) =>
   p.replaceAll("$SESSION", session).replaceAll("$HOME", homedir());
 
+/** Put the session dir into a plan's path. The placeholder counts only as the first part: `$SESSION`
+ * further on is the real name of someone's folder, and so is `$HOME` below (#375). */
+export const sessionPath = (path: string, session: string): string => path.replace(/^\$SESSION(?=[\\/]|$)/, () => session);
+
+const planPath = (path: string, session: string): string => sessionPath(path, session).replace(/^\$HOME(?=[\\/]|$)/, () => homedir());
+
+/**
+ * Copy a folder as real files that this session owns (#375). A link is replaced by what it points
+ * to, so nothing written into the copy later can reach the original, and a read-only original
+ * gives a writable copy. Links that lead nowhere or back into a parent are left out.
+ */
+function copyReal(from: string, to: string, parents: string[] = []): void {
+  const real = realpathSync(from);
+  if (parents.includes(real)) return;
+  mkdirSync(to, { recursive: true });
+  for (const name of readdirSync(real)) {
+    const source = join(real, name);
+    const target = join(to, name);
+    const stat = statSync(source, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) copyReal(source, target, [...parents, real]);
+    else if (stat?.isFile()) {
+      copyFileSync(source, target);
+      chmodSync(target, (stat.mode & 0o777) | 0o600);
+    }
+  }
+}
+
 export function materialize(fsPlan: FsOp[], session: string): void {
   for (const op of fsPlan) {
     if (op.kind === "write") {
-      const path = subst(op.path, session);
+      const path = planPath(op.path, session);
       mkdirSync(dirname(path), { recursive: true });
       writeFileSync(path, op.contents);
     } else if (op.kind === "copyDir") {
-      cpSync(subst(op.from, session), subst(op.to, session), { recursive: true });
+      copyReal(planPath(op.from, session), planPath(op.to, session));
     } else {
-      const from = subst(op.from, session);
+      const from = planPath(op.from, session);
       if (existsSync(from)) {
-        const to = subst(op.to, session);
+        const to = planPath(op.to, session);
         mkdirSync(dirname(to), { recursive: true });
         cpSync(from, to);
       }

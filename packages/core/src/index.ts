@@ -22,7 +22,6 @@ export {
   LADDER_WIP,
   HARNESSES,
   AGY_DOOR_PLUGIN_PATH,
-  CODEX_DOOR_PLUGIN_PATH,
   GROK_DOOR_PLUGIN_PATH,
   DOOR_PLUGIN_NAME,
   DOOR_PLUGIN_SKILLS,
@@ -74,7 +73,7 @@ export {
 // its own exit codes. Handing a door core's runner would blur which package owns
 // the process, and would give it a second, competing session dir. Doors call
 // materialize(fsPlan, theirSessionDir) and spawn themselves.
-export { materialize } from "./exec.js";
+export { materialize, sessionPath } from "./exec.js";
 // Doors launch the harness through this so a Windows `.cmd` shim is found (#41).
 export { bundledPluginDir, mcpConfigWithCut } from "./door-plugin.js";
 export { liveRungHelp, liveRungRoute, summonHelp, summonMissing, type LiveCommand, type LiveRungs } from "./live-rung.js";

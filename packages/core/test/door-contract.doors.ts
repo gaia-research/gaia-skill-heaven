@@ -25,7 +25,7 @@ export type SessionCommands =
       /** The plugin folder is copied into the session's own profile, where the harness finds installed plugins (#375) */
       kind: "session-copy";
       absent: Partial<Record<Surface, string>>;
-      /** the copy's place inside the session dir */
+      /** the copy's place inside the session dir; `$RANDOM` stands for 32 hex digits, new in each session */
       to: string;
       /** extra argv the zero rung needs before the door may copy it */
       args: string[];
@@ -133,11 +133,11 @@ export const DOORS: DoorSpec[] = [
     commands: {
       kind: "session-copy",
       absent: {},
-      to: "codex/plugins/cache/gaia-skill-heaven/skill-heaven/local",
+      to: "codex/plugins/cache/skill-heaven-$RANDOM/skill-heaven/local",
       args: [],
       mcpFiles: [".codex.mcp.json"],
       passes: ["SKILL_HEAVEN_ZERO_CUTS"], // its env_vars, and no others (#374)
-      enabledBy: { file: "codex/config.toml", line: '[plugins."skill-heaven@gaia-skill-heaven"]\nenabled = true' },
+      enabledBy: { file: "codex/config.toml", line: '[plugins."skill-heaven@skill-heaven-$RANDOM"]\nenabled = true' },
     },
     commandPrefix: "$skill-heaven:",
     noStatusline: NO_STATUSLINE,

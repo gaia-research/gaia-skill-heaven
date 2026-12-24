@@ -5,16 +5,17 @@
 // into that disposable home. It never edits shared state or the compiled argv.
 
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import {
   bundledPluginDir,
-  CODEX_DOOR_PLUGIN_PATH,
   compile,
   harnessInvocation,
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
+  sessionPath,
   type CompileResult,
   type FsOp,
   type Posture,
@@ -218,12 +219,12 @@ export function prepareCodexSession(plan: LaunchPlan): void {
   // The plan's own config turns the door's plugin on; its skills are the only others kept.
   const configPath = join(home, "config.toml");
   const base = existsSync(configPath) ? readFileSync(configPath, "utf8") : "";
-  const plugin = canonicalPath(substSession(CODEX_DOOR_PLUGIN_PATH, join(home, ".."))) + sep;
+  const plugins = canonicalPath(join(home, "plugins")) + sep;
   const discovered = discoverCodexSkills(home, plan.workingDirectory);
   const config = discovered
     .filter((skill) => {
       const path = canonicalPath(skill.path);
-      return !readmitted.has(path) && !path.startsWith(plugin);
+      return !readmitted.has(path) && !path.startsWith(plugins);
     })
     .map(
       (skill) =>
@@ -242,7 +243,13 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     posture,
     harness: "codex",
     skills,
-    ...(posture === "product-floor" && opts.doorPluginDir ? { doorPluginDir: opts.doorPluginDir } : {}),
+    ...(posture === "product-floor" && opts.doorPluginDir
+      ? {
+          doorPluginDir: opts.doorPluginDir,
+          // `--print` shows the placeholder, as it does for the session dir.
+          doorPluginSource: `skill-heaven-${opts.sessionDir === "$SESSION" ? "$RANDOM" : randomBytes(16).toString("hex")}`,
+        }
+      : {}),
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.codexArgs?.length ? { passthrough: opts.codexArgs } : {}),
   });
@@ -257,8 +264,8 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     env,
     fsPlan: compiled.fsPlan.map((op) =>
       op.kind === "write"
-        ? { ...op, path: substSession(op.path, opts.sessionDir) }
-        : { ...op, from: substSession(op.from, opts.sessionDir), to: substSession(op.to, opts.sessionDir) },
+        ? { ...op, path: sessionPath(op.path, opts.sessionDir) }
+        : { ...op, from: sessionPath(op.from, opts.sessionDir), to: sessionPath(op.to, opts.sessionDir) },
     ),
     notes: compiled.notes,
     skillCount: skills.length,

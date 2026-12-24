@@ -242,6 +242,11 @@ export interface CompileInput {
   // open; V5-4). Omit it and product-floor still compiles: the
   // route permits a door, mounting one is the door package's business.
   doorPluginDir?: string;
+  // Codex only, and required there with doorPluginDir: the marketplace name the copy is filed
+  // under. It has to be random for each session. Codex replaces an installed plugin with the
+  // one from a project's marketplace of the same name, so a name that a project can know
+  // lets that project's plugin in (#375).
+  doorPluginSource?: string;
   // product-floor on claude only: the door's OWN bundled summon MCP server,
   // already resolved by the door package into one explicit stdio declaration.
   //
@@ -789,11 +794,11 @@ function compileHermes(
   };
 }
 
-// Where the door's plugin goes in a session's own profile (#375). Codex keeps installed plugins
-// at plugins/cache/<marketplace>/<plugin>/<version>; any version name works, and no marketplace
-// entry is needed (probed on 0.179.0 and 0.181.0-alpha.10).
+// Where the door's plugin goes in a session's own profile (#375).
 export const DOOR_PLUGIN_NAME = "skill-heaven";
-export const CODEX_DOOR_PLUGIN_PATH = "$SESSION/codex/plugins/cache/gaia-skill-heaven/skill-heaven/local";
+/** Codex keeps installed plugins at plugins/cache/<marketplace>/<plugin>/<version>; any version name
+ * works, and no marketplace entry is needed (probed on 0.179.0 and 0.181.0-alpha.10). */
+const codexDoorPluginPath = (source: string): string => `$SESSION/codex/plugins/cache/${source}/${DOOR_PLUGIN_NAME}/local`;
 export const GROK_DOOR_PLUGIN_PATH = "$SESSION/grok/plugins/skill-heaven";
 export const AGY_DOOR_PLUGIN_PATH = "$SESSION/.gemini/config/plugins/skill-heaven";
 /** The plugin's skills, which are its commands. */
@@ -850,23 +855,25 @@ function compileCodex(
       }
     }
     if (input.doorPluginDir) {
-      fsPlan.push({ kind: "copyDir", from: input.doorPluginDir, to: CODEX_DOOR_PLUGIN_PATH });
+      if (!input.doorPluginSource) throw new Error("doorPluginDir on codex needs doorPluginSource, a name that is random for each session");
+      const pluginPath = codexDoorPluginPath(input.doorPluginSource);
+      fsPlan.push({ kind: "copyDir", from: input.doorPluginDir, to: pluginPath });
       // Codex does not read `disable-model-invocation`. This is its own way to keep a skill
       // typed-only, so that the model's skill list stays empty at zero.
       for (const skill of DOOR_PLUGIN_SKILLS) {
         fsPlan.push({
           kind: "write",
-          path: `${CODEX_DOOR_PLUGIN_PATH}/skills/${skill}/agents/openai.yaml`,
+          path: `${pluginPath}/skills/${skill}/agents/openai.yaml`,
           contents: "policy:\n  allow_implicit_invocation: false\n",
         });
       }
       fsPlan.push({
         kind: "write",
         path: "$SESSION/codex/config.toml",
-        contents: `[plugins."${DOOR_PLUGIN_NAME}@gaia-skill-heaven"]\nenabled = true\n`,
+        contents: `[plugins."${DOOR_PLUGIN_NAME}@${input.doorPluginSource}"]\nenabled = true\n`,
       });
       notes.push(
-        "codex door plugin (#375, codex-cli 0.179.0 and 0.181.0-alpha.10): a copy of the Skill Heaven plugin in the session's own CODEX_HOME adds $skill-heaven:summon, its four sibling commands and the skill-summon server for this session only. Codex asks before the summon tool runs; `codex exec` cannot ask and cancels the call unless you allow it yourself (see the README).",
+        "codex door plugin (#375, codex-cli 0.179.0 and 0.181.0-alpha.10): a copy of the Skill Heaven plugin in the session's own CODEX_HOME adds $skill-heaven:summon, its four sibling commands and the skill-summon server for this session only. Its marketplace name is random for each session, so no project can replace it. Codex asks before the summon tool runs; `codex exec` cannot ask, so it cancels the call.",
       );
     }
     notes.push(

@@ -1,7 +1,7 @@
 // What the Codex and Grok launchers make of the skills and plugins the program reports, once
 // their own plugin copy is in the session (#375). The program is a stub that prints a report.
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -32,14 +32,43 @@ describe("the plugin folder beside a launcher", () => {
   );
 });
 
+describe("placeholders in a plan's paths", () => {
+  it("count only as the first part, so a folder may be called $HOME or $SESSION", () => {
+    const root = mkdtempSync(join(tmpdir(), "door-plugin-"));
+    try {
+      const from = join(root, "a $HOME b", "$SESSION");
+      mkdirSync(from, { recursive: true });
+      writeFileSync(join(from, "file"), "x");
+      const session = join(root, "$HOME", "session");
+      materialize(
+        [
+          { kind: "copyDir", from, to: "$SESSION/copy" },
+          { kind: "copyFileIfExists", from: join(from, "file"), to: join(session, "one") },
+          { kind: "write", path: "$SESSION/two", contents: "$HOME" },
+        ],
+        session,
+      );
+      expect(readFileSync(join(session, "copy/file"), "utf8")).toBe("x");
+      expect(readFileSync(join(session, "one"), "utf8")).toBe("x");
+      expect(readFileSync(join(session, "two"), "utf8")).toBe("$HOME");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("compile and doorPluginDir", () => {
   const build = (harness: "codex" | "grok" | "agy" | "hermes", posture: "product-floor" | "floor", isolateHome = false) => () =>
-    compile({ harness, posture, skills: [], doorPluginDir: plugin, isolateHome });
+    compile({ harness, posture, skills: [], doorPluginDir: plugin, doorPluginSource: "some-name", isolateHome });
 
   it("refuses it where the copy would land in the person's own profile", () => {
     expect(build("hermes", "product-floor")).toThrow(/no session-only route on hermes/);
     expect(build("agy", "product-floor")).toThrow(/no session-only route on agy without isolateHome/);
     expect(build("agy", "product-floor", true)).not.toThrow();
+  });
+
+  it("needs a source name on codex", () => {
+    expect(() => compile({ harness: "codex", posture: "product-floor", skills: [], doorPluginDir: plugin })).toThrow(/needs doorPluginSource/);
   });
 
   it("refuses it at the benchmark floor", () => {
@@ -78,18 +107,31 @@ describe.skipIf(process.platform === "win32")("the session config after discover
   it("Codex: turns the person's skills off and keeps the plugin on, with its skills typed-only", () => {
     const plan = codex.planLaunch({ sessionDir: session, doorPluginDir: plugin });
     materialize(plan.fsPlan, session);
-    const copy = join(session, "codex/plugins/cache/gaia-skill-heaven/skill-heaven/local");
+    const [source] = readdirSync(join(session, "codex/plugins/cache"));
+    const copy = join(session, "codex/plugins/cache", source!, "skill-heaven/local");
     const own = join(copy, "skills/summon/SKILL.md");
     const personal = join(root, "home/.agents/skills/mine/SKILL.md");
     stub("codex", { id: 2, result: { data: [{ skills: [own, personal].map((path) => ({ path, enabled: true })) }] } });
     codex.prepareCodexSession(plan);
     const config = readFileSync(join(session, "codex/config.toml"), "utf8");
     expect(config).toBe(
-      `[plugins."skill-heaven@gaia-skill-heaven"]\nenabled = true\n\n[[skills.config]]\npath = ${JSON.stringify(personal)}\nenabled = false\n`,
+      `[plugins."skill-heaven@${source}"]\nenabled = true\n\n[[skills.config]]\npath = ${JSON.stringify(personal)}\nenabled = false\n`,
     );
     for (const name of ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"]) {
       expect(readFileSync(join(copy, "skills", name, "agents/openai.yaml"), "utf8")).toContain("allow_implicit_invocation: false");
     }
+  });
+
+  // Codex lets a trusted project's marketplace replace an installed plugin whose source has the
+  // same name, on `/plugins` and then `/new` (0.179.0). So the name must be one nobody can know.
+  it("Codex: files the plugin under a name that is new in each session", () => {
+    const names = [1, 2].map((n) => {
+      const plan = codex.planLaunch({ sessionDir: join(root, `s${n}`), doorPluginDir: plugin });
+      materialize(plan.fsPlan, join(root, `s${n}`));
+      return readdirSync(join(root, `s${n}`, "codex/plugins/cache")).join();
+    });
+    for (const name of names) expect(name).toMatch(/^skill-heaven-[0-9a-f]{32}$/);
+    expect(names[0]).not.toBe(names[1]);
   });
 
   const grokSession = (plugins: object[], skills: string[] = []) => {

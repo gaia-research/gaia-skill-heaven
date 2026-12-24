@@ -14,6 +14,7 @@ import {
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
+  sessionPath,
   type CompileResult,
   type FsOp,
   type Posture,
@@ -226,7 +227,7 @@ export function prepareGrokSession(plan: LaunchPlan): string | undefined {
   );
   const ignores = new Set<string>();
   const disabledPlugins = new Set<string>();
-  const doorPath = canonicalPath(subst(GROK_DOOR_PLUGIN_PATH, dirname(home)));
+  const doorPath = canonicalPath(sessionPath(GROK_DOOR_PLUGIN_PATH, dirname(home)));
   let doorPlugin = plan.fsPlan.some((op) => op.kind === "copyDir" && canonicalPath(op.to) === doorPath);
   let problem: string | undefined;
   for (let round = 0; round < 4; round++) {
@@ -261,9 +262,9 @@ export function prepareGrokSession(plan: LaunchPlan): string | undefined {
 
 function substituteFsOp(op: FsOp, sessionDir: string): FsOp {
   if (op.kind === "write") {
-    return { ...op, path: subst(op.path, sessionDir), contents: substituteConfig(op.contents, sessionDir) };
+    return { ...op, path: sessionPath(op.path, sessionDir), contents: substituteConfig(op.contents, sessionDir) };
   }
-  return { ...op, from: subst(op.from, sessionDir), to: subst(op.to, sessionDir) };
+  return { ...op, from: sessionPath(op.from, sessionDir), to: sessionPath(op.to, sessionDir) };
 }
 
 /** Plan a Grok launch grounded in ../PROBE.md. */
