@@ -5,7 +5,7 @@
 //
 // Serves dist/ with `vite preview` and drives headless Chromium through
 // Playwright: the loading screen, Skip and Try again, slow and failed files, the
-// opening and taking over from it, keyboard, touch, rapid reversals, scrolling
+// first cut and taking over from it, the cinematic on request, keyboard, touch, rapid reversals, scrolling
 // through the scenes, reduced motion, no WebGL, a lost graphics context, a hidden
 // tab, browser bars and rotation, going through the door and back.
 //
@@ -122,6 +122,8 @@ async function visit({ size = DESK, touch = false, reduced = false, before, rout
 }
 
 const heavy = (list) => list.filter((u) => /\.(fpk|riv|wasm|mp4|webm)(\?|$)/.test(u))
+/** What is played. The drawn glass of a state is a small file of lines, not footage. */
+const played = (list) => heavy(list).filter((u) => !/\/glass-(zero|heaven|hell|ultra)\b/.test(u))
 const pictures = (list) => list.filter((u) => /assets\/(lucy-)?(zero|heaven|hell|ultra)[^/]*\.webp/.test(u))
 
 const groups = {
@@ -148,17 +150,19 @@ const groups = {
     const read = await v.page.waitForFunction(() => /^(?!0\.0)\d+\.\d of \d+\.\d MB/.exec(document.querySelector('.gate__read > p')?.textContent ?? '')?.[0])
     const later = await read.jsonValue()
     ok('then it counts real bytes, towards the same total', later.endsWith(` of ${total} MB`), later)
-    ok('and says so once instead of reading out every number', (await v.page.locator('.gate__read [role=status]').textContent()) === 'Loading the opening.' && (await v.page.locator('.gate__read > p').getAttribute('aria-hidden')) === 'true')
+    ok('and says so once instead of reading out every number', (await v.page.locator('.gate__read [role=status]').textContent()) === 'Loading the page.' && (await v.page.locator('.gate__read > p').getAttribute('aria-hidden')) === 'true')
     await v.page.mouse.move(700, 450)
     for (let i = 0; i < 4; i++) await v.page.mouse.wheel(0, 600)
     await v.page.keyboard.press('PageDown')
     await v.page.waitForTimeout(300)
     ok('nothing scrolls behind it', (await v.page.evaluate(() => scrollY)) === 0, await v.page.evaluate(() => scrollY))
-    await v.until({ phase: 'opening' })
-    ok('it leaves by itself and the opening starts', (await v.page.locator('.gate').count()) === 0)
+    await v.until({ phase: 'open' })
+    ok('it leaves by itself and the page is open', (await v.page.locator('.gate').count()) === 0 && await v.page.getByRole('heading', { level: 1 }).isVisible())
     ok('from the top of the page', (await v.page.evaluate(() => scrollY)) === 0)
-    await v.until({ phase: 'open', world: 'heaven' })
-    ok('the opening ends on the cover, at rung low', (await v.state()).rung === 'low')
+    await v.until({ world: 'heaven' })
+    ok('one quick cut brings her to the cover, at rung low', (await v.state()).rung === 'low')
+    await v.page.waitForTimeout(2500)
+    ok('no footage was asked for', played(v.asked).length === 0, played(v.asked))
     note('visit until operable (ms, software renderer)', Date.now() - t0)
     ok('no errors', v.errors.length === 0, v.errors)
     await v.close()
@@ -172,11 +176,10 @@ const groups = {
       }),
     })
     await v.page.locator('.gate__skip').click()
-    const before = heavy(v.asked).length
     await v.until({ phase: 'open', world: 'heaven' })
     ok('opens the page while files are still on their way', true)
     await v.page.waitForTimeout(3500)
-    ok('stops the footage on its way, and asks for none and for no second character later', heavy(v.arrived).length === 0 && heavy(v.asked).length === before, { before, after: heavy(v.asked).length, arrived: heavy(v.arrived) })
+    ok('and no footage or second character is asked for', played(v.asked).length === 0, played(v.asked))
     await v.rung('ultra').click()
     await v.until({ world: 'ultra', rung: 'ultra' })
     ok('the states still work, cut between stills', true)
@@ -191,8 +194,8 @@ const groups = {
     ok('says what happened and offers both ways on', /did not load/.test(await v.page.locator('.gate__read').textContent()) && (await v.page.locator('.gate__skip').count()) === 1)
     broken = false
     await v.page.getByRole('button', { name: 'Try again' }).click()
-    await v.until({ phase: 'opening' })
-    ok('Try again loads it and plays the opening', true)
+    await v.until({ phase: 'open', world: 'heaven' })
+    ok('Try again loads it and opens the page', true)
     await v.close()
 
     const w = await visit({ route: (page) => page.route('**/*.webp', (r) => r.abort()) })
@@ -241,70 +244,65 @@ const groups = {
     await w.close()
   },
 
-  async 'taking over'() {
-    for (const [name, act] of [
-      ['a rung', (v) => v.rung('ultra').click()],
-      ['Escape', (v) => v.page.keyboard.press('Escape')],
-      ['Escape on a control', async (v) => { await v.page.getByRole('button', { name: 'Skip', exact: true }).focus(); await v.page.keyboard.press('Escape') }],
-      ['the space bar', (v) => v.page.keyboard.press('Space')],
-      ['a press anywhere', (v) => v.page.mouse.click(700, 420)],
-      ['the wheel', (v) => v.page.mouse.wheel(0, 500)],
+  async 'the first cut'() {
+    for (const [name, act, want] of [
+      ['a rung', (v) => v.rung('ultra').click(), { world: 'ultra', rung: 'ultra' }],
+      ['the wheel', (v) => v.page.mouse.wheel(0, 1300), null],
+      ['nothing', () => undefined, { world: 'heaven', rung: 'low' }],
     ]) {
-      const v = await visit()
-      await v.until({ phase: 'opening' })
-      await v.page.waitForTimeout(700)
+      const v = await visit({ before: () => {
+        // every world she is in, from the first one on
+        window.__worlds = []
+        new MutationObserver(() => {
+          const e = document.querySelector('.fall[data-phase=open]')
+          if (e && window.__worlds.at(-1) !== e.dataset.world) window.__worlds.push(e.dataset.world)
+        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-world', 'data-phase'] })
+      } })
+      await v.until({ phase: 'open' })
       await act(v)
-      await v.until({ phase: 'open' }, 8000)
-      if (name === 'a rung') {
-        await v.until({ world: 'ultra', rung: 'ultra' })
-        await v.page.waitForTimeout(6000)
-        ok('a rung chosen mid-opening is kept, never reset', (await v.state()).rung === 'ultra')
-      } else {
-        ok(`${name} ends the opening`, true)
-        const chose = await v.state()
-        await v.page.waitForTimeout(6000)
-        const later = await v.state()
-        const line = await v.page.locator('.cover__skill').evaluate((e) => !e.hasAttribute('data-coming'))
-        if (name === 'the space bar') ok('and the page has not moved', (await v.page.evaluate(() => scrollY)) === 0)
-        ok(`and nothing of it comes back after ${name}`, line && (name === 'the wheel' || (later.rung === chose.rung && later.rung === 'low')), { chose: chose.rung, later: later.rung, line })
-      }
+      if (want) await v.until(want)
+      await v.page.waitForTimeout(3500)
+      const s = await v.state()
+      const worlds = await v.page.evaluate(() => window.__worlds)
+      if (want) ok(`${name}: she sits in Zero and ends where she should`, worlds[0] === 'zero' && s.world === want.world && s.rung === want.rung, { worlds, rung: s.rung })
+      else ok(`${name}: the scene that was reached keeps its picture`, s.at !== 'cover' && s.world === 'heaven', { at: s.at, worlds })
+      if (name === 'nothing') ok('it is one cut, not a film', worlds.join(' ') === 'zero heaven', worlds)
       await v.close()
     }
+  },
+
+  async 'the cinematic'() {
     const v = await visit()
     await v.enter()
+    await v.until({ world: 'heaven' })
+    const button = v.page.getByRole('button', { name: 'Play the cinematic' })
+    if (!(await button.count())) {
+      note('no film in this build, and no button for one', true)
+      await v.close()
+      return
+    }
+    await v.page.waitForTimeout(2500)
+    ok('nothing of it is fetched before it is asked for', played(v.asked).length === 0, played(v.asked))
     await v.rung('max').click()
     await v.until({ world: 'hell' })
-    await v.page.mouse.wheel(0, 140)
-    await v.page.waitForFunction(() => scrollY > 0)
-    await v.page.getByRole('button', { name: 'Replay' }).click()
-    await v.until({ phase: 'opening' })
-    await v.page.waitForTimeout(1200)
-    ok('Replay starts at the top, from anywhere on the cover', (await v.state()).phase === 'opening' && (await v.page.evaluate(() => scrollY)) === 0)
+    await button.click()
+    await v.page.waitForSelector('dialog.film[open] video')
+    await v.page.waitForTimeout(600)
+    ok('the button fetches one film and nothing else', new Set(played(v.asked)).size === 1 && /trailer-wide/.test(played(v.asked)[0]), played(v.asked))
     await v.page.keyboard.press('Escape')
-    await v.until({ phase: 'open', world: 'hell', rung: 'max' })
-    ok('it can be left again, and she is back where the visitor had her', true)
-    await v.page.getByRole('button', { name: 'Replay' }).click()
-    await v.until({ phase: 'opening' })
-    await v.until({ phase: 'open' })
-    await v.until({ world: 'hell', rung: 'max' })
-    ok('and played to its end it returns there too', true)
+    await v.page.waitForSelector('dialog.film', { state: 'detached' })
+    const s = await v.state()
+    ok('Escape leads back to the state she was left in', s.world === 'hell' && s.rung === 'max', s)
+    ok('and the keyboard is back on the button', await button.evaluate((e) => e === document.activeElement))
+    ok('no errors', v.errors.length === 0, v.errors)
     await v.close()
-
-    // a scene further down has its own picture at once: the film does not run on behind its text
-    const w = await visit()
-    await w.until({ phase: 'opening' })
-    await w.page.waitForTimeout(700)
-    await w.page.evaluate(() => document.getElementById('converge').scrollIntoView({ behavior: 'instant' }))
-    await w.until({ phase: 'open' }, 8000)
-    await w.page.evaluate(() => document.getElementById('converge').scrollIntoView({ behavior: 'instant' }))
-    await w.until({ at: 'converge', world: 'heaven' }, 8000)
-    const worlds = new Set()
-    for (let i = 0; i < 20; i++) {
-      await w.page.waitForTimeout(250)
-      worlds.add((await w.state()).world)
-    }
-    ok('a scene further down ends the film', worlds.size === 1 && worlds.has('heaven'), [...worlds])
-    await w.close()
+    const m = await visit({ size: PHONE, touch: true })
+    await m.enter()
+    await m.page.getByRole('button', { name: 'Play the cinematic' }).tap()
+    await m.page.waitForSelector('dialog.film[open] video')
+    await m.page.waitForTimeout(600)
+    ok('an upright screen gets the upright film', /trailer-tall/.test(played(m.asked).join()), played(m.asked))
+    await m.close()
   },
 
   async 'the line'() {
@@ -513,9 +511,7 @@ const groups = {
     await v.until({ phase: 'open', world: 'heaven' })
     ok('no loading screen', (await v.page.locator('.gate').count()) === 0)
     await v.page.waitForTimeout(1200)
-    // the glass of one state is a small drawing, not footage
-    const played = () => heavy(v.asked).filter((u) => !/\/glass-(zero|heaven|hell|ultra)\b/.test(u))
-    ok('no footage, no second character, one picture', played().length === 0 && pictures(v.asked).length === 1, [...played(), ...pictures(v.asked)])
+    ok('no footage, no second character, one picture', played(v.asked).length === 0 && pictures(v.asked).length === 1, [...played(v.asked), ...pictures(v.asked)])
     // the stage alone, without the type over it
     const seen = async () => {
       const bare = await v.page.addStyleTag({ content: '.fall > :not(.fall__stage) { visibility: hidden !important }' })

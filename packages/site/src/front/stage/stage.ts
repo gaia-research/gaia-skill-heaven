@@ -20,6 +20,8 @@ export const CUT = {
   hold: 0.075,
   /** the world opening or closing along the cut */
   open: 0.72,
+  /** two panes locking together over her: they are already on their way in when the inked frame ends */
+  shut: 0.38,
   /** she settles into the pose */
   settle: 0.9,
   /** no two impact frames closer than this, however fast the input */
@@ -41,6 +43,9 @@ export const CUT = {
   leave: 0.36,
   arrive: 0.7,
 } as const
+
+/** The arc her blade leaves in the air, in seconds from the end of the inked frame: across the picture, and gone. */
+export const STREAK = { across: 0.07, gone: 0.34 } as const
 
 /** Pixels painted per frame, at most. */
 const PIXELS: Record<Tier, number> = { high: 2.3e6, mid: 1.25e6, low: 0.7e6 }
@@ -1451,7 +1456,9 @@ export class Stage {
 
     this.parting(struck, opening, open)
     this.figure(to.scene, struck, box, W.invert)
-    if (t && struck >= 0 && struck < 0.5 && !t.film) this.slash(t, struck, W.glass[2])
+    // the streak of her blade begins where the inked frame ends: nobody could see it inside
+    const drawn = struck - (t?.soft ? 0 : CUT.impact)
+    if (t && struck >= 0 && drawn >= 0 && drawn < STREAK.gone && !t.film) this.slash(t, drawn, W.glass[2])
   }
 
   /** The cut opens one world through the other. */
@@ -1883,11 +1890,11 @@ export class Stage {
     }
     const since = struck - (t.soft ? 0 : CUT.impact)
     // two worlds locking together are brightest when they meet; one bursting open, when it bursts
-    const shut = CUT.open * 0.82
+    const { shut } = CUT
     p.f('uBlow', t.mode === 2 ? 0.5 + 1.3 * smooth(0.2 * shut, shut, since) * Math.exp(-Math.max(0, since - shut) * 5) : 1.7 * Math.exp(-struck * 2.4))
   }
 
-  private slash(t: Turn, struck: number, edge: readonly number[]): void {
+  private slash(t: Turn, since: number, edge: readonly number[]): void {
     const { gl, kit } = this
     gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE)
     const p = kit.slash
@@ -1896,9 +1903,11 @@ export class Stage {
     const R = 1.9
     p.f('uAspect', this.aspect)
     p.fv('uEdge', 3, edge)
-    p.f('uThick', 0.34 * (1 - 0.72 * smooth(0.06, 0.5, struck)))
-    p.f('uHead', 0.35 + outQuart(struck / 0.1) * 1.2)
-    p.f('uFade', 1 - smooth(0.16, 0.5, struck))
+    // a line, not a cloud: thinner on an upright screen, where she fills the width
+    p.f('uThick', 0.2 * Math.min(1, 0.4 + 0.5 * this.aspect) * (1 - 0.75 * smooth(0.02, STREAK.gone, since)))
+    // most of the way across in the first picture, whole in the third, then it runs out after its own tip
+    p.f('uHead', 0.62 + outQuart(since / STREAK.across) * 0.5 + 0.7 * smooth(STREAK.across, STREAK.gone, since))
+    p.f('uFade', 1 - smooth(0.12, STREAK.gone, since))
     const draw = (ang: number, flip: number) => {
       const nx = -Math.sin(ang) * flip
       const ny = Math.cos(ang) * flip
@@ -2025,8 +2034,7 @@ export function reach(cut: readonly number[], mode: number, aspect: number): num
 export function parted(since: number, mode = 1): number {
   if (since <= 0) return mode === 2 ? 0 : 0.004
   if (mode === 2) {
-    const k = clamp(since / (CUT.open * 0.82))
-    return Math.pow(k, 1.35)
+    return lerp(0.22, 1, Math.pow(clamp(since / CUT.shut), 1.35))
   }
   if (since < CUT.hold) return 0.004 + 0.02 * (since / CUT.hold)
   return lerp(0.024, 1, 1 - Math.pow(1 - clamp((since - CUT.hold) / CUT.open), 3))

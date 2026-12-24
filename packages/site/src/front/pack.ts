@@ -1,8 +1,7 @@
 import type { SurfaceId } from '../product'
 import { PACK_V5 } from './packV5'
-import { decodes, parseReel, reelsSupported, type ReelData } from './stage/reel'
-import { GlassTrack, Take, openTrack, type TakeFile } from './stage/take'
-import type { Lighter, LucyPack, Move, Rest } from './stage/types'
+import { GlassTrack, openTrack } from './stage/take'
+import type { Lighter, LucyPack } from './stage/types'
 
 /**
  * Which Lucy the page shows. A newer pack lives in `pack-v6/`, which stays out
@@ -21,11 +20,6 @@ export interface Progress {
 
 /** Heaven first: it is the state the page opens in and the one a skip needs. */
 const ORDER: readonly SurfaceId[] = ['heaven', 'zero', 'hell', 'ultra']
-
-/** The moves the opening is made of, in order. */
-export const OPENING: readonly (readonly [SurfaceId, SurfaceId])[] = [['zero', 'hell'], ['hell', 'ultra'], ['ultra', 'heaven']]
-
-const isOpening = (m: Move) => OPENING.some(([a, b]) => (m.from === a && m.to === b) || (m.from === b && m.to === a))
 
 /** Adds up what several downloads have received against sizes that are known beforehand. */
 export function tally(sizes: readonly number[], tell: (p: Progress) => void) {
@@ -91,146 +85,58 @@ async function bytes(src: string, signal: AbortSignal, tell: (got: number) => vo
   return (await receive(src, signal, tell)).arrayBuffer()
 }
 
-async function reel(src: string, signal: AbortSignal, tell: (got: number) => void): Promise<ReelData> {
-  return parseReel(await bytes(src, signal, tell))
-}
-
 export interface Receiver {
   still(surface: SurfaceId, image: HTMLImageElement): void
   relief(surface: SurfaceId, image: HTMLImageElement): void
   flow(surface: SurfaceId, image: HTMLImageElement): void
   lids(surface: SurfaceId, image: HTMLImageElement): void
-  move(move: Move, data: ReelData): void
-  loop(surface: SurfaceId, data: ReelData, rest: Rest): void
-  take(take: Take, her: ReelData, glass: GlassTrack): void
-  eye(surface: SurfaceId, data: ReelData, at: { from: number; to: number }, x?: number): void
-  /** her eyes as one painting, where there is no footage of them */
+  /** her eyes, close, as one painting */
   portrait(surface: SurfaceId, image: HTMLImageElement, x?: number): void
   glass(surface: SurfaceId, track: GlassTrack): void
 }
 
 /**
- * Everything the opening needs: her four pictures and, where footage can be
- * played, the long take with its glass, or the three moves of an older pack. Each picture is handed over the moment it is
- * decoded, so a visitor who skips sees her as early as the network allows.
- * Rejects on the first picture that cannot be had; a missing move is only a
- * missing move, because the stage can cut without footage. Aborting `film`
- * stops the footage and leaves the pictures alone.
+ * Everything the page stands on: her four paintings, the small pictures that
+ * let them move, and the drawn glass behind them. No footage. Each picture is
+ * handed over the moment it is decoded, so a visitor who skips sees her as
+ * early as the network allows. All four are here before the page opens, or a
+ * quick cut would open onto nothing. Rejects on the first painting that cannot
+ * be had; without one of the others she only holds still or stands without wings.
  */
-export async function loadOpening(
-  pack: LucyPack,
-  small: boolean,
-  film: AbortSignal,
-  to: Receiver,
-  tell: (p: Progress) => void,
-  signal: AbortSignal,
-): Promise<void> {
-  const filmed = (await plays(pack)) && !film.aborted
-  const shot = filmed ? pack.take : undefined
-  const moves = filmed && !shot ? (pack.moves ?? []).filter(isOpening) : []
-  const rests = shot ? (Object.keys(shot.rests) as SurfaceId[]) : []
-  // the opening passes Hell's tear and Ultra's gold; the eyes of the other states follow later
-  const eyes = (['hell', 'ultra'] as const).filter((s) => shot?.eyes?.of[s])
-  // the small pictures that go with a painting: its shape, how it moves, her lids
+export async function loadPage(pack: LucyPack, small: boolean, to: Receiver, tell: (p: Progress) => void, signal: AbortSignal): Promise<void> {
   const shapes = ORDER.flatMap((s) => (['relief', 'flow', 'lids'] as const).filter((k) => pack.stills[s][k]).map((k) => [s, k] as const))
+  const wings = ORDER.filter((s) => pack.take?.rests[s])
   const files: Lighter[] = [
     ...ORDER.map((s) => (small && pack.small?.[s]) || pack.stills[s]),
-    ...moves.map((m) => (small && m.small) || m),
     ...shapes.map(([s, k]) => pack.stills[s][k]!),
-    ...(shot ? [shot.path, shot.glass, (small && shot.her.small) || shot.her] : []),
-    ...rests.map((s) => shot!.rests[s]!),
-    ...eyes.map((s) => (small && shot!.eyes!.of[s]!.small) || shot!.eyes!.of[s]!),
+    ...wings.map((s) => pack.take!.rests[s]!),
   ]
-  const first = ORDER.length + moves.length + shapes.length
   const add = tally(files.map((f) => f.bytes), tell)
   add(0, 0)
+  /** a file the page can do without: the line still has to reach its end */
+  const extra = async (i: number, run: (src: string, got: (n: number) => void) => Promise<void>) => {
+    await run(files[i]!.src, (got) => add(i, got)).catch(() => add(i, files[i]!.bytes))
+  }
   await Promise.all([
     ...ORDER.map((surface, i) => picture(surface, files[i]!.src, to, signal, (got) => add(i, got))),
-    ...moves.map(async (m, k) => {
-      const i = ORDER.length + k
-      try {
-        const data = await reel(files[i]!.src, either(signal, film), (got) => add(i, got))
-        if (!signal.aborted) to.move(m, data)
-      } catch {
-        // the opening will cut without it; the line still has to reach its end
-        add(i, files[i]!.bytes)
-      }
-    }),
-    ...shapes.map(async ([surface, kind], k) => {
-      const i = ORDER.length + moves.length + k
-      try {
-        const image = await still(files[i]!.src, signal, (got) => add(i, got))
-        if (!signal.aborted) to[kind](surface, image)
-      } catch {
-        // she is then lit exactly as painted, or holds still
-        add(i, files[i]!.bytes)
-      }
-    }),
-    ...(shot ? [bring()] : []),
+    ...shapes.map(([surface, kind], k) => extra(ORDER.length + k, async (src, got) => {
+      const image = await still(src, signal, got)
+      if (!signal.aborted) to[kind](surface, image)
+    })),
+    ...wings.map((surface, k) => extra(ORDER.length + shapes.length + k, async (src, got) => {
+      const track = await openTrack(await bytes(src, signal, got))
+      if (!signal.aborted) to.glass(surface, new GlassTrack(track))
+    })),
   ])
-
-  /** The take is one thing: without any of its parts the opening is cut from her pictures instead. */
-  async function bring(): Promise<void> {
-    const stop = either(signal, film)
-    const part = (k: number) => bytes(files[first + k]!.src, stop, (got) => add(first + k, got))
-    try {
-      const [path, glass, her, ...more] = await Promise.all(files.slice(first).map((_, k) => part(k)))
-      const tracks = await Promise.all([glass!, ...more.slice(0, rests.length)].map(openTrack))
-      if (signal.aborted || film.aborted) return
-      to.take(new Take(JSON.parse(new TextDecoder().decode(path)) as TakeFile), parseReel(her!), new GlassTrack(tracks[0]!))
-      rests.forEach((surface, i) => to.glass(surface, new GlassTrack(tracks[i + 1]!)))
-      eyes.forEach((surface, i) => to.eye(surface, parseReel(more[rests.length + i]!), shot!.eyes!, shot!.eyes!.of[surface]!.x))
-    } catch {
-      files.slice(first).forEach((f, k) => add(first + k, f.bytes))
-    }
-  }
 }
 
-/**
- * What the state in front of the visitor needs to feel alive: its own living
- * rest first, then the moves that lead out of it. Nothing is fetched for states
- * nobody has gone to. `have` is shared by all calls of a visit, so a file is
- * asked for once. When she moves on (`here` says no) the file on its way still
- * arrives; the ones after it wait until she is back.
- */
-export async function loadAround(pack: LucyPack, surface: SurfaceId, small: boolean, to: Receiver, have: Set<string>, here: () => boolean, signal: AbortSignal): Promise<void> {
-  if (!(await plays(pack))) return
-  const quiet = () => undefined
-  const jobs: { key: string; run: () => Promise<void> }[] = []
-  const l = pack.loops?.[surface]
-  if (l) jobs.push({ key: `rest-${surface}`, run: async () => to.loop(surface, await reel(((small && l.small) || l).src, signal, quiet), l) })
-  // the eyes a visitor would meet on the way out of here
-  for (const [s, e] of Object.entries(pack.take?.eyes?.of ?? {}) as [SurfaceId, Lighter & { small?: Lighter; x?: number }][]) {
-    if (s === surface) continue
-    jobs.push({ key: `eye-${s}`, run: async () => to.eye(s, await reel(((small && e.small) || e).src, signal, quiet), pack.take!.eyes!, e.x) })
-  }
-  for (const m of pack.moves ?? []) {
-    if (m.from !== surface && m.to !== surface) continue
-    jobs.push({ key: `${m.from}-${m.to}`, run: async () => to.move(m, await reel(((small && m.small) || m).src, signal, quiet)) })
-  }
-  for (const { key, run } of jobs) {
-    if (signal.aborted || !here()) return
-    if (have.has(key)) continue
-    have.add(key)
-    // a file that could not be had may be asked for again the next time she is here
-    await run().catch(() => have.delete(key))
-  }
-}
-
-/** A scene further down rests on her eyes: the living ones where footage plays, the painting of them where it does not. */
-export async function loadEyes(pack: LucyPack, surface: SurfaceId, small: boolean, filmed: boolean, to: Receiver, have: Set<string>, signal: AbortSignal): Promise<void> {
+/** A scene further down rests on her eyes. */
+export async function loadEyes(pack: LucyPack, surface: SurfaceId, to: Receiver, have: Set<string>, signal: AbortSignal): Promise<void> {
   const key = `eye-${surface}`
-  if (have.has(key)) return
-  have.add(key)
-  const quiet = () => undefined
-  const e = filmed && (await plays(pack)) ? pack.take?.eyes?.of[surface] : undefined
   const p = pack.stills[surface].eyes
-  try {
-    if (e) to.eye(surface, await reel(((small && e.small) || e).src, signal, quiet), pack.take!.eyes!, e.x)
-    else if (p) to.portrait(surface, await still(p.src, signal, quiet), p.x)
-  } catch {
-    have.delete(key)
-  }
+  if (!p || have.has(key)) return
+  have.add(key)
+  await still(p.src, signal, () => undefined).then((image) => to.portrait(surface, image, p.x), () => have.delete(key))
 }
 
 /** Less motion: what one state needs to be seen standing still, and nothing else. Her eyes only where a scene rests on them. */
@@ -268,28 +174,4 @@ async function picture(surface: SurfaceId, src: string, to: Receiver, signal: Ab
 export async function askAgain(pack: LucyPack, surface: SurfaceId, small: boolean, to: Receiver, signal: AbortSignal): Promise<void> {
   if (!missing.has(surface)) return
   await picture(surface, ((small && pack.small?.[surface]) || pack.stills[surface]).src, to, signal, () => undefined).catch(() => undefined)
-}
-
-/** Stops as soon as one of the two does. (AbortSignal.any is younger than some browsers that can play the footage.) */
-export function either(a: AbortSignal, b: AbortSignal): AbortSignal {
-  const both = new AbortController()
-  const stop = () => both.abort()
-  for (const s of [a, b]) {
-    if (s.aborted) stop()
-    else s.addEventListener('abort', stop, { once: true, signal: both.signal })
-  }
-  return both.signal
-}
-
-/** Footage needs a decoder we can steer, and a visitor who has not asked to save data. */
-export function filmAllowed(): boolean {
-  if (typeof navigator === 'undefined' || !reelsSupported()) return false
-  return !(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-}
-
-let answer: Promise<boolean> | null = null
-/** Whether this pack's footage is worth asking for: the browser is asked once a visit, before the first byte of it. */
-function plays(pack: LucyPack): Promise<boolean> {
-  if (!filmAllowed()) return Promise.resolve(false)
-  return (answer ??= pack.film ? decodes(pack.film) : Promise.resolve(true))
 }

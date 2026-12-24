@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { chooseCover, useCover } from '../front/Cover'
 import { resetLucyVisit } from '../lucy-scene/session'
 import { resetVisit } from '../front/useVisit'
-import { reelsSupported } from '../front/stage/reel'
 import './review.css'
 
 /**
@@ -15,13 +14,12 @@ import './review.css'
 interface Cut { to: string; answered: number; frames: number; median: number; slow: number }
 interface Numbers {
   shown: number
-  opening: number
   open: number
   rest: { median: number; slow: number; fps: number } | null
   cuts: Cut[]
 }
 
-const EMPTY: Numbers = { shown: 0, opening: 0, open: 0, rest: null, cuts: [] }
+const EMPTY: Numbers = { shown: 0, open: 0, rest: null, cuts: [] }
 
 function spread(gaps: number[]): { median: number; slow: number; fps: number } {
   const s = [...gaps].sort((a, b) => a - b)
@@ -82,7 +80,6 @@ export default function Review() {
       if (!el) return
       if (el.dataset.phase !== phase) {
         phase = el.dataset.phase ?? ''
-        if (phase === 'opening') setNumbers((n) => ({ ...n, opening: Math.round(now - began.current) }))
         if (phase === 'open') setNumbers((n) => ({ ...n, open: Math.round(now - began.current) }))
       }
       if (el.dataset.world !== world) {
@@ -130,7 +127,6 @@ export default function Review() {
     page: page === 'gold' ? 'present page' : 'new page',
     device: navigator.userAgent,
     screen: `${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio}`,
-    footage: reelsSupported() ? 'can be decoded' : 'not supported here',
     graphics: document.querySelector<HTMLElement>('.fall')?.dataset.tier ?? 'as started',
     megabytes: Math.round(all.body / 1e5) / 10,
     ...numbers,
@@ -150,9 +146,8 @@ export default function Review() {
         <div className="pv__sheet">
           <dl>
             <div><dt>Frames now</dt><dd>{numbers.rest ? `${numbers.rest.fps} per second, slowest ${numbers.rest.slow} ms` : '…'}</dd></div>
-            <div><dt>Loading screen, opening, open</dt><dd>{[numbers.shown, numbers.opening, numbers.open].map((n) => (n ? `${(n / 1000).toFixed(1)} s` : 'none')).join(', ')}</dd></div>
+            <div><dt>Loading screen, open</dt><dd>{[numbers.shown, numbers.open].map((n) => (n ? `${(n / 1000).toFixed(1)} s` : 'none')).join(', ')}</dd></div>
             <div><dt>Downloaded</dt><dd>{(all.body / 1e6).toFixed(1)} MB in {all.files} files</dd></div>
-            <div><dt>Footage</dt><dd>{report.footage}</dd></div>
             <div><dt>Graphics</dt><dd>{report.graphics}</dd></div>
           </dl>
           {numbers.cuts.length > 0 && (

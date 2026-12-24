@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   BAND_OPENS, DOORS, DOSES, HOUSES, LADDER_WIP, MECHANIC, PLATFORM_COMMANDS, RUNGS, SITE, surfaceById,
@@ -11,13 +11,13 @@ import { STATE_ALT } from '../surfaces/refractions/lucyState'
 import logo from '../assets/brand/skill-heaven-mark.webp'
 import { EntropyLine } from './EntropyLine'
 import { Gateway } from './Gateway'
-import { Arrow, Check, Close, Copy, Down, Picture, Play, Replay } from './icons'
-import { askAgain, loadAround, loadEyes, loadOpening, loadStill, OPENING, PACK, type Progress, type Receiver } from './pack'
+import { Arrow, Check, Close, Copy, Down, Picture, Play } from './icons'
+import { askAgain, loadEyes, loadPage, loadStill, PACK, type Progress, type Receiver } from './pack'
 import { SCENES, artworkFor, bandOf, depthOf, readingAt, viewFor, type SceneId } from './scenes'
 import { Stage, paper } from './stage/stage'
 import type { LucyPack, Tier, View } from './stage/types'
 import { wordFaces } from './stage/word'
-import { choose, chosenRung, choseStills, useVisit } from './useVisit'
+import { choose, chosenRung, useVisit } from './useVisit'
 import './front.css'
 
 // The direction this page is held to is written in index.html; the build leaves it out of the page.
@@ -31,6 +31,9 @@ function wantsStill(): boolean {
 
 const SKILL = 'obra/systematic-debugging'
 const COMMAND = `/summon ${SKILL}`
+
+/** Seconds she sits in Zero, on a first visit, before the one quick cut into the state the page rests in. */
+const BREATH = 0.6
 
 /** What each state's door opens on. The deep links are the document's own. */
 const DOOR: Record<SurfaceId, { label: string; anchor: string; tab?: string }> = {
@@ -67,13 +70,12 @@ export function Front() {
   const [mode, setMode] = useState<FrontMode>(() => (wantsStill() ? 'still' : 'live'))
   /** no 3D graphics in this browser, or none any more: her pictures alone */
   const [flat, setFlat] = useState(false)
-  const [phase, setPhase] = useState<'gate' | 'opening' | 'open'>(mode === 'live' ? 'gate' : 'open')
+  const [phase, setPhase] = useState<'gate' | 'open'>(mode === 'live' ? 'gate' : 'open')
   const [cover, keep] = useState<RungId>(chosenRung)
   const setCover = useCallback((rung: RungId) => keep(choose(rung)), [])
   const [scene, setScene] = useState(0)
   const [reading, setReading] = useState<RungId>(chosenRung)
   const [world, setWorld] = useState<SurfaceId>(mode === 'live' ? 'zero' : bandOf(chosenRung()))
-  const [command, setCommand] = useState<Order>({ typed: 0, beat: 'typed' })
   /** the artwork alone, without the page over it */
   const [bare, setBare] = useState(false)
   const bareRef = useRef(bare)
@@ -145,16 +147,6 @@ export function Front() {
     relief: (surface, image) => stage.current?.setRelief(surface, image),
     flow: (surface, image) => stage.current?.setFlow(surface, image),
     lids: (surface, image) => stage.current?.setLids(surface, image),
-    move: (m, data) => {
-      got.current.add(`${m.from}-${m.to}`)
-      stage.current?.addMove(m, data)
-    },
-    loop: (surface, data, rest) => stage.current?.addLoop(surface, data, rest),
-    take: (take, her, glass) => stage.current?.setTake(take, her, glass),
-    eye: (surface, data, at, x) => {
-      got.current.add(`eye-${surface}`)
-      stage.current?.setEye(surface, data, at, x)
-    },
     portrait: (surface, image, x) => {
       stage.current?.setPortrait(surface, image, x)
       stage.current?.pose()
@@ -165,33 +157,19 @@ export function Front() {
     },
   }), [])
 
-  const footage = useRef(new AbortController())
   const load = useCallback(async (tell: (p: Progress) => void, signal: AbortSignal) => {
-    got.current.clear()
-    if (choseStills()) footage.current.abort()
-    await Promise.all([wordFaces(), loadOpening(PACK, small, footage.current.signal, receiver, tell, signal)])
+    await Promise.all([wordFaces(), loadPage(PACK, small, receiver, tell, signal)])
   }, [small, receiver])
 
-  // the rest of the footage follows once the page is open, and only for the state she is in
-  const worldRef = useRef(world)
-  worldRef.current = world
   const left = useRef(new AbortController())
   useEffect(() => {
     const c = (left.current = new AbortController())
     return () => c.abort()
   }, [])
-  useEffect(() => {
-    if (mode !== 'live' || phase !== 'open' || choseStills()) return undefined
-    const t = window.setTimeout(
-      () => void loadAround(PACK, world, small, receiver, got.current, () => worldRef.current === world, left.current.signal),
-      700,
-    )
-    return () => window.clearTimeout(t)
-  }, [mode, phase, small, receiver, world])
 
   // one scene further down rests on her eyes: they are fetched by whoever begins to scroll
   useEffect(() => {
-    if (mode === 'live' && phase === 'open' && scene > 0) void loadEyes(PACK, 'heaven', small, !choseStills(), receiver, got.current, left.current.signal)
+    if (mode === 'live' && phase === 'open' && scene > 0) void loadEyes(PACK, 'heaven', receiver, got.current, left.current.signal)
   }, [mode, phase, small, receiver, scene])
 
   // a picture that was lost on the way is asked for again where it is needed
@@ -200,120 +178,24 @@ export function Front() {
   }, [mode, phase, small, receiver, reading])
 
   /**
-   * One performance. She waits in the dark while the command is typed, draws,
-   * and cuts it in two: Hell bursts open, Ultra crosses it, Heaven closes, and
-   * out of the two halves comes the one skill that was asked for. When it is
-   * over she stands where the visitor had chosen, which on a first visit is Heaven.
+   * The page is there at once, in the state the visitor had chosen. Only a first visit sees how it works:
+   * she sits in Zero for a breath, and one quick cut opens the state.
    */
-  const playOpening = useCallback(() => {
+  const open = useCallback((first: boolean) => {
     const s = stage.current
-    if (!s) return
-    const A = aspect()
-    const wide = A > 1
-    const close = viewFor('cover', 'heaven', A)
+    const rung = coverRef.current
+    const from: RungId = first ? 'zero' : rung
+    s?.clearCues()
+    s?.frame(viewFor('cover', bandOf(from), aspect()), true)
+    s?.go(bandOf(from), from, 'instant')
     toTop()
-    s.clearCues()
-    setPhase('opening')
-    setBare(false)
-    setReading('zero')
-    setCommand({ typed: 0, beat: 'typed' })
-    for (let i = 1; i <= COMMAND.length; i++) s.cue(0.3 + i * 0.028, () => setCommand((c) => ({ ...c, typed: i })))
-
-    const whole = s.wholeTake()
-    if (whole) {
-      // one shot, one camera: the page only answers what happens in it
-      const at = (kind: SurfaceId) => s.blowAt(whole, kind)
-      s.frame(close, true)
-      s.play(whole, 'heaven', 'low', 'zero')
-      wear('zero')
-      s.during(at('hell'), () => {
-        setReading('max')
-        setCommand((c) => ({ ...c, typed: COMMAND.length, beat: 'cut' }))
-      })
-      s.during(at('ultra'), () => setReading('ultra'))
-      s.during(at('heaven'), () => setReading('low'))
-      s.during(at('heaven') + 0.3, () => setCommand((c) => ({ ...c, beat: 'one' })))
-      // the type arrives behind the front of light, on the dark side of it
-      s.during(whole.length - 0.02, () => {
-        setCommand((c) => ({ ...c, beat: 'flying' }))
-        setReading(coverRef.current)
-        setPhase('open')
-      })
-      return
-    }
-
-    const alone = { ...viewFor('zero', 'zero', A), word: '', scrim: 0, scrimFade: 0, shade: 0 }
-    // she sits low in the frame: the dark above her is where the command is typed
-    s.frame({ ...alone, y: wide ? 0.57 : 0.48, h: wide ? 0.84 : 0.66 }, true)
-    s.go('zero', 'zero', 'instant')
-    s.cue(0.05, () => s.frame({ ...alone, y: wide ? 0.57 : 0.48, h: wide ? 0.96 : 0.74 }, false, 1.1))
-    // Filmed moves set the pace; without them the live cuts keep the same beats.
-    const films = OPENING.map(([a, b]) => s.filmed(a, b))
-    const long = films.every(Boolean) ? films.reduce((n, f) => n + f!.wind + f!.tail, 0) : 0
-    const rate = long ? Math.max(1, long / 5.7) : 0
-    const bareView = { ...close, word: '', x: 0.5, scrim: 0, scrimFade: 0 }
-    /** where the camera lands with the blow, and where it slowly pushes afterwards */
-    const shots: { to: SurfaceId; rung: RungId; hit: Partial<View>; push: Partial<View>; for: number }[] = [
-      { to: 'hell', rung: 'max', hit: wide ? { y: 0.6, h: 1.3 } : { y: 0.44, h: 0.8 }, push: wide ? { y: 0.64, h: 1.5 } : { y: 0.46, h: 0.9 }, for: 1.4 },
-      { to: 'ultra', rung: 'ultra', hit: wide ? { y: 0.55, h: 1.22 } : { y: 0.42, h: 0.78 }, push: wide ? { y: 0.6, h: 1.46 } : { y: 0.44, h: 0.88 }, for: 1.28 },
-      { to: 'heaven', rung: 'low', hit: {}, push: {}, for: 0.85 },
-    ]
-    let at = rate ? 0.72 : 1.5
-    shots.forEach((shot, i) => {
-      const f = rate ? films[i]! : null
-      const blow = f ? f.wind / rate : 0.12
-      const last = i === shots.length - 1
-      // the cover's word waits until the skill has come home
-      const hit = last ? { ...close, word: '' } : { ...bareView, ...shot.hit }
-      s.cue(at, () => {
-        // on film she keeps her own framing until the blow; the camera answers it
-        if (!f) s.frame(hit)
-        s.go(shot.to, shot.rung, 'cut', rate)
-      })
-      s.cue(at + blow, () => {
-        if (f) s.frame(hit, false, last ? 3.4 : 6)
-        setReading(shot.rung)
-        if (i === 0) setCommand((c) => ({ ...c, typed: COMMAND.length, beat: 'cut' }))
-      })
-      if (last) {
-        s.cue(at + blow + 0.24, () => setCommand((c) => ({ ...c, beat: 'one' })))
-        s.cue(at + blow + 0.96, () => {
-          s.frame(close)
-          setCommand((c) => ({ ...c, beat: 'flying' }))
-          setReading(coverRef.current)
-          setPhase('open')
-        })
-      } else s.cue(at + blow + 0.4, () => s.frame({ ...bareView, ...shot.push }, false, 0.8))
-      at += f ? (f.wind + f.tail) / rate + 0.02 : shot.for
-    })
-  }, [wear, toTop])
-
-  const toCover = useCallback((rung: RungId = coverRef.current) => {
-    const s = stage.current
+    setReading(from)
     setPhase('open')
-    setCommand({ typed: COMMAND.length, beat: 'home' })
-    setReading(rung)
-    if (!s) return
-    s.clearCues()
-    const surface = bandOf(rung)
-    s.frame(viewFor('cover', surface, aspect()))
-    s.go(surface, rung, 'shot')
-    // whoever ends the opening wants the page: what is left of the shot runs out quickly
-    s.hurry()
-  }, [])
+    // whoever has gone further down, or asked for a state of their own, is already past it
+    if (first) s?.cue(BREATH, () => sceneRef.current === 0 && setReading(coverRef.current))
+  }, [toTop])
 
-  const visit = useVisit(mode === 'live', load, (how) => {
-    if (how === 'opening') playOpening()
-    else {
-      if (how === 'skip') footage.current.abort()
-      const s = stage.current
-      const rung = coverRef.current
-      s?.frame(viewFor('cover', bandOf(rung), aspect()), true)
-      s?.go(bandOf(rung), rung, 'instant')
-      toTop()
-      toCover()
-    }
-  })
+  const visit = useVisit(mode === 'live', load, (how) => open(how === 'first'))
   const gated = visit.gate === 'loading' || visit.gate === 'ready' || visit.gate === 'failed'
   // until the page is open nobody sees the picture behind the loading screen
   const covered = visit.gate !== 'done'
@@ -439,10 +321,7 @@ export function Front() {
   }, [])
 
   useEffect(() => {
-    if (mode === 'still') {
-      setPhase('open')
-      setCommand({ typed: COMMAND.length, beat: 'home' })
-    }
+    if (mode === 'still') setPhase('open')
   }, [mode])
 
   /* ------------------------------------------------------------- the fall */
@@ -457,7 +336,6 @@ export function Front() {
       const by = y - stood.current
       stood.current = y
       stage.current?.scroll(by / h)
-      if (by && phaseRef.current === 'opening') toCover()
       const parts = root.current?.querySelectorAll<HTMLElement>('[data-scene]')
       if (!parts || phaseRef.current !== 'open') return
       let at = 0
@@ -513,7 +391,7 @@ export function Front() {
       // the next page starts at its own top
       window.scrollTo(0, 0)
     }
-  }, [toCover])
+  }, [])
 
   // a text that is higher than the room between bar and line is not pinned: nobody could read it to its end
   useEffect(() => {
@@ -547,19 +425,13 @@ export function Front() {
     if (phase !== 'open') return
     const surface = bandOf(reading)
     stage.current?.frame(framing(SCENES[scene]!.id, surface))
-    // on the cover a change of state is filmed; further down she makes room for the type
-    stage.current?.go(surface, reading, scene === 0 ? 'shot' : 'cut')
+    stage.current?.go(surface, reading)
     settle.current()
     stage.current?.pose()
     if (mode === 'still') setWorld(surface)
   }, [scene, reading, phase, mode, bare, framing])
 
   const pick = useCallback((rung: RungId) => {
-    if (phaseRef.current !== 'open') {
-      setCover(rung)
-      toCover(rung)
-      return
-    }
     if (sceneRef.current === 0) {
       setCover(rung)
       setReading(rung)
@@ -570,27 +442,7 @@ export function Front() {
     if (!el) return
     const r = el.getBoundingClientRect()
     window.scrollTo({ top: window.scrollY + r.top - window.innerHeight * 0.5 + r.height * through, behavior: glide() })
-  }, [setCover, toCover])
-
-  // any key or press that is not a control ends the opening
-  useEffect(() => {
-    if (phase !== 'opening') return undefined
-    const end = (e: Event) => {
-      const key = e instanceof KeyboardEvent ? e.key : null
-      if (key && !['Escape', ' ', 'Enter'].includes(key)) return
-      // a control answers for itself, except to Escape
-      if (key !== 'Escape' && (e.target as HTMLElement).closest?.('button, a, input')) return
-      // the space bar would also turn the page
-      if (key === ' ') e.preventDefault()
-      toCover()
-    }
-    window.addEventListener('pointerdown', end)
-    window.addEventListener('keydown', end)
-    return () => {
-      window.removeEventListener('pointerdown', end)
-      window.removeEventListener('keydown', end)
-    }
-  }, [phase, toCover])
+  }, [setCover])
 
   useEffect(() => {
     if (!bare) return undefined
@@ -720,10 +572,7 @@ export function Front() {
     <div className="tools">
       {hint}
       {PACK.trailer && (
-        <button type="button" onClick={() => setFilm(true)}><Play /><span>Trailer</span></button>
-      )}
-      {mode === 'live' && (
-        <button type="button" onClick={playOpening}><Replay /><span>Replay</span></button>
+        <button type="button" className="tools__film" onClick={() => setFilm(true)}><Play /><span>Play the cinematic</span></button>
       )}
       <button type="button" aria-pressed={bare} onClick={() => setBare((b) => !b)}>
         {bare ? <Close /> : <Picture />}<span>{bare ? 'Show the page' : tall ? 'Artwork' : 'Artwork only'}</span>
@@ -759,9 +608,6 @@ export function Front() {
         }}>
           Skip to install
         </a>
-        {phase === 'opening' && (
-          <button type="button" className="fall__end" onClick={() => toCover()}>Skip</button>
-        )}
 
         <header className="bar" data-flip>
           <Link className="bar__mark" to="/" aria-label="Skill Heaven, top of the page" onClick={() => window.scrollTo({ top: 0, behavior: glide() })}>
@@ -777,7 +623,7 @@ export function Front() {
 
         {/* the control of the page: for the keyboard it comes before everything it changes */}
         <aside className="dock" data-flip aria-label="The line">
-          <EntropyLine rung={phase === 'opening' ? reading : shown} onPick={pick} compact={scene !== 0} />
+          <EntropyLine rung={shown} onPick={pick} compact={scene !== 0} />
           <div className="dock__foot">
             <p className="dock__wip">
               {bandOf(shown) === 'ultra' ? <b>Provisioned · supervised run to come.</b> : <b>Provisional.</b>}{' '}
@@ -793,7 +639,6 @@ export function Front() {
 
         <main>
           <section id="cover" data-scene className="cover" aria-labelledby="promise">
-            {phase !== 'gate' && <Command state={command} onHome={() => setCommand((c) => (c.beat === 'flying' ? { ...c, beat: 'home' } : c))} />}
             {hint}
             <div className="cover__say" data-say data-flip>
               <h1 id="promise">Stop installing skills. <br />Start summoning them.</h1>
@@ -806,7 +651,7 @@ export function Front() {
               </div>
             </div>
             <div className="cover__run" data-flip>
-              <p className="cover__skill" data-coming={command.beat !== 'home' || undefined}>
+              <p className="cover__skill">
                 <b>{SKILL}</b><span>in this session. Nothing installed.</span>
               </p>
               <CopyLine sigil={PLATFORM_COMMANDS[platform].sigil} text={PLATFORM_COMMANDS[platform].agentPlugin} what="install" label="Install the plugin once" copied={copied} onCopy={copy} />
@@ -1089,7 +934,7 @@ function Film({ wide, tall, seconds, onClose }: NonNullable<LucyPack['trailer']>
     <dialog
       ref={box}
       className="film"
-      aria-label="Skill Heaven, the trailer"
+      aria-label="Skill Heaven, the cinematic"
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
     >
@@ -1100,55 +945,8 @@ function Film({ wide, tall, seconds, onClose }: NonNullable<LucyPack['trailer']>
         Ultra, set nothing at all, provisioned, supervised run to come. Heaven, converge. One session, nothing installed.
         Stop installing skills, start summoning them.
       </p>
-      <button type="button" onClick={() => box.current?.close()} aria-label="Close the trailer"><Close /></button>
+      <button type="button" onClick={() => box.current?.close()} aria-label="Close the cinematic"><Close /></button>
     </dialog>
-  )
-}
-
-interface Order {
-  /** characters of the command on screen */
-  typed: number
-  /** typed out, cut in two, one skill again, on its way to its place, there */
-  beat: 'typed' | 'cut' | 'one' | 'flying' | 'home'
-}
-
-/** The command she cuts in two, and the one skill that comes back out of the halves and finds its place on the page. */
-function Command({ state, onHome }: { state: Order; onHome(): void }) {
-  const one = useRef<HTMLDivElement>(null)
-  const home = useRef(onHome)
-  home.current = onHome
-  const { beat } = state
-  useLayoutEffect(() => {
-    if (beat !== 'flying') return undefined
-    const el = one.current
-    const place = document.querySelector('.cover__skill b')
-    if (!el?.animate || !place) {
-      home.current()
-      return undefined
-    }
-    const a = el.getBoundingClientRect()
-    const b = place.getBoundingClientRect()
-    const size = parseFloat(getComputedStyle(place).fontSize) / parseFloat(getComputedStyle(el).fontSize)
-    const x = b.left + b.width / 2 - a.left - a.width / 2
-    const y = b.top + b.height / 2 - a.top - a.height / 2
-    const fly = el.animate([{ transform: 'none' }, { transform: `translate(${x}px, ${y}px) scale(${size})` }], { duration: 620, easing: 'cubic-bezier(0.62, 0, 0.08, 1)', fill: 'forwards' })
-    fly.onfinish = () => home.current()
-    return () => fly.cancel()
-  }, [beat])
-  if (beat === 'home') return null
-  if (beat === 'one' || beat === 'flying') {
-    return (
-      <div className="order order--one" aria-hidden="true">
-        <div ref={one}><b>{SKILL}</b><b>{SKILL}</b><i /></div>
-      </div>
-    )
-  }
-  const line = <><i>›</i>{COMMAND.slice(0, state.typed)}<u /></>
-  return (
-    <div className="order" data-cut={beat === 'cut' || undefined} aria-hidden="true">
-      <p>{line}</p>
-      {beat === 'cut' && <p>{line}</p>}
-    </div>
   )
 }
 

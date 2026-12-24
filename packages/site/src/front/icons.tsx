@@ -10,9 +10,6 @@ export const Copy = () => (
 export const Check = () => (
   <svg {...base}><path d="m3 8.6 3.2 3.2L13 5" /></svg>
 )
-export const Replay = () => (
-  <svg {...base}><path d="M3.2 8a4.9 4.9 0 1 0 1.6-3.6M3.1 2.6v2.9H6" /></svg>
-)
 export const Picture = () => (
   <svg {...base}><path d="M2.5 3.5h11v9h-11zM2.5 10.6l3-3 2.6 2.6 1.6-1.6 3.8 3.6" /></svg>
 )

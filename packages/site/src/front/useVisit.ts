@@ -8,7 +8,7 @@ import type { Progress } from './pack'
  *
  * pending: nothing is painted yet; a warm cache never shows the loading screen
  * loading: real bytes, with a way in at any moment
- * ready:   everything is decoded; one beat, then the opening
+ * ready:   everything is decoded; one beat, then the page
  * failed:  a file could not be had; try again, or enter without it
  * done:    the page is open
  */
@@ -17,26 +17,20 @@ export type Gate = 'pending' | 'loading' | 'ready' | 'failed' | 'done'
 export const GATE = { warm: 300, hold: 260, minVisible: 700, ceiling: 20_000 } as const
 
 /**
- * How the page opens. `opening` plays the performance; `skip` goes to the
- * stills and downloads no footage for the rest of the visit; `return` is a
- * visitor coming back from another page of the site.
+ * How the page opens. `first`: everything is here, and she makes one quick cut;
+ * `skip`: the visitor did not wait for all of it; `return`: back from another
+ * page of the site.
  */
-export type Opens = 'opening' | 'skip' | 'return'
-
-let stillsOnly = false
-
-/** The visitor skipped: stills for the whole visit, on every page. */
-export const choseStills = () => stillsOnly
+export type Opens = 'first' | 'skip' | 'return'
 
 let chosen: RungId = 'low'
 
-/** The rung chosen on the cover. It belongs to the visit: the document and back, or another look at the opening, does not lose it. */
+/** The rung chosen on the cover. It belongs to the visit: going to the document and back does not lose it. */
 export const chosenRung = () => chosen
 export const choose = (rung: RungId): RungId => (chosen = rung)
 
 /** Start over, as a first visit would (tests and the review strip). */
 export function resetVisit(): void {
-  stillsOnly = false
   chosen = 'low'
 }
 
@@ -44,14 +38,14 @@ export interface Visit {
   gate: Gate
   progress: Progress
   late: boolean
-  /** true once she has been seen on this visit: no loading screen, no opening */
+  /** true once she has been seen on this visit: no loading screen, no first cut */
   returning: boolean
   skip(): void
   retry(): void
 }
 
 /**
- * `load` fetches what the opening needs and reports real bytes as they arrive.
+ * `load` fetches what the page needs and reports real bytes as they arrive.
  */
 export function useVisit(
   enabled: boolean,
@@ -74,7 +68,6 @@ export function useVisit(
   const finish = useCallback((how: Opens) => {
     if (gateRef.current === 'done') return
     gateRef.current = 'done'
-    if (how === 'skip') stillsOnly = true
     setGate('done')
     // later pages follow this visit: no second loading screen and no second character file
     setLucyVisit('static')
@@ -105,12 +98,12 @@ export function useVisit(
       () => {
         if (stop.signal.aborted || gateRef.current === 'done') return
         if (gateRef.current === 'pending') {
-          finish('opening')
+          finish('first')
           return
         }
         setGate('ready')
         const seen = performance.now() - shownAt.current
-        waiting = window.setTimeout(() => finish('opening'), Math.max(GATE.hold, GATE.minVisible - seen))
+        waiting = window.setTimeout(() => finish('first'), Math.max(GATE.hold, GATE.minVisible - seen))
       },
       () => {
         if (!stop.signal.aborted && gateRef.current !== 'done') setGate('failed')

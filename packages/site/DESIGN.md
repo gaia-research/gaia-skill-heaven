@@ -89,8 +89,7 @@ or more. Focus is a 2px outline in the accent, 4px away.
 WebGL2 without a scene library (`src/front/stage/`).
 
 - **One room, one camera.** Still black water, one light, the word standing in it
-  like a monument, glass around it. During the opening the camera flies; at rest
-  it only breathes and follows the pointer by a few pixels.
+  like a monument, glass around it. The camera only breathes and follows the pointer by a few pixels.
 - **Glass is clear.** Hairline edges, next to no body, the ground bent a little
   behind it. Colour is an accent on one piece in five. It lights up at a blow,
   and then once in a while when light passes; it never glitters. At rest it
@@ -100,14 +99,10 @@ WebGL2 without a scene library (`src/front/stage/`).
   into dots.
 - **The cut.** One blow: 120 ms of breath, one inked frame of 46 ms, a slit, and
   the old world parts along the blade's own line over 0.72 s. Hell opens
-  outward, Heaven and Zero close in, Ultra crosses two blades. The type flips as
+  outward, Heaven and Zero lock shut over her in 0.38 s, Ultra crosses two blades.
+  The streak of the blade starts where the inked frame ends, or nobody sees it. The type flips as
   the edge passes it. **Never two inked frames within a second**, however fast
   somebody presses.
-- **Close-ups.** Where the pack has them, her eyes fill the picture for a breath
-  before the blow of the state that was asked for. While they do, nothing lies
-  on them: bar, type and line step back, and return with the blow.
-- **She is never there twice.** A filmed shot becomes the resting picture behind
-  one front of light, not in a cross-fade.
 - **At rest she lives.** The painting itself moves: a small map says which way
   each lock and each hem swings and how far along the wave it is. Skin, face,
   hands and steel hold still. She blinks with painted lids, now and then, never
@@ -123,10 +118,13 @@ WebGL2 without a scene library (`src/front/stage/`).
 1. **Loading** (`Gateway`): black, one hairline that fills with real bytes, the
    amount in words, Skip from the first frame. A warm visit never sees it. The
    copy never names the character.
-2. **The opening** plays once per visit. The command is typed over the water,
-   cut in two, and comes back as one named skill. Escape, Space, Enter, a press or
-   a scroll ends it, and a rung picked in the middle of it wins at once. Replay
-   ends on the state the visitor had chosen.
+2. **The first cut.** The page is there at once, on her painting of Zero. After a
+   breath of 0.6 s one quick cut opens Heaven, and that is all that plays by
+   itself. A rung picked before it wins, a scroll passes it, coming back never
+   repeats it. Every change of state is the same quick cut from painting to
+   painting.
+   **The cinematic** is a film behind one button, *Play the cinematic*. Nothing
+   of it is fetched before the press; without a film there is no button.
 3. **The cover**: the promise and the door bottom left, one install command
    bottom right, the line along the bottom edge. On phones the same order in one
    column without the command, which waits at the door and behind *Install*: she
@@ -165,13 +163,13 @@ The bar has no ground of its own until type runs under it.
 
 ### Motion and its absence
 
-- Everything that answers a press answers in the next frame; the film follows.
+- Everything that answers a press answers in the next frame.
 - The stage lowers its own resolution and the number of drawings when a machine
   cannot keep up (`data-tier`). That has nothing to do with the rung `ultra`.
 - Less motion asked for: the same stage draws every state once, whole, with its
   wings, ground, eyes and door, and then stands still. Nothing runs, no footage,
   and only the state in front of the visitor is fetched.
-- Skip or data saver: the live stage with cuts between paintings, no footage.
+- Skip opens the page with whatever has arrived; the rest follows.
 - No 3D graphics: her painting, the word and a ground for the type, in the same
   framing. None of these is a lesser page, only a quieter one.
 

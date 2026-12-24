@@ -48,6 +48,7 @@ const stage = await load<{
   CUT: Record<string, number>;
   Stage: new (canvas: object, events: object, tier?: string) => Run;
   parted(since: number, mode?: number): number;
+  STREAK: { across: number; gone: number };
   reach(cut: readonly number[], mode: number, aspect: number): number;
   filmFrame(k: number, t: { wind: number; tail: number }, film: { contact: number; dir: 1 | -1; rate: number; span: readonly [number, number] }): number;
 }>("stage/stage.ts");
@@ -245,6 +246,17 @@ describe("the cut", () => {
     // the furthest corner from a level cut through the middle is one half-height away
     expect(stage.reach([0, 0, 0], 1, 1.6)).toBeCloseTo(1.02, 5);
     expect(stage.reach([0, 0, Math.PI / 2], 1, 1.6)).toBeCloseTo(1.62, 5);
+  });
+
+  it("is a quick draw: the streak is seen after the inked frame, and every state is whole well within a second", () => {
+    expect(stage.STREAK.across).toBeLessThan(0.1);
+    expect(stage.STREAK.gone).toBeGreaterThan(0.2);
+    // two panes lock over her in under half a second, on their way in from the first picture on
+    expect(stage.parted(0.02, 2)).toBeGreaterThan(0.2);
+    expect(stage.parted(0.4, 2)).toBe(1);
+    expect(stage.parted(0.45, 1)).toBeGreaterThan(0.85);
+    // what a visitor waits: breath, inked frame, and the state is there
+    expect(stage.CUT.wind + stage.CUT.impact + stage.CUT.shut).toBeLessThan(0.6);
   });
 
   // The stage itself, on a graphics context that accepts everything and paints nothing.
@@ -590,18 +602,6 @@ describe("the footage", () => {
     }
   });
 
-  it("stops a download when the visitor skips the footage or leaves the page, whichever comes first", () => {
-    const [page, film] = [new AbortController(), new AbortController()];
-    const both = pack.either(page.signal, film.signal);
-    expect(both.aborted).toBe(false);
-    film.abort();
-    expect(both.aborted).toBe(true);
-    expect(pack.either(page.signal, film.signal).aborted).toBe(true);
-    const other = pack.either(page.signal, new AbortController().signal);
-    page.abort();
-    expect(other.aborted).toBe(true);
-  });
-
   it("measures progress against sizes that are true", async () => {
     const said: { have: number; total: number }[] = [];
     const add = pack.tally([100, 50], (p) => said.push(p));
@@ -631,10 +631,18 @@ describe("what a visit costs and who it serves", () => {
     expect(site("src/front/front.css")).toMatch(/@media \(prefers-reduced-motion: reduce\)[^]*animation: none !important/);
   });
 
-  it("keeps Skip on stills: footage in flight is stopped and none is asked for later", () => {
+  it("opens on her paintings: no footage by itself, and the cinematic only for whoever asks", () => {
     const front = code("src/front/Front.tsx");
-    expect(front).toContain("if (how === 'skip') footage.current.abort()");
-    expect(front).toMatch(/phase !== 'open' \|\| choseStills\(\)\) return undefined/);
+    const pack = code("src/front/pack.ts");
+    // the loader knows pictures and drawn glass, nothing that is played
+    expect(pack).not.toMatch(/parseReel|\.moves|\.loops|take!?\.(path|her|eyes)|trailer/);
+    expect(front).not.toMatch(/\.play\(|wholeTake|setTake|addMove|addLoop/);
+    // the film is mounted by the button and by nothing else
+    expect(front.match(/setFilm\(true\)/g)).toHaveLength(1);
+    expect(front).toMatch(/onClick=\{\(\) => setFilm\(true\)\}><Play \/><span>Play the cinematic</);
+    expect(front).toMatch(/\{film && PACK\.trailer && <Film/);
+    // a pack without a film shows no button that leads nowhere
+    expect(front).toMatch(/\{PACK\.trailer && \(\s*<button/);
   });
 
   it("offers a way in and a way to try again on the loading screen", () => {
@@ -656,8 +664,8 @@ describe("what a visit costs and who it serves", () => {
     expect(visit.chosenRung()).toBe("max");
     visit.resetVisit();
     expect(visit.chosenRung()).toBe("low");
-    // Replay, Skip and Escape end on it; none of them names a rung of its own
-    expect(code("src/front/Front.tsx")).not.toMatch(/toCover\('/);
+    // a first visit and Skip both end on it
+    expect(code("src/front/Front.tsx")).toContain("const rung = coverRef.current");
   });
 
   it("adds no scene library", () => {
