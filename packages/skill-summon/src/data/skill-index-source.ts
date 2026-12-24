@@ -73,7 +73,7 @@ export async function resolveCommittedIndex(): Promise<ResolvedIndex> {
     return {
       index,
       source: overridePath,
-      sourceNote: `The skills were read from the local file ${overridePath} (SKILL_INDEX_PATH), not from ${DEFAULT_SKILL_SOURCE}.`,
+      sourceNote: `The skill list was read from the local file ${overridePath} (SKILL_INDEX_PATH), not from ${DEFAULT_SKILL_SOURCE}.`,
       origin: "committed",
       sourceKind: "unknown",
       canonicalTree: false,
@@ -506,7 +506,7 @@ async function readDefaultTreeIndex(
             ? withConsumerAdmissionFloor(cached.index)
             : cached.index,
         source: folder ?? treeBaseUrl,
-        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
+        sourceNote: `The skill list was read from the ${copy}, because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
         origin: "committed",
         sourceKind: folder === undefined ? "tree" : "unknown",
         canonicalTree: folder === undefined && canonicalTree,
@@ -526,7 +526,7 @@ async function readDefaultTreeIndex(
   return {
     ...last,
     ...(notSavedOn === undefined ? {} : { catalogNotSavedOn: notSavedOn }),
-    sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`,
+    sourceNote: `${last.sourceNote ?? "The skill list was read from the copy shipped with the plugin."} ${why}`,
   };
 }
 
@@ -545,7 +545,7 @@ export async function readLocalTreeStep(
     return {
       index: local.index,
       source: local.source,
-      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
+      sourceNote: `The skill list was read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
       origin: "committed",
       sourceKind: "local-tree",
       canonicalTree: false,

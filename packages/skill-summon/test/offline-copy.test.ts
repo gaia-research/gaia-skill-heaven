@@ -114,7 +114,7 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
       expect(skill.savedCopy).toBeUndefined();
       expect(outcome.ranking.canonicalTree).toBe(true);
       expect(outcome.sourceNote).toContain(
-        `The repository of ${ID} could not be reached, so its files are the ones saved from commit ${COMMIT}. That is where "main" was when it was last asked for, on ${at}, and it can have changed since.`,
+        `Saved files were used, because the repository could not be reached: ${ID} from commit ${COMMIT}, where "main" was on ${at}. That can have changed since.`,
       );
       expect(skill.card).toContain(`  Commit: "${COMMIT}", where "main" was on "${at}". Its repository could not be reached`);
     }
@@ -168,7 +168,7 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     expect(skill).toMatchObject({ source: folder, savedCopy: true, canonicalTree: false, offlineCopy: { commit: COMMIT }, arbor: { canonicalSource: false } });
     expect(skill.card).not.toMatch(/Trust:|321/u);
     expect(outcome).toMatchObject({ source: folder, ranking: { canonicalTree: false } });
-    expect(outcome.sourceNote).toContain("That copy is not canonical. The repository of");
+    expect(outcome.sourceNote).toContain("That copy is not canonical. Saved files were used, because the repository could not be reached: ");
     const automatic = await ask({ surface: "hell" });
     expect(automatic.summoned).toEqual([]);
     expect(automatic.skipped[0]!.reason).toContain(`A copy saved in the folder ${folder} exists. It is not canonical`);
@@ -193,9 +193,29 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     const outcome = await ask({ query: SUITE });
     expect(outcome.summoned.map((skill) => skill.id).sort()).toEqual([PART, SUITE, ID].sort());
     expect(clone.resolveRemoteCommit).toHaveBeenCalledTimes(1);
-    expect(outcome.sourceNote).toContain(`The repository of ${ID} did not answer within 10 seconds, so its files are`);
+    expect(outcome.sourceNote).toContain("Saved files were used, because the repository did not answer within 10 seconds: ");
     expect(outcome.sourceNote).not.toContain("could not be reached");
     expect(outcome.cards.join()).toContain("Its repository did not answer within 10 seconds, so this is the copy saved then");
+  });
+
+  it("names the parts of a suite by commit, and a refused part with its reason, each reason once", async () => {
+    await online();
+    await ask({ query: OUTER });
+    await online(NEWER);
+    await ask({ query: PART });
+    offline();
+    const outcome = await ask({ query: SUITE });
+    const at = Object.fromEntries(outcome.summoned.map((skill) => [skill.id, skill.offlineCopy!.at]));
+    expect(outcome.sourceNote).toContain(
+      `could not be reached: ${ID}, ${SUITE} from commit ${COMMIT}, where "main" was on ${at[SUITE]}; ${PART} from commit ${NEWER}, where "main" was on ${at[PART]}. That can have changed since.`,
+    );
+
+    const refused = "the repository could not be reached, and the saved copy was not used, because it can be out of date";
+    const suite = `Suite ${SUITE}: 0/3 installed. Failed: ${ID}, ${PART}, ${SUITE} (${refused})`;
+    const reasonFor = async (query: string) =>
+      (await ask({ query, surface: "hell" })).skipped.find((skip) => skip.id === query)!.reason;
+    expect(await reasonFor(SUITE)).toBe(suite);
+    expect(await reasonFor(OUTER)).toBe(`Suite ${OUTER}: 0/2 installed. Failed: ${SUITE} (${suite}); ${OUTER} (${refused})`);
   });
 
   const waits = () => clone.resolveRemoteCommit.mock.calls.map((call) => call[2] as number | undefined);
@@ -328,9 +348,25 @@ describe("the same in an Ultra campaign (#396)", () => {
       expect(skill.offlineCopy).toEqual({ commit: COMMIT, at: before[skill.id] });
       expect(skill.savedCopy).toBe(unchecked ? true : undefined);
       expect(skill.card).toContain("Its repository could not be reached");
-      expect(result.structuredContent!.sourceNote).toContain(`The repository of ${skill.id} could not be reached, so its files are the ones saved`);
     }
+    // One commit of one repository: said once, with the last time that one of the parts was asked for.
+    const note = result.structuredContent!.sourceNote as string;
+    const latest = Object.values(before).sort().at(-1);
+    expect(note).toContain(`could not be reached: ${summoned.map((skill) => skill.id).join(", ")} from commit ${COMMIT}, where "main" was on ${latest}. That`);
+    expect(note.split("Saved files were used")).toHaveLength(2);
     expect(await dates()).toEqual(before);
+  });
+
+  it("a refused part gives the gate's reason once, without each part's own date", async () => {
+    await online();
+    await ask({ query: SUITE });
+    // The suite's own files are reached, and then the network goes.
+    clone.resolveRemoteCommit.mockReset().mockResolvedValueOnce(COMMIT)
+      .mockRejectedValue(new RepositoryUnreachableError("Could not resolve host: github.com"));
+    const call = await campaign(catalog());
+    const result = await call("summon", { query: SUITE, surface: "hell" });
+    const text = JSON.stringify(result.structuredContent);
+    expect(text).toContain(`Failed: ${ID}, ${PART} (the repository could not be reached, and the saved copy was not used, because it can be out of date)`);
   });
 
   it("waits the short time only when the person can be asked about the copy", async () => {

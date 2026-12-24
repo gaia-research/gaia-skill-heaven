@@ -196,7 +196,7 @@ describe.skipIf(process.platform === "win32")("what the result says was read (#3
     expect(outcome.source).toBe(folder);
     expect(outcome.ranking).toMatchObject({ source: folder, readPath: "local-tree", canonicalTree: false });
     expect(outcome.sourceNote).toBe(
-      `The skills were read from the local folder ${folder} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer.`,
+      `The skill list was read from the local folder ${folder} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer.`,
     );
     expect(outcome.ranking.disclosure).toContain(`the local Tree folder ${folder} (NOT the canon Tree)`);
     expect(outcome.arbor.corpus).toMatchObject({ source: folder, canonical: false });
@@ -211,7 +211,7 @@ describe.skipIf(process.platform === "win32")("what the result says was read (#3
     const again = await service.skillIndex();
     expect(again).not.toBe(first);
     for (const resolved of [first, again]) {
-      expect(resolved.sourceNote).toMatch(/^TREE_URL is set without TREE_NAMED_URL.* The skills were read from the local folder /u);
+      expect(resolved.sourceNote).toMatch(/^TREE_URL is set without TREE_NAMED_URL.* The skill list was read from the local folder /u);
     }
   });
 
@@ -454,7 +454,7 @@ describe.skipIf(process.platform === "win32")("what is read back from a SKILL_SU
     expect(outcome.source).toBe(folder);
     expect(outcome.ranking).toMatchObject({ source: folder, readPath: "persisted-cache", canonicalTree: false });
     expect(outcome.sourceNote).toBe(
-      `The skills were read from the copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) at ${outcome.ranking.cachedAt}, because the live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer.`,
+      `The skill list was read from the copy saved in the folder ${folder} (SKILL_SUMMON_CACHE_DIR) at ${outcome.ranking.cachedAt}, because the live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer.`,
     );
     expect(outcome.ranking.disclosure).toContain(`the copy saved in the folder ${folder} (cached ${outcome.ranking.cachedAt}; NOT the canon Tree)`);
     expect(outcome.arbor.corpus.canonical).toBe(false);

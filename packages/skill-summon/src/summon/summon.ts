@@ -398,6 +398,8 @@ type InstallOutcome = {
   installed: InstalledSkill[];
   suites: SuiteAttempt[];
   reason?: string;
+  /** `reason` for a suite's list of failed parts, where it would name this skill or its own dates. */
+  partReason?: string;
   /** A terminal gate refusal: the candidate loop stops here. */
   terminal?: true;
 };
@@ -764,7 +766,7 @@ export async function summon(
     }
 
     const fromFolder = savedCopyNote(summoned);
-    const sourceNotes = [resolved.sourceNote, fromFolder, ...summoned.map(offlineCopyNote), unusedCopyNote(ctx), unusedOfflineCopyNote(ctx)].filter((note) => note !== undefined);
+    const sourceNotes = [resolved.sourceNote, fromFolder, offlineCopyNote(summoned), unusedCopyNote(ctx), unusedOfflineCopyNote(ctx)].filter((note) => note !== undefined);
     const outcome: SummonOutcome = {
       query: trimmedQuery,
       surface,
@@ -834,12 +836,27 @@ function unusedOfflineCopyNote(ctx: InstallContext): string | undefined {
   return `The repository of ${ids.join(", ")} ${why}. A last saved copy exists. It can be out of date, ${notUsed(ctx, ids)}`;
 }
 
-/** Which commit an offline copy is, and since when that is known (#396). */
-function offlineCopyNote(skill: InstalledSkill): string | undefined {
-  if (!skill.offlineCopy) return undefined;
-  const { commit, at } = skill.offlineCopy;
-  const ref = skill.branch === null ? "its default branch" : `"${escapeControlText(skill.branch)}"`;
-  return `The repository of ${skill.id} ${notReached(skill.offlineCopy)}, so its files are the ones saved from commit ${commit}. That is where ${ref} was when it was last asked for, on ${at}, and it can have changed since.`;
+/**
+ * Which commits the offline copies are, and since when that is known (#396). The parts of a suite
+ * are mostly one commit of one repository, so they are named together, with the last time that one
+ * of them was asked for. Each card has its own time.
+ */
+function offlineCopyNote(summoned: readonly InstalledSkill[]): string | undefined {
+  const reasons = new Set<string>();
+  const copies = new Map<string, { ids: string[]; commit: string; ref: string; at: string }>();
+  for (const { id, repoUrl, branch, offlineCopy } of summoned) {
+    if (!offlineCopy) continue;
+    const { commit, at } = offlineCopy;
+    reasons.add(notReached(offlineCopy));
+    const key = JSON.stringify([repoUrl, branch, commit]);
+    const copy = copies.get(key) ?? { ids: [], commit, ref: branch === null ? "the default branch" : `"${escapeControlText(branch)}"`, at };
+    copy.ids.push(id);
+    if (at > copy.at) copy.at = at;
+    copies.set(key, copy);
+  }
+  if (copies.size === 0) return undefined;
+  const parts = [...copies.values()].map(({ ids, commit, ref, at }) => `${ids.join(", ")} from commit ${commit}, where ${ref} was on ${at}`);
+  return `Saved files were used, because the repository ${[...reasons].join(" or ")}: ${parts.join("; ")}. That can have changed since.`;
 }
 
 function disclose(
@@ -1110,7 +1127,8 @@ async function refuseSavedCopy(
   offlineCopy?: OfflineCopy,
 ): Promise<InstallOutcome | null> {
   const folder = ctx.payloadCache.uncheckedFolder;
-  const refused = (await checkPayloadInvocation(saved, skill, doc, ctx, saved, {
+  const stale = offlineCopy && `the repository ${notReached(offlineCopy)}, and the saved copy was not used, because it can be out of date`;
+  const refused: InstallOutcome | null = (await checkPayloadInvocation(saved, skill, doc, ctx, saved, {
     ...(folder === undefined ? {} : { savedCopy: folder }),
     ...(offlineCopy === undefined ? {} : { offlineCopy }),
   })) ?? (ctx.surface === "any" ? null : {
@@ -1120,9 +1138,14 @@ async function refuseSavedCopy(
     reason: folder === undefined && offlineCopy !== undefined
       ? `The repository of ${skill.id} ${notReached(offlineCopy)}${offlineCopy.waitedSeconds === undefined ? ` (${errorMessage(error)})` : ""}. A copy saved from commit ${offlineCopy.commit} exists, last seen on ${offlineCopy.at}. It can be out of date, ${TELL_THE_PERSON}`
       : `The live copy of ${skill.id} could not be fetched (${errorMessage(error)}). A copy saved in the folder ${folder} exists. It is not canonical, ${TELL_THE_PERSON}`,
+    partReason: folder === undefined && stale !== undefined
+      ? stale
+      : "the live copy could not be fetched, and the saved copy was not used, because it is not canonical",
   });
   if (refused && folder === undefined && offlineCopy) ctx.unusedOfflineCopies.push({ id: skill.id, offlineCopy });
   else if (refused) ctx.unusedSavedCopies.push(skill.id);
+  // The gate's sentence about an old copy has this skill's own date. Its other refusals stay as they are.
+  if (stale !== undefined && refused?.reason?.includes(offlineCopy!.at)) refused.partReason = stale;
   return refused;
 }
 
@@ -1359,6 +1382,12 @@ async function installSuite(
   const installed: InstalledSkill[] = [];
   const nestedSuites: SuiteAttempt[] = [];
   const failed: string[] = [];
+  // Which parts failed for one and the same reason: said once, and not only which ones they are.
+  const failedFor = new Map<string, string[]>();
+  const addFailure = (ref: string, id: string, { reason, partReason }: InstallOutcome) => {
+    const why = partReason ?? withoutOwnName(reason ?? "install failed", id);
+    failedFor.set(why, [...(failedFor.get(why) ?? []), ref]);
+  };
   let succeededComponents = 0;
   let terminalReason: string | undefined;
 
@@ -1404,6 +1433,8 @@ async function installSuite(
     );
     installed.push(...result.installed);
     nestedSuites.push(...result.suites);
+    const componentMeta = result.ok ? undefined : resolveSafely(componentRef, ctx.registry);
+    if (!result.ok) addFailure(componentRef, componentMeta?.id ?? componentRef, result);
     if (result.terminal === true) {
       terminalReason = result.reason;
       failed.push(componentRef);
@@ -1412,7 +1443,6 @@ async function installSuite(
     if (result.ok) {
       succeededComponents++;
     } else {
-      const componentMeta = resolveSafely(componentRef, ctx.registry);
       const isNestedSuite = (componentMeta?.suiteComponents?.length ?? 0) > 0;
       failed.push(
         isNestedSuite
@@ -1430,6 +1460,7 @@ async function installSuite(
       installed.push(...rootResult.installed);
     } else {
       failed.push(suiteSkill.id);
+      addFailure(suiteSkill.id, suiteSkill.id, rootResult);
       if (rootResult.terminal === true) {
         terminalReason = rootResult.reason;
       }
@@ -1457,9 +1488,18 @@ async function installSuite(
     ...(ok
       ? {}
       : {
-          reason: `Suite ${suiteSkill.id}: ${succeededAttempted}/${totalAttempted} installed. Failed: ${failed.join(", ")}`,
+          reason: `Suite ${suiteSkill.id}: ${succeededAttempted}/${totalAttempted} installed. Failed: ${[...failedFor].map(([why, refs]) => `${refs.join(", ")} (${why})`).join("; ")}`,
         }),
   };
+}
+
+/** A part's reason without its own name, which stands before it, so that equal reasons are found. */
+function withoutOwnName(reason: string, id: string): string {
+  return reason
+    .replace(/\.$/u, "")
+    .replaceAll(`Skill '${id}'`, "the skill")
+    .replaceAll(`'${id}'`, "the skill")
+    .replace(new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?='s | )`, "u"), "the skill");
 }
 
 function resolveSafely(

@@ -1,6 +1,6 @@
 # PROBE: can Node prove which file it opened on Windows? (#400)
 
-**Date:** 2026-12-24. **Decision:** no local folder is read and no catalog is saved on Windows; the
+**Date:** 2026-12-24. **Decision:** no local folder is a skill source and no catalog is saved on Windows; the
 server says so in plain words. The one exception is the plugin's own files, below. **Where it stands
 in the code:** `confined-file.ts`, `tree-cache.ts`, `shipped-file.ts`.
 

@@ -12,9 +12,9 @@ export function platformLabel(): string {
   return process.platform === "win32" ? "Windows" : "this platform";
 }
 
-/** Why a local folder is not read here, for the person (#400). */
+/** Why a local folder is no source here, for the person (#400). Skill files saved in the cache folder are none. */
 export function localFolderUnsupported(): string {
-  return `Reading skills from a local folder ${unsupported()}`;
+  return `Using a local folder as a skill source ${unsupported()}`;
 }
 
 /** The same for any other local file that a setting or a folder names. */

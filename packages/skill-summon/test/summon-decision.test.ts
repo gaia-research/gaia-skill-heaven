@@ -720,6 +720,9 @@ describe("DecisionBackend integration in summon", () => {
       expect(suiteAttempt?.ok).toBe(false);
       expect(suiteAttempt?.failedComponents.length).toBeGreaterThan(0);
       expect(suiteAttempt?.failedComponents).toContain("example/human-only-tool");
+      expect(outcome.skipped.find((skip) => skip.id === "example/suite-human")?.reason).toMatch(
+        /Failed: example\/human-only-tool \(the skill is withheld: [^)]*human-led[^)]*\)$/u,
+      );
 
       // The human-led skill must not have been materialized into summoned
       expect(outcome.summoned.some((s) => s.id === "example/human-only-tool")).toBe(false);

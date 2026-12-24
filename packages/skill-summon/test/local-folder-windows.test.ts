@@ -12,6 +12,10 @@ import { buildSkillIndex, sha256 } from "skill-zero";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const clone = vi.hoisted(() => ({ resolveRemoteCommit: vi.fn(), ensureCachedRepo: vi.fn() }));
+vi.mock("../src/data/shipped-file.js", async (importOriginal) => {
+  const { readShippedFile } = await importOriginal<typeof import("../src/data/shipped-file.js")>();
+  return { readShippedFile: vi.fn(readShippedFile) };
+});
 vi.mock("../src/summon/clone.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/summon/clone.js")>()),
   ...clone,
@@ -25,12 +29,13 @@ import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { readShippedFile } from "../src/data/shipped-file.js";
 import { resetCommittedIndexCache, resolveCommittedIndex, resolveIndex } from "../src/data/skill-index-source.js";
 import { createSkillSummonMcpServer } from "../src/index.js";
+import { RepositoryUnreachableError } from "../src/summon/clone.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon } from "../src/summon/summon.js";
 
 const REAL = process.platform;
-const UNSUPPORTED = "Reading skills from a local folder is not supported on Windows yet, because Skill Heaven cannot safely rule out links there.";
-const FILES_UNSUPPORTED = UNSUPPORTED.replace("Reading skills from a local folder", "Reading local files");
+const UNSUPPORTED = "Using a local folder as a skill source is not supported on Windows yet, because Skill Heaven cannot safely rule out links there.";
+const FILES_UNSUPPORTED = UNSUPPORTED.replace("Using a local folder as a skill source", "Reading local files");
 const INSTEAD = "Use the website source or a GitHub repository instead.";
 const NOT_SAVED = "The downloaded catalog is not saved on Windows, so there was no newer copy to use.";
 const ID = "acme/release-notes";
@@ -43,6 +48,7 @@ beforeEach(async () => {
   vi.stubEnv("SKILL_SUMMON_CACHE_DIR", await tempDir());
   clone.resolveRemoteCommit.mockReset().mockResolvedValue("a".repeat(40));
   clone.ensureCachedRepo.mockReset();
+  vi.mocked(readShippedFile).mockClear();
   resetCaches();
 });
 afterEach(async () => {
@@ -182,6 +188,20 @@ describe("a local folder on Windows (#400)", () => {
     expect(times(outcome.cards[0]!, `Local folder: ${JSON.stringify(folder)} (SKILL_TREE_LOCAL_PATH) was not read; not supported on Windows`)).toBe(1);
   });
 
+  it("beside a saved skill file that is used: the result says that the folder is no source, not that no folder is read", async () => {
+    const folder = await treeFolder();
+    vi.stubEnv("SKILL_SOURCE_SETTING", "");
+    const env = { SKILL_SOURCE_SETTING: "", SKILL_SUMMON_CACHE_DIR: process.env.SKILL_SUMMON_CACHE_DIR!, SKILL_TREE_LOCAL_PATH: folder };
+    const id = await bundledSkill();
+    const ask = async () => summon(createConfiguredService({ env, fetchFn: noNetwork }), await session(), { query: id, limit: 1, surface: "any" });
+    await ask();
+    clone.resolveRemoteCommit.mockRejectedValue(new RepositoryUnreachableError("no network"));
+    const { sourceNote } = await ask();
+    expect(sourceNote).toContain(`The local folder ${folder} (SKILL_TREE_LOCAL_PATH) was not read. ${UNSUPPORTED}`);
+    expect(sourceNote).toContain(`The files of ${id} were read from the copy saved in the folder ${env.SKILL_SUMMON_CACHE_DIR} (SKILL_SUMMON_CACHE_DIR)`);
+    expect(sourceNote).not.toMatch(/Reading skills from a local folder/u);
+  });
+
   it("nothing is read through the guard: a plain file, a file link, a junction, or a folder that was swapped", async () => {
     const [root, outside] = [await tempDir(), await tempDir()];
     await mkdir(path.join(root, "inside"));
@@ -219,7 +239,7 @@ describe("the saved catalog on Windows (#400)", () => {
     const offline = await resolveIndex({ env, fetchFn: noNetwork });
     expect(offline).toMatchObject({ readPath: "bundled-last-resort", canonicalTree: true, catalogNotSavedOn: "Windows" });
     expect(offline.sourceNote).toBe(
-      `The skills were read from the copy shipped with the plugin. The live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer. ${NOT_SAVED}`,
+      `The skill list was read from the copy shipped with the plugin. The live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer. ${NOT_SAVED}`,
     );
     const id = await bundledSkill();
     const outcome = await summon(createConfiguredService({ env, fetchFn: noNetwork }), await session(), { query: id, limit: 1 });
@@ -233,6 +253,9 @@ describe("the plugin's own Arbor records on Windows (#400)", () => {
   it("are read, so nothing is missing offline or with another source", async () => {
     expect(await loadArborPublication()).toMatchObject({ state: "loaded", problems: [], provenance: { commit: expect.any(String) } });
     expect(await loadArborIdentityContext()).toMatchObject({ problem: null, context: { commit: expect.any(String) } });
+    expect(vi.mocked(readShippedFile).mock.calls.map(([file]) => file)).toEqual(
+      expect.arrayContaining(["arbor-identity.json", path.join("arbor", "edges.json")]),
+    );
 
     const otherSource: typeof fetch = async (url) => {
       const generatedAt = "2026-12-01T00:00:00.000Z";
@@ -279,13 +302,24 @@ describe("the plugin's own Arbor records on Windows (#400)", () => {
 });
 
 describe.skipIf(REAL === "win32")("Linux and macOS (#400)", () => {
+  it("open the plugin's own Arbor records with the guard, and never with the plain open", async () => {
+    expect(await loadArborPublication()).toMatchObject({ state: "loaded", problems: [] });
+    expect(await loadArborIdentityContext()).toMatchObject({ problem: null, context: { commit: expect.any(String) } });
+    // Also after a named path that is not there.
+    resetCaches();
+    for (const name of ["ARBOR_IDENTITY_PATH", "ARBOR_PUBLICATION_PATH"]) vi.stubEnv(name, path.join(await tempDir(), "gone"));
+    await loadArborPublication();
+    await loadArborIdentityContext();
+    expect(readShippedFile).not.toHaveBeenCalled();
+  });
+
   it("read the folder and the saved catalog as before, and say nothing about Windows", async () => {
     const folder = await treeFolder();
     const env = { SKILL_SUMMON_CACHE_DIR: await tempDir() };
     expect(await resolveIndex({ env: { SKILL_SOURCE: folder }, fetchFn: noNetwork })).toMatchObject({ source: folder, readPath: "local-tree" });
     const bundled = await resolveIndex({ env, fetchFn: noNetwork });
     expect(bundled.sourceNote).toBe(
-      `The skills were read from the copy shipped with the plugin. The live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer.`,
+      `The skill list was read from the copy shipped with the plugin. The live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer.`,
     );
     const online = await resolveIndex({ env: { ...env, SKILL_TREE_LOCAL_PATH: folder }, fetchFn: live });
     expect(online.sourceNote).toBeUndefined();

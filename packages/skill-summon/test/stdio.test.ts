@@ -198,6 +198,6 @@ describe("skill-summon-mcp stdio executable", () => {
     // start, the one for the fallback from the first summon (#391).
     await half.call({});
     expect(half.log().match(/TREE_URL is set without TREE_NAMED_URL/gu)).toHaveLength(1);
-    expect(half.log().match(/The skills were read from the copy shipped with the plugin/gu)).toHaveLength(1);
+    expect(half.log().match(/The skill list was read from the copy shipped with the plugin/gu)).toHaveLength(1);
   }, 60_000);
 });

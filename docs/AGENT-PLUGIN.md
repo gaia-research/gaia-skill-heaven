@@ -383,12 +383,13 @@ file can set it (#378; runs in the
 - `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
   plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
   counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
-- On Windows no local folder is read, because links in it cannot safely be ruled out there
+- On Windows no local folder is used as a skill source, because links in it cannot safely be ruled out there
   ([evidence](evidence/windows-local-files-400/PROBE.md), #400). A folder as the Skill URL, as `SKILL_SOURCE` or
   as a summon's `source` stops the summon with a message that says so: use the website or a GitHub repository.
   The downloaded catalog is not saved there either. So when the website does not answer, the copy shipped with
   the plugin is used, and the result says so, also when `SKILL_TREE_LOCAL_PATH` names a folder. A file named in
-  `SKILL_SUMMON_INSTALLABILITY` is not read. The plugin's own Arbor records are.
+  `SKILL_SUMMON_INSTALLABILITY` is not read. The plugin's own Arbor records are, and so are skill files that
+  an earlier summon saved in `SKILL_SUMMON_CACHE_DIR` or the default cache folder.
 - In Claude Code a project can set `SKILL_SUMMON_CACHE_DIR`, and what that folder holds is not checked
   against the website. So there a saved catalog in it counts as a local folder, and saved Arbor records are
   not read back from it. Skill files are fetched live. When that fails, the ones saved in the folder are
@@ -402,7 +403,8 @@ file can set it (#378; runs in the
   say which commit and from when. With nothing saved, or for any other summon, git waits up to 60 seconds
   for the answer. A repository that answers "not found" or refuses access is not replaced. A proxy that
   answers with an error (403, 407, 502 or 504) counts as an answer too, so behind one the saved copy is not
-  used (#396).
+  used (#396). Version 0.1.9 and older did not note which branch a saved copy came from. So for a link to a
+  branch, a copy they saved is not used offline until the skill has been summoned once more with a network.
 - A source address that starts with `http://` or `https://` is shown without its login and query string.
 - A project you have trusted in Claude Code can set environment variables for everything started in it, this
   server and the git it runs included. So the source shown is only as reliable as the project you trusted.

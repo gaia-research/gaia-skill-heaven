@@ -19561,7 +19561,7 @@ function platformLabel() {
   return process.platform === "win32" ? "Windows" : "this platform";
 }
 function localFolderUnsupported() {
-  return `Reading skills from a local folder ${unsupported()}`;
+  return `Using a local folder as a skill source ${unsupported()}`;
 }
 function localFilesUnsupported() {
   return `Reading local files ${unsupported()}`;
@@ -25883,7 +25883,7 @@ async function resolveCommittedIndex() {
     return {
       index,
       source: overridePath,
-      sourceNote: `The skills were read from the local file ${overridePath} (SKILL_INDEX_PATH), not from ${DEFAULT_SKILL_SOURCE}.`,
+      sourceNote: `The skill list was read from the local file ${overridePath} (SKILL_INDEX_PATH), not from ${DEFAULT_SKILL_SOURCE}.`,
       origin: "committed",
       sourceKind: "unknown",
       canonicalTree: false,
@@ -26167,7 +26167,7 @@ async function readDefaultTreeIndex(options, environment, treeBaseUrl) {
         // (live-named / local-named fallbacks), which must not run floorless.
         index: cached4.index.stats.floor === null ? withConsumerAdmissionFloor(cached4.index) : cached4.index,
         source: folder ?? treeBaseUrl,
-        sourceNote: `The skills were read from the ${copy}, because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
+        sourceNote: `The skill list was read from the ${copy}, because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
         origin: "committed",
         sourceKind: folder === void 0 ? "tree" : "unknown",
         canonicalTree: folder === void 0 && canonicalTree,
@@ -26183,7 +26183,7 @@ async function readDefaultTreeIndex(options, environment, treeBaseUrl) {
   return {
     ...last,
     ...notSavedOn === void 0 ? {} : { catalogNotSavedOn: notSavedOn },
-    sourceNote: `${last.sourceNote ?? "The skills were read from the copy shipped with the plugin."} ${why}`
+    sourceNote: `${last.sourceNote ?? "The skill list was read from the copy shipped with the plugin."} ${why}`
   };
 }
 async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__PURE__ */ new Date()) {
@@ -26193,7 +26193,7 @@ async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__P
     return {
       index: local.index,
       source: local.source,
-      sourceNote: `The skills were read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
+      sourceNote: `The skill list was read from the local folder ${local.source} (SKILL_TREE_LOCAL_PATH), because the live catalog at ${displayUrl(treeBaseUrl)} gave no usable answer.`,
       origin: "committed",
       sourceKind: "local-tree",
       canonicalTree: false,
@@ -30125,7 +30125,7 @@ async function summon(service, session, {
       }
     }
     const fromFolder = savedCopyNote(summoned);
-    const sourceNotes = [resolved.sourceNote, fromFolder, ...summoned.map(offlineCopyNote), unusedCopyNote(ctx), unusedOfflineCopyNote(ctx)].filter((note) => note !== void 0);
+    const sourceNotes = [resolved.sourceNote, fromFolder, offlineCopyNote(summoned), unusedCopyNote(ctx), unusedOfflineCopyNote(ctx)].filter((note) => note !== void 0);
     const outcome = {
       query: trimmedQuery,
       surface,
@@ -30180,11 +30180,22 @@ function unusedOfflineCopyNote(ctx) {
   const why = [...new Set(unused.map(({ offlineCopy }) => notReached(offlineCopy)))].join(" or ");
   return `The repository of ${ids.join(", ")} ${why}. A last saved copy exists. It can be out of date, ${notUsed(ctx, ids)}`;
 }
-function offlineCopyNote(skill) {
-  if (!skill.offlineCopy) return void 0;
-  const { commit, at } = skill.offlineCopy;
-  const ref = skill.branch === null ? "its default branch" : `"${escapeControlText(skill.branch)}"`;
-  return `The repository of ${skill.id} ${notReached(skill.offlineCopy)}, so its files are the ones saved from commit ${commit}. That is where ${ref} was when it was last asked for, on ${at}, and it can have changed since.`;
+function offlineCopyNote(summoned) {
+  const reasons = /* @__PURE__ */ new Set();
+  const copies = /* @__PURE__ */ new Map();
+  for (const { id, repoUrl, branch, offlineCopy } of summoned) {
+    if (!offlineCopy) continue;
+    const { commit, at } = offlineCopy;
+    reasons.add(notReached(offlineCopy));
+    const key = JSON.stringify([repoUrl, branch, commit]);
+    const copy = copies.get(key) ?? { ids: [], commit, ref: branch === null ? "the default branch" : `"${escapeControlText(branch)}"`, at };
+    copy.ids.push(id);
+    if (at > copy.at) copy.at = at;
+    copies.set(key, copy);
+  }
+  if (copies.size === 0) return void 0;
+  const parts = [...copies.values()].map(({ ids, commit, ref, at }) => `${ids.join(", ")} from commit ${commit}, where ${ref} was on ${at}`);
+  return `Saved files were used, because the repository ${[...reasons].join(" or ")}: ${parts.join("; ")}. That can have changed since.`;
 }
 function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
@@ -30324,6 +30335,7 @@ function checkMaterializeGate(skill, doc, ctx, facts = {}) {
 }
 async function refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy) {
   const folder = ctx.payloadCache.uncheckedFolder;
+  const stale = offlineCopy && `the repository ${notReached(offlineCopy)}, and the saved copy was not used, because it can be out of date`;
   const refused = await checkPayloadInvocation(saved, skill, doc, ctx, saved, {
     ...folder === void 0 ? {} : { savedCopy: folder },
     ...offlineCopy === void 0 ? {} : { offlineCopy }
@@ -30331,10 +30343,12 @@ async function refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy) {
     ok: false,
     installed: [],
     suites: [],
-    reason: folder === void 0 && offlineCopy !== void 0 ? `The repository of ${skill.id} ${notReached(offlineCopy)}${offlineCopy.waitedSeconds === void 0 ? ` (${errorMessage6(error2)})` : ""}. A copy saved from commit ${offlineCopy.commit} exists, last seen on ${offlineCopy.at}. It can be out of date, ${TELL_THE_PERSON}` : `The live copy of ${skill.id} could not be fetched (${errorMessage6(error2)}). A copy saved in the folder ${folder} exists. It is not canonical, ${TELL_THE_PERSON}`
+    reason: folder === void 0 && offlineCopy !== void 0 ? `The repository of ${skill.id} ${notReached(offlineCopy)}${offlineCopy.waitedSeconds === void 0 ? ` (${errorMessage6(error2)})` : ""}. A copy saved from commit ${offlineCopy.commit} exists, last seen on ${offlineCopy.at}. It can be out of date, ${TELL_THE_PERSON}` : `The live copy of ${skill.id} could not be fetched (${errorMessage6(error2)}). A copy saved in the folder ${folder} exists. It is not canonical, ${TELL_THE_PERSON}`,
+    partReason: folder === void 0 && stale !== void 0 ? stale : "the live copy could not be fetched, and the saved copy was not used, because it is not canonical"
   });
   if (refused && folder === void 0 && offlineCopy) ctx.unusedOfflineCopies.push({ id: skill.id, offlineCopy });
   else if (refused) ctx.unusedSavedCopies.push(skill.id);
+  if (stale !== void 0 && refused?.reason?.includes(offlineCopy.at)) refused.partReason = stale;
   return refused;
 }
 async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot = payloadPath, facts = {}) {
@@ -30492,6 +30506,11 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
   const installed = [];
   const nestedSuites = [];
   const failed = [];
+  const failedFor = /* @__PURE__ */ new Map();
+  const addFailure = (ref, id, { reason, partReason }) => {
+    const why = partReason ?? withoutOwnName(reason ?? "install failed", id);
+    failedFor.set(why, [...failedFor.get(why) ?? [], ref]);
+  };
   let succeededComponents = 0;
   let terminalReason;
   const rootHasOwnSource = Boolean(suiteSkill.links.github) || Boolean(ctx.localSkillPaths?.has(suiteSkill.id));
@@ -30529,6 +30548,8 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
     );
     installed.push(...result.installed);
     nestedSuites.push(...result.suites);
+    const componentMeta = result.ok ? void 0 : resolveSafely(componentRef, ctx.registry);
+    if (!result.ok) addFailure(componentRef, componentMeta?.id ?? componentRef, result);
     if (result.terminal === true) {
       terminalReason = result.reason;
       failed.push(componentRef);
@@ -30537,7 +30558,6 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
     if (result.ok) {
       succeededComponents++;
     } else {
-      const componentMeta = resolveSafely(componentRef, ctx.registry);
       const isNestedSuite = (componentMeta?.suiteComponents?.length ?? 0) > 0;
       failed.push(
         isNestedSuite ? `${componentRef} (nested suite \u2014 see above)` : componentRef
@@ -30552,6 +30572,7 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
       installed.push(...rootResult.installed);
     } else {
       failed.push(suiteSkill.id);
+      addFailure(suiteSkill.id, suiteSkill.id, rootResult);
       if (rootResult.terminal === true) {
         terminalReason = rootResult.reason;
       }
@@ -30575,9 +30596,12 @@ async function installSuite(suiteSkill, components, ctx, visited, viaSuite) {
     suites: [...nestedSuites, suite],
     ...terminalReason !== void 0 ? { terminal: true } : {},
     ...ok ? {} : {
-      reason: `Suite ${suiteSkill.id}: ${succeededAttempted}/${totalAttempted} installed. Failed: ${failed.join(", ")}`
+      reason: `Suite ${suiteSkill.id}: ${succeededAttempted}/${totalAttempted} installed. Failed: ${[...failedFor].map(([why, refs]) => `${refs.join(", ")} (${why})`).join("; ")}`
     }
   };
+}
+function withoutOwnName(reason, id) {
+  return reason.replace(/\.$/u, "").replaceAll(`Skill '${id}'`, "the skill").replaceAll(`'${id}'`, "the skill").replace(new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?='s | )`, "u"), "the skill");
 }
 function resolveSafely(ref, registry2) {
   try {
