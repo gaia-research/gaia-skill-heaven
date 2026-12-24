@@ -25,6 +25,8 @@ export interface SkillsListOptions {
   home: string;
   /** The folder whose project skills count too. */
   cwd: string;
+  /** The environment Codex starts with. */
+  env?: NodeJS.ProcessEnv;
   limitMs?: number;
   /** Asked while waiting: true ends the wait, as after Ctrl-C. */
   stopped?: () => boolean;
@@ -52,7 +54,7 @@ export function listCodexSkills(options: SkillsListOptions): Promise<CodexSkillM
   const { home, cwd, limitMs = ANSWER_LIMIT_MS, stopped = () => false, onSlow } = options;
   return new Promise((resolve, reject) => {
     const windows = process.platform === "win32";
-    const env = { ...process.env, CODEX_HOME: home };
+    const env = { ...(options.env ?? process.env), CODEX_HOME: home };
     const notStarted = (error: NodeJS.ErrnoException): Error =>
       error.code === "ENOENT" ? new Error(`could not run codex skills/list: ${error.message}`) : error;
     let call: HarnessInvocation;
