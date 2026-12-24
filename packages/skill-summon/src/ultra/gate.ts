@@ -19,13 +19,15 @@ export type SummonGateCard = Readonly<{
   lane: GateCardLane;
   /** True when retrieved from an unreviewed external source outside the canonical Skill Tree. */
   externalUnreviewedSource?: boolean;
+  /** True when that source is a local folder or file rather than a remote one (#391). */
+  localSource?: boolean;
   /** Set when the skill's own SKILL.md had to be read and could not be: a short, path-free reason. */
   payloadUninspectable?: string;
 }>;
 
 export type UltraGateDecision =
   | Readonly<{ allowed: true; planned: boolean }>
-  | Readonly<{ allowed: false; code: "human-led" | "external-source" | "payload-uninspectable"; reason: string }>;
+  | Readonly<{ allowed: false; code: "human-led" | "external-source" | "payload-uninspectable"; reason: string; local?: true }>;
 
 export function evaluateUltraGate(input: {
   card: SummonGateCard;
@@ -44,6 +46,9 @@ export function evaluateUltraGate(input: {
     }
     if (card.payloadUninspectable !== undefined) {
       return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
+    }
+    if (card.externalUnreviewedSource === true && card.localSource === true) {
+      return { allowed: false, code: "external-source", local: true, reason: `${card.skillId} comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it.` };
     }
     if (card.externalUnreviewedSource === true) {
       return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
@@ -198,6 +203,7 @@ export function resolveGateCard(params: {
       arbor: params.arbor,
     }),
     ...(externalUnreviewedSource ? { externalUnreviewedSource: true } : {}),
+    ...(externalUnreviewedSource && !/^https?:/iu.test(params.source.trim()) ? { localSource: true } : {}),
     ...(params.payloadUninspectable !== undefined
       ? { payloadUninspectable: params.payloadUninspectable }
       : {}),

@@ -131,6 +131,7 @@ export function renderSummonCard(
 
   lines.push(
     `  Source: ${displayField(skill.source ?? ranking.source)}`,
+    ...(ranking.sourceNote ? [`  Source note: ${displayField(ranking.sourceNote)}`] : []),
     ranking.mode === "relevance-only"
       ? skill.origin === "fleet"
         ? "  Ranking: relevance only — flat fleet; no generic map or tree trust ordering"
@@ -193,7 +194,7 @@ export function renderSummonCard(
       : ranking.readPath === "persisted-cache"
         ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) · built`
         : ranking.readPath === "local-tree"
-          ? "local Tree checkout · built"
+          ? "local Tree folder (not the canonical Tree) · built"
           : ranking.readPath === "live-http"
             ? "live Tree · built"
             : "built";

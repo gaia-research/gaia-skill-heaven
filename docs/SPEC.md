@@ -199,6 +199,14 @@ and is withdrawn. The requirement, in the founder's terms:
 - **A bundled copy is not the Tree.** A snapshot shipped in the plugin may serve as a
   cache or as a disclosed last resort. It is never the default read path while the Tree
   is reachable, and no surface presents it as the Tree.
+- **A local copy is named as itself (#391).** A summon result names what was really
+  read in `source`, and says why in `sourceNote` when that is not obvious. A local Tree
+  folder (`SKILL_TREE_LOCAL_PATH`, or a path given as the source) or an index file named
+  by `SKILL_INDEX_PATH` is named by its path and is not the canonical Tree
+  (`canonicalTree: false`), whatever it says about itself. The website, a saved copy of
+  the website and the copy shipped with the plugin stay canonical. A local folder's
+  Arbor records describe that folder's own skills only; they are declarations, never
+  content pins, and are never lent to the website's skills.
 - **"Local" means two things, and only these.** Once a skill is summoned, that summon
   persists locally. And when there is no network but the Tree or the skill's repository
   is reachable locally, the summon is served from the local copy instead of failing.

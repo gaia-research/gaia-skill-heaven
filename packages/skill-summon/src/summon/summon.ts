@@ -275,6 +275,8 @@ export type RankingDisclosure = RankingSummary & {
   source: string;
   readPath?: TreeReadPath | undefined;
   canonicalTree?: boolean | undefined;
+  /** Why this source was read, when `source` alone does not say (a local folder or file, a saved or shipped copy). */
+  sourceNote?: string | undefined;
   sourceRevision?: string | undefined;
   cachedAt?: string | undefined;
   installability?: {
@@ -770,7 +772,7 @@ function disclose(
       : resolved.readPath === "persisted-cache"
         ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})`
         : resolved.readPath === "local-tree"
-          ? "the local canon Tree checkout"
+          ? "a local Tree folder (not the canonical Skill Tree)"
           : resolved.readPath === "live-http"
             ? resolved.heldAfterFailedRefresh
               ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)`
@@ -812,6 +814,7 @@ function disclose(
     source: resolved.source,
     ...(resolved.readPath !== undefined ? { readPath: resolved.readPath } : {}),
     ...(resolved.canonicalTree !== undefined ? { canonicalTree: resolved.canonicalTree } : {}),
+    ...(resolved.sourceNote !== undefined ? { sourceNote: resolved.sourceNote } : {}),
     ...(resolved.index.sourceRevision !== undefined
       ? { sourceRevision: resolved.index.sourceRevision }
       : {}),
@@ -838,7 +841,7 @@ function readPathLabel(readPath: TreeReadPath): string {
     case "live-http":
       return "the live canon Tree";
     case "local-tree":
-      return "the local Tree checkout";
+      return "a local Tree folder";
     case "persisted-cache":
       return "the persisted Tree cache";
     case "bundled-last-resort":

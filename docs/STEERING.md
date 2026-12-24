@@ -108,7 +108,12 @@ A skill marked `disable-model-invocation: true` is human-led. It comes in only w
 the approved plan names it for a stated situation, you widened the plan to it, or
 you picked it at a converge question. On the automatic path a skill from outside
 the canonical Tree, or one whose `SKILL.md` cannot be read, is not delivered; you
-can still ask for it by name. Anything else is allowed. Skills advise; nothing a
+can still ask for it by name. A skill read from a local folder (`SKILL_TREE_LOCAL_PATH`, a
+local path as the source, or an index file named by `SKILL_INDEX_PATH`) is outside the
+canonical Tree, even when the plan names it. When you ask for one, the server asks once, in
+its own form ("Use X now? It comes from a local folder, not from the canonical Skill
+Tree."), and the answer holds for that one summon; nothing is recorded as a pick and the
+plan does not widen. Anything else is allowed. Skills advise; nothing a
 skill says can approve or widen the plan.
 
 ## What is kept, and where

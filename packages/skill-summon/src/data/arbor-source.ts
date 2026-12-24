@@ -618,14 +618,17 @@ export async function resolveArborForIndex(
     return null;
   };
 
+  // A local Tree folder's Arbor records describe that folder's own skills. They
+  // are never lent to the website's skills when the website's records do not
+  // load (#391); the folder is read here only when the corpus itself came from it.
   const steps: Array<() => Promise<ResolveArborResult | null>> =
     resolved.readPath === "local-tree"
       ? [readLocal, readCached]
       : resolved.readPath === "persisted-cache"
-        ? [readCached, readLocal]
+        ? [readCached]
         : resolved.readPath === "bundled-last-resort"
           ? []
-          : [readLive, readLocal, readCached];
+          : [readLive, readCached];
   for (const step of steps) {
     const result = await step();
     if (result) return result;

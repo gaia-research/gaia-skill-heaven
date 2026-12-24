@@ -83,6 +83,7 @@ export {
 export {
   attribution,
   askApproval,
+  askLocalSource,
   askPick,
   askWiden,
   MULTIPLEXER_ENV_VARS,

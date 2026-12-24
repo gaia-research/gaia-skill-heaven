@@ -38,15 +38,51 @@ export type TreeReadPath =
   | "explicit-source"
   | "in-memory";
 
-let committed: Promise<SkillIndex> | undefined;
+/** The last-resort index and where it was read from. `configured` is true only for a file the person named with SKILL_INDEX_PATH. */
+export type CommittedIndexRead = { index: SkillIndex; path: string; configured: boolean };
+
+let committed: Promise<CommittedIndexRead> | undefined;
 
 /**
  * Load the bundled last-resort retrieval index from the plugin package.
  * Cached for the process because the bundled snapshot is static.
  */
-export function loadCommittedIndex(): Promise<SkillIndex> {
+export async function loadCommittedIndex(): Promise<SkillIndex> {
+  return (await loadCommittedIndexRead()).index;
+}
+
+/** Same read as `loadCommittedIndex`, with the path it came from (#391). */
+export function loadCommittedIndexRead(): Promise<CommittedIndexRead> {
   committed ??= readCommittedIndex();
   return committed;
+}
+
+/**
+ * How a last-resort read is labelled. The plugin's own copy stays what it has
+ * always been; a file the person pointed SKILL_INDEX_PATH at is named as that
+ * file and is not the canonical Tree, whatever its own `source` field claims.
+ */
+export function describeCommittedIndex(
+  read: CommittedIndexRead,
+  treeBaseUrl: string,
+): Pick<ResolvedIndex, "source" | "sourceKind" | "canonicalTree" | "sourceNote"> {
+  if (read.configured) {
+    return {
+      source: read.path,
+      sourceKind: "unknown",
+      canonicalTree: false,
+      sourceNote: `Read from the index file named by SKILL_INDEX_PATH (${read.path}) as the last resort; it is not the canonical Skill Tree.`,
+    };
+  }
+  const canonical = isCanonicalTreeIndex(read.index, treeBaseUrl);
+  return {
+    source: read.index.source,
+    sourceKind: canonical ? "tree" : "unknown",
+    canonicalTree: canonical,
+    ...(canonical
+      ? { sourceNote: "Read from the copy of the Skill Tree catalog shipped with the plugin, because no fresher copy was available. It is canonical, and it may be out of date." }
+      : {}),
+  };
 }
 
 /** Test seam — drops the process-level cache. */
@@ -54,8 +90,9 @@ export function resetCommittedIndexCache(): void {
   committed = undefined;
 }
 
-async function readCommittedIndex(): Promise<SkillIndex> {
+async function readCommittedIndex(): Promise<CommittedIndexRead> {
   const attempted: string[] = [];
+  const configuredPath = process.env.SKILL_INDEX_PATH?.trim() || undefined;
   for (const candidate of candidatePaths()) {
     attempted.push(candidate);
     let raw: string;
@@ -73,7 +110,11 @@ async function readCommittedIndex(): Promise<SkillIndex> {
       );
     }
     assertSkillIndex(parsed);
-    return parsed;
+    return {
+      index: parsed,
+      path: candidate,
+      configured: configuredPath !== undefined && candidate === configuredPath,
+    };
   }
   throw new GaiaDataError(
     `Could not find the bundled last-resort retrieval index. Looked in:\n  ${attempted.join("\n  ")}\n` +
@@ -111,6 +152,8 @@ export type ResolvedIndex = {
   sourceKind?: "tree" | "fleet" | "local-tree" | "local-repo" | "unknown" | undefined;
   /** True only when the resolved index is a canon Gaia Tree corpus. */
   canonicalTree?: boolean | undefined;
+  /** Why this source was read, when that is not obvious from `source`: a local folder or file stands in for the website (#391). */
+  sourceNote?: string | undefined;
   /** Which read path supplied this index. */
   readPath?: TreeReadPath | undefined;
   /** Timestamp when a persisted-cache entry was written. */
@@ -223,7 +266,8 @@ export async function resolveLocalSourceIndex(
       source: local.source,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      canonicalTree: false,
+      sourceNote: `Read from the local Tree folder you named (${local.source}), not from the canonical Skill Tree at ${DEFAULT_SKILL_SOURCE}.`,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot,
     };
@@ -234,6 +278,7 @@ export async function resolveLocalSourceIndex(
     origin: "fetched",
     sourceKind: "local-repo",
     canonicalTree: false,
+    sourceNote: `Read from the local skill folder you named (${local.source}), not from the canonical Skill Tree.`,
     readPath: "explicit-source",
     localRepoRoot: local.localRepoRoot,
     localSkillPaths: local.localSkillPaths,
@@ -430,6 +475,7 @@ async function resolveDefaultTreeIndex(
         origin: "committed",
         sourceKind: "tree",
         canonicalTree: true,
+        sourceNote: `Read from the saved copy of the website's catalog (cached ${cached.cachedAt}) because the live catalog gave no answer. It is canonical, and it may be out of date.`,
         readPath: "persisted-cache",
         cachedAt: cached.cachedAt,
       };
@@ -439,14 +485,11 @@ async function resolveDefaultTreeIndex(
   }
 
   // (d) Bundled last-resort snapshot (explicitly labeled last-resort, never "the Tree").
-  const bundled = await loadCommittedIndex();
-  const canonicalBundled = isCanonicalTreeIndex(bundled, treeBaseUrl);
+  const bundled = await loadCommittedIndexRead();
   return {
-    index: bundled,
-    source: bundled.source,
+    index: bundled.index,
+    ...describeCommittedIndex(bundled, treeBaseUrl),
     origin: "committed",
-    sourceKind: canonicalBundled ? "tree" : "unknown",
-    canonicalTree: canonicalBundled,
     readPath: "bundled-last-resort",
   };
 }
@@ -465,10 +508,13 @@ export async function readLocalTreeStep(
     if (local.kind !== "local-tree") return undefined;
     return {
       index: local.index,
-      source: treeBaseUrl,
+      source: local.source,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      // The folder is the person's own copy. It is not the website's Tree and
+      // must not be labelled as it, nor treated as reviewed (#391).
+      canonicalTree: false,
+      sourceNote: `Read from the local Tree folder ${local.source} (SKILL_TREE_LOCAL_PATH) because the live catalog at ${treeBaseUrl} gave no answer; it is not the canonical Skill Tree.`,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot,
     };

@@ -23,9 +23,9 @@ import {
   type GaiaRegistrySource,
 } from "./data/source.js";
 import {
+  describeCommittedIndex,
   indexFromSnapshot,
-  isCanonicalTreeIndex,
-  loadCommittedIndex,
+  loadCommittedIndexRead,
   readLocalTreeStep,
   resolveIndex,
   resolveLocalSourceIndex,
@@ -236,14 +236,11 @@ export class GaiaService {
         this.#source instanceof InMemoryGaiaRegistrySource &&
         this.#fetchFn === undefined
       ) {
-        const committed = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed, treeBaseUrl);
+        const committed = await loadCommittedIndexRead();
         return this.#decorateInstallability({
-          index: committed,
-          source: committed.source,
+          index: committed.index,
+          ...describeCommittedIndex(committed, treeBaseUrl),
           origin: "committed",
-          sourceKind: canonicalBundled ? "tree" : "unknown",
-          canonicalTree: canonicalBundled,
           readPath: "bundled-last-resort",
         });
       }
@@ -465,8 +462,10 @@ export class GaiaService {
       const applied = await this.#installabilityAdapter.apply(unknown, {
         source: resolved.source,
         sourceKind:
+          // Tree evidence describes the website's catalog, not a person's
+          // local copy of it (#391).
           resolved.sourceKind === "local-tree"
-            ? "tree"
+            ? "unknown"
             : resolved.sourceKind === "local-repo"
               ? "fleet"
               : (resolved.sourceKind ?? "unknown"),

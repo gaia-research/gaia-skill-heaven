@@ -25477,12 +25477,30 @@ function isProcessLive3(pid) {
 var INDEX_RELATIVE_PATH = join4("plugins", "skill-heaven", "data", "skill-index.json");
 var DEFAULT_TREE_FETCH_TIMEOUT_MS = 4e3;
 var committed;
-function loadCommittedIndex() {
+function loadCommittedIndexRead() {
   committed ??= readCommittedIndex();
   return committed;
 }
+function describeCommittedIndex(read, treeBaseUrl) {
+  if (read.configured) {
+    return {
+      source: read.path,
+      sourceKind: "unknown",
+      canonicalTree: false,
+      sourceNote: `Read from the index file named by SKILL_INDEX_PATH (${read.path}) as the last resort; it is not the canonical Skill Tree.`
+    };
+  }
+  const canonical2 = isCanonicalTreeIndex(read.index, treeBaseUrl);
+  return {
+    source: read.index.source,
+    sourceKind: canonical2 ? "tree" : "unknown",
+    canonicalTree: canonical2,
+    ...canonical2 ? { sourceNote: "Read from the copy of the Skill Tree catalog shipped with the plugin, because no fresher copy was available. It is canonical, and it may be out of date." } : {}
+  };
+}
 async function readCommittedIndex() {
   const attempted = [];
+  const configuredPath = process.env.SKILL_INDEX_PATH?.trim() || void 0;
   for (const candidate of candidatePaths2()) {
     attempted.push(candidate);
     let raw;
@@ -25500,7 +25518,11 @@ async function readCommittedIndex() {
       );
     }
     assertSkillIndex(parsed);
-    return parsed;
+    return {
+      index: parsed,
+      path: candidate,
+      configured: configuredPath !== void 0 && candidate === configuredPath
+    };
   }
   throw new GaiaDataError(
     `Could not find the bundled last-resort retrieval index. Looked in:
@@ -25574,7 +25596,8 @@ async function resolveLocalSourceIndex(localPath2, now) {
       source: local.source,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      canonicalTree: false,
+      sourceNote: `Read from the local Tree folder you named (${local.source}), not from the canonical Skill Tree at ${DEFAULT_SKILL_SOURCE}.`,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot
     };
@@ -25585,6 +25608,7 @@ async function resolveLocalSourceIndex(localPath2, now) {
     origin: "fetched",
     sourceKind: "local-repo",
     canonicalTree: false,
+    sourceNote: `Read from the local skill folder you named (${local.source}), not from the canonical Skill Tree.`,
     readPath: "explicit-source",
     localRepoRoot: local.localRepoRoot,
     localSkillPaths: local.localSkillPaths,
@@ -25733,20 +25757,18 @@ async function resolveDefaultTreeIndex(options, environment, treeBaseUrl = resol
         origin: "committed",
         sourceKind: "tree",
         canonicalTree: true,
+        sourceNote: `Read from the saved copy of the website's catalog (cached ${cached4.cachedAt}) because the live catalog gave no answer. It is canonical, and it may be out of date.`,
         readPath: "persisted-cache",
         cachedAt: cached4.cachedAt
       };
     }
   } catch {
   }
-  const bundled = await loadCommittedIndex();
-  const canonicalBundled = isCanonicalTreeIndex(bundled, treeBaseUrl);
+  const bundled = await loadCommittedIndexRead();
   return {
-    index: bundled,
-    source: bundled.source,
+    index: bundled.index,
+    ...describeCommittedIndex(bundled, treeBaseUrl),
     origin: "committed",
-    sourceKind: canonicalBundled ? "tree" : "unknown",
-    canonicalTree: canonicalBundled,
     readPath: "bundled-last-resort"
   };
 }
@@ -25756,10 +25778,13 @@ async function readLocalTreeStep(localTreePath, treeBaseUrl, now = () => /* @__P
     if (local.kind !== "local-tree") return void 0;
     return {
       index: local.index,
-      source: treeBaseUrl,
+      source: local.source,
       origin: "committed",
       sourceKind: "local-tree",
-      canonicalTree: true,
+      // The folder is the person's own copy. It is not the website's Tree and
+      // must not be labelled as it, nor treated as reviewed (#391).
+      canonicalTree: false,
+      sourceNote: `Read from the local Tree folder ${local.source} (SKILL_TREE_LOCAL_PATH) because the live catalog at ${treeBaseUrl} gave no answer; it is not the canonical Skill Tree.`,
       readPath: "local-tree",
       localTreeRoot: local.treeRoot
     };
@@ -26245,7 +26270,7 @@ async function resolveArborForIndex(resolved, options = {}) {
     }
     return null;
   };
-  const steps = resolved.readPath === "local-tree" ? [readLocal, readCached] : resolved.readPath === "persisted-cache" ? [readCached, readLocal] : resolved.readPath === "bundled-last-resort" ? [] : [readLive, readLocal, readCached];
+  const steps = resolved.readPath === "local-tree" ? [readLocal, readCached] : resolved.readPath === "persisted-cache" ? [readCached] : resolved.readPath === "bundled-last-resort" ? [] : [readLive, readCached];
   for (const step of steps) {
     const result = await step();
     if (result) return result;
@@ -26504,14 +26529,11 @@ var GaiaService = class {
     const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
     if (this.#sourceUrl !== void 0 && !this.#legacySource && (sameSource(this.#sourceUrl, DEFAULT_SKILL_SOURCE) || sameSource(this.#sourceUrl, treeBaseUrl))) {
       if (this.#source instanceof InMemoryGaiaRegistrySource && this.#fetchFn === void 0) {
-        const committed2 = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed2, treeBaseUrl);
+        const committed2 = await loadCommittedIndexRead();
         return this.#decorateInstallability({
-          index: committed2,
-          source: committed2.source,
+          index: committed2.index,
+          ...describeCommittedIndex(committed2, treeBaseUrl),
           origin: "committed",
-          sourceKind: canonicalBundled ? "tree" : "unknown",
-          canonicalTree: canonicalBundled,
           readPath: "bundled-last-resort"
         });
       }
@@ -26682,7 +26704,11 @@ var GaiaService = class {
     try {
       const applied = await this.#installabilityAdapter.apply(unknown2, {
         source: resolved.source,
-        sourceKind: resolved.sourceKind === "local-tree" ? "tree" : resolved.sourceKind === "local-repo" ? "fleet" : resolved.sourceKind ?? "unknown"
+        sourceKind: (
+          // Tree evidence describes the website's catalog, not a person's
+          // local copy of it (#391).
+          resolved.sourceKind === "local-tree" ? "unknown" : resolved.sourceKind === "local-repo" ? "fleet" : resolved.sourceKind ?? "unknown"
+        )
       });
       return {
         ...resolved,
@@ -27400,6 +27426,9 @@ function evaluateUltraGate(input) {
     if (card.payloadUninspectable !== void 0) {
       return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
     }
+    if (card.externalUnreviewedSource === true && card.localSource === true) {
+      return { allowed: false, code: "external-source", local: true, reason: `${card.skillId} comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it.` };
+    }
     if (card.externalUnreviewedSource === true) {
       return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
     }
@@ -27480,6 +27509,7 @@ function resolveGateCard(params) {
       arbor: params.arbor
     }),
     ...externalUnreviewedSource ? { externalUnreviewedSource: true } : {},
+    ...externalUnreviewedSource && !/^https?:/iu.test(params.source.trim()) ? { localSource: true } : {},
     ...params.payloadUninspectable !== void 0 ? { payloadUninspectable: params.payloadUninspectable } : {}
   });
 }
@@ -27552,6 +27582,15 @@ function askWiden(elicit, kind, what, why, skill) {
     "Allow this?",
     { Allow: "allow", "Don't allow": "deny", "Change the plan": "change", Stop: "stop" },
     "Anything to add? (with Change the plan)"
+  );
+}
+function askLocalSource(elicit, skill) {
+  return ask2(
+    elicit,
+    `Use ${skill} now? It comes from a local folder, not from the canonical Skill Tree.`,
+    `Use ${skill}?`,
+    { Yes: "yes", No: "no" },
+    "Anything to add?"
   );
 }
 function askPick(elicit, skill) {
@@ -29237,6 +29276,7 @@ function renderSummonCard(skill, ranking) {
   }
   lines2.push(
     `  Source: ${displayField(skill.source ?? ranking.source)}`,
+    ...ranking.sourceNote ? [`  Source note: ${displayField(ranking.sourceNote)}`] : [],
     ranking.mode === "relevance-only" ? skill.origin === "fleet" ? "  Ranking: relevance only \u2014 flat fleet; no generic map or tree trust ordering" : ranking.readPath === "bundled-last-resort" ? "  Ranking: relevance only \u2014 bundled last-resort snapshot publishes no behavioural stamps" : "  Ranking: relevance only \u2014 the tree publishes no behavioural stamps" : `  Ranking: trust then relevance \u2014 ${displayField(ranking.trustFields.join(", "))}`
   );
   if (skill.retrieval) {
@@ -29272,7 +29312,7 @@ function renderSummonCard(skill, ranking) {
       )
     );
   }
-  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? "local Tree checkout \xB7 built" : ranking.readPath === "live-http" ? "live Tree \xB7 built" : "built";
+  const indexPrefix = ranking.readPath === "bundled-last-resort" ? "bundled last-resort snapshot (NOT live Tree) \xB7 built" : ranking.readPath === "persisted-cache" ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) \xB7 built` : ranking.readPath === "local-tree" ? "local Tree folder (not the canonical Tree) \xB7 built" : ranking.readPath === "live-http" ? "live Tree \xB7 built" : "built";
   const revisionNote = ranking.sourceRevision ? ` \xB7 revision ${displayField(ranking.sourceRevision)}` : "";
   lines2.push(
     `  Index: ${indexPrefix} ${displayField(ranking.indexGeneratedAt)}${indexAgeNote(ranking)}${revisionNote}`,
@@ -29696,7 +29736,7 @@ function disclose(resolved, decision, decisionMode) {
   const { index } = resolved;
   const floorNote = decision.floor === null ? "no calibrated relevance floor in this index \u2014 summon cannot yet decline on relevance" : decision.coverage !== null && decision.coverage !== void 0 ? `candidates below the calibrated floor (${decision.floor.toFixed(2)}) that also cover less than ${Math.round(decision.coverage * 100)}% of what the query could score are refused, not returned` : `candidates below the calibrated floor (${decision.floor.toFixed(2)}) are refused, not returned`;
   const installabilityNote = resolved.installability?.status === "applied" ? `Tree installability projection applied from ${resolved.installability.projectionIndexPath ?? "an unspecified path"}; only exact verified negatives can withhold.` : resolved.installability?.status === "unavailable" ? `Optional Tree installability projection unavailable; materializability is unknown and summon continued offline (${resolved.installability.warning ?? "source error"}).` : resolved.installability?.status === "not-applicable" ? "This source is outside the Tree installability scope; materializability is unknown and source routing remains authoritative." : "Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.";
-  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "the local canon Tree checkout" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
+  const corpusLabel = resolved.readPath === "bundled-last-resort" ? "the bundled last-resort snapshot (offline fallback; NOT the live canon Tree)" : resolved.readPath === "persisted-cache" ? `the persisted Tree cache (cached ${resolved.cachedAt ?? "unknown"})` : resolved.readPath === "local-tree" ? "a local Tree folder (not the canonical Skill Tree)" : resolved.readPath === "live-http" ? resolved.heldAfterFailedRefresh ? `an in-process copy of the live canon Tree read at ${resolved.heldAfterFailedRefresh.resolvedAt} (refreshing it failed at ${resolved.heldAfterFailedRefresh.refreshFailedAt}, so it may be out of date)` : "the live canon Tree" : "the committed retrieval index";
   const stampNote = resolved.readPath === "bundled-last-resort" ? "Bundled last-resort snapshot publishes no behavioural stamps, so no trust ordering is applied." : "The tree publishes no behavioural stamps, so no trust ordering is applied.";
   let disclosureText = `Ranked by BM25F over ${corpusLabel}; ${floorNote}. ${stampNote} ` + installabilityNote;
   if (decisionMode === "jev") {
@@ -29724,6 +29764,7 @@ function disclose(resolved, decision, decisionMode) {
     source: resolved.source,
     ...resolved.readPath !== void 0 ? { readPath: resolved.readPath } : {},
     ...resolved.canonicalTree !== void 0 ? { canonicalTree: resolved.canonicalTree } : {},
+    ...resolved.sourceNote !== void 0 ? { sourceNote: resolved.sourceNote } : {},
     ...resolved.index.sourceRevision !== void 0 ? { sourceRevision: resolved.index.sourceRevision } : {},
     ...resolved.cachedAt !== void 0 ? { cachedAt: resolved.cachedAt } : {},
     ...resolved.installability ? { installability: resolved.installability } : {},
@@ -29746,7 +29787,7 @@ function readPathLabel(readPath) {
     case "live-http":
       return "the live canon Tree";
     case "local-tree":
-      return "the local Tree checkout";
+      return "a local Tree folder";
     case "persisted-cache":
       return "the persisted Tree cache";
     case "bundled-last-resort":
@@ -34423,6 +34464,7 @@ var summonOutputSchema = external_exports.object({
       "in-memory"
     ]).optional(),
     canonicalTree: external_exports.boolean().optional(),
+    sourceNote: external_exports.string().optional(),
     sourceRevision: external_exports.string().optional(),
     cachedAt: external_exports.string().optional(),
     installability: external_exports.object({
@@ -34748,7 +34790,7 @@ function createSkillSummonMcpServer({
               };
             }
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
-              tx.refused = { skillId, reason: decision2.reason, code: decision2.code };
+              tx.refused = { skillId, reason: decision2.reason, code: decision2.code, ...decision2.local === true ? { local: true } : {} };
             }
             return { allow: false, reason: decision2.reason, ...isPrimary && candidate.fromPayload === true ? { terminal: true } : {} };
           };
@@ -34811,6 +34853,10 @@ function createSkillSummonMcpServer({
             const picked = await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() });
             if (picked.ok) attempt = await runGated(skillId);
           }
+        }
+        if (attempt.refused?.code === "external-source" && attempt.refused.local === true && !attempt.unreadable && attempt.outcome.summoned.length === 0 && surface === "any" && !resolveSummonRequestPath && effectiveElicit !== void 0) {
+          const form = await askLocalSource(effectiveElicit, attempt.refused.skillId);
+          if (form.answer === "yes") attempt = await runGated(attempt.refused.skillId);
         }
         const digest = liveAtStart === null && !attempt.gated ? null : attempt.unreadable ? UNREADABLE_DIGEST : ultraDigest(attempt.digestState);
         if (attempt.refused !== null && attempt.outcome.summoned.length === 0) {
@@ -34877,7 +34923,15 @@ function gateRefusalResult(refusal, digest, alternatives = []) {
     isError: true
   };
 }
+var loggedSourceNotes = /* @__PURE__ */ new Set();
+function logSourceNoteOnce(note) {
+  if (note === void 0 || loggedSourceNotes.has(note)) return;
+  loggedSourceNotes.add(note);
+  process.stderr.write(`skill-summon: ${note}
+`);
+}
 function toolResult(value, linkSkills = [], digest = null) {
+  logSourceNoteOnce(value.ranking.sourceNote);
   const payload = digest === null ? value : { ...value, digest };
   const content = [
     { type: "text", text: JSON.stringify(payload, null, 2) },

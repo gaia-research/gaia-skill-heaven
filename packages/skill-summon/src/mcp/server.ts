@@ -10,7 +10,7 @@ import {
   resolveGateCard,
   type GateRequestPath,
 } from "../ultra/gate.js";
-import { askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
+import { askLocalSource, askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
 import { appendUltra, appendUltraUnlocked, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
 import { registerCampaignTool } from "../ultra/tool.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
@@ -149,6 +149,7 @@ const summonOutputSchema = z.object({
       ])
       .optional(),
     canonicalTree: z.boolean().optional(),
+    sourceNote: z.string().optional(),
     sourceRevision: z.string().optional(),
     cachedAt: z.string().optional(),
     installability: z
@@ -526,7 +527,7 @@ export function createSkillSummonMcpServer({
             : undefined);
 
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
-        type Refusal = { skillId: string; reason: string; code: string };
+        type Refusal = { skillId: string; reason: string; code: string; local?: boolean };
         const runGated = async (confirmedSkillId: string | null) => {
           const tx: {
             state: UltraState | null;
@@ -570,7 +571,7 @@ export function createSkillSummonMcpServer({
             }
             // A copy already in the session is evaluated but never reported: nothing is delivered.
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
-              tx.refused = { skillId, reason: decision.reason, code: decision.code };
+              tx.refused = { skillId, reason: decision.reason, code: decision.code, ...(decision.local === true ? { local: true } : {}) };
             }
             return { allow: false, reason: decision.reason, ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}) };
           };
@@ -654,6 +655,21 @@ export function createSkillSummonMcpServer({
             const picked = await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() });
             if (picked.ok) attempt = await runGated(skillId);
           }
+        }
+        // A skill from a local folder is never summoned on the automatic path (#391). The person
+        // can still have it: the server asks once, in its own form, and the answer holds for this
+        // one summon. Nothing is recorded as a pick; the plan does not widen.
+        if (
+          attempt.refused?.code === "external-source" &&
+          attempt.refused.local === true &&
+          !attempt.unreadable &&
+          attempt.outcome.summoned.length === 0 &&
+          surface === "any" &&
+          !resolveSummonRequestPath &&
+          effectiveElicit !== undefined
+        ) {
+          const form = await askLocalSource(effectiveElicit, attempt.refused.skillId);
+          if (form.answer === "yes") attempt = await runGated(attempt.refused.skillId);
         }
         // No campaign at either read: the reply is a plain summon, with no digest.
         const digest = liveAtStart === null && !attempt.gated
@@ -751,11 +767,21 @@ function gateRefusalResult(
   };
 }
 
+/** Source notes already written to this server's log (stderr): each is written once per process (#391). */
+const loggedSourceNotes = new Set<string>();
+
+function logSourceNoteOnce(note: string | undefined): void {
+  if (note === undefined || loggedSourceNotes.has(note)) return;
+  loggedSourceNotes.add(note);
+  process.stderr.write(`skill-summon: ${note}\n`);
+}
+
 function toolResult(
   value: SummonOutcome,
   linkSkills: readonly NamedSkill[] = [],
   digest: string | null = null,
 ): CallToolResult {
+  logSourceNoteOnce(value.ranking.sourceNote);
   const payload = digest === null ? value : { ...value, digest };
   const content: ContentBlock[] = [
     { type: "text", text: JSON.stringify(payload, null, 2) },

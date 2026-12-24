@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -365,19 +365,24 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
 
     expect(outcome.ranking.readPath).toBe("local-tree");
-    expect(outcome.ranking.canonicalTree).toBe(true);
-    expect(outcome.arbor.corpus.canonical).toBe(true);
-    expect(outcome.arbor.identity.matchesCorpusRevision).toBe(true);
+    // #391: the folder is named as itself, is not the canonical Tree, and its
+    // Arbor records are declarations only: no content pin, no website label.
+    expect(outcome.ranking.canonicalTree).toBe(false);
+    expect(outcome.source).toBe(await realpath(localTreeDir));
+    expect(outcome.ranking.source).toBe(await realpath(localTreeDir));
+    expect(outcome.ranking.sourceNote).toContain("SKILL_TREE_LOCAL_PATH");
+    expect(outcome.ranking.sourceNote).toContain("not the canonical Skill Tree");
+    expect(outcome.arbor.corpus.canonical).toBe(false);
     expect(outcome.previewed[0]?.id).toBe(skillId);
-    expect(outcome.previewed[0]?.arbor.join).toBe("content-pinned");
-    expect(isExternalUnreviewedSource(localTreeDir, outcome.ranking.canonicalTree)).toBe(false);
+    expect(outcome.previewed[0]?.arbor.join).not.toBe("content-pinned");
+    expect(isExternalUnreviewedSource(outcome.ranking.source, outcome.ranking.canonicalTree)).toBe(true);
     expect(
       resolveGateCard({
         skillId,
         source: outcome.source,
         canonicalTree: outcome.ranking.canonicalTree,
       }).externalUnreviewedSource,
-    ).toBeUndefined();
+    ).toBe(true);
   });
 
   it("refuses fallback on non-default explicit source and marks non-Tree / local-repo sources non-canonical", async () => {
@@ -763,12 +768,10 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
       surface: "any",
     });
     expect(mismatchOutcome.ranking.readPath).toBe("live-http");
-    expect(mismatchOutcome.arbor.identity.commit).toBe(`sha256:${"1".repeat(64)}`);
-    expect(mismatchOutcome.arbor.identity.matchesCorpusRevision).toBe(false);
-    // Live index, local Arbor: neither carries a provenance commit the revision
-    // check could compare, so the disclosure names the two reads instead.
-    expect(mismatchOutcome.arbor.note).toContain(
-      "The retrieval corpus came from the live canon Tree but the Arbor publication from the local Tree checkout",
-    );
+    // #391: the folder's Arbor records describe the folder's own skills. When
+    // the website's records do not load, they are not lent to the website's
+    // skills in their place.
+    expect(mismatchOutcome.arbor.identity.commit).not.toBe(`sha256:${"1".repeat(64)}`);
+    expect(mismatchOutcome.arbor.note ?? "").not.toContain("local Tree checkout");
   });
 });

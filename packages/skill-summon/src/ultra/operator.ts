@@ -90,6 +90,16 @@ export function askWiden(elicit: ElicitationClient | undefined, kind: UltraWiden
   );
 }
 
+export function askLocalSource(elicit: ElicitationClient | undefined, skill: string) {
+  return ask(
+    elicit,
+    `Use ${skill} now? It comes from a local folder, not from the canonical Skill Tree.`,
+    `Use ${skill}?`,
+    { Yes: "yes", No: "no" } as const,
+    "Anything to add?",
+  );
+}
+
 export function askPick(elicit: ElicitationClient | undefined, skill: string) {
   return ask(
     elicit,

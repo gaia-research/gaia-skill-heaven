@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -131,7 +131,10 @@ describe("local skill sources & summon session persistence", () => {
 
     const preferred = await resolveIndex({ source: treeCheckout });
     expect(preferred.sourceKind).toBe("local-tree");
-    expect(preferred.canonicalTree).toBe(true);
+    // #391: a person's own folder is named as itself and is not the canonical Tree.
+    expect(preferred.canonicalTree).toBe(false);
+    expect(preferred.source).toBe(await realpath(treeCheckout));
+    expect(preferred.sourceNote).toContain("local Tree folder");
     expect(preferred.index.builder.version).toContain("skill-index-builder");
 
     // Remove arbor skill-index.json -> falls back cleanly to docs/graph/named/index.json in memory.
@@ -140,7 +143,7 @@ describe("local skill sources & summon session persistence", () => {
       source: pathToFileURL(treeCheckout).href,
     });
     expect(fallback.sourceKind).toBe("local-tree");
-    expect(fallback.canonicalTree).toBe(true);
+    expect(fallback.canonicalTree).toBe(false);
     expect(fallback.index.builder.version).toBe("local-tree-named");
     expect(fallback.index.docs.some((doc) => doc.invocation === undefined)).toBe(true);
   });
