@@ -48,7 +48,13 @@ describe("ladder-first door help", () => {
         const added = commands.kind !== "none" && !commands.absent[command];
         expect(line!.includes("needs the plugin"), line).toBe(!added);
         // …and where it does, at which rungs: `low` and `med` do not have them in claude-zero.
-        const rungs: Record<string, string> = { "claude-zero": "zero", "pi-zero": "zero|low|med" };
+        const rungs: Record<string, string> = {
+          "claude-zero": "zero",
+          "pi-zero": "zero|low|med",
+          "codex-zero": "zero",
+          "grok-zero": "zero",
+          "agy-zero": "zero --isolate-home",
+        };
         expect(/\(at --level ([^)]*)\)/.exec(line!)?.[1], line).toBe(added ? rungs[name] : undefined);
       }
       expect(result.out).toContain("Hell (high|xhigh|max)");

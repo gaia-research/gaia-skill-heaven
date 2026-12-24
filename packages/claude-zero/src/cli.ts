@@ -7,11 +7,11 @@
 // removes on success AND failure. `--print` shows the plan without spawning
 // claude (and without needing claude installed).
 
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, LEVEL_ALIASES, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { bundledPluginDir, HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, LEVEL_ALIASES, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
 import { LIVE_RUNGS, CURATED_DOOR_ABSENCE_NOTE, planLaunch } from "./launcher.js";
 import { CLI_PERMISSION_MODES } from "./permissions.js";
 import { CLAUDE_TOOL_FLAGS, resolveToolPolicy, TOOL_PRESETS, ToolPolicyError, type ToolPolicy } from "./tools.js";
@@ -168,8 +168,7 @@ export function statuslineCommand(bin: string, platform: NodeJS.Platform = proce
  * door package's business"). So this degrades to a doorless product-floor
  * rather than composing a --plugin-dir that points at nothing. */
 function doorPluginDir(): string | undefined {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugins", "skill-heaven");
-  return existsSync(dir) ? dir : undefined;
+  return bundledPluginDir(import.meta.url);
 }
 
 function helpText(): string {

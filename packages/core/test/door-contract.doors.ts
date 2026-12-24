@@ -21,6 +21,21 @@ export type SessionCommands =
       kind: "pi-extension";
       absent: Partial<Record<Surface, string>>;
     }
+  | {
+      /** The plugin folder is copied into the session's own profile, where the harness finds installed plugins (#375) */
+      kind: "session-copy";
+      absent: Partial<Record<Surface, string>>;
+      /** the copy's place inside the session dir; `$RANDOM` stands for 32 hex digits, new in each session */
+      to: string;
+      /** extra argv the zero rung needs before the door may copy it */
+      args: string[];
+      /** the files the harness reads the server from; each has to work */
+      mcpFiles: string[];
+      /** what the harness passes to that server from its own environment, as probed */
+      passes: "everything" | string[];
+      /** the config file that turns the plugin on, and a line it must keep, or null when none is needed */
+      enabledBy: { file: string; line: string } | null;
+    }
   | { kind: "none"; reason: string };
 
 export interface DoorSpec {
@@ -32,6 +47,8 @@ export interface DoorSpec {
   manifestEnv: string | null;
   /** manifest file basename inside the session dir */
   manifestFile: string | null;
+  /** what the door says on stderr at zero when /summon is not there (no plugin folder, or never), or why it is not checked */
+  saysNoSummon: RegExp | string;
   /** true when the door mounts the summon MCP itself and honours SKILL_HEAVEN_ZERO_CUTS */
   zeroCutEnv: boolean;
   /** extra argv the curated (`low`) rung needs beyond --skill (agy refuses without it) */
@@ -64,6 +81,8 @@ const noDoorSurface = (host: string): SessionCommands => ({
     "surfaces; whether a separately installed plugin loads there is not covered by this contract",
 });
 
+const NO_FOLDER = /\/summon is not in this session: there is no plugins\/skill-heaven folder/;
+
 const NO_STATUSLINE = "the door wires no statusline: its plan has no settings file or statusline hook for this host";
 
 const PI_ABSENT =
@@ -76,6 +95,7 @@ export const DOORS: DoorSpec[] = [
     harness: "claude",
     manifestEnv: "CLAUDE_ZERO_PROFILE",
     manifestFile: "profile.json",
+    saysNoSummon: "claude-zero has always added the plugin; without its folder it starts without a word (#143)",
     zeroCutEnv: true,
     commands: { kind: "claude-plugin", absent: {} },
     commandPrefix: "/skill-heaven:",
@@ -92,6 +112,7 @@ export const DOORS: DoorSpec[] = [
     harness: "pi",
     manifestEnv: "PI_ZERO_PROFILE",
     manifestFile: "pi-zero-profile.json",
+    saysNoSummon: "the prototype adapter has no /summon to lose; session-commands-mounted records that",
     zeroCutEnv: false,
     commands: { kind: "pi-extension", absent: { summon: PI_ABSENT, "skill-heaven": PI_ABSENT, "skill-ultra": PI_ABSENT } },
     commandPrefix: "/",
@@ -107,8 +128,17 @@ export const DOORS: DoorSpec[] = [
     harness: "codex",
     manifestEnv: null,
     manifestFile: null,
-    zeroCutEnv: false,
-    commands: noDoorSurface("Codex"),
+    saysNoSummon: NO_FOLDER,
+    zeroCutEnv: true,
+    commands: {
+      kind: "session-copy",
+      absent: {},
+      to: "codex/plugins/cache/skill-heaven-$RANDOM/skill-heaven/local",
+      args: [],
+      mcpFiles: [".codex.mcp.json"],
+      passes: ["SKILL_HEAVEN_ZERO_CUTS"], // its env_vars, and no others (#374)
+      enabledBy: { file: "codex/config.toml", line: '[plugins."skill-heaven@skill-heaven-$RANDOM"]\nenabled = true' },
+    },
     commandPrefix: "$skill-heaven:",
     noStatusline: NO_STATUSLINE,
     session: { env: "CODEX_HOME", args: "default" },
@@ -123,6 +153,7 @@ export const DOORS: DoorSpec[] = [
     harness: "hermes",
     manifestEnv: null,
     manifestFile: null,
+    saysNoSummon: /\/summon is not in this session: Hermes cannot load a plugin for one session/,
     zeroCutEnv: false,
     commands: noDoorSurface("Hermes"),
     commandPrefix: "/skill-heaven:",
@@ -139,8 +170,17 @@ export const DOORS: DoorSpec[] = [
     harness: "grok",
     manifestEnv: "GROK_ZERO_PROFILE",
     manifestFile: "grok-zero-profile.json",
-    zeroCutEnv: false,
-    commands: noDoorSurface("Grok"),
+    saysNoSummon: NO_FOLDER,
+    zeroCutEnv: true,
+    commands: {
+      kind: "session-copy",
+      absent: {},
+      to: "grok/plugins/skill-heaven",
+      args: [],
+      mcpFiles: [".mcp.json"],
+      passes: "everything", // and it leaves the `${user_config.zero_cuts}` placeholder as it is (#374)
+      enabledBy: { file: "grok/config.toml", line: '[plugins]\nenabled = ["skill-heaven"]' },
+    },
     commandPrefix: "/",
     noStatusline: null,
     // no standing dose: it has not been measured for Grok
@@ -156,9 +196,18 @@ export const DOORS: DoorSpec[] = [
     harness: "agy",
     manifestEnv: null,
     manifestFile: null,
-    zeroCutEnv: false,
+    saysNoSummon: NO_FOLDER,
+    zeroCutEnv: true,
     lowArgs: ["--isolate-home"],
-    commands: noDoorSurface("Antigravity"),
+    commands: {
+      kind: "session-copy",
+      absent: {},
+      to: ".gemini/config/plugins/skill-heaven",
+      args: ["--isolate-home"],
+      mcpFiles: ["mcp_config.json", "mcp.json"], // which one depends on a flag inside agy 1.5.2
+      passes: [], // not known without a login, so nothing is relied on
+      enabledBy: null,
+    },
     commandPrefix: "/skill-heaven:",
     noStatusline: NO_STATUSLINE,
     // without --isolate-home the harness is never pointed at the session dir

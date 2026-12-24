@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
 import { LIVE_RUNGS, planLaunch, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
@@ -57,6 +57,7 @@ function helpText(): string {
     "Usage: hermes-zero [--level <level>] [options] [-- <hermes args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
+    ...summonHelp(LIVE_RUNGS),
     ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
@@ -103,6 +104,13 @@ function* steps(argv: string[]): Steps<number> {
       `hermes-zero: unknown --posture "${posture}" — not a posture core knows at all. Known: ${POSTURES.join(", ")}.\n`,
     );
     return 2;
+  }
+
+  if (posture === "product-floor") {
+    process.stderr.write(
+      "hermes-zero: /summon is not in this session: Hermes cannot load a plugin for one session, and this rung turns installed ones off. " +
+        "With the Skill Heaven plugin installed in Hermes, use plain `hermes` or --level native.\n",
+    );
   }
 
   if (args.print) {
