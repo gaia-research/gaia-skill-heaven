@@ -67,7 +67,34 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-23, GitHub `main` @ `a1cc0c6` (0.1.6, after #365 merged)
+## Receipt — 2026-12-24, GitHub `main` @ `ac478de` (0.1.7, after #381 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `ac478deeaea20d62c6cd6c8bd6a2397524f12341` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.7 · MCP bundle sha256 `94e60192…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 81 listed under the 0.1.4 receipt below. The limits noted for 0.1.5 apply here
+too: this login had no enabled plugins and no permission mode of its own.
+
+**Update from 0.1.6,** same day, in a throwaway config: with both plugins installed from
+`a1cc0c6`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.7 and console 0.1.6. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker.
+
+**Other harnesses,** from the same commit, with a local stand-in for the model: real Pi 1.10.0,
+Codex 0.179.0 and Grok 1.0.116 sent the text of all five typed commands, Pi also in print and JSON
+mode (#371). On each, `SKILL_HEAVEN_ZERO_CUTS=all` made the server refuse a summon, and without the
+variable it answered (#374). These are not part of the 81. Hermes ignores that variable (#377).
+
+Native macOS and Windows passed on `58e1990`, whose files equal those of the tested commit.
+
+## Receipt — 2026-12-23, GitHub `main` @ `a1cc0c6` (previous release, 0.1.6, after #365 merged)
 
 | | |
 | --- | --- |
@@ -94,7 +121,7 @@ not part of the 81.
 
 Native macOS and Windows passed on `e6a452b`, whose files equal those of the tested commit.
 
-## Receipt — 2026-12-23, GitHub `main` @ `48f9cd7` (previous release, 0.1.5, after #354 merged)
+## Receipt — 2026-12-23, GitHub `main` @ `48f9cd7` (0.1.5, after #354 merged)
 
 | | |
 | --- | --- |
