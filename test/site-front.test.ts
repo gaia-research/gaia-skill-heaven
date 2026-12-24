@@ -291,13 +291,15 @@ describe("the cut", () => {
   it("keeps the picture calm, however fast the input: one impact frame a second, and no change of light within 0.6 s", () => {
     expect(stage.CUT.impact).toBe(0.046);
     const back: [Surface, Rung][] = [["hell", "high"], ["heaven", "low"]];
-    for (const order of [back, [["hell", "max"], ["zero", "zero"]] as typeof back, [["hell", "high"], ["ultra", "ultra"], ["zero", "zero"], ["heaven", "med"]] as typeof back]) {
+    for (const order of [back, [["hell", "max"], ["zero", "zero"]] as typeof back, [["zero", "zero"], ["heaven", "low"]] as typeof back, [["hell", "high"], ["ultra", "ultra"], ["zero", "zero"], ["heaven", "med"]] as typeof back]) {
       for (const every of [0.02, 0.05, 0.1, 0.17, 0.25, 0.33, 0.4, 0.5, 0.7]) {
         const { blows } = hammer(order, every, 8);
         // asked faster than she winds up, the same blow only turns; the rest of the time she keeps cutting
         if (every > 0.12) expect(blows.length, `every ${every}`).toBeGreaterThan(5);
         const hard = blows.filter((b) => !b.soft).map((b) => b.at);
         hard.forEach((t, i) => i && expect(t - hard[i - 1]!, `impact frames, every ${every}`).toBeGreaterThanOrEqual(1));
+        // she changes her place in the picture with each: three times a second at the very most, also between two dark worlds
+        blows.forEach((b, i) => i > 2 && expect(b.at - blows[i - 3]!.at, `blows, every ${every}`).toBeGreaterThan(1));
         let light: Surface = "heaven";
         let last = -9;
         for (const b of blows) {

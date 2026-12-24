@@ -26,6 +26,8 @@ export const CUT = {
   settle: 0.9,
   /** no two impact frames closer than this, however fast the input */
   calm: 1,
+  /** a blow is read for this long before the next one winds up */
+  read: 0.36,
   /** nor two changes between a dark world and Hell's white: three flashes a second are the limit for everybody's safety */
   apart: 0.6,
   /** filmed moves, when a visitor asks for a state: seconds to the blow and after it */
@@ -669,7 +671,7 @@ export class Stage {
       this.glass.go(surface, rung)
       return
     }
-    if (t && this.time - t.struck < 0.2) {
+    if (t && this.time - t.struck < CUT.read) {
       this.queued = { surface, rung, how }
       return
     }
@@ -966,7 +968,7 @@ export class Stage {
       else t.at = now - t.wind + 1e-3
     }
     if (t && t.struck >= 0 && !this.shot) {
-      if (this.queued && now - t.struck >= 0.2) {
+      if (this.queued && now - t.struck >= CUT.read) {
         const q = this.queued
         this.queued = null
         this.turn = null
@@ -1456,9 +1458,10 @@ export class Stage {
 
     this.parting(struck, opening, open)
     this.figure(to.scene, struck, box, W.invert)
-    // the streak of her blade begins where the inked frame ends: nobody could see it inside
-    const drawn = struck - (t?.soft ? 0 : CUT.impact)
-    if (t && struck >= 0 && drawn >= 0 && drawn < STREAK.gone && !t.film) this.slash(t, drawn, W.glass[2])
+    // the streak of her blade begins where the inked frame ends: nobody could see it inside.
+    // It is as bright as that frame, so it comes no more often: a hurried blow goes without both.
+    const drawn = struck - CUT.impact
+    if (t && struck >= 0 && !t.soft && drawn >= 0 && drawn < STREAK.gone && !t.film) this.slash(t, drawn, W.glass[2])
   }
 
   /** The cut opens one world through the other. */

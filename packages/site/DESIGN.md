@@ -100,7 +100,8 @@ WebGL2 without a scene library (`src/front/stage/`).
 - **The cut.** One blow: 120 ms of breath, one inked frame of 46 ms, a slit, and
   the old world parts along the blade's own line over 0.72 s. Hell opens
   outward, Heaven and Zero lock shut over her in 0.38 s, Ultra crosses two blades.
-  The streak of the blade starts where the inked frame ends, or nobody sees it. The type flips as
+  The streak of the blade starts where the inked frame ends, or nobody sees it, and
+  comes no more often than that frame. The type flips as
   the edge passes it. **Never two inked frames within a second**, however fast
   somebody presses.
 - **At rest she lives.** The painting itself moves: a small map says which way
