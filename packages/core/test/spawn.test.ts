@@ -98,6 +98,12 @@ describe("harnessInvocation", () => {
     expect(error?.code).toBe("ENOENT");
   });
 
+  it("looks in absolute PATH folders only", () => {
+    const files = ["claude.exe", ".\\claude.exe", "bin\\claude.exe", `${DIR}\\claude.exe`];
+    expect(harnessInvocation("claude", [], host(files, "", { Path: `;.;bin;"${DIR}"` })).command).toBe(files[3]);
+    expect(() => harnessInvocation("claude", [], host(files, "", { Path: ";.;bin" }))).toThrow("ENOENT");
+  });
+
   it("refuses a batch file it cannot see through, naming the file and the way out", () => {
     expect(() => harnessInvocation("claude", [], host([SHIM], "@echo off\r\nclaude-real %*\r\n"))).toThrow(
       /C:\\npm global\\claude\.cmd is a batch file.*could not be determined.*Install claude with/,

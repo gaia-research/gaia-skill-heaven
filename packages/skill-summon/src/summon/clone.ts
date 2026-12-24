@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
-import { access, mkdir, rm, stat } from "node:fs/promises";
+import { access, mkdir, mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -85,12 +86,18 @@ export async function resolveRemoteCommit(
   const refs = branch
     ? [`refs/heads/${branch}`, `refs/tags/${branch}^{}`, `refs/tags/${branch}`]
     : ["HEAD"];
-  const output = await gitOutput([
-    "ls-remote",
-    "--exit-code",
-    repoUrl,
-    ...refs,
-  ]);
+  // git reads the settings of the repository it is run in. This is a question about a
+  // remote, so it is asked from an empty folder, not from the person's project.
+  const empty = await realpath(await mkdtemp(path.join(tmpdir(), "skill-summon-git-")));
+  let output: string;
+  try {
+    output = await gitOutput(["ls-remote", "--exit-code", repoUrl, ...refs], empty, {
+      GIT_CEILING_DIRECTORIES: path.dirname(empty),
+      GIT_DIR: undefined,
+    });
+  } finally {
+    await rm(empty, { recursive: true, force: true }).catch(() => {});
+  }
   const lines = output.split("\n").filter(Boolean);
   const preferred = branch
     ? (lines.find((line) => line.endsWith(`refs/heads/${branch}`)) ??
@@ -165,12 +172,13 @@ async function runGit(args: string[], cwd?: string): Promise<void> {
   await gitOutput(args, cwd);
 }
 
-async function gitOutput(args: string[], cwd?: string): Promise<string> {
+async function gitOutput(args: string[], cwd?: string, env?: NodeJS.ProcessEnv): Promise<string> {
   try {
     // Summoned bytes are content-pinned, so a checkout must be the committed
     // bytes on every OS: Git for Windows would otherwise write CRLF (#41).
     const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
+      env: { ...process.env, ...env },
       timeout: GIT_TIMEOUT_MS,
     });
     return stdout.trim();

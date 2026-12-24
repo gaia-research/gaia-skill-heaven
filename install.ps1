@@ -107,13 +107,22 @@ to override:
 "@
 }
 
+# Runs a program from PATH. A .cmd goes through cmd.exe, which would otherwise look for the node it
+# names in the current folder first.
+function Invoke-FromPath {
+  $previous = $env:NoDefaultCurrentDirectoryInExePath
+  $env:NoDefaultCurrentDirectoryInExePath = '1'
+  $rest = @($args | Select-Object -Skip 1)
+  try { & $args[0] @rest } finally { $env:NoDefaultCurrentDirectoryInExePath = $previous }
+}
+
 function Test-ClaudeWorking {
   if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     return $false
   }
   try {
     $ErrorActionPreference = 'Continue'
-    $null = claude --version 2>$null
+    $null = Invoke-FromPath claude --version 2>$null
     return ($LASTEXITCODE -eq 0)
   } catch {
     return $false
@@ -124,7 +133,7 @@ function Plugin-Is-Installed {
   if (-not (Test-ClaudeWorking)) { return $false }
   try {
     $ErrorActionPreference = 'Continue'
-    $pluginJson = claude plugin list --json 2>$null
+    $pluginJson = Invoke-FromPath claude plugin list --json 2>$null
     if (-not $pluginJson) { return $false }
     $plugins = @(($pluginJson -join "`n") | ConvertFrom-Json)
     return @($plugins | Where-Object { $_ -and $_.id -eq $PLUGIN_ID }).Count -gt 0
@@ -137,7 +146,7 @@ function Marketplace-Is-Configured {
   if (-not (Test-ClaudeWorking)) { return $false }
   try {
     $ErrorActionPreference = 'Continue'
-    $marketplaces = claude plugin marketplace list 2>$null
+    $marketplaces = Invoke-FromPath claude plugin marketplace list 2>$null
     if (-not $marketplaces) { return $false }
     return (($marketplaces -join "`n") -match [regex]::Escape($MARKETPLACE))
   } catch {
@@ -179,7 +188,7 @@ function Uninstall-All {
   if (Test-Path $PLUGIN_MANAGED) {
     if (Test-ClaudeWorking) {
       Say-Message "Removing Claude plugin $PLUGIN_ID ..."
-      try { claude plugin uninstall $PLUGIN_ID } catch {}
+      try { Invoke-FromPath claude plugin uninstall $PLUGIN_ID } catch {}
     } elseif (Get-Command claude -ErrorAction SilentlyContinue) {
       Say-Message "Claude Code binary is present but execution failed (--version error)."
       Say-Message "Skipping automated plugin uninstall. Remove it manually once Claude is fixed:"
@@ -193,7 +202,7 @@ function Uninstall-All {
   if (Test-Path $MARKETPLACE_MANAGED) {
     if (Test-ClaudeWorking) {
       Say-Message "Removing Claude marketplace $MARKETPLACE ..."
-      try { claude plugin marketplace remove $MARKETPLACE } catch {}
+      try { Invoke-FromPath claude plugin marketplace remove $MARKETPLACE } catch {}
     } elseif (Get-Command claude -ErrorAction SilentlyContinue) {
       Say-Message "Claude Code binary is present but execution failed (--version error)."
       Say-Message "Skipping automated marketplace removal. Remove it manually once Claude is fixed:"
@@ -335,13 +344,22 @@ $ROOT = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvoca
 $PLUGIN_ID = "skill-heaven@gaia-skill-heaven"
 $MARKETPLACE = "gaia-skill-heaven"
 
+# Runs a program from PATH. A .cmd goes through cmd.exe, which would otherwise look for the node it
+# names in the current folder first.
+function Invoke-FromPath {
+  $previous = $env:NoDefaultCurrentDirectoryInExePath
+  $env:NoDefaultCurrentDirectoryInExePath = '1'
+  $rest = @($args | Select-Object -Skip 1)
+  try { & $args[0] @rest } finally { $env:NoDefaultCurrentDirectoryInExePath = $previous }
+}
+
 function Test-ClaudeWorking {
   if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
     return $false
   }
   try {
     $ErrorActionPreference = 'Continue'
-    $null = claude --version 2>$null
+    $null = Invoke-FromPath claude --version 2>$null
     return ($LASTEXITCODE -eq 0)
   } catch {
     return $false
@@ -377,7 +395,7 @@ $pluginManaged = Join-Path $ROOT ".claude-plugin-managed"
 if (Test-Path $pluginManaged) {
   if (Test-ClaudeWorking) {
     Write-Host "Removing Claude plugin $PLUGIN_ID ..."
-    try { claude plugin uninstall $PLUGIN_ID } catch {}
+    try { Invoke-FromPath claude plugin uninstall $PLUGIN_ID } catch {}
   } elseif (Get-Command claude -ErrorAction SilentlyContinue) {
     Write-Warning "Claude Code binary is present but execution failed; skipping plugin uninstall."
   } else {
@@ -389,7 +407,7 @@ $marketplaceManaged = Join-Path $ROOT ".claude-marketplace-managed"
 if (Test-Path $marketplaceManaged) {
   if (Test-ClaudeWorking) {
     Write-Host "Removing Claude marketplace $MARKETPLACE ..."
-    try { claude plugin marketplace remove $MARKETPLACE } catch {}
+    try { Invoke-FromPath claude plugin marketplace remove $MARKETPLACE } catch {}
   } elseif (Get-Command claude -ErrorAction SilentlyContinue) {
     Write-Warning "Claude Code binary is present but execution failed; skipping marketplace removal."
   } else {
@@ -468,20 +486,20 @@ Write-Host "Removed the doors and installer-managed Claude plugin state."
     # stays in place, stale. Ownership markers are written only on success.
     $pluginFailed = $false
     if (Marketplace-Is-Configured) {
-      claude plugin marketplace update $MARKETPLACE
+      Invoke-FromPath claude plugin marketplace update $MARKETPLACE
       if ($LASTEXITCODE -ne 0) { $pluginFailed = $true }
     } else {
-      claude plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git
+      Invoke-FromPath claude plugin marketplace add https://github.com/gaia-research/gaia-skill-heaven.git
       if ($LASTEXITCODE -eq 0) {
         New-Item -ItemType File -Force -Path (Join-Path $INSTALL_HOME ".claude-marketplace-managed") | Out-Null
       } else { $pluginFailed = $true }
     }
 
     if (Plugin-Is-Installed) {
-      claude plugin update $PLUGIN_ID
+      Invoke-FromPath claude plugin update $PLUGIN_ID
       if ($LASTEXITCODE -ne 0) { $pluginFailed = $true }
     } else {
-      claude plugin install --scope user $PLUGIN_ID
+      Invoke-FromPath claude plugin install --scope user $PLUGIN_ID
       if ($LASTEXITCODE -eq 0) {
         New-Item -ItemType File -Force -Path (Join-Path $INSTALL_HOME ".claude-plugin-managed") | Out-Null
       } else { $pluginFailed = $true }
@@ -521,7 +539,7 @@ Write-Host "Removed the doors and installer-managed Claude plugin state."
     if (Get-Command $harness -ErrorAction SilentlyContinue) {
       try {
         $ErrorActionPreference = 'Continue'
-        $null = & $harness --version 2>$null
+        $null = Invoke-FromPath $harness --version 2>$null
         $harnessExit = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($harnessExit -eq 0) {
