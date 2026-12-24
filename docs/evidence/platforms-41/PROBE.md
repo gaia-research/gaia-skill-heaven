@@ -220,7 +220,8 @@ itself would pass 260, Node cannot make it: the launcher stops with `ENOENT ... 
 `scripts/compat-launchers.mjs` starts each launcher at `zero`, types `/summon review code changes` (`$skill-heaven:summon`
 in Codex, `/skill-heaven:summon` in Claude Code) and lets the stand-in model call the summon tool. The skill comes from
 a catalog and a git repository on that machine. A run passes when the command's text is in the request, the summoned
-`SKILL.md` can be read while the session runs, the program exits 0 and no session dir is left. With
+`SKILL.md` can be read while the session runs, the program exits 0 and the launcher leaves no session
+dir (the summon server's own temporary folder is not checked). With
 `SKILL_HEAVEN_ZERO_CUTS=all` the server must refuse instead.
 
 | Launcher, program | Summon, plain user folder | Summon, folder `José 日本 …` | The cut `all` refuses |
@@ -237,13 +238,14 @@ all three launchers.
 
 **Status line of `grok-zero`** in a pseudo console: from `0 skills` to `1 skill` after a summon, and it stayed at `0 skills`
 under the cut (4 of 4). In 3 of 12 summons it still said `0 skills` 25 s later. After the fix it changed in 12 of
-12, see [its record](../../../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24).
+12, none of them late, so the 5-second refresh was not seen correcting a row on Windows. See [its record](../../../packages/grok-zero/PROBE.md#status-line-on-windows-41-2026-12-24).
 
 **Grok's first start is slow there.** With a new, empty `GROK_HOME` and without our launcher, Grok sent its first model request after 33 s
 and 24 s; the next starts with the same home took 0.4 s. `grok-zero` makes a new home for every session, so it waited 26 to 37 s each
 time. On Linux a new home took 0.1 s. Why was not read, and a normal Windows PC was not tried.
 
-**Kept:** the Windows and macOS job of `harness-compat.yml` runs `scripts/compat-launchers.mjs`. It took 65 s on Windows.
+**Kept:** the Windows and macOS job of `harness-compat.yml` runs `scripts/compat-launchers.mjs`. Its first run passed on
+both (about 64 s on Windows, 17 s on macOS), so there is one such run on macOS.
 
 **Not covered:** Pi, Hermes and Antigravity through their launchers with a real summon on Windows, the interactive
 interfaces of Codex and Claude Code, a signed-in session, a real model.

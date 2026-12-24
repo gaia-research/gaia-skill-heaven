@@ -244,8 +244,9 @@ and is newer than the 0.146.0 WP14 probe. It needs its own probe before any disa
 
 The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
 for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
-only this door's `--print` composition and a launch against a stub harness were exercised:
-no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+this door's `--print` composition and a launch against a stub harness were exercised. On 2026-12-24
+one summon through the launcher was added with the real program and a stand-in model: no login, no
+real model. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
 
 ## The plugin at `zero` (#375, 2026-12-24)
 

@@ -325,12 +325,15 @@ went from `0 skills` to `1 skill`. In the other 3 it stayed at `0 skills` for th
 the finished summon in Grok's record, and the row said `1 skill` after the next message. Grok's guide says that it does not run
 the script while the session is idle, so the last run of the turn probably came before the record was written. That is an
 inference. It was not seen on Linux (10 of 10 correct). On Windows the block now also sets Grok's `refresh_interval = 5`: 12 of 12.
+In those 12 runs the row was already right within a second, so none of them shows the timer correcting a late row. On Linux, real
+Grok with this setting ran the script every 5 s while idle, and not at all without it.
 
 ## Windows and macOS (#41, 2026-12-23)
 
 Apart from the status line, the harness findings above were not re-run on Windows or macOS as part of
-#41 and hold only for the hosts and versions they name. For the rest, only this door's `--print`
-composition and a launch against a stub harness were exercised there: no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+#41 and hold only for the hosts and versions they name. For the rest, this door's `--print`
+composition and a launch against a stub harness were exercised there, and on 2026-12-24 one summon
+through the launcher with real Grok and a stand-in model. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
 
 ## The plugin at `zero` (#375, 2026-12-24)
 
