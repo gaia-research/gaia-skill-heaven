@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 07:20 UTC · `main` = `b04d770` (release 0.1.8 and its receipt)
+Checkpoint: 2026-12-24 08:05 UTC · `main` = `3a6ce4e` (release 0.1.9)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -80,23 +80,23 @@ Website, not ours to change: the Start page gives Hermes and Codex users a bare 
 
 #371, #374: closed by their merges.
 
-**0.1.8 is released** (#387, `b969387`): a security fix for Windows. Acceptance on public `main` 81/81, update from 0.1.7 checked,
-real Pi, Codex and Grok pass. The owner has the text for a private advisory. Its receipt is merged (#388).
+**0.1.9 is released** (#392, `3a6ce4e`): #383 with #382, and #390. Acceptance on public `main` 82/82, update from 0.1.8 checked,
+real Pi, Codex and Grok pass. #375, #378, #379, #389 closed with receipts. #394: its receipt (`83929f9`), in CI.
+0.1.8 (#387) and 0.1.9 (#390) are security fixes for Windows. The owner has the private advisory texts.
+#331 (website) was merged to `main` outside this campaign.
 
-For 0.1.9, in this order:
-- #390 (`62e1cd0`, `/home/user/wt/sec`): same kind of fix for the Hermes console and the installer, plus #389. CI green; in review.
-- #383 (`4707d95`, `/home/user/wt/rel016`): now holds #382 (#375), #378, #379 and 0.1.8. Final review running; one macOS job left. Close #382 as contained after the merge.
-- #386 (#41, Windows), `/home/user/wt/win`: approved at `1db1d85`; being joined on top of #383, merge not committed yet.
-Version bump: see the changes in #387.
-
-#385 and #391 (true source name), `/home/user/wt/tree`, `cb0b953`: two small points left, then review; PR after #383 is on `main`. Removing the pair is an owner decision; so is any objection to the change in #391.
-The branch `tmp/41-windows-check` holds nothing; deleting it was refused, so the owner has to.
+For 0.1.10:
+- #386 (#41, Windows), `/home/user/wt/win`: approved at `a07d43e`. Runs with the real programs on Windows in work, then merge `main` in.
+- #385 and #391 (true source name), `/home/user/wt/tree`, `12d07cf`: in review, no PR yet. Then merge `main` in and open the PR.
+  Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391).
+Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
+The branch `tmp/41-windows-check` may still be used for Windows runs; deleting it is up to the owner.
 
 Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
 
 Follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
 
-Next: the above, release 0.1.9, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
+Next: the above, release 0.1.10, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
