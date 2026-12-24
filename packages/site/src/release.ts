@@ -22,7 +22,7 @@ const REPO = 'https://github.com/gaia-research/gaia-skill-heaven';
 export const RELEASE = {
   status: 'LIVE',
   /** `plugins/skill-heaven/plugin.json` — read back from a clean install. */
-  pluginVersion: '0.1.7',
+  pluginVersion: '0.1.8',
   updated: '2026-12-24',
   links: {
     program: `${REPO}/issues/116`,
@@ -181,12 +181,12 @@ export const NOT_CLAIMED: readonly NotClaimed[] = [
  *  `node scripts/release-acceptance.mjs`; do not edit by hand. */
 export const RECEIPT = {
   /** GitHub `main` at the time of the run — the commit that was installed. */
-  commit: 'ac478deeaea20d62c6cd6c8bd6a2397524f12341',
+  commit: 'b96938766bf72e195b06a58572f876d31ba78d58',
   date: '2026-12-24',
   claude: '2.1.357',
   node: 'v22.24.0',
   platform: 'Linux (linux x64)',
-  pluginVersion: '0.1.7',
+  pluginVersion: '0.1.8',
   liveModel: 'claude-sonnet-5-6',
   passed: 81,
   total: 81,
@@ -195,7 +195,7 @@ export const RECEIPT = {
       title: 'Fresh install',
       items: [
         'The public installer ran into a throwaway home and config directory, and registered the Claude plugin.',
-        'skill-heaven 0.1.7 is listed and enabled, installed into the throwaway config directory.',
+        'skill-heaven 0.1.8 is listed and enabled, installed into the throwaway config directory.',
         'Five commands, five skills, exactly one MCP server (skill-summon).',
         'Installed bytes equal the repository at the tested commit.',
         'The MCP bundle is current: two consecutive rebuilds from source changed nothing.',
