@@ -52,6 +52,7 @@ import {
   ensureCachedRepo,
   resolveRemoteCommit,
 } from "./clone.js";
+import { withoutLogin } from "./git-login.js";
 import { parseGithubUrl } from "./giturl.js";
 import { materializeSkillDir } from "./materialize.js";
 import { PayloadCache } from "./payload-cache.js";
@@ -1532,7 +1533,7 @@ async function runSingleSkillFlow(
         ok: false,
         installed: [],
         suites: [],
-        reason: `Could not resolve ${repoUrl}: ${errorMessage(error)}`,
+        reason: `Could not resolve ${withoutLogin(repoUrl)}: ${errorMessage(error)}`,
       };
     }
   }
@@ -1584,7 +1585,7 @@ async function runSingleSkillFlow(
           ok: false,
           installed: [],
           suites: [],
-          reason: `Could not clone ${repoUrl}: ${errorMessage(error)}`,
+          reason: `Could not clone ${withoutLogin(repoUrl)}: ${errorMessage(error)}`,
         };
       }
       try {

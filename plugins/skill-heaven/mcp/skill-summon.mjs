@@ -20068,15 +20068,15 @@ var makeIssue = (params) => {
       message: issueData.message
     };
   }
-  let errorMessage8 = "";
+  let errorMessage7 = "";
   const maps = errorMaps.filter((m) => !!m).slice().reverse();
   for (const map of maps) {
-    errorMessage8 = map(fullIssue, { data, defaultError: errorMessage8 }).message;
+    errorMessage7 = map(fullIssue, { data, defaultError: errorMessage7 }).message;
   }
   return {
     ...issueData,
     path: fullPath,
-    message: errorMessage8
+    message: errorMessage7
   };
 };
 var EMPTY_PATH = [];
@@ -23776,12 +23776,62 @@ import { tmpdir as tmpdir3 } from "node:os";
 import path5 from "node:path";
 
 // packages/skill-summon/src/summon/clone.ts
-import { execFile } from "node:child_process";
+import { execFile as execFile2 } from "node:child_process";
 import { constants as constants6 } from "node:fs";
 import { access, mkdir as mkdir4, mkdtemp as mkdtemp2, realpath as realpath3, rm as rm4, stat } from "node:fs/promises";
 import { tmpdir as tmpdir2 } from "node:os";
 import path4 from "node:path";
+import { promisify as promisify2 } from "node:util";
+
+// packages/skill-summon/src/summon/git-login.ts
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+var execFileAsync = promisify(execFile);
+var REMOTE_COMMANDS = /* @__PURE__ */ new Set(["ls-remote", "clone", "fetch", "pull"]);
+async function withoutAsking(git, args, env, cwd) {
+  if (!REMOTE_COMMANDS.has(args[0] ?? "")) return env;
+  const added = { LANGUAGE: "C" };
+  const unlessSet = (name, value) => {
+    if (process.env[name] === void 0) added[name] = value;
+  };
+  unlessSet("GIT_TERMINAL_PROMPT", "0");
+  unlessSet("GIT_ASKPASS", "");
+  unlessSet("GCM_INTERACTIVE", "never");
+  if (process.env.GIT_SSH === void 0 && !await sshCommand(git, env, cwd)) {
+    unlessSet("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
+  }
+  return { ...env, ...added };
+}
+async function sshCommand(git, env, cwd) {
+  try {
+    const { stdout } = await execFileAsync(git, ["config", "--get", "core.sshCommand"], { cwd, env, timeout: 1e4 });
+    return stdout.trim();
+  } catch {
+    return "";
+  }
+}
+function withoutLogin(text) {
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/?#\s'"]*@/giu, "$1");
+}
+var NOT_FOUND_OR_LOGIN = new RegExp(
+  "^(?:" + [
+    "fatal: could not read (?:Username|Password) for ",
+    "fatal: Authentication failed for ",
+    "fatal: repository '[^'\\n]*' not found",
+    "ERROR: Repository not found",
+    // GitHub, over ssh
+    "(?:\\S+: )?Permission denied \\(",
+    "Host key verification failed"
+  ].join("|") + ")[^\\r\\n]*",
+  "mu"
+);
+function gitFailure(args, error2) {
+  const { stderr, message } = error2;
+  const line = NOT_FOUND_OR_LOGIN.exec(stderr ?? "")?.[0];
+  return withoutLogin(
+    line === void 0 ? `git ${args.join(" ")} failed: ${message ?? String(error2)}` : `the repository was not found, or it needs a login that git does not have (${line.replace(/^fatal: /u, "").trim()})`
+  );
+}
 
 // packages/skill-summon/src/summon/timing.ts
 import { performance as performance2 } from "node:perf_hooks";
@@ -23793,7 +23843,7 @@ function elapsedSeconds(startedAt) {
 }
 
 // packages/skill-summon/src/summon/clone.ts
-var execFileAsync = promisify(execFile);
+var execFileAsync2 = promisify2(execFile2);
 var GIT_TIMEOUT_MS = 6e4;
 var COMMIT_SHA = /^[0-9a-f]{40}$/i;
 async function discardCachedRepo(cacheDir) {
@@ -23900,14 +23950,15 @@ async function runGit(args, cwd) {
 }
 async function gitOutput(args, cwd, env) {
   try {
-    const { stdout } = await execFileAsync(await gitProgram(), ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
+    const git = await gitProgram();
+    const { stdout } = await execFileAsync2(git, ["-c", "core.autocrlf=false", "-c", "core.eol=lf", ...args], {
       cwd,
-      env: { ...process.env, ...env },
+      env: await withoutAsking(git, args, { ...process.env, ...env }, cwd),
       timeout: GIT_TIMEOUT_MS
     });
     return stdout.trim();
   } catch (error2) {
-    throw new Error(`git ${args.join(" ")} failed: ${errorMessage2(error2)}`);
+    throw new Error(gitFailure(args, error2), { cause: error2 });
   }
 }
 async function pathExists(target) {
@@ -23917,9 +23968,6 @@ async function pathExists(target) {
   } catch {
     return false;
   }
-}
-function errorMessage2(error2) {
-  return error2 instanceof Error ? error2.message : String(error2);
 }
 
 // packages/skill-summon/src/summon/giturl.ts
@@ -23969,7 +24017,7 @@ function decodeGithubPath(value) {
   try {
     decoded = decodeURIComponent(value);
   } catch (error2) {
-    throw new Error(`GitHub URL contains an invalid encoded path: ${errorMessage3(error2)}`);
+    throw new Error(`GitHub URL contains an invalid encoded path: ${errorMessage2(error2)}`);
   }
   if (decoded.includes("\0") || decoded.startsWith("/") || decoded.startsWith("\\")) {
     throw new Error(`GitHub URL contains an absolute subpath: ${value}`);
@@ -23986,7 +24034,7 @@ function decodeGithubPath(value) {
   }
   return decoded;
 }
-function errorMessage3(error2) {
+function errorMessage2(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
 
@@ -24383,7 +24431,7 @@ var HttpGaiaRegistrySource = class {
       });
     } catch (error2) {
       throw new GaiaDataError(
-        `Could not fetch Gaia projection ${url}: ${errorMessage4(error2)}`
+        `Could not fetch Gaia projection ${url}: ${errorMessage3(error2)}`
       );
     }
     if (!response.ok) {
@@ -24417,7 +24465,7 @@ var InMemoryGaiaRegistrySource = class {
     };
   }
 };
-function errorMessage4(error2) {
+function errorMessage3(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
 function assertSupportedContract(value, url) {
@@ -24468,7 +24516,7 @@ async function loadLocalSource(rawPath, options = {}) {
     rootStat = await lstat5(resolvedRoot);
   } catch (error2) {
     throw new GaiaDataError(
-      `Local skill source does not exist (${resolvedRoot}): ${errorMessage5(error2)}`
+      `Local skill source does not exist (${resolvedRoot}): ${errorMessage4(error2)}`
     );
   }
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
@@ -24491,7 +24539,7 @@ async function loadLocalSource(rawPath, options = {}) {
       raw = await readConfinedFile(resolvedRoot, treeIndexPath);
     } catch (error2) {
       throw new GaiaDataError(
-        `Could not read local Tree index at ${treeIndexPath}: ${errorMessage5(error2)}`
+        `Could not read local Tree index at ${treeIndexPath}: ${errorMessage4(error2)}`
       );
     }
     let parsed;
@@ -24524,7 +24572,7 @@ async function loadLocalSource(rawPath, options = {}) {
       raw = await readConfinedFile(resolvedRoot, namedIndexPath);
     } catch (error2) {
       throw new GaiaDataError(
-        `Could not read local Tree named projection at ${namedIndexPath}: ${errorMessage5(error2)}`
+        `Could not read local Tree named projection at ${namedIndexPath}: ${errorMessage4(error2)}`
       );
     }
     let parsedJson;
@@ -24780,7 +24828,7 @@ function toProjectionSkill(skill) {
     links: skill.links
   };
 }
-function errorMessage5(error2) {
+function errorMessage4(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
 
@@ -27090,7 +27138,7 @@ var HttpInstallabilitySource = class {
       });
     } catch (error2) {
       throw new Error(
-        `Could not fetch optional installability projection ${this.#url}: ${errorMessage6(error2)}`
+        `Could not fetch optional installability projection ${this.#url}: ${errorMessage5(error2)}`
       );
     }
     if (!response.ok) {
@@ -27355,7 +27403,7 @@ function sameHttpUrl(left, right) {
     return false;
   }
 }
-function errorMessage6(error2) {
+function errorMessage5(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
 
@@ -27861,19 +27909,19 @@ var getRefs = (options) => {
 };
 
 // node_modules/zod-to-json-schema/dist/esm/errorMessages.js
-function addErrorMessage(res, key, errorMessage8, refs) {
+function addErrorMessage(res, key, errorMessage7, refs) {
   if (!refs?.errorMessages)
     return;
-  if (errorMessage8) {
+  if (errorMessage7) {
     res.errorMessage = {
       ...res.errorMessage,
-      [key]: errorMessage8
+      [key]: errorMessage7
     };
   }
 }
-function setResponseValueAndErrors(res, key, value, errorMessage8, refs) {
+function setResponseValueAndErrors(res, key, value, errorMessage7, refs) {
   res[key] = value;
-  addErrorMessage(res, key, errorMessage8, refs);
+  addErrorMessage(res, key, errorMessage7, refs);
 }
 
 // node_modules/zod-to-json-schema/dist/esm/getRelativePath.js
@@ -29929,7 +29977,7 @@ async function installSkill(ref, ctx, visited, viaSuite) {
       ok: false,
       installed: [],
       suites: [],
-      reason: errorMessage7(error2)
+      reason: errorMessage6(error2)
     };
   }
   if (!resolved) {
@@ -30259,7 +30307,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
         ok: false,
         installed: [],
         suites: [],
-        reason: `Could not resolve ${repoUrl}: ${errorMessage7(error2)}`
+        reason: `Could not resolve ${withoutLogin(repoUrl)}: ${errorMessage6(error2)}`
       };
     }
   }
@@ -30309,7 +30357,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
           ok: false,
           installed: [],
           suites: [],
-          reason: `Could not clone ${repoUrl}: ${errorMessage7(error2)}`
+          reason: `Could not clone ${withoutLogin(repoUrl)}: ${errorMessage6(error2)}`
         };
       }
       try {
@@ -30321,7 +30369,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
           ok: false,
           installed: [],
           suites: [],
-          reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage7(error2)}`
+          reason: `Unsafe skill subpath '${subpath}' in ${repoUrl}: ${errorMessage6(error2)}`
         };
       }
       retainedIdentity = { repoUrl, commit: cloneOutcome.commit, subpath };
@@ -30373,7 +30421,7 @@ async function runSingleSkillFlow(skill, ctx, mode) {
         ok: false,
         installed: [],
         suites: [],
-        reason: `Could not materialize ${sourceSkillPath}: ${errorMessage7(error2)}`
+        reason: `Could not materialize ${sourceSkillPath}: ${errorMessage6(error2)}`
       };
     }
     if (cacheState === "cold") {
@@ -30529,7 +30577,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
       ok: false,
       installed: [],
       suites: [],
-      reason: `Could not materialize ${localSkillDir}: ${errorMessage7(error2)}`
+      reason: `Could not materialize ${localSkillDir}: ${errorMessage6(error2)}`
     };
   }
   const expectedDigest = mode.pinnedCommit ?? (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : void 0);
@@ -30611,7 +30659,7 @@ async function snapshotLocalSkillDirectory(confinedRoot, skillDir) {
   } catch (error2) {
     return {
       uninspectable: "SKILL.md could not be read",
-      error: errorMessage7(error2)
+      error: errorMessage6(error2)
     };
   }
   const hash = createHash9("sha256");
@@ -30661,7 +30709,7 @@ async function snapshotLocalSkillDirectory(confinedRoot, skillDir) {
   } catch (error2) {
     return {
       uninspectable: "SKILL.md could not be read",
-      error: errorMessage7(error2)
+      error: errorMessage6(error2)
     };
   }
 }
@@ -30707,7 +30755,7 @@ async function pathExists3(target) {
     return false;
   }
 }
-function errorMessage7(error2) {
+function errorMessage6(error2) {
   return error2 instanceof Error ? error2.message : String(error2);
 }
 
@@ -31269,8 +31317,8 @@ var Protocol = class {
                   if (queuedMessage.type === "response") {
                     resolver(message);
                   } else {
-                    const errorMessage8 = message;
-                    const error2 = new McpError(errorMessage8.error.code, errorMessage8.error.message, errorMessage8.error.data);
+                    const errorMessage7 = message;
+                    const error2 = new McpError(errorMessage7.error.code, errorMessage7.error.message, errorMessage7.error.data);
                     resolver(error2);
                   }
                 } else {
@@ -32581,23 +32629,23 @@ var Server = class extends Protocol {
       const wrappedHandler = async (request, extra) => {
         const validatedRequest = safeParse3(CallToolRequestSchema, request);
         if (!validatedRequest.success) {
-          const errorMessage8 = validatedRequest.error instanceof Error ? validatedRequest.error.message : String(validatedRequest.error);
-          throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call request: ${errorMessage8}`);
+          const errorMessage7 = validatedRequest.error instanceof Error ? validatedRequest.error.message : String(validatedRequest.error);
+          throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call request: ${errorMessage7}`);
         }
         const { params } = validatedRequest.data;
         const result = await Promise.resolve(handler(request, extra));
         if (params.task) {
           const taskValidationResult = safeParse3(CreateTaskResultSchema, result);
           if (!taskValidationResult.success) {
-            const errorMessage8 = taskValidationResult.error instanceof Error ? taskValidationResult.error.message : String(taskValidationResult.error);
-            throw new McpError(ErrorCode.InvalidParams, `Invalid task creation result: ${errorMessage8}`);
+            const errorMessage7 = taskValidationResult.error instanceof Error ? taskValidationResult.error.message : String(taskValidationResult.error);
+            throw new McpError(ErrorCode.InvalidParams, `Invalid task creation result: ${errorMessage7}`);
           }
           return taskValidationResult.data;
         }
         const validationResult = safeParse3(CallToolResultSchema, result);
         if (!validationResult.success) {
-          const errorMessage8 = validationResult.error instanceof Error ? validationResult.error.message : String(validationResult.error);
-          throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call result: ${errorMessage8}`);
+          const errorMessage7 = validationResult.error instanceof Error ? validationResult.error.message : String(validationResult.error);
+          throw new McpError(ErrorCode.InvalidParams, `Invalid tools/call result: ${errorMessage7}`);
         }
         return validationResult.data;
       };
@@ -33350,12 +33398,12 @@ var McpServer = class {
    * @param errorMessage - The error message.
    * @returns The tool error result.
    */
-  createToolError(errorMessage8) {
+  createToolError(errorMessage7) {
     return {
       content: [
         {
           type: "text",
-          text: errorMessage8
+          text: errorMessage7
         }
       ],
       isError: true
@@ -33376,8 +33424,8 @@ var McpServer = class {
     const parseResult = await safeParseAsync3(schemaToParse, args ?? {});
     if (!parseResult.success) {
       const error2 = "error" in parseResult ? parseResult.error : "Unknown error";
-      const errorMessage8 = getParseErrorMessage(error2);
-      throw new McpError(ErrorCode.InvalidParams, `Input validation error: Invalid arguments for tool ${toolName}: ${errorMessage8}`);
+      const errorMessage7 = getParseErrorMessage(error2);
+      throw new McpError(ErrorCode.InvalidParams, `Input validation error: Invalid arguments for tool ${toolName}: ${errorMessage7}`);
     }
     return parseResult.data;
   }
@@ -33401,8 +33449,8 @@ var McpServer = class {
     const parseResult = await safeParseAsync3(outputObj, result.structuredContent);
     if (!parseResult.success) {
       const error2 = "error" in parseResult ? parseResult.error : "Unknown error";
-      const errorMessage8 = getParseErrorMessage(error2);
-      throw new McpError(ErrorCode.InvalidParams, `Output validation error: Invalid structured content for tool ${toolName}: ${errorMessage8}`);
+      const errorMessage7 = getParseErrorMessage(error2);
+      throw new McpError(ErrorCode.InvalidParams, `Output validation error: Invalid structured content for tool ${toolName}: ${errorMessage7}`);
     }
   }
   /**
@@ -33614,8 +33662,8 @@ var McpServer = class {
         const parseResult = await safeParseAsync3(argsObj, request.params.arguments ?? {});
         if (!parseResult.success) {
           const error2 = "error" in parseResult ? parseResult.error : "Unknown error";
-          const errorMessage8 = getParseErrorMessage(error2);
-          throw new McpError(ErrorCode.InvalidParams, `Invalid arguments for prompt ${request.params.name}: ${errorMessage8}`);
+          const errorMessage7 = getParseErrorMessage(error2);
+          throw new McpError(ErrorCode.InvalidParams, `Invalid arguments for prompt ${request.params.name}: ${errorMessage7}`);
         }
         const args = parseResult.data;
         const cb = prompt.callback;
