@@ -94,8 +94,9 @@ describe("zero cut — configuration", () => {
     [" ALL ", ["all", "all", "all", "all"]],
     ["temporary", ["temporary", "temporary", "temporary", "temporary"]],
     ["junk", ["temporary", "temporary", "temporary", "temporary"]],
-    // Claude Code passes a setting stored as blank as "". It reads as temporary.
-    ["", ["temporary", "temporary", "temporary", "temporary"]],
+    // Claude Code passes a setting stored as blank as "". It is not set (#379).
+    ["", ["all", "temporary", "temporary", "temporary"]],
+    [" ", ["all", "temporary", "temporary", "temporary"]],
     ["${user_config.zero_cuts}", ["all", "temporary", "temporary", "temporary"]],
     [undefined, ["all", "temporary", "temporary", "temporary"]],
   ])("setting %j decides when filled in, else the variable (all, temporary, unset, junk)", (setting, expected) => {

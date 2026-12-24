@@ -7,6 +7,7 @@ import {
   LEVEL_ALIASES,
   SUMMON_ONLY_LEVELS,
   resolveSkill,
+  sessionPath,
   type CompileResult,
   type FsOp,
   type Posture,
@@ -90,11 +91,11 @@ export function planLaunch(opts: LaunchOptions): LaunchPlan {
     env,
     fsPlan: compiled.fsPlan.map((op) =>
       op.kind === "write"
-        ? { ...op, path: substSession(op.path, opts.sessionDir) }
+        ? { ...op, path: sessionPath(op.path, opts.sessionDir) }
         : {
             ...op,
-            from: substSession(op.from, opts.sessionDir),
-            to: substSession(op.to, opts.sessionDir),
+            from: sessionPath(op.from, opts.sessionDir),
+            to: sessionPath(op.to, opts.sessionDir),
           },
     ),
     notes: compiled.notes,

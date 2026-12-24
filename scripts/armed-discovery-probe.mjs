@@ -308,7 +308,7 @@ async function runOnce(work, id, index, plugins, fixture, timeoutMs) {
   if (cell.fixture) {
     const file = join(plugin, ".mcp.json");
     const config = JSON.parse(readFileSync(file, "utf8"));
-    config.mcpServers["skill-summon"].env.SKILL_SOURCE = fixture.url;
+    config.mcpServers["skill-summon"].env.SKILL_SOURCE_SETTING = fixture.url;
     writeFileSync(file, JSON.stringify(config));
   }
   const builtins = ["Read", "Skill", "Bash", ...(cell.write ? ["Write", "Edit"] : []), ...(cell.deferred ? ["ToolSearch"] : [])];

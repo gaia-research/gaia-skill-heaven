@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { assertArborIdentityContext, type ArborIdentityContext } from "skill-zero";
 
 import { readConfinedFile } from "./confined-file.js";
+import { jsonProblem } from "./schemas.js";
 
 /** Where the committed identity context lives relative to the repository root. */
 const IDENTITY_RELATIVE_PATH = join("plugins", "skill-heaven", "data", "arbor-identity.json");
@@ -46,7 +47,7 @@ export async function readArborIdentityFile(path: string): Promise<ArborIdentity
     try {
       parsed = JSON.parse(bytes.toString("utf8"));
     } catch (error) {
-      return { context: null, problem: describe(error), sha256: digest };
+      return { context: null, problem: jsonProblem(error), sha256: digest };
     }
     try {
       assertArborIdentityContext(parsed);

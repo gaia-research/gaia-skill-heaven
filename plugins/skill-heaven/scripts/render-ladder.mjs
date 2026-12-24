@@ -217,9 +217,9 @@ export function levelForPosture(posture) {
   return null;
 }
 
-/** The literal placeholder the command markdown carries. Claude Code
- * substitutes it with the plugin's stored `zero_cuts` on a marketplace install;
- * under `claude-zero --plugin-dir` it is left as written (probed, 2.1.318). */
+/** The literal placeholder the command markdown carries. Claude Code replaces it
+ * with the plugin's stored `zero_cuts`, or with the default when none is stored. `claude-zero`
+ * at zero stores the cut of its own server in the session's settings file. */
 export const STORED_CUT_PLACEHOLDER = "${user_config.zero_cuts}";
 
 /** What `/skill-zero` cuts, as stored.
@@ -227,20 +227,19 @@ export const STORED_CUT_PLACEHOLDER = "${user_config.zero_cuts}";
  * `temporary` — temporary automatic skills are cut; manual `/summon` still works.
  * `all` — every skill summon, including manual `/summon`, is cut.
  *
- * The store is the one the summon server enforces (#123, #228):
- * - Claude marketplace: the plugin's userConfig `zero_cuts`, which reaches this
- *   renderer only through the command's `${user_config.zero_cuts}` substitution
- *   (`stored`). `CLAUDE_PLUGIN_OPTION_ZERO_CUTS` is exported to hooks only, never
- *   to a command's `!` block, so it is kept solely as a fallback.
- * - `claude-zero` launch: `SKILL_HEAVEN_ZERO_CUTS` in the environment.
- * A substituted value wins, exactly as it does for the server's `.mcp.json`.
- * Anything other than `all` reads as `temporary`, matching the server.
+ * This must be the cut the summon server enforces (#123, #228, #379), so it reads
+ * the same values in the same order (`zeroCutFromEnv` in packages/skill-summon;
+ * test/zero-cut-clients.test.ts holds the two together):
+ * 1. the stored setting (`stored`), when it is filled in.
+ * 2. `SKILL_HEAVEN_ZERO_CUTS` in the environment.
+ * Anything other than `all` reads as `temporary`. The launch manifest does not count:
+ * a `claude` started inside a `claude-zero` session inherits CLAUDE_ZERO_PROFILE, not
+ * the server.
  * @param {NodeJS.ProcessEnv} [env]
  * @param {string | null} [stored] the substituted userConfig value, if any
  * @returns {"temporary" | "all"} */
 export function zeroCuts(env = process.env, stored = null) {
-  const substituted = storedCut(stored);
-  const raw = substituted ?? env.CLAUDE_PLUGIN_OPTION_ZERO_CUTS ?? env.SKILL_HEAVEN_ZERO_CUTS ?? "";
+  const raw = storedCut(stored) ?? env.SKILL_HEAVEN_ZERO_CUTS ?? "";
   return raw.trim().toLowerCase() === "all" ? "all" : "temporary";
 }
 
@@ -251,7 +250,7 @@ export function zeroCuts(env = process.env, stored = null) {
 export function storedCut(stored) {
   if (typeof stored !== "string") return null;
   const value = stored.trim();
-  if (value === "" || value.includes(STORED_CUT_PLACEHOLDER)) return null;
+  if (value === "" || value.includes("${")) return null;
   return value;
 }
 
@@ -467,7 +466,8 @@ function renderSummon(
         "⛔ manual /summon is cut by the configured zero_cuts = all.",
         "   Skill Zero's default cuts temporary skills; this configuration cuts the",
         "   manual call too. Selecting another rung does not lift it; change it in",
-        "   the plugin's settings (zero_cuts: temporary).",
+        "   the plugin's settings (zero_cuts: temporary), or start claude-zero without",
+        "   SKILL_HEAVEN_ZERO_CUTS=all.",
         "",
       ].join("\n"),
       refused: true,
@@ -525,12 +525,10 @@ function renderSummon(
   };
 }
 
-/** Where the `all` cut is stored. Skill Heaven never writes it (P3). */
-const STORE_HINT = [
-  "   To store it: /plugin configure skill-heaven@gaia-skill-heaven (zero_cuts → all),",
-  "   or SKILL_HEAVEN_ZERO_CUTS=all for a claude-zero launch. Skill Heaven never",
-  "   writes your settings; the stored cut applies from the next session.",
-];
+/** How the person stores the `all` cut. Skill Heaven never writes it (P3). The plugin's setting
+ * does not reach the server that claude-zero mounts at zero (#379). */
+const HOW_TO_STORE = "/plugin configure skill-heaven@gaia-skill-heaven (zero_cuts → all)";
+const HOW_TO_STORE_DOOR = "or SKILL_HEAVEN_ZERO_CUTS=all for a claude-zero launch at zero";
 
 /** `/skill-zero [all]` — the floor. The stored cut is what the summon server
  * enforces; a typed `all` is a request, and is labelled not stored unless the
@@ -557,7 +555,7 @@ function renderZero(
       return {
         text:
           `⚡ Skill Zero · zero\nrequested cut: all — not stored · stored cut: temporary, manual /summon still available · ${REFERENCE_TAG}${session}\n` +
-          "to store it: /plugin configure skill-heaven@gaia-skill-heaven (zero_cuts → all)\n",
+          `to store it: ${HOW_TO_STORE}, ${HOW_TO_STORE_DOOR}\n`,
         refused: false,
       };
     }
@@ -576,11 +574,13 @@ function renderZero(
     lines.push(
       "   requested cut: all — NOT STORED. The stored cut is temporary, so manual /summon",
       "   still works in this session and the summon server still serves it.",
-      ...STORE_HINT,
+      `   To store it: ${HOW_TO_STORE},`,
+      `   ${HOW_TO_STORE_DOOR}.`,
+      "   Skill Heaven never writes your settings; the stored cut applies from the next session.",
     );
   } else {
     lines.push("   stored cut: temporary — no temporary automatic skills. Manual /summon still works — the floor ships it.");
-    lines.push("   The `all` cut is a stored setting: /plugin configure skill-heaven@gaia-skill-heaven (zero_cuts → all)");
+    lines.push(`   The \`all\` cut is a stored setting: ${HOW_TO_STORE},`, `   ${HOW_TO_STORE_DOOR}.`);
   }
   lines.push("");
   if (manifest) {

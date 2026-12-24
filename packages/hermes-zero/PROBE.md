@@ -207,3 +207,29 @@ The harness findings above were not re-run on Windows or macOS as part of #41 an
 for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
 only this door's `--print` composition and a launch against a stub harness were exercised:
 no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+
+## No plugin at `zero` (#375, 2026-12-24, negative)
+
+Hermes **1.0.8**, Linux x64, an existing throwaway home with the Skill Heaven plugin installed and
+enabled, a local stand-in model.
+
+| Check | Without `--ignore-user-config` | With it, as at `zero` |
+|---|---|---|
+| Hermes' own plugin manager: is the plugin enabled? | yes, with 5 skills and the `skill-summon` server | no skills, no server |
+
+`hermes-zero -- -z "/skill-heaven:summon rust review"` sent that line to the model as plain text,
+with no summon tool. So at `zero` even an installed plugin gives no `/summon`.
+
+Ways to add it for one session, from the 1.0.8 source; none is safe:
+
+- There is no flag or variable for one more plugin folder. Plugins come from Hermes' own folder, from
+  `HERMES_HOME/plugins`, and from `./.hermes/plugins` with `HERMES_ENABLE_PROJECT_PLUGINS=1`. The
+  last two would mean writing into the person's profile or project.
+- `HERMES_BUNDLED_PLUGINS` replaces the folder of Hermes' own plugins.
+- `HERMES_MANAGED_DIR` could enable a plugin, but it is meant for administrators and would replace
+  their settings.
+- A `HERMES_HOME` for the session starts without the person's setup, and on 1.0.8 a new home
+  builds its own environment of several hundred MB.
+
+`hermes-zero` therefore says that `/summon` is not there and where it is. If Hermes gets a plugin
+folder for one session, add it here.

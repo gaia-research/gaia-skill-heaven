@@ -30,13 +30,13 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return key === undefined ? undefined : env[key];
 }
 
-/** PATH x PATHEXT lookup. The current directory is deliberately not searched. */
+/** PATH x PATHEXT lookup. The current directory is deliberately not searched, also not through a relative PATH entry. */
 function findOnWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (p: string) => boolean): string | undefined {
   const extensions = (envValue(env, "PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
   const names = win32.extname(command) ? [command] : extensions.map((ext) => `${command}${ext.toLowerCase()}`);
   const dirs = /[\\/]/.test(command)
     ? [""]
-    : (envValue(env, "PATH") ?? "").split(";").map((d) => d.replace(/^"(.*)"$/, "$1")).filter(Boolean);
+    : (envValue(env, "PATH") ?? "").split(";").map((d) => d.replace(/^"(.*)"$/, "$1")).filter((d) => win32.isAbsolute(d));
   for (const dir of dirs) {
     for (const name of names) {
       const candidate = dir ? win32.join(dir, name) : name;
@@ -104,7 +104,8 @@ export function parseCommandShim(text: string): ShimTarget | undefined {
  * What to hand `spawn` so that `command args...` runs as it would from a
  * terminal. Throws ENOENT, as spawn would, for a command that is not on PATH:
  * given the bare name, Windows would go on to look for it in the current
- * directory. Also throws for a batch file it cannot see through.
+ * directory. Also throws for a batch file it cannot see through; the error's
+ * `batchFile` is that file.
  */
 export function harnessInvocation(command: string, args: string[], host: InvocationHost = {}): HarnessInvocation {
   const platform = host.platform ?? process.platform;
@@ -125,10 +126,10 @@ export function harnessInvocation(command: string, args: string[], host: Invocat
     if (shim && !shim.node && /\.cmd$/i.test(shim.target)) shim = undefined;
   }
   if (!shim) {
-    throw new Error(
+    const why =
       `${found} is a batch file and the program it starts could not be determined, so it was not run. ` +
-        `Install ${command} with its own Windows installer, or with npm, pnpm or yarn, and make sure that copy comes first on PATH`,
-    );
+      `Install ${command} with its own Windows installer, or with npm, pnpm or yarn, and make sure that copy comes first on PATH`;
+    throw Object.assign(new Error(why), { batchFile: found });
   }
   const dir = win32.dirname(file);
   const target = win32.join(dir, shim.target);

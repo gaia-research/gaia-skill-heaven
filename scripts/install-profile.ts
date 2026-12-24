@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { harnessInvocation, spawnHarnessSync, type HarnessInvocation } from "../packages/core/src/spawn.js";
 import { AGENT_PLUGIN_INSTALL, HARNESS_PATHS, MARKETPLACE_NAME, type HarnessId, type HarnessPath, type ProfileId } from "../packages/status/src/compat.js";
 import { planProfile, planSwitch, renderRun, type PlanPaths, type RenderedStep } from "../packages/status/src/install-plan.js";
 import { renderInstallEpilogue, type RanStep } from "../packages/status/src/install-epilogue.js";
@@ -140,9 +141,9 @@ function cleanGitEnv(emptyConfig: string): NodeJS.ProcessEnv {
 function gitRepository(path: string, emptyConfig: string, emptyHooks: string): void {
   const env = cleanGitEnv(emptyConfig);
   for (const args of [["init", "-q"], ["add", "--all"], ["-c", "commit.gpgsign=false", "-c", "user.name=Skill Heaven installer", "-c", "user.email=installer@skill-heaven.invalid", "commit", "--no-gpg-sign", "-qm", "Install Skill Heaven Agent Plugin"]]) {
-    const r = spawnSync("git", ["-c", "core.longpaths=true", "-c", `core.hooksPath=${emptyHooks}`, ...args], { cwd: path, env, encoding: "utf8" });
+    const r = spawnHarnessSync("git", ["-c", "core.longpaths=true", "-c", `core.hooksPath=${emptyHooks}`, ...args], { cwd: path, env, encoding: "utf8" });
     if (r.status !== 0) {
-      const why = (r.error?.message ?? r.stderr ?? "").trim();
+      const why = (r.error?.message ?? String(r.stderr ?? "")).trim();
       // Git for Windows needs its working folder below about 244 characters, and can fail there without a message.
       const deep = process.platform === "win32" && path.length > 240
         ? `\nThe install folder's path is probably too long for Git on Windows (${path.length} characters while installing); set SKILL_HEAVEN_PLUGIN_HOME to a shorter folder.`
@@ -153,30 +154,30 @@ function gitRepository(path: string, emptyConfig: string, emptyHooks: string): v
 }
 // Each host owns registration. These argv templates are repository-controlled;
 // paths are substituted AFTER tokenization, never interpreted as shell syntax.
+// The program is looked up in the PATH folders, never in the folder the installer
+// is run from. Windows also reads through npm's `.cmd` files (see core/src/spawn.ts).
 function spawnHostStep(bin: string, args: readonly string[], input: string, capture = false) {
   const stdio: ("pipe" | "inherit")[] = ["pipe", capture ? "pipe" : "inherit", capture ? "pipe" : "inherit"];
-  if (process.platform === "win32") {
-    for (const dir of (process.env.PATH ?? "").split(";")) {
-      if (!dir) continue;
-      if (existsSync(join(dir, bin)) || existsSync(join(dir, `${bin}.exe`))) break;
-      const cmdPath = join(dir, `${bin}.cmd`);
-      if (existsSync(cmdPath)) {
-        const env: NodeJS.ProcessEnv = { ...process.env, __SH_CMD: cmdPath, __SH_ARGC: String(args.length) };
-        args.forEach((arg, idx) => { env[`__SH_ARG_${idx}`] = arg; });
-        return spawnSync(
-          "powershell.exe",
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "$a = @(for ($i = 0; $i -lt [int]$env:__SH_ARGC; $i++) { [Environment]::GetEnvironmentVariable('__SH_ARG_' + $i) }); & $env:__SH_CMD @a; exit $LASTEXITCODE",
-          ],
-          { env, stdio, input, shell: false, encoding: "utf8" },
-        );
-      }
-    }
+  let call: HarnessInvocation;
+  let env: NodeJS.ProcessEnv = process.env;
+  try { call = harnessInvocation(bin, [...args]); }
+  catch (error) {
+    const { batchFile } = error as { batchFile?: string };
+    if (!batchFile) return { status: null, stdout: "", stderr: "", error: error as Error };
+    // A batch file of another kind: PowerShell runs it, with the arguments as data.
+    env = { ...process.env, NoDefaultCurrentDirectoryInExePath: "1", __SH_CMD: batchFile, __SH_ARGC: String(args.length) };
+    args.forEach((arg, idx) => { env[`__SH_ARG_${idx}`] = arg; });
+    call = {
+      command: join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe"),
+      args: [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        "$a = @(for ($i = 0; $i -lt [int]$env:__SH_ARGC; $i++) { [Environment]::GetEnvironmentVariable('__SH_ARG_' + $i) }); & $env:__SH_CMD @a; exit $LASTEXITCODE",
+      ],
+    };
   }
-  return spawnSync(bin, args, { stdio, input, shell: false, encoding: "utf8" });
+  return spawnSync(call.command, call.args, { env, stdio, input, shell: false, encoding: "utf8" });
 }
 export function executeSteps(steps: readonly RenderedStep[], paths: PlanPaths): void {
   for (const s of steps) {
