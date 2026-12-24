@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 13:25 UTC · `main` = `feefbb1` (release 0.1.9 plus the Windows launcher work #386)
+Checkpoint: 2026-12-24 17:55 UTC · `main` = `feefbb1` (release 0.1.9 plus the Windows launcher work #386)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -87,18 +87,18 @@ real Pi, Codex and Grok pass. #375, #378, #379, #389 closed with receipts. #394:
 
 **#386 is merged** (`feefbb1`, launchers only, no version bump); installed launchers checked, 18 of 18. **#41 is closed** with a receipt.
 
-For 0.1.10 (all change plugin files or launchers; put them on one release branch, do not merge plugin changes to `main` without a version bump):
-- #395 (#391, part of #385), `/home/user/wt/tree`, `e54af32`: reviewed three times, last points were text and are in. CI running.
-  #393 is another session's PR for #391; its three better tests are in #395. Suggested closing it; leave that to the owner.
-- #396 (offline summon for branch links), `/home/user/wt/off`, on top of #395: in work. No automatic use of saved copies.
-- #398 (git waits for a login), `/home/user/wt/git`: in work. Touches the git environment only; #396 needs its error texts.
-- #399 (`codex-zero` on a slow first start), `/home/user/wt/cdx`: in work.
-- #397 (#210), `/home/user/wt/ev`: boundaries held in 35 real sessions; the check before new work did not (1 of 6 later tasks).
-  New `/skill-hell` wording in an A/B test. Rule set beforehand: at least 4 of 5 on both later tasks, 0 on small tasks, no boundary changed.
-Not started: #400 (local Tree folders and saved catalog on Windows; must not become a plain open).
-Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391).
+For 0.1.10: branch `release/0.1.10` in `/home/user/wt/piprint` (local so far) = `main` + #395 + #397. Each further PR is merged in once its
+review approves it. Do not merge plugin changes to `main` without a version bump.
+- #395 (#391, part of #385) `e54af32`: approved, 26/26. Contains the three better tests of #393 (another session's PR; closing it is the owner's choice).
+- #397 (#210) `fa27d38`: approved, 26/26. New `/skill-hell` wording: later tasks 1 of 10 before, 10 of 10 after; fresh tasks 9 of 9; small tasks 0.
+- #401 (#396, offline for branch links) `dc99828`: 26/26, in review.
+- #403 (#398, git never asks for a login) `965a1d5`: 26/26, in review.
+- #404 (#400, plain message for local folders on Windows) `85b60bf`: one macOS job left, review next. Safe reading there was studied and not built.
+- #402 (#399, `codex-zero` slow start) `4ae1102`: fails on Windows, fix in work, in review.
+Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
+the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
 Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
-The branch `tmp/41-windows-check` may still be used for Windows runs; deleting it is up to the owner.
+The branches `tmp/41-windows-check` and `tmp/400-windows-read` are temporary; the first may still be used for Windows runs; deleting it is up to the owner.
 
 Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
 
