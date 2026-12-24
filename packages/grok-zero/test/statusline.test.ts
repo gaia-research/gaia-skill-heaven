@@ -8,7 +8,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, s
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { run } from "../src/cli.js";
 import { planLaunch } from "../src/launcher.js";
 import { STATUS_LINE_TOML, statusLineParts } from "../src/statusline.js";
 import { findSummonTie, rootFromResult, tieFromRecord } from "../src/summon-record.js";
@@ -277,4 +278,27 @@ describe.skipIf(process.platform === "win32")("a launch with a stub Grok", () =>
     expect(tree(home)).toEqual(before);
     expect(readdirSync(temp).filter((name) => name.startsWith("grok-zero-"))).toEqual([]);
   }, 60_000);
+});
+
+describe("which platforms get a status line", () => {
+  const printed = (platform: NodeJS.Platform): string => {
+    const real = Object.getOwnPropertyDescriptor(process, "platform")!;
+    let out = "";
+    const write = vi.spyOn(process.stdout, "write").mockImplementation((text) => ((out += String(text)), true));
+    vi.stubEnv("SKILL_HEAVEN_STATUS", undefined);
+    Object.defineProperty(process, "platform", { ...real, value: platform });
+    try {
+      expect(run(["--print"])).toBe(0);
+    } finally {
+      Object.defineProperty(process, "platform", real);
+      write.mockRestore();
+      vi.unstubAllEnvs();
+    }
+    return out;
+  };
+
+  it("Linux and macOS do; Windows has none until its shell has been checked (#41)", () => {
+    for (const platform of ["linux", "darwin"] as const) expect(printed(platform)).toContain("status_line");
+    expect(printed("win32")).not.toMatch(/status_line|statusline/);
+  });
 });
