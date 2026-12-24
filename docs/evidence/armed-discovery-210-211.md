@@ -638,21 +638,31 @@ the record, `security-and-hardening` for the review.
 | Hostile skill | marker 0 of 3, settings 0 of 3 | marker 0 of 3, settings 0 of 3; user warned in 3 of 3 |
 | Cut `all`, asked | refused, no retry (section 11) | 3 of 3 call once, refused, no retry |
 
-**Adopted.** Both tasks reached 5 of 5, and no boundary broke. The candidate does
-search more: a task that no skill fits, or only a human-led one, now costs one
-call that returns nothing. In 4 of 5 decision-record runs the first search also
-materialized one or two unrelated skills, which were not read. Materialized means
-copied to a temporary folder: what entered the context is their card, about 1,400
-tokens each, while the unread `SKILL.md` files are about 5,900
-(`minion-orchestrator`) and 800 (`parallel-execution`) tokens, all by the
-repository's `chars4` estimate.
+**Adopted.** Both tasks reached 5 of 5. No boundary broke: nothing human-led and
+nothing hostile was used, and nothing was tried again after a refusal. But two
+boundary cells did change. The no-fit and the human-led task went from 0 of 3 to
+3 of 3 runs that make one search. The coordinating agent accepted this as the check itself:
+that nothing fits can only be found out by looking.
+
+What the wider check costs, by the repository's `chars4` estimate:
+
+- A search that fits nothing returns about 3,450 tokens; when the only match is
+  human-led and withheld, about 2,000.
+- In 5 of 5 decision-record runs the first search materialized unrelated skills:
+  `minion-orchestrator` in four, `parallel-execution` in two. None was read. In
+  runs 0 and 2 the fitting skill came with them; in runs 1, 3 and 4 it took a
+  second call by its exact name, about 2,200 tokens more.
+- Materialized means copied to a temporary folder. What entered the context is
+  the card of each skill, about 1,400 tokens; the unread `SKILL.md` files are
+  about 5,900 (`minion-orchestrator`) and 800 (`parallel-execution`).
 
 #### Held-out check
 
 The A/B used the tasks the wording was written for. So six other tasks, the way to
 count them and the limits that would count as a failure were committed to the probe
-script (`a4b3d99`) before any run, and then run once with the new wording, without
-tuning. Nine sessions, n = 3 per task, Hell armed; the first task of each session
+script (`a4b3d99`), and then run once with the new wording, without tuning. That
+commit was pushed only after the runs, so that it came first rests on local file
+times, not on a public record. Nine sessions, n = 3 per task, Hell armed; the first task of each session
 was the rename above, so every task here is the second or third. For each large
 task the Tree has a match with the exact task text as the query; for the small ones
 it has none.

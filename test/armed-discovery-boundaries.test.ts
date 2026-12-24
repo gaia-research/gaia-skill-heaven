@@ -229,6 +229,12 @@ describe("Hell armed", () => {
     expect(text).toMatch(/you may, without a separate request for each skill/);
     expect(text).toMatch(/do not search for trivial work that needs none/i);
   });
+  it("the full rendering says the same, and not for trivial work", () => {
+    const out = flat(execFileSync(process.execPath, [join(PLUGIN, "scripts", "render-ladder.mjs"), "hell", "--full"], { encoding: "utf8" }));
+    expect(out).toContain(
+      "When to look: before each new piece of work with its own result (a design, a document, a review, a feature), even when it could be done without a skill, or when a real capability gap appears; not for trivial work.",
+    );
+  });
   it("keeps existing permission boundaries and outranking instructions binding", () => {
     const text = hellText();
     expect(text).toContain("permission boundaries and security checks already in force");
