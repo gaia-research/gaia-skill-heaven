@@ -38,7 +38,7 @@ export interface Still {
   flow?: Lighter & { amp: number; waves: number; pace: number }
   /** her lids coming down, painted, side by side in one strip; `box` is where they lie on the picture (x, y, width, height) */
   lids?: Lighter & { box: readonly [number, number, number, number]; frames: number }
-  /** her eyes, close, as one painting: for whoever gets no footage of them */
+  /** her eyes, close, as one painting */
   eyes?: Lighter & { x?: number }
 }
 
@@ -80,6 +80,7 @@ export interface LucyPack {
   moves?: readonly Move[]
   /** the living rest of a state: a seamless loop that starts and ends on its still */
   loops?: Partial<Record<SurfaceId, Rest>>
+  /** Footage the stage can play and the page does not ask for at present; of `take` it uses `rests` alone. */
   /** the long take: one shot through all four states, with its glass, and the glass of the rests it ends in */
   take?: {
     /** the camera, her place in the room, her blades and every blow */

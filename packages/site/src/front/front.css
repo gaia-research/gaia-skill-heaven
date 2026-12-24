@@ -262,9 +262,6 @@ html:has(.gate) { overflow: hidden; scrollbar-gutter: stable; }
 .dock { position: fixed; z-index: 12; inset: auto 0 0; padding: 0 var(--gutter) max(12px, env(safe-area-inset-bottom)); pointer-events: none; }
 .dock::before { content: ''; position: absolute; inset: -34px 0 0; z-index: -1; background: linear-gradient(transparent, var(--ground) 40%); }
 .fall[data-at='cover'] .dock::before { inset: 26px 0 0; }
-/* while her eyes fill the picture nothing lies on them */
-:is(.dock, .bar, .fall main) { transition: opacity 0.16s linear; }
-.fall[data-near] :is(.dock, .bar, main) { opacity: 0; }
 .dock .line { pointer-events: auto; }
 .dock__foot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 26px; }
 /* room for the longest of its texts, so that the sword never moves under the hand that picks a rung */

@@ -5,7 +5,7 @@ system of its own; the document and the pages behind it share the older one:
 
 | Route | Surface | Register |
 |---|---|---|
-| `/` | **The front page** — one fall through the seven readings | film that ends as an operable cover; then six scenes down to the door, and the open sky behind it |
+| `/` | **The front page** — one fall through the seven readings | her painting, one quick cut, an operable cover; then six scenes down to the door, and the open sky behind it |
 | `/landing` | **The document** | scannable; numbered sections, ledger density |
 | `/instrument` | **The instrument** — the sampler | secondary; operate the line |
 | `/live` | **The production update** — what shipped, the clean-install receipt, what stays provisional | ledger; one column of proof per claim |

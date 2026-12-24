@@ -666,8 +666,6 @@ describe("what a visit costs and who it serves", () => {
     expect(visit.chosenRung()).toBe("max");
     visit.resetVisit();
     expect(visit.chosenRung()).toBe("low");
-    // a first visit and Skip both end on it
-    expect(code("src/front/Front.tsx")).toContain("const rung = coverRef.current");
   });
 
   it("adds no scene library", () => {

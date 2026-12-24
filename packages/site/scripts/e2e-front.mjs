@@ -208,6 +208,19 @@ const groups = {
     ok('no errors reach the visitor', w.errors.length === 0, w.errors)
     await w.close()
 
+    // her picture fails only after the visitor has skipped
+    let late = 0
+    const y = await visit({ route: (page) => page.route(/lucy-heaven[^/]*\.webp/, async (r) => {
+      if (/-(relief|flow|lids|eyes)\b/.test(r.request().url()) || late++ > 0) return r.continue()
+      await new Promise((d) => setTimeout(d, 3000))
+      await r.abort()
+    }) })
+    await y.page.locator('.gate__skip').click()
+    await y.until({ phase: 'open' })
+    await y.page.waitForTimeout(5000)
+    ok('one that fails after Skip is asked for again by itself', late === 2, late)
+    await y.close()
+
     // one picture is lost, the visitor skips, and later comes to the state that needs it
     let lost = 0
     const x = await visit({ route: (page) => page.route(/lucy-hell[^/]*\.webp/, (r) => (/-(relief|flow|lids|eyes)\b/.test(r.request().url()) || lost++ > 0 ? r.continue() : r.abort())) })
@@ -245,28 +258,37 @@ const groups = {
   },
 
   async 'the first cut'() {
-    for (const [name, act, want] of [
-      ['a rung', (v) => v.rung('ultra').click(), { world: 'ultra', rung: 'ultra' }],
-      ['the wheel', (v) => v.page.mouse.wheel(0, 1300), null],
-      ['nothing', () => undefined, { world: 'heaven', rung: 'low' }],
-    ]) {
-      const v = await visit({ before: () => {
-        // every world she is in, from the first one on
-        window.__worlds = []
-        new MutationObserver(() => {
+    // every world she is in from the first one on, and the pictures drawn while she was in it
+    const before = () => {
+      window.__worlds = []
+      window.addEventListener('DOMContentLoaded', () => {
+        const watch = () => {
           const e = document.querySelector('.fall[data-phase=open]')
-          if (e && window.__worlds.at(-1) !== e.dataset.world) window.__worlds.push(e.dataset.world)
-        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-world', 'data-phase'] })
-      } })
+          const last = window.__worlds.at(-1)
+          if (e && last?.world === e.dataset.world) last.drawn++
+          else if (e) window.__worlds.push({ world: e.dataset.world, drawn: 0 })
+          setTimeout(() => requestAnimationFrame(watch))
+        }
+        watch()
+      })
+    }
+    for (const [name, act, want] of [
+      ['nothing', () => undefined, { world: 'heaven', rung: 'low' }],
+      ['a rung', (v) => v.rung('ultra').click(), { world: 'ultra', rung: 'ultra' }],
+      ['a jump further down', (v) => v.page.evaluate(() => document.getElementById('explore').scrollIntoView({ behavior: 'instant' })), { world: 'hell', at: 'explore' }],
+      ['less motion', (v) => v.page.emulateMedia({ reducedMotion: 'reduce' }), { world: 'heaven', rung: 'low', mode: 'still' }],
+    ]) {
+      const v = await visit({ before })
       await v.until({ phase: 'open' })
       await act(v)
-      if (want) await v.until(want)
-      await v.page.waitForTimeout(3500)
+      await v.until(want)
+      await v.page.waitForTimeout(2500)
       const s = await v.state()
-      const worlds = await v.page.evaluate(() => window.__worlds)
-      if (want) ok(`${name}: she sits in Zero and ends where she should`, worlds[0] === 'zero' && s.world === want.world && s.rung === want.rung, { worlds, rung: s.rung })
-      else ok(`${name}: the scene that was reached keeps its picture`, s.at !== 'cover' && s.world === 'heaven', { at: s.at, worlds })
-      if (name === 'nothing') ok('it is one cut, not a film', worlds.join(' ') === 'zero heaven', worlds)
+      const seen = await v.page.evaluate(() => window.__worlds)
+      const way = seen.map((w) => w.world).join(' ')
+      ok(`${name}: straight from Zero to where she should be`, way === `zero ${want.world}` && Object.entries(want).every(([k, w]) => s[k] === w), { way, rung: s.rung })
+      // the stage never goes on by more than 0.05 s a picture, so 0.6 s are twelve pictures or more on any machine
+      if (name === 'nothing') ok('she sits in Zero for a breath first', seen[0].drawn >= 12, seen)
       await v.close()
     }
   },

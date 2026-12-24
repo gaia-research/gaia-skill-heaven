@@ -157,8 +157,15 @@ export function Front() {
     },
   }), [])
 
+  const coveredRef = useRef(true)
   const load = useCallback(async (tell: (p: Progress) => void, signal: AbortSignal) => {
-    await Promise.all([wordFaces(), loadPage(PACK, small, receiver, tell, signal)])
+    try {
+      await Promise.all([wordFaces(), loadPage(PACK, small, receiver, tell, signal)])
+    } catch (e) {
+      // the visitor is already on the page, after Skip: nobody but us will ask for her again
+      if (!coveredRef.current) void askAgain(PACK, bandOf(coverRef.current), small, receiver, signal)
+      throw e
+    }
   }, [small, receiver])
 
   const left = useRef(new AbortController())
@@ -181,10 +188,11 @@ export function Front() {
    * The page is there at once, in the state the visitor had chosen. Only a first visit sees how it works:
    * she sits in Zero for a breath, and one quick cut opens the state.
    */
+  const breath = useRef(false)
   const open = useCallback((first: boolean) => {
     const s = stage.current
-    const rung = coverRef.current
-    const from: RungId = first ? 'zero' : rung
+    breath.current = first && !!s
+    const from: RungId = breath.current ? 'zero' : coverRef.current
     s?.clearCues()
     s?.frame(viewFor('cover', bandOf(from), aspect()), true)
     s?.go(bandOf(from), from, 'instant')
@@ -192,14 +200,17 @@ export function Front() {
     setReading(from)
     setPhase('open')
     // whoever has gone further down, or asked for a state of their own, is already past it
-    if (first) s?.cue(BREATH, () => sceneRef.current === 0 && setReading(coverRef.current))
+    if (breath.current) s?.cue(BREATH, () => {
+      if (!breath.current) return
+      breath.current = false
+      setReading(coverRef.current)
+    })
   }, [toTop])
 
   const visit = useVisit(mode === 'live', load, (how) => open(how === 'first'))
   const gated = visit.gate === 'loading' || visit.gate === 'ready' || visit.gate === 'failed'
   // until the page is open nobody sees the picture behind the loading screen
   const covered = visit.gate !== 'done'
-  const coveredRef = useRef(covered)
   coveredRef.current = covered
   useEffect(() => {
     if (stage.current) stage.current.quiet = covered
@@ -221,7 +232,6 @@ export function Front() {
     try {
       s = new Stage(canvas, {
         onStrike: wear,
-        onNear: (on: boolean) => root.current?.toggleAttribute('data-near', on),
         onTier: (tier: Tier) => root.current?.setAttribute('data-tier', tier),
         onLost: without,
       }, small ? 'mid' : 'high')
@@ -321,7 +331,13 @@ export function Front() {
   }, [])
 
   useEffect(() => {
-    if (mode === 'still') setPhase('open')
+    if (mode !== 'still') return
+    setPhase('open')
+    // the stage that would have ended the breath is gone
+    if (breath.current) {
+      breath.current = false
+      setReading(coverRef.current)
+    }
   }, [mode])
 
   /* ------------------------------------------------------------- the fall */
@@ -378,7 +394,8 @@ export function Front() {
         return r.top < 62 && r.bottom > 6
       }))
       setScene(at)
-      setReading(at === 0 ? coverRef.current : readingAt(at, through))
+      if (at > 0) breath.current = false
+      setReading(at > 0 ? readingAt(at, through) : breath.current ? 'zero' : coverRef.current)
     }
     const ask = () => {
       if (!due) due = requestAnimationFrame(read)
@@ -433,6 +450,7 @@ export function Front() {
 
   const pick = useCallback((rung: RungId) => {
     if (sceneRef.current === 0) {
+      breath.current = false
       setCover(rung)
       setReading(rung)
       return
@@ -491,6 +509,7 @@ export function Front() {
       const next = order[now + ((Math.abs(dx) >= Math.abs(dy) ? dx > 0 : dy < 0) ? 1 : -1)]
       stage.current?.release(real && !!next)
       if (real && next) {
+        breath.current = false
         setCover(next)
         setReading(next)
         setCutOnce(true)
@@ -534,6 +553,9 @@ export function Front() {
     const s = stage.current
     if (!s?.running) return go()
     leaving.current = true
+    // no cut of our own through a picture that is parting
+    breath.current = false
+    s.clearCues()
     root.current?.setAttribute('data-leaving', '')
     const r = e.currentTarget.getBoundingClientRect()
     const x = e.detail ? e.clientX : r.left + r.width / 2
