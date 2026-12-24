@@ -166,8 +166,9 @@ describe("a repository that gives no commit", () => {
     const free = createServer();
     const port = await listen(free);
     await new Promise((resolve) => free.close(resolve));
-    const error = await failure(`https://127.0.0.1:${port}/a/b.git`);
+    const error = await failure(`https://someone:s3cret@127.0.0.1:${port}/a/b.git`);
     expect(error).toBeInstanceOf(RepositoryUnreachableError);
+    expect(String(error)).not.toContain("s3cret");
     expect(error).toMatchObject({ waitedSeconds: undefined });
   });
 

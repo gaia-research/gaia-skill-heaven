@@ -98,11 +98,6 @@ export type OfflineCopy = {
   waitedSeconds?: number;
 };
 
-/** What is known about a repository whose saved copy is used or offered. */
-export function notReached({ waitedSeconds }: Pick<OfflineCopy, "waitedSeconds">): string {
-  return waitedSeconds === undefined ? "could not be reached" : `did not answer within ${waitedSeconds} seconds`;
-}
-
 export type InstalledSkill = {
   id: string;
   name: string;

@@ -45,7 +45,7 @@ import {
 import { starCount } from "../service.js";
 import type { GaiaService } from "../service.js";
 import { trustFields } from "../trust.js";
-import { escapeControlText, inspectUrl, renderSummonCard } from "./card.js";
+import { escapeControlText, inspectUrl, notReached, renderSummonCard } from "./card.js";
 import { sessionComposition } from "./composition.js";
 import {
   discardCachedRepo,
@@ -55,13 +55,14 @@ import {
   resolveRemoteCommit,
   SHORT_WAIT_MS,
 } from "./clone.js";
+import { withoutLogin } from "./git-login.js";
 import { parseGithubUrl } from "./giturl.js";
 import { materializeSkillDir } from "./materialize.js";
 import { PayloadCache, type BranchLink, type LastSaved, type PayloadIdentity } from "./payload-cache.js";
 import { type RankingSummary, type SummonSurface } from "./rank.js";
 import { appendSummonLog } from "./log.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
-import { assertConfinedPath, notReached } from "./session.js";
+import { assertConfinedPath } from "./session.js";
 import type { InstalledSkill, OfflineCopy, RetrievalDisclosure, SummonSession } from "./session.js";
 
 export const DEFAULT_LIMIT = 1;
@@ -1695,7 +1696,7 @@ async function runSingleSkillFlow(
           ok: false,
           installed: [],
           suites: [],
-          reason: `Could not resolve ${repoUrl}: ${errorMessage(error)}`,
+          reason: `Could not resolve ${withoutLogin(repoUrl)}: ${errorMessage(error)}`,
         };
       }
       offlineCopy = {
@@ -1768,7 +1769,7 @@ async function runSingleSkillFlow(
             ok: false,
             installed: [],
             suites: [],
-            reason: `Could not clone ${repoUrl}: ${errorMessage(error)}`,
+            reason: `Could not clone ${withoutLogin(repoUrl)}: ${errorMessage(error)}`,
           };
         }
         const refused = await refuseSavedCopy(saved, skill, doc, ctx, error);

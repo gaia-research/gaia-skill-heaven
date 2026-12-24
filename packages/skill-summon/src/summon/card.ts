@@ -4,7 +4,12 @@ import { arborSubjectLines } from "skill-zero";
 
 import { displayTrustFields } from "../trust.js";
 import type { RankingDisclosure } from "./summon.js";
-import { notReached, type InstalledSkill } from "./session.js";
+import type { InstalledSkill, OfflineCopy } from "./session.js";
+
+/** What is known about a repository whose saved copy is used or offered. */
+export function notReached({ waitedSeconds }: Pick<OfflineCopy, "waitedSeconds">): string {
+  return waitedSeconds === undefined ? "could not be reached" : `did not answer within ${waitedSeconds} seconds`;
+}
 
 type CardSkill = Omit<InstalledSkill, "card">;
 

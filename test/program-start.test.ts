@@ -20,7 +20,13 @@ const STARTS: Record<string, string[]> = {
   "packages/core/bin/run-cli.mjs": ["spawn(process.execPath"],
   "packages/core/src/spawn.ts": ["spawnSync(call.command", "spawn(call.command"],
   "packages/core/src/ultra-stamp/advisory.ts": ["spawn(bin"], // in a new, empty folder
-  "packages/skill-summon/src/summon/clone.ts": ["promisify(execFile", "execFileAsync(await gitProgram()"],
+  "packages/skill-summon/src/summon/clone.ts": ["promisify(execFile", "execFileAsync(git"], // gitProgram's
+  "packages/skill-summon/src/summon/git-login.ts": [
+    "promisify(execFile",
+    "execFileAsync(git", // clone.ts passes gitProgram's
+    "execFileAsync(taskkill", // by full path
+    'execFileAsync("/bin/ps"',
+  ],
   "plugins/skill-heaven/dev.skill-heaven.pi/skill-heaven.ts": ["spawn(resolveCommand(config.command)"], // in the plugin's own folder
   "plugins/skill-heaven-console-hermes/__init__.py": ["subprocess.run([node"], // _find_node's
   "scripts/install-profile.ts": ["spawnSync(call.command"], // harnessInvocation's, or PowerShell by full path

@@ -14,7 +14,8 @@ import type { ArborSubjectReport, IndexedSkill } from "skill-zero";
 
 import { DEFAULT_SKILL_SOURCE } from "../data/configured-source.js";
 import type { NamedSkill } from "../domain/types.js";
-import { notReached, type OfflineCopy } from "../summon/session.js";
+import { notReached } from "../summon/card.js";
+import type { OfflineCopy } from "../summon/session.js";
 
 export type GateRequestPath = "automatic" | "person-requested";
 export type GateCardLane = "human-led" | "model-led" | "unclassified";

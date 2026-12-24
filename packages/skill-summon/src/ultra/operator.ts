@@ -6,8 +6,8 @@
 // test driver is labelled so and is never counted as the person's.
 import type { UltraAttribution, UltraWidenKind } from "skill-zero";
 
-import { displayField } from "../summon/card.js";
-import { notReached, type OfflineCopy } from "../summon/session.js";
+import { displayField, notReached } from "../summon/card.js";
+import type { OfflineCopy } from "../summon/session.js";
 
 export type ElicitationRequest = Readonly<{ message: string; requestedSchema: Record<string, unknown> }>;
 export type ElicitationResponse = Readonly<{ action: "accept" | "decline" | "cancel"; content?: Record<string, unknown> }>;
