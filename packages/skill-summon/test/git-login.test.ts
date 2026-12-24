@@ -162,8 +162,9 @@ describe("a program that waits for the person all the same", () => {
   it("is let go when git has ended, and nothing is stopped by git's old id", async () => {
     const waits = "setTimeout(() => {}, 60000)";
     // It starts a program that keeps its output open, says that one's id, and does what `then` says.
+    // Detached, because on Windows Node ends its other children with itself.
     const starts = (then: string): string[] => [
-      "-e", `const c = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(waits)}], { stdio: "inherit" }); console.log(c.pid); ${then}`,
+      "-e", `const c = require("node:child_process").spawn(process.execPath, ["-e", ${JSON.stringify(waits)}], { stdio: "inherit", detached: true }); console.log(c.pid); ${then}`,
     ];
     const alive = (pid: number): boolean => {
       try {
