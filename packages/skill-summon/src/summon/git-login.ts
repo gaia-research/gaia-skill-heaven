@@ -3,7 +3,6 @@
 // runs in, or in a window. A login that git can use without asking still works.
 
 import { execFile, type PromiseWithChild } from "node:child_process";
-import path from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -81,45 +80,48 @@ export function gitFailure(args: readonly string[], error: unknown): string {
 }
 
 /**
- * Stops git after `ms`, with the programs it started: one that asks for a login outlives git
- * otherwise, and its window stays open. A git that was stopped fails with `killed`, as with
- * execFile's own time limit.
+ * Stops git after `ms`, and on Linux and macOS the programs it started: one that asks for a login
+ * outlives git otherwise. A git that was stopped fails with `killed`, as with execFile's own time
+ * limit. Then our ends of its pipes are closed, because a program that is left can hold them open.
  */
 export async function withinTime<T>(running: PromiseWithChild<T>, ms: number): Promise<T> {
   const { child } = running;
-  let late = false;
-  const timer = setTimeout(() => {
-    late = true;
-    void startedBy(child.pid!).then((pids) => {
+  const ended = (): boolean => child.exitCode !== null || child.signalCode !== null;
+  let stopped = false;
+  const stop = async (): Promise<void> => {
+    const started = ended() ? [] : await startedBy(child.pid!);
+    // Once git has ended, its id can be another program's, and so can what was found under it.
+    if (!ended()) {
+      stopped = true;
       child.kill();
-      for (const pid of pids) {
+      for (const pid of started) {
         try {
           process.kill(pid);
         } catch {
           // It has ended.
         }
       }
-      child.stdout?.destroy();
-      child.stderr?.destroy();
-    });
-  }, ms);
+    }
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+  };
+  const timer = setTimeout(() => void stop(), ms);
   try {
     return await running;
   } catch (error) {
-    throw late ? Object.assign(error as Error, { killed: true }) : error;
+    throw stopped ? Object.assign(error as Error, { killed: true }) : error;
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** The programs a program started, and those they started. On Windows they are ended here. */
+/**
+ * The programs that a running program started, and those they started. None on Windows: it keeps the
+ * id of a parent that has ended, so an unrelated program can look like a child there.
+ */
 async function startedBy(pid: number): Promise<number[]> {
+  if (process.platform === "win32") return [];
   try {
-    if (process.platform === "win32") {
-      const taskkill = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
-      await execFileAsync(taskkill, ["/pid", String(pid), "/t", "/f"], { timeout: 10_000 });
-      return [];
-    }
     const { stdout } = await execFileAsync("/bin/ps", ["-A", "-o", "pid=,ppid="], { timeout: 10_000 });
     const rows = stdout.trim().split("\n").map((row) => row.trim().split(/\s+/u).map(Number));
     const found = [pid];

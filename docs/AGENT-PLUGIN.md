@@ -410,7 +410,9 @@ program, use a credential helper or an SSH agent instead.
 
 `GIT_ASKPASS`, `GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_SSH_COMMAND`, `GIT_SSH` and git's
 `core.sshCommand` are used as you set them. If one of them asks, git waits for up to 60 seconds and is
-then stopped. VS Code sets `GIT_ASKPASS` in its terminal, so a harness started there can still ask.
+then stopped; on Windows the window that asks can stay open. VS Code sets `GIT_ASKPASS` in its
+terminal, so a harness started there can still ask. A client certificate whose key has a passphrase
+can also still ask, unless git's `http.sslCertPasswordProtected` is set.
 
 ## Install and client delivery
 
