@@ -18,7 +18,7 @@ vi.mock("../src/summon/clone.js", async (importOriginal) => ({
 import { createConfiguredService } from "../src/configured-service.js";
 import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { createSkillSummonMcpServer, type ElicitationClient } from "../src/index.js";
-import { RepositoryUnreachableError } from "../src/summon/clone.js";
+import { RepositoryUnreachableError, SHORT_WAIT_MS } from "../src/summon/clone.js";
 import { payloadCacheRoot } from "../src/summon/payload-cache.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon, type SummonOptions } from "../src/summon/summon.js";
@@ -26,6 +26,7 @@ import { summon, type SummonOptions } from "../src/summon/summon.js";
 const ID = "acme/release-notes";
 const PART = "acme/changelog";
 const SUITE = "acme/launch-pack";
+const OUTER = "acme/whole-year";
 const COMMIT = "a".repeat(40);
 const NEWER = "b".repeat(40);
 
@@ -35,7 +36,7 @@ function catalog({ branch = "main", humanLed = false } = {}): typeof fetch {
     links: { github: `https://github.com/acme/skills/blob/${branch}/${name}/SKILL.md` }, ...extra,
   });
   const index = buildSkillIndex({
-    projection: { buckets: { writing: [skill("release-notes", humanLed ? { invocation: "human" } : {}), skill("changelog"), skill("launch-pack", { suiteComponents: [ID, PART] })] as never } },
+    projection: { buckets: { writing: [skill("release-notes", humanLed ? { invocation: "human" } : {}), skill("changelog"), skill("launch-pack", { suiteComponents: [ID, PART] }), skill("whole-year", { suiteComponents: [SUITE] })] as never } },
     source: DEFAULT_SKILL_SOURCE,
     sourceDigest: sha256("offline"),
     builderVersion: "skill-index-builder/0.2.0",
@@ -75,7 +76,7 @@ afterEach(async () => {
 
 async function online(commit = COMMIT): Promise<void> {
   const repoPath = await tempDir();
-  for (const name of ["release-notes", "changelog", "launch-pack"]) {
+  for (const name of ["release-notes", "changelog", "launch-pack", "whole-year"]) {
     await mkdir(path.join(repoPath, name));
     await writeFile(path.join(repoPath, name, "SKILL.md"), `---\nname: ${name}\ndescription: Fixture.\n---\n# ${commit}\n`);
     await writeFile(path.join(repoPath, name, `${commit.slice(0, 4)}.md`), "");
@@ -83,7 +84,7 @@ async function online(commit = COMMIT): Promise<void> {
   clone.resolveRemoteCommit.mockReset().mockResolvedValue(commit);
   clone.ensureCachedRepo.mockReset().mockResolvedValue({ path: repoPath, cloneSeconds: 0, warm: false, commit });
 }
-function offline(error: Error = new RepositoryUnreachableError("Could not resolve host: github.com", false)): void {
+function offline(error: Error = new RepositoryUnreachableError("Could not resolve host: github.com")): void {
   clone.resolveRemoteCommit.mockReset().mockRejectedValue(error);
   clone.ensureCachedRepo.mockReset().mockRejectedValue(new Error("no network"));
 }
@@ -188,20 +189,55 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
   it("a suite waits once for a host that does not answer", async () => {
     await online();
     await ask({ query: SUITE });
-    offline(new RepositoryUnreachableError("no answer within 10 seconds", true));
+    offline(new RepositoryUnreachableError("no answer within 10 seconds", 10));
     const outcome = await ask({ query: SUITE });
     expect(outcome.summoned.map((skill) => skill.id).sort()).toEqual([PART, SUITE, ID].sort());
     expect(clone.resolveRemoteCommit).toHaveBeenCalledTimes(1);
+    expect(outcome.sourceNote).toContain(`The repository of ${ID} did not answer within 10 seconds, so its files are`);
+    expect(outcome.sourceNote).not.toContain("could not be reached");
+    expect(outcome.cards.join()).toContain("Its repository did not answer within 10 seconds, so this is the copy saved then");
+  });
+
+  const waits = () => clone.resolveRemoteCommit.mock.calls.map((call) => call[2] as number | undefined);
+
+  it("gives a slow server the whole wait, unless the person asked and there is a copy to use instead", async () => {
+    await online();
+    await ask();
+    expect(waits()).toEqual([undefined]);
+    await online();
+    await ask();
+    await ask({ surface: "hell" });
+    await ask({ surface: "any", canUseOfflineCopy: () => false });
+    await ask({ fetchFn: catalog({ branch: "next" }) });
+    expect(waits()).toEqual([SHORT_WAIT_MS, undefined, undefined, undefined]);
+
+    const entries = path.join(payloadCacheRoot(), "entries");
+    for (const entry of await readdir(entries)) await writeFile(path.join(entries, entry, "payload", "extra.md"), "");
+    await online();
+    await ask();
+    expect(waits()).toEqual([undefined]);
+  });
+
+  it("asks again for a suite's part that has no saved copy, also when the host gave no answer for another part", async () => {
+    await online();
+    await ask({ query: PART });
+    await online();
+    clone.resolveRemoteCommit.mockImplementation(async (_url, _branch, wait) => {
+      if (wait !== undefined) throw new RepositoryUnreachableError("no answer within 10 seconds", wait / 1000);
+      return COMMIT;
+    });
+    const outcome = await ask({ query: SUITE });
+    expect(outcome.summoned.map((skill) => [skill.id, skill.offlineCopy !== undefined])).toEqual([[ID, false], [PART, true], [SUITE, false]]);
   });
 });
 
 describe("the same in an Ultra campaign (#396)", () => {
   type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
 
-  async function campaign(fetchFn: typeof fetch, elicit: ElicitationClient) {
+  async function campaign(fetchFn: typeof fetch, elicit?: ElicitationClient) {
     const active = await session();
     vi.stubEnv("SKILL_SUMMON_SESSION", active.root);
-    const server = createSkillSummonMcpServer({ service: service(fetchFn), elicit });
+    const server = createSkillSummonMcpServer({ service: service(fetchFn), ...(elicit ? { elicit } : {}) });
     const client = new Client({ name: "offline-copy-test", version: "1.0.0" });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
@@ -270,13 +306,51 @@ describe("the same in an Ultra campaign (#396)", () => {
     expect(asked).toEqual([`Use ${SUITE} now? ${saved(SUITE)} So would the saved copies of the suite's other parts that cannot be reached.`]);
   });
 
+  it.each([false, true])("a suite in a suite is marked too, and its date stays what it was (a folder nothing vouches for: %s)", async (unchecked) => {
+    if (unchecked) {
+      vi.stubEnv("SKILL_SOURCE_SETTING", "");
+      vi.stubEnv("SKILL_SUMMON_CACHE_DIR", await tempDir());
+    }
+    await online();
+    const all = [OUTER, SUITE, ID, PART].sort();
+    expect((await ask({ query: OUTER })).summoned.map((skill) => skill.id).sort()).toEqual(all);
+    offline();
+    const dates = async () =>
+      Object.fromEntries((await ask({ query: OUTER })).summoned.map((skill) => [skill.id, skill.offlineCopy?.at]));
+    const before = await dates();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const call = await campaign(catalog(), async () => ({ action: "accept", content: { answer: "Yes" } }));
+    const result = await call("summon", { query: OUTER, surface: "any" });
+    const summoned = result.structuredContent!.summoned as { id: string; card: string; offlineCopy?: { at: string }; savedCopy?: true }[];
+    expect(summoned.map((skill) => skill.id).sort()).toEqual(all);
+    for (const skill of summoned) {
+      expect(skill.offlineCopy).toEqual({ commit: COMMIT, at: before[skill.id] });
+      expect(skill.savedCopy).toBe(unchecked ? true : undefined);
+      expect(skill.card).toContain("Its repository could not be reached");
+      expect(result.structuredContent!.sourceNote).toContain(`The repository of ${skill.id} could not be reached, so its files are the ones saved`);
+    }
+    expect(await dates()).toEqual(before);
+  });
+
+  it("waits the short time only when the person can be asked about the copy", async () => {
+    await online();
+    await ask();
+    for (const able of [true, false]) {
+      await online();
+      const call = await campaign(catalog(), able ? async () => ({ action: "decline" }) : undefined);
+      expect((await call("summon", { query: ID, surface: "any" })).isError).not.toBe(true);
+      expect(clone.resolveRemoteCommit.mock.calls.map((args) => args[2])).toEqual([able ? SHORT_WAIT_MS : undefined]);
+    }
+  });
+
   it("a suite that is partly live says how the person is asked about the other part", async () => {
     await online();
     await ask({ query: SUITE });
     // The suite's own files and the first part are reached, and then the network goes.
     clone.resolveRemoteCommit.mockReset()
       .mockResolvedValueOnce(COMMIT).mockResolvedValueOnce(COMMIT)
-      .mockRejectedValue(new RepositoryUnreachableError("Could not resolve host: github.com", false));
+      .mockRejectedValue(new RepositoryUnreachableError("Could not resolve host: github.com"));
     const asked: string[] = [];
     const call = await campaign(catalog(), async (request) => {
       asked.push(request.message);

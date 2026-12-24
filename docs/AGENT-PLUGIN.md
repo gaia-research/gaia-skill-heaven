@@ -391,9 +391,12 @@ file can set it (#378; runs in the
   a saved copy exists and was not used. The model sets `surface`, so this is a rule for it and not a lock.
   In an Ultra campaign the server asks the person first and names the folder. The live website and the
   default cache folder work as before.
-- When a skill's repository cannot be reached (10 seconds at most), a summon the person asks for
-  (`surface: "any"`) uses the last commit saved for exactly that link, and the result and the card say which
-  commit and from when; a repository that answers "not found" or refuses access is not replaced (#396).
+- When a skill's repository cannot be reached, or does not answer within 10 seconds, a summon the person
+  asks for (`surface: "any"`) uses the last commit saved for exactly that link, and the result and the card
+  say which commit and from when. With nothing saved, or for any other summon, git waits up to 60 seconds
+  for the answer. A repository that answers "not found" or refuses access is not replaced. A proxy that
+  answers with an error (403, 407, 502 or 504) counts as an answer too, so behind one the saved copy is not
+  used (#396).
 - A source address that starts with `http://` or `https://` is shown without its login and query string.
 - A project you have trusted in Claude Code can set environment variables for everything started in it, this
   server and the git it runs included. So the source shown is only as reliable as the project you trusted.

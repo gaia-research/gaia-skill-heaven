@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { uncheckedCacheFolder } from "../data/configured-source.js";
-import { replaceFile } from "./replace-file.js";
+import { isBusy, replaceFile } from "./replace-file.js";
 import { isZombie } from "./zombie.js";
 
 const DEFAULT_CACHE_MAX_MB = 16;
@@ -77,7 +77,7 @@ export class PayloadCache {
 
   /** The saved files, or undefined. An unchecked folder never answers here, so the skill is fetched. */
   async lookup(identity: PayloadIdentity): Promise<string | undefined> {
-    await this.prune();
+    await this.prune().catch(() => {}); // A summon does not fail over the cache.
     return this.uncheckedFolder === undefined ? this.#read(identity) : undefined;
   }
 
@@ -90,7 +90,10 @@ export class PayloadCache {
     return this.uncheckedFolder === undefined ? undefined : this.#read(identity);
   }
 
-  /** Remember that this link's branch is at this commit now, if its files are saved. */
+  /**
+   * Remember that this link's branch is at this commit now, if its files are saved. Of two branches
+   * noted for one commit at the same moment one can be lost, until it is asked for again.
+   */
   async sawLink(identity: PayloadIdentity, branch: string | null): Promise<void> {
     const entryRoot = this.#entryRoot(identity);
     const metadata = await readMetadata(entryRoot);
@@ -100,12 +103,15 @@ export class PayloadCache {
       ...seenLinks(metadata).filter((link) => link.branch !== branch),
     ].slice(0, MAX_LINKS);
     const digest = metadata.digest ?? (await payloadDigest(path.join(entryRoot, PAYLOAD_DIR)));
-    const temporary = path.join(entryRoot, `.${METADATA_FILE}-${process.pid}-${randomUUID()}`);
+    // Not in the entry: another server can be reading that, and would find the file and then miss it.
+    const temporaryRoot = this.#temporaryRoot();
     try {
+      await mkdir(temporaryRoot, { recursive: true });
+      const temporary = path.join(temporaryRoot, METADATA_FILE);
       await writeFile(temporary, JSON.stringify({ ...metadata, digest, links }, null, 2), "utf8");
       await replaceFile(temporary, path.join(entryRoot, METADATA_FILE));
     } finally {
-      await rm(temporary, { force: true });
+      await rm(temporaryRoot, { recursive: true, force: true });
     }
   }
 
@@ -145,8 +151,9 @@ export class PayloadCache {
       const now = new Date();
       await utimes(entryRoot, now, now);
       return payload;
-    } catch {
-      await rm(entryRoot, { recursive: true, force: true });
+    } catch (error) {
+      // On Windows a file that another server is replacing cannot be read for a moment. It is not damaged.
+      if (!isBusy(error)) await rm(entryRoot, { recursive: true, force: true }).catch(() => {});
       return undefined;
     }
   }
@@ -168,10 +175,7 @@ export class PayloadCache {
     }
     await rm(entryRoot, { recursive: true, force: true });
 
-    const temporaryRoot = path.join(
-      this.#entriesRoot,
-      `.tmp-${process.pid}-${randomUUID()}`,
-    );
+    const temporaryRoot = this.#temporaryRoot();
     try {
       const payload = path.join(temporaryRoot, PAYLOAD_DIR);
       await mkdir(temporaryRoot, { recursive: true });
@@ -224,12 +228,17 @@ export class PayloadCache {
         }
         continue;
       }
-      const entryStat = await lstat(entryRoot);
-      retained.push({
-        root: entryRoot,
-        bytes: await directorySize(entryRoot),
-        accessedAt: entryStat.mtimeMs,
-      });
+      try {
+        const entryStat = await lstat(entryRoot);
+        retained.push({
+          root: entryRoot,
+          bytes: await directorySize(entryRoot),
+          accessedAt: entryStat.mtimeMs,
+        });
+      } catch (error) {
+        // Another server removed it while it was measured.
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
     }
 
     let totalBytes = retained.reduce((total, entry) => total + entry.bytes, 0);
@@ -239,6 +248,11 @@ export class PayloadCache {
       await rm(entry.root, { recursive: true, force: true });
       totalBytes -= entry.bytes;
     }
+  }
+
+  /** Named after this process: `prune` removes what a dead one left. */
+  #temporaryRoot(): string {
+    return path.join(this.#entriesRoot, `.tmp-${process.pid}-${randomUUID()}`);
   }
 
   #entryRoot(identity: PayloadIdentity): string {

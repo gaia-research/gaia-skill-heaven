@@ -7,6 +7,7 @@
 import type { UltraAttribution, UltraWidenKind } from "skill-zero";
 
 import { displayField } from "../summon/card.js";
+import { notReached, type OfflineCopy } from "../summon/session.js";
 
 export type ElicitationRequest = Readonly<{ message: string; requestedSchema: Record<string, unknown> }>;
 export type ElicitationResponse = Readonly<{ action: "accept" | "decline" | "cancel"; content?: Record<string, unknown> }>;
@@ -100,13 +101,13 @@ export type PickReason = {
   /** The skill whose live copy could not be fetched, when the folder holds a saved one of it. */
   savedCopyOf?: string | undefined;
   /** The skill whose repository could not be reached, and the commit its saved files are from (#396). */
-  offlineCopy?: { of: string; commit: string; at: string; suite: boolean } | undefined;
+  offlineCopy?: (OfflineCopy & { of: string; suite: boolean }) | undefined;
 };
 
 function pickReason({ humanLed, folder, savedCopyOf, offlineCopy }: PickReason): string {
   const commit = offlineCopy && `commit ${offlineCopy.commit.slice(0, 12)}, last seen on ${offlineCopy.at.slice(0, 10)}`;
   if (folder === undefined && offlineCopy) {
-    return `${humanLed ? "It is a human-led skill. " : ""}The repository of ${offlineCopy.of} could not be reached. The copy saved from ${commit} would be used, and it can be out of date.` +
+    return `${humanLed ? "It is a human-led skill. " : ""}The repository of ${offlineCopy.of} ${notReached(offlineCopy)}. The copy saved from ${commit} would be used, and it can be out of date.` +
       (offlineCopy.suite ? ` So would the saved copies of the suite's other parts that cannot be reached.` : "");
   }
   if (folder === undefined) return "It is a human-led skill the plan does not name.";

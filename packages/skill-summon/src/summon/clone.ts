@@ -9,26 +9,27 @@ import { elapsedSeconds, startTiming } from "./timing.js";
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 60_000;
-/** A repository that is there answers in well under a second, so ten mean that the network is not (#396). */
-const REACH_TIMEOUT_MS = 10_000;
+/** How long a repository may take to answer when a saved copy can be used instead (#396). */
+export const SHORT_WAIT_MS = 10_000;
 const COMMIT_SHA = /^[0-9a-f]{40}$/i;
 
 /** The network did not get us to the repository. One that answers, also with a refusal, is not this. */
 export class RepositoryUnreachableError extends Error {
-  /** It took the whole wait, so asking the same host again would take it again. */
-  readonly timedOut: boolean;
-  constructor(message: string, timedOut: boolean) {
+  /** Set when nothing came back within this time. The repository may only be slow. */
+  readonly waitedSeconds: number | undefined;
+  constructor(message: string, waitedSeconds?: number) {
     super(message);
-    this.timedOut = timedOut;
+    this.waitedSeconds = waitedSeconds;
   }
 }
 
 /**
- * What git prints when there was no connection. Anchored at the start of a line, because a server
- * can send text of its own, which git prints after "remote: ".
+ * What git prints when there was no connection. Only at the start of git's own lines, because a
+ * server can send text of its own, which git prints after "remote: ". So no `m` flag: with it, `^`
+ * also matches after a lone carriage return.
  */
 const UNREACHABLE =
-  /^(?:fatal: unable to access '[^'\n]*': (?:Could not resolve (?:host|proxy)\b|Failed to connect to |Could(?:n't| not) connect to server|(?:Connection|Operation|Resolving) timed out)|ssh: (?:Could not resolve hostname |connect to host \S+ port \d+: ))[^\r\n]*/mu;
+  /(?:^|\n)(?:fatal: unable to access '[^'\n]*': (?:Could not resolve (?:host|proxy)\b|Failed to connect to |Could(?:n't| not) connect to server|(?:Connection|Operation|Resolving) timed out)|ssh: (?:Could not resolve hostname |connect to host \S+ port \d+: ))[^\r\n]*/u;
 
 export type CloneOutcome = {
   path: string;
@@ -103,12 +104,12 @@ export function isCommit(branch: string | null): branch is string {
 
 /**
  * Resolve the remote commit so cache lookup cannot silently use a stale branch payload.
- * Throws RepositoryUnreachableError when the network does not get there, within `reachTimeoutMs`.
+ * Throws RepositoryUnreachableError when the network does not get there, or nothing comes back in time.
  */
 export async function resolveRemoteCommit(
   repoUrl: string,
   branch: string | null,
-  reachTimeoutMs = REACH_TIMEOUT_MS,
+  waitMs = GIT_TIMEOUT_MS,
 ): Promise<string> {
   if (branch && COMMIT_SHA.test(branch)) return branch.toLowerCase();
   const refs = branch
@@ -122,16 +123,16 @@ export async function resolveRemoteCommit(
     const args = ["ls-remote", "--exit-code", repoUrl, ...refs];
     const env = { GIT_CEILING_DIRECTORIES: path.dirname(empty), GIT_DIR: undefined };
     try {
-      // First with a short wait and with no sign-in, which can wait for the person, so that a wait
-      // is the network's; and in English, so that the reason can be read.
+      // First with no sign-in, which can wait for the person, so that a wait is the network's; and in
+      // English, so that the reason can be read.
       output = await gitOutput(["-c", "credential.helper=", ...args], empty, {
         ...env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", GCM_INTERACTIVE: "never",
-      }, reachTimeoutMs);
+      }, waitMs);
     } catch (error) {
       const { killed, stderr } = (error as Error).cause as { killed?: boolean; stderr?: string } ?? {};
-      if (killed === true) throw new RepositoryUnreachableError(`no answer within ${reachTimeoutMs / 1000} seconds`, true);
+      if (killed === true) throw new RepositoryUnreachableError(`no answer within ${waitMs / 1000} seconds`, waitMs / 1000);
       const reason = UNREACHABLE.exec(stderr ?? "")?.[0];
-      if (reason !== undefined) throw new RepositoryUnreachableError(reason.replace(/^fatal: /u, ""), false);
+      if (reason !== undefined) throw new RepositoryUnreachableError(reason.replace(/^\n?(?:fatal: )?/u, ""));
       // It answered. Git may need the person to sign in, so it is asked as git asks on its own.
       output = await gitOutput(args, empty, env);
     }

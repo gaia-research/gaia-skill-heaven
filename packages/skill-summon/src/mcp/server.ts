@@ -645,6 +645,9 @@ export function createSkillSummonMcpServer({
               }
               return gate;
             },
+            canUseOfflineCopy: () =>
+              tx.state === null || trustedBaseRequestPath === "person-requested" ||
+              (resolveSummonRequestPath === undefined && effectiveElicit !== undefined),
             inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) =>
               check(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),

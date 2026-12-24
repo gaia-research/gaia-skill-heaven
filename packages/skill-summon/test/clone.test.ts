@@ -168,7 +168,7 @@ describe("a repository that gives no commit", () => {
     await new Promise((resolve) => free.close(resolve));
     const error = await failure(`https://127.0.0.1:${port}/a/b.git`);
     expect(error).toBeInstanceOf(RepositoryUnreachableError);
-    expect(error).toMatchObject({ timedOut: false });
+    expect(error).toMatchObject({ waitedSeconds: undefined });
   });
 
   it("is unreachable when it does not answer, after a wait that ends", async () => {
@@ -177,13 +177,14 @@ describe("a repository that gives no commit", () => {
     const error = await failure(`https://127.0.0.1:${port}/a/b.git`, 500);
     expect(Date.now() - started).toBeLessThan(5_000);
     expect(error).toBeInstanceOf(RepositoryUnreachableError);
-    expect(error).toMatchObject({ timedOut: true, message: "no answer within 0.5 seconds" });
+    expect(error).toMatchObject({ waitedSeconds: 0.5, message: "no answer within 0.5 seconds" });
   });
 
   it.each([401, 403, 404, 503])("is not unreachable when it answers %i, whatever it writes", async (status) => {
     const port = await listen(createHttpServer((_request, response) => {
       response.writeHead(status, { "content-type": "text/plain", ...(status === 401 ? { "www-authenticate": "Basic realm=x" } : {}) });
-      response.end("fatal: unable to access 'x': Could not resolve host: github.com\n");
+      const text = "fatal: unable to access 'x': Could not resolve host: github.com";
+      response.end(`${text}\n${text}\r${text}\n`);
     }));
     const error = await failure(`http://127.0.0.1:${port}/a/b.git`);
     expect(error).toBeInstanceOf(Error);

@@ -4,7 +4,7 @@ import { arborSubjectLines } from "skill-zero";
 
 import { displayTrustFields } from "../trust.js";
 import type { RankingDisclosure } from "./summon.js";
-import type { InstalledSkill } from "./session.js";
+import { notReached, type InstalledSkill } from "./session.js";
 
 type CardSkill = Omit<InstalledSkill, "card">;
 
@@ -139,7 +139,7 @@ export function renderSummonCard(
   lines.push(
     `  Source: ${displayField(skill.source ?? ranking.source)}${sourceDetail}`,
     ...(skill.offlineCopy
-      ? [`  Commit: ${displayField(skill.offlineCopy.commit)}, where ${skill.branch === null ? "the default branch" : displayField(skill.branch)} was on ${displayField(skill.offlineCopy.at)}. Its repository could not be reached, so this is the copy saved then; the skill can have changed since.`]
+      ? [`  Commit: ${displayField(skill.offlineCopy.commit)}, where ${skill.branch === null ? "the default branch" : displayField(skill.branch)} was on ${displayField(skill.offlineCopy.at)}. Its repository ${notReached(skill.offlineCopy)}, so this is the copy saved then; the skill can have changed since.`]
       : []),
     ranking.mode === "relevance-only"
       ? skill.origin === "fleet"

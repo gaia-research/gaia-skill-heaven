@@ -1,6 +1,8 @@
+import { execFile } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -118,6 +120,35 @@ describe("payload retention cache", () => {
     await cache.sawLink(item("c".repeat(40), "skills/review"), "main");
     expect(await readdir(path.join(root, "cache", "entries"))).toHaveLength(2);
   });
+
+  it("serves several servers at once, while each notes what it saw", async () => {
+    const root = await temporaryRoot();
+    const folder = path.join(root, "cache");
+    const source = await payload(root, "source", "one");
+    const saved = ["a", "b", "c"].map((letter) => item(letter.repeat(40), "skills/review"));
+    for (const identity of saved) await new PayloadCache({ root: folder }).store(identity, source);
+    const server = `
+      const { PayloadCache } = await import("./src/summon/payload-cache.ts");
+      const cache = new PayloadCache({ root: process.argv[1] });
+      let missed = 0;
+      for (let round = 0; round < 100; round += 1) {
+        for (const identity of JSON.parse(process.argv[2])) {
+          if (await cache.lookup(identity) === undefined) missed += 1;
+          await cache.prune();
+          await cache.sawLink(identity, "main");
+        }
+      }
+      console.log(missed);`;
+    const runs = await Promise.all(Array.from({ length: 4 }, () => promisify(execFile)(
+      process.execPath,
+      ["--import", "tsx", "--input-type=module", "-e", server, folder, JSON.stringify(saved)],
+      { cwd: path.resolve(import.meta.dirname, "..") },
+    )));
+    expect(runs.map(({ stdout }) => stdout.trim())).toEqual(["0", "0", "0", "0"]);
+    expect(await readdir(path.join(folder, "entries"))).toHaveLength(3);
+    const link = { repoUrl: saved[0]!.repoUrl, branch: "main", subpath: saved[0]!.subpath };
+    expect(await new PayloadCache({ root: folder }).lastSaved(link)).toBeDefined();
+  }, 60_000);
 
   it("does not give out saved files that were changed, and replaces them when they are fetched again", async () => {
     const root = await temporaryRoot();

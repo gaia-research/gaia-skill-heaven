@@ -14,7 +14,7 @@ import type { ArborSubjectReport, IndexedSkill } from "skill-zero";
 
 import { DEFAULT_SKILL_SOURCE } from "../data/configured-source.js";
 import type { NamedSkill } from "../domain/types.js";
-import type { OfflineCopy } from "../summon/session.js";
+import { notReached, type OfflineCopy } from "../summon/session.js";
 
 export type GateRequestPath = "automatic" | "person-requested";
 export type GateCardLane = "human-led" | "model-led" | "unclassified";
@@ -70,7 +70,7 @@ export function evaluateUltraGate(input: {
     return {
       allowed: false,
       code: "offline-copy",
-      reason: `The repository of ${card.skillId} could not be reached, and the saved copy (commit ${card.offlineCopy.commit}, last seen on ${card.offlineCopy.at}) can be out of date, so it is not summoned automatically; the person can ask for it by name.`,
+      reason: `The repository of ${card.skillId} ${notReached(card.offlineCopy)}, and the saved copy (commit ${card.offlineCopy.commit}, last seen on ${card.offlineCopy.at}) can be out of date, so it is not summoned automatically; the person can ask for it by name.`,
       ...(humanLed ? { humanLed } : {}),
     };
   }
