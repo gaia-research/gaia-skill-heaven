@@ -319,9 +319,11 @@ this shows what Grok sends and runs, not how a model behaves. All launches went 
 | Case | Command text reaches the model | Summon |
 |---|---|---|
 | before #375, `grok -p "/summon rust review"` | no: `Unknown command: /summon` | none |
-| now, same command | yes | answered |
-| now, `SKILL_HEAVEN_ZERO_CUTS=all`, also with an inherited `SKILL_HEAVEN_ZERO_CUTS_SETTING=temporary` (1.0.116) | yes | refused |
-| now, interactive UI in a pty | yes | answered; refused with the cut (1.0.119) |
+| now, `grok -p`, nothing allowed | yes | not run: "a headless run cannot ask for approval" |
+| now, `grok -p` with `--allow 'MCPTool(skill-summon__summon)'`, or with `--always-approve` | yes | answered |
+| now, with `--always-approve` and `SKILL_HEAVEN_ZERO_CUTS=all` | yes | refused |
+| now, interactive UI in a pty, "Yes" at Grok's own question | yes | answered; the status line goes from `0 skills` to `1 skill` |
+| the same with the cut and an inherited `SKILL_HEAVEN_ZERO_CUTS_SETTING=temporary` (1.0.116) | yes | refused; the status line stays at `0 skills` |
 | no plugin folder beside the launcher | no, and the launcher says so | none |
 
 **Other skills.** The home held ten personal skills, in `.agents`, `.claude`, `.grok`, `.codex` and
@@ -342,3 +344,6 @@ says that it added nothing.
 subcommand (`grok-zero -- models` would break), documents that it is ignored in leader mode, and does not load a
 plugin whose name is turned off in Claude Code's settings. A copy in `GROK_HOME/plugins` has none of
 these limits. It stays off until `[plugins] enabled` names it.
+
+**Open: Windows.** The plugin starts its server as `node`, without a path. Whether Grok on Windows
+looks for it in the current folder before `PATH` was not checked.

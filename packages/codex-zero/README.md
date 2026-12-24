@@ -32,9 +32,13 @@ prompt or other trailing arguments are given; no shared Codex state is edited.
 and turns it on there. Your own Codex profile is not touched, and the copy goes when the session
 ends. The model's skill list stays empty: the five commands run only when you type them.
 
-- Codex asks before the summon tool runs. `codex exec` cannot ask, so it cancels the call. To allow
-  this one tool in a headless run, pass
-  `-c 'plugins.skill-heaven@gaia-skill-heaven.mcp_servers.skill-summon.default_tools_approval_mode="approve"'`
-  after `--`. The launcher does not do this for you.
+- Codex asks before the summon tool runs. "Always allow" lasts until the session ends.
+- **No summon in `codex exec`** (a launch with a prompt or other arguments). It cannot ask, so it
+  cancels the call. Codex has a setting that allows one tool of one plugin, but it needs the
+  plugin's full name, and that is random here (next point). Only Codex's flag that turns off all
+  its prompts and its sandbox lets the call through; do not use it just for this. Use the
+  interactive session.
+- The copy's marketplace name is new and random in each session. With a fixed name, a project that
+  you trust could replace the copy with a plugin of its own.
 - `SKILL_HEAVEN_ZERO_CUTS=all codex-zero` keeps the server, but every summon is refused.
 - `floor`, `low`, `med` and `native` do not get the copy.

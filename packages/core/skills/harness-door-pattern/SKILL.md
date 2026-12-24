@@ -201,6 +201,8 @@ there is no per-door test to copy.
   pre-launch probe it answers in the stub (`door-contract.sandbox.ts`).
 - Add `/summon` at `zero` for that session only (#375): by a flag, or by a copy of
   `plugins/skill-heaven` in the session's own profile (`bundledPluginDir`, `doorPluginDir`).
+  If the program updates installed plugins from a marketplace by name, as Codex does, give the copy
+  a name that is random in each session, or a trusted project can replace it.
   Check with the real program that no other skill becomes visible, that an installed copy is not
   loaded as well, and that `SKILL_HEAVEN_ZERO_CUTS=all` is refused. If the program has no safe
   way, say so on stderr, in `--help` and in the README (`saysNoSummon`).

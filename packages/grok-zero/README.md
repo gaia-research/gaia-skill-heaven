@@ -28,6 +28,10 @@ the inspect-derived composition without starting Grok. See [PROBE.md](PROBE.md).
 It copies the plugin folder beside the launcher into the session's own `GROK_HOME` and turns it on
 there. Your own Grok profile is not touched, and the copy goes when the session ends.
 
+- Grok asks before the summon tool runs. A headless run (`-p`) cannot ask, so the summon does not run
+  unless you allow that one tool: `grok-zero -- --allow 'MCPTool(skill-summon__summon)' -p "/summon …"`.
+  Grok matches the rule by name, so it also allows a project's own server with that name. The
+  launcher does not add the rule for you.
 - A copy you installed for Claude Code is not loaded beside it: Grok loads one plugin per name.
 - If the project you start in has its own `skill-heaven` plugin, Grok prefers that one. The launcher
   then adds nothing and says so. Whether that plugin runs stays your decision.

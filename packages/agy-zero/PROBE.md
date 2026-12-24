@@ -198,3 +198,6 @@ and no summon was made.
   under `SKILL_HEAVEN_ZERO_CUTS=all` (door contract, stub harness).
 
 Still open, for someone with a login: a live `/skill-heaven:summon` in `agy-zero --isolate-home`.
+
+Not checked either: on Windows, whether Antigravity looks for the server's program, `node` without a
+path, in the current folder before `PATH`.

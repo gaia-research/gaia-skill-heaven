@@ -257,15 +257,27 @@ this shows what Codex sends and runs, not how a model behaves. All launches went
 | Case | Command text reaches the model | Summon |
 |---|---|---|
 | interactive UI in a pty, tool allowed at Codex's own question | yes | answered |
-| the same with `SKILL_HEAVEN_ZERO_CUTS=all` | yes | refused |
-| `codex exec`, nothing allowed | yes | cancelled by Codex: "interactive approval is unavailable in exec mode" |
-| `codex exec`, this tool allowed with `-c` (see the README) | yes | answered |
-| the same with `SKILL_HEAVEN_ZERO_CUTS=all`, also with an inherited `SKILL_HEAVEN_ZERO_CUTS_SETTING=temporary` (0.179.0) | yes | refused |
+| the same with `SKILL_HEAVEN_ZERO_CUTS=all` and an inherited `SKILL_HEAVEN_ZERO_CUTS_SETTING=temporary` | yes | refused |
+| `codex exec` | yes | cancelled by Codex: "interactive approval is unavailable in exec mode" |
+
+**`codex exec` cannot allow this one call.** Codex has `default_tools_approval_mode` per server. For a
+plugin's server the key is `plugins.<plugin>@<marketplace>.mcp_servers.<server>`, so it needs the
+marketplace name, which is random here. The key on the server's name alone,
+`mcp_servers.skill-summon`, does not reach a plugin's server: Codex stops with "invalid transport". With
+`--dangerously-bypass-approvals-and-sandbox`, which turns off every prompt and the sandbox, the
+summon was answered.
 
 **Where it goes.** Codex has no flag for a plugin folder. `codex plugin add` puts a copy at
 `$CODEX_HOME/plugins/cache/<marketplace>/<plugin>/<version>` and enables it in `config.toml`. The
 launcher does the same in the session's `CODEX_HOME`. Codex accepted `local` as the version, and
 needed no marketplace entry.
+
+**The marketplace name is random.** The first version used `gaia-skill-heaven`, the public name. In a
+trusted project with a marketplace of that name (this repository has one), `/plugins` and then `/new`
+made Codex replace our copy with the project's plugin: the model listed all five commands, and the
+project's server ran. This happened on both versions. With a random name (128 bits, new in each
+session) the same steps on both versions listed no command, the project's server did not start, and
+our copy answered.
 
 **Other skills.** The home held ten personal skills, in `.agents`, `.claude`, `.grok`, `.codex` and
 `.cursor`, and an installed, enabled copy of the plugin. Plain `codex` (0.179.0) listed four of the
@@ -278,3 +290,6 @@ the plugin's five skills in the model's list. The session's copy gets `agents/op
 
 **The cut** comes from `env_vars` in `.codex.mcp.json` (#374). An `env` entry in that file did not
 reach the server on either version, so the launcher relies on `env_vars` alone.
+
+**Open: Windows.** The plugin starts its server as `node`, without a path. Whether Codex on Windows
+looks for it in the current folder before `PATH` was not checked.

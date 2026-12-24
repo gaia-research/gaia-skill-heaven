@@ -873,7 +873,7 @@ function compileCodex(
         contents: `[plugins."${DOOR_PLUGIN_NAME}@${input.doorPluginSource}"]\nenabled = true\n`,
       });
       notes.push(
-        "codex door plugin (#375, codex-cli 0.179.0 and 0.181.0-alpha.10): a copy of the Skill Heaven plugin in the session's own CODEX_HOME adds $skill-heaven:summon, its four sibling commands and the skill-summon server for this session only. Its marketplace name is random for each session, so no project can replace it. Codex asks before the summon tool runs; `codex exec` cannot ask, so it cancels the call.",
+        "codex door plugin (#375, codex-cli 0.179.0 and 0.181.0-alpha.10): a copy of the Skill Heaven plugin in the session's own CODEX_HOME adds $skill-heaven:summon, its four sibling commands and the skill-summon server for this session only. Its marketplace name is random for each session, so no project can replace it. Codex asks before the summon tool runs; `codex exec` cannot ask, so it cancels the call (see the README).",
       );
     }
     notes.push(
