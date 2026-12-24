@@ -48,9 +48,14 @@ export function isolatedEnv(/** @type {string} */ sandbox, /** @type {NodeJS.Pro
 }
 
 /**
- * Runs a program found on PATH. It never hangs: at the timeout the whole process tree is
- * killed with SIGKILL, and so is anything the program left behind after it exits.
- * `until` stops the program early; `endInputAfter` keeps stdin open that long.
+ * Runs a program found on PATH. It never hangs: at the timeout, and when `until` resolves, the
+ * running program is killed with its children (Linux and macOS: its process group, SIGKILL;
+ * Windows: `taskkill /t /f`). `endInputAfter` keeps stdin open that long.
+ *
+ * What a program leaves behind when it exits by itself is only partly cleared. On Linux and
+ * macOS, what is still in its group is killed; a child that started its own session survives.
+ * On Windows nothing can be found once the parent is gone, so a leftover child survives and can
+ * keep files in the sandbox open (a cleanup warning, not a failed check).
  *
  * @param {string} command
  * @param {string[]} args
@@ -75,8 +80,9 @@ export function run(command, args, { env, cwd, timeout = 60_000, input, endInput
     const killTree = () => {
       if (child.pid === undefined) return;
       try {
-        if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { timeout: 10_000 });
-        else process.kill(-child.pid, "SIGKILL");
+        if (process.platform !== "win32") process.kill(-child.pid, "SIGKILL");
+        // After the exit Windows may have given the id to another program: leave it alone.
+        else if (child.exitCode === null && child.signalCode === null) spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"], { timeout: 10_000 });
       } catch {
         /* already gone */
       }
@@ -147,12 +153,25 @@ export function missing(/** @type {string} */ harness, /** @type {string} */ nam
   return "";
 }
 
+/**
+ * Whether a request shows the plugin's summon server running: Codex lists its tools, Grok says
+ * it connected. Pi's adapter lists its `summon` tool without starting the server, so a missing
+ * server cannot be seen there.
+ */
+export function summonServerIn(/** @type {string} */ harness, /** @type {any} */ request) {
+  if (harness === "codex") return (request?.tools ?? []).some((/** @type {any} */ tool) => tool?.name === "mcp__skill_summon");
+  return /MCP servers? connected:\n(?:- [^\n]*\n)*?- skill-summon \(/.test(userText(request));
+}
+
 /** How a person types a command in each harness. Codex refuses a leading `/`. */
 export function typedLine(/** @type {string} */ harness, /** @type {string} */ name, /** @type {string} */ args) {
   return `${harness === "codex" ? "$skill-heaven:" : "/"}${name}${args ? ` ${args}` : ""}`;
 }
 
-/** A model that always answers "OK", for Grok and Pi (chat completions) and Codex (responses). */
+/** What the stand-in model answers, so print mode can be checked for the reply. */
+const REPLY = "STAND-IN-OK";
+
+/** A model that always answers REPLY, for Grok and Pi (chat completions) and Codex (responses). */
 async function standInModel() {
   /** @type {any[]} */
   const requests = [];
@@ -176,13 +195,13 @@ async function standInModel() {
       if (req.url?.endsWith("/responses")) {
         const events = [
           { type: "response.created", response: { id: "r" } },
-          { type: "response.output_item.done", item: { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: "OK" }] } },
+          { type: "response.output_item.done", item: { type: "message", role: "assistant", id: "m", content: [{ type: "output_text", text: REPLY }] } },
           { type: "response.completed", response: { id: "r", usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2, input_tokens_details: null, output_tokens_details: null } } },
         ];
         res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
       } else {
         const chunk = (/** @type {object} */ choice) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, ...choice }] })}\n\n`;
-        res.end(`${chunk({ delta: { role: "assistant", content: "OK" } })}${chunk({ delta: {}, finish_reason: "stop" })}data: [DONE]\n\n`);
+        res.end(`${chunk({ delta: { role: "assistant", content: REPLY } })}${chunk({ delta: {}, finish_reason: "stop" })}data: [DONE]\n\n`);
       }
       heard();
     });
@@ -209,7 +228,8 @@ async function standInModel() {
  * @type {Record<string, {
  *   configure: (env: Record<string, string>, url: string) => void,
  *   installs: (source: string) => string[][],
- *   modes: [string, string[]][],
+ *   modes: [string, string[], ("print" | "json")?][],
+ *   warmUp?: string[],
  * }>}
  */
 const HARNESS = {
@@ -220,7 +240,15 @@ const HARNESS = {
       writeFileSync(join(env.PI_CODING_AGENT_DIR, "models.json"), JSON.stringify({ providers: { standin: { baseUrl: url, api: "openai-completions", apiKey: "stand-in", models: [model] } } }));
     },
     installs: (source) => [["install", join(source, "plugins", "skill-heaven"), "--approve"]],
-    modes: [["skills on", []], ["--no-skills", ["--no-skills"]]],
+    modes: [
+      ["--mode rpc, skills on", []],
+      ["--mode rpc, --no-skills", ["--no-skills"]],
+      // The process exits by itself here: the command has to hold it until the turn ends (#371).
+      ["pi -p, skills on", [], "print"],
+      ["pi -p, --no-skills", ["--no-skills"], "print"],
+      ["--mode json, skills on", [], "json"],
+      ["--mode json, --no-skills", ["--no-skills"], "json"],
+    ],
   },
   codex: {
     configure: (env, url) => {
@@ -237,6 +265,9 @@ const HARNESS = {
     },
     installs: (source) => [["plugin", "install", join(source, "plugins", "skill-heaven"), "--trust"]],
     modes: [["grok -p", []]],
+    // Grok's first headless run on a Windows CI runner took 34 to 41 s of a command's 90 s, and
+    // later ones under 1 s. One unscored run takes that cost, with more room of its own.
+    warmUp: ["-p", "warm up", "-m", "standin"],
   },
 };
 
@@ -257,26 +288,34 @@ export async function checkTypedCommands({ harness, repo, source, sandbox, env, 
       const r = await run(harness, args, { env, cwd, timeout: 120_000 });
       report("structural", `real ${harness}: \`${harness} ${args.slice(0, 3).filter((a) => a !== source && !a.startsWith(source)).join(" ")}\` accepts the plugin`, r.status === 0, r.status === 0 ? "" : lastLine(r));
     }
+    if (spec.warmUp) await run(harness, spec.warmUp, { env, cwd, timeout: 180_000 });
     const skills = harness === "pi" ? join("dev.skill-heaven.pi", "skills") : "skills";
-    for (const [mode, flags] of spec.modes) {
+    let server = false;
+    for (const [mode, flags, print] of spec.modes) {
       for (const [name, args] of COMMANDS) {
         const body = skillBody(readFileSync(join(repo, "plugins", "skill-heaven", skills, name, "SKILL.md"), "utf8"));
         const line = typedLine(harness, name, args);
         const heard = model.next();
         const options = { env, cwd, timeout: 90_000 };
-        // Pi's print mode exits before an extension command reaches the model, so Pi is typed
-        // into over its RPC mode and stopped once the stand-in has the request.
+        // Over RPC, Pi stays up, so it is stopped once the stand-in has the request.
+        const pi = ["--no-session", "--approve", "--provider", "standin", "--model", "standin", ...(flags ?? [])];
         const r =
           harness === "pi"
-            ? await run("pi", ["--mode", "rpc", "--no-session", "--approve", "--provider", "standin", "--model", "standin", ...flags], { ...options, input: `${JSON.stringify({ id: "1", type: "prompt", message: line })}\n`, until: heard })
+            ? print
+              ? await run("pi", [...pi, ...(print === "print" ? ["-p", line] : ["--mode", "json", line])], options)
+              : await run("pi", ["--mode", "rpc", ...pi], { ...options, input: `${JSON.stringify({ id: "1", type: "prompt", message: line })}\n`, until: heard })
             : harness === "codex"
               ? await run("codex", ["exec", "--skip-git-repo-check", line], options)
               : await run("grok", ["-p", line, "-m", "standin"], options);
+        server ||= harness !== "pi" && model.requests.some((request) => summonServerIn(harness, request));
         const problems = model.requests.map((request) => missing(harness, name, args, body, userText(request)));
         const sent = problems.includes("");
-        report("structural", `real ${harness}, stand-in model, ${mode}: typed ${line} sends the skill's text`, sent, sent ? "" : (problems.find((p) => !p.startsWith("no ")) ?? problems[0] ?? `no model request; ${lastLine(r)}`));
+        const printed = !print || (r.status === 0 && r.stdout.includes(REPLY));
+        report("structural", `real ${harness}, stand-in model, ${mode}: typed ${line} sends the skill's text${print ? " and prints the reply" : ""}`, sent && printed, sent ? (printed ? "" : `no reply printed; exit ${r.status}; ${lastLine(r)}`) : (problems.find((p) => !p.startsWith("no ")) ?? problems[0] ?? `no model request; ${lastLine(r)}`));
       }
     }
+    // Any request counts: Grok can send its first one before the server has connected.
+    if (harness !== "pi") report("structural", `real ${harness}, stand-in model: the plugin's summon server starts`, server, server ? "" : "no request showed it");
   } finally {
     model.close();
   }

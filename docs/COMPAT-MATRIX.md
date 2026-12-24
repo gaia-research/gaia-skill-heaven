@@ -164,15 +164,26 @@ typed words. There is no login and no real model: this is structural evidence, n
 
 | Harness | Version | Install | Typed through | Linux | Windows | macOS |
 |---|---|---|---|---|---|---|
-| pi | `1.10.0` | `pi install <plugin folder>` | `--mode rpc`, with skills on and with `--no-skills` | CI, blocking | CI, blocking | CI, blocking |
+| pi | `1.10.0` | `pi install <plugin folder>` | `--mode rpc`, `pi -p` and `--mode json`, each with skills on and with `--no-skills` | CI, blocking | CI, blocking | CI, blocking |
 | codex | `0.179.0` | `codex plugin marketplace add`, then `codex plugin add` | `codex exec '$skill-heaven:<name>'` | CI, blocking | CI, blocking | CI, blocking |
 | grok | `1.0.116` | `grok plugin install <plugin folder> --trust` | `grok -p "/<name>"` | CI, blocking | CI, blocking | CI, blocking |
 
 The interactive terminal interfaces are not driven. Codex's was typed by hand once
 ([plugin PROBE](../plugins/skill-heaven/PROBE.md)); it refuses a leading `/`.
 
-**Known gap:** `pi -p "/summon …"` sends nothing to the model and still exits 0 (pi `1.10.0`), so
-the check types into pi over RPC.
+In `pi -p` and `--mode json` a command must also print the reply. Until #371 was fixed, those two
+modes sent nothing to the model and still exited 0, in releases up to `0.1.6`.
+
+The same run requires the plugin's summon server to start on codex (its tools are listed in a
+request) and grok (the request says it connected). On pi a missing server cannot be seen this way:
+the adapter lists its `summon` tool without starting it.
+
+CI installs from the same checkout it reads the expected text from, so these cells prove delivery,
+not that the text is right.
+
+A program still running at its time limit is killed with its children. A child left behind by a
+program that exited by itself is not always cleared: never on Windows, and not on Linux or macOS
+if it started its own session.
 
 To see a check fail, copy `.claude-plugin/` and `plugins/skill-heaven/` somewhere, break the copy,
 and pass `--source <copy>`. Record:
