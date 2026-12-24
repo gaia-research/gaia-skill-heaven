@@ -13,7 +13,9 @@ import { assertArborIdentityContext, type ArborIdentityContext } from "skill-zer
 
 import { readConfinedFile } from "./confined-file.js";
 import { settingPassed } from "./configured-source.js";
+import { confinedFilesSupported } from "./platform.js";
 import { jsonProblem } from "./schemas.js";
+import { readShippedFile } from "./shipped-file.js";
 
 /** Where the committed identity context lives relative to the repository root. */
 const IDENTITY_RELATIVE_PATH = join("plugins", "skill-heaven", "data", "arbor-identity.json");
@@ -39,10 +41,13 @@ export function resetArborIdentityCache(): void {
 }
 
 /** Exported for tests: read one explicit identity file. */
-export async function readArborIdentityFile(path: string): Promise<ArborIdentityLoad> {
-  const directory = dirname(path);
+export function readArborIdentityFile(path: string): Promise<ArborIdentityLoad> {
+  return readIdentity(() => readConfinedFile(dirname(path), path));
+}
+
+async function readIdentity(read: () => Promise<Buffer>): Promise<ArborIdentityLoad> {
   try {
-    const bytes = await readConfinedFile(directory, path);
+    const bytes = await read();
     const digest = createHash("sha256").update(bytes).digest("hex");
     let parsed: unknown;
     try {
@@ -64,18 +69,19 @@ export async function readArborIdentityFile(path: string): Promise<ArborIdentity
 }
 
 async function readIdentityFromDisk(): Promise<ArborIdentityLoad> {
-  for (const candidate of candidatePaths()) {
+  // For our own scripts and tests, like ARBOR_PUBLICATION_PATH: not where a stored setting reached the server (#391).
+  const configured = settingPassed(process.env) ? undefined : process.env.ARBOR_IDENTITY_PATH?.trim();
+  const shipped = confinedFilesSupported() ? shippedPaths() : [];
+  for (const candidate of configured ? [configured, ...shipped] : shipped) {
     const load = await readArborIdentityFile(candidate);
     if (load.context !== null || load.problem !== null) return load;
   }
-  return absent();
+  return confinedFilesSupported() ? absent() : readIdentity(() => readShippedFile("arbor-identity.json"));
 }
 
-function candidatePaths(): string[] {
-  // For our own scripts and tests, like ARBOR_PUBLICATION_PATH: not where a stored setting reached the server (#391).
-  const configured = settingPassed(process.env) ? undefined : process.env.ARBOR_IDENTITY_PATH?.trim();
+function shippedPaths(): string[] {
   const here = dirname(fileURLToPath(import.meta.url));
-  const paths = configured ? [configured] : [];
+  const paths: string[] = [];
 
   // Bundled: plugins/skill-heaven/mcp/skill-summon.mjs -> ../data/arbor-identity.json
   paths.push(join(here, "..", "data", "arbor-identity.json"));

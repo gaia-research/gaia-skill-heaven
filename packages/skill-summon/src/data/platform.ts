@@ -1,6 +1,7 @@
 /**
  * Whether this platform can open a file so that no link on the way redirects it. Node offers no
- * way to do that on Windows (#400, docs/evidence/windows-local-files-400), so nothing is read there.
+ * way to do that on Windows (#400, docs/evidence/windows-local-files-400), so
+ * `readConfinedFile` opens nothing there.
  */
 export function confinedFilesSupported(): boolean {
   return process.platform === "darwin" || process.platform === "linux";
@@ -13,5 +14,14 @@ export function platformLabel(): string {
 
 /** Why a local folder is not read here, for the person (#400). */
 export function localFolderUnsupported(): string {
-  return `Reading skills from a local folder is not supported on ${platformLabel()} yet, because Skill Heaven cannot safely rule out links there.`;
+  return `Reading skills from a local folder ${unsupported()}`;
+}
+
+/** The same for any other local file that a setting or a folder names. */
+export function localFilesUnsupported(): string {
+  return `Reading local files ${unsupported()}`;
+}
+
+function unsupported(): string {
+  return `is not supported on ${platformLabel()} yet, because Skill Heaven cannot safely rule out links there.`;
 }

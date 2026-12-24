@@ -286,7 +286,7 @@ export type RankingDisclosure = RankingSummary & {
   canonicalTree?: boolean | undefined;
   sourceRevision?: string | undefined;
   cachedAt?: string | undefined;
-  /** The SKILL_TREE_LOCAL_PATH folder, where this platform cannot read it (#400). */
+  /** The SKILL_TREE_LOCAL_PATH folder, when the website did not answer and this platform cannot read it (#400). */
   unreadFolder?: string | undefined;
   /** The platform that keeps no saved catalog, when a saved one could have been read (#400). */
   catalogNotSavedOn?: string | undefined;

@@ -154,7 +154,7 @@ export type ResolvedIndex = {
   genericSource?: string | undefined;
   /** Why this source was read, when it was not simply the configured one answering (#391). */
   sourceNote?: string | undefined;
-  /** The SKILL_TREE_LOCAL_PATH folder, where this platform cannot read it (#400). */
+  /** The SKILL_TREE_LOCAL_PATH folder, when the website did not answer and this platform cannot read it (#400). */
   unreadFolder?: string | undefined;
   /** Set when the catalog could have come from a saved copy, but this platform saves none (#400). */
   catalogNotSavedOn?: string | undefined;
@@ -397,7 +397,8 @@ async function resolveDefaultTreeIndex(
 ): Promise<ResolvedIndex> {
   const resolved = await readDefaultTreeIndex(options, environment, treeBaseUrl);
   const folder = (options.localTreePath ?? environment.SKILL_TREE_LOCAL_PATH)?.trim();
-  if (!folder || confinedFilesSupported()) return resolved;
+  // The folder stands in only for a website that does not answer, here as elsewhere.
+  if (!folder || confinedFilesSupported() || resolved.readPath === "live-http") return resolved;
   const unread = `The local folder ${folder} (SKILL_TREE_LOCAL_PATH) was not read. ${localFolderUnsupported()}`;
   return {
     ...resolved,

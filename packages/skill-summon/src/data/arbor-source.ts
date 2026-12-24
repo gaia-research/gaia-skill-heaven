@@ -52,6 +52,8 @@ import {
   uncheckedCacheFolder,
 } from "./configured-source.js";
 import { readConfinedFile } from "./confined-file.js";
+import { confinedFilesSupported } from "./platform.js";
+import { readShippedFile } from "./shipped-file.js";
 import {
   fetchJsonWithTimeout,
   parseTreeTimeoutMs,
@@ -93,12 +95,19 @@ type ReadFile = {
 };
 
 /** Exported for tests: read and verify a publication from one explicit directory. */
-export async function readArborPublicationDir(root: string): Promise<ArborPublication> {
+export function readArborPublicationDir(root: string): Promise<ArborPublication> {
+  return readPublication(root, (relativePath) => readConfinedFile(root, join(root, relativePath)));
+}
+
+/** Reads one file of a publication, by its path inside the publication. */
+type ReadPublicationFile = (relativePath: string) => Promise<Buffer>;
+
+async function readPublication(root: string, read: ReadPublicationFile): Promise<ArborPublication> {
   const problems: ArborProblem[] = [];
   const digests = new Map<string, string>();
 
-  const edgeIndex = await readConfinedJson(root, EDGE_INDEX_FILE, problems);
-  const runtimeIndexFile = await readConfinedJson(root, RUNTIME_INDEX_FILE, problems);
+  const edgeIndex = await readPublicationJson(read, EDGE_INDEX_FILE, problems);
+  const runtimeIndexFile = await readPublicationJson(read, RUNTIME_INDEX_FILE, problems);
   if (edgeIndex === undefined || runtimeIndexFile === undefined) {
     // A directory carrying neither document is not a publication at all; say
     // "unavailable", not "broken". One of the two is a real defect.
@@ -131,7 +140,7 @@ export async function readArborPublicationDir(root: string): Promise<ArborPublic
     for (const subject of runtimeIndexFile.value.subjects) {
       const relativePath = join("runtime", ...subject.id.split("/"), `${subject.contentSha256}.json`);
       expected.add(relativePath);
-      const document = await readConfinedJson(root, relativePath, problems);
+      const document = await readPublicationJson(read, relativePath, problems);
       if (document === undefined) {
         problems.push({
           where: relativePath,
@@ -147,7 +156,7 @@ export async function readArborPublicationDir(root: string): Promise<ArborPublic
     // not guess at a subject set from a document we cannot read.
   }
 
-  const receipt = await verifyProvenance(root, expected, digests, problems);
+  const receipt = await verifyProvenance(read, expected, digests, problems);
   if (receipt.rejected) {
     // An unverifiable cache must not keep presenting the upstream commit it
     // claims. Fail the whole publication closed rather than disclose a pin the
@@ -171,13 +180,17 @@ export async function readArborPublicationDir(root: string): Promise<ArborPublic
 }
 
 async function readArborPublicationFromDisk(): Promise<ArborPublication> {
-  for (const candidate of candidatePaths()) {
+  const standIn = standInPath();
+  const shipped = confinedFilesSupported() ? shippedPaths() : [];
+  for (const candidate of standIn ? [standIn, ...shipped] : shipped) {
     const publication = await readArborPublicationDir(candidate);
     if (publication.state !== "unavailable" || publication.problems.length > 0) {
-      return candidate === standInPath() ? { ...publication, standInFolder: candidate } : publication;
+      return candidate === standIn ? { ...publication, standInFolder: candidate } : publication;
     }
   }
-  return unavailableArborPublication();
+  return confinedFilesSupported()
+    ? unavailableArborPublication()
+    : readPublication("arbor", (relativePath) => readShippedFile(join("arbor", relativePath)));
 }
 
 /**
@@ -189,10 +202,9 @@ function standInPath(): string | undefined {
   return settingPassed(process.env) ? undefined : process.env.ARBOR_PUBLICATION_PATH?.trim() || undefined;
 }
 
-function candidatePaths(): string[] {
-  const configured = standInPath();
+function shippedPaths(): string[] {
   const here = dirname(fileURLToPath(import.meta.url));
-  const paths = configured ? [configured] : [];
+  const paths: string[] = [];
 
   // Bundled: plugins/skill-heaven/mcp/skill-summon.mjs -> ../data/arbor
   paths.push(join(here, "..", "data", "arbor"));
@@ -216,19 +228,18 @@ function candidatePaths(): string[] {
  * file". A `value` of `null` means the bytes were there and did not parse — a
  * real defect, distinct from absence.
  *
- * Confinement is checked against the ROOT's own real path. Ancestors above the
+ * `read` checks confinement against the ROOT's own real path. Ancestors above the
  * root are deliberately not policed: on macOS the system temp directory is
  * itself reached through a symlink, and the question here is whether a listed
  * path escapes the publication, not where the publication was put.
  */
-async function readConfinedJson(
-  root: string,
+async function readPublicationJson(
+  read: ReadPublicationFile,
   relativePath: string,
   problems: ArborProblem[],
 ): Promise<ReadFile | undefined> {
-  const target = join(root, relativePath);
   try {
-    const bytes = await readConfinedFile(root, target);
+    const bytes = await read(relativePath);
     const digest = createHash("sha256").update(bytes).digest("hex");
     try {
       return { value: JSON.parse(bytes.toString("utf8")) as unknown, sha256: digest };
@@ -264,12 +275,12 @@ type ProvenanceReceipt = {
  * a cache with a provenance record that does not match is refused outright.
  */
 async function verifyProvenance(
-  root: string,
+  read: ReadPublicationFile,
   expected: ReadonlySet<string>,
   digests: ReadonlyMap<string, string>,
   problems: ArborProblem[],
 ): Promise<ProvenanceReceipt> {
-  const file = await readConfinedJson(root, PROVENANCE_FILE, problems);
+  const file = await readPublicationJson(read, PROVENANCE_FILE, problems);
   if (file === undefined) {
     problems.push({
       where: PROVENANCE_FILE,

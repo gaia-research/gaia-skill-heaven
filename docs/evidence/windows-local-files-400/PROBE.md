@@ -1,7 +1,8 @@
 # PROBE: can Node prove which file it opened on Windows? (#400)
 
 **Date:** 2026-12-24. **Decision:** no local folder is read and no catalog is saved on Windows; the
-server says so in plain words. **Where it stands in the code:** `confined-file.ts`, `tree-cache.ts`.
+server says so in plain words. The one exception is the plugin's own files, below. **Where it stands
+in the code:** `confined-file.ts`, `tree-cache.ts`, `shipped-file.ts`.
 
 **The question.** On Linux and macOS a file is opened so that no link on the way can lead out of the
 folder. `readConfinedFile` refuses everywhere else. Could Windows give the same guarantee?
@@ -31,7 +32,7 @@ Its limits:
 - A file with several hard links gets any one of its names, so such files would have to be refused.
 - Names outside the console's character set come back damaged, unless `fsutil` runs in a UTF-8 console.
 - It takes 15 to 21 ms for each file, 28 to 32 ms with the UTF-8 console. One summon from a local Tree
-  makes 96 guarded reads, so about 3 seconds one after the other.
+  opens 96 files this way (it asks for 98; two are not in the checkout), so about 3 seconds one after the other.
 - Tried on the system drive only. Network, FAT and ReFS drives are untested.
 
 ## Why it was not built
@@ -42,6 +43,15 @@ Its limits:
 - What refusing costs is small: the website and GitHub repositories work on Windows, and without a
   network the catalog shipped with the plugin is used.
 
+## The exception: files the plugin ships
+
+The plugin's own Arbor records and content pins are read with a plain open on Windows. They lie beside
+the server's code, so whoever can change them can change the server itself, and a guarded open would
+protect nothing. `shipped-file.ts` finds their folder from the code's own location, at one fixed place, and
+takes no folder as a parameter. It refuses links it sees, anything but a regular file, and files over
+16 MB. No path that somebody names gets there: `ARBOR_IDENTITY_PATH` and `ARBOR_PUBLICATION_PATH` are still
+refused, even when they name the shipped folder. Linux and macOS open these files with the guard, as before.
+
 ## What would be needed
 
 - An open in Node that does not follow links, or the final path of a file that is already open. Either
@@ -50,4 +60,5 @@ Its limits:
 - For saving the catalog, a separate design for creating the folder and replacing the file.
 
 `packages/skill-summon/test/local-folder-windows.test.ts` pins the refusal and its messages on every
-platform, for a plain file, a file link, a junction and a folder replaced meanwhile.
+platform, for a plain file, a file link, a junction and a folder replaced meanwhile, and that the exception
+covers the shipped files only.

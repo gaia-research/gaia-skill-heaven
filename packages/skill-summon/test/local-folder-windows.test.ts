@@ -1,5 +1,6 @@
 // #400: Windows offers no safe way to read a local folder or to save the catalog, so both are
-// refused, and the person is told so where it matters. Every case runs on every platform: elsewhere
+// refused, and the person is told so where it matters. Only the plugin's own Arbor records, found
+// from the code's own place, are read there. Every case runs on every platform: elsewhere
 // `process.platform` says win32 for the time of the test.
 import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -17,15 +18,19 @@ vi.mock("../src/summon/clone.js", async (importOriginal) => ({
 }));
 
 import { createConfiguredService } from "../src/configured-service.js";
+import { loadArborIdentityContext, readArborIdentityFile, resetArborIdentityCache } from "../src/data/arbor-identity-source.js";
+import { loadArborPublication, readArborPublicationDir, resetArborPublicationCache } from "../src/data/arbor-source.js";
 import { readConfinedFile } from "../src/data/confined-file.js";
 import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
-import { resetCommittedIndexCache, resolveIndex } from "../src/data/skill-index-source.js";
+import { readShippedFile } from "../src/data/shipped-file.js";
+import { resetCommittedIndexCache, resolveCommittedIndex, resolveIndex } from "../src/data/skill-index-source.js";
 import { createSkillSummonMcpServer } from "../src/index.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon } from "../src/summon/summon.js";
 
 const REAL = process.platform;
 const UNSUPPORTED = "Reading skills from a local folder is not supported on Windows yet, because Skill Heaven cannot safely rule out links there.";
+const FILES_UNSUPPORTED = UNSUPPORTED.replace("Reading skills from a local folder", "Reading local files");
 const INSTEAD = "Use the website source or a GitHub repository instead.";
 const NOT_SAVED = "The downloaded catalog is not saved on Windows, so there was no newer copy to use.";
 const ID = "acme/release-notes";
@@ -38,14 +43,20 @@ beforeEach(async () => {
   vi.stubEnv("SKILL_SUMMON_CACHE_DIR", await tempDir());
   clone.resolveRemoteCommit.mockReset().mockResolvedValue("a".repeat(40));
   clone.ensureCachedRepo.mockReset();
-  resetCommittedIndexCache();
+  resetCaches();
 });
 afterEach(async () => {
   platform(REAL);
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
   vi.unstubAllEnvs();
-  resetCommittedIndexCache();
+  resetCaches();
 });
+
+function resetCaches(): void {
+  resetCommittedIndexCache();
+  resetArborPublicationCache();
+  resetArborIdentityCache();
+}
 
 async function tempDir(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "local-windows-"));
@@ -59,10 +70,11 @@ async function session(): Promise<SummonSession> {
   return opened;
 }
 
+const projection = {
+  buckets: { writing: [{ id: ID, name: "release-notes", contributor: "acme", genericSkillRef: "release-notes", status: "named", description: "Drafts release notes from merged work.", links: { github: "https://github.com/acme/release-notes/blob/main/SKILL.md" } }] },
+};
 const index = buildSkillIndex({
-  projection: {
-    buckets: { writing: [{ id: ID, name: "release-notes", contributor: "acme", description: "Drafts release notes from merged work.", links: { github: "https://github.com/acme/release-notes/blob/main/SKILL.md" } }] },
-  },
+  projection,
   source: DEFAULT_SKILL_SOURCE,
   sourceDigest: sha256("windows"),
   builderVersion: "skill-index-builder/0.2.0",
@@ -96,6 +108,14 @@ async function skillFiles(subpath = ""): Promise<void> {
   clone.ensureCachedRepo.mockResolvedValue({ path: root, cloneSeconds: 0, warm: true, commit: "a".repeat(40) });
 }
 
+/** A skill of the shipped catalog, with files to summon. */
+async function bundledSkill(): Promise<string> {
+  const { index: shipped } = await resolveCommittedIndex();
+  const doc = shipped.docs.find((entry) => entry.links.github?.endsWith("/SKILL.md") && entry.suiteComponents.length === 0 && entry.invocation !== "human" && !entry.registryOnly)!;
+  await skillFiles(path.dirname(new URL(doc.links.github!).pathname.split("/").slice(5).join("/")));
+  return doc.id;
+}
+
 /** What the program gets from the summon tool: the text, and whether it is an error. */
 async function callSummon(env: Record<string, string>, args: Record<string, unknown>, fetchFn: typeof fetch) {
   const server = createSkillSummonMcpServer({ service: createConfiguredService({ env, fetchFn }) });
@@ -105,7 +125,7 @@ async function callSummon(env: Record<string, string>, args: Record<string, unkn
   cleanups.push(() => server.close(), () => client.close());
   const result = await client.callTool({ name: "summon", arguments: { query: ID, preview: true, ...args } });
   const text = (result.content as { text?: string }[]).map((part) => part.text ?? "").join("\n");
-  return { text, isError: result.isError === true };
+  return { text, isError: result.isError === true, structured: result.structuredContent };
 }
 
 const times = (text: string, part: string) => text.split(part).length - 1;
@@ -124,8 +144,15 @@ describe("a local folder on Windows (#400)", () => {
       expect(isError).toBe(true);
       expect(times(text, `${UNSUPPORTED} ${INSTEAD} Folder: ${folder}`)).toBe(1);
       expect(times(text, UNSUPPORTED)).toBe(1);
-      expect(text).not.toContain("Secure evidence file");
     }
+  });
+
+  it("a linked folder gets the same message, not the advice to use a real folder", async () => {
+    const link = path.join(await tempDir(), "linked");
+    await symlink(await treeFolder(), link, "junction");
+    const { text } = await callSummon({ SKILL_SOURCE: link }, {}, live);
+    expect(times(text, `${UNSUPPORTED} ${INSTEAD} Folder: ${link}`)).toBe(1);
+    expect(text).not.toContain("must be a real directory");
   });
 
   it("a folder that is not there is still reported as missing", async () => {
@@ -135,23 +162,24 @@ describe("a local folder on Windows (#400)", () => {
     expect(text).not.toContain(UNSUPPORTED);
   });
 
-  it("named by SKILL_TREE_LOCAL_PATH: the website answers, and the result and the card say the folder was not read", async () => {
-    const folder = await treeFolder();
-    const note = `The local folder ${folder} (SKILL_TREE_LOCAL_PATH) was not read. ${UNSUPPORTED}`;
-    const env = { SKILL_TREE_LOCAL_PATH: folder };
+  it("named by SKILL_TREE_LOCAL_PATH: nothing is said while the website answers, for the folder would not be used then", async () => {
+    const env = { SKILL_TREE_LOCAL_PATH: await treeFolder() };
     const { text, isError } = await callSummon(env, {}, live);
     expect(isError).toBe(false);
-    expect(times(text, UNSUPPORTED)).toBe(1);
-
-    await skillFiles();
-    const outcome = await summon(createConfiguredService({ env, fetchFn: live }), await session(), { query: ID });
-    expect(outcome).toMatchObject({ source: DEFAULT_SKILL_SOURCE, sourceNote: note, ranking: { readPath: "live-http", canonicalTree: true, unreadFolder: folder } });
-    expect(times(outcome.cards[0]!, `Local folder: ${JSON.stringify(folder)} (SKILL_TREE_LOCAL_PATH) was not read; not supported on Windows`)).toBe(1);
+    expect(text).not.toMatch(/not supported on|was not read|unreadFolder|sourceNote/u);
   });
 
-  it("without a network it says both things, once each", async () => {
-    const { text } = await callSummon({ SKILL_TREE_LOCAL_PATH: await treeFolder() }, {}, noNetwork);
+  it("when the website does not answer, the result and the card say that the folder was not read", async () => {
+    const folder = await treeFolder();
+    const env = { SKILL_TREE_LOCAL_PATH: folder };
+    const { text } = await callSummon(env, {}, noNetwork);
     expect([times(text, UNSUPPORTED), times(text, NOT_SAVED)]).toEqual([1, 1]);
+
+    const id = await bundledSkill();
+    const outcome = await summon(createConfiguredService({ env, fetchFn: noNetwork }), await session(), { query: id, limit: 1 });
+    expect(outcome.sourceNote).toContain(`The local folder ${folder} (SKILL_TREE_LOCAL_PATH) was not read. ${UNSUPPORTED}`);
+    expect(outcome.ranking).toMatchObject({ readPath: "bundled-last-resort", unreadFolder: folder });
+    expect(times(outcome.cards[0]!, `Local folder: ${JSON.stringify(folder)} (SKILL_TREE_LOCAL_PATH) was not read; not supported on Windows`)).toBe(1);
   });
 
   it("nothing is read through the guard: a plain file, a file link, a junction, or a folder that was swapped", async () => {
@@ -193,10 +221,60 @@ describe("the saved catalog on Windows (#400)", () => {
     expect(offline.sourceNote).toBe(
       `The skills were read from the copy shipped with the plugin. The live catalog at ${DEFAULT_SKILL_SOURCE} gave no usable answer. ${NOT_SAVED}`,
     );
-    const doc = offline.index.docs.find((entry) => entry.links.github?.endsWith("/SKILL.md") && entry.suiteComponents.length === 0 && entry.invocation !== "human" && !entry.registryOnly)!;
-    await skillFiles(path.dirname(new URL(doc.links.github!).pathname.split("/").slice(5).join("/")));
-    const outcome = await summon(createConfiguredService({ env, fetchFn: noNetwork }), await session(), { query: doc.id, limit: 1 });
+    const id = await bundledSkill();
+    const outcome = await summon(createConfiguredService({ env, fetchFn: noNetwork }), await session(), { query: id, limit: 1 });
     expect(outcome.cards[0]).toContain("Index: bundled last-resort snapshot (NOT live Tree; the downloaded catalog is not saved on Windows) · built");
+  });
+});
+
+describe("the plugin's own Arbor records on Windows (#400)", () => {
+  beforeEach(() => platform("win32"));
+
+  it("are read, so nothing is missing offline or with another source", async () => {
+    expect(await loadArborPublication()).toMatchObject({ state: "loaded", problems: [], provenance: { commit: expect.any(String) } });
+    expect(await loadArborIdentityContext()).toMatchObject({ problem: null, context: { commit: expect.any(String) } });
+
+    const otherSource: typeof fetch = async (url) => {
+      const generatedAt = "2026-12-01T00:00:00.000Z";
+      if (String(url) === "https://example.test/graph/gaia.json") return new Response(JSON.stringify({ generatedAt, skills: [{ id: "release-notes", name: "Release notes", type: "basic", status: "validated", description: "Drafts release notes." }] }));
+      if (String(url) === "https://example.test/graph/named/index.json") return new Response(JSON.stringify({ generatedAt, buckets: projection.buckets }));
+      throw new Error("ECONNREFUSED");
+    };
+    for (const [env, fetchFn] of [[{}, noNetwork], [{ SKILL_SOURCE: "https://example.test" }, otherSource]] as const) {
+      const { text, structured } = await callSummon(env, {}, fetchFn);
+      expect(structured, text).toMatchObject({
+        arbor: { publicationState: "loaded", problems: [] },
+        composition: { publication: { state: "loaded", problems: [] } },
+      });
+      expect(text).not.toMatch(/Secure evidence|not supported on/u);
+    }
+  });
+
+  it("no path that somebody names gets that plain open, not even the shipped folder's own", async () => {
+    const data = path.resolve(import.meta.dirname, "../../../plugins/skill-heaven/data");
+    const [identity, arbor] = [path.join(data, "arbor-identity.json"), path.join(data, "arbor")];
+    expect(await readArborIdentityFile(identity)).toMatchObject({ context: null, problem: FILES_UNSUPPORTED });
+    expect((await readArborPublicationDir(arbor)).problems.map((problem) => problem.detail)).toEqual([FILES_UNSUPPORTED, FILES_UNSUPPORTED]);
+
+    vi.stubEnv("ARBOR_IDENTITY_PATH", identity);
+    vi.stubEnv("ARBOR_PUBLICATION_PATH", arbor);
+    expect(await loadArborIdentityContext()).toMatchObject({ context: null, problem: FILES_UNSUPPORTED });
+    const named = await loadArborPublication();
+    expect(named).toMatchObject({ state: "unavailable", standInFolder: arbor });
+    expect(named.problems.map((problem) => problem.detail)).toEqual([FILES_UNSUPPORTED, FILES_UNSUPPORTED]);
+  });
+
+  it("nothing outside the shipped folder is reached, and a missing record is only missing", async () => {
+    await expect(readShippedFile(path.join("..", "README.md"))).rejects.toThrow("escapes");
+    await expect(readShippedFile("arbor")).rejects.toThrow();
+    await expect(readShippedFile("gone.json")).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("a file named in SKILL_SUMMON_INSTALLABILITY is refused in the same plain words", async () => {
+    const file = path.join(await tempDir(), "projection.json");
+    await writeFile(file, "{}");
+    const resolved = await createConfiguredService({ env: { SKILL_SUMMON_INSTALLABILITY: file }, fetchFn: noNetwork }).skillIndex();
+    expect(resolved.installability).toMatchObject({ status: "unavailable", warning: expect.stringContaining(FILES_UNSUPPORTED) });
   });
 });
 

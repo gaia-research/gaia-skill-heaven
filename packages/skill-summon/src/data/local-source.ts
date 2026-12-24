@@ -117,15 +117,15 @@ export async function loadLocalSource(
       `Local skill source does not exist (${resolvedRoot}): ${errorMessage(error)}`,
     );
   }
-  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
-    throw new GaiaDataError(
-      `Local skill source must be a real directory (symlinks are refused): ${resolvedRoot}`,
-    );
-  }
-
+  // Before the link check: a person told to use a real folder would only be refused again (#400).
   if (!confinedFilesSupported()) {
     throw new GaiaDataError(
       `${localFolderUnsupported()} Use the website source or a GitHub repository instead. Folder: ${resolvedRoot}`,
+    );
+  }
+  if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+    throw new GaiaDataError(
+      `Local skill source must be a real directory (symlinks are refused): ${resolvedRoot}`,
     );
   }
 

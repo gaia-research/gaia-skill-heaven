@@ -278,7 +278,7 @@ async function previewReal() {
 }
 
 describe("the committed Arbor publication", () => {
-  it.skipIf(process.platform === "win32")("loads offline, from the cache the plugin ships", async () => {
+  it("loads offline, from the cache the plugin ships", async () => {
     const publication = await loadArborPublication();
     expect(publication.state).toBe("loaded");
     expect(publication.provenance?.upstream).toMatch(/gaia-skill-tree/u);
@@ -327,7 +327,7 @@ describe("the committed Arbor publication", () => {
 });
 
 describe("summon discloses its behavioral lenses", () => {
-  it.skipIf(process.platform === "win32")("carries the disclosure on an ordinary offline summon preview", async () => {
+  it("carries the disclosure on an ordinary offline summon preview", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: "pytest patterns",
       preview: true,
@@ -361,7 +361,7 @@ describe("summon discloses its behavioral lenses", () => {
     }
   });
 
-  it.skipIf(process.platform === "win32")("discloses lenses on a refusal too — noMatch is a retrieval outcome, not a verdict", async () => {
+  it("discloses lenses on a refusal too — noMatch is a retrieval outcome, not a verdict", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: "zzzz qqqq wwww nonexistent capability xyzzy",
       surface: "any",
@@ -371,7 +371,7 @@ describe("summon discloses its behavioral lenses", () => {
     expect(outcome.arbor.note).toMatch(/Absence of a record means not-evaluated/u);
   });
 
-  it.skipIf(process.platform === "win32")("reports candidates from a non-canonical source as outside the corpus", async () => {
+  it("reports candidates from a non-canonical source as outside the corpus", async () => {
     // An in-memory/fetched source is not the canonical tree projection the
     // Arbor publication describes, so a colliding id must not read as a match.
     const service = new GaiaService(new InMemoryGaiaRegistrySource(memoryDocuments));
@@ -426,7 +426,7 @@ describe("summon discloses its behavioral lenses", () => {
 // path with the REAL committed identity context — only the PUBLICATION is
 // synthetic, because upstream publishes none at the pinned revision.
 describe("the production path can prove a canonical content pin", () => {
-  it.skipIf(process.platform === "win32")("ships an identity context pinned at the corpus's own revision", async () => {
+  it("ships an identity context pinned at the corpus's own revision", async () => {
     const committed = await loadCommittedIndex();
     const identity = await loadArborIdentityContext();
     expect(identity.problem).toBeNull();
@@ -638,7 +638,7 @@ describe("the production path can prove a canonical content pin", () => {
     expect(outcome.arbor.note).toMatch(/No canonical identity context is available/u);
   });
 
-  it.skipIf(process.platform === "win32")("falls back to the committed context when a configured path is absent", async () => {
+  it("falls back to the committed context when a configured path is absent", async () => {
     // Same posture as SKILL_INDEX_PATH and the publication cache: an override
     // that points nowhere is not a way to silently disable the check.
     process.env.ARBOR_IDENTITY_PATH = join(await emptyDir(), "nothing.json");
@@ -759,7 +759,7 @@ describe("existing behavior is preserved", () => {
     ).rejects.toThrow(/Could not resolve source/u);
   });
 
-  it.skipIf(process.platform === "win32")("prints the lens disclosure on the card an agent actually reads", async () => {
+  it("prints the lens disclosure on the card an agent actually reads", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: "pytest patterns",
       preview: true,
@@ -774,7 +774,7 @@ describe("existing behavior is preserved", () => {
 });
 
 describe("the public wire", () => {
-  it.skipIf(process.platform === "win32")("puts the disclosure in structuredContent, not only on the card", async () => {
+  it("puts the disclosure in structuredContent, not only on the card", async () => {
     const sourceUrl = "https://github.com/example/health";
     const index = indexFromSnapshot(
       {
@@ -1055,7 +1055,7 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
   const QUERY = "receiving code review";
   const SIGNALS = ["adjudicate a plausible code-review suggestion", "state-specific nullability"];
 
-  it.skipIf(process.platform === "win32")("joins the candidate content-pinned and fails closed on inapplicable runtime", async () => {
+  it("joins the candidate content-pinned and fails closed on inapplicable runtime", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: QUERY, preview: true, surface: "any",
     });
@@ -1071,7 +1071,7 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
     expect(candidate!.arbor.claims).toEqual([]);
   });
 
-  it.skipIf(process.platform === "win32")("discloses inapplicable evidence as absent and abstains when the caller declared no task", async () => {
+  it("discloses inapplicable evidence as absent and abstains when the caller declared no task", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: QUERY, preview: true, surface: "any",
     });
@@ -1083,7 +1083,7 @@ describe("the real governed record reaches the runtime (Lane E)", () => {
     });
   });
 
-  it.skipIf(process.platform === "win32")("abstains with no-governed-claim when the runtime is inapplicable even if task signals match", async () => {
+  it("abstains with no-governed-claim when the runtime is inapplicable even if task signals match", async () => {
     const outcome = await summon(committedService(), await session(), {
       query: QUERY, preview: true, surface: "any", taskSignals: SIGNALS,
     });
