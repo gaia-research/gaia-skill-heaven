@@ -67,7 +67,41 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-24, GitHub `main` @ `3a6ce4e` (0.1.9, after #392 merged)
+## Receipt — 2026-12-24, GitHub `main` @ `d390353` (0.1.10, after #405 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `d390353a51060ccce3c511e861bd7f231ad5ad84` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.10 · MCP bundle sha256 `e1a25faf…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+A security fix for all systems: an address that starts with a dash is refused as a skill source.
+The checks are the 82 of the 0.1.9 receipt below. They do not cover the offline copies, the refusal
+of repositories that want a login, or the start time of `codex-zero`; those were checked in the
+reviews of #401, #403 and #402.
+
+**Update from 0.1.9,** same day, in a throwaway config: with both plugins installed from
+`3a6ce4e`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.10 and console 0.1.9. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker. A skill linked by branch works offline only after it was summoned once
+online with 0.1.10.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `602a69a`, whose files equal those of the tested commit. No
+signed-in session was run there.
+
+## Receipt — 2026-12-24, GitHub `main` @ `3a6ce4e` (previous release, 0.1.9, after #392 merged)
 
 | | |
 | --- | --- |
@@ -98,7 +132,7 @@ not part of the 82.
 0.179.0 on Windows Server 2025, before the last change to `install.ps1` (#390). Native macOS and
 Windows passed on `b43ca27`, whose product files equal those of the tested commit.
 
-## Receipt — 2026-12-24, GitHub `main` @ `b969387` (previous release, 0.1.8, after #387 merged)
+## Receipt — 2026-12-24, GitHub `main` @ `b969387` (0.1.8, after #387 merged)
 
 | | |
 | --- | --- |
