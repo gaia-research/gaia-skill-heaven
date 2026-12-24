@@ -1,0 +1,29 @@
+# Temporary (#41): which program Grok, Codex and Pi start for `node` on Windows. Removed before review.
+name: tmp windows probe
+on:
+  push:
+    branches: [feat/41-windows-contract]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: |
+          npm install -g @earendil-works/pi-coding-agent@1.10.0 @openai/codex@0.179.0 @xai-official/grok@1.0.116
+          python -m pip install psutil==7.0.0 pywinpty==2.0.15
+          where.exe node; where.exe pwsh; where.exe powershell; where.exe bash; where.exe grok
+          fsutil 8dot3name query C:
+      - run: python scripts/tmp-win41/probe.py
+        env:
+          PROBE_BASE: C:\w41
+          PYTHONIOENCODING: utf-8

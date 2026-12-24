@@ -1,0 +1,9 @@
+{ "tui": [
+  { "commands": ["bare"], "shells": ["auto", "gitbash-terminal", "pwsh", "powershell", "bash", "cmd"], "folder": ["", "exe", "cmd"], "repeat": 2 },
+  { "commands": ["quoted-node", "escaped-node", "cmd-double", "cmd-single", "batch-quoted", "batch-raw", "batch-plain"], "shells": ["pwsh", "powershell", "bash", "cmd"], "folder": ["exe+cmd"], "repeat": 1 } ],
+  "mcp": [
+  { "harness": "grok", "route": "config", "folder": ["", "exe", "cmd"], "repeat": 2 },
+  { "harness": "grok", "route": "plugin", "folder": ["", "exe", "cmd"], "repeat": 2 },
+  { "harness": "codex", "route": "config", "folder": ["", "exe", "cmd"], "repeat": 2 },
+  { "harness": "codex", "route": "plugin", "folder": ["", "exe", "cmd"], "repeat": 2 },
+  { "harness": "pi", "route": "plugin", "folder": ["", "exe", "cmd"], "repeat": 2 } ] }
