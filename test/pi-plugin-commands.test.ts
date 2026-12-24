@@ -25,7 +25,7 @@ async function typed(surface: string, args: string, present: string[]) {
     on: () => {},
   });
   expect([...commands.keys()]).toEqual(SURFACES);
-  await commands.get(surface)!(args, { waitForIdle: async () => {} });
+  await commands.get(surface)!(args, { isIdle: () => true, waitForIdle: async () => {} });
   expect(sent).toHaveLength(1);
   return sent[0]!;
 }
@@ -60,19 +60,20 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
     process.exitCode = undefined;
   });
 
-  type Turn = { prompt?: string };
   type Message = { message: { role: string; content: unknown } };
   const NAME = "skill-heaven-runtime-summon";
-  const OURS = { message: { role: "user", content: [{ type: "text", text: `<skill name="${NAME}">` }] } };
+  const BLOCK = `<skill name="${NAME}" location="/x/SKILL.md">\nbody\n</skill>\n\nx`;
+  const user = (text: string) => ({ message: { role: "user", content: [{ type: "text", text }] } });
+  const OURS = user(BLOCK);
 
   /** A host where `sendUserMessage` returns at once, as Pi's does. */
-  async function host(mode: string, { ready = true, busy = false, inPreflight = (_hooks: Hooks) => {} } = {}) {
+  async function host(mode: string, { ready = true, busy = false, compacting = false, inPreflight = (_hooks: Hooks) => {} } = {}) {
     const commands = new Map<string, Handler>();
     const registered = new Map<string, (event: never) => void>();
     const hooks: Hooks = {
-      // Called outside our send, as a turn another extension started is.
-      turn: (event) => registered.get("before_agent_start")!(event as never),
-      message: (event) => registered.get("message_start")!(event as never),
+      // Absent when the adapter does not listen, as Pi would skip it.
+      turn: (event) => registered.get("before_agent_start")?.(event as never),
+      message: (event) => registered.get("message_start")?.(event as never),
     };
     const state = { busy, sent: [] as unknown[], idle: [] as (() => void)[] };
     const { default: adapter } = await import(ADAPTER);
@@ -82,12 +83,14 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
       getCommands: () => [],
       sendUserMessage: (_message: string, options: unknown) => {
         state.sent.push(options);
-        // Pi runs our own turn's hooks inside our call.
+        // Pi runs other extensions' hooks, and ours, inside our call.
         void Promise.resolve().then(() => inPreflight(hooks));
       },
       on: (event: string, handler: (event: never) => void) => registered.set(event, handler),
     });
     const ctx = {
+      // Pi has a signal only while the agent runs, not while it compacts.
+      signal: compacting ? undefined : new AbortController().signal,
       mode,
       model: ready ? {} : undefined,
       modelRegistry: { hasConfiguredAuth: () => true },
@@ -102,7 +105,7 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
     const settle = () => ((state.busy = false), state.idle.splice(0).forEach((resolve) => resolve()));
     return { state, hooks, running, settle, settled: () => done };
   }
-  type Hooks = { turn: (event: Turn) => void; message: (event: Message) => void };
+  type Hooks = { turn: (event: { prompt?: string }) => void; message: (event: Message) => void };
 
   it.each(["print", "json"])("%s: returns only once its own turn has run", async (mode) => {
     vi.useFakeTimers();
@@ -110,7 +113,8 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(h.settled()).toBe(false);
     h.state.busy = true;
-    h.hooks.turn({ prompt: `<skill name="${NAME}">` });
+    h.hooks.turn({ prompt: BLOCK });
+    h.hooks.message(OURS);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.settled()).toBe(false);
     h.settle();
@@ -119,15 +123,9 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it("knows its own turn when a hook has replaced the whole text", async () => {
-    const h = await host("print", { inPreflight: (hooks) => hooks.turn({ prompt: "rewritten" }) });
-    expect(await h.running).toBeUndefined();
-    expect(process.exitCode).toBeUndefined();
-  });
-
   it("waits for another extension's turn before sending", async () => {
     vi.useFakeTimers();
-    const h = await host("print", { busy: true, inPreflight: (hooks) => hooks.turn({ prompt: "p" }) });
+    const h = await host("print", { busy: true, inPreflight: (hooks) => hooks.message(OURS) });
     await vi.advanceTimersByTimeAsync(120_000);
     expect(h.state.sent).toEqual([]);
     h.settle();
@@ -135,16 +133,32 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
     expect(h.state.sent).toHaveLength(1);
   });
 
-  it("does not take another extension's turn for its own, and sees its message queued behind it", async () => {
+  // Each of these turns is started inside our send, by another extension's `input` hook.
+  it.each([
+    ["with its own text", "BACKGROUND"],
+    ["that quotes our command", `Classify this: /skill:${NAME} x`],
+    ["that quotes our block", `Classify this: ${BLOCK}`],
+    ["about another skill with our name in it", `<skill name="${NAME}-notes" location="/y">`],
+  ])("does not take a nested turn %s for its own", async (_label, text) => {
     vi.useFakeTimers();
-    const h = await host("print");
-    h.hooks.turn({ prompt: "BACKGROUND" });
-    h.hooks.turn({});
-    h.hooks.message({ message: { role: "user", content: [{ type: "text", text: "BACKGROUND" }] } });
+    const h = await host("print", {
+      inPreflight: (hooks) => (hooks.turn({ prompt: text }), hooks.message(user(text))),
+    });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(h.settled()).toBe(false);
     h.hooks.message(OURS);
     expect(await h.running).toBeUndefined();
+    expect(h.state.sent).toHaveLength(1);
+  });
+
+  it("reports failure when a hook has replaced the text, so the skill is not in it", async () => {
+    vi.useFakeTimers();
+    const h = await host("print", {
+      inPreflight: (hooks) => (hooks.turn({ prompt: "rewritten" }), hooks.message(user("rewritten"))),
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect((await h.running)?.message).toMatch(/did not reach the model/);
+    expect(process.exitCode).toBe(1);
   });
 
   it.each([
@@ -169,6 +183,15 @@ describe("the plugin's Pi commands in print mode (#371)", () => {
     h.hooks.message(OURS);
     h.settle();
     expect(await h.running).toBeUndefined();
+  });
+
+  it.each(["tui", "rpc"])("%s: waits out a compaction before sending", async (mode) => {
+    const h = await host(mode, { busy: true, compacting: true });
+    await new Promise((done) => setTimeout(done, 10));
+    expect(h.state.sent).toEqual([]);
+    h.settle();
+    expect(await h.running).toBeUndefined();
+    expect(h.state.sent).toEqual([{ deliverAs: "steer" }]);
   });
 
   it.each(["tui", "rpc"])("%s: queues behind a running turn, and does not wait for a start", async (mode) => {
