@@ -38,7 +38,7 @@ export async function skillSource(sb: Sandbox): Promise<SkillSource> {
   const node = { id: "code-review", name: "Code Review", type: "basic", description: DESCRIPTION, prerequisites: [], derivatives: [], evidence: [], status: "active" };
   const skill = {
     id: "example/review",
-    name: "Review",
+    name: "review",
     contributor: "example",
     genericSkillRef: node.id,
     status: "named",
@@ -57,6 +57,7 @@ export async function skillSource(sb: Sandbox): Promise<SkillSource> {
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return {
     env: {
+      SKILL_SOURCE: "", // the door names the public catalog here, and that would win
       TREE_URL: `${url}/generic.json`,
       TREE_NAMED_URL: `${url}/named.json`,
       GIT_CONFIG_COUNT: "1",

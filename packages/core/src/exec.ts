@@ -29,8 +29,8 @@ const subst = (p: string, session: string) =>
  * to, so nothing written into the copy later can reach the original, and a read-only original
  * gives a writable copy. Links that lead nowhere or back into a parent are left out.
  *
- * Not `cpSync`: on Windows it ends Node 22.24.0 without a word when a path has a letter that is
- * not in the system's code page (#41).
+ * Not `cpSync`: on Windows it ends Node 22.24.0 without a word when the folder's path has a letter
+ * outside ASCII, such as an accented user name (#41).
  */
 function copyReal(from: string, to: string, parents: string[] = []): void {
   const real = realpathSync(from);
