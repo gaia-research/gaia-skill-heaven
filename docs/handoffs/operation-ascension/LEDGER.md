@@ -1,15 +1,14 @@
 # Operation Ascension: campaign ledger
 
-Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
-On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
+Status: **COMPLETE** (Operation Ascension — Final Mile closed out; no active timers or pending automation).
+For current repository truth, always check GitHub `main`, open PRs, and open issues; this ledger is the final closeout record.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 06:40 UTC · `main` = `0522ba8` (release 0.1.14 and its receipt)
-The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
+Final checkpoint: 2026-12-25 · `main` = `26f47f66` (Release `0.1.16` and `0.1.15`/`0.1.16` receipts merged).
 
 ## Phase
 
-All phases are done as far as this account can take them. Phase 1: #330, #307 stay held. Phases 3 to 5 and 7: what is left needs a login, an owner decision or upstream. Phase 6: gated (below).
+All founder-approved engineering work in Operation Ascension and the Final Mile is merged, released, and verified. Only genuine external blockers remain (separate founder/upstream FD-07 hold on Arbor, owner-held private security advisories, unavailable signed-in harness sessions, and deferred roadmap/RFC items).
 
 ## Merged
 
@@ -64,13 +63,9 @@ Rollback for any of them: revert its squash commit. Last commit before the campa
 
 #327, #310, #318 (merged fixes) and #40 (evidence), each with a receipt comment.
 
-## In flight
+## Earlier Ascension milestones (0.1.8–0.1.14)
 
-| Lane | Issues | Branch / PR | State |
-|---|---|---|---|
-| Piped output of `skill-zero` | none | #346, `main` merged in | **owner decision**: CodeQL alert on the existing `--endpoint-regex`; not dismissed |
-
-Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). Still open: #342, #346.
+Owner decisions 2026-12-23: GitHub does not enforce green CI on `main` (#312 F2). (Subsequent owner decisions resolved #342, #346, #377, #385, #330, #423, and `docs/LADDER-FLOW.md` in the Final Mile below.)
 
 #123, #350: closed with receipts.
 
@@ -106,37 +101,45 @@ session folders. Acceptance on public `main` 82/82, update from 0.1.12 checked, 
 ended Claude Code session. Acceptance on public `main` 82/82, update from 0.1.13 checked, installed launchers 18/18, CI on the candidate 26/26. #419 closed with a
 receipt. `main` 25/25. #422: its receipt, merged. Antigravity was not tried for real.
 
-## Left open
+## Final Mile closeout (2026-12-25, `0522ba8` → `26f47f66`)
 
-The campaign is finished; its timers are deleted. To go on, start with an item below that got its decision or login.
+All founder-approved Final Mile items were implemented, independently reviewed via `pi-reviewer` (Terra High), verified on CI and local checks, and squash-merged to `main`:
 
-- **Owner decisions:** #342 (agy-zero turns permission prompts off), #346 (code-scanning alert on the existing `--endpoint-regex`), #385 (keep or drop the `TREE_URL` pair),
-  #377 (Hermes ignores the cut), the private advisories, and the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
-- **Logins:** #35 (signed-in checks on Codex, Pi, Grok, Hermes, Antigravity), #210 and #211 (Pi and Codex), #206 and the rest of #137 (Antigravity).
-- **Not started:** a status line for Cursor (#137); a background self-update of the launchers (#34), which the campaign was told not to add.
-- #393 is another session's PR; #395 in 0.1.10 covers it.
-- The branches `tmp/41-windows-check` and `tmp/400-windows-read` are temporary and no longer needed; the owner was asked to delete them.
+| PR | Squash | Issue(s) | Evidence |
+|---|---|---|---|
+| #423 | `6b6fd638` | none | `CLAUDE.md` merge-verb correction verified against live repo settings (`merge: false, squash: true, rebase: true`); Terra High clean; promoted from draft and squash-merged |
+| #346 | `150157d5` | none | Large piped stdout drain/EPIPE fix (`141` on EPIPE, `1` on write error) + zero-dependency linear-time Thompson NFA regex engine (`packages/core/src/safe-regex.ts`) replacing `new RegExp(endpointRegex)` in `cli.ts` and `record.ts`; Terra High clean (3 rounds); 26/26 CI; GitHub CodeQL alert `#4` transitioned to `fixed` and alert `#64` eliminated without dismissal |
+| #425 | `f712d3bd` | #424 (closed) | Replaced blocking sync `rmSync` retry loop in `test/platform-door-launch.test.ts` `afterAll` with async `fs/promises` `rm` deadline loop + 60s hook timeout + clean codex stub stdin close; Terra High clean (2 rounds); 26/26 CI (Windows, macOS, Linux green) |
+| #427 | `644b6ab2` | none | Updated `docs/LADDER-FLOW.md` trigger diagram and band descriptions to shipped skill-first behavior preserving ratified N13 doctrine; Terra High clean (2 rounds); `main` 4/4 workflows green at `644b6ab2` |
+| #426 | `8ab0f937` | #342 (closed) | Removed automatic `--dangerously-skip-permissions` injection from `compileAgy` across interactive and headless routes; explicit user opt-in only; Terra High clean (2 rounds); 26/26 CI; **authenticated live Antigravity `1.6.4`** A/B verified on Linux/Termux (`Gemini Helium (Low)`, `--settings '{"toolPermission":"request-review"}'`, `--no-server`): default denied unsandboxed bash, explicit `-- --dangerously-skip-permissions` entered `always-proceed` (`--isolate-home` headless failed auth on Termux and is documented honestly) |
+| #330 | `51d51a0b` | **release 0.1.15** | Holiday integration reconciled after `gaia-research/gaia-skill-tree#2761` merged; live `https://gaiaskilltree.com/graph/arbor/{edges.json,runtime/index.json,skill-index.json}` verified; preserved `#391` `settingPassed(env)` guard on `ARBOR_PUBLICATION_PATH`, `standInFolder` disclosure, and `#400` Windows confined-file behavior; added `docs/RELEASE-AND-ROLLBACK.md` and pinned publication tests; Terra High clean; local `0.1.14 → 0.1.15` upgrade, Core → Full (`pi`), MCP stdio summon + zero-cut, and uninstall passed; public `main` @ `51d51a0b` 4/4 workflows green |
+| #428 | `389a1e69` | **release 0.1.16**, #377 (closed), #385 (closed) | `#377`: narrow exact-match `SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}"` allowlist in portable `mcp.json` (`check-mcp-config.mjs`, portable flavor only) + Pi adapter clearing it after `...env`; `#385`: retained legacy `TREE_URL` + `TREE_NAMED_URL` with strict `http(s)` validation, canonical `parsed.href`, credential/query redaction, pre-redaction equality comparison, deferred `GAIASKILLTREE_BASE_URL` validation (preserved on explicit default Tree), and documented precedence/partial-pair rules; Terra High clean across full review + follow-ups; 26/26 CI on candidate `c6ef3ad5`; public `main` @ `389a1e69` 4/4 workflows green; public `0.1.14 → 0.1.15 → 0.1.16` upgrade chain, installed MCP parity (`44e08100…`) + stdio + Hermes zero-cut + legacy scrubbing, public `install.sh` launchers, and real Pi `1.10.0` `compat-check` (38/38, stand-in model) all passed |
+| #429 | `26f47f66` | 0.1.15 & 0.1.16 receipts | Reconciled receipts in `docs/RELEASE-ACCEPTANCE.md` clearly distinguishing authenticated live `agy 1.6.4`, local real `pi 1.10.0` stand-in, credential-free GitHub Actions CI, and unrun live Claude Code Phase 5 on Termux (`packages/site/src/release.ts` retains `0.1.14` 82/82 live Claude Code receipt); Terra High clean (2 rounds) |
 
-Do not merge plugin changes to `main` without a version bump.
+**Cleanup completed in Final Mile:**
+- `#393` verified completely superseded by `0.1.10` (`#405`, `d390353`) and closed.
+- Deleted temporary remote branches `tmp/41-windows-check` and `tmp/400-windows-read` after two-dot diff verification against `origin/main` confirmed zero unique needed work.
 
-Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
+## Remaining external blockers
 
-Follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
+Only genuine external blockers remain outside this campaign's authority or environment:
 
-New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
+- **FD-07 Arbor release hold (#307 / #306 / #252):** remains held pending separate founder decision and upstream `gaia-research/gaia-skill-tree#2660`.
+- **Private security advisories:** owner holds the reviewed private advisory texts for `0.1.8` (`#387`), `0.1.9` (`#390`), and `0.1.10` (`#405`); not present in this workspace and not exposed publicly.
+- **Unavailable logins / host binaries:**
+  - Live signed-in Claude Code Phase 5 (`scripts/release-acceptance.mjs`) on `0.1.15`/`0.1.16` requires a working signed-in `claude` binary (unavailable on Termux Android; `packages/site/src/release.ts` intentionally retains the `0.1.14` 82/82 live Claude Code receipt).
+  - Signed-in matrix checks on Codex, Pi, Grok, Hermes (`#35`, `#210`, `#211`), Antigravity `--isolate-home` / full plugin session (`#35`, `#206`, `#137`), and signed-in Windows/macOS runs require credentials/hosts unavailable in this environment.
+- **Explicitly excluded / deferred items:**
+  - Website & Lucy design work (e.g. Start page bare `/summon` before harness selection; `#331` was merged outside this campaign).
+  - Automatic background launcher self-updates (`#34` — explicitly excluded).
+  - Cursor status line (`#137` — not started).
+  - Older backlog items awaiting separate product/RFC/upstream decisions: `#25`, `#26`, `#29`, `#93`, `#120`, `#301` (Tree `#2563`).
 
-**Releasing.** Raise every plugin version whose shipped files changed (template: #365), rebuild with a real `npm ci` (a linked
-`node_modules` corrupts bundles), run candidate acceptance, merge, run acceptance `--release` and an update test on `main`, then the receipt PR.
+## Standing operational notes
 
-**Older issues, checked.** Waiting on an owner decision: #25, #29 (no acceptance criteria), #26 (RFC), #93 (storage),
-#301 (Tree #2563). Waiting on upstream: #120.
-
-## Held
-
-- **#330**: ordered by its author after gaia-skill-tree#2761 (open, founder-gated). #321 already closes #318;
-  what remains unique to #330 is the `ARBOR_PUBLICATION_PATH` product change and the release/rollback doc.
-- **#307 / #306 / #252**: founder verdict FD-07 is a release hold until gaia-skill-tree#2660 merges.
-- **#331**: excluded (website).
+- Do not merge plugin changes to `main` without a version bump (`node scripts/check-plugin-versions.mjs --strict`).
+- Do not upgrade `zod` to `4.6.7` (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
+- **Releasing:** Raise every plugin version whose shipped files changed, rebuild all bundles from a clean `npm ci`, verify candidate install/update and tests, obtain independent review, squash-merge (`gh pr merge <n> --squash --delete-branch`), verify public `main`, and publish reconciled receipts.
 
 ## How to test a candidate before merge
 
