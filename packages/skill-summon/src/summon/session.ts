@@ -36,7 +36,7 @@ import {
   type CampaignStoreClaimBorrow,
   type SessionClaimPurpose,
 } from "./session-ownership.js";
-import { isZombie } from "./zombie.js";
+import { isZombie, startedThisProcess } from "./zombie.js";
 
 export { assertConfinedPath };
 
@@ -518,13 +518,24 @@ export class SummonSession {
     return this.#changeManifest((current) => ({ ...current, skills: [...current.skills, record] }));
   }
 
-  async close(): Promise<void> {
+  /** With `unlessInUse`, a session is left alone while the program that owns it runs, unless that one started us. */
+  async close({ unlessInUse = false } = {}): Promise<void> {
     const harnessSessionId = this.#manifest.harnessSessionId;
     const tempRoot = this.#tempRoot ?? tmpdir();
     const claimAttempt = await acquireSessionClaim(this.root, tempRoot, "close");
     if (claimAttempt.status === "acquired") {
       try {
         await assertDisposableSessionRoot(this.root, tempRoot);
+        if (unlessInUse) {
+          // As it is now: nobody can take the session over while this holds the claim.
+          const { pid } = (await readSavedManifest(this.root)) ?? this.#manifest;
+          if (isProcessLive(pid) && !startedThisProcess(pid)) {
+            throw new Error(
+              `the session was not closed, because process ${pid} is still using it: ${this.root}. ` +
+                "Close it when that program has ended, or leave it: old sessions are removed automatically.",
+            );
+          }
+        }
         await quarantineAndRemoveSessionRoot(this.root);
       } catch (error) {
         if (!isConcurrentRemovalErrorOrCause(error)) {
@@ -937,8 +948,30 @@ async function tryReattachWithClaim(
 }
 
 /**
- * Reuse the session root named by SKILL_SUMMON_SESSION if it is set, so
- * multiple skill-summon invocations in one shell share a session. Otherwise
+ * The session named by SKILL_SUMMON_SESSION, for a command: used as it is, whoever owns it, so that several
+ * commands share it also inside a harness (#412). Undefined when none is named; throws when it cannot be used.
+ */
+export async function namedSession(tempRoot: string = tmpdir()): Promise<SummonSession | undefined> {
+  const root = process.env.SKILL_SUMMON_SESSION;
+  if (!root) return undefined;
+  const refuse = (reason: string) => new Error(`the session in SKILL_SUMMON_SESSION cannot be used: ${reason}`);
+  if (!isDisposableSessionRoot(root, tempRoot)) throw refuse(`${root} is not a session folder in ${tempRoot}`);
+  try {
+    const rootStat = await lstat(root);
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error(`${root} is a link or a file, not a folder`);
+    if (!isCurrentProcessUid(rootStat.uid)) throw new Error(`${root} belongs to another user`);
+    const session = await SummonSession.loadAt(root, tempRoot);
+    await assertConfinedPath(root, ultraDir(root), "Campaign directory");
+    return session;
+  } catch (error) {
+    const gone = (error as NodeJS.ErrnoException).code === "ENOENT";
+    throw refuse(gone ? `${root} is not there` : errorMessage(error));
+  }
+}
+
+/**
+ * Reuse the session root named by SKILL_SUMMON_SESSION if it is set, so a
+ * server keeps to the session it was given, if it can take it over. Otherwise
  * open a fresh session; callers should surface `created` so the invoker
  * knows to export SKILL_SUMMON_SESSION to keep reusing it.
  *
@@ -947,11 +980,11 @@ async function tryReattachWithClaim(
  * refused rather than adopted — see isDisposableSessionRoot().
  */
 export async function resolveSession(
-  opts: OpenSessionOptions = {},
+  opts: OpenSessionOptions & { /** Look past SKILL_SUMMON_SESSION. */ ignoreNamed?: boolean } = {},
 ): Promise<ResolveSessionResult> {
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
-  const existingRoot = process.env.SKILL_SUMMON_SESSION;
+  const existingRoot = opts.ignoreNamed ? undefined : process.env.SKILL_SUMMON_SESSION;
   if (existingRoot) {
     if (!isDisposableSessionRoot(existingRoot, tempRoot)) {
       throw new Error(

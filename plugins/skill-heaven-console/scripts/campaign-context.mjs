@@ -919,6 +919,19 @@ function isZombie(pid) {
     return false;
   }
 }
+function startedThisProcess(pid) {
+  let parent = process.ppid;
+  for (let step = 0; step < 100 && parent > 1; step += 1) {
+    if (parent === pid) return true;
+    try {
+      if (process.platform !== "linux" || readlinkSync("/proc/self") !== String(process.pid)) return false;
+      parent = Number(/\nPPid:\s+(\d+)\n/u.exec(readFileSync(`/proc/${parent}/status`, "utf8"))?.[1] ?? 0);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
 
 // packages/skill-summon/src/summon/session.ts
 var SESSION_DIR_PREFIX = "skill-summon-session-";
@@ -1094,13 +1107,22 @@ var SummonSession = class _SummonSession {
     };
     return this.#changeManifest((current) => ({ ...current, skills: [...current.skills, record] }));
   }
-  async close() {
+  /** With `unlessInUse`, a session is left alone while the program that owns it runs, unless that one started us. */
+  async close({ unlessInUse = false } = {}) {
     const harnessSessionId = this.#manifest.harnessSessionId;
     const tempRoot = this.#tempRoot ?? tmpdir();
     const claimAttempt = await acquireSessionClaim(this.root, tempRoot, "close");
     if (claimAttempt.status === "acquired") {
       try {
         await assertDisposableSessionRoot(this.root, tempRoot);
+        if (unlessInUse) {
+          const { pid } = await readSavedManifest(this.root) ?? this.#manifest;
+          if (isProcessLive(pid) && !startedThisProcess(pid)) {
+            throw new Error(
+              `the session was not closed, because process ${pid} is still using it: ${this.root}. Close it when that program has ended, or leave it: old sessions are removed automatically.`
+            );
+          }
+        }
         await quarantineAndRemoveSessionRoot(this.root);
       } catch (error) {
         if (!isConcurrentRemovalErrorOrCause(error)) {
@@ -1673,6 +1695,17 @@ function hasProvenDeadPid(pid) {
     return isZombie(pid);
   } catch (error) {
     return error.code === "ESRCH";
+  }
+}
+function isProcessLive(pid) {
+  if (!isValidPid(pid)) return false;
+  try {
+    process.kill(pid, 0);
+    return !isZombie(pid);
+  } catch (error) {
+    const code = error.code;
+    if (code === "ESRCH") return false;
+    return true;
   }
 }
 function isConcurrentRemoval(error) {

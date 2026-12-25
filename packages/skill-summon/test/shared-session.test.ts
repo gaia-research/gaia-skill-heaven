@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const fs = vi.hoisted(() => ({ lstat: vi.fn<(target: string) => Promise<unknown>>(), readFile: vi.fn<(...args: unknown[]) => Promise<unknown>>() }));
 vi.mock("node:fs/promises", async (importOriginal) => ({ ...(await importOriginal<object>()), ...fs }));
 
-import { SummonSession, type InstalledSkill } from "../src/summon/session.js";
+import { namedSession, SummonSession, type InstalledSkill } from "../src/summon/session.js";
 
 const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 const tsxCli = path.join(path.dirname(createRequire(import.meta.url).resolve("tsx/package.json")), "dist", "cli.mjs");
@@ -214,4 +214,12 @@ describe("a manifest that cannot be read for a moment", () => {
     expect(await ids()).toEqual(["acme/0"]);
     expect(await there(lock)).toBe(false);
   });
+});
+
+it.skipIf(process.platform === "win32")("a command does not use a session of another user", async () => {
+  vi.stubEnv("SKILL_SUMMON_SESSION", root);
+  expect((await namedSession())?.root).toBe(root);
+  const theirs = Object.assign(await stat(root), { uid: process.getuid!() + 1 });
+  fs.lstat.mockImplementation(async (target) => (target === root ? theirs : actual.lstat(target)));
+  await expect(namedSession()).rejects.toThrow(/belongs to another user/u);
 });
