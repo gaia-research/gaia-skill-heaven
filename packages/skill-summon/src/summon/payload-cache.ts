@@ -339,15 +339,18 @@ function seenLinks(metadata: CacheMetadata): SeenLink[] {
       : []);
 }
 
-/** One hash over every file's place and bytes. */
-export async function payloadDigest(root: string): Promise<string> {
+/**
+ * One hash over every file's place and bytes. With `executable` also over which ones can be run, for a
+ * comparison: the hashes in the saved entries are without it. Windows has no such mark.
+ */
+export async function payloadDigest(root: string, { executable = false } = {}): Promise<string> {
   const hash = createHash("sha256");
-  for (const file of await payloadFiles(root)) hash.update(`${file}\n`);
+  for (const file of await payloadFiles(root, executable && process.platform !== "win32")) hash.update(`${file}\n`);
   return hash.digest("hex");
 }
 
 /** Every file's place and the hash of its bytes, in a fixed order. */
-async function payloadFiles(root: string): Promise<string[]> {
+async function payloadFiles(root: string, executable: boolean): Promise<string[]> {
   const files: string[] = [];
   const walk = async (dir: string, prefix: string): Promise<void> => {
     const entries = (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
@@ -356,7 +359,8 @@ async function payloadFiles(root: string): Promise<string[]> {
       if (entry.isDirectory()) await walk(path.join(dir, entry.name), `${place}/`);
       else if (entry.isFile()) {
         const bytes = createHash("sha256").update(await readFile(path.join(dir, entry.name))).digest("hex");
-        files.push(`${JSON.stringify(place)} ${bytes}`);
+        const mark = executable && ((await stat(path.join(dir, entry.name))).mode & 0o100) !== 0 ? " x" : "";
+        files.push(`${JSON.stringify(place)} ${bytes}${mark}`);
       } else throw new Error(`${place} is not a regular file.`);
     }
   };

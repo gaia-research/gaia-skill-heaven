@@ -19793,9 +19793,9 @@ async function discardCachedRepo(cacheDir) {
 }
 async function ensureCachedRepo(cacheDir, repoUrl, branch) {
   const startedAt = startTiming();
-  const exists = await pathExists(cacheDir);
-  const validRepo = exists && await pathExists(path4.join(cacheDir, ".git"));
-  if (exists && !validRepo) {
+  const exists2 = await pathExists(cacheDir);
+  const validRepo = exists2 && await pathExists(path4.join(cacheDir, ".git"));
+  if (exists2 && !validRepo) {
     await rm4(cacheDir, { recursive: true, force: true });
   }
   let warm;
@@ -25478,13 +25478,13 @@ async function readMetadata(entryRoot) {
 function seenLinks(metadata) {
   return (Array.isArray(metadata.links) ? metadata.links : []).flatMap((link) => typeof link?.at === "string" && !Number.isNaN(Date.parse(link.at)) && (link.branch === null || typeof link.branch === "string") ? [{ branch: link.branch, at: new Date(link.at).toISOString() }] : []);
 }
-async function payloadDigest(root) {
+async function payloadDigest(root, { executable = false } = {}) {
   const hash = createHash6("sha256");
-  for (const file of await payloadFiles(root)) hash.update(`${file}
+  for (const file of await payloadFiles(root, executable && process.platform !== "win32")) hash.update(`${file}
 `);
   return hash.digest("hex");
 }
-async function payloadFiles(root) {
+async function payloadFiles(root, executable) {
   const files = [];
   const walk = async (dir, prefix) => {
     const entries = (await readdir4(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
@@ -25493,7 +25493,8 @@ async function payloadFiles(root) {
       if (entry.isDirectory()) await walk(path8.join(dir, entry.name), `${place}/`);
       else if (entry.isFile()) {
         const bytes = createHash6("sha256").update(await readFile3(path8.join(dir, entry.name))).digest("hex");
-        files.push(`${JSON.stringify(place)} ${bytes}`);
+        const mark = executable && ((await stat3(path8.join(dir, entry.name))).mode & 64) !== 0 ? " x" : "";
+        files.push(`${JSON.stringify(place)} ${bytes}${mark}`);
       } else throw new Error(`${place} is not a regular file.`);
     }
   };
@@ -29834,17 +29835,43 @@ async function materializeSkillDir(sourceDir, destDir) {
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2563 };
 }
-async function putInPlace(copy, place) {
-  const files = await payloadDigest(copy);
+async function putInPlace(copy, place, root) {
+  const files = await payloadDigest(copy, { executable: true });
+  const move = async (from, to) => {
+    await assertConfinedPath(root, from, "Materialization path");
+    await assertConfinedPath(root, to, "Materialization path");
+    await replaceFile(from, to);
+  };
   for (let attempt = 1; ; attempt += 1) {
-    if (await payloadDigest(place).catch(() => void 0) === files) return;
+    if (await payloadDigest(place, { executable: true }).catch(() => void 0) === files) return;
+    const aside = `${copy}-old-${attempt}`;
     try {
-      await rm8(place, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
-      return await replaceFile(copy, place);
+      await move(place, aside);
     } catch (error2) {
-      if (attempt >= 10 || !await lstat9(place).then(() => true, () => false)) throw error2;
+      if (error2.code !== "ENOENT") throw error2;
     }
+    let failure;
+    let taken = false;
+    try {
+      await move(copy, place);
+    } catch (error2) {
+      failure = error2;
+      taken = ["ENOTEMPTY", "EEXIST"].includes(error2.code ?? "") || await exists(place);
+      if (!taken && await exists(aside)) {
+        await move(aside, place).catch(async (problem) => {
+          if (!await exists(place)) throw problem;
+        });
+      }
+    }
+    await assertConfinedPath(root, aside, "Materialization path");
+    await rm8(aside, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {
+    });
+    if (failure === void 0) return;
+    if (!taken || attempt >= 10) throw failure;
   }
+}
+async function exists(target) {
+  return lstat9(target).then(() => true, () => false);
 }
 async function rejectSymlinks(dir) {
   const root = await lstat9(dir);
@@ -30809,7 +30836,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
   if (badLink !== void 0) return { ok: false, installed: [], suites: [], reason: badLink };
   const link = parseGithubUrl(githubUrl);
   const { repoUrl, branch, subpath } = link;
-  const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === githubUrl);
+  const resident = residentRecord(ctx.session, skill.id, githubUrl);
   if (resident && !resident.savedCopy && !resident.offlineCopy && await isResidentPayload(ctx.session, resident.path)) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
       const payloadGate = await checkPayloadInvocation(
@@ -31065,7 +31092,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         await ctx.payloadCache.store(retainedIdentity, copyDir).catch(() => false);
         await sawLink(retainedIdentity);
       }
-      await putInPlace(copyDir, destDir);
+      await putInPlace(copyDir, destDir, ctx.session.root);
     } catch (error2) {
       return {
         ok: false,
@@ -31121,7 +31148,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   const repoUrl = ctx.localRepoRoot ? pathToFileURL2(ctx.localRepoRoot).href : localUrl;
   const subpath = ctx.localRepoRoot ? path13.relative(ctx.localRepoRoot, localSkillDir).split(path13.sep).join("/") || "." : ".";
   const inspectFileUrl = pathToFileURL2(path13.join(localSkillDir, "SKILL.md")).href;
-  const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === localUrl);
+  const resident = residentRecord(ctx.session, skill.id, localUrl);
   if (resident && await isResidentPayload(ctx.session, resident.path)) {
     const residentSnapshot = await snapshotLocalSkillDirectory(
       ctx.session.root,
@@ -31221,10 +31248,25 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   }
   const safeId = skill.id.replaceAll("/", "__");
   const destDir = path13.join(ctx.session.skillsRoot, safeId);
+  const copyDir = path13.join(ctx.session.cacheRoot, `.copy-${randomUUID5()}`);
   let materializeOutcome;
   try {
     await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
-    materializeOutcome = await materializeSkillDir(localSkillDir, destDir);
+    await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
+    materializeOutcome = await materializeSkillDir(localSkillDir, copyDir);
+    const expectedDigest = mode.pinned?.commit ?? (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : void 0);
+    if (expectedDigest !== void 0) {
+      const copied = await snapshotLocalSkillDirectory(ctx.session.root, copyDir);
+      if (copied.error !== void 0 || copied.digest !== expectedDigest) {
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`
+        };
+      }
+    }
+    await putInPlace(copyDir, destDir, ctx.session.root);
   } catch (error2) {
     return {
       ok: false,
@@ -31232,23 +31274,9 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
       suites: [],
       reason: `Could not materialize ${localSkillDir}: ${errorMessage6(error2)}`
     };
-  }
-  const expectedDigest = mode.pinned?.commit ?? (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : void 0);
-  if (expectedDigest !== void 0) {
-    const materializedSnapshot = await snapshotLocalSkillDirectory(
-      ctx.session.root,
-      destDir
-    );
-    if (materializedSnapshot.error !== void 0 || materializedSnapshot.digest !== expectedDigest) {
-      await rm9(destDir, { recursive: true, force: true }).catch(() => {
-      });
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`
-      };
-    }
+  } finally {
+    await rm9(copyDir, { recursive: true, force: true }).catch(() => {
+    });
   }
   const base = {
     ...installedTrust(skill),
@@ -31262,7 +31290,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
     repoUrl,
     branch: null,
     subpath,
-    path: materializeOutcome.path,
+    path: destDir,
     fileCount: materializeOutcome.fileCount,
     sha256: materializeOutcome.sha256,
     cacheState: "cold",
@@ -31393,6 +31421,10 @@ function installedTrust(skill) {
     ...stars < 0 ? {} : { stars },
     ...Object.keys(publishedTrust).length === 0 ? {} : { trust: publishedTrust }
   };
+}
+function residentRecord(session, id, sourceUrl) {
+  const last = [...session.skills].reverse().find((record3) => record3.id === id);
+  return last?.sourceUrl === sourceUrl ? last : void 0;
 }
 async function isResidentPayload(session, payloadPath) {
   const relative2 = path13.relative(

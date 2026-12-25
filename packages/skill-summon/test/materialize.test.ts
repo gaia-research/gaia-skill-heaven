@@ -1,14 +1,28 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const fs = vi.hoisted(() => ({
+  rename: vi.fn<typeof import("node:fs/promises").rename>(),
+  rm: vi.fn<typeof import("node:fs/promises").rm>(),
+}));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  fs.rename.mockImplementation(actual.rename);
+  fs.rm.mockImplementation(actual.rm);
+  return { ...actual, ...fs };
+});
 
 import { materializeSkillDir, putInPlace } from "../src/summon/materialize.js";
 
 const cleanupRoots: string[] = [];
 
 afterEach(async () => {
+  const { rename, rm: remove } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  fs.rename.mockReset().mockImplementation(rename);
+  fs.rm.mockReset().mockImplementation(remove);
   await Promise.all(
     cleanupRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
   );
@@ -42,16 +56,19 @@ describe("putInPlace", () => {
     await writeFile(path.join(dir, `${content}.md`), "");
     return dir;
   }
+  const files = async (dir: string) => (await readdir(dir)).sort();
+  const busy = Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
 
   it("leaves the same files as they are, and lets no others stay", async () => {
     const parent = await temporaryParent();
     const place = path.join(parent, "place");
-    await putInPlace(await copy(parent, "first", "one"), place);
+    await putInPlace(await copy(parent, "first", "one"), place, parent);
     const { ino } = await stat(place, { bigint: true });
-    await putInPlace(await copy(parent, "second", "one"), place);
+    await putInPlace(await copy(parent, "second", "one"), place, parent);
     expect((await stat(place, { bigint: true })).ino).toBe(ino);
-    await putInPlace(await copy(parent, "third", "two"), place);
-    expect((await readdir(place)).sort()).toEqual(["SKILL.md", "two.md"]);
+    await putInPlace(await copy(parent, "third", "two"), place, parent);
+    expect(await files(place)).toEqual(["SKILL.md", "two.md"]);
+    expect(await files(parent)).toEqual(["place", "second"]);
   });
 
   it("leaves one whole copy when several come at once", async () => {
@@ -59,10 +76,63 @@ describe("putInPlace", () => {
     const place = path.join(parent, "place");
     for (let round = 0; round < 20; round += 1) {
       const copies = await Promise.all(["one", "two", "three", "four"].map((name) => copy(parent, `${round}-${name}`, name)));
-      await Promise.all(copies.map((from) => putInPlace(from, place)));
-      const content = await readFile(path.join(place, "SKILL.md"), "utf8");
-      expect((await readdir(place)).sort()).toEqual(["SKILL.md", `${content}.md`]);
+      await Promise.all(copies.map((from) => putInPlace(from, place, parent)));
+      expect(await files(place)).toEqual(["SKILL.md", `${await readFile(path.join(place, "SKILL.md"), "utf8")}.md`]);
     }
+  });
+
+  it("puts the old files back when the new ones cannot be moved in", async () => {
+    const parent = await temporaryParent();
+    const place = path.join(parent, "place");
+    await putInPlace(await copy(parent, "first", "one"), place, parent);
+    const next = await copy(parent, "second", "two");
+    const { rename } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    fs.rename.mockImplementation(async (from, to) => {
+      if (from === next) throw busy;
+      return rename(from, to);
+    });
+    await expect(putInPlace(next, place, parent)).rejects.toThrow(/EBUSY/u);
+    expect(await files(place)).toEqual(["SKILL.md", "one.md"]);
+    expect(await files(parent)).toEqual(["place", "second"]);
+  });
+
+  it("does not touch the old files when they cannot be set aside", async () => {
+    const parent = await temporaryParent();
+    const place = path.join(parent, "place");
+    await putInPlace(await copy(parent, "first", "one"), place, parent);
+    fs.rename.mockRejectedValue(busy);
+    await expect(putInPlace(await copy(parent, "second", "two"), place, parent)).rejects.toThrow(/EBUSY/u);
+    expect(await files(place)).toEqual(["SKILL.md", "one.md"]);
+  });
+
+  it("delivers the new files when the old ones cannot be deleted", async () => {
+    const parent = await temporaryParent();
+    const place = path.join(parent, "place");
+    await putInPlace(await copy(parent, "first", "one"), place, parent);
+    const next = await copy(parent, "second", "two");
+    fs.rm.mockRejectedValueOnce(busy);
+    await putInPlace(next, place, parent);
+    expect(await files(place)).toEqual(["SKILL.md", "two.md"]);
+  });
+
+  it.skipIf(process.platform === "win32")("takes a copy in which only a file became executable", async () => {
+    const parent = await temporaryParent();
+    const place = path.join(parent, "place");
+    await putInPlace(await copy(parent, "first", "one"), place, parent);
+    const next = await copy(parent, "second", "one");
+    await chmod(path.join(next, "one.md"), 0o755);
+    await putInPlace(next, place, parent);
+    expect((await stat(path.join(place, "one.md"))).mode & 0o111).not.toBe(0);
+  });
+
+  it("does not follow a place that became a link", async () => {
+    const parent = await temporaryParent();
+    if (!(await canSymlink(parent))) return;
+    const outside = await copy(await temporaryParent(), "outside", "one");
+    const place = path.join(parent, "place");
+    await symlink(outside, place, "dir");
+    await expect(putInPlace(await copy(parent, "first", "two"), place, parent)).rejects.toThrow(/symlink/u);
+    expect(await files(outside)).toEqual(["SKILL.md", "one.md"]);
   });
 });
 

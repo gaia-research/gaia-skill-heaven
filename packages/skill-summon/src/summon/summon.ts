@@ -64,7 +64,7 @@ import { BUSY } from "./replace-file.js";
 import { appendSummonLog } from "./log.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
 import { assertConfinedPath } from "./session.js";
-import type { InstalledSkill, OfflineCopy, RetrievalDisclosure, SummonSession } from "./session.js";
+import type { InstalledSkill, MaterializedSkillRecord, OfflineCopy, RetrievalDisclosure, SummonSession } from "./session.js";
 
 export const DEFAULT_LIMIT = 1;
 // There is NO upper cap. How many skills a gap warrants is the agent's call —
@@ -1716,9 +1716,7 @@ async function tryInstallSingle(
   if (badLink !== undefined) return { ok: false, installed: [], suites: [], reason: badLink };
   const link = parseGithubUrl(githubUrl);
   const { repoUrl, branch, subpath } = link;
-  const resident = [...ctx.session.skills]
-    .reverse()
-    .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
+  const resident = residentRecord(ctx.session, skill.id, githubUrl);
   // A saved copy in the session does not stand in for the live one: that is tried again (#391, #396).
   if (resident && !resident.savedCopy && !resident.offlineCopy && (await isResidentPayload(ctx.session, resident.path))) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
@@ -1988,7 +1986,7 @@ async function tryInstallSingle(
         await ctx.payloadCache.store(retainedIdentity, copyDir).catch(() => false);
         await sawLink(retainedIdentity);
       }
-      await putInPlace(copyDir, destDir);
+      await putInPlace(copyDir, destDir, ctx.session.root);
     } catch (error) {
       return {
         ok: false,
@@ -2056,9 +2054,7 @@ async function runLocalRepoSkillFlow(
     : ".";
   const inspectFileUrl = pathToFileURL(path.join(localSkillDir, "SKILL.md")).href;
 
-  const resident = [...ctx.session.skills]
-    .reverse()
-    .find((record) => record.id === skill.id && record.sourceUrl === localUrl);
+  const resident = residentRecord(ctx.session, skill.id, localUrl);
   if (resident && (await isResidentPayload(ctx.session, resident.path))) {
     const residentSnapshot = await snapshotLocalSkillDirectory(
       ctx.session.root,
@@ -2164,10 +2160,28 @@ async function runLocalRepoSkillFlow(
 
   const safeId = skill.id.replaceAll("/", "__");
   const destDir = path.join(ctx.session.skillsRoot, safeId);
+  // As for a fetched skill: checked beside its place, and then moved there.
+  const copyDir = path.join(ctx.session.cacheRoot, `.copy-${randomUUID()}`);
   let materializeOutcome;
   try {
     await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
-    materializeOutcome = await materializeSkillDir(localSkillDir, destDir);
+    await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
+    materializeOutcome = await materializeSkillDir(localSkillDir, copyDir);
+    const expectedDigest =
+      mode.pinned?.commit ??
+      (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : undefined);
+    if (expectedDigest !== undefined) {
+      const copied = await snapshotLocalSkillDirectory(ctx.session.root, copyDir);
+      if (copied.error !== undefined || copied.digest !== expectedDigest) {
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
+        };
+      }
+    }
+    await putInPlace(copyDir, destDir, ctx.session.root);
   } catch (error) {
     return {
       ok: false,
@@ -2175,28 +2189,8 @@ async function runLocalRepoSkillFlow(
       suites: [],
       reason: `Could not materialize ${localSkillDir}: ${errorMessage(error)}`,
     };
-  }
-
-  const expectedDigest =
-    mode.pinned?.commit ??
-    (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : undefined);
-  if (expectedDigest !== undefined) {
-    const materializedSnapshot = await snapshotLocalSkillDirectory(
-      ctx.session.root,
-      destDir,
-    );
-    if (
-      materializedSnapshot.error !== undefined ||
-      materializedSnapshot.digest !== expectedDigest
-    ) {
-      await rm(destDir, { recursive: true, force: true }).catch(() => {});
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
-      };
-    }
+  } finally {
+    await rm(copyDir, { recursive: true, force: true }).catch(() => {});
   }
 
   const base: Omit<InstalledSkill, "card"> = {
@@ -2211,7 +2205,7 @@ async function runLocalRepoSkillFlow(
     repoUrl,
     branch: null,
     subpath,
-    path: materializeOutcome.path,
+    path: destDir,
     fileCount: materializeOutcome.fileCount,
     sha256: materializeOutcome.sha256,
     cacheState: "cold",
@@ -2371,6 +2365,12 @@ function installedTrust(
       ? {}
       : { trust: publishedTrust }),
   };
+}
+
+/** The record of a skill in this session, if its files are from this link: one of another link took their place. */
+function residentRecord(session: SummonSession, id: string, sourceUrl: string): MaterializedSkillRecord | undefined {
+  const last = [...session.skills].reverse().find((record) => record.id === id);
+  return last?.sourceUrl === sourceUrl ? last : undefined;
 }
 
 async function isResidentPayload(

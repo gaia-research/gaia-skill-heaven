@@ -384,6 +384,17 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     expect(await readdir(active.skillsRoot)).toEqual(["acme__release-notes"]);
   });
 
+  it("delivers a link's own files again after another link of the same skill was used", async () => {
+    const active = await session();
+    for (const [commit, branch] of [[COMMIT, "main"], [NEWER, "next"], [COMMIT, "main"]] as const) {
+      await online(commit);
+      const [skill] = (await ask({ active, fetchFn: catalog({ branch }) })).summoned;
+      expect((await readdir(skill!.path)).sort()).toEqual(["SKILL.md", `${commit.slice(0, 4)}.md`]);
+    }
+    // And the same link once more is still answered from the session.
+    expect((await ask({ active })).summoned).toMatchObject([{ cacheSource: "session" }]);
+  });
+
   it.each([true, false])("gives the skill or the true reason when the saved files go while they are copied (online: %s)", async (connected) => {
     const fetchFn = catalog({ branch: COMMIT });
     const seen: string[] = [];
