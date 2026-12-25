@@ -260,6 +260,10 @@ came from starting Grok without the launcher, so that is Grok's own.
 - The engine's own session index does not work here. It records a session only under
   `CLAUDE_CODE_SESSION_ID`. Grok gives its MCP servers `GROK_SESSION_ID`, which equals the stdin
   `session_id`, but the engine does not read it.
+- A `CLAUDE_CODE_SESSION_ID` that Grok inherits, from a shell of a Claude Code conversation, reaches the
+  plugin's server too (1.0.116, stand-in model), and the engine would take over that conversation's session.
+  So the launcher does not pass it on to Grok. Without the launcher it still gets there: Grok reads
+  `.mcp.json`, as Claude Code does, and ignores `mcpServers` in a `.grok-plugin/plugin.json`.
 - `SKILL_SUMMON_SESSION` set by the launcher does reach both the server and the script. It was not
   used: `/new` starts a second summon server while the first still runs, and both would write one folder.
 - Observed in the record: a refused call and an engine error end as `failed`; a call cancelled while it

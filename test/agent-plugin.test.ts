@@ -114,7 +114,7 @@ describe("Agent Plugins 1.0.0 package", () => {
     const servers = agyMcp.mcpServers as Record<string, Record<string, unknown>>;
     expect(Object.keys(servers)).toEqual(["skill-summon"]);
     const { type: _type, ...portable } = (mcp.mcpServers as Record<string, Record<string, unknown>>)["skill-summon"];
-    expect(servers["skill-summon"]).toEqual({ ...portable, env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com" } });
+    expect(servers["skill-summon"]).toEqual({ ...portable, env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com", CLAUDE_CODE_SESSION_ID: "" } });
   });
 
   it("keeps Pi compatibility namespaced and pointed at the portable components", () => {
