@@ -67,7 +67,45 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-25, GitHub `main` @ `9ed3df5` (0.1.13, after #418 merged)
+## Receipt — 2026-12-25, GitHub `main` @ `012593f` (0.1.14, after #421 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `012593f66860ee5a44c902c9a41546de32eeb38c` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.14 · MCP bundle sha256 `d5b776a3…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 82 of the 0.1.9 receipt below. They do not cover the main fix of this release.
+
+**The reason of a failed summon,** with the installed bundle and a client on the official MCP
+TypeScript SDK that lists the tools first, no model: the skill source did not exist. With 0.1.13 the
+client threw a schema error; with 0.1.14 it got our text. A summon that works gave the same result
+in both.
+
+**The inherited conversation id** was not checked from this install. It was checked in review on the
+same source files with real Grok 1.0.116, started without `grok-zero`. The author also ran real Grok
+through `grok-zero`; the review did not repeat that. Antigravity was not tested.
+
+**Update from 0.1.13,** same day, in a throwaway config: `claude plugin marketplace update` and
+`claude plugin update` moved both plugins to `skill-heaven` 0.1.14 and console 0.1.13. The installed
+plugin files equal `main` apart from Claude Code's own `.in_use` marker.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `0955581`, whose files equal those of the tested commit. No
+signed-in session was run there.
+
+## Receipt — 2026-12-25, GitHub `main` @ `9ed3df5` (previous release, 0.1.13, after #418 merged)
 
 | | |
 | --- | --- |
@@ -105,7 +143,7 @@ the same stand-in. These are not part of the 82.
 **Windows and macOS:** CI passed on `3877b8d`, whose files equal those of the tested commit. No
 signed-in session was run there.
 
-## Receipt — 2026-12-25, GitHub `main` @ `6780fd7` (previous release, 0.1.12, after #413 merged)
+## Receipt — 2026-12-25, GitHub `main` @ `6780fd7` (0.1.12, after #413 merged)
 
 | | |
 | --- | --- |
