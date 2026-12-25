@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-24 23:25 UTC · `main` = `feefbb1` (release 0.1.9 plus the Windows launcher work #386)
+Checkpoint: 2026-12-25 00:05 UTC · `main` = `6f70409` (release 0.1.10 and its receipt)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -87,21 +87,17 @@ real Pi, Codex and Grok pass. #375, #378, #379, #389 closed with receipts. #394:
 
 **#386 is merged** (`feefbb1`, launchers only, no version bump); installed launchers checked, 18 of 18. **#41 is closed** with a receipt.
 
-For 0.1.10: draft PR #405 (`release/0.1.10`, `602a69a`, worktree `/home/user/wt/piprint`) holds all six PRs below and four commits from the reviews.
-Every commit is approved by an engineer who did not write it. Candidate acceptance 82/82, Pi 37, Codex 14, Grok 13.
-Merge when CI on `602a69a` is green. Then: PR text from scratch `pr0110-after.md`, public acceptance, update from 0.1.9 (0.1.9 is installed in scratch `upd110`),
-installed launchers, receipt PR, receipts and closures for #391, #396, #398, #399, #400, progress on #385 and #210, close #395, #397, #401, #402, #403, #404 as contained.
-Branch `fix/summon-leftovers` (small, no PR yet) is for the release after it. A private report (`adv4.md`) goes to the owner. Do not merge plugin changes to `main` without a version bump.
-- #395 (#391, part of #385) `e54af32`: approved, 26/26. Contains the three better tests of #393 (another session's PR; closing it is the owner's choice).
-- #397 (#210) `fa27d38`: approved, 26/26. New `/skill-hell` wording: sizeable tasks (first and later) 1 of 10 before, 10 of 10 after; held-out later tasks 9 of 9, small ones 0 of 9.
-- #401 (#396, offline for branch links) `5de5529`: approved with the review commits in #405.
-- #403 (#398, git never asks for a login) `d555f55`: approved.
-- #404 (#400, plain message for local folders on Windows) `d11759b`: approved. Safe reading there was studied and not built.
-- #402 (#399, `codex-zero` slow start) `e5bb458`: approved.
+**0.1.10 is released** (#405, `d390353`): #395, #397, #401, #402, #403, #404 and four commits from the reviews. Acceptance on public `main` 82/82,
+update from 0.1.9 checked, installed launchers 18/18, `main` 25/25. #391, #396, #398, #399, #400 closed with receipts. #406: its receipt, merged.
+It is also a security fix; the owner has the private report. Measured for #210: sizeable tasks (first and later) 1 of 10 before, 10 of 10 after;
+held-out later tasks 9 of 9, small ones 0 of 9.
+
+Next release: #407 (`fix/summon-leftovers`, draft, `e07c1db`): review found one blocker (a file that goes while it is copied), the author is fixing it;
+then review again by the engineer who found it. Do not merge plugin changes to `main` without a version bump.
 Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
 the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
 Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
-The branches `tmp/41-windows-check` and `tmp/400-windows-read` are temporary; the first may still be used for Windows runs; deleting it is up to the owner.
+The branches `tmp/41-windows-check` and `tmp/400-windows-read` are temporary and no longer needed; the owner was asked to delete them.
 
 Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
 
