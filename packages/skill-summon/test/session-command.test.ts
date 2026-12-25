@@ -105,14 +105,35 @@ describe.each([["inside Claude Code", "a-conversation"], ["outside", undefined]]
     expect(await sessions()).toEqual([]);
   }, 60_000);
 
+  it("says what to do when another program closes the session or takes it over", async () => {
+    const root = await session(99_999_999);
+    await writeFile(path.join(root, ".session.claim"), "");
+    const refused = await run(["close"], root);
+    expect(refused).toMatchObject({ code: 1, out: "" });
+    expect(refused.err).toContain(`the session was not closed, because another program is closing it or taking it over: ${root}. Try again in a moment.`);
+    expect(await sessions()).toEqual(names(root));
+  }, 60_000);
+
+  it.runIf(process.getuid?.() === 0)("does not use a session of another user after all, when it is one of this conversation", async () => {
+    const theirs = await session(99_999_999);
+    await chown(theirs, 12345, 12345);
+    const used = await run(["path"], theirs);
+    expect(used.err).toContain(`${theirs} belongs to another user\nskill-summon: using ${used.out} instead.`);
+    expect(used.out).not.toBe(theirs);
+    expect(await sessions()).toEqual(names(theirs, used.out));
+  }, 60_000);
+
   it("says why a named session cannot be used: list and close stop, the others name the one they use", async () => {
     const outside = path.join(parent, "skill-summon-session-outside");
     await mkdir(outside);
     await writeFile(path.join(outside, "session.json"), "{}");
     const link = path.join(temporary, "skill-summon-session-link");
     await symlink(outside, link, "junction");
+    const empty = path.join(temporary, "skill-summon-session-empty");
+    await mkdir(empty);
     const cases: [string, string][] = [
-      [path.join(temporary, "skill-summon-session-gone"), "is not there"],
+      [path.join(temporary, "skill-summon-session-gone"), "is not there\n"],
+      [empty, "is not a session: it has no session.json\n"],
       [outside, "is not a session folder in"],
       [link, "is a link or a file, not a folder"],
     ];
@@ -134,7 +155,7 @@ describe.each([["inside Claude Code", "a-conversation"], ["outside", undefined]]
     const [root, reason] = cases[0]!;
     const used = await run(["path"], root);
     expect(used.code).toBe(0);
-    expect(used.err).toContain(`${root} ${reason}\nskill-summon: using ${used.out} instead.\n`);
+    expect(used.err).toContain(`${root} ${reason}skill-summon: using ${used.out} instead.\n`);
     expect(await sessions()).toEqual([...before, path.basename(used.out)].sort());
     expect(await readdir(outside)).toEqual(["session.json"]);
   }, 120_000);

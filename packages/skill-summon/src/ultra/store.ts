@@ -15,6 +15,7 @@ import {
   renderUltraPlan,
   ultraControllerStatus,
   ultraPlanJson,
+  UltraStates,
   type UltraEvent,
   type UltraState,
 } from "skill-zero";
@@ -39,6 +40,20 @@ export type UltraLoad = Readonly<{
   /** sha256 of the trace bytes, used to key the pause boundary on resume. */
   recordSha256: string | null;
 }>;
+
+/** Session roots with a campaign that was planning or running when this process last read or wrote its record. */
+const openCampaigns = new Set<string>();
+
+/** Whether a campaign was open when its record was last seen, for a record that is gone since (#414). */
+export function campaignWasOpen(root: string): boolean {
+  return openCampaigns.has(path.resolve(root));
+}
+
+function seen(root: string, state: UltraState): void {
+  const open = state.state === UltraStates.planning || state.state === UltraStates.running;
+  if (open) openCampaigns.add(path.resolve(root));
+  else openCampaigns.delete(path.resolve(root));
+}
 
 const ownedByMe = (uid: number) => process.getuid === undefined || process.getuid() === uid;
 
@@ -100,6 +115,7 @@ export async function loadUltra(root: string): Promise<UltraLoad> {
     }
     const folded = foldUltra(events);
     if (!folded.ok) return { ...empty, exists: true, events, corrupted: folded.error, recordSha256 };
+    seen(root, folded.state);
     return { exists: true, state: folded.state, events, corrupted: null, recordSha256 };
   } catch (error) {
     return { ...empty, exists: true, events, corrupted: `the campaign trace is unreadable (${error instanceof Error ? error.message : String(error)})`, recordSha256 };
@@ -167,6 +183,7 @@ export async function appendUltraUnlocked(root: string, event: UltraEvent): Prom
   } finally {
     await handle.close();
   }
+  seen(root, applied.state);
   // The event is recorded once it is in the trace. The projections are rebuilt
   // from the trace on the next write, so a failure here never un-records it.
   await writeProjections(root, applied.state).catch(() => undefined);

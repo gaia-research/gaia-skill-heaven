@@ -35,6 +35,7 @@ import {
   type AcquiredSessionClaim,
   type CampaignStoreClaimBorrow,
   type SessionClaimPurpose,
+  sessionClaimDir,
 } from "./session-ownership.js";
 import { isZombie, startedThisProcess } from "./zombie.js";
 
@@ -544,9 +545,15 @@ export class SummonSession {
       } finally {
         await claimAttempt.release();
       }
-    } else if (claimAttempt.status !== "ineligible") {
+    } else if (claimAttempt.status === "busy") {
+      // A claim that a stopped program left is never broken, not even by the cleanup.
       throw new Error(
-        `Cannot close session root ${this.root}: ownership claim is ${claimAttempt.status}.`,
+        `the session was not closed, because another program is closing it or taking it over: ${this.root}. ` +
+          "Try again in a moment. If this stays, that program was stopped halfway: remove the folder by hand when nothing uses it.",
+      );
+    } else if (claimAttempt.status === "unavailable") {
+      throw new Error(
+        `the session was not closed, because ${sessionClaimDir(tempRoot)}, where summon notes who uses a session, cannot be used: ${this.root}.`,
       );
     }
     if (harnessSessionId !== undefined) {
@@ -960,6 +967,7 @@ export async function namedSession(tempRoot: string = tmpdir()): Promise<SummonS
     const rootStat = await lstat(root);
     if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error(`${root} is a link or a file, not a folder`);
     if (!isCurrentProcessUid(rootStat.uid)) throw new Error(`${root} belongs to another user`);
+    if (!(await readdir(root)).includes(MANIFEST_FILE)) throw new Error(`${root} is not a session: it has no ${MANIFEST_FILE}`);
     const session = await SummonSession.loadAt(root, tempRoot);
     await assertConfinedPath(root, ultraDir(root), "Campaign directory");
     return session;
@@ -980,7 +988,7 @@ export async function namedSession(tempRoot: string = tmpdir()): Promise<SummonS
  * refused rather than adopted — see isDisposableSessionRoot().
  */
 export async function resolveSession(
-  opts: OpenSessionOptions & { /** Look past SKILL_SUMMON_SESSION. */ ignoreNamed?: boolean } = {},
+  opts: OpenSessionOptions & { /** Neither use the session in SKILL_SUMMON_SESSION nor find it again another way. */ ignoreNamed?: boolean } = {},
 ): Promise<ResolveSessionResult> {
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
@@ -1028,7 +1036,8 @@ export async function resolveSession(
   }
 
   if (harnessSessionId) {
-    const match = await findIndexedDeadSession(tempRoot, harnessSessionId);
+    const ignored = opts.ignoreNamed ? process.env.SKILL_SUMMON_SESSION : undefined;
+    const match = await findIndexedDeadSession(tempRoot, harnessSessionId, ignored);
     if (match) {
       const outcome = await tryReattachWithClaim(
         match,
@@ -1311,6 +1320,7 @@ async function removeSessionFromIndex(
 async function findIndexedDeadSession(
   tempRoot: string,
   harnessSessionId: string,
+  except?: string,
 ): Promise<string | undefined> {
   const indexDir = sessionIndexDir(tempRoot);
   try {
@@ -1327,7 +1337,9 @@ async function findIndexedDeadSession(
   }
 
   const matches: { root: string; createdAt: string }[] = [];
+  const exceptKey = except ? await sessionRootKey(except) : undefined;
   for (const candidateRoot of existing.roots) {
+    if (exceptKey !== undefined && (await sessionRootKey(candidateRoot)) === exceptKey) continue;
     try {
       await assertDisposableSessionRoot(candidateRoot, tempRoot);
       await assertConfinedPath(

@@ -112,7 +112,12 @@ export type CampaignToolContext = Readonly<{
   zeroCut?: ZeroCut;
   elicit?: ElicitationClient;
   env?: NodeJS.ProcessEnv;
+  /** Runs one call on the session. The server uses it to say when the session's folder is gone (#414). */
+  inSession?: InSession;
 }>;
+
+/** `run` gets the session of this one call. */
+export type InSession = (run: (getSession: () => Promise<SummonSession>) => Promise<CallToolResult>) => Promise<CallToolResult>;
 
 type Args = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -398,6 +403,9 @@ export function registerCampaignTool(server: McpServer, context: CampaignToolCon
       inputSchema: campaignInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    (args) => executeCampaignTool({ ...context, elicit }, args),
+    (args) => {
+      const run = (getSession: () => Promise<SummonSession>) => executeCampaignTool({ ...context, elicit, getSession }, args);
+      return context.inSession ? context.inSession(run) : run(context.getSession);
+    },
   );
 }

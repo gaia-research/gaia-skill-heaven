@@ -11,7 +11,7 @@ import {
   type GateRequestPath,
 } from "../ultra/gate.js";
 import { askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
-import { appendUltra, appendUltraUnlocked, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
+import { appendUltra, appendUltraUnlocked, campaignWasOpen, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
 import { registerCampaignTool } from "../ultra/tool.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
 import type { CallToolResult, ContentBlock } from "@modelcontextprotocol/sdk/types.js";
@@ -27,7 +27,7 @@ import { z } from "zod";
 
 import type { GaiaService } from "../service.js";
 import type { NamedSkill } from "../domain/types.js";
-import { resolveSession, type OfflineCopy, type SummonSession } from "../summon/session.js";
+import { openSession, resolveSession, type OfflineCopy, type SummonSession } from "../summon/session.js";
 import {
   DEFAULT_LIMIT,
   summon,
@@ -35,6 +35,7 @@ import {
   type SummonGateCheckResult,
   type SummonOutcome,
 } from "../summon/summon.js";
+import { watchFolder } from "../summon/watch-folder.js";
 import { VERSION } from "../version.js";
 import {
   buildInternalEntries,
@@ -116,6 +117,7 @@ const summonOutputSchema = z.object({
   surface: z.enum(["any", "heaven", "hell"]),
   source: z.string(),
   sourceNote: z.string().optional(),
+  sessionNote: z.string().optional(),
   summoned: z.array(z.unknown()),
   previewed: z.array(z.unknown()),
   noMatch: z.unknown().nullable(),
@@ -296,14 +298,70 @@ export function createSkillSummonMcpServer({
   });
   registerSkillsSurface();
 
-  let sessionPromise: Promise<SummonSession> | undefined;
-  function getSession(): Promise<SummonSession> {
-    // Calls at the same time share one attempt. A failed one is forgotten, so that the next call tries again (#409).
-    sessionPromise ??= resolveSession().then(({ session }) => session, (error: unknown) => {
-      sessionPromise = undefined;
-      throw error;
-    });
-    return sessionPromise;
+  type OpenSession = { session: SummonSession; isGone: () => boolean };
+  let sessionPromise: Promise<OpenSession> | undefined;
+  /** The last session whose folder went away, and those that a reply has told about (#414). */
+  let gone: string | undefined;
+  const told = new Set<string>();
+
+  /** The session, and the root of the one it replaces while no reply has told about that. */
+  async function currentSession(): Promise<OpenSession & { replaced: string | undefined }> {
+    let found: string | undefined;
+    for (;;) {
+      // Calls at the same time share one attempt. A failed one is forgotten, so that the next call tries again (#409).
+      // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
+      const attempt = (sessionPromise ??= (gone === undefined ? resolveSession().then(({ session }) => session) : openSession())
+        .then((session) => ({ session, isGone: watchFolder(session.root) }))
+        .catch((error: unknown) => {
+          sessionPromise = undefined;
+          throw error;
+        }));
+      const { session, isGone } = await attempt;
+      if (!isGone()) {
+        const replaced = found ?? gone;
+        return { session, isGone, replaced: replaced === undefined || told.has(replaced) ? undefined : replaced };
+      }
+      found = session.root;
+      // Another call can have replaced it already.
+      if (sessionPromise === attempt) {
+        sessionPromise = undefined;
+        gone = session.root;
+      }
+    }
+  }
+  const getSession = async () => (await currentSession()).session;
+
+  /**
+   * Run a tool call on the session. Its folder can be removed at any time, by `skill-summon close`, a cleanup of
+   * the temp folder or a person. The server then goes on with a new session, and the reply says what was lost.
+   */
+  async function inSession(
+    run: (getSession: () => Promise<SummonSession>) => Promise<CallToolResult>,
+    { stopWhenCampaignLost = false } = {},
+  ): Promise<CallToolResult> {
+    let current: Awaited<ReturnType<typeof currentSession>> | undefined;
+    const result = await run(async () => {
+      current = await currentSession();
+      // What the campaign allowed is gone with it, so nothing is delivered before the agent knows.
+      if (stopWhenCampaignLost && current.replaced !== undefined && campaignWasOpen(current.replaced)) {
+        throw new SessionGoneError("Nothing was summoned by this call.");
+      }
+      return current.session;
+    }).catch(toolError);
+    if (current === undefined) return result;
+    const { session, isGone, replaced } = current;
+    if (isGone()) {
+      told.add(session.root);
+      return toolError(new SessionGoneError(`${sessionGoneNote(session.root)} It was removed while this call ran, so nothing the call did is left. Call again: that uses a new session.`));
+    }
+    if (replaced === undefined) return result;
+    told.add(replaced);
+    const sessionNote = `${sessionGoneNote(replaced)} From now on this server uses a new session: ${session.root}.`;
+    return {
+      ...result,
+      content: [{ type: "text", text: sessionNote }, ...result.content],
+      structuredContent: { ...result.structuredContent, sessionNote },
+    };
   }
 
   function registerSkillsSurface(): void {
@@ -486,8 +544,8 @@ export function createSkillSummonMcpServer({
       // Before any session, index or network work: a cut summon materializes
       // nothing and opens no session root.
       if (cutsAll) return zeroCutResult();
-      try {
-        const session = await getSession();
+      return inSession(async (sessionOfCall) => {
+        const session = await sessionOfCall();
         const summonArgs = {
           query,
           ...(limit === undefined ? {} : { limit }),
@@ -732,9 +790,7 @@ export function createSkillSummonMcpServer({
           ];
         }
         return result;
-      } catch (error) {
-        return toolError(error);
-      }
+      }, { stopWhenCampaignLost: preview !== true });
     },
   );
 
@@ -742,6 +798,7 @@ export function createSkillSummonMcpServer({
     registerCampaignTool(server, {
       service,
       getSession,
+      inSession,
       zeroCut,
       ...(configuredElicit ? { elicit: configuredElicit } : {}),
     });
@@ -770,6 +827,18 @@ async function resolveOutcomeLinks(
   } catch {
     return [];
   }
+}
+
+class SessionGoneError extends Error {
+  override readonly name = "SessionGoneError";
+}
+
+function sessionGoneNote(root: string): string {
+  return `The folder of this session is gone, with the files of the skills summoned into it: ${root}. ` +
+    "skill-summon close, a cleanup of the temp folder or a person can have removed it. Summon again what is still needed." +
+    (campaignWasOpen(root)
+      ? " The campaign that was open is gone too, with its plan, record and approvals, and nothing it allowed holds any more. Tell the person, and start a new one only with them."
+      : "");
 }
 
 const UNREADABLE_DIGEST = "Ultra · the campaign record cannot be read";
@@ -983,7 +1052,7 @@ function toolError(error: unknown): CallToolResult {
     error: {
       name: error instanceof Error ? error.name : "Error",
       message,
-      retryable: error instanceof Error && error.name === "GaiaDataError",
+      retryable: error instanceof Error && (error.name === "GaiaDataError" || error instanceof SessionGoneError),
     },
   };
   return {

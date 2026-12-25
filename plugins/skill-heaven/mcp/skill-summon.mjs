@@ -417,11 +417,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants10) {
+      optimizeNames(names, constants11) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants10);
+          this.rhs = optimizeExpr(this.rhs, names, constants11);
         return this;
       }
       get names() {
@@ -438,10 +438,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants10) {
+      optimizeNames(names, constants11) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants10);
+        this.rhs = optimizeExpr(this.rhs, names, constants11);
         return this;
       }
       get names() {
@@ -502,8 +502,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants10) {
-        this.code = optimizeExpr(this.code, names, constants10);
+      optimizeNames(names, constants11) {
+        this.code = optimizeExpr(this.code, names, constants11);
         return this;
       }
       get names() {
@@ -532,12 +532,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants10) {
+      optimizeNames(names, constants11) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants10))
+          if (n.optimizeNames(names, constants11))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -590,12 +590,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants10) {
+      optimizeNames(names, constants11) {
         var _a;
-        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants10);
-        if (!(super.optimizeNames(names, constants10) || this.else))
+        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants11);
+        if (!(super.optimizeNames(names, constants11) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants10);
+        this.condition = optimizeExpr(this.condition, names, constants11);
         return this;
       }
       get names() {
@@ -618,10 +618,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants10) {
-        if (!super.optimizeNames(names, constants10))
+      optimizeNames(names, constants11) {
+        if (!super.optimizeNames(names, constants11))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants10);
+        this.iteration = optimizeExpr(this.iteration, names, constants11);
         return this;
       }
       get names() {
@@ -657,10 +657,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants10) {
-        if (!super.optimizeNames(names, constants10))
+      optimizeNames(names, constants11) {
+        if (!super.optimizeNames(names, constants11))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants10);
+        this.iterable = optimizeExpr(this.iterable, names, constants11);
         return this;
       }
       get names() {
@@ -702,11 +702,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants10) {
+      optimizeNames(names, constants11) {
         var _a, _b;
-        super.optimizeNames(names, constants10);
-        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants10);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants10);
+        super.optimizeNames(names, constants11);
+        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants11);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants11);
         return this;
       }
       get names() {
@@ -1007,7 +1007,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants10) {
+    function optimizeExpr(expr, names, constants11) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1022,14 +1022,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants10[n.str];
+        const c = constants11[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants10[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants11[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -10324,14 +10324,14 @@ var JSONSchemaGenerator = class {
       regex: ""
       // do not set
     };
-    const seen = this.seen.get(schema);
-    if (seen) {
-      seen.count++;
+    const seen2 = this.seen.get(schema);
+    if (seen2) {
+      seen2.count++;
       const isCycle = _params.schemaPath.includes(schema);
       if (isCycle) {
-        seen.cycle = _params.path;
+        seen2.cycle = _params.path;
       }
-      return seen.schema;
+      return seen2.schema;
     }
     const result = { schema: {}, count: 1, cycle: void 0, path: _params.path };
     this.seen.set(schema, result);
@@ -10816,12 +10816,12 @@ var JSONSchemaGenerator = class {
       if (entry[1].schema.$ref) {
         return;
       }
-      const seen = entry[1];
+      const seen2 = entry[1];
       const { ref, defId } = makeURI(entry);
-      seen.def = { ...seen.schema };
+      seen2.def = { ...seen2.schema };
       if (defId)
-        seen.defId = defId;
-      const schema2 = seen.schema;
+        seen2.defId = defId;
+      const schema2 = seen2.schema;
       for (const key in schema2) {
         delete schema2[key];
       }
@@ -10829,16 +10829,16 @@ var JSONSchemaGenerator = class {
     };
     if (params.cycles === "throw") {
       for (const entry of this.seen.entries()) {
-        const seen = entry[1];
-        if (seen.cycle) {
-          throw new Error(`Cycle detected: #/${seen.cycle?.join("/")}/<root>
+        const seen2 = entry[1];
+        if (seen2.cycle) {
+          throw new Error(`Cycle detected: #/${seen2.cycle?.join("/")}/<root>
 
 Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.`);
         }
       }
     }
     for (const entry of this.seen.entries()) {
-      const seen = entry[1];
+      const seen2 = entry[1];
       if (schema === entry[0]) {
         extractToDef(entry);
         continue;
@@ -10855,11 +10855,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
         extractToDef(entry);
         continue;
       }
-      if (seen.cycle) {
+      if (seen2.cycle) {
         extractToDef(entry);
         continue;
       }
-      if (seen.count > 1) {
+      if (seen2.count > 1) {
         if (params.reused === "ref") {
           extractToDef(entry);
           continue;
@@ -10867,14 +10867,14 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
       }
     }
     const flattenRef = (zodSchema, params2) => {
-      const seen = this.seen.get(zodSchema);
-      const schema2 = seen.def ?? seen.schema;
+      const seen2 = this.seen.get(zodSchema);
+      const schema2 = seen2.def ?? seen2.schema;
       const _cached = { ...schema2 };
-      if (seen.ref === null) {
+      if (seen2.ref === null) {
         return;
       }
-      const ref = seen.ref;
-      seen.ref = null;
+      const ref = seen2.ref;
+      seen2.ref = null;
       if (ref) {
         flattenRef(ref, params2);
         const refSchema = this.seen.get(ref).schema;
@@ -10886,11 +10886,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
           Object.assign(schema2, _cached);
         }
       }
-      if (!seen.isParent)
+      if (!seen2.isParent)
         this.override({
           zodSchema,
           jsonSchema: schema2,
-          path: seen.path ?? []
+          path: seen2.path ?? []
         });
     };
     for (const entry of [...this.seen.entries()].reverse()) {
@@ -10913,9 +10913,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     Object.assign(result, root.def);
     const defs = params.external?.defs ?? {};
     for (const entry of this.seen.entries()) {
-      const seen = entry[1];
-      if (seen.def && seen.defId) {
-        defs[seen.defId] = seen.def;
+      const seen2 = entry[1];
+      if (seen2.def && seen2.defId) {
+        defs[seen2.defId] = seen2.def;
       }
     }
     if (params.external) {
@@ -16949,15 +16949,15 @@ function enumeration(record3, key, allowed, label) {
 }
 function digestList(value, label) {
   const digests = array2(value, label);
-  const seen = /* @__PURE__ */ new Set();
+  const seen2 = /* @__PURE__ */ new Set();
   digests.forEach((digest, position) => {
     if (typeof digest !== "string" || !SHA256.test(digest)) {
       throw new ArborContractError(`${label}[${position}] must be a sha256 digest.`);
     }
-    if (seen.has(digest)) {
+    if (seen2.has(digest)) {
       throw new ArborContractError(`${label} repeats digest ${digest}; upstream requires uniqueness.`);
     }
-    seen.add(digest);
+    seen2.add(digest);
   });
 }
 function nonNegativeInteger2(record3, key, label) {
@@ -18138,6 +18138,15 @@ var ULTRA_PLAN_MD = "plan.md";
 var ULTRA_PLAN_JSON = "plan.json";
 var ULTRA_STATUS = "status.json";
 var MAX_ULTRA_TRACE_BYTES = 16 * 1024 * 1024;
+var openCampaigns = /* @__PURE__ */ new Set();
+function campaignWasOpen(root) {
+  return openCampaigns.has(path2.resolve(root));
+}
+function seen(root, state) {
+  const open8 = state.state === UltraStates.planning || state.state === UltraStates.running;
+  if (open8) openCampaigns.add(path2.resolve(root));
+  else openCampaigns.delete(path2.resolve(root));
+}
 var ownedByMe = (uid) => process.getuid === void 0 || process.getuid() === uid;
 function ultraDir(root) {
   return path2.join(root, ULTRA_DIR);
@@ -18194,6 +18203,7 @@ async function loadUltra(root) {
     }
     const folded = foldUltra(events);
     if (!folded.ok) return { ...empty, exists: true, events, corrupted: folded.error, recordSha256 };
+    seen(root, folded.state);
     return { exists: true, state: folded.state, events, corrupted: null, recordSha256 };
   } catch (error2) {
     return { ...empty, exists: true, events, corrupted: `the campaign trace is unreadable (${error2 instanceof Error ? error2.message : String(error2)})`, recordSha256 };
@@ -18244,6 +18254,7 @@ async function appendUltraUnlocked(root, event) {
   } finally {
     await handle.close();
   }
+  seen(root, applied.state);
   await writeProjections(root, applied.state).catch(() => void 0);
   return { ok: true, state: applied.state };
 }
@@ -18560,9 +18571,13 @@ var SummonSession = class _SummonSession {
       } finally {
         await claimAttempt.release();
       }
-    } else if (claimAttempt.status !== "ineligible") {
+    } else if (claimAttempt.status === "busy") {
       throw new Error(
-        `Cannot close session root ${this.root}: ownership claim is ${claimAttempt.status}.`
+        `the session was not closed, because another program is closing it or taking it over: ${this.root}. Try again in a moment. If this stays, that program was stopped halfway: remove the folder by hand when nothing uses it.`
+      );
+    } else if (claimAttempt.status === "unavailable") {
+      throw new Error(
+        `the session was not closed, because ${sessionClaimDir(tempRoot)}, where summon notes who uses a session, cannot be used: ${this.root}.`
       );
     }
     if (harnessSessionId !== void 0) {
@@ -18905,7 +18920,8 @@ async function resolveSession(opts = {}) {
     }
   }
   if (harnessSessionId) {
-    const match = await findIndexedDeadSession(tempRoot, harnessSessionId);
+    const ignored = opts.ignoreNamed ? process.env.SKILL_SUMMON_SESSION : void 0;
+    const match = await findIndexedDeadSession(tempRoot, harnessSessionId, ignored);
     if (match) {
       const outcome = await tryReattachWithClaim(
         match,
@@ -18953,13 +18969,13 @@ function parseIndexEntry(raw) {
     return void 0;
   }
   const roots = [];
-  const seen = /* @__PURE__ */ new Set();
+  const seen2 = /* @__PURE__ */ new Set();
   for (const item of obj.roots) {
     if (typeof item !== "string" || item.length === 0 || item.includes("\0") || !path3.isAbsolute(item)) {
       continue;
     }
-    if (seen.has(item)) continue;
-    seen.add(item);
+    if (seen2.has(item)) continue;
+    seen2.add(item);
     roots.push(item);
     if (roots.length >= MAX_INDEX_ROOTS_PER_ID) break;
   }
@@ -19122,7 +19138,7 @@ async function removeSessionFromIndex(tempRoot, harnessSessionId, sessionRoot) {
     await writeIndexEntryAtomically(indexDir, entryPath, key, nextRoots);
   });
 }
-async function findIndexedDeadSession(tempRoot, harnessSessionId) {
+async function findIndexedDeadSession(tempRoot, harnessSessionId, except) {
   const indexDir = sessionIndexDir(tempRoot);
   try {
     await assertConfinedIndexDir(tempRoot, indexDir);
@@ -19136,7 +19152,9 @@ async function findIndexedDeadSession(tempRoot, harnessSessionId) {
     return void 0;
   }
   const matches2 = [];
+  const exceptKey = except ? await sessionRootKey(except) : void 0;
   for (const candidateRoot of existing.roots) {
+    if (exceptKey !== void 0 && await sessionRootKey(candidateRoot) === exceptKey) continue;
     try {
       await assertDisposableSessionRoot(candidateRoot, tempRoot);
       await assertConfinedPath(
@@ -25414,7 +25432,7 @@ var PayloadCache = class {
       const metadata = await readMetadata(path8.join(this.#entriesRoot, name));
       if (!metadata || metadata.repoUrl !== link.repoUrl || metadata.subpath !== link.subpath) continue;
       if (!/^[0-9a-f]{40}$/iu.test(metadata.commit)) continue;
-      const at = seenLinks(metadata).find((seen) => seen.branch === link.branch)?.at;
+      const at = seenLinks(metadata).find((seen2) => seen2.branch === link.branch)?.at;
       if (at === void 0 || last !== void 0 && last.at >= at) continue;
       last = { identity: { repoUrl: metadata.repoUrl, commit: metadata.commit, subpath: metadata.subpath }, at };
     }
@@ -31680,20 +31698,20 @@ ${problems.map((p) => `- ${p}`).join("\n")}` };
   };
 }
 function buildPlan(input, recon, notes, known) {
-  const seen = new Map(known);
-  for (const r of recon) for (const c of r.cards) seen.set(c.id, c);
+  const seen2 = new Map(known);
+  for (const r of recon) for (const c of r.cards) seen2.set(c.id, c);
   const phases = [];
   for (const [i, p] of input.phases.entries()) {
     const skills = [];
     const add = (id, when, why) => {
-      const card = seen.get(id);
+      const card = seen2.get(id);
       if (!card || skills.some((k) => k.id === id)) return;
       skills.push({ id, when: when || p.name, why: why || card.about, humanLed: card.lane === "human-led" });
     };
     if (p.skills) {
       for (const s of p.skills) {
         const id = typeof s === "string" ? s.trim() : str(s.id);
-        if (!seen.has(id)) {
+        if (!seen2.has(id)) {
           return { ok: false, error: `${id || "A skill"} in phase ${i + 1} did not come back from reconnaissance. Add a query that finds it, or pick from what came back.` };
         }
         add(id, typeof s === "string" ? "" : str(s.when), typeof s === "string" ? "" : str(s.why));
@@ -32048,7 +32066,10 @@ function registerCampaignTool(server, context) {
       inputSchema: campaignInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
     },
-    (args) => executeCampaignTool({ ...context, elicit }, args)
+    (args) => {
+      const run = (getSession) => executeCampaignTool({ ...context, elicit, getSession }, args);
+      return context.inSession ? context.inSession(run) : run(context.getSession);
+    }
   );
 }
 
@@ -34886,8 +34907,34 @@ var EMPTY_COMPLETION_RESULT = {
   }
 };
 
+// packages/skill-summon/src/summon/watch-folder.ts
+import { closeSync as closeSync2, constants as constants9, lstatSync, openSync as openSync2 } from "node:fs";
+function watchFolder(folder) {
+  let descriptor;
+  let first;
+  try {
+    if (process.platform !== "win32") {
+      descriptor = openSync2(folder, constants9.O_RDONLY | constants9.O_DIRECTORY | constants9.O_NOFOLLOW);
+    }
+    first = lstatSync(folder, { bigint: true });
+  } catch {
+  }
+  let gone = false;
+  return () => {
+    if (gone) return true;
+    try {
+      const now = lstatSync(folder, { bigint: true });
+      gone = first !== void 0 && (now.ino !== first.ino || now.dev !== first.dev);
+    } catch (error2) {
+      gone = error2.code === "ENOENT";
+    }
+    if (gone && descriptor !== void 0) closeSync2(descriptor);
+    return gone;
+  };
+}
+
 // packages/skill-summon/src/mcp/skills.ts
-import { constants as constants9 } from "node:fs";
+import { constants as constants10 } from "node:fs";
 import { createHash as createHash11 } from "node:crypto";
 import { mkdtemp as mkdtemp4, lstat as lstat11, open as open7, rm as rm10 } from "node:fs/promises";
 import { tmpdir as tmpdir5 } from "node:os";
@@ -35123,23 +35170,23 @@ function validateManifest(skillUriValue, resources) {
     throw new Error(`Invalid MCP skill manifest for ${skillUriValue}: expected 1-${MAX_RESOURCE_ENTRIES} resources.`);
   }
   const root = parseSkillUri(skillUriValue).segments.slice(0, -1);
-  const seen = /* @__PURE__ */ new Set();
+  const seen2 = /* @__PURE__ */ new Set();
   let totalSize = 0;
   for (const resource of resources) {
     if (typeof resource.uri !== "string" || typeof resource.digest !== "string" || !DIGEST_PATTERN.test(resource.digest) || !Number.isSafeInteger(resource.size) || resource.size < 0) {
       throw new Error(`Invalid MCP skill manifest entry for ${skillUriValue}.`);
     }
     const parsed = parseSkillUri(resource.uri);
-    if (seen.has(resource.uri) || parsed.segments.length <= root.length || !root.every((segment, index) => parsed.segments[index] === segment)) {
+    if (seen2.has(resource.uri) || parsed.segments.length <= root.length || !root.every((segment, index) => parsed.segments[index] === segment)) {
       throw new Error(`MCP skill manifest entry escapes ${skillUriValue}.`);
     }
-    seen.add(resource.uri);
+    seen2.add(resource.uri);
     totalSize += resource.size;
     if (totalSize > MAX_RESOURCE_BYTES) {
       throw new Error(`MCP skill manifest exceeds ${MAX_RESOURCE_BYTES} bytes: ${skillUriValue}.`);
     }
   }
-  if (!seen.has(skillUriValue)) {
+  if (!seen2.has(skillUriValue)) {
     throw new Error(`MCP skill manifest omits ${skillUriValue}.`);
   }
 }
@@ -35165,7 +35212,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
     const filePath = path14.resolve(skillRoot, resourceSubpath);
     assertInside(skillRoot, filePath);
     await assertNoSymlinkPath(skillRoot, resourceSubpath);
-    const flags = constants9.O_RDONLY | (constants9.O_NOFOLLOW ?? 0);
+    const flags = constants10.O_RDONLY | (constants10.O_NOFOLLOW ?? 0);
     const handle = await open7(filePath, flags);
     try {
       const fileStat = await handle.stat();
@@ -35269,6 +35316,7 @@ var summonOutputSchema = external_exports.object({
   surface: external_exports.enum(["any", "heaven", "hell"]),
   source: external_exports.string(),
   sourceNote: external_exports.string().optional(),
+  sessionNote: external_exports.string().optional(),
   summoned: external_exports.array(external_exports.unknown()),
   previewed: external_exports.array(external_exports.unknown()),
   noMatch: external_exports.unknown().nullable(),
@@ -35425,12 +35473,51 @@ function createSkillSummonMcpServer({
   });
   registerSkillsSurface();
   let sessionPromise;
-  function getSession() {
-    sessionPromise ??= resolveSession().then(({ session }) => session, (error2) => {
-      sessionPromise = void 0;
-      throw error2;
-    });
-    return sessionPromise;
+  let gone;
+  const told = /* @__PURE__ */ new Set();
+  async function currentSession() {
+    let found;
+    for (; ; ) {
+      const attempt = sessionPromise ??= (gone === void 0 ? resolveSession().then(({ session: session2 }) => session2) : openSession()).then((session2) => ({ session: session2, isGone: watchFolder(session2.root) })).catch((error2) => {
+        sessionPromise = void 0;
+        throw error2;
+      });
+      const { session, isGone } = await attempt;
+      if (!isGone()) {
+        const replaced = found ?? gone;
+        return { session, isGone, replaced: replaced === void 0 || told.has(replaced) ? void 0 : replaced };
+      }
+      found = session.root;
+      if (sessionPromise === attempt) {
+        sessionPromise = void 0;
+        gone = session.root;
+      }
+    }
+  }
+  const getSession = async () => (await currentSession()).session;
+  async function inSession(run, { stopWhenCampaignLost = false } = {}) {
+    let current;
+    const result = await run(async () => {
+      current = await currentSession();
+      if (stopWhenCampaignLost && current.replaced !== void 0 && campaignWasOpen(current.replaced)) {
+        throw new SessionGoneError("Nothing was summoned by this call.");
+      }
+      return current.session;
+    }).catch(toolError);
+    if (current === void 0) return result;
+    const { session, isGone, replaced } = current;
+    if (isGone()) {
+      told.add(session.root);
+      return toolError(new SessionGoneError(`${sessionGoneNote(session.root)} It was removed while this call ran, so nothing the call did is left. Call again: that uses a new session.`));
+    }
+    if (replaced === void 0) return result;
+    told.add(replaced);
+    const sessionNote = `${sessionGoneNote(replaced)} From now on this server uses a new session: ${session.root}.`;
+    return {
+      ...result,
+      content: [{ type: "text", text: sessionNote }, ...result.content],
+      structuredContent: { ...result.structuredContent, sessionNote }
+    };
   }
   function registerSkillsSurface() {
     server.server.setRequestHandler(ListSkillsRequestSchema, async (request) => {
@@ -35573,8 +35660,8 @@ function createSkillSummonMcpServer({
     },
     async ({ query, limit, surface, source, preview, decision, live }) => {
       if (cutsAll) return zeroCutResult();
-      try {
-        const session = await getSession();
+      return inSession(async (sessionOfCall) => {
+        const session = await sessionOfCall();
         const summonArgs = {
           query,
           ...limit === void 0 ? {} : { limit },
@@ -35751,15 +35838,14 @@ function createSkillSummonMcpServer({
           ];
         }
         return result;
-      } catch (error2) {
-        return toolError(error2);
-      }
+      }, { stopWhenCampaignLost: preview !== true });
     }
   );
   if (enableCampaignTool === true) {
     registerCampaignTool(server, {
       service,
       getSession,
+      inSession,
       zeroCut,
       ...configuredElicit ? { elicit: configuredElicit } : {}
     });
@@ -35779,6 +35865,12 @@ async function resolveOutcomeLinks(service, outcome, describeSkill) {
   } catch {
     return [];
   }
+}
+var SessionGoneError = class extends Error {
+  name = "SessionGoneError";
+};
+function sessionGoneNote(root) {
+  return `The folder of this session is gone, with the files of the skills summoned into it: ${root}. skill-summon close, a cleanup of the temp folder or a person can have removed it. Summon again what is still needed.` + (campaignWasOpen(root) ? " The campaign that was open is gone too, with its plan, record and approvals, and nothing it allowed holds any more. Tell the person, and start a new one only with them." : "");
 }
 var UNREADABLE_DIGEST = "Ultra \xB7 the campaign record cannot be read";
 var isLiveUltra = (state) => state.state === UltraStates.planning || state.state === UltraStates.running;
@@ -35929,7 +36021,7 @@ function toolError(error2) {
     error: {
       name: error2 instanceof Error ? error2.name : "Error",
       message,
-      retryable: error2 instanceof Error && error2.name === "GaiaDataError"
+      retryable: error2 instanceof Error && (error2.name === "GaiaDataError" || error2 instanceof SessionGoneError)
     }
   };
   return {
