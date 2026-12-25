@@ -253,6 +253,12 @@ Hermes refuse. It is not shipped: `mcp.json` is shared with other clients, and
 `scripts/check-mcp-config.mjs` rejects such a placeholder. `hermes mcp disable skill-summon` does
 stop the server.
 
+*Update (2026-12-25, #377):* per founder decision, `mcp.json` now ships the single narrow
+non-secret exception `"SKILL_HEAVEN_ZERO_CUTS_SETTING": "${SKILL_HEAVEN_ZERO_CUTS}"` (explicitly
+allowlisted in `scripts/check-mcp-config.mjs` and `SECURITY.md` with no general env interpolation
+permitted). Clients that do not expand it (Codex, Pi) ignore the literal placeholder and continue
+reading `SKILL_HEAVEN_ZERO_CUTS` directly.
+
 ### The skill address in each program (2026-12-24, #378)
 
 Linux, throwaway homes, a stand-in model that made one real `summon` call. Its result names the

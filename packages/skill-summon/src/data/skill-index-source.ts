@@ -27,7 +27,7 @@ import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
 import { confinedFilesSupported, localFolderUnsupported, platformLabel } from "./platform.js";
 import { LINK_LIMIT, LINK_TOO_LONG } from "../summon/giturl.js";
-import { displayUrl, redactUrlCredentials } from "./safe-url.js";
+import { displayUrl, displayUrlText, redactUrlCredentials } from "./safe-url.js";
 import { jsonProblem, namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
 import { TreeCache } from "./tree-cache.js";
@@ -221,15 +221,37 @@ export async function resolveIndex(
 ): Promise<ResolvedIndex> {
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
-  const rawConfiguredBase = environment.GAIASKILLTREE_BASE_URL?.trim();
-  if (rawConfiguredBase && !settingPassed(environment) && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
-    assertNoHttpQueryOrFragment(rawConfiguredBase);
-  }
+
+  // Validate GAIASKILLTREE_BASE_URL only when it is actually consulted, so an
+  // invalid or query-bearing lower-priority base never rejects a higher-priority
+  // per-call source, SKILL_SOURCE, or legacy TREE_URL pair (#385).
+  const validatedTreeBaseUrl = (): string => {
+    const raw = environment.GAIASKILLTREE_BASE_URL?.trim();
+    if (raw && !settingPassed(environment) && !/^\$\{[^}]+\}$/u.test(raw)) {
+      assertNoHttpQueryOrFragment(raw);
+    }
+    return resolveTreeBaseUrl(environment);
+  };
+  const optionalTreeBaseUrl = (): string | undefined => {
+    try {
+      return validatedTreeBaseUrl();
+    } catch {
+      return undefined;
+    }
+  };
 
   if (source === undefined) {
     const configuredSource = configuredSkillSource(environment);
     if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
-    const treeBaseUrl = resolveTreeBaseUrl(environment);
+    const isConfiguredEnvValue = (value: string | undefined): boolean => {
+      const trimmed = value?.trim();
+      return Boolean(trimmed && !/^\$\{[^}]+\}$/u.test(trimmed));
+    };
+    const hasLegacyPair =
+      !configuredSource &&
+      isConfiguredEnvValue(environment.TREE_URL) &&
+      isConfiguredEnvValue(environment.TREE_NAMED_URL);
+    const fallbackBase = !configuredSource && !hasLegacyPair ? validatedTreeBaseUrl() : undefined;
     const configured = resolveSkillSource({
       env: environment,
       ...(fetchFn ? { fetchFn } : {}),
@@ -237,10 +259,11 @@ export async function resolveIndex(
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
+    const effectiveTreeBase = fallbackBase ?? optionalTreeBaseUrl();
     if (
       !configured.legacy &&
       (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) ||
-        sameTreeBaseUrl(configured.sourceUrl, treeBaseUrl))
+        (effectiveTreeBase !== undefined && sameTreeBaseUrl(configured.sourceUrl, effectiveTreeBase)))
     ) {
       return withSourceNote(await resolveDefaultTreeIndex(options, environment, configured.sourceUrl), environment);
     }
@@ -257,12 +280,13 @@ export async function resolveIndex(
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   assertNoHttpQueryOrFragment(requested);
-  const treeBaseUrl = resolveTreeBaseUrl(environment);
   const expanded = expandSource(requested);
   if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
+    validatedTreeBaseUrl();
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
-  if (sameTreeBaseUrl(expanded, treeBaseUrl)) {
+  const treeBaseUrl = optionalTreeBaseUrl();
+  if (treeBaseUrl !== undefined && sameTreeBaseUrl(expanded, treeBaseUrl)) {
     return resolveDefaultTreeIndex(options, environment, treeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
@@ -586,8 +610,9 @@ async function loadResolvedSource(
     // Never fall back to the configured source: a caller who named a repo and
     // silently got results from somewhere else has been misled (SPEC §5.1).
     const safeLabel = displayUrl(requestedLabel);
-    const safeDetail = redactUrlCredentials(
+    const safeDetail = displayUrlText(
       error instanceof Error ? error.message : String(error),
+      requestedLabel,
     );
     throw new GaiaDataError(
       `Could not resolve source '${safeLabel}': ${safeDetail}`,

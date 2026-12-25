@@ -200,7 +200,7 @@ The server reads two variables at start (`packages/skill-summon/src/zero-cut.ts`
 |---|---|---|---|---|
 | `all` | cut | cut | cut | cut |
 | `temporary`, or any other text | no cut | no cut | no cut | no cut |
-| blank (Claude Code), a placeholder (Grok), or missing (Codex, Pi) | **cut** | no cut | no cut | no cut |
+| blank (Claude Code, Hermes unset), a placeholder (Grok, Codex), or missing (Pi) | **cut** | no cut | no cut | no cut |
 
 Until #379 a blank setting was no cut whatever the variable said. That is the only case that changed,
 and it can only cut more. A project can set the variable in Claude Code, and its value replaces your
@@ -219,12 +219,12 @@ What reaches the server in each program (#374; records in the
 | Grok | the variable: Grok reads `.mcp.json` but leaves the placeholder as it is | yes, since #374 |
 | Codex | the variable: `.codex.mcp.json` names it in `env_vars`, and Codex passes on no others | yes, since #374 |
 | Pi | the variable: the adapter passes its environment on, without the setting | yes |
-| Hermes | nothing: Hermes starts a plugin's server without the person's variables | **no** |
+| Hermes | the variable: `mcp.json` forwards `SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}"` as a single narrow exception (#377) | yes, since #377 |
 | `hermes-zero` at `zero` | no summon server is there: this rung turns installed plugins off (#375) | nothing to cut |
 | Antigravity | not tested: it needs a login | unknown |
 | `agy-zero --isolate-home` at `zero` | the door writes its decision into both MCP files of the session's plugin copy, as the setting (#375) | the server refuses when started from those files; no live run, it needs a login |
 
-On Hermes, `hermes mcp disable skill-summon` turns the summon server off instead.
+On Hermes, `hermes mcp disable skill-summon` also turns the summon server off directly.
 
 Probed live on Claude Code 2.1.318:
 [`docs/evidence/hooks-123/PROBE.md`](evidence/hooks-123/PROBE.md).
@@ -369,17 +369,30 @@ file can set it (#378; runs in the
 | Hermes | the default: Hermes does not pass your variables on (#377) | no effect |
 | Antigravity | a fixed address: not tested, because it needs a login | no effect |
 
+- **Source precedence (#378, #385):**
+  1. Per-call `source` passed to `summon`.
+  2. `SKILL_SOURCE_SETTING` when a stored setting reached the server (non-blank wins over every environment variable; a blank stored setting ignores `SKILL_SOURCE` and `GAIASKILLTREE_BASE_URL` and falls through to step 4).
+  3. `SKILL_SOURCE` when no stored setting reached the server (Grok, Codex, Pi, `claude-zero` at `zero`, direct CLI).
+  4. `TREE_URL` + `TREE_NAMED_URL` (retained legacy pair; both required).
+  5. `GAIASKILLTREE_BASE_URL` (internal/scripts only; ignored whenever a stored setting reached the server, and never treated as the canonical Tree).
+  6. Default canonical Tree (`https://gaiaskilltree.com`).
 - `SKILL_SOURCE_SETTING` is not for people to set. The plugin's `.mcp.json` and `claude-zero` put
   the setting there, and it wins over `SKILL_SOURCE`.
 - `mcp.json` sets no address. Codex merges that file into its own, and Pi puts it over your
   environment, so an address there would hide yours. An Agent Plugins client that is not in the
   table and passes its environment on would use `SKILL_SOURCE`, and `SKILL_SOURCE_SETTING` before it.
-- The deprecated `TREE_URL` + `TREE_NAMED_URL` pair works in Grok, and since #378 in Codex and Pi. In
-  Claude Code it counts only when the setting is stored as blank; the `summon` result (`sourceNote`)
-  and the server log then say that the pair chose the source. The skills come from `TREE_NAMED_URL`, so
-  `source` names that; `TREE_URL` gives only the generic map, and the card names it too. With only one of
-  the two, that server ignores it, says so, and uses the default (#385). The other programs' servers stop
-  with an error.
+- **Legacy `TREE_URL` + `TREE_NAMED_URL` compatibility (#385):** retained for setups that need two
+  separate hosts, custom projection paths, or URL query strings. It works in Grok, Codex, and Pi
+  whenever `SKILL_SOURCE` is unset, and in Claude Code only when the **Skill URL** setting is stored
+  as blank; in Claude Code the `summon` result (`sourceNote`) and server stderr log report that the
+  pair chose the source. Skills are read from `TREE_NAMED_URL` (`source`), and `TREE_URL` provides
+  the generic map (`genericSource` on the card when distinct). **Partial pairs:** when a stored
+  setting reached the server (Claude Code), a single half-pair variable is ignored (so a project
+  cannot crash the server), reported in `sourceNote`, and falls back to the default source; in
+  programs without a stored setting (Grok, Codex, Pi), a half-pair stops the server with an error so
+  callers never silently get the public catalog instead of their own. Credentials and query
+  strings/fragments are scrubbed from `source`, `genericSource`, `sourceNote`, cards, and error
+  messages.
 - `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
   plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
   counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.

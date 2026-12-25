@@ -17,6 +17,9 @@
 //     env, else the manifest default) and writes the result into door-mcp.json as
 //     SKILL_HEAVEN_ZERO_CUTS_SETTING, so nothing in the environment overrides it.
 //     At `med` and `native` it mounts no server: an installed plugin's setting decides.
+//   - Hermes: `mcp.json` forwards `${SKILL_HEAVEN_ZERO_CUTS}` as
+//     SKILL_HEAVEN_ZERO_CUTS_SETTING (#377); clients that leave that placeholder
+//     literal (Codex, Pi) fall through to SKILL_HEAVEN_ZERO_CUTS.
 //   - any other client: SKILL_HEAVEN_ZERO_CUTS in the server's environment.
 // The setting has its own name because Grok reads the same `.mcp.json` and does
 // not fill it in: under the shared name, the placeholder text replaced the

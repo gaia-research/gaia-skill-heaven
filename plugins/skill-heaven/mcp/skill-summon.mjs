@@ -25132,14 +25132,37 @@ function uncheckedCacheFolder(env = process.env) {
   const folder = env.SKILL_SUMMON_CACHE_DIR;
   return folder !== void 0 && settingPassed(env) ? path7.resolve(folder) : void 0;
 }
+function parseLegacyHttpUrl(name, raw) {
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Legacy ${name} must be a valid http(s) URL.`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Legacy ${name} must use http:// or https://.`);
+  }
+  return parsed;
+}
+function parseLegacyDisplay(raw) {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return { shown: "[invalid URL]" };
+    return { href: parsed.href, shown: displayUrl(parsed.href) };
+  } catch {
+    return { shown: "[invalid URL]" };
+  }
+}
 function sourceNote(env = process.env) {
   if (!settingPassed(env) || configuredSkillSource(env)) return void 0;
   const generic = configuredValue(env.TREE_URL);
   const named = configuredValue(env.TREE_NAMED_URL);
   if (!generic && !named) return void 0;
   if (generic && named) {
-    const [map, skills] = [displayUrl(generic), displayUrl(named)];
-    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " + (generic === named ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
+    const map = parseLegacyDisplay(generic);
+    const skills = parseLegacyDisplay(named);
+    const detail = map.href && skills.href && map.href === skills.href ? `Both name ${skills.shown}.` : map.shown === skills.shown && map.shown !== "[invalid URL]" ? `Skills are read from ${skills.shown} (TREE_NAMED_URL), the generic map from ${map.shown} (TREE_URL); the two configured URLs differ only in redacted parts.` : `Skills are read from ${skills.shown} (TREE_NAMED_URL), the generic map from ${map.shown} (TREE_URL).`;
+    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " + detail;
   }
   const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
   return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
@@ -25187,16 +25210,20 @@ function resolveSkillSource(options = {}) {
         "Legacy TREE_URL and TREE_NAMED_URL must be configured together. Prefer one SKILL_SOURCE root URL."
       );
     }
+    const parsedGeneric = parseLegacyHttpUrl("TREE_URL", legacyGeneric);
+    const parsedNamed = parseLegacyHttpUrl("TREE_NAMED_URL", legacyNamed);
+    const shownNamed = displayUrl(parsedNamed.href);
+    const shownGeneric = displayUrl(parsedGeneric.href);
     return {
       source: new HttpGaiaRegistrySource({
-        genericUrl: legacyGeneric,
-        namedUrl: legacyNamed,
+        genericUrl: parsedGeneric.href,
+        namedUrl: parsedNamed.href,
         legacy: true,
         ...options.fetchFn ? { fetchFn: options.fetchFn } : {}
       }),
       kind: "tree",
-      sourceUrl: displayUrl(legacyNamed),
-      ...legacyGeneric === legacyNamed ? {} : { genericUrl: displayUrl(legacyGeneric) },
+      sourceUrl: shownNamed,
+      ...parsedGeneric.href === parsedNamed.href ? {} : { genericUrl: shownGeneric },
       legacy: true
     };
   }
@@ -26138,14 +26165,29 @@ function candidatePaths() {
 async function resolveIndex(options = {}) {
   const { source, env, fetchFn } = options;
   const environment = env ?? process.env;
-  const rawConfiguredBase = environment.GAIASKILLTREE_BASE_URL?.trim();
-  if (rawConfiguredBase && !settingPassed(environment) && !/^\$\{[^}]+\}$/u.test(rawConfiguredBase)) {
-    assertNoHttpQueryOrFragment(rawConfiguredBase);
-  }
+  const validatedTreeBaseUrl = () => {
+    const raw = environment.GAIASKILLTREE_BASE_URL?.trim();
+    if (raw && !settingPassed(environment) && !/^\$\{[^}]+\}$/u.test(raw)) {
+      assertNoHttpQueryOrFragment(raw);
+    }
+    return resolveTreeBaseUrl(environment);
+  };
+  const optionalTreeBaseUrl = () => {
+    try {
+      return validatedTreeBaseUrl();
+    } catch {
+      return void 0;
+    }
+  };
   if (source === void 0) {
     const configuredSource = configuredSkillSource(environment);
     if (configuredSource) assertNoHttpQueryOrFragment(configuredSource);
-    const treeBaseUrl2 = resolveTreeBaseUrl(environment);
+    const isConfiguredEnvValue = (value) => {
+      const trimmed = value?.trim();
+      return Boolean(trimmed && !/^\$\{[^}]+\}$/u.test(trimmed));
+    };
+    const hasLegacyPair = !configuredSource && isConfiguredEnvValue(environment.TREE_URL) && isConfiguredEnvValue(environment.TREE_NAMED_URL);
+    const fallbackBase = !configuredSource && !hasLegacyPair ? validatedTreeBaseUrl() : void 0;
     const configured = resolveSkillSource({
       env: environment,
       ...fetchFn ? { fetchFn } : {}
@@ -26153,7 +26195,8 @@ async function resolveIndex(options = {}) {
     if (configured.kind === "local" && configured.localPath) {
       return resolveLocalSourceIndex(configured.localPath, options.now);
     }
-    if (!configured.legacy && (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || sameTreeBaseUrl(configured.sourceUrl, treeBaseUrl2))) {
+    const effectiveTreeBase = fallbackBase ?? optionalTreeBaseUrl();
+    if (!configured.legacy && (sameTreeBaseUrl(configured.sourceUrl, DEFAULT_SKILL_SOURCE) || effectiveTreeBase !== void 0 && sameTreeBaseUrl(configured.sourceUrl, effectiveTreeBase))) {
       return withSourceNote(await resolveDefaultTreeIndex(options, environment, configured.sourceUrl), environment);
     }
     return withSourceNote(await loadResolvedSource(configured, configured.sourceUrl), environment);
@@ -26168,12 +26211,13 @@ async function resolveIndex(options = {}) {
     return resolveLocalSourceIndex(localRequested, options.now);
   }
   assertNoHttpQueryOrFragment(requested);
-  const treeBaseUrl = resolveTreeBaseUrl(environment);
   const expanded = expandSource(requested);
   if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
+    validatedTreeBaseUrl();
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
-  if (sameTreeBaseUrl(expanded, treeBaseUrl)) {
+  const treeBaseUrl = optionalTreeBaseUrl();
+  if (treeBaseUrl !== void 0 && sameTreeBaseUrl(expanded, treeBaseUrl)) {
     return resolveDefaultTreeIndex(options, environment, treeBaseUrl);
   }
   return fetchIndex(expanded, environment, fetchFn);
@@ -26414,8 +26458,9 @@ async function loadResolvedSource(resolution, requestedLabel) {
     snapshot = await resolution.source.load();
   } catch (error2) {
     const safeLabel = displayUrl(requestedLabel);
-    const safeDetail = redactUrlCredentials(
-      error2 instanceof Error ? error2.message : String(error2)
+    const safeDetail = displayUrlText(
+      error2 instanceof Error ? error2.message : String(error2),
+      requestedLabel
     );
     throw new GaiaDataError(
       `Could not resolve source '${safeLabel}': ${safeDetail}`

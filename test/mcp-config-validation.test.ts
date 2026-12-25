@@ -52,6 +52,7 @@ describe("MCP config validation — the shipped package", () => {
 describe("MCP config validation — accepted (synthetic)", () => {
   it.each([
     ["bundled stdio server with plugin-root args", stdio({ args: ["${PLUGIN_ROOT}/mcp/server.mjs"], env: { SOURCE: "https://example.test" } })],
+    ["narrow Hermes zero-cut placeholder under SKILL_HEAVEN_ZERO_CUTS_SETTING (#377)", stdio({ args: ["${PLUGIN_ROOT}/mcp/server.mjs"], env: { SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}" } })],
     ["./-relative bundled command and data-rooted cwd", stdio({ command: "./bin/server", cwd: "${PLUGIN_DATA}/work" })],
     ["https remote server with a non-credential header", remote({ headers: { "X-Client": "skill-heaven" } })],
     ["loopback http remote server", remote({ type: "sse", url: "http://127.0.0.1:8080/sse" })],
@@ -166,6 +167,11 @@ describe("MCP config validation — unsupported declarations are rejected (synth
     ["reserved env name", stdio({ env: { PLUGIN_ROOT: "/elsewhere" } }), "env.PLUGIN_ROOT"],
     ["non-string env value", stdio({ env: { DEBUG: true } }), "env.DEBUG"],
     ["unexpanded placeholder in args", stdio({ args: ["${HOME}/server.mjs"] }), "args[0]"],
+    ["zero-cut placeholder in args is still rejected (#377)", stdio({ args: ["${SKILL_HEAVEN_ZERO_CUTS}"] }), "args[0]"],
+    ["zero-cut placeholder in cwd is still rejected (#377)", stdio({ cwd: "${SKILL_HEAVEN_ZERO_CUTS}" }), "cwd"],
+    ["zero-cut placeholder under another env key is still rejected (#377)", stdio({ env: { OTHER: "${SKILL_HEAVEN_ZERO_CUTS}" } }), "env.OTHER"],
+    ["other placeholder under SKILL_HEAVEN_ZERO_CUTS_SETTING is still rejected (#377)", stdio({ env: { SKILL_HEAVEN_ZERO_CUTS_SETTING: "${HOME}" } }), "env.SKILL_HEAVEN_ZERO_CUTS_SETTING"],
+    ["concatenated zero-cut placeholder is still rejected (#377)", stdio({ env: { SKILL_HEAVEN_ZERO_CUTS_SETTING: "prefix-${SKILL_HEAVEN_ZERO_CUTS}" } }), "env.SKILL_HEAVEN_ZERO_CUTS_SETTING"],
     ["Claude placeholder in the portable file", stdio({ args: ["${CLAUDE_PLUGIN_ROOT}/server.mjs"] }), "args[0]"],
     ["plain http to a non-loopback host", remote({ url: "http://mcp.example.test/mcp" }), "url"],
     ["url with a fragment", remote({ url: "https://mcp.example.test/mcp#x" }), "url"],

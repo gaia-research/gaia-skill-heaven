@@ -186,11 +186,14 @@ class SkillSummonClient {
         ...process.env,
         // The stored settings of other clients. Pi has none, and an inherited one
         // would override the user's SKILL_HEAVEN_ZERO_CUTS (#374) or SKILL_SOURCE (#378).
-        SKILL_HEAVEN_ZERO_CUTS_SETTING: undefined,
         SKILL_SOURCE_SETTING: undefined,
         // The conversation of another client whose shell started Pi. Its session is not Pi's (#414).
         CLAUDE_CODE_SESSION_ID: undefined,
         ...env,
+        // Keep SKILL_HEAVEN_ZERO_CUTS_SETTING cleared after spreading mcp.json's env so
+        // Hermes's narrow `${SKILL_HEAVEN_ZERO_CUTS}` entry (#377) is not passed literally
+        // and Pi always honours process.env.SKILL_HEAVEN_ZERO_CUTS.
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: undefined,
         PLUGIN_ROOT,
         PLUGIN_DATA: pluginData,
         // Keep every adapter-owned write inside this disposable summon root.

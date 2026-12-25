@@ -77,6 +77,31 @@ export function uncheckedCacheFolder(
   return folder !== undefined && settingPassed(env) ? path.resolve(folder) : undefined;
 }
 
+/** Validate that a legacy TREE_URL / TREE_NAMED_URL is a valid http(s) URL without echoing sensitive input. */
+function parseLegacyHttpUrl(name: "TREE_URL" | "TREE_NAMED_URL", raw: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Legacy ${name} must be a valid http(s) URL.`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Legacy ${name} must use http:// or https://.`);
+  }
+  return parsed;
+}
+
+/** Parse and sanitize a legacy URL for display, preserving its canonical href for equality checks. */
+function parseLegacyDisplay(raw: string): { href?: string; shown: string } {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return { shown: "[invalid URL]" };
+    return { href: parsed.href, shown: displayUrl(parsed.href) };
+  } catch {
+    return { shown: "[invalid URL]" };
+  }
+}
+
 /**
  * What the TREE_URL pair did where the Skill URL setting is blank, or undefined when it had no
  * part (#385). A project can set the pair there, so the result and the server log say so.
@@ -87,9 +112,18 @@ export function sourceNote(env: SourceEnvironment = process.env): string | undef
   const named = configuredValue(env.TREE_NAMED_URL);
   if (!generic && !named) return undefined;
   if (generic && named) {
-    const [map, skills] = [displayUrl(generic), displayUrl(named)];
-    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " +
-      (generic === named ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
+    const map = parseLegacyDisplay(generic);
+    const skills = parseLegacyDisplay(named);
+    const detail =
+      map.href && skills.href && map.href === skills.href
+        ? `Both name ${skills.shown}.`
+        : map.shown === skills.shown && map.shown !== "[invalid URL]"
+          ? `Skills are read from ${skills.shown} (TREE_NAMED_URL), the generic map from ${map.shown} (TREE_URL); the two configured URLs differ only in redacted parts.`
+          : `Skills are read from ${skills.shown} (TREE_NAMED_URL), the generic map from ${map.shown} (TREE_URL).`;
+    return (
+      "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " +
+      detail
+    );
   }
   const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
   return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
@@ -146,16 +180,20 @@ export function resolveSkillSource(
         "Legacy TREE_URL and TREE_NAMED_URL must be configured together. Prefer one SKILL_SOURCE root URL.",
       );
     }
+    const parsedGeneric = parseLegacyHttpUrl("TREE_URL", legacyGeneric);
+    const parsedNamed = parseLegacyHttpUrl("TREE_NAMED_URL", legacyNamed);
+    const shownNamed = displayUrl(parsedNamed.href);
+    const shownGeneric = displayUrl(parsedGeneric.href);
     return {
       source: new HttpGaiaRegistrySource({
-        genericUrl: legacyGeneric,
-        namedUrl: legacyNamed,
+        genericUrl: parsedGeneric.href,
+        namedUrl: parsedNamed.href,
         legacy: true,
         ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
       }),
       kind: "tree",
-      sourceUrl: displayUrl(legacyNamed),
-      ...(legacyGeneric === legacyNamed ? {} : { genericUrl: displayUrl(legacyGeneric) }),
+      sourceUrl: shownNamed,
+      ...(parsedGeneric.href === parsedNamed.href ? {} : { genericUrl: shownGeneric }),
       legacy: true,
     };
   }
