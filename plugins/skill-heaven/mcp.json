@@ -4,7 +4,10 @@
     "skill-summon": {
       "type": "stdio",
       "command": "node",
-      "args": ["${PLUGIN_ROOT}/mcp/skill-summon.mjs"]
+      "args": ["${PLUGIN_ROOT}/mcp/skill-summon.mjs"],
+      "env": {
+        "CLAUDE_CODE_SESSION_ID": ""
+      }
     }
   }
 }

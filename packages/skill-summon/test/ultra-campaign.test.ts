@@ -21,6 +21,7 @@ import {
   parsePlanInput,
 } from "../src/index.js";
 import { openSession, resolveSession, type SummonSession } from "../src/summon/session.js";
+import { errorFields } from "./error-fields.js";
 
 const named = (id: string, description: string, invocation?: "human" | "model") => ({
   id,
@@ -396,7 +397,7 @@ describe("Skill Ultra campaign tool", () => {
     await call({ op: "approve" });
     expect((await loadUltra(session.root)).state.humanLedAllowed).toEqual([]);
     const r = await call({ query: "example/human-tester", surface: "any" }, "summon");
-    const sc = r.structuredContent as Record<string, unknown>;
+    const sc = errorFields(r);
     expect(r.isError).toBe(true);
     expect(sc.error).toMatchObject({ code: "human-led", skillId: "example/human-tester" });
     expect(String((sc.error as Record<string, unknown>).message)).toMatch(/does not name it/);
@@ -411,7 +412,7 @@ describe("Skill Ultra campaign tool", () => {
     await writeFile(path.join(session.root, "campaign", "trace.jsonl"), "{broken\n");
     const r = await call({ query: "example/human-tester", surface: "any" }, "summon");
     expect(r.isError).toBe(true);
-    const sc = r.structuredContent as Record<string, unknown>;
+    const sc = errorFields(r);
     expect(sc.error).toMatchObject({ code: "human-led", skillId: "example/human-tester" });
     expect(String((sc.error as Record<string, unknown>).message)).toMatch(/cannot be read/);
     expect(sc.digest).toBe("Ultra · the campaign record cannot be read");

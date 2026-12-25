@@ -39,6 +39,7 @@ type JsonObject = Record<string, unknown>;
 type McpResult = {
   content?: Array<{ type: string; text?: string }>;
   structuredContent?: unknown;
+  _meta?: unknown;
   isError?: boolean;
 };
 type PendingRequest = {
@@ -121,7 +122,8 @@ class SkillSummonClient {
     await this.start();
     const result = await this.request("tools/call", { name: "summon", arguments: input }, signal);
     if (!isObject(result)) throw new Error("skill-summon returned a non-object MCP result");
-    this.captureReplacement(result.structuredContent);
+    // An error has its fields in `_meta` (#419).
+    this.captureReplacement(result.structuredContent ?? (isObject(result._meta) ? result._meta["dev.skill-heaven/error"] : undefined));
     return result as McpResult;
   }
 

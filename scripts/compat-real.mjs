@@ -175,7 +175,8 @@ export function summonProblem(/** @type {string | undefined} */ cut, /** @type {
   if (cut === "all") return refused ? "" : `the server did not refuse; it answered: ${(results.at(-1) ?? "nothing").replace(/\s+/g, " ").slice(0, 160)}`;
   if (refused) return "the server refused without the cut";
   // Its own result or its own error (a source it cannot reach): either way it got past the cut.
-  return results.some((text) => /"previewed"\s*:|"error"\s*:\s*\{\s*"name"/.test(text)) ? "" : "no answer from the summon server";
+  // Releases up to 0.1.13 gave Codex the error as JSON (#419).
+  return results.some((text) => /"previewed"\s*:|"error"\s*:\s*\{\s*"name"|Could not fetch Gaia /.test(text)) ? "" : "no answer from the summon server";
 }
 
 /** An address nothing listens on: the server names it when it cannot be reached. */

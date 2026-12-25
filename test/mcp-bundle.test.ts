@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SKILL_SOURCE } from "skill-summon";
+import { readHarnessSessionId } from "../packages/skill-summon/src/summon/session.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = join(REPO, "plugins", "skill-heaven");
@@ -92,8 +93,11 @@ describe("plugins/skill-heaven/mcp.json — the cross-harness manifest", () => {
   // Codex merges this file into its own `.codex.mcp.json`, and the Pi adapter puts it over the
   // user's environment: an address here would win over SKILL_SOURCE in both (#378). The server
   // has the same default itself.
-  it("sets no variables, so the server's own default address applies", () => {
-    expect(generic.mcpServers["skill-summon"]).not.toHaveProperty("env");
+  // The one variable it sets is empty: a client other than Claude Code, started from a shell of a Claude Code
+  // conversation, would pass that conversation's id on, and the server would take over its session.
+  it("sets no address, so the server's own default applies, and no conversation id", () => {
+    expect(generic.mcpServers["skill-summon"].env).toEqual({ CLAUDE_CODE_SESSION_ID: "" });
+    expect(readHarnessSessionId({ CLAUDE_CODE_SESSION_ID: "another-conversation", ...generic.mcpServers["skill-summon"].env })).toBeUndefined();
   });
 });
 

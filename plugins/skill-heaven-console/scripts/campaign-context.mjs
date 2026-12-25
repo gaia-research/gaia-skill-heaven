@@ -962,6 +962,7 @@ function readHarnessSessionId(env = process.env) {
   }
   return void 0;
 }
+var harnessSessionIdFor = (given) => given === void 0 ? readHarnessSessionId() : given ?? void 0;
 var INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
 var commitReattachUnderClaim;
 var SummonSession = class _SummonSession {
@@ -980,7 +981,7 @@ var SummonSession = class _SummonSession {
   }
   static async createAt(root, id, opts = {}) {
     const tempRoot = opts.tempRoot ?? tmpdir();
-    const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
+    const harnessSessionId = harnessSessionIdFor(opts.harnessSessionId);
     const manifest = {
       id,
       ...harnessSessionId === void 0 ? {} : { harnessSessionId },

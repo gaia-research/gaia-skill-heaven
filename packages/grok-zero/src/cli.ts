@@ -180,7 +180,10 @@ function* steps(argv: string[]): Steps<number> {
 
     const launch = prepareHarness(live.command, live.argv, {
       stdio: "inherit",
-      env: { ...process.env, ...live.env },
+      // Grok passes its environment on to the plugin's summon server, which would then take over the session of the
+      // Claude Code conversation whose shell started this. Grok reads the server from the file that Claude Code reads
+      // too, so that file cannot say it.
+      env: { ...process.env, CLAUDE_CODE_SESSION_ID: undefined, ...live.env },
     });
     yield;
     const caught = signals.caught();

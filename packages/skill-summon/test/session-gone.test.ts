@@ -10,6 +10,7 @@ import { createSkillSummonMcpServer, GaiaService, InMemoryGaiaRegistrySource } f
 import { namedSession, openSession } from "../src/summon/session.js";
 import { watchFolder } from "../src/summon/watch-folder.js";
 import { loadUltra } from "../src/ultra/store.js";
+import { errorFields } from "./error-fields.js";
 
 const service = new GaiaService(new InMemoryGaiaRegistrySource({
   generic: { generatedAt: "2026-07-16T00:00:00Z", skills: [] },
@@ -108,7 +109,7 @@ describe("a session whose folder is removed", () => {
     const during = await summon();
     expect(during.isError).toBe(true);
     expect(text(during)).toMatch(/The folder of the session is gone.*It happened while this call ran, so its result is not given\. Call again\./su);
-    expect(during.structuredContent).toMatchObject({ error: { name: "SessionLostError", retryable: true } });
+    expect(errorFields(during)).toMatchObject({ error: { name: "SessionLostError", retryable: true } });
     const next = await summon();
     expect(next.isError).toBeFalsy();
     expect(rootOf(next)).not.toBe(old);
@@ -130,7 +131,7 @@ describe("a session whose folder is removed", () => {
     for (const result of await Promise.all([summon(), summon()])) {
       expect(result.isError).toBe(true);
       expect(text(result)).toMatch(/The campaign that was open is gone, .* Tell the person.* Nothing was summoned by this call\.$/u);
-      expect(result.structuredContent).toMatchObject({ error: { retryable: false } });
+      expect(errorFields(result)).toMatchObject({ error: { retryable: false } });
     }
     expect((await summon()).isError).toBeFalsy();
     expect(text(await call("campaign", { op: "status" }))).toBe("Ultra · no campaign");
@@ -150,7 +151,7 @@ describe("a session whose folder is removed", () => {
     // An open campaign without its record is not the same as none: the gate stays closed.
     expect(gate).not.toBeNull();
     expect(text(during)).toMatch(/The campaign that was open is gone, .* It happened while this call ran, so its result is not given\.$/u);
-    expect(during.structuredContent).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
+    expect(errorFields(during)).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
     expect((await summon()).isError).toBeFalsy();
   });
 

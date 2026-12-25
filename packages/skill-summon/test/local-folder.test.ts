@@ -37,6 +37,7 @@ import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon } from "../src/summon/summon.js";
 import { classifyCardLane, evaluateUltraGate, resolveGateCard } from "../src/ultra/gate.js";
 import { loadUltra } from "../src/ultra/store.js";
+import { errorFields } from "./error-fields.js";
 
 const ID = "acme/release-notes";
 const SUITE = "acme/launch-pack";
@@ -499,7 +500,7 @@ describe.skipIf(process.platform === "win32")("what is read back from a SKILL_SU
   });
 });
 
-type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
+type Result = { isError?: boolean; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> };
 
 /** A session with a live campaign, and what the person was asked. */
 async function campaign(service: GaiaService, elicit: ElicitationClient, skills: string[] = []) {
@@ -708,7 +709,7 @@ describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMM
           `Use ${ID} now? It is a human-led skill. ${saved(ID, folder)}`,
         ]);
         if (answers[1] === "Yes") expect(summonedIds(result)).toEqual([ID]);
-        else expect(result.structuredContent!.error).toMatchObject({ code: "local-folder", skillId: ID });
+        else expect(errorFields(result).error).toMatchObject({ code: "local-folder", skillId: ID });
       }
     });
 
@@ -739,7 +740,7 @@ describe.skipIf(process.platform === "win32")("skill files saved in a SKILL_SUMM
         const automatic = async () => {
           const result = await call("summon", { query: ID, surface: "hell" });
           expect(result.isError).toBe(true);
-          return result.structuredContent!.error as { code: string; message: string };
+          return errorFields(result).error as { code: string; message: string };
         };
         const both = online && humanLed; // the files are read before the question only when the catalog did not decide it
         const refusal = await automatic();
@@ -795,7 +796,7 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
 
       const automatic = await call("summon", { query: "release-notes", surface: "hell" });
       expect(automatic.isError).toBe(true);
-      const error = automatic.structuredContent!.error as { code: string; message: string; skillId: string };
+      const error = errorFields(automatic).error as { code: string; message: string; skillId: string };
       expect(error.code).toBe("local-folder");
       expect(error.message).toBe(`${error.skillId} comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`);
       expect(asked).toEqual([]);
@@ -835,7 +836,7 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
     const service = createConfiguredService({ env: await offlineEnv({ GAIASKILLTREE_BASE_URL: base }), fetchFn });
     const { call } = await campaign(service, async () => ({ action: "accept", content: { answer: "Stop" } }));
     const errors: unknown[] = [];
-    for (const surface of ["hell", "any"]) errors.push((await call("summon", { query: ID, surface })).structuredContent?.error);
+    for (const surface of ["hell", "any"]) errors.push(errorFields(await call("summon", { query: ID, surface })).error);
     await call("campaign", { op: "approve" });
     const after = await call("summon", { query: ID, surface: "any" });
     return { errors, after: (after.structuredContent!.summoned as { id: string }[]).map((skill) => skill.id) };
@@ -902,7 +903,7 @@ describe.skipIf(process.platform === "win32")("a local folder in an Ultra campai
     expect((await recorded()).state).toBe("RUNNING");
     asked.length = 0;
     for (const surface of ["hell", "any"]) {
-      expect((await call("summon", { query: ID, surface })).structuredContent!.error).toMatchObject({ code: "local-folder", skillId: ID });
+      expect(errorFields(await call("summon", { query: ID, surface })).error).toMatchObject({ code: "local-folder", skillId: ID });
     }
     expect(asked).toHaveLength(1);
     expect((await recorded()).summoned).toEqual([]);

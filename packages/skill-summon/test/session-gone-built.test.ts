@@ -1,5 +1,5 @@
 // What the server that ships says and does when its session, or the campaign in it, goes away (#414).
-import { lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ElicitRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { errorFields } from "./error-fields.js";
 
 const BUNDLE = path.resolve(import.meta.dirname, "../../../plugins/skill-heaven/mcp/skill-summon.mjs");
 // One skill that cannot be installed: the summon works, and needs no network.
@@ -40,9 +41,9 @@ afterEach(async () => {
   await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-async function start(extra: Record<string, string> = {}): Promise<void> {
+async function start(extra: Record<string, string> = {}, name = "session-gone-built"): Promise<void> {
   const address = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
-  client = new Client({ name: "session-gone-built", version: "1.0.0" }, { capabilities: { elicitation: {} } });
+  client = new Client({ name, version: "1.0.0" }, { capabilities: { elicitation: {} } });
   client.setRequestHandler(ElicitRequestSchema, () => ({ action: "accept", content: { answer: "Approve" } }));
   await client.connect(new StdioClientTransport({
     command: process.execPath,
@@ -86,7 +87,7 @@ async function campaign(): Promise<string> {
 async function expectOneStop(...roots: string[]): Promise<void> {
   const stopped = await summon();
   expect(stopped.isError).toBe(true);
-  expect(stopped.structuredContent).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
+  expect(errorFields(stopped)).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
   expect(text(stopped)).toContain(LOST);
   expect(text(stopped)).toContain("Nothing was summoned by this call.");
   for (const root of roots) expect(text(stopped)).toContain(root);
@@ -232,6 +233,51 @@ describe("a session that is not there at the start", { timeout: 60_000 }, () => 
     expect(rootOf(other)).toBe(rootOf(replaced));
     expect(other.structuredContent).toHaveProperty("sessionNote");
     expect(other.structuredContent).not.toHaveProperty("sessionReplacement");
+  });
+
+  describe("with the id of a Claude Code conversation in the environment", () => {
+    const conversation = { CLAUDE_CODE_SESSION_ID: "conversation" };
+    const sessions = async () => (await readdir(temporary)).filter((entry) => entry.startsWith("skill-summon-session-")).sort();
+    const manifest = async (root: string) => JSON.parse(await readFile(path.join(root, "session.json"), "utf8")) as { pid: number; harnessSessionId?: string };
+    let ended: string;
+    beforeEach(async () => {
+      await start(conversation, "claude-code");
+      ended = rootOf(await summon());
+      await client.close();
+    });
+
+    it.each(["claude-code", "another-client", "my-grok-client"])("the session that ended is taken over for %s", async (name) => {
+      await start(conversation, name);
+      expect(rootOf(await summon())).toBe(ended);
+    });
+
+    it("no session is looked for before the first call that needs one", async () => {
+      const before = await manifest(ended);
+      await start(conversation, "claude-code");
+      await client.listTools();
+      expect(await sessions()).toEqual([path.basename(ended)]);
+      expect(await manifest(ended)).toEqual(before);
+    });
+
+    it("Grok gets a session of its own, also after that one is gone, and Claude Code still finds its own", async () => {
+      const before = await manifest(ended);
+      await start(conversation, "grok-shell-skill-summon");
+      const own = rootOf(await summon());
+      expect(own).not.toBe(ended);
+      await remove(own);
+      const next = rootOf(await summon());
+      expect([own, ended]).not.toContain(next);
+      expect(await manifest(next)).not.toHaveProperty("harnessSessionId");
+      expect(await manifest(ended)).toEqual(before);
+      await client.close();
+      await start(conversation, "claude-code");
+      expect(rootOf(await summon())).toBe(ended);
+    });
+
+    it("Grok uses the session that SKILL_SUMMON_SESSION names", async () => {
+      await start({ ...conversation, SKILL_SUMMON_SESSION: ended }, "grok-shell-skill-summon");
+      expect(rootOf(await summon())).toBe(ended);
+    });
   });
 
   it("says in plain words that the temp folder is gone, and goes on when it is back", async () => {

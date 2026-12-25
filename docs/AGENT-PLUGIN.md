@@ -492,7 +492,9 @@ and `mcp.json` into Pi's extension API and works under any of them; see its
 [`PROBE.md`](../plugins/skill-heaven/dev.skill-heaven.pi/PROBE.md).
 
 Antigravity reads plugin MCP servers only from `mcp_config.json`; the plugin
-ships one beside `mcp.json` (the same server with a fixed address, held by a test). On
+ships one beside `mcp.json` (the same server with a fixed address, held by a test). Both files set
+`CLAUDE_CODE_SESSION_ID` to nothing, so that a client started from a shell of a Claude Code
+conversation does not use that conversation's summon session. On
 Antigravity the surfaces are namespaced (`/skill-heaven:summon`).
 `install.sh` remains separate and installs the standalone `*-zero` launchers.
 
