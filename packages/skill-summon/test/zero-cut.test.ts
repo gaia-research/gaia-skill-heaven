@@ -21,6 +21,7 @@ import {
   type GaiaRegistryDocuments,
   type ZeroCut,
 } from "../src/index.js";
+import { errorFields } from "./error-fields.js";
 
 const body = "---\nname: health\ndescription: Exact body\n---\n\n# Health\n";
 const skillUri = "skill://example/health/SKILL.md";
@@ -163,7 +164,7 @@ describe("zero cut — the server", () => {
       const result = await client.callTool({ name: "summon", arguments: args });
       expect(result.isError).toBe(true);
       expect(result.content).toEqual([{ type: "text", text: ZERO_CUT_REFUSAL }]);
-      expect(result.structuredContent).toEqual({
+      expect(errorFields(result)).toEqual({
         error: { name: "ZeroCutError", message: ZERO_CUT_REFUSAL, retryable: false },
       });
     }

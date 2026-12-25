@@ -22,6 +22,7 @@ import { RepositoryUnreachableError, SHORT_WAIT_MS } from "../src/summon/clone.j
 import { PayloadCache, payloadCacheRoot } from "../src/summon/payload-cache.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
 import { summon, type SummonOptions } from "../src/summon/summon.js";
+import { errorFields } from "./error-fields.js";
 
 const ID = "acme/release-notes";
 const PART = "acme/changelog";
@@ -509,7 +510,7 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
 });
 
 describe("the same in an Ultra campaign (#396)", () => {
-  type Result = { isError?: boolean; structuredContent?: Record<string, unknown> };
+  type Result = { isError?: boolean; structuredContent?: Record<string, unknown>; _meta?: Record<string, unknown> };
 
   async function campaign(fetchFn: typeof fetch, elicit?: ElicitationClient) {
     const active = await session();
@@ -533,7 +534,7 @@ describe("the same in an Ultra campaign (#396)", () => {
     })).isError).not.toBe(true);
     return call;
   }
-  const errorOf = (result: Result) => result.structuredContent!.error as { code: string; message: string };
+  const errorOf = (result: Result) => errorFields(result).error as { code: string; message: string };
   const saved = (id: string) => `The repository of ${id} could not be reached. The copy saved from commit ${COMMIT.slice(0, 12)}, last seen on ${new Date().toISOString().slice(0, 10)} would be used, and it can be out of date.`;
 
   it.each([false, true])("is not summoned automatically, and is when the person says yes to it, each time anew (human-led: %s)", async (humanLed) => {

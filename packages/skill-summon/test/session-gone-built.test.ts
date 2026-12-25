@@ -8,6 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ElicitRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { errorFields } from "./error-fields.js";
 
 const BUNDLE = path.resolve(import.meta.dirname, "../../../plugins/skill-heaven/mcp/skill-summon.mjs");
 // One skill that cannot be installed: the summon works, and needs no network.
@@ -86,7 +87,7 @@ async function campaign(): Promise<string> {
 async function expectOneStop(...roots: string[]): Promise<void> {
   const stopped = await summon();
   expect(stopped.isError).toBe(true);
-  expect(stopped.structuredContent).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
+  expect(errorFields(stopped)).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
   expect(text(stopped)).toContain(LOST);
   expect(text(stopped)).toContain("Nothing was summoned by this call.");
   for (const root of roots) expect(text(stopped)).toContain(root);

@@ -123,3 +123,12 @@ it.skipIf(process.platform === "win32")("a session that the server took over is 
   expect(roots().map((name) => join(temporary, name))).toEqual([other]);
   expect(existsSync(join(other, "session.json"))).toBe(true);
 }, 60_000);
+
+it.skipIf(process.platform === "win32")("a session made in place of one that was gone is deleted also when only errors came from it", async () => {
+  await usedRoot(true);
+  removeAll();
+  await expect(summon.execute("1", { query: " ", surface: "any" })).rejects.toThrow(NOTE);
+  expect(roots()).toHaveLength(1);
+  await stop();
+  expect(roots()).toEqual([]);
+}, 60_000);

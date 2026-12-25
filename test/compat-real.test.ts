@@ -55,6 +55,7 @@ describe("compat-check typed commands (#41)", () => {
     expect(summonProblem("all", [])).toMatch(/did not refuse/);
     expect(summonProblem(undefined, [answered])).toBe("");
     expect(summonProblem(undefined, ['{ "error": { "name": "FetchError" } }'])).toBe("");
+    expect(summonProblem(undefined, ["Failed to call summon: Could not fetch Gaia projection https://gaiaskilltree.com/graph/gaia.json: fetch failed"])).toBe("");
     expect(summonProblem(undefined, [ZERO_CUT_REFUSAL])).toMatch(/without the cut/);
     expect(summonProblem(undefined, ["user denied the tool call"])).toMatch(/no answer/);
   });

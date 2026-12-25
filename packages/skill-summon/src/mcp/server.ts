@@ -113,7 +113,7 @@ const summonAnnotations = {
  * plus human-readable content. Retrieval margins remain diagnostics, never
  * behavioral events or authority for an Ultra transition.
  */
-const summonOutputSchema = z.object({
+export const summonOutputSchema = z.object({
   query: z.string(),
   surface: z.enum(["any", "heaven", "hell"]),
   source: z.string(),
@@ -627,7 +627,7 @@ export function createSkillSummonMcpServer({
       outputSchema: summonOutputSchema,
       annotations: summonAnnotations,
     },
-    async ({ query, limit, surface, source, preview, decision, live }, { signal, requestId }): Promise<CallToolResult> => {
+    errorsWithoutStructure(async ({ query, limit, surface, source, preview, decision, live }, { signal, requestId }) => {
       // Before any session, index or network work: a cut summon materializes
       // nothing and opens no session root.
       if (cutsAll) return zeroCutResult();
@@ -878,7 +878,7 @@ export function createSkillSummonMcpServer({
         }
         return result;
       }, { signal, requestId, delivers: preview !== true });
-    },
+    }),
   );
 
   if (enableCampaignTool === true) {
@@ -938,6 +938,9 @@ function lossNote(losses: readonly Loss[]): string {
   }
   return notes.join(" ");
 }
+
+/** Where an error of `summon` has its fields. */
+export const ERROR_META_KEY = "dev.skill-heaven/error";
 
 const UNREADABLE_DIGEST = "Ultra · the campaign record cannot be read";
 
@@ -1132,6 +1135,22 @@ function decodeCursor(
 
 function invalidParams(message: string): McpError {
   return new McpError(ErrorCode.InvalidParams, message);
+}
+
+/**
+ * For a tool with an output schema. That schema describes a success, and a client that knows it can check errors
+ * against it too, and then shows its own complaint instead of our text (#419). MCP lets an error have only `content`,
+ * so its fields go to `_meta`, where no schema applies.
+ */
+function errorsWithoutStructure<Args extends unknown[]>(
+  call: (...args: Args) => Promise<CallToolResult>,
+): (...args: Args) => Promise<CallToolResult> {
+  return async (...args) => {
+    const { structuredContent, ...reply } = await call(...args);
+    if (structuredContent === undefined) return reply;
+    if (reply.isError !== true) return { ...reply, structuredContent };
+    return { ...reply, _meta: { ...reply._meta, [ERROR_META_KEY]: structuredContent } };
+  };
 }
 
 function zeroCutResult(): CallToolResult {

@@ -35770,7 +35770,7 @@ function createSkillSummonMcpServer({
       outputSchema: summonOutputSchema,
       annotations: summonAnnotations
     },
-    async ({ query, limit, surface, source, preview, decision, live }, { signal, requestId }) => {
+    errorsWithoutStructure(async ({ query, limit, surface, source, preview, decision, live }, { signal, requestId }) => {
       if (cutsAll) return zeroCutResult();
       return inSession(async (sessionOfCall) => {
         const session = await sessionOfCall();
@@ -35951,7 +35951,7 @@ function createSkillSummonMcpServer({
         }
         return result;
       }, { signal, requestId, delivers: preview !== true });
-    }
+    })
   );
   if (enableCampaignTool === true) {
     registerCampaignTool(server, {
@@ -35997,6 +35997,7 @@ function lossNote(losses) {
   }
   return notes.join(" ");
 }
+var ERROR_META_KEY = "dev.skill-heaven/error";
 var UNREADABLE_DIGEST = "Ultra \xB7 the campaign record cannot be read";
 var isLiveUltra = (state) => state.state === UltraStates.planning || state.state === UltraStates.running;
 async function loadLiveCampaign(sessionRoot) {
@@ -36130,6 +36131,14 @@ function decodeCursor(cursor, length, method) {
 }
 function invalidParams(message) {
   return new McpError(ErrorCode.InvalidParams, message);
+}
+function errorsWithoutStructure(call) {
+  return async (...args) => {
+    const { structuredContent, ...reply } = await call(...args);
+    if (structuredContent === void 0) return reply;
+    if (reply.isError !== true) return { ...reply, structuredContent };
+    return { ...reply, _meta: { ...reply._meta, [ERROR_META_KEY]: structuredContent } };
+  };
 }
 function zeroCutResult() {
   return {
