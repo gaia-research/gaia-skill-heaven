@@ -21,6 +21,7 @@ T=; trap 'T=1' TERM INT HUP
 echo $$ > "${root}/pid"
 echo '{"type":"result","result":"partial","usage":{"input_tokens":1,"output_tokens":1}}'
 : > "${root}/ready"
+if [ -n "$STUB_BIG" ]; then head -c 3000000 /dev/zero | tr "\\0" x; exit 0; fi
 if [ -n "$STUB_HUGE" ]; then exec head -c 70000000 /dev/zero; fi
 if [ -n "$STUB_KILLED" ]; then kill -KILL $$; fi
 n=0; while [ -z "$T" ] && [ -z "$STUB_QUICK" ] && [ $n -lt 600 ]; do sleep 0.05 & wait $!; n=$((n+1)); done
@@ -218,6 +219,59 @@ syncBuiltinESMExports();
     expect(r.stderr).toContain("ENOBUFS");
     expect(existsSync(join(root, "record.json"))).toBe(false);
     expect(sessions()).toEqual([]);
+  }, 30_000);
+
+  it("delivers large headless output to a slow reader in full", async () => {
+    const { child, done } = start(["-p", "x"], { STUB_BIG: "1" });
+    child.stdout.pause();
+    setTimeout(() => child.stdout.resume(), 2_000);
+    const r = await done;
+    expect(r.code, r.stderr).toBe(0);
+    expect(r.stdout.length).toBeGreaterThan(3_000_000);
+  }, 30_000);
+
+  it("exits 141 when piped stdout closes early (EPIPE)", async () => {
+    const { child, done } = start(["-p", "x"], { STUB_BIG: "1" });
+    child.stdout.once("data", () => child.stdout.destroy());
+    const r = await done;
+    expect(r.code).toBe(141);
+  }, 30_000);
+
+  it("exits non-zero and reports error when stdout fails with a non-EPIPE write error", async () => {
+    const hook = join(root, "stdout-err-hook.mjs");
+    writeFileSync(
+      hook,
+      `if (process.argv[1]?.endsWith("cli.ts") || process.argv[1]?.endsWith("skill-zero.mjs")) {
+  const realWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    const cb = typeof rest[rest.length - 1] === "function" ? rest[rest.length - 1] : undefined;
+    if (chunk === "" && cb) {
+      const err = Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+      queueMicrotask(() => cb(err));
+      return false;
+    }
+    return realWrite(chunk, ...rest);
+  };
+}
+`,
+    );
+    const r = await start(["-p", "x"], { STUB_QUICK: "1", NODE_OPTIONS: `--import ${hook}` }).done;
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("stdout write failed");
+  }, 30_000);
+
+  it("refuses an invalid --endpoint-regex before the harness runs", async () => {
+    const r = await start([...recordArgs(), "--endpoint-regex", "("], { STUB_QUICK: "1" }).done;
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("--endpoint-regex: Invalid regular expression");
+    expect(existsSync(join(root, "ready"))).toBe(false);
+  }, 30_000);
+
+  it("refuses unsupported backreferences in --endpoint-regex before the harness runs", async () => {
+    const r = await start([...recordArgs(), "--endpoint-regex", "(a)\\1"], { STUB_QUICK: "1" }).done;
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("--endpoint-regex: Invalid regular expression");
+    expect(existsSync(join(root, "ready"))).toBe(false);
   }, 30_000);
 
   it("still records a run that finished", async () => {
