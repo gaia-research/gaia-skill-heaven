@@ -201,3 +201,22 @@ Still open, for someone with a login: a live `/skill-heaven:summon` in `agy-zero
 
 Not checked either: on Windows, whether Antigravity looks for the server's program, `node` without a
 path, in the current folder before `PATH`.
+
+## 6. Preserving native permissions (#342, 2026-12-25)
+
+agy **1.6.4**, authenticated Linux (Termux) session, model `Gemini Helium (Low)`, real `HOME`,
+ephemeral `--settings '{"toolPermission":"request-review"}'` (never saved) and `--no-server`:
+
+- **Default `agy-zero -p` (no `--dangerously-skip-permissions`):**
+  `init.permission_mode` was `"request-review"`. When asked to run an unsandboxed shell command
+  (`echo PROBE_RAN > probe.txt`), Antigravity returned `TOOL_ERROR` (`permission check failed ... user denied permission to run command`), reported `denied_actions: [{"action":"command","display_name":"Bash"}]`, and did **not** create `probe.txt`.
+- **Explicit bypass `agy-zero -p ... -- --dangerously-skip-permissions`:**
+  With the same `--settings '{"toolPermission":"request-review"}'`, `init.permission_mode` switched
+  to `"always-proceed"`, the command ran cleanly, and `probe.txt` was created.
+- **Interactive route:** verified by argv composition (`agy-zero --print` emits `argv: []` for
+  `product-floor`, `curated` with `--isolate-home`, and `native`; explicit passthrough forwards
+  `--dangerously-skip-permissions`). Interactive TUI prompt rendering was not driven in a PTY.
+- **`--isolate-home` headless observation on agy 1.6.4 (Termux):** returned
+  `"authentication failed or timed out"` because credential storage on this host did not copy
+  through the 1.2.13 file list; permission preservation was therefore verified live under the
+  default real-`HOME` route.

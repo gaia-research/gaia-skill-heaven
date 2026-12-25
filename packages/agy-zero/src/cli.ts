@@ -79,6 +79,9 @@ function helpText(): string {
     "  --print            Print the composed plan without launching",
     "  -h, --help         Show this help",
     "",
+    "Permissions: native Antigravity permission prompts are preserved by default.",
+    "Pass -- --dangerously-skip-permissions explicitly to opt into permission bypass.",
+    "",
   ].join("\n");
 }
 
