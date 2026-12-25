@@ -623,10 +623,16 @@ export async function openSession(
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
   const root = await mkdtemp(path.join(tempRoot, SESSION_DIR_PREFIX));
-  return SummonSession.createAt(root, opts.id ?? randomUUID(), {
-    harnessSessionId,
-    tempRoot,
-  });
+  try {
+    return await SummonSession.createAt(root, opts.id ?? randomUUID(), {
+      harnessSessionId,
+      tempRoot,
+    });
+  } catch (error) {
+    // Nobody has this folder yet, and each further try would leave another one.
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+    throw error;
+  }
 }
 
 /**

@@ -18617,10 +18617,16 @@ async function openSession(opts = {}) {
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
   const root = await mkdtemp(path3.join(tempRoot, SESSION_DIR_PREFIX));
-  return SummonSession.createAt(root, opts.id ?? randomUUID2(), {
-    harnessSessionId,
-    tempRoot
-  });
+  try {
+    return await SummonSession.createAt(root, opts.id ?? randomUUID2(), {
+      harnessSessionId,
+      tempRoot
+    });
+  } catch (error2) {
+    await rm3(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {
+    });
+    throw error2;
+  }
 }
 function isDisposableSessionRoot(root, tempRoot = tmpdir()) {
   if (root.includes("\0")) return false;
@@ -35325,7 +35331,10 @@ function createSkillSummonMcpServer({
   registerSkillsSurface();
   let sessionPromise;
   function getSession() {
-    sessionPromise ??= resolveSession().then(({ session }) => session);
+    sessionPromise ??= resolveSession().then(({ session }) => session, (error2) => {
+      sessionPromise = void 0;
+      throw error2;
+    });
     return sessionPromise;
   }
   function registerSkillsSurface() {
