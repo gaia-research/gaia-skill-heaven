@@ -1850,12 +1850,9 @@ async function tryInstallSingle(
     if (!sourceSkillPath) {
       cacheState = "cold";
       cacheSource = "remote";
-      const cacheOwner = skill.id.split("/", 1)[0] ?? skill.contributor;
-      const repoName = (repoUrl.split("/").pop() ?? repoUrl).replace(
-        /\.git$/,
-        "",
-      );
-      const cacheDir = path.join(ctx.session.cacheRoot, cacheOwner, repoName);
+      // This summon's own: another one, also of another process in this session, can fetch the same
+      // repository, and each removes its clone when it is done. Short, because of git's limit on Windows.
+      const cacheDir = path.join(ctx.session.cacheRoot, `clone-${randomUUID().slice(0, 13)}`);
       let cloneOutcome;
       let savedPath = "";
       try {

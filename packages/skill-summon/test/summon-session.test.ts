@@ -258,6 +258,16 @@ describe("SKILL_SUMMON_SESSION confinement", () => {
     await expect(access(path.join(outside, "skills"))).rejects.toThrow();
   });
 
+  it("makes its folders once when several calls start at once, and still refuses what is no folder", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "skill-summon-session-parallel-"));
+    cleanupRoots.push(root);
+    const session = await SummonSession.createAt(root, "parallel-test");
+    await Promise.all(Array.from({ length: 20 }, () => session.ensureRoots()));
+    await rm(session.skillsRoot, { recursive: true });
+    await writeFile(session.skillsRoot, "");
+    await expect(session.ensureRoots()).rejects.toThrow(/must be a real directory/u);
+  });
+
   it("refuses to adopt an env-supplied root outside the disposable namespace", async () => {
     const parent = await temporaryParent();
     // A directory with a valid, parseable session.json, but NOT a

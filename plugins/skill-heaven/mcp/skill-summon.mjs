@@ -18677,14 +18677,14 @@ async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir()) 
 async function ensureConfinedDirectory(root, target) {
   await assertConfinedPath(root, target, "Session directory");
   try {
-    const targetStat = await lstat3(target);
-    if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
-      throw new Error(`Session directory ${target} must be a real directory.`);
-    }
-  } catch (error2) {
-    if (error2.code !== "ENOENT") throw error2;
     await mkdir3(target);
-    await assertConfinedPath(root, target, "Session directory");
+  } catch (error2) {
+    if (error2.code !== "EEXIST") throw error2;
+  }
+  await assertConfinedPath(root, target, "Session directory");
+  const targetStat = await lstat3(target);
+  if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
+    throw new Error(`Session directory ${target} must be a real directory.`);
   }
 }
 function isConcurrentRemovalErrorOrCause(error2) {
@@ -27257,7 +27257,7 @@ var GaiaService = class {
           ...skill.trust === void 0 ? {} : { trust: skill.trust },
           evidenceCount: skill.evidence.length,
           installable,
-          ...typeof skill.links.github === "string" ? { sourceUrl: skill.links.github } : {}
+          ...sourceUrlOf(skill)
         });
       }
     }
@@ -27268,7 +27268,8 @@ var GaiaService = class {
     const results = scored.sort(
       (left, right) => right.score - left.score || left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name)
     ).slice(0, limit).map(({ score: _score, ...result }) => result);
-    return { query, results, meta: this.#metadata(snapshot) };
+    const found = new Set(results.map((result) => result.id));
+    return { query, results, meta: this.#metadata(snapshot, namedSkills.filter((skill) => found.has(skill.id))) };
   }
   async inspect(identifier) {
     const normalizedIdentifier = identifier.trim();
@@ -27277,7 +27278,8 @@ var GaiaService = class {
       (skill) => skill.id === normalizedIdentifier
     );
     if (generic) {
-      const namedImplementations = flattenNamed(snapshot).filter((skill) => skill.genericSkillRef === generic.id).map(toNamedSummary).sort(
+      const implementations = flattenNamed(snapshot).filter((skill) => skill.genericSkillRef === generic.id);
+      const namedImplementations = implementations.map(toNamedSummary).sort(
         (left, right) => (right.trustMagnitude ?? -1) - (left.trustMagnitude ?? -1) || left.name.localeCompare(right.name)
       );
       return {
@@ -27286,7 +27288,7 @@ var GaiaService = class {
           ...generic,
           namedImplementations
         },
-        meta: this.#metadata(snapshot)
+        meta: this.#metadata(snapshot, implementations)
       };
     }
     const named = flattenNamed(snapshot).find(
@@ -27300,6 +27302,7 @@ var GaiaService = class {
         skill: {
           kind: "named",
           ...named,
+          links: Object.fromEntries(Object.entries(named.links).filter(([, link]) => !isTooLong(link))),
           ...genericSkill ? {
             genericSkill: {
               id: genericSkill.id,
@@ -27309,7 +27312,7 @@ var GaiaService = class {
             }
           } : {}
         },
-        meta: this.#metadata(snapshot)
+        meta: this.#metadata(snapshot, [named])
       };
     }
     throw new Error(`Gaia skill not found: ${normalizedIdentifier}`);
@@ -27336,7 +27339,7 @@ var GaiaService = class {
     const snapshot = await this.#source.load();
     return flattenNamed(snapshot);
   }
-  #metadata(snapshot) {
+  #metadata(snapshot, shown = []) {
     const sourceKind = snapshot.source.kind ?? "unknown";
     const generatedTimes = [
       Date.parse(snapshot.generic.generatedAt),
@@ -27363,6 +27366,9 @@ var GaiaService = class {
       warnings.push(
         `Gaia's public projections do not both advertise a contract version. Compatibility is being enforced by the ${TREE_CONTRACT_VERSION} shape adapter; verify the source URLs before stateful follow-up work.`
       );
+    }
+    for (const { id } of shown.filter((skill) => Object.values(skill.links).some(isTooLong))) {
+      warnings.push(`A link of '${id}' is left out: ${LINK_TOO_LONG}.`);
     }
     if (snapshot.source.legacy) {
       warnings.push(
@@ -27419,8 +27425,14 @@ function toNamedSummary(skill) {
     ...skill.trustMagnitude === void 0 ? {} : { trustMagnitude: skill.trustMagnitude },
     ...skill.overallTrustGrade ? { overallTrustGrade: skill.overallTrustGrade } : {},
     ...skill.trust === void 0 ? {} : { trust: skill.trust },
-    ...typeof skill.links.github === "string" ? { sourceUrl: skill.links.github } : {}
+    ...sourceUrlOf(skill)
   };
+}
+function isTooLong(link) {
+  return typeof link === "string" && link.length > LINK_LIMIT;
+}
+function sourceUrlOf({ links: { github } }) {
+  return typeof github === "string" && !isTooLong(github) ? { sourceUrl: github } : {};
 }
 function starCount(level) {
   if (!level) return -1;
@@ -27429,7 +27441,7 @@ function starCount(level) {
 }
 function isInstallable(skill) {
   if (skill.links.installable === false) return false;
-  return typeof skill.links.github === "string" && /(?:\/SKILL\.md(?:$|[?#])|raw\.githubusercontent\.com)/i.test(
+  return typeof skill.links.github === "string" && !isTooLong(skill.links.github) && /(?:\/SKILL\.md(?:$|[?#])|raw\.githubusercontent\.com)/i.test(
     skill.links.github
   );
 }
@@ -30924,12 +30936,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
     if (!sourceSkillPath) {
       cacheState = "cold";
       cacheSource = "remote";
-      const cacheOwner = skill.id.split("/", 1)[0] ?? skill.contributor;
-      const repoName = (repoUrl.split("/").pop() ?? repoUrl).replace(
-        /\.git$/,
-        ""
-      );
-      const cacheDir = path13.join(ctx.session.cacheRoot, cacheOwner, repoName);
+      const cacheDir = path13.join(ctx.session.cacheRoot, `clone-${randomUUID5().slice(0, 13)}`);
       let cloneOutcome;
       let savedPath = "";
       try {

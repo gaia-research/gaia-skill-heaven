@@ -102,4 +102,22 @@ describe("GaiaService inspect", () => {
       },
     });
   });
+
+  it("leaves out a link that is too long to use, and says so, as a search does", async () => {
+    const [health] = documents.named.buckets["automated-testing"]!;
+    const links = { github: `https://github.com/example/health/blob/main/${"a".repeat(3000)}/SKILL.md`, docs: "https://example.test/docs" };
+    const service = new GaiaService(new InMemoryGaiaRegistrySource({
+      ...documents,
+      named: { ...documents.named, buckets: { "automated-testing": [{ ...health!, links }] } },
+    }), { now: () => new Date("2026-07-16T12:00:00Z") });
+
+    const named = await service.inspect("example/health");
+    expect(named.skill).toMatchObject({ kind: "named", links: { docs: links.docs } });
+    const found = await service.search({ query: "health" });
+    expect(found.results).toMatchObject([{ id: "example/health", installable: false }]);
+    for (const result of [named, found, await service.inspect("automated-testing")]) {
+      expect(result.meta.warnings).toContain("A link of 'example/health' is left out: an address cannot be longer than 2,000 characters.");
+      expect(JSON.stringify(result)).not.toContain("a".repeat(100));
+    }
+  });
 });

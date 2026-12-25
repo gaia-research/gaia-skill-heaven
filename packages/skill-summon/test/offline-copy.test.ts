@@ -365,11 +365,19 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     expect(await savedFiles(NEWER)).toEqual(["SKILL.md", "bbbb.md"]);
   });
 
+  it("fetches into a folder of its own when several summons need the same repository at once", async () => {
+    await online();
+    const active = await session();
+    await Promise.all([ID, PART, ID].map((query) => ask({ query, active, surface: "hell" })));
+    const folders = clone.ensureCachedRepo.mock.calls.map(([folder]) => folder as string);
+    expect(new Set(folders).size).toBe(3);
+    expect(folders.every((folder) => path.dirname(folder) === active.cacheRoot)).toBe(true);
+  });
+
   it("delivers the whole skill to each of several summons at once", async () => {
     await online();
     await ask({ fetchFn: catalog({ branch: COMMIT }) });
     const active = await session();
-    await active.ensureRoots();
     const outcomes = await Promise.all(Array.from({ length: 6 }, () => ask({ active, surface: "hell", fetchFn: catalog({ branch: COMMIT }) })));
     expect(outcomes.map(({ summoned, skipped }) => [summoned[0]?.fileCount, skipped])).toEqual(outcomes.map(() => [2, []]));
     expect((await readdir(outcomes[0]!.summoned[0]!.path)).sort()).toEqual(["SKILL.md", "aaaa.md"]);
