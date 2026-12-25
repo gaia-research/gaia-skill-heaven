@@ -368,6 +368,15 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
   it("fetches into a folder of its own when several summons need the same repository at once", async () => {
     await online();
     const active = await session();
+    // Each fetch ends only when all three have begun: one that starts later finds the skill in the session.
+    const fetched = await clone.ensureCachedRepo();
+    let allBegan!: () => void;
+    const began = new Promise<void>((resolve) => (allBegan = resolve));
+    clone.ensureCachedRepo.mockReset().mockImplementation(async () => {
+      if (clone.ensureCachedRepo.mock.calls.length === 3) allBegan();
+      await began;
+      return fetched;
+    });
     await Promise.all([ID, PART, ID].map((query) => ask({ query, active, surface: "hell" })));
     const folders = clone.ensureCachedRepo.mock.calls.map(([folder]) => folder as string);
     expect(new Set(folders).size).toBe(3);
