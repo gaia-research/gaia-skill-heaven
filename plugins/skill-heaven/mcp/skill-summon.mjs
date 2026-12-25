@@ -26577,8 +26577,8 @@ async function readArborPublicationFromDisk() {
   }
   return confinedFilesSupported() ? unavailableArborPublication() : readPublication("arbor", (relativePath) => readShippedFile(join6("arbor", relativePath)));
 }
-function standInPath() {
-  return settingPassed(process.env) ? void 0 : process.env.ARBOR_PUBLICATION_PATH?.trim() || void 0;
+function standInPath(env = process.env) {
+  return settingPassed(env) ? void 0 : env.ARBOR_PUBLICATION_PATH?.trim() || void 0;
 }
 function shippedPaths2() {
   const here = dirname5(fileURLToPath5(import.meta.url));
@@ -26820,6 +26820,17 @@ async function resolveArborForIndex(resolved, options = {}) {
       identity: { context: null, problem: null, sha256: null },
       readPath: resolved.readPath === "local-tree" ? "bundled-last-resort" : resolved.readPath ?? "explicit-source"
     };
+  }
+  const pinned = standInPath(env);
+  if (pinned) {
+    const publication = await readArborPublicationDir(pinned);
+    if (publication.state !== "unavailable" || publication.problems.length > 0) {
+      return {
+        publication: { ...publication, standInFolder: pinned },
+        identity: { context: null, problem: null, sha256: null },
+        readPath: "explicit-source"
+      };
+    }
   }
   const fetchFn = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? parseTreeTimeoutMs(env);
