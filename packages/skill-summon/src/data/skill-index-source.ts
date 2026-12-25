@@ -282,6 +282,7 @@ export async function resolveIndex(
   assertNoHttpQueryOrFragment(requested);
   const expanded = expandSource(requested);
   if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
+    validatedTreeBaseUrl();
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
   const treeBaseUrl = optionalTreeBaseUrl();

@@ -66,7 +66,7 @@ describe("the address each program's summon server reads", () => {
     }
   });
 
-  it("legacy TREE_URL and TREE_NAMED_URL scrub credentials and query strings in attribution and collapse identical display URLs (#385)", () => {
+  it("legacy TREE_URL and TREE_NAMED_URL scrub credentials and query strings and compare before redaction (#385)", () => {
     const sensitive = {
       TREE_URL: "https://alice:topsecret@tree.example/a.json?token=secret-a#fragA",
       TREE_NAMED_URL: "https://bob:othersecret@tree.example/b.json?token=secret-b#fragB",
@@ -83,7 +83,7 @@ describe("the address each program's summon server reads", () => {
       expect(note).not.toContain(secret);
     }
 
-    // Same displayed URL differing only in credentials/query collapses cleanly.
+    // Distinct URLs differing only in redacted credentials/query do not collapse to "Both name".
     const sameEndpoint = {
       TREE_URL: "https://alice:pw1@tree.example/shared.json?k=1",
       TREE_NAMED_URL: "https://bob:pw2@tree.example/shared.json?k=2",
@@ -91,8 +91,9 @@ describe("the address each program's summon server reads", () => {
     const sameRes = resolveSkillSource({ env: { ...sameEndpoint, SKILL_SOURCE_SETTING: "" } });
     const sameNote = sourceNote({ ...sameEndpoint, SKILL_SOURCE_SETTING: "" }) ?? "";
     expect(sameRes.sourceUrl).toBe("https://[REDACTED]@tree.example/shared.json");
-    expect(sameRes.genericUrl).toBeUndefined();
-    expect(sameNote).toContain("Both name https://[REDACTED]@tree.example/shared.json.");
+    expect(sameRes.genericUrl).toBe("https://[REDACTED]@tree.example/shared.json");
+    expect(sameNote).not.toContain("Both name");
+    expect(sameNote).toContain("differ only in redacted parts");
     for (const secret of ["alice", "bob", "pw1", "pw2", "k=1", "k=2"]) {
       expect(sameNote).not.toContain(secret);
     }
@@ -155,6 +156,33 @@ describe("the address each program's summon server reads", () => {
     const note = sourceNote({ ...badScheme, SKILL_SOURCE_SETTING: "" }) ?? "";
     expect(note).toContain("[invalid URL]");
     for (const secret of ["alice", "secretpw", "tok1"]) expect(note).not.toContain(secret);
+
+    // Distinct URLs differing only in redacted query parts must not claim "Both name" the same URL.
+    const queryOnlyDiff = {
+      TREE_URL: "https://tree.example/shared?projection=generic&token=tokA",
+      TREE_NAMED_URL: "https://tree.example/shared?projection=named&token=tokB",
+    };
+    const queryDiffRes = resolveSkillSource({ env: { ...queryOnlyDiff, SKILL_SOURCE_SETTING: "" } });
+    const queryDiffNote = sourceNote({ ...queryOnlyDiff, SKILL_SOURCE_SETTING: "" }) ?? "";
+    expect(queryDiffRes.sourceUrl).toBe("https://tree.example/shared");
+    expect(queryDiffRes.genericUrl).toBe("https://tree.example/shared");
+    expect(queryDiffNote).not.toContain("Both name");
+    expect(queryDiffNote).toContain("differ only in redacted parts");
+    for (const secret of ["projection=generic", "projection=named", "tokA", "tokB"]) {
+      expect(queryDiffNote).not.toContain(secret);
+    }
+
+    // Identical URLs (same parsed href before redaction) still collapse cleanly to "Both name".
+    const sameWithQuery = {
+      TREE_URL: "https://tree.example/shared?projection=same&token=tokC",
+      TREE_NAMED_URL: "https://tree.example/shared?projection=same&token=tokC",
+    };
+    const sameRes = resolveSkillSource({ env: { ...sameWithQuery, SKILL_SOURCE_SETTING: "" } });
+    const sameNote = sourceNote({ ...sameWithQuery, SKILL_SOURCE_SETTING: "" }) ?? "";
+    expect(sameRes.sourceUrl).toBe("https://tree.example/shared");
+    expect(sameRes.genericUrl).toBeUndefined();
+    expect(sameNote).toContain("Both name https://tree.example/shared.");
+    expect(sameNote).not.toContain("tokC");
 
     // Noncanonical WHATWG-accepted HTTP URL without `//` must still scrub credentials and query.
     const noSlashes = {

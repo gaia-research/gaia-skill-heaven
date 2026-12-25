@@ -25144,13 +25144,13 @@ function parseLegacyHttpUrl(name, raw) {
   }
   return parsed;
 }
-function safeLegacyDisplay(raw) {
+function parseLegacyDisplay(raw) {
   try {
     const parsed = new URL(raw);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "[invalid URL]";
-    return displayUrl(parsed.href);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return { shown: "[invalid URL]" };
+    return { href: parsed.href, shown: displayUrl(parsed.href) };
   } catch {
-    return "[invalid URL]";
+    return { shown: "[invalid URL]" };
   }
 }
 function sourceNote(env = process.env) {
@@ -25159,8 +25159,10 @@ function sourceNote(env = process.env) {
   const named = configuredValue(env.TREE_NAMED_URL);
   if (!generic && !named) return void 0;
   if (generic && named) {
-    const [map, skills] = [safeLegacyDisplay(generic), safeLegacyDisplay(named)];
-    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " + (map === skills ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
+    const map = parseLegacyDisplay(generic);
+    const skills = parseLegacyDisplay(named);
+    const detail = map.href && skills.href && map.href === skills.href ? `Both name ${skills.shown}.` : map.shown === skills.shown && map.shown !== "[invalid URL]" ? `Skills are read from ${skills.shown} (TREE_NAMED_URL), the generic map from ${map.shown} (TREE_URL); the two configured URLs differ only in redacted parts.` : `Skills are read from ${skills.shown} (TREE_NAMED_URL), the generic map from ${map.shown} (TREE_URL).`;
+    return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " + detail;
   }
   const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
   return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
@@ -25221,7 +25223,7 @@ function resolveSkillSource(options = {}) {
       }),
       kind: "tree",
       sourceUrl: shownNamed,
-      ...shownGeneric === shownNamed ? {} : { genericUrl: shownGeneric },
+      ...parsedGeneric.href === parsedNamed.href ? {} : { genericUrl: shownGeneric },
       legacy: true
     };
   }
@@ -26211,6 +26213,7 @@ async function resolveIndex(options = {}) {
   assertNoHttpQueryOrFragment(requested);
   const expanded = expandSource(requested);
   if (sameTreeBaseUrl(expanded, DEFAULT_SKILL_SOURCE)) {
+    validatedTreeBaseUrl();
     return resolveDefaultTreeIndex(options, environment, DEFAULT_SKILL_SOURCE);
   }
   const treeBaseUrl = optionalTreeBaseUrl();
