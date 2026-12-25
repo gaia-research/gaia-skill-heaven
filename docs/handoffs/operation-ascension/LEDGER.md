@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 05:52 UTC · `main` = `9ed3df5` (release 0.1.13)
+Checkpoint: 2026-12-25 06:02 UTC · `main` = `014207e` (release 0.1.13 and its receipt)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -100,9 +100,9 @@ and keep every record. Acceptance on public `main` 82/82, update from 0.1.11 che
 #415: its receipt, merged. #417 (steadier codex-zero test on Windows) merged.
 
 **0.1.13 is released** (#418, `9ed3df5`, contains #416): summons work again after the session folder is gone, a lost campaign is told, Pi deletes only its own
-session folders. Acceptance on public `main` 82/82, update from 0.1.12 checked, installed launchers 18/18. #414 closed with a receipt. #420: its receipt, waits for CI.
+session folders. Acceptance on public `main` 82/82, update from 0.1.12 checked, installed launchers 18/18. #414 closed with a receipt. #420: its receipt, merged.
 
-In work for 0.1.14: `fix/419-error-schema` in `/home/user/wt/w400`: #419 (summon errors do not match the output schema, some clients hide the reason), and
+In work for 0.1.14: `fix/419-error-schema` in `/home/user/wt/w400` (at `fdf326e`, one more commit for Grok without grok-zero, then review by the usual reviewer and the release recipe): #419 (summon errors do not match the output schema, some clients hide the reason), and
 Grok and Antigravity must not take over an ended Claude Code session through an inherited `CLAUDE_CODE_SESSION_ID`. Then the final report: what is left needs a login, the owner, or the Tree.
 Next timer: 2026-12-25 09:06 UTC. Do not merge plugin changes to `main` without a version bump.
 Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
