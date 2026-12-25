@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
-import { cp, lstat, readFile, readdir } from "node:fs/promises";
+import { cp, lstat, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
+import { payloadDigest } from "./payload-cache.js";
+import { replaceFile } from "./replace-file.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
 
 export type MaterializeOutcome = {
@@ -50,6 +52,24 @@ export async function materializeSkillDir(
   const sha256 = createHash("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256 };
+}
+
+/**
+ * Move a finished copy to its place in the session. What was delivered there before does not mix with
+ * it, and stays as it is when it has the same files: another summon can have just delivered it.
+ */
+export async function putInPlace(copy: string, place: string): Promise<void> {
+  const files = await payloadDigest(copy);
+  for (let attempt = 1; ; attempt += 1) {
+    if ((await payloadDigest(place).catch(() => undefined)) === files) return;
+    try {
+      await rm(place, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+      return await replaceFile(copy, place);
+    } catch (error) {
+      // Another summon of this skill can have put its copy there since.
+      if (attempt >= 10 || !(await lstat(place).then(() => true, () => false))) throw error;
+    }
+  }
 }
 
 /**

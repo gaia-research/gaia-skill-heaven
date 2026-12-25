@@ -27,7 +27,7 @@ type CacheMetadata = PayloadIdentity & {
   key: string;
   retainedAt: string;
   bytes: number;
-  /** Of the files as they were saved. An entry of an earlier version has none until it is used again. */
+  /** Of the files as they were saved. An entry from before 0.1.10 has none, and gets none: what it lost since cannot be seen. */
   digest?: string | undefined;
   /** The branches found at this commit, and when that was last seen, newest first (#396). */
   links?: SeenLink[] | undefined;
@@ -62,8 +62,8 @@ export class PayloadCache {
   readonly #entriesRoot: string;
   /** Set when nothing vouches for what this folder holds: a project can have chosen it (#391). */
   readonly uncheckedFolder: string | undefined;
-  /** What was in each folder of saved files when it was given out. */
-  readonly #given = new Map<string, readonly string[]>();
+  /** What was in each folder of saved files when it was given out, and whether a hash showed that it was all. */
+  readonly #given = new Map<string, { digest: string; checked: boolean }>();
 
   constructor(opts: PayloadCacheOptions = {}) {
     this.root = opts.root ?? payloadCacheRoot();
@@ -92,13 +92,17 @@ export class PayloadCache {
     return this.uncheckedFolder === undefined ? undefined : this.#read(identity);
   }
 
+  /** Whether saved files given out had a hash from when they were saved. Without one nothing shows whether some are gone. */
+  wasChecked(saved: string): boolean {
+    return this.#given.get(saved)?.checked === true;
+  }
+
   /**
-   * Whether a copy has every file that the saved ones had when they were given out. Another server can
-   * remove them while they are copied, and a copy of what was left looks like a small skill.
+   * Whether a copy has the files that the saved ones had when they were given out, and no others.
+   * Another server can change them while they are copied, and a copy of what was left looks like a small skill.
    */
   async copiedWhole(saved: string, copy: string): Promise<boolean> {
-    const files = new Set(await payloadFiles(copy));
-    return (this.#given.get(saved) ?? []).every((file) => files.has(file));
+    return this.#given.get(saved)?.digest === (await payloadDigest(copy));
   }
 
   /**
@@ -113,13 +117,12 @@ export class PayloadCache {
       { branch, at: new Date().toISOString() },
       ...seenLinks(metadata).filter((link) => link.branch !== branch),
     ].slice(0, MAX_LINKS);
-    const digest = metadata.digest ?? (await payloadDigest(path.join(entryRoot, PAYLOAD_DIR)));
     // Not in the entry: another server can be reading that, and would find the file and then miss it.
     const temporaryRoot = this.#temporaryRoot();
     try {
       await mkdir(temporaryRoot, { recursive: true });
       const temporary = path.join(temporaryRoot, METADATA_FILE);
-      await writeFile(temporary, JSON.stringify({ ...metadata, digest, links }, null, 2), "utf8");
+      await writeFile(temporary, JSON.stringify({ ...metadata, links }, null, 2), "utf8");
       await replaceFile(temporary, path.join(entryRoot, METADATA_FILE));
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
@@ -156,11 +159,11 @@ export class PayloadCache {
       if (metadata.key !== cacheKey(identity)) return undefined;
       if (!(await stat(path.join(payload, "SKILL.md"))).isFile())
         return undefined;
-      const files = await payloadFiles(payload);
-      if (metadata.digest !== undefined && metadata.digest !== digestOf(files)) {
+      const digest = await payloadDigest(payload);
+      if (metadata.digest !== undefined && metadata.digest !== digest) {
         throw new Error("The saved files were changed.");
       }
-      this.#given.set(payload, files);
+      this.#given.set(payload, { digest, checked: metadata.digest !== undefined });
       const now = new Date();
       await utimes(entryRoot, now, now);
       return payload;
@@ -183,7 +186,7 @@ export class PayloadCache {
     const digest = await payloadDigest(sourceDir);
     // Files that are there and differ from these, just fetched from that commit, are replaced.
     const saved = await this.#read(identity);
-    if (saved !== undefined && (await payloadDigest(saved)) === digest) {
+    if (saved !== undefined && this.wasChecked(saved) && this.#given.get(saved)?.digest === digest) {
       await this.prune();
       return true;
     }
@@ -337,13 +340,9 @@ function seenLinks(metadata: CacheMetadata): SeenLink[] {
 }
 
 /** One hash over every file's place and bytes. */
-async function payloadDigest(root: string): Promise<string> {
-  return digestOf(await payloadFiles(root));
-}
-
-function digestOf(files: readonly string[]): string {
+export async function payloadDigest(root: string): Promise<string> {
   const hash = createHash("sha256");
-  for (const file of files) hash.update(`${file}\n`);
+  for (const file of await payloadFiles(root)) hash.update(`${file}\n`);
   return hash.digest("hex");
 }
 

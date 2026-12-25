@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { materializeSkillDir } from "../src/summon/materialize.js";
+import { materializeSkillDir, putInPlace } from "../src/summon/materialize.js";
 
 const cleanupRoots: string[] = [];
 
@@ -33,6 +33,38 @@ async function canSymlink(parent: string): Promise<boolean> {
     return false;
   }
 }
+
+describe("putInPlace", () => {
+  async function copy(parent: string, name: string, content: string): Promise<string> {
+    const dir = path.join(parent, name);
+    await mkdir(dir);
+    await writeFile(path.join(dir, "SKILL.md"), content);
+    await writeFile(path.join(dir, `${content}.md`), "");
+    return dir;
+  }
+
+  it("leaves the same files as they are, and lets no others stay", async () => {
+    const parent = await temporaryParent();
+    const place = path.join(parent, "place");
+    await putInPlace(await copy(parent, "first", "one"), place);
+    const { ino } = await stat(place, { bigint: true });
+    await putInPlace(await copy(parent, "second", "one"), place);
+    expect((await stat(place, { bigint: true })).ino).toBe(ino);
+    await putInPlace(await copy(parent, "third", "two"), place);
+    expect((await readdir(place)).sort()).toEqual(["SKILL.md", "two.md"]);
+  });
+
+  it("leaves one whole copy when several come at once", async () => {
+    const parent = await temporaryParent();
+    const place = path.join(parent, "place");
+    for (let round = 0; round < 20; round += 1) {
+      const copies = await Promise.all(["one", "two", "three", "four"].map((name) => copy(parent, `${round}-${name}`, name)));
+      await Promise.all(copies.map((from) => putInPlace(from, place)));
+      const content = await readFile(path.join(place, "SKILL.md"), "utf8");
+      expect((await readdir(place)).sort()).toEqual(["SKILL.md", `${content}.md`]);
+    }
+  });
+});
 
 describe("materializeSkillDir", () => {
   it("copies a plain skill directory and hashes its SKILL.md", async () => {

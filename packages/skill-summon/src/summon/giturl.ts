@@ -19,7 +19,8 @@ const TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
 const REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
 
 /** No link needs more, and a longer one takes long to check and helps nobody in a message. */
-const LINK_LIMIT = 2000;
+export const LINK_LIMIT = 2000;
+export const LINK_TOO_LONG = "an address cannot be longer than 2,000 characters";
 
 /**
  * Parse a GitHub URL into { repoUrl, branch, subpath }.
@@ -34,7 +35,7 @@ const LINK_LIMIT = 2000;
  *   null, subpath: "" }.
  */
 export function parseGithubUrl(url: string): ParsedGithubUrl {
-  if (url.length > LINK_LIMIT) throw new Error("an address cannot be longer than 2,000 characters");
+  if (url.length > LINK_LIMIT) throw new Error(LINK_TOO_LONG);
   // Stripped with a loop rather than `/\/+$/`: that regex backtracks
   // quadratically on a string of many `/` that does not end the match.
   let trimmed = url;

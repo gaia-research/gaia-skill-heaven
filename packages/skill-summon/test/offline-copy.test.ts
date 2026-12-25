@@ -1,6 +1,6 @@
 // #396, SPEC 3.3: "once a skill is summoned, that summon persists locally", also when its link
 // points to a branch and the network is gone. git itself is in clone.test.ts; here it is stood in.
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -257,6 +257,29 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     expect(reason).not.toContain("a".repeat(100));
   });
 
+  it("a preview does not offer a skill whose link is too long, says why, and prints no long address", async () => {
+    await online();
+    const fetchFn = catalog({ links: { "release-notes": `https://example.test/${"a".repeat(3000)}` } });
+    const why = `Skill '${ID}' has a source link that cannot be used: an address cannot be longer than 2,000 characters`;
+    const preview = await ask({ fetchFn, preview: true });
+    expect(preview.previewed.map((skill) => skill.id)).not.toContain(ID);
+    expect(preview.skipped).toEqual([{ id: ID, name: "release-notes", reason: why }]);
+    // The same reason as from the summon itself, and no offer from another search either.
+    expect((await ask({ fetchFn })).skipped).toEqual(preview.skipped);
+    const search = { query: "acme skill", preview: true } as const;
+    const offers = ({ previewed, alternatives }: Awaited<ReturnType<typeof ask>>) => [...previewed, ...alternatives].map((skill) => skill.id);
+    expect(offers(await ask(search))).toContain(ID);
+    const other = await ask({ ...search, fetchFn });
+    expect(offers(other)).toContain(PART);
+    expect(offers(other)).not.toContain(ID);
+    expect(JSON.stringify([preview, other])).not.toContain("a".repeat(100));
+
+    for (const source of ["https://example.test/", "git@example.test:", "/folder/"]) {
+      const error = await ask({ source: source + "a".repeat(3000) }).catch((reason: Error) => reason);
+      expect((error as Error).message).toBe("Could not resolve source: an address cannot be longer than 2,000 characters.");
+    }
+  });
+
   it("asks every ssh host for itself, also after another one did not answer", async () => {
     const root = await tempDir();
     await writeFile(path.join(root, "SKILL.md"), "---\nname: any\ndescription: Fixture.\n---\n");
@@ -284,6 +307,18 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
     }
   }
 
+  async function savedEntries(): Promise<string[]> {
+    const entries = path.join(payloadCacheRoot(), "entries");
+    return (await readdir(entries)).map((name) => path.join(entries, name));
+  }
+  async function savedEntry(commit = COMMIT): Promise<string> {
+    for (const entry of await savedEntries()) {
+      if (JSON.parse(await readFile(path.join(entry, "metadata.json"), "utf8")).commit === commit) return entry;
+    }
+    throw new Error("no such entry");
+  }
+  const savedFiles = async (commit?: string) => (await readdir(path.join(await savedEntry(commit), "payload"))).sort();
+
   /** The summon has asked the server: what it looks up from now on is what it uses. */
   const askedAlready = () => clone.resolveRemoteCommit.mock.calls.length > 0;
 
@@ -304,6 +339,107 @@ describe("a skill with a branch link, summoned before, with no network (#396)", 
       expect(outcome.summoned).toEqual([]);
       expect(outcome.skipped[0]!.reason).toBe(`The saved files of '${ID}' were changed or removed while they were copied.`);
     });
+  });
+
+  it("neither delivers nor saves a file that was only added to the saved ones", async () => {
+    await online();
+    await ask();
+    await online();
+    const active = await session();
+    await whenGivenOut((saved) => writeFile(path.join(saved, "added.md"), "added"), async () => {
+      const [skill] = (await ask({ surface: "hell", active })).summoned;
+      expect(skill).toMatchObject({ id: ID, cacheSource: "remote", fileCount: 2 });
+      expect((await readdir(skill!.path)).sort()).toEqual(["SKILL.md", "aaaa.md"]);
+    });
+    expect(await savedFiles()).toEqual(["SKILL.md", "aaaa.md"]);
+    expect(await readdir(active.cacheRoot)).toEqual([]);
+  });
+
+  it("does not mix a skill with the files that another link of it put in the session", async () => {
+    const active = await session();
+    await online();
+    await ask({ active });
+    await online(NEWER);
+    const [skill] = (await ask({ active, fetchFn: catalog({ branch: "next" }) })).summoned;
+    expect((await readdir(skill!.path)).sort()).toEqual(["SKILL.md", "bbbb.md"]);
+    expect(await savedFiles(NEWER)).toEqual(["SKILL.md", "bbbb.md"]);
+  });
+
+  it("delivers the whole skill to each of several summons at once", async () => {
+    await online();
+    await ask({ fetchFn: catalog({ branch: COMMIT }) });
+    const active = await session();
+    await active.ensureRoots();
+    const outcomes = await Promise.all(Array.from({ length: 6 }, () => ask({ active, surface: "hell", fetchFn: catalog({ branch: COMMIT }) })));
+    expect(outcomes.map(({ summoned, skipped }) => [summoned[0]?.fileCount, skipped])).toEqual(outcomes.map(() => [2, []]));
+    expect((await readdir(outcomes[0]!.summoned[0]!.path)).sort()).toEqual(["SKILL.md", "aaaa.md"]);
+    expect(await readdir(active.skillsRoot)).toEqual(["acme__release-notes"]);
+  });
+
+  it.each([true, false])("gives the skill or the true reason when the saved files go while they are copied (online: %s)", async (connected) => {
+    const fetchFn = catalog({ branch: COMMIT });
+    const seen: string[] = [];
+    for (let round = 0; round < 40 && seen.filter((result) => result !== "payload").length < 8; round += 1) {
+      await online();
+      const { path: repoPath } = await clone.ensureCachedRepo();
+      await Promise.all(Array.from({ length: 100 }, (_, n) => writeFile(path.join(repoPath, "release-notes", `part-${n}.md`), "")));
+      await ask({ fetchFn });
+      if (!connected) {
+        offline();
+        clone.resolveRemoteCommit.mockResolvedValue(COMMIT);
+      }
+      let removed: Promise<void> | undefined;
+      await whenGivenOut(async (saved) => {
+        removed ??= new Promise((resolve) => setTimeout(resolve, round % 10)).then(async () => {
+          // SKILL.md stays longest: then nothing else shows that files are gone.
+          for (const name of (await readdir(saved).catch(() => [])).reverse()) await rm(path.join(saved, name), { force: true });
+        });
+      }, async () => {
+        const { summoned, skipped } = await ask({ fetchFn });
+        await removed;
+        for (const skill of summoned) expect(skill.fileCount).toBe(102);
+        seen.push(skipped[0]?.reason ?? summoned[0]!.cacheSource);
+      });
+    }
+    const gone = `The saved files of '${ID}' were changed or removed while they were copied. Could not clone https://github.com/acme/skills.git: Pinned commit ${COMMIT} could not be fetched: no network`;
+    expect(seen.filter((result) => !["payload", connected ? "remote" : gone].includes(result))).toEqual([]);
+    expect(seen).toContain(connected ? "remote" : gone);
+  }, 120_000);
+
+  it("fetches files saved before 0.1.10 again, and uses them as they are when that fails", async () => {
+    const older = async () => {
+      const entry = await savedEntry();
+      const { digest: _digest, ...metadata } = JSON.parse(await readFile(path.join(entry, "metadata.json"), "utf8"));
+      await writeFile(path.join(entry, "metadata.json"), JSON.stringify(metadata));
+      await rm(path.join(entry, "payload", "aaaa.md"));
+    };
+    const fetchFn = catalog({ branch: COMMIT });
+    await online();
+    await ask({ fetchFn });
+    await older();
+    offline();
+    clone.resolveRemoteCommit.mockResolvedValue(COMMIT);
+    expect((await ask({ fetchFn })).summoned).toMatchObject([{ cacheSource: "payload", cache: "warm", fileCount: 1 }]);
+    expect(await savedFiles()).toEqual(["SKILL.md"]);
+    await online();
+    expect((await ask({ fetchFn })).summoned).toMatchObject([{ cacheSource: "remote", fileCount: 2 }]);
+    expect((await ask({ fetchFn })).summoned).toMatchObject([{ cacheSource: "payload", fileCount: 2 }]);
+    expect(await savedFiles()).toEqual(["SKILL.md", "aaaa.md"]);
+  });
+
+  it("waits once for a server that gives no answer about files saved before 0.1.10", async () => {
+    const fetchFn = catalog({ branch: COMMIT });
+    await online();
+    await ask({ query: SUITE, fetchFn });
+    for (const entry of await savedEntries()) {
+      const { digest: _digest, ...metadata } = JSON.parse(await readFile(path.join(entry, "metadata.json"), "utf8"));
+      await writeFile(path.join(entry, "metadata.json"), JSON.stringify(metadata));
+    }
+    offline();
+    clone.resolveRemoteCommit.mockResolvedValue(COMMIT);
+    clone.ensureCachedRepo.mockReset().mockRejectedValue(new Error("no answer", { cause: { killed: true } }));
+    expect((await ask({ query: SUITE, fetchFn })).summoned).toHaveLength(3);
+    expect(clone.ensureCachedRepo).toHaveBeenCalledTimes(1);
   });
 
   it.each([undefined, "hell", "any"] as const)("says that a saved copy is gone when it vanishes, and offers none (surface %s)", async (surface) => {

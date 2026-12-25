@@ -449,7 +449,8 @@ can also still ask, unless git's `http.sslCertPasswordProtected` is set.
 A skill link that needs an extra git helper program (such as `name::address`) is refused, unless you
 allowed that helper with `git config --global protocol.<name>.allow always`. The same goes for a link
 that one of your own `insteadOf` rules turns into a folder or a helper's address, if the rule's prefix
-looks like a scheme (`work://`): a folder needs `protocol.file.allow` set to `always`, a helper its own.
+is a scheme git does not know itself (`work://`): a folder needs `protocol.file.allow` set to `always`,
+a helper its own.
 
 ## Install and client delivery
 
