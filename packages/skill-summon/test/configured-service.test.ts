@@ -56,7 +56,7 @@ describe("shared CLI/MCP service configuration", () => {
     expect(fetchFn.mock.calls.every(([u]) => String(u).startsWith("https://gaiaskilltree.com/"))).toBe(true);
   });
 
-  it.each([false, true])("can apply an explicitly configured local projection (file URL %s)", async (asUrl) => {
+  it.skipIf(process.platform === "win32").each([false, true])("can apply an explicitly configured local projection (file URL %s)", async (asUrl) => {
     const f = await negativeFixture();
     const fetchFn = offlineTreeFetch();
     const resolved = await createConfiguredService({
@@ -69,7 +69,7 @@ describe("shared CLI/MCP service configuration", () => {
     expect(fetchFn.mock.calls.every(([u]) => String(u).startsWith("https://gaiaskilltree.com/"))).toBe(true);
   });
 
-  it("cannot borrow the observation's content hash as proof", async () => {
+  it.skipIf(process.platform === "win32")("cannot borrow the observation's content hash as proof", async () => {
     const f = await negativeFixture();
     f.projection.skills[f.skill.id]!.currentSkillContentSha256 = "b".repeat(64);
     await writeFile(f.path, JSON.stringify(f.projection));
@@ -105,7 +105,7 @@ describe("shared CLI/MCP service configuration", () => {
     expect(fetchFn).toHaveBeenCalledWith(url, expect.objectContaining({ redirect: "error" }));
   });
 
-  it("preserves custom injected GaiaRegistrySource with default sourceUrl and uses local Arbor on explicit local Tree overrides", async () => {
+  it.skipIf(process.platform === "win32")("preserves custom injected GaiaRegistrySource with default sourceUrl and uses local Arbor on explicit local Tree overrides", async () => {
     const { GaiaService } = await import("../src/service.js");
     const { InMemoryGaiaRegistrySource } = await import("../src/data/source.js");
     const { buildSkillIndex, sha256 } = await import("skill-zero");

@@ -22,7 +22,7 @@ Skill Heaven works exactly the same without it.
 
 Selecting a rung (`/skill-heaven:skill-heaven low`, `/skill-heaven:skill-hell high`, `/skill-heaven:skill-ultra`, `/skill-heaven:skill-zero`) changes the
 bracketed reading in the status entry. That reading is a preference you expressed and the console
-saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`; a running campaign shows its direction and progress. The compact status entry shows only `[ULTRA]` and the skill count when no campaign runs — *no campaign reported* is disclosed in inspected Scope and shared summaries, never an invented working controller.
+saw; Skill Heaven does not enforce it. `/skill-ultra` reads `[ULTRA]`. The console does not read a campaign's status yet, so the compact status entry shows only `[ULTRA]` and the skill count, and inspected Scope and shared summaries say *no campaign reported* even while one runs. The `claude-zero` statusline and the `resume|compact` hook do show a running campaign's direction.
 
 ## Install
 
@@ -32,6 +32,11 @@ Add the marketplace once, then install:
 /plugin marketplace add gaia-research/gaia-skill-heaven
 /plugin install skill-heaven-console@gaia-skill-heaven
 ```
+
+If the marketplace was added before the console was listed, the install answers
+`Plugin "skill-heaven-console" not found in marketplace "gaia-skill-heaven"`: Claude Code is reading
+its older copy of the listing. Run `/plugin marketplace update gaia-skill-heaven` (from a shell:
+`claude plugin marketplace update gaia-skill-heaven`), then install again.
 
 It needs the `skill-heaven` plugin (or the `claude-zero` launcher) to have anything to observe; without
 a summon tool the pane says `summon tool: not connected`.
@@ -112,9 +117,9 @@ with `--plugin-dir` and a session-only `--settings` that supplied a user `status
   `prompt.submit.text` is the raw typed text (`/skill-heaven:skill-hell high`), not the expanded
   body. A subagent's hand-back arrives as `prompt.submit` with `origin.kind: "peer"`; the console
   ignores it.
-- **Bare spellings are refused:** `/skill-zero` or `/skill-hell high` resolves to the plugin's
-  portable skill and the host says it "can only be invoked by Claude". Every console pre-fill uses
-  `/skill-heaven:<surface>`.
+- **Bare spellings reach another copy:** `/skill-zero` or `/skill-hell high` resolves to the plugin's
+  portable skill, which 2.1.294 refused to run and which, since #366, runs without reporting the
+  stored cut. Every console pre-fill uses `/skill-heaven:<surface>`.
 - **Observe-only:** across the sessions, `~/.claude/settings.json`, `settings.local.json` and
   `installed_plugins.json` were byte-identical. `claude plugin validate` resolves the console's calls
   to `$.state`, `$.ui.*`, `$.prompt.fill`, `$.tool.list`/`call` (the `/lens` preview) and

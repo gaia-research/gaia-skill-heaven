@@ -105,7 +105,7 @@ describe("door MCP admission (#143)", () => {
         type: "stdio" as const,
         command: "node",
         args: ["/opt/door/mcp/skill-summon.mjs"],
-        env: { SKILL_SOURCE: "https://gaiaskilltree.com" },
+        env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com" },
       },
     },
   };
@@ -140,7 +140,7 @@ describe("door MCP admission (#143)", () => {
     expect(server.type).toBe("stdio");
     expect(server.command).toBe("node");
     expect(server.args).toEqual(["/opt/door/mcp/skill-summon.mjs"]);
-    expect(server.env).toEqual({ SKILL_SOURCE: "https://gaiaskilltree.com" });
+    expect(server.env).toEqual({ SKILL_SOURCE_SETTING: "https://gaiaskilltree.com" });
     // Nothing in the file can need session substitution — only its PATH does.
     expect(op.contents).not.toContain("$SESSION");
     expect(op.contents).not.toMatch(/\$\{/);
@@ -209,7 +209,7 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "${user_config.skill_url}" },
+              env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
             },
           },
         },
@@ -242,7 +242,7 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: 42 },
+              env: { SKILL_SOURCE_SETTING: 42 },
             },
           },
         },
@@ -256,11 +256,11 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "https://gaiaskilltree.com", NODE_OPTIONS: "--require /tmp/evil.js" },
+              env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com", NODE_OPTIONS: "--require /tmp/evil.js" },
             },
           },
         },
-        /may carry only SKILL_SOURCE/,
+        /may carry only SKILL_SOURCE_SETTING/,
       ],
       [
         "a zero cut outside all | temporary (#123)",
@@ -270,7 +270,7 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "https://gaiaskilltree.com", SKILL_HEAVEN_ZERO_CUTS: "--require /tmp/evil.js" },
+              env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com", SKILL_HEAVEN_ZERO_CUTS_SETTING: "--require /tmp/evil.js" },
             },
           },
         },
@@ -644,10 +644,10 @@ describe("cli level lane", () => {
   // so --level answers with a redirect to the command that arms it.
   it("routes every summon-line rung to the command that arms it, never as a gate", () => {
     for (const [level, arm] of [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "start claude-zero, then select it in-session with /skill-heaven:skill-hell high"],
+      ["xhigh", "start claude-zero, then select it in-session with /skill-heaven:skill-hell xhigh"],
+      ["max", "start claude-zero, then select it in-session with /skill-heaven:skill-hell max"],
+      ["ultra", "start claude-zero, then select it in-session with /skill-heaven:skill-ultra"],
     ] as const) {
       expect(() => parseArgs(["--level", level])).toThrow(/live summon rung, not a boot posture/i);
       try {

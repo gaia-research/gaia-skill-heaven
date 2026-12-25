@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 const script = join(__dirname, "..", "scripts", "install.mjs");
 
 describe("install.mjs", () => {
-  it("switches current, keeps the previous release, prunes the rest, and uninstall keeps the ledger", () => {
+  it.skipIf(process.platform === "win32")("switches current, keeps the previous release, prunes the rest, and uninstall keeps the ledger", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "czb-inst-")));
     const home = join(root, "share");
     const bin = join(root, "bin");

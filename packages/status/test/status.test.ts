@@ -538,6 +538,13 @@ describe("harness table (CONTROL-PLANE §5.4)", () => {
     expect(agy.firstRun).toMatch(/^\/skill-heaven:summon /);
   });
 
+  it("Codex's first run and report use the $ mention; 0.179.0 refuses a leading slash (#360)", () => {
+    const codex = HARNESS_PATHS.find((h) => h.id === "codex")!;
+    expect(codex.firstRun).toMatch(/^\$skill-heaven:summon /);
+    expect(codex.console.command).toBe("$skill-heaven-console:heaven");
+    expect(api.commandForRung("high", codex.console)).toBe("$skill-heaven:skill-hell high");
+  });
+
   it("Claude's first run is the qualified spelling 2.1.294 accepts (#187)", () => {
     expect(HARNESS_PATHS.find((h) => h.id === "claude")!.firstRun).toMatch(/^\/skill-heaven:summon /);
   });

@@ -1,0 +1,5 @@
+# Check out with LF everywhere (#41). Digest-pinned data, frontmatter and
+# generated bundles are compared byte for byte, and Git for Windows would
+# otherwise rewrite them to CRLF (core.autocrlf), including in the clone that
+# `claude plugin marketplace add` makes.
+* text=auto eol=lf

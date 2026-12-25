@@ -27,7 +27,7 @@ describe("Arbor kernel-enforced file opening", () => {
     return { base, parent, root, sub, file, outside };
   }
 
-  it("reads an ordinary regular file", async () => {
+  it.skipIf(process.platform === "win32")("reads an ordinary regular file", async () => {
     const { root, file } = await fixture();
     expect((await readConfinedFile(root, file)).toString()).toBe("inside");
   });

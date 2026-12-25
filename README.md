@@ -74,11 +74,18 @@ The clients pinned in the compatibility probe use these registration commands:
 /plugin install skill-heaven@gaia-skill-heaven
 ```
 
-Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. There is no second engine or sibling repository.
+Run `/reload` in a Pi session that was already open; other clients pick up the plugin in a new session. Then `/summon`, `/skill-zero`, `/skill-heaven`, `/skill-hell`, and `/skill-ultra` are available. Type them as `/skill-heaven:summon` in Claude Code, Antigravity and Hermes, and as `$skill-heaven:summon` in Codex. There is no second engine or sibling repository.
 
 #### Optional — the console for Claude Code (preview)
 
 ```text
+/plugin install skill-heaven-console@gaia-skill-heaven
+```
+
+If that answers `Plugin "skill-heaven-console" not found in marketplace "gaia-skill-heaven"`, you added the marketplace before the console was listed and Claude Code is still reading its older copy. Refresh the marketplace (`claude plugin marketplace update gaia-skill-heaven` from a shell), then install again:
+
+```text
+/plugin marketplace update gaia-skill-heaven
 /plugin install skill-heaven-console@gaia-skill-heaven
 ```
 
@@ -140,14 +147,22 @@ Nothing you summon is installed, and nothing is left behind when the session end
 
 ### One Skill URL
 
-The plugin reads one `skill_url` (`SKILL_SOURCE` outside Claude settings):
+The plugin reads skills from one address. Where you set it:
+
+| Program | Set |
+|---|---|
+| Claude Code, also when started with `claude-zero --level med` | `skill_url` in the plugin's settings |
+| `claude-zero`, Grok, Codex, Pi | `SKILL_SOURCE` in your shell |
+| Hermes, Antigravity | nothing yet: they always use `https://gaiaskilltree.com` |
+
+The address can be:
 
 - A Skill Tree website root such as `https://gaiaskilltree.com` derives its generic and named projections.
 - A GitHub repository such as `https://github.com/mattpocock/skills` is a flat fleet: directories containing `SKILL.md` become relevance-routed summon candidates, with no generic map required.
 
 Fleet invocation follows Matt Pocock's convention. `disable-model-invocation: true` marks a human-led **Skill Heaven** skill that requires explicit authorization. A fleet skill without that flag is model-led **Skill Hell** and may be reached automatically. Manual `/summon` is explicit and may reach either; materialization remains atomic and session-only.
 
-The old `TREE_URL` + `TREE_NAMED_URL` pair remains a deprecated migration fallback. Configure one Skill URL for new installs.
+The old `TREE_URL` + `TREE_NAMED_URL` pair remains a deprecated migration fallback in Grok, Codex and Pi. Configure one Skill URL for new installs.
 
 With the launchers, from your shell:
 
@@ -217,12 +232,17 @@ Pick how clean you want the *launch* to be with `--level`:
 | `low` | Clean, then only the skills you name with `--skill` |
 | `med` · `native` | Your normal, untouched harness |
 
-The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra` once the session is running.
+The upper rungs (`high` · `xhigh` · `max` · `ultra`) aren't boot settings — you select them in-session with `/skill-hell` or `/skill-ultra`. Claude Code, Antigravity and Hermes need the prefix (`/skill-heaven:skill-hell`) and Codex a mention (`$skill-heaven:skill-hell`). `claude-zero`, `codex-zero`, `grok-zero` and `agy-zero --isolate-home` add them at `zero`, together with `/summon`; `pi-zero` adds `/skill-hell`. For anything else, and for Hermes, install the plugin and start the harness itself. `--level <rung>` tells you which applies.
 
 ```bash
 # start clean, then admit exactly one skill
 claude-zero --level low --skill ./skills/my-skill
 ```
+
+The folder is copied for the session. Links in it are copied as real files, so changes made in the
+session stay in the copy. A folder of more than 200 MB, counted with what its links point to and
+with at least 4 KB for every file and folder, stops the launch with an error.
+`pi-zero` reads the folder in place instead.
 
 Two things worth knowing:
 

@@ -11,11 +11,12 @@ import {
   type GateRequestPath,
 } from "../ultra/gate.js";
 import { askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
-import { appendUltra, appendUltraUnlocked, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
-import { registerCampaignTool } from "../ultra/tool.js";
+import { appendUltra, appendUltraUnlocked, campaignRecordIsGone, campaignWasOpen, forgetCampaign, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
+import { registerCampaignTool, type InSession } from "../ultra/tool.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
-import type { CallToolResult, ContentBlock } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, ContentBlock, RequestId } from "@modelcontextprotocol/sdk/types.js";
 import {
+  CancelledNotificationSchema,
   ErrorCode,
   McpError,
   ListResourceTemplatesRequestSchema,
@@ -27,7 +28,7 @@ import { z } from "zod";
 
 import type { GaiaService } from "../service.js";
 import type { NamedSkill } from "../domain/types.js";
-import { resolveSession, type SummonSession } from "../summon/session.js";
+import { lostNamedSession, openSession, resolveSession, type OfflineCopy, type SummonSession } from "../summon/session.js";
 import {
   DEFAULT_LIMIT,
   summon,
@@ -35,6 +36,7 @@ import {
   type SummonGateCheckResult,
   type SummonOutcome,
 } from "../summon/summon.js";
+import { watchFolder } from "../summon/watch-folder.js";
 import { VERSION } from "../version.js";
 import {
   buildInternalEntries,
@@ -62,7 +64,7 @@ export type CreateSkillSummonMcpServerOptions = {
    * The configured zero cut (#123). `all` means no skill is used: every route
    * that would put a skill into a session refuses and the listings are empty.
    * Defaults to `temporary`, which changes nothing here. The bin resolves it
-   * from SKILL_HEAVEN_ZERO_CUTS; see ../zero-cut.ts.
+   * from the environment; see ../zero-cut.ts.
    */
   zeroCut?: ZeroCut;
   /**
@@ -76,6 +78,8 @@ export type CreateSkillSummonMcpServerOptions = {
   resolveSummonRequestPath?: SummonRequestProvenanceResolver | undefined;
   /** Optional out-of-band elicitation client for explicit user confirmation. */
   elicit?: ElicitationClient | undefined;
+  /** Told why a summon read another source than the configured one, for the host's log (#391). */
+  onSourceNote?: ((note: string) => void) | undefined;
 };
 
 const SKILL_LIST_PAGE_SIZE = 64;
@@ -109,10 +113,14 @@ const summonAnnotations = {
  * plus human-readable content. Retrieval margins remain diagnostics, never
  * behavioral events or authority for an Ultra transition.
  */
-const summonOutputSchema = z.object({
+export const summonOutputSchema = z.object({
   query: z.string(),
   surface: z.enum(["any", "heaven", "hell"]),
   source: z.string(),
+  sourceNote: z.string().optional(),
+  sessionNote: z.string().optional(),
+  /** The folder that this server made for a session in place of one that was gone. Never one that it took over. */
+  sessionReplacement: z.string().optional(),
   summoned: z.array(z.unknown()),
   previewed: z.array(z.unknown()),
   noMatch: z.unknown().nullable(),
@@ -138,10 +146,12 @@ const summonOutputSchema = z.object({
     stale: z.boolean(),
     indexOrigin: z.enum(["committed", "fetched"]),
     source: z.string(),
+    genericSource: z.string().optional(),
     readPath: z
       .enum([
         "live-http",
         "local-tree",
+        "local-index",
         "persisted-cache",
         "bundled-last-resort",
         "explicit-source",
@@ -151,6 +161,8 @@ const summonOutputSchema = z.object({
     canonicalTree: z.boolean().optional(),
     sourceRevision: z.string().optional(),
     cachedAt: z.string().optional(),
+    unreadFolder: z.string().optional(),
+    catalogNotSavedOn: z.string().optional(),
     installability: z
       .object({
         status: z.enum(["not-configured", "applied", "not-applicable", "unavailable"]),
@@ -177,6 +189,8 @@ const summonOutputSchema = z.object({
   arbor: z.object({
     publicationState: z.enum(["loaded", "unavailable", "unreadable"]),
     provenance: z.unknown().nullable(),
+    // Set when the records are a local folder's own, not the Tree's (#391).
+    localFolder: z.string().optional(),
     contracts: z.record(z.string(), z.string()),
     subjectsPublished: z.number(),
     edgesPublished: z.number(),
@@ -255,6 +269,7 @@ export function createSkillSummonMcpServer({
   enableCampaignTool = true,
   resolveSummonRequestPath,
   elicit: configuredElicit,
+  onSourceNote,
 }: CreateSkillSummonMcpServerOptions): McpServer {
   const cutsAll = zeroCut === "all";
   const server = new McpServer(
@@ -286,11 +301,159 @@ export function createSkillSummonMcpServer({
   });
   registerSkillsSurface();
 
-  let sessionPromise: Promise<SummonSession> | undefined;
-  function getSession(): Promise<SummonSession> {
-    sessionPromise ??= resolveSession().then(({ session }) => session);
-    return sessionPromise;
+  type OpenSession = { session: SummonSession; /** This server made its folder. */ created: boolean; isGone: () => boolean };
+  let sessionPromise: Promise<OpenSession> | undefined;
+  /** What was lost since the start, and the part that the agent still has to be told (#414). */
+  const losses: Loss[] = [];
+  const untold = new Set<Loss>();
+  /** Those that a late cancel cannot bring back: it did so once, or the person approved a new campaign since. */
+  const closed = new Set<Loss>();
+  const lose = (loss: Loss) => {
+    losses.push(loss);
+    untold.add(loss);
+  };
+
+  /** Calls that run, and those whose reply settled losses. */
+  const calls = new Map<RequestId, { cancelled: boolean; settled: Loss[] }>();
+  // The SDK ignores a cancel that comes after the reply. But the client can have dropped that reply, so what it said
+  // is told once more. Only once: some clients send such a cancel long after they read the reply.
+  const connect = server.connect.bind(server);
+  server.connect = (transport) => {
+    const before = transport.onmessage;
+    transport.onmessage = (message, extra) => {
+      const cancel = CancelledNotificationSchema.safeParse(message);
+      const call = cancel.data?.params.requestId === undefined ? undefined : calls.get(cancel.data.params.requestId);
+      if (call !== undefined) {
+        call.cancelled = true;
+        for (const loss of call.settled) {
+          if (!closed.has(loss)) untold.add(loss);
+          closed.add(loss);
+        }
+      }
+      before?.(message, extra);
+    };
+    return connect(transport);
+  };
+
+  async function startSession(): Promise<OpenSession> {
+    let isGone: (() => boolean) | undefined;
+    const onFolder = (root: string) => {
+      isGone = watchFolder(root);
+    };
+    // Grok passes on the id of the Claude Code conversation from whose shell it was started, and reads the server from
+    // the same `.mcp.json` as Claude Code, so only the name tells them apart. It is known since `initialize`, and no
+    // session is looked for before the first call that needs one.
+    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-") ? null : undefined;
+    // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
+    if (losses.some((loss) => loss.what === "folder")) {
+      const session = await openSession({ onFolder, harnessSessionId }).finally(() => isGone?.());
+      return { session, created: true, isGone: isGone! };
+    }
+    const reason = await lostNamedSession();
+    const { session } = await resolveSession({ onFolder, harnessSessionId, ignoreNamed: reason !== undefined }).finally(() => isGone?.());
+    if (reason !== undefined) lose({ what: "named", where: reason, campaign: false });
+    return { session, created: isGone !== undefined, isGone: isGone ?? watchFolder(session.root) };
   }
+
+  /** Notes, once, that the folder of the session or the record of its open campaign is gone. */
+  async function noticeLoss({ session: { root }, isGone }: OpenSession): Promise<boolean> {
+    const recordIsGone = await campaignRecordIsGone(root);
+    const folderIsGone = isGone();
+    if (folderIsGone && !losses.some((loss) => loss.what === "folder" && loss.where === root)) {
+      lose({ what: "folder", where: root, campaign: campaignWasOpen(root) });
+      forgetCampaign(root);
+    } else if (!folderIsGone && recordIsGone && campaignWasOpen(root)) {
+      lose({ what: "record", where: root, campaign: true });
+      forgetCampaign(root);
+    }
+    return folderIsGone;
+  }
+
+  async function currentSession(): Promise<OpenSession> {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      // Calls at the same time share one start. A failed one is forgotten, so that the next call tries again (#409).
+      const started = (sessionPromise ??= startSession().catch((error: unknown) => {
+        sessionPromise = undefined;
+        throw error;
+      }));
+      const open = await started;
+      if (!(await noticeLoss(open))) return open;
+      // Another call can have replaced it already.
+      if (sessionPromise === started) sessionPromise = undefined;
+    }
+    throw new Error("No session could be started: its folder was removed or replaced 3 times in a row. Look for a program that cleans the temp folder.");
+  }
+  const getSession = async () => (await currentSession()).session;
+
+  /**
+   * Run a tool call on the session. Its folder, or files in it, can be removed at any time, by `skill-summon close`,
+   * a cleanup of the temp folder or a person. The server then goes on, and the reply says what was lost.
+   *
+   * Every loss is told in a reply that is sent. What a lost campaign allowed is gone with it: that loss stays until
+   * a call that would deliver skills was stopped for it, or the person approved a new campaign.
+   */
+  const inSession: InSession = async (run, { signal, requestId, delivers = false, approved }) => {
+    const call = { cancelled: false, settled: [] as Loss[] };
+    calls.set(requestId, call);
+    try {
+      return await runInSession();
+    } finally {
+      if (call.settled.length === 0) calls.delete(requestId);
+    }
+
+    async function runInSession(): Promise<CallToolResult> {
+      let open: OpenSession | undefined;
+      let owed: Loss[] = [];
+      let seen = 0;
+      let stopped = false;
+      let result = await run(async () => {
+        open = await currentSession();
+        owed = [...untold];
+        seen = losses.length;
+        if (delivers && owed.some((loss) => loss.campaign)) {
+          stopped = true;
+          throw new SessionLostError(`${lossNote(owed)} Nothing was summoned by this call.`, false);
+        }
+        return open.session;
+      }).catch(toolError);
+      if (open === undefined) return result;
+      const { root } = open.session;
+      await noticeLoss(open);
+      const during = losses.slice(seen).filter((loss) => loss.where === root);
+      if (during.length > 0) {
+        owed = [...new Set([...owed, ...during])];
+        const campaign = owed.some((loss) => loss.campaign);
+        stopped = delivers;
+        result = toolError(new SessionLostError(
+          `${lossNote(owed)} It happened while this call ran, so its result is not given.${campaign ? "" : " Call again."}`, !campaign));
+      } else {
+        if (approved?.(result)) {
+          for (const loss of losses) {
+            if (!loss.campaign) continue;
+            untold.delete(loss);
+            closed.add(loss);
+          }
+          owed = owed.filter((loss) => !loss.campaign);
+        }
+        if (owed.length > 0 && !stopped) {
+          const sessionNote = `${lossNote(owed)}${owed.some((loss) => loss.what !== "record") ? ` This server now uses the session in ${root}.` : ""}`;
+          result = {
+            ...result,
+            content: [{ type: "text", text: sessionNote }, ...result.content],
+            structuredContent: { ...result.structuredContent, sessionNote },
+          };
+        }
+      }
+      if (open.created && losses.some((loss) => loss.what !== "record")) {
+        result = { ...result, structuredContent: { ...result.structuredContent, sessionReplacement: root } };
+      }
+      if (!signal.aborted && !call.cancelled) {
+        call.settled = owed.filter((loss) => !loss.campaign || stopped);
+        for (const loss of call.settled) untold.delete(loss);
+      }
+      return result;
+    }
+  };
 
   function registerSkillsSurface(): void {
     server.server.setRequestHandler(ListSkillsRequestSchema, async (request) => {
@@ -468,12 +631,12 @@ export function createSkillSummonMcpServer({
       outputSchema: summonOutputSchema,
       annotations: summonAnnotations,
     },
-    async ({ query, limit, surface, source, preview, decision, live }): Promise<CallToolResult> => {
+    errorsWithoutStructure(async ({ query, limit, surface, source, preview, decision, live }, { signal, requestId }) => {
       // Before any session, index or network work: a cut summon materializes
       // nothing and opens no session root.
       if (cutsAll) return zeroCutResult();
-      try {
-        const session = await getSession();
+      return inSession(async (sessionOfCall) => {
+        const session = await sessionOfCall();
         const summonArgs = {
           query,
           ...(limit === undefined ? {} : { limit }),
@@ -491,6 +654,7 @@ export function createSkillSummonMcpServer({
         if (preview === true) {
           const liveCampaign = liveAtStart;
           const outcome = await summon(service, session, summonArgs);
+          if (outcome.sourceNote !== undefined) onSourceNote?.(outcome.sourceNote);
           const linkSkills = await resolveOutcomeLinks(service, outcome, describeSkill);
           return toolResult(
             outcome,
@@ -526,8 +690,14 @@ export function createSkillSummonMcpServer({
             : undefined);
 
         const liveCampaign = liveAtStart ?? { state: initialUltraState(), unreadable: false };
-        type Refusal = { skillId: string; reason: string; code: string };
-        const runGated = async (confirmedSkillId: string | null) => {
+        type Refusal = {
+          skillId: string; reason: string; code: string; humanLed?: true; folder?: string; savedCopy?: true;
+          offlineCopy?: OfflineCopy; candidateId: string; suite: boolean;
+        };
+        /** What the person said yes to: a skill, and the folders and saved copies the questions named. */
+        type Confirmed = { skillId: string; folders: readonly string[]; offline: boolean };
+        const runGated = async (confirmed: Confirmed | null) => {
+          const confirmedSkillId = confirmed?.skillId ?? null;
           const tx: {
             state: UltraState | null;
             source: string;
@@ -554,11 +724,16 @@ export function createSkillSummonMcpServer({
               source: tx.source,
               canonicalTree: tx.canonicalTree,
               ...(candidate.payloadUninspectable !== undefined ? { payloadUninspectable: candidate.payloadUninspectable } : {}),
+              savedCopy: candidate.savedCopy,
+              offlineCopy: candidate.offlineCopy,
             });
             let decision = evaluateUltraGate({
               card,
               requestPath: pathFor(skillId),
               humanLedAllowed: tx.state.humanLedAllowed,
+              // A host that vouches that the person asked is not asked again; its note names the folder.
+              foldersAllowed: trustedBaseRequestPath !== "person-requested" ? confirmed?.folders : card.localFolder === undefined ? [] : [card.localFolder],
+              offlineAllowed: trustedBaseRequestPath === "person-requested" || confirmed?.offline === true,
               plannedSkills: (tx.state.plan?.phases ?? []).flatMap((p) => p.skills.map((k) => k.id)),
             });
             if (decision.allowed) return { allow: true };
@@ -568,9 +743,19 @@ export function createSkillSummonMcpServer({
                 reason: `${skillId} is human-led, and this session's campaign record cannot be read, so nothing can clear it. The person can end the session and start a new campaign.`,
               };
             }
+            if (candidate.savedCopy !== undefined && decision.code === "local-folder") {
+              decision = { ...decision, reason: `The live copy could not be fetched, and the saved one of ${decision.reason}` };
+            }
             // A copy already in the session is evaluated but never reported: nothing is delivered.
             if (candidate.resident !== true && (isPrimary || tx.refused === null)) {
-              tx.refused = { skillId, reason: decision.reason, code: decision.code };
+              tx.refused = {
+                skillId, reason: decision.reason, code: decision.code, candidateId: candidate.candidateId ?? skillId,
+                suite: (candidate.candidateId ?? skillId) !== skillId || (candidate.skill?.suiteComponents?.length ?? 0) > 0,
+                ...(decision.humanLed ? { humanLed: true } : {}),
+                ...(card.localFolder === undefined ? {} : { folder: card.localFolder }),
+                ...(candidate.savedCopy === undefined ? {} : { savedCopy: true }),
+                ...(candidate.offlineCopy === undefined ? {} : { offlineCopy: candidate.offlineCopy }),
+              };
             }
             return { allow: false, reason: decision.reason, ...(isPrimary && candidate.fromPayload === true ? { terminal: true } : {}) };
           };
@@ -610,11 +795,14 @@ export function createSkillSummonMcpServer({
                 .filter(Boolean);
               if (!(await ultraTraceHasRoom(session.root, { type: "summoned", skills: deliverable }, tx.seq, ULTRA_SUMMON_HEADROOM))) {
                 const reason = "the campaign record is full, so this summon could not be recorded; nothing was delivered. Finish or stop this campaign.";
-                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full" };
+                tx.refused = { skillId: tx.primaryId ?? "", reason, code: "record-full", candidateId: tx.primaryId ?? "", suite: false };
                 return { allow: false, reason };
               }
               return gate;
             },
+            canUseOfflineCopy: () =>
+              tx.state === null || trustedBaseRequestPath === "person-requested" ||
+              (resolveSummonRequestPath === undefined && effectiveElicit !== undefined),
             inspectPayloadInvocation: (skillId) => tx.state !== null && pathFor(skillId) === "automatic",
             canMaterializeSkill: (candidate) =>
               check(candidate, candidate.fromPayload === true && (candidate.doc?.id ?? candidate.skill?.id) === tx.primaryId),
@@ -634,26 +822,48 @@ export function createSkillSummonMcpServer({
               }
             },
           });
+          if (outcome.sourceNote !== undefined) onSourceNote?.(outcome.sourceNote);
           return { outcome, refused: tx.refused as Refusal | null, digestState: tx.digestState, gated: tx.gated, unrecorded: tx.unrecorded, unreadable: tx.unreadable };
         };
 
         let attempt = await runGated(null);
-        // The person can still pick a human-led skill the plan does not name:
-        // only through the server's own form, on an explicit summon (surface any).
-        if (
-          attempt.refused?.code === "human-led" &&
-          !attempt.unreadable &&
-          attempt.outcome.summoned.length === 0 &&
-          surface === "any" &&
-          !resolveSummonRequestPath &&
-          effectiveElicit !== undefined
-        ) {
-          const skillId = attempt.refused.skillId;
-          const form = await askPick(effectiveElicit, skillId);
-          if (form.answer === "yes") {
-            const picked = await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() });
-            if (picked.ok) attempt = await runGated(skillId);
-          }
+        // The person can still pick a human-led skill the plan does not name, one from a local folder,
+        // or the saved copy of one whose repository cannot be reached (SPEC 3.3): only through the
+        // server's own form, on an explicit summon (surface any). The second question is for a copy
+        // that shows only after a yes, when the live one cannot be fetched: the first answer was not
+        // about it (#391, #396).
+        let confirmed: Confirmed = { skillId: "", folders: [], offline: false };
+        for (let question = 1; question <= 2; question += 1) {
+          const refused = attempt.refused;
+          if (
+            refused === null ||
+            !(refused.code === "local-folder" || refused.code === "offline-copy" || (refused.code === "human-led" && question === 1)) ||
+            attempt.unreadable ||
+            attempt.outcome.summoned.length > 0 ||
+            surface !== "any" ||
+            resolveSummonRequestPath !== undefined ||
+            effectiveElicit === undefined
+          ) break;
+          const pick = refused.code === "human-led";
+          const folder = refused.code === "local-folder" ? refused.folder : undefined;
+          // A part of a suite is asked about as the suite, which its files are for.
+          const skillId = pick ? refused.skillId : refused.candidateId;
+          const form = await askPick(effectiveElicit, skillId, {
+            humanLed: pick || (refused.humanLed === true && refused.skillId === skillId),
+            folder,
+            savedCopyOf: refused.savedCopy ? refused.skillId : undefined,
+            offlineCopy: pick || !refused.offlineCopy ? undefined : { of: refused.skillId, suite: refused.suite, ...refused.offlineCopy },
+          });
+          if (form.answer !== "yes") break;
+          // A pick clears the id for the whole campaign, so it is recorded only for a human-led
+          // skill: an answer about a folder's skill or a saved copy holds for this one summon.
+          if (pick && !(await appendUltra(session.root, { type: "pick", skill: skillId, by: attribution() })).ok) break;
+          confirmed = {
+            skillId,
+            folders: folder === undefined ? confirmed.folders : [...confirmed.folders, folder],
+            offline: confirmed.offline || (!pick && refused.offlineCopy !== undefined),
+          };
+          attempt = await runGated(confirmed);
         }
         // No campaign at either read: the reply is a plain summon, with no digest.
         const digest = liveAtStart === null && !attempt.gated
@@ -671,16 +881,15 @@ export function createSkillSummonMcpServer({
           ];
         }
         return result;
-      } catch (error) {
-        return toolError(error);
-      }
-    },
+      }, { signal, requestId, delivers: preview !== true });
+    }),
   );
 
   if (enableCampaignTool === true) {
     registerCampaignTool(server, {
       service,
       getSession,
+      inSession,
       zeroCut,
       ...(configuredElicit ? { elicit: configuredElicit } : {}),
     });
@@ -710,6 +919,32 @@ async function resolveOutcomeLinks(
     return [];
   }
 }
+
+/** Something of the session that is gone: its folder, the record of its open campaign, or the session it was to use. */
+type Loss = Readonly<{ what: "folder" | "record" | "named"; where: string; campaign: boolean }>;
+
+class SessionLostError extends Error {
+  override readonly name = "SessionLostError";
+  constructor(message: string, /** Not when the person has to know first. */ readonly retryable: boolean) {
+    super(message);
+  }
+}
+
+function lossNote(losses: readonly Loss[]): string {
+  const notes = losses.map(({ what, where }) => {
+    if (what === "named") return `The session in SKILL_SUMMON_SESSION cannot be used: ${where}. What was in it, skills or a campaign, is not in this session.`;
+    if (what === "record") return `The record of the campaign is gone from the session folder ${where}. A cleanup of the temp folder can have deleted it.`;
+    return `The folder of the session is gone, with the files of the skills summoned into it: ${where}. ` +
+      "skill-summon close, a cleanup of the temp folder or a person can have removed it. Summon again what is still needed.";
+  });
+  if (losses.some((loss) => loss.campaign)) {
+    notes.push("The campaign that was open is gone, with its plan, record and approvals, and nothing it allowed holds any more. Tell the person, and start a new one only with them.");
+  }
+  return notes.join(" ");
+}
+
+/** Where an error of `summon` has its fields. */
+export const ERROR_META_KEY = "dev.skill-heaven/error";
 
 const UNREADABLE_DIGEST = "Ultra · the campaign record cannot be read";
 
@@ -906,6 +1141,22 @@ function invalidParams(message: string): McpError {
   return new McpError(ErrorCode.InvalidParams, message);
 }
 
+/**
+ * For a tool with an output schema. That schema describes a success, and a client that knows it can check errors
+ * against it too, and then shows its own complaint instead of our text (#419). MCP lets an error have only `content`,
+ * so its fields go to `_meta`, where no schema applies.
+ */
+function errorsWithoutStructure<Args extends unknown[]>(
+  call: (...args: Args) => Promise<CallToolResult>,
+): (...args: Args) => Promise<CallToolResult> {
+  return async (...args) => {
+    const { structuredContent, ...reply } = await call(...args);
+    if (structuredContent === undefined) return reply;
+    if (reply.isError !== true) return { ...reply, structuredContent };
+    return { ...reply, _meta: { ...reply._meta, [ERROR_META_KEY]: structuredContent } };
+  };
+}
+
 function zeroCutResult(): CallToolResult {
   return {
     content: [{ type: "text", text: ZERO_CUT_REFUSAL }],
@@ -922,7 +1173,7 @@ function toolError(error: unknown): CallToolResult {
     error: {
       name: error instanceof Error ? error.name : "Error",
       message,
-      retryable: error instanceof Error && error.name === "GaiaDataError",
+      retryable: error instanceof Error && (error.name === "GaiaDataError" || (error instanceof SessionLostError && error.retryable)),
     },
   };
   return {

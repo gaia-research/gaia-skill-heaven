@@ -10,9 +10,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "launch": "tsx src/cli.ts"
+    "launch": "node bin/grok-zero.mjs"
   },
   "dependencies": {
+    "@gaia-skill-heaven/status": "*",
     "skill-zero": "^0.1.0",
     "tsx": "^4.19.0"
   }

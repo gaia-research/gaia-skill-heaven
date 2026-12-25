@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "e2e": "node scripts/e2e-atmosphere.mjs"
+    "e2e": "node scripts/e2e-atmosphere.mjs",
+    "e2e:front": "node scripts/e2e-front.mjs"
   },
   "dependencies": {
     "@gaia-skill-heaven/status": "*",

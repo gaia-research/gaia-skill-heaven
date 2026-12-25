@@ -6,7 +6,7 @@
       "command": "node",
       "args": ["${PLUGIN_ROOT}/mcp/skill-summon.mjs"],
       "env": {
-        "SKILL_SOURCE": "https://gaiaskilltree.com"
+        "CLAUDE_CODE_SESSION_ID": ""
       }
     }
   }

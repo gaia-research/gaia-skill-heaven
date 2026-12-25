@@ -1,10 +1,19 @@
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   EXPECTED_LIVE_MCP_TOOLS,
   EXPECTED_MCP_TOOLS,
+  arborPublicationCounts,
   authorityHits,
+  bundledTreeEnv,
   diffHashes,
   initEvent,
+  isolatedEnvironment,
   matchesExactToolList,
   matchesToolAllowlist,
   parseStreamJson,
@@ -15,6 +24,11 @@ import {
 // What CI can pin is the pure parsing it relies on: a mis-parse here would silently turn a
 // failed live check into a pass.
 describe("release-acceptance helpers", () => {
+  it("does not lead to the session of the conversation that runs it", () => {
+    const env = { PATH: "/bin", HOME: "/me", CLAUDE_CODE_SESSION_ID: "conversation", SKILL_SUMMON_SESSION: "/tmp/skill-summon-session-x", SKILL_SOURCE: "/mine" };
+    expect(isolatedEnvironment(env, "/fresh", "/fresh/config")).toEqual({ PATH: "/bin", HOME: "/fresh", CLAUDE_CONFIG_DIR: "/fresh/config" });
+  });
+
   const ndjson = [
     "not json noise",
     JSON.stringify({ type: "system", subtype: "init", permissionMode: "auto", tools: ["mcp__skill-summon__summon"] }),
@@ -97,4 +111,125 @@ describe("release-acceptance helpers", () => {
       ]),
     ).toBe(false);
   });
+});
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
+const PLUGIN = join(REPO, "plugins", "skill-heaven");
+
+/** One preview summon against the plugin's MCP bundle; returns its structuredContent. */
+async function previewSummon(env: Record<string, string>): Promise<any> {
+  const child = spawn(process.execPath, [join(PLUGIN, "mcp", "skill-summon.mjs")], {
+    env: { ...process.env, ...env },
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  let buffer = "";
+  const waiting = new Map<number, (message: any) => void>();
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk;
+    let index;
+    while ((index = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      try {
+        const message = JSON.parse(line);
+        waiting.get(message.id)?.(message);
+      } catch {
+        /* log noise */
+      }
+    }
+  });
+  let nextId = 0;
+  const rpc = (method: string, params: unknown) =>
+    new Promise<any>((resolve) => {
+      const id = ++nextId;
+      waiting.set(id, resolve);
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  try {
+    await rpc("initialize", {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "release-acceptance-test", version: "1" },
+    });
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
+    const reply = await rpc("tools/call", {
+      name: "summon",
+      arguments: { query: "receiving code review", surface: "any", preview: true },
+    });
+    return reply.result?.structuredContent;
+  } finally {
+    child.kill();
+  }
+}
+
+// #318: phase 4 asserted facts about the installed Arbor cache while the server read the
+// live Tree first, so it saw today's gaiaskilltree.com publication and ignored the
+// empty-publication control. These pin the read path the acceptance script now relies on.
+describe("release-acceptance phase-4 read path (#318)", () => {
+  it("bundledTreeEnv only accepts a loopback Tree and a cache directory", () => {
+    expect(bundledTreeEnv("http://127.0.0.1:4321", "/tmp/cache")).toEqual({
+      SKILL_SOURCE: "http://127.0.0.1:4321",
+      GAIASKILLTREE_BASE_URL: "http://127.0.0.1:4321",
+      SKILL_SUMMON_CACHE_DIR: "/tmp/cache",
+      SKILL_TREE_LOCAL_PATH: "",
+    });
+    expect(() => bundledTreeEnv("https://gaiaskilltree.com", "/tmp/cache")).toThrow(/loopback/);
+    expect(() => bundledTreeEnv("http://127.0.0.1:4321", "")).toThrow(/cache directory/);
+  });
+
+  it("arborPublicationCounts reads the plugin's own publication files", () => {
+    const counts = arborPublicationCounts(join(PLUGIN, "data", "arbor"));
+    expect(counts.subjects).toBeGreaterThan(0);
+    expect(counts.edges).toBeGreaterThanOrEqual(0);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "with a Tree that publishes nothing, the bundle reads its snapshot and honours an empty publication",
+    async () => {
+      const work = mkdtempSync(join(tmpdir(), "release-acceptance-test-"));
+      const nullTree = createServer((_request, response) => {
+        response.writeHead(404);
+        response.end();
+      });
+      await new Promise<void>((resolve) => nullTree.listen(0, "127.0.0.1", resolve));
+      const address = nullTree.address();
+      const url = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+      try {
+        const pinned = bundledTreeEnv(url, join(work, "cache"));
+        const installed = arborPublicationCounts(join(PLUGIN, "data", "arbor"));
+
+        const withRecord = await previewSummon({ ...pinned, ARBOR_PUBLICATION_PATH: "" });
+        expect(withRecord?.ranking?.readPath).toBe("bundled-last-resort");
+        expect(withRecord?.arbor?.subjectsPublished).toBe(installed.subjects);
+        expect(withRecord?.composition?.publication?.edgesPublished).toBe(installed.edges);
+
+        const empty = join(work, "arbor-empty");
+        mkdirSync(join(empty, "runtime"), { recursive: true });
+        writeFileSync(
+          join(empty, "edges.json"),
+          JSON.stringify({
+            schema: "gaia.arbor-edge-index/v1",
+            edgeSetVersion: "gaia.arbor-edge/v1",
+            coverage: { pairsEvaluated: 0, absenceMeaning: "not-evaluated" },
+            edges: [],
+          }),
+        );
+        writeFileSync(
+          join(empty, "runtime", "index.json"),
+          JSON.stringify({
+            runtimeVersion: "gaia.arbor-runtime/v1",
+            schema: "gaia.arbor-runtime-index/v1",
+            subjects: [],
+          }),
+        );
+        const control = await previewSummon({ ...pinned, ARBOR_PUBLICATION_PATH: empty });
+        expect(control?.ranking?.readPath).toBe("bundled-last-resort");
+        expect(control?.arbor?.subjectsPublished).toBe(0);
+      } finally {
+        nullTree.close();
+        rmSync(work, { recursive: true, force: true });
+      }
+    },
+    60_000,
+  );
 });

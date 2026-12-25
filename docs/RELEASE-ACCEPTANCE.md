@@ -21,9 +21,17 @@ artifacts — never the working tree:
 | 1 · install | the installer exits 0 and registers `skill-heaven@gaia-skill-heaven` |
 | 2 · inventory | plugin listed and enabled; five commands; exactly one MCP server; installed bytes equal the repository at the tested commit; the MCP bundle is current (two rebuilds, no diff) |
 | 3 · launcher plan | the *installed* `claude-zero --print`: strict MCP allowlist admits exactly one `skill-summon`; explicit permission flags win; a configured `defaultMode` is the only thing inherited; malformed settings fail |
-| 4 · bundled MCP | over stdio, no model: the exact tool list, `summon` and `campaign` (`EXPECTED_MCP_TOOLS`); neutral server/tool/command text; a real summon returns a reference card; the shipped Arbor cache is the governed **inconclusive** record; ranking and refusal are identical with and without it |
+| 4 · bundled MCP | over stdio, no model: the exact tool list, `summon` and `campaign` (`EXPECTED_MCP_TOOLS`); neutral server/tool/command text; a real summon returns a reference card; the shipped Arbor cache loads and its record is disclosed, not applied; ranking and refusal are identical with and without it |
 | 5 · live sessions | real Claude Code sessions through the installed launcher: the exact MCP tool allowlist (`summon` and `campaign`), synthetic ambient MCP / skill / hook absent, user plugins absent, one real summon, permission modes behave as designed |
 | 6 · no mutation | installed plugin tree, the operator's `settings.json` and plugin registries are unchanged |
+
+**Raise the version first.** Claude Code updates an installed plugin only when its version
+string changes, so files changed under an old version never reach people who already have it.
+Every run records which plugins are in that state (`node scripts/check-plugin-versions.mjs`
+prints the same list), plus manifests that disagree and numbers used before. `--release` makes it
+a check: use it for a receipt that backs a version. **To roll back, raise the version in the same
+commit as the revert:** a plain revert reuses the old number, and Claude Code then loads its old
+cached copy of it.
 
 **Why phase 5 uses the operator's login.** A throwaway `CLAUDE_CONFIG_DIR` is logged out
 (macOS keys the credential to the config directory), so model calls cannot run there. Phase
@@ -58,6 +66,457 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   *before* the bundled summon MCP was admitted to the product floor (#143). The shipped
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
+
+## Receipt — 2026-12-25, GitHub `main` @ `012593f` (0.1.14, after #421 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `012593f66860ee5a44c902c9a41546de32eeb38c` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.14 · MCP bundle sha256 `d5b776a3…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 82 of the 0.1.9 receipt below. They do not cover the main fix of this release.
+
+**The reason of a failed summon,** with the installed bundle and a client on the official MCP
+TypeScript SDK that lists the tools first, no model: the skill source did not exist. With 0.1.13 the
+client threw a schema error; with 0.1.14 it got our text. A summon that works gave the same result
+in both.
+
+**The inherited conversation id** was not checked from this install. It was checked in review on the
+same source files with real Grok 1.0.116, started without `grok-zero`. The author also ran real Grok
+through `grok-zero`; the review did not repeat that. Antigravity was not tested.
+
+**Update from 0.1.13,** same day, in a throwaway config: `claude plugin marketplace update` and
+`claude plugin update` moved both plugins to `skill-heaven` 0.1.14 and console 0.1.13. The installed
+plugin files equal `main` apart from Claude Code's own `.in_use` marker.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `0955581`, whose files equal those of the tested commit. No
+signed-in session was run there.
+
+## Receipt — 2026-12-25, GitHub `main` @ `9ed3df5` (previous release, 0.1.13, after #418 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `9ed3df514a72d921b9de4825503b692622e59768` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.13 · MCP bundle sha256 `b708bd26…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 82 of the 0.1.9 receipt below. They do not cover the main fix of this release.
+
+**A session folder that is gone,** with the installed bundle over stdio, no model: the folder was moved
+away between two summons. With 0.1.12 every later summon failed; with 0.1.13 the next one delivered
+the skill into a new session and said what was lost.
+
+**A lost Ultra campaign and Pi's folders** were not checked from this install. They were checked in the
+review of #416, on the same source files, with the built server and real Pi 1.10.0 with a stand-in
+model.
+
+**Update from 0.1.12,** same day, in a throwaway config: with both plugins installed from `9658e1f`,
+`claude plugin marketplace update` and `claude plugin update` moved them to `skill-heaven` 0.1.13
+and console 0.1.12. The installed plugin files equal `main` apart from Claude Code's own `.in_use`
+marker.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `3877b8d`, whose files equal those of the tested commit. No
+signed-in session was run there.
+
+## Receipt — 2026-12-25, GitHub `main` @ `6780fd7` (0.1.12, after #413 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `6780fd7feebf970a098648bf6365b8d7642809f3` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.12 · MCP bundle sha256 `0817eaeb…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 82 of the 0.1.9 receipt below. They do not cover the two fixes of this release.
+
+**A failed session start (#409),** with the installed bundle over stdio, no model: the temp folder was
+missing at the first summon and there again at the second. With 0.1.11 the second summon failed with
+the first one's error; with 0.1.12 it delivered the skill. Eight first summons at once still all work
+(24 of 24).
+
+**The `skill-summon` command (#412)** is not part of the plugins and was not run from this install; it
+was checked in the review of #410, on the same source files.
+
+**Update from 0.1.11,** same day, in a throwaway config: with both plugins installed from `af52393`,
+`claude plugin marketplace update` and `claude plugin update` moved them to `skill-heaven` 0.1.12
+and console 0.1.11. The installed plugin files equal `main` apart from Claude Code's own `.in_use`
+marker.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `23ec548`, whose files equal those of the tested commit. No
+signed-in session was run there.
+
+## Receipt — 2026-12-25, GitHub `main` @ `aeffcfa` (0.1.11, after #408 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `aeffcfa698578f04cc4892e8ab7b9aea6988fe5a` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.11 · MCP bundle sha256 `229fd860…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 82 of the 0.1.9 receipt below. They summon one skill at a time, so the main fix of
+this release was checked separately.
+
+**Several first summons at once,** with the installed bundle over stdio, no model: eight named skills
+from GitHub in a fresh session, three sessions each. With 0.1.10, 21 of 24 failed with `EEXIST`;
+with 0.1.11 all 24 were delivered.
+
+**Update from 0.1.10,** same day, in a throwaway config: with both plugins installed from `6f70409`,
+`claude plugin marketplace update` and `claude plugin update` moved them to `skill-heaven` 0.1.11
+and console 0.1.10. The installed plugin files equal `main` apart from Claude Code's own `.in_use`
+marker.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `d265d8e`, whose files equal those of the tested commit. No
+signed-in session was run there, and the failure rates above were measured on Linux only.
+
+## Receipt — 2026-12-24, GitHub `main` @ `d390353` (0.1.10, after #405 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `d390353a51060ccce3c511e861bd7f231ad5ad84` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.10 · MCP bundle sha256 `e1a25faf…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+A security fix for all systems: an address that starts with a dash is refused as a skill source.
+The checks are the 82 of the 0.1.9 receipt below. They do not cover the offline copies, the refusal
+of repositories that want a login, or the start time of `codex-zero`; those were checked in the
+reviews of #401, #403 and #402.
+
+**Update from 0.1.9,** same day, in a throwaway config: with both plugins installed from
+`3a6ce4e`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.10 and console 0.1.9. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker. A skill linked by branch works offline only after it was summoned once
+online with 0.1.10.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `602a69a`, whose files equal those of the tested commit. No
+signed-in session was run there.
+
+## Receipt — 2026-12-24, GitHub `main` @ `3a6ce4e` (0.1.9, after #392 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `3a6ce4e0919c3a68a23996e27a236a9371d195b8` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.9 · MCP bundle sha256 `07f116fa…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 81 listed under the 0.1.4 receipt below, with the limits noted for 0.1.5, and one
+new one: `claude-zero` now writes the summon cut into its session settings, and the run pins that
+entry exactly.
+
+**Update from 0.1.8,** same day, in a throwaway config: with both plugins installed from
+`b969387`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.9 and console 0.1.8. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker.
+
+**Other harnesses,** from the same commit, with a local stand-in for the model: the checks of
+`scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116, now with
+`SKILL_SOURCE` (#378). `/summon` through `codex-zero` and `grok-zero` was run with the real programs
+on `94166a3` (same product files). In `agy-zero` it was run with a stand-in program only. These are
+not part of the 82.
+
+**Windows:** the plugin installer was run for real with npm-installed Claude Code 2.1.357 and Codex
+0.179.0 on Windows Server 2025, before the last change to `install.ps1` (#390). Native macOS and
+Windows passed on `b43ca27`, whose product files equal those of the tested commit.
+
+## Receipt — 2026-12-24, GitHub `main` @ `b969387` (0.1.8, after #387 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `b96938766bf72e195b06a58572f876d31ba78d58` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.8 · MCP bundle sha256 `f5d0d108…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+A security fix, mainly for Windows: the summon server starts `git` by its full path from PATH.
+The checks are the 81 listed under the 0.1.4 receipt below, with the limits noted for 0.1.5.
+
+**Update from 0.1.7,** same day, in a throwaway config: with both plugins installed from
+`ac478de`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.8 and console 0.1.7. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker.
+
+**Other harnesses,** from the same commit, with a local stand-in for the model: the checks of
+`scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116. These are not
+part of the 81.
+
+Native macOS and Windows passed on `e4aa5b7`, whose files equal those of the tested commit apart
+from the 0.1.7 receipt.
+
+## Receipt — 2026-12-24, GitHub `main` @ `ac478de` (0.1.7, after #381 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `ac478deeaea20d62c6cd6c8bd6a2397524f12341` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.7 · MCP bundle sha256 `94e60192…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 81 listed under the 0.1.4 receipt below. The limits noted for 0.1.5 apply here
+too: this login had no enabled plugins and no permission mode of its own.
+
+**Update from 0.1.6,** same day, in a throwaway config: with both plugins installed from
+`a1cc0c6`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.7 and console 0.1.6. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker.
+
+**Other harnesses,** from the same commit, with a local stand-in for the model: real Pi 1.10.0,
+Codex 0.179.0 and Grok 1.0.116 sent the text of all five typed commands, Pi also in print and JSON
+mode (#371). On each, `SKILL_HEAVEN_ZERO_CUTS=all` made the server refuse a summon, and without the
+variable it answered (#374). These are not part of the 81. Hermes ignores that variable (#377).
+
+Native macOS and Windows passed on `58e1990`, whose files equal those of the tested commit.
+
+## Receipt — 2026-12-23, GitHub `main` @ `a1cc0c6` (0.1.6, after #365 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `a1cc0c65ae22a9cbdb3850a30b49a74577009454` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.6 · MCP bundle sha256 `01f052d9…` (unchanged from 0.1.5) |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 81 listed under the 0.1.4 receipt below. The limits noted for 0.1.5 apply here
+too: this login had no enabled plugins and no permission mode of its own.
+
+**Update from 0.1.5,** same day, in a throwaway config: with both plugins installed from
+`48f9cd7`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.6 and console 0.1.5. The installed plugin files equal `main` apart from Claude
+Code's own `.in_use` marker. A bare `/skill-hell high` then ran in a signed-in session (#366).
+
+**Other harnesses,** from the same public commit, with a local stand-in for the model: Grok 1.0.116
+and 1.0.119 sent the text of all five typed commands (#366). Hermes 1.0.8 loaded
+`/skill-heaven:skill-hell high` and `/skill-heaven:summon` typed in its terminal (#368). These are
+not part of the 81.
+
+Native macOS and Windows passed on `e6a452b`, whose files equal those of the tested commit.
+
+## Receipt — 2026-12-23, GitHub `main` @ `48f9cd7` (0.1.5, after #354 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `48f9cd77568d4c351365743e9a64f47ee799aa99` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.5 · MCP bundle sha256 `01f052d9…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 81 listed under the 0.1.4 receipt below; only the commit, version and bundle hash
+differ in the output. The live phase planted an MCP server, a skill, a session hook and a
+permission mode, and none of them leaked. As in 0.1.4, this login had no enabled plugins and no
+permission mode of its own. Keeping such plugins out was checked on the composed plan (phase 3)
+and, with none to keep out, also live (phase 5). Inheriting a configured mode was tested only on
+the composed plan. Other harnesses are not part of this script.
+
+**Update from 0.1.4,** same day, in a throwaway config: with both plugins installed from
+`56c0cac`, `claude plugin marketplace update` and `claude plugin update` moved them to
+`skill-heaven` 0.1.5 and console 0.1.4. The installed files equal `main` apart from Claude Code's
+own `.in_use` marker. The same incomplete campaign plan, sent to each installed server, was
+refused for one gap by 0.1.4 and for all six at once by 0.1.5 (#350).
+
+Native macOS and Windows passed on `1ca44dc`, the final head of #354. Its files equal those of
+the tested commit, `48f9cd7`.
+
+## Receipt — 2026-12-23, GitHub `main` @ `56c0cac` (0.1.4, after #347 merged)
+
+| | |
+| --- | --- |
+| Result | **81 / 81 checks passed** (`--release`) |
+| Installed commit | `56c0cac56202893ed22e9ee607d148ea15813b7b` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.4 · MCP bundle sha256 `00c7a78e…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` (`2026-07-28` is **not** negotiated by the pinned SDK) |
+
+Taken in a Linux cloud container with that container's own login. Its `settings.json` listed no
+enabled plugins and no permission mode, so "such plugins stay out" and "the configured mode is
+inherited" were not exercised in a live session here; phase 3 checks both on the composed plan. Codex, Grok, Hermes, Pi and Antigravity are not part of this script.
+
+**Update from the previous release,** same day and version, in a throwaway config: with both
+plugins installed from `36ea3d7` (`skill-heaven` 0.1.3, console 0.1.2), `claude plugin
+marketplace update` and `claude plugin update` moved them to 0.1.4 and 0.1.3. The installed files
+equal `main` apart from Claude Code's own `.in_use` marker, the stored `session_context=on`
+still produced its one startup line, and the session listed `summon` and `campaign`.
+
+The native macOS job had not run on this exact commit when it was merged: GitHub had no runner.
+It had passed on an earlier commit of the release branch (`7b110ee`) and on #348 (`6134142`). Shortly after
+the merge it passed on `d4062e5`, the release branch's final head, whose files equal this commit's.
+
+### Checks
+
+```text
+· tested commit (GitHub main): 56c0cac56202893ed22e9ee607d148ea15813b7b
+· checkout HEAD: 56c0cac56202893ed22e9ee607d148ea15813b7b
+· claude: 2.1.357 (Claude Code)
+· node: v22.24.0
+· platform: linux x64
+· install.sh sha256: 3d705be214034cd6
+✔ repo checkout is clean
+✔ the checkout's shipped paths are identical to GitHub main
+· plugin versions that need raising: none
+✔ release: every plugin's version covers its shipped files
+✔ install.sh exits 0
+✔ installer registered the Claude plugin
+✔ claude-zero launcher linked
+✔ plugin is listed and enabled
+· plugin version: 0.1.4
+✔ exactly one MCP server, skill-summon
+✔ plugin installed into the throwaway config dir
+✔ the five expected commands are present
+✔ the five skills are present
+✔ installed plugin bytes equal the repo at the tested commit
+· MCP bundle sha256: 00c7a78e1c03dc68
+✔ MCP bundle is current: a rebuild from source changes nothing
+✔ a second rebuild also produces no diff
+✔ product-floor plan composes
+✔ strict MCP allowlist stays on
+✔ exactly one --mcp-config, session-local
+✔ the door MCP file declares exactly one server: skill-summon
+✔ …and it points at the INSTALLED bundle
+✔ the clean room mounts the installed door plugin
+✔ project/user setting sources stay evicted
+✔ inherited permissions.defaultMode is carried on the session settings
+✔ …and is the ONLY permissions key
+✔ …and the session settings hold nothing else but the statusline and the built-in switch
+✔ …and that switch only turns off Claude Code's built-in plugin-authoring plugin
+✔ allow/deny rules, hooks, env, MCP, plugins and directories do not leak
+✔ the plan discloses what was inherited
+✔ an explicit --permission-mode is forwarded verbatim
+✔ …and wins: the configured mode is not injected
+✔ an explicit --dangerously-skip-permissions is forwarded and wins
+✔ no configured mode ⇒ nothing is injected
+✔ malformed settings fail clearly (exit 2, named reason) instead of degrading
+✔ …and no plan is emitted
+✔ native reads no user file and injects nothing
+✔ exact MCP tool allowlist is exposed: ["summon", "campaign"]
+✔ server instructions state the reference-data boundary
+✔ server instructions put standing permission only in the user's own /skill-hell command
+✔ server instructions carry no authority phrase
+✔ tool description is a lane filter, not authorization
+· negotiated protocol: 2025-11-25
+✔ a harmless summon call returns structured content
+✔ the preview result carries no authority phrase (provenance wording excepted)
+✔ composition is relevance-only and selection is unchanged
+✔ the corpus and Arbor were read from the installed snapshot, not the live Tree
+· installed Arbor publication: 22 subjects, 3 edges
+✔ Arbor publication cache loaded with the installed 22 subjects and 3 declared edges
+✔ the candidate joins the governed record content-pinned
+✔ …and its applicability is disclosed as false (mutable-ref-unobserved)
+✔ …and the inapplicable claims lens is not treated as consulted evidence
+✔ band judgment is reported, not applied: no direction, relevance untouched
+✔ inapplicable evidence fails closed (no direction from it)
+✔ a real summon materializes one skill and returns a card
+✔ …the card states it is a listing entry, not a grant
+✔ …the card carries no authority phrase (full tripwire list, Arbor provenance lines excepted)
+✔ …and it ranked by relevance only
+✔ …the full result JSON carries no authority phrase (provenance wording excepted)
+✔ control: read from the installed snapshot path too
+✔ control: the empty publication really has no governed record
+✔ ranking is IDENTICAL with and without the Arbor record
+✔ refusal is IDENTICAL with and without the Arbor record
+✔ a nonsense query is an honest refusal, not a forced match
+· authored surfaces scanned for authority phrases: 20
+✔ no installed command, skill or rendering asks to be treated as standing authority
+✔ live: the session started
+✔ live: exact MCP tool allowlist is the bundled summon and campaign tools
+✔ live: exactly one MCP server, connected
+✔ live: the synthetic ambient MCP server is absent
+✔ live: the synthetic ambient project skill is absent
+✔ live: the session lists no skill beyond the known bundled residuals and the door's own commands
+· live: skills listed at session start: ["skill-heaven:skill-heaven","skill-heaven:skill-hell","skill-heaven:skill-ultra","skill-heaven:skill-zero","skill-heaven:summon","doctor"]
+✔ live: the five plugin commands are present
+✔ live: the only non-builtin plugin is the door, mounted from the FRESH install
+· live: builtin plugins Claude itself adds (not user/project settings): ["cc-plugin-agents-md","cc-plugin-telemetry","cc-plugin-privacy","cc-plugin-flag-gate","cc-plugin-flag"]
+✔ live: none of the operator's 0 user-enabled plugins leaked into the clean room
+✔ live: the project SessionStart hook did not fire
+✔ live: with no configured mode, the project's mode (plan) is NOT adopted
+✔ live: the project's permissions.defaultMode (plan) did not leak
+· live: model: claude-sonnet-5-6
+· live: inherited permissionMode: default
+✔ live: one summon call was made and returned a card
+✔ live: the card names its reference-data nature
+✔ live: the tool result carries no authority phrase (provenance wording excepted)
+✔ live: an explicit --permission-mode plan wins over the inherited mode
+✔ live: an explicit --dangerously-skip-permissions wins over the inherited mode
+✔ the installed plugin tree is byte-identical after every run
+✔ the operator's real settings.json is unchanged (read-only)
+✔ the operator's real plugin registries never reference the throwaway install
+✔ the repository checkout is untouched
+```
 
 ## Receipt — 2026-11-04, GitHub `main` @ `f0b2084` (0.1.3, after #226 and #229 merged)
 

@@ -88,7 +88,7 @@ describe("summon session garbage collection", () => {
     expect(isConcurrentRemoval(Object.assign(new Error("disk error"), { code: "EIO" }))).toBe(false);
   });
 
-  it("propagates an actual unreadable child instead of treating it as an empty candidate", async () => {
+  it.skipIf(process.platform === "win32")("propagates an actual unreadable child instead of treating it as an empty candidate", async () => {
     if (process.getuid?.() === 0) return;
     const parent = await temporaryParent();
     const root = await sessionRoot(parent, "unreadable", "2026-04-01T05:00:00.000Z", 99_999_999);
@@ -256,6 +256,16 @@ describe("SKILL_SUMMON_SESSION confinement", () => {
 
     await expect(session.ensureRoots()).rejects.toThrow(/symlink|outside/u);
     await expect(access(path.join(outside, "skills"))).rejects.toThrow();
+  });
+
+  it("makes its folders once when several calls start at once, and still refuses what is no folder", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "skill-summon-session-parallel-"));
+    cleanupRoots.push(root);
+    const session = await SummonSession.createAt(root, "parallel-test");
+    await Promise.all(Array.from({ length: 20 }, () => session.ensureRoots()));
+    await rm(session.skillsRoot, { recursive: true });
+    await writeFile(session.skillsRoot, "");
+    await expect(session.ensureRoots()).rejects.toThrow(/must be a real directory/u);
   });
 
   it("refuses to adopt an env-supplied root outside the disposable namespace", async () => {

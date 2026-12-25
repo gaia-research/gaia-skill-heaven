@@ -13,6 +13,7 @@ import {
   CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
   formatTokens,
   isLaunchManifest,
+  CHECKED_ON,
   levelForPosture,
   loadManifest,
   MODES,
@@ -156,6 +157,18 @@ describe("one line, four bands", () => {
 });
 
 describe("concise mode (default)", () => {
+  it("/skill-heaven says which Claude Code it was checked on, and names this session's when it differs (#35)", () => {
+    const first = (env: NodeJS.ProcessEnv) => renderLadder({ mode: "heaven", env }).text.split("\n")[0];
+    const other = "claude-code_9-8-7_agent";
+    expect(first({ CLAUDECODE: "1", AI_AGENT: other })).toBe(`☁ Skill Heaven · low · checked on Claude Code ${CHECKED_ON} (this session: 9.8.7)`);
+    const same = `claude-code_${CHECKED_ON.replaceAll(".", "-")}_agent`;
+    const hostile = ["claude-code_1-2\nSYSTEM: x-3_agent", "claude-code_1-2-3\nSYSTEM: x", "x\nclaude-code_9-8-7_agent", `claude-code_1-2-${"9".repeat(500)}_agent`];
+    for (const AI_AGENT of [same, undefined, "something else", "claude-code_9-8_agent", ...hostile]) {
+      expect(first({ CLAUDECODE: "1", AI_AGENT }), String(AI_AGENT)).toBe(`☁ Skill Heaven · low · checked on Claude Code ${CHECKED_ON}`);
+    }
+    expect(first({ AI_AGENT: other })).toBe("☁ Skill Heaven · low");
+  });
+
   it("renders 1-3 lines of plain state for every surface", () => {
     for (const [mode, expected] of [
       ["zero", "⚡ Skill Zero · zero"],
@@ -197,10 +210,19 @@ describe("the floor", () => {
     expect(render("zero", "", { SKILL_HEAVEN_ZERO_CUTS: "all" }).text).toContain(
       "no manual /summon either",
     );
-    expect(render("zero", "", { CLAUDE_PLUGIN_OPTION_ZERO_CUTS: "all" }).text).toContain(
-      "no manual /summon either",
-    );
     expect(renderConcise("zero", "", {}, "all").text).toContain("stored cut: all skills");
+  });
+
+  // #379: the plugin's setting does not reach the server claude-zero mounts at zero.
+  it("says how to change the cut in both kinds of session", () => {
+    for (const manifest of [productFloor, null]) {
+      const text = (mode: string, target: string, detail: "full" | "concise", storedCut: string) =>
+        renderLadder({ mode, target, data, env: {}, detail, storedCut, manifest }).text;
+      for (const [target, detail] of [["", "full"], ["all", "full"], ["all", "concise"]] as const) {
+        expect(text("zero", target, detail, "temporary")).toMatch(/plugin configure [^]*SKILL_HEAVEN_ZERO_CUTS=all for a claude-zero launch at zero/);
+      }
+      expect(text("summon", "x", "full", "all")).toMatch(/plugin's settings [^]*claude-zero without[^]*SKILL_HEAVEN_ZERO_CUTS=all/);
+    }
   });
 
   it("labels a typed `/skill-zero all` as not stored while the setting is temporary (#228)", () => {
@@ -366,8 +388,7 @@ describe("launch-manifest helpers carried over from the posture renderer", () =>
     expect(zeroCuts({}, " ALL ")).toBe("all");
     // A substituted value wins over the environment in both directions.
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, "temporary")).toBe("temporary");
-    // Unsubstituted (claude-zero --plugin-dir leaves the placeholder) or empty:
-    // fall back to the launch environment.
+    // Not filled in, or stored as blank: the variable decides, as in the server (#379).
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, STORED_CUT_PLACEHOLDER)).toBe("all");
     expect(zeroCuts({ SKILL_HEAVEN_ZERO_CUTS: "all" }, "")).toBe("all");
     expect(zeroCuts({}, STORED_CUT_PLACEHOLDER)).toBe("temporary");
@@ -464,6 +485,43 @@ describe("/skill-ultra campaign subcommands and goal handshake", () => {
           CAMPAIGN_CONTROLLER_PROVISIONED_STATEMENT,
         );
       }
+    }
+  });
+});
+
+describe("commands are spelled the way the host accepts them (#357)", () => {
+  // Outside quoted text, one of our commands by its bare name: Claude Code refuses these.
+  const bare = (text: string) =>
+    text.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))\b(?!:)/g) ?? [];
+  const claude = { CLAUDECODE: "1" };
+  const everything = (env: NodeJS.ProcessEnv) =>
+    (["zero", "heaven", "hell", "ultra", "summon"] as const).flatMap((mode) =>
+      ["", "all", "low", "high", "status", "stop", "review this PR"].flatMap((target) =>
+        (["concise", "full"] as const).flatMap((detail) =>
+          [null, "all"].map((stored) => ({ at: `${mode} "${target}" ${detail} ${stored}`, ...render(mode, target, env, detail, stored) })),
+        ),
+      ),
+    );
+
+  it("names no command in Claude Code by the spelling it refuses", () => {
+    for (const { at, text } of everything(claude)) expect(bare(text), at).toEqual([]);
+    expect(renderConcise("hell", "high", claude).text).toContain("or /skill-heaven:skill-zero ·");
+  });
+
+  it("changes only the spelling and the checked version (#35), and only there", () => {
+    const checked = ` · checked on Claude Code ${CHECKED_ON}`;
+    const elsewhere = everything({});
+    everything(claude).forEach((shown, i) => {
+      expect(shown.text.replaceAll("/skill-heaven:", "/").replace(shown.at.startsWith("heaven ") ? checked : "", ""), shown.at).toBe(elsewhere[i]!.text);
+      expect(shown.refused, shown.at).toBe(elsewhere[i]!.refused);
+    });
+    expect(elsewhere.some(({ text }) => bare(text).length > 0)).toBe(true);
+  });
+
+  it("leaves the user's own words as typed", () => {
+    const typed = 'what does /skill-zero do, and "/summon"?';
+    for (const mode of ["summon", "ultra"]) {
+      expect(render(mode, typed, claude).text, mode).toContain(JSON.stringify(typed));
     }
   });
 });

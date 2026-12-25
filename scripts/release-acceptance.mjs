@@ -16,11 +16,13 @@
 //            strict MCP allowlist admits exactly one skill-summon server,
 //            explicit permission flags win, a configured defaultMode is the
 //            ONLY thing inherited, malformed settings fail loudly
-//   phase 4  the installed MCP bundle over stdio, no model: exact tool allowlist
-//            (["summon", "campaign"]), neutral server/tool/command text, Arbor
-//            cache = 22 subjects (the governed INCONCLUSIVE record + 21 seed
-//            subjects) and 3 declared edges, and ranking/refusal identical with
-//            or without it
+//   phase 4  the installed MCP bundle over stdio, no model, against a local
+//            Tree that publishes nothing (so the bundled snapshot is the read
+//            path, not whatever gaiaskilltree.com serves today — #318): exact
+//            tool allowlist (["summon", "campaign"]), neutral server/tool/command
+//            text, the Arbor cache loaded with exactly the subjects and edges the
+//            installed data/arbor holds (the governed INCONCLUSIVE record + seed
+//            subjects), and ranking/refusal identical with or without it
 //   phase 5  live Claude Code sessions through the installed claude-zero:
 //            exact MCP tool allowlist (summon and campaign), synthetic ambient
 //            MCP / skill / project settings absent, one harmless summon returns a
@@ -35,20 +37,25 @@
 // receipt. Skip it with --no-live.
 //
 // Usage:
-//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>]
+//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>] [--release]
 //
 // <checkout> must be a clean checkout at the commit under test (default: the
 // repository this script lives in) with `npm ci` done. Exit code 1 on any
 // failed check; the receipt is printed either way.
+//
+// --release: the run backs a version, so every plugin's version must have been raised
+// since its shipped files last changed. Without it the state is recorded, not required.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pluginDrift } from "./check-plugin-versions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -118,10 +125,51 @@ export function toolCalls(events) {
   return calls;
 }
 
+/** The caller's environment with a fresh home, and without what would lead back to the caller's own things. */
+export function isolatedEnvironment(env, home, configDir) {
+  const isolated = { ...env, HOME: home, CLAUDE_CONFIG_DIR: configDir };
+  const own = ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"];
+  // The session of the conversation that runs the check: the summon server would use it, and the check deletes its session.
+  const session = ["CLAUDE_CODE_SESSION_ID", "SKILL_SUMMON_SESSION"];
+  for (const key of [...own, ...session]) delete isolated[key];
+  return isolated;
+}
+
 /** Lower-cased phrases from `list` that appear in `text`. */
 export function authorityHits(text, list) {
   const haystack = String(text).toLowerCase();
   return list.filter((phrase) => haystack.includes(phrase.toLowerCase()));
+}
+
+/**
+ * Environment that pins the MCP server's Tree reads to the BUNDLED snapshot.
+ *
+ * The server reads the canonical Tree live first (live → local Tree → persisted
+ * cache → bundled), and `ARBOR_PUBLICATION_PATH` is honoured only at the bundled
+ * step. Phase 4 asserts facts about the installed cache, so it points both the
+ * corpus source and the canonical Tree base at a local Tree that publishes
+ * nothing, and gives the server an empty payload cache. Otherwise the checks read
+ * whatever gaiaskilltree.com serves on the day and the empty-publication control
+ * is silently bypassed (#318).
+ */
+export function bundledTreeEnv(nullTreeUrl, cacheDir) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(nullTreeUrl)) {
+    throw new Error(`bundledTreeEnv: expected a loopback Tree URL, got ${nullTreeUrl}`);
+  }
+  if (!cacheDir) throw new Error("bundledTreeEnv: a fresh cache directory is required");
+  return {
+    SKILL_SOURCE: nullTreeUrl,
+    GAIASKILLTREE_BASE_URL: nullTreeUrl,
+    SKILL_SUMMON_CACHE_DIR: cacheDir,
+    SKILL_TREE_LOCAL_PATH: "",
+  };
+}
+
+/** Subject and edge counts of an Arbor publication directory, read from its own files. */
+export function arborPublicationCounts(dir) {
+  const index = JSON.parse(readFileSync(join(dir, "runtime", "index.json"), "utf8"));
+  const edges = JSON.parse(readFileSync(join(dir, "edges.json"), "utf8"));
+  return { subjects: index.subjects.length, edges: edges.edges.length };
 }
 
 export function sha256(buffer) {
@@ -197,16 +245,7 @@ async function main() {
   const freshConfig = join(work, "cfg");
   mkdirSync(freshHome, { recursive: true });
   mkdirSync(freshConfig, { recursive: true });
-  const isolated = {
-    ...process.env,
-    HOME: freshHome,
-    CLAUDE_CONFIG_DIR: freshConfig,
-    XDG_DATA_HOME: "",
-    XDG_BIN_HOME: "",
-    SKILL_HEAVEN_HOME: "",
-    SKILL_SOURCE: "",
-  };
-  for (const key of ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"]) delete isolated[key];
+  const isolated = isolatedEnvironment(process.env, freshHome, freshConfig);
 
   section("pins");
   const head = sh("git", ["-C", repo, "rev-parse", "HEAD"]).out.trim();
@@ -227,6 +266,16 @@ async function main() {
   fact("install.sh sha256", sha256(readFileSync(join(repo, "install.sh"))).slice(0, 16));
   check("repo checkout is clean", dirty === "", dirty);
   check("the checkout's shipped paths are identical to GitHub main", sameProduct, `HEAD ${head} differs from main ${remote} under: ${shipped.join(" ")}`);
+
+  // Claude Code updates a plugin only when its version string changes.
+  let stale = "";
+  try {
+    stale = pluginDrift(repo).filter((entry) => entry.problems.length).map((entry) => `${entry.plugin} ${entry.version} (${entry.problems.join("; ")})`).join(", ");
+  } catch (error) {
+    stale = `not determined: ${error.message}`;
+  }
+  fact("plugin versions that need raising", stale || "none");
+  if (flag("--release")) check("release: every plugin's version covers its shipped files", stale === "", stale);
 
   // Operator's real settings: hashed (never printed) so phase 6 can prove they were only read.
   const realSettingsPath = join(homedir(), ".claude", "settings.json");
@@ -312,6 +361,8 @@ async function main() {
       env: { [SENTINEL]: "1" },
       mcpServers: { [SENTINEL]: { command: "node" } },
       enabledPlugins: { [`${SENTINEL}@x`]: true },
+      // The first is the name the launcher itself writes, with the other value.
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "all" } }, [`${SENTINEL}@x`]: { options: { zero_cuts: "all" } } },
     }),
   );
   const plan = (extra = [], configDir = syntheticConfig) => {
@@ -340,7 +391,9 @@ async function main() {
 
   check("inherited permissions.defaultMode is carried on the session settings", floor.json?.settings?.permissions?.defaultMode === "acceptEdits");
   check("…and is the ONLY permissions key", JSON.stringify(Object.keys(floor.json?.settings?.permissions ?? {})) === '["defaultMode"]');
-  check("…and the session settings hold nothing else but the statusline", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["permissions","statusLine"]');
+  check("…and the session settings hold nothing else but the statusline, the built-in switch and the summon cut", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["enabledPlugins","permissions","pluginConfigs","statusLine"]');
+  check("…and that cut is the only plugin setting, the same value the server gets", doorServers["skill-summon"]?.env?.SKILL_HEAVEN_ZERO_CUTS_SETTING === "temporary" && JSON.stringify(floor.json?.settings?.pluginConfigs) === '{"skill-heaven@inline":{"options":{"zero_cuts":"temporary"}}}');
+  check("…and that switch only turns off Claude Code's built-in plugin-authoring plugin", JSON.stringify(floor.json?.settings?.enabledPlugins) === '{"cc-plugin-plugin-authoring@builtin":false}');
   const planText = JSON.stringify(floor.json ?? {});
   check("allow/deny rules, hooks, env, MCP, plugins and directories do not leak", !planText.includes(SENTINEL));
   check("the plan discloses what was inherited", /permissions\.defaultMode="acceptEdits"/.test(floor.json?.permissionDisclosure ?? ""));
@@ -359,7 +412,7 @@ async function main() {
   check("malformed settings fail clearly (exit 2, named reason) instead of degrading", bad.code === 2 && /claude-zero:/.test(bad.err) && /settings/i.test(bad.err), `${bad.code} ${bad.err.slice(0, 200)}`);
   check("…and no plan is emitted", bad.json === null);
   const native = plan(["--level", "native"]);
-  check("native reads no user file and injects nothing", native.json?.settings?.permissions === undefined);
+  check("native reads no user file and injects nothing", native.code === 0 && native.json?.posture === "native" && native.json?.settings?.permissions === undefined && native.json?.settings?.enabledPlugins === undefined);
 
   // ── phase 4 ──
   section("4 · installed MCP bundle over stdio (no model)");
@@ -370,9 +423,19 @@ async function main() {
   // Owner ruling (#210/#211): "Hell armed" is excused in the Hell surfaces only.
   const hellContractOnly = (name, text) => (/hell/.test(name) ? text.replace(HELL_ARMED_FORMS, " ") : text);
 
+  // A local Tree that publishes nothing: every read 404s, so the server falls
+  // through to the installed snapshot for both the corpus and Arbor (#318).
+  const nullTree = createServer((_request, response) => {
+    response.writeHead(404, { "content-type": "text/plain" });
+    response.end("not published");
+  });
+  await new Promise((resolve) => nullTree.listen(0, "127.0.0.1", resolve));
+  nullTree.unref(); // never keeps the script alive if a phase-4 call throws
+  const nullTreeUrl = `http://127.0.0.1:${nullTree.address().port}`;
+  const pinnedEnv = bundledTreeEnv(nullTreeUrl, mkdtempSync(join(work, "summon-cache-")));
   const callServer = async (envExtra, calls) => {
     const child = spawn("node", [installedBundle], {
-      env: { ...isolated, SKILL_SOURCE: "https://gaiaskilltree.com", ...envExtra },
+      env: { ...isolated, ...pinnedEnv, ...envExtra },
       stdio: ["pipe", "pipe", "pipe"],
     });
     let buffer = "";
@@ -453,10 +516,23 @@ async function main() {
   check("the preview result carries no authority phrase (provenance wording excepted)", authorityHits(cardText, previewList).length === 0, authorityHits(cardText, previewList).join(", "));
   check("composition is relevance-only and selection is unchanged", structured?.composition?.mode === "relevance-only" && structured?.composition?.selectionChanged === false);
   check(
-    "Arbor publication cache loaded with the 22 subjects and 3 declared edges",
-    structured?.arbor?.publicationState === "loaded" &&
-      structured?.arbor?.subjectsPublished === 22 &&
-      structured?.composition?.publication?.edgesPublished === 3,
+    "the corpus and Arbor were read from the installed snapshot, not the live Tree",
+    structured?.ranking?.readPath === "bundled-last-resort",
+    JSON.stringify(structured?.ranking?.readPath),
+  );
+  let installedArbor = { subjects: -1, edges: -1 };
+  try {
+    installedArbor = arborPublicationCounts(join(installPath ?? "", "data", "arbor"));
+  } catch (error) {
+    fact("installed Arbor publication unreadable", String(error?.message ?? error));
+  }
+  fact("installed Arbor publication", `${installedArbor.subjects} subjects, ${installedArbor.edges} edges`);
+  check(
+    `Arbor publication cache loaded with the installed ${installedArbor.subjects} subjects and ${installedArbor.edges} declared edges`,
+    installedArbor.subjects > 0 &&
+      structured?.arbor?.publicationState === "loaded" &&
+      structured?.arbor?.subjectsPublished === installedArbor.subjects &&
+      structured?.composition?.publication?.edgesPublished === installedArbor.edges,
     JSON.stringify({ state: structured?.arbor?.publicationState, subjects: structured?.arbor?.subjectsPublished, edges: structured?.composition?.publication?.edgesPublished }),
   );
   const candidate = (structured?.previewed ?? []).find((entry) => entry?.id === "obra/receiving-code-review");
@@ -524,7 +600,9 @@ async function main() {
       previewed: (s.previewed ?? []).map(({ arbor: _arbor, ...rest }) => rest),
     };
   };
+  nullTree.close();
   const withoutStructured = without.results[1]?.result?.structuredContent;
+  check("control: read from the installed snapshot path too", withoutStructured?.ranking?.readPath === "bundled-last-resort", JSON.stringify(withoutStructured?.ranking?.readPath));
   check("control: the empty publication really has no governed record", withoutStructured?.arbor?.subjectsPublished === 0, JSON.stringify(withoutStructured?.arbor?.subjectsPublished));
   check("ranking is IDENTICAL with and without the Arbor record", JSON.stringify(shape(hit)) === JSON.stringify(shape(without.results[1]?.result)));
   check("refusal is IDENTICAL with and without the Arbor record", JSON.stringify(shape(withRecord.results[2]?.result)) === JSON.stringify(shape(without.results[2]?.result)));
@@ -603,6 +681,11 @@ async function main() {
       check("live: exactly one MCP server, connected", servers.length === 1 && /skill-summon:connected$/.test(servers[0]), servers.join(", "));
       check("live: the synthetic ambient MCP server is absent", !JSON.stringify(init).includes("ambient-canary"));
       check("live: the synthetic ambient project skill is absent", !JSON.stringify(init.skills ?? []).includes("ambient-canary-skill") && !JSON.stringify(init.slash_commands ?? []).includes("ambient-canary-skill"));
+      // `doctor` is the known residual; Claude Code up to 2.1.318 also lists `design`. This list also
+      // names commands only the user can run; the model is not shown those.
+      const knownSkills = ["doctor", "design", ...["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].map((name) => `skill-heaven:${name}`)];
+      check("live: the session lists no skill beyond the known bundled residuals and the door's own commands", Array.isArray(init.skills) && init.skills.every((name) => knownSkills.includes(name)), JSON.stringify(init.skills));
+      fact("live: skills listed at session start", init.skills ?? null);
       const commandNames = JSON.stringify(init.slash_commands ?? []);
       check("live: the five plugin commands are present", ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].every((name) => commandNames.includes(`skill-heaven:${name}`)), commandNames.slice(0, 400));
       const loaded = init.plugins ?? [];

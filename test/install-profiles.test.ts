@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HARNESS_PATHS, type HarnessPath } from "../packages/status/src/compat.js";
@@ -10,7 +10,18 @@ import { planProfile, planSwitch, type Plan, type PlanPaths } from "../packages/
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GENERATED_INSTALLER = join(REPO, "scripts/install-profile.mjs");
 const SENTINEL = "user config must remain byte-for-byte unchanged\n";
+const WINDOWS = process.platform === "win32";
+// Stops a hung installer. One run averages about 6 s on a GitHub Windows runner; one has gone past 30 s.
+const HANG_MS = WINDOWS ? 90_000 : 30_000;
 let root: string;
+
+/** Stub hosts first. Windows cannot symlink `node` and `git` in, so their folders follow, with PowerShell's. */
+function sandboxPath(bin: string): string {
+  if (!WINDOWS) return bin;
+  const system = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+  const git = spawnSync("where.exe", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]!;
+  return [bin, dirname(process.execPath), dirname(git), system, join(system, "WindowsPowerShell", "v1.0")].join(delimiter);
+}
 
 beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "sh-profile-lifecycle-"));
@@ -20,10 +31,13 @@ afterAll(() => rmSync(root, { recursive: true, force: true }), 30_000);
 type RunResult = { status: number | null; stdout: string; stderr: string; home: string; log: string; marker: string; paths: PlanPaths };
 
 function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore = true): RunResult {
-  const dir = mkdtempSync(join(root, `${label}-`));
+  // Git for Windows cannot work in a folder of about 244 characters or more.
+  const dir = mkdtempSync(join(root, `${WINDOWS ? label.slice(0, 8) : label}-`));
   const bin = join(dir, "sealed PATH");
   const marker = join(dir, "SHELL_INJECTION_RAN");
-  const home = join(dir, `user home 'quoted' ; touch ${marker} ; echo '`);
+  // A Windows name cannot hold the colon in the marker's path. PowerShell runs `ni` in this name
+  // when the path is unquoted, badly quoted or evaluated; the `#` hides what follows from its parser.
+  const home = join(dir, WINDOWS ? "user home ; ni INJECTED ; # '; ni INJECTED ; #" : `user home 'quoted' ; touch ${marker} ; echo '`);
   const installHome = join(home, "local data", "Skill Heaven's install");
   const userConfig = join(home, ".config", "agent", "settings.json");
   const log = join(dir, "host argv.jsonl");
@@ -31,9 +45,11 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   mkdirSync(dirname(userConfig), { recursive: true });
   writeFileSync(userConfig, SENTINEL);
   writeFileSync(log, "");
-  const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  symlinkSync(git, join(bin, "git"));
-  symlinkSync(process.execPath, join(bin, "node"));
+  if (!WINDOWS) {
+    const git = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    symlinkSync(git, join(bin, "git"));
+    symlinkSync(process.execPath, join(bin, "node"));
+  }
 
   const binaries = new Set<string>();
   for (const harness of harnesses) {
@@ -54,7 +70,8 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   // the failed-registration receipt path to be asserted deterministically.
   for (const executable of binaries) {
     if (executable.includes("/")) continue;
-    writeFileSync(join(bin, executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
+    if (WINDOWS) writeFileSync(join(bin, `${executable}.cmd`), `@"${process.execPath}" "%~dp0${executable}.cjs" %*\r\n`);
+    writeFileSync(join(bin, WINDOWS ? `${executable}.cjs` : executable), `#!/usr/bin/env node\nconst fs=require('node:fs');\nif(process.argv.includes('--json')){const f=process.env[process.argv.includes('marketplace')?'FAKE_MARKETPLACES':'FAKE_PLUGINS']||'[]';{if(f==='FAIL'){process.stderr.write('failed to load marketplace(s)');process.exit(1);}const done=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8');const v=JSON.parse(f);process.stdout.write(JSON.stringify(Array.isArray(v)?v.filter(r=>!r.id||!done.includes('"uninstall","'+r.id+'"')):v));}process.exit(0);}\nconst row={exe:${JSON.stringify(executable)},argv:process.argv.slice(2)};\nfs.appendFileSync(process.env.HOST_ARGV_LOG,JSON.stringify(row)+'\\n');\nconst n=fs.readFileSync(process.env.HOST_ARGV_LOG,'utf8').trim().split('\\n').length;\nprocess.exit(process.env.FAIL_HOST==='${executable}'||Number(process.env.FAIL_STEP)===n?73:0);\n`, { mode: 0o755 });
   }
 
   const paths: PlanPaths = {
@@ -64,7 +81,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
   };
   const env = {
     ...process.env,
-    PATH: bin,
+    PATH: sandboxPath(bin),
     HOME: home,
     USERPROFILE: home,
     HOST_ARGV_LOG: log,
@@ -74,7 +91,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
     cwd: REPO,
     encoding: "utf8",
     env: { ...env, ...(failHost ? { FAIL_HOST: failHost } : {}) },
-    timeout: 30_000,
+    timeout: HANG_MS,
   });
   // A fresh Core registration is the initial run; callers continue from the
   // same isolated installation and can inspect the real generated receipt.
@@ -85,8 +102,11 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
 
 function call(result: RunResult, args: string[], failHost?: string, extraEnv: Record<string, string> = {}) {
   const bin = dirname(result.log);
-  const env = { ...process.env, PATH: join(bin, "sealed PATH"), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
-  return spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
+  const env = { ...process.env, PATH: sandboxPath(join(bin, "sealed PATH")), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
+  const done = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: HANG_MS });
+  // The command hidden in the folder name would leave its file where the installer runs (Windows) or in the sandbox.
+  expect(existsSync(result.marker) || existsSync(join(REPO, "INJECTED"))).toBe(false);
+  return done;
 }
 function receipt(home: string): { profile: string; harness: string | null; registered: boolean; incomplete?: boolean } {
   return JSON.parse(readFileSync(join(home, "profile.json"), "utf8"));
@@ -128,7 +148,9 @@ function switched(h: HarnessPath, from: "core" | "full", to: "core" | "full", pa
 
 const lifecycleHarnesses = HARNESS_PATHS.filter((h) => h.id !== "other");
 
-describe("generated installer Core/Full lifecycle conformance", () => {
+// The stub host binaries are POSIX sh scripts reached through symlinks. Registration
+// on Windows (claude.cmd / claude.exe) is covered by test/windows-installer.test.ts.
+describe.skipIf(process.platform === "win32")("generated installer Core/Full lifecycle conformance (needs a POSIX sh)", () => {
   it.each(lifecycleHarnesses.map((h) => [h.name, h] as const))("keeps Core intact across the %s lifecycle", (_name, harness) => {
     const result = makeSandbox(`lifecycle-${harness.id}`, [harness]);
     expect(result.status, result.stderr).toBe(0);
@@ -230,7 +252,7 @@ describe("generated installer Core/Full lifecycle conformance", () => {
     env.GIT_CONFIG_NOSYSTEM = "1";
     env.GIT_CONFIG_GLOBAL = env.GIT_CONFIG_SYSTEM = process.platform === "win32" ? "NUL" : "/dev/null";
     const git = (args: string[]) => {
-      const run = spawnSync(join(dirname(r.log), "sealed PATH", "git"), args, { env, encoding: "utf8", timeout: 30_000 });
+      const run = spawnSync(join(dirname(r.log), "sealed PATH", "git"), args, { env, encoding: "utf8", timeout: HANG_MS });
       expect(run.status, run.stderr).toBe(0);
       return run.stdout;
     };
@@ -279,7 +301,6 @@ describe("generated installer Core/Full lifecycle conformance", () => {
     expect(saved.transaction.previousProfile).toBe(null);
     expect(saved.transaction.completed).toEqual(saved.transaction.steps.slice(0, failStep - 1));
     const before = lines(r.log).length;
-    expect(call(r, ["--uninstall", "--register"]).status).not.toBe(0);
     expect(call(r, ["--profile", "core", "--register"]).status).not.toBe(0);
     expect(call(r, ["--harness", "pi", "--register"]).status).not.toBe(0);
     expect(lines(r.log)).toHaveLength(before);
@@ -310,8 +331,6 @@ describe("generated installer Core/Full lifecycle conformance", () => {
     const expected = planned(h, "core", "update", r.paths);
     expect(call(r, ["--register"], undefined, { FAIL_STEP: String(before + 2) }).status).not.toBe(0);
     const n = lines(r.log).length;
-    expect(call(r, ["--uninstall", "--register"]).status).not.toBe(0);
-    expect(lines(r.log)).toHaveLength(n);
     const retry = call(r, ["--register"]);
     expect(retry.status, retry.stderr).toBe(0);
     const canonical = planProfile(h, "core", "update", r.paths);
@@ -320,23 +339,18 @@ describe("generated installer Core/Full lifecycle conformance", () => {
     expect(lines(r.log).slice(n)).toEqual(expected.slice(1));
   });
 
-  it("checkpoints partial uninstall and keeps both sources until removal resolves", () => {
+  it("finishes a partial uninstall on a host that cannot be queried, names the unconfirmed step and exits non-zero", () => {
     const h = HARNESS_PATHS.find(h => h.id === "pi")!;
     const r = makeSandbox("checkpoint-remove", [h], false);
     expect(call(r, ["--profile", "full", "--harness", h.id, "--register"]).status).toBe(0);
     const before = lines(r.log).length;
     const expected = planned(h, "full", "remove", r.paths);
-    expect(call(r, ["--uninstall", "--register"], undefined, { FAIL_STEP: String(before + 2) }).status).not.toBe(0);
+    const result = call(r, ["--uninstall", "--register"], undefined, { FAIL_STEP: String(before + 2) });
+    expect(result.status).not.toBe(0);
     expect(lines(r.log).slice(before)).toEqual(expected);
-    expect(existsSync(r.paths.pluginDir)).toBe(true);
-    expect(existsSync(r.paths.consoleDir)).toBe(true);
-    expect(existsSync(join(r.home, "install-profile.mjs"))).toBe(true);
-    const t = JSON.parse(readFileSync(join(r.home, "profile.json"), "utf8")).transaction;
-    expect(t.completed).toEqual(t.steps.slice(0, 1));
-    const n = lines(r.log).length;
-    const retry = call(r, ["--uninstall", "--register"]);
-    expect(retry.status, retry.stderr).toBe(0);
-    expect(lines(r.log).slice(n)).toEqual(expected.slice(1));
+    expect(result.stderr).toContain("could not confirm");
+    expect(result.stderr).toMatch(/pi remove .*marketplace.plugins.skill-heaven/);
+    expect(result.stdout).not.toContain("registrations were removed");
     expect(existsSync(r.home)).toBe(false);
   });
 
@@ -434,7 +448,6 @@ require('node:module').syncBuiltinESMExports();`);
     const t = JSON.parse(readFileSync(join(r.home, "profile.json"), "utf8")).transaction;
     expect(t).toMatchObject({ operation: "switch", previousProfile: "core", target: "full", completed: [] });
     const n = lines(r.log).length;
-    expect(call(r, ["--uninstall", "--register"]).status).not.toBe(0);
     const retry = call(r, ["--register"]);
     expect(retry.status, retry.stderr).toBe(0);
     const canonical = planSwitch(h, "core", "full", r.paths);
@@ -451,7 +464,6 @@ require('node:module').syncBuiltinESMExports();`);
     expect(existsSync(r.paths.consoleDir)).toBe(true);
     expect(receipt(r.home)).toMatchObject({ profile: "full", registered: true, incomplete: true });
     const before = lines(r.log).length;
-    expect(call(r, ["--uninstall", "--register"]).status).not.toBe(0);
     const retry = call(r, ["--register"]);
     expect(retry.status, retry.stderr).toBe(0);
     const canonical = planSwitch(h, "full", "core", r.paths);
@@ -496,4 +508,261 @@ require('node:module').syncBuiltinESMExports();`);
       expect(readdirSync(dirname(result.home))).not.toContain(harness.bin);
     }
   }, 120_000);
+});
+
+// #34: claude `plugin uninstall` deletes stored options; a marketplace left
+// behind points at a deleted folder (and breaks `codex plugin list`).
+describe("re-runs keep host options and uninstall cleans up its marketplace", () => {
+  const claude = HARNESS_PATHS.find((h) => h.id === "claude")!;
+  const codex = HARNESS_PATHS.find((h) => h.id === "codex")!;
+  const CORE = "skill-heaven@gaia-skill-heaven";
+  const CONSOLE = "skill-heaven-console@gaia-skill-heaven";
+  const flat = (log: string) => lines(log).map((l) => `${l.exe} ${l.argv.join(" ")}`);
+  const entry = (path: string) => JSON.stringify([{ name: "gaia-skill-heaven", source: "directory", path }]);
+  const run = (r: RunResult, args: string[], env: Record<string, string> = {}) => {
+    const result = call(r, args, undefined, env);
+    expect(result.status, result.stderr).toBe(0);
+    return result;
+  };
+
+  it("never uninstalls a Claude plugin on a re-run or a profile switch", () => {
+    const r = makeSandbox("claude-options", [claude], false);
+    run(r, ["--profile", "full", "--harness", "claude", "--register"]);
+    // The path with quotes, spaces and a semicolon reaches the host as one argument.
+    const added = lines(r.log).find((l) => l.argv.slice(0, 3).join(" ") === "plugin marketplace add")!.argv;
+    expect(added).toHaveLength(4);
+    expect(realpathSync.native(added[3]!)).toBe(realpathSync.native(r.paths.marketplaceDir));
+    const before = lines(r.log).length;
+    for (const profile of ["full", "core", "core", "full"]) run(r, ["--profile", profile, "--register"]);
+    const after = flat(r.log).slice(before);
+    expect(after.filter((c) => c.includes("uninstall"))).toEqual([]);
+    expect(after).toContain(`claude plugin update ${CORE}`);
+    expect(after).toContain(`claude plugin update ${CONSOLE}`);
+    expect(after).toContain(`claude plugin disable --scope user ${CONSOLE}`);
+  }, 120_000);
+
+  it("removes a parked console and then the marketplace on uninstall", () => {
+    const r = makeSandbox("claude-parked", [claude], false);
+    run(r, ["--profile", "full", "--harness", "claude", "--register"]);
+    run(r, ["--profile", "core", "--register"]);
+    const before = lines(r.log).length;
+    run(r, ["--uninstall", "--register"], { FAKE_MARKETPLACES: entry(r.paths.marketplaceDir), FAKE_PLUGINS: JSON.stringify([{ id: CONSOLE }]) });
+    expect(flat(r.log).slice(before)).toEqual([`claude plugin uninstall ${CORE}`, `claude plugin uninstall ${CONSOLE}`, "claude plugin marketplace remove gaia-skill-heaven"]);
+    expect(existsSync(r.home)).toBe(false);
+  }, 120_000);
+
+  it.each([["claude", claude], ["codex", codex]] as const)("removes only the %s marketplace entry it added", (id, h) => {
+    const rows = (path: string) => h === codex
+      ? JSON.stringify({ marketplaces: [{ name: "gaia-skill-heaven", root: path, marketplaceSource: { sourceType: "local", source: path } }] })
+      : entry(path);
+    const own = makeSandbox(`market-own-${id}`, [h]);
+    run(own, ["--uninstall", "--register"], { FAKE_MARKETPLACES: rows(own.paths.marketplaceDir), FAKE_PLUGINS: "[]" });
+    expect(flat(own.log).at(-1)).toBe(`${id} plugin marketplace remove gaia-skill-heaven`);
+
+    const other = makeSandbox(`market-other-${id}`, [h]);
+    run(other, ["--uninstall", "--register"], { FAKE_MARKETPLACES: rows(join(root, "somewhere-else")), FAKE_PLUGINS: "[]" });
+    expect(flat(other.log).join("\n")).not.toContain("marketplace remove");
+
+    // Another plugin of ours still served: keep the entry AND the folder it reads.
+    const serving = makeSandbox(`market-serving-${id}`, [h]);
+    const env = { FAKE_MARKETPLACES: rows(serving.paths.marketplaceDir), FAKE_PLUGINS: JSON.stringify([{ id: CONSOLE }]) };
+    const kept = call(serving, ["--uninstall", "--register"], undefined, env);
+    expect(kept.status).not.toBe(0);
+    expect(kept.stderr).toContain(CONSOLE);
+    expect(flat(serving.log).join("\n")).not.toContain("marketplace remove");
+    expect(existsSync(serving.paths.pluginDir)).toBe(true);
+    run(serving, ["--uninstall", "--register"], { ...env, FAKE_PLUGINS: "[]" });
+    expect(existsSync(serving.home)).toBe(false);
+  }, 120_000);
+
+  it("restores a Claude marketplace source that registration replaced", () => {
+    const url = "https://example.invalid/gaia-skill-heaven.git";
+    const r = makeSandbox("market-prior", [claude], false);
+    run(r, ["--profile", "core", "--harness", "claude", "--register"], { FAKE_MARKETPLACES: JSON.stringify([{ name: "gaia-skill-heaven", source: "git", url }]) });
+    run(r, ["--profile", "core", "--register"], { FAKE_MARKETPLACES: entry(r.paths.marketplaceDir) });
+    run(r, ["--uninstall", "--register"], { FAKE_MARKETPLACES: entry(r.paths.marketplaceDir), FAKE_PLUGINS: "[]" });
+    expect(flat(r.log).slice(-2)).toEqual(["claude plugin marketplace remove gaia-skill-heaven", `claude plugin marketplace add ${url}`]);
+  }, 120_000);
+
+  it("prints grok and hermes update commands the installer itself would run", () => {
+    for (const id of ["grok", "hermes"] as const) {
+      const h = HARNESS_PATHS.find((h) => h.id === id)!;
+      const steps = planProfile(h, "core", "update");
+      if (steps.kind !== "steps") throw new Error("blocked");
+      expect(h.update).toBe(`Re-run the installer, then ${steps.steps.map((s) => s.run).join(" && ")}`);
+    }
+  });
+});
+
+// Review of #339: a checkpoint the previous installer left behind, and every way out of one.
+describe("unfinished operations and marketplace edge cases", () => {
+  const claude = HARNESS_PATHS.find((h) => h.id === "claude")!;
+  const codex = HARNESS_PATHS.find((h) => h.id === "codex")!;
+  const CORE = "skill-heaven@gaia-skill-heaven";
+  const CONSOLE = "skill-heaven-console@gaia-skill-heaven";
+  const flat = (log: string) => lines(log).map((l) => `${l.exe} ${l.argv.join(" ")}`);
+  const ok = (r: RunResult, args: string[], env: Record<string, string> = {}) => {
+    const result = call(r, args, undefined, env);
+    expect(result.status, result.stderr).toBe(0);
+    return result;
+  };
+  const read = (r: RunResult) => JSON.parse(readFileSync(join(r.home, "profile.json"), "utf8"));
+  const write = (r: RunResult, value: unknown) => writeFileSync(join(r.home, "profile.json"), JSON.stringify(value));
+  // Literal copies of the step identities origin/main's installer recorded.
+  const old = (piece: string, ...args: string[]) =>
+    JSON.stringify({ piece, run: ["claude", "plugin", ...args].join(" "), argv: ["claude", "plugin", ...args], stdin: "" });
+  const refresh = (piece: string, id: string) => [old(piece, "marketplace", "update", "gaia-skill-heaven"), old(piece, "uninstall", id), old(piece, "install", id)];
+  const checkpoints = [
+    { name: "core update", from: "core", to: "core", operation: "update", staged: true, steps: refresh("core", CORE) },
+    { name: "full update", from: "full", to: "full", operation: "update", staged: true, steps: [...refresh("core", CORE), ...refresh("console", CONSOLE)] },
+    { name: "Full to Core", from: "full", to: "core", operation: "switch", staged: false, steps: [old("console", "uninstall", CONSOLE)] },
+  ] as const;
+  function interrupted(c: (typeof checkpoints)[number], done: number, pending = false): RunResult {
+    const r = makeSandbox(`old-${c.operation}-${c.to}-${done}-${pending}`, [claude], false);
+    ok(r, ["--profile", c.from, "--harness", "claude", "--register"]);
+    write(r, {
+      ...read(r), profile: c.staged ? c.to : c.from, incomplete: true,
+      transaction: { operation: c.operation, previousProfile: c.from, target: c.to, steps: c.steps, completed: c.steps.slice(0, done), staged: c.staged, ...(pending ? { pending: c.steps[done] } : {}) },
+    });
+    return r;
+  }
+
+  it.each(checkpoints)("finishes the previous installer's unfinished $name with its own steps", (c) => {
+    for (const [done, pending] of [...c.steps.map((_, i) => [i, false] as const), [c.steps.length - 1, true] as const]) {
+      const r = interrupted(c, done, pending);
+      const before = lines(r.log).length;
+      ok(r, ["--register"]);
+      expect(flat(r.log).slice(before).filter((s) => s.includes("uninstall"))).toEqual([]);
+      expect(read(r)).toMatchObject({ profile: c.to, registered: true, incomplete: false });
+    }
+  }, WINDOWS ? 400_000 : 120_000); // up to seven rounds, about 13 s each on Windows; slower at times
+
+  it.each(checkpoints)("uninstalls out of the previous installer's unfinished $name", (c) => {
+    const r = interrupted(c, c.steps.length - 1);
+    ok(r, ["--uninstall", "--register"]);
+    expect(existsSync(r.home)).toBe(false);
+  }, 120_000);
+
+  it("refuses an unrecognised step list, prints the way out, and never runs stored argv", () => {
+    const r = interrupted(checkpoints[0], 1);
+    const value = read(r);
+    value.transaction.steps[2] = old("core", "evil");
+    write(r, value);
+    const before = lines(r.log).length;
+    const refused = call(r, ["--register"]);
+    expect(refused.status).not.toBe(0);
+    expect(refused.stderr).toContain(WINDOWS ? "-Uninstall -Register" : "--uninstall --register");
+    expect(refused.stderr).toContain("SKILL_HEAVEN_PLUGIN_HOME=");
+    expect(lines(r.log)).toHaveLength(before);
+    ok(r, ["--uninstall", "--register"]);
+    expect(flat(r.log).join("\n")).not.toContain("evil");
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it("does not uninstall a plugin an unfinished registration never added", () => {
+    const r = makeSandbox("abandon-register", [claude], false);
+    expect(call(r, ["--harness", "claude", "--register"], undefined, { FAIL_STEP: "2" }).status).not.toBe(0);
+    const before = lines(r.log).length;
+    ok(r, ["--uninstall", "--register"]);
+    expect(flat(r.log).slice(before).join("\n")).not.toContain("plugin uninstall");
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it("uninstalls when the person already removed the plugin by hand", () => {
+    const r = makeSandbox("removed-by-hand", [claude]);
+    ok(r, ["--uninstall", "--register"], { FAIL_STEP: String(lines(r.log).length + 1) });
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it.each([["claude", claude], ["codex", codex]] as const)("keeps the folder when %s cannot list marketplaces", (id, h) => {
+    const r = makeSandbox(`list-fails-${id}`, [h]);
+    const failed = call(r, ["--uninstall", "--register"], undefined, { FAKE_MARKETPLACES: "FAIL" });
+    expect(failed.status).not.toBe(0);
+    expect(failed.stderr).toContain("failed to load marketplace(s)");
+    expect(existsSync(r.paths.pluginDir)).toBe(true);
+    ok(r, ["--uninstall", "--register"]);
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it.each([
+    [{ source: "git", url: "https://example.invalid/s.git", ref: "rel" }, "https://example.invalid/s.git#rel"],
+    [{ source: "github", repo: "acme/skills", ref: "rel" }, "acme/skills@rel"],
+    [{ source: "directory", path: "/nonexistent/old-install/marketplace" }, undefined],
+  ])("records the earlier source %o as %s", (row, expected) => {
+    const r = makeSandbox(`prior-${String(expected ?? "gone").replace(/\W/g, "-")}`, [claude], false);
+    ok(r, ["--harness", "claude", "--register"], { FAKE_MARKETPLACES: JSON.stringify([{ name: "gaia-skill-heaven", ...row }]) });
+    expect(read(r).priorMarketplace).toBe(expected);
+  }, 60_000);
+
+  it("refuses a receipt whose stored source could be read as an option", () => {
+    const r = makeSandbox("bad-prior", [claude]);
+    write(r, { ...read(r), priorMarketplace: "--scope=local" });
+    const before = lines(r.log).length;
+    expect(call(r, ["--uninstall", "--register"]).status).not.toBe(0);
+    expect(lines(r.log)).toHaveLength(before);
+  }, 60_000);
+
+  it("prints a Full to Core command that still works once Core is staged, and says the console stays", () => {
+    const r = makeSandbox("stage-only-park", [claude], false);
+    ok(r, ["--profile", "full", "--harness", "claude"]);
+    const out = ok(r, ["--profile", "core"]).stdout;
+    expect(out).toContain("claude plugin disable --scope user " + CONSOLE);
+    expect(out).not.toContain("plugin install " + CONSOLE);
+    expect(out).toContain("claude plugin uninstall " + CONSOLE);
+
+    const reg = makeSandbox("registered-park", [claude], false);
+    ok(reg, ["--profile", "full", "--harness", "claude", "--register"]);
+    const switched = ok(reg, ["--profile", "core", "--register"]).stdout;
+    expect(switched).toContain("turned off, not uninstalled");
+    expect(switched).toContain("claude plugin uninstall " + CONSOLE);
+  }, 60_000);
+});
+
+it.runIf(WINDOWS)("says when the install folder is too deep for Git on Windows, and leaves nothing there", () => {
+  const parent = join(mkdtempSync(join(root, "deep-")), "d".repeat(60), "e".repeat(60));
+  const home = join(parent, "install");
+  const result = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", home, "--profile", "core"], { encoding: "utf8", timeout: HANG_MS });
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("too long for Git on Windows");
+  expect(readdirSync(parent)).toEqual([]);
+}, 60_000);
+
+it.skipIf(WINDOWS)("says what git reported when the local plugin repository cannot be made", () => {
+  const r = makeSandbox("git-fails", [], false);
+  const git = join(dirname(r.log), "sealed PATH", "git");
+  rmSync(git);
+  writeFileSync(git, '#!/bin/sh\ncase "$*" in *" add "*) echo "fatal: simulated" >&2; exit 128 ;; esac\n', { mode: 0o755 });
+  const result = call(r, ["--profile", "core"]);
+  expect(result.status).not.toBe(0);
+  expect(result.stderr).toContain("git add failed: fatal: simulated");
+  expect(existsSync(r.home)).toBe(false);
+});
+
+// Review round 2 of #339: hosts with no plugin query.
+describe("removals that cannot be confirmed", () => {
+  const hosts = ["pi", "grok", "hermes", "agy"].map((id) => HARNESS_PATHS.find((h) => h.id === id)!);
+
+  it.each(hosts)("$id: a finished install whose removal fails lets the person out, with the manual command", (h) => {
+    const r = makeSandbox(`unconfirmed-${h.id}`, [h]);
+    const result = call(r, ["--uninstall", "--register"], undefined, { FAIL_HOST: h.bin! });
+    expect(result.status).not.toBe(0);
+    for (const s of h.core.remove) expect(result.stderr).toContain(`${s.argv![0]} ${s.argv![1]} `);
+    expect(result.stdout).not.toContain("registrations were removed");
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it.each(hosts)("$id: an unfinished registration whose removal fails never reports success", (h) => {
+    const r = makeSandbox(`unconfirmed-unfinished-${h.id}`, [h], false);
+    expect(call(r, ["--profile", "full", "--harness", h.id, "--register"], undefined, { FAIL_STEP: "2" }).status).not.toBe(0);
+    const result = call(r, ["--uninstall", "--register"], undefined, { FAIL_HOST: h.bin! });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain("could not confirm");
+    expect(result.stdout).not.toContain("registrations were removed");
+    expect(existsSync(r.home)).toBe(false);
+  }, 60_000);
+
+  it("does not describe the put-back install step as a no-op", () => {
+    const claude = HARNESS_PATHS.find((h) => h.id === "claude")!;
+    for (const s of [...claude.core.update, ...claude.consolePiece!.update]) expect(s.effect).not.toContain("no-op otherwise");
+  });
 });

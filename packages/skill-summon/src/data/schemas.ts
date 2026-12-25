@@ -94,3 +94,27 @@ export const namedRegistrySchema = z
     awaitingClassification: z.array(namedSkillSchema).optional(),
   })
   .passthrough();
+
+/** Escapes what a terminal would act on or not show: control, format and line-separator characters. */
+export function visible(text: string): string {
+  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (found) =>
+    Array.from({ length: found.length }, (_, i) => `\\u${found.charCodeAt(i).toString(16).padStart(4, "0")}`).join(""),
+  );
+}
+
+/** Why a text is not JSON. The parser quotes a piece of the text it read. */
+export function jsonProblem(error: unknown): string {
+  return visible(error instanceof Error ? error.message : String(error));
+}
+
+/** The first few problems and how many more there are: a damaged catalog can have millions. */
+export function validationSummary(error: z.ZodError, shown = 3): string {
+  // Paths hold names from the catalog, so each part stays short, and the field at the end visible.
+  const short = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most)}…` : text);
+  const quoted = (text: string): string => visible(JSON.stringify(text));
+  const first = error.issues
+    .slice(0, shown)
+    .map(({ path, message }) => `${quoted(path.map((part) => short(String(part), 60)).join("."))}: ${quoted(short(message, 200))}`);
+  const more = error.issues.length - first.length;
+  return first.join("; ") + (more > 0 ? `; and ${more} more` : "");
+}

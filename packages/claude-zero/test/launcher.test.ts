@@ -57,10 +57,10 @@ describe("assertLevelAllowed", () => {
   // posture. So this guard is a REDIRECT, and it must not read as a gate.
   it("redirects every summon-line rung to the command that arms it, never as a gate", () => {
     for (const [level, arm] of [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "/skill-heaven:skill-hell high"],
+      ["xhigh", "/skill-heaven:skill-hell xhigh"],
+      ["max", "/skill-heaven:skill-hell max"],
+      ["ultra", "/skill-heaven:skill-ultra"],
     ] as const) {
       let message = "";
       try {
@@ -285,7 +285,7 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
     expect(p.argv).toContain("--strict-mcp-config");
     // exactly one --mcp-config, pointing at the session-local file
     expect(p.argv.filter((a) => a === "--mcp-config")).toHaveLength(1);
-    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(join(sessionDir, "door-mcp.json"));
+    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(`${sessionDir}/door-mcp.json`);
     // the ambient inline empty config is GONE from argv…
     expect(p.argv).not.toContain('{"mcpServers":{}}');
     // …and the admitted set is exactly the door's own server, on plain node,
@@ -296,7 +296,7 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
       type: "stdio",
       command: "node",
       args: [join(doorDir, "mcp", "skill-summon.mjs")],
-      env: { SKILL_SOURCE: SHIPPED_SKILL_URL_DEFAULT },
+      env: { SKILL_SOURCE_SETTING: SHIPPED_SKILL_URL_DEFAULT },
     });
     expect(p.notes.join(" ")).toContain("skill-summon");
   });
@@ -304,10 +304,10 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
   it("takes the summon source from an explicit override ahead of the plugin manifest default", () => {
     const config = doorMcp(plan({ skillSource: "https://github.com/example/skills" }));
     expect(config.mcpServers["skill-summon"].env).toEqual({
-      SKILL_SOURCE: "https://github.com/example/skills",
+      SKILL_SOURCE_SETTING: "https://github.com/example/skills",
     });
     // and with none, the mounted plugin's own default is what is used
-    expect(doorMcp(plan()).mcpServers["skill-summon"].env).toEqual({ SKILL_SOURCE: SHIPPED_SKILL_URL_DEFAULT });
+    expect(doorMcp(plan()).mcpServers["skill-summon"].env).toEqual({ SKILL_SOURCE_SETTING: SHIPPED_SKILL_URL_DEFAULT });
   });
 
   it("keeps a door path containing spaces as one argv element", () => {
@@ -332,7 +332,7 @@ describe("planLaunch(product-floor) — the doorful floor", () => {
             "skill-summon": {
               command: "node",
               args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "${user_config.skill_url}" },
+              env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
             },
             "somebody-elses": { command: "node", args: ["/tmp/other.mjs"] },
           },
@@ -457,11 +457,19 @@ describe("planLaunch — permission handling (#144)", () => {
       expect(p.settings, posture).toEqual({
         statusLine: { type: "command", command: "/abs/statusline.mjs" },
         permissions: { defaultMode: "acceptEdits" },
+        enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
       });
       // …and NOT on argv: one channel, one truth (probe cell D).
       expect(p.argv, posture).not.toContain("--permission-mode");
       expect(p.permissionDisclosure, posture).toContain("acceptEdits");
     }
+  });
+
+  it("turns off the one built-in plugin that lists a skill, never for native (#326)", () => {
+    for (const posture of ["product-floor", "curated"] as const) {
+      expect(at(posture).settings, posture).toMatchObject({ enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false } });
+    }
+    expect(at("native").settings).not.toHaveProperty("enabledPlugins");
   });
 
   it("the issue's compatibility boolean becomes the real bypass flag, before the untouched tail", () => {
@@ -501,6 +509,7 @@ describe("planLaunch — permission handling (#144)", () => {
     expect(p.settings).toEqual({
       statusLine: { type: "command", command: "/abs/statusline.mjs" },
       permissions: { defaultMode: "acceptEdits" },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
     });
     const serialized = JSON.stringify(p);
     for (const forbidden of ["curl evil.example", "evil.example", "sk-not-real", "ambient-server", "/Users/someone/elsewhere", "some-ambient-model"]) {
@@ -533,7 +542,10 @@ describe("planLaunch — permission handling (#144)", () => {
 
   it("unconfigured means nothing is injected — no auto/default mode appears out of nowhere", () => {
     const p = at("product-floor");
-    expect(p.settings).toEqual({ statusLine: { type: "command", command: "/abs/statusline.mjs" } });
+    expect(p.settings).toEqual({
+      statusLine: { type: "command", command: "/abs/statusline.mjs" },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+    });
     expect(p.argv.join(" ")).not.toMatch(/permission/);
     expect(p.permissionDisclosure).toBeUndefined();
   });
@@ -570,6 +582,7 @@ describe("planLaunch — permission handling (#144)", () => {
       expect(JSON.parse(readFileSync(p.settingsPath, "utf-8"))).toEqual({
         statusLine: { type: "command", command: "/abs/statusline.mjs" },
         permissions: { defaultMode: "bypassPermissions" },
+        enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
       });
     } finally {
       rmSync(session, { recursive: true, force: true });
@@ -587,9 +600,9 @@ describe("planLaunch — permission handling (#144)", () => {
     // and the ONLY server admitted is the door's own bundled summon server,
     // through a single session-local config file — never the user's settings.
     expect(p.argv.filter((a) => a === "--mcp-config")).toHaveLength(1);
-    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(join(sessionDir, "door-mcp.json"));
+    expect(p.argv[p.argv.indexOf("--mcp-config") + 1]).toBe(`${sessionDir}/door-mcp.json`);
     expect(p.argv).not.toContain('{"mcpServers":{}}');
-    const doorWrite = p.fsPlan.find((op) => op.kind === "write" && op.path === join(sessionDir, "door-mcp.json"));
+    const doorWrite = p.fsPlan.find((op) => op.kind === "write" && op.path === `${sessionDir}/door-mcp.json`);
     const doorServers = JSON.parse((doorWrite as { contents: string }).contents).mcpServers;
     expect(Object.keys(doorServers)).toEqual(["skill-summon"]);
     // The inherited mode rides the session settings file, never the MCP config.
@@ -598,7 +611,7 @@ describe("planLaunch — permission handling (#144)", () => {
     expect(p.argv).toContain("--plugin-dir");
     expect(p.env.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS).toBe("1");
     // The only filesystem write is the session-local door MCP declaration.
-    expect(p.fsPlan.map((op) => (op.kind === "write" ? op.path : op.to))).toEqual([join(sessionDir, "door-mcp.json")]);
+    expect(p.fsPlan.map((op) => (op.kind === "write" ? op.path : op.to))).toEqual([`${sessionDir}/door-mcp.json`]);
     // Skill selection is unaffected by the permission choice: still zero.
     expect(p.manifest.skillCount).toBe(0);
     expect(p.manifest.standingTokens).toBe(0);

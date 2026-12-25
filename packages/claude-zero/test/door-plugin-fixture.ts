@@ -17,7 +17,7 @@ export const SHIPPED_MCP_DECLARATION = {
     "skill-summon": {
       command: "node",
       args: ["${CLAUDE_PLUGIN_ROOT}/mcp/skill-summon.mjs"],
-      env: { SKILL_SOURCE: "${user_config.skill_url}" },
+      env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
     },
   },
 };

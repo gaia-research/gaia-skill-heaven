@@ -30,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import {
   assertArborIdentityContext,
   assertArborRuntimeIndex,
-  assertSkillIndex,
+  asLocalFolderPublication,
   readArborPublication,
   unavailableArborPublication,
   type ArborIdentityContext,
@@ -48,9 +48,12 @@ import {
 } from "./arbor-identity-source.js";
 import {
   DEFAULT_SKILL_SOURCE,
-  resolveCanonicalTreeBaseUrl,
+  settingPassed,
+  uncheckedCacheFolder,
 } from "./configured-source.js";
 import { readConfinedFile } from "./confined-file.js";
+import { confinedFilesSupported } from "./platform.js";
+import { readShippedFile } from "./shipped-file.js";
 import {
   fetchJsonWithTimeout,
   parseTreeTimeoutMs,
@@ -92,12 +95,19 @@ type ReadFile = {
 };
 
 /** Exported for tests: read and verify a publication from one explicit directory. */
-export async function readArborPublicationDir(root: string): Promise<ArborPublication> {
+export function readArborPublicationDir(root: string): Promise<ArborPublication> {
+  return readPublication(root, (relativePath) => readConfinedFile(root, join(root, relativePath)));
+}
+
+/** Reads one file of a publication, by its path inside the publication. */
+type ReadPublicationFile = (relativePath: string) => Promise<Buffer>;
+
+async function readPublication(root: string, read: ReadPublicationFile): Promise<ArborPublication> {
   const problems: ArborProblem[] = [];
   const digests = new Map<string, string>();
 
-  const edgeIndex = await readConfinedJson(root, EDGE_INDEX_FILE, problems);
-  const runtimeIndexFile = await readConfinedJson(root, RUNTIME_INDEX_FILE, problems);
+  const edgeIndex = await readPublicationJson(read, EDGE_INDEX_FILE, problems);
+  const runtimeIndexFile = await readPublicationJson(read, RUNTIME_INDEX_FILE, problems);
   if (edgeIndex === undefined || runtimeIndexFile === undefined) {
     // A directory carrying neither document is not a publication at all; say
     // "unavailable", not "broken". One of the two is a real defect.
@@ -130,7 +140,7 @@ export async function readArborPublicationDir(root: string): Promise<ArborPublic
     for (const subject of runtimeIndexFile.value.subjects) {
       const relativePath = join("runtime", ...subject.id.split("/"), `${subject.contentSha256}.json`);
       expected.add(relativePath);
-      const document = await readConfinedJson(root, relativePath, problems);
+      const document = await readPublicationJson(read, relativePath, problems);
       if (document === undefined) {
         problems.push({
           where: relativePath,
@@ -146,7 +156,7 @@ export async function readArborPublicationDir(root: string): Promise<ArborPublic
     // not guess at a subject set from a document we cannot read.
   }
 
-  const receipt = await verifyProvenance(root, expected, digests, problems);
+  const receipt = await verifyProvenance(read, expected, digests, problems);
   if (receipt.rejected) {
     // An unverifiable cache must not keep presenting the upstream commit it
     // claims. Fail the whole publication closed rather than disclose a pin the
@@ -170,19 +180,31 @@ export async function readArborPublicationDir(root: string): Promise<ArborPublic
 }
 
 async function readArborPublicationFromDisk(): Promise<ArborPublication> {
-  for (const candidate of candidatePaths()) {
+  const standIn = standInPath();
+  const shipped = confinedFilesSupported() ? shippedPaths() : [];
+  for (const candidate of standIn ? [standIn, ...shipped] : shipped) {
     const publication = await readArborPublicationDir(candidate);
     if (publication.state !== "unavailable" || publication.problems.length > 0) {
-      return publication;
+      return candidate === standIn ? { ...publication, standInFolder: candidate } : publication;
     }
   }
-  return unavailableArborPublication();
+  return confinedFilesSupported()
+    ? unavailableArborPublication()
+    : readPublication("arbor", (relativePath) => readShippedFile(join("arbor", relativePath)));
 }
 
-function candidatePaths(): string[] {
-  const configured = process.env.ARBOR_PUBLICATION_PATH?.trim();
+/**
+ * `ARBOR_PUBLICATION_PATH` is for our own scripts and tests. It does not count where a stored
+ * setting reached the server: a project can set it there, and an empty folder would lift every
+ * human-led claim (#391).
+ */
+function standInPath(): string | undefined {
+  return settingPassed(process.env) ? undefined : process.env.ARBOR_PUBLICATION_PATH?.trim() || undefined;
+}
+
+function shippedPaths(): string[] {
   const here = dirname(fileURLToPath(import.meta.url));
-  const paths = configured ? [configured] : [];
+  const paths: string[] = [];
 
   // Bundled: plugins/skill-heaven/mcp/skill-summon.mjs -> ../data/arbor
   paths.push(join(here, "..", "data", "arbor"));
@@ -206,19 +228,18 @@ function candidatePaths(): string[] {
  * file". A `value` of `null` means the bytes were there and did not parse — a
  * real defect, distinct from absence.
  *
- * Confinement is checked against the ROOT's own real path. Ancestors above the
+ * `read` checks confinement against the ROOT's own real path. Ancestors above the
  * root are deliberately not policed: on macOS the system temp directory is
  * itself reached through a symlink, and the question here is whether a listed
  * path escapes the publication, not where the publication was put.
  */
-async function readConfinedJson(
-  root: string,
+async function readPublicationJson(
+  read: ReadPublicationFile,
   relativePath: string,
   problems: ArborProblem[],
 ): Promise<ReadFile | undefined> {
-  const target = join(root, relativePath);
   try {
-    const bytes = await readConfinedFile(root, target);
+    const bytes = await read(relativePath);
     const digest = createHash("sha256").update(bytes).digest("hex");
     try {
       return { value: JSON.parse(bytes.toString("utf8")) as unknown, sha256: digest };
@@ -254,12 +275,12 @@ type ProvenanceReceipt = {
  * a cache with a provenance record that does not match is refused outright.
  */
 async function verifyProvenance(
-  root: string,
+  read: ReadPublicationFile,
   expected: ReadonlySet<string>,
   digests: ReadonlyMap<string, string>,
   problems: ArborProblem[],
 ): Promise<ProvenanceReceipt> {
-  const file = await readConfinedJson(root, PROVENANCE_FILE, problems);
+  const file = await readPublicationJson(read, PROVENANCE_FILE, problems);
   if (file === undefined) {
     problems.push({
       where: PROVENANCE_FILE,
@@ -369,22 +390,21 @@ export type ResolveArborOptions = {
   env?: NodeJS.ProcessEnv | undefined;
   fetchFn?: typeof fetch | undefined;
   timeoutMs?: number | undefined;
-  localTreePath?: string | undefined;
   treeCache?: TreeCache | undefined;
   now?: (() => Date) | undefined;
   offlineBundledOnly?: boolean | undefined;
 };
 
 /**
- * Load a local Tree checkout's Arbor publication and derive canonical content
- * pins from confined `registry/named/<id>.md` bound to the Tree's index revision.
+ * Load a local Tree checkout's Arbor publication and derive content pins from its confined
+ * `registry/named/<id>.md`, bound to its own index revision. The records stay that folder's: they
+ * join to the folder's skills only and count as declarations only (#391).
  */
 export async function loadLocalTreeArbor(
   treeRoot: string,
   index: SkillIndex,
   now: () => Date = () => new Date(),
   corpusSource: string = index.source,
-  options: { trustedLocalIndex?: boolean | undefined } = {},
 ): Promise<{ publication: ArborPublication; identity: ArborIdentityLoad }> {
   const arborDir = join(treeRoot, "docs", "graph", "arbor");
   const traversalCheck = await checkRegularDirectoryChain(treeRoot, [
@@ -413,7 +433,7 @@ export async function loadLocalTreeArbor(
     };
   }
 
-  const publication = await readArborPublicationDir(arborDir);
+  const publication = asLocalFolderPublication(await readArborPublicationDir(arborDir), treeRoot);
   if (publication.state !== "loaded") {
     return {
       publication,
@@ -421,20 +441,15 @@ export async function loadLocalTreeArbor(
     };
   }
 
-  const verifiedLocalIndex = await readVerifiedLocalCheckoutIndex(
-    treeRoot,
-    index,
-    options.trustedLocalIndex === true,
-  );
-  const revision = verifiedLocalIndex ? resolvePinRevision(verifiedLocalIndex) : null;
-  if (!revision || !verifiedLocalIndex) {
+  const revision = resolvePinRevision(index);
+  if (!revision) {
     return {
       publication,
       identity: { context: null, problem: null, sha256: null },
     };
   }
 
-  const docById = new Map(verifiedLocalIndex.docs.map((doc) => [doc.id, doc]));
+  const docById = new Map(index.docs.map((doc) => [doc.id, doc]));
   const skills: Record<string, ArborIdentityEntry> = Object.create(null);
   let resolvedCount = 0;
   let unresolvedCount = 0;
@@ -465,14 +480,14 @@ export async function loadLocalTreeArbor(
 
   const context: ArborIdentityContext = {
     schema: "skill-heaven.arbor-identity-context/v1",
-    upstream: "https://github.com/gaia-research/gaia-skill-tree",
+    upstream: treeRoot,
     commit: revision,
     corpusSource,
     derivation: "sha256 of confined local Tree registry/named/<id>.md bytes",
     routeSource: "local Tree retrieval index and registry/named/<id>.md links.github",
     capturedAt: now().toISOString(),
     counts: {
-      indexed: verifiedLocalIndex.docs.length,
+      indexed: index.docs.length,
       resolved: resolvedCount,
       unresolved: unresolvedCount,
     },
@@ -491,8 +506,10 @@ export async function loadLocalTreeArbor(
 }
 
 /**
- * Resolve Arbor publication and canonical identity in `(a) live HTTP -> (b) local Tree ->
- * (c) persisted tree-cache -> (d) bundled last resort` order for the canonical Tree.
+ * Resolve Arbor publication and canonical identity in `(a) live HTTP -> (c) persisted tree-cache ->
+ * (d) bundled last resort` order for the canonical Tree. (b), a local Tree folder, serves only an
+ * index read from that same folder: its records never stand in for the Tree's, or a folder without
+ * a skill's human-led claim would lift that claim (#391).
  *
  * Non-canonical sources (external URLs, GitHub fleets, `local-repo`) receive the
  * publication without any canonical identity context so joins stay `source-not-canonical`.
@@ -511,11 +528,8 @@ export async function resolveArborForIndex(
   }
 
   const env = options.env ?? process.env;
-  const treeBaseUrl = resolveCanonicalTreeBaseUrl(env);
   const isDefaultCanonicalSource =
-    resolved.canonicalTree !== false &&
-    (sameSource(resolved.source, DEFAULT_SKILL_SOURCE) ||
-      sameSource(resolved.source, treeBaseUrl));
+    resolved.canonicalTree !== false && sameSource(resolved.source, DEFAULT_SKILL_SOURCE);
 
   if (!isDefaultCanonicalSource) {
     if (resolved.readPath === "local-tree" && resolved.localTreeRoot) {
@@ -524,7 +538,6 @@ export async function resolveArborForIndex(
         resolved.index,
         options.now,
         resolved.source,
-        { trustedLocalIndex: true },
       );
       if (local.publication.state === "loaded") {
         return { ...local, readPath: "local-tree" };
@@ -533,7 +546,7 @@ export async function resolveArborForIndex(
     return {
       publication: await loadArborPublication(),
       identity: { context: null, problem: null, sha256: null },
-      readPath: resolved.readPath ?? "explicit-source",
+      readPath: resolved.readPath === "local-tree" ? "bundled-last-resort" : resolved.readPath ?? "explicit-source",
     };
   }
 
@@ -572,7 +585,7 @@ export async function resolveArborForIndex(
   // Arbor read would both add a second timeout and pair an offline corpus with
   // a newer publication the disclosure could not tell apart.
   const readLive = async (): Promise<ResolveArborResult | null> => {
-    const live = await fetchLiveArborPublication(treeBaseUrl, {
+    const live = await fetchLiveArborPublication(DEFAULT_SKILL_SOURCE, {
       fetchFn,
       timeoutMs,
       cache,
@@ -580,41 +593,14 @@ export async function resolveArborForIndex(
     return live ? { ...live, readPath: "live-http" } : null;
   };
 
-  // (b) Local Tree checkout (`SKILL_TREE_LOCAL_PATH`).
-  const readLocal = async (): Promise<ResolveArborResult | null> => {
-    const localTreePath =
-      resolved.localTreeRoot ??
-      (options.localTreePath ?? env.SKILL_TREE_LOCAL_PATH)?.trim();
-    if (!localTreePath) return null;
-    try {
-      const trustedLocalIndex =
-        resolved.readPath === "local-tree" &&
-        resolved.localTreeRoot !== undefined &&
-        resolved.localTreeRoot === localTreePath;
-      const local = await loadLocalTreeArbor(
-        localTreePath,
-        resolved.index,
-        now,
-        resolved.source,
-        { trustedLocalIndex },
-      );
-      if (local.publication.state === "loaded") {
-        return { ...local, readPath: "local-tree" };
-      }
-    } catch {
-      // Fall through cleanly to the next step.
-    }
-    return null;
-  };
-
-  // (c) Persisted Tree cache.
+  // (c) Persisted Tree cache, unless its folder could hold anyone's records: they would stand in for the Tree's (#391).
   const readCached = async (): Promise<ResolveArborResult | null> => {
+    if (uncheckedCacheFolder(env) !== undefined) return null;
     try {
       const cached = await cache.readArborPublication();
       if (
         cached &&
-        (sameSource(cached.source, treeBaseUrl) ||
-          sameSource(cached.source, DEFAULT_SKILL_SOURCE)) &&
+        sameSource(cached.source, DEFAULT_SKILL_SOURCE) &&
         cached.publication.state === "loaded"
       ) {
         return {
@@ -636,13 +622,11 @@ export async function resolveArborForIndex(
   };
 
   const steps: Array<() => Promise<ResolveArborResult | null>> =
-    resolved.readPath === "local-tree"
-      ? [readLocal, readCached]
-      : resolved.readPath === "persisted-cache"
-        ? [readCached, readLocal]
-        : resolved.readPath === "bundled-last-resort"
-          ? []
-          : [readLive, readLocal, readCached];
+    resolved.readPath === "persisted-cache"
+      ? [readCached]
+      : resolved.readPath === "bundled-last-resort"
+        ? []
+        : [readLive, readCached];
   for (const step of steps) {
     const result = await step();
     if (result) return result;
@@ -790,25 +774,6 @@ async function checkRegularDirectoryChain(
     }
   }
   return "ok";
-}
-
-async function readVerifiedLocalCheckoutIndex(
-  treeRoot: string,
-  fallbackIndex: SkillIndex,
-  trustedLocalIndex: boolean,
-): Promise<SkillIndex | null> {
-  if (trustedLocalIndex) {
-    return fallbackIndex;
-  }
-  const indexPath = join(treeRoot, "docs", "graph", "arbor", "skill-index.json");
-  try {
-    const raw = await readConfinedFile(treeRoot, indexPath);
-    const parsed = JSON.parse(raw.toString("utf8")) as unknown;
-    assertSkillIndex(parsed);
-    return parsed;
-  } catch {
-    return null;
-  }
 }
 
 function extractNamedMdGithubUrl(markdown: string): string | null {

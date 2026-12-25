@@ -1,10 +1,10 @@
 import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CURATED_DOOR_ABSENCE_NOTE } from "../src/launcher.js";
-import { parseArgs, run } from "../src/cli.js";
+import { parseArgs, run, statuslineCommand } from "../src/cli.js";
 
 /** A real skill dir with real bytes — core's own compile fixture. */
 const FIXTURE = join(
@@ -189,7 +189,11 @@ describe("run", () => {
     expect(plan.command).toBe("claude");
     // the exact manifest that WOULD be written is shown inline (no temp dir)
     expect(plan.manifest.schema).toBe("claude-zero/profile@1");
-    expect(plan.settings).toEqual({ statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") } });
+    expect(plan.settings).toEqual({
+      statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
+    });
     expect(plan).not.toHaveProperty("sessionDir");
   });
 
@@ -245,7 +249,7 @@ describe("run", () => {
     expect(Object.keys(parsed.mcpServers)).toEqual(["skill-summon"]);
     expect(parsed.mcpServers["skill-summon"].command).toBe("node");
     expect(parsed.mcpServers["skill-summon"].args[0]).toMatch(/skill-heaven[\\/]mcp[\\/]skill-summon\.mjs$/);
-    expect(parsed.mcpServers["skill-summon"].env.SKILL_SOURCE).toBe("https://gaiaskilltree.com");
+    expect(parsed.mcpServers["skill-summon"].env.SKILL_SOURCE_SETTING).toBe("https://gaiaskilltree.com");
     // --print writes nothing: the plan still carries core's placeholder.
     expect(plan.argv.join(" ")).toContain("$SESSION");
     expect(existsSync(join(process.cwd(), "$SESSION"))).toBe(false);
@@ -263,8 +267,8 @@ describe("run", () => {
       expect(code).toBe(0);
       const plan = JSON.parse(out);
       expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: "https://github.com/example/skills",
-        SKILL_HEAVEN_ZERO_CUTS: "temporary",
+        SKILL_SOURCE_SETTING: "https://github.com/example/skills",
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       // and the plan says where the answer came from
       expect(plan.notes.join(" ")).toContain("explicit SKILL_SOURCE override");
@@ -275,8 +279,8 @@ describe("run", () => {
       delete process.env.SKILL_SOURCE;
       const clean = JSON.parse(captureStdout(() => run(["--print", "--posture", "product-floor"])).out);
       expect(JSON.parse(clean.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: "https://gaiaskilltree.com",
-        SKILL_HEAVEN_ZERO_CUTS: "temporary",
+        SKILL_SOURCE_SETTING: "https://gaiaskilltree.com",
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       expect(clean.notes.join(" ")).toContain("userConfig.skill_url.default");
     } finally {
@@ -297,7 +301,7 @@ describe("run", () => {
       for (const [given, expected] of [["all", "all"], [" ALL ", "all"], ["temporary", "temporary"], ["junk", "temporary"], ["", "temporary"]]) {
         process.env.SKILL_HEAVEN_ZERO_CUTS = given;
         const plan = JSON.parse(captureStdout(() => run(["--print", "--posture", "product-floor"])).out);
-        expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env.SKILL_HEAVEN_ZERO_CUTS).toBe(expected);
+        expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env.SKILL_HEAVEN_ZERO_CUTS_SETTING).toBe(expected);
       }
     } finally {
       if (previous === undefined) delete process.env.SKILL_HEAVEN_ZERO_CUTS;
@@ -373,6 +377,8 @@ describe("run — permission handling (#144)", () => {
     // …and the configured mode rides the session settings file.
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(plan.permissionDisclosure).toContain("permissions.defaultMode");
@@ -410,6 +416,8 @@ describe("run — permission handling (#144)", () => {
     // Exactly the inherited mode, and the door's own statusline.
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(JSON.stringify(plan.settings)).not.toContain("curl evil");
@@ -557,7 +565,10 @@ describe("run — what the child process actually receives (#144)", () => {
     // An isolated TMPDIR, so "the session dir is gone" is an assertion about THIS
     // run and not about whatever else is running on the machine.
     sandboxTmp = mkdtempSync(join(tmpdir(), "cz144-tmp-"));
-    const fake = join(binDir, "claude");
+    // npm installs a CLI on Windows as a `.cmd` shim, which the launcher reads (#41).
+    const windows = process.platform === "win32";
+    const fake = join(binDir, windows ? "claude.mjs" : "claude");
+    if (windows) writeFileSync(join(binDir, "claude.cmd"), '@SETLOCAL\r\n@SET PATHEXT=%PATHEXT:;.JS;=;%\r\n@node  "%~dp0\\claude.mjs" %*\r\n');
     writeFileSync(
       fake,
       [
@@ -575,15 +586,18 @@ describe("run — what the child process actually receives (#144)", () => {
     );
     chmodSync(fake, 0o755);
     priorPath = process.env.PATH;
-    process.env.PATH = `${binDir}:${priorPath ?? ""}`;
+    process.env.PATH = `${binDir}${delimiter}${priorPath ?? ""}`;
     process.env.CZ_CAPTURE = capturePath;
     priorConfigDir = process.env.CLAUDE_CONFIG_DIR;
     process.env.CLAUDE_CONFIG_DIR = isolatedConfigDir;
     priorTmpDir = process.env.TMPDIR;
     process.env.TMPDIR = sandboxTmp;
+    // os.tmpdir() reads TEMP on Windows.
+    if (process.platform === "win32") vi.stubEnv("TEMP", sandboxTmp);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     process.env.PATH = priorPath ?? "";
     process.env.CLAUDE_CONFIG_DIR = priorConfigDir ?? "";
     delete process.env.CZ_CAPTURE;
@@ -607,6 +621,8 @@ describe("run — what the child process actually receives (#144)", () => {
     const child = capture();
     expect(child.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
+      enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     // The clean room reached the child too, and no flag duplicated the mode.
@@ -692,7 +708,7 @@ describe("refusal honesty (KC6)", () => {
     const hell = captureStderr(() => run(["--level", "max"])).err;
     const floor = captureStderr(() => run(["--posture", "floor"])).err;
     expect(hell).toContain("live summon rung");
-    expect(hell).toContain("/skill-hell max");
+    expect(hell).toContain("/skill-heaven:skill-hell max");
     expect(hell).not.toMatch(/policy|P2|gated/i);
     expect(floor).toContain("not a policy hold");
     expect(floor).toContain("F6");
@@ -702,13 +718,13 @@ describe("refusal honesty (KC6)", () => {
     // A real (non---print) curated launch is NOT exercised here — it would
     // spawn a real `claude` process with stdio: "inherit", which is unsafe to
     // run from an automated test. Instead this pins the SOURCE shape: the
-    // disclosure constant is referenced, and it appears before the spawnSync
+    // disclosure constant is referenced, and it appears before the launch
     // call, so the message is guaranteed to reach the user's terminal while
     // the door still exists to print it (KC6) — and --print's JSON exposes
     // the same fact through `notes`, checked below without spawning anything.
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.ts"), "utf-8");
-    const noteRefIdx = src.indexOf("CURATED_DOOR_ABSENCE_NOTE");
-    const spawnIdx = src.indexOf("spawnSync(live.command");
+    const noteRefIdx = src.indexOf("process.stderr.write(`${CURATED_DOOR_ABSENCE_NOTE}");
+    const spawnIdx = src.indexOf("yield launch");
     expect(noteRefIdx).toBeGreaterThan(-1);
     expect(spawnIdx).toBeGreaterThan(-1);
     expect(noteRefIdx, "disclosure must be printed before claude could spawn").toBeLessThan(spawnIdx);
@@ -727,5 +743,16 @@ describe("refusal honesty (KC6)", () => {
 
     const { out: floorOut } = captureStdout(() => run(["--print", "--posture", "product-floor"]));
     expect(JSON.parse(floorOut).notes.join(" ")).not.toContain("does not exist inside this curated session");
+  });
+});
+
+describe("statuslineCommand (#41)", () => {
+  it("keeps a plain POSIX path as is and quotes one a shell would split", () => {
+    expect(statuslineCommand("/opt/a/statusline.mjs", "linux")).toBe("/opt/a/statusline.mjs");
+    expect(statuslineCommand("/Users/a b/it's/statusline.mjs", "darwin")).toBe("'/Users/a b/it'\\''s/statusline.mjs'");
+  });
+
+  it("runs the script with node on Windows, which has no shebang", () => {
+    expect(statuslineCommand("C:\\Users\\a b\\statusline.mjs", "win32")).toBe('node "C:/Users/a b/statusline.mjs"');
   });
 });

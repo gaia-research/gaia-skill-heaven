@@ -5,7 +5,7 @@
 // session root (P3); reads refuse symlinks, foreign owners and oversize files.
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, open, rm } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -15,10 +15,12 @@ import {
   renderUltraPlan,
   ultraControllerStatus,
   ultraPlanJson,
+  UltraStates,
   type UltraEvent,
   type UltraState,
 } from "skill-zero";
 
+import { replaceFile } from "../summon/replace-file.js";
 import { assertConfinedPath } from "../summon/session-ownership.js";
 
 export const ULTRA_DIR = "campaign";
@@ -38,6 +40,32 @@ export type UltraLoad = Readonly<{
   /** sha256 of the trace bytes, used to key the pause boundary on resume. */
   recordSha256: string | null;
 }>;
+
+/** Session roots with a campaign that was planning or running when this process last read or wrote its record. */
+const openCampaigns = new Set<string>();
+
+/** Whether a campaign was open when its record was last seen, for a record that is gone since (#414). */
+export function campaignWasOpen(root: string): boolean {
+  return openCampaigns.has(path.resolve(root));
+}
+
+/** Whether the record of an open campaign is gone. A cleanup of the temp folder can delete files and leave folders. */
+export async function campaignRecordIsGone(root: string): Promise<boolean> {
+  if (!campaignWasOpen(root)) return false;
+  const gone = await lstat(path.join(ultraDir(root), ULTRA_TRACE)).then((st) => st.size === 0, (error) => error.code === "ENOENT");
+  return gone && campaignWasOpen(root);
+}
+
+/** After its loss was noted: a new campaign can start. */
+export function forgetCampaign(root: string): void {
+  openCampaigns.delete(path.resolve(root));
+}
+
+function seen(root: string, state: UltraState): void {
+  const open = state.state === UltraStates.planning || state.state === UltraStates.running;
+  if (open) openCampaigns.add(path.resolve(root));
+  else openCampaigns.delete(path.resolve(root));
+}
 
 const ownedByMe = (uid: number) => process.getuid === undefined || process.getuid() === uid;
 
@@ -85,7 +113,10 @@ export async function loadUltra(root: string): Promise<UltraLoad> {
   } catch (error) {
     return { ...empty, exists: true, corrupted: error instanceof Error ? error.message : String(error) };
   }
-  if (raw === null || raw.length === 0) return empty;
+  if (raw === null || raw.length === 0) {
+    // Not the same as no campaign: a gate that asks here stays closed.
+    return campaignWasOpen(root) ? { ...empty, exists: true, corrupted: "the record of the open campaign is gone" } : empty;
+  }
   const recordSha256 = createHash("sha256").update(raw).digest("hex");
   const events: UltraEvent[] = [];
   try {
@@ -99,6 +130,7 @@ export async function loadUltra(root: string): Promise<UltraLoad> {
     }
     const folded = foldUltra(events);
     if (!folded.ok) return { ...empty, exists: true, events, corrupted: folded.error, recordSha256 };
+    seen(root, folded.state);
     return { exists: true, state: folded.state, events, corrupted: null, recordSha256 };
   } catch (error) {
     return { ...empty, exists: true, events, corrupted: `the campaign trace is unreadable (${error instanceof Error ? error.message : String(error)})`, recordSha256 };
@@ -166,6 +198,7 @@ export async function appendUltraUnlocked(root: string, event: UltraEvent): Prom
   } finally {
     await handle.close();
   }
+  seen(root, applied.state);
   // The event is recorded once it is in the trace. The projections are rebuilt
   // from the trace on the next write, so a failure here never un-records it.
   await writeProjections(root, applied.state).catch(() => undefined);
@@ -191,7 +224,7 @@ async function writeAtomic(dir: string, name: string, content: string): Promise<
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
-    await rename(tmp, path.join(dir, name));
+    await replaceFile(tmp, path.join(dir, name));
   } finally {
     await rm(tmp, { force: true });
   }

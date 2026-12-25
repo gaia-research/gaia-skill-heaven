@@ -20,6 +20,7 @@ import {
   ARBOR_PROFILE_SCHEMA,
   ARBOR_RUNTIME_INDEX_SCHEMA,
   ARBOR_RUNTIME_SCHEMA,
+  type ArborEdge,
   type ArborEdgeIndex,
   type ArborRuntime,
   type ArborSubjectRef,
@@ -82,6 +83,14 @@ export type ArborPublication = {
   /** Validated per-subject aggregates, keyed by `id@contentSha256`. */
   runtimes: ReadonlyMap<string, ArborRuntime>;
   edgeIndex: ArborEdgeIndex | null;
+  /**
+   * Set when these records were read from a local Tree folder: that folder. They are then the
+   * folder's own, never the Tree's. They join only to skills read from the same folder, and count
+   * as declarations only, whatever support they state (#391).
+   */
+  localFolder?: string | undefined;
+  /** Set when our own scripts or tests put this folder in place of the copy the plugin ships. */
+  standInFolder?: string | undefined;
   /** Subjects listed in the index whose aggregate document is missing or invalid. */
   problems: readonly ArborProblem[];
   /** The contract ids this build reads. Printed so a surface can be audited. */
@@ -99,6 +108,49 @@ const CONTRACTS = {
   profile: ARBOR_PROFILE_SCHEMA,
   edgeIndex: ARBOR_EDGE_INDEX_SCHEMA,
 } as const;
+
+const DECLARED = { support: "expert-declared", interpretationSource: null } as const;
+
+/**
+ * Mark a publication as a local folder's own. What it says about its origin is dropped, and every
+ * claim and edge is reduced to a declaration: the folder cannot vouch for a governed interpretation
+ * or a benchmark, so nothing downstream can take one from it.
+ */
+export function asLocalFolderPublication(
+  publication: ArborPublication,
+  localFolder: string,
+): ArborPublication {
+  const declaredEdge = (edge: ArborEdge): ArborEdge => ({ ...edge, ...DECLARED, observationSources: [] });
+  const runtimes = new Map<string, ArborRuntime>();
+  for (const [key, runtime] of publication.runtimes) {
+    const { claims, interactions } = runtime.lenses;
+    runtimes.set(key, {
+      ...runtime,
+      lenses: {
+        ...runtime.lenses,
+        claims: claims.profile === null
+          ? claims
+          : {
+              ...claims,
+              profile: {
+                ...claims.profile,
+                claims: claims.profile.claims.map((claim) => ({ ...claim, ...DECLARED, benchmarkSources: [] })),
+              },
+            },
+        interactions: { ...interactions, edges: interactions.edges.map(declaredEdge) },
+      },
+    });
+  }
+  return {
+    ...publication,
+    localFolder,
+    provenance: null,
+    runtimes,
+    edgeIndex: publication.edgeIndex === null
+      ? null
+      : { ...publication.edgeIndex, edges: publication.edgeIndex.edges.map(declaredEdge) },
+  };
+}
 
 /** The key a subject pin is stored under. Identity is `id` AND exact bytes. */
 export function subjectKey(subject: ArborSubjectRef): string {

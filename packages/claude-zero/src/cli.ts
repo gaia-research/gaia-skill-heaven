@@ -7,13 +7,12 @@
 // removes on success AND failure. `--print` shows the plan without spawning
 // claude (and without needing claude installed).
 
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, LEVEL_ALIASES, materialize, POSTURES, type Posture } from "skill-zero";
-import { CURATED_DOOR_ABSENCE_NOTE, planLaunch } from "./launcher.js";
+import { bundledPluginDir, HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, LEVEL_ALIASES, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, CURATED_DOOR_ABSENCE_NOTE, planLaunch } from "./launcher.js";
 import { CLI_PERMISSION_MODES } from "./permissions.js";
 import { CLAUDE_TOOL_FLAGS, resolveToolPolicy, TOOL_PRESETS, ToolPolicyError, type ToolPolicy } from "./tools.js";
 
@@ -150,6 +149,14 @@ function statuslineBinPath(): string {
   return join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "statusline.mjs");
 }
 
+/** Claude runs `statusLine.command` through a shell. The bare script path is
+ * kept where a shell takes it as one word; otherwise it is quoted, and on
+ * Windows (no shebang) run with node. */
+export function statuslineCommand(bin: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") return `node "${bin.replaceAll("\\", "/")}"`;
+  return /^[\w@%+=:,./-]+$/.test(bin) ? bin : `'${bin.replaceAll("'", "'\\''")}'`;
+}
+
 /** Absolute path to the door's own plugin dir (the one carrying /skill-zero),
  * or undefined when it is not on disk beside us.
  *
@@ -161,8 +168,7 @@ function statuslineBinPath(): string {
  * door package's business"). So this degrades to a doorless product-floor
  * rather than composing a --plugin-dir that points at nothing. */
 function doorPluginDir(): string | undefined {
-  const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "plugins", "skill-heaven");
-  return existsSync(dir) ? dir : undefined;
+  return bundledPluginDir(import.meta.url);
 }
 
 function helpText(): string {
@@ -170,8 +176,7 @@ function helpText(): string {
     "Usage: claude-zero [--level <level>] [options] [-- <claude args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
-    `                     Hell (${HELL_LEVELS.join("|")}) is selected in-session with /skill-hell`,
-    "                     ultra is the crown rung, selected in-session with /skill-ultra",
+    ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
     "  --posture <name>   Internal/benchmark vocabulary (compatibility)",
@@ -219,7 +224,8 @@ export interface RunOptions {
   home?: string;
 }
 
-export function run(argv: string[], opts: RunOptions = {}): number {
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[], opts: RunOptions = {}): Steps<number> {
   let args;
   try {
     args = parseArgs(argv);
@@ -268,11 +274,7 @@ export function run(argv: string[], opts: RunOptions = {}): number {
       if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(args.level)) {
         // Not a gate. The upper band is armed LIVE, in-session — a different
         // dial from the launcher's boot posture. Nothing on the line refuses (N13).
-        const arm = args.level === "ultra" ? "/skill-ultra" : `/skill-hell ${args.level}`;
-        process.stderr.write(
-          `claude-zero: --level ${args.level} is a live summon rung, not a boot posture. ` +
-            `Launch a Heaven rung (${HEAVEN_LEVELS.join("|")}), then run ${arm}.\n`,
-        );
+        process.stderr.write(`claude-zero: ${liveRungRoute(LIVE_RUNGS, args.level)}\n`);
       } else {
         process.stderr.write(
           `claude-zero: unknown --level "${args.level}" — choose ${HEAVEN_LEVELS.join("|")}, or native.\n`,
@@ -333,7 +335,7 @@ export function run(argv: string[], opts: RunOptions = {}): number {
         posture: selectedPosture,
         skillPaths: args.skills,
         sessionDir: "$SESSION",
-        statuslineBin: statuslineBinPath(),
+        statuslineBin: statuslineCommand(statuslineBinPath()),
         doorPluginDir: doorPluginDir(),
         skillSource: process.env.SKILL_SOURCE,
         zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
@@ -375,9 +377,11 @@ export function run(argv: string[], opts: RunOptions = {}): number {
   }
 
   // Real launch: materialize the fsPlan and write manifest + settings into a
-  // fresh temp dir, then remove it once claude exits (spawnSync is synchronous).
+  // fresh temp dir, then remove it once claude exits (the launch step waits for it).
   // Nothing touches ~/.claude and no skill source is mutated — copyDir reads the
   // source and writes the session copy (P3). Nothing is left behind.
+  // A signal must neither leave the session dir behind nor be followed by a launch (#33).
+  const signals = holdSignals();
   const sessionDir = mkdtempSync(join(tmpdir(), "claude-zero-"));
   try {
     let live;
@@ -386,7 +390,7 @@ export function run(argv: string[], opts: RunOptions = {}): number {
         posture: selectedPosture,
         skillPaths: args.skills,
         sessionDir,
-        statuslineBin: statuslineBinPath(),
+        statuslineBin: statuslineCommand(statuslineBinPath()),
         doorPluginDir: doorPluginDir(),
         skillSource: process.env.SKILL_SOURCE,
         zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
@@ -433,10 +437,14 @@ export function run(argv: string[], opts: RunOptions = {}): number {
       for (const w of toolPolicy.warnings) process.stderr.write(`claude-zero: WARNING: ${w}\n`);
     }
 
-    const r = spawnSync(live.command, live.argv, {
+    const launch = prepareHarness(live.command, live.argv, {
       stdio: "inherit",
       env: { ...process.env, ...live.env },
     });
+    yield;
+    const caught = signals.caught();
+    if (caught !== null) return caught;
+    const r = (yield launch)!;
     if (r.error) {
       const err = r.error as NodeJS.ErrnoException;
       if (err.code === "ENOENT") {
@@ -446,11 +454,16 @@ export function run(argv: string[], opts: RunOptions = {}): number {
       process.stderr.write(`claude-zero: failed to launch claude: ${err.message}\n`);
       return 1;
     }
-    return r.status ?? 1;
+    return harnessStatus(r);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
+    signals.release();
   }
 }
 
+export function run(argv: string[], opts: RunOptions = {}): number {
+  return runStepsSync(steps(argv, opts));
+}
+
 const isMain = process.argv[1]?.endsWith("cli.ts");
-if (isMain) process.exit(run(process.argv.slice(2)));
+if (isMain) process.exit(await runSteps(steps(process.argv.slice(2))));

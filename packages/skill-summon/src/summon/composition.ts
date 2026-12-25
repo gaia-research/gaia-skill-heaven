@@ -18,12 +18,16 @@ export function sessionComposition(
     const current = reportFor(record.id);
     const sameSource = record.source === source && record.sourceUrl === links.get(record.id);
     const samePin = current.contentSha256 !== null &&
-      record.arbor?.canonicalSource === true &&
+      record.arbor !== undefined &&
+      (record.arbor.canonicalSource || record.arbor.localFolder !== undefined) &&
+      record.arbor.canonicalSource === current.canonicalSource &&
+      record.arbor.localFolder === current.localFolder &&
       record.arbor.contentSha256 === current.contentSha256;
     const report = sameSource && samePin ? current : consumeArbor(publication, {
       skillId: record.id,
       contentSha256: null,
       canonicalSource: sameSource && current.canonicalSource,
+      localFolder: sameSource ? current.localFolder : undefined,
       delivery: "delivered-unverified",
       identityNote: "the session record does not prove the current canonical source and content pin; no identity was borrowed by id",
     });
