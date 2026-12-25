@@ -67,7 +67,42 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-24, GitHub `main` @ `d390353` (0.1.10, after #405 merged)
+## Receipt — 2026-12-25, GitHub `main` @ `aeffcfa` (0.1.11, after #408 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `aeffcfa698578f04cc4892e8ab7b9aea6988fe5a` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.11 · MCP bundle sha256 `229fd860…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 82 of the 0.1.9 receipt below. They summon one skill at a time, so the main fix of
+this release was checked separately.
+
+**Several first summons at once,** with the installed bundle over stdio, no model: eight named skills
+from GitHub in a fresh session, three sessions each. With 0.1.10, 21 of 24 failed with `EEXIST`;
+with 0.1.11 all 24 were delivered.
+
+**Update from 0.1.10,** same day, in a throwaway config: with both plugins installed from `6f70409`,
+`claude plugin marketplace update` and `claude plugin update` moved them to `skill-heaven` 0.1.11
+and console 0.1.10. The installed plugin files equal `main` apart from Claude Code's own `.in_use`
+marker.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `d265d8e`, whose files equal those of the tested commit. No
+signed-in session was run there, and the failure rates above were measured on Linux only.
+
+## Receipt — 2026-12-24, GitHub `main` @ `d390353` (previous release, 0.1.10, after #405 merged)
 
 | | |
 | --- | --- |
@@ -101,7 +136,7 @@ the same stand-in. These are not part of the 82.
 **Windows and macOS:** CI passed on `602a69a`, whose files equal those of the tested commit. No
 signed-in session was run there.
 
-## Receipt — 2026-12-24, GitHub `main` @ `3a6ce4e` (previous release, 0.1.9, after #392 merged)
+## Receipt — 2026-12-24, GitHub `main` @ `3a6ce4e` (0.1.9, after #392 merged)
 
 | | |
 | --- | --- |
