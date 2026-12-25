@@ -35346,6 +35346,8 @@ var summonOutputSchema = external_exports.object({
   source: external_exports.string(),
   sourceNote: external_exports.string().optional(),
   sessionNote: external_exports.string().optional(),
+  /** The folder that this server made for a session in place of one that was gone. Never one that it took over. */
+  sessionReplacement: external_exports.string().optional(),
   summoned: external_exports.array(external_exports.unknown()),
   previewed: external_exports.array(external_exports.unknown()),
   noMatch: external_exports.unknown().nullable(),
@@ -35504,6 +35506,7 @@ function createSkillSummonMcpServer({
   let sessionPromise;
   const losses = [];
   const untold = /* @__PURE__ */ new Set();
+  const closed = /* @__PURE__ */ new Set();
   const lose = (loss) => {
     losses.push(loss);
     untold.add(loss);
@@ -35517,7 +35520,10 @@ function createSkillSummonMcpServer({
       const call = cancel.data?.params.requestId === void 0 ? void 0 : calls.get(cancel.data.params.requestId);
       if (call !== void 0) {
         call.cancelled = true;
-        for (const loss of call.settled) untold.add(loss);
+        for (const loss of call.settled) {
+          if (!closed.has(loss)) untold.add(loss);
+          closed.add(loss);
+        }
       }
       before?.(message, extra);
     };
@@ -35530,12 +35536,12 @@ function createSkillSummonMcpServer({
     };
     if (losses.some((loss) => loss.what === "folder")) {
       const session2 = await openSession({ onFolder }).finally(() => isGone?.());
-      return { session: session2, isGone };
+      return { session: session2, created: true, isGone };
     }
     const reason = await lostNamedSession();
     const { session } = await resolveSession({ onFolder, ignoreNamed: reason !== void 0 }).finally(() => isGone?.());
     if (reason !== void 0) lose({ what: "named", where: reason, campaign: false });
-    return { session, isGone: isGone ?? watchFolder(session.root) };
+    return { session, created: isGone !== void 0, isGone: isGone ?? watchFolder(session.root) };
   }
   async function noticeLoss({ session: { root }, isGone }) {
     const recordIsGone = await campaignRecordIsGone(root);
@@ -35599,7 +35605,11 @@ function createSkillSummonMcpServer({
         ));
       } else {
         if (approved?.(result)) {
-          for (const loss of owed) if (loss.campaign) untold.delete(loss);
+          for (const loss of losses) {
+            if (!loss.campaign) continue;
+            untold.delete(loss);
+            closed.add(loss);
+          }
           owed = owed.filter((loss) => !loss.campaign);
         }
         if (owed.length > 0 && !stopped) {
@@ -35610,6 +35620,9 @@ function createSkillSummonMcpServer({
             structuredContent: { ...result.structuredContent, sessionNote }
           };
         }
+      }
+      if (open8.created && losses.some((loss) => loss.what !== "record")) {
+        result = { ...result, structuredContent: { ...result.structuredContent, sessionReplacement: root } };
       }
       if (!signal.aborted && !call.cancelled) {
         call.settled = owed.filter((loss) => !loss.campaign || stopped);

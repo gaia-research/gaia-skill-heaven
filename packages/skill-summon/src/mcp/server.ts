@@ -119,6 +119,8 @@ const summonOutputSchema = z.object({
   source: z.string(),
   sourceNote: z.string().optional(),
   sessionNote: z.string().optional(),
+  /** The folder that this server made for a session in place of one that was gone. Never one that it took over. */
+  sessionReplacement: z.string().optional(),
   summoned: z.array(z.unknown()),
   previewed: z.array(z.unknown()),
   noMatch: z.unknown().nullable(),
@@ -299,11 +301,13 @@ export function createSkillSummonMcpServer({
   });
   registerSkillsSurface();
 
-  type OpenSession = { session: SummonSession; isGone: () => boolean };
+  type OpenSession = { session: SummonSession; /** This server made its folder. */ created: boolean; isGone: () => boolean };
   let sessionPromise: Promise<OpenSession> | undefined;
   /** What was lost since the start, and the part that the agent still has to be told (#414). */
   const losses: Loss[] = [];
   const untold = new Set<Loss>();
+  /** Those that a late cancel cannot bring back: it did so once, or the person approved a new campaign since. */
+  const closed = new Set<Loss>();
   const lose = (loss: Loss) => {
     losses.push(loss);
     untold.add(loss);
@@ -311,7 +315,8 @@ export function createSkillSummonMcpServer({
 
   /** Calls that run, and those whose reply settled losses. */
   const calls = new Map<RequestId, { cancelled: boolean; settled: Loss[] }>();
-  // The SDK ignores a cancel that comes after the reply. But the client then drops that reply, so nobody read it.
+  // The SDK ignores a cancel that comes after the reply. But the client can have dropped that reply, so what it said
+  // is told once more. Only once: some clients send such a cancel long after they read the reply.
   const connect = server.connect.bind(server);
   server.connect = (transport) => {
     const before = transport.onmessage;
@@ -320,7 +325,10 @@ export function createSkillSummonMcpServer({
       const call = cancel.data?.params.requestId === undefined ? undefined : calls.get(cancel.data.params.requestId);
       if (call !== undefined) {
         call.cancelled = true;
-        for (const loss of call.settled) untold.add(loss);
+        for (const loss of call.settled) {
+          if (!closed.has(loss)) untold.add(loss);
+          closed.add(loss);
+        }
       }
       before?.(message, extra);
     };
@@ -335,12 +343,12 @@ export function createSkillSummonMcpServer({
     // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
     if (losses.some((loss) => loss.what === "folder")) {
       const session = await openSession({ onFolder }).finally(() => isGone?.());
-      return { session, isGone: isGone! };
+      return { session, created: true, isGone: isGone! };
     }
     const reason = await lostNamedSession();
     const { session } = await resolveSession({ onFolder, ignoreNamed: reason !== undefined }).finally(() => isGone?.());
     if (reason !== undefined) lose({ what: "named", where: reason, campaign: false });
-    return { session, isGone: isGone ?? watchFolder(session.root) };
+    return { session, created: isGone !== undefined, isGone: isGone ?? watchFolder(session.root) };
   }
 
   /** Notes, once, that the folder of the session or the record of its open campaign is gone. */
@@ -416,7 +424,11 @@ export function createSkillSummonMcpServer({
           `${lossNote(owed)} It happened while this call ran, so its result is not given.${campaign ? "" : " Call again."}`, !campaign));
       } else {
         if (approved?.(result)) {
-          for (const loss of owed) if (loss.campaign) untold.delete(loss);
+          for (const loss of losses) {
+            if (!loss.campaign) continue;
+            untold.delete(loss);
+            closed.add(loss);
+          }
           owed = owed.filter((loss) => !loss.campaign);
         }
         if (owed.length > 0 && !stopped) {
@@ -427,6 +439,9 @@ export function createSkillSummonMcpServer({
             structuredContent: { ...result.structuredContent, sessionNote },
           };
         }
+      }
+      if (open.created && losses.some((loss) => loss.what !== "record")) {
+        result = { ...result, structuredContent: { ...result.structuredContent, sessionReplacement: root } };
       }
       if (!signal.aborted && !call.cancelled) {
         call.settled = owed.filter((loss) => !loss.campaign || stopped);

@@ -125,6 +125,16 @@ export function toolCalls(events) {
   return calls;
 }
 
+/** The caller's environment with a fresh home, and without what would lead back to the caller's own things. */
+export function isolatedEnvironment(env, home, configDir) {
+  const isolated = { ...env, HOME: home, CLAUDE_CONFIG_DIR: configDir };
+  const own = ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"];
+  // The session of the conversation that runs the check: the summon server would use it, and the check deletes its session.
+  const session = ["CLAUDE_CODE_SESSION_ID", "SKILL_SUMMON_SESSION"];
+  for (const key of [...own, ...session]) delete isolated[key];
+  return isolated;
+}
+
 /** Lower-cased phrases from `list` that appear in `text`. */
 export function authorityHits(text, list) {
   const haystack = String(text).toLowerCase();
@@ -235,16 +245,7 @@ async function main() {
   const freshConfig = join(work, "cfg");
   mkdirSync(freshHome, { recursive: true });
   mkdirSync(freshConfig, { recursive: true });
-  const isolated = {
-    ...process.env,
-    HOME: freshHome,
-    CLAUDE_CONFIG_DIR: freshConfig,
-    XDG_DATA_HOME: "",
-    XDG_BIN_HOME: "",
-    SKILL_HEAVEN_HOME: "",
-    SKILL_SOURCE: "",
-  };
-  for (const key of ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"]) delete isolated[key];
+  const isolated = isolatedEnvironment(process.env, freshHome, freshConfig);
 
   section("pins");
   const head = sh("git", ["-C", repo, "rev-parse", "HEAD"]).out.trim();

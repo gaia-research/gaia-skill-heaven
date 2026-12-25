@@ -117,12 +117,10 @@ describe("the loss of an open campaign", { timeout: 60_000 }, () => {
   it.each(ways)("%s is not told by a call that the client cancelled", async (_name, lose) => {
     const root = await campaign();
     await lose(root);
-    for (let i = 0; i < 2; i += 1) {
-      const cancel = new AbortController();
-      const cancelled = summon({}, cancel.signal);
-      cancel.abort();
-      await expect(cancelled).rejects.toThrow();
-    }
+    const cancel = new AbortController();
+    const cancelled = summon({}, cancel.signal);
+    cancel.abort();
+    await expect(cancelled).rejects.toThrow();
     await expectOneStop(root);
   });
 
@@ -137,6 +135,32 @@ describe("the loss of an open campaign", { timeout: 60_000 }, () => {
     // The server had sent its reply when this cancel came.
     await client.notification({ method: "notifications/cancelled", params: { requestId: id } });
     await expectOneStop(root);
+  });
+
+  // The SDK's client keeps listening to the signal of a call it has the reply of. One abort per turn is common.
+  it.each(ways)("%s comes back at most once when the client aborts after every reply", async (_name, lose) => {
+    await lose(await campaign());
+    const stopped: boolean[] = [];
+    for (let turn = 0; turn < 5; turn += 1) {
+      const abort = new AbortController();
+      stopped.push((await summon({}, abort.signal)).isError === true);
+      abort.abort();
+    }
+    expect(stopped).toEqual([true, true, false, false, false]);
+  });
+
+  it.each(ways)("%s does not come back once the person approved a new campaign", async (_name, lose) => {
+    await lose(await campaign());
+    const abort = new AbortController();
+    expect(text(await summon({}, abort.signal))).toContain(LOST);
+    await plan();
+    expect((await approve()).structuredContent).toMatchObject({ ok: true, state: "RUNNING" });
+    expect((await summon({}, abort.signal)).isError).toBeFalsy();
+    abort.abort();
+    const next = await summon();
+    expect(next.isError).toBeFalsy();
+    expect(text(next)).toContain("Ultra · ");
+    expect(text(next)).not.toContain(LOST);
   });
 
   it("is still named when the new folder goes too", async () => {
@@ -186,6 +210,28 @@ describe("a session that is not there at the start", { timeout: 60_000 }, () => 
     const next = await summon();
     expect(rootOf(next)).toBe(rootOf(first));
     expect(next.structuredContent).not.toHaveProperty("sessionNote");
+  });
+
+  it("says which folder it made in place of one that was gone, and never names one that it took over", async () => {
+    const conversation = { CLAUDE_CODE_SESSION_ID: "conversation" };
+    await start(conversation);
+    const root = rootOf(await summon());
+    await client.close();
+    await start(conversation);
+    const taken = await summon();
+    expect(rootOf(taken)).toBe(root);
+    expect(taken.structuredContent).not.toHaveProperty("sessionReplacement");
+    await remove(root);
+    const replaced = await summon();
+    expect(rootOf(replaced)).not.toBe(root);
+    expect(replaced.structuredContent?.sessionReplacement).toBe(rootOf(replaced));
+    await client.close();
+    // Also when the folder it was to use is gone, and it takes over another one.
+    await start({ ...conversation, SKILL_SUMMON_SESSION: path.join(temporary, "skill-summon-session-named") });
+    const other = await summon();
+    expect(rootOf(other)).toBe(rootOf(replaced));
+    expect(other.structuredContent).toHaveProperty("sessionNote");
+    expect(other.structuredContent).not.toHaveProperty("sessionReplacement");
   });
 
   it("says in plain words that the temp folder is gone, and goes on when it is back", async () => {

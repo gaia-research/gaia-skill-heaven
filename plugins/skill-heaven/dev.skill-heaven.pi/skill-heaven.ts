@@ -14,9 +14,9 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -105,6 +105,7 @@ function resolveCwd(value: string | undefined, pluginData: string): string {
 }
 
 class SkillSummonClient {
+  /** Folders made for this run, which `stop()` deletes: the first one, and what the server made in its place. */
   readonly sessionRoots = new Set<string>();
   private pluginData: string | undefined;
   private child: ChildProcessWithoutNullStreams | undefined;
@@ -120,7 +121,7 @@ class SkillSummonClient {
     await this.start();
     const result = await this.request("tools/call", { name: "summon", arguments: input }, signal);
     if (!isObject(result)) throw new Error("skill-summon returned a non-object MCP result");
-    this.captureSessionRoots(result.structuredContent);
+    this.captureReplacement(result.structuredContent);
     return result as McpResult;
   }
 
@@ -185,6 +186,8 @@ class SkillSummonClient {
         // would override the user's SKILL_HEAVEN_ZERO_CUTS (#374) or SKILL_SOURCE (#378).
         SKILL_HEAVEN_ZERO_CUTS_SETTING: undefined,
         SKILL_SOURCE_SETTING: undefined,
+        // The conversation of another client whose shell started Pi. Its session is not Pi's (#414).
+        CLAUDE_CODE_SESSION_ID: undefined,
         ...env,
         PLUGIN_ROOT,
         PLUGIN_DATA: pluginData,
@@ -298,20 +301,11 @@ class SkillSummonClient {
     this.pending.clear();
   }
 
-  private captureSessionRoots(value: unknown): void {
-    if (!isObject(value) || !Array.isArray(value.summoned)) return;
-    const paths = value.summoned.map((item: unknown) => (isObject(item) ? item.path : undefined));
-    for (const place of [value.sessionRoot, ...paths]) {
-      if (typeof place !== "string") continue;
-      let current = resolve(place);
-      while (dirname(current) !== current) {
-        if (dirname(current) === resolve(tmpdir()) && current.split("/").pop()?.startsWith(SESSION_ROOT_PREFIX)) {
-          if (existsSync(current)) this.sessionRoots.add(current);
-          break;
-        }
-        current = dirname(current);
-      }
-    }
+  /** Only a folder that the server says it made. The session of a reply can be one that it took over. */
+  private captureReplacement(value: unknown): void {
+    if (!isObject(value) || typeof value.sessionReplacement !== "string") return;
+    const root = resolve(value.sessionReplacement);
+    if (dirname(root) === resolve(tmpdir()) && basename(root).startsWith(SESSION_ROOT_PREFIX)) this.sessionRoots.add(root);
   }
 }
 
