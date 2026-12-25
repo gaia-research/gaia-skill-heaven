@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SKILL_SOURCE } from "skill-summon";
+import { readHarnessSessionId } from "../packages/skill-summon/src/summon/session.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = join(REPO, "plugins", "skill-heaven");
@@ -33,11 +34,13 @@ describe(".mcp.json — the summon MCP server declaration", () => {
     ]);
   });
 
-  it("wires SKILL_SOURCE and the zero cut to their userConfig values, and nothing else", () => {
+  it("wires the Skill URL and the zero cut to their userConfig values, and nothing else", () => {
     expect(mcpConfig.mcpServers["skill-summon"].env).toEqual({
-      SKILL_SOURCE: "${user_config.skill_url}",
       // #123: the server enforces the stored cut itself, so no hook is needed.
-      SKILL_HEAVEN_ZERO_CUTS: "${user_config.zero_cuts}",
+      // #374, #378: each setting has its own name. Grok leaves the placeholders as they are,
+      // and under the user's own names that text would replace the user's values.
+      SKILL_SOURCE_SETTING: "${user_config.skill_url}",
+      SKILL_HEAVEN_ZERO_CUTS_SETTING: "${user_config.zero_cuts}",
     });
   });
 });
@@ -80,10 +83,6 @@ describe("plugin.json — userConfig", () => {
 describe("plugins/skill-heaven/mcp.json — the cross-harness manifest", () => {
   const generic = JSON.parse(readFileSync(join(PLUGIN, "mcp.json"), "utf-8"));
 
-  // Two manifests, two harness vocabularies, ONE source default. `.mcp.json`
-  // interpolates ${user_config.skill_url} (claude); the generic
-  // agent-plugins `mcp.json` carries a literal and ${PLUGIN_ROOT}. They must not
-  // drift apart, or one harness silently summons from a different tree (#143).
   it("declares the same single server, on node, at its own bundle", () => {
     expect(Object.keys(generic.mcpServers)).toEqual(["skill-summon"]);
     expect(generic.mcpServers["skill-summon"].type).toBe("stdio");
@@ -91,10 +90,19 @@ describe("plugins/skill-heaven/mcp.json — the cross-harness manifest", () => {
     expect(generic.mcpServers["skill-summon"].args).toEqual(["${PLUGIN_ROOT}/mcp/skill-summon.mjs"]);
   });
 
-  it("agrees with the public default, the same value plugin.json's userConfig falls back to", () => {
-    expect(generic.mcpServers["skill-summon"].env).toEqual({ SKILL_SOURCE: DEFAULT_SKILL_SOURCE });
-    const pluginJson = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin", "plugin.json"), "utf-8"));
-    expect(pluginJson.userConfig.skill_url.default).toBe(generic.mcpServers["skill-summon"].env.SKILL_SOURCE);
+  // Codex merges this file into its own `.codex.mcp.json`, and the Pi adapter puts it over the
+  // user's environment: an address here would win over SKILL_SOURCE in both (#378). The server
+  // has the same default itself.
+  // The two entries it sets are:
+  // - empty CLAUDE_CODE_SESSION_ID so a client started from a Claude Code shell never takes over its session (#414);
+  // - SKILL_HEAVEN_ZERO_CUTS_SETTING="${SKILL_HEAVEN_ZERO_CUTS}" so Hermes honours SKILL_HEAVEN_ZERO_CUTS=all (#377),
+  //   while clients that leave the placeholder literal (Codex, Pi) ignore it in favour of SKILL_HEAVEN_ZERO_CUTS.
+  it("sets no address, clears any outer conversation id, and forwards only the narrow zero-cut placeholder", () => {
+    expect(generic.mcpServers["skill-summon"].env).toEqual({
+      CLAUDE_CODE_SESSION_ID: "",
+      SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}",
+    });
+    expect(readHarnessSessionId({ CLAUDE_CODE_SESSION_ID: "another-conversation", ...generic.mcpServers["skill-summon"].env })).toBeUndefined();
   });
 });
 

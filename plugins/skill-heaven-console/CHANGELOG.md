@@ -2,6 +2,80 @@
 
 All notable changes to the Claude Code Console plugin (`plugins/skill-heaven-console`) are recorded here.
 
+## [0.1.15] — 2026-12-25
+
+### Changed
+- Reports Skill Heaven 0.1.16 in its compatibility details. No change in behaviour.
+
+## [0.1.14] — 2026-12-25
+
+### Changed
+- Reports Skill Heaven 0.1.15 in its compatibility details. No change in behaviour.
+
+## [0.1.13] — 2026-12-25
+
+### Changed
+- Reports Skill Heaven 0.1.14 in its compatibility details. No change in behaviour.
+
+## [0.1.12] — 2026-12-25
+
+### Changed
+- Reports Skill Heaven 0.1.13 in its compatibility details. No change in behaviour.
+
+## [0.1.11] — 2026-12-25
+
+### Changed
+- Reports Skill Heaven 0.1.12 in its compatibility details. No change in behaviour.
+
+## [0.1.10] — 2026-12-25
+
+### Changed
+- Reports Skill Heaven 0.1.11 in its compatibility details. No change in behaviour.
+
+## [0.1.9] — 2026-12-24
+
+### Changed
+- Reports Skill Heaven 0.1.10 in its compatibility details. No change in behaviour.
+
+## [0.1.8] — 2026-12-24
+
+### Changed
+- Reports Skill Heaven 0.1.9 in its compatibility details. No change in behaviour.
+- The Hermes console (0.1.7) starts Node.js by its full path, and says so when Node.js is not on PATH.
+
+## [0.1.7] — 2026-12-24
+
+### Changed
+- Reports Skill Heaven 0.1.8 in its compatibility details. No change in behaviour.
+
+## [0.1.6] — 2026-12-24
+
+### Changed
+- Reports Skill Heaven 0.1.7 in its compatibility details. No change in behaviour.
+
+## [0.1.5] — 2026-12-23
+
+### Fixed
+- Hints name commands the way Claude Code accepts them (`/skill-heaven:summon`, not `/summon`).
+
+### Changed
+- Reports Skill Heaven 0.1.6 in its compatibility details.
+
+## [0.1.4] — 2026-12-23
+
+### Changed
+- Reports Skill Heaven 0.1.5 in its compatibility details. No change in behaviour.
+
+## [0.1.3] — 2026-12-23
+
+### Changed
+- `/skill-ultra` now reads "no campaign reported", not "controller unavailable". The console does not read a campaign's status yet.
+- `resume|compact` hook: the campaign digest is one line and shows the direction (exploring, converging or on hold) once the plan is approved. The fixed note after it names the direction and the campaign op to carry on with, and appears for any live campaign. It replaces the 0.1.2 queue note, and still records nothing and grants no permission.
+
+### Fixed
+- `claude plugin validate --strict` passes (Claude Code 2.1.357).
+- `resume|compact` hook on Windows: it accepts a session folder under a short (8.3) temp path.
+
 ## [0.1.2] — 2026-11-22
 
 ### Added

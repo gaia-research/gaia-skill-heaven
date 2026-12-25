@@ -94,8 +94,8 @@ export function planProfile(harness: HarnessPath, profile: ProfileId, op: PlanOp
 
 /**
  * Moving between profiles touches only the console piece:
- * Core → Full adds it; Full → Core removes it. Core is never re-registered or
- * removed by a switch.
+ * Core → Full adds it; Full → Core removes it, or parks it where removal would
+ * delete its stored options. Core is never re-registered or removed by a switch.
  */
 export function planSwitch(harness: HarnessPath, from: ProfileId, to: ProfileId, paths: PlanPaths = DEFAULT_PLAN_PATHS): Plan {
   if (from === to) return { kind: "steps", steps: [] };
@@ -104,7 +104,7 @@ export function planSwitch(harness: HarnessPath, from: ProfileId, to: ProfileId,
   }
   return {
     kind: "steps",
-    steps: render(to === "full" ? harness.consolePiece.register : harness.consolePiece.remove, "console", paths),
+    steps: render(to === "full" ? harness.consolePiece.register : harness.consolePiece.park ?? harness.consolePiece.remove, "console", paths),
   };
 }
 

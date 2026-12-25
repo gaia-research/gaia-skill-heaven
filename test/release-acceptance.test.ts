@@ -13,6 +13,7 @@ import {
   bundledTreeEnv,
   diffHashes,
   initEvent,
+  isolatedEnvironment,
   matchesExactToolList,
   matchesToolAllowlist,
   parseStreamJson,
@@ -23,6 +24,11 @@ import {
 // What CI can pin is the pure parsing it relies on: a mis-parse here would silently turn a
 // failed live check into a pass.
 describe("release-acceptance helpers", () => {
+  it("does not lead to the session of the conversation that runs it", () => {
+    const env = { PATH: "/bin", HOME: "/me", CLAUDE_CODE_SESSION_ID: "conversation", SKILL_SUMMON_SESSION: "/tmp/skill-summon-session-x", SKILL_SOURCE: "/mine" };
+    expect(isolatedEnvironment(env, "/fresh", "/fresh/config")).toEqual({ PATH: "/bin", HOME: "/fresh", CLAUDE_CONFIG_DIR: "/fresh/config" });
+  });
+
   const ndjson = [
     "not json noise",
     JSON.stringify({ type: "system", subtype: "init", permissionMode: "auto", tools: ["mcp__skill-summon__summon"] }),
@@ -177,7 +183,7 @@ describe("release-acceptance phase-4 read path (#318)", () => {
     expect(counts.edges).toBeGreaterThanOrEqual(0);
   });
 
-  it(
+  it.skipIf(process.platform === "win32")(
     "with a Tree that publishes nothing, the bundle reads its snapshot and honours an empty publication",
     async () => {
       const work = mkdtempSync(join(tmpdir(), "release-acceptance-test-"));

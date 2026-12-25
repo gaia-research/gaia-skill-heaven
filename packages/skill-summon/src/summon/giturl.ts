@@ -18,6 +18,10 @@ const BLOB_URL =
 const TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
 const REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
 
+/** No link needs more, and a longer one takes long to check and helps nobody in a message. */
+export const LINK_LIMIT = 2000;
+export const LINK_TOO_LONG = "an address cannot be longer than 2,000 characters";
+
 /**
  * Parse a GitHub URL into { repoUrl, branch, subpath }.
  *
@@ -26,14 +30,17 @@ const REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
  * - tree/branch[/path] -> subpath is the path verbatim (tree/ always points
  *   at a directory, never a dirname step).
  * - bare repo URL -> subpath is "".
+ * - an address that starts with a dash, or of more than 2,000 characters -> refused.
  * - anything else -> passed through unchanged as { repoUrl: url, branch:
  *   null, subpath: "" }.
  */
 export function parseGithubUrl(url: string): ParsedGithubUrl {
+  if (url.length > LINK_LIMIT) throw new Error(LINK_TOO_LONG);
   // Stripped with a loop rather than `/\/+$/`: that regex backtracks
   // quadratically on a string of many `/` that does not end the match.
   let trimmed = url;
   while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
+  if (trimmed.startsWith("-")) throw new Error("an address cannot start with a dash");
 
   const blobMatch = BLOB_URL.exec(trimmed);
   if (blobMatch) {
@@ -80,6 +87,20 @@ export function parseGithubUrl(url: string): ParsedGithubUrl {
   }
 
   return { repoUrl: trimmed, branch: null, subpath: "" };
+}
+
+/**
+ * The server an address names, to remember that it did not answer. Never throws: git takes addresses
+ * that are no URL, and one that is wrong is for git to refuse. Without a host it is the address itself.
+ */
+export function hostOf(repoUrl: string): string {
+  try {
+    const { host } = new URL(repoUrl);
+    if (host !== "") return host.toLowerCase();
+  } catch {
+    // For instance git@host:path or git@[::1]:path, or a port that is none.
+  }
+  return /^(?:[^/@:\s[\]]+@)?(\[[^/\s[\]]+\]|[^/@:\s[\]]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
 }
 
 function dirname(filePath: string): string {

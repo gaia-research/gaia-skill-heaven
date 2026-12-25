@@ -303,7 +303,7 @@ describe("KC5 (claude-zero door): before/after fixture diff for the curated & pr
       // #143: product-floor DOES write now — the door's own bundled summon MCP
       // declaration, session-local, never into the plugin it was read from.
       expect(plan.fsPlan).toHaveLength(1);
-      expect(plan.fsPlan[0]).toMatchObject({ kind: "write", path: join(sessionDir, "door-mcp.json") });
+      expect(plan.fsPlan[0]).toMatchObject({ kind: "write", path: `${sessionDir}/door-mcp.json` });
       materialize(plan.fsPlan, sessionDir);
       writeFileSync(plan.manifestPath, `${JSON.stringify(plan.manifest, null, 2)}\n`);
       writeFileSync(plan.settingsPath, `${JSON.stringify(plan.settings, null, 2)}\n`);

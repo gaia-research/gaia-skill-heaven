@@ -45,7 +45,7 @@ export const MCP_FILES = {
   "mcp_config.json": "agy",
 };
 
-/** @type {Record<Flavor, { placeholders: RegExp[], commandRoots: string[], hostRefs: boolean, transports: string[], typeRequired: boolean }>} */
+/** @type {Record<Flavor, { placeholders: RegExp[], commandRoots: string[], hostRefs: boolean, transports: string[], typeRequired: boolean, envVars?: boolean }>} */
 const FLAVORS = {
   // Agent Plugins 1.0.0 §9.2: only PLUGIN_ROOT / PLUGIN_DATA expand; all other
   // placeholder-like text MUST remain literal.
@@ -61,8 +61,9 @@ const FLAVORS = {
     transports: ["stdio"],
     typeRequired: false,
   },
-  // Codex resolves the shim relative to the plugin root; no placeholders probed.
-  codex: { placeholders: [], commandRoots: ["./"], hostRefs: false, transports: ["stdio"], typeRequired: false },
+  // Codex resolves the shim relative to the plugin root; no placeholders probed. It passes a
+  // server only the variables named in `env_vars` (probed on 0.179.0, #374).
+  codex: { placeholders: [], commandRoots: ["./"], hostRefs: false, transports: ["stdio"], typeRequired: false, envVars: true },
   // Antigravity expands ${PLUGIN_ROOT} itself (docs/AGENT-PLUGIN.md).
   agy: { placeholders: [/^PLUGIN_ROOT$/], commandRoots: [], hostRefs: false, transports: ["stdio"], typeRequired: false },
 };
@@ -72,6 +73,14 @@ const KNOWN_TRANSPORTS = ["stdio", "streamable-http", "sse", "http"];
 const STDIO_KEYS = ["type", "command", "args", "env", "cwd"];
 const REMOTE_KEYS = ["type", "url", "headers"];
 const RESERVED_ENV = ["PLUGIN_ROOT", "PLUGIN_DATA"];
+
+// Narrow portable exception (#377): Hermes drops user env vars and only forwards
+// values declared in mcp.json. Allow ONLY this exact non-secret key/value pair
+// under mcpServers.<name>.env — never general ${VAR} interpolation, never under
+// another key, and never in args/cwd/headers.
+const PORTABLE_ENV_EXCEPTIONS = Object.freeze({
+  SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}",
+});
 
 // Credential formats with a distinctive shape. Deliberately specific: a
 // generic entropy test would flag paths and hashes and teach people to ignore it.
@@ -245,7 +254,7 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
       continue;
     }
 
-    const allowed = type === "stdio" ? STDIO_KEYS : REMOTE_KEYS;
+    const allowed = type === "stdio" ? [...STDIO_KEYS, ...(rules.envVars ? ["env_vars"] : [])] : REMOTE_KEYS;
     for (const key of Object.keys(server)) if (!allowed.includes(key)) fail(`${at}.${key}`, `unsupported key for a ${type} server (allowed: ${allowed.join(", ")})`);
 
     /**
@@ -312,8 +321,25 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
           for (const [key, value] of Object.entries(env)) {
             // §9.2 reserves these names in the portable file only; other clients do not set them.
             if (flavor === "portable" && RESERVED_ENV.includes(key)) fail(`${at}.env.${key}`, "is reserved; the client supplies it");
+            if (
+              flavor === "portable" &&
+              Object.prototype.hasOwnProperty.call(PORTABLE_ENV_EXCEPTIONS, key) &&
+              value === PORTABLE_ENV_EXCEPTIONS[/** @type {keyof typeof PORTABLE_ENV_EXCEPTIONS} */ (key)]
+            ) {
+              continue;
+            }
             checkString(`${at}.env.${key}`, value, { expands: true, sensitiveName: isSensitiveName(key) ? key : undefined });
           }
+      }
+      if (rules.envVars && server.env_vars !== undefined) {
+        const names = server.env_vars;
+        if (!Array.isArray(names)) fail(`${at}.env_vars`, "must be an array of variable names");
+        else
+          names.forEach((name, i) => {
+            const path = `${at}.env_vars[${i}]`;
+            checkString(path, name, { expands: false });
+            if (typeof name === "string" && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) fail(path, "must be a variable name");
+          });
       }
       if (cwd !== undefined) {
         checkString(`${at}.cwd`, cwd, { expands: true });

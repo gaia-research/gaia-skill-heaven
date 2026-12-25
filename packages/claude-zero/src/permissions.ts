@@ -59,9 +59,9 @@
 // being papered over. P3: this module READS one settings file and writes
 // nothing at all.
 
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { Posture } from "skill-zero";
 
 /**
@@ -233,6 +233,18 @@ function readMode(value: unknown, key: string): PermissionMode {
   return value as PermissionMode;
 }
 
+/** True when the nearest existing ancestor of `path` is not a directory. */
+function blockedByFile(path: string): boolean {
+  for (let dir = dirname(path); dir !== dirname(dir); dir = dirname(dir)) {
+    try {
+      return !statSync(dir).isDirectory();
+    } catch {
+      // keep walking up
+    }
+  }
+  return false;
+}
+
 /**
  * Read the user's OWN permission intent out of their Claude settings file — and
  * only that. A missing file is the normal case (nothing configured, nothing
@@ -248,7 +260,9 @@ export function readUserPermissionIntent(
   try {
     raw = readFileSync(settingsPath, "utf-8");
   } catch (e) {
-    const err = e as NodeJS.ErrnoException;
+    let err = e as NodeJS.ErrnoException;
+    // Windows reports ENOENT where POSIX says ENOTDIR (#41).
+    if (err.code === "ENOENT" && blockedByFile(settingsPath)) err = Object.assign(new Error(), { code: "ENOTDIR" });
     // ENOENT and only ENOENT is "not configured". ENOTDIR is NOT: it means a
     // component of the config path exists but is not a directory (a config root
     // or ~/.claude that is a regular file), which is a broken configuration whose

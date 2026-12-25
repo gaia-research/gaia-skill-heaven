@@ -105,7 +105,7 @@ describe("door MCP admission (#143)", () => {
         type: "stdio" as const,
         command: "node",
         args: ["/opt/door/mcp/skill-summon.mjs"],
-        env: { SKILL_SOURCE: "https://gaiaskilltree.com" },
+        env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com" },
       },
     },
   };
@@ -140,7 +140,7 @@ describe("door MCP admission (#143)", () => {
     expect(server.type).toBe("stdio");
     expect(server.command).toBe("node");
     expect(server.args).toEqual(["/opt/door/mcp/skill-summon.mjs"]);
-    expect(server.env).toEqual({ SKILL_SOURCE: "https://gaiaskilltree.com" });
+    expect(server.env).toEqual({ SKILL_SOURCE_SETTING: "https://gaiaskilltree.com" });
     // Nothing in the file can need session substitution — only its PATH does.
     expect(op.contents).not.toContain("$SESSION");
     expect(op.contents).not.toMatch(/\$\{/);
@@ -209,7 +209,7 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "${user_config.skill_url}" },
+              env: { SKILL_SOURCE_SETTING: "${user_config.skill_url}" },
             },
           },
         },
@@ -242,7 +242,7 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: 42 },
+              env: { SKILL_SOURCE_SETTING: 42 },
             },
           },
         },
@@ -256,11 +256,11 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "https://gaiaskilltree.com", NODE_OPTIONS: "--require /tmp/evil.js" },
+              env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com", NODE_OPTIONS: "--require /tmp/evil.js" },
             },
           },
         },
-        /may carry only SKILL_SOURCE/,
+        /may carry only SKILL_SOURCE_SETTING/,
       ],
       [
         "a zero cut outside all | temporary (#123)",
@@ -270,7 +270,7 @@ describe("door MCP admission (#143)", () => {
               type: "stdio",
               command: "node",
               args: ["/opt/door/mcp/skill-summon.mjs"],
-              env: { SKILL_SOURCE: "https://gaiaskilltree.com", SKILL_HEAVEN_ZERO_CUTS: "--require /tmp/evil.js" },
+              env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com", SKILL_HEAVEN_ZERO_CUTS_SETTING: "--require /tmp/evil.js" },
             },
           },
         },
@@ -578,13 +578,13 @@ describe("non-native harness mappings", () => {
     // Default (isolateHome: false)
     const floor = compile({ posture: "floor", harness: "agy", skills: [], prompt: "hi" });
     expect(floor.env.HOME).toBeUndefined();
-    expect(floor.argv).toEqual(["--disable-slash-commands", "--dangerously-skip-permissions", "-p", "hi"]);
+    expect(floor.argv).toEqual(["--disable-slash-commands", "-p", "hi"]);
     expect(floor.fsPlan).toEqual([]);
     expect(floor.execSupport).toBe("exec");
 
     const product = compile({ posture: "product-floor", harness: "agy", skills: [] });
     expect(product.env.HOME).toBeUndefined();
-    expect(product.argv).toEqual(["--dangerously-skip-permissions"]);
+    expect(product.argv).toEqual([]);
     expect(product.fsPlan).toEqual([]);
     expect(product.execSupport).toBe("exec");
 
@@ -596,7 +596,7 @@ describe("non-native harness mappings", () => {
     // Opt-in isolateHome: true
     const isolatedFloor = compile({ posture: "floor", harness: "agy", skills: [], prompt: "hi", isolateHome: true });
     expect(isolatedFloor.env.HOME).toBe("$SESSION");
-    expect(isolatedFloor.argv).toEqual(["--disable-slash-commands", "--dangerously-skip-permissions", "-p", "hi"]);
+    expect(isolatedFloor.argv).toEqual(["--disable-slash-commands", "-p", "hi"]);
     expect(isolatedFloor.fsPlan).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "copyFileIfExists", to: "$SESSION/.gemini/antigravity-cli/antigravity-oauth-token" }),
@@ -644,10 +644,10 @@ describe("cli level lane", () => {
   // so --level answers with a redirect to the command that arms it.
   it("routes every summon-line rung to the command that arms it, never as a gate", () => {
     for (const [level, arm] of [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "start claude-zero, then select it in-session with /skill-heaven:skill-hell high"],
+      ["xhigh", "start claude-zero, then select it in-session with /skill-heaven:skill-hell xhigh"],
+      ["max", "start claude-zero, then select it in-session with /skill-heaven:skill-hell max"],
+      ["ultra", "start claude-zero, then select it in-session with /skill-heaven:skill-ultra"],
     ] as const) {
       expect(() => parseArgs(["--level", level])).toThrow(/live summon rung, not a boot posture/i);
       try {
@@ -800,11 +800,10 @@ describe("record assembly discipline", () => {
 //   - and the benchmark floor stays byte-frozen (it is a measurement arm; a
 //     permission mode in it would change what is being measured).
 //
-// Scoped to harness `claude` on purpose: other harnesses' product floors have
-// their own probed permission compositions (agy product-floor, for one, carries
-// `--dangerously-skip-permissions` deliberately). Those are per-harness probed
-// cells and are not evidence about the claude door's inheritance path.
-describe("the compiler stays permission-neutral on claude (#144)", () => {
+// Both claude (#144) and agy (#342) keep native permission prompts by default:
+// core never injects permission-bypass flags because of a rung, posture, or
+// launcher invocation. Explicit user bypass rides `passthrough`.
+describe("the compiler stays permission-neutral on claude (#144) and agy (#342)", () => {
   const PERMISSION_TOKENS = [
     "--permission-mode",
     "--dangerously-skip-permissions",
@@ -821,6 +820,41 @@ describe("the compiler stays permission-neutral on claude (#144)", () => {
       for (const key of Object.keys(r.env)) {
         expect(key, `${posture} env must carry no permission key`).not.toMatch(/PERMISSION/i);
       }
+    }
+  });
+
+  it("composes no permission flag for any agy posture (interactive and headless, default and isolated) (#342)", () => {
+    for (const posture of POSTURES) {
+      for (const isolateHome of [false, true]) {
+        if (posture === "curated" && !isolateHome) continue;
+        for (const prompt of [undefined, "hello"]) {
+          const r = compile({
+            posture,
+            harness: "agy",
+            skills: posture === "curated" ? [fakeSkill] : [],
+            isolateHome,
+            prompt,
+          });
+          const label = `${posture} isolateHome=${isolateHome} prompt=${prompt !== undefined}`;
+          for (const token of PERMISSION_TOKENS) {
+            expect(r.argv, `${label} must not compose ${token}`).not.toContain(token);
+          }
+          expect(r.argv.join(" "), label).not.toMatch(/permission-mode|skip-permissions/);
+        }
+      }
+    }
+  });
+
+  it("forwards --dangerously-skip-permissions for agy only when explicitly requested via passthrough (#342)", () => {
+    for (const prompt of [undefined, "hello"]) {
+      const r = compile({
+        posture: "product-floor",
+        harness: "agy",
+        skills: [],
+        prompt,
+        passthrough: ["--dangerously-skip-permissions"],
+      });
+      expect(r.argv).toContain("--dangerously-skip-permissions");
     }
   });
 

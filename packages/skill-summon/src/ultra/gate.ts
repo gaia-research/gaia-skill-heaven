@@ -3,13 +3,19 @@
 //   a stated situation, the person widened the plan to it, or the person picked
 //   it (at a converge question or in the server's own form);
 // - on the automatic path, a skill from outside the canonical Tree, or one whose
-//   SKILL.md could not be read, is not delivered (D-047);
+//   SKILL.md could not be read, is not delivered (D-047); one from a local folder
+//   comes in when the person asks for it (#391, SPEC 3.3), and so does the saved copy
+//   of one whose repository cannot be reached (#396);
 // - everything else is allowed. A model-led skill the plan does not name is an
 //   unplanned summon: allowed and recorded, never refused.
+import { isAbsolute } from "node:path";
+
 import type { ArborSubjectReport, IndexedSkill } from "skill-zero";
 
 import { DEFAULT_SKILL_SOURCE } from "../data/configured-source.js";
 import type { NamedSkill } from "../domain/types.js";
+import { notReached } from "../summon/card.js";
+import type { OfflineCopy } from "../summon/session.js";
 
 export type GateRequestPath = "automatic" | "person-requested";
 export type GateCardLane = "human-led" | "model-led" | "unclassified";
@@ -19,21 +25,56 @@ export type SummonGateCard = Readonly<{
   lane: GateCardLane;
   /** True when retrieved from an unreviewed external source outside the canonical Skill Tree. */
   externalUnreviewedSource?: boolean;
+  /** Set with `externalUnreviewedSource` when that source is a folder or file on this machine: which one. */
+  localFolder?: string;
+  /** The repository could not be reached, and this is the last commit saved for the link (#396). */
+  offlineCopy?: OfflineCopy;
   /** Set when the skill's own SKILL.md had to be read and could not be: a short, path-free reason. */
   payloadUninspectable?: string;
 }>;
 
 export type UltraGateDecision =
   | Readonly<{ allowed: true; planned: boolean }>
-  | Readonly<{ allowed: false; code: "human-led" | "external-source" | "payload-uninspectable"; reason: string }>;
+  | Readonly<{
+      allowed: false;
+      code: "human-led" | "external-source" | "local-folder" | "offline-copy" | "payload-uninspectable";
+      reason: string;
+      /** With `local-folder` and `offline-copy`: the skill is human-led as well, so the person's question says both. */
+      humanLed?: true;
+    }>;
 
 export function evaluateUltraGate(input: {
   card: SummonGateCard;
   requestPath: GateRequestPath;
   humanLedAllowed: readonly string[];
   plannedSkills: readonly string[];
+  /** The folders or files the person said yes to in this call. The parts of a suite can come from them too. */
+  foldersAllowed?: readonly string[] | undefined;
+  /** The person said yes to saved copies of repositories that cannot be reached, in this call. */
+  offlineAllowed?: boolean | undefined;
 }): UltraGateDecision {
   const { card, requestPath } = input;
+  // First, and for a skill the person said yes to as well: what the plan or the person cleared by its
+  // id was the Tree's skill, and not a folder's, until the question named that folder (#391).
+  if (card.localFolder !== undefined && !input.foldersAllowed?.includes(card.localFolder)) {
+    const humanLed = card.lane === "human-led";
+    return {
+      allowed: false,
+      code: "local-folder",
+      reason: `${card.skillId} ${humanLed ? "is human-led and " : ""}comes from a local folder, not from the canonical Skill Tree, so it is not summoned automatically; the person can ask for it by name.`,
+      ...(humanLed ? { humanLed } : {}),
+    };
+  }
+  // Also for a skill the person said yes to: until the question said so, they expect the current one (#396).
+  if (card.offlineCopy !== undefined && input.offlineAllowed !== true) {
+    const humanLed = card.lane === "human-led";
+    return {
+      allowed: false,
+      code: "offline-copy",
+      reason: `The repository of ${card.skillId} ${notReached(card.offlineCopy)}, and the saved copy (commit ${card.offlineCopy.commit}, last seen on ${card.offlineCopy.at}) can be out of date, so it is not summoned automatically; the person can ask for it by name.`,
+      ...(humanLed ? { humanLed } : {}),
+    };
+  }
   if (requestPath === "automatic") {
     if (card.lane === "human-led" && !input.humanLedAllowed.includes(card.skillId)) {
       return {
@@ -43,16 +84,17 @@ export function evaluateUltraGate(input: {
       };
     }
     if (card.payloadUninspectable !== undefined) {
-      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it cannot be cleared on the automatic path; the person can ask for it by name.` };
+      return { allowed: false, code: "payload-uninspectable", reason: `${card.skillId}'s SKILL.md could not be read (${card.payloadUninspectable}), so it is not summoned.` };
     }
-    if (card.externalUnreviewedSource === true) {
-      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree; the person can ask for it by name.` };
+    if (card.externalUnreviewedSource === true && card.localFolder === undefined) {
+      return { allowed: false, code: "external-source", reason: `${card.skillId} comes from a source outside the canonical Skill Tree, so a campaign does not summon it. The person can ask for it once this campaign is finished or stopped.` };
     }
   }
   return { allowed: true, planned: input.plannedSkills.includes(card.skillId) };
 }
 
 type GateArborReport = Readonly<{
+  localFolder?: string | undefined;
   lenses: { claims: Pick<ArborSubjectReport["lenses"]["claims"], "availability"> };
   claims: readonly Pick<ArborSubjectReport["claims"][number], "facet">[];
 }>;
@@ -128,9 +170,10 @@ export function classifyCardLane(params: {
     return "human-led";
   }
 
-  // (3) Arbor says model-led only, or the index/skill says invocation: model:
+  // (3) Arbor says model-led only, or the index/skill says invocation: model. A local folder's
+  // own claim can restrict a skill (2), but never clear one for the model-led lane (#391):
   if (
-    (arbor?.lenses?.claims?.availability === "consulted" &&
+    (arbor?.localFolder === undefined && arbor?.lenses?.claims?.availability === "consulted" &&
       arbor.claims.some((claim) => claim.facet === "model-led")) ||
     doc?.invocation === "model" ||
     skill?.invocation === "model"
@@ -170,9 +213,6 @@ export function isExternalUnreviewedSource(
 ): boolean {
   if (canonicalTree === false) return true;
   if (isCanonicalTreeOrigin(source)) return false;
-  if (canonicalTree === true && !/^https?:/iu.test(source.trim())) {
-    return false;
-  }
   // Index storage or Arbor availability says nothing about who curated it.
   return true;
 }
@@ -185,8 +225,11 @@ export function resolveGateCard(params: {
   source: string;
   canonicalTree?: boolean | undefined;
   payloadUninspectable?: string | undefined;
+  /** The files are a saved copy from this folder, which nothing vouches for, wherever the catalog came from (#391). */
+  savedCopy?: string | undefined;
+  offlineCopy?: OfflineCopy | undefined;
 }): SummonGateCard {
-  const externalUnreviewedSource = isExternalUnreviewedSource(
+  const externalUnreviewedSource = params.savedCopy !== undefined || isExternalUnreviewedSource(
     params.source,
     params.canonicalTree,
   );
@@ -198,6 +241,10 @@ export function resolveGateCard(params: {
       arbor: params.arbor,
     }),
     ...(externalUnreviewedSource ? { externalUnreviewedSource: true } : {}),
+    ...(params.savedCopy !== undefined
+      ? { localFolder: params.savedCopy }
+      : externalUnreviewedSource && isAbsolute(params.source) ? { localFolder: params.source } : {}),
+    ...(params.offlineCopy !== undefined ? { offlineCopy: params.offlineCopy } : {}),
     ...(params.payloadUninspectable !== undefined
       ? { payloadUninspectable: params.payloadUninspectable }
       : {}),

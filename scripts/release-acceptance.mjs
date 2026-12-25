@@ -37,11 +37,14 @@
 // receipt. Skip it with --no-live.
 //
 // Usage:
-//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>]
+//   node scripts/release-acceptance.mjs [--repo <checkout>] [--out <dir>] [--no-live] [--model <m>] [--release]
 //
 // <checkout> must be a clean checkout at the commit under test (default: the
 // repository this script lives in) with `npm ci` done. Exit code 1 on any
 // failed check; the receipt is printed either way.
+//
+// --release: the run backs a version, so every plugin's version must have been raised
+// since its shipped files last changed. Without it the state is recorded, not required.
 
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -52,6 +55,7 @@ import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { pluginDrift } from "./check-plugin-versions.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -119,6 +123,16 @@ export function toolCalls(events) {
     }
   }
   return calls;
+}
+
+/** The caller's environment with a fresh home, and without what would lead back to the caller's own things. */
+export function isolatedEnvironment(env, home, configDir) {
+  const isolated = { ...env, HOME: home, CLAUDE_CONFIG_DIR: configDir };
+  const own = ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"];
+  // The session of the conversation that runs the check: the summon server would use it, and the check deletes its session.
+  const session = ["CLAUDE_CODE_SESSION_ID", "SKILL_SUMMON_SESSION"];
+  for (const key of [...own, ...session]) delete isolated[key];
+  return isolated;
 }
 
 /** Lower-cased phrases from `list` that appear in `text`. */
@@ -231,16 +245,7 @@ async function main() {
   const freshConfig = join(work, "cfg");
   mkdirSync(freshHome, { recursive: true });
   mkdirSync(freshConfig, { recursive: true });
-  const isolated = {
-    ...process.env,
-    HOME: freshHome,
-    CLAUDE_CONFIG_DIR: freshConfig,
-    XDG_DATA_HOME: "",
-    XDG_BIN_HOME: "",
-    SKILL_HEAVEN_HOME: "",
-    SKILL_SOURCE: "",
-  };
-  for (const key of ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"]) delete isolated[key];
+  const isolated = isolatedEnvironment(process.env, freshHome, freshConfig);
 
   section("pins");
   const head = sh("git", ["-C", repo, "rev-parse", "HEAD"]).out.trim();
@@ -261,6 +266,16 @@ async function main() {
   fact("install.sh sha256", sha256(readFileSync(join(repo, "install.sh"))).slice(0, 16));
   check("repo checkout is clean", dirty === "", dirty);
   check("the checkout's shipped paths are identical to GitHub main", sameProduct, `HEAD ${head} differs from main ${remote} under: ${shipped.join(" ")}`);
+
+  // Claude Code updates a plugin only when its version string changes.
+  let stale = "";
+  try {
+    stale = pluginDrift(repo).filter((entry) => entry.problems.length).map((entry) => `${entry.plugin} ${entry.version} (${entry.problems.join("; ")})`).join(", ");
+  } catch (error) {
+    stale = `not determined: ${error.message}`;
+  }
+  fact("plugin versions that need raising", stale || "none");
+  if (flag("--release")) check("release: every plugin's version covers its shipped files", stale === "", stale);
 
   // Operator's real settings: hashed (never printed) so phase 6 can prove they were only read.
   const realSettingsPath = join(homedir(), ".claude", "settings.json");
@@ -346,6 +361,8 @@ async function main() {
       env: { [SENTINEL]: "1" },
       mcpServers: { [SENTINEL]: { command: "node" } },
       enabledPlugins: { [`${SENTINEL}@x`]: true },
+      // The first is the name the launcher itself writes, with the other value.
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "all" } }, [`${SENTINEL}@x`]: { options: { zero_cuts: "all" } } },
     }),
   );
   const plan = (extra = [], configDir = syntheticConfig) => {
@@ -374,7 +391,9 @@ async function main() {
 
   check("inherited permissions.defaultMode is carried on the session settings", floor.json?.settings?.permissions?.defaultMode === "acceptEdits");
   check("…and is the ONLY permissions key", JSON.stringify(Object.keys(floor.json?.settings?.permissions ?? {})) === '["defaultMode"]');
-  check("…and the session settings hold nothing else but the statusline", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["permissions","statusLine"]');
+  check("…and the session settings hold nothing else but the statusline, the built-in switch and the summon cut", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["enabledPlugins","permissions","pluginConfigs","statusLine"]');
+  check("…and that cut is the only plugin setting, the same value the server gets", doorServers["skill-summon"]?.env?.SKILL_HEAVEN_ZERO_CUTS_SETTING === "temporary" && JSON.stringify(floor.json?.settings?.pluginConfigs) === '{"skill-heaven@inline":{"options":{"zero_cuts":"temporary"}}}');
+  check("…and that switch only turns off Claude Code's built-in plugin-authoring plugin", JSON.stringify(floor.json?.settings?.enabledPlugins) === '{"cc-plugin-plugin-authoring@builtin":false}');
   const planText = JSON.stringify(floor.json ?? {});
   check("allow/deny rules, hooks, env, MCP, plugins and directories do not leak", !planText.includes(SENTINEL));
   check("the plan discloses what was inherited", /permissions\.defaultMode="acceptEdits"/.test(floor.json?.permissionDisclosure ?? ""));
@@ -393,7 +412,7 @@ async function main() {
   check("malformed settings fail clearly (exit 2, named reason) instead of degrading", bad.code === 2 && /claude-zero:/.test(bad.err) && /settings/i.test(bad.err), `${bad.code} ${bad.err.slice(0, 200)}`);
   check("…and no plan is emitted", bad.json === null);
   const native = plan(["--level", "native"]);
-  check("native reads no user file and injects nothing", native.json?.settings?.permissions === undefined);
+  check("native reads no user file and injects nothing", native.code === 0 && native.json?.posture === "native" && native.json?.settings?.permissions === undefined && native.json?.settings?.enabledPlugins === undefined);
 
   // ── phase 4 ──
   section("4 · installed MCP bundle over stdio (no model)");
@@ -662,6 +681,11 @@ async function main() {
       check("live: exactly one MCP server, connected", servers.length === 1 && /skill-summon:connected$/.test(servers[0]), servers.join(", "));
       check("live: the synthetic ambient MCP server is absent", !JSON.stringify(init).includes("ambient-canary"));
       check("live: the synthetic ambient project skill is absent", !JSON.stringify(init.skills ?? []).includes("ambient-canary-skill") && !JSON.stringify(init.slash_commands ?? []).includes("ambient-canary-skill"));
+      // `doctor` is the known residual; Claude Code up to 2.1.318 also lists `design`. This list also
+      // names commands only the user can run; the model is not shown those.
+      const knownSkills = ["doctor", "design", ...["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].map((name) => `skill-heaven:${name}`)];
+      check("live: the session lists no skill beyond the known bundled residuals and the door's own commands", Array.isArray(init.skills) && init.skills.every((name) => knownSkills.includes(name)), JSON.stringify(init.skills));
+      fact("live: skills listed at session start", init.skills ?? null);
       const commandNames = JSON.stringify(init.slash_commands ?? []);
       check("live: the five plugin commands are present", ["summon", "skill-zero", "skill-heaven", "skill-hell", "skill-ultra"].every((name) => commandNames.includes(`skill-heaven:${name}`)), commandNames.slice(0, 400));
       const loaded = init.plugins ?? [];

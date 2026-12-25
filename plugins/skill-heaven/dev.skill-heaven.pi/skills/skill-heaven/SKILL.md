@@ -2,13 +2,16 @@
 name: skill-heaven-runtime-skill-heaven
 description: Report the human-led converge band at low or med, and the discovery parameters it describes.
 disable-model-invocation: true
-user-invocable: false
 ---
 
 # Skill Heaven — reference for the converge band
 
 The user selected the Skill Heaven band: `low` (default) or `med` when they named
 one. A session sits at exactly one rung.
+
+In Codex people type these commands as `$skill-heaven:<name>`, for example
+`$skill-heaven:skill-zero`; a leading `/` is refused there. In Hermes and
+Antigravity they need the plugin name: `/skill-heaven:skill-zero`.
 
 ```text
 zero · low · med · high · xhigh · max · ultra

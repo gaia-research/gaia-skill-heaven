@@ -8,7 +8,7 @@
 // exist yet.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,6 +78,13 @@ describe.each(SURFACES)("$file", ({ file, mode }) => {
           ? "Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon, mcp__skill-summon__campaign, mcp__plugin_skill-heaven_skill-summon__campaign"
           : "Bash(node:*), mcp__skill-summon__summon, mcp__plugin_skill-heaven_skill-summon__summon",
     );
+  });
+
+  // Arming is permission the user gives by typing the command. Without this key
+  // Claude Code lets the model run the command through its Skill tool, and the
+  // output then tells it "Hell armed by your command" (#211).
+  it("can be run by the user only, never by the model", () => {
+    expect(fm["disable-model-invocation"]).toBe("true");
   });
 
   it("lists both install names for exactly the tools it pre-approves, and no others (D-068)", () => {
@@ -438,10 +445,39 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
     delete base.SKILL_HEAVEN_ZERO_CUTS;
     delete base.CLAUDE_PLUGIN_OPTION_ZERO_CUTS;
     delete base.CLAUDE_ZERO_PROFILE;
+    delete base.CLAUDECODE; // the same text wherever the suite runs (#357)
     const r = spawnSync("bash", ["-c", line], { env: { ...base, ...env }, encoding: "utf-8" });
     expect(r.status, r.stderr).toBe(0);
     return r.stdout;
   }
+
+  it("every command file tells the model which spelling to give a person in Claude Code (#357)", () => {
+    for (const file of readdirSync(join(PLUGIN, "commands"))) {
+      const text = readFileSync(join(PLUGIN, "commands", file), "utf-8").replace(/\s+/g, " ");
+      expect(text, file).toContain("In Claude Code, Antigravity and Hermes people type these commands with a prefix, for example `/skill-heaven:skill-zero`");
+    }
+  });
+
+  // fillPrompt() spells what it is given, too.
+  it("the Claude pane prints our commands only through qualifyCommand (#357)", () => {
+    for (const file of ["views.tsx", "register.tsx"]) {
+      const source = readFileSync(join(PLUGIN, "..", "skill-heaven-console", "hooks", file), "utf-8");
+      const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "").replace(/(?:qualifyCommand\(|fillPrompt\(\$, )(['"`])[^'"`]*\1\)/g, "");
+      expect(code.match(/(?<![\w:/.-])\/(?:summon|skill-(?:zero|heaven|hell|ultra))(?![\w:-]).{0,40}/g) ?? [], file).toEqual([]);
+    }
+  });
+
+  it("every portable skill tells the model how a person types it in Codex (#360)", () => {
+    for (const name of readdirSync(join(PLUGIN, "skills"))) {
+      const text = readFileSync(join(PLUGIN, "skills", name, "SKILL.md"), "utf-8").replace(/\s+/g, " ");
+      expect(text, name).toContain("In Codex people type these commands as `$skill-heaven:<name>`");
+    }
+  });
+
+  it("the Hell command run by Claude Code says how to stop in a spelling it accepts (#357)", () => {
+    expect(run("skill-hell.md", null, "high", { CLAUDECODE: "1" })).toContain("another rung or /skill-heaven:skill-zero ·");
+    expect(run("skill-hell.md", null, "high")).toContain("another rung or /skill-zero ·");
+  });
 
   it("marketplace, zero_cuts = all: /skill-zero reports all and /summon refuses", () => {
     expect(run("skill-zero.md", "all", "")).toContain("stored cut: all skills");
@@ -455,10 +491,25 @@ describe("the stored zero_cuts reaches the renderer through the heredoc (#228)",
     expect(run("summon.md", "temporary", "frontend code review")).toContain('query: "frontend code review"');
   });
 
-  it("claude-zero launch: the unsubstituted placeholder falls back to SKILL_HEAVEN_ZERO_CUTS", () => {
-    expect(run("skill-zero.md", null, "", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("stored cut: all skills");
-    expect(run("summon.md", null, "x", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("⛔");
-    expect(run("summon.md", null, "x")).not.toContain("⛔");
+  it.each([null, ""])("setting not filled in or blank (%j): SKILL_HEAVEN_ZERO_CUTS decides, as in the server (#379)", (stored) => {
+    expect(run("skill-zero.md", stored, "", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("stored cut: all skills");
+    expect(run("summon.md", stored, "x", { SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("⛔");
+    expect(run("summon.md", stored, "x")).not.toContain("⛔");
+  });
+
+  // A `claude` started inside a claude-zero session inherits the profile, not its server or setting.
+  // A project can name a profile too. Nothing in it counts for the cut.
+  it("an inherited claude-zero profile does not change the printed cut (#379)", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "sh379-")), "profile.json");
+    const inherited = (zeroCuts: string) => {
+      writeFileSync(path, JSON.stringify({ schema: "claude-zero/profile@1", posture: "product-floor", standingTokens: 0, skillCount: 0, scope: "session", launcherLocked: true, zeroCuts, pluginDir: PLUGIN }));
+      return { CLAUDE_ZERO_PROFILE: path };
+    };
+    expect(run("skill-zero.md", "all", "", inherited("temporary"))).toContain("stored cut: all skills");
+    expect(run("summon.md", "all", "x", inherited("temporary"))).toContain("⛔");
+    expect(run("skill-zero.md", "temporary", "", inherited("all"))).toContain("stored cut: temporary");
+    expect(run("summon.md", "temporary", "x", inherited("all"))).not.toContain("⛔");
+    expect(run("summon.md", "", "x", { ...inherited("temporary"), SKILL_HEAVEN_ZERO_CUTS: "all" })).toContain("⛔");
   });
 
   it("a single-line hostile stored value stays inert data and reads as temporary", () => {

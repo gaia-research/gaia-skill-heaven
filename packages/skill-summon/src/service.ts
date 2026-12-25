@@ -14,7 +14,7 @@ import {
 } from "./data/arbor-source.js";
 import {
   DEFAULT_SKILL_SOURCE,
-  resolveCanonicalTreeBaseUrl,
+  resolveTreeBaseUrl,
 } from "./data/configured-source.js";
 import { GithubFleetSource } from "./data/fleet-source.js";
 import {
@@ -24,8 +24,8 @@ import {
 } from "./data/source.js";
 import {
   indexFromSnapshot,
-  isCanonicalTreeIndex,
-  loadCommittedIndex,
+  withSourceNote,
+  resolveCommittedIndex,
   readLocalTreeStep,
   resolveIndex,
   resolveLocalSourceIndex,
@@ -48,6 +48,7 @@ import {
   type SearchResultItem,
   type StatusResult,
 } from "./domain/types.js";
+import { LINK_LIMIT, LINK_TOO_LONG } from "./summon/giturl.js";
 import { VERSION } from "./version.js";
 
 const DEFAULT_LIMIT = 5;
@@ -130,6 +131,8 @@ export type GaiaServiceOptions = {
    * build from whatever this source returns".
    */
   sourceUrl?: string | undefined;
+  /** The generic map's address, when the TREE_URL pair reads it from another one than the skills. */
+  genericUrl?: string | undefined;
   legacySource?: boolean | undefined;
   /**
    * Optional Tree installability projection. Never fetched unless supplied.
@@ -165,6 +168,7 @@ export class GaiaService {
   readonly #maxDataAgeMs: number;
   readonly #serverVersion: string;
   readonly #sourceUrl: string | undefined;
+  readonly #genericUrl: string | undefined;
   readonly #legacySource: boolean;
   readonly #installabilityAdapter:
     | Pick<GaiaInstallabilityAdapter, "apply">
@@ -184,6 +188,7 @@ export class GaiaService {
     this.#maxDataAgeMs = options.maxDataAgeMs ?? DEFAULT_MAX_DATA_AGE_MS;
     this.#serverVersion = options.serverVersion ?? VERSION;
     this.#sourceUrl = options.sourceUrl;
+    this.#genericUrl = options.genericUrl;
     this.#legacySource = options.legacySource === true;
     this.#installabilityAdapter = options.installabilityAdapter;
     this.#env = options.env;
@@ -225,7 +230,7 @@ export class GaiaService {
       );
     }
 
-    const treeBaseUrl = resolveCanonicalTreeBaseUrl(this.#env ?? process.env);
+    const treeBaseUrl = resolveTreeBaseUrl(this.#env ?? process.env);
     if (
       this.#sourceUrl !== undefined &&
       !this.#legacySource &&
@@ -236,16 +241,7 @@ export class GaiaService {
         this.#source instanceof InMemoryGaiaRegistrySource &&
         this.#fetchFn === undefined
       ) {
-        const committed = await loadCommittedIndex();
-        const canonicalBundled = isCanonicalTreeIndex(committed, treeBaseUrl);
-        return this.#decorateInstallability({
-          index: committed,
-          source: committed.source,
-          origin: "committed",
-          sourceKind: canonicalBundled ? "tree" : "unknown",
-          canonicalTree: canonicalBundled,
-          readPath: "bundled-last-resort",
-        });
+        return this.#decorateInstallability(await resolveCommittedIndex());
       }
       if (this.#source instanceof HttpGaiaRegistrySource) {
         return this.#memoizedTreeIndex(async () =>
@@ -266,20 +262,19 @@ export class GaiaService {
     const snapshot = await this.#source.load();
     const sourceUrl =
       this.#sourceUrl ?? snapshot.source.rootUrl ?? snapshot.source.namedUrl;
-    return this.#decorateInstallability({
+    return this.#decorateInstallability(withSourceNote({
       index: indexFromSnapshot(snapshot, sourceUrl),
       source: sourceUrl,
+      ...(this.#genericUrl === undefined ? {} : { genericSource: this.#genericUrl }),
       origin: "fetched",
       sourceKind: snapshot.source.kind,
       canonicalTree:
-        snapshot.source.kind === "tree" &&
-        (sameSource(sourceUrl, DEFAULT_SKILL_SOURCE) ||
-          sameSource(sourceUrl, treeBaseUrl)),
+        !this.#legacySource && snapshot.source.kind === "tree" && sameSource(sourceUrl, DEFAULT_SKILL_SOURCE),
       readPath:
         this.#source instanceof InMemoryGaiaRegistrySource
           ? "in-memory"
           : "explicit-source",
-    });
+    }, this.#legacySource ? (this.#env ?? process.env) : {}));
   }
 
   /**
@@ -343,11 +338,14 @@ export class GaiaService {
           try {
             const fresh = await readLocalTreeStep(
               root,
-              resolveCanonicalTreeBaseUrl(this.#env ?? process.env),
+              resolveTreeBaseUrl(this.#env ?? process.env),
               this.#now,
             );
             if (fresh && this.#treeIndexMemo === memo) {
-              this.#holdTreeIndex(await this.#decorateInstallability(fresh), stamp);
+              this.#holdTreeIndex(
+                await this.#decorateInstallability(withSourceNote(fresh, this.#env ?? process.env)),
+                stamp,
+              );
             }
           } finally {
             memo.reloading = undefined;
@@ -441,7 +439,6 @@ export class GaiaService {
       env: this.#env,
       fetchFn: this.#fetchFn,
       timeoutMs: this.#timeoutMs,
-      localTreePath: this.#localTreePath,
       treeCache: this.#treeCache,
       now: this.#now,
       offlineBundledOnly,
@@ -466,7 +463,7 @@ export class GaiaService {
         source: resolved.source,
         sourceKind:
           resolved.sourceKind === "local-tree"
-            ? "tree"
+            ? "unknown"
             : resolved.sourceKind === "local-repo"
               ? "fleet"
               : (resolved.sourceKind ?? "unknown"),
@@ -646,9 +643,7 @@ export class GaiaService {
           ...(skill.trust === undefined ? {} : { trust: skill.trust }),
           evidenceCount: skill.evidence.length,
           installable,
-          ...(typeof skill.links.github === "string"
-            ? { sourceUrl: skill.links.github }
-            : {}),
+          ...sourceUrlOf(skill),
         });
       }
     }
@@ -667,7 +662,8 @@ export class GaiaService {
       .slice(0, limit)
       .map(({ score: _score, ...result }) => result);
 
-    return { query, results, meta: this.#metadata(snapshot) };
+    const found = new Set(results.map((result) => result.id));
+    return { query, results, meta: this.#metadata(snapshot, namedSkills.filter((skill) => found.has(skill.id))) };
   }
 
   async inspect(identifier: string): Promise<InspectResult> {
@@ -678,8 +674,8 @@ export class GaiaService {
     );
 
     if (generic) {
-      const namedImplementations = flattenNamed(snapshot)
-        .filter((skill) => skill.genericSkillRef === generic.id)
+      const implementations = flattenNamed(snapshot).filter((skill) => skill.genericSkillRef === generic.id);
+      const namedImplementations = implementations
         .map(toNamedSummary)
         .sort(
           (left, right) =>
@@ -692,7 +688,7 @@ export class GaiaService {
           ...generic,
           namedImplementations,
         },
-        meta: this.#metadata(snapshot),
+        meta: this.#metadata(snapshot, implementations),
       };
     }
 
@@ -709,6 +705,7 @@ export class GaiaService {
         skill: {
           kind: "named",
           ...named,
+          links: Object.fromEntries(Object.entries(named.links).filter(([, link]) => !isTooLong(link))),
           ...(genericSkill
             ? {
                 genericSkill: {
@@ -720,7 +717,7 @@ export class GaiaService {
               }
             : {}),
         },
-        meta: this.#metadata(snapshot),
+        meta: this.#metadata(snapshot, [named]),
       };
     }
 
@@ -751,7 +748,7 @@ export class GaiaService {
     return flattenNamed(snapshot);
   }
 
-  #metadata(snapshot: GaiaRegistrySnapshot): ResultMetadata {
+  #metadata(snapshot: GaiaRegistrySnapshot, shown: readonly NamedSkill[] = []): ResultMetadata {
     const sourceKind = snapshot.source.kind ?? "unknown";
     const generatedTimes = [
       Date.parse(snapshot.generic.generatedAt),
@@ -787,6 +784,9 @@ export class GaiaService {
       warnings.push(
         `Gaia's public projections do not both advertise a contract version. Compatibility is being enforced by the ${TREE_CONTRACT_VERSION} shape adapter; verify the source URLs before stateful follow-up work.`,
       );
+    }
+    for (const { id } of shown.filter((skill) => Object.values(skill.links).some(isTooLong))) {
+      warnings.push(`A link of '${id}' is left out: ${LINK_TOO_LONG}.`);
     }
     if (snapshot.source.legacy) {
       warnings.push(
@@ -855,10 +855,17 @@ function toNamedSummary(skill: NamedSkill): NamedSkillSummary {
       ? { overallTrustGrade: skill.overallTrustGrade }
       : {}),
     ...(skill.trust === undefined ? {} : { trust: skill.trust }),
-    ...(typeof skill.links.github === "string"
-      ? { sourceUrl: skill.links.github }
-      : {}),
+    ...sourceUrlOf(skill),
   };
+}
+
+/** A link summon refuses for its length is not shown either. */
+function isTooLong(link: unknown): boolean {
+  return typeof link === "string" && link.length > LINK_LIMIT;
+}
+
+function sourceUrlOf({ links: { github } }: NamedSkill): { sourceUrl?: string } {
+  return typeof github === "string" && !isTooLong(github) ? { sourceUrl: github } : {};
 }
 
 export function starCount(level: string | undefined): number {
@@ -891,6 +898,7 @@ export function isInstallable(skill: NamedSkill): boolean {
   if (skill.links.installable === false) return false;
   return (
     typeof skill.links.github === "string" &&
+    !isTooLong(skill.links.github) &&
     /(?:\/SKILL\.md(?:$|[?#])|raw\.githubusercontent\.com)/i.test(
       skill.links.github,
     )

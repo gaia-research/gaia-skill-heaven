@@ -253,11 +253,10 @@ export async function verifyMarketplaceInstall(log = /** @param {string} _msg */
       const skillPath = join(installedPluginRoot, "skills", skill, "SKILL.md");
       assert(existsSync(skillPath), `portable skills/${skill}/SKILL.md shipped at shallow discovery depth`);
       if (!existsSync(skillPath)) continue;
-      // Without this Claude lists the portable skill beside commands/<skill>.md:
-      // two `/skill-heaven:<skill>` rows for one surface.
+      // Grok refuses to run /<skill> when its skill carries this key (#366).
       assert(
-        /\nuser-invocable: false\n/.test(readFileSync(skillPath, "utf-8")),
-        `portable skills/${skill}/SKILL.md is hidden from Claude (user-invocable: false), leaving commands/${skill}.md as its one slash entry`,
+        !/^user-invocable:/m.test(readFileSync(skillPath, "utf-8")),
+        `portable skills/${skill}/SKILL.md can be typed as a slash command (no user-invocable: false)`,
       );
     }
 

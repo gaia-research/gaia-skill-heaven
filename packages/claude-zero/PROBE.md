@@ -61,6 +61,9 @@ Findings:
    (`doctor`, and in 2.1.288 `design`, `plugin-authoring`). That is the
    pre-existing, already-disclosed residual — see `README.md` "Standing-dose
    disclosure" — and it is NOT a product-floor regression.
+   *Superseded 2026-12-23 for `plugin-authoring`:* the door now turns off the
+   built-in plugin that carries it. `design` is gone by Claude Code 2.1.352; 2.1.318 still lists it
+   ([record](../../docs/evidence/claude-live-2026-12-23/PROBE.md)). `doctor` stays.
 
 ### What this does not prove
 
@@ -178,3 +181,11 @@ Probe directory created under the OS temp dir and deleted after the campaign. Th
 synthetic settings file never touched the operator's real `~/.claude`, and no test
 in this package reads it either — every case runs against a throwaway
 `CLAUDE_CONFIG_DIR`/`HOME` fixture.
+
+## Windows and macOS (#41, 2026-12-23)
+
+The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
+for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
+this door's `--print` composition and a launch against a stub harness were exercised. On 2026-12-24
+one summon through the launcher was added with the real program and a stand-in model: no login, no
+real model. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).

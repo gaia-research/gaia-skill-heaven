@@ -134,7 +134,7 @@ existing door rather than starting fresh — pick by mechanism class, not alphab
 ```
 packages/<name>-heaven/
   package.json          name, bin entry, launch script
-  bin/<name>-heaven.mjs  tsx shim
+  bin/<name>-heaven.mjs  shim over skill-zero/run-cli
   src/launcher.ts       planLaunch()
   src/cli.ts            flag parsing, --print, exec
   PROBE.md              the evidence
@@ -142,9 +142,10 @@ packages/<name>-heaven/
 
 `src/cli.ts` supports: `--posture floor|product-floor|curated|native`,
 `--level off|low|med` (`med` maps to native; the summon-line rungs
-`high|xhigh|max|ultra` route users to `/skill-hell <rung>` or `/skill-ultra` —
-a redirect, never a gate, and **match an existing door's wording and exit code
-exactly**), `--skill <path>` repeatable, `--model`, `--print`, and `--`
+`high|xhigh|max|ultra` route users to the in-session command: a redirect, never a
+gate, exit code 2. Declare the door's `LIVE_RUNGS` and let `liveRungRoute()` word
+it. Type the command into the real interface first: Claude Code needs
+`/skill-heaven:`, Codex `$skill-heaven:`), `--skill <path>` repeatable, `--model`, `--print`, and `--`
 passthrough.
 
 The compile route goes in `packages/core/src/compile.ts`: add the harness to `HARNESSES`, add a
@@ -184,6 +185,43 @@ cost (claude +515 tok; pi ~1,762 tok).
 10. **Never sum a directory's own `stat.size`.** It is a filesystem property (4096 on ext4,
     ~64 on APFS), so any size, cap, or "reclaimed bytes" figure that includes it differs per
     host for identical content. Count file bytes only (#41; fixed in the session reaper).
+
+---
+
+## Register the door in the contract
+
+A new door is not done until the behavioural contract runs it (#33). Add one `DoorSpec`
+entry to `packages/core/test/door-contract.doors.ts`. Every cell then runs against it, so
+there is no per-door test to copy.
+
+- State differences as data with a reason (`commands`, `noStatusline`, `session`,
+  `missingExit`, `discoveryProbe`, `settingsRefusal`). Never add an
+  `if (door.id === ...)` to a cell. An n/a cell asserts the absence it claims.
+- Extend the sandbox if the harness needs it: its settings files in `HOME_SEED`, and any
+  pre-launch probe it answers in the stub (`door-contract.sandbox.ts`).
+- Add `/summon` at `zero` for that session only (#375): by a flag, or by a copy of
+  `plugins/skill-heaven` in the session's own profile (`bundledPluginDir`, `doorPluginDir`).
+  If the program updates installed plugins from a marketplace by name, as Codex does, give the copy
+  a name that is random in each session, or a trusted project can replace it.
+  Check with the real program that no other skill becomes visible, that an installed copy is not
+  loaded as well, and that `SKILL_HEAVEN_ZERO_CUTS=all` is refused. If the program has no safe
+  way, say so on stderr, in `--help` and in the README (`saysNoSummon`).
+- Hold `SIGINT`, `SIGTERM` and `SIGHUP` around the session dir with core's `holdSignals()`,
+  and start the CLI from the bin shim with the `tsx` loader, not the `tsx` CLI, or
+  `signal-cleans-session` fails.
+- Write the launch as a generator that yields just before the harness starts, then returns
+  if `signals.caught()` is set, and run it from the entry point with `runSteps()`. Node
+  delivers a signal only when the event loop turns, so without this a Ctrl-C during startup
+  is lost and the harness starts anyway (`signal-before-launch`). Copy an existing door.
+- Start the harness with `(yield launch)`, not `launch()`, and the CLI with `runCli()` from
+  `skill-zero/run-cli`. Otherwise `kill <launcher>` leaves the harness running
+  (`signal-to-launcher-only`).
+- Create every session dir your pre-launch code writes into. Do not rely on a
+  `copyFileIfExists` step to create it (`absent-user-config-launches`).
+- Regenerate the matrix:
+  `UPDATE_DOOR_MATRIX=1 npx vitest run packages/core/test/door-contract.test.ts`.
+
+The cells use a stubbed harness. A pass is never evidence about a real session.
 
 ---
 

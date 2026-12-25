@@ -89,9 +89,16 @@ agent suggest (contract below).
 cannot be observed to expire, so the lifetime is the rest of the conversation, or
 until the user picks another rung or the cut.
 
+Claude Code can also let the *model* run a plugin command, through its `Skill` tool.
+All five commands therefore carry `disable-model-invocation: true`: that call is
+refused and the model is told to ask the user, while typing the command works as before
+(checked on 2.1.318, 2.1.352 and 2.1.357, 2026-12-23). The model is also no longer shown
+the five commands in its skill listing, so they cost nothing in every session; what an
+unarmed model knows of them comes from the server instructions.
+
 | State | What the agent may do | Surface |
 |---|---|---|
-| **Hell armed** (`/skill-hell`, `high`·`xhigh`·`max`) | discover relevant skills, safety-check them before use, and summon and use appropriate ones without a separate request per skill; avoid redundant summons | `hell` |
+| **Hell armed** (`/skill-hell`, `high`·`xhigh`·`max`) | discover relevant skills before each new piece of work with its own result (not trivial work) or at a real capability gap, safety-check them before use, and summon and use appropriate ones without a separate request per skill; avoid redundant summons | `hell` |
 | **Heaven armed** (`/skill-heaven`, `low`·`med`) | identify and suggest relevant skills; `preview: true` (materializes nothing) counts as identifying. The user explicitly chooses whether to summon or use one; a suggestion is not authorization | `heaven`, `preview: true` |
 | **Unarmed** | skill use stays user-initiated; suggestions allowed; no autonomous materializing summon or execution | n/a |
 | **The cut** (`zero_cuts = all`, `/skill-zero all`) | overrides everything: the server refuses every route, preview included | n/a |
@@ -181,13 +188,43 @@ is not in use is bloat). With `all`:
 - `skills/get` and `resources/read` refuse;
 - `skills/list` and `resources/list` are empty.
 
-The server reads `SKILL_HEAVEN_ZERO_CUTS` (`packages/skill-summon/src/zero-cut.ts`):
-- **Claude marketplace:** `.mcp.json` fills it from `${user_config.zero_cuts}`.
-- **`claude-zero` launcher:** the door writes it as a literal into `door-mcp.json`,
-  taken from an explicit `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default.
-- **Pi:** inherits it from the environment.
-- **Other clients:** inherit it if their MCP launch passes the environment through
-  (not probed).
+The server reads two variables at start (`packages/skill-summon/src/zero-cut.ts`):
+- `SKILL_HEAVEN_ZERO_CUTS_SETTING` is not for people to set. The plugin's `.mcp.json` sets it from
+  `${user_config.zero_cuts}`, and `claude-zero` and `agy-zero` write their own decision there. When it is
+  filled in, it decides; blank counts as not filled in (#379). So no program may pass on a value it merely inherited
+  (`test/zero-cut-clients.test.ts`).
+- `SKILL_HEAVEN_ZERO_CUTS` is the person's own variable. It decides when the setting is missing,
+  blank, or still a `${…}` placeholder.
+
+| Setting as the server gets it | variable `all` | `temporary` | unset | anything else |
+|---|---|---|---|---|
+| `all` | cut | cut | cut | cut |
+| `temporary`, or any other text | no cut | no cut | no cut | no cut |
+| blank (Claude Code, Hermes unset), a placeholder (Grok, Codex), or missing (Pi) | **cut** | no cut | no cut | no cut |
+
+Until #379 a blank setting was no cut whatever the variable said. That is the only case that changed,
+and it can only cut more. A project can set the variable in Claude Code, and its value replaces your
+shell's: with a blank setting it can turn summoning off or on. Store `all` to rule that out.
+
+What reaches the server in each program (#374; records in the
+[plugin PROBE](../plugins/skill-heaven/PROBE.md#the-zero-cut-in-each-program-2026-12-23-374)):
+
+| Program | Where the cut comes from | Enforced |
+|---|---|---|
+| Claude Code, installed plugin | the stored setting (default `temporary`); the variable only when the setting is stored as blank | yes |
+| `claude-zero` at `zero` | the door takes `SKILL_HEAVEN_ZERO_CUTS`, else the manifest default, and writes it into `door-mcp.json` as the setting | yes |
+| `claude-zero` at `med` or `native` | the installed plugin, as in the row above: the door mounts no server of its own there | yes |
+| `claude-zero` at `low` | no summon server is mounted | nothing to cut |
+| `grok-zero` and `codex-zero` at `zero` | as for Grok and Codex below: the door adds a copy of the plugin to the session's own profile (#375) | yes |
+| Grok | the variable: Grok reads `.mcp.json` but leaves the placeholder as it is | yes, since #374 |
+| Codex | the variable: `.codex.mcp.json` names it in `env_vars`, and Codex passes on no others | yes, since #374 |
+| Pi | the variable: the adapter passes its environment on, without the setting | yes |
+| Hermes | the variable: `mcp.json` forwards `SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}"` as a single narrow exception (#377) | yes, since #377 |
+| `hermes-zero` at `zero` | no summon server is there: this rung turns installed plugins off (#375) | nothing to cut |
+| Antigravity | not tested: it needs a login | unknown |
+| `agy-zero --isolate-home` at `zero` | the door writes its decision into both MCP files of the session's plugin copy, as the setting (#375) | the server refuses when started from those files; no live run, it needs a login |
+
+On Hermes, `hermes mcp disable skill-summon` also turns the summon server off directly.
 
 Probed live on Claude Code 2.1.318:
 [`docs/evidence/hooks-123/PROBE.md`](evidence/hooks-123/PROBE.md).
@@ -196,12 +233,14 @@ Probed live on Claude Code 2.1.318:
 2026-11-04).** The stored form is `zero_cuts = all`: the plugin's userConfig on the
 Claude marketplace, or `SKILL_HEAVEN_ZERO_CUTS` for a `claude-zero` launch. That is
 what the server enforces. Typing `/skill-zero all` writes nothing (P3), and nothing
-keeps a rung. The command renderer reads the same store (#228): `/skill-zero` and
-`/summon` pass `${user_config.zero_cuts}` as the first line of the quoted heredoc
-that already carries `$ARGUMENTS`, and fall back to `SKILL_HEAVEN_ZERO_CUTS` when the
-placeholder is left unsubstituted (a `claude-zero --plugin-dir` launch). A typed
-`/skill-zero all` while the store says `temporary` is labelled **not stored** and
-points at `/plugin configure skill-heaven@gaia-skill-heaven` (zero_cuts → all).
+keeps a rung. `/skill-zero` and `/summon` print the cut the server enforces (#228, #379):
+the stored setting, which the command passes as the first line of the quoted heredoc that
+already carries `$ARGUMENTS`; and when that is blank or not filled in,
+`SKILL_HEAVEN_ZERO_CUTS`. A `claude-zero` launch at `zero` puts the cut it gave its server
+into the session's settings file as the plugin's setting. A `claude` started inside that
+session inherits the environment but not that file, so it prints its own setting. `test/zero-cut-clients.test.ts` compares the printed
+cut with the server's in every case. A typed `/skill-zero all` while the store says
+`temporary` is labelled **not stored** and says where to store it.
 
 `claude-zero --level zero` remains the boot-time all-skills-off launcher, and
 is the only thing that gives a genuinely clean start: already-loaded skills
@@ -215,17 +254,19 @@ is the only thing that gives a genuinely clean start: already-loaded skills
 
 1. **Substitution: positive.** `${user_config.zero_cuts}` written into command
    content is substituted with the stored value before the `!` line runs, on a
-   marketplace install (M2). Under `claude-zero`'s `--plugin-dir` launch it is
-   left as the literal placeholder (Z4).
+   marketplace install (M2). Under `claude-zero`'s `--plugin-dir` launch that
+   probe saw the literal placeholder (Z4). On 2.1.357 it is replaced there too, by the
+   default `temporary`, so the text no longer relies on it in such a launch (#379).
 2. **Environment: negative.** `CLAUDE_PLUGIN_OPTION_ZERO_CUTS` is exported to hook
    processes only (historical cell C1), never to a command's `!` block (M2).
 
 **What ships (#228).** `commands/skill-zero.md` and `commands/summon.md` put the
 placeholder on the first line of their existing quoted heredoc and pass
 `--stored-cut-stdin`, so the value never rides the shell argv. `zeroCuts()` in
-`render-ladder.mjs` takes a substituted value first, exactly as the server's
-`.mcp.json` does. With no value, an empty one, or the placeholder left as written,
-it falls back to `CLAUDE_PLUGIN_OPTION_ZERO_CUTS`, then `SKILL_HEAVEN_ZERO_CUTS`.
+`render-ladder.mjs` takes a substituted value before the variable, as the server does.
+With no value, a blank one, or the placeholder left as written, it falls back to
+`SKILL_HEAVEN_ZERO_CUTS`. It does not read `CLAUDE_PLUGIN_OPTION_ZERO_CUTS`: the server
+does not either.
 Anything but `all` reads as `temporary`, matching the server's `normalizeZeroCut`.
 
 **Attacked in review (A1–A5).** Single-line values with quotes, `$(…)` or backticks
@@ -313,8 +354,73 @@ construction. CI rebuilds the bundle and fails on `git diff --exit-code`.
 
 ## One Skill URL
 
-The engine defaults to `SKILL_SOURCE=https://gaiaskilltree.com`. Claude exposes
-that value as the `skill_url` user setting titled **Skill URL**.
+The server reads `https://gaiaskilltree.com` unless another address is set. The address
+decides where skills come from, so your variable counts only in programs where no project
+file can set it (#378; runs in the
+[plugin PROBE](../plugins/skill-heaven/PROBE.md#the-skill-address-in-each-program-2026-12-24-378)):
+
+| Program | Where the address comes from | `SKILL_SOURCE` |
+|---|---|---|
+| Claude Code, and `claude-zero` at `med` or `native` | the **Skill URL** setting (`skill_url`); blank means the default | no effect, on purpose: a project can set it in `.claude/settings.json` |
+| `claude-zero` at `zero` | your variable at launch, else the default | works |
+| Grok | your variable: Grok leaves the setting as a placeholder | works, since #378 |
+| Codex | your variable: `.codex.mcp.json` names it in `env_vars` | works, since #378 |
+| Pi | your variable: the adapter passes it on | works, since #378 |
+| Hermes | the default: Hermes does not pass your variables on (#377) | no effect |
+| Antigravity | a fixed address: not tested, because it needs a login | no effect |
+
+- **Source precedence (#378, #385):**
+  1. Per-call `source` passed to `summon`.
+  2. `SKILL_SOURCE_SETTING` when a stored setting reached the server (non-blank wins over every environment variable; a blank stored setting ignores `SKILL_SOURCE` and `GAIASKILLTREE_BASE_URL` and falls through to step 4).
+  3. `SKILL_SOURCE` when no stored setting reached the server (Grok, Codex, Pi, `claude-zero` at `zero`, direct CLI).
+  4. `TREE_URL` + `TREE_NAMED_URL` (retained legacy pair; both required).
+  5. `GAIASKILLTREE_BASE_URL` (internal/scripts only; ignored whenever a stored setting reached the server, and never treated as the canonical Tree).
+  6. Default canonical Tree (`https://gaiaskilltree.com`).
+- `SKILL_SOURCE_SETTING` is not for people to set. The plugin's `.mcp.json` and `claude-zero` put
+  the setting there, and it wins over `SKILL_SOURCE`.
+- `mcp.json` sets no address. Codex merges that file into its own, and Pi puts it over your
+  environment, so an address there would hide yours. An Agent Plugins client that is not in the
+  table and passes its environment on would use `SKILL_SOURCE`, and `SKILL_SOURCE_SETTING` before it.
+- **Legacy `TREE_URL` + `TREE_NAMED_URL` compatibility (#385):** retained for setups that need two
+  separate hosts, custom projection paths, or URL query strings. It works in Grok, Codex, and Pi
+  whenever `SKILL_SOURCE` is unset, and in Claude Code only when the **Skill URL** setting is stored
+  as blank; in Claude Code the `summon` result (`sourceNote`) and server stderr log report that the
+  pair chose the source. Skills are read from `TREE_NAMED_URL` (`source`), and `TREE_URL` provides
+  the generic map (`genericSource` on the card when distinct). **Partial pairs:** when a stored
+  setting reached the server (Claude Code), a single half-pair variable is ignored (so a project
+  cannot crash the server), reported in `sourceNote`, and falls back to the default source; in
+  programs without a stored setting (Grok, Codex, Pi), a half-pair stops the server with an error so
+  callers never silently get the public catalog instead of their own. Credentials and query
+  strings/fragments are scrubbed from `source`, `genericSource`, `sourceNote`, cards, and error
+  messages.
+- `source` in the result is what was really read (#391). If that was a saved copy, the copy shipped with the
+  plugin or a local folder or file, `sourceNote` and the log say which one and why. A local folder never
+  counts as the canonical Tree: an Ultra campaign summons a skill from it only when the person asks.
+- On Windows no local folder is used as a skill source, because links in it cannot safely be ruled out there
+  ([evidence](evidence/windows-local-files-400/PROBE.md), #400). A folder as the Skill URL, as `SKILL_SOURCE` or
+  as a summon's `source` stops the summon with a message that says so: use the website or a GitHub repository.
+  The downloaded catalog is not saved there either. So when the website does not answer, the copy shipped with
+  the plugin is used, and the result says so, also when `SKILL_TREE_LOCAL_PATH` names a folder. A file named in
+  `SKILL_SUMMON_INSTALLABILITY` is not read. The plugin's own Arbor records are, and so are skill files that
+  an earlier summon saved in `SKILL_SUMMON_CACHE_DIR` or the default cache folder.
+- In Claude Code a project can set `SKILL_SUMMON_CACHE_DIR`, and what that folder holds is not checked
+  against the website. So there a saved catalog in it counts as a local folder, and saved Arbor records are
+  not read back from it. Skill files are fetched live. When that fails, the ones saved in the folder are
+  used only for a summon the person asks for (`surface: "any"`), and the result and the card name them as
+  that folder's copy, without the real skill's level, Trust Magnitude and grade. Any other summon says that
+  a saved copy exists and was not used. The model sets `surface`, so this is a rule for it and not a lock.
+  In an Ultra campaign the server asks the person first and names the folder. The live website and the
+  default cache folder work as before.
+- When a skill's repository cannot be reached, or does not answer within 10 seconds, a summon the person
+  asks for (`surface: "any"`) uses the last commit saved for exactly that link, and the result and the card
+  say which commit and from when. With nothing saved, or for any other summon, git waits up to 60 seconds
+  for the answer. A repository that answers "not found" or refuses access is not replaced. A proxy that
+  answers with an error (403, 407, 502 or 504) counts as an answer too, so behind one the saved copy is not
+  used (#396). Version 0.1.9 and older did not note which branch a saved copy came from. So for a link to a
+  branch, a copy they saved is not used offline until the skill has been summoned once more with a network.
+- A source address that starts with `http://` or `https://` is shown without its login and query string.
+- A project you have trusted in Claude Code can set environment variables for everything started in it, this
+  server and the git it runs included. So the source shown is only as reliable as the project you trusted.
 
 A website root is a tree source. The adapter derives:
 
@@ -334,6 +440,30 @@ only, and out of the model-led lane. Absence means model-led Skill Hell: eligibl
 for that lane's discovery. Either way this is routing eligibility, not
 permission — a call still runs under the request and permissions in force, and a
 human-led skill is never self-invoked by the model. Each summon remains an atomic, session-only materialization.
+
+### Private repositories
+
+A summon never asks for a login (#398). Git uses what it can use without asking: a login saved by
+your credential helper, an SSH agent, or a key without a passphrase. If there is none, the summon is
+refused within seconds and says that the repository was not found or needs a login. GitHub gives the
+same answer for both. With a credential helper, run `git ls-remote <address>` once in a terminal to
+save the login.
+
+The programs in `core.askPass` and `SSH_ASKPASS` are not started, unless your own ssh command starts
+one: Linux desktops set them for everyone, and they open a window. If your login comes from such a
+program, use a credential helper or an SSH agent instead.
+
+`GIT_ASKPASS`, `GIT_TERMINAL_PROMPT`, `GCM_INTERACTIVE`, `GIT_SSH_COMMAND`, `GIT_SSH` and git's
+`core.sshCommand` are used as you set them. If one of them asks, git waits for up to 60 seconds and is
+then stopped; on Windows the window that asks can stay open. VS Code sets `GIT_ASKPASS` in its
+terminal, so a harness started there can still ask. A client certificate whose key has a passphrase
+can also still ask, unless git's `http.sslCertPasswordProtected` is set.
+
+A skill link that needs an extra git helper program (such as `name::address`) is refused, unless you
+allowed that helper with `git config --global protocol.<name>.allow always`. The same goes for a link
+that one of your own `insteadOf` rules turns into a folder or a helper's address, if the rule's prefix
+is a scheme git does not know itself (`work://`): a folder needs `protocol.file.allow` set to `always`,
+a helper its own.
 
 ## Install and client delivery
 
@@ -375,7 +505,9 @@ and `mcp.json` into Pi's extension API and works under any of them; see its
 [`PROBE.md`](../plugins/skill-heaven/dev.skill-heaven.pi/PROBE.md).
 
 Antigravity reads plugin MCP servers only from `mcp_config.json`; the plugin
-ships one beside `mcp.json` (identical entry, held equal by a test). On
+ships one beside `mcp.json` (the same server with a fixed address, held by a test). Both files set
+`CLAUDE_CODE_SESSION_ID` to nothing, so that a client started from a shell of a Claude Code
+conversation does not use that conversation's summon session. On
 Antigravity the surfaces are namespaced (`/skill-heaven:summon`).
 `install.sh` remains separate and installs the standalone `*-zero` launchers.
 
@@ -413,7 +545,7 @@ static checks. PR #187 ran the logged-in cells locally (macOS, Herdr panes):
 
 | Client | Version | Result | Evidence |
 |---|---|---|---|
-| Claude Code | 2.1.294 | plugin + console live in the terminal. A bare `/skill-zero` is refused; `/skill-heaven:<surface>` works | [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md) |
+| Claude Code | 2.1.294 | plugin + console live in the terminal. A bare `/skill-zero` was refused until #366; `/skill-heaven:<surface>` works | [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md) |
 | Codex | 0.161.0 | plugin added, summon call completed | same |
 | Pi | 1.0.4 | adapter correct and kept; `skill-zero` frontmatter fixed | [`dev.skill-heaven.pi/PROBE.md`](../plugins/skill-heaven/dev.skill-heaven.pi/PROBE.md) |
 | Grok | 1.0.46 | install + details only (not signed in here) | [`plugins/skill-heaven/PROBE.md`](../plugins/skill-heaven/PROBE.md) |

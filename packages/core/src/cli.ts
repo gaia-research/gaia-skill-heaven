@@ -13,8 +13,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { compile, DEFAULT_CLAUDE_MECHANISM, HARNESSES, LEVEL_ALIASES, MECHANISMS, POSTURE_ALIASES, POSTURES, SUMMON_ONLY_LEVELS, floorOf, type CompileInput, type Harness, type Mechanism, type Posture } from "./compile.js";
-import { exec, harnessVersion } from "./exec.js";
+import { execSteps, harnessVersion } from "./exec.js";
+import { runSteps, runStepsSync, type Steps } from "./signals.js";
 import { assembleRecord, type RecordOpts } from "./record.js";
+import { compileSafeRegex } from "./safe-regex.js";
 import { resolveSkill, type ResolvedSkill } from "./skills.js";
 import { contentSha256 } from "./vendor/census-pure.js";
 import { applyAdvisory, claudeHaikuRunner, stampTranscript, validateUltraStamp } from "./ultra-stamp/index.js";
@@ -225,9 +227,10 @@ export function parseArgs(argv: string[]): CliArgs {
   // This is a redirect, not a gate: nothing on the line refuses (N13).
   if (level !== undefined) {
     if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(level)) {
-      const arm = level === "ultra" ? "/skill-ultra" : `/skill-hell ${level}`;
+      // This driver adds no commands; claude-zero does, at its default rung.
       throw new Error(
-        `--level ${level} is a live summon rung, not a boot posture — launch a Heaven rung (zero|low|med), then arm ${arm}`,
+        `--level ${level} is a live summon rung, not a boot posture. skill-zero does not add the command for it: ` +
+          `start claude-zero, then select it in-session with /skill-heaven:${level === "ultra" ? "skill-ultra" : `skill-hell ${level}`}.`,
       );
     }
     const aliased = LEVEL_ALIASES[level];
@@ -243,6 +246,15 @@ export function parseArgs(argv: string[]): CliArgs {
   if (record) {
     if (prompt === undefined) throw new Error("--record is headless-only: -p <text> is required");
     if (!benchmarkId || !task) throw new Error("--record requires --benchmark-id and --task");
+    if (endpointRegex !== undefined) {
+      // Validate with the linear-time matcher before the run so an invalid or
+      // unsupported pattern fails immediately instead of losing a completed run.
+      try {
+        compileSafeRegex(endpointRegex);
+      } catch (error) {
+        throw new Error(`--endpoint-regex: ${(error as Error).message}`);
+      }
+    }
     if (!Number.isInteger(repeat) || repeat < 0) throw new Error("--repeat must be a non-negative integer");
     // B2/V5-5: the placebo-of-record is the DOORLESS floor and only the doorless
     // floor. The product floor keeps a control surface, so it can never stand in
@@ -316,6 +328,10 @@ export function parseArgs(argv: string[]): CliArgs {
 }
 
 export function main(argv: string[]): number {
+  return runStepsSync(steps(argv));
+}
+
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
   if (args.steeringVerify !== undefined) {
     const verification = verifySteeringRecord(JSON.parse(readFileSync(args.steeringVerify, "utf8")) as unknown);
@@ -419,8 +435,12 @@ export function main(argv: string[]): number {
     return 0;
   }
 
-  const result = exec(compiled, { keepTemp: args.keepTemp });
+  const result = yield* execSteps(compiled, { keepTemp: args.keepTemp });
   if (result.keptTemp) console.error(`[skill-zero] kept temp dir: ${result.sessionDir}`);
+  if (result.interrupted) {
+    console.error(`[skill-zero] interrupted (exit ${result.status})${args.record || args.telemetry ? "; nothing was recorded" : ""}`);
+    return result.status;
+  }
 
   let usage: AvailableTokenUsage | undefined;
   let resultText: string | undefined;
@@ -490,7 +510,7 @@ export function main(argv: string[]): number {
 export async function mainAsync(argv: string[]): Promise<number> {
   const args = parseArgs(argv);
   const adv = args.ultraStamp?.advisory;
-  if (!args.ultraStamp || !adv) return main(argv);
+  if (!args.ultraStamp || !adv) return runSteps(steps(argv));
   const salt = process.env[args.ultraStamp.saltEnv];
   if (!salt) throw new Error(`environment variable ${args.ultraStamp.saltEnv} is unset or empty; supply a salt (it is never stored)`);
   const skills = args.ultraStamp.skills.map((spec) => {
@@ -516,7 +536,37 @@ export async function mainAsync(argv: string[]): Promise<number> {
 
 const isMain = process.argv[1]?.endsWith("cli.ts") || process.argv[1]?.endsWith("skill-zero.mjs");
 if (isMain) {
-  mainAsync(process.argv.slice(2)).then((code) => process.exit(code), (e: unknown) => {
+  let stdoutError: NodeJS.ErrnoException | undefined;
+  process.stdout.on("error", (err: NodeJS.ErrnoException) => {
+    stdoutError ??= err;
+  });
+
+  const finishWithStdoutError = (code: number, err: NodeJS.ErrnoException): never => {
+    if (err.code === "EPIPE") {
+      process.exit(code !== 0 ? code : 141);
+    }
+    console.error(`skill-zero: stdout write failed: ${err.message}`);
+    process.exit(code !== 0 ? code : 1);
+  };
+
+  mainAsync(process.argv.slice(2)).then((code) => {
+    if (stdoutError) finishWithStdoutError(code, stdoutError);
+    if (process.stdout.destroyed || process.stdout.writableEnded) {
+      if (code === 0) console.error("skill-zero: stdout closed before output could be delivered");
+      process.exit(code !== 0 ? code : 1);
+      return;
+    }
+    // Exiting at once would drop what a slow reader of piped stdout has not taken yet.
+    process.stdout.once("error", (err: NodeJS.ErrnoException) => finishWithStdoutError(code, err));
+    process.stdout.write("", (err) => {
+      if (err) {
+        finishWithStdoutError(code, err as NodeJS.ErrnoException);
+        return;
+      }
+      if (stdoutError) finishWithStdoutError(code, stdoutError);
+      process.exit(code);
+    });
+  }, (e: unknown) => {
     console.error(`skill-zero: ${(e as Error).message}`);
     process.exit(2);
   });

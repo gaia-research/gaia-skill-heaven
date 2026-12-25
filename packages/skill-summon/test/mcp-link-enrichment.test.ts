@@ -18,6 +18,7 @@ import {
   type InstalledSkill,
   type SummonSession,
 } from "../src/summon/session.js";
+import { errorFields } from "./error-fields.js";
 
 const DEFAULT_SOURCE = "https://github.com/default/repo/blob/main/SKILL.md";
 const OVERRIDE_SOURCE = "https://github.com/override/repo/blob/main/SKILL.md";
@@ -307,7 +308,7 @@ describe("summon resource-link enrichment", () => {
       source: "https://github.com/does-not-exist/repo",
     });
     expect(result.isError).toBe(true);
-    expect(result.structuredContent).toMatchObject({
+    expect(errorFields(result)).toMatchObject({
       error: { message: "explicit source resolution failed" },
     });
   });

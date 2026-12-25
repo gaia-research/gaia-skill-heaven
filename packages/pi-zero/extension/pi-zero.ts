@@ -140,6 +140,18 @@ export default function piZeroExtension(pi: ExtensionAPI) {
     return { skillPaths: [...skillPaths] };
   });
 
+  // The Skill Heaven plugin brings its own `/skill-zero` and `/skill-hell`. Pi renames
+  // BOTH copies when two extensions share a name (`skill-hell:1`, `skill-hell:2`; probed on
+  // 1.10.0), so the command people are told to type would stop existing. Extensions have all
+  // loaded by session_start: register only what the session does not have yet.
+  pi.on("session_start", () => {
+    const present = new Set(pi.getCommands().map((command) => command.name));
+    if (!present.has("skill-zero")) registerSkillZero(pi);
+    if (!present.has("skill-hell")) registerSkillHell(pi);
+  });
+}
+
+function registerSkillZero(pi: ExtensionAPI): void {
   pi.registerCommand("skill-zero", {
     description: "Show this session's Skill Zero posture",
     handler: async (_args, ctx) => {
@@ -150,7 +162,9 @@ export default function piZeroExtension(pi: ExtensionAPI) {
       ctx.ui.setWidget(outputEntry, undefined);
     },
   });
+}
 
+function registerSkillHell(pi: ExtensionAPI): void {
   pi.registerCommand("skill-hell", {
     description: "Show the Skill Hell chooser, or a rung's discovery reference (high|xhigh|max)",
     handler: async (args: string, ctx: ExtensionCommandContext) => {

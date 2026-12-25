@@ -13,6 +13,7 @@ import {
 
 import type { GaiaRegistrySnapshot, NamedSkill } from "../domain/types.js";
 import { readConfinedFile } from "./confined-file.js";
+import { confinedFilesSupported, localFolderUnsupported } from "./platform.js";
 import {
   MAX_DISCOVERY_DEPTH,
   MAX_DISCOVERED_SKILLS,
@@ -24,7 +25,7 @@ import {
   words,
 } from "./fleet-source.js";
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
-import { namedRegistrySchema } from "./schemas.js";
+import { jsonProblem, namedRegistrySchema, validationSummary } from "./schemas.js";
 import { GaiaDataError, type GaiaRegistrySource } from "./source.js";
 
 export type LocalSourceResolution =
@@ -33,7 +34,7 @@ export type LocalSourceResolution =
       source: string;
       treeRoot: string;
       index: SkillIndex;
-      canonicalTree: true;
+      canonicalTree: false;
     }
   | {
       kind: "local-repo";
@@ -116,6 +117,12 @@ export async function loadLocalSource(
       `Local skill source does not exist (${resolvedRoot}): ${errorMessage(error)}`,
     );
   }
+  // Before the link check: a person told to use a real folder would only be refused again (#400).
+  if (!confinedFilesSupported()) {
+    throw new GaiaDataError(
+      `${localFolderUnsupported()} Use the website source or a GitHub repository instead. Folder: ${resolvedRoot}`,
+    );
+  }
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     throw new GaiaDataError(
       `Local skill source must be a real directory (symlinks are refused): ${resolvedRoot}`,
@@ -148,7 +155,7 @@ export async function loadLocalSource(
       parsed = JSON.parse(raw.toString("utf8"));
     } catch (error) {
       throw new GaiaDataError(
-        `Local Tree index at ${treeIndexPath} is not valid JSON: ${errorMessage(error)}`,
+        `Local Tree index at ${treeIndexPath} is not valid JSON: ${jsonProblem(error)}`,
       );
     }
     assertSkillIndex(parsed);
@@ -157,7 +164,7 @@ export async function loadLocalSource(
       source: resolvedRoot,
       treeRoot: resolvedRoot,
       index: parsed,
-      canonicalTree: true,
+      canonicalTree: false,
     };
   }
 
@@ -183,13 +190,13 @@ export async function loadLocalSource(
       parsedJson = JSON.parse(raw.toString("utf8"));
     } catch (error) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is not valid JSON: ${errorMessage(error)}`,
+        `Local Tree named projection at ${namedIndexPath} is not valid JSON: ${jsonProblem(error)}`,
       );
     }
     const validated = namedRegistrySchema.safeParse(parsedJson);
     if (!validated.success) {
       throw new GaiaDataError(
-        `Local Tree named projection at ${namedIndexPath} is invalid: ${validated.error.message}`,
+        `Local Tree named projection at ${namedIndexPath} is invalid: ${validationSummary(validated.error)}`,
       );
     }
     const index = withConsumerAdmissionFloor(buildSkillIndex({
@@ -211,7 +218,7 @@ export async function loadLocalSource(
       source: resolvedRoot,
       treeRoot: resolvedRoot,
       index,
-      canonicalTree: true,
+      canonicalTree: false,
     };
   }
 

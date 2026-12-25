@@ -10,6 +10,7 @@ import {
   type GaiaRegistryDocuments,
 } from "../src/index.js";
 import { openSession, type SummonSession } from "../src/summon/session.js";
+import { errorFields } from "./error-fields.js";
 
 const documents: GaiaRegistryDocuments = {
   generic: {
@@ -225,7 +226,7 @@ describe("skill-summon MCP protocol", () => {
     });
 
     expect(result.isError).toBe(true);
-    expect(result.structuredContent).toEqual({
+    expect(errorFields(result)).toEqual({
       error: {
         name: "Error",
         message: "Summon query must not be empty.",

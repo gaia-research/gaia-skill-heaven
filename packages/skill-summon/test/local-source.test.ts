@@ -55,7 +55,7 @@ describe("local skill sources & summon session persistence", () => {
     expect(resolution.localPath).toBe(path.resolve("./local-repo"));
   });
 
-  it("loads a local Tree checkout (preferring docs/graph/arbor/skill-index.json, falling back to docs/graph/named/index.json)", async () => {
+  it.skipIf(process.platform === "win32")("loads a local Tree checkout (preferring docs/graph/arbor/skill-index.json, falling back to docs/graph/named/index.json)", async () => {
     const siblingTreeIndex = path.resolve(
       import.meta.dirname,
       "../../../../tree-index",
@@ -131,7 +131,7 @@ describe("local skill sources & summon session persistence", () => {
 
     const preferred = await resolveIndex({ source: treeCheckout });
     expect(preferred.sourceKind).toBe("local-tree");
-    expect(preferred.canonicalTree).toBe(true);
+    expect(preferred.canonicalTree).toBe(false);
     expect(preferred.index.builder.version).toContain("skill-index-builder");
 
     // Remove arbor skill-index.json -> falls back cleanly to docs/graph/named/index.json in memory.
@@ -140,12 +140,12 @@ describe("local skill sources & summon session persistence", () => {
       source: pathToFileURL(treeCheckout).href,
     });
     expect(fallback.sourceKind).toBe("local-tree");
-    expect(fallback.canonicalTree).toBe(true);
+    expect(fallback.canonicalTree).toBe(false);
     expect(fallback.index.builder.version).toBe("local-tree-named");
     expect(fallback.index.docs.some((doc) => doc.invocation === undefined)).toBe(true);
   });
 
-  it("discovers SKILL.md at root or nested dirs, skips .git/node_modules, rejects symlinks, and persists across summon calls with egress blocked", async () => {
+  it.skipIf(process.platform === "win32")("discovers SKILL.md at root or nested dirs, skips .git/node_modules, rejects symlinks, and persists across summon calls with egress blocked", async () => {
     const repoRoot = await makeTempDir("local-repo-");
     await mkdir(path.join(repoRoot, ".git", "hidden"), { recursive: true });
     await mkdir(path.join(repoRoot, "node_modules", "ignored-pkg"), { recursive: true });

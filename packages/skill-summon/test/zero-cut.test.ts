@@ -21,6 +21,7 @@ import {
   type GaiaRegistryDocuments,
   type ZeroCut,
 } from "../src/index.js";
+import { errorFields } from "./error-fields.js";
 
 const body = "---\nname: health\ndescription: Exact body\n---\n\n# Health\n";
 const skillUri = "skill://example/health/SKILL.md";
@@ -86,6 +87,27 @@ describe("zero cut — configuration", () => {
     expect(normalizeZeroCut(undefined)).toBe("temporary");
   });
 
+  // #374: Claude Code fills the setting in and it decides. Grok passes the
+  // placeholder on, which must not hide the user's own variable.
+  const variables = ["all", "temporary", undefined, "junk"];
+  it.each([
+    ["all", ["all", "all", "all", "all"]],
+    [" ALL ", ["all", "all", "all", "all"]],
+    ["temporary", ["temporary", "temporary", "temporary", "temporary"]],
+    ["junk", ["temporary", "temporary", "temporary", "temporary"]],
+    // Claude Code passes a setting stored as blank as "". It is not set (#379).
+    ["", ["all", "temporary", "temporary", "temporary"]],
+    [" ", ["all", "temporary", "temporary", "temporary"]],
+    ["${user_config.zero_cuts}", ["all", "temporary", "temporary", "temporary"]],
+    [undefined, ["all", "temporary", "temporary", "temporary"]],
+  ])("setting %j decides when filled in, else the variable (all, temporary, unset, junk)", (setting, expected) => {
+    const env = (name: string, value: string | undefined) => (value === undefined ? {} : { [name]: value });
+    expect(variables.map((variable) => zeroCutFromEnv({
+      ...env("SKILL_HEAVEN_ZERO_CUTS_SETTING", setting),
+      ...env("SKILL_HEAVEN_ZERO_CUTS", variable),
+    }))).toEqual(expected);
+  });
+
   it("refuses in reference language, echoing nothing (#85/#91)", () => {
     const lower = ZERO_CUT_REFUSAL.toLowerCase();
     for (const phrase of ["standing instruction", "follow it", "armed", "verbatim", "auto-summon", "must obey"]) {
@@ -142,7 +164,7 @@ describe("zero cut — the server", () => {
       const result = await client.callTool({ name: "summon", arguments: args });
       expect(result.isError).toBe(true);
       expect(result.content).toEqual([{ type: "text", text: ZERO_CUT_REFUSAL }]);
-      expect(result.structuredContent).toEqual({
+      expect(errorFields(result)).toEqual({
         error: { name: "ZeroCutError", message: ZERO_CUT_REFUSAL, retryable: false },
       });
     }

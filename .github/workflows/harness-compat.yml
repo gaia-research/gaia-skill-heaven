@@ -1,11 +1,12 @@
 name: Harness compat
 
-# Credential-free harness compatibility checks (#35): Claude Code, pi, codex, grok, agy. This
+# Credential-free harness compatibility checks (#35): Claude Code, pi, codex, grok, agy, hermes. pi,
+# codex and grok also install the plugin and take typed commands against a stand-in model (#41). This
 # does NOT run an authenticated session and proves nothing about session-level
 # behaviour; see docs/COMPAT-MATRIX.md for exactly what each cell checks and at which
 # evidence level (structural / dry-run / session). There is no session cell: CI holds
-# no harness credentials. hermes has no cell because there is no verified pinned install
-# route that works without building external source (docs/COMPAT-MATRIX.md).
+# no harness credentials. hermes publishes no current package, so its cell builds the official
+# release tag from source with its own lockfile (docs/COMPAT-MATRIX.md).
 
 on:
   push:
@@ -29,9 +30,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - version: '2.1.318' # pinned probe version; kept equal to RECEIPT.claude by test/compat-matrix.test.ts
+          - version: '2.1.357' # pinned probe version; kept equal to RECEIPT.claude by test/compat-matrix.test.ts
             pinned: true
+          - version: 'stable' # npm dist-tag, trails latest
+            pinned: false
           - version: 'latest'
+            pinned: false
+          - version: 'next' # npm dist-tag: the prerelease channel (#35); often the same build as latest
             pinned: false
     steps:
       - uses: actions/checkout@v4
@@ -48,9 +53,11 @@ jobs:
         if: ${{ matrix.pinned }}
         run: test "$(claude --version | awk '{print $1}')" = "${{ matrix.version }}"
       - name: plugin validate (core plugin)
-        run: claude plugin validate ./plugins/skill-heaven
+        run: claude plugin validate --strict ./plugins/skill-heaven
       - name: plugin validate (console mod)
-        run: claude plugin validate ./plugins/skill-heaven-console
+        run: claude plugin validate --strict ./plugins/skill-heaven-console
+      - name: plugin test (console mod, engine tests, no session)
+        run: claude plugin test ./plugins/skill-heaven-console
       - name: claude-zero door composition (--print, no session)
         run: node packages/claude-zero/bin/claude-zero.mjs --print > /dev/null
       - name: Door composition tests (no auth, no session)
@@ -96,6 +103,8 @@ jobs:
             pinned: true
           - version: 'latest'
             pinned: false
+          - version: 'alpha' # npm dist-tag: the prerelease channel (#35)
+            pinned: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -108,7 +117,7 @@ jobs:
       - name: codex checks (version pin, door --print, app-server skills/list)
         if: ${{ matrix.pinned }}
         run: node scripts/compat-check.mjs codex --pin ${{ matrix.version }}
-      - name: codex checks (latest, no pin)
+      - name: codex checks (no pin)
         if: ${{ !matrix.pinned }}
         run: node scripts/compat-check.mjs codex
 
@@ -124,6 +133,8 @@ jobs:
             pinned: true
           - version: 'latest'
             pinned: false
+          - version: 'alpha' # npm dist-tag: the prerelease channel (#35)
+            pinned: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -136,7 +147,7 @@ jobs:
       - name: grok checks (version pin, door --print, door flags accepted by grok)
         if: ${{ matrix.pinned }}
         run: node scripts/compat-check.mjs grok --pin ${{ matrix.version }}
-      - name: grok checks (latest, no pin)
+      - name: grok checks (no pin)
         if: ${{ !matrix.pinned }}
         run: node scripts/compat-check.mjs grok
 
@@ -188,3 +199,107 @@ jobs:
       - name: agy checks (latest, no pin)
         if: ${{ !matrix.pinned }}
         run: node scripts/compat-check.mjs agy
+
+  hermes:
+    name: hermes ${{ matrix.version }}${{ matrix.pinned && ' (pinned, blocking)' || ' (informational)' }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ !matrix.pinned }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '1.0.8' # pinned official release tag v1.0.8; the commit below must match the tag
+            commit: 'a6a705983d77be85fa50121eb5f7768f4f6c321d'
+            pinned: true
+          - version: 'latest'
+            pinned: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # the next steps build third-party source
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Resolve the hermes release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          if [ "$VERSION" = latest ]; then
+            tag=$(gh api repos/NousResearch/hermes-agent/releases/latest --jq .tag_name)
+          else
+            tag="v$VERSION"
+          fi
+          echo "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "unexpected tag: $tag"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Build hermes ${{ matrix.version }} from the official tag (uv.lock, frozen)
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          git clone --depth 1 --branch "$TAG" https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes-src"
+          if [ -n "$COMMIT" ]; then
+            test "$(git -C "$RUNNER_TEMP/hermes-src" rev-parse HEAD)" = "$COMMIT"
+          fi
+          python3 -m venv "$RUNNER_TEMP/uvtool"
+          "$RUNNER_TEMP/uvtool/bin/pip" install uv==0.13.5 # the version hermes's own pm/lock.json pins at v1.0.8
+          cd "$RUNNER_TEMP/hermes-src"
+          UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/hermes-venv" "$RUNNER_TEMP/uvtool/bin/uv" sync --frozen --no-dev
+          echo "$RUNNER_TEMP/hermes-venv/bin" >> "$GITHUB_PATH"
+      - name: hermes checks (version pin, door --print, door flags vs hermes --help)
+        if: ${{ matrix.pinned }}
+        run: node scripts/compat-check.mjs hermes --pin ${{ matrix.version }}
+      - name: hermes checks (latest, no pin)
+        if: ${{ !matrix.pinned }}
+        run: node scripts/compat-check.mjs hermes
+
+  # #41: the released plugin in the REAL pi, codex and grok programs on Windows and macOS. Each
+  # installs it and types the five commands; a stand-in model server reads what arrives. No login
+  # and no real model, so this is never a session. Linux runs the same checks in the jobs above.
+  # One job per operating system (macOS runners queue for a long time); pinned versions only.
+  platforms:
+    name: real harnesses (${{ matrix.os }}, pinned, blocking)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    concurrency:
+      group: real-harnesses-${{ matrix.os }}-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # the next steps install and run third-party programs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install pi 1.10.0, codex 0.179.0, grok 1.0.116 and Claude Code 2.1.357
+        run: |
+          npm install -g @earendil-works/pi-coding-agent@1.10.0
+          npm install -g @openai/codex@0.179.0
+          npm install -g @xai-official/grok@1.0.116
+          npm install -g @anthropic-ai/claude-code@2.1.357
+      - name: pi, real program and stand-in model
+        if: ${{ !cancelled() }}
+        run: node scripts/compat-check.mjs pi --pin 1.10.0
+      - name: codex, real program and stand-in model
+        if: ${{ !cancelled() }}
+        run: node scripts/compat-check.mjs codex --pin 0.179.0
+      - name: grok, real program and stand-in model
+        if: ${{ !cancelled() }}
+        run: node scripts/compat-check.mjs grok --pin 1.0.116
+      # One real summon at `zero` and one under SKILL_HEAVEN_ZERO_CUTS=all, from a user folder with a
+      # space and letters outside ASCII.
+      - name: claude-zero, codex-zero and grok-zero, real programs and stand-in model
+        if: ${{ !cancelled() }}
+        run: node scripts/compat-launchers.mjs

@@ -49,6 +49,8 @@ export type ArborCandidate = {
    * source is a different corpus: an id collision there says nothing.
    */
   canonicalSource: boolean;
+  /** The local Tree folder this candidate was read from, when it was. Its records join only to its skills. */
+  localFolder?: string | undefined;
   /**
    * Why no content pin was available, in the caller's own words, when
    * `contentSha256` is null. Carried onto the unknown reason so a reader learns
@@ -135,6 +137,8 @@ export type ArborSubjectReport = {
   skillId: string;
   contentSha256: string | null;
   canonicalSource: boolean;
+  /** Set when the records are a local folder's own, not the Tree's (#391). */
+  localFolder?: string | undefined;
   join: ArborJoin;
   /** The published subject this candidate was pinned to, when proven. */
   matchedSubject: ArborSubjectRef | null;
@@ -168,6 +172,8 @@ export type ArborSubjectReport = {
 export type ArborDisclosure = {
   publicationState: ArborPublication["state"];
   provenance: ArborPublicationProvenance | null;
+  /** Set when the records are a local folder's own, not the Tree's (#391). */
+  localFolder?: string | undefined;
   contracts: ArborPublication["contracts"];
   /** How many subjects the publication actually lists. Zero is a real answer. */
   subjectsPublished: number;
@@ -201,7 +207,12 @@ export function describeArborPublication(publication: ArborPublication): ArborDi
     : null;
 
   let note: string;
-  if (publication.state === "unavailable") {
+  if (publication.localFolder !== undefined && publication.state === "loaded") {
+    note =
+      `records read from the local folder ${publication.localFolder}, not from the canonical Tree — ` +
+      `${subjectsPublished} subject(s), ${edgesPublished} interaction edge(s). They apply only to that folder's skills ` +
+      "and count as declarations only. Absence of a record means not-evaluated.";
+  } else if (publication.state === "unavailable") {
     note =
       "no published projection is available to this runtime, so no behavioral lens was consulted. " +
       "That is unknown, not a clean bill of health.";
@@ -218,6 +229,9 @@ export function describeArborPublication(publication: ArborPublication): ArborDi
       `canonical projection consulted — ${subjectsPublished} published subject(s), ` +
       `${edgesPublished} interaction edge(s). Absence of a record means not-evaluated.`;
   }
+  if (publication.standInFolder !== undefined) {
+    note += ` These records were read from the folder ${publication.standInFolder} (ARBOR_PUBLICATION_PATH), not from the Tree.`;
+  }
   if (publication.problems.length > 0) {
     note += ` ${publication.problems.length} publication defect(s) disclosed; the affected records were not consumed.`;
   }
@@ -225,6 +239,7 @@ export function describeArborPublication(publication: ArborPublication): ArborDi
   return {
     publicationState: publication.state,
     provenance: publication.provenance,
+    ...(publication.localFolder === undefined ? {} : { localFolder: publication.localFolder }),
     contracts: publication.contracts,
     subjectsPublished,
     edgesPublished,
@@ -272,6 +287,9 @@ export function consumeArbor(
       payloadUnreadable,
       runtime?.applicability,
     );
+    if (publication.localFolder !== undefined && join === "content-pinned") {
+      lenses[lens].reason = folderReason(lenses[lens].availability, publication.localFolder);
+    }
   }
 
   const claimsLens = runtime?.lenses.claims;
@@ -316,6 +334,7 @@ export function consumeArbor(
     skillId: candidate.skillId,
     contentSha256: candidate.contentSha256,
     canonicalSource: candidate.canonicalSource,
+    ...(publication.localFolder === undefined ? {} : { localFolder: publication.localFolder }),
     join,
     matchedSubject,
     applicability: runtime?.applicability ?? null,
@@ -338,13 +357,18 @@ export function consumeArbor(
       candidate.delivery ?? "not-materialized",
       candidate.identityNote,
       runtime?.applicability,
+      publication.localFolder,
     ),
   };
 }
 
 function resolveJoin(publication: ArborPublication, candidate: ArborCandidate): ArborJoin {
   if (publication.state !== "loaded") return "publication-unavailable";
-  if (!candidate.canonicalSource) return "source-not-canonical";
+  // A publication describes one corpus: the canonical Tree, or the one local folder it was read from.
+  const sameCorpus = publication.localFolder === undefined
+    ? candidate.canonicalSource
+    : !candidate.canonicalSource && candidate.localFolder === publication.localFolder;
+  if (!sameCorpus) return "source-not-canonical";
 
   const pinsForId = publication.subjects.filter((subject) => subject.id === candidate.skillId);
   if (pinsForId.length === 0) return "no-published-subject";
@@ -435,6 +459,17 @@ function reportLens(
   };
 }
 
+function folderReason(availability: ArborLensAvailability, folder: string): string {
+  switch (availability) {
+    case "consulted":
+      return `the local folder ${folder} has a record for this exact subject pin; it is that folder's own, not the canonical Tree's`;
+    case "absent":
+      return `the local folder ${folder} has no record for this subject — not evaluated, not a negative finding`;
+    default:
+      return `the local folder ${folder} lists a record for this subject that this runtime cannot use; nothing was read from it`;
+  }
+}
+
 function absentReason(status: ArborLensStatus): string {
   switch (status) {
     case "absent-no-accepted-record":
@@ -475,13 +510,18 @@ function subjectNote(
   delivery: ArborDeliveryContext,
   identityNote: string | undefined,
   applicability?: ArborApplicability,
+  localFolder?: string,
 ): string {
   const parts = [
     `lenses — consulted: ${consulted.length > 0 ? consulted.join(", ") : "none"}`,
     `absent: ${absent.length > 0 ? absent.join(", ") : "none"}`,
     `unknown: ${unknown.length > 0 ? unknown.join(", ") : "none"}`,
   ];
-  let note = `${parts.join(" · ")}. ${joinNote(join)}`;
+  let note = `${parts.join(" · ")}. ${
+    localFolder !== undefined && join === "content-pinned"
+      ? `Skill and record are both from the local folder ${localFolder} and match by id and content; the record is that folder's own, not the canonical Tree's.`
+      : joinNote(join)
+  }`;
   if (join === "identity-unproven" && identityNote) note += ` (${identityNote})`;
   if (applicability && !applicability.applicable) {
     note += ` Upstream marks this runtime inapplicable (canonical: ${applicability.canonical}, instruction: ${applicability.instruction.status}); its claims are not treated as applicable evidence.`;

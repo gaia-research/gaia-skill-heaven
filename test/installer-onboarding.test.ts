@@ -18,7 +18,11 @@ let archive: string;
 
 const DOORS = ["claude", "pi", "codex", "hermes", "grok", "agy"];
 
+// POSIX installer: sh, stub shell scripts, symlinks and `tar` with POSIX paths. The
+// Windows installers are covered natively by test/windows-installer.test.ts.
+const NO_POSIX_SH = process.platform === "win32";
 beforeAll(() => {
+  if (NO_POSIX_SH) return;
   root = mkdtempSync(join(tmpdir(), "sh-onboard-"));
   const src = join(root, "archive", "source");
   for (const d of DOORS) {
@@ -28,7 +32,9 @@ beforeAll(() => {
   archive = join(root, "source.tar.gz");
   execFileSync("tar", ["-czf", archive, "-C", join(root, "archive"), "source"]);
 });
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => {
+  if (root) rmSync(root, { recursive: true, force: true });
+});
 
 interface Run {
   status: number | null;
@@ -38,12 +44,19 @@ interface Run {
   installHome: string;
 }
 
+// A sealed PATH holds links to the system's own tools. The caller's PATH may put
+// a wrapper script first (an agent harness does that to guard `rm`), and such a
+// wrapper cannot run once linked into a directory with nothing else on it.
+function realTool(tool: string): string {
+  if (tool === "node") return process.execPath;
+  return execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8", env: { PATH: `/usr/bin:/bin:${process.env.PATH}` } }).trim();
+}
+
 function sealedPath(dir: string): string {
   const bin = join(dir, "bin");
   mkdirSync(bin);
   for (const tool of ["node", "curl", "tar", "mktemp", "dirname", "mkdir", "ln", "cat", "chmod", "rm", "mv", "touch", "grep", "sh", "gzip"]) {
-    const real = execFileSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
-    symlinkSync(real, join(bin, tool));
+    symlinkSync(realTool(tool), join(bin, tool));
   }
   // npm ci would hit the network; the onboarding does not depend on it.
   writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -90,7 +103,7 @@ const MUST_SAY = [
   "Uninstall:",
 ];
 
-describe("install.sh --onboarding (guide only, no install)", () => {
+describe.skipIf(NO_POSIX_SH)("install.sh --onboarding (guide only, no install; needs a POSIX sh)", () => {
   it("prints every required section and installs nothing", () => {
     const r = install(["--onboarding"]);
     expect(r.status, r.stderr).toBe(0);
@@ -123,7 +136,7 @@ describe("install.sh --onboarding (guide only, no install)", () => {
   });
 });
 
-describe("install.sh full install carries the onboarding", () => {
+describe.skipIf(NO_POSIX_SH)("install.sh full install carries the onboarding (needs a POSIX sh)", () => {
   it("non-interactive: installs from a closed stdin, ends with the guide, then the completion line", () => {
     const r = install(["--non-interactive"]);
     expect(r.status, r.stderr + r.stdout).toBe(0);
@@ -148,6 +161,53 @@ describe("install.sh full install carries the onboarding", () => {
     expect(u.status, u.stderr).toBe(0);
     expect(existsSync(r.installHome)).toBe(false);
   }, 60_000);
+});
+
+// #34: a failed `claude plugin update` used to be swallowed (`|| true`) and the
+// installer still said "Claude plugin ready", leaving the stale copy unnoticed.
+describe.skipIf(NO_POSIX_SH)("install.sh reports a failed Claude plugin step (needs a POSIX sh)", () => {
+  function installWithClaude(failOn: string): Run {
+    const dir = mkdtempSync(join(root, "claude-"));
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const bin = sealedPath(dir);
+    writeFileSync(
+      join(bin, "claude"),
+      `#!/bin/sh\ncase "$*" in\n  "${failOn}"*) echo "simulated failure" >&2; exit 1 ;;\n  "plugin list --json") echo '[]' ;;\nesac\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const installHome = join(home, "skill-heaven");
+    const r = spawnSync("/bin/sh", [INSTALL_SH], {
+      encoding: "utf8",
+      input: "",
+      timeout: 60_000,
+      env: { PATH: bin, HOME: home, SKILL_HEAVEN_HOME: installHome, XDG_BIN_HOME: join(home, "ubin"), SKILL_HEAVEN_ARCHIVE_URL: `file://${archive}` },
+    });
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr, home, installHome };
+  }
+
+  it.each([
+    ["plugin marketplace add", ".claude-marketplace-managed"],
+    ["plugin install", ".claude-plugin-managed"],
+  ])("%s failing: warns, keeps the doors, records no ownership of it", (command, marker) => {
+    const r = installWithClaude(command);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toContain("WARNING: the Claude plugin was NOT installed or updated");
+    expect(r.stdout).not.toContain("Claude plugin ready");
+    expect(existsSync(join(r.installHome, marker))).toBe(false);
+    expect(existsSync(join(r.installHome, "bin", "claude-zero"))).toBe(true);
+  }, 60_000);
+
+  it("says ready only when every plugin step succeeded", () => {
+    const r = installWithClaude("never-matches");
+    expect(r.stdout).toContain("Claude plugin ready");
+    expect(r.stdout).not.toContain("WARNING: the Claude plugin");
+  }, 60_000);
+});
+
+it("install.ps1 checks each plugin step's exit code too", () => {
+  expect(INSTALL_PS1).toContain("WARNING: the Claude plugin was NOT installed or updated");
+  expect(INSTALL_PS1.match(/\$pluginFailed = \$true/g)).toHaveLength(4);
 });
 
 describe("install.ps1 carries the same onboarding", () => {

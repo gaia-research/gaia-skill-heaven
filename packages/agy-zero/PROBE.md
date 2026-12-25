@@ -28,7 +28,7 @@ When `HOME` is redirected:
 
 **agy-zero must never redirect HOME unless the operator explicitly opts in.**
 - **Default route (`isolateHome: false`):** runs against the user's real `HOME`. No `env.HOME` override, no auth copying. Existing vanilla credentials and the macOS login keychain remain completely intact.
-- **Opt-in route (`--isolate-home` / `isolateHome: true`):** directs `HOME` to `$SESSION` with auth file copying. On Darwin, a warning is emitted noting that the login keychain is unreachable and execution runs as a distinct account.
+- **Opt-in route (`--isolate-home` / `isolateHome: true`):** directs `HOME` and `USERPROFILE` to `$SESSION` with auth file copying. On Windows Antigravity 1.6.3 reads `USERPROFILE` and not `HOME` (#41). On Darwin, a warning is emitted noting that the login keychain is unreachable and execution runs as a distinct account.
 - **Curated (`--level low`):** Writing into the user's real `~/.gemini/config/skills` is forbidden by P3 (never mutate shared state). Therefore, curated without `--isolate-home` is rejected with exit code 2, instructing the operator to either pass `--isolate-home` (accepting the keychain trade-off) or use an in-session summon rung.
 
 ---
@@ -173,3 +173,50 @@ The install mechanics were first exercised under a throwaway HOME (no login need
 **Status change:** Antigravity moves from **Partial** to **Compatible (probed 1.3.1)**. The
 registration command printed is `agy plugin install "<plugin dir>"`, and the first summon is
 `/skill-heaven:summon <what you need>`. A status entry for Antigravity is still not built.
+
+## Windows and macOS (#41, 2026-12-23)
+
+The harness findings above were not re-run on Windows or macOS as part of #41 and hold only
+for the hosts and versions they name. On GitHub-hosted `windows-latest` and `macos-latest`
+only this door's `--print` composition and a launch against a stub harness were exercised:
+no real harness, no session. See [the platform record](../../docs/evidence/platforms-41/PROBE.md).
+
+## 5. The plugin at `zero` (#375, 2026-12-24)
+
+agy **1.5.2**, Linux x64 (checksum checked), empty throwaway home, **no login**. So no session ran
+and no summon was made.
+
+- `agy --help` has no flag for a plugin folder.
+- `agy plugin install` writes an exact copy to `~/.gemini/config/plugins/skill-heaven`. A copy put
+  there by hand is listed the same way.
+- `agy-zero --isolate-home -- plugin list` showed `skill-heaven (enabled, 0.1.6)`, `5 skills, 1 MCP
+  server`, and `agy plugin validate` passed on that copy. The real home got no plugin.
+- `agy-zero -- plugin list`, without `--isolate-home`, showed no plugins, and the launcher said that
+  `/summon` was not added.
+- `validate` says that `mcp_config.json` is used instead of `mcp.json` only while a flag inside agy
+  is off. The launcher writes the zero cut into both. Started from either file, the server refuses
+  under `SKILL_HEAVEN_ZERO_CUTS=all` (door contract, stub harness).
+
+Still open, for someone with a login: a live `/skill-heaven:summon` in `agy-zero --isolate-home`.
+
+Not checked either: on Windows, whether Antigravity looks for the server's program, `node` without a
+path, in the current folder before `PATH`.
+
+## 6. Preserving native permissions (#342, 2026-12-25)
+
+agy **1.6.4**, authenticated Linux (Termux) session, model `Gemini Helium (Low)`, real `HOME`,
+ephemeral `--settings '{"toolPermission":"request-review"}'` (never saved) and `--no-server`:
+
+- **Default `agy-zero -p` (no `--dangerously-skip-permissions`):**
+  `init.permission_mode` was `"request-review"`. When asked to run an unsandboxed shell command
+  (`echo PROBE_RAN > probe.txt`), Antigravity returned `TOOL_ERROR` (`permission check failed ... user denied permission to run command`), reported `denied_actions: [{"action":"command","display_name":"Bash"}]`, and did **not** create `probe.txt`.
+- **Explicit bypass `agy-zero -p ... -- --dangerously-skip-permissions`:**
+  With the same `--settings '{"toolPermission":"request-review"}'`, `init.permission_mode` switched
+  to `"always-proceed"`, the command ran cleanly, and `probe.txt` was created.
+- **Interactive route:** verified by argv composition (`agy-zero --print` emits `argv: []` for
+  `product-floor`, `curated` with `--isolate-home`, and `native`; explicit passthrough forwards
+  `--dangerously-skip-permissions`). Interactive TUI prompt rendering was not driven in a PTY.
+- **`--isolate-home` headless observation on agy 1.6.4 (Termux):** returned
+  `"authentication failed or timed out"` because credential storage on this host did not copy
+  through the 1.2.13 file list; permission preservation was therefore verified live under the
+  default real-`HOME` route.
