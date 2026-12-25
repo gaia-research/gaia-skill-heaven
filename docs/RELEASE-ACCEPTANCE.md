@@ -87,8 +87,8 @@ client threw a schema error; with 0.1.14 it got our text. A summon that works ga
 in both.
 
 **The inherited conversation id** was not checked from this install. It was checked in review on the
-same source files with real Grok 1.0.116, started without `grok-zero`. `grok-zero` was tested with a
-stand-in for Grok only, and Antigravity not at all.
+same source files with real Grok 1.0.116, started without `grok-zero`. The author also ran real Grok
+through `grok-zero`; the review did not repeat that. Antigravity was not tested.
 
 **Update from 0.1.13,** same day, in a throwaway config: `claude plugin marketplace update` and
 `claude plugin update` moved both plugins to `skill-heaven` 0.1.14 and console 0.1.13. The installed
