@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 05:39 UTC · `main` = `9658e1f` (release 0.1.12, #417)
+Checkpoint: 2026-12-25 05:52 UTC · `main` = `9ed3df5` (release 0.1.13)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -99,9 +99,11 @@ Acceptance on public `main` 82/82, update from 0.1.10 checked, installed launche
 and keep every record. Acceptance on public `main` 82/82, update from 0.1.11 checked, installed launchers 18/18. #409 and #412 closed with receipts.
 #415: its receipt, merged. #417 (steadier codex-zero test on Windows) merged.
 
-In work: **0.1.13** = #418 (`release/0.1.13`, draft) with #416 at `cbd89ec` (session folder gone: the server recovers, a lost campaign is always told, Pi deletes
-only its own session folders). Last short review runs; then acceptance on a squashed candidate, CI, merge, checks on public `main`, receipt, close #414 and #416.
-Possible small follow-up: Grok and Antigravity can take over an ended Claude Code session through an inherited `CLAUDE_CODE_SESSION_ID` (nothing is deleted). Then the final report: what is left needs a login, the owner, or the Tree.
+**0.1.13 is released** (#418, `9ed3df5`, contains #416): summons work again after the session folder is gone, a lost campaign is told, Pi deletes only its own
+session folders. Acceptance on public `main` 82/82, update from 0.1.12 checked, installed launchers 18/18. #414 closed with a receipt. #420: its receipt, waits for CI.
+
+In work for 0.1.14: `fix/419-error-schema` in `/home/user/wt/w400`: #419 (summon errors do not match the output schema, some clients hide the reason), and
+Grok and Antigravity must not take over an ended Claude Code session through an inherited `CLAUDE_CODE_SESSION_ID`. Then the final report: what is left needs a login, the owner, or the Tree.
 Next timer: 2026-12-25 09:06 UTC. Do not merge plugin changes to `main` without a version bump.
 Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
 the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
