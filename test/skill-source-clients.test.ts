@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveDoorMcpConfig } from "../packages/claude-zero/src/mcp.js";
 import { DEFAULT_SKILL_SOURCE, resolveSkillSource, sourceNote } from "../packages/skill-summon/src/data/configured-source.js";
+import { resolveIndex } from "../packages/skill-summon/src/data/skill-index-source.js";
 
 // Pi supplies typebox when it loads the adapter.
 vi.mock("typebox", () => ({ Type: new Proxy({}, { get: () => () => ({}) }) }));
@@ -63,6 +64,195 @@ describe("the address each program's summon server reads", () => {
       expect([address({ ...TREE, ...setting }), sourceNote({ ...TREE, ...setting })]).toEqual([TREE.TREE_NAMED_URL, undefined]);
       for (const [name, value] of Object.entries(TREE)) expect(() => address({ [name]: value, ...setting })).toThrow(/must be configured together/);
     }
+  });
+
+  it("legacy TREE_URL and TREE_NAMED_URL scrub credentials and query strings in attribution and collapse identical display URLs (#385)", () => {
+    const sensitive = {
+      TREE_URL: "https://alice:topsecret@tree.example/a.json?token=secret-a#fragA",
+      TREE_NAMED_URL: "https://bob:othersecret@tree.example/b.json?token=secret-b#fragB",
+    };
+    const res = resolveSkillSource({ env: { ...sensitive, SKILL_SOURCE_SETTING: "" } });
+    const note = sourceNote({ ...sensitive, SKILL_SOURCE_SETTING: "" }) ?? "";
+    expect(res.sourceUrl).toBe("https://[REDACTED]@tree.example/b.json");
+    expect(res.genericUrl).toBe("https://[REDACTED]@tree.example/a.json");
+    expect(note).toContain("https://[REDACTED]@tree.example/b.json (TREE_NAMED_URL)");
+    expect(note).toContain("https://[REDACTED]@tree.example/a.json (TREE_URL)");
+    for (const secret of ["alice", "bob", "topsecret", "othersecret", "secret-a", "secret-b", "fragA", "fragB"]) {
+      expect(res.sourceUrl).not.toContain(secret);
+      expect(res.genericUrl).not.toContain(secret);
+      expect(note).not.toContain(secret);
+    }
+
+    // Same displayed URL differing only in credentials/query collapses cleanly.
+    const sameEndpoint = {
+      TREE_URL: "https://alice:pw1@tree.example/shared.json?k=1",
+      TREE_NAMED_URL: "https://bob:pw2@tree.example/shared.json?k=2",
+    };
+    const sameRes = resolveSkillSource({ env: { ...sameEndpoint, SKILL_SOURCE_SETTING: "" } });
+    const sameNote = sourceNote({ ...sameEndpoint, SKILL_SOURCE_SETTING: "" }) ?? "";
+    expect(sameRes.sourceUrl).toBe("https://[REDACTED]@tree.example/shared.json");
+    expect(sameRes.genericUrl).toBeUndefined();
+    expect(sameNote).toContain("Both name https://[REDACTED]@tree.example/shared.json.");
+    for (const secret of ["alice", "bob", "pw1", "pw2", "k=1", "k=2"]) {
+      expect(sameNote).not.toContain(secret);
+    }
+  });
+
+  it("scrubs credentials and query strings from loadResolvedSource errors (#385)", async () => {
+    const leakyUrl = "https://alice:topsecret@tree.example/named.json?token=secret-query#frag";
+    await expect(
+      resolveIndex({
+        source: "https://tree.example",
+        env: { SKILL_SOURCE: "https://tree.example" },
+        fetchFn: (async () => {
+          throw new Error(`network error reaching ${leakyUrl}`);
+        }) as typeof fetch,
+      }),
+    ).rejects.toThrow(/https:\/\/\[REDACTED\]@tree\.example\/named\.json/);
+    try {
+      await resolveIndex({
+        source: "https://tree.example",
+        env: { SKILL_SOURCE: "https://tree.example" },
+        fetchFn: (async () => {
+          throw new Error(`network error reaching ${leakyUrl}`);
+        }) as typeof fetch,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      for (const secret of ["alice", "topsecret", "secret-query", "frag"]) {
+        expect(msg).not.toContain(secret);
+      }
+    }
+  });
+
+  it("rejects non-http(s) and malformed legacy TREE_URL values without echoing credentials or queries (#385)", async () => {
+    const badScheme = {
+      TREE_URL: "ftp://alice:secretpw@tree.example/a.json?token=tok1",
+      TREE_NAMED_URL: "https://tree.example/b.json",
+    };
+    try {
+      resolveSkillSource({ env: badScheme });
+      expect.unreachable("should reject ftp://");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).toMatch(/Legacy TREE_URL must use http:\/\/ or https:\/\//);
+      for (const secret of ["alice", "secretpw", "tok1", "tree.example"]) expect(msg).not.toContain(secret);
+    }
+
+    const malformed = {
+      TREE_URL: "https://tree.example/a.json",
+      TREE_NAMED_URL: "not a url ?secret=tok2",
+    };
+    try {
+      resolveSkillSource({ env: malformed });
+      expect.unreachable("should reject malformed URL");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      expect(msg).toMatch(/Legacy TREE_NAMED_URL must be a valid http\(s\) URL/);
+      expect(msg).not.toContain("tok2");
+    }
+
+    const note = sourceNote({ ...badScheme, SKILL_SOURCE_SETTING: "" }) ?? "";
+    expect(note).toContain("[invalid URL]");
+    for (const secret of ["alice", "secretpw", "tok1"]) expect(note).not.toContain(secret);
+
+    // Noncanonical WHATWG-accepted HTTP URL without `//` must still scrub credentials and query.
+    const noSlashes = {
+      TREE_URL: "https:alice:secretpw@tree.example/a.json?token=tok3#frag3",
+      TREE_NAMED_URL: "https:bob:otherpw@tree.example/b.json?token=tok4#frag4",
+    };
+    const noSlashRes = resolveSkillSource({ env: { ...noSlashes, SKILL_SOURCE_SETTING: "" } });
+    const noSlashNote = sourceNote({ ...noSlashes, SKILL_SOURCE_SETTING: "" }) ?? "";
+    expect(noSlashRes.sourceUrl).toBe("https://[REDACTED]@tree.example/b.json");
+    expect(noSlashRes.genericUrl).toBe("https://[REDACTED]@tree.example/a.json");
+    for (const secret of ["alice", "bob", "secretpw", "otherpw", "tok3", "tok4", "frag3", "frag4"]) {
+      expect(noSlashRes.sourceUrl).not.toContain(secret);
+      expect(noSlashRes.genericUrl).not.toContain(secret);
+      expect(noSlashNote).not.toContain(secret);
+    }
+    // Fetch errors from HttpGaiaRegistrySource on noncanonical URLs must also scrub credentials and query.
+    const failingSource = resolveSkillSource({
+      env: noSlashes,
+      fetchFn: (async () => {
+        throw new Error("connection refused");
+      }) as typeof fetch,
+    });
+    await expect(failingSource.source.load()).rejects.toThrow(/https:\/\/\[REDACTED\]@tree\.example\/[ab]\.json/);
+    try {
+      await failingSource.source.load();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      for (const secret of ["alice", "bob", "secretpw", "otherpw", "tok3", "tok4", "frag3", "frag4"]) {
+        expect(msg).not.toContain(secret);
+      }
+    }
+  });
+
+  it("enforces documented precedence: invalid lower-priority GAIASKILLTREE_BASE_URL never blocks higher-priority sources (#385)", async () => {
+    const badBase = "https://bad.example/?token=leak";
+    const okFetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const isGeneric = url.endsWith("gaia.json") || url.endsWith("/a.json");
+      return {
+        ok: true,
+        status: 200,
+        json: async () =>
+          isGeneric
+            ? {
+                generatedAt: "2026-12-25T00:00:00Z",
+                skills: [{ id: "coding", name: "coding", type: "generic", status: "active", description: "write code" }],
+              }
+            : {
+                generatedAt: "2026-12-25T00:00:00Z",
+                buckets: {
+                  coding: [
+                    {
+                      id: "acme/x",
+                      name: "x",
+                      contributor: "acme",
+                      genericSkillRef: "coding",
+                      status: "named",
+                      description: "sample skill",
+                      links: { github: "https://github.com/acme/x/blob/main/SKILL.md" },
+                    },
+                  ],
+                },
+              },
+      };
+    }) as unknown as typeof fetch;
+
+    // 1. Per-call source wins over invalid GAIASKILLTREE_BASE_URL.
+    const fromCall = await resolveIndex({
+      source: "https://caller.example",
+      env: { GAIASKILLTREE_BASE_URL: badBase },
+      fetchFn: okFetch,
+    });
+    expect(fromCall.source).toBe("https://caller.example");
+
+    // 2. SKILL_SOURCE wins over invalid GAIASKILLTREE_BASE_URL.
+    const fromSkillSource = await resolveIndex({
+      env: { SKILL_SOURCE: "https://person.example", GAIASKILLTREE_BASE_URL: badBase },
+      fetchFn: okFetch,
+    });
+    expect(fromSkillSource.source).toBe("https://person.example");
+
+    // 3. Complete legacy TREE_URL pair wins over invalid GAIASKILLTREE_BASE_URL.
+    const fromLegacy = await resolveIndex({
+      env: { ...TREE, GAIASKILLTREE_BASE_URL: badBase },
+      fetchFn: okFetch,
+    });
+    expect(fromLegacy.source).toBe(TREE.TREE_NAMED_URL);
+
+    // 4. When no higher-priority source is set (including placeholder legacy vars), invalid GAIASKILLTREE_BASE_URL IS rejected.
+    await expect(
+      resolveIndex({ env: { GAIASKILLTREE_BASE_URL: badBase }, fetchFn: okFetch }),
+    ).rejects.toThrow(/must not include query or fragment/);
+    await expect(
+      resolveIndex({
+        env: { TREE_URL: "${TREE_URL}", TREE_NAMED_URL: "${TREE_NAMED_URL}", GAIASKILLTREE_BASE_URL: badBase },
+        fetchFn: okFetch,
+      }),
+    ).rejects.toThrow(/must not include query or fragment/);
   });
 
   it.each([

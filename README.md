@@ -162,7 +162,10 @@ The address can be:
 
 Fleet invocation follows Matt Pocock's convention. `disable-model-invocation: true` marks a human-led **Skill Heaven** skill that requires explicit authorization. A fleet skill without that flag is model-led **Skill Hell** and may be reached automatically. Manual `/summon` is explicit and may reach either; materialization remains atomic and session-only.
 
-The old `TREE_URL` + `TREE_NAMED_URL` pair remains a deprecated migration fallback in Grok, Codex and Pi. Configure one Skill URL for new installs.
+The legacy `TREE_URL` + `TREE_NAMED_URL` pair remains supported for compatibility (in Grok, Codex,
+and Pi when `SKILL_SOURCE` is unset, and in Claude Code when the Skill URL setting is blank); see
+[One Skill URL](docs/AGENT-PLUGIN.md#one-skill-url) for precedence, partial-pair handling, and
+redacted source attribution. Configure one Skill URL for new installs.
 
 With the launchers, from your shell:
 

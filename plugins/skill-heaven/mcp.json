@@ -6,7 +6,8 @@
       "command": "node",
       "args": ["${PLUGIN_ROOT}/mcp/skill-summon.mjs"],
       "env": {
-        "CLAUDE_CODE_SESSION_ID": ""
+        "CLAUDE_CODE_SESSION_ID": "",
+        "SKILL_HEAVEN_ZERO_CUTS_SETTING": "${SKILL_HEAVEN_ZERO_CUTS}"
       }
     }
   }

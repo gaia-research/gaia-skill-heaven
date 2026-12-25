@@ -93,10 +93,15 @@ describe("plugins/skill-heaven/mcp.json — the cross-harness manifest", () => {
   // Codex merges this file into its own `.codex.mcp.json`, and the Pi adapter puts it over the
   // user's environment: an address here would win over SKILL_SOURCE in both (#378). The server
   // has the same default itself.
-  // The one variable it sets is empty: a client other than Claude Code, started from a shell of a Claude Code
-  // conversation, would pass that conversation's id on, and the server would take over its session.
-  it("sets no address, so the server's own default applies, and no conversation id", () => {
-    expect(generic.mcpServers["skill-summon"].env).toEqual({ CLAUDE_CODE_SESSION_ID: "" });
+  // The two entries it sets are:
+  // - empty CLAUDE_CODE_SESSION_ID so a client started from a Claude Code shell never takes over its session (#414);
+  // - SKILL_HEAVEN_ZERO_CUTS_SETTING="${SKILL_HEAVEN_ZERO_CUTS}" so Hermes honours SKILL_HEAVEN_ZERO_CUTS=all (#377),
+  //   while clients that leave the placeholder literal (Codex, Pi) ignore it in favour of SKILL_HEAVEN_ZERO_CUTS.
+  it("sets no address, clears any outer conversation id, and forwards only the narrow zero-cut placeholder", () => {
+    expect(generic.mcpServers["skill-summon"].env).toEqual({
+      CLAUDE_CODE_SESSION_ID: "",
+      SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}",
+    });
     expect(readHarnessSessionId({ CLAUDE_CODE_SESSION_ID: "another-conversation", ...generic.mcpServers["skill-summon"].env })).toBeUndefined();
   });
 });

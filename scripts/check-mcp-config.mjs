@@ -74,6 +74,14 @@ const STDIO_KEYS = ["type", "command", "args", "env", "cwd"];
 const REMOTE_KEYS = ["type", "url", "headers"];
 const RESERVED_ENV = ["PLUGIN_ROOT", "PLUGIN_DATA"];
 
+// Narrow portable exception (#377): Hermes drops user env vars and only forwards
+// values declared in mcp.json. Allow ONLY this exact non-secret key/value pair
+// under mcpServers.<name>.env — never general ${VAR} interpolation, never under
+// another key, and never in args/cwd/headers.
+const PORTABLE_ENV_EXCEPTIONS = Object.freeze({
+  SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}",
+});
+
 // Credential formats with a distinctive shape. Deliberately specific: a
 // generic entropy test would flag paths and hashes and teach people to ignore it.
 /** @type {[string, RegExp][]} */
@@ -313,6 +321,13 @@ export function validateMcpConfig(doc, { file = "mcp.json", flavor = "portable",
           for (const [key, value] of Object.entries(env)) {
             // §9.2 reserves these names in the portable file only; other clients do not set them.
             if (flavor === "portable" && RESERVED_ENV.includes(key)) fail(`${at}.env.${key}`, "is reserved; the client supplies it");
+            if (
+              flavor === "portable" &&
+              Object.prototype.hasOwnProperty.call(PORTABLE_ENV_EXCEPTIONS, key) &&
+              value === PORTABLE_ENV_EXCEPTIONS[/** @type {keyof typeof PORTABLE_ENV_EXCEPTIONS} */ (key)]
+            ) {
+              continue;
+            }
             checkString(`${at}.env.${key}`, value, { expands: true, sensitiveName: isSensitiveName(key) ? key : undefined });
           }
       }

@@ -77,6 +77,31 @@ export function uncheckedCacheFolder(
   return folder !== undefined && settingPassed(env) ? path.resolve(folder) : undefined;
 }
 
+/** Validate that a legacy TREE_URL / TREE_NAMED_URL is a valid http(s) URL without echoing sensitive input. */
+function parseLegacyHttpUrl(name: "TREE_URL" | "TREE_NAMED_URL", raw: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Legacy ${name} must be a valid http(s) URL.`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Legacy ${name} must use http:// or https://.`);
+  }
+  return parsed;
+}
+
+/** Display a legacy URL safely from its canonical parsed form, never echoing non-http(s) or unparsed strings. */
+function safeLegacyDisplay(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "[invalid URL]";
+    return displayUrl(parsed.href);
+  } catch {
+    return "[invalid URL]";
+  }
+}
+
 /**
  * What the TREE_URL pair did where the Skill URL setting is blank, or undefined when it had no
  * part (#385). A project can set the pair there, so the result and the server log say so.
@@ -87,9 +112,9 @@ export function sourceNote(env: SourceEnvironment = process.env): string | undef
   const named = configuredValue(env.TREE_NAMED_URL);
   if (!generic && !named) return undefined;
   if (generic && named) {
-    const [map, skills] = [displayUrl(generic), displayUrl(named)];
+    const [map, skills] = [safeLegacyDisplay(generic), safeLegacyDisplay(named)];
     return "TREE_URL and TREE_NAMED_URL in the environment chose this source, because the Skill URL setting is blank. " +
-      (generic === named ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
+      (map === skills ? `Both name ${skills}.` : `Skills are read from ${skills} (TREE_NAMED_URL), the generic map from ${map} (TREE_URL).`);
   }
   const [set, missing] = generic ? ["TREE_URL", "TREE_NAMED_URL"] : ["TREE_NAMED_URL", "TREE_URL"];
   return `${set} is set without ${missing}, so it was ignored and the default source is used.`;
@@ -146,16 +171,20 @@ export function resolveSkillSource(
         "Legacy TREE_URL and TREE_NAMED_URL must be configured together. Prefer one SKILL_SOURCE root URL.",
       );
     }
+    const parsedGeneric = parseLegacyHttpUrl("TREE_URL", legacyGeneric);
+    const parsedNamed = parseLegacyHttpUrl("TREE_NAMED_URL", legacyNamed);
+    const shownNamed = displayUrl(parsedNamed.href);
+    const shownGeneric = displayUrl(parsedGeneric.href);
     return {
       source: new HttpGaiaRegistrySource({
-        genericUrl: legacyGeneric,
-        namedUrl: legacyNamed,
+        genericUrl: parsedGeneric.href,
+        namedUrl: parsedNamed.href,
         legacy: true,
         ...(options.fetchFn ? { fetchFn: options.fetchFn } : {}),
       }),
       kind: "tree",
-      sourceUrl: displayUrl(legacyNamed),
-      ...(legacyGeneric === legacyNamed ? {} : { genericUrl: displayUrl(legacyGeneric) }),
+      sourceUrl: shownNamed,
+      ...(shownGeneric === shownNamed ? {} : { genericUrl: shownGeneric }),
       legacy: true,
     };
   }

@@ -66,9 +66,43 @@ describe("the zero cut each program's summon server reads", () => {
     }
   });
 
-  it("Codex passes on only the variables it is told to, and the setting is not one", () => {
-    expect(declared(".codex.mcp.json").env_vars).not.toContain(ZERO_CUT_SETTING_ENV);
-    expect(declared(".codex.mcp.json").env).toBeUndefined();
+  it("Codex passes on only the variables it is told to, and merging mcp.json's placeholder never breaks it (#374, #377)", () => {
+    const codex = declared(".codex.mcp.json");
+    const portableEnv = declared("mcp.json").env as Env;
+    expect(codex.env_vars).not.toContain(ZERO_CUT_SETTING_ENV);
+    expect(codex.env).toBeUndefined();
+    // Codex merges mcp.json's unexpanded env with .codex.mcp.json's env_vars (probed 0.179.0).
+    for (const held of environments) {
+      const forwarded = Object.fromEntries(
+        Object.entries(held).filter(([key]) => (codex.env_vars as string[]).includes(key)),
+      );
+      expect(zeroCutFromEnv({ ...forwarded, ...portableEnv }), JSON.stringify(held)).toBe(
+        held.SKILL_HEAVEN_ZERO_CUTS === "all" ? "all" : "temporary",
+      );
+    }
+  });
+
+  it("Hermes expands ${SKILL_HEAVEN_ZERO_CUTS} in mcp.json so SKILL_HEAVEN_ZERO_CUTS=all is enforced (#377)", () => {
+    const portableEnv = declared("mcp.json").env as Env;
+    expect(portableEnv[ZERO_CUT_SETTING_ENV]).toBe("${SKILL_HEAVEN_ZERO_CUTS}");
+    // Hermes starts the MCP server with only mcp.json's env (no ambient user env),
+    // expanding ${SKILL_HEAVEN_ZERO_CUTS} when set and leaving "" or the placeholder otherwise.
+    for (const held of environments) {
+      for (const whenUnset of ["", "${SKILL_HEAVEN_ZERO_CUTS}"]) {
+        const expanded = Object.fromEntries(
+          Object.entries(portableEnv).map(([key, value]) => [
+            key,
+            value.replace(
+              "${SKILL_HEAVEN_ZERO_CUTS}",
+              held.SKILL_HEAVEN_ZERO_CUTS !== undefined ? held.SKILL_HEAVEN_ZERO_CUTS : whenUnset,
+            ),
+          ]),
+        );
+        expect(zeroCutFromEnv(expanded), `${JSON.stringify(held)} unset=${whenUnset}`).toBe(
+          held.SKILL_HEAVEN_ZERO_CUTS === "all" ? "all" : "temporary",
+        );
+      }
+    }
   });
 });
 
