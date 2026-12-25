@@ -5,6 +5,7 @@
 // session.
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,6 +43,7 @@ if (name === "codex" && argv[0] === "app-server") {
       process.stdout.write(JSON.stringify({ id: 2, result: { data: [{ skills: [] }] } }) + "\\n");
     }
   });
+  process.stdin.on("end", () => process.exit(0));
 } else if (name === "grok" && argv[0] === "inspect") {
   process.stdout.write(JSON.stringify({ skills: [], plugins: [] }));
 } else {
@@ -127,9 +129,30 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), "door-launch-"));
   writeStubs();
 });
-afterAll(() => {
-  rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-});
+// #424: Windows holds directory handles briefly after child processes exit, and
+// `root` accumulates ~42 sandboxes including deep (>260-char) trees. Synchronous
+// `rmSync(..., { maxRetries: 20, retryDelay: 100 })` can linearly back off up to
+// 21 s per entry while blocking the event loop past Vitest's 10 s default
+// hookTimeout, and does not retry EBUSY on Windows Node 22.24.0. Retry
+// asynchronously within a bounded deadline so transient teardown lag succeeds
+// while a genuinely leaked handle still fails with the real filesystem error.
+afterAll(async () => {
+  if (!root) return;
+  const deadline = Date.now() + 20_000;
+  let lastError: unknown;
+  while (true) {
+    try {
+      // maxRetries: 0 so each attempt fails fast on a locked entry and the outer
+      // deadline loop owns all backoff without overshooting the hook timeout.
+      await rm(root, { recursive: true, force: true, maxRetries: 0 });
+      return;
+    } catch (error) {
+      lastError = error;
+      if (Date.now() >= deadline) throw lastError;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+}, 60_000);
 
 describe("door launch against a stub harness", () => {
   it.each(DOORS)("%s-zero finds the harness on PATH and delivers hostile arguments unchanged", (door) => {
