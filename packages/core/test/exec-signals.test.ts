@@ -230,8 +230,45 @@ syncBuiltinESMExports();
     expect(r.stdout.length).toBeGreaterThan(3_000_000);
   }, 30_000);
 
+  it("exits 141 when piped stdout closes early (EPIPE)", async () => {
+    const { child, done } = start(["-p", "x"], { STUB_BIG: "1" });
+    child.stdout.once("data", () => child.stdout.destroy());
+    const r = await done;
+    expect(r.code).toBe(141);
+  }, 30_000);
+
+  it("exits non-zero and reports error when stdout fails with a non-EPIPE write error", async () => {
+    const hook = join(root, "stdout-err-hook.mjs");
+    writeFileSync(
+      hook,
+      `if (process.argv[1]?.endsWith("cli.ts") || process.argv[1]?.endsWith("skill-zero.mjs")) {
+  const realWrite = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    const cb = typeof rest[rest.length - 1] === "function" ? rest[rest.length - 1] : undefined;
+    if (chunk === "" && cb) {
+      const err = Object.assign(new Error("no space left on device"), { code: "ENOSPC" });
+      queueMicrotask(() => cb(err));
+      return false;
+    }
+    return realWrite(chunk, ...rest);
+  };
+}
+`,
+    );
+    const r = await start(["-p", "x"], { STUB_QUICK: "1", NODE_OPTIONS: `--import ${hook}` }).done;
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("stdout write failed");
+  }, 30_000);
+
   it("refuses an invalid --endpoint-regex before the harness runs", async () => {
     const r = await start([...recordArgs(), "--endpoint-regex", "("], { STUB_QUICK: "1" }).done;
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("--endpoint-regex: Invalid regular expression");
+    expect(existsSync(join(root, "ready"))).toBe(false);
+  }, 30_000);
+
+  it("refuses unsupported backreferences in --endpoint-regex before the harness runs", async () => {
+    const r = await start([...recordArgs(), "--endpoint-regex", "(a)\\1"], { STUB_QUICK: "1" }).done;
     expect(r.code).toBe(2);
     expect(r.stderr).toContain("--endpoint-regex: Invalid regular expression");
     expect(existsSync(join(root, "ready"))).toBe(false);

@@ -16,6 +16,7 @@ import { compile, DEFAULT_CLAUDE_MECHANISM, HARNESSES, LEVEL_ALIASES, MECHANISMS
 import { execSteps, harnessVersion } from "./exec.js";
 import { runSteps, runStepsSync, type Steps } from "./signals.js";
 import { assembleRecord, type RecordOpts } from "./record.js";
+import { compileSafeRegex } from "./safe-regex.js";
 import { resolveSkill, type ResolvedSkill } from "./skills.js";
 import { contentSha256 } from "./vendor/census-pure.js";
 import { applyAdvisory, claudeHaikuRunner, stampTranscript, validateUltraStamp } from "./ultra-stamp/index.js";
@@ -246,9 +247,10 @@ export function parseArgs(argv: string[]): CliArgs {
     if (prompt === undefined) throw new Error("--record is headless-only: -p <text> is required");
     if (!benchmarkId || !task) throw new Error("--record requires --benchmark-id and --task");
     if (endpointRegex !== undefined) {
-      // Checked here because it is used only after the run, which would then be lost.
+      // Validate with the linear-time matcher before the run so an invalid or
+      // unsupported pattern fails immediately instead of losing a completed run.
       try {
-        new RegExp(endpointRegex);
+        compileSafeRegex(endpointRegex);
       } catch (error) {
         throw new Error(`--endpoint-regex: ${(error as Error).message}`);
       }
@@ -534,9 +536,36 @@ export async function mainAsync(argv: string[]): Promise<number> {
 
 const isMain = process.argv[1]?.endsWith("cli.ts") || process.argv[1]?.endsWith("skill-zero.mjs");
 if (isMain) {
+  let stdoutError: NodeJS.ErrnoException | undefined;
+  process.stdout.on("error", (err: NodeJS.ErrnoException) => {
+    stdoutError ??= err;
+  });
+
+  const finishWithStdoutError = (code: number, err: NodeJS.ErrnoException): never => {
+    if (err.code === "EPIPE") {
+      process.exit(code !== 0 ? code : 141);
+    }
+    console.error(`skill-zero: stdout write failed: ${err.message}`);
+    process.exit(code !== 0 ? code : 1);
+  };
+
   mainAsync(process.argv.slice(2)).then((code) => {
+    if (stdoutError) finishWithStdoutError(code, stdoutError);
+    if (process.stdout.destroyed || process.stdout.writableEnded) {
+      if (code === 0) console.error("skill-zero: stdout closed before output could be delivered");
+      process.exit(code !== 0 ? code : 1);
+      return;
+    }
     // Exiting at once would drop what a slow reader of piped stdout has not taken yet.
-    process.stdout.write("", () => process.exit(code));
+    process.stdout.once("error", (err: NodeJS.ErrnoException) => finishWithStdoutError(code, err));
+    process.stdout.write("", (err) => {
+      if (err) {
+        finishWithStdoutError(code, err as NodeJS.ErrnoException);
+        return;
+      }
+      if (stdoutError) finishWithStdoutError(code, stdoutError);
+      process.exit(code);
+    });
   }, (e: unknown) => {
     console.error(`skill-zero: ${(e as Error).message}`);
     process.exit(2);
