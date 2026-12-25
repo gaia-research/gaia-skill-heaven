@@ -263,7 +263,9 @@ came from starting Grok without the launcher, so that is Grok's own.
 - A `CLAUDE_CODE_SESSION_ID` that Grok inherits, from a shell of a Claude Code conversation, reaches the
   plugin's server too (1.0.116, stand-in model), and the engine would take over that conversation's session.
   So the launcher does not pass it on to Grok. Without the launcher it still gets there: Grok reads
-  `.mcp.json`, as Claude Code does, and ignores `mcpServers` in a `.grok-plugin/plugin.json`.
+  `.mcp.json`, as Claude Code does, and ignores `mcpServers` in a `.grok-plugin/plugin.json`. The server
+  therefore does not use the id when the client's name starts with `grok-` (Grok says
+  `grok-shell-skill-summon`).
 - `SKILL_SUMMON_SESSION` set by the launcher does reach both the server and the script. It was not
   used: `/new` starts a second summon server while the first still runs, and both would write one folder.
 - Observed in the record: a refused call and an engine error end as `failed`; a call cancelled while it

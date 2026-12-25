@@ -18346,6 +18346,7 @@ function readHarnessSessionId(env = process.env) {
   }
   return void 0;
 }
+var harnessSessionIdFor = (given) => given === void 0 ? readHarnessSessionId() : given ?? void 0;
 var INDEXED_SESSION_RETENTION_HOURS = 7 * 24;
 async function sessionRootKey(root) {
   try {
@@ -18418,7 +18419,7 @@ var SummonSession = class _SummonSession {
   }
   static async createAt(root, id, opts = {}) {
     const tempRoot = opts.tempRoot ?? tmpdir();
-    const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
+    const harnessSessionId = harnessSessionIdFor(opts.harnessSessionId);
     const manifest = {
       id,
       ...harnessSessionId === void 0 ? {} : { harnessSessionId },
@@ -18712,7 +18713,7 @@ var SummonSession = class _SummonSession {
 };
 async function openSession(opts = {}) {
   const tempRoot = opts.tempRoot ?? tmpdir();
-  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
+  const harnessSessionId = harnessSessionIdFor(opts.harnessSessionId);
   const root = await mkdtemp(path3.join(tempRoot, SESSION_DIR_PREFIX)).catch((error2) => {
     if (error2.code !== "ENOENT") throw error2;
     throw new Error(`The temp folder ${tempRoot} is not there, so no session can be started. Make that folder again, then call again.`);
@@ -18720,7 +18721,7 @@ async function openSession(opts = {}) {
   opts.onFolder?.(root);
   try {
     return await SummonSession.createAt(root, opts.id ?? randomUUID2(), {
-      harnessSessionId,
+      harnessSessionId: harnessSessionId ?? null,
       tempRoot
     });
   } catch (error2) {
@@ -18910,7 +18911,7 @@ async function lostNamedSession(tempRoot = tmpdir()) {
 }
 async function resolveSession(opts = {}) {
   const tempRoot = opts.tempRoot ?? tmpdir();
-  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
+  const harnessSessionId = harnessSessionIdFor(opts.harnessSessionId);
   const existingRoot = opts.ignoreNamed ? void 0 : process.env.SKILL_SUMMON_SESSION;
   if (existingRoot) {
     if (!isDisposableSessionRoot(existingRoot, tempRoot)) {
@@ -18940,7 +18941,7 @@ async function resolveSession(opts = {}) {
         };
       }
       return {
-        session: await openSession({ ...opts, harnessSessionId, tempRoot }),
+        session: await openSession({ ...opts, harnessSessionId: harnessSessionId ?? null, tempRoot }),
         created: true
       };
     }
@@ -18964,7 +18965,7 @@ async function resolveSession(opts = {}) {
     }
   }
   return {
-    session: await openSession({ ...opts, harnessSessionId, tempRoot }),
+    session: await openSession({ ...opts, harnessSessionId: harnessSessionId ?? null, tempRoot }),
     created: true
   };
 }
@@ -35534,12 +35535,13 @@ function createSkillSummonMcpServer({
     const onFolder = (root) => {
       isGone = watchFolder(root);
     };
+    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-") ? null : void 0;
     if (losses.some((loss) => loss.what === "folder")) {
-      const session2 = await openSession({ onFolder }).finally(() => isGone?.());
+      const session2 = await openSession({ onFolder, harnessSessionId }).finally(() => isGone?.());
       return { session: session2, created: true, isGone };
     }
     const reason = await lostNamedSession();
-    const { session } = await resolveSession({ onFolder, ignoreNamed: reason !== void 0 }).finally(() => isGone?.());
+    const { session } = await resolveSession({ onFolder, harnessSessionId, ignoreNamed: reason !== void 0 }).finally(() => isGone?.());
     if (reason !== void 0) lose({ what: "named", where: reason, campaign: false });
     return { session, created: isGone !== void 0, isGone: isGone ?? watchFolder(session.root) };
   }

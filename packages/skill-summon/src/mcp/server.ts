@@ -340,13 +340,17 @@ export function createSkillSummonMcpServer({
     const onFolder = (root: string) => {
       isGone = watchFolder(root);
     };
+    // Grok passes on the id of the Claude Code conversation from whose shell it was started, and reads the server from
+    // the same `.mcp.json` as Claude Code, so only the name tells them apart. It is known since `initialize`, and no
+    // session is looked for before the first call that needs one.
+    const harnessSessionId = server.server.getClientVersion()?.name.startsWith("grok-") ? null : undefined;
     // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
     if (losses.some((loss) => loss.what === "folder")) {
-      const session = await openSession({ onFolder }).finally(() => isGone?.());
+      const session = await openSession({ onFolder, harnessSessionId }).finally(() => isGone?.());
       return { session, created: true, isGone: isGone! };
     }
     const reason = await lostNamedSession();
-    const { session } = await resolveSession({ onFolder, ignoreNamed: reason !== undefined }).finally(() => isGone?.());
+    const { session } = await resolveSession({ onFolder, harnessSessionId, ignoreNamed: reason !== undefined }).finally(() => isGone?.());
     if (reason !== undefined) lose({ what: "named", where: reason, campaign: false });
     return { session, created: isGone !== undefined, isGone: isGone ?? watchFolder(session.root) };
   }

@@ -74,6 +74,9 @@ export function readHarnessSessionId(
   return undefined;
 }
 
+const harnessSessionIdFor = (given: string | null | undefined): string | undefined =>
+  given === undefined ? readHarnessSessionId() : (given ?? undefined);
+
 /** What the ranker knew about this skill when it chose it (SPEC §5.2). */
 export type RetrievalDisclosure = {
   score: number;
@@ -163,7 +166,8 @@ export type SessionManifest = {
 
 export type OpenSessionOptions = {
   id?: string | undefined;
-  harnessSessionId?: string | undefined;
+  /** Left out: the one in the environment. `null`: none, whatever the environment holds. */
+  harnessSessionId?: string | null | undefined;
   tempRoot?: string | undefined;
 };
 
@@ -344,10 +348,10 @@ export class SummonSession {
   static async createAt(
     root: string,
     id: string,
-    opts: { harnessSessionId?: string | undefined; tempRoot?: string | undefined } = {},
+    opts: { harnessSessionId?: string | null | undefined; tempRoot?: string | undefined } = {},
   ): Promise<SummonSession> {
     const tempRoot = opts.tempRoot ?? tmpdir();
-    const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
+    const harnessSessionId = harnessSessionIdFor(opts.harnessSessionId);
     const manifest: SessionManifest = {
       id,
       ...(harnessSessionId === undefined ? {} : { harnessSessionId }),
@@ -692,7 +696,7 @@ export async function openSession(
   opts: OpenSessionOptions & NewFolder = {},
 ): Promise<SummonSession> {
   const tempRoot = opts.tempRoot ?? tmpdir();
-  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
+  const harnessSessionId = harnessSessionIdFor(opts.harnessSessionId);
   const root = await mkdtemp(path.join(tempRoot, SESSION_DIR_PREFIX)).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") throw error;
     throw new Error(`The temp folder ${tempRoot} is not there, so no session can be started. Make that folder again, then call again.`);
@@ -700,7 +704,7 @@ export async function openSession(
   opts.onFolder?.(root);
   try {
     return await SummonSession.createAt(root, opts.id ?? randomUUID(), {
-      harnessSessionId,
+      harnessSessionId: harnessSessionId ?? null,
       tempRoot,
     });
   } catch (error) {
@@ -1012,7 +1016,7 @@ export async function resolveSession(
   opts: OpenSessionOptions & NewFolder & { /** Neither use the session in SKILL_SUMMON_SESSION nor find it again another way. */ ignoreNamed?: boolean } = {},
 ): Promise<ResolveSessionResult> {
   const tempRoot = opts.tempRoot ?? tmpdir();
-  const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
+  const harnessSessionId = harnessSessionIdFor(opts.harnessSessionId);
   const existingRoot = opts.ignoreNamed ? undefined : process.env.SKILL_SUMMON_SESSION;
   if (existingRoot) {
     if (!isDisposableSessionRoot(existingRoot, tempRoot)) {
@@ -1050,7 +1054,7 @@ export async function resolveSession(
       // Contender or crash-left claim ("busy") or concurrently invalidated/deleted:
       // skip this root and create a fresh root without waiting or scanning.
       return {
-        session: await openSession({ ...opts, harnessSessionId, tempRoot }),
+        session: await openSession({ ...opts, harnessSessionId: harnessSessionId ?? null, tempRoot }),
         created: true,
       };
     }
@@ -1076,7 +1080,7 @@ export async function resolveSession(
   }
 
   return {
-    session: await openSession({ ...opts, harnessSessionId, tempRoot }),
+    session: await openSession({ ...opts, harnessSessionId: harnessSessionId ?? null, tempRoot }),
     created: true,
   };
 }
