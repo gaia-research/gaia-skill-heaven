@@ -12,8 +12,10 @@ import type { TrustFields } from "../domain/types.js";
 import {
   findSession,
   listSessions,
+  namedSession,
   reapSessions,
   resolveSession,
+  type SummonSession,
 } from "../summon/session.js";
 import { summon } from "../summon/summon.js";
 import { displayTrustFields } from "../trust.js";
@@ -84,8 +86,7 @@ async function runSummon(args: ParsedArgs): Promise<void> {
     throw new UsageError(`summon requires a query.\n\n${USAGE}`);
   }
   const service = createConfiguredService();
-  const { session, created } = await resolveSession();
-  noteIfCreated(created, session.root);
+  const session = await sessionToUse();
 
   const outcome = await summon(service, session, {
     query: args.query,
@@ -181,8 +182,7 @@ async function runSummon(args: ParsedArgs): Promise<void> {
 }
 
 async function runList(args: ParsedArgs): Promise<void> {
-  const { session, created } = await resolveSession();
-  noteIfCreated(created, session.root);
+  const session = (await namedSession()) ?? (await sessionToUse());
 
   if (args.json) {
     writeJson({ sessionRoot: session.root, skills: session.skills });
@@ -236,8 +236,7 @@ async function runAttach(args: ParsedArgs): Promise<void> {
 }
 
 async function runPath(args: ParsedArgs): Promise<void> {
-  const { session, created } = await resolveSession();
-  noteIfCreated(created, session.root);
+  const session = await sessionToUse();
 
   if (args.json) {
     writeJson({ sessionRoot: session.root });
@@ -257,8 +256,13 @@ async function runClose(args: ParsedArgs): Promise<void> {
     return;
   }
 
-  const { session } = await resolveSession();
-  await session.close();
+  // Only ever the named one. When it cannot be closed, nothing is.
+  try {
+    await (await namedSession())?.close({ unlessInUse: true });
+  } catch (error) {
+    if (args.json) writeJson({ closed: false, sessionRoot: existingRoot, reason: error instanceof Error ? error.message : String(error) });
+    throw error;
+  }
 
   if (args.json) {
     writeJson({ closed: true, sessionRoot: existingRoot });
@@ -288,11 +292,23 @@ async function runGc(args: ParsedArgs): Promise<void> {
   );
 }
 
-function noteIfCreated(created: boolean, root: string): void {
-  if (!created) return;
-  process.stderr.write(
-    `skill-summon: no active session; created one.\nskill-summon: reuse it across commands with: export SKILL_SUMMON_SESSION=${root}\n`,
-  );
+/** The named session. When there is none, or it cannot be used, another one, and stderr says which. */
+async function sessionToUse(): Promise<SummonSession> {
+  let problem: string | undefined;
+  try {
+    const named = await namedSession();
+    if (named) return named;
+  } catch (error) {
+    problem = error instanceof Error ? error.message : String(error);
+  }
+  const { session, created } = await resolveSession({ ignoreNamed: true });
+  if (problem !== undefined || created) {
+    process.stderr.write(
+      `skill-summon: ${problem === undefined ? "no active session; created one." : `${problem}\nskill-summon: using ${session.root} instead.`}\n` +
+        `skill-summon: reuse it across commands with: export SKILL_SUMMON_SESSION=${session.root}\n`,
+    );
+  }
+  return session;
 }
 
 function printSkillLine(

@@ -298,7 +298,11 @@ export function createSkillSummonMcpServer({
 
   let sessionPromise: Promise<SummonSession> | undefined;
   function getSession(): Promise<SummonSession> {
-    sessionPromise ??= resolveSession().then(({ session }) => session);
+    // Calls at the same time share one attempt. A failed one is forgotten, so that the next call tries again (#409).
+    sessionPromise ??= resolveSession().then(({ session }) => session, (error: unknown) => {
+      sessionPromise = undefined;
+      throw error;
+    });
     return sessionPromise;
   }
 

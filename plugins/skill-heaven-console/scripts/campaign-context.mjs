@@ -919,6 +919,19 @@ function isZombie(pid) {
     return false;
   }
 }
+function startedThisProcess(pid) {
+  let parent = process.ppid;
+  for (let step = 0; step < 100 && parent > 1; step += 1) {
+    if (parent === pid) return true;
+    try {
+      if (process.platform !== "linux" || readlinkSync("/proc/self") !== String(process.pid)) return false;
+      parent = Number(/\nPPid:\s+(\d+)\n/u.exec(readFileSync(`/proc/${parent}/status`, "utf8"))?.[1] ?? 0);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
 
 // packages/skill-summon/src/summon/session.ts
 var SESSION_DIR_PREFIX = "skill-summon-session-";
@@ -1049,14 +1062,11 @@ var SummonSession = class _SummonSession {
       }
     }
     await assertConfinedPath(this.root, ultraDir(this.root), "Campaign directory");
-    const previousManifest = this.#manifest;
-    const nextManifest = {
-      ...previousManifest,
+    await this.#changeManifest((current) => ({
+      ...current,
       pid: process.pid,
       ownerGeneration: randomUUID2()
-    };
-    await this.#writeManifest(nextManifest);
-    this.#manifest = nextManifest;
+    }));
     await clearPauseBoundary(this.root).catch(() => {
     });
   }
@@ -1095,25 +1105,24 @@ var SummonSession = class _SummonSession {
       ...opts.viaSuite === void 0 ? {} : { viaSuite: opts.viaSuite },
       materializedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
-    const run = this.#manifestWriteQueue.catch(() => {
-    }).then(async () => {
-      const nextManifest = {
-        ...this.#manifest,
-        skills: [...this.#manifest.skills, record]
-      };
-      await this.#writeManifestSnapshot(nextManifest);
-      this.#manifest = nextManifest;
-    });
-    this.#manifestWriteQueue = run;
-    return run;
+    return this.#changeManifest((current) => ({ ...current, skills: [...current.skills, record] }));
   }
-  async close() {
+  /** With `unlessInUse`, a session is left alone while the program that owns it runs, unless that one started us. */
+  async close({ unlessInUse = false } = {}) {
     const harnessSessionId = this.#manifest.harnessSessionId;
     const tempRoot = this.#tempRoot ?? tmpdir();
     const claimAttempt = await acquireSessionClaim(this.root, tempRoot, "close");
     if (claimAttempt.status === "acquired") {
       try {
         await assertDisposableSessionRoot(this.root, tempRoot);
+        if (unlessInUse) {
+          const { pid } = await readSavedManifest(this.root) ?? this.#manifest;
+          if (isProcessLive(pid) && !startedThisProcess(pid)) {
+            throw new Error(
+              `the session was not closed, because process ${pid} is still using it: ${this.root}. Close it when that program has ended, or leave it: old sessions are removed automatically.`
+            );
+          }
+        }
         await quarantineAndRemoveSessionRoot(this.root);
       } catch (error) {
         if (!isConcurrentRemovalErrorOrCause(error)) {
@@ -1134,6 +1143,69 @@ var SummonSession = class _SummonSession {
         this.root
       ).catch(() => {
       });
+    }
+  }
+  /**
+   * Change the manifest as it is on disk: another process can share this session, and have added its own
+   * records or taken the session over since this one read it.
+   */
+  async #changeManifest(change) {
+    const run = this.#manifestWriteQueue.catch(() => {
+    }).then(() => this.#withManifestLock(async () => {
+      const saved = await readSavedManifest(this.root);
+      const nextManifest = change(saved?.id === this.id ? saved : this.#manifest);
+      await this.#writeManifestSnapshot(nextManifest);
+      this.#manifest = nextManifest;
+    }));
+    this.#manifestWriteQueue = run;
+    return run;
+  }
+  /**
+   * One process at a time changes the manifest. It takes milliseconds, so a lock that stays is from a
+   * process that was stopped. A record without the lock is better than none, so the wait has an end.
+   */
+  async #withManifestLock(run) {
+    await assertDisposableSessionRoot(this.root, this.#tempRoot);
+    await assertConfinedPath(this.root, this.#manifestPath, "Session manifest");
+    const lock = path3.join(this.root, `.${MANIFEST_FILE}.lock`);
+    const token = randomUUID2();
+    const start = Date.now();
+    let mine = false;
+    while (!mine && Date.now() - start < 3e3) {
+      try {
+        const handle = await open3(lock, "wx", 384);
+        try {
+          await handle.writeFile(token);
+        } catch (error) {
+          await rm3(lock, { force: true }).catch(() => {
+          });
+          throw error;
+        } finally {
+          await handle.close();
+        }
+        mine = true;
+      } catch (error) {
+        const code = error.code ?? "";
+        if (!["EEXIST", "EMFILE", "ENFILE"].includes(code) && !(process.platform === "win32" && BUSY.has(code))) break;
+        if (await isOldLock(lock)) {
+          const aside = `${lock}-${token}`;
+          await rename2(lock, aside).catch(() => {
+          });
+          if (await isOldLock(aside)) await rm3(aside, { recursive: true, force: true }).catch(() => {
+          });
+          else await rename2(aside, lock).catch(() => {
+          });
+        }
+        await new Promise((resolve2) => setTimeout(resolve2, 5 + Math.random() * 20));
+      }
+    }
+    try {
+      await run();
+    } finally {
+      if (mine && await readFile(lock, "utf8").catch(() => "") === token) {
+        await rm3(lock, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {
+        });
+      }
     }
   }
   async #writeManifest(manifest = this.#manifest, opts = {}) {
@@ -1573,6 +1645,29 @@ async function clearPauseBoundary(sessionRoot) {
   }
   await rm3(pausePath, { force: true });
 }
+async function isOldLock(lock) {
+  return lstat3(lock).then(({ mtimeMs }) => Math.abs(Date.now() - mtimeMs) > 1e4, () => false);
+}
+async function readSavedManifest(root) {
+  for (let attempt = 1; ; attempt += 1) {
+    let raw;
+    try {
+      raw = await readFile(path3.join(root, MANIFEST_FILE), "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") return void 0;
+      if (attempt >= 10) {
+        throw new Error(`Could not read the skill list of session ${root}, so it was not changed: ${errorMessage(error)}`, { cause: error });
+      }
+      await new Promise((resolve2) => setTimeout(resolve2, 10 * attempt));
+      continue;
+    }
+    try {
+      return parseSessionManifest(JSON.parse(raw));
+    } catch {
+      return void 0;
+    }
+  }
+}
 function parseSessionManifest(raw) {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return void 0;
@@ -1600,6 +1695,17 @@ function hasProvenDeadPid(pid) {
     return isZombie(pid);
   } catch (error) {
     return error.code === "ESRCH";
+  }
+}
+function isProcessLive(pid) {
+  if (!isValidPid(pid)) return false;
+  try {
+    process.kill(pid, 0);
+    return !isZombie(pid);
+  } catch (error) {
+    const code = error.code;
+    if (code === "ESRCH") return false;
+    return true;
   }
 }
 function isConcurrentRemoval(error) {

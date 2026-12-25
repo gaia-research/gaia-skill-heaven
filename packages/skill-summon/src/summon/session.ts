@@ -19,7 +19,7 @@ import { UltraStates } from "skill-zero";
 import type { ArborSubjectReport, InstallabilityAssessment } from "skill-zero";
 
 import { loadUltra, ULTRA_DIR as CAMPAIGN_DIR_NAME, ultraDir } from "../ultra/store.js";
-import { replaceFile } from "./replace-file.js";
+import { BUSY, replaceFile } from "./replace-file.js";
 import type { SkillInvocation, TrustFields } from "../domain/types.js";
 import {
   acquireRootLocalClaimForRealRoot,
@@ -36,7 +36,7 @@ import {
   type CampaignStoreClaimBorrow,
   type SessionClaimPurpose,
 } from "./session-ownership.js";
-import { isZombie } from "./zombie.js";
+import { isZombie, startedThisProcess } from "./zombie.js";
 
 export { assertConfinedPath };
 
@@ -453,14 +453,11 @@ export class SummonSession {
 
     await assertConfinedPath(this.root, ultraDir(this.root), "Campaign directory");
 
-    const previousManifest = this.#manifest;
-    const nextManifest: SessionManifest = {
-      ...previousManifest,
+    await this.#changeManifest((current) => ({
+      ...current,
       pid: process.pid,
       ownerGeneration: randomUUID(),
-    };
-    await this.#writeManifest(nextManifest);
-    this.#manifest = nextManifest;
+    }));
 
     // Single authoritative atomic commit point above: `ownerGeneration` on
     // `session.json` invalidates any prior or forged `pause.json` marker even
@@ -518,27 +515,27 @@ export class SummonSession {
       ...(opts.viaSuite === undefined ? {} : { viaSuite: opts.viaSuite }),
       materializedAt: new Date().toISOString(),
     };
-    const run = this.#manifestWriteQueue
-      .catch(() => {})
-      .then(async () => {
-        const nextManifest: SessionManifest = {
-          ...this.#manifest,
-          skills: [...this.#manifest.skills, record],
-        };
-        await this.#writeManifestSnapshot(nextManifest);
-        this.#manifest = nextManifest;
-      });
-    this.#manifestWriteQueue = run;
-    return run;
+    return this.#changeManifest((current) => ({ ...current, skills: [...current.skills, record] }));
   }
 
-  async close(): Promise<void> {
+  /** With `unlessInUse`, a session is left alone while the program that owns it runs, unless that one started us. */
+  async close({ unlessInUse = false } = {}): Promise<void> {
     const harnessSessionId = this.#manifest.harnessSessionId;
     const tempRoot = this.#tempRoot ?? tmpdir();
     const claimAttempt = await acquireSessionClaim(this.root, tempRoot, "close");
     if (claimAttempt.status === "acquired") {
       try {
         await assertDisposableSessionRoot(this.root, tempRoot);
+        if (unlessInUse) {
+          // As it is now: nobody can take the session over while this holds the claim.
+          const { pid } = (await readSavedManifest(this.root)) ?? this.#manifest;
+          if (isProcessLive(pid) && !startedThisProcess(pid)) {
+            throw new Error(
+              `the session was not closed, because process ${pid} is still using it: ${this.root}. ` +
+                "Close it when that program has ended, or leave it: old sessions are removed automatically.",
+            );
+          }
+        }
         await quarantineAndRemoveSessionRoot(this.root);
       } catch (error) {
         if (!isConcurrentRemovalErrorOrCause(error)) {
@@ -558,6 +555,70 @@ export class SummonSession {
         harnessSessionId,
         this.root,
       ).catch(() => {});
+    }
+  }
+
+  /**
+   * Change the manifest as it is on disk: another process can share this session, and have added its own
+   * records or taken the session over since this one read it.
+   */
+  async #changeManifest(change: (current: SessionManifest) => SessionManifest): Promise<void> {
+    const run = this.#manifestWriteQueue
+      .catch(() => {})
+      .then(() => this.#withManifestLock(async () => {
+        const saved = await readSavedManifest(this.root);
+        const nextManifest = change(saved?.id === this.id ? saved : this.#manifest);
+        await this.#writeManifestSnapshot(nextManifest);
+        this.#manifest = nextManifest;
+      }));
+    this.#manifestWriteQueue = run;
+    return run;
+  }
+
+  /**
+   * One process at a time changes the manifest. It takes milliseconds, so a lock that stays is from a
+   * process that was stopped. A record without the lock is better than none, so the wait has an end.
+   */
+  async #withManifestLock(run: () => Promise<void>): Promise<void> {
+    await assertDisposableSessionRoot(this.root, this.#tempRoot);
+    await assertConfinedPath(this.root, this.#manifestPath, "Session manifest");
+    const lock = path.join(this.root, `.${MANIFEST_FILE}.lock`);
+    const token = randomUUID();
+    const start = Date.now();
+    let mine = false;
+    while (!mine && Date.now() - start < 3_000) {
+      try {
+        const handle = await open(lock, "wx", 0o600);
+        try {
+          await handle.writeFile(token);
+        } catch (error) {
+          await rm(lock, { force: true }).catch(() => {});
+          throw error;
+        } finally {
+          await handle.close();
+        }
+        mine = true;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "";
+        // Windows says one of BUSY while the last one is being removed.
+        if (!["EEXIST", "EMFILE", "ENFILE"].includes(code) && !(process.platform === "win32" && BUSY.has(code))) break;
+        if (await isOldLock(lock)) {
+          // Another process can have replaced the old one just now. Then this moved the new one, which goes back.
+          const aside = `${lock}-${token}`;
+          await rename(lock, aside).catch(() => {});
+          if (await isOldLock(aside)) await rm(aside, { recursive: true, force: true }).catch(() => {});
+          else await rename(aside, lock).catch(() => {});
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5 + Math.random() * 20));
+      }
+    }
+    try {
+      await run();
+    } finally {
+      // Not one that another process made, after it took this one for old.
+      if (mine && (await readFile(lock, "utf8").catch(() => "")) === token) {
+        await rm(lock, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+      }
     }
   }
 
@@ -623,10 +684,16 @@ export async function openSession(
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
   const root = await mkdtemp(path.join(tempRoot, SESSION_DIR_PREFIX));
-  return SummonSession.createAt(root, opts.id ?? randomUUID(), {
-    harnessSessionId,
-    tempRoot,
-  });
+  try {
+    return await SummonSession.createAt(root, opts.id ?? randomUUID(), {
+      harnessSessionId,
+      tempRoot,
+    });
+  } catch (error) {
+    // Nobody has this folder yet, and each further try would leave another one.
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+    throw error;
+  }
 }
 
 /**
@@ -881,8 +948,30 @@ async function tryReattachWithClaim(
 }
 
 /**
- * Reuse the session root named by SKILL_SUMMON_SESSION if it is set, so
- * multiple skill-summon invocations in one shell share a session. Otherwise
+ * The session named by SKILL_SUMMON_SESSION, for a command: used as it is, whoever owns it, so that several
+ * commands share it also inside a harness (#412). Undefined when none is named; throws when it cannot be used.
+ */
+export async function namedSession(tempRoot: string = tmpdir()): Promise<SummonSession | undefined> {
+  const root = process.env.SKILL_SUMMON_SESSION;
+  if (!root) return undefined;
+  const refuse = (reason: string) => new Error(`the session in SKILL_SUMMON_SESSION cannot be used: ${reason}`);
+  if (!isDisposableSessionRoot(root, tempRoot)) throw refuse(`${root} is not a session folder in ${tempRoot}`);
+  try {
+    const rootStat = await lstat(root);
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error(`${root} is a link or a file, not a folder`);
+    if (!isCurrentProcessUid(rootStat.uid)) throw new Error(`${root} belongs to another user`);
+    const session = await SummonSession.loadAt(root, tempRoot);
+    await assertConfinedPath(root, ultraDir(root), "Campaign directory");
+    return session;
+  } catch (error) {
+    const gone = (error as NodeJS.ErrnoException).code === "ENOENT";
+    throw refuse(gone ? `${root} is not there` : errorMessage(error));
+  }
+}
+
+/**
+ * Reuse the session root named by SKILL_SUMMON_SESSION if it is set, so a
+ * server keeps to the session it was given, if it can take it over. Otherwise
  * open a fresh session; callers should surface `created` so the invoker
  * knows to export SKILL_SUMMON_SESSION to keep reusing it.
  *
@@ -891,11 +980,11 @@ async function tryReattachWithClaim(
  * refused rather than adopted — see isDisposableSessionRoot().
  */
 export async function resolveSession(
-  opts: OpenSessionOptions = {},
+  opts: OpenSessionOptions & { /** Look past SKILL_SUMMON_SESSION. */ ignoreNamed?: boolean } = {},
 ): Promise<ResolveSessionResult> {
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
-  const existingRoot = process.env.SKILL_SUMMON_SESSION;
+  const existingRoot = opts.ignoreNamed ? undefined : process.env.SKILL_SUMMON_SESSION;
   if (existingRoot) {
     if (!isDisposableSessionRoot(existingRoot, tempRoot)) {
       throw new Error(
@@ -1824,6 +1913,33 @@ function sessionTtlHours(): number {
     );
   }
   return value;
+}
+
+/** Seconds are plenty for a change of the manifest. One dated in the future is no newer than an old one. */
+async function isOldLock(lock: string): Promise<boolean> {
+  return lstat(lock).then(({ mtimeMs }) => Math.abs(Date.now() - mtimeMs) > 10_000, () => false);
+}
+
+/** The manifest on disk, or undefined when there is none or no usable one. A read that fails is tried again. */
+async function readSavedManifest(root: string): Promise<SessionManifest | undefined> {
+  for (let attempt = 1; ; attempt += 1) {
+    let raw: string;
+    try {
+      raw = await readFile(path.join(root, MANIFEST_FILE), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      if (attempt >= 10) {
+        throw new Error(`Could not read the skill list of session ${root}, so it was not changed: ${errorMessage(error)}`, { cause: error });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
+      continue;
+    }
+    try {
+      return parseSessionManifest(JSON.parse(raw) as unknown);
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 async function readManifestSafely(

@@ -24,3 +24,21 @@ export function isZombie(pid: number): boolean {
     return false;
   }
 }
+
+/**
+ * True when `pid` started this process, itself or through others, as far as that can be told: every
+ * system knows the direct parent, and Linux the ones above it (read under the same rule as in `isZombie`).
+ */
+export function startedThisProcess(pid: number): boolean {
+  let parent = process.ppid;
+  for (let step = 0; step < 100 && parent > 1; step += 1) {
+    if (parent === pid) return true;
+    try {
+      if (process.platform !== "linux" || readlinkSync("/proc/self") !== String(process.pid)) return false;
+      parent = Number(/\nPPid:\s+(\d+)\n/u.exec(readFileSync(`/proc/${parent}/status`, "utf8"))?.[1] ?? 0);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
