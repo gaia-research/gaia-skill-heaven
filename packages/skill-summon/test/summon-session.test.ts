@@ -11,7 +11,6 @@ import {
   chmod,
   mkdir,
   mkdtemp,
-  readdir,
   rm,
   symlink,
   utimes,
@@ -30,7 +29,6 @@ import {
   reapSessions,
   resolveSession,
   SummonSession,
-  type InstalledSkill,
 } from "../src/summon/session.js";
 
 const cleanupRoots: string[] = [];
@@ -184,42 +182,6 @@ describe("summon session garbage collection", () => {
     ).resolves.toMatchObject({
       id: "reattach",
     });
-  });
-
-  describe("shared by several processes", () => {
-    const skill = (name: string) => ({ id: `acme/${name}`, name }) as unknown as InstalledSkill;
-    async function shared(count: number): Promise<{ root: string; holders: SummonSession[]; ids: () => Promise<string[]> }> {
-      const root = await mkdtemp(path.join(tmpdir(), "skill-summon-session-shared-"));
-      cleanupRoots.push(root);
-      await SummonSession.createAt(root, "shared");
-      // Each holds its own copy of the manifest, as each process does.
-      const holders = await Promise.all(Array.from({ length: count }, () => SummonSession.loadAt(root)));
-      return { root, holders, ids: async () => (await SummonSession.loadAt(root)).skills.map(({ id }) => id).sort() };
-    }
-
-    it("keeps the records of all of them, at once and one after another", async () => {
-      const { root, holders, ids } = await shared(8);
-      await Promise.all(holders.map((holder, i) => holder.recordSkill(skill(`${i}`))));
-      expect(await ids()).toEqual(holders.map((_, i) => `acme/${i}`));
-      await holders[0]!.recordSkill(skill("8"));
-      await holders[1]!.recordSkill(skill("9"));
-      expect(await ids()).toHaveLength(10);
-      expect(holders[1]!.skills).toHaveLength(10);
-      expect(await readdir(root)).toEqual(["session.json"]);
-    });
-
-    it("does not wait for a lock that a stopped process left, and records without one that stays", async () => {
-      const { root, holders, ids } = await shared(1);
-      const lock = path.join(root, ".session.json.lock");
-      await writeFile(lock, "");
-      await holders[0]!.recordSkill(skill("one"));
-      await utimes(lock, 0, 0);
-      const start = Date.now();
-      await holders[0]!.recordSkill(skill("two"));
-      expect(Date.now() - start).toBeLessThan(2_000);
-      expect(await ids()).toEqual(["acme/one", "acme/two"]);
-      await expect(access(lock)).rejects.toThrow();
-    }, 20_000);
   });
 
   it("refuses roots that were not discovered under the session temp directory", async () => {

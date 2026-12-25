@@ -453,14 +453,11 @@ export class SummonSession {
 
     await assertConfinedPath(this.root, ultraDir(this.root), "Campaign directory");
 
-    const previousManifest = this.#manifest;
-    const nextManifest: SessionManifest = {
-      ...previousManifest,
+    await this.#changeManifest((current) => ({
+      ...current,
       pid: process.pid,
       ownerGeneration: randomUUID(),
-    };
-    await this.#writeManifest(nextManifest);
-    this.#manifest = nextManifest;
+    }));
 
     // Single authoritative atomic commit point above: `ownerGeneration` on
     // `session.json` invalidates any prior or forged `pause.json` marker even
@@ -518,18 +515,7 @@ export class SummonSession {
       ...(opts.viaSuite === undefined ? {} : { viaSuite: opts.viaSuite }),
       materializedAt: new Date().toISOString(),
     };
-    const run = this.#manifestWriteQueue
-      .catch(() => {})
-      .then(() => this.#withManifestLock(async () => {
-        // Another process can share this session, and have added its own records since.
-        const saved = await readManifestSafely(this.root);
-        const current = saved?.id === this.id ? saved : this.#manifest;
-        const nextManifest: SessionManifest = { ...current, skills: [...current.skills, record] };
-        await this.#writeManifestSnapshot(nextManifest);
-        this.#manifest = nextManifest;
-      }));
-    this.#manifestWriteQueue = run;
-    return run;
+    return this.#changeManifest((current) => ({ ...current, skills: [...current.skills, record] }));
   }
 
   async close(): Promise<void> {
@@ -562,32 +548,66 @@ export class SummonSession {
   }
 
   /**
-   * One process at a time adds a record. It takes milliseconds, so a lock that stays is from a process
-   * that was stopped. A record without the lock is better than none, so the wait has an end.
+   * Change the manifest as it is on disk: another process can share this session, and have added its own
+   * records or taken the session over since this one read it.
+   */
+  async #changeManifest(change: (current: SessionManifest) => SessionManifest): Promise<void> {
+    const run = this.#manifestWriteQueue
+      .catch(() => {})
+      .then(() => this.#withManifestLock(async () => {
+        const saved = await readSavedManifest(this.root);
+        const nextManifest = change(saved?.id === this.id ? saved : this.#manifest);
+        await this.#writeManifestSnapshot(nextManifest);
+        this.#manifest = nextManifest;
+      }));
+    this.#manifestWriteQueue = run;
+    return run;
+  }
+
+  /**
+   * One process at a time changes the manifest. It takes milliseconds, so a lock that stays is from a
+   * process that was stopped. A record without the lock is better than none, so the wait has an end.
    */
   async #withManifestLock(run: () => Promise<void>): Promise<void> {
     await assertDisposableSessionRoot(this.root, this.#tempRoot);
     await assertConfinedPath(this.root, this.#manifestPath, "Session manifest");
     const lock = path.join(this.root, `.${MANIFEST_FILE}.lock`);
+    const token = randomUUID();
     const start = Date.now();
     let mine = false;
     while (!mine && Date.now() - start < 3_000) {
       try {
-        await (await open(lock, "wx", 0o600)).close();
+        const handle = await open(lock, "wx", 0o600);
+        try {
+          await handle.writeFile(token);
+        } catch (error) {
+          await rm(lock, { force: true }).catch(() => {});
+          throw error;
+        } finally {
+          await handle.close();
+        }
         mine = true;
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code ?? "";
         // Windows says one of BUSY while the last one is being removed.
-        if (code !== "EEXIST" && !(process.platform === "win32" && BUSY.has(code))) break;
-        const age = await lstat(lock).then(({ mtimeMs }) => Date.now() - mtimeMs, () => 0);
-        if (age > 10_000) await rm(lock, { force: true }).catch(() => {});
-        else await new Promise((resolve) => setTimeout(resolve, 5 + Math.random() * 20));
+        if (!["EEXIST", "EMFILE", "ENFILE"].includes(code) && !(process.platform === "win32" && BUSY.has(code))) break;
+        if (await isOldLock(lock)) {
+          // Another process can have replaced the old one just now. Then this moved the new one, which goes back.
+          const aside = `${lock}-${token}`;
+          await rename(lock, aside).catch(() => {});
+          if (await isOldLock(aside)) await rm(aside, { recursive: true, force: true }).catch(() => {});
+          else await rename(aside, lock).catch(() => {});
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5 + Math.random() * 20));
       }
     }
     try {
       await run();
     } finally {
-      if (mine) await rm(lock, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+      // Not one that another process made, after it took this one for old.
+      if (mine && (await readFile(lock, "utf8").catch(() => "")) === token) {
+        await rm(lock, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+      }
     }
   }
 
@@ -1860,6 +1880,33 @@ function sessionTtlHours(): number {
     );
   }
   return value;
+}
+
+/** Seconds are plenty for a change of the manifest. One dated in the future is no newer than an old one. */
+async function isOldLock(lock: string): Promise<boolean> {
+  return lstat(lock).then(({ mtimeMs }) => Math.abs(Date.now() - mtimeMs) > 10_000, () => false);
+}
+
+/** The manifest on disk, or undefined when there is none or no usable one. A read that fails is tried again. */
+async function readSavedManifest(root: string): Promise<SessionManifest | undefined> {
+  for (let attempt = 1; ; attempt += 1) {
+    let raw: string;
+    try {
+      raw = await readFile(path.join(root, MANIFEST_FILE), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+      if (attempt >= 10) {
+        throw new Error(`Could not read the skill list of session ${root}, so it was not changed: ${errorMessage(error)}`, { cause: error });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10 * attempt));
+      continue;
+    }
+    try {
+      return parseSessionManifest(JSON.parse(raw) as unknown);
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 async function readManifestSafely(
