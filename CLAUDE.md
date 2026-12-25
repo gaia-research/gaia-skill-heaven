@@ -218,8 +218,9 @@ of those, it does not add a third.
 - **Check before merging:**
   `gh api repos/<owner>/<repo> --jq '{squash:.allow_squash_merge,merge:.allow_merge_commit,rebase:.allow_rebase_merge}'`.
   Treat that as a floor, not the answer: **a ruleset on `main` can be stricter
-  than repo settings report.** This repo is exactly that case — the API says
-  `merge:true`, the ruleset rejects merge commits anyway.
+  than repo settings report.** This repo was exactly that case (the API once said
+  `merge:true` while the ruleset rejected merge commits); as of 2026-12-25 the API
+  reports `merge:false` and `squash:true`, matching the ruleset.
 
 ## Where decisions and evidence live (this repo is downstream of them)
 
