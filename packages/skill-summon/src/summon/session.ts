@@ -167,6 +167,9 @@ export type OpenSessionOptions = {
   tempRoot?: string | undefined;
 };
 
+/** For whoever watches the folder of a session: called with a new one as soon as it is made. */
+type NewFolder = { onFolder?: (root: string) => void };
+
 export type ResolveSessionResult = {
   session: SummonSession;
   created: boolean;
@@ -686,11 +689,15 @@ export class SummonSession {
 }
 
 export async function openSession(
-  opts: OpenSessionOptions = {},
+  opts: OpenSessionOptions & NewFolder = {},
 ): Promise<SummonSession> {
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();
-  const root = await mkdtemp(path.join(tempRoot, SESSION_DIR_PREFIX));
+  const root = await mkdtemp(path.join(tempRoot, SESSION_DIR_PREFIX)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") throw error;
+    throw new Error(`The temp folder ${tempRoot} is not there, so no session can be started. Make that folder again, then call again.`);
+  });
+  opts.onFolder?.(root);
   try {
     return await SummonSession.createAt(root, opts.id ?? randomUUID(), {
       harnessSessionId,
@@ -977,6 +984,20 @@ export async function namedSession(tempRoot: string = tmpdir()): Promise<SummonS
   }
 }
 
+/** Why SKILL_SUMMON_SESSION names a session that is not there any more, or not ours, if that is so. */
+export async function lostNamedSession(tempRoot: string = tmpdir()): Promise<string | undefined> {
+  const root = process.env.SKILL_SUMMON_SESSION;
+  if (!root || !isDisposableSessionRoot(root, tempRoot)) return undefined;
+  try {
+    const rootStat = await lstat(root);
+    if (!rootStat.isDirectory()) return undefined;
+    if (!isCurrentProcessUid(rootStat.uid)) return `${root} belongs to another user`;
+    return (await readdir(root)).includes(MANIFEST_FILE) ? undefined : `${root} is not a session: it has no ${MANIFEST_FILE}`;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? `${root} is not there` : undefined;
+  }
+}
+
 /**
  * Reuse the session root named by SKILL_SUMMON_SESSION if it is set, so a
  * server keeps to the session it was given, if it can take it over. Otherwise
@@ -988,7 +1009,7 @@ export async function namedSession(tempRoot: string = tmpdir()): Promise<SummonS
  * refused rather than adopted — see isDisposableSessionRoot().
  */
 export async function resolveSession(
-  opts: OpenSessionOptions & { /** Neither use the session in SKILL_SUMMON_SESSION nor find it again another way. */ ignoreNamed?: boolean } = {},
+  opts: OpenSessionOptions & NewFolder & { /** Neither use the session in SKILL_SUMMON_SESSION nor find it again another way. */ ignoreNamed?: boolean } = {},
 ): Promise<ResolveSessionResult> {
   const tempRoot = opts.tempRoot ?? tmpdir();
   const harnessSessionId = opts.harnessSessionId ?? readHarnessSessionId();

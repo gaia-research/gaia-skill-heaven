@@ -227,15 +227,22 @@ class SkillSummonClient {
   private request(method: string, params: JsonObject, signal?: AbortSignal): Promise<unknown> {
     const child = this.child;
     if (!child) return Promise.reject(new Error("skill-summon MCP server is not running"));
+    if (signal?.aborted) return Promise.reject(new Error(`skill-summon MCP request aborted: ${method}`));
     const id = this.nextId++;
     return new Promise((resolveRequest, rejectRequest) => {
+      // The server has to know that nobody reads the reply: some of it is said only once (#414).
+      const cancel = () => {
+        if (this.child === child) this.notify("notifications/cancelled", { requestId: id });
+      };
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        cancel();
         rejectRequest(new Error(`skill-summon MCP request timed out: ${method}`));
       }, REQUEST_TIMEOUT_MS);
       const abort = () => {
         clearTimeout(timer);
         this.pending.delete(id);
+        cancel();
         rejectRequest(new Error(`skill-summon MCP request aborted: ${method}`));
       };
       signal?.addEventListener("abort", abort, { once: true });
@@ -293,9 +300,10 @@ class SkillSummonClient {
 
   private captureSessionRoots(value: unknown): void {
     if (!isObject(value) || !Array.isArray(value.summoned)) return;
-    for (const item of value.summoned) {
-      if (!isObject(item) || typeof item.path !== "string") continue;
-      let current = resolve(item.path);
+    const paths = value.summoned.map((item: unknown) => (isObject(item) ? item.path : undefined));
+    for (const place of [value.sessionRoot, ...paths]) {
+      if (typeof place !== "string") continue;
+      let current = resolve(place);
       while (dirname(current) !== current) {
         if (dirname(current) === resolve(tmpdir()) && current.split("/").pop()?.startsWith(SESSION_ROOT_PREFIX)) {
           if (existsSync(current)) this.sessionRoots.add(current);
@@ -363,8 +371,8 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
     async execute(_toolCallId, params, signal) {
       const result = await client.callSummon(params, signal);
       if (result.isError) {
-        const message = result.content?.find((item) => item.type === "text")?.text ?? "skill-summon failed";
-        throw new Error(message);
+        const message = result.content?.flatMap((item) => (item.type === "text" && item.text ? [item.text] : [])).join("\n\n");
+        throw new Error(message || "skill-summon failed");
       }
       const details = isObject(result.structuredContent) ? result.structuredContent : {};
       const cards = Array.isArray(details.cards)
@@ -380,7 +388,8 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
         // Preserve full disclosure for the model and deliberate native
         // inspection; presentation above is compact, not a changed receipt.
         content: cards.length > 0
-          ? [{ type: "text" as const, text: cards.join("\n\n") }]
+          // What happened to the session is not on the cards (#414).
+          ? [{ type: "text" as const, text: [...(typeof details.sessionNote === "string" ? [details.sessionNote] : []), ...cards].join("\n\n") }]
           : fallback,
         details,
       };

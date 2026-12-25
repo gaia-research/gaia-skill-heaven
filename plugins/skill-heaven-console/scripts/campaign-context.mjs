@@ -827,6 +827,9 @@ var ULTRA_DIR = "campaign";
 var ULTRA_TRACE = "trace.jsonl";
 var MAX_ULTRA_TRACE_BYTES = 16 * 1024 * 1024;
 var openCampaigns = /* @__PURE__ */ new Set();
+function campaignWasOpen(root) {
+  return openCampaigns.has(path2.resolve(root));
+}
 function seen(root, state) {
   const open5 = state.state === UltraStates.planning || state.state === UltraStates.running;
   if (open5) openCampaigns.add(path2.resolve(root));
@@ -874,7 +877,9 @@ async function loadUltra(root) {
   } catch (error) {
     return { ...empty, exists: true, corrupted: error instanceof Error ? error.message : String(error) };
   }
-  if (raw === null || raw.length === 0) return empty;
+  if (raw === null || raw.length === 0) {
+    return campaignWasOpen(root) ? { ...empty, exists: true, corrupted: "the record of the open campaign is gone" } : empty;
+  }
   const recordSha256 = createHash2("sha256").update(raw).digest("hex");
   const events = [];
   try {

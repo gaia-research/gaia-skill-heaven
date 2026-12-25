@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSkillSummonMcpServer, GaiaService, InMemoryGaiaRegistrySource } from "../src/index.js";
 import { namedSession, openSession } from "../src/summon/session.js";
+import { watchFolder } from "../src/summon/watch-folder.js";
+import { loadUltra } from "../src/ultra/store.js";
 
 const service = new GaiaService(new InMemoryGaiaRegistrySource({
   generic: { generatedAt: "2026-07-16T00:00:00Z", skills: [] },
@@ -61,8 +63,8 @@ describe("a session whose folder is removed", () => {
     for (const result of results) {
       expect(result.isError).toBeFalsy();
       expect(rootOf(result)).toBe(now);
-      expect(result.structuredContent?.sessionNote).toContain(`The folder of this session is gone, with the files of the skills summoned into it: ${old}.`);
-      expect(text(result)).toContain(`From now on this server uses a new session: ${now}.`);
+      expect(result.structuredContent?.sessionNote).toContain(`The folder of the session is gone, with the files of the skills summoned into it: ${old}.`);
+      expect(text(result)).toContain(`This server now uses the session in ${now}.`);
       expect(text(result)).not.toContain("campaign that was open");
     }
     const next = await summon();
@@ -105,8 +107,8 @@ describe("a session whose folder is removed", () => {
     });
     const during = await summon();
     expect(during.isError).toBe(true);
-    expect(text(during)).toMatch(/The folder of this session is gone.*removed while this call ran, so nothing the call did is left\. Call again/su);
-    expect(during.structuredContent).toMatchObject({ error: { name: "SessionGoneError", retryable: true } });
+    expect(text(during)).toMatch(/The folder of the session is gone.*It happened while this call ran, so its result is not given\. Call again\./su);
+    expect(during.structuredContent).toMatchObject({ error: { name: "SessionLostError", retryable: true } });
     const next = await summon();
     expect(next.isError).toBeFalsy();
     expect(rootOf(next)).not.toBe(old);
@@ -116,7 +118,7 @@ describe("a session whose folder is removed", () => {
   it("is still told when the new session cannot be made at first", async () => {
     const old = rootOf(await summon());
     await rename(temporary, `${temporary}-aside`);
-    expect(text(await summon())).toContain("mkdtemp");
+    expect(text(await summon())).toBe(`The temp folder ${temporary} is not there, so no session can be started. Make that folder again, then call again.`);
     await mkdir(temporary);
     expect((await summon()).structuredContent?.sessionNote).toContain(old);
   });
@@ -127,20 +129,28 @@ describe("a session whose folder is removed", () => {
     await remove(old);
     for (const result of await Promise.all([summon(), summon()])) {
       expect(result.isError).toBe(true);
-      expect(text(result)).toContain("The campaign that was open is gone too");
-      expect(text(result)).toContain("Nothing was summoned by this call.");
+      expect(text(result)).toMatch(/The campaign that was open is gone, .* Tell the person.* Nothing was summoned by this call\.$/u);
+      expect(result.structuredContent).toMatchObject({ error: { retryable: false } });
     }
     expect((await summon()).isError).toBeFalsy();
     expect(text(await call("campaign", { op: "status" }))).toBe("Ultra · no campaign");
   });
 
-  it.each([["a preview", () => summon({ preview: true })], ["campaign status", () => call("campaign", { op: "status" })]])("does not stop %s, which says that the campaign is gone", async (_name, first) => {
+  it.each([["folder", remove], ["record", (root: string) => rm(path.join(root, "campaign", "trace.jsonl"))]])("fails a call that runs while the %s of an open campaign goes, which counts as the stop", async (_what, lose) => {
     const old = rootOf(await summon());
     await plan();
-    await remove(old);
-    const result = await first();
-    expect(result.isError).toBeFalsy();
-    expect(result.structuredContent?.sessionNote).toContain("The campaign that was open is gone too");
+    const skillIndex = service.skillIndex.bind(service);
+    let gate: string | null = null;
+    vi.spyOn(service, "skillIndex").mockImplementationOnce(async (...args) => {
+      await lose(old);
+      gate = (await loadUltra(old)).corrupted;
+      return skillIndex(...args);
+    });
+    const during = await summon();
+    // An open campaign without its record is not the same as none: the gate stays closed.
+    expect(gate).not.toBeNull();
+    expect(text(during)).toMatch(/The campaign that was open is gone, .* It happened while this call ran, so its result is not given\.$/u);
+    expect(during.structuredContent).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
     expect((await summon()).isError).toBeFalsy();
   });
 
@@ -154,4 +164,10 @@ describe("a session whose folder is removed", () => {
     expect(result.isError).toBeFalsy();
     expect(result.structuredContent?.sessionNote).not.toContain("The campaign that was open");
   });
+});
+
+it.skipIf(process.platform === "win32")("a folder that belongs to another user is not the one of the session", async () => {
+  expect(watchFolder(temporary)()).toBe(false);
+  vi.spyOn(process, "getuid").mockReturnValue(process.getuid!() + 1);
+  expect(watchFolder(temporary)()).toBe(true);
 });

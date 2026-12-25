@@ -137,7 +137,7 @@ async function rejectSymlinks(dir: string): Promise<void> {
   }
 }
 
-async function countFiles(dir: string): Promise<number> {
+export async function countFiles(dir: string): Promise<number> {
   let count = 0;
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);

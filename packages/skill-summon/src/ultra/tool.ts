@@ -116,8 +116,18 @@ export type CampaignToolContext = Readonly<{
   inSession?: InSession;
 }>;
 
-/** `run` gets the session of this one call. */
-export type InSession = (run: (getSession: () => Promise<SummonSession>) => Promise<CallToolResult>) => Promise<CallToolResult>;
+export type InSession = (
+  /** Gets the session of this one call. */
+  run: (getSession: () => Promise<SummonSession>) => Promise<CallToolResult>,
+  call: Readonly<{
+    /** Aborted when the client cancelled the call: then the reply is not sent. */
+    signal: AbortSignal;
+    /** The call delivers skills, so it has to stop once after an open campaign was lost. */
+    delivers?: boolean;
+    /** Whether the person started a new campaign with this call. */
+    approved?: (result: CallToolResult) => boolean;
+  }>,
+) => Promise<CallToolResult>;
 
 type Args = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -403,9 +413,12 @@ export function registerCampaignTool(server: McpServer, context: CampaignToolCon
       inputSchema: campaignInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    (args) => {
+    (args, { signal }) => {
       const run = (getSession: () => Promise<SummonSession>) => executeCampaignTool({ ...context, elicit, getSession }, args);
-      return context.inSession ? context.inSession(run) : run(context.getSession);
+      if (!context.inSession) return run(context.getSession);
+      const approved = ({ structuredContent: reply }: CallToolResult) =>
+        reply?.op === "approve" && reply.ok === true && reply.state === UltraStates.running;
+      return context.inSession(run, { signal, approved });
     },
   );
 }

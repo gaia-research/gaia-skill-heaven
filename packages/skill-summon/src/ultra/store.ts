@@ -49,6 +49,18 @@ export function campaignWasOpen(root: string): boolean {
   return openCampaigns.has(path.resolve(root));
 }
 
+/** Whether the record of an open campaign is gone. A cleanup of the temp folder can delete files and leave folders. */
+export async function campaignRecordIsGone(root: string): Promise<boolean> {
+  if (!campaignWasOpen(root)) return false;
+  const gone = await lstat(path.join(ultraDir(root), ULTRA_TRACE)).then((st) => st.size === 0, (error) => error.code === "ENOENT");
+  return gone && campaignWasOpen(root);
+}
+
+/** After its loss was noted: a new campaign can start. */
+export function forgetCampaign(root: string): void {
+  openCampaigns.delete(path.resolve(root));
+}
+
 function seen(root: string, state: UltraState): void {
   const open = state.state === UltraStates.planning || state.state === UltraStates.running;
   if (open) openCampaigns.add(path.resolve(root));
@@ -101,7 +113,10 @@ export async function loadUltra(root: string): Promise<UltraLoad> {
   } catch (error) {
     return { ...empty, exists: true, corrupted: error instanceof Error ? error.message : String(error) };
   }
-  if (raw === null || raw.length === 0) return empty;
+  if (raw === null || raw.length === 0) {
+    // Not the same as no campaign: a gate that asks here stays closed.
+    return campaignWasOpen(root) ? { ...empty, exists: true, corrupted: "the record of the open campaign is gone" } : empty;
+  }
   const recordSha256 = createHash("sha256").update(raw).digest("hex");
   const events: UltraEvent[] = [];
   try {

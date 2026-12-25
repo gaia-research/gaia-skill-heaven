@@ -1,0 +1,210 @@
+// What the server that ships says and does when its session, or the campaign in it, goes away (#414).
+import { lstat, mkdir, mkdtemp, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ElicitRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const BUNDLE = path.resolve(import.meta.dirname, "../../../plugins/skill-heaven/mcp/skill-summon.mjs");
+// One skill that cannot be installed: the summon works, and needs no network.
+const GENERIC = { generatedAt: "2026-07-16T00:00:00Z", skills: [{
+  id: "testing", name: "Testing", type: "basic", description: "Runs test suites.", prerequisites: [], derivatives: [], evidence: [], status: "active",
+}] };
+const NAMED = { generatedAt: "2026-07-16", buckets: { testing: [{
+  id: "example/health", name: "Health", contributor: "example", genericSkillRef: "testing", status: "named", description: "Runs tests.",
+  catalogRef: "example-health", tags: [], links: { github: "https://github.com/example/health/blob/main/SKILL.md" }, evidence: [], installable: false,
+}] } };
+let parent: string;
+let temporary: string;
+let catalog: Server;
+let client: Client;
+
+beforeEach(async () => {
+  parent = await mkdtemp(path.join(tmpdir(), "session-gone-built-"));
+  temporary = path.join(parent, "temporary");
+  await mkdir(temporary);
+  catalog = createServer((request, response) => {
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify(request.url === "/named.json" ? NAMED : GENERIC));
+  });
+  await new Promise<void>((done) => catalog.listen(0, "127.0.0.1", done));
+});
+
+afterEach(async () => {
+  await client?.close();
+  await new Promise((done) => catalog.close(done));
+  await rm(parent, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+async function start(extra: Record<string, string> = {}): Promise<void> {
+  const address = `http://127.0.0.1:${(catalog.address() as AddressInfo).port}`;
+  client = new Client({ name: "session-gone-built", version: "1.0.0" }, { capabilities: { elicitation: {} } });
+  client.setRequestHandler(ElicitRequestSchema, () => ({ action: "accept", content: { answer: "Approve" } }));
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [BUNDLE],
+    env: {
+      PATH: process.env.PATH ?? "", SystemRoot: process.env.SystemRoot ?? "", HOME: parent, USERPROFILE: parent,
+      TMPDIR: temporary, TEMP: temporary, TMP: temporary,
+      TREE_URL: `${address}/generic.json`, TREE_NAMED_URL: `${address}/named.json`,
+      ...extra,
+    },
+    stderr: "ignore",
+  }));
+}
+
+const call = async (name: string, args: Record<string, unknown>, signal?: AbortSignal) =>
+  (await client.callTool({ name, arguments: args }, undefined, signal ? { signal } : {})) as CallToolResult;
+const summon = (more: Record<string, unknown> = {}, signal?: AbortSignal) => call("summon", { query: "anything", surface: "any", ...more }, signal);
+const status = () => call("campaign", { op: "status" });
+const step = () => call("campaign", { op: "step" });
+const plan = () => call("campaign", {
+  op: "plan", goal: "g", strategy: "s", acceptanceCommands: ["true"], recoverLimit: 1, reopenLimit: 1, sessionRetention: 1,
+  phases: [{ name: "one", why: "w", rung: "low", queries: ["anything"], skills: [] }],
+});
+const approve = () => call("campaign", { op: "approve" });
+const text = (result: CallToolResult) => result.content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+const rootOf = (result: CallToolResult) => String(result.structuredContent?.sessionRoot);
+async function remove(root: string): Promise<void> {
+  await rename(root, `${root}-aside`);
+  await rm(`${root}-aside`, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+const LOST = "The campaign that was open is gone";
+
+/** A session with a campaign that the person approved. */
+async function campaign(): Promise<string> {
+  await start();
+  const root = rootOf(await summon());
+  await plan();
+  expect((await approve()).structuredContent).toMatchObject({ ok: true, state: "RUNNING" });
+  return root;
+}
+async function expectOneStop(...roots: string[]): Promise<void> {
+  const stopped = await summon();
+  expect(stopped.isError).toBe(true);
+  expect(stopped.structuredContent).toMatchObject({ error: { name: "SessionLostError", retryable: false } });
+  expect(text(stopped)).toContain(LOST);
+  expect(text(stopped)).toContain("Nothing was summoned by this call.");
+  for (const root of roots) expect(text(stopped)).toContain(root);
+  const next = await summon();
+  expect(next.isError).toBeFalsy();
+  expect(text(next)).not.toMatch(/ is gone[ ,]/u);
+}
+
+describe("the loss of an open campaign", { timeout: 60_000 }, () => {
+  /** The whole folder, or as a cleanup of the temp folder does it: files deleted, folders left. */
+  const ways: [string, (root: string) => Promise<void>][] = [
+    ["with the folder", remove],
+    ["as deleted files in a folder that stays", (root) => rm(path.join(root, "campaign", "trace.jsonl"))],
+  ];
+
+  it.each(ways)("%s stops the next summon, whatever is asked before", async (_name, lose) => {
+    const root = await campaign();
+    await lose(root);
+    for (const before of [() => summon({ preview: true }), status, step, plan, status]) {
+      const result = await before();
+      expect(text(result)).toContain(LOST);
+      expect(text(result)).toContain(root);
+    }
+    await expectOneStop(root);
+    expect(text(await status())).not.toMatch(/ is gone[ ,]/u);
+  });
+
+  it.each(ways)("%s is not told by a call that the client cancelled", async (_name, lose) => {
+    const root = await campaign();
+    await lose(root);
+    for (let i = 0; i < 2; i += 1) {
+      const cancel = new AbortController();
+      const cancelled = summon({}, cancel.signal);
+      cancel.abort();
+      await expect(cancelled).rejects.toThrow();
+    }
+    await expectOneStop(root);
+  });
+
+  it("is still named when the new folder goes too", async () => {
+    const root = await campaign();
+    await remove(root);
+    const second = /now uses the session in (\S+)\./u.exec(text(await status()))![1]!;
+    expect(second).not.toBe(root);
+    await remove(second);
+    await expectOneStop(root, second);
+  });
+
+  it.each(ways)("%s is settled when the person approves a new campaign", async (_name, lose) => {
+    await lose(await campaign());
+    expect(text(await plan())).toContain(LOST);
+    const approved = await approve();
+    expect(approved.structuredContent).toMatchObject({ ok: true, state: "RUNNING" });
+    expect(text(approved)).not.toContain(LOST);
+    const next = await summon();
+    expect(next.isError).toBeFalsy();
+    expect(text(next)).toContain("Ultra · ");
+    expect(text(next)).not.toMatch(/ is gone[ ,]/u);
+  });
+
+  it("is only the loss of a campaign that was open", async () => {
+    await start();
+    const root = rootOf(await summon());
+    await rm(path.join(root, "session.json"));
+    expect((await summon()).structuredContent).not.toHaveProperty("sessionNote");
+    await remove(root);
+    const next = await summon();
+    expect(next.isError).toBeFalsy();
+    expect(text(next)).toContain(root);
+    expect(text(next)).not.toContain(LOST);
+  });
+});
+
+describe("a session that is not there at the start", { timeout: 60_000 }, () => {
+  it.each([["gone", "is not there"], ["emptied", "is not a session: it has no session.json"]])("is followed by another one, and the first reply says so (%s)", async (how, reason) => {
+    const named = path.join(temporary, "skill-summon-session-named");
+    if (how === "emptied") await mkdir(named);
+    await start({ SKILL_SUMMON_SESSION: named });
+    const first = await summon();
+    expect(first.isError, text(first)).toBeFalsy();
+    expect(first.structuredContent?.sessionNote).toContain(`The session in SKILL_SUMMON_SESSION cannot be used: ${named} ${reason}.`);
+    expect(rootOf(first)).not.toBe(named);
+    expect(await readdir(temporary)).toContain(path.basename(rootOf(first)));
+    const next = await summon();
+    expect(rootOf(next)).toBe(rootOf(first));
+    expect(next.structuredContent).not.toHaveProperty("sessionNote");
+  });
+
+  it("says in plain words that the temp folder is gone, and goes on when it is back", async () => {
+    await start();
+    await summon();
+    await remove(temporary);
+    const result = await summon();
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/^The temp folder .* is not there, so no session can be started\./u);
+    await mkdir(temporary);
+    expect((await summon()).structuredContent?.sessionNote).toContain("The folder of the session is gone");
+  });
+});
+
+// Windows takes no local folder as a source (#400).
+it.skipIf(process.platform === "win32")("delivers a skill again when some of its files are gone", async () => {
+  const source = path.join(parent, "source");
+  await mkdir(path.join(source, "alpha", "parts"), { recursive: true });
+  await writeFile(path.join(source, "alpha", "SKILL.md"), "---\nname: alpha\ndescription: Alpha work on lists.\n---\nRead parts/one.md.\n");
+  await writeFile(path.join(source, "alpha", "parts", "one.md"), "one\n");
+  await start({ SKILL_SOURCE: source });
+  const deliver = async () => {
+    const result = await summon({ query: "alpha" });
+    return (result.structuredContent!.summoned as { path: string; cacheSource: string }[])[0]!;
+  };
+  const { path: place } = await deliver();
+  expect((await deliver()).cacheSource).toBe("session");
+  for (const file of ["SKILL.md", "parts/one.md"]) {
+    await rm(path.join(place, file));
+    const again = await deliver();
+    expect(again).toMatchObject({ path: place });
+    expect(again.cacheSource).not.toBe("session");
+    expect((await lstat(path.join(place, file))).isFile()).toBe(true);
+  }
+}, 60_000);

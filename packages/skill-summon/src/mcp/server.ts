@@ -11,8 +11,8 @@ import {
   type GateRequestPath,
 } from "../ultra/gate.js";
 import { askPick, attribution, type ElicitationClient } from "../ultra/operator.js";
-import { appendUltra, appendUltraUnlocked, campaignWasOpen, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
-import { registerCampaignTool } from "../ultra/tool.js";
+import { appendUltra, appendUltraUnlocked, campaignRecordIsGone, campaignWasOpen, forgetCampaign, loadUltra, ULTRA_SUMMON_HEADROOM, ultraTraceHasRoom, withUltraLock } from "../ultra/store.js";
+import { registerCampaignTool, type InSession } from "../ultra/tool.js";
 import { ZERO_CUT_REFUSAL, type ZeroCut } from "../zero-cut.js";
 import type { CallToolResult, ContentBlock } from "@modelcontextprotocol/sdk/types.js";
 import {
@@ -27,7 +27,7 @@ import { z } from "zod";
 
 import type { GaiaService } from "../service.js";
 import type { NamedSkill } from "../domain/types.js";
-import { openSession, resolveSession, type OfflineCopy, type SummonSession } from "../summon/session.js";
+import { lostNamedSession, openSession, resolveSession, type OfflineCopy, type SummonSession } from "../summon/session.js";
 import {
   DEFAULT_LIMIT,
   summon,
@@ -300,69 +300,109 @@ export function createSkillSummonMcpServer({
 
   type OpenSession = { session: SummonSession; isGone: () => boolean };
   let sessionPromise: Promise<OpenSession> | undefined;
-  /** The last session whose folder went away, and those that a reply has told about (#414). */
-  let gone: string | undefined;
-  const told = new Set<string>();
+  /** What was lost since the start, and the part that the agent still has to be told (#414). */
+  const losses: Loss[] = [];
+  const untold = new Set<Loss>();
+  const lose = (loss: Loss) => {
+    losses.push(loss);
+    untold.add(loss);
+  };
 
-  /** The session, and the root of the one it replaces while no reply has told about that. */
-  async function currentSession(): Promise<OpenSession & { replaced: string | undefined }> {
-    let found: string | undefined;
-    for (;;) {
-      // Calls at the same time share one attempt. A failed one is forgotten, so that the next call tries again (#409).
-      // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
-      const attempt = (sessionPromise ??= (gone === undefined ? resolveSession().then(({ session }) => session) : openSession())
-        .then((session) => ({ session, isGone: watchFolder(session.root) }))
-        .catch((error: unknown) => {
-          sessionPromise = undefined;
-          throw error;
-        }));
-      const { session, isGone } = await attempt;
-      if (!isGone()) {
-        const replaced = found ?? gone;
-        return { session, isGone, replaced: replaced === undefined || told.has(replaced) ? undefined : replaced };
-      }
-      found = session.root;
-      // Another call can have replaced it already.
-      if (sessionPromise === attempt) {
-        sessionPromise = undefined;
-        gone = session.root;
-      }
+  async function startSession(): Promise<OpenSession> {
+    let isGone: (() => boolean) | undefined;
+    const onFolder = (root: string) => {
+      isGone = watchFolder(root);
+    };
+    // A session that is gone is followed by a new one, not by the one in SKILL_SUMMON_SESSION or an older one.
+    if (losses.some((loss) => loss.what === "folder")) {
+      const session = await openSession({ onFolder }).finally(() => isGone?.());
+      return { session, isGone: isGone! };
     }
+    const reason = await lostNamedSession();
+    const { session } = await resolveSession({ onFolder, ignoreNamed: reason !== undefined }).finally(() => isGone?.());
+    if (reason !== undefined) lose({ what: "named", where: reason, campaign: false });
+    return { session, isGone: isGone ?? watchFolder(session.root) };
+  }
+
+  /** Notes, once, that the folder of the session or the record of its open campaign is gone. */
+  async function noticeLoss({ session: { root }, isGone }: OpenSession): Promise<boolean> {
+    const recordIsGone = await campaignRecordIsGone(root);
+    const folderIsGone = isGone();
+    if (folderIsGone && !losses.some((loss) => loss.what === "folder" && loss.where === root)) {
+      lose({ what: "folder", where: root, campaign: campaignWasOpen(root) });
+      forgetCampaign(root);
+    } else if (!folderIsGone && recordIsGone && campaignWasOpen(root)) {
+      lose({ what: "record", where: root, campaign: true });
+      forgetCampaign(root);
+    }
+    return folderIsGone;
+  }
+
+  async function currentSession(): Promise<OpenSession> {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      // Calls at the same time share one start. A failed one is forgotten, so that the next call tries again (#409).
+      const started = (sessionPromise ??= startSession().catch((error: unknown) => {
+        sessionPromise = undefined;
+        throw error;
+      }));
+      const open = await started;
+      if (!(await noticeLoss(open))) return open;
+      // Another call can have replaced it already.
+      if (sessionPromise === started) sessionPromise = undefined;
+    }
+    throw new Error("No session could be started: its folder was removed or replaced 3 times in a row. Look for a program that cleans the temp folder.");
   }
   const getSession = async () => (await currentSession()).session;
 
   /**
-   * Run a tool call on the session. Its folder can be removed at any time, by `skill-summon close`, a cleanup of
-   * the temp folder or a person. The server then goes on with a new session, and the reply says what was lost.
+   * Run a tool call on the session. Its folder, or files in it, can be removed at any time, by `skill-summon close`,
+   * a cleanup of the temp folder or a person. The server then goes on, and the reply says what was lost.
+   *
+   * Every loss is told in a reply that is sent. What a lost campaign allowed is gone with it: that loss stays until
+   * a call that would deliver skills was stopped for it, or the person approved a new campaign.
    */
-  async function inSession(
-    run: (getSession: () => Promise<SummonSession>) => Promise<CallToolResult>,
-    { stopWhenCampaignLost = false } = {},
-  ): Promise<CallToolResult> {
-    let current: Awaited<ReturnType<typeof currentSession>> | undefined;
-    const result = await run(async () => {
-      current = await currentSession();
-      // What the campaign allowed is gone with it, so nothing is delivered before the agent knows.
-      if (stopWhenCampaignLost && current.replaced !== undefined && campaignWasOpen(current.replaced)) {
-        throw new SessionGoneError("Nothing was summoned by this call.");
+  const inSession: InSession = async (run, { signal, delivers = false, approved }) => {
+    let open: OpenSession | undefined;
+    let owed: Loss[] = [];
+    let seen = 0;
+    let stopped = false;
+    let result = await run(async () => {
+      open = await currentSession();
+      owed = [...untold];
+      seen = losses.length;
+      if (delivers && owed.some((loss) => loss.campaign)) {
+        stopped = true;
+        throw new SessionLostError(`${lossNote(owed)} Nothing was summoned by this call.`, false);
       }
-      return current.session;
+      return open.session;
     }).catch(toolError);
-    if (current === undefined) return result;
-    const { session, isGone, replaced } = current;
-    if (isGone()) {
-      told.add(session.root);
-      return toolError(new SessionGoneError(`${sessionGoneNote(session.root)} It was removed while this call ran, so nothing the call did is left. Call again: that uses a new session.`));
+    if (open === undefined) return result;
+    const { root } = open.session;
+    await noticeLoss(open);
+    const during = losses.slice(seen).filter((loss) => loss.where === root);
+    if (during.length > 0) {
+      owed = [...new Set([...owed, ...during])];
+      const campaign = owed.some((loss) => loss.campaign);
+      stopped = delivers;
+      result = toolError(new SessionLostError(
+        `${lossNote(owed)} It happened while this call ran, so its result is not given.${campaign ? "" : " Call again."}`, !campaign));
+    } else {
+      if (approved?.(result)) {
+        for (const loss of owed) if (loss.campaign) untold.delete(loss);
+        owed = owed.filter((loss) => !loss.campaign);
+      }
+      if (owed.length > 0 && !stopped) {
+        const sessionNote = `${lossNote(owed)}${owed.some((loss) => loss.what !== "record") ? ` This server now uses the session in ${root}.` : ""}`;
+        result = {
+          ...result,
+          content: [{ type: "text", text: sessionNote }, ...result.content],
+          structuredContent: { ...result.structuredContent, sessionNote },
+        };
+      }
     }
-    if (replaced === undefined) return result;
-    told.add(replaced);
-    const sessionNote = `${sessionGoneNote(replaced)} From now on this server uses a new session: ${session.root}.`;
-    return {
-      ...result,
-      content: [{ type: "text", text: sessionNote }, ...result.content],
-      structuredContent: { ...result.structuredContent, sessionNote },
-    };
-  }
+    if (!signal.aborted) for (const loss of owed) if (!loss.campaign || stopped) untold.delete(loss);
+    return result;
+  };
 
   function registerSkillsSurface(): void {
     server.server.setRequestHandler(ListSkillsRequestSchema, async (request) => {
@@ -540,7 +580,7 @@ export function createSkillSummonMcpServer({
       outputSchema: summonOutputSchema,
       annotations: summonAnnotations,
     },
-    async ({ query, limit, surface, source, preview, decision, live }): Promise<CallToolResult> => {
+    async ({ query, limit, surface, source, preview, decision, live }, { signal }): Promise<CallToolResult> => {
       // Before any session, index or network work: a cut summon materializes
       // nothing and opens no session root.
       if (cutsAll) return zeroCutResult();
@@ -790,7 +830,7 @@ export function createSkillSummonMcpServer({
           ];
         }
         return result;
-      }, { stopWhenCampaignLost: preview !== true });
+      }, { signal, delivers: preview !== true });
     },
   );
 
@@ -829,16 +869,27 @@ async function resolveOutcomeLinks(
   }
 }
 
-class SessionGoneError extends Error {
-  override readonly name = "SessionGoneError";
+/** Something of the session that is gone: its folder, the record of its open campaign, or the session it was to use. */
+type Loss = Readonly<{ what: "folder" | "record" | "named"; where: string; campaign: boolean }>;
+
+class SessionLostError extends Error {
+  override readonly name = "SessionLostError";
+  constructor(message: string, /** Not when the person has to know first. */ readonly retryable: boolean) {
+    super(message);
+  }
 }
 
-function sessionGoneNote(root: string): string {
-  return `The folder of this session is gone, with the files of the skills summoned into it: ${root}. ` +
-    "skill-summon close, a cleanup of the temp folder or a person can have removed it. Summon again what is still needed." +
-    (campaignWasOpen(root)
-      ? " The campaign that was open is gone too, with its plan, record and approvals, and nothing it allowed holds any more. Tell the person, and start a new one only with them."
-      : "");
+function lossNote(losses: readonly Loss[]): string {
+  const notes = losses.map(({ what, where }) => {
+    if (what === "named") return `The session in SKILL_SUMMON_SESSION cannot be used: ${where}. What was in it, skills or a campaign, is not in this session.`;
+    if (what === "record") return `The record of the campaign is gone from the session folder ${where}. A cleanup of the temp folder can have deleted it.`;
+    return `The folder of the session is gone, with the files of the skills summoned into it: ${where}. ` +
+      "skill-summon close, a cleanup of the temp folder or a person can have removed it. Summon again what is still needed.";
+  });
+  if (losses.some((loss) => loss.campaign)) {
+    notes.push("The campaign that was open is gone, with its plan, record and approvals, and nothing it allowed holds any more. Tell the person, and start a new one only with them.");
+  }
+  return notes.join(" ");
 }
 
 const UNREADABLE_DIGEST = "Ultra · the campaign record cannot be read";
@@ -1052,7 +1103,7 @@ function toolError(error: unknown): CallToolResult {
     error: {
       name: error instanceof Error ? error.name : "Error",
       message,
-      retryable: error instanceof Error && (error.name === "GaiaDataError" || error instanceof SessionGoneError),
+      retryable: error instanceof Error && (error.name === "GaiaDataError" || (error instanceof SessionLostError && error.retryable)),
     },
   };
   return {
