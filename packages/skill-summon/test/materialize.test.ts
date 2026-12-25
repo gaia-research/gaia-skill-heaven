@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const fs = vi.hoisted(() => ({
   rename: vi.fn<typeof import("node:fs/promises").rename>(),
   rm: vi.fn<typeof import("node:fs/promises").rm>(),
+  realpath: vi.fn<(target: string) => Promise<string>>(),
 }));
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
   fs.rename.mockImplementation(actual.rename);
   fs.rm.mockImplementation(actual.rm);
+  fs.realpath.mockImplementation((target) => actual.realpath(target));
   return { ...actual, ...fs };
 });
 
@@ -20,9 +22,10 @@ import { materializeSkillDir, putInPlace } from "../src/summon/materialize.js";
 const cleanupRoots: string[] = [];
 
 afterEach(async () => {
-  const { rename, rm: remove } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+  const { rename, rm: remove, realpath } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
   fs.rename.mockReset().mockImplementation(rename);
   fs.rm.mockReset().mockImplementation(remove);
+  fs.realpath.mockReset().mockImplementation((target) => realpath(target));
   await Promise.all(
     cleanupRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })),
   );
@@ -79,6 +82,23 @@ describe("putInPlace", () => {
       await Promise.all(copies.map((from) => putInPlace(from, place, parent)));
       expect(await files(place)).toEqual(["SKILL.md", `${await readFile(path.join(place, "SKILL.md"), "utf8")}.md`]);
     }
+  }, 60_000);
+
+  // Seen on Windows when two summons put the same skill in place at once.
+  it.each([1, 2, 3, 4, 5, 6])("tries again when the folder moves during a check (check %i)", async (check) => {
+    const parent = await temporaryParent();
+    const place = path.join(parent, "place");
+    await putInPlace(await copy(parent, "first", "one"), place, parent);
+    const next = await copy(parent, "second", "two");
+    const { realpath } = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
+    let checks = 0;
+    fs.realpath.mockImplementation(async (target) => {
+      if ((checks += 1) === check) throw Object.assign(new Error("EBADF: bad file descriptor, realpath"), { code: "EBADF" });
+      return realpath(target);
+    });
+    await putInPlace(next, place, parent);
+    expect(await files(place)).toEqual(["SKILL.md", "two.md"]);
+    expect(await files(parent)).toEqual(["place"]);
   });
 
   it("puts the old files back when the new ones cannot be moved in", async () => {

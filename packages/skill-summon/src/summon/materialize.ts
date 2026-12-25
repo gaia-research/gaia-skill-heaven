@@ -69,12 +69,15 @@ export async function putInPlace(copy: string, place: string, root: string): Pro
     await replaceFile(from, to);
   };
   for (let attempt = 1; ; attempt += 1) {
-    if ((await payloadDigest(place, { executable: true }).catch(() => undefined)) === files) return;
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, 2 * attempt));
     const aside = `${copy}-old-${attempt}`;
     try {
-      await move(place, aside);
+      await assertConfinedPath(root, place, "Materialization path");
+      if ((await payloadDigest(place, { executable: true }).catch(() => undefined)) === files) return;
+      if (await exists(place)) await move(place, aside);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; // Nothing is there yet.
+      if (attempt < ATTEMPTS && isOnTheMove(error)) continue;
+      throw error;
     }
     let failure: unknown;
     let taken = false;
@@ -84,7 +87,7 @@ export async function putInPlace(copy: string, place: string, root: string): Pro
       failure = error;
       // Another summon of this skill can have put its copy there since. Then the old one is not needed.
       // It can be on its way out again already, so the reason counts too.
-      taken = ["ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "") || (await exists(place));
+      taken = isOnTheMove(error) || (await exists(place));
       if (!taken && (await exists(aside))) {
         await move(aside, place).catch(async (problem: unknown) => {
           if (!(await exists(place))) throw problem;
@@ -95,8 +98,15 @@ export async function putInPlace(copy: string, place: string, root: string): Pro
     await assertConfinedPath(root, aside, "Materialization path");
     await rm(aside, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
     if (failure === undefined) return;
-    if (!taken || attempt >= 10) throw failure;
+    if (!taken || attempt >= ATTEMPTS) throw failure;
   }
+}
+
+const ATTEMPTS = 20;
+
+/** What a step says when another summon moved the folder during it. EBADF is what Windows says of its path. */
+function isOnTheMove(error: unknown): boolean {
+  return ["ENOTEMPTY", "EEXIST", "ENOENT", "EBADF"].includes((error as NodeJS.ErrnoException).code ?? "");
 }
 
 async function exists(target: string): Promise<boolean> {

@@ -1971,7 +1971,6 @@ async function tryInstallSingle(
     const copyDir = path.join(ctx.session.cacheRoot, `.copy-${randomUUID()}`);
     let materializeOutcome;
     try {
-      await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
       await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
       let whole = true;
       try {
@@ -2164,7 +2163,6 @@ async function runLocalRepoSkillFlow(
   const copyDir = path.join(ctx.session.cacheRoot, `.copy-${randomUUID()}`);
   let materializeOutcome;
   try {
-    await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
     await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
     materializeOutcome = await materializeSkillDir(localSkillDir, copyDir);
     const expectedDigest =

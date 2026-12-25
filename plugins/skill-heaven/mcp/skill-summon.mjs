@@ -29843,12 +29843,15 @@ async function putInPlace(copy, place, root) {
     await replaceFile(from, to);
   };
   for (let attempt = 1; ; attempt += 1) {
-    if (await payloadDigest(place, { executable: true }).catch(() => void 0) === files) return;
+    if (attempt > 1) await new Promise((resolve4) => setTimeout(resolve4, 2 * attempt));
     const aside = `${copy}-old-${attempt}`;
     try {
-      await move(place, aside);
+      await assertConfinedPath(root, place, "Materialization path");
+      if (await payloadDigest(place, { executable: true }).catch(() => void 0) === files) return;
+      if (await exists(place)) await move(place, aside);
     } catch (error2) {
-      if (error2.code !== "ENOENT") throw error2;
+      if (attempt < ATTEMPTS && isOnTheMove(error2)) continue;
+      throw error2;
     }
     let failure;
     let taken = false;
@@ -29856,7 +29859,7 @@ async function putInPlace(copy, place, root) {
       await move(copy, place);
     } catch (error2) {
       failure = error2;
-      taken = ["ENOTEMPTY", "EEXIST"].includes(error2.code ?? "") || await exists(place);
+      taken = isOnTheMove(error2) || await exists(place);
       if (!taken && await exists(aside)) {
         await move(aside, place).catch(async (problem) => {
           if (!await exists(place)) throw problem;
@@ -29867,8 +29870,12 @@ async function putInPlace(copy, place, root) {
     await rm8(aside, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {
     });
     if (failure === void 0) return;
-    if (!taken || attempt >= 10) throw failure;
+    if (!taken || attempt >= ATTEMPTS) throw failure;
   }
+}
+var ATTEMPTS = 20;
+function isOnTheMove(error2) {
+  return ["ENOTEMPTY", "EEXIST", "ENOENT", "EBADF"].includes(error2.code ?? "");
 }
 async function exists(target) {
   return lstat9(target).then(() => true, () => false);
@@ -31077,7 +31084,6 @@ async function tryInstallSingle(skill, ctx, mode, used) {
     const copyDir = path13.join(ctx.session.cacheRoot, `.copy-${randomUUID5()}`);
     let materializeOutcome;
     try {
-      await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
       await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
       let whole = true;
       try {
@@ -31251,7 +31257,6 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   const copyDir = path13.join(ctx.session.cacheRoot, `.copy-${randomUUID5()}`);
   let materializeOutcome;
   try {
-    await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
     await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
     materializeOutcome = await materializeSkillDir(localSkillDir, copyDir);
     const expectedDigest = mode.pinned?.commit ?? (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : void 0);
