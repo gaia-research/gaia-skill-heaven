@@ -16,6 +16,7 @@
 //            (the summation formula, documented in README §record)
 
 import { floorOf, type Posture } from "./compile.js";
+import { testSafeRegex } from "./safe-regex.js";
 import type { ResolvedSkill } from "./skills.js";
 import { LEDGER_SCHEMA, validateRecord, type Arm, type LedgerRecord } from "./vendor/ledger-record.js";
 
@@ -103,7 +104,7 @@ export function assembleRecord(args: {
     objectiveEndpoint: opts.endpointRegex
       ? {
           kind: "regex-match",
-          pass: args.resultText !== undefined ? new RegExp(opts.endpointRegex).test(args.resultText.trim()) : null,
+          pass: args.resultText !== undefined ? testSafeRegex(opts.endpointRegex, args.resultText.trim()) : null,
           detail: `/${opts.endpointRegex}/ vs final result text`,
         }
       : { kind: "unscored", pass: null },
