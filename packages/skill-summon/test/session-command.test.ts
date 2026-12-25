@@ -68,7 +68,8 @@ describe.each([["inside Claude Code", "a-conversation"], ["outside", undefined]]
     expect(await sessions()).toEqual(names(running, ended, foreign));
   }, 60_000);
 
-  it("summons into the named session while its owner runs, which stays the owner", async () => {
+  // The skill is in a local folder, which is no source on Windows (#400).
+  it.skipIf(process.platform === "win32")("summons into the named session while its owner runs, which stays the owner", async () => {
     const root = await session(owner.pid!);
     const source = path.join(parent, "skills");
     await mkdir(path.join(source, "alpha-audit"), { recursive: true });
