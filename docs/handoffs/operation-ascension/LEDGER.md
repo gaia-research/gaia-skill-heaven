@@ -4,12 +4,12 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 06:02 UTC · `main` = `014207e` (release 0.1.13 and its receipt)
+Checkpoint: 2026-12-25 06:28 UTC · `main` = `012593f` (release 0.1.14)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
 
-1 (PR backlog): done except the held items below. 2 to 5: in progress. 6: gated (below).
+All phases are done as far as this account can take them. Phase 1: #330, #307 stay held. Phases 3 to 5 and 7: what is left needs a login, an owner decision or upstream. Phase 6: gated (below).
 
 ## Merged
 
@@ -102,19 +102,24 @@ and keep every record. Acceptance on public `main` 82/82, update from 0.1.11 che
 **0.1.13 is released** (#418, `9ed3df5`, contains #416): summons work again after the session folder is gone, a lost campaign is told, Pi deletes only its own
 session folders. Acceptance on public `main` 82/82, update from 0.1.12 checked, installed launchers 18/18. #414 closed with a receipt. #420: its receipt, merged.
 
-In work for 0.1.14: `fix/419-error-schema` in `/home/user/wt/w400` (at `fdf326e`, one more commit for Grok without grok-zero, then review by the usual reviewer and the release recipe): #419 (summon errors do not match the output schema, some clients hide the reason), and
-Grok and Antigravity must not take over an ended Claude Code session through an inherited `CLAUDE_CODE_SESSION_ID`. Then the final report: what is left needs a login, the owner, or the Tree.
-Next timer: 2026-12-25 09:06 UTC. Do not merge plugin changes to `main` without a version bump.
-Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
-the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
-Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
-The branches `tmp/41-windows-check` and `tmp/400-windows-read` are temporary and no longer needed; the owner was asked to delete them.
+**0.1.14 is released** (#421, `012593f`): the reason of a failed summon reaches clients on the official MCP SDK (#419), and Grok and Antigravity do not take over an
+ended Claude Code session. Acceptance on public `main` 82/82, update from 0.1.13 checked, installed launchers 18/18, CI on the candidate 26/26. #419 closed with a
+receipt. #422: its receipt. Antigravity was not tried for real.
+
+## Left open
+
+- **Owner decisions:** #342 (agy-zero turns permission prompts off), #346 (code-scanning alert on the existing `--endpoint-regex`), #385 (keep or drop the `TREE_URL` pair),
+  #377 (Hermes ignores the cut), the private advisories, and the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
+- **Logins:** #35 (signed-in checks on Codex, Pi, Grok, Hermes, Antigravity), #210 and #211 (Pi and Codex), #206 and the rest of #137 (Antigravity).
+- **Not started:** a status line for Cursor (#137); a background self-update of the launchers (#34), which the campaign was told not to add.
+- #393 is another session's PR; #395 in 0.1.10 covers it.
+- The branches `tmp/41-windows-check` and `tmp/400-windows-read` are temporary and no longer needed; the owner was asked to delete them.
+
+Do not merge plugin changes to `main` without a version bump.
 
 Do not upgrade zod to 4.6.7 (GHSA-mrhx-c7xc-m3w5): measured three times the memory on the same bad catalog.
 
 Follow-ups: #377 (Hermes ignores the cut; owner decision), #378 (`SKILL_SOURCE` without effect), #379 (blank setting).
-
-Next: the above, release 0.1.10, then the remaining parts of #34, #41, #137, #206, #210 and #211 that need no login or owner decision.
 
 New issues: #344 (fixed in #345), #342 (`agy-zero` turns permission prompts off by default; **owner decision**), #343 (doors name commands they do not provide).
 
