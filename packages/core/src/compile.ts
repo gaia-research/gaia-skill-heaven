@@ -1005,8 +1005,10 @@ function compileGrok(
 // When isolateHome is false (default):
 // - No env.HOME override, no auth copying, no settings copying.
 // - Launcher runs against the user's real profile, preserving vanilla credentials and keychain.
-// - floor: --dangerously-skip-permissions + --disable-slash-commands (in print mode).
-// - product-floor: --dangerously-skip-permissions.
+// - Native permission prompts are preserved by default on every posture (#342);
+//   `--dangerously-skip-permissions` is only forwarded when explicitly passed by the user.
+// - floor: --disable-slash-commands (in print mode).
+// - product-floor: no extra flags by default.
 // - curated: requires isolateHome: true (curated without isolation would mutate shared ~/.gemini, forbidden by P3).
 //
 // When isolateHome is true:
@@ -1072,12 +1074,10 @@ function compileAgy(
       if (input.prompt !== undefined) {
         argv.push("--disable-slash-commands");
       }
-      argv.push("--dangerously-skip-permissions");
       notes.push(
-        "agy floor route with isolateHome (WP14/M0, agy 1.2.13): session-scoped HOME isolates .gemini/config and .gemini/antigravity-cli while copying OAuth credentials. Note: on macOS this drops login keychain access.",
+        "agy floor route with isolateHome (WP14/M0, agy 1.2.13; #342): session-scoped HOME isolates .gemini/config and .gemini/antigravity-cli while copying OAuth credentials; native permission prompts are preserved unless explicitly bypassed by the user. Note: on macOS this drops login keychain access.",
       );
     } else if (input.posture === "product-floor") {
-      argv.push("--dangerously-skip-permissions");
       if (input.doorPluginDir) {
         fsPlan.push({ kind: "copyDir", from: input.doorPluginDir, to: AGY_DOOR_PLUGIN_PATH });
         notes.push(
@@ -1085,10 +1085,9 @@ function compileAgy(
         );
       }
       notes.push(
-        "agy product-floor route with isolateHome (WP14/M0, agy 1.2.13): session-scoped HOME isolates user skills and plugins while leaving native slash commands active. Note: on macOS this drops login keychain access.",
+        "agy product-floor route with isolateHome (WP14/M0, agy 1.2.13; #342): session-scoped HOME isolates user skills and plugins while leaving native slash commands and native permission prompts active. Note: on macOS this drops login keychain access.",
       );
     } else if (input.posture === "curated") {
-      argv.push("--dangerously-skip-permissions");
       for (const skill of input.skills) {
         fsPlan.push({
           kind: "copyDir",
@@ -1097,7 +1096,7 @@ function compileAgy(
         });
       }
       notes.push(
-        "agy curated clean room with isolateHome (WP14/M0, agy 1.2.13): session-scoped HOME receives auth files and copies of named skill directories under .gemini/config/skills. Verified live via canary skill returning CANARY_AGY_LOADED.",
+        "agy curated clean room with isolateHome (WP14/M0, agy 1.2.13; #342): session-scoped HOME receives auth files and copies of named skill directories under .gemini/config/skills, preserving native permission prompts. Verified live via canary skill returning CANARY_AGY_LOADED.",
       );
     }
   } else {
@@ -1107,14 +1106,12 @@ function compileAgy(
       if (input.prompt !== undefined) {
         argv.push("--disable-slash-commands");
       }
-      argv.push("--dangerously-skip-permissions");
       notes.push(
-        "agy floor route (WP14/M0, agy 1.2.13): real HOME preserves vanilla credentials and macOS login keychain without repeated auth dialogs. --disable-slash-commands suppresses slash commands and skill expansion in print mode, --dangerously-skip-permissions allows non-interactive execution.",
+        "agy floor route (WP14/M0, agy 1.2.13; #342): real HOME preserves vanilla credentials, macOS login keychain, and native permission prompts. --disable-slash-commands suppresses slash commands and skill expansion in print mode; pass --dangerously-skip-permissions explicitly if non-interactive approval bypass is wanted.",
       );
     } else if (input.posture === "product-floor") {
-      argv.push("--dangerously-skip-permissions");
       notes.push(
-        "agy product-floor route (WP14/M0, agy 1.2.13): real HOME preserves vanilla credentials and macOS login keychain without repeated auth dialogs. --dangerously-skip-permissions allows execution with native slash commands active as door surface.",
+        "agy product-floor route (WP14/M0, agy 1.2.13; #342): real HOME preserves vanilla credentials, macOS login keychain, and native permission prompts with native slash commands active as door surface.",
       );
     } else if (input.posture === "curated") {
       throw new Error(

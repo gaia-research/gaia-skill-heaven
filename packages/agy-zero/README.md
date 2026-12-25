@@ -28,12 +28,26 @@ Without `--isolate-home` nothing is added, and the launcher says so: Antigravity
 plugin only from your own profile or from the project. A Skill Heaven plugin you installed there
 still works.
 
-## Permission prompts are off
+## Permissions
 
-Every posture except `native` starts Antigravity with `--dangerously-skip-permissions`, so it does
-not ask before running commands or editing files, whatever your own setting is. Use
-`agy-zero --level native` to keep your prompts. Whether this stays the default is open in
-[#342](https://github.com/gaia-research/gaia-skill-heaven/issues/342).
+`agy-zero` does not inject `--dangerously-skip-permissions` on any rung, posture, or route
+(interactive or headless `-p`) (#342). Effective permission prompts follow your own Antigravity
+configuration rather than being overridden by the launcher.
+
+- In live headless verification on agy 1.6.4 under the default real-`HOME` route with ephemeral
+  `toolPermission: "request-review"`, unsandboxed shell commands were denied cleanly via
+  `denied_actions` without the bypass flag, and executed when `-- --dangerously-skip-permissions`
+  was passed explicitly (see [PROBE.md](PROBE.md#6-preserving-native-permissions-342-2026-12-25)
+  for route details and verification limits, including that interactive TUI prompting and
+  `--isolate-home` live execution were not driven).
+
+If you explicitly want to bypass permission prompts for a run (for example in an unattended
+headless invocation), pass the flag yourself:
+
+```bash
+agy-zero -- --dangerously-skip-permissions
+agy-zero -p "hello" -- --dangerously-skip-permissions
+```
 
 ## Postures
 

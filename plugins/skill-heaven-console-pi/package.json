@@ -1,6 +1,6 @@
 {
   "name": "skill-heaven-console",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "type": "module",
   "keywords": ["pi-package"],
   "pi": { "extensions": ["./extensions/console.mjs"] },

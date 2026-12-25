@@ -72,7 +72,34 @@ try {
 report("dry-run", `${harness}-zero --print exits 0 and prints a plan`, printed.status === 0 && plan?.command === harness);
 
 // 3. every long flag the door puts on the harness argv is known to that harness's --help
-const flags = (plan?.argv ?? []).filter((/** @type {string} */ a) => /^--[a-z][\w-]*$/.test(a));
+const flagSet = new Set(
+  (plan?.argv ?? []).filter((/** @type {string} */ a) => /^--[a-z][\w-]*$/.test(a)),
+);
+// agy's default product-floor composes no flags after #342, while headless floor
+// still composes --disable-slash-commands; check that plan too so flag regressions
+// are still caught by the blocking compat cell.
+if (harness === "agy") {
+  const floorPrinted = spawnSync(process.execPath, [door, "--posture", "floor", "-p", "compat-probe", "--print"], {
+    env,
+    encoding: "utf8",
+    cwd: REPO,
+  });
+  let floorPlan;
+  try {
+    floorPlan = JSON.parse(floorPrinted.stdout);
+  } catch {
+    /* reported below */
+  }
+  report(
+    "dry-run",
+    "agy-zero --posture floor -p ... --print exits 0 and prints a plan",
+    floorPrinted.status === 0 && floorPlan?.command === "agy",
+  );
+  for (const a of floorPlan?.argv ?? []) {
+    if (/^--[a-z][\w-]*$/.test(a)) flagSet.add(a);
+  }
+}
+const flags = [...flagSet];
 if (flags.length) {
   const help = await run(harness, ["--help"], { env });
   const text = `${help.stdout}${help.stderr}`;
