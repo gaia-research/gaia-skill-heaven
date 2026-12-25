@@ -19,7 +19,7 @@ import { UltraStates } from "skill-zero";
 import type { ArborSubjectReport, InstallabilityAssessment } from "skill-zero";
 
 import { loadUltra, ULTRA_DIR as CAMPAIGN_DIR_NAME, ultraDir } from "../ultra/store.js";
-import { replaceFile } from "./replace-file.js";
+import { BUSY, replaceFile } from "./replace-file.js";
 import type { SkillInvocation, TrustFields } from "../domain/types.js";
 import {
   acquireRootLocalClaimForRealRoot,
@@ -520,14 +520,14 @@ export class SummonSession {
     };
     const run = this.#manifestWriteQueue
       .catch(() => {})
-      .then(async () => {
-        const nextManifest: SessionManifest = {
-          ...this.#manifest,
-          skills: [...this.#manifest.skills, record],
-        };
+      .then(() => this.#withManifestLock(async () => {
+        // Another process can share this session, and have added its own records since.
+        const saved = await readManifestSafely(this.root);
+        const current = saved?.id === this.id ? saved : this.#manifest;
+        const nextManifest: SessionManifest = { ...current, skills: [...current.skills, record] };
         await this.#writeManifestSnapshot(nextManifest);
         this.#manifest = nextManifest;
-      });
+      }));
     this.#manifestWriteQueue = run;
     return run;
   }
@@ -558,6 +558,36 @@ export class SummonSession {
         harnessSessionId,
         this.root,
       ).catch(() => {});
+    }
+  }
+
+  /**
+   * One process at a time adds a record. It takes milliseconds, so a lock that stays is from a process
+   * that was stopped. A record without the lock is better than none, so the wait has an end.
+   */
+  async #withManifestLock(run: () => Promise<void>): Promise<void> {
+    await assertDisposableSessionRoot(this.root, this.#tempRoot);
+    await assertConfinedPath(this.root, this.#manifestPath, "Session manifest");
+    const lock = path.join(this.root, `.${MANIFEST_FILE}.lock`);
+    const start = Date.now();
+    let mine = false;
+    while (!mine && Date.now() - start < 3_000) {
+      try {
+        await (await open(lock, "wx", 0o600)).close();
+        mine = true;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "";
+        // Windows says one of BUSY while the last one is being removed.
+        if (code !== "EEXIST" && !(process.platform === "win32" && BUSY.has(code))) break;
+        const age = await lstat(lock).then(({ mtimeMs }) => Date.now() - mtimeMs, () => 0);
+        if (age > 10_000) await rm(lock, { force: true }).catch(() => {});
+        else await new Promise((resolve) => setTimeout(resolve, 5 + Math.random() * 20));
+      }
+    }
+    try {
+      await run();
+    } finally {
+      if (mine) await rm(lock, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
     }
   }
 

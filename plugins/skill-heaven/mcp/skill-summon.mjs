@@ -18525,14 +18525,13 @@ var SummonSession = class _SummonSession {
       materializedAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     const run = this.#manifestWriteQueue.catch(() => {
-    }).then(async () => {
-      const nextManifest = {
-        ...this.#manifest,
-        skills: [...this.#manifest.skills, record3]
-      };
+    }).then(() => this.#withManifestLock(async () => {
+      const saved = await readManifestSafely(this.root);
+      const current = saved?.id === this.id ? saved : this.#manifest;
+      const nextManifest = { ...current, skills: [...current.skills, record3] };
       await this.#writeManifestSnapshot(nextManifest);
       this.#manifest = nextManifest;
-    });
+    }));
     this.#manifestWriteQueue = run;
     return run;
   }
@@ -18562,6 +18561,36 @@ var SummonSession = class _SummonSession {
         harnessSessionId,
         this.root
       ).catch(() => {
+      });
+    }
+  }
+  /**
+   * One process at a time adds a record. It takes milliseconds, so a lock that stays is from a process
+   * that was stopped. A record without the lock is better than none, so the wait has an end.
+   */
+  async #withManifestLock(run) {
+    await assertDisposableSessionRoot(this.root, this.#tempRoot);
+    await assertConfinedPath(this.root, this.#manifestPath, "Session manifest");
+    const lock = path3.join(this.root, `.${MANIFEST_FILE}.lock`);
+    const start = Date.now();
+    let mine = false;
+    while (!mine && Date.now() - start < 3e3) {
+      try {
+        await (await open3(lock, "wx", 384)).close();
+        mine = true;
+      } catch (error2) {
+        const code = error2.code ?? "";
+        if (code !== "EEXIST" && !(process.platform === "win32" && BUSY.has(code))) break;
+        const age = await lstat3(lock).then(({ mtimeMs }) => Date.now() - mtimeMs, () => 0);
+        if (age > 1e4) await rm3(lock, { force: true }).catch(() => {
+        });
+        else await new Promise((resolve4) => setTimeout(resolve4, 5 + Math.random() * 20));
+      }
+    }
+    try {
+      await run();
+    } finally {
+      if (mine) await rm3(lock, { force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {
       });
     }
   }
