@@ -3,7 +3,7 @@
 // the one-line digest. Results are reference data and grant nothing.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, RequestId } from "@modelcontextprotocol/sdk/types.js";
 import {
   activeUnit,
   initialUltraState,
@@ -112,7 +112,23 @@ export type CampaignToolContext = Readonly<{
   zeroCut?: ZeroCut;
   elicit?: ElicitationClient;
   env?: NodeJS.ProcessEnv;
+  /** Runs one call on the session. The server uses it to say when the session's folder is gone (#414). */
+  inSession?: InSession;
 }>;
+
+export type InSession = (
+  /** Gets the session of this one call. */
+  run: (getSession: () => Promise<SummonSession>) => Promise<CallToolResult>,
+  call: Readonly<{
+    /** Aborted when the client cancelled the call: then the reply is not sent. */
+    signal: AbortSignal;
+    requestId: RequestId;
+    /** The call delivers skills, so it has to stop once after an open campaign was lost. */
+    delivers?: boolean;
+    /** Whether the person started a new campaign with this call. */
+    approved?: (result: CallToolResult) => boolean;
+  }>,
+) => Promise<CallToolResult>;
 
 type Args = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -398,6 +414,12 @@ export function registerCampaignTool(server: McpServer, context: CampaignToolCon
       inputSchema: campaignInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    (args) => executeCampaignTool({ ...context, elicit }, args),
+    (args, { signal, requestId }) => {
+      const run = (getSession: () => Promise<SummonSession>) => executeCampaignTool({ ...context, elicit, getSession }, args);
+      if (!context.inSession) return run(context.getSession);
+      const approved = ({ structuredContent: reply }: CallToolResult) =>
+        reply?.op === "approve" && reply.ok === true && reply.state === UltraStates.running;
+      return context.inSession(run, { signal, requestId, approved });
+    },
   );
 }

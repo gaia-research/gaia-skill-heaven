@@ -57,7 +57,7 @@ import {
 } from "./clone.js";
 import { withoutLogin } from "./git-login.js";
 import { hostOf, parseGithubUrl } from "./giturl.js";
-import { materializeSkillDir, putInPlace } from "./materialize.js";
+import { countFiles, materializeSkillDir, putInPlace } from "./materialize.js";
 import { PayloadCache, type BranchLink, type LastSaved, type PayloadIdentity } from "./payload-cache.js";
 import { type RankingSummary, type SummonSurface } from "./rank.js";
 import { BUSY } from "./replace-file.js";
@@ -1718,7 +1718,7 @@ async function tryInstallSingle(
   const { repoUrl, branch, subpath } = link;
   const resident = residentRecord(ctx.session, skill.id, githubUrl);
   // A saved copy in the session does not stand in for the live one: that is tried again (#391, #396).
-  if (resident && !resident.savedCopy && !resident.offlineCopy && (await isResidentPayload(ctx.session, resident.path))) {
+  if (resident && !resident.savedCopy && !resident.offlineCopy && (await isResidentPayload(ctx.session, resident))) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
       const payloadGate = await checkPayloadInvocation(
         resident.path, skill, doc, ctx, ctx.session.root, { resident: true },
@@ -2054,7 +2054,7 @@ async function runLocalRepoSkillFlow(
   const inspectFileUrl = pathToFileURL(path.join(localSkillDir, "SKILL.md")).href;
 
   const resident = residentRecord(ctx.session, skill.id, localUrl);
-  if (resident && (await isResidentPayload(ctx.session, resident.path))) {
+  if (resident && (await isResidentPayload(ctx.session, resident))) {
     const residentSnapshot = await snapshotLocalSkillDirectory(
       ctx.session.root,
       resident.path,
@@ -2371,16 +2371,17 @@ function residentRecord(session: SummonSession, id: string, sourceUrl: string): 
   return last?.sourceUrl === sourceUrl ? last : undefined;
 }
 
+/** Whether the files are still there: a cleanup of the temp folder can delete some of them. Then they are delivered again. */
 async function isResidentPayload(
   session: SummonSession,
-  payloadPath: string,
+  { path: payloadPath, fileCount }: MaterializedSkillRecord,
 ): Promise<boolean> {
   const relative = path.relative(
     path.resolve(session.skillsRoot),
     path.resolve(payloadPath),
   );
   if (relative.startsWith("..") || path.isAbsolute(relative)) return false;
-  return pathExists(path.join(payloadPath, "SKILL.md"));
+  return (await pathExists(path.join(payloadPath, "SKILL.md"))) && (await countFiles(payloadPath).catch(() => 0)) >= fileCount;
 }
 
 async function pathExists(target: string): Promise<boolean> {

@@ -1003,7 +1003,7 @@ process.stdin.on("data", async (chunk) => {
 
     // Explicit SummonSession.close() refuses when a busy/crash-left claim exists.
     const crashLoaded = await SummonSession.loadAt(crashSeed.root, tempRoot);
-    await expect(crashLoaded.close()).rejects.toThrow(/ownership claim is busy/u);
+    await expect(crashLoaded.close()).rejects.toThrow(/not closed, because another program is closing it or taking it over/u);
 
     const futureNow = new Date("2099-01-01T00:00:00.000Z");
     const dryCrash = await reapSessions({
@@ -1488,7 +1488,7 @@ process.stdin.on("data", async (chunk) => {
       // Unsafe permissive claimsDir (0755) while child holds claim -> close() MUST fail conservatively.
       await chmod(claimsDir, 0o755);
       await expect(session.close()).rejects.toThrow(
-        /ownership claim is unavailable/u,
+        /not closed, because .* cannot be used/u,
       );
       await expect(access(seeded.root)).resolves.toBeUndefined();
       await expect(access(path.join(seeded.root, "session.json"))).resolves.toBeUndefined();
@@ -1502,13 +1502,13 @@ process.stdin.on("data", async (chunk) => {
       const secondSession = await SummonSession.loadAt(secondSeed.root, tempRoot);
       await chmod(claimsDir, 0o500);
       await expect(secondSession.close()).rejects.toThrow(
-        /ownership claim is unavailable/u,
+        /not closed, because .* cannot be used/u,
       );
       await expect(access(secondSeed.root)).resolves.toBeUndefined();
 
       await chmod(claimsDir, 0o400);
       await expect(session.close()).rejects.toThrow(
-        /ownership claim is unavailable/u,
+        /not closed, because .* cannot be used/u,
       );
       await expect(access(seeded.root)).resolves.toBeUndefined();
       expect(JSON.parse(await readFile(indexPath, "utf8"))).toMatchObject({
@@ -1517,7 +1517,7 @@ process.stdin.on("data", async (chunk) => {
 
       // Restore 0700 while child still holds claim -> busy still blocks close().
       await chmod(claimsDir, 0o700);
-      await expect(session.close()).rejects.toThrow(/ownership claim is busy/u);
+      await expect(session.close()).rejects.toThrow(/not closed, because another program is closing it or taking it over/u);
 
       // Release child claim -> explicit close() now succeeds cleanly and prunes index.
       holder.stdin.write("RELEASE\n");
@@ -1542,7 +1542,7 @@ process.stdin.on("data", async (chunk) => {
       await writeFile(path.join(symOutside, "sentinel.txt"), "KEEP", "utf8");
       await symlink(symOutside, sessionClaimDir(symTemp), "dir");
       await expect(symCreated.session.close()).rejects.toThrow(
-        /ownership claim is unavailable/u,
+        /not closed, because .* cannot be used/u,
       );
       await expect(access(symCreated.session.root)).resolves.toBeUndefined();
       expect(await readFile(path.join(symOutside, "sentinel.txt"), "utf8")).toBe("KEEP");

@@ -12,6 +12,12 @@ const fs = vi.hoisted(() => ({
 }));
 vi.mock("node:fs/promises", async (importOriginal) => ({ ...(await importOriginal<object>()), ...fs }));
 
+const watch = vi.hoisted(() => ({ gone: false }));
+vi.mock("../src/summon/watch-folder.js", async (importOriginal) => {
+  const { watchFolder } = await importOriginal<typeof import("../src/summon/watch-folder.js")>();
+  return { watchFolder: (folder: string) => (watch.gone ? () => true : watchFolder(folder)) };
+});
+
 import { createSkillSummonMcpServer, GaiaService, InMemoryGaiaRegistrySource } from "../src/index.js";
 
 const actual = await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -57,7 +63,7 @@ describe.each([
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       for (const result of await together()) {
         expect(result.isError).toBe(true);
-        expect(JSON.stringify(result.content)).toMatch(/ENOENT: no such file or directory, mkdtemp/u);
+        expect(JSON.stringify(result.content)).toMatch(/The temp folder .* is not there, so no session can be started/u);
       }
       expect(fs.mkdtemp).toHaveBeenCalledTimes(attempt);
     }
@@ -66,6 +72,18 @@ describe.each([
     expect((await call()).isError).toBeFalsy();
     expect(fs.mkdtemp).toHaveBeenCalledTimes(4);
     expect(await sessions()).toHaveLength(1);
+  });
+
+  it("is given up after 3 times when its folder goes each time, and works when that stops", async () => {
+    await mkdir(temporary);
+    watch.gone = true;
+    try {
+      expect(JSON.stringify((await call()).content)).toContain("its folder was removed or replaced 3 times in a row");
+      expect(fs.mkdtemp).toHaveBeenCalledTimes(3);
+    } finally {
+      watch.gone = false;
+    }
+    expect((await call()).isError).toBeFalsy();
   });
 
   it("leaves no folder behind when it fails after making one", async () => {

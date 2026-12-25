@@ -14,9 +14,9 @@
 
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -105,6 +105,7 @@ function resolveCwd(value: string | undefined, pluginData: string): string {
 }
 
 class SkillSummonClient {
+  /** Folders made for this run, which `stop()` deletes: the first one, and what the server made in its place. */
   readonly sessionRoots = new Set<string>();
   private pluginData: string | undefined;
   private child: ChildProcessWithoutNullStreams | undefined;
@@ -120,7 +121,7 @@ class SkillSummonClient {
     await this.start();
     const result = await this.request("tools/call", { name: "summon", arguments: input }, signal);
     if (!isObject(result)) throw new Error("skill-summon returned a non-object MCP result");
-    this.captureSessionRoots(result.structuredContent);
+    this.captureReplacement(result.structuredContent);
     return result as McpResult;
   }
 
@@ -185,6 +186,8 @@ class SkillSummonClient {
         // would override the user's SKILL_HEAVEN_ZERO_CUTS (#374) or SKILL_SOURCE (#378).
         SKILL_HEAVEN_ZERO_CUTS_SETTING: undefined,
         SKILL_SOURCE_SETTING: undefined,
+        // The conversation of another client whose shell started Pi. Its session is not Pi's (#414).
+        CLAUDE_CODE_SESSION_ID: undefined,
         ...env,
         PLUGIN_ROOT,
         PLUGIN_DATA: pluginData,
@@ -227,15 +230,22 @@ class SkillSummonClient {
   private request(method: string, params: JsonObject, signal?: AbortSignal): Promise<unknown> {
     const child = this.child;
     if (!child) return Promise.reject(new Error("skill-summon MCP server is not running"));
+    if (signal?.aborted) return Promise.reject(new Error(`skill-summon MCP request aborted: ${method}`));
     const id = this.nextId++;
     return new Promise((resolveRequest, rejectRequest) => {
+      // The server has to know that nobody reads the reply: some of it is said only once (#414).
+      const cancel = () => {
+        if (this.child === child) this.notify("notifications/cancelled", { requestId: id });
+      };
       const timer = setTimeout(() => {
         this.pending.delete(id);
+        cancel();
         rejectRequest(new Error(`skill-summon MCP request timed out: ${method}`));
       }, REQUEST_TIMEOUT_MS);
       const abort = () => {
         clearTimeout(timer);
         this.pending.delete(id);
+        cancel();
         rejectRequest(new Error(`skill-summon MCP request aborted: ${method}`));
       };
       signal?.addEventListener("abort", abort, { once: true });
@@ -291,19 +301,11 @@ class SkillSummonClient {
     this.pending.clear();
   }
 
-  private captureSessionRoots(value: unknown): void {
-    if (!isObject(value) || !Array.isArray(value.summoned)) return;
-    for (const item of value.summoned) {
-      if (!isObject(item) || typeof item.path !== "string") continue;
-      let current = resolve(item.path);
-      while (dirname(current) !== current) {
-        if (dirname(current) === resolve(tmpdir()) && current.split("/").pop()?.startsWith(SESSION_ROOT_PREFIX)) {
-          if (existsSync(current)) this.sessionRoots.add(current);
-          break;
-        }
-        current = dirname(current);
-      }
-    }
+  /** Only a folder that the server says it made. The session of a reply can be one that it took over. */
+  private captureReplacement(value: unknown): void {
+    if (!isObject(value) || typeof value.sessionReplacement !== "string") return;
+    const root = resolve(value.sessionReplacement);
+    if (dirname(root) === resolve(tmpdir()) && basename(root).startsWith(SESSION_ROOT_PREFIX)) this.sessionRoots.add(root);
   }
 }
 
@@ -363,8 +365,8 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
     async execute(_toolCallId, params, signal) {
       const result = await client.callSummon(params, signal);
       if (result.isError) {
-        const message = result.content?.find((item) => item.type === "text")?.text ?? "skill-summon failed";
-        throw new Error(message);
+        const message = result.content?.flatMap((item) => (item.type === "text" && item.text ? [item.text] : [])).join("\n\n");
+        throw new Error(message || "skill-summon failed");
       }
       const details = isObject(result.structuredContent) ? result.structuredContent : {};
       const cards = Array.isArray(details.cards)
@@ -380,7 +382,8 @@ export default function skillHeavenPi(pi: ExtensionAPI): void {
         // Preserve full disclosure for the model and deliberate native
         // inspection; presentation above is compact, not a changed receipt.
         content: cards.length > 0
-          ? [{ type: "text" as const, text: cards.join("\n\n") }]
+          // What happened to the session is not on the cards (#414).
+          ? [{ type: "text" as const, text: [...(typeof details.sessionNote === "string" ? [details.sessionNote] : []), ...cards].join("\n\n") }]
           : fallback,
         details,
       };

@@ -826,6 +826,15 @@ function isSymlinkOrUnsafeClaimPathError(error) {
 var ULTRA_DIR = "campaign";
 var ULTRA_TRACE = "trace.jsonl";
 var MAX_ULTRA_TRACE_BYTES = 16 * 1024 * 1024;
+var openCampaigns = /* @__PURE__ */ new Set();
+function campaignWasOpen(root) {
+  return openCampaigns.has(path2.resolve(root));
+}
+function seen(root, state) {
+  const open5 = state.state === UltraStates.planning || state.state === UltraStates.running;
+  if (open5) openCampaigns.add(path2.resolve(root));
+  else openCampaigns.delete(path2.resolve(root));
+}
 var ownedByMe = (uid) => process.getuid === void 0 || process.getuid() === uid;
 function ultraDir(root) {
   return path2.join(root, ULTRA_DIR);
@@ -868,7 +877,9 @@ async function loadUltra(root) {
   } catch (error) {
     return { ...empty, exists: true, corrupted: error instanceof Error ? error.message : String(error) };
   }
-  if (raw === null || raw.length === 0) return empty;
+  if (raw === null || raw.length === 0) {
+    return campaignWasOpen(root) ? { ...empty, exists: true, corrupted: "the record of the open campaign is gone" } : empty;
+  }
   const recordSha256 = createHash2("sha256").update(raw).digest("hex");
   const events = [];
   try {
@@ -882,6 +893,7 @@ async function loadUltra(root) {
     }
     const folded = foldUltra(events);
     if (!folded.ok) return { ...empty, exists: true, events, corrupted: folded.error, recordSha256 };
+    seen(root, folded.state);
     return { exists: true, state: folded.state, events, corrupted: null, recordSha256 };
   } catch (error) {
     return { ...empty, exists: true, events, corrupted: `the campaign trace is unreadable (${error instanceof Error ? error.message : String(error)})`, recordSha256 };
@@ -1131,9 +1143,13 @@ var SummonSession = class _SummonSession {
       } finally {
         await claimAttempt.release();
       }
-    } else if (claimAttempt.status !== "ineligible") {
+    } else if (claimAttempt.status === "busy") {
       throw new Error(
-        `Cannot close session root ${this.root}: ownership claim is ${claimAttempt.status}.`
+        `the session was not closed, because another program is closing it or taking it over: ${this.root}. Try again in a moment. If this stays, that program was stopped halfway: remove the folder by hand when nothing uses it.`
+      );
+    } else if (claimAttempt.status === "unavailable") {
+      throw new Error(
+        `the session was not closed, because ${sessionClaimDir(tempRoot)}, where summon notes who uses a session, cannot be used: ${this.root}.`
       );
     }
     if (harnessSessionId !== void 0) {
@@ -1450,13 +1466,13 @@ function parseIndexEntry(raw) {
     return void 0;
   }
   const roots = [];
-  const seen = /* @__PURE__ */ new Set();
+  const seen2 = /* @__PURE__ */ new Set();
   for (const item of obj.roots) {
     if (typeof item !== "string" || item.length === 0 || item.includes("\0") || !path3.isAbsolute(item)) {
       continue;
     }
-    if (seen.has(item)) continue;
-    seen.add(item);
+    if (seen2.has(item)) continue;
+    seen2.add(item);
     roots.push(item);
     if (roots.length >= MAX_INDEX_ROOTS_PER_ID) break;
   }
