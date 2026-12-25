@@ -89,33 +89,48 @@ describe("parseArgs", () => {
 });
 
 describe("run --print", () => {
-  it("prints product-floor plan by default with exit 0 (real HOME)", () => {
+  it("prints product-floor plan by default with exit 0 (real HOME, permissions preserved)", () => {
     const res = captureStdout(() => run(["--print"]));
     expect(res.code).toBe(0);
     const parsed = JSON.parse(res.out);
     expect(parsed.posture).toBe("product-floor");
     expect(parsed.command).toBe("agy");
-    expect(parsed.argv).toContain("--dangerously-skip-permissions");
+    expect(parsed.argv).toEqual([]);
+    expect(parsed.argv).not.toContain("--dangerously-skip-permissions");
     expect(parsed.env.HOME).toBeUndefined();
     expect(parsed.execSupport).toBe("exec");
   });
 
-  it("prints product-floor plan with --isolate-home ($SESSION HOME)", () => {
+  it("prints product-floor plan with --isolate-home ($SESSION HOME, permissions preserved)", () => {
     const res = captureStdout(() => run(["--print", "--isolate-home"]));
     expect(res.code).toBe(0);
     const parsed = JSON.parse(res.out);
     expect(parsed.posture).toBe("product-floor");
+    expect(parsed.argv).not.toContain("--dangerously-skip-permissions");
     expect(parsed.env.HOME).toBe("$SESSION");
   });
 
-  it("prints floor plan with --disable-slash-commands in print mode", () => {
+  it("prints floor plan with --disable-slash-commands in print mode without skipping permissions", () => {
     const res = captureStdout(() => run(["--print", "--posture", "floor", "-p", "test"]));
     expect(res.code).toBe(0);
     const parsed = JSON.parse(res.out);
     expect(parsed.posture).toBe("floor");
-    expect(parsed.argv).toContain("--disable-slash-commands");
-    expect(parsed.argv).toContain("--dangerously-skip-permissions");
+    expect(parsed.argv).toEqual(["--disable-slash-commands", "-p", "test"]);
+    expect(parsed.argv).not.toContain("--dangerously-skip-permissions");
     expect(parsed.env.HOME).toBeUndefined();
+  });
+
+  it("forwards --dangerously-skip-permissions only when explicitly requested by the user (#342)", () => {
+    const interactive = JSON.parse(captureStdout(() => run(["--print", "--", "--dangerously-skip-permissions"])).out);
+    expect(interactive.argv).toEqual(["--dangerously-skip-permissions"]);
+
+    const directFlag = JSON.parse(captureStdout(() => run(["--print", "--dangerously-skip-permissions"])).out);
+    expect(directFlag.argv).toEqual(["--dangerously-skip-permissions"]);
+
+    const headless = JSON.parse(
+      captureStdout(() => run(["--print", "--posture", "floor", "-p", "test", "--", "--dangerously-skip-permissions"])).out,
+    );
+    expect(headless.argv).toEqual(["--disable-slash-commands", "-p", "test", "--dangerously-skip-permissions"]);
   });
 
   it("rejects curated plan without --isolate-home with exit 2", () => {

@@ -135,8 +135,10 @@ tar -xzf agy.tgz && mv antigravity agy && ./agy --version               # 1.5.2
 
 `scripts/compat-check.mjs <grok|agy> --pin <version>` then checks, credential-free:
 `--version` equals the pin (structural), the door `--print` exits 0 with a plan (dry-run), and
-each long flag in the door's argv is accepted (structural). For agy that is `--help`
-listing `--dangerously-skip-permissions`. For grok, `--no-subagents`, `--no-plan` and
+each long flag in the door's argv is accepted (structural). For agy, `agy-zero` composes no
+flags by default after #342 (native permission policy is preserved), so `compat-check.mjs` also
+inspects the headless `floor` plan (`--posture floor -p ... --print`) and checks
+`--disable-slash-commands` against `agy --help`. For grok, `--no-subagents`, `--no-plan` and
 `--disable-web-search` are listed in `grok --help`, but **`--no-memory` was not listed in
 1.0.77 `--help`** (checked on the pin at the time; `1.0.116` passes the same four-flag check); the parser accepts it (and rejects an unknown flag, used as a negative
 control), so the check reports it as "unlisted in --help but accepted by the parser".
