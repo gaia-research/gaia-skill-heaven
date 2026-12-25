@@ -1239,14 +1239,14 @@ async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir()) 
 async function ensureConfinedDirectory(root, target) {
   await assertConfinedPath(root, target, "Session directory");
   try {
-    const targetStat = await lstat3(target);
-    if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
-      throw new Error(`Session directory ${target} must be a real directory.`);
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
     await mkdir3(target);
-    await assertConfinedPath(root, target, "Session directory");
+  } catch (error) {
+    if (error.code !== "EEXIST") throw error;
+  }
+  await assertConfinedPath(root, target, "Session directory");
+  const targetStat = await lstat3(target);
+  if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
+    throw new Error(`Session directory ${target} must be a real directory.`);
   }
 }
 function isConcurrentRemovalErrorOrCause(error) {

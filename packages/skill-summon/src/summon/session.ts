@@ -735,14 +735,15 @@ async function resolveValidatedDisposableSessionRoot(
 async function ensureConfinedDirectory(root: string, target: string): Promise<void> {
   await assertConfinedPath(root, target, "Session directory");
   try {
-    const targetStat = await lstat(target);
-    if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
-      throw new Error(`Session directory ${target} must be a real directory.`);
-    }
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     await mkdir(target);
-    await assertConfinedPath(root, target, "Session directory");
+  } catch (error) {
+    // It is there already. Harnesses send tool calls in parallel, so another one can have just made it.
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+  await assertConfinedPath(root, target, "Session directory");
+  const targetStat = await lstat(target);
+  if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
+    throw new Error(`Session directory ${target} must be a real directory.`);
   }
 }
 

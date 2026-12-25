@@ -18677,14 +18677,14 @@ async function resolveValidatedDisposableSessionRoot(root, tempRoot = tmpdir()) 
 async function ensureConfinedDirectory(root, target) {
   await assertConfinedPath(root, target, "Session directory");
   try {
-    const targetStat = await lstat3(target);
-    if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
-      throw new Error(`Session directory ${target} must be a real directory.`);
-    }
-  } catch (error2) {
-    if (error2.code !== "ENOENT") throw error2;
     await mkdir3(target);
-    await assertConfinedPath(root, target, "Session directory");
+  } catch (error2) {
+    if (error2.code !== "EEXIST") throw error2;
+  }
+  await assertConfinedPath(root, target, "Session directory");
+  const targetStat = await lstat3(target);
+  if (targetStat.isSymbolicLink() || !targetStat.isDirectory()) {
+    throw new Error(`Session directory ${target} must be a real directory.`);
   }
 }
 function isConcurrentRemovalErrorOrCause(error2) {
@@ -19703,13 +19703,15 @@ var NOT_FOUND_OR_LOGIN = new RegExp(
   "mu"
 );
 var TEXT_LIMIT = 4e3;
+var END_LIMIT = 1e3;
 function oneLine2(text) {
   return shortened(text).trim().replace(/\s*[\r\n\u2028\u2029]+\s*/gu, " ").replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 function shortened(text) {
   if (text.length <= TEXT_LIMIT) return text;
-  const start = text.slice(0, TEXT_LIMIT);
-  return `${start.slice(0, Math.max(start.lastIndexOf(" "), start.lastIndexOf("\n")) + 1)}\u2026`;
+  const start = /^[^]*[ \n]/u.exec(text.slice(0, TEXT_LIMIT - END_LIMIT))?.[0] ?? "";
+  const end = /[ \n][^]*$/u.exec(text.slice(-END_LIMIT))?.[0] ?? "";
+  return `${start}\u2026${end}`;
 }
 function gitFailure(args, error2) {
   const { killed, stderr = "", message } = error2;
@@ -19791,9 +19793,9 @@ async function discardCachedRepo(cacheDir) {
 }
 async function ensureCachedRepo(cacheDir, repoUrl, branch) {
   const startedAt = startTiming();
-  const exists = await pathExists(cacheDir);
-  const validRepo = exists && await pathExists(path4.join(cacheDir, ".git"));
-  if (exists && !validRepo) {
+  const exists2 = await pathExists(cacheDir);
+  const validRepo = exists2 && await pathExists(path4.join(cacheDir, ".git"));
+  if (exists2 && !validRepo) {
     await rm4(cacheDir, { recursive: true, force: true });
   }
   let warm;
@@ -19929,7 +19931,10 @@ async function pathExists(target) {
 var BLOB_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.*)/;
 var TREE_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/tree\/([^/]+)(.*)/;
 var REPO_URL = /^https:\/\/github\.com\/([^/]+)\/([^/]+)/;
+var LINK_LIMIT = 2e3;
+var LINK_TOO_LONG = "an address cannot be longer than 2,000 characters";
 function parseGithubUrl(url) {
+  if (url.length > LINK_LIMIT) throw new Error(LINK_TOO_LONG);
   let trimmed = url;
   while (trimmed.endsWith("/")) trimmed = trimmed.slice(0, -1);
   if (trimmed.startsWith("-")) throw new Error("an address cannot start with a dash");
@@ -19970,7 +19975,7 @@ function hostOf(repoUrl) {
     if (host !== "") return host.toLowerCase();
   } catch {
   }
-  return /^(?:[^/@:\s]+@)?([^/@:\s]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
+  return /^(?:[^/@:\s[\]]+@)?(\[[^/\s[\]]+\]|[^/@:\s[\]]+):(?!\/\/)/u.exec(repoUrl)?.[1]?.toLowerCase() ?? repoUrl;
 }
 function dirname(filePath) {
   const index = filePath.lastIndexOf("/");
@@ -25240,6 +25245,8 @@ var PayloadCache = class {
   #entriesRoot;
   /** Set when nothing vouches for what this folder holds: a project can have chosen it (#391). */
   uncheckedFolder;
+  /** What was in each folder of saved files when it was given out, and whether a hash showed that it was all. */
+  #given = /* @__PURE__ */ new Map();
   constructor(opts = {}) {
     this.root = opts.root ?? payloadCacheRoot();
     this.uncheckedFolder = opts.root === void 0 ? uncheckedCacheFolder() : void 0;
@@ -25265,6 +25272,17 @@ var PayloadCache = class {
   async savedCopy(identity) {
     return this.uncheckedFolder === void 0 ? void 0 : this.#read(identity);
   }
+  /** Whether saved files given out had a hash from when they were saved. Without one nothing shows whether some are gone. */
+  wasChecked(saved) {
+    return this.#given.get(saved)?.checked === true;
+  }
+  /**
+   * Whether a copy has the files that the saved ones had when they were given out, and no others.
+   * Another server can change them while they are copied, and a copy of what was left looks like a small skill.
+   */
+  async copiedWhole(saved, copy) {
+    return this.#given.get(saved)?.digest === await payloadDigest(copy);
+  }
   /**
    * Remember that this link's branch is at this commit now, if its files are saved. Of two branches
    * noted for one commit at the same moment one can be lost, until it is asked for again.
@@ -25277,12 +25295,11 @@ var PayloadCache = class {
       { branch, at: (/* @__PURE__ */ new Date()).toISOString() },
       ...seenLinks(metadata).filter((link) => link.branch !== branch)
     ].slice(0, MAX_LINKS);
-    const digest = metadata.digest ?? await payloadDigest(path8.join(entryRoot, PAYLOAD_DIR));
     const temporaryRoot = this.#temporaryRoot();
     try {
       await mkdir5(temporaryRoot, { recursive: true });
       const temporary = path8.join(temporaryRoot, METADATA_FILE);
-      await writeFile2(temporary, JSON.stringify({ ...metadata, digest, links }, null, 2), "utf8");
+      await writeFile2(temporary, JSON.stringify({ ...metadata, links }, null, 2), "utf8");
       await replaceFile(temporary, path8.join(entryRoot, METADATA_FILE));
     } finally {
       await rm6(temporaryRoot, { recursive: true, force: true });
@@ -25317,9 +25334,11 @@ var PayloadCache = class {
       if (metadata.key !== cacheKey(identity)) return void 0;
       if (!(await stat3(path8.join(payload, "SKILL.md"))).isFile())
         return void 0;
-      if (metadata.digest !== void 0 && metadata.digest !== await payloadDigest(payload)) {
+      const digest = await payloadDigest(payload);
+      if (metadata.digest !== void 0 && metadata.digest !== digest) {
         throw new Error("The saved files were changed.");
       }
+      this.#given.set(payload, { digest, checked: metadata.digest !== void 0 });
       const now = /* @__PURE__ */ new Date();
       await utimes(entryRoot, now, now);
       return payload;
@@ -25339,7 +25358,7 @@ var PayloadCache = class {
     const entryRoot = path8.join(this.#entriesRoot, key);
     const digest = await payloadDigest(sourceDir);
     const saved = await this.#read(identity);
-    if (saved !== void 0 && await payloadDigest(saved) === digest) {
+    if (saved !== void 0 && this.wasChecked(saved) && this.#given.get(saved)?.digest === digest) {
       await this.prune();
       return true;
     }
@@ -25459,8 +25478,14 @@ async function readMetadata(entryRoot) {
 function seenLinks(metadata) {
   return (Array.isArray(metadata.links) ? metadata.links : []).flatMap((link) => typeof link?.at === "string" && !Number.isNaN(Date.parse(link.at)) && (link.branch === null || typeof link.branch === "string") ? [{ branch: link.branch, at: new Date(link.at).toISOString() }] : []);
 }
-async function payloadDigest(root) {
+async function payloadDigest(root, { executable = false } = {}) {
   const hash = createHash6("sha256");
+  for (const file of await payloadFiles(root, executable && process.platform !== "win32")) hash.update(`${file}
+`);
+  return hash.digest("hex");
+}
+async function payloadFiles(root, executable) {
+  const files = [];
   const walk = async (dir, prefix) => {
     const entries = (await readdir4(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
     for (const entry of entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)) {
@@ -25468,13 +25493,13 @@ async function payloadDigest(root) {
       if (entry.isDirectory()) await walk(path8.join(dir, entry.name), `${place}/`);
       else if (entry.isFile()) {
         const bytes = createHash6("sha256").update(await readFile3(path8.join(dir, entry.name))).digest("hex");
-        hash.update(`${JSON.stringify(place)} ${bytes}
-`);
+        const mark = executable && ((await stat3(path8.join(dir, entry.name))).mode & 64) !== 0 ? " x" : "";
+        files.push(`${JSON.stringify(place)} ${bytes}${mark}`);
       } else throw new Error(`${place} is not a regular file.`);
     }
   };
   await walk(root, "");
-  return hash.digest("hex");
+  return files;
 }
 function isProcessLive2(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
@@ -25991,6 +26016,7 @@ async function resolveIndex(options = {}) {
   if (requested.length === 0) {
     throw new GaiaDataError("summon(source) must not be empty.");
   }
+  if (requested.length > LINK_LIMIT) throw new GaiaDataError(`Could not resolve source: ${LINK_TOO_LONG}.`);
   const localRequested = parseLocalSourcePath(requested);
   if (localRequested !== null) {
     return resolveLocalSourceIndex(localRequested, options.now);
@@ -27232,7 +27258,7 @@ var GaiaService = class {
           ...skill.trust === void 0 ? {} : { trust: skill.trust },
           evidenceCount: skill.evidence.length,
           installable,
-          ...typeof skill.links.github === "string" ? { sourceUrl: skill.links.github } : {}
+          ...sourceUrlOf(skill)
         });
       }
     }
@@ -27243,7 +27269,8 @@ var GaiaService = class {
     const results = scored.sort(
       (left, right) => right.score - left.score || left.kind.localeCompare(right.kind) || left.name.localeCompare(right.name)
     ).slice(0, limit).map(({ score: _score, ...result }) => result);
-    return { query, results, meta: this.#metadata(snapshot) };
+    const found = new Set(results.map((result) => result.id));
+    return { query, results, meta: this.#metadata(snapshot, namedSkills.filter((skill) => found.has(skill.id))) };
   }
   async inspect(identifier) {
     const normalizedIdentifier = identifier.trim();
@@ -27252,7 +27279,8 @@ var GaiaService = class {
       (skill) => skill.id === normalizedIdentifier
     );
     if (generic) {
-      const namedImplementations = flattenNamed(snapshot).filter((skill) => skill.genericSkillRef === generic.id).map(toNamedSummary).sort(
+      const implementations = flattenNamed(snapshot).filter((skill) => skill.genericSkillRef === generic.id);
+      const namedImplementations = implementations.map(toNamedSummary).sort(
         (left, right) => (right.trustMagnitude ?? -1) - (left.trustMagnitude ?? -1) || left.name.localeCompare(right.name)
       );
       return {
@@ -27261,7 +27289,7 @@ var GaiaService = class {
           ...generic,
           namedImplementations
         },
-        meta: this.#metadata(snapshot)
+        meta: this.#metadata(snapshot, implementations)
       };
     }
     const named = flattenNamed(snapshot).find(
@@ -27275,6 +27303,7 @@ var GaiaService = class {
         skill: {
           kind: "named",
           ...named,
+          links: Object.fromEntries(Object.entries(named.links).filter(([, link]) => !isTooLong(link))),
           ...genericSkill ? {
             genericSkill: {
               id: genericSkill.id,
@@ -27284,7 +27313,7 @@ var GaiaService = class {
             }
           } : {}
         },
-        meta: this.#metadata(snapshot)
+        meta: this.#metadata(snapshot, [named])
       };
     }
     throw new Error(`Gaia skill not found: ${normalizedIdentifier}`);
@@ -27311,7 +27340,7 @@ var GaiaService = class {
     const snapshot = await this.#source.load();
     return flattenNamed(snapshot);
   }
-  #metadata(snapshot) {
+  #metadata(snapshot, shown = []) {
     const sourceKind = snapshot.source.kind ?? "unknown";
     const generatedTimes = [
       Date.parse(snapshot.generic.generatedAt),
@@ -27338,6 +27367,9 @@ var GaiaService = class {
       warnings.push(
         `Gaia's public projections do not both advertise a contract version. Compatibility is being enforced by the ${TREE_CONTRACT_VERSION} shape adapter; verify the source URLs before stateful follow-up work.`
       );
+    }
+    for (const { id } of shown.filter((skill) => Object.values(skill.links).some(isTooLong))) {
+      warnings.push(`A link of '${id}' is left out: ${LINK_TOO_LONG}.`);
     }
     if (snapshot.source.legacy) {
       warnings.push(
@@ -27394,8 +27426,14 @@ function toNamedSummary(skill) {
     ...skill.trustMagnitude === void 0 ? {} : { trustMagnitude: skill.trustMagnitude },
     ...skill.overallTrustGrade ? { overallTrustGrade: skill.overallTrustGrade } : {},
     ...skill.trust === void 0 ? {} : { trust: skill.trust },
-    ...typeof skill.links.github === "string" ? { sourceUrl: skill.links.github } : {}
+    ...sourceUrlOf(skill)
   };
+}
+function isTooLong(link) {
+  return typeof link === "string" && link.length > LINK_LIMIT;
+}
+function sourceUrlOf({ links: { github } }) {
+  return typeof github === "string" && !isTooLong(github) ? { sourceUrl: github } : {};
 }
 function starCount(level) {
   if (!level) return -1;
@@ -27404,7 +27442,7 @@ function starCount(level) {
 }
 function isInstallable(skill) {
   if (skill.links.installable === false) return false;
-  return typeof skill.links.github === "string" && /(?:\/SKILL\.md(?:$|[?#])|raw\.githubusercontent\.com)/i.test(
+  return typeof skill.links.github === "string" && !isTooLong(skill.links.github) && /(?:\/SKILL\.md(?:$|[?#])|raw\.githubusercontent\.com)/i.test(
     skill.links.github
   );
 }
@@ -29751,8 +29789,8 @@ import { createHash as createHash10 } from "node:crypto";
 import { isAbsolute as isAbsolute5 } from "node:path";
 
 // packages/skill-summon/src/summon/summon.ts
-import { createHash as createHash9 } from "node:crypto";
-import { lstat as lstat10, readFile as readFile6, readdir as readdir7, rm as rm8, stat as stat5 } from "node:fs/promises";
+import { createHash as createHash9, randomUUID as randomUUID5 } from "node:crypto";
+import { lstat as lstat10, readFile as readFile6, readdir as readdir7, rm as rm9, stat as stat5 } from "node:fs/promises";
 import path13 from "node:path";
 import { pathToFileURL as pathToFileURL2 } from "node:url";
 
@@ -29777,7 +29815,7 @@ function sessionComposition(publication, source, links, before, reportFor, addit
 
 // packages/skill-summon/src/summon/materialize.ts
 import { createHash as createHash8 } from "node:crypto";
-import { cp as cp2, lstat as lstat9, readFile as readFile5, readdir as readdir6 } from "node:fs/promises";
+import { cp as cp2, lstat as lstat9, readFile as readFile5, readdir as readdir6, rm as rm8 } from "node:fs/promises";
 import path11 from "node:path";
 async function materializeSkillDir(sourceDir, destDir) {
   const startedAt = startTiming();
@@ -29796,6 +29834,51 @@ async function materializeSkillDir(sourceDir, destDir) {
   const sha2563 = createHash8("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256: sha2563 };
+}
+async function putInPlace(copy, place, root) {
+  const files = await payloadDigest(copy, { executable: true });
+  const move = async (from, to) => {
+    await assertConfinedPath(root, from, "Materialization path");
+    await assertConfinedPath(root, to, "Materialization path");
+    await replaceFile(from, to);
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    if (attempt > 1) await new Promise((resolve4) => setTimeout(resolve4, 2 * attempt));
+    const aside = `${copy}-old-${attempt}`;
+    try {
+      await assertConfinedPath(root, place, "Materialization path");
+      if (await payloadDigest(place, { executable: true }).catch(() => void 0) === files) return;
+      if (await exists(place)) await move(place, aside);
+    } catch (error2) {
+      if (attempt < ATTEMPTS && isOnTheMove(error2)) continue;
+      throw error2;
+    }
+    let failure;
+    let taken = false;
+    try {
+      await move(copy, place);
+    } catch (error2) {
+      failure = error2;
+      taken = isOnTheMove(error2) || await exists(place);
+      if (!taken && await exists(aside)) {
+        await move(aside, place).catch(async (problem) => {
+          if (!await exists(place)) throw problem;
+        });
+      }
+    }
+    await assertConfinedPath(root, aside, "Materialization path");
+    await rm8(aside, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {
+    });
+    if (failure === void 0) return;
+    if (!taken || attempt >= ATTEMPTS) throw failure;
+  }
+}
+var ATTEMPTS = 20;
+function isOnTheMove(error2) {
+  return ["ENOTEMPTY", "EEXIST", "ENOENT", "EBADF"].includes(error2.code ?? "");
+}
+async function exists(target) {
+  return lstat9(target).then(() => true, () => false);
 }
 async function rejectSymlinks(dir) {
   const root = await lstat9(dir);
@@ -29934,7 +30017,8 @@ async function summon(service, session, {
   );
   const disclosures = disclosureById(decision, trimmedQuery);
   const admittedIds = new Set(decision.admitted.map((hit) => hit.doc.id));
-  const alternativesAfter = (shown) => rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered).map((alt) => preview ? { ...alt, arbor: arborFor(alt.id) } : alt);
+  const unusable = (doc) => resolved.localSkillPaths?.has(doc.id) ? void 0 : linkProblem(doc);
+  const alternativesAfter = (shown) => rankedAlternatives(rankedHits.filter((hit) => unusable(hit.doc) === void 0), new Set(shown), admittedIds, decision.filtered).map((alt) => preview ? { ...alt, arbor: arborFor(alt.id) } : alt);
   const { publication, identity, readPath: arborReadPath } = typeof service.resolveArbor === "function" ? await service.resolveArbor(resolved) : await resolveArborForIndex(resolved);
   const linkById = new Map(
     resolved.index.docs.map((doc) => [doc.id, doc.links.github ?? null])
@@ -30013,13 +30097,21 @@ async function summon(service, session, {
       await appendSummonLog(session, outcome2);
       return outcome2;
     }
+    const offered = [];
+    const skipped = [];
+    for (const hit of decision.admitted) {
+      if (offered.length >= limit) break;
+      const reason = unusable(hit.doc);
+      if (reason === void 0) offered.push(hit);
+      else skipped.push({ id: hit.doc.id, name: hit.doc.name, reason });
+    }
     const outcome = {
       query: trimmedQuery,
       surface,
       source: resolved.source,
       ...resolved.sourceNote === void 0 ? {} : { sourceNote: resolved.sourceNote },
       summoned: [],
-      previewed: decision.admitted.slice(0, limit).map((hit) => ({
+      previewed: offered.map((hit) => ({
         id: hit.doc.id,
         name: hit.doc.name,
         ...hit.doc.title ? { title: hit.doc.title } : {},
@@ -30033,13 +30125,13 @@ async function summon(service, session, {
       })),
       noMatch: null,
       filtered: decision.filtered,
-      alternatives: alternativesAfter(decision.admitted.slice(0, limit).map((hit) => hit.doc.id)),
+      alternatives: alternativesAfter(offered.map((hit) => hit.doc.id)),
       margin: decision.margin,
-      composition: compositionFor(decision.admitted.slice(0, limit).map((hit) => ({
+      composition: compositionFor(offered.map((hit) => ({
         role: "proposed",
         report: arborFor(hit.doc.id)
       }))),
-      skipped: [],
+      skipped,
       suites: [],
       sessionRoot: session.root,
       ranking,
@@ -30368,6 +30460,14 @@ async function refuseSavedCopy(saved, skill, doc, ctx, error2, offlineCopy) {
     reason: folder === void 0 && offlineCopy !== void 0 ? `The repository of ${skill.id} ${notReached(offlineCopy)}${offlineCopy.waitedSeconds === void 0 ? ` (${errorMessage6(error2)})` : ""}. A copy saved from commit ${offlineCopy.commit} exists, last seen on ${offlineCopy.at}. It can be out of date, ${TELL_THE_PERSON}` : `The live copy of ${skill.id} could not be fetched (${errorMessage6(error2)}). A copy saved in the folder ${folder} exists. It is not canonical, ${TELL_THE_PERSON}`,
     partReason: folder === void 0 && stale !== void 0 ? stale : "the live copy could not be fetched, and the saved copy was not used, because it is not canonical"
   });
+  if (refused && !await pathExists3(path13.join(saved, "SKILL.md"))) {
+    const why = offlineCopy ? notReached(offlineCopy) : "could not be fetched";
+    return {
+      ...refused,
+      reason: `The ${offlineCopy ? "repository" : "live copy"} of ${skill.id} ${why}${offlineCopy?.waitedSeconds === void 0 ? ` (${errorMessage6(error2)})` : ""}, and the saved copy was removed at that moment.`,
+      partReason: `the ${offlineCopy ? "repository" : "live copy"} ${why}, and the saved copy was removed at that moment`
+    };
+  }
   if (refused && folder === void 0 && offlineCopy) ctx.unusedOfflineCopies.push({ id: skill.id, offlineCopy });
   else if (refused) ctx.unusedSavedCopies.push(skill.id);
   if (stale !== void 0 && refused?.reason?.includes(offlineCopy.at)) refused.partReason = stale;
@@ -30380,7 +30480,8 @@ async function checkPayloadInvocation(payloadPath, skill, doc, ctx, confinedRoot
   try {
     try {
       await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
-    } catch {
+    } catch (error2) {
+      if (error2.code === "ENOENT") throw error2;
       throw new Error("SKILL.md resolves outside the skill directory");
     }
     if (!(await lstat10(skillFile)).isFile()) {
@@ -30646,10 +30747,27 @@ async function installSingle(skill, ctx, viaSuite, pinned) {
 async function runSingleSkillFlow(skill, ctx, mode) {
   const used = {};
   const outcome = await tryInstallSingle(skill, ctx, mode, used);
-  if (outcome === null || outcome.ok || used.entry === void 0 || await pathExists3(path13.join(used.entry.path, "SKILL.md"))) {
-    return outcome;
+  if (outcome === null || outcome.ok || used.entry === void 0) return outcome;
+  if (!used.entry.incomplete && await pathExists3(path13.join(used.entry.path, "SKILL.md"))) return outcome;
+  const again = await tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
+  if (again === null || again.ok || again.terminal || !used.entry.incomplete) return again;
+  return { ...again, reason: `${outcome.reason} ${again.reason}` };
+}
+function linkProblem({ id, links }) {
+  try {
+    if (typeof links.github === "string") parseGithubUrl(links.github);
+    return void 0;
+  } catch (error2) {
+    return `Skill '${id}' has a source link that cannot be used: ${errorMessage6(error2)}`;
   }
-  return tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
+}
+function gaveNoAnswer(error2) {
+  if (!(error2 instanceof Error)) return false;
+  return error2.cause?.killed === true || gaveNoAnswer(error2.cause);
+}
+function wentMeanwhile(error2) {
+  const code = error2.code ?? "";
+  return code === "ENOENT" || process.platform === "win32" && BUSY.has(code);
 }
 async function tryInstallSingle(skill, ctx, mode, used) {
   const skillStartedAt = startTiming();
@@ -30721,14 +30839,11 @@ async function tryInstallSingle(skill, ctx, mode, used) {
       reason: `Skill '${skill.id}' has no source repository link.`
     };
   }
-  let link;
-  try {
-    link = parseGithubUrl(githubUrl);
-  } catch (error2) {
-    return { ok: false, installed: [], suites: [], reason: `Skill '${skill.id}' has a source link that cannot be used: ${errorMessage6(error2)}` };
-  }
+  const badLink = linkProblem(skill);
+  if (badLink !== void 0) return { ok: false, installed: [], suites: [], reason: badLink };
+  const link = parseGithubUrl(githubUrl);
   const { repoUrl, branch, subpath } = link;
-  const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === githubUrl);
+  const resident = residentRecord(ctx.session, skill.id, githubUrl);
   if (resident && !resident.savedCopy && !resident.offlineCopy && await isResidentPayload(ctx.session, resident.path)) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
       const payloadGate = await checkPayloadInvocation(
@@ -30835,8 +30950,13 @@ async function tryInstallSingle(skill, ctx, mode, used) {
     if (!isCommit(branch) && !offlineCopy) await ctx.payloadCache.sawLink(identity, branch).catch(() => {
     });
   };
+  let unproven = false;
   if (!sourceSkillPath && !used.fetch) {
     sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
+    if (sourceSkillPath && !ctx.payloadCache.wasChecked(sourceSkillPath)) {
+      unproven = true;
+      sourceSkillPath = void 0;
+    }
     if (sourceSkillPath) {
       used.entry = { path: sourceSkillPath, commit: resolvedCommit };
       await sawLink(requestedIdentity);
@@ -30850,25 +30970,21 @@ async function tryInstallSingle(skill, ctx, mode, used) {
     if (!sourceSkillPath) {
       cacheState = "cold";
       cacheSource = "remote";
-      const cacheOwner = skill.id.split("/", 1)[0] ?? skill.contributor;
-      const repoName = (repoUrl.split("/").pop() ?? repoUrl).replace(
-        /\.git$/,
-        ""
-      );
-      const cacheDir = path13.join(ctx.session.cacheRoot, cacheOwner, repoName);
+      const cacheDir = path13.join(ctx.session.cacheRoot, `clone-${randomUUID5().slice(0, 13)}`);
       let cloneOutcome;
       let savedPath = "";
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
+        if (unproven && ctx.silentHosts.has(hostOf(repoUrl))) throw new Error("its server did not answer a moment ago");
         transientClone = cacheDir;
         if (pinnedCommit !== void 0) {
           try {
             cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, pinnedCommit);
-          } catch {
+          } catch (error2) {
             if (branch !== pinnedCommit) {
               cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
             } else {
-              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched`);
+              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched: ${errorMessage6(error2)}`, { cause: error2 });
             }
           }
           if (cloneOutcome.commit.toLowerCase() !== pinnedCommit.toLowerCase()) {
@@ -30883,7 +30999,9 @@ async function tryInstallSingle(skill, ctx, mode, used) {
           cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
         }
       } catch (error2) {
-        const saved = await ctx.payloadCache.savedCopy(requestedIdentity);
+        if (unproven && gaveNoAnswer(error2)) ctx.silentHosts.add(hostOf(repoUrl));
+        const old = unproven ? await ctx.payloadCache.lookup(requestedIdentity) : void 0;
+        const saved = old ?? await ctx.payloadCache.savedCopy(requestedIdentity);
         if (saved === void 0) {
           return {
             ok: false,
@@ -30892,10 +31010,14 @@ async function tryInstallSingle(skill, ctx, mode, used) {
             reason: `Could not clone ${withoutLogin(repoUrl)}: ${errorMessage6(error2)}`
           };
         }
-        const refused = await refuseSavedCopy(saved, skill, doc, ctx, error2);
-        if (refused) return refused;
+        if (old === void 0) {
+          const refused = await refuseSavedCopy(saved, skill, doc, ctx, error2);
+          if (refused) return refused;
+          savedCopy = true;
+        } else {
+          await sawLink(requestedIdentity);
+        }
         savedPath = saved;
-        savedCopy = true;
         cacheState = "warm";
         cacheSource = "payload";
       }
@@ -30917,11 +31039,15 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         sourceSkillPath = savedPath;
       }
     }
+    const goneMeanwhile = () => {
+      if (used.entry) used.entry.incomplete = true;
+      return { ok: false, installed: [], suites: [], reason: `The saved files of '${skill.id}' were changed or removed while they were copied.` };
+    };
     let sourceStat;
     try {
       sourceStat = await stat5(sourceSkillPath);
     } catch {
-      return {
+      return cacheSource === "payload" ? goneMeanwhile() : {
         ok: false,
         installed: [],
         suites: [],
@@ -30941,7 +31067,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
       if (payloadGate) return payloadGate;
     }
     if (!await pathExists3(path13.join(sourceSkillPath, "SKILL.md"))) {
-      return {
+      return cacheSource === "payload" ? goneMeanwhile() : {
         ok: false,
         installed: [],
         suites: [],
@@ -30955,11 +31081,24 @@ async function tryInstallSingle(skill, ctx, mode, used) {
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
     const safeId = skill.id.replaceAll("/", "__");
     const destDir = path13.join(ctx.session.skillsRoot, safeId);
+    const copyDir = path13.join(ctx.session.cacheRoot, `.copy-${randomUUID5()}`);
     let materializeOutcome;
     try {
-      await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
-      if (resident?.savedCopy || resident?.offlineCopy) await rm8(destDir, { recursive: true, force: true });
-      materializeOutcome = await materializeSkillDir(sourceSkillPath, destDir);
+      await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
+      let whole = true;
+      try {
+        materializeOutcome = await materializeSkillDir(sourceSkillPath, copyDir);
+        if (cacheSource === "payload") whole = await ctx.payloadCache.copiedWhole(sourceSkillPath, copyDir);
+      } catch (error2) {
+        if (cacheSource !== "payload" || !wentMeanwhile(error2)) throw error2;
+        whole = false;
+      }
+      if (!whole || materializeOutcome === void 0) return goneMeanwhile();
+      if (cacheState === "cold") {
+        await ctx.payloadCache.store(retainedIdentity, copyDir).catch(() => false);
+        await sawLink(retainedIdentity);
+      }
+      await putInPlace(copyDir, destDir, ctx.session.root);
     } catch (error2) {
       return {
         ok: false,
@@ -30967,10 +31106,9 @@ async function tryInstallSingle(skill, ctx, mode, used) {
         suites: [],
         reason: `Could not materialize ${sourceSkillPath}: ${errorMessage6(error2)}`
       };
-    }
-    if (cacheState === "cold") {
-      await ctx.payloadCache.store(retainedIdentity, materializeOutcome.path).catch(() => false);
-      await sawLink(retainedIdentity);
+    } finally {
+      await rm9(copyDir, { recursive: true, force: true }).catch(() => {
+      });
     }
     const base = {
       // What the Tree says about its skill is not said about files nobody checked against it (#391).
@@ -30985,7 +31123,7 @@ async function tryInstallSingle(skill, ctx, mode, used) {
       repoUrl,
       branch,
       subpath,
-      path: materializeOutcome.path,
+      path: destDir,
       fileCount: materializeOutcome.fileCount,
       sha256: materializeOutcome.sha256,
       cacheState,
@@ -31016,7 +31154,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   const repoUrl = ctx.localRepoRoot ? pathToFileURL2(ctx.localRepoRoot).href : localUrl;
   const subpath = ctx.localRepoRoot ? path13.relative(ctx.localRepoRoot, localSkillDir).split(path13.sep).join("/") || "." : ".";
   const inspectFileUrl = pathToFileURL2(path13.join(localSkillDir, "SKILL.md")).href;
-  const resident = [...ctx.session.skills].reverse().find((record3) => record3.id === skill.id && record3.sourceUrl === localUrl);
+  const resident = residentRecord(ctx.session, skill.id, localUrl);
   if (resident && await isResidentPayload(ctx.session, resident.path)) {
     const residentSnapshot = await snapshotLocalSkillDirectory(
       ctx.session.root,
@@ -31116,10 +31254,24 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
   }
   const safeId = skill.id.replaceAll("/", "__");
   const destDir = path13.join(ctx.session.skillsRoot, safeId);
+  const copyDir = path13.join(ctx.session.cacheRoot, `.copy-${randomUUID5()}`);
   let materializeOutcome;
   try {
-    await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
-    materializeOutcome = await materializeSkillDir(localSkillDir, destDir);
+    await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
+    materializeOutcome = await materializeSkillDir(localSkillDir, copyDir);
+    const expectedDigest = mode.pinned?.commit ?? (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : void 0);
+    if (expectedDigest !== void 0) {
+      const copied = await snapshotLocalSkillDirectory(ctx.session.root, copyDir);
+      if (copied.error !== void 0 || copied.digest !== expectedDigest) {
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`
+        };
+      }
+    }
+    await putInPlace(copyDir, destDir, ctx.session.root);
   } catch (error2) {
     return {
       ok: false,
@@ -31127,23 +31279,9 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
       suites: [],
       reason: `Could not materialize ${localSkillDir}: ${errorMessage6(error2)}`
     };
-  }
-  const expectedDigest = mode.pinned?.commit ?? (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : void 0);
-  if (expectedDigest !== void 0) {
-    const materializedSnapshot = await snapshotLocalSkillDirectory(
-      ctx.session.root,
-      destDir
-    );
-    if (materializedSnapshot.error !== void 0 || materializedSnapshot.digest !== expectedDigest) {
-      await rm8(destDir, { recursive: true, force: true }).catch(() => {
-      });
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`
-      };
-    }
+  } finally {
+    await rm9(copyDir, { recursive: true, force: true }).catch(() => {
+    });
   }
   const base = {
     ...installedTrust(skill),
@@ -31157,7 +31295,7 @@ async function runLocalRepoSkillFlow(skill, doc, localSkillDir, ctx, mode, skill
     repoUrl,
     branch: null,
     subpath,
-    path: materializeOutcome.path,
+    path: destDir,
     fileCount: materializeOutcome.fileCount,
     sha256: materializeOutcome.sha256,
     cacheState: "cold",
@@ -31288,6 +31426,10 @@ function installedTrust(skill) {
     ...stars < 0 ? {} : { stars },
     ...Object.keys(publishedTrust).length === 0 ? {} : { trust: publishedTrust }
   };
+}
+function residentRecord(session, id, sourceUrl) {
+  const last = [...session.skills].reverse().find((record3) => record3.id === id);
+  return last?.sourceUrl === sourceUrl ? last : void 0;
 }
 async function isResidentPayload(session, payloadPath) {
   const relative2 = path13.relative(
@@ -34646,7 +34788,7 @@ var EMPTY_COMPLETION_RESULT = {
 // packages/skill-summon/src/mcp/skills.ts
 import { constants as constants9 } from "node:fs";
 import { createHash as createHash11 } from "node:crypto";
-import { mkdtemp as mkdtemp4, lstat as lstat11, open as open7, rm as rm9 } from "node:fs/promises";
+import { mkdtemp as mkdtemp4, lstat as lstat11, open as open7, rm as rm10 } from "node:fs/promises";
 import { tmpdir as tmpdir5 } from "node:os";
 import path14 from "node:path";
 var SKILLS_EXTENSION_ID = "io.modelcontextprotocol/skills";
@@ -34938,7 +35080,7 @@ async function readRemoteSkillResource(skill, relativePath, tempRoot) {
       await handle.close();
     }
   } finally {
-    await rm9(root, { recursive: true, force: true });
+    await rm10(root, { recursive: true, force: true });
   }
 }
 function safeRelativePath(value, label, allowEmpty = false) {

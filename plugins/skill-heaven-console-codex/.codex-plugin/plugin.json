@@ -1,6 +1,6 @@
 {
   "name": "skill-heaven-console",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Read-only, command-backed Skill Heaven console (preview)",
   "skills": "./skills/"
 }

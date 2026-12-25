@@ -27,7 +27,7 @@ type CacheMetadata = PayloadIdentity & {
   key: string;
   retainedAt: string;
   bytes: number;
-  /** Of the files as they were saved. An entry of an earlier version has none until it is used again. */
+  /** Of the files as they were saved. An entry from before 0.1.10 has none, and gets none: what it lost since cannot be seen. */
   digest?: string | undefined;
   /** The branches found at this commit, and when that was last seen, newest first (#396). */
   links?: SeenLink[] | undefined;
@@ -62,6 +62,8 @@ export class PayloadCache {
   readonly #entriesRoot: string;
   /** Set when nothing vouches for what this folder holds: a project can have chosen it (#391). */
   readonly uncheckedFolder: string | undefined;
+  /** What was in each folder of saved files when it was given out, and whether a hash showed that it was all. */
+  readonly #given = new Map<string, { digest: string; checked: boolean }>();
 
   constructor(opts: PayloadCacheOptions = {}) {
     this.root = opts.root ?? payloadCacheRoot();
@@ -90,6 +92,19 @@ export class PayloadCache {
     return this.uncheckedFolder === undefined ? undefined : this.#read(identity);
   }
 
+  /** Whether saved files given out had a hash from when they were saved. Without one nothing shows whether some are gone. */
+  wasChecked(saved: string): boolean {
+    return this.#given.get(saved)?.checked === true;
+  }
+
+  /**
+   * Whether a copy has the files that the saved ones had when they were given out, and no others.
+   * Another server can change them while they are copied, and a copy of what was left looks like a small skill.
+   */
+  async copiedWhole(saved: string, copy: string): Promise<boolean> {
+    return this.#given.get(saved)?.digest === (await payloadDigest(copy));
+  }
+
   /**
    * Remember that this link's branch is at this commit now, if its files are saved. Of two branches
    * noted for one commit at the same moment one can be lost, until it is asked for again.
@@ -102,13 +117,12 @@ export class PayloadCache {
       { branch, at: new Date().toISOString() },
       ...seenLinks(metadata).filter((link) => link.branch !== branch),
     ].slice(0, MAX_LINKS);
-    const digest = metadata.digest ?? (await payloadDigest(path.join(entryRoot, PAYLOAD_DIR)));
     // Not in the entry: another server can be reading that, and would find the file and then miss it.
     const temporaryRoot = this.#temporaryRoot();
     try {
       await mkdir(temporaryRoot, { recursive: true });
       const temporary = path.join(temporaryRoot, METADATA_FILE);
-      await writeFile(temporary, JSON.stringify({ ...metadata, digest, links }, null, 2), "utf8");
+      await writeFile(temporary, JSON.stringify({ ...metadata, links }, null, 2), "utf8");
       await replaceFile(temporary, path.join(entryRoot, METADATA_FILE));
     } finally {
       await rm(temporaryRoot, { recursive: true, force: true });
@@ -145,9 +159,11 @@ export class PayloadCache {
       if (metadata.key !== cacheKey(identity)) return undefined;
       if (!(await stat(path.join(payload, "SKILL.md"))).isFile())
         return undefined;
-      if (metadata.digest !== undefined && metadata.digest !== (await payloadDigest(payload))) {
+      const digest = await payloadDigest(payload);
+      if (metadata.digest !== undefined && metadata.digest !== digest) {
         throw new Error("The saved files were changed.");
       }
+      this.#given.set(payload, { digest, checked: metadata.digest !== undefined });
       const now = new Date();
       await utimes(entryRoot, now, now);
       return payload;
@@ -170,7 +186,7 @@ export class PayloadCache {
     const digest = await payloadDigest(sourceDir);
     // Files that are there and differ from these, just fetched from that commit, are replaced.
     const saved = await this.#read(identity);
-    if (saved !== undefined && (await payloadDigest(saved)) === digest) {
+    if (saved !== undefined && this.wasChecked(saved) && this.#given.get(saved)?.digest === digest) {
       await this.prune();
       return true;
     }
@@ -323,9 +339,19 @@ function seenLinks(metadata: CacheMetadata): SeenLink[] {
       : []);
 }
 
-/** One hash over every file's place and bytes. */
-async function payloadDigest(root: string): Promise<string> {
+/**
+ * One hash over every file's place and bytes. With `executable` also over which ones can be run, for a
+ * comparison: the hashes in the saved entries are without it. Windows has no such mark.
+ */
+export async function payloadDigest(root: string, { executable = false } = {}): Promise<string> {
   const hash = createHash("sha256");
+  for (const file of await payloadFiles(root, executable && process.platform !== "win32")) hash.update(`${file}\n`);
+  return hash.digest("hex");
+}
+
+/** Every file's place and the hash of its bytes, in a fixed order. */
+async function payloadFiles(root: string, executable: boolean): Promise<string[]> {
+  const files: string[] = [];
   const walk = async (dir: string, prefix: string): Promise<void> => {
     const entries = (await readdir(dir, { withFileTypes: true })).filter((entry) => entry.name !== ".git");
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
@@ -333,12 +359,13 @@ async function payloadDigest(root: string): Promise<string> {
       if (entry.isDirectory()) await walk(path.join(dir, entry.name), `${place}/`);
       else if (entry.isFile()) {
         const bytes = createHash("sha256").update(await readFile(path.join(dir, entry.name))).digest("hex");
-        hash.update(`${JSON.stringify(place)} ${bytes}\n`);
+        const mark = executable && ((await stat(path.join(dir, entry.name))).mode & 0o100) !== 0 ? " x" : "";
+        files.push(`${JSON.stringify(place)} ${bytes}${mark}`);
       } else throw new Error(`${place} is not a regular file.`);
     }
   };
   await walk(root, "");
-  return hash.digest("hex");
+  return files;
 }
 
 function isProcessLive(pid: number): boolean {

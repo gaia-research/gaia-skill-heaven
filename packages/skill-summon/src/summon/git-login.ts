@@ -66,6 +66,8 @@ const NOT_FOUND_OR_LOGIN = new RegExp(
 
 /** More than this of what git or a server wrote helps nobody, and long text takes long to clean. */
 const TEXT_LIMIT = 4000;
+/** So much of that is kept from the end, where git itself says why it stopped. */
+const END_LIMIT = 1000;
 
 /** Text that git or a server wrote, as one line without control characters. */
 export function oneLine(text: string): string {
@@ -75,11 +77,12 @@ export function oneLine(text: string): string {
     .replace(/[\u0000-\u001f\u007f-\u009f]/gu, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
-/** Cut between two words, so that a login is never cut off from the "@" it is recognised by. */
+/** Without its middle. Cut between two words, so that a login is never cut off from the "@" it is recognised by. */
 function shortened(text: string): string {
   if (text.length <= TEXT_LIMIT) return text;
-  const start = text.slice(0, TEXT_LIMIT);
-  return `${start.slice(0, Math.max(start.lastIndexOf(" "), start.lastIndexOf("\n")) + 1)}…`;
+  const start = /^[^]*[ \n]/u.exec(text.slice(0, TEXT_LIMIT - END_LIMIT))?.[0] ?? "";
+  const end = /[ \n][^]*$/u.exec(text.slice(-END_LIMIT))?.[0] ?? "";
+  return `${start}…${end}`;
 }
 
 /** Why a git command failed, for the person, in one line. */

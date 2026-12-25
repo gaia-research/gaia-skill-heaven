@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { lstat, readFile, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -56,14 +56,15 @@ import {
   SHORT_WAIT_MS,
 } from "./clone.js";
 import { withoutLogin } from "./git-login.js";
-import { hostOf, parseGithubUrl, type ParsedGithubUrl } from "./giturl.js";
-import { materializeSkillDir } from "./materialize.js";
+import { hostOf, parseGithubUrl } from "./giturl.js";
+import { materializeSkillDir, putInPlace } from "./materialize.js";
 import { PayloadCache, type BranchLink, type LastSaved, type PayloadIdentity } from "./payload-cache.js";
 import { type RankingSummary, type SummonSurface } from "./rank.js";
+import { BUSY } from "./replace-file.js";
 import { appendSummonLog } from "./log.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
 import { assertConfinedPath } from "./session.js";
-import type { InstalledSkill, OfflineCopy, RetrievalDisclosure, SummonSession } from "./session.js";
+import type { InstalledSkill, MaterializedSkillRecord, OfflineCopy, RetrievalDisclosure, SummonSession } from "./session.js";
 
 export const DEFAULT_LIMIT = 1;
 // There is NO upper cap. How many skills a gap warrants is the agent's call —
@@ -485,10 +486,12 @@ export async function summon(
   );
   const disclosures = disclosureById(decision, trimmedQuery);
   const admittedIds = new Set(decision.admitted.map((hit) => hit.doc.id));
+  // A skill whose link summon refuses is not offered: a preview says so instead.
+  const unusable = (doc: IndexedSkill) => resolved.localSkillPaths?.has(doc.id) ? undefined : linkProblem(doc);
   // Called only after arborFor below is defined. A preview attaches each alternative's Arbor
   // report, as previewed cards have, so reconnaissance classifies lanes from the same evidence.
   const alternativesAfter = (shown: Iterable<string>) =>
-    rankedAlternatives(rankedHits, new Set(shown), admittedIds, decision.filtered).map((alt) =>
+    rankedAlternatives(rankedHits.filter((hit) => unusable(hit.doc) === undefined), new Set(shown), admittedIds, decision.filtered).map((alt) =>
       preview ? { ...alt, arbor: arborFor(alt.id) } : alt);
 
   // Arbor is consumed AFTER the decision is made, and it feeds nothing back
@@ -611,13 +614,21 @@ export async function summon(
     // Rank and disclose, no disk write. A flag rather than a second tool,
     // because agent tool-selection accuracy degrades as the surface grows
     // (SPEC §5.1).
+    const offered: typeof decision.admitted = [];
+    const skipped: SkippedCandidate[] = [];
+    for (const hit of decision.admitted) {
+      if (offered.length >= limit) break;
+      const reason = unusable(hit.doc);
+      if (reason === undefined) offered.push(hit);
+      else skipped.push({ id: hit.doc.id, name: hit.doc.name, reason });
+    }
     const outcome: SummonOutcome = {
       query: trimmedQuery,
       surface,
       source: resolved.source,
       ...(resolved.sourceNote === undefined ? {} : { sourceNote: resolved.sourceNote }),
       summoned: [],
-      previewed: decision.admitted.slice(0, limit).map((hit) => ({
+      previewed: offered.map((hit) => ({
         id: hit.doc.id,
         name: hit.doc.name,
         ...(hit.doc.title ? { title: hit.doc.title } : {}),
@@ -631,12 +642,12 @@ export async function summon(
       })),
       noMatch: null,
       filtered: decision.filtered,
-      alternatives: alternativesAfter(decision.admitted.slice(0, limit).map((hit) => hit.doc.id)),
+      alternatives: alternativesAfter(offered.map((hit) => hit.doc.id)),
       margin: decision.margin,
-      composition: compositionFor(decision.admitted.slice(0, limit).map((hit) => ({
+      composition: compositionFor(offered.map((hit) => ({
         role: "proposed", report: arborFor(hit.doc.id),
       }))),
-      skipped: [],
+      skipped,
       suites: [],
       sessionRoot: session.root,
       ranking,
@@ -1142,6 +1153,15 @@ async function refuseSavedCopy(
       ? stale
       : "the live copy could not be fetched, and the saved copy was not used, because it is not canonical",
   });
+  // Another server can remove it at this moment. Then there is none to offer, whatever was refused.
+  if (refused && !(await pathExists(path.join(saved, "SKILL.md")))) {
+    const why = offlineCopy ? notReached(offlineCopy) : "could not be fetched";
+    return {
+      ...refused,
+      reason: `The ${offlineCopy ? "repository" : "live copy"} of ${skill.id} ${why}${offlineCopy?.waitedSeconds === undefined ? ` (${errorMessage(error)})` : ""}, and the saved copy was removed at that moment.`,
+      partReason: `the ${offlineCopy ? "repository" : "live copy"} ${why}, and the saved copy was removed at that moment`,
+    };
+  }
   if (refused && folder === undefined && offlineCopy) ctx.unusedOfflineCopies.push({ id: skill.id, offlineCopy });
   else if (refused) ctx.unusedSavedCopies.push(skill.id);
   // The gate's sentence about an old copy has this skill's own date. Its other refusals stay as they are.
@@ -1163,7 +1183,8 @@ async function checkPayloadInvocation(
   try {
     try {
       await assertConfinedPath(confinedRoot, skillFile, "Skill invocation metadata");
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") throw error;
       throw new Error("SKILL.md resolves outside the skill directory");
     }
     if (!(await lstat(skillFile)).isFile()) {
@@ -1570,15 +1591,38 @@ async function runSingleSkillFlow(
 ): Promise<InstallOutcome | null> {
   const used: UsedEntry = {};
   const outcome = await tryInstallSingle(skill, ctx, mode, used);
-  if (outcome === null || outcome.ok || used.entry === undefined || (await pathExists(path.join(used.entry.path, "SKILL.md")))) {
-    return outcome;
-  }
+  if (outcome === null || outcome.ok || used.entry === undefined) return outcome;
+  if (!used.entry.incomplete && (await pathExists(path.join(used.entry.path, "SKILL.md")))) return outcome;
   // Another server made room in the cache between the check and the copy. The same commit is fetched instead.
-  return tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
+  const again = await tryInstallSingle(skill, ctx, mode.materialize ? { ...mode, pinned: { commit: used.entry.commit } } : mode, { fetch: true });
+  if (again === null || again.ok || again.terminal || !used.entry.incomplete) return again;
+  return { ...again, reason: `${outcome.reason} ${again.reason}` };
+}
+
+/** Why a skill's link cannot be used, if it cannot. */
+function linkProblem({ id, links }: { id: string; links: NamedSkill["links"] }): string | undefined {
+  try {
+    if (typeof links.github === "string") parseGithubUrl(links.github);
+    return undefined;
+  } catch (error) {
+    return `Skill '${id}' has a source link that cannot be used: ${errorMessage(error)}`;
+  }
+}
+
+/** Whether git was stopped because nothing came back in time. */
+function gaveNoAnswer(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (error.cause as { killed?: boolean } | undefined)?.killed === true || gaveNoAnswer(error.cause);
+}
+
+/** Whether a file was gone while it was read. On Windows one that is being removed is refused for a moment. */
+function wentMeanwhile(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code ?? "";
+  return code === "ENOENT" || (process.platform === "win32" && BUSY.has(code));
 }
 
 /** The saved files a try used, and whether it must do without them. */
-type UsedEntry = { entry?: { path: string; commit: string }; fetch?: true };
+type UsedEntry = { entry?: { path: string; commit: string; incomplete?: true }; fetch?: true };
 
 async function tryInstallSingle(
   skill: NamedSkill,
@@ -1667,17 +1711,12 @@ async function tryInstallSingle(
     };
   }
 
-  let link: ParsedGithubUrl;
-  try {
-    link = parseGithubUrl(githubUrl);
-  } catch (error) {
-    // One bad link fails this skill, not the whole suite it is a part of.
-    return { ok: false, installed: [], suites: [], reason: `Skill '${skill.id}' has a source link that cannot be used: ${errorMessage(error)}` };
-  }
+  // One bad link fails this skill, not the whole suite it is a part of.
+  const badLink = linkProblem(skill);
+  if (badLink !== undefined) return { ok: false, installed: [], suites: [], reason: badLink };
+  const link = parseGithubUrl(githubUrl);
   const { repoUrl, branch, subpath } = link;
-  const resident = [...ctx.session.skills]
-    .reverse()
-    .find((record) => record.id === skill.id && record.sourceUrl === githubUrl);
+  const resident = residentRecord(ctx.session, skill.id, githubUrl);
   // A saved copy in the session does not stand in for the live one: that is tried again (#391, #396).
   if (resident && !resident.savedCopy && !resident.offlineCopy && (await isResidentPayload(ctx.session, resident.path))) {
     if (ctx.inspectPayloadInvocation?.(skill.id)) {
@@ -1787,8 +1826,14 @@ async function tryInstallSingle(
   const sawLink = async (identity: PayloadIdentity) => {
     if (!isCommit(branch) && !offlineCopy) await ctx.payloadCache.sawLink(identity, branch).catch(() => {});
   };
+  // Files from before 0.1.10 can have lost some unnoticed, so they are fetched again, and used if that fails.
+  let unproven = false;
   if (!sourceSkillPath && !used.fetch) {
     sourceSkillPath = await ctx.payloadCache.lookup(requestedIdentity);
+    if (sourceSkillPath && !ctx.payloadCache.wasChecked(sourceSkillPath)) {
+      unproven = true;
+      sourceSkillPath = undefined;
+    }
     if (sourceSkillPath) {
       used.entry = { path: sourceSkillPath, commit: resolvedCommit };
       await sawLink(requestedIdentity);
@@ -1803,25 +1848,23 @@ async function tryInstallSingle(
     if (!sourceSkillPath) {
       cacheState = "cold";
       cacheSource = "remote";
-      const cacheOwner = skill.id.split("/", 1)[0] ?? skill.contributor;
-      const repoName = (repoUrl.split("/").pop() ?? repoUrl).replace(
-        /\.git$/,
-        "",
-      );
-      const cacheDir = path.join(ctx.session.cacheRoot, cacheOwner, repoName);
+      // This summon's own: another one, also of another process in this session, can fetch the same
+      // repository, and each removes its clone when it is done. Short, because of git's limit on Windows.
+      const cacheDir = path.join(ctx.session.cacheRoot, `clone-${randomUUID().slice(0, 13)}`);
       let cloneOutcome;
       let savedPath = "";
       try {
         await assertConfinedPath(ctx.session.root, cacheDir, "Cache path");
+        if (unproven && ctx.silentHosts.has(hostOf(repoUrl))) throw new Error("its server did not answer a moment ago");
         transientClone = cacheDir;
         if (pinnedCommit !== undefined) {
           try {
             cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, pinnedCommit);
-          } catch {
+          } catch (error) {
             if (branch !== pinnedCommit) {
               cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
             } else {
-              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched`);
+              throw new Error(`Pinned commit ${pinnedCommit} could not be fetched: ${errorMessage(error)}`, { cause: error });
             }
           }
           if (cloneOutcome.commit.toLowerCase() !== pinnedCommit.toLowerCase()) {
@@ -1836,7 +1879,9 @@ async function tryInstallSingle(
           cloneOutcome = await ensureCachedRepo(cacheDir, repoUrl, branch);
         }
       } catch (error) {
-        const saved = await ctx.payloadCache.savedCopy(requestedIdentity);
+        if (unproven && gaveNoAnswer(error)) ctx.silentHosts.add(hostOf(repoUrl));
+        const old = unproven ? await ctx.payloadCache.lookup(requestedIdentity) : undefined;
+        const saved = old ?? (await ctx.payloadCache.savedCopy(requestedIdentity));
         if (saved === undefined) {
           return {
             ok: false,
@@ -1845,10 +1890,14 @@ async function tryInstallSingle(
             reason: `Could not clone ${withoutLogin(repoUrl)}: ${errorMessage(error)}`,
           };
         }
-        const refused = await refuseSavedCopy(saved, skill, doc, ctx, error);
-        if (refused) return refused;
+        if (old === undefined) {
+          const refused = await refuseSavedCopy(saved, skill, doc, ctx, error);
+          if (refused) return refused;
+          savedCopy = true;
+        } else {
+          await sawLink(requestedIdentity);
+        }
         savedPath = saved;
-        savedCopy = true;
         cacheState = "warm";
         cacheSource = "payload";
       }
@@ -1871,11 +1920,15 @@ async function tryInstallSingle(
       }
     }
 
+    const goneMeanwhile = (): InstallOutcome => {
+      if (used.entry) used.entry.incomplete = true;
+      return { ok: false, installed: [], suites: [], reason: `The saved files of '${skill.id}' were changed or removed while they were copied.` };
+    };
     let sourceStat;
     try {
       sourceStat = await stat(sourceSkillPath);
     } catch {
-      return {
+      return cacheSource === "payload" ? goneMeanwhile() : {
         ok: false,
         installed: [],
         suites: [],
@@ -1897,7 +1950,7 @@ async function tryInstallSingle(
     }
 
     if (!(await pathExists(path.join(sourceSkillPath, "SKILL.md")))) {
-      return {
+      return cacheSource === "payload" ? goneMeanwhile() : {
         ok: false,
         installed: [],
         suites: [],
@@ -1913,12 +1966,26 @@ async function tryInstallSingle(
     const cloneSeconds = elapsedSeconds(sourceStartedAt);
     const safeId = skill.id.replaceAll("/", "__");
     const destDir = path.join(ctx.session.skillsRoot, safeId);
+    // Copied next to its place first: a copy that did not work leaves nothing there, and nothing else
+    // that was there comes into the skill or into the saved files.
+    const copyDir = path.join(ctx.session.cacheRoot, `.copy-${randomUUID()}`);
     let materializeOutcome;
     try {
-      await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
-      // Files of a saved copy delivered earlier do not mix with the ones that take its place.
-      if (resident?.savedCopy || resident?.offlineCopy) await rm(destDir, { recursive: true, force: true });
-      materializeOutcome = await materializeSkillDir(sourceSkillPath, destDir);
+      await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
+      let whole = true;
+      try {
+        materializeOutcome = await materializeSkillDir(sourceSkillPath, copyDir);
+        if (cacheSource === "payload") whole = await ctx.payloadCache.copiedWhole(sourceSkillPath, copyDir);
+      } catch (error) {
+        if (cacheSource !== "payload" || !wentMeanwhile(error)) throw error;
+        whole = false;
+      }
+      if (!whole || materializeOutcome === undefined) return goneMeanwhile();
+      if (cacheState === "cold") {
+        await ctx.payloadCache.store(retainedIdentity, copyDir).catch(() => false);
+        await sawLink(retainedIdentity);
+      }
+      await putInPlace(copyDir, destDir, ctx.session.root);
     } catch (error) {
       return {
         ok: false,
@@ -1926,13 +1993,8 @@ async function tryInstallSingle(
         suites: [],
         reason: `Could not materialize ${sourceSkillPath}: ${errorMessage(error)}`,
       };
-    }
-
-    if (cacheState === "cold") {
-      await ctx.payloadCache
-        .store(retainedIdentity, materializeOutcome.path)
-        .catch(() => false);
-      await sawLink(retainedIdentity);
+    } finally {
+      await rm(copyDir, { recursive: true, force: true }).catch(() => {});
     }
 
     const base: Omit<InstalledSkill, "card"> = {
@@ -1948,7 +2010,7 @@ async function tryInstallSingle(
       repoUrl,
       branch,
       subpath,
-      path: materializeOutcome.path,
+      path: destDir,
       fileCount: materializeOutcome.fileCount,
       sha256: materializeOutcome.sha256,
       cacheState,
@@ -1991,9 +2053,7 @@ async function runLocalRepoSkillFlow(
     : ".";
   const inspectFileUrl = pathToFileURL(path.join(localSkillDir, "SKILL.md")).href;
 
-  const resident = [...ctx.session.skills]
-    .reverse()
-    .find((record) => record.id === skill.id && record.sourceUrl === localUrl);
+  const resident = residentRecord(ctx.session, skill.id, localUrl);
   if (resident && (await isResidentPayload(ctx.session, resident.path))) {
     const residentSnapshot = await snapshotLocalSkillDirectory(
       ctx.session.root,
@@ -2099,10 +2159,27 @@ async function runLocalRepoSkillFlow(
 
   const safeId = skill.id.replaceAll("/", "__");
   const destDir = path.join(ctx.session.skillsRoot, safeId);
+  // As for a fetched skill: checked beside its place, and then moved there.
+  const copyDir = path.join(ctx.session.cacheRoot, `.copy-${randomUUID()}`);
   let materializeOutcome;
   try {
-    await assertConfinedPath(ctx.session.root, destDir, "Materialization path");
-    materializeOutcome = await materializeSkillDir(localSkillDir, destDir);
+    await assertConfinedPath(ctx.session.root, copyDir, "Materialization path");
+    materializeOutcome = await materializeSkillDir(localSkillDir, copyDir);
+    const expectedDigest =
+      mode.pinned?.commit ??
+      (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : undefined);
+    if (expectedDigest !== undefined) {
+      const copied = await snapshotLocalSkillDirectory(ctx.session.root, copyDir);
+      if (copied.error !== undefined || copied.digest !== expectedDigest) {
+        return {
+          ok: false,
+          installed: [],
+          suites: [],
+          reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
+        };
+      }
+    }
+    await putInPlace(copyDir, destDir, ctx.session.root);
   } catch (error) {
     return {
       ok: false,
@@ -2110,28 +2187,8 @@ async function runLocalRepoSkillFlow(
       suites: [],
       reason: `Could not materialize ${localSkillDir}: ${errorMessage(error)}`,
     };
-  }
-
-  const expectedDigest =
-    mode.pinned?.commit ??
-    (ctx.inspectPayloadInvocation?.(skill.id) ? localSnapshot.digest : undefined);
-  if (expectedDigest !== undefined) {
-    const materializedSnapshot = await snapshotLocalSkillDirectory(
-      ctx.session.root,
-      destDir,
-    );
-    if (
-      materializedSnapshot.error !== undefined ||
-      materializedSnapshot.digest !== expectedDigest
-    ) {
-      await rm(destDir, { recursive: true, force: true }).catch(() => {});
-      return {
-        ok: false,
-        installed: [],
-        suites: [],
-        reason: `Local skill directory for '${skill.id}' changed after suite root preflight; refusing uninspected payload.`,
-      };
-    }
+  } finally {
+    await rm(copyDir, { recursive: true, force: true }).catch(() => {});
   }
 
   const base: Omit<InstalledSkill, "card"> = {
@@ -2146,7 +2203,7 @@ async function runLocalRepoSkillFlow(
     repoUrl,
     branch: null,
     subpath,
-    path: materializeOutcome.path,
+    path: destDir,
     fileCount: materializeOutcome.fileCount,
     sha256: materializeOutcome.sha256,
     cacheState: "cold",
@@ -2306,6 +2363,12 @@ function installedTrust(
       ? {}
       : { trust: publishedTrust }),
   };
+}
+
+/** The record of a skill in this session, if its files are from this link: one of another link took their place. */
+function residentRecord(session: SummonSession, id: string, sourceUrl: string): MaterializedSkillRecord | undefined {
+  const last = [...session.skills].reverse().find((record) => record.id === id);
+  return last?.sourceUrl === sourceUrl ? last : undefined;
 }
 
 async function isResidentPayload(

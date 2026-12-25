@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
-import { cp, lstat, readFile, readdir } from "node:fs/promises";
+import { cp, lstat, readFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
+import { payloadDigest } from "./payload-cache.js";
+import { replaceFile } from "./replace-file.js";
+import { assertConfinedPath } from "./session-ownership.js";
 import { elapsedSeconds, startTiming } from "./timing.js";
 
 export type MaterializeOutcome = {
@@ -50,6 +53,64 @@ export async function materializeSkillDir(
   const sha256 = createHash("sha256").update(skillContent).digest("hex");
   const fileCount = await countFiles(destDir);
   return { path: destDir, materializeSeconds, fileCount, sha256 };
+}
+
+/**
+ * Move a finished copy to its place in the session `root`. What was delivered there before does not mix
+ * with it, stays as it is when it has the same files (another summon can have just delivered it), and
+ * is set aside and not deleted first, so that it is back in its place when the move does not work.
+ */
+export async function putInPlace(copy: string, place: string, root: string): Promise<void> {
+  const files = await payloadDigest(copy, { executable: true });
+  // The checks are repeated directly before each step that changes something.
+  const move = async (from: string, to: string) => {
+    await assertConfinedPath(root, from, "Materialization path");
+    await assertConfinedPath(root, to, "Materialization path");
+    await replaceFile(from, to);
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    if (attempt > 1) await new Promise((resolve) => setTimeout(resolve, 2 * attempt));
+    const aside = `${copy}-old-${attempt}`;
+    try {
+      await assertConfinedPath(root, place, "Materialization path");
+      if ((await payloadDigest(place, { executable: true }).catch(() => undefined)) === files) return;
+      if (await exists(place)) await move(place, aside);
+    } catch (error) {
+      if (attempt < ATTEMPTS && isOnTheMove(error)) continue;
+      throw error;
+    }
+    let failure: unknown;
+    let taken = false;
+    try {
+      await move(copy, place);
+    } catch (error) {
+      failure = error;
+      // Another summon of this skill can have put its copy there since. Then the old one is not needed.
+      // It can be on its way out again already, so the reason counts too.
+      taken = isOnTheMove(error) || (await exists(place));
+      if (!taken && (await exists(aside))) {
+        await move(aside, place).catch(async (problem: unknown) => {
+          if (!(await exists(place))) throw problem;
+        });
+      }
+    }
+    // One that is still open on Windows stays in the session's cache folder, which goes with the session.
+    await assertConfinedPath(root, aside, "Materialization path");
+    await rm(aside, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 }).catch(() => {});
+    if (failure === undefined) return;
+    if (!taken || attempt >= ATTEMPTS) throw failure;
+  }
+}
+
+const ATTEMPTS = 20;
+
+/** What a step says when another summon moved the folder during it. EBADF is what Windows says of its path. */
+function isOnTheMove(error: unknown): boolean {
+  return ["ENOTEMPTY", "EEXIST", "ENOENT", "EBADF"].includes((error as NodeJS.ErrnoException).code ?? "");
+}
+
+async function exists(target: string): Promise<boolean> {
+  return lstat(target).then(() => true, () => false);
 }
 
 /**

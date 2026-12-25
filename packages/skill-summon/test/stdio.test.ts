@@ -1,5 +1,7 @@
 import { createServer, type Server } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -149,6 +151,35 @@ describe("skill-summon-mcp stdio executable", () => {
         },
       ],
     });
+  });
+
+  it("answers eight summons sent at once in a new session", async () => {
+    const temporary = await mkdtemp(join(tmpdir(), "stdio-parallel-"));
+    try {
+      const transport = new StdioClientTransport({
+        command: process.execPath,
+        args: [tsxCli, skillSummonMcpEntry],
+        env: {
+          PATH: process.env.PATH ?? "",
+          HOME: process.env.HOME ?? "",
+          TMPDIR: temporary,
+          TEMP: temporary,
+          TMP: temporary,
+          TREE_URL: `${baseUrl}/generic.json`,
+          TREE_NAMED_URL: `${baseUrl}/named.json`,
+        },
+        stderr: "pipe",
+      });
+      client = new Client({ name: "stdio-test", version: "1.0.0" });
+      await client.connect(transport);
+      const results = await Promise.all(Array.from({ length: 8 }, () =>
+        client!.callTool({ name: "summon", arguments: { query: "automated testing" } })));
+      expect(results.filter((result) => result.isError)).toEqual([]);
+      expect(new Set(results.map((result) => (result.structuredContent as { sessionRoot: string }).sessionRoot)).size).toBe(1);
+    } finally {
+      await client?.close();
+      await rm(temporary, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
   });
 
   // #385: Claude Code with the Skill URL stored as blank.

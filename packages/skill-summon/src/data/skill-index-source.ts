@@ -26,6 +26,7 @@ import {
 import { withConsumerAdmissionFloor } from "./consumer-floor.js";
 import { loadLocalSource, parseLocalSourcePath } from "./local-source.js";
 import { confinedFilesSupported, localFolderUnsupported, platformLabel } from "./platform.js";
+import { LINK_LIMIT, LINK_TOO_LONG } from "../summon/giturl.js";
 import { displayUrl, redactUrlCredentials } from "./safe-url.js";
 import { jsonProblem, namedRegistrySchema } from "./schemas.js";
 import { GaiaDataError } from "./source.js";
@@ -250,6 +251,7 @@ export async function resolveIndex(
   if (requested.length === 0) {
     throw new GaiaDataError("summon(source) must not be empty.");
   }
+  if (requested.length > LINK_LIMIT) throw new GaiaDataError(`Could not resolve source: ${LINK_TOO_LONG}.`);
   const localRequested = parseLocalSourcePath(requested);
   if (localRequested !== null) {
     return resolveLocalSourceIndex(localRequested, options.now);

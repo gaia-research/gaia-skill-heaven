@@ -24,6 +24,14 @@ describe("parseGithubUrl", () => {
     expect(() => parseGithubUrl("--quiet")).toThrow("an address cannot start with a dash");
   });
 
+  it("refuses a very long address at once, and does not repeat it", () => {
+    const link = (length: number) => "https://github.com/example/skills/tree/main/".padEnd(length, "a");
+    expect(parseGithubUrl(link(2000)).branch).toBe("main");
+    for (const url of [link(2001), "/".repeat(1_000_000), `https://${"a:".repeat(500_000)}`]) {
+      expect(() => parseGithubUrl(url)).toThrow(/^an address cannot be longer than 2,000 characters$/u);
+    }
+  });
+
   it.each([
     "https://github.com/example/skills/tree/main/../outside",
     "https://github.com/example/skills/tree/main/%2e%2e/outside",
@@ -43,6 +51,12 @@ describe("hostOf", () => {
     ["git.example:acme/skills", "git.example"],
     ["https://example.invalid:99999/a/b.git", "https://example.invalid:99999/a/b.git"],
     ["https://example.invalid:zz/a/b.git", "https://example.invalid:zz/a/b.git"],
+    ["git@[fe80::1]:a", "[fe80::1]"],
+    ["git@[fe80::2]:a", "[fe80::2]"],
+    ["[FE80::1]:a", "[fe80::1]"],
+    ["ssh://git@[fe80::1]/a", "[fe80::1]"],
+    ["[git@one.example:22]:a", "[git@one.example:22]"],
+    ["git@[fe80::1:a", "git@[fe80::1:a"],
     ["../skills", "../skills"],
     ["", ""],
   ])("%s", (address, host) => {

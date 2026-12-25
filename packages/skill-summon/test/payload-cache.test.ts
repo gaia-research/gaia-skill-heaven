@@ -165,11 +165,13 @@ describe("payload retention cache", () => {
     expect(await readdir((await cache.lookup(identity))!)).toEqual(["SKILL.md"]);
   });
 
-  it("reads the entries of an earlier version, and brings them up to date when they are used", async () => {
+  it("reads the entries of an earlier version, and gives them a hash only when the files are fetched again", async () => {
     const root = await temporaryRoot();
     const cache = new PayloadCache({ root: path.join(root, "cache"), maxBytes: 4096 });
     const identity = item("a".repeat(40), "skills/review");
-    await cache.store(identity, await payload(root, "source", "one"));
+    const source = await payload(root, "source", "one");
+    await cache.store(identity, source);
+    expect(cache.wasChecked((await cache.lookup(identity))!)).toBe(true);
     const { digest, ...old } = await metadata(root, identity);
     expect(digest).toBeDefined();
     await writeFile(await metadataFile(root, identity), JSON.stringify(old));
@@ -179,7 +181,25 @@ describe("payload retention cache", () => {
     expect(await cache.lookup(identity)).toBeDefined();
     await cache.sawLink(identity, "main");
     expect((await cache.lastSaved(link))?.identity).toEqual(identity);
+    expect((await metadata(root, identity)).digest).toBeUndefined();
+    expect(cache.wasChecked((await cache.lookup(identity))!)).toBe(false);
+    await cache.store(identity, source);
     expect((await metadata(root, identity)).digest).toBe(digest);
+  });
+
+  it("knows a copy that misses a file, has another one or a changed one", async () => {
+    const root = await temporaryRoot();
+    const cache = new PayloadCache({ root: path.join(root, "cache"), maxBytes: 4096 });
+    const identity = item("a".repeat(40), "skills/review");
+    await cache.store(identity, await payload(root, "source", "one"));
+    const saved = (await cache.lookup(identity))!;
+    const copy = await payload(root, "copy", "one");
+    expect(await cache.copiedWhole(saved, copy)).toBe(true);
+    await writeFile(path.join(copy, "more.md"), "");
+    expect(await cache.copiedWhole(saved, copy)).toBe(false);
+    await rm(path.join(copy, "more.md"));
+    await writeFile(path.join(copy, "SKILL.md"), "two");
+    expect(await cache.copiedWhole(saved, copy)).toBe(false);
   });
 });
 

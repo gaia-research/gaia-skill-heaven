@@ -48,6 +48,7 @@ import {
   type SearchResultItem,
   type StatusResult,
 } from "./domain/types.js";
+import { LINK_LIMIT, LINK_TOO_LONG } from "./summon/giturl.js";
 import { VERSION } from "./version.js";
 
 const DEFAULT_LIMIT = 5;
@@ -642,9 +643,7 @@ export class GaiaService {
           ...(skill.trust === undefined ? {} : { trust: skill.trust }),
           evidenceCount: skill.evidence.length,
           installable,
-          ...(typeof skill.links.github === "string"
-            ? { sourceUrl: skill.links.github }
-            : {}),
+          ...sourceUrlOf(skill),
         });
       }
     }
@@ -663,7 +662,8 @@ export class GaiaService {
       .slice(0, limit)
       .map(({ score: _score, ...result }) => result);
 
-    return { query, results, meta: this.#metadata(snapshot) };
+    const found = new Set(results.map((result) => result.id));
+    return { query, results, meta: this.#metadata(snapshot, namedSkills.filter((skill) => found.has(skill.id))) };
   }
 
   async inspect(identifier: string): Promise<InspectResult> {
@@ -674,8 +674,8 @@ export class GaiaService {
     );
 
     if (generic) {
-      const namedImplementations = flattenNamed(snapshot)
-        .filter((skill) => skill.genericSkillRef === generic.id)
+      const implementations = flattenNamed(snapshot).filter((skill) => skill.genericSkillRef === generic.id);
+      const namedImplementations = implementations
         .map(toNamedSummary)
         .sort(
           (left, right) =>
@@ -688,7 +688,7 @@ export class GaiaService {
           ...generic,
           namedImplementations,
         },
-        meta: this.#metadata(snapshot),
+        meta: this.#metadata(snapshot, implementations),
       };
     }
 
@@ -705,6 +705,7 @@ export class GaiaService {
         skill: {
           kind: "named",
           ...named,
+          links: Object.fromEntries(Object.entries(named.links).filter(([, link]) => !isTooLong(link))),
           ...(genericSkill
             ? {
                 genericSkill: {
@@ -716,7 +717,7 @@ export class GaiaService {
               }
             : {}),
         },
-        meta: this.#metadata(snapshot),
+        meta: this.#metadata(snapshot, [named]),
       };
     }
 
@@ -747,7 +748,7 @@ export class GaiaService {
     return flattenNamed(snapshot);
   }
 
-  #metadata(snapshot: GaiaRegistrySnapshot): ResultMetadata {
+  #metadata(snapshot: GaiaRegistrySnapshot, shown: readonly NamedSkill[] = []): ResultMetadata {
     const sourceKind = snapshot.source.kind ?? "unknown";
     const generatedTimes = [
       Date.parse(snapshot.generic.generatedAt),
@@ -783,6 +784,9 @@ export class GaiaService {
       warnings.push(
         `Gaia's public projections do not both advertise a contract version. Compatibility is being enforced by the ${TREE_CONTRACT_VERSION} shape adapter; verify the source URLs before stateful follow-up work.`,
       );
+    }
+    for (const { id } of shown.filter((skill) => Object.values(skill.links).some(isTooLong))) {
+      warnings.push(`A link of '${id}' is left out: ${LINK_TOO_LONG}.`);
     }
     if (snapshot.source.legacy) {
       warnings.push(
@@ -851,10 +855,17 @@ function toNamedSummary(skill: NamedSkill): NamedSkillSummary {
       ? { overallTrustGrade: skill.overallTrustGrade }
       : {}),
     ...(skill.trust === undefined ? {} : { trust: skill.trust }),
-    ...(typeof skill.links.github === "string"
-      ? { sourceUrl: skill.links.github }
-      : {}),
+    ...sourceUrlOf(skill),
   };
+}
+
+/** A link summon refuses for its length is not shown either. */
+function isTooLong(link: unknown): boolean {
+  return typeof link === "string" && link.length > LINK_LIMIT;
+}
+
+function sourceUrlOf({ links: { github } }: NamedSkill): { sourceUrl?: string } {
+  return typeof github === "string" && !isTooLong(github) ? { sourceUrl: github } : {};
 }
 
 export function starCount(level: string | undefined): number {
@@ -887,6 +898,7 @@ export function isInstallable(skill: NamedSkill): boolean {
   if (skill.links.installable === false) return false;
   return (
     typeof skill.links.github === "string" &&
+    !isTooLong(skill.links.github) &&
     /(?:\/SKILL\.md(?:$|[?#])|raw\.githubusercontent\.com)/i.test(
       skill.links.github,
     )
