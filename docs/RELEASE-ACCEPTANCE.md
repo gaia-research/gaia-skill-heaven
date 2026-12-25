@@ -67,7 +67,45 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-25, GitHub `main` @ `aeffcfa` (0.1.11, after #408 merged)
+## Receipt — 2026-12-25, GitHub `main` @ `6780fd7` (0.1.12, after #413 merged)
+
+| | |
+| --- | --- |
+| Result | **82 / 82 checks passed** (`--release`) |
+| Installed commit | `6780fd7feebf970a098648bf6365b8d7642809f3` (GitHub `main`) |
+| Claude Code | 2.1.357 |
+| Plugin | `skill-heaven` 0.1.12 · MCP bundle sha256 `0817eaeb…` |
+| Live model | `claude-sonnet-5-6` |
+| Node · platform | v22.24.0 · Linux (linux x64) |
+| Negotiated MCP protocol | `2025-11-25` |
+
+The checks are the 82 of the 0.1.9 receipt below. They do not cover the two fixes of this release.
+
+**A failed session start (#409),** with the installed bundle over stdio, no model: the temp folder was
+missing at the first summon and there again at the second. With 0.1.11 the second summon failed with
+the first one's error; with 0.1.12 it delivered the skill. Eight first summons at once still all work
+(24 of 24).
+
+**The `skill-summon` command (#412)** is not part of the plugins and was not run from this install; it
+was checked in the review of #410, on the same source files.
+
+**Update from 0.1.11,** same day, in a throwaway config: with both plugins installed from `af52393`,
+`claude plugin marketplace update` and `claude plugin update` moved them to `skill-heaven` 0.1.12
+and console 0.1.11. The installed plugin files equal `main` apart from Claude Code's own `.in_use`
+marker.
+
+**Launchers,** installed from the same commit with `install.sh`: 18 of 18 checks of
+`scripts/compat-launchers.mjs`, with real Claude Code 2.1.357, Codex 0.179.0 and Grok 1.0.116 and a
+local stand-in for the model.
+
+**Other harnesses,** on the release candidate, whose files equal those of the tested commit: the
+checks of `scripts/compat-check.mjs` passed on real Pi 1.10.0, Codex 0.179.0 and Grok 1.0.116 with
+the same stand-in. These are not part of the 82.
+
+**Windows and macOS:** CI passed on `23ec548`, whose files equal those of the tested commit. No
+signed-in session was run there.
+
+## Receipt — 2026-12-25, GitHub `main` @ `aeffcfa` (previous release, 0.1.11, after #408 merged)
 
 | | |
 | --- | --- |
@@ -102,7 +140,7 @@ the same stand-in. These are not part of the 82.
 **Windows and macOS:** CI passed on `d265d8e`, whose files equal those of the tested commit. No
 signed-in session was run there, and the failure rates above were measured on Linux only.
 
-## Receipt — 2026-12-24, GitHub `main` @ `d390353` (previous release, 0.1.10, after #405 merged)
+## Receipt — 2026-12-24, GitHub `main` @ `d390353` (0.1.10, after #405 merged)
 
 | | |
 | --- | --- |
