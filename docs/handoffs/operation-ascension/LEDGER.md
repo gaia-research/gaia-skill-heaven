@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 00:05 UTC · `main` = `6f70409` (release 0.1.10 and its receipt)
+Checkpoint: 2026-12-25 02:35 UTC · `main` = `aeffcfa` (release 0.1.11)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -92,8 +92,11 @@ update from 0.1.9 checked, installed launchers 18/18, `main` 25/25. #391, #396, 
 It is also a security fix; the owner has the private report. Measured for #210: sizeable tasks (first and later) 1 of 10 before, 10 of 10 after;
 held-out later tasks 9 of 9, small ones 0 of 9.
 
-Next release: #407 (`fix/summon-leftovers`, draft, `e07c1db`): review found one blocker (a file that goes while it is copied), the author is fixing it;
-then review again by the engineer who found it. Do not merge plugin changes to `main` without a version bump.
+**0.1.11 is released** (#408, `aeffcfa`, contains #407): several first summons at once. Eight real skills at once: 0.1.10 failed 21 of 24, 0.1.11 0 of 24.
+Acceptance on public `main` 82/82, update from 0.1.10 checked, installed launchers 18/18. #411: its receipt, waits for CI, then merge.
+
+Next release: #410 (`fix/409-session-retry`, draft, for #409): approved at `0629d59`; the author adds the takeover fix and small hardening,
+then a short second review, version bump, CI, acceptance on a squashed candidate, merge, receipt. Do not merge plugin changes to `main` without a version bump.
 Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
 the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
 Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
