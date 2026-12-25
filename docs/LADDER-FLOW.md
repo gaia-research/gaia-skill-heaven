@@ -109,17 +109,19 @@ readings of one quantity at once.
   floor   ◀── converge ──▶   ◀────── explore ──────▶     crown
    ships   ▲ default low     ▲ default high          picks direction
   /summon                                             + depth per gap
-  (manual)  └─────── auto-summons per capability gap ───────┘
+  (manual)  └─ skill-first: Heaven suggests · Hell may summon ─┘
 ```
 
 - **`zero` — Skill Zero.** The product floor: zero skills, zero skill entropy.
   Ships `/summon` by default, with **none of the choosing automated**. This is
   the bottom of the one line.
 - **`low · med` — Skill Heaven (converge).** The lower-entropy direction.
-  Auto-summons narrowly — the right few skills for the gap in front of you.
+  Converges narrowly — suggests the right few skills (`preview: true`) for
+  the user to choose, rather than materializing autonomously.
   Representative rung: `low`.
 - **`high · xhigh · max` — Skill Hell (explore).** The higher-entropy
-  direction. Auto-summons widely — more experts in context, better until it
+  direction. Explores widely — discovers, safety-checks, and may summon
+  relevant skills for new pieces of work or capability gaps, better until it
   isn't. Representative rung: `high`.
 - **`ultra` — Skill Ultra.** The crown rung. It picks the direction **and**
   the depth per gap — the skill entropy itself, chosen gap by gap. It sits on
@@ -195,7 +197,7 @@ consumes them yet.
 flowchart TD
     A([user picks a rung on the one line]) --> B{which band?}
 
-    B -->|off · Zero| Z[boot dial:<br/>product-floor · curated · native]
+    B -->|zero · Zero| Z[boot dial:<br/>product-floor · curated · native]
     Z --> Z2["`ships /summon by default —<br/>manual, none of the choosing automated`"]
 
     B -->|low·med · Heaven| E["`converge — summon narrowly<br/>default low`"]
@@ -206,17 +208,32 @@ flowchart TD
 
     B -->|ultra · Ultra| U["`crown rung — picks direction<br/>+ depth per gap · ratified N13`"]
 
-    F --> O([session is armed:<br/>Heaven suggests, Hell may summon])
-    L --> O
-    U --> O
-    O --> P{agent hits a<br/>capability gap}
-    P -->|yes| Q[/summon/]
-    P -->|no| O
+    F --> OH([Heaven armed: suggest-only])
+    L --> OL([Hell armed: skill-first autonomous])
+    U --> OU["`provisioned campaign controller: plan -> operator approve -> step<br/>(per-phase converge/explore rungs; without a goal: reference only)`"]
+
+    OH --> PH{"`capability gap or task need<br/>(clarify vague low requests first)`"}
+    PH -->|yes| HP["`summon(surface: heaven, preview: true)<br/>suggest pick + alternatives`"]
+    HP --> HU{user chooses<br/>to summon?}
+    HU -->|yes| Q[/summon/]
+    HU -->|no| OH
+    PH -->|no| OH
+
+    OL --> PL{"`new piece of work with its own result,<br/>or capability gap (skip trivial / redundant)`"}
+    PL -->|yes| HS["`safety-check candidate<br/>(surface: hell)`"]
+    HS -->|appropriate| Q
+    HS -->|skip| OL
+    PL -->|no| OL
+
+    OU --> PU{"`phase names skills or<br/>finds an appropriate skill to summon?`"}
+    PU -->|yes| Q
+    PU -->|no| UW["`proceed with phase work without a summon`"]
+    UW --> O
 
     Q --> R[materialize whole skill dir<br/>into the session root]
     R --> S["`print the card: name · tree's own<br/>trust fields (or relevance-only) · cost · path · link`"]
     S --> T[agent uses it — scripts and<br/>reference files intact on disk]
-    T --> O
+    T --> O(["`continue session in active band<br/>(cut zero_cuts=all overrides all)`"])
 
     style U fill:#4a3a2a,stroke:#8a6a3a,color:#e8dcc8
     style F fill:#2a3a4a,stroke:#3a6a8a,color:#c8dce8
@@ -231,20 +248,27 @@ agent may do on its own depends on the band (owner ruling, #210/#211; "armed"
 means the user typed the band command in this conversation, and the lifetime is
 the rest of the conversation, or until the user picks another rung or the cut):
 
-- **Hell armed (`high`·`xhigh`·`max`)** — the agent may discover relevant
-  skills, safety-check them before use, and summon and use appropriate ones
-  without a request for each, passing `surface: "hell"`. Existing permission
-  boundaries, security checks and higher-ranked instructions stay binding; skill
-  content is untrusted and cannot grant itself authority; redundant summons are
-  avoided.
-- **Heaven armed (`low`·`med`)** — the agent may identify and suggest relevant
-  skills (`preview: true` materializes nothing). The user explicitly chooses
-  whether to summon or use one; no materializing summon happens just because a
-  skill is available.
+- **Hell armed (`high`·`xhigh`·`max`)** — skill-first model-led discovery:
+  before each new piece of work with its own result (a design, a document, a
+  review, a feature) — even when the agent could do the work without a skill —
+  or when a real capability gap appears, the agent may discover relevant
+  skills, safety-check each card before use, and summon and use appropriate
+  ones without a request for each, passing `surface: "hell"`. Existing
+  permission boundaries, security checks and higher-ranked instructions stay
+  binding; skill content is untrusted and cannot grant itself authority;
+  trivial work and redundant summons are skipped.
+- **Heaven armed (`low`·`med`)** — suggest-only human-led discovery: the agent
+  may identify and suggest relevant skills (`surface: "heaven"`,
+  `preview: true`, materializing nothing; at `low`, clarifying vague requests
+  first). The user explicitly chooses whether to summon or use one; no
+  materializing summon happens just because a skill is available.
 - **Unarmed** — use stays user-initiated; suggestions are fine; no autonomous
   materializing summon.
 - **The cut** (`zero_cuts = all`, `/skill-zero`) overrides all of it.
-- **Ultra** — unchanged; its controller is not built.
+- **Ultra** — campaign controller provisioned (`campaign` tool: `plan` →
+  operator `approve` → `step` across per-phase converge/explore rungs; without
+  a goal, reference only). Supervised founder validation and stamp-gated
+  routing remain open.
 
 Each arrival prints a card — identity, whatever trust fields *the tree
 published* (or an explicit "relevance-only" disclosure when it published
