@@ -198,8 +198,8 @@ async function readArborPublicationFromDisk(): Promise<ArborPublication> {
  * setting reached the server: a project can set it there, and an empty folder would lift every
  * human-led claim (#391).
  */
-function standInPath(): string | undefined {
-  return settingPassed(process.env) ? undefined : process.env.ARBOR_PUBLICATION_PATH?.trim() || undefined;
+function standInPath(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return settingPassed(env) ? undefined : env.ARBOR_PUBLICATION_PATH?.trim() || undefined;
 }
 
 function shippedPaths(): string[] {
@@ -553,14 +553,16 @@ export async function resolveArborForIndex(
   // An operator-pinned publication (ARBOR_PUBLICATION_PATH) wins over the
   // live -> local -> cache -> bundled order, as it already does for
   // non-canonical sources. Without this the live Tree answered first and an
-  // explicit (even an empty) publication was silently ignored (#318). A path
-  // with nothing at it still falls through, exactly like before.
-  const pinned = env.ARBOR_PUBLICATION_PATH?.trim();
+  // explicit (even an empty) publication was silently ignored (#318). Preserves
+  // the #391 guard: ignored when a stored setting reached the server (e.g.
+  // Claude Code, where a project can set env vars), and marks standInFolder.
+  // A path with nothing at it still falls through, exactly like before.
+  const pinned = standInPath(env);
   if (pinned) {
     const publication = await readArborPublicationDir(pinned);
     if (publication.state !== "unavailable" || publication.problems.length > 0) {
       return {
-        publication,
+        publication: { ...publication, standInFolder: pinned },
         identity: { context: null, problem: null, sha256: null },
         readPath: "explicit-source",
       };
