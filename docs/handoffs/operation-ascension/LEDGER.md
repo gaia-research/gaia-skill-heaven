@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 06:28 UTC · `main` = `012593f` (release 0.1.14)
+Checkpoint: 2026-12-25 06:40 UTC · `main` = `0522ba8` (release 0.1.14 and its receipt)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -104,9 +104,11 @@ session folders. Acceptance on public `main` 82/82, update from 0.1.12 checked, 
 
 **0.1.14 is released** (#421, `012593f`): the reason of a failed summon reaches clients on the official MCP SDK (#419), and Grok and Antigravity do not take over an
 ended Claude Code session. Acceptance on public `main` 82/82, update from 0.1.13 checked, installed launchers 18/18, CI on the candidate 26/26. #419 closed with a
-receipt. #422: its receipt. Antigravity was not tried for real.
+receipt. `main` 25/25. #422: its receipt, merged. Antigravity was not tried for real.
 
 ## Left open
+
+The campaign is finished; its timers are deleted. To go on, start with an item below that got its decision or login.
 
 - **Owner decisions:** #342 (agy-zero turns permission prompts off), #346 (code-scanning alert on the existing `--endpoint-regex`), #385 (keep or drop the `TREE_URL` pair),
   #377 (Hermes ignores the cut), the private advisories, and the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
