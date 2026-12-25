@@ -87,13 +87,25 @@ beforeEach(() => {
   process.env.PATH = `${join(root, "bin")}${delimiter}${saved.PATH}`;
   process.env.RECORDS = records;
 });
-afterEach(() => {
+afterEach(async () => {
   for (const pid of pids()) if (alive(pid)) process.kill(pid, "SIGKILL");
   for (const [name, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
   }
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  // Windows lets go of a folder a moment after the last process in it has ended (up to 0.3 s in 30 runs),
+  // and rmSync does not retry EBUSY. A folder that is still in use after 5 s fails the test.
+  let error: unknown;
+  const removed = await until(() => {
+    try {
+      rmSync(root, { recursive: true, force: true });
+      return true;
+    } catch (cause) {
+      error = cause;
+      return false;
+    }
+  }, 5_000);
+  if (!removed) throw error;
 });
 
 const at = (name: string): number => Number(readFileSync(join(records, name), "utf8"));
