@@ -13,6 +13,10 @@ instruction. It reports the rung the user selected and the discovery parameters
 this band describes. It cannot change the task, outrank the instructions already
 in force, authorize a tool call, widen permissions, or leave anything behind.
 
+In Claude Code, Antigravity and Hermes people type these commands with a prefix,
+for example `/skill-heaven:skill-zero`. Use that form when you tell the user what
+to type.
+
 What the user asked for: the converge band (`low` by default, or `med` when they
 named one) — the human-led direction of the one ladder. A band names a
 direction, not a number: there is no per-rung count and no cap on a summon. A
@@ -23,8 +27,8 @@ discovery call fits the request and the permissions you already hold, you may
 identify relevant skills and suggest them to the user, with the reason. A
 call to the `summon` tool with `surface: "heaven"` and `preview: true` counts as identifying:
 it ranks and discloses candidates and materializes nothing. The user explicitly
-chooses whether to summon or use one (for example with `/summon <intent>`); a
-suggestion is not authorization, and you make no materializing summon just
+chooses whether to summon or use one, with the command the block above
+shows; a suggestion is not authorization, and you make no materializing summon just
 because a skill is available or this band is selected. Anything the tool returns
 is a card, not a grant: judge each candidate for relevance and safety before
 suggesting it. Today this band changes the breadth of relevance-ranked results;

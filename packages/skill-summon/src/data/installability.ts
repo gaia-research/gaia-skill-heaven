@@ -1,5 +1,6 @@
 import path from "node:path";
 import { readConfinedFile } from "./confined-file.js";
+import { jsonProblem } from "./schemas.js";
 
 import {
   INSTALLABILITY_PROJECTION_SCHEMA,
@@ -86,7 +87,11 @@ export class FileInstallabilitySource implements InstallabilitySource {
   async load(): Promise<unknown> {
     const target = path.resolve(this.#path);
     const bytes = await readConfinedFile(path.dirname(target), target);
-    return JSON.parse(bytes.toString("utf8")) as unknown;
+    try {
+      return JSON.parse(bytes.toString("utf8")) as unknown;
+    } catch (error) {
+      throw new Error(`Optional installability projection ${target} is not valid JSON: ${jsonProblem(error)}`);
+    }
   }
 }
 
@@ -152,7 +157,7 @@ export class HttpInstallabilitySource implements InstallabilitySource {
       return await response.json();
     } catch (error) {
       throw new Error(
-        `Optional installability projection ${this.#url} is not valid JSON: ${errorMessage(error)}`,
+        `Optional installability projection ${this.#url} is not valid JSON: ${jsonProblem(error)}`,
       );
     }
   }

@@ -14,8 +14,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
-import { planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type HarnessLaunch, type Steps } from "skill-zero";
+import { LIVE_RUNGS, PLUGIN_DIR, planLaunch, prepareCodexSession, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -64,8 +64,8 @@ function helpText(): string {
     "Usage: codex-zero [--level <level>] [options] [-- <codex args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
-    `                     Hell (${HELL_LEVELS.join("|")}) is selected in-session with /skill-hell`,
-    "                     ultra is the crown rung, selected in-session with /skill-ultra",
+    ...summonHelp(LIVE_RUNGS),
+    ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
     "  --posture <name>   Internal/benchmark vocabulary (compatibility)",
@@ -76,8 +76,28 @@ function helpText(): string {
   ].join("\n");
 }
 
-/** The launch, yielding once just before the harness starts so a pending signal can be seen. */
-function* steps(argv: string[]): Generator<void, number> {
+/** A step that waits for `work`. What goes wrong is thrown here, inside the steps, so that they clean up. */
+function* waitFor(work: () => Promise<void>): Steps<void> {
+  const nothing = { pid: 0, output: [], stdout: "", stderr: "", status: 0, signal: null };
+  let failure: unknown;
+  const step: HarnessLaunch = Object.assign(
+    () => {
+      failure = new Error("a launch waits for Codex, so it cannot run synchronously");
+      return nothing;
+    },
+    {
+      run: async () => {
+        await work().catch((error: unknown) => (failure = error));
+        return nothing;
+      },
+    },
+  );
+  yield step;
+  if (failure) throw failure;
+}
+
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
 
   if (args.help) {
@@ -98,11 +118,7 @@ function* steps(argv: string[]): Generator<void, number> {
       if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(args.level)) {
         // Not a gate. The upper band is armed LIVE, in-session — a different
         // dial from the launcher's boot posture. Nothing on the line refuses (N13).
-        const arm = args.level === "ultra" ? "/skill-ultra" : `/skill-hell ${args.level}`;
-        process.stderr.write(
-          `codex-zero: --level ${args.level} is a live summon rung, not a boot posture. ` +
-            `Launch a Heaven rung (${HEAVEN_LEVELS.join("|")}), then run ${arm}.\n`,
-        );
+        process.stderr.write(`codex-zero: ${liveRungRoute(LIVE_RUNGS, args.level)}\n`);
       } else {
         process.stderr.write(`codex-zero: unknown --level "${args.level}" — choose ${HEAVEN_LEVELS.join("|")}, or native.\n`);
       }
@@ -122,6 +138,8 @@ function* steps(argv: string[]): Generator<void, number> {
     return 2;
   }
 
+  if (posture === "product-floor" && !PLUGIN_DIR) process.stderr.write(`codex-zero: ${summonMissing(LIVE_RUNGS)}\n`);
+
   if (args.print) {
     // Dry run: show the plan without touching disk — no temp dir to leak. The
     // session dir stays core's own "$SESSION" placeholder so the printed
@@ -134,6 +152,7 @@ function* steps(argv: string[]): Generator<void, number> {
         model: args.model,
         sessionDir: "$SESSION",
         codexArgs: args.codexArgs,
+        doorPluginDir: PLUGIN_DIR,
       });
     } catch (e) {
       process.stderr.write(`codex-zero: ${(e as Error).message}\n`);
@@ -160,7 +179,7 @@ function* steps(argv: string[]): Generator<void, number> {
 
   // Real launch: materialize the fsPlan (auth.json copy, curated skill dirs)
   // into a fresh temp dir, spawn codex, then remove it once codex exits
-  // (spawnSync is synchronous). Nothing touches the user's real ~/.codex
+  // (the launch step waits for it). Nothing touches the user's real ~/.codex
   // (P3) — codex reads its scoped $CODEX_HOME from the session dir only.
   // A signal must neither leave the session dir behind nor be followed by a launch (#33).
   const signals = holdSignals();
@@ -174,10 +193,19 @@ function* steps(argv: string[]): Generator<void, number> {
         model: args.model,
         sessionDir,
         codexArgs: args.codexArgs,
+        doorPluginDir: PLUGIN_DIR,
       });
       materialize(live.fsPlan, sessionDir);
-      prepareCodexSession(live);
+      const plan = live;
+      yield* waitFor(() =>
+        prepareCodexSession(plan, {
+          stopped: () => signals.caught() !== null,
+          onSlow: (limitMs) => process.stderr.write(`codex-zero: waiting for Codex to list its skills, for up to ${limitMs / 1000} seconds. A first start can be slow.\n`),
+        }),
+      );
     } catch (e) {
+      const caught = signals.caught();
+      if (caught !== null) return caught;
       process.stderr.write(`codex-zero: ${(e as Error).message}\n`);
       return 2;
     }
@@ -196,7 +224,7 @@ function* steps(argv: string[]): Generator<void, number> {
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const r = launch();
+    const r = (yield launch)!;
     if (r.error) {
       const err = r.error as NodeJS.ErrnoException;
       if (err.code === "ENOENT") {
@@ -206,13 +234,14 @@ function* steps(argv: string[]): Generator<void, number> {
       process.stderr.write(`codex-zero: failed to launch codex: ${err.message}\n`);
       return 1;
     }
-    return r.status ?? 1;
+    return harnessStatus(r);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
     signals.release();
   }
 }
 
+/** Without a launch: `--help`, `--print` and refusals. A launch waits for Codex, so it needs `runSteps`. */
 export function run(argv: string[]): number {
   return runStepsSync(steps(argv));
 }

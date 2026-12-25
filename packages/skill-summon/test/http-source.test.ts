@@ -114,6 +114,51 @@ describe("HttpGaiaRegistrySource", () => {
     );
   });
 
+  it("names the first problems of a damaged projection, not all of them", async () => {
+    const name = `line\nbreak${"x".repeat(5000)}`;
+    const load = (named: object): Promise<unknown> =>
+      new HttpGaiaRegistrySource({
+        genericUrl: "https://example.test/generic.json",
+        namedUrl: "https://example.test/named.json",
+        fetchFn: async (input) =>
+          new Response(JSON.stringify(String(input).endsWith("named.json") ? named : { generatedAt: "2026-07-16", skills: [] })),
+      }).load();
+    const reason = (named: object): Promise<string> => load(named).then(() => "loaded", (error: Error) => error.message);
+
+    const many = await reason({ generatedAt: "2026-07-16", buckets: { a: Array(2000).fill(0) } });
+    expect(many).toMatch(/"buckets\.a\.0": .*"buckets\.a\.1": .*"buckets\.a\.2": .*; and 1997 more$/);
+    expect(many.length).toBeLessThan(1000);
+
+    const hostile = await reason({ generatedAt: "2026-07-16", buckets: { [name]: [0] } });
+    expect(hostile).toContain("line\\nbreak");
+    expect(hostile).not.toMatch(/\n|more$/);
+    expect(hostile.length).toBeLessThan(1000);
+
+    // The field at the end stays visible after a long name.
+    const field = await reason({ generatedAt: "2026-07-16", buckets: { [name]: [{ id: 1 }] } });
+    expect(field).toMatch(/xxx…\.0\.id": "Expected string/);
+  });
+
+  // DEL, CSI, bidi override, soft hyphen, line and paragraph separator, a tag character, ESC.
+  const unseen = "\u007f\u009b\u202e\u00ad\u2028\u2029\u{e0041}\u001b";
+
+  it("escapes characters a terminal would act on or not show", async () => {
+    const load = (body: string): Promise<string> =>
+      new HttpGaiaRegistrySource({
+        genericUrl: "https://example.test/generic.json",
+        namedUrl: "https://example.test/named.json",
+        fetchFn: async (input) =>
+          new Response(String(input).endsWith("named.json") ? body : JSON.stringify({ generatedAt: "2026-07-16", skills: [] })),
+      }).load().then(() => "loaded", (error: Error) => error.message);
+
+    const invalid = await load(JSON.stringify({ generatedAt: "2026-07-16", buckets: { [`a${unseen}b`]: [0] } }));
+    expect(invalid).toContain(String.raw`a\u007f\u009b\u202e\u00ad\u2028\u2029\udb40\udc41\u001bb.0`);
+    const broken = await load(`${unseen.at(-1)}[31m${unseen}`);
+    expect(broken).toContain(String.raw`is not valid JSON: `);
+    expect(broken).toContain(String.raw`\u001b[31m`);
+    for (const text of [invalid, broken]) expect(text).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
+  });
+
   it("rejects cross-projection references from different builds", async () => {
     const source = new HttpGaiaRegistrySource({
       genericUrl: "https://example.test/generic.json",

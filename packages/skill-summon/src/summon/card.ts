@@ -1,8 +1,16 @@
+import { isAbsolute } from "node:path";
+
 import { arborSubjectLines } from "skill-zero";
 
+import { platformLabel } from "../data/platform.js";
 import { displayTrustFields } from "../trust.js";
 import type { RankingDisclosure } from "./summon.js";
-import type { InstalledSkill } from "./session.js";
+import type { InstalledSkill, OfflineCopy } from "./session.js";
+
+/** What is known about a repository whose saved copy is used or offered. */
+export function notReached({ waitedSeconds }: Pick<OfflineCopy, "waitedSeconds">): string {
+  return waitedSeconds === undefined ? "could not be reached" : `did not answer within ${waitedSeconds} seconds`;
+}
 
 type CardSkill = Omit<InstalledSkill, "card">;
 
@@ -129,8 +137,16 @@ export function renderSummonCard(
     }
   }
 
+  const sourceDetail = skill.savedCopy
+    ? " (the copy of its files saved in this folder, NOT the canonical ones; the live copy could not be fetched)"
+    : ranking.genericSource === undefined
+      ? ""
+      : ` (TREE_NAMED_URL; the generic map from ${displayField(ranking.genericSource)}, TREE_URL)`;
   lines.push(
-    `  Source: ${displayField(skill.source ?? ranking.source)}`,
+    `  Source: ${displayField(skill.source ?? ranking.source)}${sourceDetail}`,
+    ...(skill.offlineCopy
+      ? [`  Commit: ${displayField(skill.offlineCopy.commit)}, where ${skill.branch === null ? "the default branch" : displayField(skill.branch)} was on ${displayField(skill.offlineCopy.at)}. Its repository ${notReached(skill.offlineCopy)}, so this is the copy saved then; the skill can have changed since.`]
+      : []),
     ranking.mode === "relevance-only"
       ? skill.origin === "fleet"
         ? "  Ranking: relevance only — flat fleet; no generic map or tree trust ordering"
@@ -139,6 +155,10 @@ export function renderSummonCard(
           : "  Ranking: relevance only — the tree publishes no behavioural stamps"
       : `  Ranking: trust then relevance — ${displayField(ranking.trustFields.join(", "))}`,
   );
+
+  if (ranking.unreadFolder !== undefined) {
+    lines.push(`  Local folder: ${displayField(ranking.unreadFolder)} (SKILL_TREE_LOCAL_PATH) was not read; not supported on ${platformLabel()}`);
+  }
 
   if (skill.retrieval) {
     lines.push(
@@ -187,15 +207,25 @@ export function renderSummonCard(
     );
   }
 
+  // GAIASKILLTREE_BASE_URL: read the way the website is, from another address (#391).
+  const otherTree = ranking.canonicalTree === false;
   const indexPrefix =
     ranking.readPath === "bundled-last-resort"
-      ? "bundled last-resort snapshot (NOT live Tree) · built"
+      ? `bundled last-resort snapshot (NOT live Tree${ranking.catalogNotSavedOn === undefined ? "" : `; the downloaded catalog is not saved on ${ranking.catalogNotSavedOn}`}) · built`
+      : ranking.readPath === "persisted-cache" && isAbsolute(ranking.source)
+        ? `copy saved in the folder ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) · built`
+      : ranking.readPath === "persisted-cache" && otherTree
+        ? `saved copy of the Tree at ${displayField(ranking.source)} (cached ${displayField(ranking.cachedAt ?? "")}; NOT the canon Tree) · built`
       : ranking.readPath === "persisted-cache"
         ? `persisted Tree cache (cached ${displayField(ranking.cachedAt ?? "")}) · built`
         : ranking.readPath === "local-tree"
-          ? "local Tree checkout · built"
+          ? `local Tree folder ${displayField(ranking.source)} (NOT the canon Tree) · built`
+          : ranking.readPath === "local-index"
+            ? `local index file ${displayField(ranking.source)} (NOT the canon Tree) · built`
           : ranking.readPath === "live-http"
-            ? "live Tree · built"
+            ? otherTree
+              ? `Tree at ${displayField(ranking.source)} (NOT the canon Tree) · built`
+              : "live Tree · built"
             : "built";
   const revisionNote = ranking.sourceRevision
     ? ` · revision ${displayField(ranking.sourceRevision)}`

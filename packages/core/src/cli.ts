@@ -14,7 +14,7 @@ import {
 import { dirname, join } from "node:path";
 import { compile, DEFAULT_CLAUDE_MECHANISM, HARNESSES, LEVEL_ALIASES, MECHANISMS, POSTURE_ALIASES, POSTURES, SUMMON_ONLY_LEVELS, floorOf, type CompileInput, type Harness, type Mechanism, type Posture } from "./compile.js";
 import { execSteps, harnessVersion } from "./exec.js";
-import { runSteps, runStepsSync } from "./signals.js";
+import { runSteps, runStepsSync, type Steps } from "./signals.js";
 import { assembleRecord, type RecordOpts } from "./record.js";
 import { resolveSkill, type ResolvedSkill } from "./skills.js";
 import { contentSha256 } from "./vendor/census-pure.js";
@@ -226,9 +226,10 @@ export function parseArgs(argv: string[]): CliArgs {
   // This is a redirect, not a gate: nothing on the line refuses (N13).
   if (level !== undefined) {
     if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(level)) {
-      const arm = level === "ultra" ? "/skill-ultra" : `/skill-hell ${level}`;
+      // This driver adds no commands; claude-zero does, at its default rung.
       throw new Error(
-        `--level ${level} is a live summon rung, not a boot posture — launch a Heaven rung (zero|low|med), then arm ${arm}`,
+        `--level ${level} is a live summon rung, not a boot posture. skill-zero does not add the command for it: ` +
+          `start claude-zero, then select it in-session with /skill-heaven:${level === "ultra" ? "skill-ultra" : `skill-hell ${level}`}.`,
       );
     }
     const aliased = LEVEL_ALIASES[level];
@@ -328,7 +329,7 @@ export function main(argv: string[]): number {
   return runStepsSync(steps(argv));
 }
 
-function* steps(argv: string[]): Generator<void, number> {
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
   if (args.steeringVerify !== undefined) {
     const verification = verifySteeringRecord(JSON.parse(readFileSync(args.steeringVerify, "utf8")) as unknown);

@@ -192,6 +192,7 @@ describe("run", () => {
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
     });
     expect(plan).not.toHaveProperty("sessionDir");
   });
@@ -248,7 +249,7 @@ describe("run", () => {
     expect(Object.keys(parsed.mcpServers)).toEqual(["skill-summon"]);
     expect(parsed.mcpServers["skill-summon"].command).toBe("node");
     expect(parsed.mcpServers["skill-summon"].args[0]).toMatch(/skill-heaven[\\/]mcp[\\/]skill-summon\.mjs$/);
-    expect(parsed.mcpServers["skill-summon"].env.SKILL_SOURCE).toBe("https://gaiaskilltree.com");
+    expect(parsed.mcpServers["skill-summon"].env.SKILL_SOURCE_SETTING).toBe("https://gaiaskilltree.com");
     // --print writes nothing: the plan still carries core's placeholder.
     expect(plan.argv.join(" ")).toContain("$SESSION");
     expect(existsSync(join(process.cwd(), "$SESSION"))).toBe(false);
@@ -266,8 +267,8 @@ describe("run", () => {
       expect(code).toBe(0);
       const plan = JSON.parse(out);
       expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: "https://github.com/example/skills",
-        SKILL_HEAVEN_ZERO_CUTS: "temporary",
+        SKILL_SOURCE_SETTING: "https://github.com/example/skills",
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       // and the plan says where the answer came from
       expect(plan.notes.join(" ")).toContain("explicit SKILL_SOURCE override");
@@ -278,8 +279,8 @@ describe("run", () => {
       delete process.env.SKILL_SOURCE;
       const clean = JSON.parse(captureStdout(() => run(["--print", "--posture", "product-floor"])).out);
       expect(JSON.parse(clean.fsPlan[0].contents).mcpServers["skill-summon"].env).toEqual({
-        SKILL_SOURCE: "https://gaiaskilltree.com",
-        SKILL_HEAVEN_ZERO_CUTS: "temporary",
+        SKILL_SOURCE_SETTING: "https://gaiaskilltree.com",
+        SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary",
       });
       expect(clean.notes.join(" ")).toContain("userConfig.skill_url.default");
     } finally {
@@ -300,7 +301,7 @@ describe("run", () => {
       for (const [given, expected] of [["all", "all"], [" ALL ", "all"], ["temporary", "temporary"], ["junk", "temporary"], ["", "temporary"]]) {
         process.env.SKILL_HEAVEN_ZERO_CUTS = given;
         const plan = JSON.parse(captureStdout(() => run(["--print", "--posture", "product-floor"])).out);
-        expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env.SKILL_HEAVEN_ZERO_CUTS).toBe(expected);
+        expect(JSON.parse(plan.fsPlan[0].contents).mcpServers["skill-summon"].env.SKILL_HEAVEN_ZERO_CUTS_SETTING).toBe(expected);
       }
     } finally {
       if (previous === undefined) delete process.env.SKILL_HEAVEN_ZERO_CUTS;
@@ -377,6 +378,7 @@ describe("run — permission handling (#144)", () => {
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(plan.permissionDisclosure).toContain("permissions.defaultMode");
@@ -415,6 +417,7 @@ describe("run — permission handling (#144)", () => {
     expect(plan.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     expect(JSON.stringify(plan.settings)).not.toContain("curl evil");
@@ -619,6 +622,7 @@ describe("run — what the child process actually receives (#144)", () => {
     expect(child.settings).toEqual({
       statusLine: { type: "command", command: expect.stringContaining("statusline.mjs") },
       enabledPlugins: { "cc-plugin-plugin-authoring@builtin": false },
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "temporary" } } },
       permissions: { defaultMode: "acceptEdits" },
     });
     // The clean room reached the child too, and no flag duplicated the mode.
@@ -704,7 +708,7 @@ describe("refusal honesty (KC6)", () => {
     const hell = captureStderr(() => run(["--level", "max"])).err;
     const floor = captureStderr(() => run(["--posture", "floor"])).err;
     expect(hell).toContain("live summon rung");
-    expect(hell).toContain("/skill-hell max");
+    expect(hell).toContain("/skill-heaven:skill-hell max");
     expect(hell).not.toMatch(/policy|P2|gated/i);
     expect(floor).toContain("not a policy hold");
     expect(floor).toContain("F6");
@@ -720,7 +724,7 @@ describe("refusal honesty (KC6)", () => {
     // the same fact through `notes`, checked below without spawning anything.
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "src", "cli.ts"), "utf-8");
     const noteRefIdx = src.indexOf("process.stderr.write(`${CURATED_DOOR_ABSENCE_NOTE}");
-    const spawnIdx = src.indexOf("= launch();");
+    const spawnIdx = src.indexOf("yield launch");
     expect(noteRefIdx).toBeGreaterThan(-1);
     expect(spawnIdx).toBeGreaterThan(-1);
     expect(noteRefIdx, "disclosure must be printed before claude could spawn").toBeLessThan(spawnIdx);

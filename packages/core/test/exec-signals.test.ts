@@ -1,6 +1,6 @@
 // The skill-zero driver on Ctrl-C, SIGTERM and a closed terminal (#344), through the
 // real command with a stub harness. The doors have the same cells in door-contract.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,6 +18,7 @@ beforeEach(() => {
     join(root, "bin", "claude"),
     `#!/bin/sh
 T=; trap 'T=1' TERM INT HUP
+echo $$ > "${root}/pid"
 echo '{"type":"result","result":"partial","usage":{"input_tokens":1,"output_tokens":1}}'
 : > "${root}/ready"
 if [ -n "$STUB_BIG" ]; then head -c 3000000 /dev/zero | tr "\\0" x; exit 0; fi
@@ -33,6 +34,14 @@ exit 0
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const sessions = () => readdirSync(join(root, "tmp")).filter((name) => name.startsWith("hh-heaven-"));
+
+function stopGroup(pid: number): void {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // the group has already exited
+  }
+}
 
 async function until(what: string, test: () => boolean): Promise<void> {
   const end = Date.now() + 15_000;
@@ -69,11 +78,78 @@ describe.skipIf(process.platform === "win32")("skill-zero when interrupted (#344
       expect(existsSync(join(root, "termed"))).toBe(true);
       expect(sessions()).toEqual([]);
     } finally {
-      try {
-        process.kill(-run.child.pid!, "SIGKILL");
-      } catch {
-        // the group has already exited
-      }
+      stopGroup(run.child.pid!);
+    }
+  }, 30_000);
+
+  it.each(SIGNALS)("passes on a signal that only it got, waits for the harness, then exits (%s, #352)", async (signal, code) => {
+    const run = start([]);
+    try {
+      await until("the harness to start", () => existsSync(join(root, "ready")));
+      process.kill(run.child.pid!, signal);
+      const r = await run.done;
+      expect(r.code, r.stderr).toBe(code);
+      expect(existsSync(join(root, "termed"))).toBe(true);
+      expect(sessions()).toEqual([]);
+    } finally {
+      stopGroup(run.child.pid!);
+    }
+  }, 30_000);
+
+  // Signals the launcher as spawn() returns, before it can do anything else.
+  it.each(SIGNALS)("passes on a signal that lands while the launcher starts its CLI (%s, #352)", async (signal) => {
+    const hook = join(root, "hook.mjs");
+    writeFileSync(
+      hook,
+      `import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+if (process.argv[1]?.endsWith("skill-zero.mjs")) {
+  const real = cp.spawn;
+  cp.spawn = (...args) => {
+    const child = real(...args);
+    process.kill(process.pid, ${JSON.stringify(signal)});
+    return child;
+  };
+  syncBuiltinESMExports();
+}
+`,
+    );
+    const run = start([], { NODE_OPTIONS: `--import ${hook}` });
+    try {
+      const r = await run.done;
+      expect(r.code, r.stderr).not.toBe(0);
+      expect(existsSync(join(root, "ready")) && !existsSync(join(root, "termed")), "harness left running").toBe(false);
+      expect(sessions()).toEqual([]);
+    } finally {
+      stopGroup(run.child.pid!);
+    }
+  }, 30_000);
+
+  it("stops the harness when the launcher is killed outright", async () => {
+    const run = start([]);
+    try {
+      await until("the harness to start", () => existsSync(join(root, "ready")));
+      process.kill(run.child.pid!, "SIGKILL");
+      await until("the harness to shut down", () => existsSync(join(root, "termed")));
+      await until("the session dir to be removed", () => sessions().length === 0);
+    } finally {
+      stopGroup(run.child.pid!);
+    }
+  }, 30_000);
+
+  it("stops a harness that a SIGTERM to the launcher and its CLI missed, as with pkill -f", async () => {
+    const run = start([]);
+    try {
+      await until("the harness to start", () => existsSync(join(root, "ready")));
+      const cli = execFileSync("ps", ["-o", "ppid=", "-p", readFileSync(join(root, "pid"), "utf8").trim()], { encoding: "utf8" });
+      process.kill(run.child.pid!, "SIGTERM");
+      process.kill(Number(cli), "SIGTERM");
+      const r = await run.done;
+      expect(r.code, r.stderr).toBe(143);
+      expect(existsSync(join(root, "termed"))).toBe(true);
+      expect(sessions()).toEqual([]);
+    } finally {
+      stopGroup(run.child.pid!);
     }
   }, 30_000);
 

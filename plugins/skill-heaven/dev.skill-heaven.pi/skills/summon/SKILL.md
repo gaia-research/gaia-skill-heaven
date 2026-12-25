@@ -2,13 +2,16 @@
 name: skill-heaven-runtime-summon
 description: Explicitly request the best-matching skill for a concrete capability gap into this session without installing it.
 disable-model-invocation: true
-user-invocable: false
 ---
 
 # Summon
 
 The user requested one skill into context for this session. Nothing is installed
 into the user's agent configuration.
+
+In Codex people type these commands as `$skill-heaven:<name>`, for example
+`$skill-heaven:skill-zero`; a leading `/` is refused there. In Hermes and
+Antigravity they need the plugin name: `/skill-heaven:skill-zero`.
 
 ## Invocation
 

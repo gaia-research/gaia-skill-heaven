@@ -5,8 +5,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
-import { planLaunch, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, summonMissing, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, PLUGIN_DIR, planLaunch, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -66,8 +66,8 @@ function helpText(): string {
     "Usage: agy-zero [--level <level>] [options] [-- <agy args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
-    `                     Hell (${HELL_LEVELS.join("|")}) is selected in-session with /skill-hell`,
-    "                     ultra is the crown rung, selected in-session with /skill-ultra",
+    ...summonHelp(LIVE_RUNGS),
+    ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable; requires --isolate-home)",
     "  --isolate-home     Isolate HOME to a session directory. On macOS, this makes the",
@@ -82,8 +82,8 @@ function helpText(): string {
   ].join("\n");
 }
 
-/** The launch, yielding once just before the harness starts so a pending signal can be seen. */
-function* steps(argv: string[]): Generator<void, number> {
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
 
   if (args.help) {
@@ -102,11 +102,7 @@ function* steps(argv: string[]): Generator<void, number> {
     const aliased = resolveLevelAlias(args.level);
     if (!aliased) {
       if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(args.level)) {
-        const arm = args.level === "ultra" ? "/skill-ultra" : `/skill-hell ${args.level}`;
-        process.stderr.write(
-          `agy-zero: --level ${args.level} is a live summon rung, not a boot posture. ` +
-            `Launch a Heaven rung (${HEAVEN_LEVELS.join("|")}), then run ${arm}.\n`,
-        );
+        process.stderr.write(`agy-zero: ${liveRungRoute(LIVE_RUNGS, args.level)}\n`);
       } else {
         process.stderr.write(`agy-zero: unknown --level "${args.level}" — choose ${HEAVEN_LEVELS.join("|")}, or native.\n`);
       }
@@ -140,6 +136,16 @@ function* steps(argv: string[]): Generator<void, number> {
     );
   }
 
+  if (posture === "product-floor") {
+    if (!PLUGIN_DIR) process.stderr.write(`agy-zero: ${summonMissing(LIVE_RUNGS)}\n`);
+    else if (!args.isolateHome) {
+      process.stderr.write(
+        "agy-zero: /summon is not added without --isolate-home: agy reads plugins only from your profile or the project. " +
+          "A Skill Heaven plugin you installed still works.\n",
+      );
+    }
+  }
+
   if (args.print) {
     let plan;
     try {
@@ -150,6 +156,8 @@ function* steps(argv: string[]): Generator<void, number> {
         prompt: args.prompt,
         sessionDir: "$SESSION",
         agyArgs: args.agyArgs,
+        doorPluginDir: PLUGIN_DIR,
+        zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
         isolateHome: args.isolateHome,
       });
     } catch (error) {
@@ -189,6 +197,8 @@ function* steps(argv: string[]): Generator<void, number> {
         prompt: args.prompt,
         sessionDir,
         agyArgs: args.agyArgs,
+        doorPluginDir: PLUGIN_DIR,
+        zeroCuts: process.env.SKILL_HEAVEN_ZERO_CUTS,
         isolateHome: args.isolateHome,
       });
       materialize(live.fsPlan, sessionDir);
@@ -211,7 +221,7 @@ function* steps(argv: string[]): Generator<void, number> {
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const result = launch();
+    const result = (yield launch)!;
     if (result.error) {
       const error = result.error as NodeJS.ErrnoException;
       if (error.code === "ENOENT") {
@@ -221,7 +231,7 @@ function* steps(argv: string[]): Generator<void, number> {
       process.stderr.write(`agy-zero: failed to launch agy: ${error.message}\n`);
       return 1;
     }
-    return result.status ?? 1;
+    return harnessStatus(result);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
     signals.release();

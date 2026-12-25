@@ -11,6 +11,8 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GENERATED_INSTALLER = join(REPO, "scripts/install-profile.mjs");
 const SENTINEL = "user config must remain byte-for-byte unchanged\n";
 const WINDOWS = process.platform === "win32";
+// Stops a hung installer. One run averages about 6 s on a GitHub Windows runner; one has gone past 30 s.
+const HANG_MS = WINDOWS ? 90_000 : 30_000;
 let root: string;
 
 /** Stub hosts first. Windows cannot symlink `node` and `git` in, so their folders follow, with PowerShell's. */
@@ -89,7 +91,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
     cwd: REPO,
     encoding: "utf8",
     env: { ...env, ...(failHost ? { FAIL_HOST: failHost } : {}) },
-    timeout: 30_000,
+    timeout: HANG_MS,
   });
   // A fresh Core registration is the initial run; callers continue from the
   // same isolated installation and can inspect the real generated receipt.
@@ -101,7 +103,7 @@ function makeSandbox(label: string, harnesses: readonly HarnessPath[], seedCore 
 function call(result: RunResult, args: string[], failHost?: string, extraEnv: Record<string, string> = {}) {
   const bin = dirname(result.log);
   const env = { ...process.env, PATH: sandboxPath(join(bin, "sealed PATH")), HOME: dirname(dirname(result.home)), HOST_ARGV_LOG: result.log, SKILL_HEAVEN_PLUGIN_HOME: result.home, ...(failHost ? { FAIL_HOST: failHost } : {}), ...extraEnv };
-  const done = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: 30_000 });
+  const done = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", result.home, ...args], { cwd: REPO, encoding: "utf8", env, timeout: HANG_MS });
   // The command hidden in the folder name would leave its file where the installer runs (Windows) or in the sandbox.
   expect(existsSync(result.marker) || existsSync(join(REPO, "INJECTED"))).toBe(false);
   return done;
@@ -250,7 +252,7 @@ describe.skipIf(process.platform === "win32")("generated installer Core/Full lif
     env.GIT_CONFIG_NOSYSTEM = "1";
     env.GIT_CONFIG_GLOBAL = env.GIT_CONFIG_SYSTEM = process.platform === "win32" ? "NUL" : "/dev/null";
     const git = (args: string[]) => {
-      const run = spawnSync(join(dirname(r.log), "sealed PATH", "git"), args, { env, encoding: "utf8", timeout: 30_000 });
+      const run = spawnSync(join(dirname(r.log), "sealed PATH", "git"), args, { env, encoding: "utf8", timeout: HANG_MS });
       expect(run.status, run.stderr).toBe(0);
       return run.stdout;
     };
@@ -633,7 +635,7 @@ describe("unfinished operations and marketplace edge cases", () => {
       expect(flat(r.log).slice(before).filter((s) => s.includes("uninstall"))).toEqual([]);
       expect(read(r)).toMatchObject({ profile: c.to, registered: true, incomplete: false });
     }
-  }, WINDOWS ? 400_000 : 120_000); // up to seven rounds, each about 20 s on Windows
+  }, WINDOWS ? 400_000 : 120_000); // up to seven rounds, about 13 s each on Windows; slower at times
 
   it.each(checkpoints)("uninstalls out of the previous installer's unfinished $name", (c) => {
     const r = interrupted(c, c.steps.length - 1);
@@ -719,7 +721,7 @@ describe("unfinished operations and marketplace edge cases", () => {
 it.runIf(WINDOWS)("says when the install folder is too deep for Git on Windows, and leaves nothing there", () => {
   const parent = join(mkdtempSync(join(root, "deep-")), "d".repeat(60), "e".repeat(60));
   const home = join(parent, "install");
-  const result = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", home, "--profile", "core"], { encoding: "utf8", timeout: 30_000 });
+  const result = spawnSync(process.execPath, [GENERATED_INSTALLER, "--source", REPO, "--home", home, "--profile", "core"], { encoding: "utf8", timeout: HANG_MS });
   expect(result.status).not.toBe(0);
   expect(result.stderr).toContain("too long for Git on Windows");
   expect(readdirSync(parent)).toEqual([]);

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isExternalUnreviewedSource, resolveGateCard } from "../src/ultra/gate.js";
 import { createConfiguredService } from "../src/configured-service.js";
+import { resolveArborForIndex } from "../src/data/arbor-source.js";
 import { DEFAULT_SKILL_SOURCE } from "../src/data/configured-source.js";
 import { resolveIndex } from "../src/data/skill-index-source.js";
 import { TreeCache } from "../src/data/tree-cache.js";
@@ -195,8 +196,17 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     const port = typeof address === "object" && address ? address.port : 0;
 
     try {
-      const stalledFetch: typeof fetch = (_input, init) =>
-        fetch(`http://127.0.0.1:${port}/stalled`, { signal: init?.signal });
+      // Time only the requests. Loading and ranking the bundled index comes on top, and how long
+      // that takes says something about the machine, not about the limit.
+      const waits: number[] = [];
+      const stalledFetch: typeof fetch = async (_input, init) => {
+        const started = performance.now();
+        try {
+          return await fetch(`http://127.0.0.1:${port}/stalled`, { signal: init?.signal });
+        } finally {
+          waits.push(performance.now() - started);
+        }
+      };
 
       const svc = createConfiguredService({
         env: { SKILL_SUMMON_CACHE_DIR: cacheRoot, SKILL_SUMMON_CACHE_MAX_MB: "0" },
@@ -204,15 +214,15 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
         timeoutMs: 120,
       });
 
-      const started = Date.now();
       const outcome = await summon(svc, await openTrackedSession(), {
         query: "systematic-debugging",
         preview: true,
         surface: "any",
       });
-      const elapsed = Date.now() - started;
 
-      expect(elapsed).toBeLessThan(2000);
+      // One request, given up at the 120 ms asked for and not at the usual 4 s.
+      expect(waits).toHaveLength(1);
+      expect(waits[0]).toBeLessThan(2000);
       expect(outcome.ranking.readPath).toBe("bundled-last-resort");
       expect(outcome.ranking.disclosure).toContain("bundled last-resort snapshot");
       expect(outcome.ranking.disclosure).not.toMatch(/the tree publishes/i);
@@ -365,19 +375,32 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
 
     expect(outcome.ranking.readPath).toBe("local-tree");
-    expect(outcome.ranking.canonicalTree).toBe(true);
-    expect(outcome.arbor.corpus.canonical).toBe(true);
+    expect(outcome.ranking.canonicalTree).toBe(false);
+    expect(outcome.arbor.corpus.canonical).toBe(false);
     expect(outcome.arbor.identity.matchesCorpusRevision).toBe(true);
     expect(outcome.previewed[0]?.id).toBe(skillId);
     expect(outcome.previewed[0]?.arbor.join).toBe("content-pinned");
-    expect(isExternalUnreviewedSource(localTreeDir, outcome.ranking.canonicalTree)).toBe(false);
+    expect(isExternalUnreviewedSource(localTreeDir, outcome.ranking.canonicalTree)).toBe(true);
     expect(
       resolveGateCard({
         skillId,
         source: outcome.source,
         canonicalTree: outcome.ranking.canonicalTree,
       }).externalUnreviewedSource,
-    ).toBeUndefined();
+    ).toBe(true);
+  });
+
+  // #378: the plugin's setting outranks SKILL_SOURCE, never the source a summon asks for.
+  it("reads the source a summon names, whatever address is configured", async () => {
+    const asked: string[] = [];
+    const fetchFn: typeof fetch = async (input) => {
+      asked.push(new URL(String(input)).host);
+      throw new Error("Connection refused");
+    };
+    await expect(
+      resolveIndex({ source: "https://asked.invalid", env: { SKILL_SOURCE: "https://person.invalid", SKILL_SOURCE_SETTING: "https://setting.invalid" }, fetchFn }),
+    ).rejects.toThrow(/Could not resolve source 'https:\/\/asked\.invalid'/);
+    expect(new Set(asked)).toEqual(new Set(["asked.invalid"]));
   });
 
   it("refuses fallback on non-default explicit source and marks non-Tree / local-repo sources non-canonical", async () => {
@@ -443,6 +466,41 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     });
     expect(resolvedMirror.readPath).toBe("live-http");
     expect(resolvedMirror.source).toBe(customBase);
+    // Another address is not the canonical Tree, whatever its index says about itself (#385).
+    expect(resolvedMirror.canonicalTree).toBe(false);
+    const cachedMirror = await resolveIndex({
+      env: { GAIASKILLTREE_BASE_URL: customBase, SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: async () => new Response("", { status: 503 }),
+      timeoutMs: 300,
+    });
+    // A saved catalog is not read back on Windows.
+    if (process.platform !== "win32") expect([cachedMirror.readPath, cachedMirror.canonicalTree]).toEqual(["persisted-cache", false]);
+    const arborUrls: string[] = [];
+    await resolveArborForIndex(resolvedMirror, {
+      env: { GAIASKILLTREE_BASE_URL: customBase, SKILL_SUMMON_CACHE_DIR: cacheRoot },
+      fetchFn: async (input) => {
+        arborUrls.push(String(input));
+        return new Response("", { status: 404 });
+      },
+    });
+    expect(arborUrls).toEqual([]);
+
+    // Where a stored setting reaches the server, also a blank one, a project can set the variable: it does not count.
+    for (const setting of ["", " ", DEFAULT_SKILL_SOURCE]) {
+      for (const base of [customBase, "not a url", `${customBase}?x`]) {
+        const urls: string[] = [];
+        const resolved = await resolveIndex({
+          env: { SKILL_SOURCE_SETTING: setting, GAIASKILLTREE_BASE_URL: base, SKILL_SUMMON_CACHE_DIR: await makeTempDir("tree-setting-") },
+          fetchFn: async (input) => {
+            urls.push(String(input));
+            return new Response("", { status: 503 });
+          },
+          timeoutMs: 300,
+        });
+        expect(urls).toEqual([`${DEFAULT_SKILL_SOURCE}/graph/arbor/skill-index.json`]);
+        expect([resolved.source, resolved.readPath]).toEqual([DEFAULT_SKILL_SOURCE, "bundled-last-resort"]);
+      }
+    }
     expect(seenUrls).toContain(`${customBase}/graph/arbor/skill-index.json`);
 
     // Explicit per-call `source: "https://gaiaskilltree.com"` must resolve against DEFAULT_SKILL_SOURCE,
@@ -678,7 +736,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(stalledResolved.readPath).toBe("bundled-last-resort");
   });
 
-  it.skipIf(process.platform === "win32")("reads Arbor from the local Tree when the index came from (b), never live; rejects mismatched local checkout revisions", async () => {
+  it.skipIf(process.platform === "win32")("reads Arbor from the local Tree when the index came from (b), never live, and never for a live index", async () => {
     const localTreeDir = await makeTempDir("mixed-local-tree-");
     const idx = buildSkillIndex({
       projection: {
@@ -739,8 +797,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
     expect(liveArborContacted).toBe(false);
     expect(resolvedArbor.readPath).toBe("local-tree");
 
-    // When live index is at revision A (`222...`) and live Arbor fails, falling back to local Tree at revision B (`111...`),
-    // local identity is bound to revision B (`111...`), so it does NOT falsely match the live index revision A (`222...`).
+    // A live index whose Arbor does not load takes the bundled publication, not the folder's (#391).
     const liveIndexRevA = {
       ...idx,
       sourceRevision: `sha256:${"2".repeat(64)}`,
@@ -763,12 +820,7 @@ describe("canon Tree read order (a) -> (b) -> (c) -> (d)", () => {
       surface: "any",
     });
     expect(mismatchOutcome.ranking.readPath).toBe("live-http");
-    expect(mismatchOutcome.arbor.identity.commit).toBe(`sha256:${"1".repeat(64)}`);
+    expect(mismatchOutcome.arbor.localFolder).toBeUndefined();
     expect(mismatchOutcome.arbor.identity.matchesCorpusRevision).toBe(false);
-    // Live index, local Arbor: neither carries a provenance commit the revision
-    // check could compare, so the disclosure names the two reads instead.
-    expect(mismatchOutcome.arbor.note).toContain(
-      "The retrieval corpus came from the live canon Tree but the Arbor publication from the local Tree checkout",
-    );
   });
 });

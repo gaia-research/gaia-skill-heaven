@@ -168,3 +168,77 @@ setStatus` records: `◇ entropy ‹‹ [NATIVE] ›› · 0 skills / 0 summons`
 · +Frontend Code Review`. Pi can carry the canonical line without a second source of truth. It
 is **not wired** into the plugin yet: that needs the status bundle shipped inside the portable
 package.
+
+## Skills off — Pi 1.10.0, 2026-12-23, linux-x64 (#363)
+
+A local stand-in model recorded the user message Pi sent. No real model ran.
+
+| Start | Typed | Before | After |
+|---|---|---|---|
+| `pi-zero --level med` | `/skill-hell high` | skill text, 2,788 characters | the same |
+| `pi-zero --level zero` | `/skill-hell high` | the literal `/skill:skill-heaven-runtime-skill-hell high` | skill text, 2,788 characters |
+| `pi --no-skills` | `/summon rust review` | the literal `/skill:skill-heaven-runtime-summon rust review` | skill text, then `rust review` |
+
+`--no-skills` drops a package's own skills as well as the user's. Pi passes an unknown
+`/skill:` line through to the model, so the adapter now sends the text itself, in the form
+Pi uses, when Pi does not list the skill. The user's skills stay off.
+
+## Print mode — Pi 1.10.0, 2026-12-23, linux-x64 (#371)
+
+A local stand-in model. No real model ran.
+
+**Before** (release 0.1.6): `pi -p "/summon rust review"` and `--mode json` sent no request and
+exited 0. `pi.sendUserMessage()` returns before the turn starts and reports no failure, and
+`ctx.waitForIdle()` returns at once while the session is still idle, so print mode exited.
+
+**After:** in those two modes the command waits for Pi to be idle, sends, and waits for a user
+message that starts with our skill block (`<skill name="…" `), then for Pi to be idle again. Only
+that counts as ours. It sends with `deliverAs: "followUp"`, so another turn that starts first
+delays it instead of refusing it. The terminal and RPC send with `deliverAs: "steer"`, and wait
+first when Pi is compacting.
+
+Async context and `before_agent_start` are not used to recognise the turn. Another extension's
+`input` hook can call `sendUserMessage` inside our send; its turn has our context, and can reach
+`before_agent_start` before our own `input` handler has run.
+
+| Cell | Result |
+|---|---|
+| five commands, `-p` and `--mode json`, skills on and `--no-skills` | request sent, reply printed, exit 0 |
+| `pi -p "/summon one" "/skill-hell two" "/summon three"`; `-c` | requests in order |
+| another extension sends a message in `session_start` | its turn runs, then ours once |
+| an `input` hook starts a turn, then stays busy 20 ms, 100 ms, 1 s or 3 s; also with a slow model; `--mode json`; `--no-skills` | its turn runs, then ours once, exit 0 |
+| that hook sends `Classify this: ` and our text | not taken for ours; ours once |
+| a hook appends to the text | sent, exit 0 |
+| a hook replaces the text or puts words before it, alone or with a nested turn | `/summon did not reach the model`, exit 1, after 60 s |
+| another turn that lasts longer than 60 s | ours runs after it, exit 0 |
+| another extension with a 3 s `before_agent_start` or `input` hook; a 3 s model | reply printed |
+| no key for the model, or no models at all | Pi's own message and `/summon did not reach the model`, exit 1, after about 5 s |
+| another extension's `input` hook takes the message | `/summon did not reach the model`, exit 1, after 60 s |
+| the model fails after the turn starts, `-p` | exit 1 |
+| SIGINT or SIGTERM while waiting | the process ends at once |
+| RPC, a second command during a turn, with or without `streamingBehavior` | queued, `success: true` |
+| terminal through a pty, Enter or Alt+Enter on a command during a turn | queued and sent |
+| RPC and terminal, a command during `/compact` | sent after the compaction |
+
+Before this change a turn started by another extension could leave our message unsent with exit 0,
+a command typed during a turn was refused with `Agent is already processing`, and one typed during
+a compaction was refused with `Cannot submit a prompt while compaction is in progress`. In both
+refusals the text was lost, and RPC still answered `success: true`.
+
+**Limits.**
+
+- Print mode reports failure when a hook changes the **start** of the message. For a `/skill:` line
+  that also means Pi did not expand it, so the skill's text was not sent. With `--no-skills` the
+  block can still have reached the model, after the hook's words.
+- A hook that itself sends a message starting with this skill's block is taken for ours.
+- An extension command is not told how the client asked to queue it. A command is always queued
+  as `steer`, also after Alt+Enter or `streamingBehavior: "followUp"`.
+- Over RPC without `streamingBehavior`, Pi refuses its own `/skill:` command with `success: false`.
+  Ours is queued and answers `success: true`.
+- The wait for a compaction also covers a slow `before_agent_start` hook and Pi's automatic
+  retries: a command typed then is sent after that turn, no longer into it.
+- Plain text typed after a waiting command, during a compaction in the terminal, is sent first.
+- `new_session` over RPC while a command waits: the command is dropped without an error, and the
+  old session sends one more request without our text.
+
+When a turn starts and the model then fails, `--mode json` exits 0, as Pi does for plain text.

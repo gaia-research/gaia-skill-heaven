@@ -180,7 +180,9 @@ export default function consolePi(pi: ExtensionAPI): void {
   pi.on("input", (event, ctx) => {
     // Decode only our four namespaced rung resources, with an exact name
     // boundary. Bare/global or lookalike skill resources remain user-owned.
-    const own = /^\/skill:skill-heaven-runtime-(skill-zero|skill-heaven|skill-hell|skill-ultra)(?=\s|$)/.exec(event.text);
+    // With skills off the Core adapter sends the skill's text itself, arguments after it (#363).
+    const own = /^\/skill:skill-heaven-runtime-(skill-zero|skill-heaven|skill-hell|skill-ultra)(?=\s|$)/.exec(event.text)
+      ?? /^<skill name="skill-heaven-runtime-(skill-zero|skill-heaven|skill-hell|skill-ultra)" location="[^\n]*">\n[\s\S]*?\n<\/skill>(?=\n\n|$)/.exec(event.text);
     if (!own && !/^\/(skill-zero|skill-heaven|skill-hell|skill-ultra)(?=\s|$)/.test(event.text)) return;
     const typed = own ? `/${own[1]}${event.text.slice(own[0].length)}` : event.text;
     const reading = selectionFromCommand(typed);

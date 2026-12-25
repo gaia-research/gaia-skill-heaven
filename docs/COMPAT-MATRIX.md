@@ -6,6 +6,7 @@ This is the honest status of what is checked against which harness version (#35)
 badge above is GitHub's own workflow status for `.github/workflows/harness-compat.yml`; it
 reports whether those CI cells ran green and nothing else. It is one badge for the whole
 workflow (Claude Code, pi, codex, grok, agy, hermes jobs together), not one per harness.
+It stays green when only an informational cell fails: open the run and read its job list.
 
 **CI cannot run authenticated harness sessions.** Every cell below is credential-free. A
 green CI cell is not evidence that a session behaves correctly on that version.
@@ -22,16 +23,23 @@ Every cell carries one evidence level:
 The Claude Code cells below are structural (`--version`, `plugin validate`) and dry-run
 (`--print`, door tests).
 
+**Prereleases.** Claude Code (`next`), codex (`alpha`) and grok (`alpha`) publish a prerelease channel
+on npm, and each has an informational cell: an early warning, never a blocker. pi publishes none.
+The agy manifest serves one current version, and the hermes `latest` cell takes the latest published
+release, so neither has a prerelease cell.
+
 ## Claude Code
 
 | Version | Role in CI | Live-probed? | Session-level behaviour |
 |---|---|---|---|
-| `2.1.318` | pinned, **blocking** | **Yes.** Probed live 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI |
+| `2.1.357` | pinned, **blocking** | **Yes.** Probed live 2026-12-23: [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md); fresh-install receipt in [RELEASE-ACCEPTANCE.md](RELEASE-ACCEPTANCE.md) | Verified by the probe above, not by CI. The previous pin, `2.1.318`, was probed 2026-11-04: [docs/evidence/hooks-123/PROBE.md](evidence/hooks-123/PROBE.md) |
 | `stable` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.352`)**: the #123 cells, [docs/evidence/claude-live-2026-12-23/PROBE.md](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.352` only, not by CI |
 | `latest` | informational (`continue-on-error`) | **Yes, 2026-12-23 (`2.1.357`)**: the #123 cells, an interactive session and live release acceptance, [same record](evidence/claude-live-2026-12-23/PROBE.md) | Verified by that probe for `2.1.357` only. Session-level behaviour for `latest` is unverified by CI, and `latest` moves |
+| `next` | prerelease channel, informational (`continue-on-error`) | No. On 2026-12-23 it was the same build as `latest` (`2.1.357`) | Unverified |
 
 The pinned version is `RECEIPT.claude` in `packages/site/src/release.ts`.
-`test/compat-matrix.test.ts` fails if the workflow's pinned cell drifts from it. Moving the
+`/skill-heaven` prints it in Claude Code, with the session's own version when that differs.
+`test/compat-matrix.test.ts` fails if either the workflow's pinned cell or that line drifts from it. Moving the
 pin is a re-probe, not an edit, and it moves together with the next release receipt: re-run `scripts/release-acceptance.mjs` and the #123 probe
 first (`CLAUDE_CODE_DISABLE_BUNDLED_SKILLS` is documented by the vendor since, but its effect is still
 version-pinned here).
@@ -82,6 +90,7 @@ The earlier pins (pi `1.5.0`, codex `0.166.0`) are recorded in [evidence/linux-4
 | pi | same | `latest` | informational (`continue-on-error`) | Unverified |
 | codex | `@openai/codex` | `0.179.0` | pinned, **blocking** | Not verified in CI |
 | codex | same | `latest` | informational (`continue-on-error`) | Unverified |
+| codex | same | `alpha` (`0.181.0-alpha.10` on 2026-12-23) | prerelease channel, informational (`continue-on-error`) | Unverified |
 
 Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HOME):
 
@@ -91,6 +100,7 @@ Checked by `scripts/compat-check.mjs <pi|codex> [--pin <version>]` (throwaway HO
 | door `--print` exits 0 with a plan | dry-run | yes | yes | version-independent by construction |
 | every long flag in the door's argv appears in `<harness> --help` | structural | yes (4 flags) | n/a: the codex door emits no flags | that the flag does what the door needs |
 | `codex app-server --stdio` answers the door's `skills/list` request with skill data | structural | n/a | yes | that the clean-room composition suppresses skills (needs a model session) |
+| the plugin installs and the five typed commands send their skill's text ([below](#typed-commands-real-program-stand-in-model)) | structural | yes | yes | that a real model follows the text |
 
 Observed locally on Linux (Node 22, throwaway npm prefix, 2026-12-21, no model call): pi `1.10.0`
 and codex `0.179.0` pass all checks. codex `0.179.0` lists one more bundled skill than
@@ -107,6 +117,7 @@ throwaway HOME. The CI cells run the same commands.
 |---|---|---|---|---|
 | grok | npm `@xai-official/grok` | `1.0.116` | pinned, **blocking** | Not verified in CI |
 | grok | same | `latest` (= `1.0.116` on 2026-12-21) | informational | Unverified |
+| grok | same | `alpha` (`1.0.119` on 2026-12-23) | prerelease channel, informational | Unverified |
 | agy | vendor release tarball, `sha512sum -c` against the vendor manifest | `1.5.2` | pinned, **blocking** | Not verified in CI |
 | agy | latest per the vendor manifest, same checksum check | `latest` (`1.6.1` in the 2026-12-21 CI run; not re-probed locally, see the reprobe record) | informational | Unverified |
 
@@ -129,6 +140,8 @@ listing `--dangerously-skip-permissions`. For grok, `--no-subagents`, `--no-plan
 `--disable-web-search` are listed in `grok --help`, but **`--no-memory` was not listed in
 1.0.77 `--help`** (checked on the pin at the time; `1.0.116` passes the same four-flag check); the parser accepts it (and rejects an unknown flag, used as a negative
 control), so the check reports it as "unlisted in --help but accepted by the parser".
+For grok the script also installs the plugin and types the five commands, as for pi and codex
+([below](#typed-commands-real-program-stand-in-model)).
 
 Caveats, stated rather than hidden:
 
@@ -140,6 +153,52 @@ Caveats, stated rather than hidden:
   RELEASE-ACCEPTANCE record earlier agy versions for their live probes. The CI pin follows
   the version actually installed and checksum-verified, not those live probes.
 - grok's `inspect --json` runs offline in a fresh `GROK_HOME` but is not used as a CI cell.
+
+## Typed commands: real program, stand-in model
+
+For pi, codex and grok, `scripts/compat-check.mjs` installs the plugin into the real program in a
+throwaway home, types `/summon rust review`, `/skill-zero`, `/skill-heaven low`, `/skill-hell high`
+and `/skill-ultra`, and reads what the program sent to a model server inside the script. A command
+passes only when the whole text of its skill, read from this checkout, is in that request, with the
+typed words. There is no login and no real model: this is structural evidence, never a session.
+
+| Harness | Version | Install | Typed through | Linux | Windows | macOS |
+|---|---|---|---|---|---|---|
+| pi | `1.10.0` | `pi install <plugin folder>` | `--mode rpc`, `pi -p` and `--mode json`, each with skills on and with `--no-skills` | CI, blocking | CI, blocking | CI, blocking |
+| codex | `0.179.0` | `codex plugin marketplace add`, then `codex plugin add` | `codex exec '$skill-heaven:<name>'` | CI, blocking | CI, blocking | CI, blocking |
+| grok | `1.0.116` | `grok plugin install <plugin folder> --trust` | `grok -p "/<name>"` | CI, blocking | CI, blocking | CI, blocking |
+
+The interactive terminal interfaces are not driven. Codex's was typed by hand once
+([plugin PROBE](../plugins/skill-heaven/PROBE.md)); it refuses a leading `/`.
+
+In `pi -p` and `--mode json` a command must also print the reply. Until #371 was fixed, those two
+modes sent nothing to the model and still exited 0, in releases up to `0.1.6`.
+
+The same run requires the plugin's summon server to start on codex (its tools are listed in a
+request) and grok (the request says it connected). On pi a missing server cannot be seen this way:
+the adapter lists its `summon` tool without starting it.
+
+Then the stand-in model makes one real `summon` call (a preview, which writes nothing) and the
+script reads the result the program sends back. With `SKILL_HEAVEN_ZERO_CUTS=all` in the program's
+environment the summon server must refuse it; without the variable it must answer (#374). With
+`SKILL_SOURCE` set, the result must name that address (#378). This runs
+on all three systems with the cells above. It needs tool calls to run unasked, so Codex runs with
+`--dangerously-bypass-approvals-and-sandbox` and Grok with `--always-approve`, in the throwaway home.
+
+CI installs from the same checkout it reads the expected text from, so these cells prove delivery,
+not that the text is right.
+
+A program still running at its time limit is killed with its children. A child left behind by a
+program that exited by itself is not always cleared: never on Windows, and not on Linux or macOS
+if it started its own session.
+
+On Windows and macOS the same job then runs `scripts/compat-launchers.mjs`: Claude Code, Codex and Grok, each
+started by its launcher at `zero`, make one real summon from a skill on that machine and read it. With
+`SKILL_HEAVEN_ZERO_CUTS=all` the server must refuse. The user folder has a space and letters outside ASCII.
+
+To see a check fail, copy `.claude-plugin/` and `plugins/skill-heaven/` somewhere, break the copy,
+and pass `--source <copy>`. Record:
+[evidence/platforms-41/PROBE.md](evidence/platforms-41/PROBE.md).
 
 ## hermes
 
@@ -190,8 +249,11 @@ harness. Stubbed-launch evidence; not a real harness session.
 
 ## Platforms
 
-CI runs Linux (`ubuntu-latest`) for these cells; `ci.yml` also runs the Windows installer
-tests. macOS is not run in CI. A Linux-only record is in
+CI runs Linux (`ubuntu-latest`) for the version cells above. One more job each on
+`windows-latest` and `macos-latest` installs the pinned pi, codex and grok and runs the same
+checks, typed commands included. Claude Code, agy and hermes are not installed there.
+`platforms.yml` runs the test suite on both, and `ci.yml` also runs the Windows installer
+tests. A Linux-only record is in
 [evidence/linux-41/PROBE.md](evidence/linux-41/PROBE.md).
 
 ## Reproduce locally

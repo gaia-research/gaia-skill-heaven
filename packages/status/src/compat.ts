@@ -190,7 +190,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusNote:
       "The optional console (preview) stays dormant until you use Skill Heaven in a session, then adds a status entry beside yours — it never replaces your statusLine. Probed live in the terminal on 2.1.294; its desktop paint is not probed.",
     launcher: "claude-zero",
-    // 2.1.294 refuses a bare /summon: it resolves to the portable skill, which is user-invocable: false.
+    // The qualified name reaches commands/summon.md; a bare /summon runs the portable skill instead.
     firstRun: "/skill-heaven:summon <what you need>",
     console: {
       kind: "pane",
@@ -213,7 +213,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           id: "skill-heaven",
           profile: "core",
           kind: "Claude Code plugin",
-          version: "0.1.4",
+          version: "0.1.14",
           summary: "The runtime: five commands and one bundled MCP server (skill-summon).",
           reads: ["the skill source you configure (network, by the summon tool)"],
           writes: ["a disposable session directory under your temp dir"],
@@ -224,7 +224,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.3",
+          version: "0.1.13",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
@@ -301,7 +301,7 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Codex has no public status contribution API. Summon receipts still print in the transcript.",
     launcher: "codex-zero",
-    firstRun: "/summon <what you need>",
+    firstRun: "$skill-heaven:summon <what you need>",
   },
   {
     id: "pi",
@@ -368,7 +368,8 @@ export const HARNESS_PATHS: readonly HarnessPath[] = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Hermes has no stable public status contribution. Receipts print in the transcript.",
     launcher: "hermes-zero",
-    firstRun: "/summon <what you need>",
+    // Hermes answers a bare /summon with "Unknown command" (#368).
+    firstRun: "/skill-heaven:summon <what you need>",
   },
   {
     id: "agy",

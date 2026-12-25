@@ -88,8 +88,20 @@ describe("harnessInvocation", () => {
     });
   });
 
-  it("leaves a command that is not on PATH alone, so ENOENT still reaches the caller", () => {
-    expect(harnessInvocation("claude", [], host([]))).toEqual({ command: "claude", args: [] });
+  it("reports a command that is not on PATH as ENOENT, never as a bare name for Windows to look up", () => {
+    let error: NodeJS.ErrnoException | undefined;
+    try {
+      harnessInvocation("claude", [], host([]));
+    } catch (e) {
+      error = e as NodeJS.ErrnoException;
+    }
+    expect(error?.code).toBe("ENOENT");
+  });
+
+  it("looks in absolute PATH folders only", () => {
+    const files = ["claude.exe", ".\\claude.exe", "bin\\claude.exe", `${DIR}\\claude.exe`];
+    expect(harnessInvocation("claude", [], host(files, "", { Path: `;.;bin;"${DIR}"` })).command).toBe(files[3]);
+    expect(() => harnessInvocation("claude", [], host(files, "", { Path: ";.;bin" }))).toThrow("ENOENT");
   });
 
   it("refuses a batch file it cannot see through, naming the file and the way out", () => {

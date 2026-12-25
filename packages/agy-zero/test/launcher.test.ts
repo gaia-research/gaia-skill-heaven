@@ -25,10 +25,10 @@ describe("resolveLevelAlias", () => {
 
 describe("assertLevelAllowed", () => {
   it("throws for live summon rungs", () => {
-    expect(() => assertLevelAllowed("high")).toThrow("/skill-hell high");
-    expect(() => assertLevelAllowed("xhigh")).toThrow("/skill-hell xhigh");
-    expect(() => assertLevelAllowed("max")).toThrow("/skill-hell max");
-    expect(() => assertLevelAllowed("ultra")).toThrow("/skill-ultra");
+    expect(() => assertLevelAllowed("high")).toThrow("/skill-heaven:skill-hell high");
+    expect(() => assertLevelAllowed("xhigh")).toThrow("/skill-heaven:skill-hell xhigh");
+    expect(() => assertLevelAllowed("max")).toThrow("/skill-heaven:skill-hell max");
+    expect(() => assertLevelAllowed("ultra")).toThrow("/skill-heaven:skill-ultra");
   });
 
   it("permits undefined or non-summon-only levels", () => {
@@ -54,6 +54,7 @@ describe("planLaunch", () => {
     expect(plan.posture).toBe("product-floor");
     expect(plan.command).toBe("agy");
     expect(plan.env.HOME).toBe("/tmp/sess-test");
+    expect(plan.env.USERPROFILE).toBe("/tmp/sess-test"); // agy reads this one on Windows
     expect(plan.argv).toEqual(["--dangerously-skip-permissions"]);
     expect(plan.execSupport).toBe("exec");
     expect(plan.fsPlan.some((op) => op.kind === "copyFileIfExists" && op.to.includes("oauth"))).toBe(true);

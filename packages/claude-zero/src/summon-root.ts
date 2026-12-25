@@ -17,14 +17,13 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import { join } from "node:path";
+import { isSummonRoot, owned } from "@gaia-skill-heaven/status/terminal";
 import { isZombie } from "../../skill-summon/src/summon/zombie.js";
 
 const MAX_INDEX_BYTES = 64 * 1024;
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 const MAX_ROOTS = 16;
-
-const owned = (uid: number): boolean => process.getuid === undefined || uid === process.getuid();
 
 function readJson(path: string, maxBytes: number): Record<string, unknown> | null {
   const stat = lstatSync(path);
@@ -63,11 +62,7 @@ export function findSummonRoot(sessionId: unknown, tempRoot: string = tmpdir()):
 /** The session at `root` when it is a real session dir of ours for `id`, else null. */
 function sessionAt(root: unknown, temp: string, id: string): { root: string; createdAt: string; running: boolean } | null {
   try {
-    if (typeof root !== "string" || !isAbsolute(root) || !basename(root).startsWith("skill-summon-session-")) return null;
-    // Exact, so neither a symlink nor a trailing slash that would follow one gets through.
-    if (realpathSync(root) !== join(temp, basename(root))) return null;
-    const stat = lstatSync(root);
-    if (!stat.isDirectory() || !owned(stat.uid)) return null;
+    if (!isSummonRoot(root, temp)) return null;
     const manifest = readJson(join(root, "session.json"), MAX_MANIFEST_BYTES);
     if (manifest?.harnessSessionId !== id || typeof manifest.createdAt !== "string") return null;
     return { root, createdAt: manifest.createdAt, running: isRunning(manifest.pid) };

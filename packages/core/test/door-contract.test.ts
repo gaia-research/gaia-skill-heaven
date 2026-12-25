@@ -17,13 +17,15 @@
 // checked; regenerate with `UPDATE_DOOR_MATRIX=1 npx vitest run packages/core/test/door-contract.test.ts`.
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { SESSION_ABSENCE_GUARDS, SESSION_CELLS, SESSION_CELL_DOCS, sessionChecks, sessionNotApplicable } from "./door-contract.cells.js";
+import { SESSION_ABSENCE_GUARDS, SESSION_CELLS, SESSION_CELL_DOCS, WINDOWS_NOT_APPLICABLE, noSignalsOnWindows, sessionChecks, sessionNotApplicable, summonInSession } from "./door-contract.cells.js";
 import { DOORS, type DoorSpec } from "./door-contract.doors.js";
 import {
   REPO,
   SKILL_FIXTURE,
+  WINDOWS,
   makeSandbox,
   runDoor,
   sessionDirs,
@@ -47,12 +49,20 @@ const CELLS = [
 ] as const;
 type Cell = (typeof CELLS)[number];
 
-type Result = { status: "pass" } | { status: "fail"; error: string } | { status: "n/a"; reason: string };
+type Result = { status: "pass" } | { status: "n/a on Windows" } | { status: "fail"; error: string } | { status: "n/a"; reason: string };
 const results = new Map<string, Result>();
 
 // ---------------------------------------------------------------------------
 // Cell implementations. Each throws on failure; n/a is decided by `applicable`.
 // ---------------------------------------------------------------------------
+
+/** Whether a `--print` plan mounts the door's own commands (the curated rung mounts another plugin dir). */
+const mountsCommands = (kind: "claude-plugin" | "pi-extension" | "session-copy", stdout: string): boolean => {
+  const { argv, fsPlan } = JSON.parse(stdout) as { argv: string[]; fsPlan: Array<{ kind: string; from?: string }> };
+  if (kind === "session-copy") return fsPlan.some((op) => op.kind === "copyDir" && /[\\/]plugins[\\/]skill-heaven$/.test(op.from ?? ""));
+  const at = argv.indexOf(kind === "claude-plugin" ? "--plugin-dir" : "--extension");
+  return at >= 0 && (kind === "claude-plugin" ? /[\\/]plugins[\\/]skill-heaven$/ : /[\\/]pi-zero\.ts$/).test(argv[at + 1] ?? "");
+};
 
 type Check = (sb: Sandbox, door: DoorSpec) => Promise<void>;
 
@@ -86,19 +96,37 @@ const checks: Record<Cell, Check> = {
 
   "upper-rungs-route-live": async (sb, door) => {
     // N13: nothing refuses. high..max and ultra are live summon rungs: exit 2 with
-    // the in-session command, never gate/policy language.
+    // the in-session command, never gate/policy language. The command must be one the
+    // door mounts at every rung it names; otherwise it points at the plugin (#343).
     const rungs = [
-      ["high", "/skill-hell high"],
-      ["xhigh", "/skill-hell xhigh"],
-      ["max", "/skill-hell max"],
-      ["ultra", "/skill-ultra"],
+      ["high", "skill-hell", " high"],
+      ["xhigh", "skill-hell", " xhigh"],
+      ["max", "skill-hell", " max"],
+      ["ultra", "skill-ultra", ""],
     ] as const;
+    const { commands } = door;
     const runs = await Promise.all(rungs.map(([level]) => runDoor(sb, door, ["--level", level, "--print"])));
-    for (const [i, [level, arm]] of rungs.entries()) {
+    for (const [i, [level, command, arg]] of rungs.entries()) {
       const r = runs[i]!;
       expect(r.code, `${door.id} --level ${level}`).toBe(2);
       expect(r.stderr).toContain("live summon rung, not a boot posture");
-      expect(r.stderr).toContain(arm);
+      expect(r.stderr).toContain(`select it in-session with ${door.commandPrefix}${command}${arg}.`);
+      const start = new RegExp(`Start ${door.id} at ([a-z|]+)((?: --[a-z-]+)*), then`).exec(r.stderr);
+      if (commands.kind === "none" || commands.absent[command]) {
+        expect(start, "names a rung of a door without the command").toBeNull();
+        expect(r.stderr).toContain(`${door.id} does not add the command for it`);
+        expect(r.stderr).toContain(`start plain \`${door.harness}\``);
+      } else {
+        expect(start, "no rung named").not.toBeNull();
+        const named = start![1]!.split("|");
+        const flags = start![2]!.split(" ").filter(Boolean);
+        expect(flags).toEqual(commands.kind === "session-copy" ? commands.args : []);
+        for (const rung of ["zero", "low", "med"]) {
+          const plan = await runDoor(sb, door, ["--level", rung, ...(rung === "low" ? ["--skill", SKILL_FIXTURE] : []), ...flags, "--print"]);
+          expect(plan.code, plan.stderr).toBe(0);
+          expect(mountsCommands(commands.kind, plan.stdout), `${door.id} --level ${rung}`).toBe(named.includes(rung));
+        }
+      }
       expect(r.stderr).not.toMatch(/UNRATIFIED|P2|gated|policy/i);
     }
   },
@@ -153,11 +181,22 @@ const checks: Record<Cell, Check> = {
   },
 
   "zero-cut-env": async (sb, door) => {
+    if (door.commands.kind === "session-copy") {
+      // Ask the server itself, started from the session's copy as the harness starts it. The
+      // inherited setting is one that no program may let override the person's variable (#374).
+      const inherited = { SKILL_HEAVEN_ZERO_CUTS_SETTING: "temporary" };
+      for (const text of await summonInSession(sb, door, { ...inherited, SKILL_HEAVEN_ZERO_CUTS: "all" })) {
+        expect(text).toContain("nothing was summoned. zero_cuts = all");
+      }
+      for (const text of await summonInSession(sb, door, {})) expect(text).toContain('"previewed"');
+      return;
+    }
     const cutOf = (out: string): string | undefined => {
       const plan = JSON.parse(out) as { fsPlan: Array<{ kind: string; path?: string; contents?: string }> };
       const mcp = plan.fsPlan.find((op) => op.kind === "write" && op.path?.endsWith("door-mcp.json"));
       const env = mcp?.contents ? JSON.parse(mcp.contents).mcpServers["skill-summon"].env : {};
-      return env.SKILL_HEAVEN_ZERO_CUTS;
+      // The name the server reads first, so nothing the session holds overrides it (#374).
+      return env.SKILL_HEAVEN_ZERO_CUTS_SETTING;
     };
     const [all, unset] = await Promise.all([
       runDoor(sb, door, ["--print"], { SKILL_HEAVEN_ZERO_CUTS: "all" }),
@@ -201,23 +240,25 @@ const absenceGuards: Partial<Record<Cell, Check>> = {
 // The suite
 // ---------------------------------------------------------------------------
 
-// The stub harness is a POSIX sh script and the lifecycle cells use process
-// groups, so the contract runs on Linux and macOS only.
-describe.skipIf(process.platform === "win32")("door behavioural contract (#33; not on Windows: POSIX sh stubs)", () => {
+describe("door behavioural contract (#33)", () => {
   for (const door of DOORS) {
     describe(door.id, () => {
       for (const cell of CELLS) {
         const na = notApplicable(door, cell);
+        const windowsNa = WINDOWS && !na && WINDOWS_NOT_APPLICABLE[cell];
         const key = `${door.id}/${cell}`;
         // One sandbox per cell, so cells are independent. Run sequentially: 48 concurrent
         // subprocess cells starved other spawn-heavy suites (steering.test.ts) on CI.
-        it(na ? `${cell} [n/a]` : cell, async () => {
+        it(na ? `${cell} [n/a]` : windowsNa ? `${cell} [n/a on Windows: ${windowsNa}]` : cell, async () => {
           const sb = makeSandbox();
           try {
             if (na) {
               expect(na.length).toBeGreaterThan(20);
               await absenceGuards[cell]?.(sb, door);
               results.set(key, { status: "n/a", reason: na });
+            } else if (windowsNa) {
+              await noSignalsOnWindows(sb);
+              results.set(key, { status: "n/a on Windows" });
             } else {
               await checks[cell](sb, door);
               results.set(key, { status: "pass" });
@@ -226,7 +267,9 @@ describe.skipIf(process.platform === "win32")("door behavioural contract (#33; n
             results.set(key, { status: "fail", error: (e as Error).message.split("\n")[0] });
             throw e;
           } finally {
-            rmSync(sb.root, { recursive: true, force: true });
+            // Windows keeps a folder for a moment after the last program in it has ended, and only
+            // the asynchronous rm tries again there (Node 22.24.0).
+            await rm(sb.root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
           }
         }, 120_000);
       }
@@ -247,8 +290,9 @@ describe.skipIf(process.platform === "win32")("door behavioural contract (#33; n
 });
 
 function renderMatrix(): string {
-  const sym = (r: Result | undefined): string =>
-    !r ? "?" : r.status === "pass" ? "pass" : r.status === "fail" ? "FAIL" : "n/a";
+  // The same file on every OS: a cell that is not checked on Windows says so wherever it is rendered.
+  const sym = (r: Result | undefined, cell: string): string =>
+    !r ? "?" : r.status === "pass" || r.status === "n/a on Windows" ? (WINDOWS_NOT_APPLICABLE[cell] ? "pass (not Windows)" : "pass") : r.status === "fail" ? "FAIL" : "n/a";
   const lines: string[] = [
     "# Door behavioural contract matrix",
     "",
@@ -262,13 +306,14 @@ function renderMatrix(): string {
     "says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MATRIX.md).",
     "",
     "`pass` = the behaviour holds.",
+    "`pass (not Windows)` = it holds on Linux and macOS, and this contract does not check it on Windows; the reason is below.",
     "`n/a` = the door does not have the capability; the reason is listed and its absence asserted.",
     "",
     `| Cell | ${DOORS.map((d) => d.id).join(" | ")} |`,
     `|---|${DOORS.map(() => "---").join("|")}|`,
   ];
   for (const cell of CELLS) {
-    lines.push(`| \`${cell}\` | ${DOORS.map((d) => sym(results.get(`${d.id}/${cell}`))).join(" | ")} |`);
+    lines.push(`| \`${cell}\` | ${DOORS.map((d) => sym(results.get(`${d.id}/${cell}`), cell)).join(" | ")} |`);
   }
   lines.push("", "## Not applicable, and why", "");
   for (const d of DOORS) {
@@ -277,6 +322,8 @@ function renderMatrix(): string {
       if (r?.status === "n/a") lines.push(`- \`${d.id}\` / \`${cell}\`: ${r.reason}`);
     }
   }
+  lines.push("", "## Not checked on Windows, and why", "");
+  for (const [cell, reason] of Object.entries(WINDOWS_NOT_APPLICABLE)) lines.push(`- \`${cell}\`: ${reason}`);
   lines.push(
     "",
     "## Cells",
@@ -288,7 +335,7 @@ function renderMatrix(): string {
     "- `p3-no-shared-writes`: a real (stubbed-harness) launch at the default and `native` rungs leaves a seeded HOME and config tree byte-identical.",
     "- `manifest-in-session-dir`: the manifest is written under the session temp dir and readable at the path handed to the harness.",
     "- `session-dir-contained`: a session dir exists under TMPDIR while the harness runs and is removed after exit.",
-    "- `zero-cut-env`: `SKILL_HEAVEN_ZERO_CUTS` reaches the door's mounted summon MCP config.",
+    "- `zero-cut-env`: `SKILL_HEAVEN_ZERO_CUTS=all` reaches the summon server the door mounts: in its MCP config, or, for a plugin copy, the server started from the session dir refuses.",
     ...SESSION_CELLS.map((cell) => `- \`${cell}\`: ${SESSION_CELL_DOCS[cell]}`),
     "",
   );

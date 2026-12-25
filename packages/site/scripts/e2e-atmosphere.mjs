@@ -137,7 +137,8 @@ const INSTRUMENT = () => {
   } catch {}
 }
 
-const URL_Q = '?entrance=off&lucy=static'
+// The atmosphere belongs to the previous poster, kept behind `cover=gold`.
+const URL_Q = '?cover=gold&entrance=off&lucy=static'
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const snapshot = (page) =>
@@ -374,7 +375,7 @@ async function mobileChecks(browser, devices) {
 async function liveLucyChecks(browser) {
   // Rive on (default). Headless WebGL may be unavailable; then the figure
   // falls back to the masters by design and this check reports that instead.
-  const { ctx, page } = await openHero(browser, { viewport: { width: 1280, height: 800 } }, '?entrance=off')
+  const { ctx, page } = await openHero(browser, { viewport: { width: 1280, height: 800 } }, '?cover=gold&entrance=off')
   await wait(6000)
   const live = await page.evaluate(() => !!document.querySelector('.lucy-rive canvas'))
   const raf = await rafOver(page, 1000)

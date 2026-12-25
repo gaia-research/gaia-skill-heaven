@@ -742,13 +742,14 @@ function adapterPath(id) {
     if (id === "codex") return [...remove(console2), ...register(console2)];
     return [...remove(console2), ...register(console2)];
   };
-  const command = agy ? "/skill-heaven-console:heaven" : "/heaven";
+  const command = agy ? "/skill-heaven-console:heaven" : id === "codex" ? "$skill-heaven-console:heaven" : "/heaven";
   const report = pi ? "ctx.ui.custom explicit pane (Pi 1.1+); compact owned status" : hermes ? "native register_command /heaven report" : "explicit console skill/command (model-mediated)";
   const console = {
     kind: pi ? "extension-ui" : "command-backed",
     mechanism: pi ? "Separate Pi 1.1+ extension: one compact owned status line and explicit, bounded ctx.ui.custom pane; Escape/q dismiss. Diagnostics require inspect. /lens drafts a preview handoff; /heaven fill prefills only, a human submits through normal tool approval." : `${agy ? "Provisional Console runtime: installed-carrier invocation and native Core preview/session binding are unverified (#206). " : ""}${report}; one canonical renderConsoleText report, no fake HUD or status configuration rewrite.`,
     command,
-    commandPrefix: agy ? "skill-heaven:" : "",
+    commandPrefix: agy || hermes ? "skill-heaven:" : "",
+    ...id === "codex" ? { commandMention: "$skill-heaven:" } : {},
     surfaces: {
       status: pi ? { level: "native", via: "ctx.ui.setStatus(skill-heaven-console)", note: "Appends an owned entry; does not replace the footer." } : degraded(report, "Report only, not a persistent status contribution."),
       lens: degraded(pi ? "/lens + /heaven fill" : hermes ? "/lens (printed draft)" : `${command} lens`, pi || hermes ? "Draft only: no tool call, retrieval or materialization until a human submits the handoff through normal host tool approval. Observed preview results use the same shared model." : "Explicit model-mediated preview:true on the existing Core tool; printed handoff, no automatic tool call."),
@@ -760,8 +761,8 @@ function adapterPath(id) {
     observes: { summon: pi ? "observed" : "reported", read: pi ? "observed" : "unavailable", agents: "unavailable", rung: pi ? "observed" : "unavailable" },
     summonTools: pi ? ["summon"] : agy ? ["skill-heaven_skill-summon/summon"] : id === "codex" ? ["mcp__skill-summon__summon"] : [],
     trust: [
-      { id: "skill-heaven", profile: "core", kind: "harness runtime package", version: "0.1.4", summary: "Five entropy surfaces and the bundled summon engine.", reads: ["configured skill source"], writes: ["disposable engine session directory"], network: "Core fetches the configured skill source", disable: remove(false)[0].run },
-      { id: "skill-heaven-console", profile: "full", kind: pi ? "Pi extension package" : hermes ? "Hermes native Python plugin + Node painter" : "command/skill plugin + Node report", version: "0.1.2", summary: "Read-only projection of the shared console model; independently removable.", reads: pi ? ["exact Core summon results", "successful read events", "active session branch"] : hermes ? ["caller-supplied exact Core sessionRoot ledger"] : ["caller-supplied exact Core sessionRoot ledger", ...agy ? ["optional exact conversation transcript and confined result files"] : []], writes: [], network: pi || hermes ? "none; Lens only drafts a handoff, normal Core calls remain subject to host approval" : "none of its own; explicit model-mediated Lens requests use the existing Core tool", disable: remove(true)[0].run, notes: ["No hidden submission, automatic materialization, daemon, global configuration rewrite or independent summon server.", ...pi ? ["Active-branch paired historical reads lack execution-time tool provenance and restore as unknown; current complete-read credit requires the pinned builtin contract. Partial, missing or truncated reads cannot establish full context. Rung selection is not restored from guessed prompt text."] : ["Without an exact binding, counts are unknown. Command/skill output may pass through the model."]] }
+      { id: "skill-heaven", profile: "core", kind: "harness runtime package", version: "0.1.14", summary: "Five entropy surfaces and the bundled summon engine.", reads: ["configured skill source"], writes: ["disposable engine session directory"], network: "Core fetches the configured skill source", disable: remove(false)[0].run },
+      { id: "skill-heaven-console", profile: "full", kind: pi ? "Pi extension package" : hermes ? "Hermes native Python plugin + Node painter" : "command/skill plugin + Node report", version: "0.1.12", summary: "Read-only projection of the shared console model; independently removable.", reads: pi ? ["exact Core summon results", "successful read events", "active session branch"] : hermes ? ["caller-supplied exact Core sessionRoot ledger"] : ["caller-supplied exact Core sessionRoot ledger", ...agy ? ["optional exact conversation transcript and confined result files"] : []], writes: [], network: pi || hermes ? "none; Lens only drafts a handoff, normal Core calls remain subject to host approval" : "none of its own; explicit model-mediated Lens requests use the existing Core tool", disable: remove(true)[0].run, notes: ["No hidden submission, automatic materialization, daemon, global configuration rewrite or independent summon server.", ...pi ? ["Active-branch paired historical reads lack execution-time tool provenance and restore as unknown; current complete-read credit requires the pinned builtin contract. Partial, missing or truncated reads cannot establish full context. Rung selection is not restored from guessed prompt text."] : ["Without an exact binding, counts are unknown. Command/skill output may pass through the model."]] }
     ],
     probe: { version: agy ? "1.3.2" : id === "codex" ? "0.162.0" : hermes ? "vgit.8ac5c74 (2026.9.24)" : id === "grok" ? "1.0.50" : versions[id], summary: agy ? "PROVISIONAL \u2014 Agy 1.3.2 Core/Full registration succeeded and installed Console assets exist; installed-carrier invocation, native Core preview and exact sessionRoot binding remain unverified (#206). Repository-report execution is not installed-carrier acceptance. Five other hosts are runtime accepted under the founder-approved 5+1 boundary." : pi ? "Pi 1.1.0 native status/pane, dismissal/paging, loaded preview schema, policy denial, preview without materialization and successful body read observed. Branch restoration/rung decoding additionally have deterministic tests; remaining acceptance is tracked separately." : id === "codex" ? "Accepted \u2014 Codex 0.162.0 installed console skill/report, once-approved Core preview and populated bound report observed; gpt-6-luna medium. No body-read/use or native HUD claim." : hermes ? "Accepted \u2014 Hermes vgit.8ac5c74 native command report, Core preview and exact sessionRoot binding/inspection observed with openai-codex / gpt-6-luna minimal; fresh reset stayed unknown. No read/use or HUD claim." : "Accepted \u2014 Grok 1.0.50 actual report, Core preview and bound report observed on grok-4.7 under default permissions. Limited-time free access and model-mediated reflow, not a permanent free tier or native HUD/read/use claim.", href: `${ROOT}/plugins/skill-heaven-console-${id}/README.md` }
   };
@@ -840,7 +841,7 @@ var HARNESS_PATHS = [
     statusIntegration: "APPEND",
     statusNote: "The optional console (preview) stays dormant until you use Skill Heaven in a session, then adds a status entry beside yours \u2014 it never replaces your statusLine. Probed live in the terminal on 2.1.294; its desktop paint is not probed.",
     launcher: "claude-zero",
-    // 2.1.294 refuses a bare /summon: it resolves to the portable skill, which is user-invocable: false.
+    // The qualified name reaches commands/summon.md; a bare /summon runs the portable skill instead.
     firstRun: "/skill-heaven:summon <what you need>",
     console: {
       kind: "pane",
@@ -862,7 +863,7 @@ var HARNESS_PATHS = [
           id: "skill-heaven",
           profile: "core",
           kind: "Claude Code plugin",
-          version: "0.1.4",
+          version: "0.1.14",
           summary: "The runtime: five commands and one bundled MCP server (skill-summon).",
           reads: ["the skill source you configure (network, by the summon tool)"],
           writes: ["a disposable session directory under your temp dir"],
@@ -873,7 +874,7 @@ var HARNESS_PATHS = [
           id: "skill-heaven-console",
           profile: "full",
           kind: "Claude Code plugin (Mods, preview)",
-          version: "0.1.3",
+          version: "0.1.13",
           summary: "The console: a status entry, the Lens band and the /heaven pane. Runs inside Claude Code as local code.",
           notes: [
             "/lens and /heaven print a one-line result that the model can read. It is fixed text and carries nothing a skill source supplied.",
@@ -949,7 +950,7 @@ var HARNESS_PATHS = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Codex has no public status contribution API. Summon receipts still print in the transcript.",
     launcher: "codex-zero",
-    firstRun: "/summon <what you need>"
+    firstRun: "$skill-heaven:summon <what you need>"
   },
   {
     id: "pi",
@@ -1013,7 +1014,8 @@ var HARNESS_PATHS = [
     statusIntegration: "UNSUPPORTED",
     statusNote: "Hermes has no stable public status contribution. Receipts print in the transcript.",
     launcher: "hermes-zero",
-    firstRun: "/summon <what you need>"
+    // Hermes answers a bare /summon with "Unknown command" (#368).
+    firstRun: "/skill-heaven:summon <what you need>"
   },
   {
     id: "agy",
@@ -1301,6 +1303,10 @@ function qualifyCommand(text, prefix = "skill-heaven:") {
   if (!m || !SURFACE_COMMANDS.has(m[1])) return text;
   return `/${prefix}${m[1]}${m[2] ?? ""}`;
 }
+function commandOnHost(text, host) {
+  const spelled = qualifyCommand(text, host.commandMention ? "skill-heaven:" : host.commandPrefix);
+  return host.commandMention && spelled !== text ? `${host.commandMention}${spelled.slice("/skill-heaven:".length)}` : spelled;
+}
 
 // packages/status/src/console-view.ts
 function evidenceWord(row) {
@@ -1362,12 +1368,12 @@ function lensView(state, projection) {
     lines: eventLines(event),
     stage: preview ? null : stageText(entry),
     actions: name !== null ? ["summon", "inspect", "dismiss"] : ["inspect", "dismiss"],
-    prefill: name !== null ? qualifyCommand(`/summon ${name}`, projection.commandPrefix) : null,
+    prefill: name !== null ? commandOnHost(`/summon ${name}`, projection) : null,
     entryId: entry.id
   };
 }
 var DIRECTION_WORD = {
-  manual: "any (explicit /summon)",
+  manual: "any (explicit summon)",
   converge: "heaven (converge)",
   explore: "hell (explore)",
   unspecified: "unspecified"
@@ -1484,15 +1490,16 @@ function sessionView(state, projection) {
   return {
     notConnected: state.status.summonTool === "not-connected",
     summonsUnknown,
-    empty: entries.length === 0 ? summonsUnknown ? "Summon log unavailable \u2014 summon count unknown." : `Nothing summoned yet. Try ${qualifyCommand("/summon", projection.commandPrefix)} <need>${projection.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection)} <need>`}.` : null,
+    empty: entries.length === 0 ? summonsUnknown ? "Summon log unavailable \u2014 summon count unknown." : `Nothing summoned yet. Try ${commandOnHost("/summon", projection)} <need>${projection.surfaces.lens.level === "unsupported" ? "" : ` or ${lensCommand(projection)} <need>`}.` : null,
     entries,
     legend: EVIDENCE_LEGEND
   };
 }
 function lensCommand(projection) {
-  return projection.kind === "command-backed" ? `${projection.command ?? "/heaven"} lens` : "/lens";
+  const own = projection.kind !== "command-backed" || /^\/lens\b/.test(projection.surfaces.lens.via);
+  return own ? "/lens" : `${projection.command ?? "/heaven"} lens`;
 }
-var ULTRA_COPY = "Skill Ultra \xB7 no campaign reported. Ultra is the rung you selected; each summon is still judged per use. /skill-ultra <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.";
+var ultraIdleCopy = (command) => `Skill Ultra \xB7 no campaign reported. Ultra is the rung you selected; each summon is still judged per use. ${command} <goal> runs one campaign: planned once, approved once by you, then worked unit by unit, each phase's rung setting its direction. The founder's supervised run (#126) is still to come.`;
 function latestSource(state) {
   const last = state.entries[state.entries.length - 1];
   const unavailable = last?.event.kind === "unavailable";
@@ -1508,7 +1515,7 @@ function latestSource(state) {
 }
 function scopeView(state, harness) {
   const projection = harness.console;
-  const sp = (c) => qualifyCommand(c, projection.commandPrefix);
+  const sp = (c) => commandOnHost(c, projection);
   const { source, health, unavailable } = latestSource(state);
   const reading = state.status.reading;
   const boot = state.status.boot ?? (reading.kind === "selected" ? { kind: "native", source: "no-launcher" } : reading);
@@ -1525,7 +1532,7 @@ function scopeView(state, harness) {
   ].filter(Boolean).join(" \xB7 ") : null;
   const controllerSummary = controller.kind === "reported" ? `${controller.source === "campaign" ? "campaign" : "controller"} ${reportedSummary}` : controller.kind === "fixture" ? `fixture ${sanitizeDisplay(controller.state, 24)}` : "Ultra unavailable";
   const selectedUltraValue = controller.kind === "reported" ? `rung ULTRA \u2014 observed from ${state.selectedFrom ?? "a rung command"} \xB7 ${controller.source === "campaign" ? "campaign reported" : "controller reported"} \xB7 not enforced` : controller.kind === "fixture" ? "rung ULTRA \xB7 fixture controller" : "rung ULTRA \xB7 no campaign reported";
-  const ultraCopy = controller.kind === "reported" ? `Skill Ultra \xB7 provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.` : controller.kind === "fixture" ? "Skill Ultra \xB7 fixture controller state (design state only)." : ULTRA_COPY;
+  const ultraCopy = controller.kind === "reported" ? `Skill Ultra \xB7 provisioned. Reported ${controller.source === "campaign" ? "campaign" : "controller"} state is shown above; Skill Heaven does not enforce a rung, and each summon is still judged per use.` : controller.kind === "fixture" ? "Skill Ultra \xB7 fixture controller state (design state only)." : ultraIdleCopy(sp("/skill-ultra"));
   const rows = [
     {
       label: "can see",
@@ -1552,7 +1559,7 @@ function scopeView(state, harness) {
       value: reportedSummary,
       evidence: "reported"
     }] : [],
-    { label: "allowed", value: "/summon by hand: yes \xB7 zero cut: temporary (default)", evidence: "reported" },
+    { label: "allowed", value: `${sp("/summon")} by hand: yes \xB7 zero cut: temporary (default)`, evidence: "reported" },
     {
       label: "keep small",
       value: `${sp("/skill-zero")} cuts temporary skills${harness.launcher ? ` \xB7 ${harness.launcher} --level zero starts clean` : ""}`,
@@ -1561,7 +1568,7 @@ function scopeView(state, harness) {
   ];
   return {
     rows,
-    note: rung !== null && !ultra ? `You selected ${rung.toUpperCase()}. Skill Heaven does not enforce a rung. Heaven only suggests; Hell, once you typed /skill-hell, may summon on its own.` : null,
+    note: rung !== null && !ultra ? `You selected ${rung.toUpperCase()}. Skill Heaven does not enforce a rung. Heaven only suggests; Hell, once you typed ${sp("/skill-hell")}, may summon on its own.` : null,
     ultra: ultra ? ultraCopy : null,
     controllerSummary,
     rungControls: [
@@ -1588,7 +1595,7 @@ function commandForRung(rung, projection) {
     max: "/skill-hell max",
     ultra: "/skill-ultra"
   };
-  return qualifyCommand(base[rung], projection.commandPrefix);
+  return commandOnHost(base[rung], projection);
 }
 var FLOW_VISIBLE_LIMIT = 12;
 function agentLine(state, agent) {
@@ -1625,7 +1632,7 @@ function flowView(state, projection) {
 function trustView(state, harness) {
   const projection = harness.console;
   const mcp = state.status.summonTool;
-  const mcpText = mcp === "connected" ? "connected (a summon result was seen)" : mcp === "not-connected" ? "not connected" : "unknown until the first summon or /lens";
+  const mcpText = mcp === "connected" ? "connected (a summon result was seen)" : mcp === "not-connected" ? "not connected" : `unknown until the first summon or ${lensCommand(projection)}`;
   return {
     components: projection.trust.map((c) => ({
       id: c.id,
@@ -1880,7 +1887,6 @@ export {
   RUNG_BAND,
   SURFACE_LABEL,
   SURFACE_QUESTION,
-  ULTRA_COPY,
   WINDOWS_PLAN_PATHS,
   agentCallLabel,
   agentLabelFor,
@@ -1890,6 +1896,7 @@ export {
   cellWidth,
   commandForRung,
   commandLines,
+  commandOnHost,
   controllerFromCampaignStatus,
   controllerFromSteeringEntry,
   controllerSegments,
@@ -1953,6 +1960,7 @@ export {
   timeLabel,
   toPlain,
   trustView,
+  ultraIdleCopy,
   wake,
   withReadObservability,
   withReading

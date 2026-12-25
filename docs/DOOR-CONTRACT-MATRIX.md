@@ -10,6 +10,7 @@ structural + dry-run + stubbed-launch evidence. It is **not** an authenticated s
 says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MATRIX.md).
 
 `pass` = the behaviour holds.
+`pass (not Windows)` = it holds on Linux and macOS, and this contract does not check it on Windows; the reason is below.
 `n/a` = the door does not have the capability; the reason is listed and its absence asserted.
 
 | Cell | claude-zero | pi-zero | codex-zero | hermes-zero | grok-zero | agy-zero |
@@ -19,34 +20,41 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 | `upper-rungs-route-live` | pass | pass | pass | pass | pass | pass |
 | `print-is-dry-run` | pass | pass | pass | pass | pass | pass |
 | `p3-no-shared-writes` | pass | pass | pass | pass | pass | pass |
-| `manifest-in-session-dir` | pass | pass | n/a | n/a | n/a | n/a |
+| `manifest-in-session-dir` | pass | pass | n/a | n/a | pass | n/a |
 | `session-dir-contained` | pass | pass | pass | pass | pass | pass |
-| `zero-cut-env` | pass | n/a | n/a | n/a | n/a | n/a |
-| `session-commands-mounted` | pass | pass | n/a | n/a | n/a | n/a |
-| `session-commands-mcp-tools` | pass | pass | n/a | n/a | n/a | n/a |
-| `statusline-from-receipt` | pass | n/a | n/a | n/a | n/a | n/a |
-| `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | n/a | n/a |
+| `zero-cut-env` | pass | n/a | pass | n/a | pass | pass |
+| `session-commands-mounted` | pass | pass | pass | n/a | pass | pass |
+| `session-commands-mcp-tools` | pass | pass | pass | n/a | pass | pass |
+| `session-commands-only-at-zero` | n/a | n/a | pass | n/a | pass | pass |
+| `session-copy-is-real` | n/a | n/a | pass | n/a | pass | pass |
+| `summon-missing-is-said` | n/a | n/a | pass | pass | pass | pass |
+| `statusline-from-receipt` | pass | n/a | n/a | n/a | pass | n/a |
+| `statusline-neutralises-untrusted` | pass | n/a | n/a | n/a | pass | n/a |
 | `concurrent-sessions-isolated` | pass | pass | pass | pass | pass | pass |
-| `signal-cleans-session` | pass | pass | pass | pass | pass | pass |
-| `signal-before-launch` | pass | pass | pass | pass | pass | pass |
+| `signal-cleans-session` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
+| `signal-to-launcher-only` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
+| `signal-before-launch` | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) | pass (not Windows) |
 | `harness-missing-fails-closed` | pass | pass | pass | pass | pass | pass |
 | `harness-exit-propagates` | pass | pass | pass | pass | pass | pass |
 | `discovery-failure-refuses` | n/a | n/a | pass | n/a | pass | n/a |
 | `malformed-user-settings` | pass | pass | pass | pass | pass | pass |
 | `absent-user-config-launches` | pass | pass | pass | pass | pass | pass |
-| `unreadable-status-file` | pass | pass | n/a | n/a | n/a | n/a |
+| `unreadable-status-file` | pass | pass | n/a | n/a | pass | n/a |
 
 ## Not applicable, and why
 
+- `claude-zero` / `session-commands-only-at-zero`: the door mounts its commands by argv and names the rungs that have them; `upper-rungs-route-live` checks that
+- `claude-zero` / `session-copy-is-real`: the door does not copy the plugin folder into the session
+- `claude-zero` / `summon-missing-is-said`: claude-zero has always added the plugin; without its folder it starts without a word (#143)
 - `claude-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `pi-zero` / `zero-cut-env`: door does not mount the summon MCP itself, so SKILL_HEAVEN_ZERO_CUTS has nothing to configure (verified: --print never mentions it)
+- `pi-zero` / `session-commands-only-at-zero`: the door mounts its commands by argv and names the rungs that have them; `upper-rungs-route-live` checks that
+- `pi-zero` / `session-copy-is-real`: the door does not copy the plugin folder into the session
+- `pi-zero` / `summon-missing-is-said`: the prototype adapter has no /summon to lose; session-commands-mounted records that
 - `pi-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `pi-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `pi-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `codex-zero` / `manifest-in-session-dir`: door writes no manifest: its plan carries only env + fsPlan (verified: no *_PROFILE env reaches the harness)
-- `codex-zero` / `zero-cut-env`: door does not mount the summon MCP itself, so SKILL_HEAVEN_ZERO_CUTS has nothing to configure (verified: --print never mentions it)
-- `codex-zero` / `session-commands-mounted`: the door mounts no command, extension or plugin into the Codex session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
-- `codex-zero` / `session-commands-mcp-tools`: the door mounts no command, extension or plugin into the Codex session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
 - `codex-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `codex-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `codex-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
@@ -54,25 +62,23 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `hermes-zero` / `zero-cut-env`: door does not mount the summon MCP itself, so SKILL_HEAVEN_ZERO_CUTS has nothing to configure (verified: --print never mentions it)
 - `hermes-zero` / `session-commands-mounted`: the door mounts no command, extension or plugin into the Hermes session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
 - `hermes-zero` / `session-commands-mcp-tools`: the door mounts no command, extension or plugin into the Hermes session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
+- `hermes-zero` / `session-commands-only-at-zero`: the door mounts no command, extension or plugin into the Hermes session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
+- `hermes-zero` / `session-copy-is-real`: the door does not copy the plugin folder into the session
 - `hermes-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `hermes-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `hermes-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `hermes-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
-- `grok-zero` / `manifest-in-session-dir`: door writes no manifest: its plan carries only env + fsPlan (verified: no *_PROFILE env reaches the harness)
-- `grok-zero` / `zero-cut-env`: door does not mount the summon MCP itself, so SKILL_HEAVEN_ZERO_CUTS has nothing to configure (verified: --print never mentions it)
-- `grok-zero` / `session-commands-mounted`: the door mounts no command, extension or plugin into the Grok session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
-- `grok-zero` / `session-commands-mcp-tools`: the door mounts no command, extension or plugin into the Grok session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
-- `grok-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
-- `grok-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
-- `grok-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
 - `agy-zero` / `manifest-in-session-dir`: door writes no manifest: its plan carries only env + fsPlan (verified: no *_PROFILE env reaches the harness)
-- `agy-zero` / `zero-cut-env`: door does not mount the summon MCP itself, so SKILL_HEAVEN_ZERO_CUTS has nothing to configure (verified: --print never mentions it)
-- `agy-zero` / `session-commands-mounted`: the door mounts no command, extension or plugin into the Antigravity session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
-- `agy-zero` / `session-commands-mcp-tools`: the door mounts no command, extension or plugin into the Antigravity session it composes (its plan carries only flags, env and session config), so the door itself provides none of the five surfaces; whether a separately installed plugin loads there is not covered by this contract
 - `agy-zero` / `statusline-from-receipt`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `agy-zero` / `statusline-neutralises-untrusted`: the door wires no statusline: its plan has no settings file or statusline hook for this host
 - `agy-zero` / `discovery-failure-refuses`: the door runs no pre-launch skill enumeration, so there is no probe that could fail (verified: one harness invocation per launch)
 - `agy-zero` / `unreadable-status-file`: the door reads no status file: it writes no manifest and wires no statusline
+
+## Not checked on Windows, and why
+
+- `signal-cleans-session`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
+- `signal-to-launcher-only`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
+- `signal-before-launch`: Windows has no signals. Node's `kill` ends a program there at once, or refuses (SIGHUP), so nothing can be passed on or cleaned up; Ctrl-C and closing the window are console events, which this contract does not send (read by hand: docs/evidence/platforms-41/PROBE.md)
 
 ## Cells
 
@@ -83,16 +89,20 @@ says nothing about how a real harness behaves; see [COMPAT-MATRIX.md](COMPAT-MAT
 - `p3-no-shared-writes`: a real (stubbed-harness) launch at the default and `native` rungs leaves a seeded HOME and config tree byte-identical.
 - `manifest-in-session-dir`: the manifest is written under the session temp dir and readable at the path handed to the harness.
 - `session-dir-contained`: a session dir exists under TMPDIR while the harness runs and is removed after exit.
-- `zero-cut-env`: `SKILL_HEAVEN_ZERO_CUTS` reaches the door's mounted summon MCP config.
+- `zero-cut-env`: `SKILL_HEAVEN_ZERO_CUTS=all` reaches the summon server the door mounts: in its MCP config, or, for a plugin copy, the server started from the session dir refuses.
 - `session-commands-mounted`: the command or extension files the default-rung plan mounts exist at that path, parse and run, and cover the five surfaces the descriptor declares (undeclared ones are asserted absent).
 - `session-commands-mcp-tools`: tools declared by the mounted commands equal the `tools/list` of the bundled MCP server the plan admits.
+- `session-commands-only-at-zero`: the plugin copy is in the `zero` plan and in no other: not at `floor` (the benchmark arm), `low` or `native`, and not without the argv it needs.
+- `session-copy-is-real`: with the installed plugin folder, a folder and a file inside it being links, read-only files, and `$HOME` in the install path, the session gets real, writable files, and the installed files stay as they were. On Windows no file is a link: making one needs a privilege there.
+- `summon-missing-is-said`: with no plugin folder beside the launcher, or no way to add it, `zero` still launches, says on stderr that /summon is not there, and `--help` sends people to the harness with the plugin installed; `floor` and `native` say nothing.
 - `statusline-from-receipt`: the statusline command from the session settings, run while the session is live and given only the harness session id on stdin, renders the launcher manifest plus the receipt the bundled summon engine wrote for that id.
 - `statusline-neutralises-untrusted`: ANSI, OSC, control and bidi characters in a skill name never reach the statusline.
 - `concurrent-sessions-isolated`: two live launches of one door get distinct session dirs, neither sees the other's sentinel, both dirs are removed (one harness exits 0, the other 7).
 - `signal-cleans-session`: SIGINT, SIGTERM or SIGHUP to the door's process group, with a harness that takes 0.7s to shut down, leaves no session dir.
+- `signal-to-launcher-only`: each of those signals, sent only to the launcher's own process, reaches the harness once; the launcher waits for it and returns its status, and leaves nothing behind.
 - `signal-before-launch`: each of those signals, arriving after the session dir exists and before the harness starts, ends the door with 128 + its number: no harness, no session dir.
 - `harness-missing-fails-closed`: with no harness on PATH the door exits non-zero, names it, and leaves no session dir.
-- `harness-exit-propagates`: a harness exit status is returned as is (a signal death is non-zero), with one launch and no retry.
+- `harness-exit-propagates`: a harness exit status is returned as is (128 + the number for a signal death), with one launch and no retry.
 - `discovery-failure-refuses`: a failing pre-launch skill enumeration refuses the launch; the harness is not started unfiltered.
 - `malformed-user-settings`: unparseable user settings either refuse the launch by name (the door reads them) or leave the composed argv and env unchanged.
 - `absent-user-config-launches`: an empty HOME (no settings, no credential file) launches with the same argv as a configured one.

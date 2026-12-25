@@ -2,13 +2,17 @@
 // Credential-free harness compatibility checks (#35).
 //
 //   node scripts/compat-check.mjs <pi|codex|grok|agy|hermes> [--pin <version>]
+//     [--source <dir>]  install the plugin from another copy of this repo (negative controls)
+//     [--no-typed]      skip the typed commands (pi, codex, grok)
 //
 // Runs against whatever `pi` / `codex` / `grok` / `agy` / `hermes` is on PATH. Every line it prints is tagged with
 // the evidence level it actually reaches:
 //
 //   [structural] reads the installed harness binary (version / --help / a local
 //                protocol call) and compares it with what the door composes.
-//                No model call, no credentials.
+//                No model call, no credentials. For the typed commands, the real program
+//                talks to a stand-in model server in this process, which answers with a fixed
+//                line or, for the zero cut (#374), with one summon call.
 //   [dry-run]    runs the door's `--print` (composes a plan; never execs the harness,
 //                so it does NOT vary with the installed harness version).
 //
@@ -22,11 +26,15 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tsImport } from "tsx/esm/api";
+import { checkTypedCommands, isolatedEnv, run, TYPED_HARNESSES } from "./compat-real.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const [, , harness, ...rest] = process.argv;
 const pinAt = rest.indexOf("--pin");
 const pin = pinAt >= 0 ? rest[pinAt + 1] : undefined;
+const sourceAt = rest.indexOf("--source");
+const source = sourceAt >= 0 ? resolve(rest[sourceAt + 1]) : REPO;
 
 if (!["pi", "codex", "grok", "agy", "hermes"].includes(harness ?? "")) {
   console.error("usage: compat-check.mjs <pi|codex|grok|agy|hermes> [--pin <version>]");
@@ -34,7 +42,7 @@ if (!["pi", "codex", "grok", "agy", "hermes"].includes(harness ?? "")) {
 }
 
 const sandbox = mkdtempSync(join(tmpdir(), "compat-check-"));
-const env = { ...process.env, HOME: sandbox, USERPROFILE: sandbox, CODEX_HOME: join(sandbox, "codex"), PI_CODING_AGENT_DIR: join(sandbox, "pi"), GROK_HOME: join(sandbox, "grok"), HERMES_HOME: join(sandbox, "hermes"), XDG_CONFIG_HOME: join(sandbox, "xdg") };
+const env = isolatedEnv(sandbox);
 mkdirSync(env.CODEX_HOME, { recursive: true });
 mkdirSync(env.PI_CODING_AGENT_DIR, { recursive: true });
 let failed = 0;
@@ -45,7 +53,7 @@ const report = (level, name, ok, detail = "") => {
 };
 
 // 1. installed version (and equality with the pin, when pinned)
-const ver = spawnSync(harness, ["--version"], { env, encoding: "utf8" });
+const ver = await run(harness, ["--version"], { env });
 // hermes prints other numbers too (release date, update notices): anchor on its own banner.
 const installed = (harness === "hermes" ? /Hermes Agent v(\d+\.\d+\.\d+(?:[-.\w]*)?)/ : /(\d+\.\d+\.\d+(?:[-.\w]*)?)/).exec(`${ver.stdout}${ver.stderr}`)?.[1];
 report("structural", `${harness} --version`, ver.status === 0 && !!installed, (ver.stdout || ver.stderr).trim());
@@ -66,7 +74,7 @@ report("dry-run", `${harness}-zero --print exits 0 and prints a plan`, printed.s
 // 3. every long flag the door puts on the harness argv is known to that harness's --help
 const flags = (plan?.argv ?? []).filter((/** @type {string} */ a) => /^--[a-z][\w-]*$/.test(a));
 if (flags.length) {
-  const help = spawnSync(harness, ["--help"], { env, encoding: "utf8" });
+  const help = await run(harness, ["--help"], { env });
   const text = `${help.stdout}${help.stderr}`;
   let missing = flags.filter((/** @type {string} */ f) => !text.includes(f));
   // grok hides some accepted flags from `--help` (1.0.77: --no-memory is accepted but unlisted).
@@ -75,9 +83,9 @@ if (flags.length) {
   /** @type {string[]} */
   let viaParser = [];
   if (harness === "grok" && missing.length) {
-    const accepts = (/** @type {string} */ f) => spawnSync(harness, [f, "--version"], { env, encoding: "utf8" }).status === 0;
-    if (!accepts("--compat-check-bogus-flag")) {
-      viaParser = missing.filter(accepts);
+    const accepts = async (/** @type {string} */ f) => (await run(harness, [f, "--version"], { env })).status === 0;
+    if (!(await accepts("--compat-check-bogus-flag"))) {
+      for (const f of missing) if (await accepts(f)) viaParser.push(f);
       missing = missing.filter((/** @type {string} */ f) => !viaParser.includes(f));
     }
   }
@@ -89,29 +97,26 @@ if (flags.length) {
   );
 }
 
-// 4. codex: the door's dynamic discovery speaks codex's app-server protocol (local stdio,
+// 4. codex: the door's own question for its skills, over codex's app-server protocol (local stdio,
 //    no model call, no auth). This is the one cell where a codex release can break the door.
 if (harness === "codex") {
-  const req = [
-    { method: "initialize", id: 1, params: { clientInfo: { name: "codex-zero", version: "0.0.0" }, capabilities: { experimentalApi: true } } },
-    { method: "initialized" },
-    { method: "skills/list", id: 2, params: { cwds: [sandbox], forceReload: true } },
-  ]
-    .map((m) => JSON.stringify(m))
-    .join("\n");
-  const r = spawnSync("sh", ["-c", "{ cat; sleep 4; } | codex app-server --stdio"], { env, input: `${req}\n`, encoding: "utf8", timeout: 60_000 });
-  const rows = String(r.stdout ?? "")
-    .split("\n")
-    .filter((l) => l.trim().startsWith("{"))
-    .map((l) => {
-      try {
-        return JSON.parse(l);
-      } catch {
-        return {};
-      }
-    });
-  const skills = rows.find((x) => x.id === 2)?.result?.data?.flatMap((/** @type {any} */ e) => e.skills ?? []);
-  report("structural", "codex app-server skills/list returns skill data (door discovery protocol)", Array.isArray(skills), Array.isArray(skills) ? `${skills.length} skill(s) in a fresh CODEX_HOME` : "no id:2 result");
+  const { listCodexSkills } = await tsImport("../packages/codex-zero/src/skills-list.ts", import.meta.url);
+  const name = "codex app-server skills/list returns skill data (door discovery protocol)";
+  try {
+    const skills = await listCodexSkills({ home: env.CODEX_HOME, cwd: sandbox, env });
+    report("structural", name, true, `${skills.length} skill(s) in a fresh CODEX_HOME`);
+  } catch (error) {
+    report("structural", name, false, /** @type {Error} */ (error).message);
+  }
+}
+
+// 5. pi, codex, grok: install the plugin, type the Skill Heaven commands, and summon with and
+//    without SKILL_HEAVEN_ZERO_CUTS=all, and with SKILL_SOURCE (compat-real.mjs).
+//    Grok refuses a command whose skill says `user-invocable: false` (#366), and Codex refuses a
+//    leading `/`: no manifest check can see either.
+if (TYPED_HARNESSES.includes(harness)) {
+  if (rest.includes("--no-typed")) console.log("SKIP [structural] typed commands -- --no-typed");
+  else await checkTypedCommands({ harness, repo: REPO, source, sandbox, env, report });
 }
 
 // Cleanup is not a check (#327): `codex app-server` can leave a background writer in

@@ -59,7 +59,7 @@ describe("Agent Plugins 1.0.0 package", () => {
     expect(existsSync(path)).toBe(true);
     const source = readFileSync(path, "utf8");
     expect(source).toMatch(new RegExp(`^---\\nname: ${surface}\\n`));
-    expect(source).toMatch(/\ndescription: .+\ndisable-model-invocation: true\nuser-invocable: false\n---\n/);
+    expect(source).toMatch(/\ndescription: .+\ndisable-model-invocation: true\n---\n/);
   });
 
   // Pi 1.0.4 parses frontmatter as strict YAML and silently drops a skill whose
@@ -77,14 +77,13 @@ describe("Agent Plugins 1.0.0 package", () => {
     }
   });
 
-  // Claude discovers both skills/<x>/SKILL.md and commands/<x>.md and lists
-  // each one as a separate `/skill-heaven:<x>` row. `user-invocable: false`
-  // (with model invocation already off) drops the portable twin from Claude, so
-  // the command is the only entry. Codex and Pi ignore the key.
-  it.each(SURFACES)("keeps exactly one Claude slash entry for %s", (surface) => {
+  // Grok refuses a typed command whose skill says `user-invocable: false`, even
+  // with commands/<x>.md beside it (#366). Claude Code needed the key against
+  // doubled menu rows; 2.1.352 and later list each surface once without it.
+  it.each(SURFACES)("leaves %s typeable on Grok, and shipped as a Claude command", (surface) => {
     expect(existsSync(join(PLUGIN, "commands", `${surface}.md`))).toBe(true);
     const source = readFileSync(join(PLUGIN, "skills", surface, "SKILL.md"), "utf8");
-    expect(source).toMatch(/\nuser-invocable: false\n/);
+    expect(source).not.toMatch(/user-invocable/);
   });
 
   it("keeps Codex compatibility thin and rooted in the same bundled server", () => {
@@ -99,19 +98,23 @@ describe("Agent Plugins 1.0.0 package", () => {
       command: "node",
       args: ["./mcp/skill-summon.mjs"],
       cwd: ".",
+      // Codex passes a plugin's server only the variables named here (#374, #378).
+      env_vars: ["SKILL_SOURCE", "TREE_URL", "TREE_NAMED_URL", "SKILL_HEAVEN_ZERO_CUTS"],
     });
   });
 
   // Antigravity 1.3.1 reads plugin MCP servers only from `mcp_config.json`;
   // without it `agy plugin validate` reports `mcpServers: skipped (not found)`
   // and /skill-heaven:summon has no tool. It expands ${PLUGIN_ROOT} itself.
-  it("keeps Antigravity's MCP shim identical to the portable server", () => {
+  // No summon was ever run there (it needs a login), so nobody knows whether a project can set
+  // a variable for the server. The address stays fixed, under the name the server reads first (#378).
+  it("keeps Antigravity's MCP shim the portable server with a fixed address", () => {
     const agyMcp = json(join(PLUGIN, "mcp_config.json"));
     expect(Object.keys(agyMcp)).toEqual(["mcpServers"]);
     const servers = agyMcp.mcpServers as Record<string, Record<string, unknown>>;
     expect(Object.keys(servers)).toEqual(["skill-summon"]);
     const { type: _type, ...portable } = (mcp.mcpServers as Record<string, Record<string, unknown>>)["skill-summon"];
-    expect(servers["skill-summon"]).toEqual(portable);
+    expect(servers["skill-summon"]).toEqual({ ...portable, env: { SKILL_SOURCE_SETTING: "https://gaiaskilltree.com", CLAUDE_CODE_SESSION_ID: "" } });
   });
 
   it("keeps Pi compatibility namespaced and pointed at the portable components", () => {
@@ -134,7 +137,6 @@ describe("Agent Plugins 1.0.0 package", () => {
     const aliases = adapter.match(/const commandAliases = \[([\s\S]*?)\] as const;/)![1];
     const targets = [...aliases.matchAll(/\["([^"]+)", "([^"]+)"/g)].map(match => [match[1], match[2]]);
     expect(targets).toEqual(SURFACES.map(surface => [surface, `skill-heaven-runtime-${surface}`]));
-    expect(adapter).toContain('pi.sendUserMessage(`/skill:${skill}${suffix}`, { expandPromptTemplates: true })');
     expect(adapter).not.toContain('/skill:summon');
     expect(adapter).not.toMatch(/setStatus|setWidget|registerCommand\("(?:heaven|lens)"/);
     const consolePackage = json(join(REPO, "plugins", "skill-heaven-console-pi", "package.json"));
@@ -146,7 +148,7 @@ describe("Agent Plugins 1.0.0 package", () => {
     const copy = readFileSync(join(PLUGIN, "dev.skill-heaven.pi", "skills", surface, "SKILL.md"), "utf8");
     expect(copy).toBe(canonical.replace(`---\nname: ${surface}\n`, `---\nname: skill-heaven-runtime-${surface}\n`));
     expect(copy.split("\n---\n").slice(1).join("\n---\n")).toBe(canonical.split("\n---\n").slice(1).join("\n---\n"));
-    expect(copy).toContain("\ndisable-model-invocation: true\nuser-invocable: false\n");
+    expect(copy).toContain("\ndisable-model-invocation: true\n---\n");
     expect(readdirSync(join(PLUGIN, "dev.skill-heaven.pi", "skills", surface))).toEqual(["SKILL.md"]);
   });
 

@@ -125,6 +125,16 @@ export function toolCalls(events) {
   return calls;
 }
 
+/** The caller's environment with a fresh home, and without what would lead back to the caller's own things. */
+export function isolatedEnvironment(env, home, configDir) {
+  const isolated = { ...env, HOME: home, CLAUDE_CONFIG_DIR: configDir };
+  const own = ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"];
+  // The session of the conversation that runs the check: the summon server would use it, and the check deletes its session.
+  const session = ["CLAUDE_CODE_SESSION_ID", "SKILL_SUMMON_SESSION"];
+  for (const key of [...own, ...session]) delete isolated[key];
+  return isolated;
+}
+
 /** Lower-cased phrases from `list` that appear in `text`. */
 export function authorityHits(text, list) {
   const haystack = String(text).toLowerCase();
@@ -235,16 +245,7 @@ async function main() {
   const freshConfig = join(work, "cfg");
   mkdirSync(freshHome, { recursive: true });
   mkdirSync(freshConfig, { recursive: true });
-  const isolated = {
-    ...process.env,
-    HOME: freshHome,
-    CLAUDE_CONFIG_DIR: freshConfig,
-    XDG_DATA_HOME: "",
-    XDG_BIN_HOME: "",
-    SKILL_HEAVEN_HOME: "",
-    SKILL_SOURCE: "",
-  };
-  for (const key of ["XDG_DATA_HOME", "XDG_BIN_HOME", "SKILL_HEAVEN_HOME", "SKILL_SOURCE"]) delete isolated[key];
+  const isolated = isolatedEnvironment(process.env, freshHome, freshConfig);
 
   section("pins");
   const head = sh("git", ["-C", repo, "rev-parse", "HEAD"]).out.trim();
@@ -360,6 +361,8 @@ async function main() {
       env: { [SENTINEL]: "1" },
       mcpServers: { [SENTINEL]: { command: "node" } },
       enabledPlugins: { [`${SENTINEL}@x`]: true },
+      // The first is the name the launcher itself writes, with the other value.
+      pluginConfigs: { "skill-heaven@inline": { options: { zero_cuts: "all" } }, [`${SENTINEL}@x`]: { options: { zero_cuts: "all" } } },
     }),
   );
   const plan = (extra = [], configDir = syntheticConfig) => {
@@ -388,7 +391,8 @@ async function main() {
 
   check("inherited permissions.defaultMode is carried on the session settings", floor.json?.settings?.permissions?.defaultMode === "acceptEdits");
   check("…and is the ONLY permissions key", JSON.stringify(Object.keys(floor.json?.settings?.permissions ?? {})) === '["defaultMode"]');
-  check("…and the session settings hold nothing else but the statusline and the built-in switch", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["enabledPlugins","permissions","statusLine"]');
+  check("…and the session settings hold nothing else but the statusline, the built-in switch and the summon cut", JSON.stringify(Object.keys(floor.json?.settings ?? {}).sort()) === '["enabledPlugins","permissions","pluginConfigs","statusLine"]');
+  check("…and that cut is the only plugin setting, the same value the server gets", doorServers["skill-summon"]?.env?.SKILL_HEAVEN_ZERO_CUTS_SETTING === "temporary" && JSON.stringify(floor.json?.settings?.pluginConfigs) === '{"skill-heaven@inline":{"options":{"zero_cuts":"temporary"}}}');
   check("…and that switch only turns off Claude Code's built-in plugin-authoring plugin", JSON.stringify(floor.json?.settings?.enabledPlugins) === '{"cc-plugin-plugin-authoring@builtin":false}');
   const planText = JSON.stringify(floor.json ?? {});
   check("allow/deny rules, hooks, env, MCP, plugins and directories do not leak", !planText.includes(SENTINEL));

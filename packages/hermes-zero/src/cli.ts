@@ -6,8 +6,8 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HEAVEN_LEVELS, HELL_LEVELS, SUMMON_ONLY_LEVELS, materialize, POSTURES, type Posture, prepareHarness, holdSignals, runSteps, runStepsSync } from "skill-zero";
-import { planLaunch, resolveLevelAlias } from "./launcher.js";
+import { HEAVEN_LEVELS, SUMMON_ONLY_LEVELS, liveRungHelp, liveRungRoute, summonHelp, materialize, POSTURES, type Posture, prepareHarness, harnessStatus, holdSignals, runSteps, runStepsSync, type Steps } from "skill-zero";
+import { LIVE_RUNGS, planLaunch, resolveLevelAlias } from "./launcher.js";
 
 interface CliArgs {
   help: boolean;
@@ -57,8 +57,8 @@ function helpText(): string {
     "Usage: hermes-zero [--level <level>] [options] [-- <hermes args...>]",
     "",
     `  --level <level>    Heaven rung: ${HEAVEN_LEVELS.join("|")} (default: zero)`,
-    `                     Hell (${HELL_LEVELS.join("|")}) is selected in-session with /skill-hell`,
-    "                     ultra is the crown rung, selected in-session with /skill-ultra",
+    ...summonHelp(LIVE_RUNGS),
+    ...liveRungHelp(LIVE_RUNGS),
     "  --level native     Explicitly keep the user's native setup",
     "  --skill <path>     Skill for low/curated (repeatable)",
     "  --posture <name>   Internal/benchmark vocabulary (compatibility)",
@@ -69,8 +69,8 @@ function helpText(): string {
   ].join("\n");
 }
 
-/** The launch, yielding once just before the harness starts so a pending signal can be seen. */
-function* steps(argv: string[]): Generator<void, number> {
+/** The launch, yielding just before the harness starts, so a pending signal can be seen, and to run it. */
+function* steps(argv: string[]): Steps<number> {
   const args = parseArgs(argv);
 
   if (args.help) {
@@ -86,11 +86,7 @@ function* steps(argv: string[]): Generator<void, number> {
       if ((SUMMON_ONLY_LEVELS as readonly string[]).includes(args.level)) {
         // Not a gate. The upper band is armed LIVE, in-session — a different
         // dial from the launcher's boot posture. Nothing on the line refuses (N13).
-        const arm = args.level === "ultra" ? "/skill-ultra" : `/skill-hell ${args.level}`;
-        process.stderr.write(
-          `hermes-zero: --level ${args.level} is a live summon rung, not a boot posture. ` +
-            `Launch a Heaven rung (${HEAVEN_LEVELS.join("|")}), then run ${arm}.\n`,
-        );
+        process.stderr.write(`hermes-zero: ${liveRungRoute(LIVE_RUNGS, args.level)}\n`);
       } else {
         process.stderr.write(`hermes-zero: unknown --level "${args.level}" — choose ${HEAVEN_LEVELS.join("|")}, or native.\n`);
       }
@@ -108,6 +104,13 @@ function* steps(argv: string[]): Generator<void, number> {
       `hermes-zero: unknown --posture "${posture}" — not a posture core knows at all. Known: ${POSTURES.join(", ")}.\n`,
     );
     return 2;
+  }
+
+  if (posture === "product-floor") {
+    process.stderr.write(
+      "hermes-zero: /summon is not in this session: Hermes cannot load a plugin for one session, and this rung turns installed ones off. " +
+        "With the Skill Heaven plugin installed in Hermes, use plain `hermes` or --level native.\n",
+    );
   }
 
   if (args.print) {
@@ -177,7 +180,7 @@ function* steps(argv: string[]): Generator<void, number> {
     yield;
     const caught = signals.caught();
     if (caught !== null) return caught;
-    const result = launch();
+    const result = (yield launch)!;
     if (result.error) {
       const error = result.error as NodeJS.ErrnoException;
       if (error.code === "ENOENT") {
@@ -187,7 +190,7 @@ function* steps(argv: string[]): Generator<void, number> {
       process.stderr.write(`hermes-zero: failed to launch hermes: ${error.message}\n`);
       return 1;
     }
-    return result.status ?? 1;
+    return harnessStatus(result);
   } finally {
     rmSync(sessionDir, { recursive: true, force: true });
     signals.release();

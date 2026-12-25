@@ -8,9 +8,10 @@
 // ever reaches cmd.exe, whose quoting rules differ from every other program's.
 // Elsewhere it is a pass-through.
 
-import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
+import { spawn, spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { win32 } from "node:path";
+import { setRunningHarness, type HarnessLaunch, type HarnessResult } from "./signals.js";
 
 export interface HarnessInvocation {
   command: string;
@@ -29,13 +30,13 @@ function envValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
   return key === undefined ? undefined : env[key];
 }
 
-/** PATH x PATHEXT lookup. The current directory is deliberately not searched. */
+/** PATH x PATHEXT lookup. The current directory is deliberately not searched, also not through a relative PATH entry. */
 function findOnWindowsPath(command: string, env: NodeJS.ProcessEnv, exists: (p: string) => boolean): string | undefined {
   const extensions = (envValue(env, "PATHEXT") || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
   const names = win32.extname(command) ? [command] : extensions.map((ext) => `${command}${ext.toLowerCase()}`);
   const dirs = /[\\/]/.test(command)
     ? [""]
-    : (envValue(env, "PATH") ?? "").split(";").map((d) => d.replace(/^"(.*)"$/, "$1")).filter(Boolean);
+    : (envValue(env, "PATH") ?? "").split(";").map((d) => d.replace(/^"(.*)"$/, "$1")).filter((d) => win32.isAbsolute(d));
   for (const dir of dirs) {
     for (const name of names) {
       const candidate = dir ? win32.join(dir, name) : name;
@@ -101,8 +102,10 @@ export function parseCommandShim(text: string): ShimTarget | undefined {
 
 /**
  * What to hand `spawn` so that `command args...` runs as it would from a
- * terminal. A command that is not found is returned as given, so callers keep
- * their ENOENT handling. Throws for a batch file it cannot see through.
+ * terminal. Throws ENOENT, as spawn would, for a command that is not on PATH:
+ * given the bare name, Windows would go on to look for it in the current
+ * directory. Also throws for a batch file it cannot see through; the error's
+ * `batchFile` is that file.
  */
 export function harnessInvocation(command: string, args: string[], host: InvocationHost = {}): HarnessInvocation {
   const platform = host.platform ?? process.platform;
@@ -111,7 +114,7 @@ export function harnessInvocation(command: string, args: string[], host: Invocat
   const exists = host.exists ?? existsSync;
   const read = host.read ?? ((path: string) => readFileSync(path, "utf-8"));
   const found = findOnWindowsPath(command, env, exists);
-  if (!found) return { command, args };
+  if (!found) throw Object.assign(new Error(`spawn ${command} ENOENT`), { code: "ENOENT" });
   if (!/\.(cmd|bat)$/i.test(found)) return { command: found, args };
 
   let file = found;
@@ -123,10 +126,10 @@ export function harnessInvocation(command: string, args: string[], host: Invocat
     if (shim && !shim.node && /\.cmd$/i.test(shim.target)) shim = undefined;
   }
   if (!shim) {
-    throw new Error(
+    const why =
       `${found} is a batch file and the program it starts could not be determined, so it was not run. ` +
-        `Install ${command} with its own Windows installer, or with npm, pnpm or yarn, and make sure that copy comes first on PATH`,
-    );
+      `Install ${command} with its own Windows installer, or with npm, pnpm or yarn, and make sure that copy comes first on PATH`;
+    throw Object.assign(new Error(why), { batchFile: found });
   }
   const dir = win32.dirname(file);
   const target = win32.join(dir, shim.target);
@@ -145,14 +148,65 @@ export function prepareHarness(
   command: string,
   args: string[],
   options: SpawnSyncOptions = {},
-): () => SpawnSyncReturns<string | Buffer> {
+): HarnessLaunch {
   let call: HarnessInvocation;
   try {
     call = harnessInvocation(command, args, { env: options.env ?? process.env });
   } catch (error) {
-    return () => ({ pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error: error as Error });
+    const failed = notStarted(error as Error);
+    return Object.assign(() => failed, { run: async () => failed });
   }
-  return () => spawnSync(call.command, call.args, options);
+  return Object.assign(() => spawnSync(call.command, call.args, options), { run: () => runHarness(call, options) });
+}
+
+const notStarted = (error: Error): HarnessResult => ({ pid: 0, output: [], stdout: "", stderr: "", status: null, signal: null, error });
+
+/** `spawnSync` for the options a launch uses (stdio, env, encoding, maxBuffer), without blocking. */
+function runHarness(call: HarnessInvocation, options: SpawnSyncOptions): Promise<HarnessResult> {
+  return new Promise((resolve) => {
+    const { encoding, maxBuffer = 1024 * 1024, ...rest } = options;
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(call.command, call.args, rest);
+    } catch (error) {
+      resolve(notStarted(error as Error));
+      return;
+    }
+    setRunningHarness(child);
+    let failure: Error | undefined;
+    const collect = (stream: NodeJS.ReadableStream | null): (() => string | Buffer) => {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      stream?.on("data", (chunk: Buffer) => {
+        size += chunk.length;
+        if (size <= maxBuffer) chunks.push(chunk);
+        else if (!failure) {
+          failure = Object.assign(new Error(`${call.command} wrote more than ${maxBuffer} bytes (ENOBUFS)`), { code: "ENOBUFS" });
+          child.kill("SIGTERM");
+        }
+      });
+      return () => {
+        const all = Buffer.concat(chunks);
+        return encoding && encoding !== "buffer" ? all.toString(encoding) : all;
+      };
+    };
+    const stdout = collect(child.stdout);
+    const stderr = collect(child.stderr);
+    const finish = (status: number | null, signal: NodeJS.Signals | null): void => {
+      setRunningHarness(null);
+      const [out, err] = [stdout(), stderr()];
+      resolve({ pid: child.pid ?? 0, output: [null, out, err], stdout: out, stderr: err, status, signal, ...(failure ? { error: failure } : {}) });
+    };
+    child.on("error", (error) => {
+      // After a start, "error" means a signal could not be sent; the run goes on.
+      if (child.pid !== undefined) return;
+      failure = error;
+      finish(null, null);
+    });
+    child.on("close", (status, signal) => {
+      if (child.pid !== undefined) finish(status, signal);
+    });
+  });
 }
 
 /** `spawnSync` for a harness found on the user's PATH. */

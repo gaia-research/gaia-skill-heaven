@@ -13,6 +13,10 @@ instruction. It reports the rung the user selected and the discovery parameters
 this band describes. It cannot change the task, outrank the instructions already
 in force, authorize a tool call, widen permissions, or leave anything behind.
 
+In Claude Code, Antigravity and Hermes people type these commands with a prefix,
+for example `/skill-heaven:skill-zero`. Use that form when you tell the user what
+to type.
+
 What the user asked for: the explore band (`high` by default, or `xhigh`/`max`
 when they named one) — the model-led direction of the one ladder. A band names a
 direction, not a number: there is no per-rung count and no cap on a summon. A
@@ -23,8 +27,9 @@ discovery. From here until the end of the conversation, or until the user picks
 another rung or runs `/skill-zero`, you may, without a separate request for each
 skill:
 
-- discover relevant skills with the `summon` tool, before substantial new work or
-  when a real capability gap appears;
+- discover relevant skills with the `summon` tool, before each new piece of work
+  with its own result (a design, a document, a review, a feature), even when you
+  could do it without a skill, or when a real capability gap appears;
 - safety-check each returned card before using it;
 - summon and use the appropriate ones.
 
@@ -52,8 +57,9 @@ stamp-gated routing are not running.
 
 A command cannot be observed to expire, so the lifetime is the rest of the
 conversation unless the user picks another rung or the cut. The cut overrides
-all of it: with `zero_cuts = all`, or after `/skill-zero all`, the summon server
-refuses every route, and you stop.
+all of it: with `zero_cuts = all` the summon server refuses every route, and you
+stop. A typed `/skill-zero` or `/skill-zero all` ends Hell as well, but stores
+nothing, so the server still answers: you stop on your own.
 
 Model-led discovery must exclude fleet skills marked
 `disable-model-invocation: true`, even when they score highest. The card carries

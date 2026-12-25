@@ -141,7 +141,7 @@ export function renderInstallEpilogue(input: EpilogueInput): string {
   lines.push("  There is no universal registration command.");
   lines.push("");
   lines.push(
-    "First run: inside your harness, type /summon <what you need> (Claude Code and Antigravity: /skill-heaven:summon <what you need>).",
+    "First run: inside your harness, type /summon <what you need> (Claude Code, Antigravity and Hermes: /skill-heaven:summon, Codex: $skill-heaven:summon).",
   );
   lines.push("Update:    re-run this installer (clients that cache plugins also need their own update).");
   lines.push(

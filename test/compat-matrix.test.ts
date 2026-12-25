@@ -1,7 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { CHECKED_ON } from "../plugins/skill-heaven/scripts/render-ladder.mjs";
 import { RECEIPT } from "../packages/site/src/release.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -14,6 +15,8 @@ describe("harness compat matrix (#35)", () => {
   it("pins the workflow's blocking cell to the live-probed Claude Code version", () => {
     const wf = read(".github/workflows/harness-compat.yml");
     expect(wf).toContain(`version: '${RECEIPT.claude}'`);
+    // `/skill-heaven` prints it (#35).
+    expect(CHECKED_ON).toBe(RECEIPT.claude);
     expect(wf).toMatch(/version: 'latest'\n\s+pinned: false/);
     expect(wf).toMatch(/continue-on-error: \$\{\{ !matrix\.pinned \}\}/);
   });
@@ -22,6 +25,11 @@ describe("harness compat matrix (#35)", () => {
     const doc = read("docs/COMPAT-MATRIX.md");
     expect(doc).toContain(RECEIPT.claude);
     expect(doc).toContain("docs/evidence/hooks-123/PROBE.md");
+    // The pinned row itself must link a probe record for that version.
+    const row = doc.split("\n").find((l) => l.startsWith(`| \`${RECEIPT.claude}\` | pinned`));
+    expect(row, "no pinned row for RECEIPT.claude").toBeDefined();
+    const record = /\]\((evidence\/[^)]+\.md)\)/.exec(row!)?.[1];
+    expect(record && read(`docs/${record}`)).toContain(RECEIPT.claude);
     expect(doc).toMatch(/session-level behaviou?r for `latest` is unverified/i);
   });
 });
@@ -66,6 +74,19 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
     });
   }
 
+  it("each npm prerelease channel has an informational cell, and the doc lists it", () => {
+    const doc = read("docs/COMPAT-MATRIX.md");
+    for (const [harness, tag] of [["claude-code", "next"], ["codex", "alpha"], ["grok", "alpha"]] as const) {
+      const cell = new RegExp(`version: '${tag}'[^\\n]*\\n\\s+pinned: (true|false)`).exec(jobBlock(harness));
+      expect(cell?.[1], `${harness} ${tag}`).toBe("false");
+      expect(jobBlock(harness)).toMatch(/continue-on-error: \$\{\{ !matrix\.pinned \}\}/);
+      expect(jobBlock(harness), `${harness} installs the cell's own version`).toMatch(/npm install -g \S+@\$\{\{ matrix\.version \}\}/);
+      // Claude Code has its own table; the others name the harness in the row.
+      const row = harness === "claude-code" ? "" : `${harness} \\| [^|\\n]*\\| `;
+      expect(doc, `${harness} ${tag} row`).toMatch(new RegExp(`^\\| ${row}\`${tag}\`[^|\\n]*\\| prerelease channel, informational`, "m"));
+    }
+  });
+
   it("grok and agy: pinned blocking cell, informational latest, agy install is checksum-verified", () => {
     const doc = read("docs/COMPAT-MATRIX.md");
     for (const [harness, version] of [["grok", "1.0.116"], ["agy", "1.5.2"]] as const) {
@@ -97,6 +118,18 @@ describe("harness compat matrix: pi and codex pins (#35)", () => {
     expect(doc).toContain(`node scripts/compat-check.mjs hermes --pin ${version}`);
     expect(doc).toContain(commit!);
     expect(doc).toContain("evidence/install-acceptance-2026-12-23/PROBE.md");
+  });
+
+  // #41: `--no-typed` is for tests only, and a trailing flag must not slip past a `toContain`.
+  it("no workflow skips the typed commands", () => {
+    const dir = resolve(REPO, ".github/workflows");
+    for (const file of readdirSync(dir)) expect(read(`.github/workflows/${file}`), file).not.toContain("--no-typed");
+    const calls = wf.split("\n").filter((line) => line.includes("compat-check.mjs") && !line.trim().startsWith("#"));
+    for (const line of calls) expect(line).toMatch(/^\s*run: node scripts\/compat-check\.mjs (pi|codex|grok|agy|hermes)( --pin (\$\{\{ matrix\.version \}\}|\d+\.\d+\.\d+))?$/);
+    for (const harness of ["pi", "codex", "grok"]) {
+      expect(calls).toContain(`        run: node scripts/compat-check.mjs ${harness} --pin \${{ matrix.version }}`);
+      expect(calls).toContain(`        run: node scripts/compat-check.mjs ${harness}`);
+    }
   });
 
   it("tags the evidence levels and states that no CI cell is a session cell", () => {
