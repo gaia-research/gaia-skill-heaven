@@ -32092,11 +32092,11 @@ function registerCampaignTool(server, context) {
       inputSchema: campaignInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
     },
-    (args, { signal }) => {
+    (args, { signal, requestId }) => {
       const run = (getSession) => executeCampaignTool({ ...context, elicit, getSession }, args);
       if (!context.inSession) return run(context.getSession);
       const approved = ({ structuredContent: reply }) => reply?.op === "approve" && reply.ok === true && reply.state === UltraStates.running;
-      return context.inSession(run, { signal, approved });
+      return context.inSession(run, { signal, requestId, approved });
     }
   );
 }
@@ -35508,6 +35508,21 @@ function createSkillSummonMcpServer({
     losses.push(loss);
     untold.add(loss);
   };
+  const calls = /* @__PURE__ */ new Map();
+  const connect = server.connect.bind(server);
+  server.connect = (transport) => {
+    const before = transport.onmessage;
+    transport.onmessage = (message, extra) => {
+      const cancel = CancelledNotificationSchema.safeParse(message);
+      const call = cancel.data?.params.requestId === void 0 ? void 0 : calls.get(cancel.data.params.requestId);
+      if (call !== void 0) {
+        call.cancelled = true;
+        for (const loss of call.settled) untold.add(loss);
+      }
+      before?.(message, extra);
+    };
+    return connect(transport);
+  };
   async function startSession() {
     let isGone;
     const onFolder = (root) => {
@@ -35547,51 +35562,61 @@ function createSkillSummonMcpServer({
     throw new Error("No session could be started: its folder was removed or replaced 3 times in a row. Look for a program that cleans the temp folder.");
   }
   const getSession = async () => (await currentSession()).session;
-  const inSession = async (run, { signal, delivers = false, approved }) => {
-    let open8;
-    let owed = [];
-    let seen2 = 0;
-    let stopped = false;
-    let result = await run(async () => {
-      open8 = await currentSession();
-      owed = [...untold];
-      seen2 = losses.length;
-      if (delivers && owed.some((loss) => loss.campaign)) {
-        stopped = true;
-        throw new SessionLostError(`${lossNote(owed)} Nothing was summoned by this call.`, false);
-      }
-      return open8.session;
-    }).catch(toolError);
-    if (open8 === void 0) return result;
-    const { root } = open8.session;
-    await noticeLoss(open8);
-    const during = losses.slice(seen2).filter((loss) => loss.where === root);
-    if (during.length > 0) {
-      owed = [.../* @__PURE__ */ new Set([...owed, ...during])];
-      const campaign = owed.some((loss) => loss.campaign);
-      stopped = delivers;
-      result = toolError(new SessionLostError(
-        `${lossNote(owed)} It happened while this call ran, so its result is not given.${campaign ? "" : " Call again."}`,
-        !campaign
-      ));
-    } else {
-      if (approved?.(result)) {
-        for (const loss of owed) if (loss.campaign) untold.delete(loss);
-        owed = owed.filter((loss) => !loss.campaign);
-      }
-      if (owed.length > 0 && !stopped) {
-        const sessionNote = `${lossNote(owed)}${owed.some((loss) => loss.what !== "record") ? ` This server now uses the session in ${root}.` : ""}`;
-        result = {
-          ...result,
-          content: [{ type: "text", text: sessionNote }, ...result.content],
-          structuredContent: { ...result.structuredContent, sessionNote }
-        };
-      }
+  const inSession = async (run, { signal, requestId, delivers = false, approved }) => {
+    const call = { cancelled: false, settled: [] };
+    calls.set(requestId, call);
+    try {
+      return await runInSession();
+    } finally {
+      if (call.settled.length === 0) calls.delete(requestId);
     }
-    if (!signal.aborted) {
-      for (const loss of owed) if (!loss.campaign || stopped) untold.delete(loss);
+    async function runInSession() {
+      let open8;
+      let owed = [];
+      let seen2 = 0;
+      let stopped = false;
+      let result = await run(async () => {
+        open8 = await currentSession();
+        owed = [...untold];
+        seen2 = losses.length;
+        if (delivers && owed.some((loss) => loss.campaign)) {
+          stopped = true;
+          throw new SessionLostError(`${lossNote(owed)} Nothing was summoned by this call.`, false);
+        }
+        return open8.session;
+      }).catch(toolError);
+      if (open8 === void 0) return result;
+      const { root } = open8.session;
+      await noticeLoss(open8);
+      const during = losses.slice(seen2).filter((loss) => loss.where === root);
+      if (during.length > 0) {
+        owed = [.../* @__PURE__ */ new Set([...owed, ...during])];
+        const campaign = owed.some((loss) => loss.campaign);
+        stopped = delivers;
+        result = toolError(new SessionLostError(
+          `${lossNote(owed)} It happened while this call ran, so its result is not given.${campaign ? "" : " Call again."}`,
+          !campaign
+        ));
+      } else {
+        if (approved?.(result)) {
+          for (const loss of owed) if (loss.campaign) untold.delete(loss);
+          owed = owed.filter((loss) => !loss.campaign);
+        }
+        if (owed.length > 0 && !stopped) {
+          const sessionNote = `${lossNote(owed)}${owed.some((loss) => loss.what !== "record") ? ` This server now uses the session in ${root}.` : ""}`;
+          result = {
+            ...result,
+            content: [{ type: "text", text: sessionNote }, ...result.content],
+            structuredContent: { ...result.structuredContent, sessionNote }
+          };
+        }
+      }
+      if (!signal.aborted && !call.cancelled) {
+        call.settled = owed.filter((loss) => !loss.campaign || stopped);
+        for (const loss of call.settled) untold.delete(loss);
+      }
+      return result;
     }
-    return result;
   };
   function registerSkillsSurface() {
     server.server.setRequestHandler(ListSkillsRequestSchema, async (request) => {
@@ -35732,7 +35757,7 @@ function createSkillSummonMcpServer({
       outputSchema: summonOutputSchema,
       annotations: summonAnnotations
     },
-    async ({ query, limit, surface, source, preview, decision, live }, { signal }) => {
+    async ({ query, limit, surface, source, preview, decision, live }, { signal, requestId }) => {
       if (cutsAll) return zeroCutResult();
       return inSession(async (sessionOfCall) => {
         const session = await sessionOfCall();
@@ -35912,7 +35937,7 @@ function createSkillSummonMcpServer({
           ];
         }
         return result;
-      }, { signal, delivers: preview !== true });
+      }, { signal, requestId, delivers: preview !== true });
     }
   );
   if (enableCampaignTool === true) {

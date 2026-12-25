@@ -7,7 +7,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { ElicitRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const BUNDLE = path.resolve(import.meta.dirname, "../../../plugins/skill-heaven/mcp/skill-summon.mjs");
 // One skill that cannot be installed: the summon works, and needs no network.
@@ -123,6 +123,19 @@ describe("the loss of an open campaign", { timeout: 60_000 }, () => {
       cancel.abort();
       await expect(cancelled).rejects.toThrow();
     }
+    await expectOneStop(root);
+  });
+
+  it.each(ways)("%s is not told by a reply that the client cancelled just before it came", async (_name, lose) => {
+    const root = await campaign();
+    await lose(root);
+    const transport = client.transport!;
+    const send = vi.spyOn(transport, "send");
+    expect(text(await summon())).toContain(LOST);
+    const { id } = send.mock.calls[0]![0] as { id: number };
+    expect(id).toBeGreaterThan(0);
+    // The server had sent its reply when this cancel came.
+    await client.notification({ method: "notifications/cancelled", params: { requestId: id } });
     await expectOneStop(root);
   });
 

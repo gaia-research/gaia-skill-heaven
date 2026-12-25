@@ -3,7 +3,7 @@
 // the one-line digest. Results are reference data and grant nothing.
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-schema-compat.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, RequestId } from "@modelcontextprotocol/sdk/types.js";
 import {
   activeUnit,
   initialUltraState,
@@ -122,6 +122,7 @@ export type InSession = (
   call: Readonly<{
     /** Aborted when the client cancelled the call: then the reply is not sent. */
     signal: AbortSignal;
+    requestId: RequestId;
     /** The call delivers skills, so it has to stop once after an open campaign was lost. */
     delivers?: boolean;
     /** Whether the person started a new campaign with this call. */
@@ -413,12 +414,12 @@ export function registerCampaignTool(server: McpServer, context: CampaignToolCon
       inputSchema: campaignInputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    (args, { signal }) => {
+    (args, { signal, requestId }) => {
       const run = (getSession: () => Promise<SummonSession>) => executeCampaignTool({ ...context, elicit, getSession }, args);
       if (!context.inSession) return run(context.getSession);
       const approved = ({ structuredContent: reply }: CallToolResult) =>
         reply?.op === "approve" && reply.ok === true && reply.state === UltraStates.running;
-      return context.inSession(run, { signal, approved });
+      return context.inSession(run, { signal, requestId, approved });
     },
   );
 }
