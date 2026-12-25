@@ -67,7 +67,44 @@ look lost when Claude simply declined it, so the live phase defaults to `--model
   floor adds that one server; its dose is not re-priced, and no surface may present the old
   figure as the current floor's.
 
-## Receipt — 2026-12-25, GitHub `main` @ `012593f` (0.1.14, after #421 merged)
+## Receipt — 2026-12-25, GitHub `main` @ `389a1e69` (0.1.16, after #428 merged)
+
+| | |
+| --- | --- |
+| Result | **Public install, upgrade chain, MCP stdio, launcher plan, Pi 1.10.0 stand-in & full CI passed** (`--release` version check passed; **Claude Code live Phase 5 not run on this host**) |
+| Installed commit | `389a1e69e0c0575570e2d635014f6029a6813196` (GitHub `main`) |
+| Plugin | `skill-heaven` 0.1.16 (`skill-heaven-console` 0.1.15, per-harness consoles 0.1.14) · MCP bundle sha256 `44e08100…` |
+| Node · platform | v24.17.0 · Termux Android Linux (`android`, local) + GitHub Actions Linux / Windows / macOS |
+| Negotiated MCP protocol | `2024-11-05` (direct stdio verification on installed bundle) |
+
+**Scope of 0.1.16 (#428):** closes `#377` (Hermes `SKILL_HEAVEN_ZERO_CUTS=all` via narrow exact-match `SKILL_HEAVEN_ZERO_CUTS_SETTING: "${SKILL_HEAVEN_ZERO_CUTS}"` allowlist in portable `mcp.json`, with Pi adapter clearing it after `...env`) and `#385` (retained legacy `TREE_URL` + `TREE_NAMED_URL` pair with strict `http(s)` validation, canonical `parsed.href` handling, credential/query redaction, pre-redaction equality checks, and documented precedence/partial-pair rules).
+
+**Public install and upgrade chain,** from GitHub archives (`install-agent-plugin.sh`) into a throwaway `HOME` / `SKILL_HEAVEN_PLUGIN_HOME`: fresh Core install of `0.1.14` (`0522ba8`) → upgrade to `0.1.15` (`51d51a0b`) → upgrade to `0.1.16` (`main` @ `389a1e69`), followed by clean `--uninstall`. Installed `mcp/skill-summon.mjs` matched `main` byte-for-byte (`sha256: 44e08100…`).
+
+**Installed MCP bundle over stdio (no model):** exact tool list `summon, campaign`; live `summon` returned a 11,650-byte result (`isError: false`); nonsense query returned an explicit refusal; Hermes-style stripped environment with `SKILL_HEAVEN_ZERO_CUTS_SETTING=all` refused (`isError: true`); legacy `TREE_URL` + `TREE_NAMED_URL` containing credentials and query strings scrubbed all secrets and query strings from attribution and error text.
+
+**Launchers (`install.sh`),** installed from GitHub `main` (`389a1e69`) into a throwaway `SKILL_HEAVEN_HOME`: installed `agy-zero --print` omits `--dangerously-skip-permissions` (`#342` / `#426`), installed `claude-zero --print` enforces `--strict-mcp-config`, and `install.sh --uninstall` removed the install cleanly.
+
+**Real harnesses & authenticated sessions:**
+- **Authenticated live Antigravity (`agy 1.6.4`, Linux/Termux, `Gemini Helium (Low)`):** verified `#342` (`#426`) A/B on real `HOME` with ephemeral `--settings '{"toolPermission":"request-review"}'` and `--no-server`: default `agy-zero -p` preserved `request-review` and denied unsandboxed bash; explicit `-- --dangerously-skip-permissions` entered `always-proceed`. (`--isolate-home` headless returned `authentication failed or timed out` on this host.)
+- **Real Pi `1.10.0` (stand-in model, local on `389a1e69`):** 38/38 checks of `scripts/compat-check.mjs pi --pin 1.10.0` passed, including `SKILL_HEAVEN_ZERO_CUTS=all`, unset cut, and `SKILL_SOURCE`.
+- **GitHub Actions CI (26/26 passed on candidate `c6ef3ad5`, identical files to `389a1e69`; `CI`, `CodeQL`, `Harness compat` green on `main` @ `389a1e69`):** pinned `claude-code 2.1.357`, `codex 0.179.0`, `grok 1.0.116`, `hermes 1.0.8`, `pi 1.10.0`, `agy 1.5.2`, `real harnesses (windows-latest)`, `real harnesses (macos-latest)`, `Platforms/native (windows-latest)`, `Platforms/native (macos-latest)`, `CI/windows-installers`, and `CodeQL`.
+- **Not run / verification limits:** live signed-in Claude Code Phase 5 (`scripts/release-acceptance.mjs`) could **not** run on this Termux Android host because the platform-native `claude` binary is unavailable here. `packages/site/src/release.ts` (`RECEIPT`) therefore retains the `0.1.14` 82/82 live Claude Code receipt rather than claiming an unrun live Claude Code session. No signed-in sessions were run on Windows, macOS, Codex, Pi, Grok, or Hermes.
+
+## Receipt — 2026-12-25, GitHub `main` @ `51d51a0b` (0.1.15, after #330 merged)
+
+| | |
+| --- | --- |
+| Result | **Public `main` CI 4/4 workflows green + local `0.1.14 → 0.1.15` install/upgrade/MCP stdio verified** (**Claude Code live Phase 5 not run on this host**) |
+| Installed commit | `51d51a0b3d7730af1b9747e90212d771c2646d2e` (GitHub `main`) |
+| Plugin | `skill-heaven` 0.1.15 (`skill-heaven-console` 0.1.14, per-harness consoles 0.1.13) · MCP bundle sha256 `f76ded08…` |
+| Node · platform | v24.17.0 · Termux Android Linux (local) + GitHub Actions Linux / Windows / macOS |
+
+**Scope of 0.1.15 (#330):** holiday integration reconciled after upstream `gaia-research/gaia-skill-tree#2761` merged, verifying live `https://gaiaskilltree.com/graph/arbor/{edges.json,runtime/index.json,skill-index.json}` publication endpoints while preserving Ascension fixes (`#391` `settingPassed(env)` guard on `ARBOR_PUBLICATION_PATH`, `standInFolder` disclosure, `#400` confined-file Windows behavior) and adding `docs/RELEASE-AND-ROLLBACK.md`.
+
+**Verified:** local `0.1.14 → 0.1.15` Core upgrade, Core → Full (`pi`) staging, installed `mcp/skill-summon.mjs` live stdio summon (`11,647` bytes) + `SKILL_HEAVEN_ZERO_CUTS=all` refusal, and clean `--uninstall`; public `main` @ `51d51a0b` passed all four workflows (`CI`, `CodeQL`, `Platforms` [Windows + macOS], and `Harness compat` [Linux + Windows + macOS real harnesses]). Live signed-in Claude Code Phase 5 was not run on this host (same Termux native `claude` binary limit as `0.1.16`).
+
+## Receipt — 2026-12-25, GitHub `main` @ `012593f` (previous release, 0.1.14, after #421 merged)
 
 | | |
 | --- | --- |
