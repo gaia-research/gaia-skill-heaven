@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 04:05 UTC · `main` = `6780fd7` (release 0.1.12)
+Checkpoint: 2026-12-25 04:14 UTC · `main` = `6780fd7` (release 0.1.12)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -99,7 +99,8 @@ Acceptance on public `main` 82/82, update from 0.1.10 checked, installed launche
 and keep every record. Acceptance on public `main` 82/82, update from 0.1.11 checked, installed launchers 18/18. #409 and #412 closed with receipts.
 #415: its receipt, waits for CI, then merge.
 
-In work: #414 (`fix/414-attached-server` in `/home/user/wt/off`, small, for a later release). Then the final report: what is left needs a login, the owner, or the Tree.
+In work: #416 (`fix/414-attached-server`, draft, `935e799`, for #414): the server recovers when its session folder is gone; in review. It goes out as 0.1.13
+(same steps as before: review, version bump, CI, acceptance on a squashed candidate, merge, checks on public `main`, receipt). Then the final report: what is left needs a login, the owner, or the Tree.
 Next timer: 2026-12-25 09:06 UTC. Do not merge plugin changes to `main` without a version bump.
 Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
 the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
