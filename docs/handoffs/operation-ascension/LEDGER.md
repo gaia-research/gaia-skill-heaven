@@ -4,7 +4,7 @@ Resume instruction: **RESUME OPERATION ASCENSION FROM THE CAMPAIGN LEDGER**.
 On resume, re-read remote PR/issue state first; this file is a checkpoint, not the truth.
 No secrets, raw logs or transcripts here.
 
-Checkpoint: 2026-12-25 02:40 UTC · `main` = `af52393` (0.1.11 and its receipt)
+Checkpoint: 2026-12-25 04:05 UTC · `main` = `6780fd7` (release 0.1.12)
 The 5-hour limit stopped work 07:35 to 10:56 UTC. Timers now resume this session: a one-off after each expected reset and a backup every 6 hours.
 
 ## Phase
@@ -95,9 +95,12 @@ held-out later tasks 9 of 9, small ones 0 of 9.
 **0.1.11 is released** (#408, `aeffcfa`, contains #407): several first summons at once. Eight real skills at once: 0.1.10 failed 21 of 24, 0.1.11 0 of 24.
 Acceptance on public `main` 82/82, update from 0.1.10 checked, installed launchers 18/18. #411: its receipt, merged.
 
-Next release (0.1.12): #410 (`fix/409-session-retry`, draft, `2a11c8f`): #409, lost skill records of a shared session, the takeover fix. The author is adding
-the command-line fix for a wrong session being used or closed (own issue). Then: second review of `0629d59..head`, version bump, CI with macOS,
-acceptance on a squashed candidate, merge, receipt. Do not merge plugin changes to `main` without a version bump.
+**0.1.12 is released** (#413, `6780fd7`, contains #410): a failed session start is tried again (#409); the `skill-summon` commands use the named session (#412)
+and keep every record. Acceptance on public `main` 82/82, update from 0.1.11 checked, installed launchers 18/18. #409 and #412 closed with receipts.
+#415: its receipt, waits for CI, then merge.
+
+In work: #414 (`fix/414-attached-server` in `/home/user/wt/off`, small, for a later release). Then the final report: what is left needs a login, the owner, or the Tree.
+Next timer: 2026-12-25 09:06 UTC. Do not merge plugin changes to `main` without a version bump.
 Owner decisions there: removing the `TREE_URL` pair (#385), any objection to the change for local checkouts (#391) or to the Hell wording (#397),
 the diagram in `docs/LADDER-FLOW.md`, which still names only "hits a capability gap" as the trigger.
 Version bump: see #392. A check in `scripts/release-acceptance.mjs` may need the new launcher settings.
