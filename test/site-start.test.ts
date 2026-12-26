@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { HARNESS_PATHS, planProfile, planSwitch, PROFILE_PITCH } from "../packages/status/src/index.js";
+import { commandOnHost, HARNESS_PATHS, planProfile, planSwitch, PROFILE_PITCH, profileInstallerCommand } from "../packages/status/src/index.js";
 
 // /start is the install front door (docs/CONTROL-PLANE.md §1, §5.4). These are
 // static source checks in the style of site-truth.test.ts: the page must render
-// the compat table rather than hard-code harness facts, keep the ratified
-// install hierarchy, and offer a single-select control with real semantics.
+// the compat table rather than hard-code harness facts, print the shortest path
+// that table allows, and offer a single-select control with real semantics.
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const site = (rel: string) => readFileSync(join(REPO, "packages", "site", rel), "utf8");
@@ -44,8 +44,9 @@ describe("profile plans stay canonical", () => {
     expect(agy.console.probe.summary).toContain("sessionRoot binding remain unverified (#206)");
     expect(agy.console.mechanism).toContain("Provisional Console runtime");
     expect(agy.statusNote).toContain("provisional");
-    expect(site("src/surfaces/Start.tsx")).toContain("harness.console.probe.summary");
-    expect(site("src/surfaces/Console.tsx")).toContain("selectedHarness.console.probe.summary");
+    // said beside the choice on /start, and on the console's own page
+    expect(site("src/surfaces/Start.tsx")).toMatch(/harness\.id === 'agy' \? `On \$\{harness\.name\} it installs, but nobody has confirmed that it runs\. `/);
+    expect(site("src/surfaces/Console.tsx")).toMatch(/agy: \{[^}]*Provisional\. It installs, but nobody has confirmed that it runs\./);
     const acceptance = readFileSync(join(REPO, "docs/evidence/core-full-196/acceptance.md"), "utf8");
     expect(acceptance).toContain("5 accepted / 1 provisional");
     expect(acceptance).toContain("not a sixth acceptance pass");
@@ -62,141 +63,130 @@ describe("profile plans stay canonical", () => {
 
 describe("/start renders the compat table (#47 · #161 · #147)", () => {
   const start = site("src/surfaces/Start.tsx");
+  const pick = site("src/site/HarnessPick.tsx");
+  const body = code("src/surfaces/Start.tsx");
 
-  it("imports HARNESS_PATHS and the chip copy from the status package root", () => {
-    expect(start).toMatch(/HARNESS_PATHS/);
-    expect(start).toMatch(/CHIP_LABEL/);
-    expect(start).toMatch(/CHIP_MEANING/);
-    expect(start).toMatch(/AGENT_PLUGIN_INSTALL/);
-    expect(start).toMatch(/LAUNCHER_INSTALL/);
+  it("takes every step from the package the installer uses", () => {
     expect(start).toMatch(/from '@gaia-skill-heaven\/status'/);
+    for (const name of ["planProfile(", "profileInstallerCommand(", "AGENT_PLUGIN_INSTALL", "LAUNCHER_INSTALL", "WINDOWS_PLAN_PATHS"]) expect(start).toContain(name);
+    expect(pick).toContain("HARNESS_PATHS.map");
   });
 
   it("hard-codes no harness command or probed version of its own", () => {
-    const body = code("src/surfaces/Start.tsx");
     for (const h of HARNESS_PATHS) {
       for (const c of h.commands) expect(body, `${h.id}: ${c}`).not.toContain(c);
-      if (h.probedVersion) expect(body, `${h.id} version`).not.toContain(`'${h.probedVersion}'`);
+      if (h.probedVersion) expect(body, `${h.id} version`).not.toContain(h.probedVersion);
     }
-    expect(body).not.toMatch(/codex plugin|grok plugin|hermes plugins|pi install/);
+    expect(body).not.toMatch(/codex plugin|grok plugin|hermes plugins|pi install|\/plugin |curl |irm /);
   });
 
-  it("offers every table row plus 'I don't have one yet', Claude Code first", () => {
+  // Claude Code installs from inside itself (needsInstaller is false in the table), so its
+  // path is the two published lines. The others need the files on disk, and one command both
+  // puts them there and adds the plugin, so the uninstaller can take back what it added.
+  it("shows the shortest path the table allows for each harness", () => {
+    const claude = HARNESS_PATHS.find((h) => h.id === "claude")!;
+    expect(claude.needsInstaller).toBe(false);
+    expect(claude.commands).toHaveLength(2);
+    expect(start).toContain("const inside = (h: HarnessPath) => !h.needsInstaller");
+    expect(start).toContain("return [...h.commands, ...extra]");
+    expect(start).toContain("profileInstallerCommand(harness.id, profile, platform, true)");
+    for (const h of HARNESS_PATHS.filter((x) => x.bin && x.needsInstaller)) {
+      for (const profile of ["core", "full"] as const) {
+        const command = profileInstallerCommand(h.id, profile, "posix", true);
+        expect(command, h.id).toContain(`--harness ${h.id} --profile ${profile} --register`);
+      }
+    }
+    // the same steps one at a time, for whoever wants to see them
+    expect(start).toMatch(/Can I do it step by step\?/);
+    expect(start).toContain("byHand.steps");
+  });
+
+  it("offers every table row and a way on without any, and preselects none", () => {
     expect(HARNESS_PATHS[0]!.id).toBe("claude");
-    expect(start).toContain("HARNESS_PATHS.map");
-    expect(start).toMatch(/I don’t have one yet|I don't have one yet/);
+    expect(pick).toContain("None yet");
+    expect(start).toMatch(/\{!choice && \(/);
+    expect(code("src/site/harness.ts")).toMatch(/let held: string \| null = null/);
   });
 
   it("prints no banned route", () => {
-    const body = code("src/surfaces/Start.tsx");
     expect(body).not.toMatch(/skill-heaven\.dev/);
     expect(body).not.toMatch(/\bnpx\b/);
     expect(body).not.toMatch(/npm (i|install)\b/);
   });
 
-  it("never claims the installer installs a harness, and states the opposite", () => {
-    expect(start).toMatch(/never installs your harness|does not install harnesses/);
+  it("says that it brings no harness", () => {
+    expect(start).toMatch(/Skill Heaven works inside a coding agent\. It doesn’t bring one\./);
   });
 
   it("uses radio semantics for the harness choice", () => {
-    expect(start).toMatch(/role="radiogroup"/);
-    expect(start).toMatch(/type="radio"/);
+    expect(pick).toMatch(/<fieldset/);
+    expect(pick).toMatch(/<legend/);
+    expect(pick.match(/type="radio" name="harness"/g)).toHaveLength(2);
   });
 
-  it("persists only the choice in the URL hash query", () => {
-    const body = code("src/surfaces/Start.tsx");
-    expect(body).toMatch(/useSearchParams/);
-    expect(body).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/);
-  });
-
-  it("labels the fixtures and keeps Ultra provisioned", () => {
-    expect(start).toMatch(/Example — not your session/);
-    expect(start).toMatch(/provisioned — the controller that would choose for you is not built yet/);
-    expect(start).toMatch(/PROVISIONAL|Provisional/);
-  });
-
-  it("shows blocked profile plans honestly and sources steps from canonical plans", () => {
-    expect(start).toContain("planProfile(harness, profile, 'register', paths)");
-    expect(start).toContain("profileInstallerCommand(harness.id, profile, platform)");
-    expect(start).toContain("WINDOWS_PLAN_PATHS");
-    expect(start).toContain("planSwitch(harness, profile");
-    expect(start).toContain("registrationPlan?.kind === 'blocked'");
-    expect(start).toContain("PROFILE_PITCH");
-    expect(start).toContain("staging alone does not enable it");
-  });
-
-  it("covers what-changes, canonical profile update/remove, and the client-copy caveat", () => {
-    expect(start).toMatch(/What changes on your machine/);
-    expect(start).toMatch(/planProfile\(harness, profile, op, paths\)/);
-    expect(start).toMatch(/planSwitch\(harness, profile/);
-    expect(start).toMatch(/does not unregister/);
-  });
-
-  it("answers 'Do I need a launcher?' with No, and links the receipt and the console", () => {
-    expect(start).toMatch(/Do I need a launcher\?/);
-    expect(start).toMatch(/st-answer">No\./);
-    expect(start).toContain('to="/live"');
-    expect(start).toContain('to="/console"');
-  });
-
-  it("scopes its CSS under .st and registers the root in the token-collision block", () => {
-    expect(site("src/styles/system.css")).toMatch(/^\.hx, \.lp(?:, \.[a-z]+)*, \.st(?:, \.[a-z]+)* \{/m);
-    const css = site("src/surfaces/start.css").replace(/\/\*[\s\S]*?\*\//g, "");
-    const selectors = css
-      .split("{")
-      .map((chunk) => chunk.split("}").pop()!.trim())
-      .filter((sel) => sel && !sel.startsWith("@") && !/^\d/.test(sel));
-    expect(selectors.length).toBeGreaterThan(20);
-    for (const sel of selectors) {
-      for (const part of sel.split(",").map((p) => p.trim())) {
-        expect(part, `unscoped selector: ${part}`).toMatch(/^\.st\b/);
-      }
+  it("keeps the choice in the address and in memory, never on the machine", () => {
+    for (const file of ["src/surfaces/Start.tsx", "src/site/harness.ts", "src/site/HarnessPick.tsx", "src/pages/Commands.tsx"]) {
+      expect(code(file), file).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie/);
     }
+    expect(code("src/site/harness.ts")).toMatch(/useSearchParams/);
   });
 
-  it("has no decorative motion", () => {
-    const css = site("src/surfaces/start.css");
-    expect(css).not.toMatch(/@keyframes/);
-    expect(css).toMatch(/transition: none !important/);
+  it("puts the evidence beside the steps, with the version it was gathered on", () => {
+    expect(start).toMatch(/Checked from install to session<\/b> on \{harness\.name\} \{RECEIPT\.claude\}, with version \{RECEIPT\.pluginVersion\}/);
+    expect(start).toMatch(/on \{harness\.name\} \{harness\.probedVersion\}\. Yours may differ\./);
+    expect(start).toMatch(/<b>Not tested\.<\/b>/);
+    expect(start).toMatch(/No signed-in session has been confirmed on Windows yet/);
+    expect(start).toContain("issues/94");
+  });
+
+  it("covers what changes, what stays by hand, and how to take it out", () => {
+    expect(start).toMatch(/What does it put on my computer\?/);
+    expect(start).toMatch(/What you add by hand, you also remove by hand/);
+    expect(start).toContain("place('commands', 'remove')");
+    const commands = site("src/pages/Commands.tsx");
+    expect(commands).toContain("planProfile(h, profile, op, DEFAULT_PLAN_PATHS)");
+    expect(commands).toContain('id="update"');
+    expect(commands).toContain('id="remove"');
+    // running the installer with Core on a Core + Console install takes the console out
+    expect(commands).toMatch(/running it with Core takes the console out/);
+  });
+
+  it("keeps the launcher optional, separate, and honest about which one is finished", () => {
+    expect(start).toMatch(/Yes, with a launcher\. It’s a separate, optional install\./);
+    expect(start).toMatch(/is the finished one\. The others are prototypes/);
+    expect(start).toContain("DOORS.find((d) => d.status === 'flagship')");
+  });
+
+  it("offers nothing that cannot be installed yet", () => {
+    expect(start).not.toMatch(/Desktop Mod/i);
   });
 });
 
-describe("the front doors send people to /start first (#47)", () => {
-  const landing = site("src/surfaces/Landing.tsx");
-
-  it("leads /landing §01 with the plugin and /start, before any launcher install", () => {
-    const section = landing.slice(landing.indexOf('id="doors"'));
-    const firstStart = section.indexOf("#/start");
-    const firstLauncher = section.search(/install\.sh|INSTALL\.sh\b|LAUNCHERS · INSTALL/);
-    expect(firstStart).toBeGreaterThan(-1);
-    expect(firstLauncher).toBeGreaterThan(-1);
-    expect(firstStart).toBeLessThan(firstLauncher);
-    expect(section).toMatch(/INSTALL IN YOUR HARNESS/);
-    const optional = section.indexOf("Optional — the launcher (Skill Zero at boot)");
-    expect(optional).toBeGreaterThan(firstStart);
-    // the Claude in-harness two-liner is part of the lead block, above the launcher grid
-    expect(section.indexOf("CLAUDE_COMPATIBILITY.map")).toBeLessThan(optional);
+// Codex refuses a leading slash and Pi takes the bare name, so a command is never typed
+// out on a page: it is spelled from the table for the harness in hand.
+describe("commands are spelled for the harness", () => {
+  it("spells every surface for every harness", () => {
+    const spelled = Object.fromEntries(HARNESS_PATHS.map((h) => [h.id, commandOnHost("/summon", h.console)]));
+    expect(spelled).toMatchObject({
+      claude: "/skill-heaven:summon",
+      codex: "$skill-heaven:summon",
+      pi: "/summon",
+      grok: "/summon",
+      hermes: "/skill-heaven:summon",
+      agy: "/skill-heaven:summon",
+    });
   });
 
-  it("makes Core and Full legible on the landing page and links the showcase", () => {
-    expect(landing).toContain("TWO PLUGIN PROFILES");
-    expect(landing).toContain("Core</b> is the runtime");
-    expect(landing).toContain("Core + Console</b> adds the independently removable");
-    expect(landing).toContain("#/console");
+  it("no page behind the front page types one out", () => {
+    for (const file of ["src/pages/How.tsx", "src/pages/Modes.tsx", "src/pages/Commands.tsx", "src/pages/Tested.tsx", "src/surfaces/Start.tsx", "src/surfaces/Console.tsx"]) {
+      const prose = code(file).replace(/spell\('[^']+'/g, "").replace(/say\('[^']+'/g, "");
+      expect(prose, file).not.toMatch(/[>\s`"'/$](?:skill-heaven:)?(?:summon|skill-(?:zero|hell|ultra))\s+(?:low|med|high|xhigh|max|<)/);
+      expect(prose, file).not.toMatch(/\/skill-(?:zero|hell|ultra)\b/);
+    }
   });
+});
 
-  it("keeps the existing anchors and §03", () => {
-    for (const id of ["doors", "run", "session", "directions", "house"]) expect(landing).toContain(`id="${id}"`);
-    expect(landing).toContain("STANDING DOSE · MEASURED (HISTORICAL)");
-  });
-
-  it("adds Install to the landing nav", () => {
-    const nav = landing.slice(landing.indexOf('<nav className="lp-nav"'), landing.indexOf("</nav>"));
-    expect(nav).toMatch(/href="#\/start">\s*INSTALL/);
-    // one Install link, not two adjacent ones to the same place
-    expect(nav.match(/href="#\/start"/g)).toHaveLength(1);
-  });
-
+describe("the front page's own doors", () => {
   it("links the hero's install panel to /start", () => {
     const hero = site("src/variations/VariationHeroA.tsx");
     expect(hero).toContain('to="/start"');
@@ -205,46 +195,9 @@ describe("the front doors send people to /start first (#47)", () => {
     expect(hero).toContain("PLATFORM_COMMANDS[platform].agentPlugin");
   });
 
-  it("moves focus from the landing skip link and wraps the landing in <main>", () => {
-    expect(landing).toMatch(/Skip to install/);
-    expect(landing).toContain("skipToInstall");
-    expect(landing).toContain('<main id="main">');
-    expect(landing).toContain("</main>");
-  });
-
   it("keeps controls at or above the 24px target size", () => {
     const toggle = site("src/components/platform-toggle.css");
     expect(toggle).toMatch(/\.sh-platform-toggle__btn \{[^}]*min-height: 24px/);
     expect(site("src/variations/variation-hero.css")).toMatch(/\.vha-cta-termcopy \{[^}]*min-height: 26px/);
-  });
-
-  it("preserves readable reel ink while collapsing and labels focusable readouts with a valid role", () => {
-    const css = site("src/surfaces/landing.css");
-    const row = css.match(/\.lp-reel__row \{([^}]*)\}/)?.[1];
-    const cut = css.match(/\.lp-reel__row\.is-cut \{([^}]*)\}/)?.[1];
-    expect(row).toBeDefined();
-    expect(cut).toBeDefined();
-    expect(row).not.toMatch(/opacity\s+[\d.]+s/);
-    expect(cut).not.toMatch(/opacity\s*:/);
-    expect(cut).toContain("max-height: 0");
-    expect(landing).toContain('<pre className="lp-tree" role="region"');
-    expect(site("src/surfaces/Console.tsx")).toContain('<pre className="cx-native-readout" role="region"');
-  });
-
-  it("underlines the in-text install link in the landing fineprint", () => {
-    expect(site("src/surfaces/landing.css")).toMatch(/\.lp-fineprint a \{[^}]*text-decoration: underline/);
-  });
-
-  it("announces copies and moves focus after a button-driven path change on /start", () => {
-    const start = site("src/surfaces/Start.tsx");
-    expect(start).toMatch(/await navigator\.clipboard\.writeText\(cmd\)/);
-    expect(start).toMatch(/setCopiedLabel\(`Copied: \$\{label\}`\)/);
-    expect(start).toContain("Copy unavailable. Select the command text");
-    expect(start).toContain("selectAndFocus");
-    expect(start).toMatch(/id="st-path" tabIndex=\{-1\}/);
-  });
-
-  it("routes /start", () => {
-    expect(site("src/main.tsx")).toContain('path="/start"');
   });
 });

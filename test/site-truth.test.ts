@@ -1,11 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { AUTHORITY_PHRASES } from "../plugins/skill-heaven/scripts/render-ladder.mjs";
 import { EXPECTED_MCP_TOOLS } from "../scripts/release-acceptance.mjs";
 import { DOSES, INSTALL, LADDER_WIP, SITE, STAMP_ROUTING_NOTE, SURFACES } from "../packages/site/src/product.js";
-import { NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from "../packages/site/src/release.js";
+import { LATEST, NOT_CLAIMED, RECEIPT, RELEASE, SHIPPED } from "../packages/site/src/release.js";
 
 // #174 — the public site says the TOOL is live without overclaiming the RESEARCH.
 // These tests pin the semantic split: LIVE where the product is verified, PROVISIONAL
@@ -17,24 +17,35 @@ const site = (rel: string) => read(join("packages", "site", rel));
 
 const pluginVersion = JSON.parse(read("plugins/skill-heaven/plugin.json")).version as string;
 
+/** Every page behind the front page, and what they share. */
+const PAGES = ["src/pages", "src/site", "src/surfaces"].flatMap((dir) =>
+  readdirSync(join(REPO, "packages/site", dir)).filter((f) => /\.tsx?$/.test(f)).map((f) => `${dir}/${f}`),
+);
+const parts = (v: string) => v.split(".").map(Number);
+const notAfter = (a: string, b: string) => {
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
+  }
+  return true;
+};
+
 describe("the tool is LIVE (#174)", () => {
   it("retires the product-level WIP · v0 chrome and says LIVE", () => {
     expect(SITE.status).toBe("LIVE");
     expect(SITE.version).toBe("LIVE");
-    for (const file of ["src/product.ts", "src/surfaces/Landing.tsx", "src/surfaces/Hero.tsx", "src/surfaces/Live.tsx", "src/release.ts"]) {
+    for (const file of ["src/product.ts", "src/release.ts", ...PAGES]) {
       expect(site(file), `${file} still carries WIP · v0`).not.toMatch(/WIP · v0|WIP · V0/);
     }
     expect(site("PRODUCT.md")).not.toMatch(/WORK IN PROGRESS · v0/);
     expect(site("DESIGN.md")).not.toMatch(/standing `WIP · v0` disclosure/);
   });
 
-  it("adds a dedicated production page and links it from the landing page and the hero", () => {
-    expect(site("src/main.tsx")).toContain('path="/live"');
-    expect(site("src/main.tsx")).toMatch(/\(landing\|instrument\|live(?:\|[a-z]+)*\)/);
-    const landing = site("src/surfaces/Landing.tsx");
-    expect(landing).toContain('href="#/live"');
-    expect(landing).toContain("lp-live-banner");
-    expect(landing).toContain("lp-nav__live");
+  it("has a page for the evidence, and the old production page leads to it", () => {
+    const main = site("src/main.tsx");
+    expect(main).toContain('path="/tested"');
+    expect(main).toContain('path="/live"');
+    expect(main).toMatch(/\(landing\|instrument\|live(?:\|[a-z]+)*\)/);
     expect(site("src/variations/VariationHeroA.tsx")).toContain('to="/live"');
   });
 
@@ -43,14 +54,6 @@ describe("the tool is LIVE (#174)", () => {
   // so after a version bump it trails the plugin until it is re-run on main and
   // recorded (founder decision 2026-11-04). It may trail; it may never lead.
   it("keeps the receipt consistent with the plugin and the install copy", () => {
-    const parts = (v: string) => v.split(".").map(Number);
-    const notAfter = (a: string, b: string) => {
-      const [x, y] = [parts(a), parts(b)];
-      for (let i = 0; i < Math.max(x.length, y.length); i++) {
-        if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
-      }
-      return true;
-    };
     expect(RELEASE.pluginVersion).toBe(RECEIPT.pluginVersion);
     expect(notAfter(RECEIPT.pluginVersion, pluginVersion), `receipt ${RECEIPT.pluginVersion} is ahead of plugin ${pluginVersion}`).toBe(true);
     expect(RECEIPT.commit).toMatch(/^[0-9a-f]{40}$/);
@@ -58,6 +61,22 @@ describe("the tool is LIVE (#174)", () => {
     expect(RECEIPT.total).toBeGreaterThan(0);
     expect(INSTALL.claudeMarketplace.testedVersion).toBe(RECEIPT.claude);
     expect(RECEIPT.groups.length).toBeGreaterThanOrEqual(4);
+  });
+
+  // What was checked for the newest release is written by hand. It may trail the
+  // plugin (the page then says there is no record for it); it may never lead, and
+  // it may never stand in for the last full run.
+  it("keeps the newest release apart from the last full run", () => {
+    expect(notAfter(LATEST.pluginVersion, pluginVersion), `LATEST ${LATEST.pluginVersion} is ahead of plugin ${pluginVersion}`).toBe(true);
+    expect(notAfter(RECEIPT.pluginVersion, LATEST.pluginVersion)).toBe(true);
+    const current = site("src/site/current.ts");
+    expect(current).toContain("plugins/skill-heaven/plugin.json");
+    expect(current).toContain("LATEST.pluginVersion === manifest.version ? LATEST : null");
+    const tested = site("src/pages/Tested.tsx");
+    expect(tested).toContain("a signed-in {EXAMPLE.name} session on this version");
+    expect(tested).toContain("Not recorded here yet.");
+    // the version a visitor reads is never typed into a page
+    for (const file of PAGES) expect(site(file), file).not.toMatch(/['">\s]0\.1\.\d+['"<\s]/);
   });
 
   it("covers every shipped capability the issue lists, each with evidence", () => {
@@ -104,19 +123,17 @@ describe("the research stays PROVISIONAL where the evidence says so (#174)", () 
 
   it("does not delete the PROVISIONAL markers", () => {
     expect(LADDER_WIP).toMatch(/provisional/i);
-    expect(site("src/surfaces/Landing.tsx")).toMatch(/PROVISIONAL/);
-    expect(site("src/surfaces/Live.tsx")).toMatch(/PROVISIONAL/);
+    // beside the line itself, not on another page
+    expect(site("src/pages/Modes.tsx")).toMatch(/Provisional<\/Link>: what each step changes is still being measured/);
+    expect(site("src/pages/Modes.tsx")).toMatch(/No step has been shown to beat another/);
+    expect(site("src/pages/Tested.tsx")).toContain("NOT_CLAIMED.filter");
     expect(site("src/product.ts")).toMatch(/PROVISIONAL \(the research, not the tool\)/);
     expect(STAMP_ROUTING_NOTE).toMatch(/not built/i);
     expect(STAMP_ROUTING_NOTE).toMatch(/relevance/i);
   });
 
   it("never claims what the product does not do", () => {
-    const everything = [
-      site("src/release.ts"),
-      site("src/surfaces/Live.tsx"),
-      NOT_CLAIMED.map((i) => i.body).join(" "),
-    ].join("\n");
+    const everything = [site("src/release.ts"), ...PAGES.map(site), NOT_CLAIMED.map((i) => i.body).join(" ")].join("\n");
     for (const claim of [
       /INV-10 (is|has been) (met|satisfied)/i,
       /behaviou?r-aware composition (is|has been) (delivered|shipped|live)/i,
@@ -131,8 +148,14 @@ describe("the research stays PROVISIONAL where the evidence says so (#174)", () 
 
   it("qualifies the standing dose as a historical measurement", () => {
     expect(DOSES.scope).toMatch(/before the bundled summon MCP/);
-    expect(site("src/surfaces/Landing.tsx")).toContain("{DOSES.scope}");
-    expect(site("src/surfaces/Landing.tsx")).toContain("STANDING DOSE · MEASURED (HISTORICAL)");
+    const tested = site("src/pages/Tested.tsx");
+    expect(tested).toContain("{DOSES.scope}");
+    // the ordinary start it is compared with has no committed record (gaia-research claim index, C3)
+    expect(tested).toMatch(/The ordinary start it’s compared with doesn’t/);
+    for (const file of PAGES) {
+      expect(site(file), `${file} prints the unrecorded figure`).not.toMatch(/DOSES\.native|28[,_]?379/);
+      if (file !== "src/pages/Tested.tsx") expect(site(file), file).not.toMatch(/\bDOSES\b/);
+    }
   });
 });
 
@@ -153,8 +176,8 @@ describe("no stale pre-#169 authority language (#174)", () => {
     expect(blurb("heaven")).not.toMatch(/summon skills itself/);
   });
 
-  it("the landing page, the production page and the product constants carry none of it", () => {
-    for (const file of ["src/surfaces/Landing.tsx", "src/surfaces/Live.tsx", "src/product.ts", "src/release.ts"]) {
+  it("the pages and the product constants carry none of it", () => {
+    for (const file of [...PAGES, "src/product.ts", "src/release.ts"]) {
       const text = site(file)
         // Comments may NAME the banned words in order to ban them.
         .replace(/\/\*[\s\S]*?\*\//g, "")

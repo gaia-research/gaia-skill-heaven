@@ -7,8 +7,9 @@ import { consoleFixtures } from "../packages/status/src/fixtures.js";
 import { contrastRatio, gradeContrast } from "../packages/site/src/console/contrast.js";
 import { buildFlowTree, degradeFlow, syntheticFanOut, FLOW_VISIBLE_LIMIT } from "../packages/site/src/console/derive.js";
 
-// /console (docs/CONTROL-PLANE.md §5.5) is the one site surface, with /start, allowed to show
-// fixture data. These static checks pin that boundary and the load-bearing copy.
+// /console answers what the console is; /console/states is its design sheet (docs/CONTROL-PLANE.md
+// §5.5). They are the only surfaces allowed to show fixture data. These static checks pin that
+// boundary, the disclosure beside the data, and the copy a reader relies on.
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SITE_SRC = join(REPO, "packages", "site", "src");
@@ -23,24 +24,47 @@ function walk(dir: string): string[] {
 const sources = walk(SITE_SRC).filter((p) => /\.(tsx?|css)$/.test(p));
 const FIXTURES_IMPORT = /@gaia-skill-heaven\/status\/fixtures|status\/src\/fixtures/;
 
-describe("/console is a labelled fixture prototype", () => {
-  const consoleSrc = read("surfaces/Console.tsx");
-  const consoleParts = walk(join(SITE_SRC, "console"))
-    .filter((p) => p.endsWith(".tsx") || p.endsWith(".ts"))
-    .map((p) => readFileSync(p, "utf8"));
+describe("/console says what the console is before it shows anything", () => {
+  const page = read("surfaces/Console.tsx");
 
-  it("selects harness capability dynamically and renders the shared fixture semantic view", () => {
-    expect(consoleSrc).toContain("HARNESS_PATHS.filter((item) => item.id !== 'other')");
-    expect(consoleSrc).toContain("buildConsoleView(example, selectedHarness)");
-    expect(consoleSrc).toContain("renderConsoleText(semanticView)");
-    expect(consoleSrc).toContain("semanticView.projection.surfaces");
+  it("starts with the answer: it is optional", () => {
+    expect(page).toContain("<h1>You don’t need the console</h1>");
+    expect(page).toContain("Skill Heaven works the same without it.");
+  });
+
+  it("labels its one example, and draws it from the shared model for the harness in hand", () => {
+    expect(page).toMatch(/<figcaption><b>Example\.<\/b> An invented session, drawn by the code the console uses\. Not yours\.<\/figcaption>/);
+    expect(page).toContain("consoleFixtures(h.console.observes).working!.state");
+    expect(page).toContain("renderConsoleText(buildConsoleView(session, h))");
+    expect(page).toContain('role="region" tabIndex={0}');
     for (const harness of HARNESS_PATHS.filter((item) => item.id !== "other")) {
       const fixture = consoleFixtures(harness.console.observes).working!;
       const view = buildConsoleView(fixture.state, harness);
       expect(view.harness.id).toBe(harness.id);
       expect(renderConsoleText(view)).toContain(harness.name);
+      expect(page, `${harness.id} has no plain description`).toMatch(new RegExp(`\\b${harness.id}: \\{`));
     }
   });
+
+  it("claims a status line only where the table has one", () => {
+    const lines = HARNESS_PATHS.filter((h) => h.console.surfaces.status.level === "native").map((h) => h.id);
+    expect(lines.sort()).toEqual(["claude", "pi"]);
+    for (const id of ["codex", "grok", "hermes"]) expect(page).toMatch(new RegExp(`${id}: \\{[^}]*There is no status line here\\.`));
+  });
+
+  it("does not hide what is unfinished", () => {
+    expect(page).toMatch(/A preview, built on an early part of Claude Code that can still change/);
+    expect(page).toMatch(/How it looks in the desktop app hasn’t been checked/);
+    expect(page).toMatch(/Does it show an Ultra plan while it runs\?" answer="Not yet\."/);
+    expect(page).toContain("issues/308");
+  });
+});
+
+describe("/console/states is a labelled fixture prototype", () => {
+  const consoleSrc = read("surfaces/ConsoleStates.tsx");
+  const consoleParts = walk(join(SITE_SRC, "console"))
+    .filter((p) => p.endsWith(".tsx") || p.endsWith(".ts"))
+    .map((p) => readFileSync(p, "utf8"));
 
   it("imports fixtures only from the status package's fixtures entry", () => {
     const imports = [...consoleSrc.matchAll(/from\s+['"]([^'"]*fixtures[^'"]*)['"]/g)].map((m) => m[1]);
@@ -53,17 +77,19 @@ describe("/console is a labelled fixture prototype", () => {
 
   it("carries the permanent FIXTURE banner and no way to dismiss it", () => {
     expect(consoleSrc).toContain(
-      "FIXTURE — design states, not your session. Every value on this page is example data rendered by the real status model.",
+      "FIXTURE — design states, not your session. The sessions on this page are invented and drawn by the real status model; harness names, versions and support are recorded.",
     );
     expect(consoleSrc).toMatch(/className="cx-banner"/);
     const banner = consoleSrc.slice(consoleSrc.indexOf('className="cx-banner"'), consoleSrc.indexOf("</header>"));
     expect(banner).not.toMatch(/<button|onClick|localStorage|sessionStorage/);
   });
 
-  it("states today's Ultra truth: no campaign reported until a goal starts one", () => {
+  it("states today's Ultra truth: the campaign is real, the console does not read it yet", () => {
     expect(consoleSrc).toContain("Skill Ultra · no campaign reported.");
     expect(consoleSrc).toContain("approved once by you");
-    expect(consoleSrc).toContain("The founder's supervised run (#126) is still to come.");
+    expect(consoleSrc).toContain("The console does not read a campaign's status yet (#308).");
+    // #126 closed on 2026-12-03 with a partial founder pass: nothing may still call it unbuilt or to come
+    for (const text of [consoleSrc, ...consoleParts]) expect(text).not.toMatch(/still to come|controller not built|not built yet/);
   });
 
   it("uses real tablist semantics", () => {
@@ -78,19 +104,15 @@ describe("/console is a labelled fixture prototype", () => {
   });
 
   it("never prints the deferred host, an npx route or banned vocabulary", () => {
-    const all = [consoleSrc, ...consoleParts, read("surfaces/console.css")].join("\n");
+    const all = [consoleSrc, ...consoleParts, read("surfaces/console-states.css"), read("surfaces/Console.tsx")].join("\n");
     expect(all).not.toContain("skill-heaven.dev");
     expect(all).not.toMatch(/\bnpx\b/);
     expect(all).not.toMatch(/\b(slots?|budget|auto-summon|autonomous|armed|trust score)\b/i);
     expect(all).not.toMatch(/standing authorization/i);
   });
 
-  it("adds its root to the token-collision block", () => {
-    expect(read("styles/system.css")).toMatch(/\.hx,[^{]*\.cx[^{]*\{/);
-  });
-
   it("keeps Arbor green out of the page and Hell out of red", () => {
-    const css = read("surfaces/console.css");
+    const css = read("surfaces/console-states.css") + read("surfaces/console.css");
     expect(css.toLowerCase()).not.toContain(ROLE_COLORS.arbor.hex);
     expect(ROLE_COLORS.hell.hex.toLowerCase()).not.toBe(ROLE_COLORS.stop.hex.toLowerCase());
   });
@@ -105,22 +127,13 @@ describe("/console is a labelled fixture prototype", () => {
 });
 
 describe("fixture data stays off every other surface", () => {
-  it("only Start.tsx and Console.tsx import the status fixtures", () => {
-    const allowed = new Set(["surfaces/Start.tsx", "surfaces/Console.tsx"]);
+  it("only the two console pages import the status fixtures", () => {
+    const allowed = new Set(["surfaces/Console.tsx", "surfaces/ConsoleStates.tsx"]);
     const offenders = sources
       .map((p) => relative(SITE_SRC, p).split("\\").join("/"))
       .filter((rel) => !allowed.has(rel))
       .filter((rel) => FIXTURES_IMPORT.test(read(rel)));
     expect(offenders).toEqual([]);
-  });
-
-  it("no surface other than Start and Console imports the fixtures (Landing, Hero, Live, variations)", () => {
-    for (const rel of ["surfaces/Landing.tsx", "surfaces/Hero.tsx", "surfaces/Live.tsx", "surfaces/SlashReel.tsx"]) {
-      expect(read(rel), rel).not.toMatch(FIXTURES_IMPORT);
-    }
-    for (const p of sources.filter((s) => s.includes(`${join(SITE_SRC, "variations")}`))) {
-      expect(readFileSync(p, "utf8"), p).not.toMatch(FIXTURES_IMPORT);
-    }
   });
 
   it("the console's own parts receive fixtures as props and never import them", () => {
