@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigationType } from 'react-router-dom'
 import mark from '../assets/brand/skill-heaven-mark.webp'
 import { HOUSES, SITE } from '../product'
 import { useSaid } from './announce'
-import { HOME, leave, whereLeft, type Way } from './arrival'
+import { HOME, leave, putBack, spotOf, whereLeft, type Way } from './arrival'
 import { CURRENT } from './current'
 import { BAR, MENU, PAGES, place, type PageId } from './nav'
 import { Out } from './parts'
@@ -47,33 +47,25 @@ export function Shell({ page, title, children }: { page?: PageId; title: string;
     }
   }, [title])
 
-  // The frame looks after the position itself. The browser moves the scroll before the page
-  // that is being left is gone, and so would write down the wrong place for the way forward.
-  useLayoutEffect(() => {
-    history.scrollRestoration = 'manual'
-    return () => {
-      history.scrollRestoration = 'auto'
-    }
-  }, [])
-
-  // Arriving: where it was left, at the place that was asked for, or at the top. An address typed
-  // into the bar has no history entry of its own (its key is always "default"), so its `at` goes first.
-  // A position is kept under a key or a page name, never under a choice somebody made.
-  const typed = here.key === 'default'
-  const spot = typed ? here.pathname : here.key
+  // Arriving: as it was left, at the place the address names, or at the top.
   const arrival = `${here.key} ${here.pathname}${here.search}`
-  const now = useRef<{ arrival: string; spot: string } | null>(null)
+  const now = useRef<{ arrival: string; spot: string; put(): void } | null>(null)
   useLayoutEffect(() => {
     if (now.current?.arrival === arrival) return
     if (now.current) leave(now.current.spot)
-    now.current = { arrival, spot }
-    const back = by === 'POP' && !(at && typed) ? whereLeft(spot) : undefined
-    if (back === undefined && at && goTo(at)) return
-    if (back === undefined && keep) return
-    window.scrollTo({ top: back ?? 0, behavior: 'instant' })
-    // the first page of a visit keeps the browser's own focus; every later one hands it over
-    if (!opened && (by !== 'POP' || back !== undefined)) main.current?.focus({ preventScroll: true })
-  }, [arrival, at, by, keep, opened, spot, typed])
+    const spot = spotOf(here.key)
+    const back = by === 'POP' ? whereLeft(spot) : undefined
+    const put = () => {
+      if (back) putBack(back)
+      else if (!(at && goTo(at)) && !keep) window.scrollTo({ top: 0, behavior: 'instant' })
+    }
+    now.current = { arrival, spot, put }
+    put()
+    // The first page of a visit keeps the browser's own focus; every later one hands it over.
+    if (by === 'POP' ? back : !(at || keep || opened)) main.current?.focus({ preventScroll: true })
+  }, [arrival, at, by, here.key, keep, opened])
+  // The front page goes to its own top as it leaves, which is after the layout and before this.
+  useEffect(() => now.current?.put(), [])
   useLayoutEffect(() => {
     const away = () => {
       if (now.current) leave(now.current.spot)

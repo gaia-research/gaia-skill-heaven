@@ -1,10 +1,9 @@
-import React, { type ReactNode } from 'react'
+import React, { useLayoutEffect, type ReactNode } from 'react'
 import ReactDOM from 'react-dom/client'
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { Arrive, page } from './components/Arrive'
 import { Cover } from './front/Cover'
-import type { Way } from './site/arrival'
-import './site/arrival'
+import { leave, putBack, spotOf, whereLeft, type Way } from './site/arrival'
 import { forward } from './site/forward'
 import './styles/system.css'
 
@@ -55,6 +54,30 @@ const Room = ({ children }: { children: ReactNode }) => (
   </Arrive>
 )
 
+/**
+ * Keeps the place on the front page, which looks after everything else itself. It opens at its
+ * own top, after this; only for whoever asked for less motion does it stay where it is put.
+ * It stands before the routes, so the place is written down while the page is still there.
+ */
+function FrontPlace() {
+  const { key, pathname, search } = useLocation()
+  const by = useNavigationType()
+  const front = pathname === '/'
+  useLayoutEffect(() => {
+    if (!front) return undefined
+    const spot = spotOf(key)
+    const back = by === 'POP' ? whereLeft(spot) : undefined
+    if (back) putBack(back)
+    const away = () => leave(spot)
+    window.addEventListener('pagehide', away)
+    return () => {
+      window.removeEventListener('pagehide', away)
+      away()
+    }
+  }, [by, front, key, search])
+  return null
+}
+
 function Moved() {
   const { pathname, search } = useLocation()
   const way: Way = { opened: useNavigationType() === 'POP' }
@@ -64,6 +87,7 @@ function Moved() {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <HashRouter>
+      <FrontPlace />
       <Routes>
         <Route path="/" element={<Cover />} />
         <Route path="/landing" element={<Room><Landing /></Room>} />
