@@ -24,7 +24,7 @@
 .sx .modes__sky.is-cut { animation: modes-cut 0.34s cubic-bezier(0.6, 0, 0.2, 1) both; }
 @keyframes modes-cut { from { clip-path: polygon(0 0, -12% 0, -26% 100%, 0 100%); } to { clip-path: polygon(0 0, 126% 0, 112% 100%, 0 100%); } }
 .sx .modes__word { position: absolute; right: 2.5%; top: 0; font-family: var(--sh-display); font-size: clamp(180px, 25vw, 400px); line-height: 1.1; text-transform: uppercase; white-space: nowrap; color: var(--ink); opacity: 0.34; }
-.sx .modes__sky[data-world='heaven'] .modes__word { font-size: clamp(130px, 18.4vw, 300px); top: 3%; }
+.sx .modes__sky[data-world='heaven'] .modes__word { font-size: clamp(130px, 17.3vw, 282px); top: 3%; }
 .sx .modes__sky[data-world='ultra'] .modes__word { font-size: clamp(150px, 21.6vw, 350px); }
 .sx .modes__sky[data-world='hell'] .modes__word { opacity: 0.9; color: #1d1a18; }
 .sx .modes__sky[data-world='ultra'] .modes__word { opacity: 0.38; }
@@ -34,7 +34,7 @@
 .sx .modes__sky .her--hell { width: 46%; right: 3%; top: -12%; filter: invert(1); }
 .sx .modes__sky .her--ultra { width: 52%; right: 0; top: -17%; }
 /* the figure sinks into the ground the sword lies on */
-.sx .modes__sky::after { content: ''; position: absolute; inset: auto 0 -2px; height: 46%; background: linear-gradient(to top, var(--ground) 34%, transparent); }
+.sx .modes__sky::after { content: ''; position: absolute; inset: auto 0 -2px; height: 46%; background: linear-gradient(to top, var(--ground) 40%, transparent); }
 
 .sx .modes__say { align-self: center; width: min(47%, 560px); padding: 34px 0 26px clamp(20px, 3vw, 46px); display: grid; gap: 17px; }
 .sx .modes__lead { font-size: clamp(19.5px, 1.65vw, 24px); line-height: 1.38; }

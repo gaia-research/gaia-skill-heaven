@@ -13,3 +13,9 @@
 .sx .con__key { padding: 12px 18px 14px; border-top: 1px solid var(--hair); font-size: 15px; line-height: 1.5; color: var(--ink-2); }
 .sx .con__all { margin-top: 26px !important; }
 @media (max-width: 900px) { .sx .con { grid-template-columns: minmax(0, 1fr); } }
+/* a status line is one line, on a phone too */
+@media (max-width: 480px) {
+  .sx .con__shot pre { padding-inline: 14px; font-size: 12px; }
+  .sx .con__line { padding-inline: 14px; }
+  .sx .con__line > span { font-size: 12px !important; }
+}

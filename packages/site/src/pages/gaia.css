@@ -20,8 +20,8 @@
 .sx .rooms__soon { font-size: 15px; color: var(--ink-2); }
 
 @media (max-width: 900px) {
-  .sx .gaia { display: block; min-height: 0; padding-top: min(92vw, 50svh); }
+  .sx .gaia { display: block; min-height: 0; padding-top: min(104vw, 56svh); }
   .sx .gaia__say { gap: 16px; }
-  .sx .gaia__her { right: 50%; translate: 50% 0; top: -8px; width: min(98vw, 560px); -webkit-mask-image: linear-gradient(#000 38%, transparent 64%); mask-image: linear-gradient(#000 38%, transparent 64%); }
+  .sx .gaia__her { right: 50%; translate: 50% 0; top: -8px; width: min(98vw, 560px); -webkit-mask-image: linear-gradient(#000 58%, transparent 76%); mask-image: linear-gradient(#000 58%, transparent 76%); }
   .sx .rooms { grid-template-columns: minmax(0, 1fr); margin-top: 52px; gap: 48px; }
 }

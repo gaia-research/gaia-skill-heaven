@@ -12,6 +12,7 @@
 .sx .open dl { margin-top: clamp(18px, 2vw, 28px); border-top: 1px solid var(--hair); }
 .sx .open dl > div { padding: 19px 0 24px; border-bottom: 1px solid var(--hair); }
 .sx .open [data-of='unproven'] dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(28px, 3.4vw, 56px); }
+.sx .open [data-of='unproven'] dl > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .sx .open dt { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 18.5px; line-height: 1.35; }
 .sx .open [data-of='unproven'] dt::before { content: '…'; color: var(--open); }
 .sx .open dd { margin-top: 6px !important; color: var(--ink-2); font-size: 16px; line-height: 1.52; }

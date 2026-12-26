@@ -151,7 +151,7 @@ html:has(.sx) { background: #1b1a1c; scrollbar-color: #4b484c #1b1a1c; }
 .sx-more summary:hover :is(.sx-more__ask, .sx-under) { color: var(--accent); }
 .sx [open] > summary .sx-under { rotate: 180deg; }
 .sx-more[open] .sx-more__answer { color: var(--ink); }
-.sx-more__body { display: grid; gap: 14px; justify-items: start; margin-left: var(--axis); padding: 0 48px 30px 0; }
+.sx-more__body { display: grid; gap: 14px; justify-items: start; margin-left: var(--axis); padding: 12px 48px 30px 0; }
 .sx-more__body > p { max-width: 38em; color: var(--ink-2); }
 .sx-more__body > :is(.sx-cmd, ol, pre, table, dl) { width: 100%; }
 
