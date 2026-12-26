@@ -115,7 +115,7 @@ export default function Tested() {
           </More>
           <More group="tested" ask="What about the token figures?" answer="They’re history. Don’t plan around them.">
             <p>
-              The front page shows a clean start at {n(DOSES.productFloor)} tokens, {DOSES.deltaVsNative} against an ordinary one. That was
+              A clean start came to {n(DOSES.productFloor)} tokens, {DOSES.deltaVsNative} against an ordinary one. That was
               measured <Exact is={`${EXAMPLE.name} ${DOSES.measuredOn.claude}`}>once</Exact>, on {day(DOSES.measuredOn.date)}, before the summon server
               was part of a clean start. What you’d start with today hasn’t been measured again.
             </p>

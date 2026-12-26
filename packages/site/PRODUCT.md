@@ -326,9 +326,9 @@ said 0.1.14 while 0.1.16 shipped.
 - Posture token figures, **historical**: 2026-07-24, before the bundled summon MCP was admitted to the product floor (#143). The shipped floor adds that
   one server and is not re-priced. The benchmark floor (19,661), the product floor (20,176)
   and the +515 between them have ledger records. **The native figure (28,379) and the −28.9%
-  that rests on it have none** (gaia-research claim index, C3). The front page still shows
-  them, marked historical; `/tested` says which figure has no record; no other page prints
-  one.
+  that rests on it have none** (gaia-research claim index, C3). The front page shows
+  them, marked historical, until #451 takes them off (founder, 2026-12-26); one closed row on
+  `/tested` says which figure has no record; no other page prints one.
 - The full check of a clean install (`docs/RELEASE-ACCEPTANCE.md`, `src/data/receipt.json`),
   live sessions included. It is a claim about the tool, not the research.
 - Heaven in live sessions (`docs/evidence/two-directions-2026-12-26/`): a vague request got

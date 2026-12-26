@@ -545,7 +545,8 @@ Canon that is not negotiable:
 - No fabricated logos, pricing, testimonials, or counts. `19,661` and `20,176` tokens
   (and `+515` between them) have ledger records. `28,379`, and the `−28.9%` that rests on
   it, have **none** (gaia-research claim index, C3): the front page shows them as
-  historical, no other page prints them, and `/tested` says so. The entropy curve and
+  historical until #451 takes them off, and one closed row on `/tested` says what they rest on.
+  No other page prints them. The entropy curve and
   the Heaven/Hell stamps are **not built** — never rendered as results.
 - **Two statuses, never conflated.** Skill Heaven the *tool* is **LIVE**: it
   installs, and `/tested` says what was checked. The *research* is **PROVISIONAL** where
