@@ -1,0 +1,25 @@
+/* Commands: what you type on the left, what it does on the right. */
+.sx-head:has(+ .type) { grid-template-columns: 1fr auto; align-items: end; }
+.type { margin-top: clamp(20px, 2.4vw, 34px); border-top: 1px solid var(--hair); }
+.type > div { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: clamp(20px, 3vw, 48px); align-items: center; border-bottom: 1px solid var(--hair); }
+.type p { padding: 13px 0; color: var(--ink-2); }
+.type p a { white-space: nowrap; }
+.type .sx-cmd { border: 0; background: none; }
+.type .sx-cmd code { align-items: center; min-height: 62px; padding: 8px 12px 8px 0; font-size: 16px; }
+.type .sx-cmd button { min-width: 44px; padding: 0; border: 0; color: var(--ink-2); }
+.type .sx-cmd button > span:not(.sr-only) { display: none; }
+.type > div:hover .sx-cmd button { color: var(--ink); }
+.type > div .sx-cmd button:hover { color: var(--ground); }
+
+.sx .files { display: grid; width: 100%; border-top: 1px solid var(--hair); }
+.files > div { padding: 13px 0 14px; border-bottom: 1px solid var(--hair); }
+.files dt { font-variation-settings: 'wdth' 102, 'wght' 620; }
+.files dd { color: var(--ink-2); overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .sx-head:has(+ .type) { grid-template-columns: minmax(0, 1fr); }
+  .type > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .type .sx-cmd { flex-direction: row; }
+  .type .sx-cmd code { min-height: 0; padding: 14px 8px 2px 0; font-size: 15px; }
+  .type p { padding: 2px 0 15px 21px; }
+}

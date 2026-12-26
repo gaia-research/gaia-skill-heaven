@@ -1,40 +1,45 @@
-import React from 'react'
+import React, { type ReactNode } from 'react'
 import ReactDOM from 'react-dom/client'
-import { HashRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Arrive, page } from './components/Arrive'
 import { Cover } from './front/Cover'
-import Instrument from './surfaces/Hero'
-import Live from './surfaces/Live'
-import Start from './surfaces/Start'
-import Console from './surfaces/Console'
+import { forward } from './site/forward'
 import './styles/system.css'
 
 // HashRouter so the site works on any static host with no server rewrites.
 //
-// Production surfaces:
-//   "/"            the front page: one fall through the seven readings, live.
-//                  The previous poster (Hero A · Reredos, the gold reference)
-//                  stays whole behind `?cover=gold`; see front/Cover.tsx.
-//   "/landing"     the document.
-//   "/instrument"  the static "instrument" sampler — operate the one line to
-//                  decide which surface to pick; no scrollytelling.
-//   "/live"        the production update: what shipped, the clean-install
-//                  receipt, and what stays provisional.
-//   "/start"       install & onboarding: pick your harness, get its exact path.
-//   "/console"     the inspectable prototype of every status/Lens/receipt
-//                  projection, rendered from FIXTURE data and labelled so.
-// The old /hero-a, /hero-b variation review routes and the prototype Switcher
-// are gone.
-
-// The document carries the live figure's runtime, so it is fetched when it is
-// opened and never by a visit that stays on the front page.
+//   "/"          the front page: one fall through the seven readings, live. The
+//                previous poster (Hero A · Reredos, the gold reference) stays
+//                whole behind `?cover=gold`; see front/Cover.tsx.
+//   "/how"       one summon, start to finish, and the doubts a reader has.
+//   "/modes"     the four modes and the one line, with what really comes back.
+//   "/start"     install: pick your agent, get its steps.
+//   "/commands"  what to type, settings, files, updating, removing.
+//   "/tested"    what was checked, on what, and what nobody has shown.
+//   "/console"   the optional console; "/console/states" is its design sheet.
+//   "/gaia"      Lucy, and the doors to the rest of the Gaia world.
+//
+// "/landing", "/live" and "/instrument" were pages once. They lead to the page
+// that answers the same question now (site/forward.ts), and the front page still
+// opens the first of them by name.
+//
+// Every page behind the front page is its own file, fetched when it is opened.
 const Landing = page(() => import('./surfaces/Landing'))
+const How = page(() => import('./pages/How'))
+const Modes = page(() => import('./pages/Modes'))
+const Start = page(() => import('./surfaces/Start'))
+const Commands = page(() => import('./pages/Commands'))
+const Tested = page(() => import('./pages/Tested'))
+const Console = page(() => import('./surfaces/Console'))
+const ConsoleStates = page(() => import('./surfaces/ConsoleStates'))
+const Gaia = page(() => import('./pages/Gaia'))
+const NoMatch = page(() => import('./pages/NoMatch'))
 // Review builds only (VITE_PREVIEW=1): a strip that swaps the front pages and reads this device.
 const Review = import.meta.env.VITE_PREVIEW ? React.lazy(() => import('./review/Review')) : null
 
-// Redirect bare paths (e.g. /landing -> /#/landing, /live -> /#/live)
+// Redirect bare paths (e.g. /start -> /#/start, /live -> /#/live)
 // so direct URLs, bookmarks, and dev server refreshes land on the intended surface.
-const barePathMatch = window.location.pathname.match(/^(.*)\/(landing|instrument|live|start|console)\/?$/)
+const barePathMatch = window.location.pathname.match(/^(.*)\/(landing|instrument|live|start|console|how|modes|commands|tested|gaia)\/?$/)
 if (barePathMatch) {
   const [, base, route] = barePathMatch
   const targetBase = base ? `${base}/` : '/'
@@ -42,26 +47,34 @@ if (barePathMatch) {
   window.history.replaceState(null, '', target)
 }
 
+const Room = ({ children }: { children: ReactNode }) => (
+  <Arrive>
+    <React.Suspense fallback={<div style={{ minHeight: '100vh', background: '#1b1a1c' }} />}>{children}</React.Suspense>
+  </Arrive>
+)
+
+function Moved() {
+  const { pathname, search } = useLocation()
+  return <Navigate to={forward(pathname, new URLSearchParams(search))} replace />
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <HashRouter>
       <Routes>
         <Route path="/" element={<Cover />} />
-        <Route
-          path="/landing"
-          element={
-            <Arrive>
-              <React.Suspense fallback={<div style={{ minHeight: '100vh', background: '#1b1a1c' }} />}>
-                <Landing />
-              </React.Suspense>
-            </Arrive>
-          }
-        />
-        <Route path="/instrument" element={<Instrument />} />
-        <Route path="/live" element={<Live />} />
-        <Route path="/start" element={<Start />} />
-        <Route path="/console" element={<Console />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/landing" element={<Room><Landing /></Room>} />
+        <Route path="/live" element={<Moved />} />
+        <Route path="/instrument" element={<Moved />} />
+        <Route path="/how" element={<Room><How /></Room>} />
+        <Route path="/modes" element={<Room><Modes /></Room>} />
+        <Route path="/start" element={<Room><Start /></Room>} />
+        <Route path="/commands" element={<Room><Commands /></Room>} />
+        <Route path="/tested" element={<Room><Tested /></Room>} />
+        <Route path="/console" element={<Room><Console /></Room>} />
+        <Route path="/console/states" element={<Room><ConsoleStates /></Room>} />
+        <Route path="/gaia" element={<Room><Gaia /></Room>} />
+        <Route path="*" element={<Room><NoMatch /></Room>} />
       </Routes>
       {Review && <React.Suspense fallback={null}><Review /></React.Suspense>}
     </HashRouter>

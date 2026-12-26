@@ -1,0 +1,34 @@
+/* The one line, as on the front page: EntropyLine draws it, this gives it the same measures here
+   (front/front.css, "line"). The rung names come from the window it lies in. */
+.sx .line { position: relative; }
+.sx .line__box { position: relative; height: 64px; margin-left: 18px; container-type: inline-size; }
+.sx .line__sword { position: absolute; inset: -4px 0 4px; pointer-events: none; }
+.sx .line__sword img { position: absolute; max-width: none; opacity: 0; }
+.sx [data-world='zero'] .line__sword [data-in~='zero'],
+.sx [data-world='heaven'] .line__sword [data-in~='heaven'],
+.sx [data-world='hell'] .line__sword [data-in~='hell'],
+.sx [data-world='ultra'] .line__sword [data-in~='ultra'] { opacity: 1; }
+.sx .line__blade { left: 0; top: 12px; width: 100%; height: 38px; }
+.sx .line__hilt { left: -96px; top: -6px; width: 126px; height: 76px; }
+.sx .line__lacquer { left: 0; top: 13px; width: calc(100% + 34px); height: 39px; }
+.sx .line__mouth { left: -6px; top: 12.7px; width: 66px; height: 38px; }
+.sx .line__sheath {
+  position: absolute; inset: 0; transform-origin: 45% 0;
+  --lean: atan2(-25.2px * var(--drawn), 100cqw);
+  transform: skewY(var(--lean)) translateX(calc(var(--drawn) * 100%)) skewY(var(--lean));
+  transition: transform 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sx .line__steel, .sx .line__glint { display: none; }
+.sx .line__rungs { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, 1fr); }
+.sx .line__rung { position: relative; display: flex; align-items: flex-end; justify-content: center; padding: 0; border: 0; background: none; cursor: pointer; }
+.sx .line__name { transform: translateY(8px); font-family: var(--sh-mono); font-variation-settings: normal; font-size: 13.5px; color: var(--ink-2); }
+.sx .line__rung:hover .line__name { color: var(--ink); }
+.sx .line__rung.is-on .line__name { color: var(--ink); font-weight: 500; }
+.sx .line__rung.is-on .line__name::before { content: ''; position: absolute; left: 50%; top: -3.5px; width: 5px; height: 5px; margin-left: -2.5px; rotate: 45deg; background: var(--accent); }
+.sx .line__rung:focus-visible { outline-offset: -6px; }
+.sx .line__note { display: none; }
+@media (max-width: 640px) {
+  .sx .line__box { margin-left: 4px; }
+  .sx .line__hilt { left: -28px; width: 58px; }
+  .sx .line__name { font-size: 12.5px; }
+}

@@ -1,0 +1,243 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  AGENT_PLUGIN_INSTALL,
+  DEFAULT_PLAN_PATHS,
+  LAUNCHER_INSTALL,
+  planProfile,
+  profileInstallerCommand,
+  type HarnessPath,
+  type PlanOp,
+  type ProfileId,
+  type RenderedStep,
+} from '@gaia-skill-heaven/status'
+import runs from '../data/runs.json'
+import { INSTALL, SITE, type Platform } from '../product'
+import { EXAMPLE, spell, useHarness } from '../site/harness'
+import { Spelled } from '../site/HarnessPick'
+import { PAGES, place } from '../site/nav'
+import { Cmd, More, Out, Switch } from '../site/parts'
+import { Shell } from '../site/Shell'
+import './commands.css'
+
+const SYSTEMS = [['posix', 'macOS, Linux'], ['windows', 'Windows']] as const
+const SIGIL: Record<Platform, string> = { posix: '$', windows: '>' }
+const UNINSTALL: Record<Platform, string> = {
+  posix: AGENT_PLUGIN_INSTALL.uninstall,
+  windows: '& "$env:LOCALAPPDATA\\gaia-skill-heaven-agent-plugin\\uninstall.ps1"',
+}
+
+const steps = (h: HarnessPath, profile: ProfileId, op: PlanOp): readonly RenderedStep[] => {
+  const plan = planProfile(h, profile, op, DEFAULT_PLAN_PATHS)
+  return plan.kind === 'steps' ? plan.steps : []
+}
+/** Where a harness reads its own variables from, and where the plugin's settings do the job. */
+const BY_VARIABLE = new Set(['codex', 'grok', 'pi', 'hermes'])
+const OWN_SOURCE = new Set(['codex', 'grok', 'pi'])
+
+/** Everything a person types, and everything they ask once they use it. A page to come back to, not one to read. */
+export default function Commands() {
+  const { harness } = useHarness()
+  const h = harness ?? EXAMPLE
+  const isClaude = h.id === EXAMPLE.id
+  const [platform, setPlatform] = useState<Platform>('posix')
+  const system = <Switch<Platform> label="Your system" value={platform} options={SYSTEMS} onPick={setPlatform} />
+  const say = (c: string) => spell(c, harness)
+
+  return (
+    <Shell page="commands" title="Commands">
+      <div className="sx-head">
+        <h1>What to type</h1>
+        <Spelled />
+      </div>
+
+      <div className="type">
+        <Type run={say('/summon')} arg="debug a flaky test">Brings one skill for what you need.</Type>
+        <Type run={say('/summon')} arg={runs.hand.card.id}>Brings exactly that skill.</Type>
+        <Type run={say('/skill-heaven')} arg="low or med" of="heaven">The agent suggests skills. You pick.</Type>
+        <Type run={say('/skill-hell')} arg="high, xhigh or max" of="hell">The agent finds and uses skills itself.</Type>
+        <Type run={say('/skill-ultra')} arg="your goal" of="ultra">
+          One plan for a long job, approved once. Add <code>status</code> to see where it is, <code>stop</code> to end it.
+        </Type>
+        <Type run={say('/skill-zero')} of="zero">Back to nothing automatic.</Type>
+      </div>
+
+      <section id="settings" aria-labelledby="settings-h">
+        <h2 id="settings-h">Settings</h2>
+        <div className="sx-rows">
+          <More group="cmd" id="off" ask="Turn summoning off" answer="One setting refuses every summon, even one you type.">
+            {isClaude && (
+              <>
+                <Cmd run="/plugin configure skill-heaven@gaia-skill-heaven" label="the settings command" />
+                <p>Set <b>Zero cuts</b> to <code>all</code>. It holds until you set it back to <code>temporary</code>.</p>
+              </>
+            )}
+            {BY_VARIABLE.has(h.id) && (
+              <>
+                <Cmd run="export SKILL_HEAVEN_ZERO_CUTS=all" sigil="$" label="the variable that turns summoning off" />
+                <p>Set it in the shell you start {h.name} from. Unset it to go back.</p>
+              </>
+            )}
+            {!isClaude && !BY_VARIABLE.has(h.id) && <p>This hasn’t been tested in {h.bin ? h.name : 'other clients'}. To be sure, remove the plugin.</p>}
+          </More>
+          <More group="cmd" ask="Use your own skills" answer="Point it at a GitHub repository of your own.">
+            {isClaude && (
+              <>
+                <Cmd run="/plugin configure skill-heaven@gaia-skill-heaven" label="the settings command" />
+                <p>Set <b>Skill URL</b> to the address of the repository.</p>
+              </>
+            )}
+            {OWN_SOURCE.has(h.id) && (
+              <>
+                <Cmd run="export SKILL_SOURCE=https://github.com/mattpocock/skills" sigil="$" label="the variable that sets the source" />
+                <p>Put your repository’s address there, in the shell you start {h.name} from.</p>
+              </>
+            )}
+            {!isClaude && !OWN_SOURCE.has(h.id) && <p>{h.bin ? h.name : 'Your client'} can’t do this yet. It always reads from the Gaia Skill Tree.</p>}
+            <p>
+              Any repository with folders that hold a <code>SKILL.md</code> will do. A skill whose author marked it for people
+              only is never picked by the agent: you have to ask for it.
+            </p>
+          </More>
+        </div>
+      </section>
+
+      <section aria-labelledby="care-h">
+        <h2 id="care-h">Looking after it</h2>
+        <div className="sx-rows">
+          <Update h={h} platform={platform} system={system} />
+          <More group="cmd" id="remove" ask="Remove it" answer={isClaude ? 'One line in a terminal.' : 'One command takes back what the installer added.'}>
+            {isClaude ? (
+              <>
+                <Lines of={steps(h, 'core', 'remove')} />
+                <p>If you added the console, take it out as well:</p>
+                <Lines of={steps(h, 'full', 'remove').filter((s) => s.piece === 'console')} />
+                <p>To make {h.name} forget the address it came from:</p>
+                <Cmd run="claude plugin marketplace remove gaia-skill-heaven" sigil="$" label="the marketplace removal" />
+              </>
+            ) : (
+              <>
+                {system}
+                <Cmd run={UNINSTALL[platform]} sigil={SIGIL[platform]} label="the uninstall command" />
+                {steps(h, 'full', 'remove').length > 0 && (
+                  <>
+                    <p>If you added the plugin to {h.name} by hand, take it out by hand first:</p>
+                    <Lines of={steps(h, 'full', 'remove')} />
+                  </>
+                )}
+              </>
+            )}
+            <p>Launchers have an uninstaller of their own:</p>
+            <Cmd run={platform === 'windows' ? `& "${INSTALL.uninstallPs1}"` : LAUNCHER_INSTALL.uninstall} sigil={SIGIL[platform]} label="the launchers’ uninstall command" />
+          </More>
+          <More group="cmd" id="files" ask="Where every file goes" answer="Your system’s temporary folder. Nothing in your project.">
+            <dl className="files">
+              <div>
+                <dt>The skill you summoned</dt>
+                <dd>
+                  A folder named <code>skill-summon-session-…</code> in the temporary folder. Once it hasn’t been used for four hours it is
+                  cleared, the next time Skill Heaven runs. A session you can still resume keeps its files for up to seven days.
+                </dd>
+              </div>
+              <div>
+                <dt>A small cache</dt>
+                <dd><code>skill-summon-payload-cache-v1</code>, next to it. At most 16 MB, so the same skill isn’t downloaded twice.</dd>
+              </div>
+              <div>
+                <dt>The plugin</dt>
+                <dd>{isClaude ? <>In {h.name}’s own plugin folder, until you remove it.</> : <><code>{AGENT_PLUGIN_INSTALL.root}</code>, and {h.bin ? `${h.name}’s` : 'your client’s'} own record of it, until you remove it.</>}</dd>
+              </div>
+              <div>
+                <dt>The launchers, if you added them</dt>
+                <dd><code>$HOME/.local/share/gaia-skill-heaven</code>, with links in <code>$HOME/.local/bin</code>, until you remove them.</dd>
+              </div>
+            </dl>
+          </More>
+        </div>
+      </section>
+
+      <section id="problems" aria-labelledby="problems-h">
+        <h2 id="problems-h">If something’s off</h2>
+        <div className="sx-rows">
+          <More group="cmd" ask="The command isn’t found" answer={<>Use the full name: <code>{say('/summon')}</code></>}>
+            <p>
+              {h.id === 'codex'
+                ? 'Codex doesn’t take a leading slash for these. They start with a dollar sign.'
+                : 'Each agent spells plugin commands its own way. The list above shows the way yours does.'}{' '}
+              A session that was open before you installed won’t know them yet, so start a new one
+              {h.id === 'pi' ? ', or type /reload' : ''}.
+            </p>
+          </More>
+          <More group="cmd" ask="It says “no match”" answer="Nothing was close enough. Say it in other words.">
+            <p>
+              Name the kind of work instead of your project: “write a migration plan” finds more than “the thing we talked
+              about”. An exact name always works.
+            </p>
+            <Link className="sx-link" to={place('how', 'refusal')}>What a refusal looks like</Link>
+          </More>
+          <More group="cmd" ask="It still runs the old version" answer="Update, then start a new session.">
+            <p>Most agents keep their own copy of a plugin and load it when a session starts.</p>
+          </More>
+          {isClaude && (
+            <More group="cmd" ask="The console isn’t found in the marketplace" answer={`${h.name} is reading an older list. Refresh it.`}>
+              <Cmd run="/plugin marketplace update gaia-skill-heaven" label="the refresh command" />
+              <p>Then install the console again.</p>
+            </More>
+          )}
+          <More group="cmd" ask="Something else" answer="Tell us what happened.">
+            <Out href={SITE.issuesUrl}>Report a problem on GitHub</Out>
+          </More>
+        </div>
+      </section>
+    </Shell>
+  )
+}
+
+function Type({ run, arg, of, children }: { run: string; arg?: string; of?: string; children: ReactNode }) {
+  return (
+    <div>
+      <Cmd run={run} arg={arg} label={run} />
+      <p>
+        {children}
+        {of && <> <Link className="sx-link" to={`${PAGES.modes.to}?m=${of}`}>About this mode</Link></>}
+      </p>
+    </div>
+  )
+}
+
+function Update({ h, platform, system }: { h: HarnessPath; platform: Platform; system: ReactNode }) {
+  const [profile, setProfile] = useState<ProfileId>('core')
+  const isClaude = h.id === EXAMPLE.id
+  const which = h.bin && (
+    <Switch<ProfileId> label="What you installed" value={profile} options={[['core', 'Core'], ['full', 'Core + Console']]} onPick={setProfile} />
+  )
+  return (
+    <More group="cmd" id="update" ask="Update it" answer={isClaude ? 'Refresh the list, then the plugin.' : 'Run the install command again.'}>
+      {isClaude ? (
+        <>
+          {which}
+          <Lines of={steps(h, profile, 'update')} />
+        </>
+      ) : (
+        <>
+          <div className="sx-do">{which}{system}</div>
+          <Cmd run={h.bin ? profileInstallerCommand(h.id, profile, platform, true) : AGENT_PLUGIN_INSTALL[platform]} sigil={SIGIL[platform]} label="the update command" />
+          {h.bin
+            ? <p>Pick what you installed: running it with Core takes the console out. If you added the plugin by hand, add it again afterwards.</p>
+            : <p>Your client may keep its own copy. Add the plugin again afterwards.</p>}
+        </>
+      )}
+      <p>Then start a new session.</p>
+    </More>
+  )
+}
+
+/** The table's own steps, once each, in the order it gives them. */
+function Lines({ of }: { of: readonly RenderedStep[] }) {
+  const seen = of.filter((s, i) => of.findIndex((t) => t.run === s.run) === i)
+  return (
+    <div className="sx-cmds">
+      {seen.map((s, i) => <Cmd key={s.run} run={s.run} sigil={s.where === 'harness' ? '›' : '$'} label={`step ${i + 1}`} />)}
+    </div>
+  )
+}

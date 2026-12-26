@@ -1,0 +1,7 @@
+.sx .lost { overflow-wrap: anywhere; color: var(--ink); }
+.found { margin-top: clamp(24px, 3vw, 42px); border-top: 1px solid var(--hair); }
+.found a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2px clamp(20px, 3vw, 48px); align-items: baseline; padding: 17px 0 18px; border-bottom: 1px solid var(--hair); }
+.found b { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 18.5px; }
+.found span { color: var(--ink-2); }
+.found a:hover b { color: var(--accent); }
+@media (max-width: 900px) { .found a { grid-template-columns: minmax(0, 1fr); } }
