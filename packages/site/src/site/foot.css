@@ -1,0 +1,23 @@
+/* The foot of every page: what there is, a band of split light, and the name of the house over the name of the other one. */
+.sx .sx-foot { position: relative; margin-top: var(--apart); border-top: 1px solid var(--hair); background: var(--rise); overflow: clip; }
+.sx .foot__cols, .sx .foot__bar { max-width: var(--wide); margin-inline: auto; padding-inline: var(--gutter); }
+.sx .foot__cols { display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr)); gap: 36px clamp(20px, 2.6vw, 40px); padding-block: clamp(40px, 4.4vw, 64px) clamp(34px, 3.8vw, 54px); }
+.sx .foot__brand a { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-variation-settings: 'wdth' 112, 'wght' 740; font-size: 17px; letter-spacing: -0.01em; }
+.sx .foot__brand img { width: 44px; height: 44px; object-fit: contain; }
+.sx .foot__brand p { margin-top: 12px; max-width: 21em; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+.sx .sx-foot h2 { margin-bottom: 8px; font-variation-settings: 'wdth' 104, 'wght' 640; font-size: 15px; line-height: 1.4; letter-spacing: 0; }
+.sx .sx-foot li a { display: inline-flex; align-items: center; min-height: 34px; font-size: 15px; color: var(--ink-2); }
+.sx .sx-foot a:hover { color: var(--accent); }
+.sx .foot__band { display: block; height: 3px; background: var(--split); }
+.sx .foot__word { position: relative; isolation: isolate; max-width: calc(var(--wide) * 1.24); margin-inline: auto; padding: clamp(18px, 2.6vw, 38px) var(--gutter) 0; }
+.sx .foot__word svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sx .foot__word text { font-family: var(--sh-display); font-size: 206px; font-variation-settings: normal; }
+.sx .foot__name { fill: var(--ink); }
+.sx .foot__ghost { fill: none; stroke: var(--ink-2); stroke-width: 1.4; opacity: 0.75; vector-effect: non-scaling-stroke; }
+.sx .foot__word .loose { --fall: clamp(22px, 7vw, 130px); z-index: 1; }
+.sx .foot__bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; padding-block: 16px 22px; border-top: 1px solid var(--hair); font-family: var(--sh-mono); font-variation-settings: normal; font-size: 13.5px; color: var(--ink-2); }
+@media (max-width: 900px) {
+  .sx .foot__cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+  .sx .foot__brand { grid-column: 1 / -1; }
+  .sx .foot__word { padding-inline: 14px; }
+}

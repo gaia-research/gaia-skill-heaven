@@ -1,0 +1,106 @@
+/* Four modes: the whole page stands in the world of the mode. Four panes to choose from, what the mode does,
+   her in it, and the line it lies on. */
+.sx .modes .sx-scene__in { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(16px, 1.7vw, 24px); padding-block: calc(var(--bar) + clamp(10px, 1.8vw, 28px)) calc(var(--fall) + 20px); }
+/* the line and what is said about it lie on plain ground, at every height of the window */
+.sx .modes .sx-scene__room::before { --up: calc(var(--fall) + 150px); content: ''; position: absolute; z-index: 1; inset: auto 0 0; height: calc(var(--up) + 170px); background: linear-gradient(to top, var(--ground) var(--up), transparent); }
+.sx .modes__head { display: grid; gap: 10px; }
+.sx .modes__head h1 { max-width: none; font-size: clamp(31px, 3.5vw, 52px); }
+.sx .modes__head p { max-width: min(41em, 51vw); font-size: 16.5px; line-height: 1.5; color: var(--ink-2); }
+
+/* each pane is a piece of the world behind it; the one in hand takes the light, and points at what it says */
+.sx .modes__tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(6px, 0.7vw, 11px); max-width: min(56vw, 860px); }
+.sx .modes__tabs button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 2px; min-height: 82px; padding: 15px 12px 13px 19px; border: 0; background: none; color: var(--ink-2); text-align: left; cursor: pointer; }
+.sx .modes__tabs b { font-variation-settings: 'wdth' 104, 'wght' 650; font-size: clamp(15px, 1.2vw, 18px); line-height: 1.25; letter-spacing: -0.006em; }
+.sx .modes__tabs button > span { font-size: 14.5px; line-height: 1.4; }
+.sx .modes__tabs .light { position: absolute; right: 14px; bottom: 15px; width: 48px; height: 16px; opacity: 0.45; }
+.sx .modes__tabs :is(button:hover, [aria-selected='true']) { color: var(--ink); }
+.sx .modes__tabs :is(button:hover, [aria-selected='true']) .light { opacity: 1; }
+.sx .modes__tabs [aria-selected='true'] > span { color: var(--ink-2); }
+.sx .modes__tabs [aria-selected='true']::after { inset: 2.5px; }
+.sx .modes__tabs button:focus-visible { outline-offset: 3px; }
+
+.sx .modes__say { width: min(46%, 560px); display: grid; gap: 15px; }
+.sx .modes__lead { font-size: clamp(19px, 1.6vw, 23.5px); line-height: 1.38; }
+.sx .modes__say > p:not(.modes__lead) { font-size: 16px; line-height: 1.5; color: var(--ink-2); }
+.sx .modes__say b { color: var(--ink); }
+.sx .modes__line { margin-top: 4px; }
+.sx .modes__read { margin-top: 20px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6px clamp(28px, 4vw, 64px); font-size: 15.5px; line-height: 1.5; color: var(--ink-2); }
+.sx .modes__read p + p { font-size: 15px; }
+.sx .modes__read p b { margin-right: 8px; font-family: var(--sh-mono); font-variation-settings: normal; font-weight: 500; color: var(--accent); }
+
+/* what really came back */
+.sx .modes__run { display: grid; grid-template-columns: minmax(0, 4.4fr) minmax(0, 7.6fr); gap: 20px var(--gap); align-items: start; scroll-margin-top: calc(var(--bar) + 28px); }
+.sx .modes__note { position: sticky; top: calc(var(--bar) + 28px); display: grid; gap: 12px; justify-items: start; }
+.sx .modes__note .sx-title { grid-template-columns: minmax(0, 1fr); margin-bottom: 2px; }
+.sx .modes__note p { max-width: 28em; }
+.sx .modes__talk { display: grid; grid-template-columns: clamp(48px, 7vw, 104px) minmax(0, 1fr); gap: clamp(12px, 1.6vw, 26px); }
+.sx .modes__talk .beam { width: 100%; height: 100%; overflow: visible; }
+.sx .modes__talk .beam path { vector-effect: non-scaling-stroke; }
+.sx .modes__turns { padding: 14px 30px 16px 32px; }
+.sx .modes__turns > div { display: grid; grid-template-columns: 8.6em minmax(0, 1fr); gap: 4px 20px; padding: 15px 0 16px; }
+.sx .modes__turns > div + div { border-top: 1px solid var(--hair); }
+.sx .modes__turns dt { color: var(--ink-2); font-size: 15px; line-height: 1.75; }
+.sx .modes__turns dd { min-width: 0; overflow-wrap: anywhere; }
+.sx .modes__turns dd > b { display: block; font-family: var(--sh-mono); font-variation-settings: normal; font-weight: 500; font-size: 15.5px; }
+.sx .modes__turns dd > p + p { margin-top: 6px; }
+.sx .modes__turns dt b { color: var(--ink); }
+.sx .modes__turns .modes__you { margin-top: 10px; padding-left: 15px; border-left: 2px solid var(--hair); color: var(--ink-2); }
+.sx .modes__you span { margin-right: 8px; color: var(--ink); font-variation-settings: 'wdth' 102, 'wght' 600; }
+.sx .modes__run .sx-raw { margin-top: 12px; }
+.sx .modes__talk + .sx-raw { margin-left: calc(clamp(48px, 7vw, 104px) + clamp(12px, 1.6vw, 26px)); }
+.sx .modes__ids { display: grid; font-family: var(--sh-mono); font-variation-settings: normal; font-size: 15px; line-height: 1.7; }
+.sx .modes__ids + p { margin-top: 6px; }
+.sx .modes__ideas { display: grid; gap: 7px; }
+.sx .modes__ideas b { color: var(--ink); font-variation-settings: 'wdth' 102, 'wght' 600; font-weight: inherit; }
+
+.sx .plan { padding: clamp(26px, 2.6vw, 38px) clamp(20px, 2.4vw, 34px) 22px; font-size: 15.5px; line-height: 1.5; }
+.sx .plan h3 { font-size: 21px; line-height: 1.3; }
+.sx .plan h4 { margin: 0; color: var(--ink); font-variation-settings: 'wdth' 104, 'wght' 640; font-size: 16.5px; font-weight: inherit; }
+.sx .plan :is(p, li) { color: var(--ink-2); }
+/* one beam goes through all of it, and each part turns it: closer together, further apart */
+.sx .plan .plan__phases { margin-top: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--hair); }
+.sx .plan__phases > li { display: grid; grid-template-rows: auto auto auto 1fr auto; gap: 5px; padding: 0 16px 18px 0; }
+.sx .plan__phases > li + li { padding-left: 16px; }
+.sx .through { display: block; width: calc(100% + 16px); height: 46px; margin-bottom: 14px; overflow: visible; }
+.sx .plan__phases > li + li .through { width: calc(100% + 32px); margin-left: -16px; }
+.sx .plan__phases > li:last-child .through { width: calc(100% + 16px); }
+.sx .plan__phases > li:last-child { padding-right: 0; }
+.sx .plan__phases > li:last-child .through { width: calc(100% + 16px); }
+.sx .through path { stroke-width: 2; vector-effect: non-scaling-stroke; }
+.sx .plan__phases code { color: var(--accent); }
+.sx .plan li li { position: relative; padding-left: 13px; }
+.sx .plan li li::before, .sx .plan dd li::before { content: ''; position: absolute; left: 0; top: 0.72em; width: 5px; height: 1.5px; background: currentColor; }
+.sx .plan__skill { margin-top: 6px !important; font-family: var(--sh-mono); font-variation-settings: normal; font-size: 13.5px; overflow-wrap: anywhere; color: var(--ink) !important; }
+.sx .plan .plan__limits { margin-top: 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; }
+.sx .plan .plan__limits > div { padding-right: 16px; }
+.sx .plan .plan__limits > div + div { padding-left: 17px; }
+.sx .plan dt { color: var(--ink); font-variation-settings: 'wdth' 102, 'wght' 600; }
+.sx .plan dd li { position: relative; padding-left: 13px; }
+.sx .plan .sx-raw { margin-top: 12px; }
+.sx .plan .sx-print { background: var(--ground); }
+
+@media (max-width: 1240px) {
+  .sx .modes__tabs .light { display: none; }
+}
+@media (max-width: 900px) {
+  .sx .modes { --pic: min(104vw, 58svh); }
+  .sx .modes .sx-scene__room::before { content: none; }
+  .sx .modes__head p { max-width: 41em; }
+  .sx .modes .sx-scene__in { gap: 18px; padding-block: calc(var(--pic) * 0.66) calc(var(--fall) + 26px); }
+  .sx .modes__tabs { grid-template-columns: 1fr 1fr; gap: 8px; max-width: none; }
+  .sx .modes__tabs button { min-height: 74px; padding: 12px 10px 12px 18px; }
+  .sx .modes__say { width: auto; gap: 14px; }
+  .sx .modes__read { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .sx .modes__read p:first-child { min-height: 3.2em; }
+  .sx .modes__note { position: static; }
+  .sx .modes__run { grid-template-columns: minmax(0, 1fr); }
+  .sx .modes__talk { grid-template-columns: 34px minmax(0, 1fr); gap: 12px; }
+  .sx .modes__talk + .sx-raw { margin-left: 46px; }
+  .sx .modes__turns { padding: 12px 18px 12px 22px; }
+  .sx .modes__turns > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .sx .plan :is(.plan__phases, .plan__limits) { grid-template-columns: minmax(0, 1fr); }
+  .sx .plan .plan__limits { gap: 12px; }
+  .sx .plan .plan__limits > div + div { padding-left: 0; }
+  .sx .plan__phases > li, .sx .plan__phases > li + li { padding: 0 0 20px; }
+  .sx .plan__phases > li .through, .sx .plan__phases > li + li .through, .sx .plan__phases > li:last-child .through { width: 100%; margin-left: 0; }
+}

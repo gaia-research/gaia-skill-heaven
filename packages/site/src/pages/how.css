@@ -1,0 +1,36 @@
+/* How it works: a sentence, a recorded summon, the doubts. */
+.sx .how h1 { max-width: 10em; }
+.sx .how .sx-lede { max-width: 27.5em; }
+/* whoever wonders who that is finds out beside her */
+.sx .how__who { position: absolute; z-index: 1; right: max(var(--gutter), calc((100% - var(--wide)) / 2 + var(--gutter))); bottom: 0; padding: 10px 0; font-size: 15px; color: #b0aba5; }
+
+/* the note stands on the left, what the machine printed on the right; the light between them is the session */
+.sx .how-run { --ray: 60px; }
+.sx .how-run > li { display: grid; grid-template-columns: minmax(0, 4.6fr) var(--ray) minmax(0, 7fr); column-gap: clamp(14px, 1.8vw, 28px); }
+.sx .how-run > li > div:first-child { padding: 30px 0 44px; }
+.sx .how-run h3 + p { margin-top: 6px; max-width: 27em; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
+.sx .how-run .pane { align-self: start; margin: 12px 0 26px; padding: 26px 30px 28px 34px; font-family: var(--sh-mono); font-variation-settings: normal; font-size: 14.5px; line-height: 1.65; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sx .how-run .pane b { font-weight: 500; font-variation-settings: normal; color: var(--ink); }
+.sx .how-run .how-out { display: grid; gap: 10px; white-space: normal; }
+.sx .how-card { font-size: 17px; }
+.sx .how-run .how-files { white-space: normal; }
+.sx .how-files table { width: min(100%, 460px); border-collapse: collapse; }
+.sx .how-files :is(th, td) { padding: 1px 0; font-weight: 400; text-align: left; vertical-align: baseline; }
+.sx .how-files tr:first-child th { color: var(--ink); font-weight: 500; }
+.sx .how-files td { text-align: right; white-space: nowrap; padding-left: 20px; font-variant-numeric: tabular-nums; }
+.sx .how-run + .sx-raw { margin-top: 8px; }
+/* the light goes down the page as fast as the reader does */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sx .how-run .ray { animation: how-light linear both; animation-timeline: view(); animation-range: entry 30% cover 42%; }
+    @keyframes how-light { from { clip-path: inset(0 -20px 100%); } to { clip-path: inset(0 -20px 0); } }
+  }
+}
+
+@media (max-width: 900px) {
+  .sx .how__who { bottom: -14px; }
+  .sx .how-run > li { grid-template-columns: var(--ray) minmax(0, 1fr); column-gap: 8px; margin-left: -16px; }
+  .sx .how-run .ray { grid-area: 1 / 1 / span 2; }
+  .sx .how-run > li > div:first-child { padding: 18px 0 4px; }
+  .sx .how-run .pane { margin: 10px 0 20px; padding: 18px 18px 20px 20px; font-size: 13.5px; }
+}

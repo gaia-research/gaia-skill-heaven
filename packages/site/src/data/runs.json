@@ -1,0 +1,129 @@
+{
+  "note": "Written by packages/site/scripts/capture-runs.mjs from the shipped engine. Do not edit by hand.",
+  "captured": "2026-12-26",
+  "plugin": "0.1.16",
+  "engineSha256": "44e081006abd4eddc1ef99471cd83b4c50c58081b7e04558070e1a0831ed580f",
+  "source": "https://gaiaskilltree.com",
+  "hand": {
+    "query": "debug a flaky test, find the root cause",
+    "surface": "any",
+    "card": {
+      "id": "obra/systematic-debugging",
+      "name": "Systematic Debugging",
+      "title": "The Root Cause Hunter",
+      "description": "Finds the root cause before attempting any fix — building a minimal reproduction, forming ranked hypotheses, and instrumenting to confirm before writing a single corrective line.",
+      "level": "3★",
+      "sourceUrl": "https://github.com/obra/superpowers/blob/main/skills/systematic-debugging/SKILL.md"
+    },
+    "delivered": {
+      "folder": "<temp>/skill-summon-session-…/skills/obra__systematic-debugging",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 9536
+        },
+        {
+          "path": "condition-based-waiting-example.ts",
+          "bytes": 5054
+        },
+        {
+          "path": "condition-based-waiting.md",
+          "bytes": 3522
+        },
+        {
+          "path": "defense-in-depth.md",
+          "bytes": 3828
+        },
+        {
+          "path": "find-polluter.sh",
+          "bytes": 1986
+        },
+        {
+          "path": "root-cause-tracing.md",
+          "bytes": 5321
+        }
+      ],
+      "sha256": "4dde5f76c1be1fa303299b7396dfe628ea91ed46e77287886894192647ef7ea8"
+    },
+    "ranking": {
+      "mode": "relevance-only",
+      "trustFields": [],
+      "disclosure": "Ranked by BM25F over the live canon Tree; candidates below the calibrated floor (27.99) that also cover less than 41% of what the query could score are refused, not returned. The tree publishes no behavioural stamps, so no trust ordering is applied. Tree installability evidence is not configured; materializability is unknown and no URL-shape heuristic is used.",
+      "indexGeneratedAt": "2026-12-22T00:00:00.000Z",
+      "indexAgeDays": 4.527243125,
+      "stale": false,
+      "indexOrigin": "fetched",
+      "source": "https://gaiaskilltree.com",
+      "readPath": "live-http",
+      "canonicalTree": true,
+      "sourceRevision": "sha256:fb59e45c9a70b71d1cb3cfc219de6e1761feff91c302723c3021ffb4cb69fb0c",
+      "installability": {
+        "status": "not-configured"
+      },
+      "decision": {
+        "mode": "classic",
+        "backend": "classic"
+      }
+    },
+    "alternatives": [
+      {
+        "id": "mattpocock/diagnose",
+        "about": "Drives a rigorous five-phase debugging discipline — build a feedback loop, minimise, hypothesise, instrument, fix and regression-test — ref…",
+        "admitted": false
+      },
+      {
+        "id": "garrytan/investigate",
+        "about": "Systematic root-cause debugging enforcing an Iron Law — no fix without first identifying root cause — guiding through four phases: investig…",
+        "admitted": false
+      },
+      {
+        "id": "garrytan/health",
+        "about": "Executes the full automated test suite, collects pass/fail counts and coverage deltas, and surfaces any newly introduced failures with conc…",
+        "admitted": true
+      },
+      {
+        "id": "addy-osmani/debugging-and-error-recovery",
+        "about": "Guides systematic root-cause debugging. Use when tests fail, builds break, something that worked yesterday broke, behavior doesn't match ex…",
+        "admitted": false
+      },
+      {
+        "id": "langgenius/e2e-cucumber-playwright",
+        "about": "Write, update, or review Dify end-to-end tests under e2e/ that use Cucumber, Gherkin, and Playwright.",
+        "admitted": false
+      }
+    ],
+    "repo": {
+      "status": "",
+      "sentence": "nothing to commit, working tree clean"
+    }
+  },
+  "refuse": {
+    "query": "water my houseplants while I am away",
+    "reason": "below_floor",
+    "summoned": 0,
+    "closest": [
+      {
+        "id": "garrytan/context-restore",
+        "name": "Context Restore",
+        "score": 13.3083,
+        "floor": 27.9867
+      },
+      {
+        "id": "supabase/supabase-postgres-best-practices",
+        "name": "Supabase Postgres Best Practices",
+        "score": 11.4823,
+        "floor": 27.9867
+      },
+      {
+        "id": "gaia-research/cost",
+        "name": "Cost",
+        "score": 10.9113,
+        "floor": 27.9867
+      }
+    ]
+  },
+  "plan": {
+    "goal": "The checkout test fails about one run in five. Find out why, fix it, and make sure it stays fixed.",
+    "text": "Ultra · planning · plan ready, waiting for your approval\n\n# Skill Ultra plan: The checkout test fails about one run in five. Find out why, fix it, and make sure it stays fixed.\n\n## How it runs\nSettle the cause first, then look wider for how others keep such tests stable, then review the change before it lands.\n\n## Phases\n\n### 1. Find the cause\nRung: low · converge. I keep to the skills named here and ask you a few questions at a time.\nno fix before the failure can be repeated\n\nSkills:\n- `obra/systematic-debugging`: when Find the cause. Finds the root cause before attempting any fix — building a minimal reproduction, forming ranked hypotheses, and instrumenting to confirm b…\n\nWork:\n1. repeat the failure on demand\n2. name the cause\n\n### 2. Fix it, looking wider\nRung: high · explore. I summon what this phase needs on my own, up to high; approving this plan allows that for this phase.\nthere may be a better way to write this test\n\nSkills:\n- `obra/test-driven-development`: when Fix it, looking wider. Use when implementing any feature or bugfix, before writing implementation code\n\nWork:\n1. write the failing test\n2. make it pass\n\n### 3. Review\nRung: low · converge. I keep to the skills named here and ask you a few questions at a time.\na second reading before it lands\n\nSkills:\n- `obra/requesting-code-review`: when Review. Dispatches a code reviewer subagent with isolated context to catch issues before they cascade — producing a structured review report that g…\n\nWork:\n1. review the change\n\n## Runs on its own\n- reading the code\n- running the tests\n\n## Needs you\n- pushing the branch\n\n## Checks that close work\n- `npm test`\n\n## Limits\n- A failing unit is retried up to 2 times and earlier work reopened up to 1 time; past that, I ask you.\n- If the session stops mid-campaign, its directory is kept 24 hours so a resume can carry on.\n\n## Notes\n- Whether each skill installs cleanly is not published; summon checks it when the skill comes in.\n\n---\nReconnaissance found:\n- phase 1, \"debug a flaky test, find the root cause\": obra/systematic-debugging (unclassified), garrytan/health (unclassified), addy-osmani/debugging-and-error-recovery (unclassified, not admitted), langgenius/e2e-cucumber-playwright (unclassified, not admitted)\n- phase 2, \"test-driven development\": addy-osmani/test-driven-development (unclassified, not admitted), obra/test-driven-development (unclassified, not admitted)\n- phase 2, \"write reliable tests\": langgenius/frontend-testing (unclassified, not admitted), langgenius/e2e-cucumber-playwright (unclassified, not admitted), mattpocock/tdd (unclassified, not admitted), addy-osmani/test-driven-development (unclassified, not admitted)\n- phase 3, \"obra/requesting-code-review\": obra/requesting-code-review (unclassified)\n\nPrint the plan above whole, as your own message (in the harness's plan view if it has one), with any alternative you recommend in plain words. Then call campaign with op approve: the server asks the person in its own form."
+  }
+}

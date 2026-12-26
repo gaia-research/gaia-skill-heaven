@@ -47,7 +47,7 @@ summon tool structuredContent ┼──► SkillHeavenStatus  (STATE)  ──┼
 summon session.json           │    SummonEvent        (EVENT)    ├─ Lens band       (console mod AbovePrompt)
 campaign/status.json          │
 observed /skill-* commands    │    receipt fields     (EVIDENCE) ├─ console pane    (Session · Scope · Flow · Trust)
-observed Read of SKILL.md     │                                   ├─ site prototype  (/console, fixtures, labelled FIXTURE)
+observed Read of SKILL.md     │                                   ├─ site prototype  (/console/states, fixtures, labelled FIXTURE)
 observed Agent/Task calls     ┘    pure · Node-free · no I/O      └─ screen reader   (describeStatus → one sentence)
 ```
 
@@ -384,11 +384,14 @@ Verification chips (the only five):
 | **Unverified** | not probed — the package is portable, the client is untested |
 | **Needs local probe** | a result we could not establish without a logged-in session |
 
-### 5.5 Site — `/console` (inspectable prototype)
+### 5.5 Site — `/console` and `/console/states`
 
-Every state of every projection above, rendered from `packages/status`
-fixtures, under a permanent `FIXTURE — design states, not your session` banner.
-It is the hand-off for builders and the review surface for owners.
+`/console` is the visitor's page: whether they want the console, what it adds on their
+agent, what it reads and writes, and one example from fixtures, labelled as invented.
+
+`/console/states` is the inspectable prototype: every state of every projection above,
+rendered from `packages/status` fixtures, under a permanent `FIXTURE — design states, not
+your session` banner. It is the hand-off for builders and the review surface for owners.
 
 ## 6. Interaction-state matrix
 

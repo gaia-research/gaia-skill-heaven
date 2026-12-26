@@ -1,0 +1,50 @@
+/* Where a page opens: her stage from edge to edge, cut into the document by her blade. */
+.sx .sx-scene {
+  --fall: clamp(24px, 5vw, 88px);
+  position: relative; isolation: isolate; display: grid; align-items: center;
+  /* as tall as the window lets it be, and never taller than the picture is wide enough for */
+  min-height: max(560px, min(92svh, 64vw, 1200px)); margin-top: calc(-1 * var(--bar)); color: var(--ink);
+}
+.sx .sx-scene__room { position: absolute; z-index: -3; inset: 0; overflow: hidden; background: var(--ground); clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fall)), 0 100%); }
+/* the picture hangs from the top and keeps its size, whatever is said on it; below it, its own ground goes on */
+.sx .sx-scene__still { position: absolute; inset: 0 0 auto; height: max(560px, min(100svh, 62vw, 1200px)); }
+.sx .sx-scene__still img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 82% 30%; user-select: none; }
+/* the side that carries type keeps its ground, whatever the shape of the window */
+.sx .sx-scene__room::after { content: ''; position: absolute; inset: 0; background: linear-gradient(color-mix(in srgb, var(--ground) 82%, transparent), transparent 132px), linear-gradient(90deg, color-mix(in srgb, var(--ground) 86%, transparent) 0, color-mix(in srgb, var(--ground) 56%, transparent) 30%, transparent 56%); }
+.sx .sx-scene__in { width: 100%; max-width: var(--wide); margin-inline: auto; padding: calc(var(--bar) + 26px) var(--gutter) calc(var(--fall) + 34px); }
+.sx .sx-scene .sx-head { max-width: 46%; gap: 22px; }
+
+.sx .cut { position: absolute; z-index: -1; inset: auto 0 0; width: 100%; height: var(--fall); overflow: visible; pointer-events: none; }
+.sx .cut path { fill: none; stroke: url(#split); stroke-width: 3; vector-effect: non-scaling-stroke; }
+.sx .cut path + path { stroke-width: 1; opacity: 0.55; }
+
+/* loose glass, nearer than she is */
+.sx .loose { position: absolute; z-index: -1; inset: 0; pointer-events: none; }
+.sx .loose img { position: absolute; left: var(--x); bottom: calc(var(--fall) * var(--up)); height: calc(var(--fall) * var(--h)); width: auto; max-width: none; rotate: var(--r); }
+.sx .loose[data-turned] img { filter: invert(1); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* she cuts the page once, as it opens */
+  .sx .cut { animation: sx-cut 0.7s 0.12s cubic-bezier(0.7, 0, 0.16, 1) both; }
+  @keyframes sx-cut { from { clip-path: inset(-20px 100% -20px 0); } to { clip-path: inset(-20px 0 -20px 0); } }
+  /* a change of world is a cut too: the new picture opens along the blade */
+  .sx .sx-scene__still.is-cut { animation: sx-open 0.42s cubic-bezier(0.7, 0, 0.16, 1) both; }
+  @keyframes sx-open { 0% { clip-path: polygon(60% 0, 60% 0, 40% 100%, 40% 100%); } 20% { clip-path: polygon(60% 0, 60.8% 0, 40.8% 100%, 40% 100%); } 100% { clip-path: polygon(-24% 0, 144% 0, 124% 100%, -44% 100%); } }
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .sx .sx-scene .loose img { animation: sx-drift linear both; animation-timeline: scroll(root); animation-range: 0 900px; }
+    @keyframes sx-drift { to { translate: 0 calc(-40px - var(--i) * 22px); } }
+  }
+}
+
+@media (max-width: 900px) {
+  /* she comes first, and her ground rises under the type */
+  .sx .sx-scene { --pic: min(118vw, 68svh); display: block; min-height: 0; }
+  .sx .sx-scene__still { height: var(--pic); }
+  .sx .sx-scene__still img { object-position: 50% 8%; }
+  .sx .sx-scene__room::after { inset: 0 0 auto; height: var(--pic); background: linear-gradient(color-mix(in srgb, var(--ground) 72%, transparent), transparent 84px), linear-gradient(transparent 42%, color-mix(in srgb, var(--ground) 78%, transparent) 72%, var(--ground) 97%); }
+  .sx .sx-scene__in { padding: calc(var(--pic) * 0.72) var(--gutter) calc(var(--fall) + 34px); }
+  .sx .sx-scene .sx-head { max-width: none; gap: 16px; }
+  .sx .loose img:nth-child(n + 3) { display: none; }
+}

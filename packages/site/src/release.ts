@@ -1,5 +1,5 @@
 /**
- * Release truth for the production page (`/live`).
+ * Release truth for the evidence page (`/tested`).
  *
  * Every line here is either a verified fact with a named source, or an explicit
  * statement of what is NOT claimed. Nothing is a forecast, a testimonial or a
@@ -11,30 +11,27 @@
  *     verified end to end (`RECEIPT`);
  *   • the RESEARCH is PROVISIONAL where the evidence says so (`NOT_CLAIMED`).
  *
+ * No version number is typed here. The plugin's comes from its manifest, and what
+ * the last full check ran on comes from the record that the check wrote itself:
+ * `node scripts/release-acceptance.mjs --release --record`. A sentence that needs a
+ * version to be true belongs in docs/RELEASE-ACCEPTANCE.md, which is dated.
+ *
  * Sources of record: gaia-skill-heaven#116 (final RAGSXE matrix, 2026-10-03),
- * #172 (this release's acceptance), SPEC INV-10, docs/SEP-2640-CONFORMANCE.md,
- * packages/core/bench/adjudication/README.md, and
- * `scripts/release-acceptance.mjs` (the reproducible receipt).
+ * docs/RELEASE-ACCEPTANCE.md, SPEC INV-10, docs/SEP-2640-CONFORMANCE.md and
+ * packages/core/bench/adjudication/README.md.
  */
+import manifest from '../../../plugins/skill-heaven/plugin.json' with { type: 'json' };
+import record from './data/receipt.json' with { type: 'json' };
 
 const REPO = 'https://github.com/gaia-research/gaia-skill-heaven';
 
 export const RELEASE = {
-  status: 'LIVE',
-  /** `plugins/skill-heaven/plugin.json` — read back from a clean install. */
-  pluginVersion: '0.1.14',
-  updated: '2026-12-25',
+  /** What a visitor installs today, read from the plugin's own manifest when the site is built. */
+  pluginVersion: manifest.version,
   links: {
-    program: `${REPO}/issues/116`,
-    acceptance: `${REPO}/issues/172`,
-    permissions: `${REPO}/issues/144`,
-    mcp: `${REPO}/issues/143`,
-    authority: `${REPO}/issues/85`,
-    pi: `${REPO}/issues/173`,
-    standards: `${REPO}/issues/120`,
     research: 'https://github.com/gaia-research/gaia-research/issues/207',
     script: `${REPO}/blob/main/scripts/release-acceptance.mjs`,
-    spec: `${REPO}/blob/main/docs/SPEC.md`,
+    receipts: `${REPO}/blob/main/docs/RELEASE-ACCEPTANCE.md`,
   },
 } as const;
 
@@ -45,157 +42,187 @@ export interface Shipped {
   claim: string;
   /** the evidence or the boundary that keeps the claim honest */
   proof: string;
+  /** the record itself, where it is not the last full check */
+  sources?: readonly { label: string; href: string }[];
 }
 
 export const SHIPPED: readonly Shipped[] = [
   {
     id: 'summon',
     title: 'Summon on demand',
+    claim: 'A skill enters your context for one session, from its source, with nothing installed. /summon works in every mode.',
+    proof: 'In the last full check, one real summon brought one skill into a temporary folder and returned a card. Nothing was run.',
+  },
+  {
+    // docs/evidence/two-directions-2026-12-26/results.json; test/site-truth.test.ts counts it again
+    id: 'heaven',
+    title: 'Heaven narrows it down with you',
     claim:
-      'A skill enters your context for one session, from its source, with nothing installed. /summon is present at every rung on every door.',
+      'With Heaven on, a vague request got questions first in 31 of 31 sessions: nothing was changed, and no skill was brought in. After one answer, the agent started editing in 5 of 5. Where the person had brought in a skill that interviews, it kept asking and changed nothing, in 16 of 16.',
     proof:
-      'Clean-install run: one real summon materialized one skill into a session-locked temp directory and returned a card. Nothing was executed.',
+      'Live sessions in Claude Code with one model and made-up projects. We wrote the person’s lines. Without a mode the agent also asked first, in 9 of 10. Nobody judged whether the work came out better.',
+    sources: [{ label: 'The sessions, counted', href: `${REPO}/tree/main/docs/evidence/two-directions-2026-12-26` }],
+  },
+  {
+    // docs/evidence/armed-discovery-2026-12-24/results.json: the three held- cells (9 larger tasks, 9 small ones;
+    // a skill was read in 7); docs/evidence/two-directions-2026-12-26/results.json: the vague ones
+    id: 'hell',
+    title: 'Hell goes looking by itself',
+    claim:
+      'With Hell on, the agent looked for a skill by itself before 9 of 9 larger tasks, and before none of 9 small ones. Given an open idea, it brought skills in by itself in 5 of 5 sessions. When a request could mean two things, it asked which first, in 10 of 10.',
+    proof:
+      'Live sessions in Claude Code with one model and nobody at the keyboard. In two of the nine it brought a skill in and never opened it. After an answer about signups, it looked in 5 of 5 and found nothing close enough in 4.',
+    sources: [
+      { label: 'The larger and small tasks', href: `${REPO}/issues/210#issuecomment-8049518865` },
+      { label: 'The vague requests', href: `${REPO}/tree/main/docs/evidence/two-directions-2026-12-26` },
+    ],
   },
   {
     id: 'retrieval',
-    title: 'Offline retrieval, honest refusal',
+    title: 'Local matching, honest refusal',
     claim:
-      'Ranking is local and deterministic — BM25F over an index that ships inside the plugin (354 skills, built 2026-09-07), with no model call to rank. A query with no fit is an explicit refusal, not a forced match.',
-    proof:
-      'Clean-install run: a nonsense query returned a refusal and no candidate. Materializing a chosen skill does fetch it from its source.',
-  },
-  {
-    id: 'benchmark',
-    title: 'Historical benchmark, human overlay',
-    claim:
-      'The 100-query gold set is a frozen, machine-authored historical benchmark: valid for paired same-input comparisons, not human ground truth. Human judgments live in a separate overlay pinned to the exact historical records: 30 reviewed · 6 corrected · 8 uncertain · 56 unreviewed.',
-    proof:
-      'Uncertain and unreviewed cases never score. An absolute claim cites only the 30 human-confirmed cases, and that number is printed beside it.',
-  },
-  {
-    id: 'arbor',
-    title: 'Canonical Arbor consumption',
-    claim:
-      'The runtime reads the canonical Arbor publication — a byte-for-byte cache pinned to gaia-skill-tree commit 28ac065b (captured 2026-10-03) — read-only and offline. Unknown is not negative, and no field is invented.',
-    proof:
-      'Clean-install run: the shipped cache loaded and the candidate joined its record by content pin.',
-  },
-  {
-    id: 'fail-closed',
-    title: 'Fail-closed governed evidence',
-    claim:
-      'Evidence must be governed, content-pinned and condition-matched before it can affect anything; anything inconclusive fails closed. The one governed record shipped — obra/receiving-code-review — is inconclusive, and the runtime says so and abstains.',
-    proof:
-      'Clean-install run: ranking and refusal were identical with and without that record. The inconclusive record changed what is disclosed, not what is ranked.',
-  },
-  {
-    id: 'clean-room',
-    title: 'Clean room · product floor',
-    claim:
-      'claude-zero launches with the settings sources evicted and a strict MCP allowlist. Ambient MCP servers, project skills, project hooks and your own enabled plugins stay out of the session.',
-    proof:
-      'Live session through the installed launcher: a synthetic ambient MCP server, a synthetic project skill and a project hook were all absent; none of the operator’s user-enabled plugins loaded.',
-  },
-  {
-    id: 'mcp',
-    title: 'One bundled summon MCP',
-    claim:
-      'The summon engine is a single bundled stdio server with two tools, summon and campaign (the Skill Ultra campaign controller). No external package, no build step, and the shipped bundle is byte-identical to a rebuild from source.',
-    proof:
-      'Clean-install run: the product floor connected exactly one MCP server; two consecutive rebuilds produced no diff. The acceptance gate now pins the exact tool list, summon and campaign.',
-  },
-  {
-    id: 'reference',
-    title: 'Reference data, not authority',
-    claim:
-      'Commands, native skills, ladder renderings, MCP instructions and summon cards say what they are: reference data. They cannot change the task, outrank the instructions already in force, authorize a tool call or widen permissions. Hostile text in a query or a skill name is quoted so it cannot forge an authored line. The Pi door holds the same boundary.',
-    proof:
-      'Clean-install run: 20 installed command, skill and ladder surfaces and every returned card were scanned for authority-shaped phrases; none carried one.',
-  },
-  {
-    id: 'permissions',
-    title: 'Permission intent preserved',
-    claim:
-      'An explicit --permission-mode or --dangerously-skip-permissions wins. If you configured a default mode, that one setting is carried into the clean room — no allow/deny rules, hooks, plugins, MCP, env or credentials come with it. Malformed settings fail with a clear error.',
-    proof:
-      'Live sessions: the configured mode was inherited, an explicit plan mode and an explicit bypass flag each won. Claude can still decline a mode its model does not support — a smaller model fell back to default in our own testing.',
+      'Ranking happens on your machine and is repeatable: it matches words (BM25F), with no model call. It reads the live list. If that can’t be reached, it uses the last list it saved, or a copy of 400 skills inside the plugin (built 2026-10-30). A request with no fit is refused, not forced.',
+    proof: 'A nonsense request returned a refusal and no candidate. Fetching a chosen skill does use the network.',
   },
   {
     id: 'plugin',
-    title: 'Portable Agent Plugin · tested install',
+    title: 'Install, upgrade, remove',
     claim:
-      'One portable package with five commands. The marketplace install was verified from scratch on Claude Code 2.1.357. Codex 0.146.0, Grok 1.0.5, Hermes 0.20.0 and Pi 0.84.2 were probed at those versions earlier; they were not re-run for this release.',
+      'One package with five commands. It was installed from the public download into a clean Claude Code. It was also upgraded across two versions, and removed again.',
+    proof: 'The installed files equalled the repository byte for byte. The automated checks with the other agents have no account: they test structure and dry runs, not sessions.',
+  },
+  {
+    id: 'mcp',
+    title: 'One bundled server, two tools',
+    claim:
+      'The engine is one small server that ships inside the plugin, with two tools: summon, and campaign for Skill Ultra plans. There is no package to download and no build step.',
+    proof: 'Two rebuilds from source gave the same bytes, and the installed server listed exactly those two tools.',
+  },
+  {
+    id: 'reference',
+    title: 'Reference, not authority',
+    claim:
+      'What comes back is reference material. It can’t change the task, outrank your instructions, approve a command or widen a permission. Hostile text in a request or a skill’s name is quoted, so it can’t pose as the plugin’s own words.',
+    proof: '20 installed commands, skills and screens, and every returned card, were scanned for wording that claims authority. None had any.',
+  },
+  {
+    id: 'clean-room',
+    title: 'A clean start with claude-zero',
+    claim:
+      'claude-zero starts Claude Code without your settings sources and with a strict list of MCP servers. Project skills, project hooks and other MCP servers stay out of that session.',
     proof:
-      'Clean-install run: install.sh into a disposable home and config directory, then the plugin listed, enabled, with five commands and its bytes equal to the repository.',
+      'In live sessions, a planted MCP server, project skill and project hook were all absent. That your own enabled plugins stay out was checked on the launch plan only: the test account had none.',
+  },
+  {
+    id: 'permissions',
+    title: 'Your permission flags win',
+    claim:
+      'A permission flag you give claude-zero wins. If you configured a default mode, that one setting comes along, and nothing else does. Broken settings stop the launch with a clear error.',
+    proof:
+      'In live sessions, an explicit plan mode and an explicit bypass flag each won. Carrying a configured default over was checked on the launch plan only: the test account had none.',
+  },
+  {
+    id: 'benchmark',
+    title: 'A frozen test set, partly reviewed',
+    claim:
+      'The 100-request test set was written by a machine and is frozen. It is fair for comparing two versions of the search, and it is not proof of quality. People have confirmed 30 answers and corrected 6; 8 are uncertain and 56 are unreviewed.',
+    proof: 'Uncertain and unreviewed cases never score. An absolute claim may cite only the 30 confirmed cases, with that number beside it.',
+  },
+  {
+    id: 'arbor',
+    title: 'Evidence records, read only',
+    claim:
+      'The plugin carries a byte-for-byte copy of the Gaia Skill Tree’s evidence records, called Arbor, pinned to commit 9b4d9b98 (captured 2026-11-16). Missing evidence stays missing: no field is invented.',
+    proof: 'The shipped copy loaded with its 22 subjects and 3 declared edges, and the summoned skill was matched to its record by content.',
+  },
+  {
+    id: 'fail-closed',
+    title: 'Unclear evidence counts for nothing',
+    claim:
+      'Evidence has to be governed, pinned to exact content and matched to the conditions before it may affect anything. The one benchmark-backed record we ship, for obra/receiving-code-review, is inconclusive, so it changes nothing.',
+    proof: 'Ranking and refusal were identical with and without that record. Only the disclosure differed.',
   },
   {
     id: 'standards',
     title: 'MCP skills extension, as far as it goes',
     claim:
-      'The SEP-2640 skills surface has dedicated conformance tests: cache fields, remote confinement, symlink and non-regular-file refusal, the 16 MiB bound, and the no-fetch / no-execution boundary.',
-    proof:
-      'Base protocol 2026-07-28 is not claimed: the pinned SDK still negotiates 2025-11-25, and a test pins that result so an upgrade forces a re-check.',
+      'The skills extension of MCP (SEP-2640) has its own tests: cache fields, confinement, refusal of links and odd files, a 16 MiB limit, and no fetching or running while listing.',
+    proof: 'The base protocol of 2026-07-28 is not claimed: the pinned SDK still negotiates 2025-11-25, and a test holds that line.',
   },
 ];
 
 export interface NotClaimed {
   id: string;
+  /** `unproven` titles finish the sentence "Nobody has shown that…"; `unbuilt` ones name a thing. */
+  kind: 'unproven' | 'unbuilt';
   title: string;
   body: string;
+  /** where our own documents say it in their own terms */
+  source?: { label: string; href: string };
 }
 
-/** The research that stays provisional. Rendered as plainly as the shipped list. */
+/** What nobody has shown, and what does not exist yet. Rendered as plainly as the checks. */
 export const NOT_CLAIMED: readonly NotClaimed[] = [
   {
-    id: 'composition',
-    title: 'Behaviour-aware composition is not delivered',
-    body:
-      'Composition is relevance-only, and says so on every result. SPEC INV-10 stands, unmet.',
-  },
-  {
-    id: 'band',
-    title: 'The band judgment is reported, not applied',
-    body:
-      'Accepted Arbor evidence may one day move how wide a rung reaches. Today it never reorders, rescores or filters what is returned.',
-  },
-  {
-    id: 'inconclusive',
-    title: 'The one governed record is inconclusive',
-    body:
-      'It is not positive evidence and not an endorsement of the skill: one case, five paired runs, no discordance observed. A human-curated interpretation set it to inconclusive.',
-  },
-  {
-    id: 'stamps',
-    title: 'Heaven/Hell stamps are not built',
-    body: 'Routing ranks on relevance alone. Nothing here is stamp-gated.',
+    id: 'outcome',
+    kind: 'unproven',
+    title: 'your work gets better',
+    body: 'Whether a session with a summoned skill does better work than one without has not been measured. The benchmark for it isn’t built.',
   },
   {
     id: 'rungs',
-    title: 'Rung meaning is still provisional',
-    body:
-      'What each rung means in behaviour — and where each band opens — has not been settled by evidence. The entropy curve has not been plotted, and no rung has been shown to beat another.',
+    kind: 'unproven',
+    title: 'more skills help',
+    body: 'No step on the line has been shown to beat another, and nobody has plotted how results change as more skills come in. What each step changes is unproven, and starting Heaven at low and Hell at high is provisional.',
+  },
+  {
+    id: 'composition',
+    kind: 'unproven',
+    title: 'the best skill comes first',
+    body: 'The order comes from matching words only. What a skill has done before doesn’t count yet, although our own spec asks for it.',
+    source: { label: 'INV-10 in the spec', href: `${REPO}/blob/main/docs/SPEC.md` },
+  },
+  {
+    id: 'inconclusive',
+    kind: 'unproven',
+    title: 'any one skill works',
+    body: 'We ship one benchmark-backed record. It is inconclusive, and that is not positive evidence: one case, five paired runs, three ties, one win each way.',
+  },
+  {
+    id: 'ultra',
+    kind: 'unproven',
+    title: 'an Ultra plan gets finished',
+    body: 'The founder’s supervised run in Claude Code passed, but it was a partial one: a vague goal, and the questions that came after. There is no record of a plan approved and worked to its end. Ultra also needs a form that only you can answer. Pi can’t show one, in Antigravity it never appeared, and in Codex, Grok and Hermes nobody has run a plan.',
+    source: { label: 'Issue 126', href: `${REPO}/issues/126` },
+  },
+  {
+    id: 'band',
+    kind: 'unbuilt',
+    title: 'Evidence that steers the search',
+    body: 'A record about a skill is reported, not applied. It never reorders, rescores or filters what you get.',
+  },
+  {
+    id: 'stamps',
+    kind: 'unbuilt',
+    title: 'Stamps for Heaven and Hell',
+    body: 'The plan is to mark each skill as fit for one or the other. No skill has a mark yet, and the search ranks on relevance alone.',
   },
 ];
 
-/** Reproducible receipt of the fresh-install acceptance. Regenerate with
- *  `node scripts/release-acceptance.mjs`; do not edit by hand. */
+/**
+ * The last full check: a fresh install of GitHub `main`, the launcher, the server and live Claude Code
+ * sessions. The numbers are the script's own; the words below say what it covered and what it left out.
+ */
 export const RECEIPT = {
-  /** GitHub `main` at the time of the run — the commit that was installed. */
-  commit: '012593f66860ee5a44c902c9a41546de32eeb38c',
-  date: '2026-12-25',
-  claude: '2.1.357',
-  node: 'v22.24.0',
-  platform: 'Linux (linux x64)',
-  pluginVersion: '0.1.14',
-  liveModel: 'claude-sonnet-5-6',
-  passed: 82,
-  total: 82,
+  ...record,
+  /** The script never turns a mode on, never opens a console and starts only Claude Code (docs/RELEASE-ACCEPTANCE.md). */
+  notCovered: 'Heaven, Hell or Ultra at work, the console, the other agents, and the reason it gives when a summon fails',
   groups: [
     {
       title: 'Fresh install',
       items: [
         'The public installer ran into a throwaway home and config directory, and registered the Claude plugin.',
-        'skill-heaven 0.1.14 is listed and enabled, installed into the throwaway config directory.',
+        'The plugin is listed and enabled, installed into the throwaway config directory.',
         'Five commands, five skills, exactly one MCP server (skill-summon).',
         'Installed bytes equal the repository at the tested commit.',
         'The MCP bundle is current: two consecutive rebuilds from source changed nothing.',
@@ -243,3 +270,6 @@ export const RECEIPT = {
     },
   ],
 } as const;
+
+/** False from a version bump until the full check has run on that version: the pages then say so. */
+export const CHECKED = RECEIPT.pluginVersion === RELEASE.pluginVersion;

@@ -1,0 +1,65 @@
+/* What's tested: lit glass for what was checked, glass without light for what that leaves out, and frames without
+   any glass in them for what nobody has shown. */
+.sx .tested { min-height: max(520px, min(80svh, 56vw, 1000px)); }
+.sx .tested h1 { font-size: clamp(31px, 4.2vw, 62px); }
+.sx .tested .sx-lede { max-width: 27em; }
+.sx b[data-is='ok'] { color: var(--ok); }
+.sx b[data-is='open'] { color: var(--open); }
+
+/* the two of them stand in front of the cut */
+.sx .vers { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 22px); margin-top: calc(clamp(34px, 4.6vw, 72px) * -1 - clamp(14px, 2.4vw, 40px)); }
+.sx .vers > section { display: grid; gap: 12px; align-content: start; justify-items: start; padding: clamp(26px, 2.8vw, 42px) clamp(22px, 2.8vw, 42px) clamp(26px, 2.6vw, 38px); }
+.sx .vers__no { margin-top: -6px !important; font-size: 19px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sx .vers p { max-width: 34em; }
+/* the one figure the page stands on */
+.sx .vers b[data-is='ok'] { display: block; margin-bottom: 4px; font-variation-settings: 'wdth' 108, 'wght' 700; font-size: clamp(22px, 2vw, 29px); line-height: 1.2; letter-spacing: -0.012em; }
+
+.sx .open { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 0 clamp(12px, 1.4vw, 22px); }
+.sx .open .sx-title { grid-template-columns: minmax(0, 1fr); }
+.sx .open [data-of='unbuilt'] .sx-title::before { content: none; }
+.sx .open dl { display: grid; gap: clamp(8px, 0.9vw, 14px); }
+.sx .open [data-of='unproven'] dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sx .open [data-of='unproven'] dl > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.sx .open dl > div { padding: 24px 26px 26px 30px; }
+.sx .open [data-empty]::before { background: var(--rim); }
+.sx .open [data-empty]::after { background: var(--ground); }
+.sx .open dt { font-variation-settings: 'wdth' 106, 'wght' 640; font-size: 18.5px; line-height: 1.35; }
+.sx .open [data-of='unproven'] dt::before { content: '…'; color: var(--open); }
+.sx .open dd { margin-top: 6px !important; color: var(--ink-2); font-size: 16px; line-height: 1.52; }
+
+.sx .agents { padding: 14px 30px 16px 34px; }
+.sx .agents table { width: 100%; border-collapse: collapse; }
+.sx .agents :is(th, td) { padding: 13px 20px 13px 0; border-bottom: 1px solid var(--hair); text-align: left; font-weight: inherit; }
+.sx .agents tbody tr:last-child > * { border-bottom: 0; }
+.sx .agents thead th { font-size: 15px; color: var(--ink-2); }
+/* the page's axis, in the only two parts a table takes: a share of its width, and a padding */
+.sx .agents thead th:first-child { width: 40%; }
+.sx .agents tbody th { font-variation-settings: 'wdth' 104, 'wght' 580; }
+.sx .agents tbody th i { display: inline-block; width: 21px; height: 21px; margin-right: 14px; vertical-align: -4px; }
+.sx .agents tbody th i > * { display: block; width: 21px; height: 21px; fill: currentColor; }
+/* the supplied raster marks follow the system scheme; this ground is always dark */
+.sx .agents picture:has(source) img { filter: brightness(0) invert(0.93) !important; }
+
+.sx .record { width: 100%; }
+.sx .record ul { margin-top: 6px; }
+.sx .record li { position: relative; padding: 4px 0 4px 18px; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
+.sx .record li::before { content: ''; position: absolute; left: 0; top: 15px; width: 7px; height: 1.5px; background: currentColor; }
+.sx .claims { width: 100%; border-top: 1px solid var(--hair); }
+.sx .claims > div { padding: 15px 0 16px; border-bottom: 1px solid var(--hair); }
+.sx .claims dt { font-variation-settings: 'wdth' 104, 'wght' 620; }
+.sx .claims dd { margin-top: 4px !important; font-size: 16px; line-height: 1.52; }
+.sx .claims dd + dd { color: var(--ink-2); font-size: 15px; }
+
+@media (max-width: 900px) {
+  .sx .tested { min-height: 0; }
+  .sx .vers { grid-template-columns: minmax(0, 1fr); margin-top: calc(clamp(34px, 4.6vw, 72px) * -1 + 10px); }
+  .sx .vers > section { padding: 24px 20px 26px 22px; }
+  .sx .open, .sx .open [data-of='unproven'] dl { grid-template-columns: minmax(0, 1fr); }
+  .sx .open [data-of='unbuilt'] { margin-top: 48px; }
+  .sx .open dl > div { padding: 20px 18px 22px 22px; }
+  .sx .agents { padding: 10px 14px 8px 18px; }
+  .sx .agents :is(th, td) { padding-right: 10px; font-size: 15.5px; }
+  .sx .agents thead th { font-size: 14.5px; vertical-align: bottom; line-height: 1.35; }
+  .sx .agents thead th:first-child { width: auto; }
+  .sx .agents tbody th i { display: none; }
+}

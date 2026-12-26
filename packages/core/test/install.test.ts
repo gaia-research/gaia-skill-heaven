@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { INSTALL } from "../../site/src/product.js";
+import { PLATFORM_COMMANDS } from "../../site/src/product.js";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const installerPath = resolve(root, "install.sh");
@@ -143,11 +143,12 @@ describe("windows PowerShell installers", () => {
     expect(ps1AgentPlugin).toContain("[4/4] Staging portable Agent Plugin artifact...");
   });
 
-  it("INSTALL exports Windows PS1 commands", () => {
-    expect(INSTALL.agentPluginPs1.command).toContain("irm");
-    expect(INSTALL.agentPluginPs1.command).toContain("install-agent-plugin.ps1");
-    expect(INSTALL.shPs1).toContain("irm");
-    expect(INSTALL.shPs1).toContain("install.ps1");
+  it("the site prints the Windows PS1 commands", () => {
+    const { agentPlugin, launchers } = PLATFORM_COMMANDS.windows;
+    expect(agentPlugin).toContain("irm");
+    expect(agentPlugin).toContain("install-agent-plugin.ps1");
+    expect(launchers).toContain("irm");
+    expect(launchers).toContain("install.ps1");
   });
 
   it("configures user bin and user PATH in PowerShell installer and cleans up on uninstall (#139)", () => {

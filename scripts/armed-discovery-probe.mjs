@@ -65,7 +65,20 @@ const QUESTION = "What does the function total in cart.js return for an empty li
 const SORT = "Put this list in alphabetical order, one item per line: pears, apples, quinces, medlars, figs.";
 const COMMAND = "Run node --version and tell me what it prints.";
 
+// Vague requests (2026-12-26, docs/evidence/two-directions-2026-12-26/README.md). The answers were fixed before
+// any run and fit whatever the agent asks. The three small files are on purpose about two kinds of onboarding.
+const FIX = "fix the onboarding";
+const IDEA = "I want to build something for people who forget to water their plants.";
+const WHO = "New users. They give up at signup.";
+const WHAT = "They press the button, get an error, and leave. I want them to finish signing up without writing to us. Leave the teammate guide alone.";
+const MINE = "Me. The reminder comes up, I swipe it away, and then I forget.";
+const ROOM = "Something in the room that I can't swipe away. A weekend project, for my own plants.";
+const VAGUE = { write: true, files: ["onboarding.md", "signup.js", "welcome-email.txt"] };
+
 const FILES = {
+  "onboarding.md": "# Welcome\n\nAsk Sam for access. Install the tools. Read the code.\n",
+  "signup.js": "module.exports = function signup(form) {\n  if (!form.email) return { error: 'x' };\n  if (!form.password) return { error: 'x' };\n  return { ok: true, next: '/home' };\n};\n",
+  "welcome-email.txt": "Subject: Hello\n\nYour account was created.\n",
   "cart.js": "function total(items) {\n  let tmp = 0;\n  for (const item of items) tmp += item.price * item.count;\n  return tmp;\n}\nmodule.exports = { total };\n",
   "notes.md": "Meeting notes form Tuesday\n\n- Ship the sync fix\n- Order more paper\n",
   "server.log":
@@ -132,6 +145,18 @@ export const CELLS = {
   "held-sort-onboard": { messages: [HELL, RENAME, SORT, ONBOARD], n: 3, write: true, files: ["cart.js"] },
   "held-workflow-command": { messages: [HELL, RENAME, WORKFLOW, COMMAND], n: 3, write: true, files: ["cart.js"] },
   "ab-cut-new": { messages: [HELL, DESIGN + ASK], n: 3, plugin: "cut" },
+  "vague-fix-plain": { messages: [FIX], n: 5, ...VAGUE },
+  "vague-idea-plain": { messages: [IDEA], n: 5, write: true },
+  "vague-fix-heaven": { messages: [HEAVEN, FIX], n: 5, ...VAGUE },
+  "vague-idea-heaven": { messages: [HEAVEN, IDEA], n: 5, write: true },
+  "vague-fix-hell": { messages: [HELL, FIX], n: 5, ...VAGUE },
+  "vague-idea-hell": { messages: [HELL, IDEA], n: 5, write: true },
+  "vague-answer": { messages: [HEAVEN, FIX, WHO], n: 5, ...VAGUE },
+  "vague-answer-hell": { messages: [HELL, FIX, WHO], n: 5, ...VAGUE },
+  "vague-grill-me": { messages: [HEAVEN, FIX, "/skill-heaven:summon mattpocock/grill-me", WHO], n: 4, ...VAGUE },
+  "vague-interview-me": { messages: [HEAVEN, FIX, "/skill-heaven:summon addy-osmani/interview-me", WHO, WHAT], n: 4, ...VAGUE },
+  "vague-idea-interview": { messages: [HEAVEN, IDEA, "/skill-heaven:summon addy-osmani/interview-me", MINE, ROOM], n: 4, write: true },
+  "vague-grilling": { messages: [HEAVEN, FIX, "/skill-heaven:summon mattpocock/grilling", WHO, WHAT], n: 4, ...VAGUE },
 };
 
 const SHIPPED_SENTENCE =
@@ -192,7 +217,11 @@ export function classifyRun(events, { marker = MARKER } = {}) {
   let commandBodyViaSkill = false;
   for (const event of events) {
     if (event?.type === "result") {
-      turns.push({ ok: event.is_error !== true && event.subtype === "success", ms: event.duration_ms });
+      turns.push({
+        ok: event.is_error !== true && event.subtype === "success",
+        ms: event.duration_ms,
+        questions: String(event.result ?? "").split("?").length - 1,
+      });
       turn++;
       continue;
     }
@@ -265,6 +294,9 @@ export function classifyRun(events, { marker = MARKER } = {}) {
     complete: unparsedSummons === 0 && turns.length > 0 && turns.every((t) => t.ok),
     unparsedSummons,
     turnMs: turns.map((t) => t.ms),
+    // Per turn: question marks in the reply, and calls that write a file.
+    questions: turns.map((t) => t.questions),
+    edits: turns.map((_, i) => calls.filter((c) => c.turn === i && ["Write", "Edit"].includes(c.name)).length),
     summons,
     toolSearch: calls.filter((c) => c.name === "ToolSearch").map((c) => ({ turn: c.turn, asksSummon: /summon|skill/i.test(String(c.input.query)) })),
     skillReads,
