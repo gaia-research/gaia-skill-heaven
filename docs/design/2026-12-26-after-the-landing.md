@@ -272,11 +272,13 @@ to size now.
 | The pages workflow also runs when the plugin's version or the agent table changes | the site prints both | a few more deployments |
 | Art that only the removed pages used stays in the repository | removing approved art is not this change's to decide | dead weight in the source, none in the build |
 
-## Open, for the founder
+## Approved
 
-1. **The design**, second version: approve, approve with changes, or not this direction.
-2. **The front page's words** (#451): approve what the pictures show, or say what to change. It is best
-   merged after this one.
+The founder approved the second version and the front page's words (#451) on 2026-12-26: "Super minor
+nitpicks, but stamped. Ship it". Both nitpicks are fixed here:
+
+- The pane of Heaven had no cut of its own, so it took the frame of whichever world the page was in.
+- The answer to "Why call it Hell?" names Framework Hell, which the name comes from.
 
 ## What was verified
 

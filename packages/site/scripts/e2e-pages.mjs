@@ -592,11 +592,14 @@ const groups = {
       ok(`${key} leads to ${want}, and the focus follows`, await soon(async () => (await world()) === want && (await v.page.evaluate(() => document.activeElement.id)) === `tab-${want}`), await world())
     }
     const said = {}
+    const cuts = {}
     for (const id of ['zero', 'heaven', 'hell', 'ultra']) {
       await v.page.locator(`#tab-${id}`).click()
       await soon(async () => (await world()) === id)
       said[id] = { cmd: await v.page.locator('.modes__say code').innerText(), run: await v.page.locator('#run h2').innerText() }
+      cuts[id] = await v.page.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((e) => ['--pane', '--face', '--rim'].map((k) => getComputedStyle(e).getPropertyValue(k)).join()))
     }
+    for (const [i, id] of Object.keys(cuts).entries()) ok(`the pane of ${id} keeps its own frame in every world`, new Set(Object.values(cuts).map((c) => c[i])).size === 1)
     ok('each has its own command and its own example', new Set(Object.values(said).map((s) => s.cmd)).size === 4 && new Set(Object.values(said).map((s) => s.run)).size === 4, said)
     for (const [i, rung] of ['zero', 'low', 'med', 'high', 'xhigh', 'max', 'ultra'].entries()) {
       await v.page.locator('.line__rung').nth(i).click()

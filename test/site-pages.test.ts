@@ -308,8 +308,8 @@ describe("the words", () => {
   it("never lets Heaven take anything away, and credits the name of Hell", () => {
     const modes = code("pages/Modes.tsx");
     expect(modes).not.toMatch(/\b(?:strips?|evicts?|subtracts?)\b/i);
-    // gaia-research/docs/skill-heaven/VISION.md §1: he named the bloat of too many skills
-    expect(modes).toMatch(/Why call it Hell\?" answer="Matt Pocock, a developer and teacher, named Skill Hell: having far too many skills\."/);
+    // Founder, 2026-12-26: Framework Hell is where the name comes from (also gaia-research/docs/skill-heaven/VISION.md §1)
+    expect(modes).toMatch(/Why call it Hell\?" answer="It follows Framework Hell\. Matt Pocock, a developer and teacher, took the idea on to skills\."/);
   });
 
   it("names the stamps only where it says that they are not built", () => {

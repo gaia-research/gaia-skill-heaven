@@ -194,9 +194,10 @@ export default function Modes() {
           <More group="modes" ask="How many skills does each step bring?" answer="There is no set number, and no limit on asking.">
             <p>A step sets a direction, and how far to look. How many skills a gap needs is the agent’s call, or yours.</p>
           </More>
-          <More group="modes" ask="Why call it Hell?" answer="Matt Pocock, a developer and teacher, named Skill Hell: having far too many skills.">
+          <More group="modes" ask="Why call it Hell?" answer="It follows Framework Hell. Matt Pocock, a developer and teacher, took the idea on to skills.">
             <p>
-              We kept his name for the side that goes wide on purpose. Heaven is the other direction of the same summon: narrower, one
+              First there was always one more framework to learn. Then there were far too many skills, and that was skill hell. We
+              kept the name for the side that goes wide on purpose. Heaven is the other direction of the same summon: narrower, one
               problem at a time.
             </p>
           </More>
